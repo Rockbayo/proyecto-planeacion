@@ -236,69 +236,75 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
                     vars_dict_db = {v.nombre.strip().lower(): v for v in db.query(Variedad).all()}
 
                     for _, r_ej in df_positivos.iterrows():
-                        sem_enr = str(r_ej.get('Semana_Enraizamiento', '')).strip().replace('.0', '')
-                        sem_siem = str(r_ej.get('Semana_Siembra_Proyectada', '')).strip().replace('.0', '')
-                        if not sem_siem or sem_siem == 'nan':
-                            sem_siem = sumar_semanas_iso(sem_enr, 3)
-
-                        # Si la semana ya está cargada en el inventario de campo (suelo), el suelo tiene prioridad
-                        if sem_siem in semanas_en_suelo:
-                            continue
-
-                        v_name = str(r_ej.get('Variedad', '')).strip()
-                        v_norm = v_name.lower()
-                        v_obj = vars_dict_db.get(v_norm)
-
-                        flor_val = str(r_ej.get('Flor') or (v_obj.flor if v_obj else 'Estándar'))
-                        color_val = str(r_ej.get('Color') or (v_obj.color if v_obj else 'Mix'))
-                        esq_real = int(r_ej['Esquejes_Reales'])
-
-                        if v_name in curvas_dinamicas:
-                            v_dyn = curvas_dinamicas[v_name]
-                            dia_ini_e = v_dyn['dia_inicio']
-                            curvas_e = [v_dyn[f'c{i}'] for i in range(1, 16)]
-                        elif v_obj:
-                            dia_ini_e = v_obj.dia_inicio if v_obj.dia_inicio else 70
-                            curvas_e = [
-                                v_obj.c1, v_obj.c2, v_obj.c3, v_obj.c4, v_obj.c5,
-                                v_obj.c6, v_obj.c7, v_obj.c8, v_obj.c9, v_obj.c10,
-                                v_obj.c11, v_obj.c12, v_obj.c13, v_obj.c14, v_obj.c15
-                            ]
-                            suma_c = sum([c for c in curvas_e if c])
-                            if abs(suma_c - 1.0) < 0.01 and v_obj.aprov_pp and v_obj.aprov_pp != 1.0:
-                                curvas_e = [c * v_obj.aprov_pp if c else 0.0 for c in curvas_e]
-                        else:
-                            dia_ini_e = 70
-                            curvas_e = [0.0] * 15
-                            curvas_e[7] = 0.806
-
                         try:
-                            y_siem = int(sem_siem[:4])
-                            w_siem = int(sem_siem[4:])
-                            fecha_siem_est = date.fromisocalendar(y_siem, w_siem, 1)
+                            sem_enr = str(r_ej.get('Semana_Enraizamiento', '')).strip().replace('.0', '')
+                            sem_siem = str(r_ej.get('Semana_Siembra_Proyectada', '')).strip().replace('.0', '')
+                            if not sem_siem or sem_siem == 'nan' or len(sem_siem) < 6:
+                                if sem_enr and sem_enr != 'nan' and len(sem_enr) >= 6:
+                                    sem_siem = sumar_semanas_iso(sem_enr, 3)
+                                else:
+                                    continue
+
+                            # Si la semana ya está cargada en el inventario de campo (suelo), el suelo tiene prioridad
+                            if sem_siem in semanas_en_suelo:
+                                continue
+
+                            v_name = str(r_ej.get('Variedad', '')).strip()
+                            v_norm = v_name.lower()
+                            v_obj = vars_dict_db.get(v_norm)
+
+                            flor_val = str(r_ej.get('Flor') or (v_obj.flor if v_obj else 'Estándar'))
+                            color_val = str(r_ej.get('Color') or (v_obj.color if v_obj else 'Mix'))
+                            esq_real = int(r_ej['Esquejes_Reales'])
+
+                            if v_name in curvas_dinamicas:
+                                v_dyn = curvas_dinamicas[v_name]
+                                dia_ini_e = v_dyn['dia_inicio']
+                                curvas_e = [v_dyn[f'c{i}'] for i in range(1, 16)]
+                            elif v_obj:
+                                dia_ini_e = v_obj.dia_inicio if v_obj.dia_inicio else 70
+                                curvas_e = [
+                                    v_obj.c1, v_obj.c2, v_obj.c3, v_obj.c4, v_obj.c5,
+                                    v_obj.c6, v_obj.c7, v_obj.c8, v_obj.c9, v_obj.c10,
+                                    v_obj.c11, v_obj.c12, v_obj.c13, v_obj.c14, v_obj.c15
+                                ]
+                                suma_c = sum([c for c in curvas_e if c])
+                                if abs(suma_c - 1.0) < 0.01 and v_obj.aprov_pp and v_obj.aprov_pp != 1.0:
+                                    curvas_e = [c * v_obj.aprov_pp if c else 0.0 for c in curvas_e]
+                            else:
+                                dia_ini_e = 70
+                                curvas_e = [0.0] * 15
+                                curvas_e[7] = 0.806
+
+                            try:
+                                y_siem = int(sem_siem[:4])
+                                w_siem = int(sem_siem[4:])
+                                fecha_siem_est = date.fromisocalendar(y_siem, w_siem, 1)
+                            except Exception:
+                                fecha_siem_est = start_date
+
+                            fecha_inicio_cosecha_e = fecha_siem_est + timedelta(days=dia_ini_e)
+
+                            for dia_idx, pct_cosecha in enumerate(curvas_e):
+                                if pct_cosecha and pct_cosecha > 0:
+                                    fecha_corte = fecha_inicio_cosecha_e + timedelta(days=dia_idx)
+                                    sem_op = isocalendar_to_string(fecha_corte)
+                                    tallos_est = esq_real * pct_cosecha
+
+                                    if tallos_est > 0:
+                                        forecast_records.append({
+                                            "Sede": "CH",
+                                            "Bloque": "Enraizamiento",
+                                            "Cama": "Bandejas Clavadas",
+                                            "Flor": flor_val,
+                                            "Color": color_val,
+                                            "Variedad": v_name,
+                                            "Semana_Siembra": sem_siem,
+                                            "Semana_Cosecha": sem_op,
+                                            "Tallos_Proyectados": int(tallos_est)
+                                        })
                         except Exception:
-                            fecha_siem_est = start_date
-
-                        fecha_inicio_cosecha_e = fecha_siem_est + timedelta(days=dia_ini_e)
-
-                        for dia_idx, pct_cosecha in enumerate(curvas_e):
-                            if pct_cosecha and pct_cosecha > 0:
-                                fecha_corte = fecha_inicio_cosecha_e + timedelta(days=dia_idx)
-                                sem_op = isocalendar_to_string(fecha_corte)
-                                tallos_est = esq_real * pct_cosecha
-
-                                if tallos_est > 0:
-                                    forecast_records.append({
-                                        "Sede": "CH",
-                                        "Bloque": "Enraizamiento",
-                                        "Cama": "Bandejas Clavadas",
-                                        "Flor": flor_val,
-                                        "Color": color_val,
-                                        "Variedad": v_name,
-                                        "Semana_Siembra": sem_siem,
-                                        "Semana_Cosecha": sem_op,
-                                        "Tallos_Proyectados": int(tallos_est)
-                                    })
+                            continue
         except Exception as e_enr:
             print(f"Advertencia al proyectar desde enraizamiento ejecutado: {e_enr}")
 

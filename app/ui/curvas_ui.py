@@ -40,14 +40,13 @@ def render_curvas_module(db):
             if pd.isna(min_date) or pd.isna(max_date):
                 st.warning("Las fechas de inicio de producción en el histórico son inválidas.")
             else:
-                with st.expander("🔍 Filtros de Búsqueda: Fechas de Cosecha y Tipo de Consulta", expanded=True):
-                    col_f1, col_f2, col_f3 = st.columns([1.5, 1.5, 2])
-                    with col_f1:
-                        start_date = st.date_input("Fecha Inicio Cosecha", min_date)
-                    with col_f2:
-                        end_date = st.date_input("Fecha Fin Cosecha", max_date)
-                    with col_f3:
-                        modo_vista = st.radio("¿Cómo deseas ver el análisis?", ["Por Tipo de Flor", "Por Variedad"], horizontal=True)
+                col_f1, col_f2, col_f3 = st.columns([1.5, 1.5, 2])
+                with col_f1:
+                    start_date = st.date_input("Fecha Inicio Cosecha", min_date)
+                with col_f2:
+                    end_date = st.date_input("Fecha Fin Cosecha", max_date)
+                with col_f3:
+                    modo_vista = st.radio("¿Cómo deseas ver el análisis?", ["Por Tipo de Flor", "Por Variedad"], horizontal=True)
                     
                 # Aplicar filtro
                 start_ts = pd.to_datetime(start_date)

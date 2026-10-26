@@ -72,8 +72,6 @@ def procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan=None):
 
             if col_var_idx and col_semanas_map:
                 cols_ordenadas = sorted(col_semanas_map.keys())
-                semanas_forecast = cols_ordenadas[:9]
-                semanas_plan = cols_ordenadas[9:]
                 
                 for r in range(header_row + 1, ws.max_row + 1):
                     var_val = ws.cell(r, col_var_idx).value
@@ -81,10 +79,11 @@ def procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan=None):
                         continue
                     var_norm = str(var_val).strip().lower()
                     
-                    # 1. Rellenar las primeras 9 semanas con Inventario Vivo (fc_var)
-                    for c in semanas_forecast:
+                    # Rellenar cada semana con la proyección oficial de df_forecast (fc_var)
+                    for c in cols_ordenadas:
                         iso_wk = col_semanas_map[c]
                         val_num = 0
+                        # 1. Prioridad: Lo proyectado en la Matriz ForeCast oficial (fc_var)
                         if not fc_var.empty and iso_wk in fc_var.columns and var_norm in fc_var.index:
                             v = fc_var.loc[var_norm, iso_wk]
                             if hasattr(v, 'iloc'):
@@ -94,13 +93,8 @@ def procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan=None):
                                     val_num = int(round(float(v)))
                                 except (ValueError, TypeError):
                                     val_num = 0
-                        ws.cell(r, c).value = val_num
-                        
-                    # 2. Rellenar las semanas restantes con Plan Maestro (plan_var)
-                    for c in semanas_plan:
-                        iso_wk = col_semanas_map[c]
-                        val_num = 0
-                        if not plan_var.empty and iso_wk in plan_var.columns and var_norm in plan_var.index:
+                        # 2. Fallback a plan_var si no hubiese valor en forecast
+                        elif not plan_var.empty and iso_wk in plan_var.columns and var_norm in plan_var.index:
                             v = plan_var.loc[var_norm, iso_wk]
                             if hasattr(v, 'iloc'):
                                 v = v.iloc[0] if len(v) > 0 else 0
@@ -144,15 +138,13 @@ def procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan=None):
                     mapa_sem[c] = iso
                     
             cols_semanas = list(mapa_sem.keys())
-            semanas_forecast = cols_semanas[:9]
-            semanas_plan = cols_semanas[9:]
             
             for idx, row in df.iterrows():
                 if not col_var or pd.isna(row[col_var]):
                     continue
                 variedad_norm = str(row[col_var]).strip().lower()
                 
-                for sem in semanas_forecast:
+                for sem in cols_semanas:
                     iso_wk = mapa_sem[sem]
                     val_num = 0
                     if not fc_var.empty and iso_wk in fc_var.columns and variedad_norm in fc_var.index:
@@ -164,12 +156,7 @@ def procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan=None):
                                 val_num = int(round(float(v)))
                             except (ValueError, TypeError):
                                 val_num = 0
-                    df.at[idx, sem] = val_num
-                    
-                for sem in semanas_plan:
-                    iso_wk = mapa_sem[sem]
-                    val_num = 0
-                    if not plan_var.empty and iso_wk in plan_var.columns and variedad_norm in plan_var.index:
+                    elif not plan_var.empty and iso_wk in plan_var.columns and variedad_norm in plan_var.index:
                         v = plan_var.loc[variedad_norm, iso_wk]
                         if hasattr(v, 'iloc'):
                             v = v.iloc[0] if len(v) > 0 else 0

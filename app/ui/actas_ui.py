@@ -1,27 +1,150 @@
 import streamlit as st
 import pandas as pd
-from app.models.models import DistribucionMVA, Variedad
+from app.models.models import DistribucionMVA, Variedad, FastTrackMVA
 from sqlalchemy.orm import Session
+from app.ui.styles import render_fiori_table_html
 
 def render_actas_module(db: Session):
-    st.subheader("📄 Gestión MVA (Ajuste Manual)")
-    st.markdown("""
-    Edita la distribución MVA por temporada. Si no ingresas nada en 'Nuevo Porcentaje', se mantendrá el valor actual.
-    Puedes agregar nuevas variedades al final de la tabla de cada temporada.
-    """)
-    
     finca_global = "CH"
-    
-    modo_edicion = st.toggle("Activar Modo Edición", key="modo_edicion_toggle")
-    
+
+    # Cargar registros de la base de datos
+    dist_records = db.query(DistribucionMVA).filter(DistribucionMVA.finca.in_([finca_global, "ALL"])).all()
+    ft_records = db.query(FastTrackMVA).filter(FastTrackMVA.finca.in_([finca_global, "ALL", "Todas las fincas"])).all()
+    todas_variedades = db.query(Variedad).all()
+
+    temporadas = sorted(list(set([r.temporada for r in dist_records])))
+    if not temporadas:
+        temporadas = ["EVERYDAY"]
+
+    # Cálculo de métricas para tarjetas ejecutivas
+    num_temporadas = len(temporadas)
+    vars_mva_set = set([r.variedad_nombre for r in dist_records if r.variedad_nombre])
+    num_vars_mva = len(vars_mva_set)
+    num_fasttrack = len(ft_records)
+
+    # Validar balance global de porcentajes (Flor + Color)
+    desbalances = 0
+    if dist_records:
+        df_audit = pd.DataFrame([{
+            "temporada": r.temporada,
+            "flor": r.flor,
+            "color": r.color,
+            "pct": (r.porcentaje or 0.0) * 100.0
+        } for r in dist_records])
+        if not df_audit.empty:
+            grp_audit = df_audit.groupby(["temporada", "flor", "color"])["pct"].sum().reset_index()
+            desbalances = len(grp_audit[abs(grp_audit["pct"] - 100.0) > 0.1])
+
+    lbl_bal = "100% Equilibrado" if desbalances == 0 else f"{desbalances} desbalances"
+    bg_bal = "#ECFDF5" if desbalances == 0 else "#FFFBEB"
+    col_bal = "#047857" if desbalances == 0 else "#D97706"
+    sub_bal = "Todas las mezclas suman 100%" if desbalances == 0 else "Revisar sumas por Flor/Color"
+
+    # 4 TARJETAS EJECUTIVAS HOMOGÉNEAS (122PX)
+    st.markdown("#### 📄 Matriz de Distribución de Material Vegetal (MVA) y Fast Track")
+    st.caption("Parametrización oficial de mezclas varietales y portafolio de novedades genéticas para proyección agronómica.")
+
+    c_m1, c_m2, c_m3, c_m4 = st.columns(4)
+
+    with c_m1:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🏆 Temporadas MVA</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Activas</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {num_temporadas} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">temporadas</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Matrices comerciales configuradas
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with c_m2:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🧬 Variedades en Matriz</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #F1F5F9; color: #475569;">Portafolio</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {num_vars_mva} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Participación en mezclas comerciales
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with c_m3:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚖️ Balance de Mezcla</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: {bg_bal}; color: {col_bal};">{lbl_bal}</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: {col_bal}; line-height: 1.2;">
+                    100.0% <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">por Flor/Color</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: {col_bal}; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    {sub_bal}
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with c_m4:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🚀 Variedades Fast Track</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #FEF3C7; color: #B45309;">En Prueba</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #B45309; line-height: 1.2;">
+                    {num_fasttrack} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #F59E0B; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Introducciones genéticas de breeders
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown("")
+
+    # Barra de herramientas y modo edición
+    col_bar1, col_bar2 = st.columns([3, 1.2], vertical_alignment="bottom")
+    with col_bar1:
+        st.markdown("##### 📊 Mezcla Varietal por Temporada Comercial")
+        st.caption("Distribución porcentual por Flor y Color (cada combinación suma 100.0%).")
+    with col_bar2:
+        modo_edicion = st.toggle("✏️ Habilitar Modo Edición", key="modo_edicion_toggle")
+
+    # Formulario para crear variedad en catálogo si está en modo edición
     if modo_edicion:
-        with st.expander("➕ Crear Nueva Variedad en el Catálogo"):
+        with st.expander("➕ Crear Nueva Variedad en el Catálogo Institucional", expanded=False):
             with st.form("form_nueva_variedad", clear_on_submit=True):
                 col1, col2, col3 = st.columns(3)
                 nv_nombre = col1.text_input("Nombre de Variedad")
                 nv_flor = col2.text_input("Flor (Ej: Cushion, Daisy)")
                 nv_color = col3.text_input("Color (Ej: White, Yellow)")
-                if st.form_submit_button("Guardar Nueva Variedad"):
+                if st.form_submit_button("Guardar Nueva Variedad", type="primary"):
                     if nv_nombre and nv_flor and nv_color:
                         existe = db.query(Variedad).filter(Variedad.nombre.ilike(nv_nombre)).first()
                         if existe:
@@ -34,47 +157,35 @@ def render_actas_module(db: Session):
                             st.rerun()
                     else:
                         st.error("Por favor completa todos los campos.")
-    
-    dist_records = db.query(DistribucionMVA).filter(DistribucionMVA.finca.in_([finca_global, "ALL"])).all()
-    temporadas = sorted(list(set([r.temporada for r in dist_records])))
-    if not temporadas:
-        temporadas = ["EVERYDAY"]
-        
-    from app.models.models import FastTrackMVA
-    ft_records = db.query(FastTrackMVA).filter(FastTrackMVA.finca.in_([finca_global, "ALL", "Todas las fincas"])).all()
-        
-    todas_variedades = db.query(Variedad).all()
-    
-    # Asegurar que los valores actuales en MVA o FT siempre estén en las listas para evitar que aparezcan vacíos
+
+    # Catálogos maestros para edición
     flores_list = sorted(list(set(
         [str(v.flor).strip() for v in todas_variedades if v.flor] + 
         [str(r.flor).strip() for r in dist_records if r.flor] + 
         [str(r.flor).strip() for r in ft_records if r.flor]
     )))
-    # Eliminar posibles vacíos de la lista
     flores_list = [x for x in flores_list if x]
-    
+
     colores_list = sorted(list(set(
         [str(v.color).strip() for v in todas_variedades if v.color] + 
         [str(r.color).strip() for r in dist_records if r.color] + 
         [str(r.color).strip() for r in ft_records if r.color]
     )))
     colores_list = [x for x in colores_list if x]
-    
+
     variedades_list = sorted(list(set(
         [str(v.nombre).strip() for v in todas_variedades if v.nombre] + 
         [str(r.variedad_nombre).strip() for r in dist_records if r.variedad_nombre] + 
         [str(r.variedad_nombre).strip() for r in ft_records if r.variedad_nombre]
     )))
     variedades_list = [x for x in variedades_list if x]
-    
+
     if "mva_edits" not in st.session_state:
         st.session_state["mva_edits"] = {}
-        
+
     tabs = st.tabs(temporadas)
-    
     df_original_dict = {}
-    
+
     for i, temp in enumerate(temporadas):
         with tabs[i]:
             temp_records = [r for r in dist_records if r.temporada == temp]
@@ -82,19 +193,21 @@ def render_actas_module(db: Session):
                 "Flor": str(r.flor).strip() if r.flor else None,
                 "Color": str(r.color).strip() if r.color else None,
                 "Variedad": str(r.variedad_nombre).strip() if r.variedad_nombre else None,
-                "Porcentaje Actual (%)": round(r.porcentaje * 100, 2),
+                "Participación (%)": round(r.porcentaje * 100, 2),
                 "Nuevo Porcentaje (%)": None
             } for r in temp_records])
-            
+
             if df_temp.empty:
-                df_temp = pd.DataFrame(columns=["Flor", "Color", "Variedad", "Porcentaje Actual (%)", "Nuevo Porcentaje (%)"])
-                
+                df_temp = pd.DataFrame(columns=["Flor", "Color", "Variedad", "Participación (%)", "Nuevo Porcentaje (%)"])
+
             df_original_dict[temp] = df_temp.copy()
-                
+
             if modo_edicion:
                 st.markdown(f"**Editando Temporada: {temp}**")
+                st.caption("Ingresa los nuevos porcentajes. Si dejas el campo vacío, se conservará el valor actual.")
+                df_edit_temp = df_temp.rename(columns={"Participación (%)": "Porcentaje Actual (%)"})
                 edited_df = st.data_editor(
-                    df_temp,
+                    df_edit_temp,
                     num_rows="dynamic",
                     key=f"editor_{temp}",
                     column_config={
@@ -108,12 +221,25 @@ def render_actas_module(db: Session):
                 )
                 st.session_state["mva_edits"][temp] = edited_df
             else:
-                st.dataframe(df_temp.drop(columns=["Nuevo Porcentaje (%)"]), width='stretch')
+                # TABLA EN MODO CONSULTA CON FORMATO FIORI HORIZON OFICIAL
+                df_display_fiori = df_temp.drop(columns=["Nuevo Porcentaje (%)"]).copy()
+                cols_mva = ["Flor", "Color", "Variedad", "Participación (%)"]
 
-    st.divider()
-    st.markdown("### 🚀 Variedades en Fast Track")
-    from app.models.models import FastTrackMVA
-    
+                render_fiori_table_html(
+                    df_display_fiori[cols_mva],
+                    cols_order=cols_mva,
+                    numeric_cols=["Participación (%)"],
+                    format_dict={"Participación (%)": "{:.2f}%"},
+                    total_col=None,
+                    max_height="420px"
+                )
+
+    st.markdown("---")
+
+    # SECCIÓN FAST TRACK
+    st.markdown("#### 🚀 Variedades en Fast Track (Introducciones y Pruebas)")
+    st.caption("Variedades en evaluación agronómica y seguimiento con obtentores/breeders.")
+
     ft_records = db.query(FastTrackMVA).filter(FastTrackMVA.finca.in_([finca_global, "ALL", "Todas las fincas"])).all()
     df_ft_original = pd.DataFrame([{
         "Flor": str(r.flor).strip() if r.flor else None,
@@ -122,10 +248,10 @@ def render_actas_module(db: Session):
         "Breeder": str(r.breeder).strip() if r.breeder else "",
         "Observaciones": str(r.observaciones).strip() if r.observaciones else ""
     } for r in ft_records])
-    
+
     if df_ft_original.empty:
         df_ft_original = pd.DataFrame(columns=["Flor", "Color", "Variedad", "Breeder", "Observaciones"])
-        
+
     if modo_edicion:
         edited_ft = st.data_editor(
             df_ft_original,
@@ -141,38 +267,49 @@ def render_actas_module(db: Session):
             }
         )
         st.session_state["ft_edits"] = edited_ft
-        
+
         if st.button("🗑️ Eliminar todos los registros Fast Track", type="secondary"):
             db.query(FastTrackMVA).filter(FastTrackMVA.finca.in_([finca_global, "ALL", "Todas las fincas"])).delete(synchronize_session=False)
             db.commit()
             st.success("Todos los registros de Fast Track han sido eliminados.")
             st.rerun()
-            
     else:
-        st.dataframe(df_ft_original, width='stretch')
+        # TABLA FAST TRACK CON FORMATO FIORI HORIZON OFICIAL
+        cols_ft = ["Flor", "Color", "Variedad", "Breeder", "Observaciones"]
+        render_fiori_table_html(
+            df_ft_original[cols_ft],
+            cols_order=cols_ft,
+            numeric_cols=[],
+            format_dict={},
+            total_col=None,
+            max_height="320px"
+        )
 
+    # FLUJO DE VERIFICACIÓN Y GUARDADO DE CAMBIOS
     if modo_edicion:
         st.divider()
-        if st.button("Verificar Cambios", type="primary"):
+        if st.button("🔍 Verificar Cambios y Validar Sumas", type="primary"):
             st.session_state["show_mva_verification"] = True
-            
+
     if st.session_state.get("show_mva_verification", False) and modo_edicion:
         st.markdown("### 🔍 Revisión de Cambios")
-        
+
         cambios_detectados = False
         cambios_por_temporada = {}
-        
+
         for temp in temporadas:
             df_edited = st.session_state["mva_edits"].get(temp)
             if df_edited is not None:
                 df_orig = df_original_dict[temp]
-                
+
                 df_edited_clean = df_edited.copy()
-                df_edited_clean["Nuevo Porcentaje (%)"] = df_edited_clean["Nuevo Porcentaje (%)"].fillna(df_edited_clean["Porcentaje Actual (%)"]).fillna(0)
-                
-                if not df_orig.empty:
+                pct_col = "Porcentaje Actual (%)" if "Porcentaje Actual (%)" in df_edited_clean.columns else "Participación (%)"
+                df_edited_clean["Nuevo Porcentaje (%)"] = df_edited_clean["Nuevo Porcentaje (%)"].fillna(df_edited_clean[pct_col]).fillna(0)
+
+                df_orig_clean = df_orig.rename(columns={"Participación (%)": "Porcentaje Actual (%)"})
+                if not df_orig_clean.empty:
                     df_comp = pd.merge(
-                        df_orig[["Flor", "Color", "Variedad", "Porcentaje Actual (%)"]],
+                        df_orig_clean[["Flor", "Color", "Variedad", "Porcentaje Actual (%)"]],
                         df_edited_clean[["Flor", "Color", "Variedad", "Nuevo Porcentaje (%)"]],
                         on=["Flor", "Color", "Variedad"],
                         how="outer"
@@ -180,12 +317,12 @@ def render_actas_module(db: Session):
                 else:
                     df_comp = df_edited_clean[["Flor", "Color", "Variedad", "Nuevo Porcentaje (%)"]].copy()
                     df_comp["Porcentaje Actual (%)"] = 0
-                    
+
                 df_comp = df_comp.rename(columns={
                     "Porcentaje Actual (%)": "_pct_num", 
                     "Nuevo Porcentaje (%)": "_pct_num_nuevo"
                 })
-                
+
                 def get_status(row):
                     if row["_pct_num"] == 0 and row["_pct_num_nuevo"] > 0:
                         return "🟢 NUEVO"
@@ -194,43 +331,44 @@ def render_actas_module(db: Session):
                     elif row["_pct_num"] != row["_pct_num_nuevo"]:
                         return "🟡 CAMBIO"
                     return "⚪ IGUAL"
-                    
+
                 df_comp["Estado"] = df_comp.apply(get_status, axis=1)
                 df_cambios = df_comp[df_comp["Estado"] != "⚪ IGUAL"]
-                
+
                 if not df_cambios.empty:
                     cambios_detectados = True
                     cambios_por_temporada[temp] = df_comp
-                    
+
                     st.markdown(f"**Temporada {temp}:**")
                     df_display = df_cambios.sort_values(by="Estado").reset_index(drop=True)
                     df_display["Porcentaje Actual"] = df_display["_pct_num"].apply(lambda x: f"{x:.2f}%")
                     df_display["Porcentaje Nuevo"] = df_display["_pct_num_nuevo"].apply(lambda x: f"{x:.2f}%")
                     st.dataframe(df_display[["Flor", "Color", "Variedad", "Porcentaje Actual", "Porcentaje Nuevo", "Estado"]], width='stretch')
-        
-        # Check Fast Track changes
+
+        # Fast Track
         if "ft_edits" in st.session_state:
             df_ft_edited = st.session_state["ft_edits"]
             if not df_ft_original.equals(df_ft_edited):
                 cambios_detectados = True
                 st.markdown("**Cambios detectados en Fast Track** (Se reemplazarán con la nueva tabla)")
-                
-        # Validar Sumas de Porcentaje
+
+        # Validar Sumas
         errores_suma = False
         st.markdown("### 🧮 Validación de Porcentajes (Flor + Color)")
-        
+
         for temp in temporadas:
             df_edited = st.session_state["mva_edits"].get(temp)
             if df_edited is not None:
                 df_edited_clean = df_edited.copy()
-                df_edited_clean["Nuevo Porcentaje (%)"] = pd.to_numeric(df_edited_clean["Nuevo Porcentaje (%)"].fillna(df_edited_clean["Porcentaje Actual (%)"]).fillna(0))
-                
+                pct_col = "Porcentaje Actual (%)" if "Porcentaje Actual (%)" in df_edited_clean.columns else "Participación (%)"
+                df_edited_clean["Nuevo Porcentaje (%)"] = pd.to_numeric(df_edited_clean["Nuevo Porcentaje (%)"].fillna(df_edited_clean[pct_col]).fillna(0))
+
                 if not df_edited_clean.empty:
                     resumen = df_edited_clean.groupby(["Flor", "Color"])["Nuevo Porcentaje (%)"].sum().reset_index()
                     resumen["Diferencia"] = round(abs(resumen["Nuevo Porcentaje (%)"] - 100.0), 2)
-                    
-                    errores_temp = resumen[resumen["Diferencia"] > 0.01] # Tolerancia pequeña por redondeos
-                    
+
+                    errores_temp = resumen[resumen["Diferencia"] > 0.01]
+
                     if not errores_temp.empty:
                         errores_suma = True
                         st.error(f"❌ **Error en la Temporada {temp}:** Existen colores cuya suma no es 100%.")
@@ -251,7 +389,7 @@ def render_actas_module(db: Session):
                                 DistribucionMVA.temporada == temp,
                                 DistribucionMVA.finca.in_([finca_global, "ALL"])
                             ).delete(synchronize_session=False)
-                            
+
                             for _, row in df_comp[df_comp["_pct_num_nuevo"] > 0].iterrows():
                                 new_mva = DistribucionMVA(
                                     finca=finca_global,
@@ -262,7 +400,7 @@ def render_actas_module(db: Session):
                                     porcentaje=row["_pct_num_nuevo"] / 100.0
                                 )
                                 db.add(new_mva)
-                                
+
                                 v_db = db.query(Variedad).filter(Variedad.nombre == row["Variedad"]).first()
                                 if not v_db:
                                     new_var = Variedad(
@@ -272,12 +410,11 @@ def render_actas_module(db: Session):
                                         activo=True
                                     )
                                     db.add(new_var)
-                                    
-                        # 2. Fast Track
+
                         if "ft_edits" in st.session_state:
                             df_ft_edited = st.session_state["ft_edits"]
                             db.query(FastTrackMVA).filter(FastTrackMVA.finca.in_([finca_global, "ALL", "Todas las fincas"])).delete(synchronize_session=False)
-                            
+
                             for _, row in df_ft_edited.iterrows():
                                 var_name = str(row.get("Variedad", "")).strip()
                                 if var_name:
@@ -290,7 +427,7 @@ def render_actas_module(db: Session):
                                         observaciones=str(row.get("Observaciones", ""))
                                     )
                                     db.add(new_ft)
-                                    
+
                                     v_db = db.query(Variedad).filter(Variedad.nombre == var_name).first()
                                     if not v_db:
                                         new_var = Variedad(
@@ -300,7 +437,7 @@ def render_actas_module(db: Session):
                                             activo=True
                                         )
                                         db.add(new_var)
-                        
+
                         db.commit()
                         st.session_state["show_mva_verification"] = False
                         st.success("¡Base de datos actualizada correctamente!")
@@ -308,7 +445,7 @@ def render_actas_module(db: Session):
                     except Exception as e:
                         db.rollback()
                         st.error(f"Error al actualizar la base de datos: {e}")
-                
+
                 if col2.button("❌ Cancelar", width="stretch"):
                     st.session_state["show_mva_verification"] = False
                     st.rerun()

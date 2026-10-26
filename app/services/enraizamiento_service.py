@@ -115,6 +115,18 @@ def sumar_semanas_iso(sem_str: str, n_semanas: int = 3) -> str:
     iso = dt.isocalendar()
     return f"{iso.year}{iso.week:02d}"
 
+def normalizar_codigo_semana(val) -> str:
+    """Normaliza cualquier representación de semana (ej. 202640.0, 'S202640', 202640, '2640') al estándar canónico YYYYWW."""
+    if pd.isna(val):
+        return ""
+    s = str(val).strip()
+    if s.endswith('.0'):
+        s = s[:-2]
+    s = s.replace('S', '').replace('s', '').strip()
+    if len(s) == 4 and s.isdigit():
+        return f"20{s}"
+    return s
+
 def cargar_temporadas_config() -> list[dict]:
     """Carga las ventanas oficiales de temporada definidas en config_temporadas.json."""
     seasons_file = "config_temporadas.json"
@@ -2405,9 +2417,17 @@ def cargar_ejecucion_real(semana_enraizamiento: str = None) -> pd.DataFrame:
         try:
             df = pd.read_csv(ARCHIVO_EJECUCION_REAL)
             if df is not None and not df.empty:
-                df['Semana_Enraizamiento'] = df['Semana_Enraizamiento'].astype(str)
+                if 'Semana_Enraizamiento' in df.columns:
+                    df['Semana_Enraizamiento'] = df['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
+                if 'Semana_Siembra_Proyectada' in df.columns:
+                    df['Semana_Siembra_Proyectada'] = df['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
+                
+                # Descartar filas residuales sin semana válida
+                df = df[df['Semana_Enraizamiento'].str.len() >= 6]
+
                 if semana_enraizamiento:
-                    df = df[df['Semana_Enraizamiento'] == str(semana_enraizamiento)].copy()
+                    sem_busqueda = normalizar_codigo_semana(semana_enraizamiento)
+                    df = df[df['Semana_Enraizamiento'] == sem_busqueda].copy()
                 for c in cols_str:
                     if c in df.columns:
                         df[c] = df[c].fillna("").astype(str)
@@ -2431,13 +2451,13 @@ def cargar_ejecucion_real(semana_enraizamiento: str = None) -> pd.DataFrame:
 def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamiento: str = None) -> bool:
     """
     Guarda o actualiza la ejecución real de enraizamiento en Ejecucion_Real_Enraizamiento.csv.
-    Mantiene intactos los registros de las demás semanas.
+    Reemplaza íntegramente los registros de la semana ingresada y mantiene intactos los de las demás semanas.
     """
     if df_ejecucion_semana is None or df_ejecucion_semana.empty:
         return False
     try:
         df_copy = df_ejecucion_semana.copy()
-        sem = str(semana_enraizamiento) if semana_enraizamiento else str(df_copy['Semana_Enraizamiento'].iloc[0])
+        sem = normalizar_codigo_semana(semana_enraizamiento if semana_enraizamiento else df_copy['Semana_Enraizamiento'].iloc[0])
         df_copy['Semana_Enraizamiento'] = sem
         
         if 'Bandejas_Reales' in df_copy.columns:
@@ -2457,13 +2477,22 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
 
         if 'Semana_Siembra_Proyectada' not in df_copy.columns or df_copy['Semana_Siembra_Proyectada'].isna().any():
             df_copy['Semana_Siembra_Proyectada'] = sumar_semanas_iso(sem, SEMANAS_ENRAIZAMIENTO)
+        else:
+            df_copy['Semana_Siembra_Proyectada'] = df_copy['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
 
         if os.path.exists(ARCHIVO_EJECUCION_REAL):
             try:
                 df_existente = pd.read_csv(ARCHIVO_EJECUCION_REAL)
-                df_existente['Semana_Enraizamiento'] = df_existente['Semana_Enraizamiento'].astype(str)
-                df_otras = df_existente[df_existente['Semana_Enraizamiento'] != sem]
-                df_final = pd.concat([df_otras, df_copy], ignore_index=True)
+                if not df_existente.empty and 'Semana_Enraizamiento' in df_existente.columns:
+                    df_existente['Semana_Enraizamiento'] = df_existente['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
+                    if 'Semana_Siembra_Proyectada' in df_existente.columns:
+                        df_existente['Semana_Siembra_Proyectada'] = df_existente['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
+                    # REEMPLAZAR: Excluir estrictamente la semana que se está guardando
+                    df_otras = df_existente[df_existente['Semana_Enraizamiento'] != sem].copy()
+                    df_otras = df_otras[df_otras['Semana_Enraizamiento'].str.len() >= 6]
+                    df_final = pd.concat([df_otras, df_copy], ignore_index=True)
+                else:
+                    df_final = df_copy
             except Exception:
                 df_final = df_copy
         else:
@@ -2656,14 +2685,26 @@ def procesar_carga_masiva_ejecucion(df_input: pd.DataFrame, db: Session = None) 
                 df[cf] = ''
                 
         df_to_save = df[cols_finales].copy()
-        semanas_cargadas = sorted(list(df_to_save['Semana_Enraizamiento'].unique()))
+        # Normalizar semanas en el DataFrame nuevo para garantizar comparaciones consistentes
+        df_to_save['Semana_Enraizamiento'] = df_to_save['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
+        df_to_save['Semana_Siembra_Proyectada'] = df_to_save['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
+        df_to_save = df_to_save[df_to_save['Semana_Enraizamiento'].str.len() >= 6]
+
+        semanas_cargadas = sorted(list(set(df_to_save['Semana_Enraizamiento'].unique()) - {"", "nan"}))
         
         if os.path.exists(ARCHIVO_EJECUCION_REAL):
             try:
                 df_exist = pd.read_csv(ARCHIVO_EJECUCION_REAL)
-                df_exist['Semana_Enraizamiento'] = df_exist['Semana_Enraizamiento'].astype(str)
-                df_otras = df_exist[~df_exist['Semana_Enraizamiento'].isin(semanas_cargadas)]
-                df_final = pd.concat([df_otras, df_to_save], ignore_index=True)
+                if not df_exist.empty and 'Semana_Enraizamiento' in df_exist.columns:
+                    df_exist['Semana_Enraizamiento'] = df_exist['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
+                    if 'Semana_Siembra_Proyectada' in df_exist.columns:
+                        df_exist['Semana_Siembra_Proyectada'] = df_exist['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
+                    # REEMPLAZAR: Descartar totalmente las semanas cargadas en esta subida para no acumular
+                    df_otras = df_exist[~df_exist['Semana_Enraizamiento'].isin(semanas_cargadas)].copy()
+                    df_otras = df_otras[df_otras['Semana_Enraizamiento'].str.len() >= 6]
+                    df_final = pd.concat([df_otras, df_to_save], ignore_index=True)
+                else:
+                    df_final = df_to_save
             except Exception:
                 df_final = df_to_save
         else:

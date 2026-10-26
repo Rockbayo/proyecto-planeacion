@@ -1,0 +1,27 @@
+Semana_Enraizamiento,Fecha_Ingreso,Flor,Color,Variedad,Stock_Cuarto_Frio,Esquejes_Recepcion,Bajas_Descartes,Total_Disponible,Esquejes_Requeridos,Diferencia_Recepcion,Compensacion_Volumen,Reprogramado_Siguiente_Semana,Esquejes_Efectivos_Clavar,Diferencia_Saldo,Bandejas_112_Disponibles,Remanente_Final,Estado_Disponibilidad,Estado_Aprobacion,Observaciones,Esquejes_Recibidos,Esquejes_Clavados_Reales
+202643,2026-10-19,Cushion,Lavender,Allstar,10000,0,0,10000,10508,-10508,0,508,10000,0,89,256,🔴 Reprog. Sig. Sem. (-508),✅ Aprobado y Descontado,Ingreso lote estándar,0,9744
+202643,2026-10-19,Cushion,Pink,Yolanda,12500,0,0,12500,10508,-10508,0,0,10508,1992,94,0,"🔵 Remanente Frío (<0.5 cam, +1,992)",✅ Aprobado y Descontado,Ingreso lote estándar,0,21840
+202643,2026-10-19,Cushion,Purple,Impulse,5200,0,0,5200,10508,-10508,-5200,0,5308,-108,47,0,"🟢 Déficit Cubierto (-5,200)",✅ Aprobado y Descontado,Ingreso lote estándar,0,5264
+202643,2026-10-19,Cushion,Purple,Lovato Purple,5200,0,0,5200,5254,-5254,0,0,5254,-54,47,48,🟢 En Tolerancia (-54),✅ Aprobado y Descontado,Ingreso lote estándar,0,5152
+202643,2026-10-19,Cushion,White,Sherpa,10300,0,0,10300,10508,-10508,0,0,10508,-208,94,220,🟢 En Tolerancia (-208),✅ Aprobado y Descontado,Ingreso lote estándar,0,10080
+202643,2026-10-19,Cushion,White,Skylie,116700,0,0,116700,89318,-89318,0,0,89318,27382,797,27100,"🟢 Excedente Aprovechado (+5,200 esq / 1.0 cam)",✅ Aprobado y Descontado,Ingreso lote estándar,0,89600
+202643,2026-10-19,Cushion,Yellow,Champagne Yellow,8000,0,0,8000,5254,-5254,0,0,5254,2746,47,2736,"🟢 Excedente Aprovechado (+2,600 esq / 0.5 cam)",✅ Aprobado y Descontado,Ingreso lote estándar,0,5264
+202643,2026-10-19,Cushion,Yellow,Hertz,9200,0,0,9200,5254,-5254,0,0,5254,3946,47,3936,"🟢 Excedente Aprovechado (+2,600 esq / 0.5 cam)",✅ Aprobado y Descontado,Ingreso lote estándar,0,5264
+202643,2026-10-19,Daisy,Darkpink,Plasma,19200,0,0,19200,18389,-18389,0,0,18389,811,164,2624,"🔵 Remanente Frío (<0.5 cam, +811)",✅ Aprobado y Descontado,Ingreso lote estándar,0,16576
+202643,2026-10-19,Daisy,Lavender,Melrose Dark,136900,0,0,136900,136604,-136604,0,0,136604,296,1220,820,🟢 En Tolerancia (+296),✅ Aprobado y Descontado,Ingreso lote estándar,0,136080
+202643,2026-10-19,Daisy,Novelty purple,Theron,15400,0,0,15400,15762,-15762,0,0,15762,-362,141,1176,🟢 En Tolerancia (-362),✅ Aprobado y Descontado,Ingreso lote estándar,0,14224
+202643,2026-10-19,Daisy,Pink,Aquarel Pink,10300,0,0,10300,10508,-10508,0,0,10508,-208,94,556,🟢 En Tolerancia (-208),✅ Aprobado y Descontado,Ingreso lote estándar,0,9744
+202643,2026-10-19,Daisy,Pink,Top Dollar Pink,10300,0,0,10300,10508,-10508,0,0,10508,-208,94,0,🟢 En Tolerancia (-208),✅ Aprobado y Descontado,Ingreso lote estándar,0,11200
+202643,2026-10-19,Daisy,Purple,Amor Fancy,21300,0,0,21300,21016,-21016,0,0,21016,284,188,0,🟢 En Tolerancia (+284),✅ Aprobado y Descontado,Ingreso lote estándar,0,41664
+202643,2026-10-19,Daisy,White,Alma,64200,0,0,64200,63048,-63048,0,0,63048,1152,563,0,"🔵 Remanente Frío (<0.5 cam, +1,152)",✅ Aprobado y Descontado,Ingreso lote estándar,0,67200
+202643,2026-10-19,Daisy,White,Spartak,35100,0,0,35100,36778,-36778,0,1678,35100,0,313,0,"🔴 Reprog. Sig. Sem. (-1,678)",✅ Aprobado y Descontado,Ingreso lote estándar,0,35280
+202643,2026-10-19,Daisy,White,Top Dollar,103800,0,0,103800,105080,-105080,0,1280,103800,0,927,1544,"🔴 Reprog. Sig. Sem. (-1,280)",✅ Aprobado y Descontado,Ingreso lote estándar,0,102256
+202643,2026-10-19,Daisy,Yellow,Celebrate,18700,0,0,18700,15762,-15762,0,0,15762,2938,141,2684,"🟢 Excedente Aprovechado (+2,600 esq / 0.5 cam)",✅ Aprobado y Descontado,Ingreso lote estándar,0,16016
+202643,2026-10-19,Daisy,Yellow,Rio,16200,0,0,16200,15762,-15762,0,0,15762,438,141,1192,🟢 En Tolerancia (+438),✅ Aprobado y Descontado,Ingreso lote estándar,0,15008
+202643,2026-10-19,Novelty,Green,Botani,71200,0,0,71200,42032,-42032,0,0,42032,29168,375,28864,"🟢 Excedente Aprovechado (+2,600 esq / 0.5 cam)",✅ Aprobado y Descontado,Ingreso lote estándar,0,42336
+202643,2026-10-19,Novelty,Lavender,Delirock Pink,11800,0,0,11800,10508,-10508,0,0,10508,1292,94,0,"🔵 Remanente Frío (<0.5 cam, +1,292)",✅ Aprobado y Descontado,Ingreso lote estándar,0,19824
+202643,2026-10-19,Novelty,Lavender,Roselle,40000,0,0,40000,29422,-29422,0,0,29422,10578,263,0,"🟢 Excedente Aprovechado (+2,600 esq / 0.5 cam)",✅ Aprobado y Descontado,Ingreso lote estándar,0,51744
+202643,2026-10-19,Novelty,Purple,Delirock,23500,0,0,23500,15762,-15762,5200,0,20962,2538,187,3004,"🟡 Asume Compensación (+5,200)",✅ Aprobado y Descontado,Ingreso lote estándar,0,20496
+202643,2026-10-19,Novelty,White,Nivea,61100,0,0,61100,31524,-31524,0,0,31524,29576,281,29516,"🟢 Excedente Aprovechado (+2,600 esq / 0.5 cam)",✅ Aprobado y Descontado,Ingreso lote estándar,0,31584
+202643,2026-10-19,Novelty,Yellow,Ringer,16200,0,0,16200,5254,-5254,0,0,5254,10946,47,10936,"🟢 Excedente Aprovechado (+2,600 esq / 0.5 cam)",✅ Aprobado y Descontado,Ingreso lote estándar,0,5264
+202643,2026-10-19,Cushion,Lavender,Whoopi,5200,0,0,5200,0,0,0,0,5200,0,46,160,"🟣 Extemporáneo (5,200 a clavar)",✅ Aprobado y Descontado,,0,5040

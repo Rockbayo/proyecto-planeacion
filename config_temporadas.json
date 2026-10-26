@@ -2,26 +2,31 @@
     {
         "Temporada": "Fall",
         "Semana Inicio": 202632,
-        "Semana Fin": 202646
+        "Semana Fin": 202646,
+        "Domingo Activo": false
     },
     {
         "Temporada": "Navidad",
         "Semana Inicio": 202648,
-        "Semana Fin": 202650
+        "Semana Fin": 202650,
+        "Domingo Activo": false
     },
     {
         "Temporada": "San valentin",
         "Semana Inicio": 202703,
-        "Semana Fin": 202705
+        "Semana Fin": 202705,
+        "Domingo Activo": true
     },
     {
         "Temporada": "Madres",
         "Semana Inicio": 202715,
-        "Semana Fin": 202717
+        "Semana Fin": 202717,
+        "Domingo Activo": true
     },
     {
         "Temporada": "Summer",
         "Semana Inicio": 202719,
-        "Semana Fin": 202731
+        "Semana Fin": 202731,
+        "Domingo Activo": false
     }
 ]

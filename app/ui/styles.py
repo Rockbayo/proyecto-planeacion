@@ -931,43 +931,40 @@ div[data-testid="stDownloadButton"] > button[data-testid="baseButton-primary"] *
 .sap-btn-secondary,
 
 button[kind="secondary"], 
-
 .stButton > button:not([kind="primary"]),
-
 button[data-testid="baseButton-secondary"],
-
-button:not([kind="primary"]):not([data-testid="baseButton-primary"]),
-
-div[data-testid="stDownloadButton"] > button:not([kind="primary"]):not([data-testid="baseButton-primary"]) {
-
+div[data-testid="stDownloadButton"] > button:not([kind="primary"]) {
     background-color: var(--sap-bg-surface) !important;
-
     color: var(--sap-text-primary) !important;
-
     border: 1px solid var(--sap-border-strong) !important;
-
     border-radius: 6px !important;
-
     font-weight: 700 !important;
-
     font-size: 0.90rem !important;
-
     padding: 0.55rem 1.25rem !important;
-
     min-height: 44px !important;
-
     display: inline-flex !important;
-
     align-items: center !important;
-
     justify-content: center !important;
-
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
-
     cursor: pointer !important;
-
     transition: all 0.15s ease !important;
+}
 
+/* Excluir explícitamente utilidades internas de Streamlit de estilos de botón genéricos */
+div[data-testid="stTooltipIcon"] button,
+div[data-testid="stTooltipHoverTarget"] button,
+div[data-baseweb="select"] button,
+div[data-baseweb="tag"] button,
+button[aria-label="Clear all"],
+button[aria-label="Remove"] {
+    min-height: unset !important;
+    height: auto !important;
+    width: auto !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
 }
 
 
@@ -1020,72 +1017,180 @@ button[kind="secondary"]:hover *,
 
 
 
-/* C. Formularios (.sap-form-label y .sap-input) */
-
+/* C. Formularios y Filtros Ejecutivos (SAP Fiori Horizon UI) */
 .sap-form-label,
-
 div[data-testid="stWidgetLabel"] label,
-
 div[data-testid="stWidgetLabel"] p {
-
-    color: var(--sap-text-primary) !important;
-
-    font-size: 0.88rem !important;
-
-    font-weight: 700 !important;
-
-    letter-spacing: -0.01em !important;
-
-    margin-bottom: 6px !important;
-
+    color: #475569 !important;
+    font-size: 0.80rem !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.03em !important;
+    margin-bottom: 4px !important;
 }
 
-
-
+/* Inputs de texto, números y fechas */
 .sap-input,
-
-div[data-baseweb="select"] > div, 
-
 div[data-testid="stTextInput"] input, 
-
 div[data-testid="stNumberInput"] input, 
-
 div[data-testid="stDateInput"] input,
-
 textarea {
-
-    min-height: 44px !important;
-
-    border: 1px solid var(--sap-border-strong) !important;
-
-    border-radius: 4px !important;
-
-    padding: 0.55rem 0.85rem !important;
-
-    background-color: var(--sap-bg-surface) !important;
-
+    min-height: 40px !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 8px !important;
+    padding: 0.45rem 0.80rem !important;
+    background-color: #FFFFFF !important;
     color: var(--sap-text-primary) !important;
-
-    font-size: 0.92rem !important;
-
+    font-size: 0.88rem !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+    transition: all 0.15s ease !important;
 }
 
-
-
-div[data-baseweb="select"] > div:focus-within, 
+div[data-testid="stTextInput"] input:hover, 
+div[data-testid="stNumberInput"] input:hover, 
+div[data-testid="stDateInput"] input:hover,
+textarea:hover {
+    border-color: #94A3B8 !important;
+}
 
 div[data-testid="stTextInput"] input:focus, 
-
-div[data-testid="stNumberInput"] input:focus,
-
+div[data-testid="stNumberInput"] input:focus, 
+div[data-testid="stDateInput"] input:focus,
 textarea:focus {
+    border-color: #0070F2 !important;
+    outline: none !important;
+    box-shadow: 0 0 0 3px rgba(0, 112, 242, 0.15) !important;
+}
 
-    border-color: var(--sap-brand-primary) !important;
+/* Selectbox y MultiSelect: Contenedor Principal Fiori */
+div[data-baseweb="select"] {
+    border: none !important;
+    background: transparent !important;
+}
 
-    outline: 2px solid var(--sap-focus-ring) !important;
+div[data-baseweb="select"] > div:first-child {
+    min-height: 40px !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 8px !important;
+    background-color: #FFFFFF !important;
+    padding: 2px 8px !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+    transition: all 0.15s ease !important;
+}
 
-    outline-offset: 1px !important;
+div[data-baseweb="select"] > div:first-child:hover {
+    border-color: #94A3B8 !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06) !important;
+}
 
+div[data-baseweb="select"] > div:first-child:focus-within {
+    border-color: #0070F2 !important;
+    box-shadow: 0 0 0 3px rgba(0, 112, 242, 0.15) !important;
+    outline: none !important;
+}
+
+/* Eliminar bordes espurios en iconos internos del select */
+div[data-baseweb="select"] div:not(:first-child) {
+    border: none !important;
+    box-shadow: none !important;
+}
+
+div[data-baseweb="select"] button,
+div[data-baseweb="select"] svg {
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+/* Pastillas / Chips de MultiSelect estilo Fiori Horizon */
+div[data-baseweb="tag"] {
+    background-color: #EFF6FF !important;
+    border: 1px solid #BFDBFE !important;
+    border-radius: 16px !important;
+    padding: 2px 10px !important;
+    margin: 2px 4px 2px 0 !important;
+    box-shadow: none !important;
+    height: 28px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+}
+
+div[data-baseweb="tag"] span {
+    color: #1D4ED8 !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+}
+
+div[data-baseweb="tag"] [role="button"],
+div[data-baseweb="tag"] button,
+div[data-baseweb="tag"] svg {
+    color: #64748B !important;
+    margin-left: 4px !important;
+    border: none !important;
+    background: transparent !important;
+    border-radius: 50% !important;
+    padding: 0 !important;
+    width: 14px !important;
+    height: 14px !important;
+    cursor: pointer !important;
+    transition: color 0.15s ease !important;
+}
+
+div[data-baseweb="tag"] [role="button"]:hover,
+div[data-baseweb="tag"] button:hover {
+    color: #EF4444 !important;
+    background-color: rgba(239, 68, 68, 0.1) !important;
+}
+
+/* Menú desplegable flotante (Popover de opciones) */
+div[data-baseweb="popover"],
+div[data-baseweb="menu"],
+ul[role="listbox"] {
+    border-radius: 8px !important;
+    border: 1px solid #E2E8F0 !important;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.06) !important;
+    background-color: #FFFFFF !important;
+    padding: 4px !important;
+}
+
+li[role="option"] {
+    border-radius: 6px !important;
+    padding: 8px 12px !important;
+    font-size: 0.86rem !important;
+    color: #1E293B !important;
+    margin: 2px 0 !important;
+}
+
+li[role="option"]:hover,
+li[role="option"][aria-selected="true"] {
+    background-color: #F1F5F9 !important;
+    color: #0070F2 !important;
+    font-weight: 600 !important;
+}
+
+/* Botón de ayuda/tooltip discreto */
+div[data-testid="stTooltipIcon"] button {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: unset !important;
+    height: auto !important;
+    width: auto !important;
+    box-shadow: none !important;
+    color: #94A3B8 !important;
+}
+
+div[data-testid="stTooltipIcon"] button:hover {
+    color: #0070F2 !important;
+    background: transparent !important;
+    border: none !important;
+}
+
+div[data-testid="stTooltipIcon"] svg {
+    width: 15px !important;
+    height: 15px !important;
 }
 
 
@@ -1619,15 +1724,134 @@ section[data-testid="stSidebar"] div[data-testid="stRadio"] label:has([aria-chec
 /* H. Tablas y DataFrames */
 
 div[data-testid="stDataFrame"], div[data-testid="stTable"] {
-
     background: var(--sap-bg-surface) !important;
-
     border: 1px solid var(--sap-border-subtle) !important;
-
     border-radius: 8px !important;
-
     box-shadow: var(--sap-shadow-card) !important;
+}
 
+div[data-testid="stDataFrame"] th,
+div[data-testid="stDataFrame"] div[role="columnheader"],
+div[data-testid="stDataFrame"] div[role="columnheader"] span {
+    font-weight: 700 !important;
+    color: #0F172A !important;
+    background-color: #F1F5F9 !important;
+}
+
+div[data-testid="stTable"] table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+}
+
+div[data-testid="stTable"] th {
+    background: #F1F5F9 !important;
+    color: #0F172A !important;
+    font-weight: 700 !important;
+    border-bottom: 2px solid #CBD5E1 !important;
+    padding: 10px 14px !important;
+    font-size: 0.85rem !important;
+}
+
+div[data-testid="stTable"] td {
+    padding: 8px 12px !important;
+    border-bottom: 1px solid #E2E8F0 !important;
+    font-size: 0.84rem !important;
+}
+
+/* ====================================================================
+   SISTEMA DE TABLAS EJECUTIVAS CORPORATIVAS (SAP FIORI HORIZON)
+   ==================================================================== */
+.fiori-table-container {
+    overflow: auto;
+    border: 1px solid #D5DADD;
+    border-radius: 8px;
+    background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    margin-bottom: 14px;
+}
+
+.fiori-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: '72', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 0.84rem;
+}
+
+.fiori-table thead tr {
+    background: #F1F5F9;
+    border-bottom: 2px solid #CBD5E1;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.fiori-table th {
+    padding: 10px 12px;
+    font-weight: 700;
+    color: #0F172A;
+    white-space: nowrap;
+    border-right: 1px solid #E2E8F0;
+    background: #F1F5F9;
+}
+
+.fiori-table th.th-total {
+    background-color: #E2E8F0 !important;
+    font-weight: 800 !important;
+    color: #0F172A !important;
+}
+
+.fiori-table tbody tr {
+    border-bottom: 1px solid #E2E8F0;
+}
+
+.fiori-table tbody tr:nth-child(even) {
+    background-color: #F8FAFC;
+}
+
+.fiori-table tbody tr:hover {
+    background-color: #EDF2F7;
+}
+
+.fiori-table td {
+    padding: 8px 12px;
+    white-space: nowrap;
+    border-right: 1px solid #E2E8F0;
+}
+
+.fiori-table td.td-num {
+    text-align: right;
+    font-family: Consolas, 'Liberation Mono', Menlo, Courier, monospace;
+}
+
+.fiori-table td.td-meta {
+    font-weight: 600;
+    color: #1E293B;
+}
+
+.fiori-table td.td-total-col {
+    background-color: #F8FAFC;
+    font-weight: 800;
+    color: #0F172A;
+    text-align: right;
+    font-family: Consolas, 'Liberation Mono', Menlo, Courier, monospace;
+}
+
+.fiori-table tr.tr-total-general {
+    background: #EEF2F6 !important;
+    border-top: 2px solid #CBD5E1 !important;
+    position: sticky;
+    bottom: 0;
+    z-index: 8;
+}
+
+.fiori-table tr.tr-total-general td {
+    font-weight: 800 !important;
+    color: #0F172A !important;
+}
+
+.fiori-table tr.tr-total-general td.td-total-col {
+    background-color: #E2E8F0 !important;
+    font-weight: 900 !important;
 }
 
 
@@ -2383,4 +2607,113 @@ def render_sap_alert(tipo: str, mensaje: str):
     """
 
     st.markdown(html, unsafe_allow_html=True)
+
+
+def render_fiori_table_html(
+    df, 
+    cols_order=None, 
+    numeric_cols=None, 
+    format_dict=None, 
+    total_col="TOTAL", 
+    total_row_val="TOTAL GENERAL", 
+    total_row_col="Variedad", 
+    max_height="520px", 
+    meta_cols=None,
+    highlight_dif=False,
+    highlight_pct=False,
+    empty_msg="No hay datos para mostrar."
+):
+    """
+    Renderiza una tabla ejecutiva de alta estética basada en SAP Fiori Horizon.
+    - Encabezados fijados (sticky) con fondo #F1F5F9 y fuente en negrita (700).
+    - Fila de TOTAL GENERAL fijada al fondo con estilo reforzado (800) y borde contrastante.
+    - Columna de TOTAL destacada con fondo sutil (#F8FAFC) y negrita (800).
+    - Números formateados con coma de miles y tipografía monospace alineada a la derecha.
+    - Metadatos (Flor, Color, Variedad, etc.) en negrita suave (600) alineados a la izquierda.
+    """
+    import pandas as pd
+    if df is None or df.empty:
+        st.info(empty_msg)
+        return
+
+    cols = list(cols_order) if cols_order else list(df.columns)
+    
+    if numeric_cols is None:
+        numeric_cols = [c for c in cols if pd.api.types.is_numeric_dtype(df[c]) or c == total_col or str(c).startswith('202')]
+
+    if meta_cols is None:
+        meta_cols = [c for c in cols if c not in numeric_cols]
+
+    html = []
+    style_container = f'max-height: {max_height};' if max_height else ''
+    html.append(f'<div class="fiori-table-container" style="{style_container}">')
+    html.append('<table class="fiori-table">')
+    
+    # thead
+    html.append('<thead><tr>')
+    for c in cols:
+        th_cls = "th-total" if c == total_col else ""
+        align = "text-align: right;" if c in numeric_cols else "text-align: left;"
+        html.append(f'<th class="{th_cls}" style="{align}">{c}</th>')
+    html.append('</tr></thead><tbody>')
+
+    # tbody
+    for r_idx, (_, row) in enumerate(df.iterrows()):
+        is_tot_row = False
+        if total_row_col and total_row_col in row.index:
+            if str(row[total_row_col]).strip() == total_row_val:
+                is_tot_row = True
+        elif total_row_val:
+            for val in row.values:
+                if str(val).strip() == total_row_val:
+                    is_tot_row = True
+                    break
+
+        tr_cls = "tr-total-general" if is_tot_row else ""
+        html.append(f'<tr class="{tr_cls}">')
+        
+        for c in cols:
+            val = row.get(c, "")
+            is_tot_c = (c == total_col)
+            
+            if c in numeric_cols:
+                td_cls = "td-total-col" if is_tot_c else "td-num"
+                
+                try:
+                    num_v = float(val) if pd.notna(val) else 0.0
+                    fmt = format_dict.get(c, "{:,.0f}") if format_dict else "{:,.0f}"
+                    val_str = fmt.format(num_v)
+                except Exception:
+                    val_str = str(val)
+
+                inline_style = ""
+                if highlight_dif and ("Brecha" in c or "Diferencia" in c):
+                    try:
+                        n = float(val)
+                        if n < -500:
+                            inline_style = "color: #DC2626; font-weight: 700; background-color: #FEF2F2;"
+                        elif n > 500:
+                            inline_style = "color: #059669; font-weight: 700; background-color: #ECFDF5;"
+                        else:
+                            inline_style = "color: #64748B; font-weight: 600;"
+                    except Exception:
+                        pass
+                elif highlight_pct and "%" in c:
+                    try:
+                        n = float(val)
+                        col_c = '#047857' if n >= 95 else ('#D97706' if n >= 85 else '#DC2626')
+                        inline_style = f"color: {col_c}; font-weight: 700;"
+                    except Exception:
+                        pass
+
+                html.append(f'<td class="{td_cls}" style="{inline_style}">{val_str}</td>')
+            else:
+                td_cls = "td-meta"
+                html.append(f'<td class="{td_cls}">{val}</td>')
+
+        html.append('</tr>')
+
+    html.append('</tbody></table></div>')
+    st.markdown("".join(html), unsafe_allow_html=True)
+
 
