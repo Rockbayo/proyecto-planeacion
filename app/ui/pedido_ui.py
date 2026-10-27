@@ -16,10 +16,24 @@ from app.services.ocupacion_service import (
     AREA_PRODUCTIVA_ACTUAL_M2,
     AREA_PRODUCTIVA_REDUCIDA_M2
 )
+from app.ui.styles import render_fiori_table_html
 
 def get_iso_week_string(dt: date) -> str:
     y, w, _ = dt.isocalendar()
     return f"S{y}{w:02d}"
+
+def sumar_semanas_iso(sem_str: str, n_semanas: int = 4) -> str:
+    """Suma n semanas a un código ISO (ej. 'S202640' -> 'S202644' o '202640' -> '202644')."""
+    s = str(sem_str).replace('S', '').replace('s', '').strip()
+    try:
+        y = int(s[:4])
+        w = int(s[4:])
+        dt = date.fromisocalendar(y, w, 1) + timedelta(weeks=n_semanas)
+        iso = dt.isocalendar()
+        prefix = 'S' if str(sem_str).strip().startswith(('S', 's')) else ''
+        return f"{prefix}{iso.year}{iso.week:02d}"
+    except Exception:
+        return str(sem_str)
 
 def obtener_stats_jerarquicos(db, alpha: float = None, num_ciclos: int = None):
     """
@@ -259,6 +273,116 @@ def render_pedido_module(db):
     vars_db = db.query(Variedad).all()
     v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db}
 
+    # Métricas Globales para Tarjetas Ejecutivas Fiori (122px)
+    tot_esq_plan = 0.0
+    tot_camas_plan = 0.0
+    prom_esq_cama_plan = 4845.0
+    plan_det_path = "Plan_Aprobado_Detallado.csv"
+    if os.path.exists(plan_det_path):
+        try:
+            df_det_top = pd.read_csv(plan_det_path)
+            if 'Esquejes' in df_det_top.columns:
+                tot_esq_plan = float(df_det_top['Esquejes'].sum())
+            if 'Camas' in df_det_top.columns:
+                tot_camas_plan = float(df_det_top['Camas'].sum())
+            if tot_camas_plan > 0 and tot_esq_plan > 0:
+                prom_esq_cama_plan = tot_esq_plan / tot_camas_plan
+        except Exception:
+            pass
+
+    if tot_esq_plan == 0 and os.path.exists(plan_file_path):
+        try:
+            col_cap = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_plan.columns else 'Suma de Tallos'
+            if col_cap in df_plan.columns:
+                tot_tallos = pd.to_numeric(df_plan[col_cap], errors='coerce').sum()
+                tot_esq_plan = tot_tallos / 0.808
+                tot_camas_plan = tot_esq_plan / 4845.0
+        except Exception:
+            pass
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    with c1:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🔒 Ventana Congelada (S&OP)</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Zona Firme</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {sem_firme_default} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">(+24 sem)</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Horizonte regular: <b>{sem_firme_default} en adelante</b>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with c2:
+        with st.container(border=True):
+            txt_esq = f"{tot_esq_plan / 1_000_000:.2f}M" if tot_esq_plan >= 1_000_000 else f"{tot_esq_plan:,.0f}"
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📦 Material Vegetal en Plan</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">Calibrado</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {txt_esq} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes totales</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Requerimiento total: <b>Propagación y proveedores</b>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with c3:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🛏️ Camas Físicas a Sembrar</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #F1F5F9; color: #475569;">Capacidad</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {tot_camas_plan:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas estimadas</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Densidad promedio: <b>~{prom_esq_cama_plan:,.0f} esq/cama</b>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with c4:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📐 Dimensionamiento Dinámico</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #FEF3C7; color: #B45309;">Por Nave</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    Calibrado <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">según m² bloque</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #D97706; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Gobernanza: <b>Protege B01-B03 y B05-B06</b>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
     tab_firme, tab_extemporaneo, tab_cancelacion = st.tabs([
         "📦 Pedido Mensual Regular en Firme (+24 Semanas)", 
         "🚨 Pedidos Extemporáneos Reactivos (< 24 Semanas)",
@@ -275,12 +399,12 @@ def render_pedido_module(db):
         with st.container(border=True):
             st.markdown(f"""
             🔒 **Horizonte Congelado Inmutable (24 Semanas — S&OP Freeze Zone):**
-            * **Regla Inmutable:** Las semanas entre la semana actual (**{sem_actual}**) y **{sem_firme_default}** (24 semanas) ya se encuentran comprometidas en firme y contratadas con las casas de propagación. **No pueden modificarse ni recalcularse en este ciclo regular**.
+            * **Regla Inmutable:** Las semanas entre la semana actual (**{sem_actual}**) y **{sem_firme_default}** (24 semanas) ya se encuentran comprometidas en firme y contratadas con propagación. **No pueden modificarse ni recalcularse en este ciclo regular**.
             * **Horizonte Ejecutable en Firme:** El cálculo del pedido regular aplica estrictamente a partir de **{sem_firme_default}** en adelante.
             * **Régimen de Área Reducida:** Este horizonte regular opera 100% bajo la capacidad reducida de **62,212 m²** (1,120 camas comerciales que rige desde la **Semana 2648**), calibrado dinámicamente según el bloque de destino.
             """)
 
-        col_h1, col_h2 = st.columns([1.5, 2.5])
+        col_h1, col_h2 = st.columns([1.5, 2.5], vertical_alignment="bottom")
         with col_h1:
             sem_inicio_firme = st.text_input("Semana Inicio de Pedido Firme", value=sem_firme_default, key="sem_inicio_firme")
             if sem_inicio_firme < sem_firme_default:
@@ -291,7 +415,7 @@ def render_pedido_module(db):
 
         st.markdown("#### 📐 Configuración de Dimensionamiento de Camas y Material Vegetal")
         with st.container(border=True):
-            col_cfg1, col_cfg2, col_cfg3 = st.columns([1.8, 1.6, 1.2])
+            col_cfg1, col_cfg2, col_cfg3 = st.columns([1.8, 1.6, 1.2], vertical_alignment="bottom")
             with col_cfg1:
                 modo_dim = st.selectbox(
                     "Modo de Dimensionamiento de Camas:",
@@ -336,7 +460,7 @@ def render_pedido_module(db):
                     key="slider_pct_buffer"
                 )
 
-            col_sub1, col_sub2 = st.columns([2, 1])
+            col_sub1, col_sub2 = st.columns([2, 1], vertical_alignment="bottom")
             with col_sub1:
                 base_area_sel = st.radio(
                     "Base de Área de Cama:",
@@ -362,7 +486,7 @@ def render_pedido_module(db):
                         f"Esquejes a Pedir (+{pct_buffer_val}% Buffer)": d_b.get("esquejes_cama", 0),
                         "Ajuste vs Estándar 5,200": f"{d_b.get('dif_vs_5200', 0):+d} esq/cama"
                     })
-                st.dataframe(pd.DataFrame(tbl_rows), width="stretch", hide_index=True)
+                render_fiori_table_html(pd.DataFrame(tbl_rows), max_height="320px")
 
         if st.button("Calcular Pedido Consolidado en Firme", type="primary", key="btn_gen_pedido_firme"):
             with st.spinner("Calculando curvas dinámicas, rotación de bloques y dimensionamiento de esquejes..."):
@@ -510,36 +634,52 @@ def render_pedido_module(db):
             total_v = df_pivot_f['Variedad'].nunique()
 
             m1, m2, m3, m4, m5 = st.columns(5)
-            m1.metric("Total Esquejes Firme", f"{total_esq:,.0f}")
-            m2.metric("Total Camas Calibradas", f"{total_cam:,.0f} camas")
-            m3.metric("Promedio Esquejes/Cama", f"{prom_esq_cama:,.0f} esq", f"vs 5,200 std")
-            if dif_neta < 0:
-                m4.metric("Ahorro por Sobre-Pedido", f"{abs(dif_neta):,.0f} esq", "Evita pérdidas en B05/B06", delta_color="normal")
-            else:
-                m4.metric("Protección Faltantes", f"+{dif_neta:,.0f} esq", "Camas grandes B01/B03 abastecidas", delta_color="normal")
-            m5.metric("Variedades en Pedido", f"{total_v:,}", f"{len(semanas_cols)} semanas")
+            with m1:
+                with st.container(border=True):
+                    st.caption("Total Esquejes Firme")
+                    st.markdown(f"**{total_esq:,.0f}**")
+            with m2:
+                with st.container(border=True):
+                    st.caption("Total Camas Calibradas")
+                    st.markdown(f"**{total_cam:,.0f}** camas")
+            with m3:
+                with st.container(border=True):
+                    st.caption("Promedio Esquejes/Cama")
+                    st.markdown(f"**{prom_esq_cama:,.0f}** esq")
+            with m4:
+                with st.container(border=True):
+                    lbl_ahorro = "Ahorro Sobre-Pedido" if dif_neta < 0 else "Protección Faltantes"
+                    val_ahorro = f"{abs(dif_neta):,.0f} esq" if dif_neta < 0 else f"+{dif_neta:,.0f} esq"
+                    st.caption(lbl_ahorro)
+                    st.markdown(f"**{val_ahorro}**")
+            with m5:
+                with st.container(border=True):
+                    st.caption("Variedades en Pedido")
+                    st.markdown(f"**{total_v:,}** ({len(semanas_cols)} sem)")
 
-            st.dataframe(df_pivot_f, width='stretch')
+            df_pivot_display = df_pivot_f.copy()
+            total_row = {'Flor': '', 'Color': '', 'Variedad': 'TOTAL GENERAL'}
+            for sc in semanas_cols:
+                total_row[sc] = df_pivot_display[sc].sum()
+            df_pivot_display = pd.concat([df_pivot_display, pd.DataFrame([total_row])], ignore_index=True)
+            render_fiori_table_html(
+                df_pivot_display,
+                total_row_val="TOTAL GENERAL",
+                total_row_col="Variedad",
+                max_height="520px"
+            )
 
             with st.expander("🔍 Auditoría Detallada: Dimensionamiento por Bloque, Curvas y Rendimientos", expanded=False):
                 st.markdown("##### 📊 Distribución de Camas y Esquejes por Bloque Tentativo")
                 if not df_audit_firme.empty and 'Bloque_Destino' in df_audit_firme.columns:
-                    col_ab1, col_ab2 = st.columns([1.5, 2.5])
+                    col_ab1, col_ab2 = st.columns([1.8, 2.2], vertical_alignment="top")
                     with col_ab1:
                         df_bloque_sum = df_audit_firme.groupby('Bloque_Destino').agg(
                             Camas=('Camas', 'sum'),
                             Esquejes=('Esquejes_Pedir', 'sum'),
-                            Ahorro_vs_5200=('Ajuste_vs_5200', lambda x: -x.sum())
-                        ).reset_index()
-                        st.dataframe(
-                            df_bloque_sum.style.format({
-                                'Camas': '{:,.0f}',
-                                'Esquejes': '{:,.0f}',
-                                'Ahorro_vs_5200': '{:+,.0f}'
-                            }),
-                            width='stretch',
-                            hide_index=True
-                        )
+                            Ajuste_vs_5200=('Ajuste_vs_5200', lambda x: -x.sum())
+                        ).reset_index().rename(columns={'Ajuste_vs_5200': 'Ahorro_vs_5200'})
+                        render_fiori_table_html(df_bloque_sum, max_height="280px")
                     with col_ab2:
                         metodos_resumen = df_audit_firme.groupby('Metodo_Curva')['Variedad'].nunique()
                         st.markdown("**Variedades por Origen de Curva Biológica:**")
@@ -550,17 +690,9 @@ def render_pedido_module(db):
                 st.markdown("##### 📋 Detalle Fila por Fila (Auditoría Integral)")
                 cols_show = ['Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Pedido', 'Bloque_Destino', 'Area_Cama_m2', 'Esquejes_Cama', 'Camas', 'Esquejes_Pedir', 'Aprovechamiento_%', 'Dia_Pico', 'Metodo_Curva']
                 cols_avail = [c for c in cols_show if c in df_audit_firme.columns]
-                st.dataframe(
-                    df_audit_firme[cols_avail].head(200).style.format({
-                        'Area_Cama_m2': '{:.1f} m²',
-                        'Esquejes_Cama': '{:,.0f}',
-                        'Camas': '{:.0f}',
-                        'Esquejes_Pedir': '{:,.0f}',
-                        'Aprovechamiento_%': '{:.1f}%',
-                        'Dia_Pico': '{:.0f} d'
-                    }),
-                    width='stretch',
-                    hide_index=True
+                render_fiori_table_html(
+                    df_audit_firme[cols_avail].head(200),
+                    max_height="400px"
                 )
 
             excel_consolidado_completo = exportar_matriz_estandar_erp(
@@ -612,7 +744,7 @@ def render_pedido_module(db):
         )
 
         if modo_ext == "⚡ Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)":
-            c_ext1, c_ext2 = st.columns([2, 1])
+            c_ext1, c_ext2 = st.columns([2, 1], vertical_alignment="bottom")
             with c_ext1:
                 st.info(f"📅 **Ventana Ejecutable:** Analiza pedidos entre **{sem_siguiente}** y **{sem_firme_default}**, cruzando el Plan contra el ForeCast consolidado de 52 semanas.")
             with c_ext2:
@@ -827,25 +959,39 @@ def render_pedido_module(db):
             st.divider()
             st.markdown("### 📋 Resumen del Pedido Extemporáneo (Salidas para Planeación)")
             
-            kpi_e1, kpi_e2, kpi_e3, kpi_e4 = st.columns(4)
             tot_esq_ext = df_ext['Esquejes'].sum()
             tot_cam_ext = df_ext['Camas_5200'].sum()
             tot_def_ext = df_ext['Deficit_Tallos'].sum()
             tot_vars_ext = df_ext['Variedad'].nunique()
 
-            kpi_e1.metric("Esquejes Extemporáneos", f"{tot_esq_ext:,.0f}")
-            kpi_e2.metric("Camas Adicionales (5,200)", f"{tot_cam_ext:,.0f}")
-            kpi_e3.metric("Déficit de Tallos Cubierto", f"{tot_def_ext:,.0f}")
-            kpi_e4.metric("Variedades Afectadas", f"{tot_vars_ext:,}")
+            kpi_e1, kpi_e2, kpi_e3, kpi_e4 = st.columns(4)
+            with kpi_e1:
+                with st.container(border=True):
+                    st.caption("Esquejes Extemporáneos")
+                    st.markdown(f"**{tot_esq_ext:,.0f}**")
+            with kpi_e2:
+                with st.container(border=True):
+                    st.caption("Camas Adicionales (5,200)")
+                    st.markdown(f"**{tot_cam_ext:,.0f}**")
+            with kpi_e3:
+                with st.container(border=True):
+                    st.caption("Déficit de Tallos Cubierto")
+                    st.markdown(f"**{tot_def_ext:,.0f}**")
+            with kpi_e4:
+                with st.container(border=True):
+                    st.caption("Variedades Afectadas")
+                    st.markdown(f"**{tot_vars_ext:,}**")
 
-            # Detalle en pantalla para el equipo de planeación
-            st.dataframe(
-                df_ext[[
-                    'Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Pedido',
-                    'Tallos_Plan', 'Tallos_ForeCast', 'Balance_Color_Neto', 'Deficit_Tallos',
-                    'Aprovechamiento_%', 'Camas_5200', 'Esquejes', 'Motivo'
-                ]],
-                width='stretch'
+            # Detalle ejecutivo en estándar Fiori Horizon
+            cols_ext_disp = [
+                'Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Pedido',
+                'Tallos_Plan', 'Tallos_ForeCast', 'Balance_Color_Neto', 'Deficit_Tallos',
+                'Aprovechamiento_%', 'Camas_5200', 'Esquejes', 'Motivo'
+            ]
+            cols_ext_avail = [c for c in cols_ext_disp if c in df_ext.columns]
+            render_fiori_table_html(
+                df_ext[cols_ext_avail],
+                max_height="480px"
             )
 
             # Generación del archivo en formato estándar ERP (idéntico al pedido regular)
@@ -893,7 +1039,7 @@ def render_pedido_module(db):
         )
 
         if modo_canc.startswith("⚡"):
-            col_c1, col_c2 = st.columns([2, 1])
+            col_c1, col_c2 = st.columns([2, 1], vertical_alignment="bottom")
             with col_c1:
                 st.info(f"💡 Se evalúa la proyección consolidada contra el Plan más 10% de holgura por Grupo Color. Solo cancelaciones ≥ 1 cama completa entre **{sem_siguiente}** y **{sem_firme_default}**.")
             with col_c2:
@@ -1064,7 +1210,7 @@ def render_pedido_module(db):
                 * **Acción:** Cuantifica y genera la lista oficial de cancelaciones para recortar el material sobrante preservando la estructura del pedido.
                 """)
 
-                col_red1, col_red2 = st.columns([2, 1])
+                col_red1, col_red2 = st.columns([2, 1], vertical_alignment="bottom")
                 with col_red1:
                     st.info(f"📅 **Ventana Ejecutable:** Pedidos entre **{sem_siguiente}** y **{sem_firme_default}** con siembra >= **S{SEMANA_CORTE_REDUCCION_AREA}**.")
                 with col_red2:
@@ -1181,9 +1327,18 @@ def render_pedido_module(db):
             cond_casos = (df_canc['Es_Segura'] == False).sum()
 
             kpi_s1, kpi_s2, kpi_s3 = st.columns(3)
-            kpi_s1.metric("Total Excedentes Detectados", f"{tot_esq_canc:,.0f} esq", f"{len(df_canc)} casos")
-            kpi_s2.metric("🟢 Cancelaciones Seguras Ya", f"{seg_esq:,.0f} esq", f"{seg_casos} casos (Protege Plan Finca)")
-            kpi_s3.metric("🟡 Condicionadas a Propagación", f"{cond_esq:,.0f} esq", f"{cond_casos} casos (En espera)")
+            with kpi_s1:
+                with st.container(border=True):
+                    st.caption("Total Excedentes Detectados")
+                    st.markdown(f"**{tot_esq_canc:,.0f} esq** ({len(df_canc)} casos)")
+            with kpi_s2:
+                with st.container(border=True):
+                    st.caption("🟢 Cancelaciones Seguras Ya")
+                    st.markdown(f"**{seg_esq:,.0f} esq** ({seg_casos} casos)")
+            with kpi_s3:
+                with st.container(border=True):
+                    st.caption("🟡 Condicionadas a Propagación")
+                    st.markdown(f"**{cond_esq:,.0f} esq** ({cond_casos} casos)")
 
             criterio_canc = st.radio(
                 "Filtro de Gobernanza para Descarga y Análisis:",
@@ -1206,16 +1361,28 @@ def render_pedido_module(db):
             if df_canc_mostrar.empty:
                 st.info("No hay cancelaciones bajo el criterio seleccionado.")
             else:
-                kpi_c1, kpi_c2, kpi_c3, kpi_c4 = st.columns(4)
                 m_tot_esq = df_canc_mostrar['Esquejes_a_Cancelar'].sum()
                 m_tot_cam = df_canc_mostrar['Camas_a_Cancelar'].sum()
                 m_tot_exc = df_canc_mostrar['Excedente_Tallos'].sum()
                 m_tot_vars = df_canc_mostrar['Variedad'].nunique()
 
-                kpi_c1.metric("Esquejes en Vista", f"{m_tot_esq:,.0f}")
-                kpi_c2.metric("Camas en Vista (5,200)", f"{m_tot_cam:,.0f}")
-                kpi_c3.metric("Excedente Tallos Neutralizado", f"{m_tot_exc:,.0f}")
-                kpi_c4.metric("Variedades en Vista", f"{m_tot_vars:,}")
+                kpi_c1, kpi_c2, kpi_c3, kpi_c4 = st.columns(4)
+                with kpi_c1:
+                    with st.container(border=True):
+                        st.caption("Esquejes en Vista")
+                        st.markdown(f"**{m_tot_esq:,.0f}**")
+                with kpi_c2:
+                    with st.container(border=True):
+                        st.caption("Camas en Vista (5,200)")
+                        st.markdown(f"**{m_tot_cam:,.0f}**")
+                with kpi_c3:
+                    with st.container(border=True):
+                        st.caption("Excedente Neutralizado")
+                        st.markdown(f"**{m_tot_exc:,.0f} tallos**")
+                with kpi_c4:
+                    with st.container(border=True):
+                        st.caption("Variedades en Vista")
+                        st.markdown(f"**{m_tot_vars:,}**")
 
                 cols_mostrar = [
                     'Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Cancelacion',
@@ -1225,7 +1392,10 @@ def render_pedido_module(db):
                 ]
                 cols_mostrar = [c for c in cols_mostrar if c in df_canc_mostrar.columns]
 
-                st.dataframe(df_canc_mostrar[cols_mostrar], width='stretch')
+                render_fiori_table_html(
+                    df_canc_mostrar[cols_mostrar],
+                    max_height="480px"
+                )
 
                 excel_canc_erp = exportar_matriz_estandar_erp(
                     df_canc_mostrar, col_semana='Semana_Cancelacion', col_valor='Esquejes_a_Cancelar'

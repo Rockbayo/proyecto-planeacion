@@ -153,10 +153,10 @@ MODULE_METADATA = {
         "badge_type": "info"
     },
     "Pedido Material Vegetal": {
-        "breadcrumb": "PLANEACIÓN Y ESQUEJES > PEDIDO DE ESQUEJES",
+        "breadcrumb": "MATERIAL VEGETAL > PEDIDO DE ESQUEJES",
         "title": "Solicitud y Seguimiento de Pedido de Esquejes",
-        "subtitle": "Control de pedidos a proveedores con 24 semanas de anticipación, cambios a tiempo y variedades que salen.",
-        "floorplan": "Vista: Control de Pedidos a Proveedores",
+        "subtitle": "Control de órdenes regulares en firme (+24 sem), pedidos extemporáneos reactivos y cancelaciones de excedentes.",
+        "floorplan": "Vista: Control de Pedidos de Material Vegetal",
         "badge": "Pedido al Día",
         "badge_type": "ok"
     },
