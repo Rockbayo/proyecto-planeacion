@@ -26,6 +26,11 @@ from app.services.enraizamiento_service import (
     ESQUEJES_POR_CAMA_ESTANDAR,
     calcular_esquejes_efectivos_clavar,
     calcular_estado_disponibilidad,
+    cargar_historico_enraizamiento,
+    guardar_correccion_historica,
+    ARCHIVO_CIERRE_ENRAIZAMIENTO,
+    ARCHIVO_EJECUCION_REAL,
+    ARCHIVO_INVENTARIO_RECEPCION,
 )
 from app.ui.styles import render_fiori_table_html, render_sap_badge
 
@@ -290,10 +295,11 @@ def render_enraizamiento_module(db):
     # =========================================================================
     # CONSOLIDACIÓN EN 3 PESTAÑAS OPERATIVAS LIMPIAS
     # =========================================================================
-    tab_plano, tab_inventario, tab_ejecutado = st.tabs([
+    tab_plano, tab_inventario, tab_ejecutado, tab_historico = st.tabs([
         "📋 Plano Operativo Semanal",
         "📦 Control de Inventario y Recepción",
-        "✅ Registro de Ejecutado Real"
+        "✅ Registro de Ejecutado Real",
+        "📜 Histórico y Auditoría de Enraizamiento"
     ])
 
     # -------------------------------------------------------------------------
@@ -776,3 +782,227 @@ def render_enraizamiento_module(db):
                     st.toast("🔒 Semana aprobada y descontada.")
                 else:
                     st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
+
+    # -------------------------------------------------------------------------
+    # PESTAÑA 4: HISTÓRICO Y AUDITORÍA DE ENRAIZAMIENTO
+    # -------------------------------------------------------------------------
+    with tab_historico:
+        st.subheader("📜 Historial de Enraizamiento y Auditoría de Cierres")
+        st.caption("Consulta histórica plurianual, trazabilidad de semanas pasadas y corrección retroactiva con idempotencia garantizada (sin duplicación de filas).")
+
+        # Filtros Superiores
+        with st.container(border=True):
+            col_t_reg, col_f_sem, col_f_var = st.columns([1.5, 1.3, 1.2])
+            with col_t_reg:
+                tipo_registro = st.selectbox(
+                    "Tipo de Registro Histórico:",
+                    [
+                        "🏆 Cierres Semanales Consolidados (Aprobados)",
+                        "✅ Ejecución Real de Clavado (Día a Día)",
+                        "📦 Control de Inventario y Recepciones Cuarto Frío"
+                    ],
+                    index=0,
+                    key="hist_tipo_registro"
+                )
+
+            # Cargar dataset según tipo
+            if "Cierres" in tipo_registro:
+                df_hist_raw = cargar_historico_enraizamiento("cierres")
+                tipo_clave = "cierres"
+            elif "Ejecuci" in tipo_registro:
+                df_hist_raw = cargar_historico_enraizamiento("ejecucion")
+                tipo_clave = "ejecucion"
+            else:
+                df_hist_raw = cargar_historico_enraizamiento("inventario")
+                tipo_clave = "inventario"
+
+            if df_hist_raw.empty:
+                st.info("ℹ️ No se registran datos históricos en el repositorio seleccionado.")
+            else:
+                # Opciones de semanas
+                sems_exist = sorted([str(s) for s in df_hist_raw['Semana_Enraizamiento'].dropna().unique()], reverse=True) if 'Semana_Enraizamiento' in df_hist_raw.columns else []
+                with col_f_sem:
+                    sem_hist_sel = st.selectbox(
+                        "Filtrar por Semana de Enraizamiento:",
+                        ["(Todas las Semanas)"] + sems_exist,
+                        index=0,
+                        key="hist_filtro_semana"
+                    )
+
+                # Opciones de variedades
+                vars_exist = sorted([str(v) for v in df_hist_raw['Variedad'].dropna().unique()]) if 'Variedad' in df_hist_raw.columns else []
+                with col_f_var:
+                    var_hist_sel = st.selectbox(
+                        "Filtrar por Variedad:",
+                        ["(Todas las Variedades)"] + vars_exist,
+                        index=0,
+                        key="hist_filtro_variedad"
+                    )
+
+                # Aplicar filtros
+                df_hist_filtered = df_hist_raw.copy()
+                if sem_hist_sel != "(Todas las Semanas)":
+                    df_hist_filtered = df_hist_filtered[df_hist_filtered['Semana_Enraizamiento'].astype(str) == sem_hist_sel]
+                if var_hist_sel != "(Todas las Variedades)":
+                    df_hist_filtered = df_hist_filtered[df_hist_filtered['Variedad'].astype(str) == var_hist_sel]
+
+                # 4 KPI Cards Fiori Horizon 122px
+                h_kpi1, h_kpi2, h_kpi3, h_kpi4 = st.columns(4)
+                
+                tot_esq_hist = 0
+                tot_ban_hist = 0
+                if "Esquejes_Reales" in df_hist_filtered.columns:
+                    tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Esquejes_Reales'], errors='coerce').fillna(0).sum())
+                    tot_ban_hist = int(pd.to_numeric(df_hist_filtered.get('Bandejas_Reales', 0), errors='coerce').fillna(0).sum())
+                elif "Esquejes_Clavados_Reales" in df_hist_filtered.columns:
+                    tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Esquejes_Clavados_Reales'], errors='coerce').fillna(0).sum())
+                    tot_ban_hist = int(round(tot_esq_hist / 112.0))
+                elif "Esquejes_Recepcion" in df_hist_filtered.columns:
+                    tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Esquejes_Recepcion'], errors='coerce').fillna(0).sum())
+                    tot_ban_hist = int(pd.to_numeric(df_hist_filtered.get('Bandejas_112_Disponibles', 0), errors='coerce').fillna(0).sum())
+                elif "Total_Disponible" in df_hist_filtered.columns:
+                    tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Total_Disponible'], errors='coerce').fillna(0).sum())
+                    tot_ban_hist = int(round(tot_esq_hist / 112.0))
+
+                num_sems_hist = df_hist_filtered['Semana_Enraizamiento'].nunique() if 'Semana_Enraizamiento' in df_hist_filtered.columns else 0
+                num_reg_hist = len(df_hist_filtered)
+
+                cump_avg = 100.0
+                if 'Cumplimiento_Pct' in df_hist_filtered.columns:
+                    cump_series = pd.to_numeric(df_hist_filtered['Cumplimiento_Pct'], errors='coerce').dropna()
+                    if not cump_series.empty:
+                        cump_avg = round(float(cump_series.mean()), 1)
+
+                with h_kpi1:
+                    with st.container(border=True):
+                        st.markdown(f"""
+                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📊 Esquejes Auditados</span>
+                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Histórico</span>
+                            </div>
+                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                                {tot_esq_hist:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq.</small>
+                            </div>
+                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                                <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
+                            </div>
+                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                Registros: <b>{num_reg_hist} filas</b> filtradas
+                            </div>
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                with h_kpi2:
+                    with st.container(border=True):
+                        st.markdown(f"""
+                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Equivalentes</span>
+                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">112 Cav</span>
+                            </div>
+                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                                {tot_ban_hist:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
+                            </div>
+                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                                <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                            </div>
+                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                Camas teóricas: <b>~{tot_esq_hist / 5200.0:.1f} camas</b>
+                            </div>
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                with h_kpi3:
+                    with st.container(border=True):
+                        st.markdown(f"""
+                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📅 Cobertura Temporal</span>
+                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Semanas</span>
+                            </div>
+                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                                {num_sems_hist} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">semanas</small>
+                            </div>
+                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                                <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
+                            </div>
+                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                Semanas activas: <b>{', '.join([str(s) for s in df_hist_filtered['Semana_Enraizamiento'].unique()[:3]]) if num_sems_hist > 0 else 'N/A'}</b>
+                            </div>
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                with h_kpi4:
+                    with st.container(border=True):
+                        col_cump = "#047857" if cump_avg >= 98 else ("#D97706" if cump_avg >= 90 else "#DC2626")
+                        st.markdown(f"""
+                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📈 Cumplimiento Promedio</span>
+                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #FEF3C7; color: #B45309;">Ejecución</span>
+                            </div>
+                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                                {cump_avg:.1f}%
+                            </div>
+                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                                <div style="width: {min(100.0, cump_avg)}%; height: 100%; background-color: {col_cump}; border-radius: 3px;"></div>
+                            </div>
+                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                Estado: <b>{'🟢 Excelente' if cump_avg >= 98 else ('🟡 Aceptable' if cump_avg >= 90 else '🔴 Requiere Revisión')}</b>
+                            </div>
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                # Control de Edición / Corrección Retroactiva
+                col_tgl_hist, col_exp_hist = st.columns([2.5, 1.5], vertical_alignment="center")
+                with col_tgl_hist:
+                    toggle_corr_hist = st.toggle(
+                        "✏️ Habilitar Modo Corrección Retroactiva",
+                        key="toggle_corr_hist",
+                        help="Permite ajustar o corregir valores de semanas históricas. Aplica idempotencia absoluta: sobreescribe limpiamente sin duplicar filas."
+                    )
+                with col_exp_hist:
+                    # Botón de Descarga Excel
+                    buf_hist = io.BytesIO()
+                    with pd.ExcelWriter(buf_hist, engine='openpyxl') as writer:
+                        df_hist_filtered.to_excel(writer, index=False, sheet_name="Historico_Enraizamiento")
+                    st.download_button(
+                        label="📥 Descargar Dataset en Excel",
+                        data=buf_hist.getvalue(),
+                        file_name=f"Historico_Enraizamiento_{tipo_clave}_{date.today()}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key="btn_descarga_hist_excel",
+                        width='stretch'
+                    )
+
+                if not toggle_corr_hist:
+                    st.caption("🔒 **Modo Protegido (Solo Lectura):** Tabla Fiori Horizon auditada. Active el interruptor superior para realizar correcciones retroactivas.")
+                    df_hist_display = df_hist_filtered.copy()
+                    render_fiori_table_html(df_hist_display, max_height="520px")
+                else:
+                    st.info("✍️ **Modo Corrección Retroactivo Activo:** Modifique los campos necesarios y presione 'Guardar Corrección Histórica'. El registro de la semana será actualizado sin generar duplicidades (Idempotencia).")
+                    
+                    df_editor_input = df_hist_filtered.reset_index(drop=True)
+                    df_corregido = st.data_editor(
+                        df_editor_input,
+                        key="editor_hist_enraizamiento",
+                        num_rows="dynamic",
+                        width='stretch',
+                        hide_index=True
+                    )
+
+                    col_save_corr, col_cancel_corr = st.columns([1.5, 3.5])
+                    with col_save_corr:
+                        if st.button("💾 Guardar Corrección Histórica", type="primary", key="btn_save_corr_hist", width='stretch'):
+                            exito_corr = guardar_correccion_historica(
+                                tipo_registro=tipo_registro,
+                                df_corregido=df_corregido,
+                                semana=sem_hist_sel
+                            )
+                            if exito_corr:
+                                st.toast("✅ Registro histórico corregido exitosamente sin duplicación.")
+                                st.success("✅ Los cambios han sido consolidados de forma idempotente en el repositorio histórico.")
+                                st.rerun()
+                            else:
+                                st.error("Error al guardar la corrección histórica.")

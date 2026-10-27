@@ -1671,7 +1671,7 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
         return False
     try:
         df_copy = df_inventario_semana.copy()
-        sem = str(semana_enraizamiento) if semana_enraizamiento else str(df_copy['Semana_Enraizamiento'].iloc[0])
+        sem = normalizar_codigo_semana(semana_enraizamiento if semana_enraizamiento else df_copy['Semana_Enraizamiento'].iloc[0])
         df_copy['Semana_Enraizamiento'] = sem
 
         # Normalizar nombres Recepción / Recibidos
@@ -1717,13 +1717,19 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
         cols_final = [c for c in cols_order if c in df_copy.columns]
         df_to_save = df_copy[cols_final]
 
+        if 'Variedad' in df_to_save.columns:
+            df_to_save = df_to_save.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
+
         for arch in [ARCHIVO_INVENTARIO_RECEPCION, ARCHIVO_INVENTARIO_LUNES]:
             if os.path.exists(arch):
                 try:
                     df_existente = pd.read_csv(arch)
-                    df_existente['Semana_Enraizamiento'] = df_existente['Semana_Enraizamiento'].astype(str)
+                    if 'Semana_Enraizamiento' in df_existente.columns:
+                        df_existente['Semana_Enraizamiento'] = df_existente['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
                     df_otras = df_existente[df_existente['Semana_Enraizamiento'] != sem]
                     df_final = pd.concat([df_otras, df_to_save], ignore_index=True)
+                    if 'Variedad' in df_final.columns:
+                        df_final = df_final.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
                 except Exception:
                     df_final = df_to_save
             else:
@@ -2352,13 +2358,21 @@ def aprobar_ejecucion_y_descontar_inventario(
         # Guardar en archivo de inventario y cierre
         guardar_inventario_recepcion(df_inv, semana_enraizamiento=sem)
         
-        # Guardar en Cierre_Semanal_Enraizamiento.csv
+        # Guardar en Cierre_Semanal_Enraizamiento.csv con idempotencia estricta
+        sem_norm = normalizar_codigo_semana(sem)
+        df_inv['Semana_Enraizamiento'] = sem_norm
+        if 'Variedad' in df_inv.columns:
+            df_inv = df_inv.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
+
         if os.path.exists(ARCHIVO_CIERRE_ENRAIZAMIENTO):
             try:
                 df_cierre = pd.read_csv(ARCHIVO_CIERRE_ENRAIZAMIENTO)
-                df_cierre['Semana_Enraizamiento'] = df_cierre['Semana_Enraizamiento'].astype(str)
-                df_otras = df_cierre[df_cierre['Semana_Enraizamiento'] != sem]
+                if 'Semana_Enraizamiento' in df_cierre.columns:
+                    df_cierre['Semana_Enraizamiento'] = df_cierre['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
+                df_otras = df_cierre[df_cierre['Semana_Enraizamiento'] != sem_norm]
                 df_cierre_final = pd.concat([df_otras, df_inv], ignore_index=True)
+                if 'Variedad' in df_cierre_final.columns:
+                    df_cierre_final = df_cierre_final.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
             except Exception:
                 df_cierre_final = df_inv
         else:
@@ -2712,3 +2726,82 @@ def procesar_carga_masiva_ejecucion(df_input: pd.DataFrame, db: Session = None) 
         }
     except Exception as e:
         return {"exito": False, "mensaje": str(e)}
+
+
+def cargar_historico_enraizamiento(tipo_registro: str = "cierres") -> pd.DataFrame:
+    """
+    Carga el histórico unificado según el tipo de registro seleccionado.
+    """
+    if "cierre" in tipo_registro.lower():
+        arch = ARCHIVO_CIERRE_ENRAIZAMIENTO
+    elif "ejecuci" in tipo_registro.lower():
+        arch = ARCHIVO_EJECUCION_REAL
+    else:
+        arch = ARCHIVO_INVENTARIO_RECEPCION
+
+    if not os.path.exists(arch):
+        return pd.DataFrame()
+    try:
+        df = pd.read_csv(arch)
+        if 'Semana_Enraizamiento' in df.columns:
+            df['Semana_Enraizamiento'] = df['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
+        return df
+    except Exception as e:
+        print(f"Error al cargar historico ({arch}): {e}")
+        return pd.DataFrame()
+
+
+def guardar_correccion_historica(tipo_registro: str, df_corregido: pd.DataFrame, semana: str = None) -> bool:
+    """
+    Guarda o actualiza registros históricos aplicando idempotencia estricta (Upsert).
+    Garantiza que la modificación o reingreso no duplique registros para la misma semana y variedad.
+    """
+    if df_corregido is None or df_corregido.empty:
+        return False
+    try:
+        if "cierre" in tipo_registro.lower():
+            arch = ARCHIVO_CIERRE_ENRAIZAMIENTO
+            sub_keys = ['Semana_Enraizamiento', 'Variedad']
+        elif "ejecuci" in tipo_registro.lower():
+            arch = ARCHIVO_EJECUCION_REAL
+            sub_keys = ['Semana_Enraizamiento', 'Variedad', 'Dia_Clavado'] if 'Dia_Clavado' in df_corregido.columns else ['Semana_Enraizamiento', 'Variedad']
+        else:
+            arch = ARCHIVO_INVENTARIO_RECEPCION
+            sub_keys = ['Semana_Enraizamiento', 'Variedad']
+
+        df_copy = df_corregido.copy()
+        if 'Semana_Enraizamiento' in df_copy.columns:
+            df_copy['Semana_Enraizamiento'] = df_copy['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
+        
+        valid_keys = [k for k in sub_keys if k in df_copy.columns]
+        if valid_keys:
+            df_copy = df_copy.drop_duplicates(subset=valid_keys, keep='last')
+
+        sems_en_copy = set(df_copy['Semana_Enraizamiento'].dropna().unique())
+        if semana and str(semana).strip() not in ['(Todas las Semanas)', '']:
+            sems_en_copy.add(normalizar_codigo_semana(semana))
+
+        if os.path.exists(arch):
+            try:
+                df_exist = pd.read_csv(arch)
+                if 'Semana_Enraizamiento' in df_exist.columns:
+                    df_exist['Semana_Enraizamiento'] = df_exist['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
+                df_otras = df_exist[~df_exist['Semana_Enraizamiento'].isin(sems_en_copy)].copy()
+                df_final = pd.concat([df_otras, df_copy], ignore_index=True)
+            except Exception:
+                df_final = df_copy
+        else:
+            df_final = df_copy
+
+        if valid_keys and all(k in df_final.columns for k in valid_keys):
+            df_final = df_final.drop_duplicates(subset=valid_keys, keep='last')
+
+        df_final.to_csv(arch, index=False, encoding='utf-8')
+
+        if ('inventario' in tipo_registro.lower() or 'recepci' in tipo_registro.lower()) and os.path.exists(ARCHIVO_INVENTARIO_LUNES):
+            df_final.to_csv(ARCHIVO_INVENTARIO_LUNES, index=False, encoding='utf-8')
+
+        return True
+    except Exception as e:
+        print(f"Error en guardar_correccion_historica: {e}")
+        return False
