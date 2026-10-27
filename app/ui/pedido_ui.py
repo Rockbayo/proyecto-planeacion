@@ -18,6 +18,39 @@ from app.services.ocupacion_service import (
 )
 from app.ui.styles import render_fiori_table_html
 
+def obtener_semanas_temporada_alta() -> dict[str, str]:
+    """
+    Obtiene dinámicamente las semanas de alta temporada y su nombre desde config_temporadas.json.
+    Permite operar en cualquier año (2026, 2027, 2028...) de forma atemporal y configurable.
+    Retorna un diccionario { '202715': 'Madres', '202703': 'San Valentín', ... }
+    """
+    mapa_temporadas = {}
+    if os.path.exists("config_temporadas.json"):
+        try:
+            with open("config_temporadas.json", "r", encoding="utf-8") as f:
+                temps = json.load(f)
+            for t in temps:
+                nombre = t.get("Temporada", "").strip()
+                domingo = t.get("Domingo Activo", False)
+                if domingo or any(p in nombre.lower() for p in ["madre", "valentin", "navidad", "fall"]):
+                    s_ini = int(str(t.get("Semana Inicio")).replace('.0', ''))
+                    s_fin = int(str(t.get("Semana Fin")).replace('.0', ''))
+                    for s_val in range(s_ini, s_fin + 1):
+                        mapa_temporadas[str(s_val)] = nombre
+        except Exception:
+            pass
+    return mapa_temporadas
+
+def cargar_parametros_capacidad_general() -> dict:
+    """Carga parámetros atemporales de capacidad desde config_capacidad.json."""
+    if os.path.exists("config_capacidad.json"):
+        try:
+            with open("config_capacidad.json", "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
 def get_iso_week_string(dt: date) -> str:
     y, w, _ = dt.isocalendar()
     return f"S{y}{w:02d}"
@@ -273,30 +306,32 @@ def render_pedido_module(db):
     vars_db = db.query(Variedad).all()
     v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db}
 
-    # Métricas Globales para Tarjetas Ejecutivas Fiori (122px)
-    tot_esq_plan = 0.0
-    tot_camas_plan = 0.0
-    prom_esq_cama_plan = 4845.0
+    # Métricas Globales Operativas y Atemporales (SAP Fiori Horizon 122px)
+    cfg_cap = cargar_parametros_capacidad_general()
+    meta_finca = cfg_cap.get("meta_finca", {})
+    ciclos_anuales = meta_finca.get("ciclos_anuales_promedio", 3.5)
+    
+    # Determinar capacidad comercial instalada nominal
+    nom_blocks = cfg_cap.get("capacidad_nominal", {})
+    camas_instaladas_total = sum(v.get("camas", 0) for k, v in nom_blocks.items() if v.get("uso") == "Comercial")
+    if camas_instaladas_total == 0:
+        camas_instaladas_total = 1120
+
+    # Calcular ritmo semanal operativo desde el Plan Aprobado
     plan_det_path = "Plan_Aprobado_Detallado.csv"
+    ritmo_esq_sem = 400000.0
+    ritmo_camas_sem = 77.0
+    prom_esq_cama_calib = 5198.0
     if os.path.exists(plan_det_path):
         try:
             df_det_top = pd.read_csv(plan_det_path)
-            if 'Esquejes' in df_det_top.columns:
-                tot_esq_plan = float(df_det_top['Esquejes'].sum())
-            if 'Camas' in df_det_top.columns:
-                tot_camas_plan = float(df_det_top['Camas'].sum())
-            if tot_camas_plan > 0 and tot_esq_plan > 0:
-                prom_esq_cama_plan = tot_esq_plan / tot_camas_plan
-        except Exception:
-            pass
-
-    if tot_esq_plan == 0 and os.path.exists(plan_file_path):
-        try:
-            col_cap = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_plan.columns else 'Suma de Tallos'
-            if col_cap in df_plan.columns:
-                tot_tallos = pd.to_numeric(df_plan[col_cap], errors='coerce').sum()
-                tot_esq_plan = tot_tallos / 0.808
-                tot_camas_plan = tot_esq_plan / 4845.0
+            col_sem_siem = 'Semana_Siembra' if 'Semana_Siembra' in df_det_top.columns else 'Semana'
+            if 'Esquejes' in df_det_top.columns and col_sem_siem in df_det_top.columns:
+                ritmo_esq_sem = float(df_det_top.groupby(col_sem_siem)['Esquejes'].sum().mean())
+            if 'Camas' in df_det_top.columns and col_sem_siem in df_det_top.columns:
+                ritmo_camas_sem = float(df_det_top.groupby(col_sem_siem)['Camas'].sum().mean())
+            if ritmo_camas_sem > 0 and ritmo_esq_sem > 0:
+                prom_esq_cama_calib = ritmo_esq_sem / ritmo_camas_sem
         except Exception:
             pass
 
@@ -324,21 +359,20 @@ def render_pedido_module(db):
 
     with c2:
         with st.container(border=True):
-            txt_esq = f"{tot_esq_plan / 1_000_000:.2f}M" if tot_esq_plan >= 1_000_000 else f"{tot_esq_plan:,.0f}"
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📦 Material Vegetal en Plan</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">Calibrado</span>
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📦 Ritmo de Material Vegetal</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">Semanal S&OP</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {txt_esq} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes totales</small>
+                    {ritmo_esq_sem:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq / semana</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
                     <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Requerimiento total: <b>Propagación y proveedores</b>
+                    Base anual estimada: <b>~{(ritmo_esq_sem * 52) / 1_000_000:.1f}M esquejes / año</b>
                 </div>
             </div>
             """, unsafe_allow_html=True)
@@ -348,17 +382,17 @@ def render_pedido_module(db):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🛏️ Camas Físicas a Sembrar</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #F1F5F9; color: #475569;">Capacidad</span>
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🛏️ Ritmo de Siembra Semanal</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #F1F5F9; color: #475569;">En Suelo</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_camas_plan:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas estimadas</small>
+                    {ritmo_camas_sem:.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas / semana</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
                     <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Densidad promedio: <b>~{prom_esq_cama_plan:,.0f} esq/cama</b>
+                    Capacidad instalada: <b>{camas_instaladas_total:,} camas</b> ({ciclos_anuales:.1f} ciclos/año)
                 </div>
             </div>
             """, unsafe_allow_html=True)
@@ -369,10 +403,10 @@ def render_pedido_module(db):
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📐 Dimensionamiento Dinámico</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #FEF3C7; color: #B45309;">Por Nave</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #FEF3C7; color: #B45309;">Por Bloque</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    Calibrado <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">según m² bloque</small>
+                    ~{prom_esq_cama_calib:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq / cama</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
                     <div style="width: 100%; height: 100%; background-color: #D97706; border-radius: 3px;"></div>
@@ -401,7 +435,7 @@ def render_pedido_module(db):
             🔒 **Horizonte Congelado Inmutable (24 Semanas — S&OP Freeze Zone):**
             * **Regla Inmutable:** Las semanas entre la semana actual (**{sem_actual}**) y **{sem_firme_default}** (24 semanas) ya se encuentran comprometidas en firme y contratadas con propagación. **No pueden modificarse ni recalcularse en este ciclo regular**.
             * **Horizonte Ejecutable en Firme:** El cálculo del pedido regular aplica estrictamente a partir de **{sem_firme_default}** en adelante.
-            * **Régimen de Área Reducida:** Este horizonte regular opera 100% bajo la capacidad reducida de **62,212 m²** (1,120 camas comerciales que rige desde la **Semana 2648**), calibrado dinámicamente según el bloque de destino.
+            * **Capacidad Instalada Nominal:** Este horizonte opera bajo la capacidad instalada vigente configurada en la finca (1,120 camas comerciales), calibrado dinámicamente según el bloque de destino.
             """)
 
         col_h1, col_h2 = st.columns([1.5, 2.5], vertical_alignment="bottom")
@@ -730,7 +764,7 @@ def render_pedido_module(db):
         st.warning(f"""
         ⚠️ **VENTANA FIRME (< 24 SEMANAS) — SUJETO A APROBACIÓN DE PROPAGACIÓN**
         
-        * **Corte Cronológico de Capacidad:** En este momento el área de la finca es de **64,878 m²** (1,168 camas comerciales hasta Semana 2647). A partir de la **Semana 2648**, el área se reduce a **62,212 m²** (-48 camas en 6 naves: B01, B02, B03 con 2 naves c/u, -4.11%). Los análisis evalúan la capacidad real vigente de cada período.
+        * **Capacidad Física Instalada:** Los análisis evalúan la capacidad comercial vigente configurada en la plataforma (1,120 camas comerciales / 62,212 m²), asegurando la viabilidad agronómica del suelo.
         * **Regla de Negocio Grupo Color:** Si a nivel de `[Flor, Color]` el volumen proyectado cumple con la capacidad del Plan Aprobado, **no se adiciona material**. Se compensan variedades dentro del mismo color comercial (confirmación real de propagación).
         * **Ventana Ejecutable:** Solo se programan pedidos para semanas futuras ejecutables (desde **{sem_siguiente}** hasta **{sem_firme_default}**). No se muestran semanas pasadas ni se acumulan pedidos.
         * **Formato de Archivo:** El Excel descargado mantiene **estrictamente la estructura estándar del pedido** (`Flor | Color | Variedad | Semanas...`) sin comentarios adicionales.
@@ -808,17 +842,18 @@ def render_pedido_module(db):
 
                         df_eval = pd.merge(var_m, gc_info, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'], how='left')
 
-                        # Distribución de déficit:
-                        # 1. En Alta Temporada (Madres 202715-202717) y Expansiones Comerciales Aprobadas (202719-202720):
-                        # Se prioriza la demanda de la variedad ("en temporada podemos sobre pasar el 110% si el área así lo permite")
-                        # 2. En semanas estándar fuera de temporada: se compensa a nivel neto de Grupo Color
-                        is_temporada_o_expansion = df_eval['Semana_Clean'].isin(['202715', '202716', '202717', '202719', '202720'])
+                        # Cargar temporadas dinámicas desde config_temporadas.json (atemporal para cualquier año)
+                        mapa_altas = obtener_semanas_temporada_alta()
+                        is_alta_temporada = df_eval['Semana_Clean'].isin(mapa_altas.keys())
                         df_eval['Net_Deficit_Var'] = 0.0
 
-                        mask_def_std = (~is_temporada_o_expansion) & (df_eval['GC_Net_Deficit'] > 50) & (df_eval['GC_Raw_Def_Sum'] > 0) & (df_eval['Raw_Deficit'] > 0)
+                        # Regla S&OP:
+                        # 1. En Alta Temporada: Se prioriza la demanda específica de la variedad para abastecer el pico comercial
+                        # 2. En semanas estándar: Se compensa a nivel de Grupo Color (si el color está cubierto, no se pide material)
+                        mask_def_std = (~is_alta_temporada) & (df_eval['GC_Net_Deficit'] > 50) & (df_eval['GC_Raw_Def_Sum'] > 0) & (df_eval['Raw_Deficit'] > 0)
                         df_eval.loc[mask_def_std, 'Net_Deficit_Var'] = df_eval.loc[mask_def_std, 'GC_Net_Deficit'] * (df_eval.loc[mask_def_std, 'Raw_Deficit'] / df_eval.loc[mask_def_std, 'GC_Raw_Def_Sum'])
 
-                        mask_def_temp = is_temporada_o_expansion & (df_eval['Raw_Deficit'] > 50)
+                        mask_def_temp = is_alta_temporada & (df_eval['Raw_Deficit'] > 50)
                         df_eval.loc[mask_def_temp, 'Net_Deficit_Var'] = df_eval.loc[mask_def_temp, 'Raw_Deficit']
 
                         ext_records = []
@@ -852,12 +887,10 @@ def render_pedido_module(db):
                                     camas = 1
                                 esquejes_pedir = camas * 5200
 
-                                if sem_cos in ['202715', '202716', '202717']:
-                                    motivo_reg = "Temporada Madres: Cobertura pico comercial"
-                                    balance_reg = "Pico Madres (Prioridad Variedad)"
-                                elif sem_cos in ['202719', '202720'] and v in ['Top Dollar', 'Alma', 'Spartak']:
-                                    motivo_reg = "Expansión Comercial Daisy Blanco (+300k)"
-                                    balance_reg = "Expansión Comercial (+150k/sem)"
+                                if sem_cos in mapa_altas:
+                                    nom_temp = mapa_altas[sem_cos]
+                                    motivo_reg = f"Alta Temporada ({nom_temp}): Cobertura de pico comercial"
+                                    balance_reg = f"Pico {nom_temp} (Prioridad Demanda)"
                                 else:
                                     motivo_reg = "Déficit biológico neto del Grupo Color"
                                     balance_reg = f"Déficit Color: {int(round(r['GC_Net_Deficit'])):,} tll"
@@ -884,7 +917,7 @@ def render_pedido_module(db):
                         else:
                             df_ext_result = pd.DataFrame(ext_records)
                             st.session_state['df_extemporaneo_raw'] = df_ext_result
-                            st.success(f"✅ Análisis de brecha completado: {len(df_ext_result)} requerimientos extemporáneos identificados (incluye cobertura de temporada Madres y Daisy Blanco).")
+                            st.success(f"✅ Análisis de brecha completado: {len(df_ext_result)} requerimientos extemporáneos identificados respetando la gobernanza de Grupo Color y temporadas altas.")
 
                     except Exception as e:
                         st.error(f"Error analizando pedido extemporáneo: {e}")
@@ -1090,10 +1123,10 @@ def render_pedido_module(db):
                         # Límite máximo permitido: Plan * 1.10
                         var_m['Raw_Surplus'] = (var_m['Tallos_Forecast'] - var_m[col_capacidad] * 1.10).clip(lower=0)
                         
-                        # Regla de Alta Temporada (Madres 202715-202717):
-                        # En temporada alta se permite sobrepasar el 110% si el área lo permite ("en temporada podemos sobre pasar el 110% si el área así lo permite")
-                        # No se cancela material vegetal en semanas de temporada alta
-                        var_m.loc[var_m['Semana_Clean'].isin(['202715', '202716', '202717']), 'Raw_Surplus'] = 0.0
+                        # Regla de Alta Temporada Dinámica (desde config_temporadas.json):
+                        # En alta temporada se permite sobrepasar el 110% si el área lo permite; no se cancela material en semanas pico
+                        mapa_altas_canc = obtener_semanas_temporada_alta()
+                        var_m.loc[var_m['Semana_Clean'].isin(mapa_altas_canc.keys()), 'Raw_Surplus'] = 0.0
 
                         # Balance a nivel de Grupo Color [Flor, Color, Semana] con límite +10%
                         gc_plan = var_m.groupby(['Flor_Norm', 'Color_Norm', 'Semana_Clean'])[col_capacidad].sum().reset_index().rename(columns={col_capacidad: 'GC_Plan'})
@@ -1103,7 +1136,7 @@ def render_pedido_module(db):
                         gc_info = pd.merge(gc_plan, gc_fc, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'])
                         gc_info = pd.merge(gc_info, gc_raw_sur, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'])
                         gc_info['GC_Net_Surplus'] = (gc_info['GC_FC'] - gc_info['GC_Plan'] * 1.10).clip(lower=0)
-                        gc_info.loc[gc_info['Semana_Clean'].isin(['202715', '202716', '202717']), 'GC_Net_Surplus'] = 0.0
+                        gc_info.loc[gc_info['Semana_Clean'].isin(mapa_altas_canc.keys()), 'GC_Net_Surplus'] = 0.0
 
                         df_eval = pd.merge(var_m, gc_info, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'], how='left')
 
@@ -1191,7 +1224,7 @@ def render_pedido_module(db):
                         else:
                             df_canc_result = pd.DataFrame(cancel_records)
                             st.session_state['df_cancelacion_raw'] = df_canc_result
-                            st.success(f"✅ Evaluación de excedentes completada: {len(df_canc_result)} cancelaciones netas identificadas en semanas post-temporada y regulares (Temporada de Madres protegida al 100%).")
+                            st.success(f"✅ Evaluación de excedentes completada: {len(df_canc_result)} cancelaciones netas identificadas (altas temporadas protegidas al 100%).")
 
                     except Exception as e:
                         st.error(f"Error evaluando cancelaciones: {e}")
