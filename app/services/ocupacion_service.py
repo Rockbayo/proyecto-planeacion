@@ -9,6 +9,56 @@ from app.models.models import Ubicacion, Siembra, Variedad, EstadoSiembra, Capac
 from app.core.database import Base, engine
 from app.services.forecast_service import isocalendar_to_string
 
+import json
+
+CONFIG_CAPACIDAD_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "config_capacidad.json")
+if not os.path.exists(CONFIG_CAPACIDAD_FILE):
+    CONFIG_CAPACIDAD_FILE = "config_capacidad.json"
+
+def obtener_config_capacidad() -> dict:
+    if os.path.exists(CONFIG_CAPACIDAD_FILE):
+        try:
+            with open(CONFIG_CAPACIDAD_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {
+        "meta_finca": {
+            "tallos_m2_anual": 265.0,
+            "ciclos_anuales_promedio": 3.5,
+            "ancho_cama_m": 1.20,
+            "largo_cama_m": 30.00,
+            "area_neta_cama_m2": 36.0
+        },
+        "capacidad_nominal": {
+            "01": {"naves": 30, "camas": 240, "area_m2": 14070.0, "uso": "Comercial"},
+            "02": {"naves": 27, "camas": 160, "area_m2": 9450.08, "uso": "Comercial"},
+            "03": {"naves": 25, "camas": 184, "area_m2": 11154.856, "uso": "Comercial"},
+            "04": {"naves": 29, "camas": 232, "area_m2": 12744.456, "uso": "Comercial"},
+            "05": {"naves": 20, "camas": 160, "area_m2": 8326.4, "uso": "Comercial"},
+            "06": {"naves": 24, "camas": 192, "area_m2": 9902.016, "uso": "Comercial"},
+            "INV": {"naves": 8, "camas": 48, "area_m2": 2835.024, "uso": "Investigación"}
+        },
+        "transicion_capacidad": {
+            "activo": True,
+            "semana_corte": 202648,
+            "descripcion": "Transición programada: ajuste de camas en Bloques 01, 02 y 03",
+            "bloques_afectados": {
+                "01": {"naves_menos": 2, "camas_menos": 16.0},
+                "02": {"naves_menos": 2, "camas_menos": 16.0},
+                "03": {"naves_menos": 2, "camas_menos": 16.0}
+            },
+            "total_camas_menos": 48.0,
+            "camas_post_transicion": 1120.0,
+            "area_post_transicion_m2": 62212.0
+        }
+    }
+
+def guardar_config_capacidad(cfg: dict):
+    with open(CONFIG_CAPACIDAD_FILE, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+
+
 # Constantes Maestras de la Finca y Cronograma de Transición
 SEMANA_CORTE_REDUCCION_AREA = 202648     # Semana de corte: la reducción física se aplica a partir de S202648
 

@@ -2621,6 +2621,7 @@ def render_fiori_table_html(
     meta_cols=None,
     highlight_dif=False,
     highlight_pct=False,
+    progress_cols=None,
     empty_msg="No hay datos para mostrar."
 ):
     """
@@ -2653,7 +2654,10 @@ def render_fiori_table_html(
     html.append('<thead><tr>')
     for c in cols:
         th_cls = "th-total" if c == total_col else ""
-        align = "text-align: right;" if c in numeric_cols else "text-align: left;"
+        if progress_cols and c in progress_cols:
+            align = "text-align: center; min-width: 140px;"
+        else:
+            align = "text-align: right;" if c in numeric_cols else "text-align: left;"
         html.append(f'<th class="{th_cls}" style="{align}">{c}</th>')
     html.append('</tr></thead><tbody>')
 
@@ -2676,7 +2680,33 @@ def render_fiori_table_html(
             val = row.get(c, "")
             is_tot_c = (c == total_col)
             
-            if c in numeric_cols:
+            if progress_cols and c in progress_cols:
+                try:
+                    pct = float(val) if pd.notna(val) else 0.0
+                except Exception:
+                    pct = 0.0
+                pct_clamp = max(0.0, min(100.0, pct))
+                if pct_clamp >= 99.5:
+                    bar_col = '#DC2626'  # Rojo (Saturado / 100%)
+                elif pct_clamp >= 95.0:
+                    bar_col = '#EA580C'  # Naranja (Casi lleno)
+                elif pct_clamp >= 80.0:
+                    bar_col = '#047857'  # Verde (Rango optimo)
+                elif pct_clamp > 0.0:
+                    bar_col = '#0070F2'  # Azul (Holgura)
+                else:
+                    bar_col = '#94A3B8'  # Gris (0% / Libre)
+
+                bar_html = (
+                    f'<div style="display: flex; align-items: center; gap: 8px; width: 100%; min-width: 120px;">'
+                    f'<div style="flex: 1; background-color: #EDF0F2; height: 8px; border-radius: 4px; overflow: hidden;">'
+                    f'<div style="width: {pct_clamp:.1f}%; height: 100%; background-color: {bar_col}; border-radius: 4px;"></div>'
+                    f'</div>'
+                    f'<span style="font-weight: 700; font-size: 0.82rem; min-width: 44px; text-align: right; color: #1E293B;">{pct:.1f}%</span>'
+                    f'</div>'
+                )
+                html.append(f'<td class="td-progress" style="min-width: 140px;">{bar_html}</td>')
+            elif c in numeric_cols:
                 td_cls = "td-total-col" if is_tot_c else "td-num"
                 
                 try:
