@@ -248,12 +248,6 @@ def exportar_matriz_estandar_erp(
     return out.getvalue()
 
 def render_pedido_module(db):
-    st.markdown("""
-    Cálculo maestro del requerimiento de esquejes para propagación y proveedores.
-    - El pedido se dimensiona estrictamente por la **capacidad física instalada de los bloques estimados donde se hará la siembra** (1,168 camas comerciales actuales / 1,120 camas post-S2648).
-    - Se redondea en camas físicas estándar según las dimensiones del bloque de destino (~5,200 esquejes/cama).
-    - El pedido se programa con **4 semanas de anticipación** a la siembra (`Sem_Pedido_MV = Sem_Siembra - 4`).
-    """)
 
     # Gobernanza S&OP
     alertas = obtener_alertas_sop()
@@ -263,9 +257,9 @@ def render_pedido_module(db):
         with col_gob1:
             st.markdown(f"**{regla_ped.get('icono', '📦')} {regla_ped.get('titulo', '3. Pedido Material Vegetal')}** — *{regla_ped.get('deadline', '1ª Semana de cada mes')}*")
             if regla_ped.get('activo', False):
-                st.success(regla_ped.get('mensaje', 'Ventana activa para pedido mensual regular.'))
+                st.caption(f"🟢 {regla_ped.get('mensaje', 'Ventana activa para pedido regular.')}")
             else:
-                st.info(f"{regla_ped.get('mensaje', '')} Para pedidos fuera de ventana regular, contingencias o cancelaciones, use las pestañas correspondientes.")
+                st.caption(f"ℹ️ {regla_ped.get('mensaje', 'Gobernanza activa.')}")
         with col_gob2:
             if os.path.exists("Distribucion_Produccion_Flor_Color.xlsx"):
                 with open("Distribucion_Produccion_Flor_Color.xlsx", "rb") as f_dist:
@@ -429,33 +423,19 @@ def render_pedido_module(db):
     with tab_firme:
         st.subheader("📦 Pedido Regular en Firme (+24 Semanas)")
         
-        # Banner de Gobernanza S&OP - Ventana Congelada (24 Semanas)
         with st.container(border=True):
-            st.markdown(f"""
-            🔒 **Horizonte Congelado Inmutable (24 Semanas — S&OP Freeze Zone):**
-            * **Regla Inmutable:** Las semanas entre la semana actual (**{sem_actual}**) y **{sem_firme_default}** (24 semanas) ya se encuentran comprometidas en firme y contratadas con propagación. **No pueden modificarse ni recalcularse en este ciclo regular**.
-            * **Horizonte Ejecutable en Firme:** El cálculo del pedido regular aplica estrictamente a partir de **{sem_firme_default}** en adelante.
-            * **Capacidad Instalada Nominal:** Este horizonte opera bajo la capacidad instalada vigente configurada en la finca (1,120 camas comerciales), calibrado dinámicamente según el bloque de destino.
-            """)
-
-        col_h1, col_h2 = st.columns([1.5, 2.5], vertical_alignment="bottom")
-        with col_h1:
-            sem_inicio_firme = st.text_input("Semana Inicio de Pedido Firme", value=sem_firme_default, key="sem_inicio_firme")
-            if sem_inicio_firme < sem_firme_default:
-                st.warning(f"⚠️ Semana inferior a la ventana de 24 semanas ({sem_firme_default}). Por gobernanza S&OP, se fuerza el inicio en {sem_firme_default}.")
-                sem_inicio_firme = sem_firme_default
-        with col_h2:
-            st.info(f"💡 Pedidos calculados desde **{sem_inicio_firme}** en adelante. Para contingencias o excepciones justificadas (< 24 semanas), use la pestaña **Pedidos Extemporáneos**.")
-
-        st.markdown("#### 📐 Configuración de Dimensionamiento de Camas y Material Vegetal")
-        with st.container(border=True):
-            col_cfg1, col_cfg2, col_cfg3 = st.columns([1.8, 1.6, 1.2], vertical_alignment="bottom")
+            col_cfg0, col_cfg1, col_cfg2, col_cfg3 = st.columns([1.2, 1.6, 1.4, 1.0], vertical_alignment="bottom")
+            with col_cfg0:
+                sem_inicio_firme = st.text_input("Semana Inicio (≥ 24 sem)", value=sem_firme_default, key="sem_inicio_firme")
+                if sem_inicio_firme < sem_firme_default:
+                    st.warning(f"Ajustado a {sem_firme_default} (S&OP).")
+                    sem_inicio_firme = sem_firme_default
             with col_cfg1:
                 modo_dim = st.selectbox(
-                    "Modo de Dimensionamiento de Camas:",
+                    "Modo de Dimensionamiento:",
                     [
                         "🎯 Calibración por Bloque Tentativo de Destino (Recomendado)",
-                        "🌐 Promedio Ponderado de Finca (62,212 m² / 1,120 Camas Post-Reducción)",
+                        "🌐 Promedio Ponderado de Finca (62,212 m² / 1,120 Camas)",
                         "📏 Estándar Fijo Anterior (5,200 Esquejes/Cama)"
                     ],
                     key="sel_modo_dim"
@@ -761,16 +741,6 @@ def render_pedido_module(db):
     with tab_extemporaneo:
         st.subheader("🚨 Pedidos Extemporáneos Reactivos (< 24 Semanas)")
         
-        st.warning(f"""
-        ⚠️ **VENTANA FIRME (< 24 SEMANAS) — SUJETO A APROBACIÓN DE PROPAGACIÓN**
-        
-        * **Capacidad Física Instalada:** Los análisis evalúan la capacidad comercial vigente configurada en la plataforma (1,120 camas comerciales / 62,212 m²), asegurando la viabilidad agronómica del suelo.
-        * **Regla de Negocio Grupo Color:** Si a nivel de `[Flor, Color]` el volumen proyectado cumple con la capacidad del Plan Aprobado, **no se adiciona material**. Se compensan variedades dentro del mismo color comercial (confirmación real de propagación).
-        * **Coherencia con Ocupación (Aproximación a la Cama Completa Más Cercana):** Para no inflar los pedidos ni comprometer espacio físico innecesario en campo, las solicitudes extemporáneas se aproximan a la **cama completa más cercana (5,200 esquejes / 1.0 cama) por encima o por debajo** según el déficit neto. Por ejemplo, si el déficit es de 5,900 esquejes, el sistema solicita exactamente 5,200 (1 cama) y no salta a 2 camas. Brechas marginales (< 2,600 esquejes) se absorben en el buffer de campo.
-        * **Ventana Ejecutable:** Solo se programan pedidos para semanas futuras ejecutables (desde **{sem_siguiente}** hasta **{sem_firme_default}**). No se muestran semanas pasadas ni se acumulan pedidos.
-        * **Formato de Archivo:** El Excel descargado mantiene **estrictamente la estructura estándar del pedido** (`Flor | Color | Variedad | Semanas...`) sin comentarios adicionales.
-        """)
-
         modo_ext = st.radio(
             "Método de Determinación de Pedido Extemporáneo:",
             ["⚡ Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)", "✍️ Solicitud Reactiva Ad-Hoc por Lote/Variedad"],
@@ -779,13 +749,13 @@ def render_pedido_module(db):
         )
 
         if modo_ext == "⚡ Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)":
-            c_ext1, c_ext2 = st.columns([2, 1], vertical_alignment="bottom")
+            c_ext1, c_ext2 = st.columns([1.5, 1.5], vertical_alignment="bottom")
             with c_ext1:
-                st.info(f"📅 **Ventana Ejecutable:** Analiza pedidos entre **{sem_siguiente}** y **{sem_firme_default}**, cruzando el Plan contra el ForeCast consolidado de 52 semanas.")
-            with c_ext2:
                 filtro_flor_ext = st.selectbox("Filtrar por Flor", ["Todas"] + sorted(list(df_plan[col_flor].dropna().unique())), key="filtro_flor_ext")
+            with c_ext2:
+                btn_calc_ext = st.button("⚡ Calcular Pedido Extemporáneo Automático", type="primary", key="btn_calc_ext", width='stretch')
 
-            if st.button("Analizar Brecha y Calcular Pedido Extemporáneo", type="primary", key="btn_calc_ext"):
+            if btn_calc_ext:
                 with st.spinner("Consolidando ForeCast 52 semanas y evaluando balance por Grupo Color..."):
                     try:
                         # 1. Obtener Forecast Consolidado de 52 semanas
@@ -1055,15 +1025,6 @@ def render_pedido_module(db):
     with tab_cancelacion:
         st.subheader("❌ Cancelación de Material Vegetal (Excedentes > 10% / Mínimo 1 Cama)")
         
-        st.markdown(f"""
-        Este módulo audita las órdenes del pedido detectando proyecciones biológicas que **superan el límite máximo permitido (+10% sobre el Plan)** 
-        (`Tallos Proyectados > Plan × 1.10`), evaluando el balance neto a nivel de **Grupo Color** y asegurando que las cancelaciones sean operativamente viables.
-        
-        * **Regla de Umbral Operativo (Mínimo 1 Cama):** Solo se generan cancelaciones en múltiplos de **1 cama completa (5,200 esquejes)**. Se descartan recortes marginales o fracciones (ej. 200 o 500 esquejes) que se gestionan directamente al sembrar.
-        * **Protección del Surtido al 100%:** Tras aplicar la cancelación, la proyección de la variedad **permanece siempre al 100% o más del Plan Aprobado**, protegiendo el mix comercial por variedad y color sin desabastecer.
-        * **Distribución Temporal:** Cada cancelación se asigna a su **semana de pedido respectiva** en la ventana ejecutable (< 24 semanas: entre **{sem_siguiente}** y **{sem_firme_default}**).
-        """)
-
         modo_canc = st.radio(
             "Método de Determinación de Cancelación:",
             [
@@ -1076,13 +1037,13 @@ def render_pedido_module(db):
         )
 
         if modo_canc.startswith("⚡"):
-            col_c1, col_c2 = st.columns([2, 1], vertical_alignment="bottom")
+            col_c1, col_c2 = st.columns([1.5, 1.5], vertical_alignment="bottom")
             with col_c1:
-                st.info(f"💡 Se evalúa la proyección consolidada contra el Plan más 10% de holgura por Grupo Color. Solo cancelaciones ≥ 1 cama completa entre **{sem_siguiente}** y **{sem_firme_default}**.")
-            with col_c2:
                 filtro_flor_canc = st.selectbox("Filtrar por Flor", ["Todas"] + sorted(list(df_plan[col_flor].dropna().unique())), key="filtro_flor_canc")
+            with col_c2:
+                btn_eval_canc = st.button("Evaluar Excedentes y Generar Solicitud de Cancelación", type="primary", key="btn_eval_canc", width='stretch')
 
-            if st.button("Evaluar Excedentes y Generar Solicitud de Cancelación", type="primary", key="btn_eval_canc"):
+            if btn_eval_canc:
                 with st.spinner("Consolidando ForeCast 52 semanas y detectando sobrecupos netos (> 10% Plan / Mínimo 1 Cama)..."):
                     try:
                         df_fc_completo = obtener_forecast_52w_completo(db)
@@ -1234,26 +1195,9 @@ def render_pedido_module(db):
                         st.error(f"Error evaluando cancelaciones: {e}")
 
         elif modo_canc.startswith("🔻"):
-            st.markdown("##### 🔻 Ajuste Mandatorio por Reducción de Área Física (Semana 2648 en adelante)")
-            with st.container(border=True):
-                st.markdown(f"""
-                * **Cronograma de Área:** En este momento el área productiva real de la finca es de **64,878 m²** (1,168 camas comerciales hasta Semana 2647). A partir de la **Semana 2648**, el área se reduce físicamente desmontando **6 naves en total (48 camas)**:
-                  - **Bloque 01:** $-2$ naves ($-16$ camas $\to$ capacidad pasa de 240 a 224 camas).
-                  - **Bloque 02:** $-2$ naves ($-16$ camas $\to$ capacidad pasa de 160 a 144 camas).
-                  - **Bloque 03:** $-2$ naves ($-16$ camas $\to$ capacidad pasa de 184 a 168 camas).
-                  - **Bloques 04, 05, 06 e INV:** Permanecen sin cambios.
-                  - **Total Finca:** Pasa de 1,168 a **1,120 camas comerciales** (62,212 m², $-4.11\\%$).
-                * **Impacto en Pedidos:** Las órdenes programadas para siembra a partir de la semana **202648** en la ventana ejecutable (< 24 semanas) fueron proyectadas para 1,168 camas y tienen un excedente de material vegetal que ya no cabe físicamente en las camas de la finca.
-                * **Acción:** Cuantifica y genera la lista oficial de cancelaciones para recortar el material sobrante preservando la estructura del pedido.
-                """)
-
-                col_red1, col_red2 = st.columns([2, 1], vertical_alignment="bottom")
-                with col_red1:
-                    st.info(f"📅 **Ventana Ejecutable:** Pedidos entre **{sem_siguiente}** y **{sem_firme_default}** con siembra >= **S{SEMANA_CORTE_REDUCCION_AREA}**.")
-                with col_red2:
-                    btn_calc_red = st.button("Evaluar Excedentes por Reducción de Área", type="primary", key="btn_eval_red")
-
-                if btn_calc_red:
+            st.caption("Ajuste de órdenes por desmonte estructural de área (capacidad a 1,120 camas comerciales).")
+            btn_calc_red = st.button("Evaluar Excedentes por Reducción de Área", type="primary", key="btn_eval_red")
+            if btn_calc_red:
                     with st.spinner("Explosión de MRP y cálculo de excedentes de área..."):
                         try:
                             df_canc_red = calcular_cancelaciones_reduccion_area_s2648(
@@ -1347,15 +1291,7 @@ def render_pedido_module(db):
             st.divider()
             st.markdown("### 📋 Resumen de Material Vegetal a Cancelar (Salidas para Planeación)")
 
-            st.info("""
-            🛡️ **Límite Máximo Permitido (+10%) y Protección del Surtido al 100%:**
-            * **Tolerancia del 10% Respetada:** El sistema tolera hasta un **+10% de producción sobre el Plan** (`Plan × 1.10`) para absorber eficiencias operativas. Solo se audita el exceso neto que sobrepase ese límite.
-            * **Mínimo 1 Cama Completa:** Cada cancelación representa al menos **1 cama completa (5,200 esquejes)** en múltiplos enteros, evitando gestionar fracciones o volúmenes mínimos que se regulan en siembra.
-            * **Surtido del Plan Intacto:** Tras la cancelación, la variedad **mantiene siempre al menos el 100% de su meta aprobada**, blindando el mix comercial por variedad y color.
-            * **🔄 Gobernanza y Ciclo S&OP:** Descargue este archivo estándar para tramitar las solicitudes con propagación. Una vez que propagación confirme las cancelaciones y se cargue el nuevo pedido aprobado en la plataforma, las cifras se ajustan automáticamente en Enraizamiento y Siembra, reflejando siempre con total transparencia cualquier brecha residual real no mitigada.
-            * **🟢 Cancelaciones Seguras (Inmediatas):** Semanas donde la producción general de la finca cubre el 100% del Plan general.
-            * **🟡 Cancelaciones Condicionadas a Propagación:** Semanas de alta tensión donde se requiere confirmación de material extemporáneo antes de liberar pedidos.
-            """)
+
 
             tot_esq_canc = df_canc['Esquejes_a_Cancelar'].sum()
             seg_esq = df_canc[df_canc['Es_Segura'] == True]['Esquejes_a_Cancelar'].sum()
