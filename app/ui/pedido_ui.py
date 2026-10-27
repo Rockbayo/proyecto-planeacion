@@ -766,6 +766,7 @@ def render_pedido_module(db):
         
         * **Capacidad Física Instalada:** Los análisis evalúan la capacidad comercial vigente configurada en la plataforma (1,120 camas comerciales / 62,212 m²), asegurando la viabilidad agronómica del suelo.
         * **Regla de Negocio Grupo Color:** Si a nivel de `[Flor, Color]` el volumen proyectado cumple con la capacidad del Plan Aprobado, **no se adiciona material**. Se compensan variedades dentro del mismo color comercial (confirmación real de propagación).
+        * **Coherencia con Ocupación (Mínimo 1 Cama Completa):** Para evitar desbordar los invernaderos y mantener estricta coherencia física con el módulo de Ocupación, no se inflan pedidos a 5,200 esquejes por brechas marginales (ej. 100 o 300 tallos). Solo se generan pedidos extemporáneos cuando el déficit neto justifica al menos **1 cama física completa (>= 2,600 plantas / 5,200 esquejes)**.
         * **Ventana Ejecutable:** Solo se programan pedidos para semanas futuras ejecutables (desde **{sem_siguiente}** hasta **{sem_firme_default}**). No se muestran semanas pasadas ni se acumulan pedidos.
         * **Formato de Archivo:** El Excel descargado mantiene **estrictamente la estructura estándar del pedido** (`Flor | Color | Variedad | Semanas...`) sin comentarios adicionales.
         """)
@@ -882,9 +883,12 @@ def render_pedido_module(db):
                             if sem_siguiente <= sem_ped < sem_firme_default:
                                 tallos_reponer = net_def
                                 plantas_nec = tallos_reponer / aprov
-                                camas = round(plantas_nec / 5200.0)
-                                if camas == 0 and plantas_nec > 0:
-                                    camas = 1
+                                # Coherencia física con Ocupación de Camas:
+                                # Se evita inflar 5,200 esquejes (1 cama) para diferencias marginales de pocos cientos de tallos.
+                                # Solo se programa pedido extemporáneo si el déficit requiere al menos 1 cama completa (>= 2,600 plantas).
+                                camas = int(round(plantas_nec / 5200.0))
+                                if camas < 1:
+                                    continue
                                 esquejes_pedir = camas * 5200
 
                                 if sem_cos in mapa_altas:
