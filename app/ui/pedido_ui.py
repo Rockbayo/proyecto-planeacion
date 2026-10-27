@@ -766,7 +766,7 @@ def render_pedido_module(db):
         
         * **Capacidad Física Instalada:** Los análisis evalúan la capacidad comercial vigente configurada en la plataforma (1,120 camas comerciales / 62,212 m²), asegurando la viabilidad agronómica del suelo.
         * **Regla de Negocio Grupo Color:** Si a nivel de `[Flor, Color]` el volumen proyectado cumple con la capacidad del Plan Aprobado, **no se adiciona material**. Se compensan variedades dentro del mismo color comercial (confirmación real de propagación).
-        * **Coherencia con Ocupación (Mínimo 1 Cama Completa):** Para evitar desbordar los invernaderos y mantener estricta coherencia física con el módulo de Ocupación, no se inflan pedidos a 5,200 esquejes por brechas marginales (ej. 100 o 300 tallos). Solo se generan pedidos extemporáneos cuando el déficit neto justifica al menos **1 cama física completa (>= 2,600 plantas / 5,200 esquejes)**.
+        * **Coherencia con Ocupación (Ajuste en Múltiplos de Media Cama - 0.5):** Para evitar desbordar los invernaderos y no inflar cifras innecesariamente, las solicitudes extemporáneas se calibran en múltiplos de **media cama (0.5 camas = 2,600 esquejes)**. Esto permite compartir camas en campo (dos variedades por cama) y protege el espacio físico en invernadero cuando el déficit es menor a una cama completa. Variaciones marginales (< 1,300 plantas) se absorben en el buffer de campo sin generar pedidos innecesarios.
         * **Ventana Ejecutable:** Solo se programan pedidos para semanas futuras ejecutables (desde **{sem_siguiente}** hasta **{sem_firme_default}**). No se muestran semanas pasadas ni se acumulan pedidos.
         * **Formato de Archivo:** El Excel descargado mantiene **estrictamente la estructura estándar del pedido** (`Flor | Color | Variedad | Semanas...`) sin comentarios adicionales.
         """)
@@ -883,13 +883,15 @@ def render_pedido_module(db):
                             if sem_siguiente <= sem_ped < sem_firme_default:
                                 tallos_reponer = net_def
                                 plantas_nec = tallos_reponer / aprov
-                                # Coherencia física con Ocupación de Camas:
-                                # Se evita inflar 5,200 esquejes (1 cama) para diferencias marginales de pocos cientos de tallos.
-                                # Solo se programa pedido extemporáneo si el déficit requiere al menos 1 cama completa (>= 2,600 plantas).
-                                camas = int(round(plantas_nec / 5200.0))
-                                if camas < 1:
-                                    continue
-                                esquejes_pedir = camas * 5200
+                                # Coherencia física con Ocupación de Camas (Múltiplos de Media Cama):
+                                # Si el déficit es cercano a media cama, se ajusta a 0.5 camas (2,600 esquejes) para permitir
+                                # camas compartidas en campo, protegiendo el espacio físico y evitando inflar pedidos.
+                                n_medias = round(plantas_nec / 2600.0)
+                                if n_medias < 1:
+                                    continue  # Brecha marginal (< 1,300 plantas) absorbida en buffer sin ocupar cama
+
+                                camas = n_medias * 0.5
+                                esquejes_pedir = int(n_medias * 2600)
 
                                 if sem_cos in mapa_altas:
                                     nom_temp = mapa_altas[sem_cos]
@@ -942,7 +944,7 @@ def render_pedido_module(db):
                     st.text_input("Color", value=col_sel, disabled=True)
                     sem_ped_adhoc = st.text_input(f"Semana de Pedido Requerida (>= {sem_siguiente})", value=sem_siguiente)
                 with col_ad3:
-                    camas_adhoc = st.number_input("Camas Requeridas (5,200 esquejes)", min_value=1, value=5, step=1)
+                    camas_adhoc = st.number_input("Camas Requeridas (Múltiplos de 0.5 camas)", min_value=0.5, value=1.0, step=0.5)
                     motivo_adhoc = st.selectbox("Motivo", [
                         "Rebalanceo reactivo por reducción de área (Semana 2648 en adelante)",
                         "Compensación de mix MVA post-reducción de área",
@@ -960,7 +962,7 @@ def render_pedido_module(db):
                         aprov, dia_pico, metodo = resolver_curva_variedad(
                             var_sel, flor_sel, col_sel, dyn_lower, fc_stats, f_stats, global_stats
                         )
-                        esquejes_tot = camas_adhoc * 5200
+                        esquejes_tot = int(round(camas_adhoc * 5200))
                         tallos_rep = int(round(esquejes_tot * aprov))
 
                         nuevo_reg = {
@@ -1008,8 +1010,8 @@ def render_pedido_module(db):
                     st.markdown(f"**{tot_esq_ext:,.0f}**")
             with kpi_e2:
                 with st.container(border=True):
-                    st.caption("Camas Adicionales (5,200)")
-                    st.markdown(f"**{tot_cam_ext:,.0f}**")
+                    st.caption("Camas Adicionales (0.5 / 1.0)")
+                    st.markdown(f"**{tot_cam_ext:,.1f}** camas")
             with kpi_e3:
                 with st.container(border=True):
                     st.caption("Déficit de Tallos Cubierto")
