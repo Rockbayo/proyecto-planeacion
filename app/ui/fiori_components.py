@@ -18,7 +18,7 @@ PAGE_FRIENDLY_LABELS = {
     "ForeCast y Exportación": "📈 Proyección de Cosecha y Descargas",
     "Programación Diaria y Temporadas": "📅 Corte Diario y Temporadas",
     "Plan de Producción (MVA)": "📋 Plan Maestro de Producción",
-    "Ocupación de Área y Capacidad": "🏗️ Espacio en Invernaderos (Camas)",
+    "Ocupación de Área y Capacidad": "🏗️ Ocupación",
     "Pedido Material Vegetal": "🌱 Pedido de Esquejes",
     "Plan de Enraizamiento": "🌿 Plan de Enraizamiento",
     "Plan de Siembra": "🚜 Plan de Siembra en Campo",

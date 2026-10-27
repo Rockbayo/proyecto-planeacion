@@ -145,10 +145,10 @@ MODULE_METADATA = {
         "badge_type": "ok"
     },
     "Ocupación de Área y Capacidad": {
-        "breadcrumb": "CAPACIDAD Y CULTIVO > ESPACIO EN INVERNADEROS",
-        "title": "Ocupación de Camas y Espacio en Invernaderos",
+        "breadcrumb": "CAPACIDAD Y CULTIVO > OCUPACIÓN",
+        "title": "Ocupación de Camas e Invernaderos",
         "subtitle": "Control del espacio usado y libre en cada bloque para no sobrepasar las 1,120 camas disponibles.",
-        "floorplan": "Vista: Capacidad Física y Recorrido del Cultivo",
+        "floorplan": "Vista: Capacidad Física y Ocupación del Cultivo",
         "badge": "Máximo 1,120 Camas",
         "badge_type": "info"
     },

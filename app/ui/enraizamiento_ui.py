@@ -788,7 +788,7 @@ def render_enraizamiento_module(db):
     # -------------------------------------------------------------------------
     with tab_historico:
         st.subheader("📜 Historial de Enraizamiento y Auditoría de Cierres")
-        st.caption("Consulta histórica plurianual, trazabilidad de semanas pasadas y corrección retroactiva con idempotencia garantizada (sin duplicación de filas).")
+        st.caption("Consulta histórica de semanas pasadas, trazabilidad completa del cultivo y corrección segura sin duplicación de registros.")
 
         # Filtros Superiores
         with st.container(border=True):
@@ -960,7 +960,7 @@ def render_enraizamiento_module(db):
                     toggle_corr_hist = st.toggle(
                         "✏️ Habilitar Modo Corrección Retroactiva",
                         key="toggle_corr_hist",
-                        help="Permite ajustar o corregir valores de semanas históricas. Aplica idempotencia absoluta: sobreescribe limpiamente sin duplicar filas."
+                        help="Permite ajustar o corregir valores de semanas pasadas de forma directa y segura sin duplicar registros."
                     )
                 with col_exp_hist:
                     # Botón de Descarga Excel
@@ -981,7 +981,7 @@ def render_enraizamiento_module(db):
                     df_hist_display = df_hist_filtered.copy()
                     render_fiori_table_html(df_hist_display, max_height="520px")
                 else:
-                    st.info("✍️ **Modo Corrección Retroactivo Activo:** Modifique los campos necesarios y presione 'Guardar Corrección Histórica'. El registro de la semana será actualizado sin generar duplicidades (Idempotencia).")
+                    st.info("✍️ **Modo Corrección Activo:** Modifique los datos necesarios y presione 'Guardar Corrección Histórica'. El registro de la semana se actualizará de forma directa sin duplicar datos.")
                     
                     df_editor_input = df_hist_filtered.reset_index(drop=True)
                     df_corregido = st.data_editor(
@@ -1002,7 +1002,7 @@ def render_enraizamiento_module(db):
                             )
                             if exito_corr:
                                 st.toast("✅ Registro histórico corregido exitosamente sin duplicación.")
-                                st.success("✅ Los cambios han sido consolidados de forma idempotente en el repositorio histórico.")
+                                st.success("✅ Los cambios han sido guardados de forma segura en el registro histórico.")
                                 st.rerun()
                             else:
                                 st.error("Error al guardar la corrección histórica.")
