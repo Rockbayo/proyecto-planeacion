@@ -186,32 +186,106 @@ def render_enraizamiento_module(db):
     tot_cam = kpis.get('total_camas', 0)
     tot_op_fijos = mano_obra.get('total_operarios_fijos', 4)
     bal_sem = mano_obra.get('balance_semanal_operarios', 0)
-    estado_sem = "🟢 Cubierta" if bal_sem >= 0 else ("🟡 Ajustada" if bal_sem >= -1.0 else f"🔴 Sobrecarga (+{abs(bal_sem):.0f})")
+    
+    if bal_sem >= 0:
+        badge_estado_txt = "Cubierta"
+        badge_bg = "#ECFDF5"
+        badge_col = "#047857"
+        bar_col = "#047857"
+    elif bal_sem >= -1.0:
+        badge_estado_txt = "Ajustada"
+        badge_bg = "#FEF3C7"
+        badge_col = "#B45309"
+        bar_col = "#D97706"
+    else:
+        badge_estado_txt = f"Sobrecarga (+{abs(bal_sem):.0f})"
+        badge_bg = "#FEE2E2"
+        badge_col = "#DC2626"
+        bar_col = "#DC2626"
 
     # =========================================================================
-    # 4 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO UNIFICADO 122px)
+    # 4 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO FIORI HORIZON 122px)
     # =========================================================================
     kpi_col1, kpi_col2, kpi_col3, kpi_col4 = st.columns(4)
     with kpi_col1:
         with st.container(border=True):
-            st.caption("TOTAL ESQUEJES PROGRAMADOS")
-            st.markdown(f"**{tot_esq:,d} esq**")
-            st.caption(f"{kpis.get('num_lotes', 0)} lotes • {semana_sel['Temporada']}")
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📦 Material a Enraizar</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Semanal S&OP</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {tot_esq:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Semana: <b>{semana_sel['Semana_Enraizamiento_Label']}</b> • {kpis.get('num_lotes', 0)} lotes ({semana_sel['Temporada']})
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
     with kpi_col2:
         with st.container(border=True):
-            st.caption("BANDEJAS ESTANDARIZADAS")
-            st.markdown(f"**{tot_ban:,d} bandejas**")
-            st.caption(f"112 cavidades • {kpis.get('rendimiento_ponderado', 700):,.0f} esq/h")
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Estandarizadas</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">112 Cavidades</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {tot_ban:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Rendimiento ponderado: <b>~{kpis.get('rendimiento_ponderado', 700):,.0f} esq/h</b>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
     with kpi_col3:
         with st.container(border=True):
-            st.caption("CAMAS EQUIVALENTES")
-            st.markdown(f"**{int(round(tot_cam)):,d} camas**")
-            st.caption(f"Estándar 5,200 esq/cama • Siembra {semana_sel['Semana_Siembra_Label']}")
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🛏️ Camas Equivalentes</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">5,200 / Cama</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {int(round(tot_cam)):,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Trasplante a campo: <b>{semana_sel['Semana_Siembra_Label']}</b> (3 sem en banco)
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
     with kpi_col4:
         with st.container(border=True):
-            st.caption("CUADRILLA & CAPACIDAD")
-            st.markdown(f"**{tot_op_fijos} Op. ({estado_sem})**")
-            st.caption(f"{kpis.get('horas_requeridas', 0):.1f}h req / {kpis.get('horas_disponibles', 0):.1f}h disp")
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">👥 Dotación de Cuadrilla</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_bg}; color: {badge_col};">{badge_estado_txt}</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {tot_op_fijos} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">Operarios</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: {bar_col}; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Carga: <b>{kpis.get('horas_requeridas', 0):.1f}h req</b> / {kpis.get('horas_disponibles', 0):.1f}h disp (46.5h ef.)
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
 
     # =========================================================================
     # CONSOLIDACIÓN EN 3 PESTAÑAS OPERATIVAS LIMPIAS
@@ -282,7 +356,6 @@ def render_enraizamiento_module(db):
             )
             df_display['Camas_Enteras'] = df_display['Camas_Campo'].apply(lambda x: int(round(x)) if pd.notnull(x) else 0)
 
-            # TABLA EJECUTIVA DE 8 COLUMNAS ESENCIALES
             cols_tabla_8 = [
                 "Dia_Programado", "Flor", "Color", "Variedad",
                 "Esquejes", "Bandejas_112", "Camas_Enteras", "Destino"
@@ -339,8 +412,11 @@ def render_enraizamiento_module(db):
     # PESTAÑA 2: CONTROL DE INVENTARIO Y RECEPCIÓN (LUNES)
     # -------------------------------------------------------------------------
     with tab_inventario:
-        st.subheader("📦 Control de Recepción de Material Vegetal y Cuarto Frío")
-        st.caption("Edita directamente en la tabla las existencias en **Cuarto Frío**, los esquejes de **Recepción Lunes** y las **Pérdidas/Bajas**. Modula compensaciones en camas completas (5,200).")
+        col_inv_head1, col_inv_head2 = st.columns([2.5, 1.5], vertical_alignment="bottom")
+        with col_inv_head1:
+            st.subheader("📦 Control de Recepción de Material Vegetal y Cuarto Frío")
+        with col_inv_head2:
+            modo_edicion_inv = st.toggle("✏️ Habilitar Modo Edición / Registro", value=False, key=f"toggle_edit_inv_{cod_sem}")
 
         session_key_inv = f"df_inv_recepcion_{cod_sem}"
         if session_key_inv not in st.session_state:
@@ -352,7 +428,7 @@ def render_enraizamiento_module(db):
 
         df_inv = st.session_state[session_key_inv].copy().reset_index(drop=True)
 
-        # Sanitizar columnas numéricas requeridas
+        # Sanitizar columnas numéricas
         for col_req in ['Stock_Cuarto_Frio', 'Esquejes_Recepcion', 'Bajas_Descartes']:
             if col_req not in df_inv.columns:
                 df_inv[col_req] = 0
@@ -362,116 +438,165 @@ def render_enraizamiento_module(db):
             df_inv['Esquejes_Requeridos'] = 0
         df_inv['Esquejes_Requeridos'] = pd.to_numeric(df_inv['Esquejes_Requeridos'], errors='coerce').fillna(0).astype(int)
 
-        # Barra de acciones
-        c_inv_a1, c_inv_a2, c_inv_a3, c_inv_a4 = st.columns([1.5, 1.8, 1.2, 1.2])
-        with c_inv_a1:
-            btn_guardar_inv = st.button("💾 Guardar Recepción", type="primary", key="btn_save_inv", width="stretch")
-        with c_inv_a2:
-            btn_comp_auto = st.button("⚡ Aplicar Compensación Automática (Camas 5,200)", type="secondary", key="btn_comp_auto", width="stretch")
-        with c_inv_a3:
-            btn_reset_inv = st.button("🔄 Recargar Plano", key="btn_reset_inv", width="stretch")
-        with c_inv_a4:
-            excel_inv_bytes = io.BytesIO()
-            with pd.ExcelWriter(excel_inv_bytes, engine='openpyxl') as wr:
-                df_inv.to_excel(wr, index=False, sheet_name='Inventario_Recepcion')
-            st.download_button(
-                label="📥 Exportar Excel",
-                data=excel_inv_bytes.getvalue(),
-                file_name=f"Inventario_Recepcion_{cod_sem}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                width="stretch"
-            )
+        if 'Total_Disponible' not in df_inv.columns:
+            df_inv['Total_Disponible'] = df_inv['Stock_Cuarto_Frio'] + df_inv['Esquejes_Recepcion'] - df_inv['Bajas_Descartes']
+        if 'Diferencia_Saldo' not in df_inv.columns:
+            df_inv['Diferencia_Saldo'] = df_inv['Total_Disponible'] - df_inv['Esquejes_Requeridos']
 
-        nombres_existentes_inv = set(df_inv['Variedad'].dropna().astype(str).str.strip())
-        lista_opciones_inv = sorted(list(set(lista_nombres_db) | {n for n in nombres_existentes_inv if n}))
-
-        # Editor Interactivo de Inventario (Permite ingresar Stock Frío, Recepción y Bajas)
-        cols_orden_editor_inv = [
-            "Flor", "Color", "Variedad", "Esquejes_Requeridos",
-            "Stock_Cuarto_Frio", "Esquejes_Recepcion", "Bajas_Descartes",
-            "Total_Disponible", "Diferencia_Saldo", "Compensacion_Volumen",
-            "Reprogramado_Siguiente_Semana", "Estado_Disponibilidad", "Observaciones"
+        cols_inv_show = [
+            'Flor', 'Color', 'Variedad', 'Esquejes_Requeridos',
+            'Stock_Cuarto_Frio', 'Esquejes_Recepcion', 'Bajas_Descartes',
+            'Total_Disponible', 'Diferencia_Saldo', 'Compensacion_Volumen',
+            'Reprogramado_Siguiente_Semana', 'Estado_Disponibilidad'
         ]
-        cols_orden_editor_inv = [c for c in cols_orden_editor_inv if c in df_inv.columns]
+        cols_inv_avail = [c for c in cols_inv_show if c in df_inv.columns]
 
-        df_inv_editado = st.data_editor(
-            df_inv,
-            key=f"editor_inv_{cod_sem}",
-            column_order=cols_orden_editor_inv,
-            num_rows="dynamic",
-            width="stretch",
-            hide_index=True,
-            column_config={
-                "Flor": st.column_config.TextColumn("Flor", disabled=True),
-                "Color": st.column_config.TextColumn("Color", disabled=True),
-                "Variedad": st.column_config.SelectboxColumn("Variedad", options=lista_opciones_inv, required=True),
-                "Esquejes_Requeridos": st.column_config.NumberColumn("Programado (Plano)", disabled=True, format="%d"),
-                "Stock_Cuarto_Frio": st.column_config.NumberColumn("Stock Cuarto Frío", min_value=0, step=100, format="%d", help="Existencias en cuarto frío"),
-                "Esquejes_Recepcion": st.column_config.NumberColumn("Recepción Lunes", min_value=0, step=100, format="%d", help="Material recibido de propagación"),
-                "Bajas_Descartes": st.column_config.NumberColumn("Pérdidas / Bajas", min_value=0, step=50, format="%d", help="Mermas sanitarias o daño en transporte"),
-                "Total_Disponible": st.column_config.NumberColumn("Total Disponible", disabled=True, format="%d"),
-                "Diferencia_Saldo": st.column_config.NumberColumn("Diferencia (+/-)", disabled=True, format="%+d"),
-                "Compensacion_Volumen": st.column_config.NumberColumn("Compensación", disabled=True, format="%+d"),
-                "Reprogramado_Siguiente_Semana": st.column_config.NumberColumn("Reprog. (+1w)", disabled=True, format="%d"),
-                "Estado_Disponibilidad": st.column_config.TextColumn("Estado", disabled=True),
-                "Observaciones": st.column_config.TextColumn("Observaciones")
-            }
-        )
+        # MODO PROTEGIDO (TABLA FIORI HORIZON ELEGANTE)
+        if not modo_edicion_inv:
+            st.caption("🔒 **Modo Protegido (Lectura Oficial):** Vista Fiori Horizon protegida contra ediciones accidentales. Activa el interruptor superior para ingresar recepción, mermas o existencias.")
+            
+            df_inv_ren = df_inv[cols_inv_avail].rename(columns={
+                'Flor': 'Flor',
+                'Color': 'Color',
+                'Variedad': 'Variedad',
+                'Esquejes_Requeridos': 'Programado Plano',
+                'Stock_Cuarto_Frio': 'Stock Cuarto Frío',
+                'Esquejes_Recepcion': 'Recibido Lunes',
+                'Bajas_Descartes': 'Pérdidas / Bajas',
+                'Total_Disponible': 'Total Disponible',
+                'Diferencia_Saldo': 'Diferencia vs Plano',
+                'Compensacion_Volumen': 'Compensación (+/-)',
+                'Reprogramado_Siguiente_Semana': 'Reprog. (+1w)',
+                'Estado_Disponibilidad': 'Estado'
+            })
+            render_fiori_table_html(df_inv_ren, max_height="480px")
 
-        # Actualizar cálculos dinámicos del editor
-        if df_inv_editado is not None and not df_inv_editado.empty:
-            df_inv_editado['Total_Disponible'] = (
-                pd.to_numeric(df_inv_editado['Stock_Cuarto_Frio'], errors='coerce').fillna(0).astype(int) +
-                pd.to_numeric(df_inv_editado['Esquejes_Recepcion'], errors='coerce').fillna(0).astype(int) -
-                pd.to_numeric(df_inv_editado['Bajas_Descartes'], errors='coerce').fillna(0).astype(int)
+            col_exp1, col_exp2 = st.columns([1.5, 2.5])
+            with col_exp1:
+                excel_inv_bytes = io.BytesIO()
+                with pd.ExcelWriter(excel_inv_bytes, engine='openpyxl') as wr:
+                    df_inv.to_excel(wr, index=False, sheet_name='Inventario_Recepcion')
+                st.download_button(
+                    label="📥 Exportar Inventario a Excel",
+                    data=excel_inv_bytes.getvalue(),
+                    file_name=f"Inventario_Recepcion_{cod_sem}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    width="stretch"
+                )
+
+        # MODO EDICIÓN / CAPTURA ACTIVA (ST.DATA_EDITOR)
+        else:
+            st.caption("✏️ **Modo Edición Activo:** Modifica directamente el Stock en Cuarto Frío, Recepción y Bajas. Al terminar, pulsa **Guardar Recepción**.")
+
+            # Barra de acciones de edición
+            c_inv_a1, c_inv_a2, c_inv_a3, c_inv_a4 = st.columns([1.5, 1.8, 1.2, 1.2])
+            with c_inv_a1:
+                btn_guardar_inv = st.button("💾 Guardar Recepción", type="primary", key="btn_save_inv", width="stretch")
+            with c_inv_a2:
+                btn_comp_auto = st.button("⚡ Aplicar Compensación Automática (Camas 5,200)", type="secondary", key="btn_comp_auto", width="stretch")
+            with c_inv_a3:
+                btn_reset_inv = st.button("🔄 Recargar Plano", key="btn_reset_inv", width="stretch")
+            with c_inv_a4:
+                excel_inv_bytes = io.BytesIO()
+                with pd.ExcelWriter(excel_inv_bytes, engine='openpyxl') as wr:
+                    df_inv.to_excel(wr, index=False, sheet_name='Inventario_Recepcion')
+                st.download_button(
+                    label="📥 Exportar Excel",
+                    data=excel_inv_bytes.getvalue(),
+                    file_name=f"Inventario_Recepcion_{cod_sem}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    width="stretch"
+                )
+
+            nombres_existentes_inv = set(df_inv['Variedad'].dropna().astype(str).str.strip())
+            lista_opciones_inv = sorted(list(set(lista_nombres_db) | {n for n in nombres_existentes_inv if n}))
+
+            cols_orden_editor_inv = [
+                "Flor", "Color", "Variedad", "Esquejes_Requeridos",
+                "Stock_Cuarto_Frio", "Esquejes_Recepcion", "Bajas_Descartes",
+                "Total_Disponible", "Diferencia_Saldo", "Compensacion_Volumen",
+                "Reprogramado_Siguiente_Semana", "Estado_Disponibilidad", "Observaciones"
+            ]
+            cols_orden_editor_inv = [c for c in cols_orden_editor_inv if c in df_inv.columns]
+
+            df_inv_editado = st.data_editor(
+                df_inv,
+                key=f"editor_inv_{cod_sem}",
+                column_order=cols_orden_editor_inv,
+                num_rows="dynamic",
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "Flor": st.column_config.TextColumn("Flor", disabled=True),
+                    "Color": st.column_config.TextColumn("Color", disabled=True),
+                    "Variedad": st.column_config.SelectboxColumn("Variedad", options=lista_opciones_inv, required=True),
+                    "Esquejes_Requeridos": st.column_config.NumberColumn("Programado (Plano)", disabled=True, format="%d"),
+                    "Stock_Cuarto_Frio": st.column_config.NumberColumn("Stock Cuarto Frío", min_value=0, step=100, format="%d", help="Existencias en cuarto frío"),
+                    "Esquejes_Recepcion": st.column_config.NumberColumn("Recepción Lunes", min_value=0, step=100, format="%d", help="Material recibido de propagación"),
+                    "Bajas_Descartes": st.column_config.NumberColumn("Pérdidas / Bajas", min_value=0, step=50, format="%d", help="Mermas sanitarias o daño en transporte"),
+                    "Total_Disponible": st.column_config.NumberColumn("Total Disponible", disabled=True, format="%d"),
+                    "Diferencia_Saldo": st.column_config.NumberColumn("Diferencia (+/-)", disabled=True, format="%+d"),
+                    "Compensacion_Volumen": st.column_config.NumberColumn("Compensación", disabled=True, format="%+d"),
+                    "Reprogramado_Siguiente_Semana": st.column_config.NumberColumn("Reprog. (+1w)", disabled=True, format="%d"),
+                    "Estado_Disponibilidad": st.column_config.TextColumn("Estado", disabled=True),
+                    "Observaciones": st.column_config.TextColumn("Observaciones")
+                }
             )
-            df_inv_editado['Diferencia_Saldo'] = (
-                df_inv_editado['Total_Disponible'] -
-                pd.to_numeric(df_inv_editado['Esquejes_Requeridos'], errors='coerce').fillna(0).astype(int)
-            )
-            # Autocompletar flor y color para filas nuevas
-            for idx_row in df_inv_editado.index:
-                var_name = str(df_inv_editado.loc[idx_row, 'Variedad']).strip().lower()
-                if var_name in mapa_variedad_db:
-                    df_inv_editado.loc[idx_row, 'Flor'] = mapa_variedad_db[var_name][0]
-                    df_inv_editado.loc[idx_row, 'Color'] = mapa_variedad_db[var_name][1]
-                df_inv_editado.loc[idx_row, 'Estado_Disponibilidad'] = calcular_estado_disponibilidad(df_inv_editado.loc[idx_row])
 
-            st.session_state[session_key_inv] = df_inv_editado
+            if df_inv_editado is not None and not df_inv_editado.empty:
+                df_inv_editado['Total_Disponible'] = (
+                    pd.to_numeric(df_inv_editado['Stock_Cuarto_Frio'], errors='coerce').fillna(0).astype(int) +
+                    pd.to_numeric(df_inv_editado['Esquejes_Recepcion'], errors='coerce').fillna(0).astype(int) -
+                    pd.to_numeric(df_inv_editado['Bajas_Descartes'], errors='coerce').fillna(0).astype(int)
+                )
+                df_inv_editado['Diferencia_Saldo'] = (
+                    df_inv_editado['Total_Disponible'] -
+                    pd.to_numeric(df_inv_editado['Esquejes_Requeridos'], errors='coerce').fillna(0).astype(int)
+                )
+                for idx_row in df_inv_editado.index:
+                    var_name = str(df_inv_editado.loc[idx_row, 'Variedad']).strip().lower()
+                    if var_name in mapa_variedad_db:
+                        df_inv_editado.loc[idx_row, 'Flor'] = mapa_variedad_db[var_name][0]
+                        df_inv_editado.loc[idx_row, 'Color'] = mapa_variedad_db[var_name][1]
+                    df_inv_editado.loc[idx_row, 'Estado_Disponibilidad'] = calcular_estado_disponibilidad(df_inv_editado.loc[idx_row])
 
-        # Manejo de acciones
-        if btn_reset_inv:
-            st.session_state[session_key_inv] = precargar_inventario_desde_plano(res_plano)
-            st.rerun()
+                st.session_state[session_key_inv] = df_inv_editado
 
-        if btn_guardar_inv:
-            df_to_save = st.session_state[session_key_inv]
-            exito_save = guardar_inventario_recepcion(df_to_save, semana_enraizamiento=cod_sem)
-            if exito_save:
-                st.toast("✅ Inventario, recepción y bajas guardados exitosamente.")
-                st.success(f"✅ Recepción e inventario guardados para la semana {cod_sem}.")
-            else:
-                st.error("Error al guardar inventario de recepción.")
+            if btn_reset_inv:
+                st.session_state[session_key_inv] = precargar_inventario_desde_plano(res_plano)
+                st.rerun()
 
-        if btn_comp_auto:
-            df_current_comp = st.session_state[session_key_inv]
-            df_comp_res, advs = ejecutar_compensacion_inventario(
-                df_current_comp,
-                absorber_excedentes_a_campo=True,
-                db=db
-            )
-            st.session_state[session_key_inv] = df_comp_res
-            guardar_inventario_recepcion(df_comp_res, semana_enraizamiento=cod_sem)
-            st.toast("✅ Compensación modular de camas completas aplicada.")
-            st.success("✅ Compensación de camas completas calculada y guardada.")
-            st.rerun()
+            if btn_guardar_inv:
+                df_to_save = st.session_state[session_key_inv]
+                exito_save = guardar_inventario_recepcion(df_to_save, semana_enraizamiento=cod_sem)
+                if exito_save:
+                    st.toast("✅ Inventario, recepción y bajas guardados exitosamente.")
+                    st.success(f"✅ Recepción e inventario guardados para la semana {cod_sem}.")
+                else:
+                    st.error("Error al guardar inventario de recepción.")
+
+            if btn_comp_auto:
+                df_current_comp = st.session_state[session_key_inv]
+                df_comp_res, advs = ejecutar_compensacion_inventario(
+                    df_current_comp,
+                    absorber_excedentes_a_campo=True,
+                    db=db
+                )
+                st.session_state[session_key_inv] = df_comp_res
+                guardar_inventario_recepcion(df_comp_res, semana_enraizamiento=cod_sem)
+                st.toast("✅ Compensación modular de camas completas aplicada.")
+                st.success("✅ Compensación de camas completas calculada y guardada.")
+                st.rerun()
 
     # -------------------------------------------------------------------------
     # PESTAÑA 3: REGISTRO DE EJECUTADO REAL
     # -------------------------------------------------------------------------
     with tab_ejecutado:
-        st.subheader("✅ Registro y Cumplimiento de Clavado Real")
-        st.caption("Ingresa directamente en la tabla las **Bandejas Clavadas Reales** por variedad. Al aprobar, se descuentan del inventario y se transfiere el remanente a la siguiente semana.")
+        col_ej_head1, col_ej_head2 = st.columns([2.5, 1.5], vertical_alignment="bottom")
+        with col_ej_head1:
+            st.subheader("✅ Registro y Cumplimiento de Clavado Real")
+        with col_ej_head2:
+            modo_edicion_ejec = st.toggle("✏️ Habilitar Modo Edición / Captura", value=False, key=f"toggle_edit_ejec_{cod_sem}")
 
         session_key_ejec = f"df_ejec_real_{cod_sem}"
         if session_key_ejec not in st.session_state:
@@ -483,113 +608,171 @@ def render_enraizamiento_module(db):
 
         df_ejec = st.session_state[session_key_ejec].copy().reset_index(drop=True)
 
-        # Sanitizar columnas numéricas requeridas
+        # Sanitizar columnas numéricas
         for col_req in ['Bandejas_Programadas', 'Esquejes_Programados', 'Bandejas_Reales', 'Esquejes_Reales']:
             if col_req not in df_ejec.columns:
                 df_ejec[col_req] = 0
             df_ejec[col_req] = pd.to_numeric(df_ejec[col_req], errors='coerce').fillna(0).astype(int)
 
-        # Carga masiva opcional desde Excel (para migración de archivos previos)
-        with st.expander("📤 Carga Masiva de Ejecución Real desde Excel (Archivo Histórico)", expanded=False):
-            up_ejec_file = st.file_uploader("Seleccionar Excel de ejecución:", type=["xlsx", "xls"], key="up_ejec_rapido")
-            if up_ejec_file is not None:
-                if st.button("Procesar Archivo Masivo", type="primary", key="btn_proc_up_ejec"):
-                    df_up = pd.read_excel(up_ejec_file)
-                    res_c = procesar_carga_masiva_ejecucion(df_up, db)
-                    if res_c.get("exito"):
-                        st.session_state.pop(session_key_ejec, None)
-                        st.toast("✅ Ejecución masiva incorporada exitosamente.")
-                        st.rerun()
+        if 'Cumplimiento_Pct' not in df_ejec.columns:
+            esq_prog = df_ejec['Esquejes_Programados'].replace(0, 1)
+            df_ejec['Cumplimiento_Pct'] = ((df_ejec['Esquejes_Reales'] / esq_prog) * 100.0).round(1)
 
-        # Barra de acciones
-        col_ej1, col_ej2, col_ej3 = st.columns([1.5, 2.0, 1.5])
-        with col_ej1:
-            btn_guardar_ejec = st.button("💾 Guardar Ejecución", type="primary", key="btn_save_ejec", width="stretch")
-        with col_ej2:
-            btn_aprob_ejec = st.button("🔒 Aprobar Semana y Descontar Inventario", type="secondary", key="btn_aprob_ejec", width="stretch")
-        with col_ej3:
-            btn_reload_ejec = st.button("🔄 Recargar desde Plano", key="btn_reload_ejec", width="stretch")
-
-        nombres_existentes_ejec = set(df_ejec['Variedad'].dropna().astype(str).str.strip())
-        lista_opciones_ejec = sorted(list(set(lista_nombres_db) | {n for n in nombres_existentes_ejec if n}))
-
-        # Editor Interactivo de Ejecutado Real (Permite ingresar Bandejas Clavadas y Observaciones)
-        cols_orden_editor_ejec = [
-            "Dia_Clavado", "Flor", "Color", "Variedad",
-            "Bandejas_Programadas", "Esquejes_Programados",
-            "Bandejas_Reales", "Esquejes_Reales", "Cumplimiento_Pct",
-            "Estado", "Observaciones"
+        cols_ej_show = [
+            'Dia_Clavado', 'Flor', 'Color', 'Variedad', 'Bandejas_Programadas',
+            'Bandejas_Reales', 'Esquejes_Reales', 'Cumplimiento_Pct', 'Estado', 'Observaciones'
         ]
-        cols_orden_editor_ejec = [c for c in cols_orden_editor_ejec if c in df_ejec.columns]
+        cols_ej_avail = [c for c in cols_ej_show if c in df_ejec.columns]
 
-        df_ejec_editado = st.data_editor(
-            df_ejec,
-            key=f"editor_ejec_{cod_sem}",
-            column_order=cols_orden_editor_ejec,
-            num_rows="dynamic",
-            width="stretch",
-            hide_index=True,
-            column_config={
-                "Dia_Clavado": st.column_config.SelectboxColumn("Día Clavado", options=["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"], required=True),
-                "Flor": st.column_config.TextColumn("Flor", disabled=True),
-                "Color": st.column_config.TextColumn("Color", disabled=True),
-                "Variedad": st.column_config.SelectboxColumn("Variedad", options=lista_opciones_ejec, required=True),
-                "Bandejas_Programadas": st.column_config.NumberColumn("Bandejas Prog.", disabled=True, format="%d"),
-                "Esquejes_Programados": st.column_config.NumberColumn("Esquejes Prog.", disabled=True, format="%d"),
-                "Bandejas_Reales": st.column_config.NumberColumn("Bandejas Clavadas (Real)", min_value=0, step=1, format="%d", help="Bandejas de 112 cavidades clavadas realmente"),
-                "Esquejes_Reales": st.column_config.NumberColumn("Esquejes Clavados (Real)", min_value=0, step=112, format="%d", help="Esquejes clavados (se recalcula de bandejas)"),
-                "Cumplimiento_Pct": st.column_config.NumberColumn("Cumplimiento %", disabled=True, format="%.1f%%"),
-                "Estado": st.column_config.TextColumn("Estado", disabled=True),
-                "Observaciones": st.column_config.TextColumn("Observaciones")
-            }
-        )
+        # MODO PROTEGIDO (TABLA FIORI HORIZON ELEGANTE)
+        if not modo_edicion_ejec:
+            st.caption("🔒 **Modo Protegido (Lectura Oficial):** Cumplimiento registrado en propagación. Activa el interruptor superior para registrar o modificar el clavado.")
 
-        # Actualizar cálculos dinámicos de ejecución
-        if df_ejec_editado is not None and not df_ejec_editado.empty:
-            df_ejec_editado['Bandejas_Reales'] = pd.to_numeric(df_ejec_editado['Bandejas_Reales'], errors='coerce').fillna(0).astype(int)
-            df_ejec_editado['Esquejes_Reales'] = df_ejec_editado['Bandejas_Reales'] * 112
-            esq_prog = pd.to_numeric(df_ejec_editado['Esquejes_Programados'], errors='coerce').fillna(0).astype(int).replace(0, 1)
-            df_ejec_editado['Cumplimiento_Pct'] = ((df_ejec_editado['Esquejes_Reales'] / esq_prog) * 100.0).round(1)
+            df_ejec_ren = df_ejec[cols_ej_avail].rename(columns={
+                'Dia_Clavado': 'Día Clavado',
+                'Flor': 'Flor',
+                'Color': 'Color',
+                'Variedad': 'Variedad',
+                'Bandejas_Programadas': 'Bandejas Prog.',
+                'Bandejas_Reales': 'Bandejas Clavadas',
+                'Esquejes_Reales': 'Esquejes Reales',
+                'Cumplimiento_Pct': 'Cumplimiento %',
+                'Estado': 'Estado',
+                'Observaciones': 'Observaciones'
+            })
+            render_fiori_table_html(df_ejec_ren, max_height="480px")
 
-            for idx_row in df_ejec_editado.index:
-                var_name = str(df_ejec_editado.loc[idx_row, 'Variedad']).strip().lower()
-                if var_name in mapa_variedad_db:
-                    df_ejec_editado.loc[idx_row, 'Flor'] = mapa_variedad_db[var_name][0]
-                    df_ejec_editado.loc[idx_row, 'Color'] = mapa_variedad_db[var_name][1]
-                cump = df_ejec_editado.loc[idx_row, 'Cumplimiento_Pct']
-                if cump >= 100.0:
-                    df_ejec_editado.loc[idx_row, 'Estado'] = "🟢 Completo"
-                elif cump > 0:
-                    df_ejec_editado.loc[idx_row, 'Estado'] = f"🟡 Parcial ({cump:.0f}%)"
+            col_ap1, col_ap2 = st.columns([2.0, 1.2])
+            with col_ap1:
+                btn_aprob_ejec = st.button("🔒 Aprobar Semana y Descontar Inventario", type="primary", key="btn_aprob_ejec_locked", width="stretch")
+            with col_ap2:
+                excel_ej_bytes = io.BytesIO()
+                with pd.ExcelWriter(excel_ej_bytes, engine='openpyxl') as wr:
+                    df_ejec.to_excel(wr, index=False, sheet_name='Ejecucion_Real')
+                st.download_button(
+                    label="📥 Exportar Ejecución a Excel",
+                    data=excel_ej_bytes.getvalue(),
+                    file_name=f"Ejecucion_Real_{cod_sem}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    width="stretch"
+                )
+
+            if btn_aprob_ejec:
+                df_curr_ejec = df_ejec
+                df_curr_inv = st.session_state.get(session_key_inv, df_inv)
+                res_aprob = aprobar_ejecucion_y_descontar_inventario(
+                    semana_enraizamiento=cod_sem,
+                    df_ejecucion_semana=df_curr_ejec,
+                    df_inventario_semana=df_curr_inv
+                )
+                if res_aprob.get("exito"):
+                    st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
+                    st.toast("🔒 Semana aprobada y descontada.")
                 else:
-                    df_ejec_editado.loc[idx_row, 'Estado'] = "🔴 Pendiente"
+                    st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
 
-            st.session_state[session_key_ejec] = df_ejec_editado
+        # MODO EDICIÓN / CAPTURA ACTIVA (ST.DATA_EDITOR)
+        else:
+            st.caption("✏️ **Modo Edición Activo:** Ingresa directamente las **Bandejas Clavadas Reales** por variedad. Al terminar, pulsa **Guardar Ejecución**.")
 
-        # Manejo de acciones
-        if btn_reload_ejec:
-            st.session_state[session_key_ejec] = precargar_ejecucion_desde_plano(res_plano)
-            st.rerun()
+            # Carga masiva opcional desde Excel (para migración histórica)
+            with st.expander("📤 Carga Masiva de Ejecución Real desde Excel (Archivo Histórico)", expanded=False):
+                up_ejec_file = st.file_uploader("Seleccionar Excel de ejecución:", type=["xlsx", "xls"], key="up_ejec_rapido")
+                if up_ejec_file is not None:
+                    if st.button("Procesar Archivo Masivo", type="primary", key="btn_proc_up_ejec"):
+                        df_up = pd.read_excel(up_ejec_file)
+                        res_c = procesar_carga_masiva_ejecucion(df_up, db)
+                        if res_c.get("exito"):
+                            st.session_state.pop(session_key_ejec, None)
+                            st.toast("✅ Ejecución masiva incorporada exitosamente.")
+                            st.rerun()
 
-        if btn_guardar_ejec:
-            df_to_save_ej = st.session_state[session_key_ejec]
-            exito_ej = guardar_ejecucion_real(df_to_save_ej, semana_enraizamiento=cod_sem)
-            if exito_ej:
-                st.toast("✅ Ejecución real de clavado guardada exitosamente.")
-                st.success(f"✅ Ejecución de clavado guardada para la semana {cod_sem}.")
-            else:
-                st.error("Error al guardar ejecución real.")
+            # Barra de acciones
+            col_ej1, col_ej2, col_ej3 = st.columns([1.5, 2.0, 1.5])
+            with col_ej1:
+                btn_guardar_ejec = st.button("💾 Guardar Ejecución", type="primary", key="btn_save_ejec", width="stretch")
+            with col_ej2:
+                btn_aprob_ejec_edit = st.button("🔒 Aprobar Semana y Descontar Inventario", type="secondary", key="btn_aprob_ejec_edit", width="stretch")
+            with col_ej3:
+                btn_reload_ejec = st.button("🔄 Recargar desde Plano", key="btn_reload_ejec", width="stretch")
 
-        if btn_aprob_ejec:
-            df_curr_ejec = st.session_state[session_key_ejec]
-            df_curr_inv = st.session_state.get(session_key_inv, df_inv)
-            res_aprob = aprobar_ejecucion_y_descontar_inventario(
-                semana_enraizamiento=cod_sem,
-                df_ejecucion_semana=df_curr_ejec,
-                df_inventario_semana=df_curr_inv
+            nombres_existentes_ejec = set(df_ejec['Variedad'].dropna().astype(str).str.strip())
+            lista_opciones_ejec = sorted(list(set(lista_nombres_db) | {n for n in nombres_existentes_ejec if n}))
+
+            cols_orden_editor_ejec = [
+                "Dia_Clavado", "Flor", "Color", "Variedad",
+                "Bandejas_Programadas", "Esquejes_Programados",
+                "Bandejas_Reales", "Esquejes_Reales", "Cumplimiento_Pct",
+                "Estado", "Observaciones"
+            ]
+            cols_orden_editor_ejec = [c for c in cols_orden_editor_ejec if c in df_ejec.columns]
+
+            df_ejec_editado = st.data_editor(
+                df_ejec,
+                key=f"editor_ejec_{cod_sem}",
+                column_order=cols_orden_editor_ejec,
+                num_rows="dynamic",
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "Dia_Clavado": st.column_config.SelectboxColumn("Día Clavado", options=["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"], required=True),
+                    "Flor": st.column_config.TextColumn("Flor", disabled=True),
+                    "Color": st.column_config.TextColumn("Color", disabled=True),
+                    "Variedad": st.column_config.SelectboxColumn("Variedad", options=lista_opciones_ejec, required=True),
+                    "Bandejas_Programadas": st.column_config.NumberColumn("Bandejas Prog.", disabled=True, format="%d"),
+                    "Esquejes_Programados": st.column_config.NumberColumn("Esquejes Prog.", disabled=True, format="%d"),
+                    "Bandejas_Reales": st.column_config.NumberColumn("Bandejas Clavadas (Real)", min_value=0, step=1, format="%d", help="Bandejas de 112 cavidades clavadas realmente"),
+                    "Esquejes_Reales": st.column_config.NumberColumn("Esquejes Clavados (Real)", min_value=0, step=112, format="%d", help="Esquejes clavados (se recalcula de bandejas)"),
+                    "Cumplimiento_Pct": st.column_config.NumberColumn("Cumplimiento %", disabled=True, format="%.1f%%"),
+                    "Estado": st.column_config.TextColumn("Estado", disabled=True),
+                    "Observaciones": st.column_config.TextColumn("Observaciones")
+                }
             )
-            if res_aprob.get("exito"):
-                st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
-                st.toast("🔒 Semana aprobada y descontada.")
-            else:
-                st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
+
+            if df_ejec_editado is not None and not df_ejec_editado.empty:
+                df_ejec_editado['Bandejas_Reales'] = pd.to_numeric(df_ejec_editado['Bandejas_Reales'], errors='coerce').fillna(0).astype(int)
+                df_ejec_editado['Esquejes_Reales'] = df_ejec_editado['Bandejas_Reales'] * 112
+                esq_prog = pd.to_numeric(df_ejec_editado['Esquejes_Programados'], errors='coerce').fillna(0).astype(int).replace(0, 1)
+                df_ejec_editado['Cumplimiento_Pct'] = ((df_ejec_editado['Esquejes_Reales'] / esq_prog) * 100.0).round(1)
+
+                for idx_row in df_ejec_editado.index:
+                    var_name = str(df_ejec_editado.loc[idx_row, 'Variedad']).strip().lower()
+                    if var_name in mapa_variedad_db:
+                        df_ejec_editado.loc[idx_row, 'Flor'] = mapa_variedad_db[var_name][0]
+                        df_ejec_editado.loc[idx_row, 'Color'] = mapa_variedad_db[var_name][1]
+                    cump = df_ejec_editado.loc[idx_row, 'Cumplimiento_Pct']
+                    if cump >= 100.0:
+                        df_ejec_editado.loc[idx_row, 'Estado'] = "🟢 Completo"
+                    elif cump > 0:
+                        df_ejec_editado.loc[idx_row, 'Estado'] = f"🟡 Parcial ({cump:.0f}%)"
+                    else:
+                        df_ejec_editado.loc[idx_row, 'Estado'] = "🔴 Pendiente"
+
+                st.session_state[session_key_ejec] = df_ejec_editado
+
+            if btn_reload_ejec:
+                st.session_state[session_key_ejec] = precargar_ejecucion_desde_plano(res_plano)
+                st.rerun()
+
+            if btn_guardar_ejec:
+                df_to_save_ej = st.session_state[session_key_ejec]
+                exito_ej = guardar_ejecucion_real(df_to_save_ej, semana_enraizamiento=cod_sem)
+                if exito_ej:
+                    st.toast("✅ Ejecución real de clavado guardada exitosamente.")
+                    st.success(f"✅ Ejecución de clavado guardada para la semana {cod_sem}.")
+                else:
+                    st.error("Error al guardar ejecución real.")
+
+            if btn_aprob_ejec_edit:
+                df_curr_ejec = st.session_state[session_key_ejec]
+                df_curr_inv = st.session_state.get(session_key_inv, df_inv)
+                res_aprob = aprobar_ejecucion_y_descontar_inventario(
+                    semana_enraizamiento=cod_sem,
+                    df_ejecucion_semana=df_curr_ejec,
+                    df_inventario_semana=df_curr_inv
+                )
+                if res_aprob.get("exito"):
+                    st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
+                    st.toast("🔒 Semana aprobada y descontada.")
+                else:
+                    st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
