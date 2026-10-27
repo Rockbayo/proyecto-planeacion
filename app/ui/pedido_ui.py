@@ -766,7 +766,7 @@ def render_pedido_module(db):
         
         * **Capacidad Física Instalada:** Los análisis evalúan la capacidad comercial vigente configurada en la plataforma (1,120 camas comerciales / 62,212 m²), asegurando la viabilidad agronómica del suelo.
         * **Regla de Negocio Grupo Color:** Si a nivel de `[Flor, Color]` el volumen proyectado cumple con la capacidad del Plan Aprobado, **no se adiciona material**. Se compensan variedades dentro del mismo color comercial (confirmación real de propagación).
-        * **Coherencia con Ocupación (Aproximación a la Media Cama Más Cercana):** Para no inflar los pedidos ni comprometer espacio físico innecesario en campo, las solicitudes extemporáneas se aproximan a la **media cama más cercana (2,600 esquejes / 0.5 camas) por encima o por debajo** según el déficit neto. Por ejemplo, si el déficit es de 5,900 esquejes, el sistema solicita exactamente 5,200 (1.0 cama) y no salta a 7,800. Brechas marginales (< 1,300 esquejes) se absorben en el buffer de campo.
+        * **Coherencia con Ocupación (Aproximación a la Cama Completa Más Cercana):** Para no inflar los pedidos ni comprometer espacio físico innecesario en campo, las solicitudes extemporáneas se aproximan a la **cama completa más cercana (5,200 esquejes / 1.0 cama) por encima o por debajo** según el déficit neto. Por ejemplo, si el déficit es de 5,900 esquejes, el sistema solicita exactamente 5,200 (1 cama) y no salta a 2 camas. Brechas marginales (< 2,600 esquejes) se absorben en el buffer de campo.
         * **Ventana Ejecutable:** Solo se programan pedidos para semanas futuras ejecutables (desde **{sem_siguiente}** hasta **{sem_firme_default}**). No se muestran semanas pasadas ni se acumulan pedidos.
         * **Formato de Archivo:** El Excel descargado mantiene **estrictamente la estructura estándar del pedido** (`Flor | Color | Variedad | Semanas...`) sin comentarios adicionales.
         """)
@@ -882,15 +882,14 @@ def render_pedido_module(db):
                             # Filtro estricto: Solo semanas ejecutables futuras
                             if sem_siguiente <= sem_ped < sem_firme_default:
                                 tallos_reponer = net_def
-                                # Regla de No-Inflación (Aproximación a la Media Cama más cercana por encima o por debajo):
+                                # Regla de No-Inflación (Aproximación a la Cama Completa más cercana por encima o por debajo):
                                 # Se discretiza directamente contra el déficit neto para no inflar pedidos ni desperdiciar espacio en campo.
-                                # Si el déficit es 5,900, la media cama más cercana es 5,200 (1 cama); no salta a 7,800.
-                                n_medias = round(tallos_reponer / 2600.0)
-                                if n_medias < 1:
-                                    continue  # Variaciones marginales (< 1,300 esquejes) absorbidas en campo sin pedir cama extra
+                                # Si el déficit es 5,900, la cama más cercana es 5,200 (1 cama); no salta a 2 camas ni infla espacio.
+                                camas = int(round(tallos_reponer / 5200.0))
+                                if camas < 1:
+                                    continue  # Variaciones marginales (< 2,600 esquejes) absorbidas en campo sin pedir cama extra
 
-                                camas = n_medias * 0.5
-                                esquejes_pedir = int(n_medias * 2600)
+                                esquejes_pedir = camas * 5200
 
                                 if sem_cos in mapa_altas:
                                     nom_temp = mapa_altas[sem_cos]
@@ -943,7 +942,7 @@ def render_pedido_module(db):
                     st.text_input("Color", value=col_sel, disabled=True)
                     sem_ped_adhoc = st.text_input(f"Semana de Pedido Requerida (>= {sem_siguiente})", value=sem_siguiente)
                 with col_ad3:
-                    camas_adhoc = st.number_input("Camas Requeridas (Múltiplos de 0.5 camas)", min_value=0.5, value=1.0, step=0.5)
+                    camas_adhoc = st.number_input("Camas Requeridas (Camas completas de 5,200)", min_value=1, value=1, step=1)
                     motivo_adhoc = st.selectbox("Motivo", [
                         "Rebalanceo reactivo por reducción de área (Semana 2648 en adelante)",
                         "Compensación de mix MVA post-reducción de área",
@@ -1009,8 +1008,8 @@ def render_pedido_module(db):
                     st.markdown(f"**{tot_esq_ext:,.0f}**")
             with kpi_e2:
                 with st.container(border=True):
-                    st.caption("Camas Adicionales (0.5 / 1.0)")
-                    st.markdown(f"**{tot_cam_ext:,.1f}** camas")
+                    st.caption("Camas Adicionales (5,200)")
+                    st.markdown(f"**{int(tot_cam_ext):,}** camas")
             with kpi_e3:
                 with st.container(border=True):
                     st.caption("Déficit de Tallos Cubierto")
