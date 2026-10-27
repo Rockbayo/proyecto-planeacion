@@ -1461,42 +1461,33 @@ def obtener_datos_comparativos_enraizamiento_y_camas(
 # Constantes agronómicas y umbrales de negocio (esquejes y camas)
 ESQUEJES_POR_CAMA_ESTANDAR = 5200
 BANDEJAS_POR_CAMA_ESTANDAR = 46       # 46 bandejas de 112 cavidades = 5,152 esquejes
-BANDEJAS_POR_MEDIA_CAMA = 23         # 23 bandejas de 112 cavidades = 2,576 esquejes
-ESQUEJES_MEDIA_CAMA = 2600           # Media cama agronómica estándar (5,200 / 2)
-MINIMO_COMPENSACION_ESQUEJES = 2500  # Umbral mínimo agronómico (≥0.5 camas) para viabilizar compensación
+BANDEJAS_POR_MEDIA_CAMA = 23         # Compatibilidad legacy
+ESQUEJES_MEDIA_CAMA = 2600           # Compatibilidad legacy
+MINIMO_COMPENSACION_ESQUEJES = 5200  # Umbral mínimo agronómico de cama completa (5,200) para viabilizar compensación
 UMBRAL_DIFERENCIA_DESPRECIABLE = 500 # Diferencias ≤ 500 esquejes son despreciables (absorbidas en campo)
 
 def calcular_transferencia_compensacion(needed: int, surplus_val: int) -> int:
     """
-    Calcula el volumen exacto de esquejes a transferir respetando las reglas agronómicas:
-    1. Umbral mínimo de media cama (≥0.5 camas / ≥2,500 esquejes / ≥23 bandejas):
-       Tanto el déficit como el excedente disponible deben ser al menos media cama.
-       Si es menor, NO se compensa para evitar fraccionar camas con micro-lotes ("llenar camas de mil variedades").
-    2. Respeto estricto de capacidad de camas y cantidades reales de siembra:
-       La transferencia se modula en múltiplos de media cama (0.5 camas = 2,600 esquejes)
-       o cama completa (1.0 cama = 5,200 esquejes), sin sobrepasar el déficit necesario
-       ni el excedente del donante.
+    Calcula el volumen exacto de esquejes a transferir respetando las reglas de cama completa:
+    1. Umbral mínimo de cama completa (5,200 esquejes / ~46 bandejas de 112 cavidades).
+       Tanto el déficit como el excedente disponible deben permitir al menos 1 cama completa (≥ 2,600 para aproximar a 5,200).
+       Déficits menores se absorben en campo o se reprograman para no fraccionar camas.
+    2. Respeto estricto de capacidad de camas:
+       La transferencia se modula en múltiplos enteros de camas completas (1 cama = 5,200 esquejes).
     """
-    if needed < MINIMO_COMPENSACION_ESQUEJES or surplus_val < MINIMO_COMPENSACION_ESQUEJES:
+    if needed < 2600 or surplus_val < 2600:
         return 0
     
     max_posible = min(needed, surplus_val)
-    if max_posible < MINIMO_COMPENSACION_ESQUEJES:
+    camas = int(round(max_posible / 5200.0))
+    if camas < 1:
         return 0
-    
-    # Modular en medias camas (2,600 esquejes = 23 bandejas de 112 cavidades)
-    num_medias_camas = int(max_posible / ESQUEJES_MEDIA_CAMA)
-    
-    # Si max_posible está entre 2,500 y 2,599 esquejes, equivale a 1 media cama agronómica
-    if num_medias_camas == 0 and max_posible >= MINIMO_COMPENSACION_ESQUEJES:
-        return max_posible
-    
-    volumen_modulado = num_medias_camas * ESQUEJES_MEDIA_CAMA
-    if volumen_modulado > max_posible:
-        volumen_modulado = (num_medias_camas - 1) * ESQUEJES_MEDIA_CAMA
-    
-    if volumen_modulado < MINIMO_COMPENSACION_ESQUEJES and max_posible >= MINIMO_COMPENSACION_ESQUEJES:
-        return max_posible
+        
+    volumen_modulado = camas * 5200
+    if volumen_modulado > max_posible and (camas - 1) >= 1:
+        volumen_modulado = (camas - 1) * 5200
+    elif volumen_modulado > max_posible:
+        return 0
         
     return volumen_modulado
 
