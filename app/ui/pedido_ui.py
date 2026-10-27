@@ -766,7 +766,7 @@ def render_pedido_module(db):
         
         * **Capacidad Física Instalada:** Los análisis evalúan la capacidad comercial vigente configurada en la plataforma (1,120 camas comerciales / 62,212 m²), asegurando la viabilidad agronómica del suelo.
         * **Regla de Negocio Grupo Color:** Si a nivel de `[Flor, Color]` el volumen proyectado cumple con la capacidad del Plan Aprobado, **no se adiciona material**. Se compensan variedades dentro del mismo color comercial (confirmación real de propagación).
-        * **Coherencia con Ocupación (Ajuste en Múltiplos de Media Cama - 0.5):** Para evitar desbordar los invernaderos y no inflar cifras innecesariamente, las solicitudes extemporáneas se calibran en múltiplos de **media cama (0.5 camas = 2,600 esquejes)**. Esto permite compartir camas en campo (dos variedades por cama) y protege el espacio físico en invernadero cuando el déficit es menor a una cama completa. Variaciones marginales (< 1,300 plantas) se absorben en el buffer de campo sin generar pedidos innecesarios.
+        * **Coherencia con Ocupación (Aproximación a la Media Cama Más Cercana):** Para no inflar los pedidos ni comprometer espacio físico innecesario en campo, las solicitudes extemporáneas se aproximan a la **media cama más cercana (2,600 esquejes / 0.5 camas) por encima o por debajo** según el déficit neto. Por ejemplo, si el déficit es de 5,900 esquejes, el sistema solicita exactamente 5,200 (1.0 cama) y no salta a 7,800. Brechas marginales (< 1,300 esquejes) se absorben en el buffer de campo.
         * **Ventana Ejecutable:** Solo se programan pedidos para semanas futuras ejecutables (desde **{sem_siguiente}** hasta **{sem_firme_default}**). No se muestran semanas pasadas ni se acumulan pedidos.
         * **Formato de Archivo:** El Excel descargado mantiene **estrictamente la estructura estándar del pedido** (`Flor | Color | Variedad | Semanas...`) sin comentarios adicionales.
         """)
@@ -882,13 +882,12 @@ def render_pedido_module(db):
                             # Filtro estricto: Solo semanas ejecutables futuras
                             if sem_siguiente <= sem_ped < sem_firme_default:
                                 tallos_reponer = net_def
-                                plantas_nec = tallos_reponer / aprov
-                                # Coherencia física con Ocupación de Camas (Múltiplos de Media Cama):
-                                # Si el déficit es cercano a media cama, se ajusta a 0.5 camas (2,600 esquejes) para permitir
-                                # camas compartidas en campo, protegiendo el espacio físico y evitando inflar pedidos.
-                                n_medias = round(plantas_nec / 2600.0)
+                                # Regla de No-Inflación (Aproximación a la Media Cama más cercana por encima o por debajo):
+                                # Se discretiza directamente contra el déficit neto para no inflar pedidos ni desperdiciar espacio en campo.
+                                # Si el déficit es 5,900, la media cama más cercana es 5,200 (1 cama); no salta a 7,800.
+                                n_medias = round(tallos_reponer / 2600.0)
                                 if n_medias < 1:
-                                    continue  # Brecha marginal (< 1,300 plantas) absorbida en buffer sin ocupar cama
+                                    continue  # Variaciones marginales (< 1,300 esquejes) absorbidas en campo sin pedir cama extra
 
                                 camas = n_medias * 0.5
                                 esquejes_pedir = int(n_medias * 2600)
