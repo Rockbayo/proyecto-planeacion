@@ -1348,7 +1348,7 @@ def render_pedido_module(db):
             * **Tolerancia del 10% Respetada:** El sistema tolera hasta un **+10% de producción sobre el Plan** (`Plan × 1.10`) para absorber eficiencias operativas. Solo se audita el exceso neto que sobrepase ese límite.
             * **Mínimo 1 Cama Completa:** Cada cancelación representa al menos **1 cama completa (5,200 esquejes)** en múltiplos enteros, evitando gestionar fracciones o volúmenes mínimos que se regulan en siembra.
             * **Surtido del Plan Intacto:** Tras la cancelación, la variedad **mantiene siempre al menos el 100% de su meta aprobada**, blindando el mix comercial por variedad y color.
-            * **🌱 Conexión con Plan de Enraizamiento:** Al pulsar el botón oficial de sincronización, las camas canceladas se descuentan de inmediato de `Plan_Aprobado_Detallado.csv`, disminuyendo automáticamente las bandejas de 112 y horas de labor en el módulo de Enraizamiento.
+            * **🔄 Gobernanza y Ciclo S&OP:** Descargue este archivo estándar para tramitar las solicitudes con propagación. Una vez que propagación confirme las cancelaciones y se cargue el nuevo pedido aprobado en la plataforma, las cifras se ajustan automáticamente en Enraizamiento y Siembra, reflejando siempre con total transparencia cualquier brecha residual real no mitigada.
             * **🟢 Cancelaciones Seguras (Inmediatas):** Semanas donde la producción general de la finca cubre el 100% del Plan general.
             * **🟡 Cancelaciones Condicionadas a Propagación:** Semanas de alta tensión donde se requiere confirmación de material extemporáneo antes de liberar pedidos.
             """)
@@ -1434,27 +1434,17 @@ def render_pedido_module(db):
                     df_canc_mostrar, col_semana='Semana_Cancelacion', col_valor='Esquejes_a_Cancelar'
                 )
 
-                col_dc1, col_dc2, col_dc3 = st.columns([1.5, 1.8, 0.7])
+                col_dc1, col_dc2 = st.columns([2.5, 1.0])
                 with col_dc1:
                     st.download_button(
-                        label=f"📥 Descargar para Plataforma ({len(df_canc_mostrar)} casos - {m_tot_esq:,.0f} Esq)",
+                        label=f"📥 Descargar Solicitud de Cancelación ({len(df_canc_mostrar)} casos - {m_tot_esq:,.0f} Esq)",
                         data=excel_canc_erp,
                         file_name=f"Cancelacion_Material_Vegetal_{date.today()}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        type="secondary",
+                        type="primary",
                         width='stretch'
                     )
                 with col_dc2:
-                    if st.button("🔄 Aplicar Cancelaciones a Plan Maestro y Enraizamiento", type="primary", width='stretch'):
-                        with st.spinner("Descontando cancelaciones en Plan Detallado y Pedido Maestro..."):
-                            from app.services.ocupacion_service import aplicar_cancelaciones_a_planes_maestros
-                            res_app_canc = aplicar_cancelaciones_a_planes_maestros(df_canc_mostrar)
-                            if res_app_canc.get("status") == "success":
-                                st.success(f"✅ ¡Cancelaciones aplicadas! Se descontaron {res_app_canc['camas']} camas ({res_app_canc['esquejes']:,} esquejes).")
-                                st.info("🔄 **Sincronización:** 'Plan_Aprobado_Detallado.csv' y 'PedidoConsolidado_master.xlsx' fueron actualizados. El módulo de **Plan de Enraizamiento** ya refleja de inmediato la disminución de bandejas de 112, camas físicas y mano de obra.")
-                            else:
-                                st.error(f"Error aplicando cancelaciones: {res_app_canc.get('message', 'Desconocido')}")
-                with col_dc3:
-                    if st.button("🗑️ Limpiar", width='stretch'):
+                    if st.button("🗑️ Limpiar Vista", width='stretch'):
                         del st.session_state['df_cancelacion_raw']
                         st.rerun()
