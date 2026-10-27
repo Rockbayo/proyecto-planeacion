@@ -679,8 +679,15 @@ def sincronizar_plan_detallado_desde_pedido_master(
             try:
                 df_old = pd.read_csv(detailed_filepath)
                 if 'Semana_Siembra' in df_old.columns:
-                    df_old['Semana_Siembra'] = df_old['Semana_Siembra'].astype(str)
+                    df_old['Semana_Siembra'] = df_old['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
                     df_hist_past = df_old[df_old['Semana_Siembra'] < sem_min_mva].copy()
+                    if not df_hist_past.empty:
+                        if 'Semana_Enraizamiento' not in df_hist_past.columns or df_hist_past['Semana_Enraizamiento'].isna().any():
+                            df_hist_past['Semana_Enraizamiento'] = df_hist_past['Semana_Siembra'].apply(lambda s: iso_add_weeks(s, -3))
+                        if 'Semana_Cosecha' not in df_hist_past.columns or df_hist_past['Semana_Cosecha'].isna().any():
+                            df_hist_past['Semana_Cosecha'] = df_hist_past['Semana_Siembra'].apply(lambda s: iso_add_weeks(s, 11))
+                        if 'Semana_Pedido_MV' not in df_hist_past.columns or df_hist_past['Semana_Pedido_MV'].isna().any():
+                            df_hist_past['Semana_Pedido_MV'] = df_hist_past['Semana_Siembra'].apply(lambda s: iso_add_weeks(s, -4))
             except Exception:
                 df_hist_past = pd.DataFrame()
 
@@ -745,6 +752,12 @@ def sincronizar_plan_detallado_desde_pedido_master(
             'Aprov_PP', 'Tallos_Esperados', 'Dia_Pico', 'Dia_Inicio'
         ]
         det_cols = [c for c in det_cols if c in df_consolidado.columns]
+        for c_sem in ['Semana_Siembra', 'Semana_Enraizamiento', 'Semana_Cosecha', 'Semana_Pedido_MV']:
+            if c_sem in df_consolidado.columns:
+                df_consolidado[c_sem] = df_consolidado[c_sem].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+        for c_sem in ['Semana_Siembra', 'Semana_Enraizamiento', 'Semana_Cosecha', 'Semana_Pedido_MV']:
+            if c_sem in df_consolidado.columns:
+                df_consolidado[c_sem] = df_consolidado[c_sem].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
         df_consolidado = df_consolidado[det_cols].sort_values(['Semana_Siembra', 'Flor', 'Color', 'Variedad']).reset_index(drop=True)
         df_consolidado.to_csv(detailed_filepath, index=False)
 

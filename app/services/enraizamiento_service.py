@@ -575,9 +575,20 @@ def generar_plano_enraizamiento_semanal(
     if modo_plan in ["aprobado", "max_capacidad"] and os.path.exists("Plan_Aprobado_Detallado.csv"):
         try:
             df_all = pd.read_csv("Plan_Aprobado_Detallado.csv")
+            for c_sem in ['Semana_Siembra', 'Semana_Enraizamiento', 'Semana_Cosecha']:
+                if c_sem in df_all.columns:
+                    df_all[c_sem] = df_all[c_sem].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+            mask_bad = df_all['Semana_Enraizamiento'].isin(['nan', 'None', '', 'NaN'])
+            if mask_bad.any():
+                df_all.loc[mask_bad, 'Semana_Enraizamiento'] = df_all.loc[mask_bad, 'Semana_Siembra'].apply(
+                    lambda s: restar_semanas_iso(s, SEMANAS_ENRAIZAMIENTO)
+                )
+            cod_e_norm = normalizar_codigo_semana(semana_enraizamiento)
+
             if correr_variedades:
                 df_all_sh = aplicar_corrimiento_fenologico_a_plan(df_all, db=db)
-                df_sem = df_all_sh[df_all_sh['Semana_Enraizamiento'] == str(semana_enraizamiento)].copy()
+                df_all_sh['Semana_Enraizamiento'] = df_all_sh['Semana_Enraizamiento'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+                df_sem = df_all_sh[df_all_sh['Semana_Enraizamiento'].apply(normalizar_codigo_semana) == cod_e_norm].copy()
                 if not df_sem.empty:
                     df_sem['Esquejes_Para_Siembra (Final)'] = (df_sem['Esquejes'] * factor_expansion).round().astype(int)
             else:
