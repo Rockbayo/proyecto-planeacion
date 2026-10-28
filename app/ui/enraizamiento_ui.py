@@ -250,50 +250,30 @@ def render_enraizamiento_module(db):
         bar_inv_pct = cob_inv_pct
 
     # =========================================================================
-    # 5 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO FIORI HORIZON 122px)
+    # 4 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO FIORI HORIZON 122px)
     # =========================================================================
-    kpi_col1, kpi_col2, kpi_col3, kpi_col4, kpi_col5 = st.columns(5)
+    kpi_col1, kpi_col2, kpi_col3, kpi_col4 = st.columns(4)
     with kpi_col1:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Material Requerido</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Meta Plano</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {base_req:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Semana: <b>{semana_sel['Semana_Enraizamiento_Label']}</b> • {kpis.get('num_lotes', 0)} lotes ({semana_sel['Temporada']})
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with kpi_col2:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📦 Inventario Disponible</span>
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Balance de Material</span>
                     <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_inv_bg}; color: {badge_inv_col};">{badge_inv_txt}</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_inv_disp:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes disp.</small>
+                    {tot_inv_disp:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ {base_req:,d} meta</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
                     <div style="width: {min(100.0, max(0.0, bar_inv_pct))}%; height: 100%; background-color: {bar_inv_col}; border-radius: 3px;"></div>
                 </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Requerido: {base_req:,d} | Saldo: {tot_inv_saldo:+d} esq. (Cuarto Frío: {tot_inv_cf:,d} + Rec: {tot_inv_rec:,d})">
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Meta: {base_req:,d} | Disp: {tot_inv_disp:,d} | Saldo: {tot_inv_saldo:+d} esq. | Frío: {tot_inv_cf:,d} | Rec: {tot_inv_rec:,d}">
                     Saldo: <b>{tot_inv_saldo:+d} esq.</b> • Frío: {tot_inv_cf:,d} + Rec: {tot_inv_rec:,d}
                 </div>
             </div>
             """, unsafe_allow_html=True)
 
-    with kpi_col3:
+    with kpi_col2:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
@@ -313,7 +293,7 @@ def render_enraizamiento_module(db):
             </div>
             """, unsafe_allow_html=True)
 
-    with kpi_col4:
+    with kpi_col3:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
@@ -333,7 +313,7 @@ def render_enraizamiento_module(db):
             </div>
             """, unsafe_allow_html=True)
 
-    with kpi_col5:
+    with kpi_col4:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
@@ -779,6 +759,126 @@ def render_enraizamiento_module(db):
             'Bandejas_Reales', 'Esquejes_Reales', 'Cumplimiento_Pct', 'Estado', 'Observaciones'
         ]
         cols_ej_avail = [c for c in cols_ej_show if c in df_ejec.columns]
+
+        # Métricas analíticas de Cierre y Cumplimiento de Ejecución
+        tot_req_ej = int(pd.to_numeric(df_ejec.get('Esquejes_Programados', 0), errors='coerce').fillna(0).sum()) if df_ejec is not None and not df_ejec.empty else tot_esq
+        tot_real_esq = int(pd.to_numeric(df_ejec.get('Esquejes_Reales', 0), errors='coerce').fillna(0).sum()) if df_ejec is not None and not df_ejec.empty else 0
+        tot_ban_prog = int(pd.to_numeric(df_ejec.get('Bandejas_Programadas', 0), errors='coerce').fillna(0).sum()) if df_ejec is not None and not df_ejec.empty else tot_ban
+        tot_ban_real = int(pd.to_numeric(df_ejec.get('Bandejas_Reales', 0), errors='coerce').fillna(0).sum()) if df_ejec is not None and not df_ejec.empty else int(round(tot_real_esq / 112.0))
+        tot_cam_real = (tot_real_esq / 5200.0) if tot_real_esq > 0 else 0.0
+
+        saldo_ejec = tot_real_esq - tot_req_ej
+        cumpl_pct = round((tot_real_esq / tot_req_ej * 100.0), 1) if tot_req_ej > 0 else (100.0 if tot_real_esq > 0 else 0.0)
+
+        if tot_real_esq == 0:
+            badge_ej_txt = "Pendiente Clavado"
+            badge_ej_bg = "#FEE2E2"
+            badge_ej_col = "#DC2626"
+            bar_ej_col = "#DC2626"
+            bar_ej_pct = 0.0
+        elif cumpl_pct >= 99.0:
+            badge_ej_txt = f"{cumpl_pct:.1f}% Cumplido"
+            badge_ej_bg = "#ECFDF5"
+            badge_ej_col = "#047857"
+            bar_ej_col = "#047857"
+            bar_ej_pct = min(100.0, cumpl_pct)
+        elif cumpl_pct >= 90.0:
+            badge_ej_txt = f"{cumpl_pct:.1f}% Ajustado"
+            badge_ej_bg = "#FEF3C7"
+            badge_ej_col = "#B45309"
+            bar_ej_col = "#D97706"
+            bar_ej_pct = cumpl_pct
+        else:
+            badge_ej_txt = f"{cumpl_pct:.1f}% Déficit"
+            badge_ej_bg = "#FEE2E2"
+            badge_ej_col = "#DC2626"
+            bar_ej_col = "#DC2626"
+            bar_ej_pct = cumpl_pct
+
+        saldo_camara_remanente = max(0, tot_inv_disp - tot_real_esq)
+        pct_aprov = round((tot_real_esq / tot_inv_disp * 100.0), 1) if tot_inv_disp > 0 else 100.0
+
+        # 4 Tarjetas Ejecutivas de Cumplimiento Fiori Horizon (122px)
+        ej_k1, ej_k2, ej_k3, ej_k4 = st.columns(4)
+        with ej_k1:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📋 Meta Programada</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Plano S&OP</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_req_ej:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq. meta</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Semana: <b>{semana_sel['Semana_Enraizamiento_Label']}</b> • {tot_ban_prog:,d} ban. prog.
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with ej_k2:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚡ Clavado Real</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Ejecutado</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_real_esq:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq. reales</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: {min(100.0, max(0.0, bar_ej_pct))}%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        {tot_ban_real:,d} bandejas clavadas • <b>{tot_cam_real:.1f} camas</b>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with ej_k3:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Cumplimiento de Meta</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_ej_bg}; color: {badge_ej_col};">{badge_ej_txt}</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {cumpl_pct:.1f}% <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">alcanzado</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: {min(100.0, max(0.0, bar_ej_pct))}%; height: 100%; background-color: {bar_ej_col}; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Diferencia: <b>{saldo_ejec:+d} esq.</b> vs meta plano
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with ej_k4:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚖️ Aprovechamiento</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">{pct_aprov:.0f}% Usado</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_real_esq:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ {tot_inv_disp:,d} disp.</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: {min(100.0, max(0.0, pct_aprov))}%; height: 100%; background-color: #0284C7; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Remanente cámara fría: <b>+{saldo_camara_remanente:,d} esq.</b>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
 
         # MODO PROTEGIDO (TABLA FIORI HORIZON ELEGANTE)
         if not modo_edicion_ejec:
