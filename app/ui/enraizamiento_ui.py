@@ -1070,14 +1070,15 @@ def render_enraizamiento_module(db):
             if df_hist_raw.empty:
                 st.info("ℹ️ No se registran datos históricos en el repositorio seleccionado.")
             else:
-                # Opciones de semanas
+                # Opciones de semanas (soporte para grupos de semanas)
                 sems_exist = sorted([str(s) for s in df_hist_raw['Semana_Enraizamiento'].dropna().unique()], reverse=True) if 'Semana_Enraizamiento' in df_hist_raw.columns else []
                 with col_f_sem:
-                    sem_hist_sel = st.selectbox(
-                        "Filtrar por Semana de Enraizamiento:",
-                        ["(Todas las Semanas)"] + sems_exist,
-                        index=0,
-                        key="hist_filtro_semana"
+                    sems_hist_sel = st.multiselect(
+                        "Filtrar por Grupo de Semanas:",
+                        options=sems_exist,
+                        default=[],
+                        placeholder="Todas las semanas (o selecciona varias)",
+                        key="hist_filtro_semanas"
                     )
 
                 # Opciones de variedades
@@ -1092,8 +1093,8 @@ def render_enraizamiento_module(db):
 
                 # Aplicar filtros
                 df_hist_filtered = df_hist_raw.copy()
-                if sem_hist_sel != "(Todas las Semanas)":
-                    df_hist_filtered = df_hist_filtered[df_hist_filtered['Semana_Enraizamiento'].astype(str) == sem_hist_sel]
+                if sems_hist_sel:
+                    df_hist_filtered = df_hist_filtered[df_hist_filtered['Semana_Enraizamiento'].astype(str).isin(sems_hist_sel)]
                 if var_hist_sel != "(Todas las Variedades)":
                     df_hist_filtered = df_hist_filtered[df_hist_filtered['Variedad'].astype(str) == var_hist_sel]
 
@@ -1228,17 +1229,65 @@ def render_enraizamiento_module(db):
                     )
 
                 if not toggle_corr_hist:
+                    # Resumen Consolidado por Semana si se filtran 2 o más semanas
+                    if num_sems_hist > 1:
+                        st.markdown("##### 📊 Resumen Consolidado por Grupo de Semanas")
+                        
+                        cols_grp = ['Semana_Enraizamiento']
+                        agg_dict = {}
+                        if 'Esquejes_Reales' in df_hist_filtered.columns:
+                            agg_dict['Esquejes_Reales'] = ('Esquejes_Reales', 'sum')
+                        elif 'Total_Disponible' in df_hist_filtered.columns:
+                            agg_dict['Total_Disponible'] = ('Total_Disponible', 'sum')
+                        elif 'Esquejes_Recepcion' in df_hist_filtered.columns:
+                            agg_dict['Esquejes_Recepcion'] = ('Esquejes_Recepcion', 'sum')
+
+                        if 'Bandejas_Reales' in df_hist_filtered.columns:
+                            agg_dict['Bandejas_Reales'] = ('Bandejas_Reales', 'sum')
+                        
+                        agg_dict['Variedades'] = ('Variedad', 'nunique')
+                        
+                        df_grp_sem = df_hist_filtered.groupby('Semana_Enraizamiento').agg(**agg_dict).reset_index()
+                        
+                        # Formato amigable de columnas
+                        ren_map = {
+                            'Semana_Enraizamiento': 'Semana',
+                            'Esquejes_Reales': 'Esquejes Reales',
+                            'Total_Disponible': 'Esquejes Disponibles',
+                            'Esquejes_Recepcion': 'Esquejes Recepción',
+                            'Bandejas_Reales': 'Bandejas (112)',
+                            'Variedades': 'N° Variedades'
+                        }
+                        df_grp_ren = df_grp_sem.rename(columns=ren_map)
+                        
+                        # Fila de Total Grupo
+                        row_tot_grp = {'Semana': 'TOTAL GRUPO'}
+                        for c in df_grp_ren.columns:
+                            if c != 'Semana':
+                                row_tot_grp[c] = df_grp_ren[c].sum()
+                        df_grp_final = pd.concat([df_grp_ren, pd.DataFrame([row_tot_grp])], ignore_index=True)
+                        render_fiori_table_html(df_grp_final, max_height="220px")
+                        st.divider()
+
                     st.caption("🔒 **Modo Protegido (Solo Lectura):** Tabla Fiori Horizon auditada. Active el interruptor superior para realizar correcciones retroactivas.")
                     df_hist_display = df_hist_filtered.copy()
                     render_fiori_table_html(df_hist_display, max_height="520px")
                 else:
-                    st.info("✍️ **Modo Corrección Activo:** Modifique los datos necesarios y presione 'Guardar Corrección Histórica'. El registro de la semana se actualizará de forma directa sin duplicar datos.")
+                    st.info("✍️ **Modo Corrección Activo:** Modifique los datos necesarios y presione 'Guardar Corrección Histórica'. El registro se actualizará de forma directa sin duplicar datos.")
                     
-                    with st.form(key=f"form_hist_{tipo_clave}_{sem_hist_sel}", clear_on_submit=False):
-                        df_editor_input = df_hist_filtered.reset_index(drop=True)
+                    sems_en_filtro = sorted([str(s) for s in df_hist_filtered['Semana_Enraizamiento'].dropna().unique()], reverse=True)
+                    sem_target = sems_en_filtro[0] if len(sems_en_filtro) == 1 else st.selectbox(
+                        "Seleccione la semana específica que desea editar:",
+                        options=sems_en_filtro,
+                        key=f"sel_target_sem_{tipo_clave}"
+                    )
+                    
+                    df_sub_edit = df_hist_filtered[df_hist_filtered['Semana_Enraizamiento'].astype(str) == str(sem_target)].reset_index(drop=True)
+                    
+                    with st.form(key=f"form_hist_{tipo_clave}_{sem_target}", clear_on_submit=False):
                         df_corregido = st.data_editor(
-                            df_editor_input,
-                            key=f"editor_hist_{tipo_clave}_{sem_hist_sel}",
+                            df_sub_edit,
+                            key=f"editor_hist_{tipo_clave}_{sem_target}",
                             num_rows="dynamic",
                             width='stretch',
                             hide_index=True
@@ -1246,17 +1295,17 @@ def render_enraizamiento_module(db):
 
                         col_save_corr, col_cancel_corr = st.columns([1.5, 3.5])
                         with col_save_corr:
-                            btn_save_corr_hist = st.form_submit_button("💾 Guardar Corrección Histórica", type="primary", width='stretch')
+                            btn_save_corr_hist = st.form_submit_button(f"💾 Guardar Corrección Histórica (Semana {sem_target})", type="primary", width='stretch')
 
                     if btn_save_corr_hist:
                         exito_corr = guardar_correccion_historica(
                             tipo_registro=tipo_registro,
                             df_corregido=df_corregido,
-                            semana=sem_hist_sel
+                            semana=sem_target
                         )
                         if exito_corr:
-                            st.toast("✅ Registro histórico corregido exitosamente sin duplicación.")
-                            st.success("✅ Los cambios han sido guardados de forma segura en el registro histórico.")
+                            st.toast(f"✅ Semana {sem_target} corregida exitosamente sin duplicación.")
+                            st.success(f"✅ Los cambios de la semana {sem_target} han sido guardados de forma segura en el registro histórico.")
                             st.rerun()
                         else:
                             st.error("Error al guardar la corrección histórica.")
