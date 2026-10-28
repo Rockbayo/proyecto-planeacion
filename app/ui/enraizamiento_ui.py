@@ -208,23 +208,64 @@ def render_enraizamiento_module(db):
         badge_col = "#DC2626"
         bar_col = "#DC2626"
 
+    # Métricas de Inventario de la Semana para visual rápida inmediata
+    session_key_inv = f"df_inv_recepcion_{cod_sem}"
+    df_inv_kpi = st.session_state.get(session_key_inv)
+    if df_inv_kpi is None or df_inv_kpi.empty:
+        df_inv_kpi = df_inv_guardado if (df_inv_guardado is not None and not df_inv_guardado.empty) else precargar_inventario_desde_plano(res_plano)
+
+    tot_inv_req = int(pd.to_numeric(df_inv_kpi.get('Esquejes_Requeridos', 0), errors='coerce').fillna(0).sum()) if df_inv_kpi is not None and not df_inv_kpi.empty else tot_esq
+    tot_inv_cf = int(pd.to_numeric(df_inv_kpi.get('Stock_Cuarto_Frio', 0), errors='coerce').fillna(0).sum()) if df_inv_kpi is not None and not df_inv_kpi.empty else 0
+    tot_inv_rec = int(pd.to_numeric(df_inv_kpi.get('Esquejes_Recepcion', 0), errors='coerce').fillna(0).sum()) if df_inv_kpi is not None and not df_inv_kpi.empty else 0
+    tot_inv_bajas = int(pd.to_numeric(df_inv_kpi.get('Bajas_Descartes', 0), errors='coerce').fillna(0).sum()) if df_inv_kpi is not None and not df_inv_kpi.empty else 0
+    tot_inv_disp = int(pd.to_numeric(df_inv_kpi.get('Total_Disponible', tot_inv_cf + tot_inv_rec - tot_inv_bajas), errors='coerce').fillna(0).sum()) if df_inv_kpi is not None and not df_inv_kpi.empty else (tot_inv_cf + tot_inv_rec - tot_inv_bajas)
+    
+    base_req = tot_inv_req if tot_inv_req > 0 else tot_esq
+    tot_inv_saldo = tot_inv_disp - base_req
+    cob_inv_pct = round((tot_inv_disp / base_req * 100.0), 1) if base_req > 0 else 100.0
+
+    if tot_inv_disp == 0 and tot_inv_cf == 0 and tot_inv_rec == 0:
+        badge_inv_txt = "Pendiente Ingreso"
+        badge_inv_bg = "#FEE2E2"
+        badge_inv_col = "#DC2626"
+        bar_inv_col = "#DC2626"
+        bar_inv_pct = 0.0
+    elif cob_inv_pct >= 100.0:
+        badge_inv_txt = f"{cob_inv_pct:.0f}% Cubierto"
+        badge_inv_bg = "#ECFDF5"
+        badge_inv_col = "#047857"
+        bar_inv_col = "#047857"
+        bar_inv_pct = 100.0
+    elif cob_inv_pct >= 90.0:
+        badge_inv_txt = f"{cob_inv_pct:.0f}% Cobertura"
+        badge_inv_bg = "#FEF3C7"
+        badge_inv_col = "#B45309"
+        bar_inv_col = "#D97706"
+        bar_inv_pct = cob_inv_pct
+    else:
+        badge_inv_txt = f"{cob_inv_pct:.0f}% Déficit"
+        badge_inv_bg = "#FEE2E2"
+        badge_inv_col = "#DC2626"
+        bar_inv_col = "#DC2626"
+        bar_inv_pct = cob_inv_pct
+
     # =========================================================================
-    # 4 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO FIORI HORIZON 122px)
+    # 5 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO FIORI HORIZON 122px)
     # =========================================================================
-    kpi_col1, kpi_col2, kpi_col3, kpi_col4 = st.columns(4)
+    kpi_col1, kpi_col2, kpi_col3, kpi_col4, kpi_col5 = st.columns(5)
     with kpi_col1:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📦 Material a Enraizar</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Semanal S&OP</span>
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Material Requerido</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Meta Plano</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_esq:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes</small>
+                    {base_req:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
+                    <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                     Semana: <b>{semana_sel['Semana_Enraizamiento_Label']}</b> • {kpis.get('num_lotes', 0)} lotes ({semana_sel['Temporada']})
@@ -237,22 +278,42 @@ def render_enraizamiento_module(db):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Estandarizadas</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">112 Cavidades</span>
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📦 Inventario Disponible</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_inv_bg}; color: {badge_inv_col};">{badge_inv_txt}</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_ban:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
+                    {tot_inv_disp:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes disp.</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                    <div style="width: {min(100.0, max(0.0, bar_inv_pct))}%; height: 100%; background-color: {bar_inv_col}; border-radius: 3px;"></div>
                 </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Rendimiento ponderado: <b>~{kpis.get('rendimiento_ponderado', 700):,.0f} esq/h</b>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Requerido: {base_req:,d} | Saldo: {tot_inv_saldo:+d} esq. (Cuarto Frío: {tot_inv_cf:,d} + Rec: {tot_inv_rec:,d})">
+                    Saldo: <b>{tot_inv_saldo:+d} esq.</b> • Frío: {tot_inv_cf:,d} + Rec: {tot_inv_rec:,d}
                 </div>
             </div>
             """, unsafe_allow_html=True)
 
     with kpi_col3:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Estandarizadas</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">112 Cavidades</span>
+                </div>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {tot_ban:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
+                </div>
+                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                    <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Rendimiento: <b>~{kpis.get('rendimiento_ponderado', 700):,.0f} esq/h</b>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with kpi_col4:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
@@ -267,12 +328,12 @@ def render_enraizamiento_module(db):
                     <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Trasplante a campo: <b>{semana_sel['Semana_Siembra_Label']}</b> (3 sem en banco)
+                    Siembra en campo: <b>{semana_sel['Semana_Siembra_Label']}</b> (3 sem banco)
                 </div>
             </div>
             """, unsafe_allow_html=True)
 
-    with kpi_col4:
+    with kpi_col5:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
@@ -287,7 +348,7 @@ def render_enraizamiento_module(db):
                     <div style="width: 100%; height: 100%; background-color: {bar_col}; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Carga: <b>{kpis.get('horas_requeridas', 0):.1f}h req</b> / {kpis.get('horas_disponibles', 0):.1f}h disp (46.5h ef.)
+                    Carga: <b>{kpis.get('horas_requeridas', 0):.1f}h req</b> / {kpis.get('horas_disponibles', 0):.1f}h disp
                 </div>
             </div>
             """, unsafe_allow_html=True)
@@ -423,6 +484,88 @@ def render_enraizamiento_module(db):
             st.subheader("📦 Control de Recepción de Material Vegetal y Cuarto Frío")
         with col_inv_head2:
             modo_edicion_inv = st.toggle("✏️ Habilitar Modo Edición / Registro", value=False, key=f"toggle_edit_inv_{cod_sem}")
+
+        # 4 Tarjetas Ejecutivas de Inventario Fiori Horizon (122px)
+        inv_k1, inv_k2, inv_k3, inv_k4 = st.columns(4)
+        with inv_k1:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📋 Material Requerido</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Meta Plano</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {base_req:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq. prog.</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Semana: <b>{semana_sel['Semana_Enraizamiento_Label']}</b> (Siembra: {semana_sel['Semana_Siembra_Label']})
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with inv_k2:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">❄️ Stock Cuarto Frío</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Lunes AM</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_inv_cf:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: {min(100.0, (tot_inv_cf / base_req * 100.0) if base_req > 0 else 0):.1f}%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Remanente previo en cámara fría
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with inv_k3:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🚚 Recepción Lunes</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Propagación</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_inv_rec:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: {min(100.0, (tot_inv_rec / base_req * 100.0) if base_req > 0 else 0):.1f}%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Bajas / Mermas: <b>-{tot_inv_bajas:,d} esq.</b>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with inv_k4:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚖️ Saldo Neto y Cobertura</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_inv_bg}; color: {badge_inv_col};">{badge_inv_txt}</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_inv_disp:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes disp.</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: {min(100.0, max(0.0, bar_inv_pct))}%; height: 100%; background-color: {bar_inv_col}; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Balance vs Plano: <b>{tot_inv_saldo:+d} esq.</b> ({cob_inv_pct:.1f}% cob.)
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
 
         session_key_inv = f"df_inv_recepcion_{cod_sem}"
         if session_key_inv not in st.session_state:
