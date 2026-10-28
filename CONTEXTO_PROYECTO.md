@@ -1,49 +1,108 @@
-# Contexto y Estado del Proyecto: Analítica Planeación S&OP
+# Contexto, Arquitectura y Estado Integral: Plataforma S&OP Florícola
 
-Este documento sirve como "memoria" para que cualquier nueva sesión del asistente comprenda exactamente en qué punto dejamos el proyecto, qué decisiones técnicas tomamos y cómo funciona la lógica agrícola por debajo.
+> **Memoria Institucional y Documentación Maestra del Proyecto**  
+> *Plataforma Integrada de Planeación de Demanda, Capacidad, Propagación y Campo*  
+> **Última Actualización:** 2026-10-28 | **Estándar Visual:** SAP Fiori Horizon UI  
+> **Estado Técnico:** 10/10 Módulos Operativos (0 Runtime Exceptions, 0 Pyflakes Warnings)
 
-## 1. Resumen del Proyecto
-Estamos construyendo una plataforma web en **Python con Streamlit** (`app/ui/main_ui.py`) y **SQLite** (`data/planeacion.db`) para automatizar el S&OP (Sales and Operations Planning) agrícola de la finca.
+---
 
-El objetivo principal es pasar de múltiples macros y archivos pesados de Excel (como `Analitica_Planeacion_2.0.xlsm`) a un aplicativo centralizado, rápido y modular que proyecte las cosechas a futuro basado en inventario vivo y pedidos de material vegetal.
+## 1. Resumen y Propósito Estratégico
 
-## 2. Estructura de Datos (SQLite)
-Usamos SQLAlchemy. La base de datos `planeacion.db` contiene:
-*   **Variedades:** Todas las variedades maestras con su fenología (`dia_inicio`, `dia_pico`) y sus curvas de cosecha de 15 días (`c1` a `c15`), además de su % de aprovechamiento.
-*   **Ubicaciones:** Los bloques y camas físicas.
-*   **Siembras:** El inventario vivo actual en campo (cargado desde el archivo *Siembra Actual (16).xlsx*).
+La plataforma automatiza el ciclo integral de **Sales & Operations Planning (S&OP)** para la operación florícola, sustituyendo sistemas heterogéneos y macros pesadas de Excel (`Analitica_Planeacion_2.0.xlsm`) por un ecosistema web centralizado, modular y robusto desarrollado en **Python con Streamlit** (`app/ui/main_ui.py`), respaldado por **SQLAlchemy / SQLite** (`data/planeacion.db`) y archivos de sincronización atómica.
 
-## 3. Módulos Construidos hasta ahora
+El sistema garantiza:
+1. **Coherencia Matemática Plurianual:** Unificación entre inventario vivo en suelo, ejecución real en propagación y pedidos comerciales de material vegetal sin vacíos de proyección.
+2. **Experiencia de Usuario Institucional:** Adopción total del **Sistema de Diseño SAP Fiori Horizon**, con tarjetas ejecutivas de 122px de altura simétrica, lenguaje 100% ciudadano y tablas corporativas interactivas (`render_fiori_table_html`).
+3. **Gobierno y Trazabilidad Agronómica:** Bloqueo estricto que impide programar labores de campo sobre material vegetal no confirmado biológicamente en propagación.
 
-### A. Dashboard General
-Muestra KPIs rápidos (área ocupada, camas sembradas, variedades) y permite cargar el inventario actual de campo. También tiene una herramienta visual para consultar las curvas fenológicas día por día de cualquier variedad, aplicando su respectivo % de aprovechamiento.
+---
 
-### B. ForeCast 13 Wk
-Toma el inventario vivo de campo y proyecta las próximas 13 semanas móviles de cosecha cruzando las fechas de siembra contra los días fenológicos. Compara gráficamente la proyección semanal contra un *input* manual de la Meta del Plan de Producción.
+## 2. Mapa Arquitectónico de los 10 Módulos
 
-### C. Exportación Webflowers (Plantillas de 13 Semanas)
-*   El usuario sube plantillas de plataforma vacías (Excel).
-*   El aplicativo inyecta **9 semanas** de proyección viva, y deja las **4 semanas** restantes en blanco para que el área llene el Plan.
-*   **Solución técnica clave:** Logramos evadir la restricción de Streamlit que impide descargar múltiples archivos con un solo botón. Implementamos un componente HTML/JS (`st.components.v1`) que empaqueta todos los Excels en Base64 y los descarga en ráfaga (con el nombre original exacto) al hacer 1 clic, sin usar archivos ZIP.
+```mermaid
+flowchart TD
+    M1["1. 🏠 Tablero General<br/>(Dashboard Ejecutivo)"] --> M2["2. 📈 Proyección Cosecha<br/>(ForeCast 3 Tramos)"]
+    M1 --> M5["5. 🏗️ Ocupación<br/>(Censo y 52 Semanas)"]
+    
+    M4["4. 📋 Plan Maestro (MVA)<br/>(Actas INV y Mix Comercial)"] --> M6["6. 🌱 Pedido Esquejes<br/>(Abastecimiento Propagación)"]
+    M6 --> M7["7. 🌿 Plan Enraizamiento<br/>(Clavado y Banco Frío)"]
+    M7 --> M8["8. 🚜 Plan de Siembra<br/>(Trasplante a Campo)"]
+    
+    M2 --> M3["3. 📅 Corte Diario<br/>(Calendario y Jornadas)"]
+    M8 --> M9["9. 📊 Curvas e Índices<br/>(Fenología y Rendimientos)"]
+    M9 --> M10["10. 🎯 Calibración Curvas<br/>(Optimización ML Segmentada)"]
+    
+    M5 -.->|Bloques Libres| M8
+    M7 -.->|Trazabilidad W-3| M8
+```
 
-### D. Proyección 52 Semanas (Desde Pedido Consolidado MVA)
-Calcula las proyecciones a largo plazo (52 semanas) partiendo únicamente de la intención de compra (esquejes).
-**Lógica y reglas de negocio acordadas:**
-1.  **Sin MVA adicional:** El archivo que se carga ya trae las cantidades netas a sembrar. Se removió el descuento del 2% de mortalidad en la interfaz por petición del usuario.
-2.  **Línea de tiempo:** 
-    *   Semana del archivo = Semana de Recepción del esqueje (Semana $S$).
-    *   Fase de Enraizamiento = 3 Semanas.
-    *   **Semana de Siembra a campo = $S + 4$**.
-3.  **Focalización del Pico (Mid-week Peak):** Para evitar que el pico de cosecha se fragmente en dos semanas ISO distintas, el algoritmo *no* asume que se siembra el lunes. El código revisa el `Dia_Pico` de la variedad e itera buscando el día exacto de la semana de siembra (del 1 al 7) en el que, al sumarle los días fenológicos, **la fecha resultante caiga matemáticamente un Jueves (mitad de semana)**. Esto concentra el mayor volumen de la "campana" de cosecha en una sola semana ISO objetivo.
+| # | Módulo | Archivo UI | Servicio Principal | Función Clave |
+| :-: | :--- | :--- | :--- | :--- |
+| **1** | **🏠 Tablero General** | `app/ui/main_ui.py` | `alertas_service.py` | KPIs consolidados (122px), semáforo S&OP y resumen fenológico de cultivo. |
+| **2** | **📈 Proyección de Cosecha** | `app/ui/main_ui.py` | `mva_service.py`<br/>`forecast_service.py` | Curva S&OP continua en 3 tramos (Suelo + Ejecutado Real + Pedido Aprobado), sin baches en San Valentín. Descarga de plantillas de 13 y 52 semanas. |
+| **3** | **📅 Corte Diario y Temporadas** | `app/ui/main_ui.py` | `produccion_service.py` | Distribución porcentual y asignación entera de tallos por día de la semana, respetando jornadas efectivas (46.5h) y festivos de Colombia. |
+| **4** | **📋 Plan Maestro de Producción** | `app/ui/actas_ui.py` | `mva_service.py` | Configuración del mix comercial por flor/color según Actas del Comité INV y portafolio de variedades de prueba (Fast Track). |
+| **5** | **🏗️ Ocupación** | `app/ui/ocupacion_ui.py` | `ocupacion_service.py` | Auditoría física de bloques (B01-B06 e INV) frente a `Planos sección.csv` (61,878 m²), balance estacional 52w y nivelación quirúrgica de picos. |
+| **6** | **🌱 Pedido de Esquejes** | `app/ui/pedido_ui.py` | `mva_service.py`<br/>`ocupacion_service.py` | Generación y exportación de requerimientos de esquejes a proveedores externos a +24 semanas, con detección de semanas de alta temporada (`config_temporadas.json`). |
+| **7** | **🌿 Plan de Enraizamiento** | `app/ui/enraizamiento_ui.py` | `enraizamiento_service.py` | Hoja de ruta semanal en bancos de propagación, compensación jerárquica de inventario en cuarto frío, registro de clavado real y auditoría plurianual. |
+| **8** | **🚜 Plan de Siembra en Campo** | `app/ui/siembra_ui.py` | `siembra_service.py` | Plano operativo semanal con asignación dinámica a bloques con camas libres de ocupación, cuadrilla con rendimiento parametrizable (1,700 pl/h), modo protegido de ejecutado real y PDF en 1 página. |
+| **9** | **📊 Rendimiento e Histórico** | `app/ui/curvas_ui.py` | `forecast_service.py` | Análisis de curvas de extracción real ($C_1$ a $C_{15}$), porcentajes de aprovechamiento histórico y simulación por tipo de flor. |
+| **10** | **🎯 Ajuste y Precisión** | `app/ui/accuracy_ui.py` | `calibracion_service.py` | Ingesta de reportes PER4 de Webflowers (`ReporteEstimadosVSRecepcion.xls`), grilla de 2,000 simulaciones y optimización segmentada por flor ($\alpha$ y ciclos). |
 
-## 4. Diferencias con el Excel Manual
-Realizamos un *debug* profundo comparando el aplicativo contra la hoja *Plataforma vs Planeador* del Excel manual del usuario. 
-Descubrimos que la proyección manual se ve más alta en las primeras semanas de 2027 porque el Excel manual almacena el histórico de pedidos desde la semana `202614`, mientras que el archivo cargado al aplicativo (`PedidoConsolidado`) arrancaba en la semana `202639`. El aplicativo es matemáticamente preciso sobre los datos que recibe.
+---
 
-## 5. Módulos y Cambios Recientes (Integración 52 Semanas)
-* **Archivo Maestro MVA:** Se eliminó la solicitud de cargar el *Pedido Consolidado* en cada módulo. Ahora se carga una única vez desde el "Dashboard General" y se guarda como archivo persistente (`PedidoConsolidado_master.xlsx`) para que el resto de los módulos lo consuman automáticamente.
-* **Proyección 52 Semanas:** Se construyó el módulo para la proyección de un año completo. Combina de forma inteligente **9 semanas** de proyección proveniente del inventario vivo en campo (PER13) y proyecta el resto de semanas requeridas desde el Pedido MVA. La información se inyecta en una plantilla vacía proporcionada por el usuario conservando absolutamente todas las variedades (incluso las que van en ceros), lista para descargar.
-* **Exportación Plataforma (13 Semanas):** Anteriormente dejaba las últimas 4 semanas en blanco o requería un archivo de plan manual. Ahora, si existe el archivo Maestro MVA, calcula las proyecciones automáticamente de ese pedido y rellena esas 4 semanas finales sin necesidad de inputs extra.
+## 3. Principios de Diseño y Reglas Técnicas Invariables
 
-## Instrucción para el asistente:
-Al iniciar sesión, **lee este archivo, revisa `main_ui.py` y `mva_service.py`**. El usuario retomará el chat desde su casa u otra ubicación. Recuérdale que el estado está guardado en el repositorio GitHub y explícale que ya se implementaron todas las integraciones del pedido maestro y la plantilla de 52 semanas tal como las pidió. Tienes permiso absoluto para proponer mejoras u optimizaciones.
+### A. Estándar Visual SAP Fiori Horizon UI
+- **Tarjetas Superiores Ejecutivas:** Altura fija obligatoria de **122px** (`min-height: 122px; height: 122px`), diseño flex vertical en 3 niveles (Título + Badge, Métrica Principal Grande con unidad atenuada, Barra de progreso institucional y footer descriptivo).
+- **Tablas Ejecutivas (`render_fiori_table_html`):** Encabezados fijados (sticky) con fondo gris suave (`#F1F5F9`), alineación monospace a la derecha para valores numéricos, filas `TOTAL GENERAL` reforzadas en negrita `800`/`900` al pie de la tabla.
+- **Lenguaje 100% Ciudadano:** Eliminación estricta de tecnicismos informáticos en títulos, alertas y botones (`Dataframe`, `NaN`, `Null`, `Pipeline`, `Array`, etc.).
+
+### B. Consistencia Matemática y Agronómica
+1. **Curva Continua de 3 Tramos (Anti-Baches):**
+   - Tramo 1 ($\le \text{Semana Actual}$): Inventario vivo en suelo registrado en base de datos.
+   - Tramo 2 ($> \text{Semana Actual}$ hasta límite de propagación $\le \text{W}43$): Lotes efectivamente clavados en enraizamiento.
+   - Tramo 3 ($> \text{W}43$): Pedido maestro de material vegetal aprobado (`Plan_Aprobado_Detallado.csv`).
+   - Esta continuidad elimina el agujero artificial del 50% en las semanas de San Valentín 202701 a 202705.
+2. **Capacidad Estándar de Cama en Campo:**
+   - 1 Cama estándar = 5,200 esquejes / plántulas enraizadas (~46.4 bandejas de 112 cavidades).
+   - El rendimiento estándar de mano de obra en trasplante a campo es de **1,700 plántulas por hora-hombre** (parametrizable por el usuario).
+3. **Asignación Dinámica de Bloques:**
+   - La asignación de camas a sembrar no es teórica ni estática; consulta en vivo `calcular_ocupacion_semanal_52w(db)` para dirigir los lotes a los bloques con camas libres reales de rotación (ej. Bloque 06 y Bloque 03).
+4. **Trazabilidad y Bloqueo Operativo (W-3):**
+   - El plano de siembra de una semana $S$ requiere obligatoriamente que la semana de enraizamiento origen $S - 3$ cuente con su registro de **Ejecución Real de Clavado**. No se simula ejecución al 100% si no hubo clavado físico.
+
+---
+
+## 4. Estructura de Datos y Persistencia
+
+- **Base de Datos Local:** `data/planeacion.db` (SQLite)
+  - `variedades`: Catálogo maestro fenológico (514 variedades, días a inicio, días a pico, curvas $C_1..C_{15}$).
+  - `ubicaciones`: Censo físico de bloques, naves, lados y camas (1,085 ubicaciones).
+  - `siembras`: Inventario vivo de lotes en suelo (885 ciclos registrados).
+  - `capacidad_bloques`: Dimensionamiento físico de bloques (B01 a B06 e Invernadero) conforme a `Planos sección.csv`.
+  - `distribucion_mva` y `fast_track_mva`: Matrices de mezcla comercial aprobadas.
+- **Archivos de Sincronización y Configuración:**
+  - `Plan_Aprobado.csv`: Meta comercial aprobada de la empresa (protegida contra alteraciones).
+  - `Plan_Aprobado_Detallado.csv`: Requerimiento desglosado a nivel de lote/variedad derivado de `PedidoConsolidado_master.xlsx`.
+  - `Ejecucion_Real_Enraizamiento.csv`: Bitácora histórica y vigente de bandejas clavadas en propagación.
+  - `Ejecucion_Real_Siembra.csv`: Bitácora de trasplantes reales en campo, bloques receptores y porcentaje de merma.
+  - `config_temporadas.json` y `config_capacidad.json`: Parámetros atemporales configurables por el usuario.
+  - `parametros_calibrados.json`: Parámetros biológicos calibrados ($\alpha$, número de ciclos) segmentados por tipo de flor.
+
+---
+
+## 5. Calidad de Código y Validación Continua
+
+- **Verificación Estática:** `python -m pyflakes app/` ejecuta con **0 advertencias** (código 100% limpio).
+- **Suite de Integración Automatizada:** `python scratch/run_apptest_all_modules.py` verifica los 10 módulos en entorno headless con `streamlit.testing.v1.AppTest`, certificando **0 excepciones en tiempo de ejecución**.
+- **Suite de Regresión Lógica:** `python scratch/test_auditoria_completa.py` valida la coherencia matemática y fenológica de extremo a extremo.
+
+---
+
+## Instrucción para el Asistente en Próximas Sesiones:
+Al retomar el proyecto:
+1. Revisa este documento y verifica que el servidor Streamlit esté activo en el puerto 8501 (`python -m streamlit run app/ui/main_ui.py --server.port 8501 --server.headless true`).
+2. Mantén intactos los principios de lenguaje 100% ciudadano, las tarjetas Fiori de 122px y el estándar de tablas `render_fiori_table_html`.
+3. El próximo módulo en la hoja de ruta de modernización y auditoría es **Módulo 9: 📊 Rendimiento e Histórico en Campo (Curvas e Índices)**.
