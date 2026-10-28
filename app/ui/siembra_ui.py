@@ -14,28 +14,16 @@ from app.services.siembra_service import (
     obtener_historico_siembras,
     RENDIMIENTO_SIEMBRA_ESTANDAR
 )
+from app.ui.styles import render_fiori_table_html
 
 def render_siembra_module(db: Session):
     """
-    Renderiza el Módulo Oficial del Plan de Siembra Semanal en Campo.
+    Renderiza el Módulo Oficial del Plan de Siembra Semanal en Campo con diseño 100% SAP Fiori Horizon.
     - Pestaña 1: Plano Operativo Semanal (Hoja de ruta día a día, descargas en PDF 1 pág y Excel).
     - Pestaña 2: Asignación de Bloques y Capacidad de Cuadrilla (Mano de obra 1,700 plantas/h parametrizable).
     - Pestaña 3: Registro de Ejecutado Real en Campo (Modo protegido, camas reales, mermas de trasplante).
     - Pestaña 4: Histórico y Trazabilidad de Siembra (Auditoría multisemana y acumulados plurianuales).
     """
-
-    # Estilos globales para tablas y dataframes con encabezados y totales en negrita estilo SAP Fiori
-    st.markdown("""
-    <style>
-    div[data-testid="stDataFrame"] th,
-    div[data-testid="stDataFrame"] div[role="columnheader"],
-    div[data-testid="stDataFrame"] div[role="columnheader"] span {
-        font-weight: 700 !important;
-        color: #0F172A !important;
-        background-color: #F1F5F9 !important;
-    }
-    </style>
-    """, unsafe_allow_html=True)
 
     # 1. Cargar catálogo de semanas de siembra programadas
     semanas_catalogo = obtener_catalogo_semanas_siembra(db)
@@ -140,6 +128,7 @@ def render_siembra_module(db: Session):
     df_res_dia = res_siembra['df_resumen_diario']
     df_res_bloques = res_siembra['df_resumen_bloques']
     res_mo = res_siembra.get('mano_obra', {})
+    bal_horas_tot = res_mo.get('balance_horas_semanal', 0.0)
 
     # =========================================================================
     # 4 TARJETAS EJECUTIVAS INTEGRIVAS SAP FIORI HORIZON (122px)
@@ -177,7 +166,7 @@ def render_siembra_module(db: Session):
             </div>
             """, unsafe_allow_html=True)
 
-    # 2. Material Vegetal Asegurado y Bloques Receptores Asignados (Unificada 2-3-4)
+    # 2. Material Vegetal Asegurado y Bloques Receptores Asignados (Unificada)
     with k2:
         with st.container(border=True):
             st.markdown(f"""
@@ -187,7 +176,7 @@ def render_siembra_module(db: Session):
                     <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Aseguradas (W-3)</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {kpis['total_plantas']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">({kpis['total_bandejas']:,d} bandejas)</small>
+                    {kpis['total_plantas']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes ({kpis['total_bandejas']:,d} band.)</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
                     <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
@@ -250,7 +239,7 @@ def render_siembra_module(db: Session):
     st.markdown("")
 
     # =========================================================================
-    # ESTRUCTURA OFICIAL EN 4 PESTAÑAS OPERATIVAS
+    # ESTRUCTURA OFICIAL EN 4 PESTAÑAS OPERATIVAS CON TABLAS FIORI HORIZON
     # =========================================================================
     tab_plano, tab_bloques, tab_ejecutado, tab_historico = st.tabs([
         "📋 1. Plano Operativo Semanal",
@@ -260,7 +249,7 @@ def render_siembra_module(db: Session):
     ])
 
     # -------------------------------------------------------------------------
-    # PESTAÑA 1: PLANO OPERATIVO SEMANAL (MATRIZ LIMPIA Y DESCARGAS)
+    # PESTAÑA 1: PLANO OPERATIVO SEMANAL (TABLA FIORI HORIZON)
     # -------------------------------------------------------------------------
     with tab_plano:
         c_f1, c_f2, c_btn1, c_btn2 = st.columns([2.0, 2.0, 1.8, 1.4])
@@ -338,22 +327,27 @@ def render_siembra_module(db: Session):
         }
         df_display_con_totales = pd.concat([df_display[columnas_orden], pd.DataFrame([row_totales])], ignore_index=True)
 
-        st.dataframe(
-            df_display_con_totales,
-            column_config={
-                "Dia_Programado": st.column_config.TextColumn("Día Programado"),
-                "Flor": st.column_config.TextColumn("Flor"),
-                "Color": st.column_config.TextColumn("Color"),
-                "Variedad": st.column_config.TextColumn("Variedad"),
-                "Bloque_Destino": st.column_config.TextColumn("Bloque Destino"),
-                "Camas_Campo": st.column_config.NumberColumn("Camas a Sembrar", format="%.1f", help="Camas de campo físicas a sembrar"),
-                "Plantas_Sembradas": st.column_config.NumberColumn("Plántulas a Sembrar", format="%d", help="Total plántulas enraizadas requeridas"),
-                "Bandejas_112": st.column_config.NumberColumn("Bandejas (112)", format="%d", help="Bandejas de propagación a trasladar a campo"),
-                "Ejecutado_Real": st.column_config.TextColumn("Ejecutado Real", help="Casilla limpia para anotación física de camas sembradas en campo"),
-                "Observaciones": st.column_config.TextColumn("Observaciones de Campo", help="Espacio para registrar novedades físicas de campo por el operario")
-            },
-            hide_index=True,
-            width="stretch"
+        df_plano_fiori = df_display_con_totales.rename(columns={
+            "Dia_Programado": "Día Programado",
+            "Flor": "Flor",
+            "Color": "Color",
+            "Variedad": "Variedad",
+            "Bloque_Destino": "Bloque Destino",
+            "Camas_Campo": "Camas a Sembrar",
+            "Plantas_Sembradas": "Plántulas a Sembrar",
+            "Bandejas_112": "Bandejas (112)",
+            "Ejecutado_Real": "Ejecutado Real",
+            "Observaciones": "Observaciones"
+        })
+
+        # Renderizar con el auténtico componente SAP Fiori Horizon
+        render_fiori_table_html(
+            df_plano_fiori,
+            numeric_cols=["Camas a Sembrar", "Plántulas a Sembrar", "Bandejas (112)"],
+            format_dict={"Camas a Sembrar": "{:,.1f}", "Plántulas a Sembrar": "{:,.0f}", "Bandejas (112)": "{:,.0f}"},
+            total_row_val="TOTAL GENERAL",
+            total_row_col="Día Programado",
+            max_height="480px"
         )
 
         st.caption(
@@ -363,7 +357,7 @@ def render_siembra_module(db: Session):
         )
 
     # -------------------------------------------------------------------------
-    # PESTAÑA 2: ASIGNACIÓN DE BLOQUES Y CAPACIDAD DE CUADRILLA
+    # PESTAÑA 2: ASIGNACIÓN DE BLOQUES Y CAPACIDAD DE CUADRILLA (TABLAS FIORI)
     # -------------------------------------------------------------------------
     with tab_bloques:
         st.subheader("🏢 Asignación por Bloques Receptores y Balance de Cuadrilla")
@@ -371,17 +365,29 @@ def render_siembra_module(db: Session):
 
         with c_b1:
             st.markdown("##### 📊 Camas por Bloque Receptor")
-            st.dataframe(
-                df_res_bloques,
-                column_config={
-                    "Bloque_Destino": st.column_config.TextColumn("Bloque Destino"),
-                    "Camas": st.column_config.NumberColumn("Camas a Sembrar", format="%.1f"),
-                    "Plantas": st.column_config.NumberColumn("Plantas / Esquejes", format="%d"),
-                    "Bandejas": st.column_config.NumberColumn("Bandejas (112)", format="%d"),
-                    "Variedades": st.column_config.NumberColumn("Lotes / Variedades", format="%d")
-                },
-                hide_index=True,
-                width="stretch"
+            df_bloques_ren = df_res_bloques.rename(columns={
+                "Bloque_Destino": "Bloque Destino",
+                "Camas": "Camas a Sembrar",
+                "Plantas": "Plántulas / Esquejes",
+                "Bandejas": "Bandejas (112)",
+                "Variedades": "Lotes / Variedades"
+            })
+            row_tot_b = {
+                "Bloque Destino": "TOTAL GENERAL",
+                "Camas a Sembrar": round(float(df_res_bloques['Camas'].sum()), 1),
+                "Plántulas / Esquejes": int(df_res_bloques['Plantas'].sum()),
+                "Bandejas (112)": int(df_res_bloques['Bandejas'].sum()),
+                "Lotes / Variedades": int(df_res_bloques['Variedades'].sum())
+            }
+            df_bloques_ren = pd.concat([df_bloques_ren, pd.DataFrame([row_tot_b])], ignore_index=True)
+
+            render_fiori_table_html(
+                df_bloques_ren,
+                numeric_cols=["Camas a Sembrar", "Plántulas / Esquejes", "Bandejas (112)", "Lotes / Variedades"],
+                format_dict={"Camas a Sembrar": "{:,.1f}", "Plántulas / Esquejes": "{:,.0f}", "Bandejas (112)": "{:,.0f}", "Lotes / Variedades": "{:,.0f}"},
+                total_row_val="TOTAL GENERAL",
+                total_row_col="Bloque Destino",
+                max_height="320px"
             )
 
             # Control de Ocupación Global de Finca
@@ -396,23 +402,57 @@ def render_siembra_module(db: Session):
             st.markdown("##### 📅 Distribución Diaria y Requerimiento de Mano de Obra")
             st.caption(f"⚡ Modelo de Siembra: **{rendimiento_siembra:,d} plántulas/hora** | Cuadrilla Asignada: **{cuadrilla_siembra} operarios**")
 
-            st.dataframe(
-                df_res_dia,
-                column_config={
-                    "Día": st.column_config.TextColumn("Día"),
-                    "Jornada (Horas)": st.column_config.NumberColumn("Jornada", format="%.1fh"),
-                    "Camas": st.column_config.NumberColumn("Camas", format="%.1f"),
-                    "Plantas / Esquejes": st.column_config.NumberColumn("Plantas", format="%d"),
-                    "Bandejas (112)": st.column_config.NumberColumn("Bandejas", format="%d"),
-                    "% de la Semana": st.column_config.NumberColumn("% Sem.", format="%.1f%%"),
-                    "Horas Requeridas": st.column_config.NumberColumn("Horas Req.", format="%.1fh"),
-                    "Operarios Requeridos": st.column_config.NumberColumn("Personas Req.", format="%.1f"),
-                    "Operarios Asignados": st.column_config.NumberColumn("Cuadrilla", format="%d"),
-                    "Balance Operarios": st.column_config.NumberColumn("Balance", format="%+.1f"),
-                    "Estado Cuadrilla": st.column_config.TextColumn("Estado")
+            cols_dia_disp = [
+                "Día", "Jornada (Horas)", "Camas", "Plantas / Esquejes", "Bandejas (112)",
+                "% de la Semana", "Horas Requeridas", "Operarios Requeridos", "Operarios Asignados",
+                "Balance Operarios", "Estado Cuadrilla"
+            ]
+            cols_dia_avail = [c for c in cols_dia_disp if c in df_res_dia.columns]
+            df_dia_fiori = df_res_dia[cols_dia_avail].rename(columns={
+                "Día": "Día",
+                "Jornada (Horas)": "Jornada",
+                "Camas": "Camas",
+                "Plantas / Esquejes": "Plántulas",
+                "Bandejas (112)": "Bandejas (112)",
+                "% de la Semana": "% Semana",
+                "Horas Requeridas": "Horas Req.",
+                "Operarios Requeridos": "Op. Req.",
+                "Operarios Asignados": "Cuadrilla",
+                "Balance Operarios": "Balance",
+                "Estado Cuadrilla": "Capacidad"
+            })
+            row_tot_d = {
+                "Día": "TOTAL SEMANA",
+                "Jornada": 42.0,
+                "Camas": round(float(df_res_dia['Camas'].sum()), 1),
+                "Plántulas": int(df_res_dia['Plantas / Esquejes'].sum()),
+                "Bandejas (112)": int(df_res_dia['Bandejas (112)'].sum()),
+                "% Semana": 100.0,
+                "Horas Req.": round(float(df_res_dia['Horas Requeridas'].sum()), 1),
+                "Op. Req.": op_prom_req,
+                "Cuadrilla": cuadrilla_siembra,
+                "Balance": round(cuadrilla_siembra - op_prom_req, 1),
+                "Capacidad": "🟢 CUBIERTA" if bal_horas_tot >= 0 else "🔴 DÉFICIT"
+            }
+            df_dia_fiori = pd.concat([df_dia_fiori, pd.DataFrame([row_tot_d])], ignore_index=True)
+
+            render_fiori_table_html(
+                df_dia_fiori,
+                numeric_cols=["Jornada", "Camas", "Plántulas", "Bandejas (112)", "% Semana", "Horas Req.", "Op. Req.", "Cuadrilla", "Balance"],
+                format_dict={
+                    "Jornada": "{:,.1f}h",
+                    "Camas": "{:,.1f}",
+                    "Plántulas": "{:,.0f}",
+                    "Bandejas (112)": "{:,.0f}",
+                    "% Semana": "{:,.1f}%",
+                    "Horas Req.": "{:,.1f}h",
+                    "Op. Req.": "{:,.1f}",
+                    "Cuadrilla": "{:,.0f}",
+                    "Balance": "{:+,.1f}"
                 },
-                hide_index=True,
-                width="stretch"
+                total_row_val="TOTAL SEMANA",
+                total_row_col="Día",
+                max_height="340px"
             )
 
             # Semáforo global de la semana
@@ -425,7 +465,7 @@ def render_siembra_module(db: Session):
                 st.error(f"🔴 **Déficit Crítico de Cuadrilla:** Se proyecta un déficit de {abs(bal_horas_tot):.1f} horas-hombre ({abs(bal_horas_tot)/7.5:.1f} días-operario). Se requiere cuadrilla de refuerzo para no retrasar el trasplante.")
 
     # -------------------------------------------------------------------------
-    # PESTAÑA 3: REGISTRO DE EJECUTADO REAL EN CAMPO
+    # PESTAÑA 3: REGISTRO DE EJECUTADO REAL EN CAMPO (TABLA FIORI / EDITOR)
     # -------------------------------------------------------------------------
     with tab_ejecutado:
         c_head_ej1, c_head_ej2 = st.columns([2.5, 1.5], vertical_alignment="bottom")
@@ -552,11 +592,6 @@ def render_siembra_module(db: Session):
                 """, unsafe_allow_html=True)
 
         st.markdown("")
-        if not modo_edicion_siembra:
-            st.info("🔒 **Modo Protegido (Solo Lectura):** Los datos de ejecución real están protegidos contra cambios accidentales. Active el interruptor superior para modificar los valores.")
-        else:
-            st.warning("✏️ **Modo Edición Activado:** Puede ajustar las camas y plantas reales sembradas, el bloque definitivo y registrar observaciones. Al finalizar, presione 'Guardar Ejecución Real'.")
-
         cols_editor = [
             "Dia_Programado", "Flor", "Color", "Variedad",
             "Camas_Campo", "Camas_Reales",
@@ -566,41 +601,89 @@ def render_siembra_module(db: Session):
         ]
         cols_editor = [c for c in cols_editor if c in df_ej_actual.columns]
 
-        df_editado = st.data_editor(
-            df_ej_actual[cols_editor],
-            disabled=not modo_edicion_siembra,
-            column_config={
-                "Dia_Programado": st.column_config.TextColumn("Día Prog.", disabled=True),
-                "Flor": st.column_config.TextColumn("Flor", disabled=True),
-                "Color": st.column_config.TextColumn("Color", disabled=True),
-                "Variedad": st.column_config.TextColumn("Variedad", disabled=True),
-                "Camas_Campo": st.column_config.NumberColumn("Camas Prog.", format="%.1f", disabled=True),
-                "Camas_Reales": st.column_config.NumberColumn("Camas Reales Sembradas", format="%.1f", min_value=0.0, max_value=200.0, step=0.1, required=True),
-                "Plantas_Sembradas": st.column_config.NumberColumn("Plantas Prog.", format="%d", disabled=True),
-                "Plantas_Reales": st.column_config.NumberColumn("Plantas Reales", format="%d", min_value=0, max_value=500000, step=100, required=True),
-                "Bloque_Destino": st.column_config.TextColumn("Bloque Prog.", disabled=True),
-                "Bloque_Real": st.column_config.TextColumn("Bloque Real"),
-                "Dia_Real": st.column_config.SelectboxColumn("Día Real", options=["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]),
-                "Merma_Trasplante_%": st.column_config.NumberColumn("Merma Trasplante (%)", format="%.1f%%", min_value=0.0, max_value=50.0, step=0.1),
-                "Observaciones": st.column_config.TextColumn("Observaciones de Campo")
-            },
-            hide_index=True,
-            width="stretch",
-            key=f"editor_siembra_{cod_sem_siembra}"
-        )
+        if not modo_edicion_siembra:
+            st.info("🔒 **Modo Protegido (Solo Lectura):** Los datos de ejecución real están protegidos contra cambios accidentales. Active el interruptor superior para modificar los valores.")
 
-        # Actualizar recálculos de cumplimiento
-        if modo_edicion_siembra:
+            # Tabla Fiori Horizon para consulta protegida
+            df_ejec_fiori = df_ej_actual[cols_editor].rename(columns={
+                "Dia_Programado": "Día Prog.",
+                "Flor": "Flor",
+                "Color": "Color",
+                "Variedad": "Variedad",
+                "Camas_Campo": "Camas Prog.",
+                "Camas_Reales": "Camas Reales",
+                "Plantas_Sembradas": "Plántulas Prog.",
+                "Plantas_Reales": "Plántulas Reales",
+                "Bloque_Destino": "Bloque Prog.",
+                "Bloque_Real": "Bloque Real",
+                "Dia_Real": "Día Real",
+                "Merma_Trasplante_%": "Merma (%)",
+                "Observaciones": "Observaciones"
+            })
+            row_tot_ej = {
+                "Día Prog.": "TOTAL GENERAL",
+                "Flor": "-",
+                "Color": "-",
+                "Variedad": f"{len(df_ej_actual)} Variedades",
+                "Camas Prog.": round(float(df_ej_actual['Camas_Campo'].sum()), 1),
+                "Camas Reales": round(float(df_ej_actual['Camas_Reales'].sum()), 1),
+                "Plántulas Prog.": int(df_ej_actual['Plantas_Sembradas'].sum()),
+                "Plántulas Reales": int(df_ej_actual['Plantas_Reales'].sum()),
+                "Bloque Prog.": "-",
+                "Bloque Real": "-",
+                "Día Real": "-",
+                "Merma (%)": round(float(df_ej_actual['Merma_Trasplante_%'].mean()), 1) if 'Merma_Trasplante_%' in df_ej_actual.columns else 0.0,
+                "Observaciones": ""
+            }
+            df_ejec_fiori = pd.concat([df_ejec_fiori, pd.DataFrame([row_tot_ej])], ignore_index=True)
+
+            render_fiori_table_html(
+                df_ejec_fiori,
+                numeric_cols=["Camas Prog.", "Camas Reales", "Plántulas Prog.", "Plántulas Reales", "Merma (%)"],
+                format_dict={
+                    "Camas Prog.": "{:,.1f}",
+                    "Camas Reales": "{:,.1f}",
+                    "Plántulas Prog.": "{:,.0f}",
+                    "Plántulas Reales": "{:,.0f}",
+                    "Merma (%)": "{:,.1f}%"
+                },
+                total_row_val="TOTAL GENERAL",
+                total_row_col="Día Prog.",
+                max_height="480px"
+            )
+        else:
+            st.warning("✏️ **Modo Edición Activado:** Puede ajustar las camas y plantas reales sembradas, el bloque definitivo y registrar observaciones. Al finalizar, presione 'Guardar Ejecución Real'.")
+
+            df_editado = st.data_editor(
+                df_ej_actual[cols_editor],
+                column_config={
+                    "Dia_Programado": st.column_config.TextColumn("Día Prog.", disabled=True),
+                    "Flor": st.column_config.TextColumn("Flor", disabled=True),
+                    "Color": st.column_config.TextColumn("Color", disabled=True),
+                    "Variedad": st.column_config.TextColumn("Variedad", disabled=True),
+                    "Camas_Campo": st.column_config.NumberColumn("Camas Prog.", format="%.1f", disabled=True),
+                    "Camas_Reales": st.column_config.NumberColumn("Camas Reales Sembradas", format="%.1f", min_value=0.0, max_value=200.0, step=0.1, required=True),
+                    "Plantas_Sembradas": st.column_config.NumberColumn("Plantas Prog.", format="%d", disabled=True),
+                    "Plantas_Reales": st.column_config.NumberColumn("Plantas Reales", format="%d", min_value=0, max_value=500000, step=100, required=True),
+                    "Bloque_Destino": st.column_config.TextColumn("Bloque Prog.", disabled=True),
+                    "Bloque_Real": st.column_config.TextColumn("Bloque Real"),
+                    "Dia_Real": st.column_config.SelectboxColumn("Día Real", options=["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]),
+                    "Merma_Trasplante_%": st.column_config.NumberColumn("Merma Trasplante (%)", format="%.1f%%", min_value=0.0, max_value=50.0, step=0.1),
+                    "Observaciones": st.column_config.TextColumn("Observaciones de Campo")
+                },
+                hide_index=True,
+                width="stretch",
+                key=f"editor_siembra_{cod_sem_siembra}"
+            )
+
             col_save1, col_save2 = st.columns([1.5, 3.5])
             with col_save1:
                 if st.button("💾 Guardar Ejecución Real de Siembra", type="primary", width="stretch", key=f"btn_save_siem_{cod_sem_siembra}"):
-                    # Calcular cumplimiento por fila
                     for idx_r in df_editado.index:
                         c_prog = float(df_editado.at[idx_r, 'Camas_Campo'])
                         c_real = float(df_editado.at[idx_r, 'Camas_Reales'])
                         df_editado.at[idx_r, 'Cumplimiento_%'] = round((c_real / c_prog * 100.0) if c_prog > 0 else 100.0, 1)
 
-                    # Reintegrar metadatos
                     for col_meta in ['Semana_Siembra', 'Semana_Enraizamiento', 'Bandejas_112']:
                         if col_meta in df_ej_actual.columns:
                             df_editado[col_meta] = df_ej_actual[col_meta]
@@ -614,7 +697,7 @@ def render_siembra_module(db: Session):
                         st.error(f"❌ Error al guardar: {res_g.get('message', 'Error desconocido')}")
 
     # -------------------------------------------------------------------------
-    # PESTAÑA 4: HISTÓRICO Y TRAZABILIDAD DE SIEMBRA
+    # PESTAÑA 4: HISTÓRICO Y TRAZABILIDAD DE SIEMBRA (TABLAS FIORI)
     # -------------------------------------------------------------------------
     with tab_historico:
         st.subheader("📜 Consulta Histórica, Trazabilidad y Auditoría de Siembra")
@@ -743,19 +826,40 @@ def render_siembra_module(db: Session):
                 ).reset_index()
                 df_grp_sem['Cumplimiento_%'] = (df_grp_sem['Camas_Reales'] / df_grp_sem['Camas_Programadas'] * 100.0).round(1)
 
-                st.dataframe(
-                    df_grp_sem,
-                    column_config={
-                        "Semana_Siembra": st.column_config.TextColumn("Semana Siembra"),
-                        "Camas_Programadas": st.column_config.NumberColumn("Camas Prog.", format="%.1f"),
-                        "Camas_Reales": st.column_config.NumberColumn("Camas Reales", format="%.1f"),
-                        "Plantas_Reales": st.column_config.NumberColumn("Plantas Reales", format="%d"),
-                        "Cumplimiento_%": st.column_config.NumberColumn("Cumplimiento", format="%.1f%%"),
-                        "Merma_Promedio": st.column_config.NumberColumn("Merma Prom.", format="%.1f%%"),
-                        "Variedades": st.column_config.NumberColumn("Variedades", format="%d")
+                df_grp_fiori = df_grp_sem.rename(columns={
+                    "Semana_Siembra": "Semana Siembra",
+                    "Camas_Programadas": "Camas Prog.",
+                    "Camas_Reales": "Camas Reales",
+                    "Plantas_Reales": "Plántulas Reales",
+                    "Cumplimiento_%": "Cumplimiento %",
+                    "Merma_Promedio": "Merma Promedio",
+                    "Variedades": "Lotes / Variedades"
+                })
+                row_tot_grp = {
+                    "Semana Siembra": "TOTAL CONSOLIDADO",
+                    "Camas Prog.": round(float(df_grp_sem['Camas_Programadas'].sum()), 1),
+                    "Camas Reales": round(float(df_grp_sem['Camas_Reales'].sum()), 1),
+                    "Plántulas Reales": int(df_grp_sem['Plantas_Reales'].sum()),
+                    "Cumplimiento %": round(float(df_grp_sem['Camas_Reales'].sum()) / float(df_grp_sem['Camas_Programadas'].sum()) * 100.0, 1) if df_grp_sem['Camas_Programadas'].sum() > 0 else 100.0,
+                    "Merma Promedio": round(float(df_grp_sem['Merma_Promedio'].mean()), 1),
+                    "Lotes / Variedades": int(df_grp_sem['Variedades'].sum())
+                }
+                df_grp_fiori = pd.concat([df_grp_fiori, pd.DataFrame([row_tot_grp])], ignore_index=True)
+
+                render_fiori_table_html(
+                    df_grp_fiori,
+                    numeric_cols=["Camas Prog.", "Camas Reales", "Plántulas Reales", "Cumplimiento %", "Merma Promedio", "Lotes / Variedades"],
+                    format_dict={
+                        "Camas Prog.": "{:,.1f}",
+                        "Camas Reales": "{:,.1f}",
+                        "Plántulas Reales": "{:,.0f}",
+                        "Cumplimiento %": "{:,.1f}%",
+                        "Merma Promedio": "{:,.1f}%",
+                        "Lotes / Variedades": "{:,.0f}"
                     },
-                    hide_index=True,
-                    width="stretch"
+                    total_row_val="TOTAL CONSOLIDADO",
+                    total_row_col="Semana Siembra",
+                    max_height="260px"
                 )
                 st.markdown("")
 
@@ -768,25 +872,32 @@ def render_siembra_module(db: Session):
             ]
             cols_show_h = [c for c in cols_show_h if c in df_h.columns]
 
-            st.dataframe(
-                df_h[cols_show_h],
-                column_config={
-                    "Semana_Siembra": st.column_config.TextColumn("Sem. Siembra"),
-                    "Semana_Enraizamiento": st.column_config.TextColumn("Sem. Enraizamiento"),
-                    "Flor": st.column_config.TextColumn("Flor"),
-                    "Variedad": st.column_config.TextColumn("Variedad"),
-                    "Bloque_Destino": st.column_config.TextColumn("Bloque Prog."),
-                    "Bloque_Real": st.column_config.TextColumn("Bloque Real"),
-                    "Dia_Programado": st.column_config.TextColumn("Día Prog."),
-                    "Dia_Real": st.column_config.TextColumn("Día Real"),
-                    "Camas_Campo": st.column_config.NumberColumn("Camas Prog.", format="%.1f"),
-                    "Camas_Reales": st.column_config.NumberColumn("Camas Reales", format="%.1f"),
-                    "Plantas_Reales": st.column_config.NumberColumn("Plantas Reales", format="%d"),
-                    "Cumplimiento_%": st.column_config.NumberColumn("Cumplimiento", format="%.1f%%"),
-                    "Merma_Trasplante_%": st.column_config.NumberColumn("Merma", format="%.1f%%"),
-                    "Observaciones": st.column_config.TextColumn("Observaciones"),
-                    "Fecha_Registro": st.column_config.TextColumn("Fecha Registro")
+            df_hist_fiori = df_h[cols_show_h].rename(columns={
+                "Semana_Siembra": "Sem. Siembra",
+                "Semana_Enraizamiento": "Sem. Enraizamiento",
+                "Flor": "Flor",
+                "Variedad": "Variedad",
+                "Bloque_Destino": "Bloque Prog.",
+                "Bloque_Real": "Bloque Real",
+                "Dia_Programado": "Día Prog.",
+                "Dia_Real": "Día Real",
+                "Camas_Campo": "Camas Prog.",
+                "Camas_Reales": "Camas Reales",
+                "Plantas_Reales": "Plántulas Reales",
+                "Cumplimiento_%": "Cumplimiento %",
+                "Merma_Trasplante_%": "Merma (%)",
+                "Observaciones": "Observaciones",
+                "Fecha_Registro": "Fecha Registro"
+            })
+            render_fiori_table_html(
+                df_hist_fiori,
+                numeric_cols=["Camas Prog.", "Camas Reales", "Plántulas Reales", "Cumplimiento %", "Merma (%)"],
+                format_dict={
+                    "Camas Prog.": "{:,.1f}",
+                    "Camas Reales": "{:,.1f}",
+                    "Plántulas Reales": "{:,.0f}",
+                    "Cumplimiento %": "{:,.1f}%",
+                    "Merma (%)": "{:,.1f}%"
                 },
-                hide_index=True,
-                width="stretch"
+                max_height="480px"
             )
