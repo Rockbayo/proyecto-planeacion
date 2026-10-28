@@ -520,7 +520,46 @@ def generar_plano_siembra_semanal(
         })
     df_resumen_diario = pd.DataFrame(res_diario)
 
-    # 6. Resumen por Bloque de Campo
+    # 6. Asignación Dinámica de Bloques Receptores basada en Ocupación y Camas Libres
+    camas_libres_finca = 0.0
+    bloques_disp = []
+    try:
+        from app.services.ocupacion_service import calcular_ocupacion_semanal_52w
+        df_sem_occ, df_blq_occ = calcular_ocupacion_semanal_52w(db)
+        if not df_sem_occ.empty:
+            s_match = df_sem_occ[df_sem_occ['Semana'].astype(str) == sem_siembra]
+            if not s_match.empty and 'Camas_Libres' in s_match.columns:
+                camas_libres_finca = float(s_match.iloc[0]['Camas_Libres'])
+        if not df_blq_occ.empty:
+            sub_blq = df_blq_occ[(df_blq_occ['Semana'].astype(str) == sem_siembra) & (df_blq_occ['Bloque'] != 'INV')].copy()
+            sub_blq = sub_blq.sort_values(by='Camas_Libres', ascending=False)
+            for _, r in sub_blq.iterrows():
+                lib = float(r['Camas_Libres'])
+                if lib > 0.1:
+                    bloques_disp.append({
+                        "bloque": f"Bloque {r['Bloque']}",
+                        "libres": lib
+                    })
+    except Exception as e_occ:
+        print(f"Aviso calculando ocupacion para siembra: {e_occ}")
+
+    # Reasignar cada lote al bloque que realmente cuenta con camas libres
+    if bloques_disp:
+        for idx_l in df_plano_detallado.index:
+            c_req = float(df_plano_detallado.at[idx_l, 'Camas_Campo'])
+            b_elegido = None
+            for b in bloques_disp:
+                if b['libres'] >= c_req:
+                    b_elegido = b
+                    break
+            if not b_elegido and bloques_disp:
+                bloques_disp.sort(key=lambda x: x['libres'], reverse=True)
+                b_elegido = bloques_disp[0]
+            if b_elegido:
+                df_plano_detallado.at[idx_l, 'Bloque_Destino'] = b_elegido['bloque']
+                b_elegido['libres'] -= c_req
+
+    # 7. Resumen por Bloque de Campo
     grp_b = df_plano_detallado.groupby('Bloque_Destino').agg(
         Camas=('Camas_Campo', 'sum'),
         Plantas=('Plantas_Sembradas', 'sum'),
@@ -546,6 +585,7 @@ def generar_plano_siembra_semanal(
         "df_resumen_bloques": df_resumen_bloques,
         "kpis": {
             "total_camas": round(tot_camas_sem, 1),
+            "camas_libres_finca": round(camas_libres_finca, 1),
             "total_plantas": tot_plantas_sem,
             "total_bandejas": tot_bandejas_sem,
             "num_lotes": len(df_plano_detallado),

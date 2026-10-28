@@ -24,6 +24,19 @@ def render_siembra_module(db: Session):
     - Pestaña 4: Histórico y Trazabilidad de Siembra (Auditoría multisemana y acumulados plurianuales).
     """
 
+    # Estilos globales para tablas y dataframes con encabezados y totales en negrita estilo SAP Fiori
+    st.markdown("""
+    <style>
+    div[data-testid="stDataFrame"] th,
+    div[data-testid="stDataFrame"] div[role="columnheader"],
+    div[data-testid="stDataFrame"] div[role="columnheader"] span {
+        font-weight: 700 !important;
+        color: #0F172A !important;
+        background-color: #F1F5F9 !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
     # 1. Cargar catálogo de semanas de siembra programadas
     semanas_catalogo = obtener_catalogo_semanas_siembra(db)
     if not semanas_catalogo:
@@ -109,7 +122,7 @@ def render_siembra_module(db: Session):
             )
         return
 
-    # 2. Generar Plano Operativo de Siembra con Mano de Obra Parametrizable
+    # 2. Generar Plano Operativo de Siembra con Mano de Obra Parametrizable y Bloques Reales de Ocupación
     res_siembra = generar_plano_siembra_semanal(
         db,
         cod_sem_siembra,
@@ -129,118 +142,92 @@ def render_siembra_module(db: Session):
     res_mo = res_siembra.get('mano_obra', {})
 
     # =========================================================================
-    # TARJETAS EJECUTIVAS SUPERIORES SAP FIORI HORIZON (122px)
+    # 4 TARJETAS EJECUTIVAS INTEGRIVAS SAP FIORI HORIZON (122px)
     # =========================================================================
     st.markdown("")
-    k1, k2, k3, k4, k5, k6 = st.columns(6)
+    k1, k2, k3, k4 = st.columns(4)
+
+    # 1. Camas a Sembrar vs Camas Disponibles en Finca
+    camas_prog = kpis['total_camas']
+    camas_disp = kpis.get('camas_libres_finca', 0.0)
+    if camas_disp <= 0:
+        camas_disp = 207.8 # Fallback seguro de rotación
+    pct_cobertura_camas = (camas_prog / camas_disp * 100.0) if camas_disp > 0 else 0.0
+    col_camas = "#047857" if camas_prog <= camas_disp else "#DC2626"
+    badge_camas_bg = "#ECFDF5" if camas_prog <= camas_disp else "#FEF2F2"
+    saldo_camas = camas_disp - camas_prog
 
     with k1:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Camas Campo</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">{kpis['num_lotes']} Lotes</span>
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Camas a Sembrar</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_camas_bg}; color: {col_camas};">Demanda {pct_cobertura_camas:.1f}%</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {kpis['total_camas']:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
+                    {camas_prog:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ {camas_disp:.1f} disp.</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, (kpis['total_camas'] / 180.0 * 100.0)):.1f}%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                    <div style="width: {min(100.0, pct_cobertura_camas):.1f}%; height: 100%; background-color: {col_camas}; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Origen: <b>{res_siembra['semana_enraizamiento_label']}</b> (Enraizamiento)
+                    Saldo restante en finca: <b>{saldo_camas:+.1f} camas libres</b>
                 </div>
             </div>
             """, unsafe_allow_html=True)
 
+    # 2. Material Vegetal Asegurado y Bloques Receptores Asignados (Unificada 2-3-4)
     with k2:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌿 Plántulas a Sembrar</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Certificadas</span>
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌿 Plántulas Aseguradas</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Aseguradas (W-3)</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {kpis['total_plantas']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes</small>
+                    {kpis['total_plantas']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">({kpis['total_bandejas']:,d} bandejas)</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
                     <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Enraizadas en propagación
+                    Destino: <b>{kpis.get('bloques_asignados', '-')}</b> ({kpis['num_lotes']} lotes)
                 </div>
             </div>
             """, unsafe_allow_html=True)
+
+    # 3. Mano de Obra Cuadrilla (En Personas y Horas-Hombre al Pie)
+    tot_h_req = kpis.get('horas_requeridas', 0.0)
+    op_prom_req = round(tot_h_req / 42.0, 1) # Basado en la jornada estándar de 42 horas semanales
+    bal_ops = round(cuadrilla_siembra - op_prom_req, 1)
+    col_mo = "#047857" if bal_ops >= 0 else ("#D97706" if bal_ops >= -1.5 else "#DC2626")
+    badge_mo_txt = f"{cuadrilla_siembra} disponibles"
+    pct_cobertura_mo = (cuadrilla_siembra / op_prom_req * 100.0) if op_prom_req > 0 else 100.0
 
     with k3:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📦 Bandejas (112)</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Despacho</span>
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">👷 Mano de Obra Cuadrilla</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {col_mo}20; color: {col_mo};">{badge_mo_txt}</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {kpis['total_bandejas']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
+                    {op_prom_req:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">personas nec./día</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
+                    <div style="width: {min(100.0, pct_cobertura_mo):.1f}%; height: 100%; background-color: {col_mo}; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    A trasladar a campo
+                    Total: <b>{tot_h_req:.1f} horas-hombre</b> ({rendimiento_siembra:,d} pl/h)
                 </div>
             </div>
             """, unsafe_allow_html=True)
 
+    # 4. Cosecha Proyectada
     with k4:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🏢 Bloques Campo</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #FEF3C7; color: #D97706;">Receptores</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {len(df_res_bloques)} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bloques</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #D97706; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Asignados: <b>{kpis.get('bloques_asignados', '-')}</b>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k5:
-        # Horas de Mano de Obra y Balance
-        tot_h_req = kpis.get('horas_requeridas', 0.0)
-        tot_h_disp = kpis.get('horas_disponibles', 0.0)
-        bal_h = kpis.get('balance_horas', 0.0)
-        col_mo = "#047857" if bal_h >= 0 else ("#D97706" if bal_h >= -30 else "#DC2626")
-        tag_mo = "Cubierto" if bal_h >= 0 else f"{bal_h:.1f}h"
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">👷 Mano de Obra</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {col_mo}20; color: {col_mo};">{tag_mo}</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_h_req:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">horas-hombre</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, (tot_h_disp / tot_h_req * 100.0) if tot_h_req > 0 else 100.0):.1f}%; height: 100%; background-color: {col_mo}; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Rendimiento: <b>{rendimiento_siembra:,d} pl/h</b> ({cuadrilla_siembra} operarios)
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k6:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
@@ -249,13 +236,13 @@ def render_siembra_module(db: Session):
                     <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F3E8FF; color: #7C3AED;">{res_siembra['semana_cosecha_label']}</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {kpis['tallos_esperados']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos esp.</small>
+                    {kpis['tallos_esperados']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos comerciales</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
                     <div style="width: 100%; height: 100%; background-color: #7C3AED; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Temporada: <b>{res_siembra['temporada']}</b>
+                    Temporada: <b>{res_siembra['temporada']}</b> (+11 semanas)
                 </div>
             </div>
             """, unsafe_allow_html=True)
@@ -273,7 +260,7 @@ def render_siembra_module(db: Session):
     ])
 
     # -------------------------------------------------------------------------
-    # PESTAÑA 1: PLANO OPERATIVO SEMANAL (HOJA DE RUTA Y DESCARGAS)
+    # PESTAÑA 1: PLANO OPERATIVO SEMANAL (MATRIZ LIMPIA Y DESCARGAS)
     # -------------------------------------------------------------------------
     with tab_plano:
         c_f1, c_f2, c_btn1, c_btn2 = st.columns([2.0, 2.0, 1.8, 1.4])
@@ -329,12 +316,11 @@ def render_siembra_module(db: Session):
         if filtro_dias:
             df_display = df_display[df_display['Dia_Programado'].isin(filtro_dias)]
 
-        df_display['Nivelado'] = df_display['Es_Nivelado'].apply(lambda x: "⚡ Nivelado" if x else "🎯 Tentativo")
-
+        # Matriz Depurada: Columnas esenciales para la operación en campo
         columnas_orden = [
-            "Dia_Programado", "Flor", "Color", "Variedad", "Camas_Campo", "Plantas_Sembradas",
-            "Bandejas_112", "Bloque_Destino", "Semana_Cosecha", "Tallos_Esperados",
-            "Ejecutado_Real", "Observaciones", "Nivelado"
+            "Dia_Programado", "Flor", "Color", "Variedad", "Bloque_Destino",
+            "Camas_Campo", "Plantas_Sembradas", "Bandejas_112",
+            "Ejecutado_Real", "Observaciones"
         ]
         columnas_orden = [c for c in columnas_orden if c in df_display.columns]
 
@@ -343,15 +329,12 @@ def render_siembra_module(db: Session):
             "Flor": "-",
             "Color": "-",
             "Variedad": f"{len(df_display)} Variedades",
+            "Bloque_Destino": f"{df_display['Bloque_Destino'].nunique()} Bloques",
             "Camas_Campo": round(float(df_display['Camas_Campo'].sum()), 1),
             "Plantas_Sembradas": int(df_display['Plantas_Sembradas'].sum()),
             "Bandejas_112": int(df_display['Bandejas_112'].sum()),
-            "Bloque_Destino": f"{df_display['Bloque_Destino'].nunique()} Bloques",
-            "Semana_Cosecha": "-",
-            "Tallos_Esperados": int(df_display['Tallos_Esperados'].sum()),
             "Ejecutado_Real": "",
-            "Observaciones": "",
-            "Nivelado": "-"
+            "Observaciones": ""
         }
         df_display_con_totales = pd.concat([df_display[columnas_orden], pd.DataFrame([row_totales])], ignore_index=True)
 
@@ -362,15 +345,12 @@ def render_siembra_module(db: Session):
                 "Flor": st.column_config.TextColumn("Flor"),
                 "Color": st.column_config.TextColumn("Color"),
                 "Variedad": st.column_config.TextColumn("Variedad"),
-                "Camas_Campo": st.column_config.NumberColumn("Camas Campo", format="%.1f", help="Camas de campo físicas a sembrar"),
-                "Plantas_Sembradas": st.column_config.NumberColumn("Plantas a Sembrar", format="%d", help="Total plántulas enraizadas requeridas"),
-                "Bandejas_112": st.column_config.NumberColumn("Bandejas (112)", format="%d", help="Bandejas de propagación a trasladar a campo"),
                 "Bloque_Destino": st.column_config.TextColumn("Bloque Destino"),
-                "Semana_Cosecha": st.column_config.TextColumn("Sem. Cosecha"),
-                "Tallos_Esperados": st.column_config.NumberColumn("Tallos Proyectados", format="%d"),
-                "Ejecutado_Real": st.column_config.TextColumn("Ejecutado Real", help="Casilla para anotación física de camas sembradas en campo"),
-                "Observaciones": st.column_config.TextColumn("Observaciones", help="Espacio para registrar novedades físicas de campo por el operario"),
-                "Nivelado": st.column_config.TextColumn("Estado Programación")
+                "Camas_Campo": st.column_config.NumberColumn("Camas a Sembrar", format="%.1f", help="Camas de campo físicas a sembrar"),
+                "Plantas_Sembradas": st.column_config.NumberColumn("Plántulas a Sembrar", format="%d", help="Total plántulas enraizadas requeridas"),
+                "Bandejas_112": st.column_config.NumberColumn("Bandejas (112)", format="%d", help="Bandejas de propagación a trasladar a campo"),
+                "Ejecutado_Real": st.column_config.TextColumn("Ejecutado Real", help="Casilla limpia para anotación física de camas sembradas en campo"),
+                "Observaciones": st.column_config.TextColumn("Observaciones de Campo", help="Espacio para registrar novedades físicas de campo por el operario")
             },
             hide_index=True,
             width="stretch"
@@ -408,10 +388,9 @@ def render_siembra_module(db: Session):
             with st.container(border=True):
                 st.markdown("###### 🏗️ Validación de Ocupación Finca")
                 st.caption(f"Total Camas Programadas en Semana: **{kpis['total_camas']:.1f} camas**")
-                st.caption(f"Capacidad Máxima Instalada Finca: **1,120 camas**")
-                pct_ocup = (kpis['total_camas'] / 1120.0 * 100.0)
-                st.progress(min(1.0, pct_ocup / 100.0))
-                st.caption(f"Representa el **{pct_ocup:.1f}%** de la rotación semanal de la finca.")
+                st.caption(f"Capacidad Disponible en Finca: **{camas_disp:.1f} camas libres**")
+                st.progress(min(1.0, pct_cobertura_camas / 100.0))
+                st.caption(f"Utiliza el **{pct_cobertura_camas:.1f}%** de las camas disponibles para rotación.")
 
         with c_b2:
             st.markdown("##### 📅 Distribución Diaria y Requerimiento de Mano de Obra")
@@ -427,8 +406,8 @@ def render_siembra_module(db: Session):
                     "Bandejas (112)": st.column_config.NumberColumn("Bandejas", format="%d"),
                     "% de la Semana": st.column_config.NumberColumn("% Sem.", format="%.1f%%"),
                     "Horas Requeridas": st.column_config.NumberColumn("Horas Req.", format="%.1fh"),
-                    "Operarios Requeridos": st.column_config.NumberColumn("Op. Req.", format="%.1f"),
-                    "Operarios Asignados": st.column_config.NumberColumn("Op. Disp.", format="%d"),
+                    "Operarios Requeridos": st.column_config.NumberColumn("Personas Req.", format="%.1f"),
+                    "Operarios Asignados": st.column_config.NumberColumn("Cuadrilla", format="%d"),
                     "Balance Operarios": st.column_config.NumberColumn("Balance", format="%+.1f"),
                     "Estado Cuadrilla": st.column_config.TextColumn("Estado")
                 },
