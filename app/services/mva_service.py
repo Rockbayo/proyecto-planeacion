@@ -790,63 +790,87 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     semanas_futuras = [sumar_semanas_iso(semana_actual, i) for i in range(total_sems)]
     meta_cols = ['Flor', 'Color', 'Variedad']
     
-    # 1. Tramo 1: Base Suelo (Inventario Vivo)
+    # 1. Tramo 1: Base Suelo (Inventario Vivo en Suelo para semanas restantes del año en curso)
     df_vivo = generar_forecast_13wk(db, alpha=alpha, num_ciclos=num_ciclos, params_por_flor=params_por_flor)
     
-    # 2. Tramo 2: Proyección del Enraizamiento Realmente Ejecutado en Plataforma
+    # 2. Enraizamiento Continuo: Empalme Híbrido S&OP
+    # Lotes Reales Ejecutados (<= max_sem_ejecutada) + Lotes Planificados Futuros (> max_sem_ejecutada)
     df_enr = pd.read_csv("Ejecucion_Real_Enraizamiento.csv") if os.path.exists("Ejecucion_Real_Enraizamiento.csv") else pd.DataFrame()
-    df_proy_enr = pd.DataFrame()
-    if not df_enr.empty:
-        # Usar estrictamente los esquejes reales clavados (> 0) para no inflar con programados no ejecutados
+    df_enr_active = pd.DataFrame()
+    max_sem_enr = 0
+    if not df_enr.empty and 'Esquejes_Reales' in df_enr.columns:
         df_enr_active = df_enr[df_enr['Esquejes_Reales'] > 0].copy()
-        df_enr_active['Esquejes_Para_Siembra (Final)'] = df_enr_active['Esquejes_Reales']
-        
-        def resolver_semana_siembra(r):
-            s_siem = str(r.get('Semana_Siembra_Proyectada', '')).split('.')[0].strip()
-            if s_siem and s_siem != 'nan' and len(s_siem) >= 6:
-                return s_siem
-            s_enr = str(r.get('Semana_Enraizamiento', '')).split('.')[0].strip()
-            if s_enr and s_enr != 'nan' and len(s_enr) >= 6:
-                return sumar_semanas_iso(s_enr, 3)
-            return ''
-            
-        df_enr_active['Semana_Siembra'] = df_enr_active.apply(resolver_semana_siembra, axis=1)
-        df_enr_active = df_enr_active[df_enr_active['Semana_Siembra'].str.len() >= 6]
         if not df_enr_active.empty:
-            df_proy_enr = proyectar_cosecha_desde_mva(df_enr_active, db)
+            max_sem_enr = int(df_enr_active['Semana_Enraizamiento'].max())
+            df_enr_active['Esquejes_Para_Siembra (Final)'] = df_enr_active['Esquejes_Reales']
             
-    # 3. Tramo 3: Proyección del Enraizamiento del Material Vegetal Planificado (MVA)
-    df_proy_mva = pd.DataFrame()
+            def resolver_semana_siembra(r):
+                s_siem = str(r.get('Semana_Siembra_Proyectada', '')).split('.')[0].strip()
+                if s_siem and s_siem != 'nan' and len(s_siem) >= 6:
+                    return s_siem
+                s_enr = str(r.get('Semana_Enraizamiento', '')).split('.')[0].strip()
+                if s_enr and s_enr != 'nan' and len(s_enr) >= 6:
+                    return sumar_semanas_iso(s_enr, 3)
+                return ''
+                
+            df_enr_active['Semana_Siembra'] = df_enr_active.apply(resolver_semana_siembra, axis=1)
+            df_enr_active = df_enr_active[df_enr_active['Semana_Siembra'].str.len() >= 6]
+
+    # Plan Aprobado Futuro (> max_sem_enr) para no duplicar ni generar huecos artificiales
+    df_det_futuro = pd.DataFrame()
     if os.path.exists("Plan_Aprobado_Detallado.csv"):
         df_det = pd.read_csv("Plan_Aprobado_Detallado.csv")
         if 'Esquejes' in df_det.columns and not df_det.empty:
-            df_det['Esquejes_Para_Siembra (Final)'] = df_det['Esquejes']
-            df_proy_mva = proyectar_cosecha_desde_mva(df_det, db)
+            if max_sem_enr > 0 and 'Semana_Enraizamiento' in df_det.columns:
+                df_det_futuro = df_det[df_det['Semana_Enraizamiento'] > max_sem_enr].copy()
+            else:
+                df_det_futuro = df_det.copy()
+            df_det_futuro['Esquejes_Para_Siembra (Final)'] = df_det_futuro['Esquejes']
     elif os.path.exists("PedidoConsolidado_master.xlsx"):
         df_mrp = generar_plan_mva("PedidoConsolidado_master.xlsx", week_is="Pedido")
-        df_proy_mva = proyectar_cosecha_desde_mva(df_mrp, db)
+        if max_sem_enr > 0 and 'Semana_Enraizamiento' in df_mrp.columns:
+            df_det_futuro = df_mrp[df_mrp['Semana_Enraizamiento'] > max_sem_enr].copy()
+        else:
+            df_det_futuro = df_mrp.copy()
+
+    # Unir lotes ejecutados reales con lotes futuros planificados para proyección continua
+    cols_unif = ['Flor', 'Color', 'Variedad', 'Semana_Siembra', 'Esquejes_Para_Siembra (Final)']
+    batches_to_project = []
+    if not df_enr_active.empty:
+        c_ej = [c for c in cols_unif if c in df_enr_active.columns]
+        batches_to_project.append(df_enr_active[c_ej])
+    if not df_det_futuro.empty:
+        c_fut = [c for c in cols_unif if c in df_det_futuro.columns]
+        batches_to_project.append(df_det_futuro[c_fut])
+        
+    df_enr_continuo = pd.concat(batches_to_project, ignore_index=True) if batches_to_project else pd.DataFrame()
+    df_proy_enr_continuo = proyectar_cosecha_desde_mva(df_enr_continuo, db) if not df_enr_continuo.empty else pd.DataFrame()
 
     # Segmentación Dinámica de los 3 Tramos
+    # Tramo 1 (sems_t1): Semanas del año actual cubiertas por el inventario vivo en suelo
     sems_t1 = [s for s in semanas_futuras if s.startswith(semana_actual[:4])]
     if not sems_t1 or len(sems_t1) < 4 or len(sems_t1) > 12:
         sems_t1 = semanas_futuras[:10]
         
     sems_restantes = [s for s in semanas_futuras if s not in sems_t1]
     
+    # Tramo 2 (sems_t2): Temporada de cosecha correspondiente al enraizamiento ejecutado (ej. San Valentín 202701 a 202705)
     last_enr_sem = None
-    if not df_proy_enr.empty:
-        for s in reversed(sems_restantes):
-            if s in df_proy_enr.columns and df_proy_enr[s].sum() > 50000:
-                last_enr_sem = s
-                break
-                
+    if not df_enr_active.empty:
+        df_proy_solo_enr = proyectar_cosecha_desde_mva(df_enr_active, db)
+        if not df_proy_solo_enr.empty:
+            for s in reversed(sems_restantes):
+                if s in df_proy_solo_enr.columns and df_proy_solo_enr[s].sum() > 50000:
+                    last_enr_sem = s
+                    break
+                    
     if last_enr_sem and last_enr_sem in sems_restantes:
         idx_cut = sems_restantes.index(last_enr_sem) + 1
         sems_t2 = sems_restantes[:idx_cut]
         sems_t3 = sems_restantes[idx_cut:]
     else:
-        sems_t2 = sems_restantes[:3]
-        sems_t3 = sems_restantes[3:]
+        sems_t2 = sems_restantes[:5] if len(sems_restantes) >= 5 else sems_restantes
+        sems_t3 = sems_restantes[5:] if len(sems_restantes) >= 5 else []
 
     def preparar_g(df_src, semanas):
         if df_src is None or df_src.empty:
@@ -857,16 +881,12 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         return d.groupby('var_norm')[cols].sum().reindex(columns=semanas, fill_value=0.0)
 
     g1 = preparar_g(df_vivo, sems_t1)
-    g2 = preparar_g(df_proy_enr, sems_t2)
-    g3 = preparar_g(df_proy_mva, sems_t3)
-    
-    # Fallback exclusivo si Tramo 2 no tiene ningún dato ejecutado en plataforma
-    if g2.empty and not df_proy_mva.empty and len(sems_t2) > 0:
-        g2 = preparar_g(df_proy_mva, sems_t2)
+    g2 = preparar_g(df_proy_enr_continuo, sems_t2)
+    g3 = preparar_g(df_proy_enr_continuo, sems_t3)
 
     # Catálogo unificado de variedades
     meta_dict = {}
-    for df_src in [df_vivo, df_enr, df_proy_mva]:
+    for df_src in [df_vivo, df_enr, df_det_futuro]:
         if df_src is not None and not df_src.empty and 'Variedad' in df_src.columns:
             d = df_src.copy()
             d['var_norm'] = d['Variedad'].astype(str).str.strip().str.lower()
@@ -898,5 +918,3 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         'sems_t3': sems_t3
     }
     return df_res
-
-

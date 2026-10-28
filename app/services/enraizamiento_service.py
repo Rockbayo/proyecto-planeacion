@@ -1444,12 +1444,44 @@ def obtener_datos_comparativos_enraizamiento_y_camas(
     df_liberacion_camas = pd.DataFrame(rows_lib)
 
     # 3. Proyección Biológica de Cosecha del Plan de Enraizamiento vs Plan de Producción (ForeCast)
+    # Empalme Híbrido Continuo: Ejecutado Real (<= max_sem) + Plan Aprobado Futuro (> max_sem)
     df_cosecha_vs_plan = pd.DataFrame()
     if os.path.exists("Plan_Aprobado_Detallado.csv") and db is not None:
         try:
             from app.services.mva_service import proyectar_cosecha_desde_mva
-            df_det_all = pd.read_csv("Plan_Aprobado_Detallado.csv")
-            df_det_all['Esquejes_Para_Siembra (Final)'] = df_det_all['Esquejes']
+            df_det_raw = pd.read_csv("Plan_Aprobado_Detallado.csv")
+            
+            # Verificar si existe enraizamiento real ejecutado para consolidar empalme híbrido
+            df_enr_real = pd.read_csv("Ejecucion_Real_Enraizamiento.csv") if os.path.exists("Ejecucion_Real_Enraizamiento.csv") else pd.DataFrame()
+            df_enr_act = pd.DataFrame()
+            max_sem_ej = 0
+            if not df_enr_real.empty and 'Esquejes_Reales' in df_enr_real.columns:
+                df_enr_act = df_enr_real[df_enr_real['Esquejes_Reales'] > 0].copy()
+                if not df_enr_act.empty:
+                    max_sem_ej = int(df_enr_act['Semana_Enraizamiento'].max())
+                    df_enr_act['Esquejes_Para_Siembra (Final)'] = df_enr_act['Esquejes_Reales']
+                    def _res_siem(r):
+                        s_s = str(r.get('Semana_Siembra_Proyectada', '')).split('.')[0].strip()
+                        if s_s and s_s != 'nan' and len(s_s) >= 6:
+                            return s_s
+                        s_e = str(r.get('Semana_Enraizamiento', '')).split('.')[0].strip()
+                        if s_e and s_e != 'nan' and len(s_e) >= 6:
+                            return sumar_semanas_iso(s_e, 3)
+                        return ''
+                    df_enr_act['Semana_Siembra'] = df_enr_act.apply(_res_siem, axis=1)
+                    df_enr_act = df_enr_act[df_enr_act['Semana_Siembra'].str.len() >= 6]
+
+            if not df_enr_act.empty and max_sem_ej > 0:
+                df_fut = df_det_raw[df_det_raw['Semana_Enraizamiento'] > max_sem_ej].copy() if 'Semana_Enraizamiento' in df_det_raw.columns else df_det_raw.copy()
+                df_fut['Esquejes_Para_Siembra (Final)'] = df_fut['Esquejes']
+                cols_u = ['Flor', 'Color', 'Variedad', 'Semana_Siembra', 'Esquejes_Para_Siembra (Final)']
+                b_proj = [df_enr_act[[c for c in cols_u if c in df_enr_act.columns]],
+                          df_fut[[c for c in cols_u if c in df_fut.columns]]]
+                df_det_all = pd.concat(b_proj, ignore_index=True)
+            else:
+                df_det_all = df_det_raw.copy()
+                df_det_all['Esquejes_Para_Siembra (Final)'] = df_det_all['Esquejes']
+
             df_proj_all = proyectar_cosecha_desde_mva(df_det_all, db)
 
             cols_sem_c = sorted([c for c in df_proj_all.columns if str(c).startswith('202')])
