@@ -334,134 +334,22 @@ def render_enraizamiento_module(db):
             """, unsafe_allow_html=True)
 
     # =========================================================================
-    # CONSOLIDACIÓN EN 3 PESTAÑAS OPERATIVAS LIMPIAS
+    # FLUJO OPERATIVO GUIADO EN 4 PASOS
     # =========================================================================
-    tab_plano, tab_inventario, tab_ejecutado, tab_historico = st.tabs([
-        "📋 Plano Operativo Semanal",
-        "📦 Control de Inventario y Recepción",
-        "✅ Registro de Ejecutado Real",
-        "📜 Histórico y Auditoría de Enraizamiento"
+    tab_inventario, tab_plano, tab_ejecutado, tab_historico = st.tabs([
+        "📦 1. Recepción e Inventario",
+        "📋 2. Plano Operativo Semanal",
+        "✅ 3. Registro de Ejecutado Real",
+        "📜 4. Histórico y Trazabilidad"
     ])
 
     # -------------------------------------------------------------------------
-    # PESTAÑA 1: PLANO OPERATIVO SEMANAL
-    # -------------------------------------------------------------------------
-    with tab_plano:
-        st.subheader("📄 Hoja de Ruta de Clavado por Lote y Variedad")
-
-        es_plano_ajustado = res_plano.get('es_ajustado_inventario', False)
-        if es_plano_ajustado:
-            st.caption("⚡ **Plano sincronizado con Inventario Real:** Incluye compensaciones en camas completas (5,200).")
-
-        # Botones de Descarga en barra superior
-        col_btn1, col_btn2, col_spacer = st.columns([1.5, 1.5, 3])
-        pdf_bytes = generar_pdf_plano_enraizamiento(res_plano)
-        label_pdf = "📥 Descargar Plano en PDF"
-
-        with col_btn1:
-            st.download_button(
-                label=label_pdf,
-                data=pdf_bytes,
-                file_name=f"Plano_Enraizamiento_{res_plano['semana_enraizamiento_label']}.pdf",
-                mime="application/pdf",
-                type="primary",
-                help="Descarga el plano en formato horizontal con firmas y casillas de control para entregar a propagación."
-            )
-
-        excel_buffer = io.BytesIO()
-        with pd.ExcelWriter(excel_buffer, engine='openpyxl') as writer:
-            df_detallado.to_excel(writer, index=False, sheet_name='Plano_Enraizamiento')
-            df_res_dia.to_excel(writer, index=False, sheet_name='Resumen_Diario')
-        with col_btn2:
-            st.download_button(
-                label="📊 Descargar Plano en Excel",
-                data=excel_buffer.getvalue(),
-                file_name=f"Plano_Enraizamiento_{res_plano['semana_enraizamiento_label']}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                type="secondary",
-                help="Descarga la data detallada y resumen diario en formato Excel."
-            )
-
-        # Filtros rápidos
-        c_f1, c_f2 = st.columns(2)
-        with c_f1:
-            flores_disp = sorted(df_detallado['Flor'].unique()) if not df_detallado.empty else []
-            filtro_flor = st.multiselect("Filtrar por tipo de flor:", options=flores_disp, default=[], placeholder="Todas las flores")
-        with c_f2:
-            dias_disp = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
-            filtro_dias = st.multiselect("Filtrar por día programado:", options=dias_disp, default=[], placeholder="Todos los días")
-
-        df_display = df_detallado.copy()
-        if filtro_flor and not df_display.empty:
-            df_display = df_display[df_display['Flor'].isin(filtro_flor)]
-        if filtro_dias and not df_display.empty:
-            df_display = df_display[df_display['Dia_Programado'].isin(filtro_dias)]
-
-        if not df_display.empty:
-            df_display['Destino'] = df_display.apply(
-                lambda r: f"S{str(r.get('Semana_Siembra','')).replace('S','')} ➔ S{str(r.get('Semana_Cosecha','')).replace('S','')}", axis=1
-            )
-            df_display['Camas_Enteras'] = df_display['Camas_Campo'].apply(lambda x: int(round(x)) if pd.notnull(x) else 0)
-
-            cols_tabla_8 = [
-                "Dia_Programado", "Flor", "Color", "Variedad",
-                "Esquejes", "Bandejas_112", "Camas_Enteras", "Destino"
-            ]
-
-            row_tot = {
-                "Dia_Programado": "TOTAL GENERAL",
-                "Flor": "-",
-                "Color": "-",
-                "Variedad": f"{len(df_display)} Variedades",
-                "Esquejes": int(df_display['Esquejes'].sum()),
-                "Bandejas_112": int(df_display['Bandejas_112'].sum()),
-                "Camas_Enteras": int(df_display['Camas_Enteras'].sum()),
-                "Destino": f"{semana_sel['Temporada']}"
-            }
-            df_tabla_final = pd.concat([df_display[cols_tabla_8], pd.DataFrame([row_tot])], ignore_index=True)
-
-            df_tabla_ren = df_tabla_final.rename(columns={
-                "Dia_Programado": "Día Clavado",
-                "Flor": "Flor",
-                "Color": "Color",
-                "Variedad": "Variedad",
-                "Esquejes": "Esquejes a Clavar",
-                "Bandejas_112": "Bandejas (112)",
-                "Camas_Enteras": "Camas (5,200)",
-                "Destino": "Destino (Siembra ➔ Cosecha)"
-            })
-            render_fiori_table_html(df_tabla_ren, max_height="480px")
-
-        # SUB-RESUMEN INTEGRADO: DISTRIBUCIÓN DIARIA Y CUADRILLA
-        st.divider()
-        st.markdown("#### ⏱️ Distribución Diaria de Clavado y Cuadrilla Semanal")
-        st.caption("Nivelación de jornadas efectivas (46.5h semanales, deduciendo 30 min de almuerzo L-V). Concentra el pico de corte los jueves.")
-
-        if not df_res_dia.empty:
-            cols_dia_disp = [
-                "Dia", "Horas_Jornada", "Total_Esquejes", "Bandejas (112)",
-                "% Semana", "Horas Requeridas", "Operarios Requeridos", "Estado"
-            ]
-            cols_dia_avail = [c for c in cols_dia_disp if c in df_res_dia.columns]
-            df_dia_ren = df_res_dia[cols_dia_avail].rename(columns={
-                "Dia": "Día",
-                "Horas_Jornada": "Horas Efectivas",
-                "Total_Esquejes": "Esquejes Día",
-                "Bandejas (112)": "Bandejas Día",
-                "% Semana": "% del Total",
-                "Horas Requeridas": "Horas Req.",
-                "Operarios Requeridos": "Op. Requeridos",
-                "Estado": "Capacidad"
-            })
-            render_fiori_table_html(df_dia_ren, max_height="300px")
-
-    # -------------------------------------------------------------------------
-    # PESTAÑA 2: CONTROL DE INVENTARIO Y RECEPCIÓN (LUNES)
+    # PASO 1: CONTROL DE RECEPCIÓN E INVENTARIO (LUNES AM)
     # -------------------------------------------------------------------------
     with tab_inventario:
         col_inv_head1, col_inv_head2 = st.columns([2.5, 1.5], vertical_alignment="bottom")
         with col_inv_head1:
-            st.subheader("📦 Control de Recepción de Material Vegetal y Cuarto Frío")
+            st.subheader("📦 1. Control de Recepción de Material Vegetal y Cuarto Frío")
         with col_inv_head2:
             modo_edicion_inv = st.toggle("✏️ Habilitar Modo Edición / Registro", value=False, key=f"toggle_edit_inv_{cod_sem}")
 
@@ -582,6 +470,10 @@ def render_enraizamiento_module(db):
 
         # MODO PROTEGIDO (TABLA FIORI HORIZON ELEGANTE)
         if not modo_edicion_inv:
+            if 'Compensacion_Volumen' in df_inv.columns:
+                tot_comp_vol = int(df_inv['Compensacion_Volumen'].abs().sum() // 2)
+                if tot_comp_vol > 0:
+                    st.info(f"🤖 **Compensación Automática Activa:** El sistema verificó diferencias en recepción y ajustó automáticamente **{tot_comp_vol:,d} esquejes** en módulos de camas completas (5,200) respetando Flor y Color.")
             st.caption("🔒 **Modo Protegido (Lectura Oficial):** Vista Fiori Horizon protegida contra ediciones accidentales. Activa el interruptor superior para ingresar recepción, mermas o existencias.")
             
             df_inv_ren = df_inv[cols_inv_avail].rename(columns={
@@ -659,12 +551,8 @@ def render_enraizamiento_module(db):
                     }
                 )
 
-                st.caption("ℹ️ *Ingresa todas las cantidades con total fluidez. La página se actualizará y guardará una sola vez al pulsar cualquiera de los botones de abajo:*")
-                c_inv_btn1, c_inv_btn2 = st.columns([1.5, 2.0])
-                with c_inv_btn1:
-                    btn_guardar_inv = st.form_submit_button("💾 Guardar Recepción e Inventario", type="primary", width="stretch")
-                with c_inv_btn2:
-                    btn_comp_auto = st.form_submit_button("⚡ Guardar y Aplicar Compensación Automática (Camas 5,200)", type="secondary", width="stretch")
+                st.caption("ℹ️ *Ingresa las cantidades recibidas, existencias o bajas. Al guardar, el sistema verificará automáticamente las diferencias y aplicará la compensación en camas completas (5,200 esq.):*")
+                btn_guardar_inv = st.form_submit_button("💾 Guardar Recepción e Inventario (Compensación Automática)", type="primary", width="stretch")
 
             if btn_reset_inv:
                 st.session_state[session_key_inv] = precargar_inventario_desde_plano(res_plano)
@@ -687,42 +575,145 @@ def render_enraizamiento_module(db):
                             df_to_save.loc[idx_row, 'Color'] = mapa_variedad_db[var_name][1]
                         df_to_save.loc[idx_row, 'Estado_Disponibilidad'] = calcular_estado_disponibilidad(df_to_save.loc[idx_row])
 
-                    st.session_state[session_key_inv] = df_to_save
-                    exito_save = guardar_inventario_recepcion(df_to_save, semana_enraizamiento=cod_sem)
+                    # Verificación autónoma de la necesidad y compensación inteligente sin botones manuales
+                    hay_diferencias = (df_to_save['Diferencia_Saldo'] != 0).any()
+                    if hay_diferencias:
+                        df_final, advs = ejecutar_compensacion_inventario(
+                            df_to_save,
+                            absorber_excedentes_a_campo=True,
+                            db=db
+                        )
+                        fue_compensado = True
+                    else:
+                        df_final = df_to_save
+                        fue_compensado = False
+
+                    st.session_state[session_key_inv] = df_final
+                    exito_save = guardar_inventario_recepcion(df_final, semana_enraizamiento=cod_sem)
                     if exito_save:
-                        st.toast("✅ Inventario, recepción y bajas guardados exitosamente.")
-                        st.success(f"✅ Recepción e inventario guardados para la semana {cod_sem}.")
+                        if fue_compensado:
+                            st.toast("✅ Inventario guardado y compensación de camas generada automáticamente.")
+                            st.success(f"✅ Recepción e inventario guardados para la semana {cod_sem}. El sistema verificó la necesidad y compensó automáticamente en módulos de camas completas (5,200 esq.).")
+                        else:
+                            st.toast("✅ Inventario y recepción guardados exitosamente.")
+                            st.success(f"✅ Recepción e inventario guardados para la semana {cod_sem}.")
                         st.rerun()
                     else:
                         st.error("Error al guardar inventario de recepción.")
 
-            if btn_comp_auto:
-                if df_inv_editado is not None and not df_inv_editado.empty:
-                    df_current_comp = df_inv_editado.copy()
-                    df_current_comp['Stock_Cuarto_Frio'] = pd.to_numeric(df_current_comp['Stock_Cuarto_Frio'], errors='coerce').fillna(0).astype(int)
-                    df_current_comp['Esquejes_Recepcion'] = pd.to_numeric(df_current_comp['Esquejes_Recepcion'], errors='coerce').fillna(0).astype(int)
-                    df_current_comp['Bajas_Descartes'] = pd.to_numeric(df_current_comp['Bajas_Descartes'], errors='coerce').fillna(0).astype(int)
-                    df_current_comp['Esquejes_Requeridos'] = pd.to_numeric(df_current_comp['Esquejes_Requeridos'], errors='coerce').fillna(0).astype(int)
-                    df_current_comp['Total_Disponible'] = df_current_comp['Stock_Cuarto_Frio'] + df_current_comp['Esquejes_Recepcion'] - df_current_comp['Bajas_Descartes']
-                    df_current_comp['Diferencia_Saldo'] = df_current_comp['Total_Disponible'] - df_current_comp['Esquejes_Requeridos']
 
-                    for idx_row in df_current_comp.index:
-                        var_name = str(df_current_comp.loc[idx_row, 'Variedad']).strip().lower()
-                        if var_name in mapa_variedad_db:
-                            df_current_comp.loc[idx_row, 'Flor'] = mapa_variedad_db[var_name][0]
-                            df_current_comp.loc[idx_row, 'Color'] = mapa_variedad_db[var_name][1]
-                        df_current_comp.loc[idx_row, 'Estado_Disponibilidad'] = calcular_estado_disponibilidad(df_current_comp.loc[idx_row])
+    # -------------------------------------------------------------------------
+    # PASO 2: PLANO OPERATIVO SEMANAL
+    # -------------------------------------------------------------------------
+    with tab_plano:
+        st.subheader("📋 2. Plano Operativo Semanal de Clavado por Lote y Variedad")
 
-                    df_comp_res, advs = ejecutar_compensacion_inventario(
-                        df_current_comp,
-                        absorber_excedentes_a_campo=True,
-                        db=db
-                    )
-                    st.session_state[session_key_inv] = df_comp_res
-                    guardar_inventario_recepcion(df_comp_res, semana_enraizamiento=cod_sem)
-                    st.toast("✅ Compensación modular de camas completas aplicada.")
-                    st.success("✅ Compensación de camas completas calculada y guardada.")
-                    st.rerun()
+        es_plano_ajustado = res_plano.get('es_ajustado_inventario', False)
+        if es_plano_ajustado:
+            st.caption("⚡ **Plano sincronizado con Inventario Real:** Incluye compensaciones en camas completas (5,200).")
+
+        # Botones de Descarga en barra superior
+        col_btn1, col_btn2, col_spacer = st.columns([1.5, 1.5, 3])
+        pdf_bytes = generar_pdf_plano_enraizamiento(res_plano)
+        label_pdf = "📥 Descargar Plano en PDF"
+
+        with col_btn1:
+            st.download_button(
+                label=label_pdf,
+                data=pdf_bytes,
+                file_name=f"Plano_Enraizamiento_{res_plano['semana_enraizamiento_label']}.pdf",
+                mime="application/pdf",
+                type="primary",
+                help="Descarga el plano en formato horizontal con firmas y casillas de control para entregar a propagación."
+            )
+
+        excel_buffer = io.BytesIO()
+        with pd.ExcelWriter(excel_buffer, engine='openpyxl') as writer:
+            df_detallado.to_excel(writer, index=False, sheet_name='Plano_Enraizamiento')
+            df_res_dia.to_excel(writer, index=False, sheet_name='Resumen_Diario')
+        with col_btn2:
+            st.download_button(
+                label="📊 Descargar Plano en Excel",
+                data=excel_buffer.getvalue(),
+                file_name=f"Plano_Enraizamiento_{res_plano['semana_enraizamiento_label']}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                type="secondary",
+                help="Descarga la data detallada y resumen diario en formato Excel."
+            )
+
+        # Filtros rápidos
+        c_f1, c_f2 = st.columns(2)
+        with c_f1:
+            flores_disp = sorted(df_detallado['Flor'].unique()) if not df_detallado.empty else []
+            filtro_flor = st.multiselect("Filtrar por tipo de flor:", options=flores_disp, default=[], placeholder="Todas las flores")
+        with c_f2:
+            dias_disp = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+            filtro_dias = st.multiselect("Filtrar por día programado:", options=dias_disp, default=[], placeholder="Todos los días")
+
+        df_display = df_detallado.copy()
+        if filtro_flor and not df_display.empty:
+            df_display = df_display[df_display['Flor'].isin(filtro_flor)]
+        if filtro_dias and not df_display.empty:
+            df_display = df_display[df_display['Dia_Programado'].isin(filtro_dias)]
+
+        if not df_display.empty:
+            df_display['Destino'] = df_display.apply(
+                lambda r: f"S{str(r.get('Semana_Siembra','')).replace('S','')} ➔ S{str(r.get('Semana_Cosecha','')).replace('S','')}", axis=1
+            )
+            df_display['Camas_Enteras'] = df_display['Camas_Campo'].apply(lambda x: int(round(x)) if pd.notnull(x) else 0)
+
+            cols_tabla_8 = [
+                "Dia_Programado", "Flor", "Color", "Variedad",
+                "Esquejes", "Bandejas_112", "Camas_Enteras", "Destino"
+            ]
+
+            row_tot = {
+                "Dia_Programado": "TOTAL GENERAL",
+                "Flor": "-",
+                "Color": "-",
+                "Variedad": f"{len(df_display)} Variedades",
+                "Esquejes": int(df_display['Esquejes'].sum()),
+                "Bandejas_112": int(df_display['Bandejas_112'].sum()),
+                "Camas_Enteras": int(df_display['Camas_Enteras'].sum()),
+                "Destino": f"{semana_sel['Temporada']}"
+            }
+            df_tabla_final = pd.concat([df_display[cols_tabla_8], pd.DataFrame([row_tot])], ignore_index=True)
+
+            df_tabla_ren = df_tabla_final.rename(columns={
+                "Dia_Programado": "Día Clavado",
+                "Flor": "Flor",
+                "Color": "Color",
+                "Variedad": "Variedad",
+                "Esquejes": "Esquejes a Clavar",
+                "Bandejas_112": "Bandejas (112)",
+                "Camas_Enteras": "Camas (5,200)",
+                "Destino": "Destino (Siembra ➔ Cosecha)"
+            })
+            render_fiori_table_html(df_tabla_ren, max_height="480px")
+
+        # SUB-RESUMEN INTEGRADO: DISTRIBUCIÓN DIARIA Y CUADRILLA
+        st.divider()
+        st.markdown("#### ⏱️ Distribución Diaria de Clavado y Cuadrilla Semanal")
+        st.caption("Nivelación de jornadas efectivas (46.5h semanales, deduciendo 30 min de almuerzo L-V). Concentra el pico de corte los jueves.")
+
+        if not df_res_dia.empty:
+            cols_dia_disp = [
+                "Dia", "Horas_Jornada", "Total_Esquejes", "Bandejas (112)",
+                "% Semana", "Horas Requeridas", "Operarios Requeridos", "Estado"
+            ]
+            cols_dia_avail = [c for c in cols_dia_disp if c in df_res_dia.columns]
+            df_dia_ren = df_res_dia[cols_dia_avail].rename(columns={
+                "Dia": "Día",
+                "Horas_Jornada": "Horas Efectivas",
+                "Total_Esquejes": "Esquejes Día",
+                "Bandejas (112)": "Bandejas Día",
+                "% Semana": "% del Total",
+                "Horas Requeridas": "Horas Req.",
+                "Operarios Requeridos": "Op. Requeridos",
+                "Estado": "Capacidad"
+            })
+            render_fiori_table_html(df_dia_ren, max_height="300px")
+
 
     # -------------------------------------------------------------------------
     # PESTAÑA 3: REGISTRO DE EJECUTADO REAL
