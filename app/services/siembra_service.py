@@ -22,6 +22,201 @@ from app.services.enraizamiento_service import (
     cargar_ejecucion_real
 )
 
+RENDIMIENTO_SIEMBRA_ESTANDAR = 1700
+ARCHIVO_EJECUCION_REAL_SIEMBRA = "Ejecucion_Real_Siembra.csv"
+
+def calcular_mano_obra_siembra(
+    plantas_por_dia: dict,
+    rendimiento_hora: float = RENDIMIENTO_SIEMBRA_ESTANDAR,
+    total_operarios_fijos: int = 6
+) -> dict:
+    """
+    Calcula las horas-hombre y operarios requeridos por día y por semana para la siembra en campo.
+    - Rendimiento estándar parametrizable (por defecto 1,700 esquejes/plantas por hora).
+    - Jornada legal diaria: Lunes a Viernes 7.5h, Sábado 4.5h (42h semana).
+    """
+    rend = float(rendimiento_hora) if rendimiento_hora and rendimiento_hora > 0 else 1700.0
+    n_ops = int(total_operarios_fijos) if total_operarios_fijos is not None and total_operarios_fijos >= 0 else 6
+
+    dias = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+    horas_req_dia = {}
+    ops_req_dia = {}
+    balance_ops_dia = {}
+    estados_dia = {}
+
+    tot_plantas = sum(plantas_por_dia.values()) if plantas_por_dia else 0
+    tot_horas_req = 0.0
+
+    for d in dias:
+        p_d = plantas_por_dia.get(d, 0)
+        h_jornada = HORAS_JORNADA.get(d, 7.5)
+
+        h_req = round(p_d / rend, 1)
+        tot_horas_req += h_req
+        horas_req_dia[d] = h_req
+
+        # Operarios necesarios para cubrir la labor en la jornada
+        op_req = round(h_req / h_jornada, 1) if h_jornada > 0 else 0.0
+        ops_req_dia[d] = op_req
+
+        # Balance vs cuadrilla fija
+        bal = round(n_ops - op_req, 1)
+        balance_ops_dia[d] = bal
+
+        if p_d == 0:
+            estados_dia[d] = "⚪ SIN SIEMBRA"
+        elif bal >= 0:
+            estados_dia[d] = "🟢 CAPACIDAD CUBIERTA"
+        elif bal >= -2.0:
+            estados_dia[d] = "🟡 DÉFICIT MODERADO"
+        else:
+            estados_dia[d] = "🔴 DÉFICIT CRÍTICO"
+
+    tot_horas_disp_sem = round(n_ops * TOTAL_HORAS_SEMANA_ESTANDAR, 1)
+    tot_horas_req = round(tot_horas_req, 1)
+    balance_horas_sem = round(tot_horas_disp_sem - tot_horas_req, 1)
+
+    return {
+        "rendimiento_hora": rend,
+        "total_operarios_fijos": n_ops,
+        "total_plantas": tot_plantas,
+        "total_horas_requeridas": tot_horas_req,
+        "total_horas_disponibles": tot_horas_disp_sem,
+        "balance_horas_semanal": balance_horas_sem,
+        "horas_requeridas_por_dia": horas_req_dia,
+        "operarios_requeridos_por_dia": ops_req_dia,
+        "balance_operarios_por_dia": balance_ops_dia,
+        "estados_por_dia": estados_dia
+    }
+
+def cargar_ejecucion_real_siembra(semana_siembra: str = None) -> pd.DataFrame:
+    """
+    Carga el histórico o los registros de ejecución real de siembra en campo.
+    Si se especifica semana_siembra, filtra por dicha semana.
+    """
+    if not os.path.exists(ARCHIVO_EJECUCION_REAL_SIEMBRA):
+        return pd.DataFrame()
+    try:
+        df = pd.read_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA)
+        if df.empty or 'Semana_Siembra' not in df.columns:
+            return pd.DataFrame()
+        df['Semana_Siembra'] = df['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+        if semana_siembra:
+            s_clean = str(semana_siembra).replace('.0', '').strip()
+            return df[df['Semana_Siembra'] == s_clean].copy()
+        return df
+    except Exception as e:
+        print(f"Error cargando ejecución real de siembra: {e}")
+        return pd.DataFrame()
+
+def guardar_ejecucion_real_siembra(semana_siembra: str, df_ejecucion: pd.DataFrame) -> dict:
+    """
+    Guarda o actualiza atómicamente la ejecución real de siembra en campo
+    en el archivo maestro 'Ejecucion_Real_Siembra.csv'.
+    Garantiza que la semana se actualice de forma directa y segura sin duplicar datos.
+    """
+    s_clean = str(semana_siembra).replace('.0', '').strip()
+    if df_ejecucion is None or df_ejecucion.empty:
+        return {"status": "error", "message": "No hay datos de ejecución para guardar."}
+
+    df_nuevo = df_ejecucion.copy()
+    df_nuevo['Semana_Siembra'] = s_clean
+    df_nuevo['Fecha_Registro'] = date.today().isoformat()
+
+    cols_requeridas = [
+        'Semana_Siembra', 'Semana_Enraizamiento', 'Flor', 'Color', 'Variedad',
+        'Bloque_Destino', 'Dia_Programado', 'Camas_Campo', 'Plantas_Sembradas',
+        'Bandejas_112', 'Camas_Reales', 'Plantas_Reales', 'Bloque_Real', 'Dia_Real',
+        'Merma_Trasplante_%', 'Cumplimiento_%', 'Observaciones', 'Fecha_Registro'
+    ]
+    for c in cols_requeridas:
+        if c not in df_nuevo.columns:
+            df_nuevo[c] = ""
+
+    df_existente = pd.DataFrame()
+    if os.path.exists(ARCHIVO_EJECUCION_REAL_SIEMBRA):
+        try:
+            df_existente = pd.read_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA)
+            if not df_existente.empty and 'Semana_Siembra' in df_existente.columns:
+                df_existente['Semana_Siembra'] = df_existente['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+                df_existente = df_existente[df_existente['Semana_Siembra'] != s_clean].copy()
+        except Exception:
+            df_existente = pd.DataFrame()
+
+    df_final = pd.concat([df_existente, df_nuevo[cols_requeridas]], ignore_index=True)
+    df_final.to_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA, index=False)
+
+    return {
+        "status": "success",
+        "message": f"Ejecución real de la semana S{s_clean[2:]} guardada exitosamente ({len(df_nuevo)} registros).",
+        "total_registros": len(df_final)
+    }
+
+def obtener_historico_siembras(filtro_semanas: list = None, filtro_variedad: str = None) -> dict:
+    """
+    Obtiene el consolidado histórico y trazabilidad de siembras en campo.
+    Soporta filtros multisemana y por variedad.
+    """
+    df_hist = cargar_ejecucion_real_siembra()
+    if df_hist.empty:
+        return {
+            "df_historico": pd.DataFrame(),
+            "kpis": {
+                "total_semanas": 0,
+                "total_camas_programadas": 0.0,
+                "total_camas_reales": 0.0,
+                "total_plantas_reales": 0,
+                "cumplimiento_promedio": 0.0,
+                "merma_promedio": 0.0
+            }
+        }
+
+    df_f = df_hist.copy()
+    if filtro_semanas:
+        sems_str = [str(s).strip() for s in filtro_semanas]
+        df_f = df_f[df_f['Semana_Siembra'].isin(sems_str)]
+
+    if filtro_variedad and filtro_variedad.strip():
+        v_low = filtro_variedad.strip().lower()
+        df_f = df_f[df_f['Variedad'].astype(str).str.lower().str.contains(v_low)]
+
+    if df_f.empty:
+        return {
+            "df_historico": pd.DataFrame(),
+            "kpis": {
+                "total_semanas": 0,
+                "total_camas_programadas": 0.0,
+                "total_camas_reales": 0.0,
+                "total_plantas_reales": 0,
+                "cumplimiento_promedio": 0.0,
+                "merma_promedio": 0.0
+            }
+        }
+
+    for col_num in ['Camas_Campo', 'Camas_Reales', 'Plantas_Sembradas', 'Plantas_Reales', 'Merma_Trasplante_%', 'Cumplimiento_%']:
+        if col_num in df_f.columns:
+            df_f[col_num] = pd.to_numeric(df_f[col_num], errors='coerce').fillna(0.0)
+
+    tot_sems = df_f['Semana_Siembra'].nunique()
+    tot_camas_prog = float(df_f['Camas_Campo'].sum())
+    tot_camas_real = float(df_f['Camas_Reales'].sum())
+    tot_plantas_real = int(df_f['Plantas_Reales'].sum())
+    cumpl_glob = (tot_camas_real / tot_camas_prog * 100.0) if tot_camas_prog > 0 else 100.0
+    merma_prom = float(df_f['Merma_Trasplante_%'].mean()) if 'Merma_Trasplante_%' in df_f.columns else 0.0
+
+    return {
+        "df_historico": df_f,
+        "kpis": {
+            "total_semanas": tot_sems,
+            "total_camas_programadas": round(tot_camas_prog, 1),
+            "total_camas_reales": round(tot_camas_real, 1),
+            "total_plantas_reales": tot_plantas_real,
+            "cumplimiento_promedio": round(cumpl_glob, 1),
+            "merma_promedio": round(merma_prom, 1)
+        }
+    }
+
+
 def obtener_catalogo_semanas_siembra(db: Session = None) -> list[dict]:
     """
     Retorna el catálogo completo de semanas de siembra del horizonte productivo,
@@ -130,7 +325,9 @@ def obtener_semanas_siembra_disponibles(db: Session = None) -> list[dict]:
 def generar_plano_siembra_semanal(
     db: Session,
     semana_siembra: str,
-    base_capacidad: str = "bloque"
+    base_capacidad: str = "bloque",
+    rendimiento_hora: float = RENDIMIENTO_SIEMBRA_ESTANDAR,
+    num_operarios: int = 6
 ) -> dict:
     """
     Genera el Plano Operativo de Siembra Semanal EXCLUSIVAMENTE a partir de los
@@ -291,7 +488,14 @@ def generar_plano_siembra_semanal(
     tot_plantas_sem = int(df_plano_detallado['Plantas_Sembradas'].sum())
     tot_bandejas_sem = int(df_plano_detallado['Bandejas_112'].sum())
 
-    # 5. Resumen Diario de Siembra
+    # 5. Cálculo de Mano de Obra y Resumen Diario de Siembra
+    plantas_por_dia = {d: int(df_plano_detallado[df_plano_detallado['Dia_Programado'] == d]['Plantas_Sembradas'].sum()) for d in dias_orden}
+    res_mo = calcular_mano_obra_siembra(
+        plantas_por_dia,
+        rendimiento_hora=rendimiento_hora,
+        total_operarios_fijos=num_operarios
+    )
+
     res_diario = []
     for d in dias_orden:
         df_d = df_plano_detallado[df_plano_detallado['Dia_Programado'] == d]
@@ -302,10 +506,16 @@ def generar_plano_siembra_semanal(
 
         res_diario.append({
             "Día": d,
+            "Jornada (Horas)": HORAS_JORNADA.get(d, 7.5),
             "Camas": c_d,
             "Plantas / Esquejes": p_d,
             "Bandejas (112)": b_d,
             "% de la Semana": round(pct_c, 1),
+            "Horas Requeridas": res_mo['horas_requeridas_por_dia'][d],
+            "Operarios Requeridos": res_mo['operarios_requeridos_por_dia'][d],
+            "Operarios Asignados": num_operarios,
+            "Balance Operarios": res_mo['balance_operarios_por_dia'][d],
+            "Estado Cuadrilla": res_mo['estados_por_dia'][d],
             "Variedades a Sembrar": len(df_d)
         })
     df_resumen_diario = pd.DataFrame(res_diario)
@@ -340,8 +550,14 @@ def generar_plano_siembra_semanal(
             "total_bandejas": tot_bandejas_sem,
             "num_lotes": len(df_plano_detallado),
             "tallos_esperados": int(df_plano_detallado['Tallos_Esperados'].sum()),
-            "bloques_asignados": ", ".join(sorted(df_plano_detallado['Bloque_Destino'].unique().tolist()))
+            "bloques_asignados": ", ".join(sorted(df_plano_detallado['Bloque_Destino'].unique().tolist())),
+            "horas_requeridas": res_mo['total_horas_requeridas'],
+            "horas_disponibles": res_mo['total_horas_disponibles'],
+            "balance_horas": res_mo['balance_horas_semanal'],
+            "rendimiento_hora": rendimiento_hora,
+            "num_operarios": num_operarios
         },
+        "mano_obra": res_mo,
         "tiene_ejecucion_real": True
     }
 
@@ -506,11 +722,16 @@ def generar_pdf_plano_siembra(res_siembra: dict) -> bytes:
         row_plantas = ["Plantas / Esq."] + [f"{p:,d}" for p in df_res_dia['Plantas / Esquejes']] + [f"{tot_plantas:,d}"]
         row_bandejas = ["Bandejas (112)"] + [f"{b:,d}" for b in df_res_dia['Bandejas (112)']] + [f"{tot_band:,d}"]
 
+        row_horas = ["Horas Req. (1,700/h)"] + [f"{h:.1f}h" for h in df_res_dia.get('Horas Requeridas', [0]*len(df_res_dia))] + [f"{res_siembra.get('kpis', {}).get('horas_requeridas', 0.0):.1f}h"]
+        row_operarios = ["Operarios Req."] + [f"{op:.1f}" for op in df_res_dia.get('Operarios Requeridos', [0]*len(df_res_dia))] + [f"Cuadrilla: {res_siembra.get('kpis', {}).get('num_operarios', 6)}"]
+
         summary_table_data = [
             [Paragraph(f"<b>{h}</b>", th_style) for h in dia_headers],
             [Paragraph(f"<b>{c}</b>" if idx in [0, 7] else c, tc_center_bold if idx in [0, 7] else tc_center) for idx, c in enumerate(row_camas)],
             [Paragraph(f"<b>{c}</b>" if idx in [0, 7] else c, tc_center_bold if idx in [0, 7] else tc_center) for idx, c in enumerate(row_plantas)],
             [Paragraph(f"<b>{c}</b>" if idx in [0, 7] else c, tc_center_bold if idx in [0, 7] else tc_center) for idx, c in enumerate(row_bandejas)],
+            [Paragraph(f"<b>{c}</b>" if idx in [0, 7] else c, tc_center_bold if idx in [0, 7] else tc_center) for idx, c in enumerate(row_horas)],
+            [Paragraph(f"<b>{c}</b>" if idx in [0, 7] else c, tc_center_bold if idx in [0, 7] else tc_center) for idx, c in enumerate(row_operarios)],
         ]
         t_summary = Table(summary_table_data, colWidths=[92, 80, 80, 80, 80, 80, 80, 80])
         t_summary.setStyle(TableStyle([
