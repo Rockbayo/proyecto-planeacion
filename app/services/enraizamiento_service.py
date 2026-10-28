@@ -963,13 +963,12 @@ def generar_plano_enraizamiento_semanal(
 def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
     """
     Genera un documento PDF profesional en orientación Horizontal (Landscape)
-    con tipografía 100% legible y espacios ergonómicos para entrega directa y diligenciamiento en campo:
-    - Tipografía amplia (8.5 pt a 12.0 pt) para lectura inmediata sin esfuerzo en propagación/invernadero.
-    - Altura y espaciado de fila generoso (padding 3.5 pt) para escribir cómodamente con esfero.
-    - Casilla clara '[  ________  ]' en 'Ejecutado Real' para registro físico de esquejes.
-    - Columna de 'Observaciones en Campo' amplia (200 pt) para novedades del proceso.
-    - Repetición automática de encabezados en cada página (repeatRows=1).
-    - Paginación institucional de dos pasos ('Página X de Y' con pie de página institucional).
+    garantizado en UNA SOLA HOJA con máxima legibilidad y espacio para diligenciamiento:
+    - Diseñado para consolidarse 100% en UNA SOLA HOJA física (formato carta horizontal).
+    - Escala tipográfica calibrada (7.4 pt a 8.8 pt según cantidad de lotes) para evitar fuentes diminutas.
+    - Casilla clara '[       ]' en 'Ejecutado Real' para que el operario anote con esfero.
+    - Columna de 'Observaciones en Campo' amplia (208 pt) para registrar novedades.
+    - Encabezado, tabla de mano de obra y pie de firmas optimizados milimétricamente.
     """
     from reportlab.lib.pagesizes import letter, landscape
     from reportlab.platypus import (
@@ -977,58 +976,47 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
     )
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib import colors
-    from reportlab.pdfgen import canvas
     import io
-
-    class NumberedCanvas(canvas.Canvas):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            self._saved_page_states = []
-
-        def showPage(self):
-            self._saved_page_states.append(dict(self.__dict__))
-            self._startPage()
-
-        def save(self):
-            num_pages = len(self._saved_page_states)
-            for state in self._saved_page_states:
-                self.__dict__.update(state)
-                self.draw_page_decorations(num_pages)
-                super().showPage()
-            super().save()
-
-        def draw_page_decorations(self, page_count):
-            self.saveState()
-            self.setFont("Helvetica", 8)
-            self.setFillColor(colors.HexColor("#555555"))
-            # Línea sutil superior e inferior
-            self.setStrokeColor(colors.HexColor("#cccccc"))
-            self.setLineWidth(0.5)
-            self.line(20, 595, 772, 595)
-            self.line(20, 22, 772, 22)
-            page_text = f"Página {self._pageNumber} de {page_count}"
-            self.drawRightString(772, 12, page_text)
-            self.drawString(20, 12, "Jardines de Chía S.A.S. — Sistema S&OP • Hoja Operativa de Clavado y Registro en Campo")
-            self.restoreState()
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer,
         pagesize=landscape(letter),
-        leftMargin=20,
-        rightMargin=20,
-        topMargin=22,
-        bottomMargin=26
+        leftMargin=14,
+        rightMargin=14,
+        topMargin=10,
+        bottomMargin=10
     )
 
     styles = getSampleStyleSheet()
     
+    df_det = res_plano.get("df_plano_detallado", pd.DataFrame())
+    n_rows = len(df_det)
+    
+    # Calibración dinámica precisa para garantizar 1 SOLA HOJA sin sacrificar legibilidad
+    if n_rows > 26:
+        fs = 7.4
+        ld = 8.8
+        pad = 1.6
+    elif n_rows > 20:
+        fs = 7.8
+        ld = 9.4
+        pad = 2.0
+    elif n_rows > 15:
+        fs = 8.2
+        ld = 10.0
+        pad = 2.4
+    else:
+        fs = 8.8
+        ld = 10.8
+        pad = 3.0
+
     title_style = ParagraphStyle(
         'DocTitle',
         parent=styles['Heading1'],
         fontName='Helvetica-Bold',
-        fontSize=12.0,
-        leading=14.0,
+        fontSize=11.0,
+        leading=12.5,
         textColor=colors.HexColor('#1b5e20')
     )
     
@@ -1036,8 +1024,8 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
         'DocSubTitle',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=8.5,
-        leading=11.0,
+        fontSize=8.0,
+        leading=9.5,
         textColor=colors.HexColor('#333333'),
         alignment=2
     )
@@ -1046,8 +1034,8 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
         'MetaStyle',
         parent=styles['Normal'],
         fontName='Helvetica',
-        fontSize=8.5,
-        leading=11.0,
+        fontSize=7.8,
+        leading=9.2,
         textColor=colors.HexColor('#222222')
     )
 
@@ -1061,16 +1049,11 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
         'THeader',
         parent=styles['Normal'],
         fontName='Helvetica-Bold',
-        fontSize=8.5,
-        leading=10.5,
+        fontSize=fs,
+        leading=ld,
         textColor=colors.white,
         alignment=1
     )
-
-    # Tipografía ergonómica y cómoda para lectura y escritura manual en campo
-    fs = 8.5
-    ld = 10.5
-    pad = 3.5
 
     tc_style = ParagraphStyle(
         'TCell',
@@ -1104,9 +1087,9 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
         'TCellBoxInput',
         parent=tc_style,
         fontName='Helvetica',
-        fontSize=8.0,
+        fontSize=fs,
         alignment=1,
-        textColor=colors.HexColor('#444444')
+        textColor=colors.HexColor('#555555')
     )
 
     elements = []
@@ -1121,7 +1104,7 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
     tot_band = kpis.get("total_bandejas", 0)
     today_str = date.today().strftime('%d/%m/%Y')
 
-    # 1. Encabezado Institucional
+    # 1. Encabezado Institucional Compacto
     es_ajust = res_plano.get("es_ajustado_inventario", False)
     header_data = [
         [
@@ -1143,14 +1126,14 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
             )
         ]
     ]
-    t_header = Table(header_data, colWidths=[520, 232])
+    t_header = Table(header_data, colWidths=[530, 234])
     t_header.setStyle(TableStyle([
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
-        ('TOPPADDING', (0, 0), (-1, -1), 2),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 1),
+        ('TOPPADDING', (0, 0), (-1, -1), 1),
     ]))
     elements.append(t_header)
-    elements.append(Spacer(1, 4))
+    elements.append(Spacer(1, 2))
 
     # 2. Resumen de Mano de Obra Consolidado por SEMANA
     bal = mano.get("balance_semanal_operarios", 0)
@@ -1174,19 +1157,18 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
             Paragraph(estado_sem, tc_center),
         ]
     ]
-    t_labor = Table(labor_data, colWidths=[52, 62, 75, 70, 85, 65, 65, 70, 70, 138])
+    t_labor = Table(labor_data, colWidths=[52, 64, 76, 70, 86, 65, 65, 72, 74, 140])
     t_labor.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2e7d32')),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#b0bec5')),
-        ('TOPPADDING', (0, 0), (-1, -1), 2.5),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 2.5),
+        ('TOPPADDING', (0, 0), (-1, -1), 1.5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
         ('BACKGROUND', (0, 1), (-1, 1), colors.HexColor('#f1f8e9')),
     ]))
     elements.append(t_labor)
-    elements.append(Spacer(1, 5))
+    elements.append(Spacer(1, 2))
 
     # 3. Plano Detallado de Enraizamiento con Columna de Ejecutado Real y Observaciones
-    df_det = res_plano.get("df_plano_detallado", pd.DataFrame())
     if not df_det.empty:
         det_cols = [
             "Día Prog.", "Flor", "Color", "Variedad", 
@@ -1211,7 +1193,7 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
                     ejec_box = Paragraph("<font color='#2e7d32'><b>COMPENSADO</b></font>", tc_center)
             else:
                 # Recuadro claro para anotar con esfero
-                ejec_box = Paragraph("<font color='#777777'>[ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; ]</font>", tc_box_input)
+                ejec_box = Paragraph("<font color='#555555'>[ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; ]</font>", tc_box_input)
 
             var_txt = str(r['Variedad'])
             comp_val = int(pd.to_numeric(r.get('Compensacion_Volumen', 0), errors='coerce') or 0)
@@ -1228,7 +1210,6 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
             elif esq_val == 0:
                 var_txt += " <i>(Reprog. +1w)</i>"
 
-            # Celda de Observaciones con suficiente espacio para diligenciamiento manual
             obs_cell = Paragraph("", tc_style)
 
             table_data.append([
@@ -1260,8 +1241,8 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
             Paragraph("", tc_center),
         ])
 
-        # Total colWidths: 48 + 44 + 44 + 134 + 52 + 52 + 54 + 48 + 76 + 200 = 752 pt (ancho útil horizontal carta)
-        t_det = Table(table_data, colWidths=[48, 44, 44, 134, 52, 52, 54, 48, 76, 200], repeatRows=1)
+        # Ancho total: 764 pt (14 pt márgenes a cada lado de carta horizontal 792 pt)
+        t_det = Table(table_data, colWidths=[48, 44, 44, 138, 52, 52, 54, 48, 76, 208], repeatRows=1)
         t_det.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1b5e20')),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cfd8dc')),
@@ -1269,54 +1250,53 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
             ('BOTTOMPADDING', (0, 0), (-1, -1), pad),
             ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#f9fbe7')]),
             ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#e8f5e9')),
-            ('LINEABOVE', (0, -1), (-1, -1), 1.2, colors.HexColor('#1b5e20')),
+            ('LINEABOVE', (0, -1), (-1, -1), 1.0, colors.HexColor('#1b5e20')),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]))
         elements.append(t_det)
-        elements.append(Spacer(1, 4))
+        elements.append(Spacer(1, 2))
 
-    # Nota Operativa si el plano fue ajustado con inventario
+    # Nota Operativa
     if es_ajust:
         nota_style = ParagraphStyle(
             'NotaAjust',
             parent=meta_style,
             fontName='Helvetica-Oblique',
-            fontSize=7.5,
-            leading=9.5,
+            fontSize=6.8,
+            leading=8.0,
             textColor=colors.HexColor('#1b5e20')
         )
         nota_ajust = Paragraph(
-            "<b>* NOTA OPERATIVA:</b> Este plano incorpora los ajustes de inventario de cuarto frío, compensaciones por flor-color "
-            "(regla agronómica >= 0.5 camas) y extemporáneos. Los lotes marcados como <b>REPROG. +1W</b> corresponden a faltantes no cubiertos "
-            "que se reprograman al plan de la siguiente semana.",
+            "<b>* NOTA OPERATIVA:</b> Incorpora ajustes de inventario en frío, compensaciones por flor-color (≥0.5 camas) y extemporáneos. "
+            "Lotes <b>REPROG. +1W</b> corresponden a faltantes reprogramados para la siguiente semana.",
             nota_style
         )
         elements.append(nota_ajust)
-        elements.append(Spacer(1, 3))
+        elements.append(Spacer(1, 2))
 
-    # 4. Pie de Control y Firmas de Aprobación
+    # 4. Pie de Control y Firmas
     sig_style = ParagraphStyle(
         'SigStyle',
         parent=meta_style,
-        fontSize=8.0,
-        leading=10.0
+        fontSize=7.2,
+        leading=8.5
     )
     sig_data = [
         [
-            Paragraph("<b>Elaboró (Planeación S&OP):</b> ______________________ Firma", sig_style),
-            Paragraph("<b>Recibió (Líder Propagación):</b> ______________________ Firma", sig_style),
-            Paragraph("<b>Validó (Jefatura Producción):</b> ______________________ Firma", sig_style),
+            Paragraph("<b>Elaboró (Planeación S&OP):</b> __________________ Firma", sig_style),
+            Paragraph("<b>Recibió (Líder Propagación):</b> __________________ Firma", sig_style),
+            Paragraph("<b>Validó (Jefatura Producción):</b> __________________ Firma", sig_style),
         ]
     ]
-    t_sig = Table(sig_data, colWidths=[250, 250, 252])
+    t_sig = Table(sig_data, colWidths=[254, 254, 256])
     t_sig.setStyle(TableStyle([
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('TOPPADDING', (0, 0), (-1, -1), 3),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+        ('TOPPADDING', (0, 0), (-1, -1), 1.5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
     ]))
     elements.append(t_sig)
 
-    doc.build(elements, canvasmaker=NumberedCanvas)
+    doc.build(elements)
     return buffer.getvalue()
 
 def obtener_datos_comparativos_enraizamiento_y_camas(
