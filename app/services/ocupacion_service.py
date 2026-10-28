@@ -1,11 +1,9 @@
 import os
 import glob
-import re
 import pandas as pd
 from datetime import date, timedelta
 from sqlalchemy.orm import Session
-from sqlalchemy import func
-from app.models.models import Ubicacion, Siembra, Variedad, EstadoSiembra, CapacidadBloque
+from app.models.models import Siembra, EstadoSiembra, CapacidadBloque
 from app.core.database import Base, engine
 from app.services.forecast_service import isocalendar_to_string
 
@@ -321,7 +319,6 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
     if not start_date:
         start_date = date.today()
 
-    semana_actual = isocalendar_to_string(start_date)
 
     # 1. Calendario de las 52 semanas
     semanas_lista = []
@@ -744,7 +741,6 @@ def aplicar_nivelacion_quirurgica_picos(db: Session, max_camas: float = CAMAS_CO
     - df_pedido_nivelado: Pedido de material vegetal con los volúmenes nivelados por variedad y semana.
     - kpis_nivelacion: Resumen cuantitativo de camas y esquejes ajustados vs conservados.
     """
-    import io
     from app.services.mva_service import generar_plan_mva
 
     archivo_pedido = "PedidoConsolidado_master.xlsx"

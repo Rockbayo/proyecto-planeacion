@@ -1,8 +1,9 @@
 import streamlit as st
 import pandas as pd
 import os
-from datetime import date, timedelta
 import io
+import json
+from datetime import date, timedelta
 from app.models.models import Variedad
 from app.services.forecast_service import calcular_curvas_dinamicas, generar_forecast_13wk, isocalendar_to_string
 from app.services.mva_service import generar_plan_mva, proyectar_cosecha_desde_mva, combinar_proyecciones_52_semanas
@@ -11,10 +12,6 @@ from app.services.ocupacion_service import (
     obtener_dimensiones_camas_bloques,
     resolver_bloque_tentativo,
     calcular_ocupacion_semanal_52w,
-    calcular_cancelaciones_reduccion_area_s2648,
-    SEMANA_CORTE_REDUCCION_AREA,
-    AREA_PRODUCTIVA_ACTUAL_M2,
-    AREA_PRODUCTIVA_REDUCIDA_M2
 )
 from app.ui.styles import render_fiori_table_html
 
@@ -287,7 +284,6 @@ def render_pedido_module(db):
 
     # Fechas operativas clave
     hoy = date.today()
-    sem_actual = get_iso_week_string(hoy)
     sem_siguiente = get_iso_week_string(hoy + timedelta(weeks=1))
     sem_firme_default = get_iso_week_string(hoy + timedelta(weeks=24))
 
@@ -1155,7 +1151,6 @@ def render_pedido_module(db):
 
                                         # Evaluar seguridad para el plan general de la finca
                                         f_margin = finca_margin.loc[sem_cos, 'Finca_Net_Margin'] if sem_cos in finca_margin.index else 0
-                                        f_cump = finca_margin.loc[sem_cos, 'Finca_Cumplimiento_%'] if sem_cos in finca_margin.index else 100.0
                                         es_segura = bool(f_margin >= 0)
 
                                         restante_fc = r['Tallos_Forecast'] - tallos_canc

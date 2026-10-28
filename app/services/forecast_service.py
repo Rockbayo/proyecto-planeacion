@@ -69,15 +69,12 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
     except Exception:
         pass
         
-    variedades_nombres = df_full['Variedad'].dropna().unique()
-    
-    for var_name in variedades_nombres:
-        df_var_all = df_full[df_full['Variedad'] == var_name].copy()
+    if 'FechaSiembra' in df_full.columns:
+        df_full = df_full.sort_values('FechaSiembra')
+
+    for var_name, df_var_all in df_full.groupby('Variedad', sort=False):
         if len(df_var_all) == 0:
             continue
-            
-        if 'FechaSiembra' in df_var_all.columns:
-            df_var_all = df_var_all.sort_values('FechaSiembra')
 
         # Determinar alpha y ciclos según el Tipo de Flor de la variedad
         fl_var = v_to_flor.get(var_name.strip().lower(), '')

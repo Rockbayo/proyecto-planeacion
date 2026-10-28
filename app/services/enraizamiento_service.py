@@ -1,7 +1,6 @@
 import os
 import glob
 import json
-import math
 from datetime import date, timedelta
 import pandas as pd
 from sqlalchemy.orm import Session
@@ -15,9 +14,6 @@ from app.services.ocupacion_service import (
     resolver_bloque_tentativo, 
     calcular_ocupacion_semanal_52w,
     consultar_camas_disponibles_campo,
-    CAMAS_COMERCIALES_TOTALES,
-    CAMAS_COMERCIALES_REDUCIDAS,
-    SEMANA_CORTE_REDUCCION_AREA,
     obtener_dimensiones_camas_bloques
 )
 
@@ -2600,7 +2596,6 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
     for _, r in df_det.iterrows():
         b_prog = int(r.get('Bandejas_112', 0))
         e_prog = int(r.get('Esquejes', 0))
-        c_campo = float(r.get('Camas_Campo', 1.0))
         
         rows.append({
             "Semana_Enraizamiento": sem_e,

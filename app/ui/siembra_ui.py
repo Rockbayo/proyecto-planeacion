@@ -2,11 +2,9 @@
 import io
 import pandas as pd
 import streamlit as st
-from datetime import date
 from sqlalchemy.orm import Session
 from app.services.siembra_service import (
     obtener_catalogo_semanas_siembra,
-    obtener_semanas_siembra_disponibles,
     generar_plano_siembra_semanal,
     generar_pdf_plano_siembra,
     cargar_ejecucion_real_siembra,
@@ -275,7 +273,7 @@ def render_siembra_module(db: Session):
         with c_btn1:
             st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
             st.download_button(
-                label=f"📥 Descargar PDF (1 pág)",
+                label="📥 Descargar PDF (1 pág)",
                 data=pdf_bytes,
                 file_name=f"Plano_Siembra_{res_siembra['semana_siembra_label']}.pdf",
                 mime="application/pdf",

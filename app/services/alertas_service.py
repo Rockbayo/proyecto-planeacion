@@ -1,7 +1,6 @@
 import os
 import calendar
 from datetime import datetime, date, timedelta
-import pandas as pd
 import streamlit as st
 
 def obtener_alertas_sop():
@@ -94,7 +93,7 @@ def obtener_alertas_sop():
     elif diff_dias_52 == 0:
         status_52 = "warning"
         icon_52 = "🚨"
-        msg_52 = f"¡Hoy es el 4º Jueves del mes! Cierre y carga en plataforma de la proyección de 52 Semanas requerida hoy."
+        msg_52 = "¡Hoy es el 4º Jueves del mes! Cierre y carga en plataforma de la proyección de 52 Semanas requerida hoy."
     else:
         # Calcular el 4º jueves del mes siguiente
         next_m = month + 1 if month < 12 else 1
@@ -110,11 +109,10 @@ def obtener_alertas_sop():
     if hoy.day <= 7:
         status_ped = "warning"
         icon_ped = "📦"
-        msg_ped = f"¡Ventana de Pedido Activa! Primera semana del mes en curso. Generar y exportar el pedido consolidado a propagación (+24 semanas)."
+        msg_ped = "¡Ventana de Pedido Activa! Primera semana del mes en curso. Generar y exportar el pedido consolidado a propagación (+24 semanas)."
     else:
         # Próxima primera semana
         next_m_p = month + 1 if month < 12 else 1
-        next_y_p = year if month < 12 else year + 1
         meses_es = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
         nombre_mes_prox = meses_es[next_m_p - 1]
         status_ped = "info"

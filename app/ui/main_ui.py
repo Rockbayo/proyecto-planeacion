@@ -24,7 +24,7 @@ from app.core.database import SessionLocal, engine
 
 from app.models.models import Variedad
 
-from app.services.forecast_service import generar_forecast_13wk, generar_forecast_ml_live, isocalendar_to_string
+from app.services.forecast_service import generar_forecast_13wk, isocalendar_to_string
 
 from app.services.alertas_service import render_panel_alertas_sop, obtener_alertas_sop
 
@@ -33,16 +33,6 @@ from app.ui.styles import (
     aplicar_tema_invernadero_industrial,
 
     estilizar_figura_plotly,
-
-    PALETA_INVERNADERO,
-
-    render_sap_shellbar,
-
-    render_sap_page_header,
-
-    render_sap_badge,
-
-    render_sap_alert
 
 )
 
@@ -75,15 +65,7 @@ db = next(get_db())
 from app.ui.fiori_components import (
     render_fiori_shellbar_and_navigation,
     render_fiori_app_header,
-    render_fiori_launchpad_home,
-    render_fiori_ovp_cards,
-    render_dashboard_kpi_cards,
-    render_fiori_worklist_alertas,
-    render_fiori_visual_filter_bar,
-    render_fiori_ibp_planning_grid,
-    render_fiori_supply_chain_canvas,
-    render_fiori_footer_toolbar,
-    navigate_to_module
+    render_dashboard_kpi_cards
 )
 
 # Catálogo de secciones con títulos claros y en lenguaje ciudadano
@@ -472,8 +454,6 @@ elif modulo == "Calibración de Curvas":
 elif modulo == "ForeCast y Exportación":
     
     # Selector de horizonte (13 Semanas PER13, 52 Semanas PER52, Personalizado)
-    from datetime import date
-    from app.services.forecast_service import isocalendar_to_string
     from app.services.enraizamiento_service import sumar_semanas_iso
 
     semana_actual = isocalendar_to_string(date.today())
@@ -525,7 +505,6 @@ elif modulo == "ForeCast y Exportación":
     
     with st.spinner(f"Construyendo balance S&OP en 3 tramos ({vista})..."):
         from app.services.mva_service import generar_forecast_3_tramos, llenar_plantilla_52_semanas
-        from app.services.forecast_service import generar_forecast_13wk
         
         # 1. Base Vivo en Suelo (para exportación y consistencia)
         df_forecast_vivo = generar_forecast_13wk(db, alpha=alpha_fc, num_ciclos=ciclos_fc, params_por_flor=params_flor_fc)

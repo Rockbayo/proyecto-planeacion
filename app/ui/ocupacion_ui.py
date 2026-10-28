@@ -1,37 +1,21 @@
 import streamlit as st
 import pandas as pd
-import os
 import altair as alt
 from datetime import date
 from app.services.ocupacion_service import (
     inicializar_o_cargar_capacidad,
     obtener_estado_ocupacion_actual,
     calcular_ocupacion_semanal_52w,
-    calcular_balanceo_estacional,
     aplicar_nivelacion_quirurgica_picos,
-    exportar_pedido_nivelado_excel,
     SEMANA_CORTE_REDUCCION_AREA,
-    AREA_PRODUCTIVA_ACTUAL_M2,
     AREA_PRODUCTIVA_REDUCIDA_M2,
-    AREA_PRODUCTIVA_TOTAL_M2,
-    AREA_PRODUCTIVA_ANTERIOR_M2,
-    FACTOR_AJUSTE_AREA,
     CAMAS_COMERCIALES_TOTALES,
     CAMAS_COMERCIALES_REDUCIDAS,
-    CAMAS_REDUCIDAS_TOTALES,
-    NAVES_REDUCIDAS_TOTALES,
     CAMAS_POR_BLOQUE_REDUCIDAS,
-    NAVES_POR_BLOQUE_REDUCIDAS,
     CAPACIDAD_BLOQUES_ACTUAL,
     CAPACIDAD_BLOQUES_REDUCIDA,
-    CAMAS_INV_TOTALES,
-    CAMAS_TOTALES_INSTALADAS,
-    CAPACIDAD_BLOQUES,
     META_TALLOS_M2_ANUAL,
     CICLOS_ANUALES_PROMEDIO,
-    ANCHO_CAMA_M,
-    LARGO_CAMA_M,
-    AREA_NETA_CAMA_M2
 )
 from app.ui.styles import render_fiori_table_html
 
@@ -536,8 +520,6 @@ def render_ocupacion_module(db):
             "Parámetros operativos de balance estacional, capacidad nominal vs. operativa y programación de paradas y descansos de bloques."
         )
 
-        bal_info = calcular_balanceo_estacional(df_52w)
-        kpis = bal_info['kpis_maestros']
 
         # 4 TARJETAS EJECUTIVAS DE PARÁMETROS ESTACIONALES (122PX)
         cb1, cb2, cb3, cb4 = st.columns(4)

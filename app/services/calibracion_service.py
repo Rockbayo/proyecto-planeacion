@@ -459,7 +459,6 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
 
     hist_cache = {}
     grouped_hist = {v: g for v, g in df_hist.groupby('Variedad')}
-    max_ciclos_posible = max(grid_ciclos)
 
     for v_nom, df_v in grouped_hist.items():
         tot_p_hist = df_v['NumeroPlantas'].sum() if 'NumeroPlantas' in df_v.columns else 0

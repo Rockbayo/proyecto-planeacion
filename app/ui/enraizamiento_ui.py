@@ -1,8 +1,7 @@
 import streamlit as st
 import pandas as pd
 import io
-import math
-from datetime import date, timedelta
+from datetime import date
 
 from app.models.models import Variedad
 from app.services.enraizamiento_service import (
@@ -18,21 +17,11 @@ from app.services.enraizamiento_service import (
     guardar_ejecucion_real,
     precargar_ejecucion_desde_plano,
     procesar_carga_masiva_ejecucion,
-    normalizar_codigo_semana,
-    CAVIDADES_POR_BANDEJA,
-    DIAS_PERMANENCIA_BANCO,
-    SEMANAS_ENRAIZAMIENTO,
-    TOTAL_HORAS_SEMANA_ESTANDAR,
-    ESQUEJES_POR_CAMA_ESTANDAR,
-    calcular_esquejes_efectivos_clavar,
     calcular_estado_disponibilidad,
     cargar_historico_enraizamiento,
     guardar_correccion_historica,
-    ARCHIVO_CIERRE_ENRAIZAMIENTO,
-    ARCHIVO_EJECUCION_REAL,
-    ARCHIVO_INVENTARIO_RECEPCION,
 )
-from app.ui.styles import render_fiori_table_html, render_sap_badge
+from app.ui.styles import render_fiori_table_html
 
 def render_enraizamiento_module(db):
     # Cargar catálogo de variedades para mapeos y listas desplegables
@@ -1233,7 +1222,6 @@ def render_enraizamiento_module(db):
                     if num_sems_hist > 1:
                         st.markdown("##### 📊 Resumen Consolidado por Grupo de Semanas")
                         
-                        cols_grp = ['Semana_Enraizamiento']
                         agg_dict = {}
                         if 'Esquejes_Reales' in df_hist_filtered.columns:
                             agg_dict['Esquejes_Reales'] = ('Esquejes_Reales', 'sum')

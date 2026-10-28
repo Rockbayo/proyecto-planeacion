@@ -4,21 +4,13 @@ import pandas as pd
 
 import os
 
-from datetime import date
-
 import altair as alt
-
-from app.models.models import Variedad
-
-from app.services.forecast_service import generar_forecast_13wk
 
 from app.services.calibracion_service import (
 
     parse_webflowers_report,
 
     cargar_parametros_calibrados,
-
-    ejecutar_iteraciones_optimizacion,
 
     ejecutar_iteraciones_segmentadas_por_flor,
 

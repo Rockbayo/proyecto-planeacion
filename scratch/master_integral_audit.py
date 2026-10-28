@@ -29,7 +29,9 @@ df_plan['Semana'] = df_plan['Semana'].astype(str).str.split('.').str[0]
 plan_tallos = df_plan['Tallos a Producir (Capacidad)'].sum()
 
 df_det = pd.read_csv("Plan_Aprobado_Detallado.csv")
-det_tallos = (df_det['Esquejes'] * df_det['Aprov_PP']).sum()
+vars_aprov = {v.nombre.strip().lower(): (v.aprov_pp or 1.0) for v in db.query(Variedad).all()}
+aprov_series = df_det['Variedad'].astype(str).str.strip().str.lower().map(vars_aprov).fillna(1.0)
+det_tallos = (df_det['Esquejes'] * aprov_series).sum()
 det_esquejes = df_det['Esquejes'].sum()
 
 df_master = pd.read_excel("PedidoConsolidado_master.xlsx")

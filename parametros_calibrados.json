@@ -4,40 +4,40 @@
             "alpha": 1.0,
             "ponderacion_%": 100,
             "num_ciclos": 5,
-            "wape_%": 52.05,
-            "bias_%": -48.99
+            "wape_%": 92.27,
+            "bias_%": -92.27
         },
         "Daisy": {
-            "alpha": 0.5,
-            "ponderacion_%": 50,
-            "num_ciclos": 7,
-            "wape_%": 36.72,
-            "bias_%": -33.55
+            "alpha": 0.66,
+            "ponderacion_%": 66,
+            "num_ciclos": 9,
+            "wape_%": 94.75,
+            "bias_%": -94.75
         },
         "Novelty": {
             "alpha": 1.0,
             "ponderacion_%": 100,
-            "num_ciclos": 2,
-            "wape_%": 36.05,
-            "bias_%": -29.1
+            "num_ciclos": 8,
+            "wape_%": 94.82,
+            "bias_%": -93.91
         }
     },
     "global": {
-        "alpha": 0.88,
-        "ponderacion_%": 88,
-        "num_ciclos": 7,
-        "wape_%": 44.88,
-        "bias_%": -41.15
+        "alpha": 1.0,
+        "ponderacion_%": 100,
+        "num_ciclos": 5,
+        "wape_%": 95.38,
+        "bias_%": -94.36
     },
-    "alpha": 0.88,
-    "ponderacion_%": 88,
-    "num_ciclos": 7,
-    "wape_%": 44.88,
-    "wape_anterior_%": 46.39,
-    "reduccion_error_%": 1.51,
-    "fecha_calibracion": "2026-10-23 10:19",
+    "alpha": 1.0,
+    "ponderacion_%": 100,
+    "num_ciclos": 5,
+    "wape_%": 95.38,
+    "wape_anterior_%": 96.65,
+    "reduccion_error_%": 1.27,
+    "fecha_calibracion": "2026-10-28 09:46",
     "semana_evaluada": "202642",
-    "total_iteraciones": 4000,
-    "simulaciones_por_flor": 1000,
+    "total_iteraciones": 5000,
+    "simulaciones_por_flor": 1250,
     "origen": "Calibración Biológica Segmentada por Flor (2,000 Simulaciones)"
 }

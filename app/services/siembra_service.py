@@ -1,7 +1,6 @@
 import os
-import glob
 import pandas as pd
-from datetime import date, timedelta
+from datetime import date
 from sqlalchemy.orm import Session
 from app.models.models import Variedad
 from app.services.enraizamiento_service import (
@@ -10,16 +9,11 @@ from app.services.enraizamiento_service import (
     HORAS_JORNADA,
     TOTAL_HORAS_SEMANA_ESTANDAR,
     ARCHIVO_EJECUCION_REAL,
-    ARCHIVO_CIERRE_ENRAIZAMIENTO,
     sumar_semanas_iso,
     restar_semanas_iso,
     clasificar_temporada_semana,
-    calcular_bandejas_redondeadas,
-    calcular_dia_tentativo_enraizamiento,
-    nivelar_distribucion_diaria,
     resolver_bloque_tentativo,
     obtener_dimensiones_camas_bloques,
-    cargar_ejecucion_real
 )
 
 RENDIMIENTO_SIEMBRA_ESTANDAR = 1700

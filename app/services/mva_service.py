@@ -422,7 +422,7 @@ def llenar_plantilla_52_semanas(template_bytes, df_52_semanas):
         wb.save(output)
         return output.getvalue()
         
-    except Exception as e:
+    except Exception:
         # Fallback de respaldo con pandas en caso de archivos legacy .xls
         excel_file = pd.ExcelFile(io.BytesIO(template_bytes))
         sheet_name = excel_file.sheet_names[0] if excel_file.sheet_names else 'Plantilla'
@@ -648,7 +648,6 @@ def sincronizar_plan_detallado_desde_pedido_master(
     - Mantiene 'Plan_Aprobado.csv' protegido e inalterado como la meta comercial aprobada por la empresa.
     """
     import os
-    from datetime import date, timedelta
     from app.core.database import SessionLocal
     from app.models.models import Variedad
     from app.services.forecast_service import calcular_curvas_dinamicas
