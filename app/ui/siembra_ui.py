@@ -715,6 +715,12 @@ def render_siembra_module(db: Session):
                 st.warning(f"⚠️ **Atención:** Se detectaron {camas_pendientes_en_grilla} camas en la grilla que no tienen registradas sus líneas en el plano físico. "
                            f"Se está utilizando el promedio estándar (21.3 líneas/cortina). Puede calibrar las líneas exactas en la pestaña **3.2 Plano Físico de Camas**.")
 
+            if 'Fecha_Siembra' in df_det_actual.columns:
+                df_det_actual['Fecha_Siembra'] = df_det_actual['Fecha_Siembra'].astype(str).replace(['nan', 'None', ''], date.today().isoformat())
+            for c_num in ['Plantas_Linea', 'Cortinas', 'Lineas_Cortina', 'Plantas']:
+                if c_num in df_det_actual.columns:
+                    df_det_actual[c_num] = pd.to_numeric(df_det_actual[c_num], errors='coerce').fillna(0)
+
             st.markdown("")
 
             # Data Editor para la digitación física de camas
@@ -726,7 +732,7 @@ def render_siembra_module(db: Session):
                     "Cama": st.column_config.TextColumn("Cama", help="Número de cama (ej. 021, 095)", required=True),
                     "Flor": st.column_config.TextColumn("Flor", help="Especie floral autocompletada"),
                     "Variedad": st.column_config.SelectboxColumn("Variedad", options=variedades_opts, required=True),
-                    "Fecha_Siembra": st.column_config.DateColumn("Fecha Siembra", format="YYYY-MM-DD", required=True),
+                    "Fecha_Siembra": st.column_config.TextColumn("Fecha Siembra", help="Formato YYYY-MM-DD (ej. 2026-10-28)", required=True),
                     "Cama_Completa": st.column_config.SelectboxColumn("Cama Completa", options=["Si", "No"], required=True),
                     "Plantas_Linea": st.column_config.NumberColumn("Pl / Línea", format="%d", min_value=10, max_value=50, step=1, required=True),
                     "Cortinas": st.column_config.NumberColumn("Cortinas", format="%.1f", min_value=1.0, max_value=20.0, step=0.5, required=True),
