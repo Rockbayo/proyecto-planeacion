@@ -508,6 +508,8 @@ def render_siembra_module(db: Session):
             last_bloque_key = f"last_bloque_sel_{cod_sem_siembra}"
             fecha_labor_str = st.session_state.get(last_fecha_key, fecha_def_val.isoformat())
 
+            metrics_key = f"metrics_{cod_sem_siembra}"
+
             # Inicializar con 30 casillas si la sesión está vacía
             if session_key_det not in st.session_state:
                 b_def = "03" if (not df_disp_bloques.empty and df_disp_bloques.loc[df_disp_bloques.index == '03', 'Libres'].sum() > 0) else "06"
@@ -529,13 +531,11 @@ def render_siembra_module(db: Session):
                         'Observaciones': ''
                     })
                 st.session_state[session_key_det] = pd.DataFrame(filas_30)
+                st.session_state[metrics_key] = {'camas_ok': 0, 'camas_inexistentes': 0, 'alertas': []}
 
+            # DataFrame estable para el editor (evita mutaciones en cada frame que causan re-renderizados múltiples)
             df_det_actual = st.session_state[session_key_det].copy().reset_index(drop=True)
-
-            # Auto-completar y verificar información física contra el plano y siembras activas
-            df_det_actual, metrics_actual = verificar_y_completar_detalle_siembra(
-                df_det_actual, df_camas_global, map_var_flor, fecha_labor_str, dict_ocupadas=camas_ocupadas
-            )
+            metrics_actual = st.session_state.get(metrics_key, {'camas_ok': 0, 'camas_inexistentes': 0, 'alertas': []})
 
             # -----------------------------------------------------------------
             # 1. TARJETAS DE ESTADO FIORI HORIZON (122px) AL TOPE DE LA VISTA
@@ -723,27 +723,9 @@ def render_siembra_module(db: Session):
                 key=f"editor_rpa_detalle_{cod_sem_siembra}"
             )
 
-            # Auto-sincronización proactiva: Si se seleccionó Cama y Variedad, autocompletar Flor y cálculos
+            # Preservar el estado editado en sesión sin forzar recargas continuas
             if df_edit_rpa is not None and not df_edit_rpa.empty:
-                necesita_sync = False
-                for _, r_chk in df_edit_rpa.iterrows():
-                    v_chk = str(r_chk.get('Variedad', '')).strip()
-                    c_chk_val = str(r_chk.get('Cama', '')).strip()
-                    f_chk = str(r_chk.get('Flor', '')).strip()
-                    p_chk = r_chk.get('Plantas', 0)
-                    if v_chk and c_chk_val:
-                        var_flor_esperada = map_var_flor.get(v_chk, 'Estándar') if map_var_flor else 'Estándar'
-                        if not f_chk or f_chk != var_flor_esperada or p_chk == 0 or pd.isna(p_chk):
-                            necesita_sync = True
-                            break
-                if necesita_sync:
-                    df_calc_sync, _ = verificar_y_completar_detalle_siembra(
-                        df_edit_rpa, df_camas_global, map_var_flor, fecha_labor_str, dict_ocupadas=camas_ocupadas
-                    )
-                    st.session_state[session_key_det] = df_calc_sync
-                    if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
-                        del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]
-                    st.rerun()
+                st.session_state[session_key_det] = df_edit_rpa
 
             # -----------------------------------------------------------------
             # 5. BOTÓN DE CÁLCULO Y VERIFICACIÓN EN VIVO TRAS DIGITAR
@@ -754,6 +736,7 @@ def render_siembra_module(db: Session):
                     df_edit_rpa, df_camas_global, map_var_flor, fecha_labor_str, dict_ocupadas=camas_ocupadas
                 )
                 st.session_state[session_key_det] = df_calc
+                st.session_state[metrics_key] = m_calc
                 if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
                     del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]
                 st.rerun()
