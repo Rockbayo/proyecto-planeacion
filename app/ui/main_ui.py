@@ -44,21 +44,8 @@ aplicar_tema_invernadero_industrial()
 
 
 
-def get_db():
-
-    db = SessionLocal()
-
-    try:
-
-        yield db
-
-    finally:
-
-        db.close()
-
-
-
-db = next(get_db())
+# Obtener sesión limpia para el render del script
+db = SessionLocal()
 
 
 
@@ -2390,8 +2377,8 @@ elif modulo == "Plan de Siembra":
     from app.ui.siembra_ui import render_siembra_module
     render_siembra_module(db)
 
-
-
-
-
-
+# Asegurar cierre limpio de sesión al finalizar cada ciclo de render
+try:
+    db.close()
+except Exception:
+    pass

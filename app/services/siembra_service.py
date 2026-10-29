@@ -454,6 +454,8 @@ def calcular_disponibilidad_camas_con_saldos(
 
         cap_cort = float(c.get('Cortinas', cap_def)) if pd.notnull(c.get('Cortinas')) and float(c.get('Cortinas', 0)) > 0 else cap_def
         lin_cort = float(c.get('Lineas_Cortina', lin_def)) if pd.notnull(c.get('Lineas_Cortina')) and float(c.get('Lineas_Cortina', 0)) > 0 else lin_def
+        val_lin = c.get('Lineas')
+        tot_lineas = float(val_lin) if pd.notnull(val_lin) and float(val_lin) > 0 else round(cap_cort * lin_cort, 1)
 
         ocup_prev = cap_cort if concat in dict_ocup else 0.0
 
@@ -489,6 +491,8 @@ def calcular_disponibilidad_camas_con_saldos(
             'Cortinas_Ocupadas': round(tot_ocup, 2),
             'Saldo_Cortinas': round(saldo_cort, 2),
             'Lineas_Cortina': lin_cort,
+            'Lineas': tot_lineas,
+            'Nave': str(c.get('Nave', '')).strip(),
             'Estado': estado,
             'Variedad_Activa': dict_ocup.get(concat, {}).get('variedad', '') if concat in dict_ocup else ''
         }

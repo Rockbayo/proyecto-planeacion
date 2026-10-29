@@ -269,7 +269,7 @@ def render_siembra_module(db: Session):
                 "Filtrar por tipo de flor:",
                 options=flores_disp,
                 default=[],
-                placeholder="Todas las flores"
+                placeholder="Todos los grupos (flores)"
             )
         with c_f2:
             dias_disp = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
@@ -630,25 +630,41 @@ def render_siembra_module(db: Session):
                     """, unsafe_allow_html=True)
 
             # -----------------------------------------------------------------
-            # PASO 1: SELECCIONAR LA VARIEDAD PROGRAMADA (CON SALDO DECRECIENTE)
+            # PASO 1: SELECCIONAR LA VARIEDAD PROGRAMADA (CON FILTRO POR GRUPO/FLOR Y SALDO DECRECIENTE)
             # -----------------------------------------------------------------
             st.markdown("")
             with st.container(border=True):
                 st.markdown("<span style='font-size: 0.92rem; font-weight: 700; color: #1E293B;'>🌿 1. Seleccione la Variedad Programada para Registrar sus Camas</span>", unsafe_allow_html=True)
 
-                c_v1, c_v2 = st.columns([1.5, 2.5], vertical_alignment="center")
-                with c_v1:
+                c_v_fecha, c_v_grp, c_v_sel = st.columns([1.1, 1.2, 2.7], vertical_alignment="bottom")
+                with c_v_fecha:
                     fecha_labor_dia = st.date_input(
-                        "📅 Fecha de Labor de Siembra:",
+                        "📅 Fecha de Labor:",
                         value=date.today(),
                         key=f"fecha_labor_val_{cod_sem_siembra}",
                         help="Fecha oficial en que la cuadrilla ejecutó el trasplante en campo."
                     )
                     fecha_labor_str = fecha_labor_dia.isoformat()
 
-                with c_v2:
+                with c_v_grp:
+                    grupos_disp = ["Todos los Grupos"] + sorted(list(set([v.get('flor', 'Estándar') for v in variedades_prog if v.get('flor')])))
+                    grupo_sel = st.selectbox(
+                        "Filtrar por Grupo (Flor):",
+                        options=grupos_disp,
+                        index=0,
+                        key=f"flt_grupo_var_{cod_sem_siembra}",
+                        help="Filtre el catálogo de variedades por Grupo o Tipo de Flor (Cushion, Daisy, etc.)"
+                    )
+
+                # Filtrar variedades según el Grupo seleccionado
+                if grupo_sel != "Todos los Grupos":
+                    variedades_filtradas = [v for v in variedades_prog if v.get('flor') == grupo_sel]
+                else:
+                    variedades_filtradas = variedades_prog
+
+                with c_v_sel:
                     opciones_var_labels = []
-                    for v in variedades_prog:
+                    for v in variedades_filtradas:
                         if v['saldo_pendiente'] <= 0 and v['plantas_programadas'] > 0:
                             lbl = f"✅ {v['variedad']} — 100% COMPLETADA ({v['plantas_sembradas']:,d} pl. | 0 pendientes)"
                         elif v['plantas_sembradas'] > 0:
@@ -659,13 +675,13 @@ def render_siembra_module(db: Session):
 
                     var_sel_idx = st.selectbox(
                         "Variedad a Sembrar (Plan Semanal de Enraizamiento):",
-                        options=range(len(variedades_prog)),
+                        options=range(len(variedades_filtradas)),
                         format_func=lambda idx: opciones_var_labels[idx],
-                        key=f"sel_var_prog_{cod_sem_siembra}",
+                        key=f"sel_var_prog_{cod_sem_siembra}_{grupo_sel}",
                         help="Seleccione la variedad programada. El saldo pendiente disminuye en tiempo real conforme se asignan camas."
                     )
 
-                var_info_activa = variedades_prog[var_sel_idx]
+                var_info_activa = variedades_filtradas[var_sel_idx]
                 var_nombre_activo = var_info_activa['variedad']
                 flor_activa = var_info_activa['flor']
                 color_activo = var_info_activa['color']
@@ -704,13 +720,13 @@ def render_siembra_module(db: Session):
                 """, unsafe_allow_html=True)
 
             # -----------------------------------------------------------------
-            # PASO 2: ASIGNACIÓN CAMA A CAMA PARA LA VARIEDAD SELECCIONADA
+            # PASO 2: ASIGNACIÓN DE CAMAS (INDIVIDUAL O EN BLOQUE / LOTE)
             # -----------------------------------------------------------------
             st.markdown("")
             with st.container(border=True):
-                st.markdown(f"<span style='font-size: 0.92rem; font-weight: 700; color: #1E293B;'>🚜 2. Asignar Cama a Cama para {var_nombre_activo}</span>", unsafe_allow_html=True)
+                st.markdown(f"<span style='font-size: 0.92rem; font-weight: 700; color: #1E293B;'>🚜 2. Asignación de Camas para {var_nombre_activo} (Individual o Siembra en Bloque)</span>", unsafe_allow_html=True)
 
-                col_flt_b, col_sel_cama = st.columns([1.2, 2.8], vertical_alignment="center")
+                col_flt_b, col_flt_l, col_sel_camas = st.columns([1.1, 1.1, 2.8], vertical_alignment="center")
                 with col_flt_b:
                     bloques_unicos = ["Todos"] + sorted(list(set([c['Bloque'] for c in camas_disponibles])))
                     filtro_b_sel = st.selectbox(
@@ -719,161 +735,241 @@ def render_siembra_module(db: Session):
                         index=0,
                         key=f"flt_blq_asig_{cod_sem_siembra}"
                     )
+                with col_flt_l:
+                    filtro_l_sel = st.selectbox(
+                        "Filtrar Lado:",
+                        options=["Todos", "A", "B"],
+                        index=0,
+                        key=f"flt_lado_asig_{cod_sem_siembra}"
+                    )
 
                 camas_candidatas = [
                     c for c in camas_disponibles
                     if (filtro_b_sel == "Todos" or c['Bloque'] == filtro_b_sel)
+                    and (filtro_l_sel == "Todos" or c['Lado'] == filtro_l_sel)
                 ]
 
-                if not camas_candidatas:
-                    st.warning("⚠️ No hay camas libres o parciales con saldo disponible en el bloque seleccionado.")
-                    cama_obj_elegida = None
-                else:
-                    with col_sel_cama:
-                        cama_obj_elegida = st.selectbox(
-                            "Seleccione Cama Libre o Parcial Disponible:",
+                # Selector por Rango Rápido en Bloque
+                rango_key_prefix = f"rng_{cod_sem_siembra}_{filtro_b_sel}"
+                with st.expander(f"⚡ Asistente de Selección Rápida por Rango (Bloque {filtro_b_sel})", expanded=False):
+                    st.caption("Seleccione automáticamente un grupo continuo de camas disponibles para sembrar en bloque.")
+                    r_c1, r_c2, r_c3, r_c4 = st.columns([1.2, 1.2, 1.2, 1.4], vertical_alignment="bottom")
+                    with r_c1:
+                        c_desde = st.number_input("Desde Cama #:", min_value=1, max_value=120, value=1, step=1, key=f"{rango_key_prefix}_desde")
+                    with r_c2:
+                        c_hasta = st.number_input("Hasta Cama #:", min_value=1, max_value=120, value=10, step=1, key=f"{rango_key_prefix}_hasta")
+                    with r_c3:
+                        lado_rango = st.selectbox("Lado:", options=["Ambos (A y B)", "Solo A", "Solo B"], key=f"{rango_key_prefix}_lado")
+                    with r_c4:
+                        if st.button("🎯 Cargar Rango", key=f"{rango_key_prefix}_btn", width="stretch"):
+                            camas_en_rango = []
+                            for c in camas_candidatas:
+                                try:
+                                    num_c = int(c['Cama'])
+                                    if c_desde <= num_c <= c_hasta:
+                                        if lado_rango == "Ambos (A y B)" or (lado_rango == "Solo A" and c['Lado'] == "A") or (lado_rango == "Solo B" and c['Lado'] == "B"):
+                                            camas_en_rango.append(c['cod_cama'])
+                                except (ValueError, TypeError):
+                                    pass
+                            st.session_state[f"selected_camas_batch_{cod_sem_siembra}"] = camas_en_rango
+                            st.rerun()
+
+                # Obtener selección predeterminada de la sesión si viene de rango
+                default_sel_camas = []
+                stored_batch = st.session_state.get(f"selected_camas_batch_{cod_sem_siembra}", [])
+                if stored_batch:
+                    default_sel_camas = [c for c in camas_candidatas if c['cod_cama'] in stored_batch]
+
+                with col_sel_camas:
+                    if not camas_candidatas:
+                        st.warning("⚠️ No hay camas libres o parciales con saldo disponible en el bloque seleccionado.")
+                        camas_elegidas = []
+                    else:
+                        camas_elegidas = st.multiselect(
+                            "Seleccione una o varias Camas Disponibles (Siembra en Bloque):",
                             options=camas_candidatas,
+                            default=default_sel_camas if default_sel_camas else ([camas_candidatas[0]] if camas_candidatas else []),
                             format_func=lambda c: c['label'],
-                            key=f"sel_cama_cand_{cod_sem_siembra}_{var_nombre_activo}"
+                            key=f"sel_camas_multi_{cod_sem_siembra}_{var_nombre_activo}_{filtro_b_sel}_{filtro_l_sel}"
                         )
 
-                if cama_obj_elegida:
-                    concat_cama = cama_obj_elegida['Concat']
-                    cap_cort = float(cama_obj_elegida['Capacidad_Cortinas'])
-                    saldo_cort = float(cama_obj_elegida['Saldo_Cortinas'])
-                    lin_cort_cama = float(cama_obj_elegida['Lineas_Cortina'])
-                    estado_cama = cama_obj_elegida['Estado']
+                if camas_elegidas:
+                    # Si solo se seleccionó una cama, habilitar el calibrador físico si se requiere
+                    if len(camas_elegidas) == 1:
+                        cama_unica = camas_elegidas[0]
+                        concat_u = cama_unica['Concat']
+                        with st.expander(f"📐 Parametrización y Calibración Física de la Cama {cama_unica['cod_cama']}", expanded=False):
+                            st.caption("Ajuste las **Cortinas** y las **Líneas Totales** de la cama según la medición física de campo. El sistema calcula automáticamente el ratio **Líneas/Cortina**.")
+                            p_col1, p_col2, p_col3, p_col4 = st.columns([1.2, 1.3, 1.4, 1.3], vertical_alignment="bottom")
+                            with p_col1:
+                                cort_calib = st.number_input(
+                                    "Cortinas:",
+                                    min_value=1.0, max_value=20.0,
+                                    value=float(cama_unica.get('Capacidad_Cortinas', 10.0)),
+                                    step=0.5, key=f"calib_cort_{concat_u}"
+                                )
+                            with p_col2:
+                                val_lin_init = float(cama_unica.get('Lineas', cama_unica.get('Capacidad_Cortinas', 10.0) * cama_unica.get('Lineas_Cortina', 21.3)))
+                                lineas_calib = st.number_input(
+                                    "Líneas Totales:",
+                                    min_value=10.0, max_value=800.0,
+                                    value=val_lin_init,
+                                    step=1.0, key=f"calib_lineas_{concat_u}"
+                                )
+                            lin_cort_calc = round((lineas_calib / cort_calib), 2) if cort_calib > 0 else 0.0
+                            with p_col3:
+                                st.metric(
+                                    label="Lín / Cortina (Automático):",
+                                    value=f"{lin_cort_calc:.2f}",
+                                    help="Ratio técnico calculado automáticamente como Líneas Totales / Cortinas."
+                                )
+                            with p_col4:
+                                if st.button("💾 Guardar Calibración", key=f"btn_calib_{concat_u}", width="stretch"):
+                                    res_calib = actualizar_geometria_cama_en_db(concat_u, cort_calib, lin_cort_calc, lineas=lineas_calib)
+                                    if res_calib.get("status") == "success":
+                                        if "df_informacion_camas" in st.session_state:
+                                            del st.session_state["df_informacion_camas"]
+                                        if "df_camas_disp" in st.session_state:
+                                            del st.session_state["df_camas_disp"]
+                                        st.success(res_calib["message"])
+                                        st.rerun()
+                                    else:
+                                        st.error(res_calib.get("message", "Error al calibrar"))
 
-                    with st.expander(f"📐 Parametrización y Calibración Física de la Cama {cama_obj_elegida['cod_cama']}", expanded=False):
-                        st.caption("Si las cortinas o líneas/cortina no están parametrizadas o cambiaron en campo, calíbrelas aquí para guardarlas en la base de datos.")
-                        p_col1, p_col2, p_col3 = st.columns([1.5, 1.5, 1.5], vertical_alignment="bottom")
-                        with p_col1:
-                            cort_calib = st.number_input(
-                                "Cortinas Totales de Cama:",
-                                min_value=1.0,
-                                max_value=20.0,
-                                value=float(cap_cort) if cap_cort > 0 else 10.0,
-                                step=0.5,
-                                key=f"calib_cort_{concat_cama}"
-                            )
-                        with p_col2:
-                            lin_cort_calib = st.number_input(
-                                "Líneas por Cortina:",
-                                min_value=5.0,
-                                max_value=40.0,
-                                value=float(lin_cort_cama) if lin_cort_cama > 0 else 21.3,
-                                step=0.1,
-                                key=f"calib_lincort_{concat_cama}"
-                            )
-                        with p_col3:
-                            if st.button("💾 Calibrar Cama", key=f"btn_calib_{concat_cama}", width="stretch"):
-                                res_calib = actualizar_geometria_cama_en_db(concat_cama, cort_calib, lin_cort_calib)
-                                if res_calib.get("status") == "success":
-                                    if "df_informacion_camas" in st.session_state:
-                                        del st.session_state["df_informacion_camas"]
-                                    if "df_camas_disp" in st.session_state:
-                                        del st.session_state["df_camas_disp"]
-                                    st.success(res_calib["message"])
-                                    st.rerun()
-                                else:
-                                    st.error(res_calib.get("message", "Error al calibrar"))
-
+                    # Parámetros de labor aplicados al lote de camas
                     c_in1, c_in2, c_in3, c_in4 = st.columns([1.2, 1.2, 1.2, 1.4], vertical_alignment="bottom")
+
+                    # Detección agronómica de densidad: si alguna cama tiene líneas altas (>250 líneas)
+                    tiene_camas_altas = any(c['Lineas_Cortina'] > 26.0 for c in camas_elegidas)
+                    densidad_sugerida = 17 if tiene_camas_altas else 24
 
                     with c_in1:
                         densidad_pl_linea = st.number_input(
                             "Pl / Línea (Campo):",
                             min_value=12,
                             max_value=36,
-                            value=24,
+                            value=densidad_sugerida,
                             step=1,
-                            key=f"pl_linea_in_{concat_cama}",
-                            help="Dato real de densidad sembrada en campo reportada por la cuadrilla (comúnmente 16, 17, 20 o 24 según variedad)."
+                            key=f"pl_linea_in_batch_{cod_sem_siembra}_{var_nombre_activo}",
+                            help="Dato real de densidad sembrada en campo. Para camas con más de 250 líneas se recomienda 16 o 17 pl/línea para no exceder ~4,600 plántulas."
                         )
 
                     with c_in2:
+                        todas_libres = all(c['Estado'] == 'Libre' for c in camas_elegidas)
                         es_cama_completa = st.selectbox(
-                            "¿Cama Completa?:",
+                            "¿Camas Completas?:",
                             options=["Si", "No"],
-                            index=0 if estado_cama == 'Libre' else 1,
-                            key=f"cama_comp_in_{concat_cama}",
-                            help="Si selecciona 'Si', se asigna todo el saldo restante de la cama."
+                            index=0 if todas_libres else 1,
+                            key=f"cama_comp_in_batch_{cod_sem_siembra}_{var_nombre_activo}",
+                            help="Si selecciona 'Si', cada cama toma todo su saldo restante disponible."
                         )
 
                     with c_in3:
                         if es_cama_completa == "Si":
-                            cortinas_a_sembrar = saldo_cort
                             st.text_input(
                                 "Cortinas a Sembrar:",
-                                value=f"{cortinas_a_sembrar:.1f} (Todo el saldo)",
+                                value="Todo el saldo por cama",
                                 disabled=True,
-                                key=f"cort_disp_txt_{concat_cama}"
+                                key=f"cort_disp_txt_batch_{cod_sem_siembra}"
                             )
+                            cortinas_manual = None
                         else:
-                            cortinas_a_sembrar = st.number_input(
-                                "Cortinas a Sembrar:",
+                            cortinas_manual = st.number_input(
+                                "Cortinas por Cama:",
                                 min_value=0.5,
-                                max_value=float(saldo_cort),
-                                value=min(5.0, float(saldo_cort)),
+                                max_value=10.0,
+                                value=5.0,
                                 step=0.5,
-                                key=f"cort_parc_in_{concat_cama}",
-                                help=f"Ingrese las cortinas reales sembradas (Máximo disponible: {saldo_cort:.1f})"
+                                key=f"cort_parc_in_batch_{cod_sem_siembra}",
+                                help="Ingrese las cortinas a sembrar por cama (se acota al saldo de cada una)."
                             )
 
-                    # Cálculo exacto de plantas conforme a la fórmula oficial de Siembras RPA
-                    plantas_calculadas = int(float(lin_cort_cama) * float(cortinas_a_sembrar) * int(densidad_pl_linea))
+                    # Cálculo en vivo para cada cama seleccionada
+                    detalles_calculo = []
+                    total_plantas_lote = 0
+                    camas_con_sobredensidad = []
+
+                    for c in camas_elegidas:
+                        saldo_c = float(c['Saldo_Cortinas'])
+                        lin_c = float(c['Lineas_Cortina'])
+                        if es_cama_completa == "Si":
+                            cort_c = saldo_c
+                        else:
+                            cort_c = min(float(cortinas_manual or 5.0), saldo_c)
+
+                        pl_c = int(float(lin_c) * float(cort_c) * int(densidad_pl_linea))
+                        total_plantas_lote += pl_c
+                        llena_c = (cort_c >= (saldo_c - 0.001))
+
+                        if pl_c > 5400:
+                            camas_con_sobredensidad.append(f"{c['cod_cama']} ({pl_c:,d} pl.)")
+
+                        detalles_calculo.append({
+                            'cama_obj': c,
+                            'cortinas': cort_c,
+                            'lineas_cortina': lin_c,
+                            'plantas': pl_c,
+                            'llena': llena_c
+                        })
 
                     # Control para no registrar más de lo enraizado
                     variedad_completada = (saldo_var_activo <= 0 and meta_pl_var > 0)
-                    excede_enraizado = (plantas_calculadas > saldo_var_activo and saldo_var_activo > 0)
+                    excede_enraizado = (total_plantas_lote > saldo_var_activo and saldo_var_activo > 0)
 
                     permitir_excedente = False
                     if excede_enraizado or variedad_completada:
-                        cort_sug = max(0.5, round(saldo_var_activo / (lin_cort_cama * densidad_pl_linea), 1)) if saldo_var_activo > 0 else 0.0
                         if variedad_completada:
                             st.warning(f"⛔ **Variedad 100% Completada:** Ya se sembraron las {meta_pl_var:,d} plántulas enraizadas para {var_nombre_activo}.")
                         else:
-                            st.warning(f"⚠️ **Exceso sobre lo Enraizado:** Esta cama calcula **{plantas_calculadas:,d} plántulas**, superando el saldo disponible (**{saldo_var_activo:,d} pl.**). "
-                                       f"Para saldar exactamente sin exceder, siembre **{cort_sug:.1f} cortinas**.")
-                        permitir_excedente = st.checkbox("Autorizar registro de plántulas adicionales sobre el programa de enraizamiento", value=False, key=f"chk_exced_{concat_cama}")
+                            st.warning(f"⚠️ **Exceso sobre lo Enraizado:** El lote calcula **{total_plantas_lote:,d} plántulas**, superando el saldo disponible (**{saldo_var_activo:,d} pl.**) en {total_plantas_lote - saldo_var_activo:,d} pl.")
+                        permitir_excedente = st.checkbox("Autorizar registro de plántulas adicionales sobre el programa de enraizamiento", value=False, key=f"chk_exced_batch_{cod_sem_siembra}")
 
                     with c_in4:
                         btn_deshabilitado = (variedad_completada and not permitir_excedente) or (excede_enraizado and not permitir_excedente)
                         btn_asignar = st.button(
-                            "➕ Asignar Cama",
+                            f"➕ Asignar Lote ({len(camas_elegidas)} camas)",
                             type="primary",
                             disabled=btn_deshabilitado,
                             width="stretch",
-                            key=f"btn_asig_cama_{concat_cama}_{var_nombre_activo}",
-                            help=f"Registra esta cama con {plantas_calculadas:,d} plantas para {var_nombre_activo}."
+                            key=f"btn_asig_batch_{cod_sem_siembra}_{var_nombre_activo}",
+                            help=f"Registra {len(camas_elegidas)} camas con un total de {total_plantas_lote:,d} plantas para {var_nombre_activo}."
                         )
 
-                    quedara_llena = (cortinas_a_sembrar >= (saldo_cort - 0.001))
-                    alerta_bloqueo = "🔒 **Esta cama completará el 100% de su capacidad y quedará bloqueada para futuras siembras.**" if quedara_llena else f"ℹ️ Esta cama quedará con un saldo de **{saldo_cort - cortinas_a_sembrar:.1f} cortinas** disponible para otra variedad."
+                    # Advertencia agronómica si alguna cama excede la capacidad normal de ~5,200 pl.
+                    if camas_con_sobredensidad:
+                        st.info(f"💡 **Recomendación Agronómica de Campo:** Las siguientes camas calculan más de 5,400 plántulas: **{', '.join(camas_con_sobredensidad)}**. "
+                                f"Debido a que cuentan con más de 250 líneas físicas, en campo se utiliza **16 o 17 pl/línea** para mantener la densidad estándar de ~4,600 a 4,900 plántulas.")
+
+                    prom_cama = total_plantas_lote // len(camas_elegidas) if camas_elegidas else 0
                     st.markdown(f"""
                     <div style="font-size: 0.82rem; color: #334155; margin-top: 6px;">
-                        🧮 <b>Fórmula Oficial RPA:</b> INT( {lin_cort_cama:.2f} lín/cort × {cortinas_a_sembrar:.1f} cortinas × {densidad_pl_linea} pl/lín ) = <b style="color: #047857; font-size: 0.90rem;">{plantas_calculadas:,d} plantas</b> | {alerta_bloqueo}
+                        🧮 <b>Resumen del Lote:</b> <b>{len(camas_elegidas)} camas seleccionadas</b> = <b style="color: #047857; font-size: 0.95rem;">{total_plantas_lote:,d} plántulas totales</b> (Promedio: {prom_cama:,d} pl/cama) | Fórmula Oficial RPA: INT( Lín/cort × Cortinas × Pl/Línea )
                     </div>
                     """, unsafe_allow_html=True)
 
                     if btn_asignar:
-                        nueva_fila = {
-                            'Bloque': cama_obj_elegida['Bloque'],
-                            'Lado': cama_obj_elegida['Lado'],
-                            'Cama': cama_obj_elegida['Cama'],
-                            'Flor': flor_activa,
-                            'Variedad': var_nombre_activo,
-                            'Fecha_Siembra': fecha_labor_str,
-                            'Cama_Completa': "Si" if quedara_llena else "No",
-                            'Plantas_Linea': int(densidad_pl_linea),
-                            'Cortinas': float(cortinas_a_sembrar),
-                            'Lineas_Cortina': float(lin_cort_cama),
-                            'Plantas': int(plantas_calculadas),
-                            'Observaciones': ''
-                        }
-                        df_nueva_lista = pd.concat([df_ejec_actual, pd.DataFrame([nueva_fila])], ignore_index=True)
+                        nuevas_filas = []
+                        for d in detalles_calculo:
+                            c_item = d['cama_obj']
+                            nuevas_filas.append({
+                                'Bloque': c_item['Bloque'],
+                                'Lado': c_item['Lado'],
+                                'Cama': c_item['Cama'],
+                                'Flor': flor_activa,
+                                'Variedad': var_nombre_activo,
+                                'Fecha_Siembra': fecha_labor_str,
+                                'Cama_Completa': "Si" if d['llena'] else "No",
+                                'Plantas_Linea': int(densidad_pl_linea),
+                                'Cortinas': float(d['cortinas']),
+                                'Lineas_Cortina': float(d['lineas_cortina']),
+                                'Plantas': int(d['plantas']),
+                                'Observaciones': 'Siembra en bloque' if len(camas_elegidas) > 1 else ''
+                            })
+                        df_nueva_lista = pd.concat([df_ejec_actual, pd.DataFrame(nuevas_filas)], ignore_index=True)
                         st.session_state[session_key_det] = df_nueva_lista
-                        st.success(f"✅ Cama {cama_obj_elegida['cod_cama']} asignada exitosamente a {var_nombre_activo} ({plantas_calculadas:,d} plantas). Saldo restante de variedad actualizado.")
+                        if f"selected_camas_batch_{cod_sem_siembra}" in st.session_state:
+                            del st.session_state[f"selected_camas_batch_{cod_sem_siembra}"]
+                        st.success(f"✅ Se asignaron exitosamente {len(camas_elegidas)} camas a {var_nombre_activo} ({total_plantas_lote:,d} plantas). Saldo de variedad actualizado.")
                         st.rerun()
 
             # -----------------------------------------------------------------
@@ -888,7 +984,7 @@ def render_siembra_module(db: Session):
 
             with tab_var_camas:
                 if df_var_ejec_actual.empty:
-                    st.info(f"💡 Aún no se han asignado camas para **{var_nombre_activo}** en esta semana. Seleccione una cama en el paso 2 y presione '➕ Asignar Cama'.")
+                    st.info(f"💡 Aún no se han asignado camas para **{var_nombre_activo}** en esta semana. Seleccione una o varias camas en el paso 2 y presione '➕ Asignar Lote'.")
                 else:
                     cols_ver = ['Bloque', 'Lado', 'Cama', 'Fecha_Siembra', 'Cama_Completa', 'Plantas_Linea', 'Cortinas', 'Lineas_Cortina', 'Plantas']
                     cols_ver = [c for c in cols_ver if c in df_var_ejec_actual.columns]
@@ -906,9 +1002,31 @@ def render_siembra_module(db: Session):
                 if df_ejec_actual.empty:
                     st.info("💡 No hay camas registradas para esta semana de siembra.")
                 else:
+                    c_f_pl1, c_f_pl2, c_f_pl3 = st.columns([1.3, 1.2, 1.5], vertical_alignment="bottom")
+                    with c_f_pl1:
+                        grps_plano = ["Todos los Grupos"] + sorted(list(df_ejec_actual['Flor'].dropna().unique()))
+                        flt_grp_plano = st.selectbox("Filtrar por Grupo (Flor):", options=grps_plano, key=f"flt_pl_grp_{cod_sem_siembra}")
+                    with c_f_pl2:
+                        blqs_plano = ["Todos los Bloques"] + sorted(list(df_ejec_actual['Bloque'].dropna().unique()))
+                        flt_blq_plano = st.selectbox("Filtrar por Bloque:", options=blqs_plano, key=f"flt_pl_blq_{cod_sem_siembra}")
+                    with c_f_pl3:
+                        vars_plano = ["Todas las Variedades"] + sorted(list(df_ejec_actual['Variedad'].dropna().unique()))
+                        flt_var_plano = st.selectbox("Filtrar por Variedad:", options=vars_plano, key=f"flt_pl_var_{cod_sem_siembra}")
+
+                    df_plano_view = df_ejec_actual.copy()
+                    if flt_grp_plano != "Todos los Grupos":
+                        df_plano_view = df_plano_view[df_plano_view['Flor'] == flt_grp_plano]
+                    if flt_blq_plano != "Todos los Bloques":
+                        df_plano_view = df_plano_view[df_plano_view['Bloque'] == flt_blq_plano]
+                    if flt_var_plano != "Todas las Variedades":
+                        df_plano_view = df_plano_view[df_plano_view['Variedad'] == flt_var_plano]
+
+                    tot_pl_flt = int(pd.to_numeric(df_plano_view['Plantas'], errors='coerce').fillna(0).sum())
+                    st.caption(f"Mostrando **{len(df_plano_view)} camas** ({tot_pl_flt:,d} plantas registradas)")
+
                     cols_todo = ['Fecha_Siembra', 'Bloque', 'Lado', 'Cama', 'Flor', 'Variedad', 'Cama_Completa', 'Plantas_Linea', 'Cortinas', 'Lineas_Cortina', 'Plantas']
-                    cols_todo = [c for c in cols_todo if c in df_ejec_actual.columns]
-                    st.dataframe(df_ejec_actual[cols_todo], hide_index=True, width="stretch")
+                    cols_todo = [c for c in cols_todo if c in df_plano_view.columns]
+                    st.dataframe(df_plano_view[cols_todo], hide_index=True, width="stretch")
 
             # -----------------------------------------------------------------
             # PASO 4: BOTONERA DE GUARDADO, LIMPIEZA Y EMISIÓN PARA ROBOT RPA
@@ -957,7 +1075,6 @@ def render_siembra_module(db: Session):
                     'Cama_Completa', 'Plantas_Linea', 'Cortinas', 'Lineas_Cortina',
                     'Plantas', 'Observaciones'
                 ])
-                # Limpiar archivo y SQLite
                 cols_vacias = [
                     'Semana_Siembra', 'Fecha_Siembra', 'Bloque', 'Lado', 'Cama', 'Flor', 'Variedad',
                     'Cama_Completa', 'Plantas_Linea', 'Cortinas', 'Lineas_Cortina', 'Plantas',
@@ -968,9 +1085,11 @@ def render_siembra_module(db: Session):
                     from app.core.database import SessionLocal
                     from app.models.models import EjecucionSiembraDetalle
                     db_cl = SessionLocal()
-                    db_cl.query(EjecucionSiembraDetalle).delete()
-                    db_cl.commit()
-                    db_cl.close()
+                    try:
+                        db_cl.query(EjecucionSiembraDetalle).delete()
+                        db_cl.commit()
+                    finally:
+                        db_cl.close()
                 except Exception:
                     pass
                 if "df_camas_disp" in st.session_state:

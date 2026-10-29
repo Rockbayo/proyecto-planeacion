@@ -609,9 +609,11 @@ def consultar_camas_disponibles_campo(semana_siembra: str, db: Session = None, r
                 from app.core.database import SessionLocal
                 db = SessionLocal()
                 close_db = True
-            df_sem, _ = calcular_ocupacion_semanal_52w(db)
-            if close_db:
-                db.close()
+            try:
+                df_sem, _ = calcular_ocupacion_semanal_52w(db)
+            finally:
+                if close_db and db:
+                    db.close()
             if not df_sem.empty:
                 _CACHE_OCUPACION_DICT = {
                     str(r['Semana']).strip(): {
@@ -1054,7 +1056,7 @@ def obtener_dimensiones_camas_bloques(db: Session = None, base_area: str = "prod
 
         return info
     finally:
-        if close_on_exit:
+        if close_on_exit and local_db:
             local_db.close()
 
 def resolver_bloque_tentativo(sem_siembra: str, df_bloques_52w: pd.DataFrame = None, modo_bloque: str = "AUTO", dict_dimensiones: dict = None) -> tuple:
