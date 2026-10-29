@@ -269,6 +269,151 @@ def obtener_parametros_cama(bloque: str, lado: str, cama: str, df_camas: pd.Data
         "area": 58.625
     }
 
+
+def verificar_y_completar_detalle_siembra(
+    df_detalle: pd.DataFrame,
+    df_camas: pd.DataFrame = None,
+    map_var_flor: dict = None,
+    fecha_labor_defecto: str = None
+) -> tuple[pd.DataFrame, dict]:
+    """
+    Verifica y completa integralmente la grilla de siembra diaria:
+    1. Asigna automáticamente 'Flor' según la variedad (desde map_var_flor o base de datos).
+    2. Enlaza con el plano físico de camas ('Informacion_Camas'):
+       - Valida existencia física de la cama (Bloque + Lado + Cama).
+       - Obtiene cortinas estándar, líneas y calcula líneas/cortina reales.
+       - Si faltan líneas en el plano físico, alerta al operario y usa el promedio estándar (21.3).
+    3. Asegura coherencia de 'Cama Completa' vs número de cortinas registradas.
+    4. Calcula automáticamente las plantas: int(round(Líneas/Cortina * Cortinas * Plantas/Línea)).
+    5. Protege la fecha de labor para que no se corrompa por digitación manual.
+    6. Emite un dict de métricas y alertas de aseguramiento de calidad.
+    """
+    if df_detalle is None or df_detalle.empty:
+        return pd.DataFrame(), {
+            'total_camas_validas': 0, 'camas_ok': 0, 'camas_sin_lineas': 0,
+            'camas_discrepancia_cortinas': 0, 'camas_inexistentes': 0, 'alertas': []
+        }
+
+    if df_camas is None or df_camas.empty:
+        df_camas = cargar_informacion_camas()
+
+    fecha_uso = str(fecha_labor_defecto or date.today().isoformat())[:10]
+    df_res = df_detalle.copy()
+
+    cols_requeridas = [
+        'Bloque', 'Lado', 'Cama', 'Flor', 'Variedad', 'Fecha_Siembra',
+        'Cama_Completa', 'Plantas_Linea', 'Cortinas', 'Lineas_Cortina',
+        'Plantas', 'Verificacion', 'Observaciones'
+    ]
+    for col in cols_requeridas:
+        if col not in df_res.columns:
+            df_res[col] = ''
+
+    alertas = []
+    ok_count = 0
+    pend_lines_count = 0
+    curt_mismatch_count = 0
+    not_found_count = 0
+
+    for idx in df_res.index:
+        c_str = str(df_res.at[idx, 'Cama'] or '').strip()
+        v_str = str(df_res.at[idx, 'Variedad'] or '').strip()
+
+        # Proteger siempre la fecha con la fecha de la labor activa
+        df_res.at[idx, 'Fecha_Siembra'] = fecha_uso
+
+        if not c_str and not v_str:
+            df_res.at[idx, 'Verificacion'] = ''
+            continue
+
+        if not c_str or not v_str:
+            df_res.at[idx, 'Verificacion'] = '⚪ Incompleta (Cama o Variedad pendiente)'
+            continue
+
+        b_str = str(df_res.at[idx, 'Bloque'] or '01').replace('Bloque', '').strip().zfill(2)
+        l_str = str(df_res.at[idx, 'Lado'] or 'A').strip().upper()
+        c_clean = f"{int(c_str):03d}" if c_str.isdigit() else c_str.zfill(3)
+
+        df_res.at[idx, 'Bloque'] = b_str
+        df_res.at[idx, 'Lado'] = l_str
+        df_res.at[idx, 'Cama'] = c_clean
+        df_res.at[idx, 'Variedad'] = v_str
+
+        # 1. Asignar automáticamente Flor según la variedad
+        flor_auto = map_var_flor.get(v_str, '') if map_var_flor else ''
+        if not flor_auto:
+            flor_auto = str(df_res.at[idx, 'Flor'] or 'Estándar').strip()
+            if flor_auto in ['', 'nan', 'None']:
+                flor_auto = 'Estándar'
+        df_res.at[idx, 'Flor'] = flor_auto
+
+        # 2. Consultar plano físico de camas
+        p_cama = obtener_parametros_cama(b_str, l_str, c_clean, df_camas)
+        encontrada = p_cama.get('encontrada', False)
+        cort_plano = float(p_cama.get('cortinas', 10.0))
+        ratio_plano = p_cama.get('lineas_cortina')
+
+        # 3. Cortinas y densidad
+        cort_actual = df_res.at[idx, 'Cortinas']
+        try:
+            cort_val = float(cort_actual) if pd.notnull(cort_actual) and float(cort_actual) > 0 else cort_plano
+        except Exception:
+            cort_val = cort_plano
+        df_res.at[idx, 'Cortinas'] = round(cort_val, 1)
+
+        pl_lin_actual = df_res.at[idx, 'Plantas_Linea']
+        try:
+            pl_lin_val = int(pl_lin_actual) if pd.notnull(pl_lin_actual) and int(pl_lin_actual) > 0 else 24
+        except Exception:
+            pl_lin_val = 24
+        df_res.at[idx, 'Plantas_Linea'] = pl_lin_val
+
+        cama_comp_raw = str(df_res.at[idx, 'Cama_Completa'] or 'Si').strip().lower()
+        es_cama_completa = cama_comp_raw in ['si', 's', 'true', '1', 'cama completa']
+        df_res.at[idx, 'Cama_Completa'] = 'Si' if es_cama_completa else 'No'
+
+        # 4. Cálculo de líneas y plantas
+        if ratio_plano is not None and float(ratio_plano) > 0:
+            ratio_uso = float(ratio_plano)
+            tiene_lineas = True
+        else:
+            ratio_uso = 21.3
+            tiene_lineas = False
+
+        df_res.at[idx, 'Lineas_Cortina'] = round(ratio_uso, 2)
+        plantas_calc = int(round(ratio_uso * cort_val * pl_lin_val))
+        df_res.at[idx, 'Plantas'] = plantas_calc
+
+        # 5. Estado de Aseguramiento y Verificación
+        if not encontrada:
+            not_found_count += 1
+            st_text = '🔴 Cama no existe en plano'
+            alertas.append(f'Cama {b_str}{l_str}{c_clean}: No existe en el plano físico (verifique bloque y cama).')
+        elif not tiene_lineas:
+            pend_lines_count += 1
+            st_text = '🟡 Faltan líneas en plano'
+            alertas.append(f'Cama {b_str}{l_str}{c_clean}: No tiene líneas registradas en plano. Usando promedio estándar 21.3 lín/cort ({plantas_calc:,d} plantas).')
+        elif es_cama_completa and abs(cort_val - cort_plano) > 0.01:
+            curt_mismatch_count += 1
+            st_text = f'🟡 Revisar cortinas ({cort_val:.1f} vs {cort_plano:.1f})'
+            alertas.append(f'Cama {b_str}{l_str}{c_clean}: Marcada como Completa pero cortinas digitadas ({cort_val:.1f}) difieren del plano ({cort_plano:.1f}).')
+        else:
+            ok_count += 1
+            st_text = '🟢 OK Verificada'
+
+        df_res.at[idx, 'Verificacion'] = st_text
+
+    total_validas = ok_count + pend_lines_count + curt_mismatch_count + not_found_count
+    metrics = {
+        'total_camas_validas': total_validas,
+        'camas_ok': ok_count,
+        'camas_sin_lineas': pend_lines_count,
+        'camas_discrepancia_cortinas': curt_mismatch_count,
+        'camas_inexistentes': not_found_count,
+        'alertas': alertas
+    }
+    return df_res, metrics
+
 def cargar_detalle_ejecucion_siembra(semana_siembra: str = None) -> pd.DataFrame:
     """
     Carga el registro detallado cama a cama de la siembra real en campo ('Ejecucion_Real_Siembra_Detalle.csv').
