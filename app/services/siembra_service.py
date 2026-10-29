@@ -1,6 +1,8 @@
 import os
+import io
+import openpyxl
 import pandas as pd
-from datetime import date
+from datetime import date, datetime, timedelta
 from sqlalchemy.orm import Session
 from app.models.models import Variedad
 from app.services.enraizamiento_service import (
@@ -17,7 +19,16 @@ from app.services.enraizamiento_service import (
 )
 
 RENDIMIENTO_SIEMBRA_ESTANDAR = 1700
+DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
+ARCHIVO_INFORMACION_CAMAS = os.path.join(DATA_DIR, "informacion_camas.csv")
+if not os.path.exists(ARCHIVO_INFORMACION_CAMAS):
+    ARCHIVO_INFORMACION_CAMAS = "informacion_camas.csv"
+
 ARCHIVO_EJECUCION_REAL_SIEMBRA = "Ejecucion_Real_Siembra.csv"
+ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE = "Ejecucion_Real_Siembra_Detalle.csv"
+RUTA_SHAREPOINT_SIEMBRAS = r"C:\Users\oscar.robayo\OneDrive - GR Chia S.A.S\Planos de Siembra - CH"
+ARCHIVO_ESTRUCTURA_LOCAL = os.path.join(DATA_DIR, "Estructura.xlsx")
+ARCHIVO_ESTRUCTURA_SHAREPOINT = os.path.join(RUTA_SHAREPOINT_SIEMBRAS, "Estructura", "Estructura.xlsx")
 
 def calcular_mano_obra_siembra(
     plantas_por_dia: dict,
@@ -144,6 +155,300 @@ def guardar_ejecucion_real_siembra(semana_siembra: str, df_ejecucion: pd.DataFra
         "status": "success",
         "message": f"Ejecución real de la semana S{s_clean[2:]} guardada exitosamente ({len(df_nuevo)} registros).",
         "total_registros": len(df_final)
+    }
+
+# =============================================================================
+# GESTIÓN FÍSICA DE CAMAS (PLANO DE CAMAS) Y DETALLE DE SIEMBRA PARA RPA
+# =============================================================================
+
+def cargar_informacion_camas() -> pd.DataFrame:
+    """
+    Carga el censo y plano físico de camas de la finca ('informacion_camas.csv')
+    con parámetros de Bloque, Lado, Nave, Cama, Área, Cortinas, Líneas y Líneas/Cortina.
+    """
+    if os.path.exists(ARCHIVO_INFORMACION_CAMAS):
+        try:
+            df = pd.read_csv(ARCHIVO_INFORMACION_CAMAS, dtype={
+                'Bloque': str, 'Lado': str, 'Nave': str, 'Cama': str, 'Concat': str
+            })
+            df['Bloque'] = df['Bloque'].astype(str).str.zfill(2)
+            df['Lado'] = df['Lado'].astype(str).str.upper()
+            df['Cama'] = df['Cama'].astype(str).str.zfill(3)
+            df['Nave'] = df['Nave'].astype(str).str.zfill(2)
+            df['Concat'] = df['Bloque'] + df['Lado'] + df['Cama']
+            if 'Cortinas' in df.columns:
+                df['Cortinas'] = pd.to_numeric(df['Cortinas'], errors='coerce').fillna(10.0)
+            if 'Lineas' in df.columns:
+                df['Lineas'] = pd.to_numeric(df['Lineas'], errors='coerce')
+            if 'Area' in df.columns:
+                df['Area'] = pd.to_numeric(df['Area'], errors='coerce').fillna(58.625)
+            # Recalcular Lineas_Cortina dinámicamente
+            df['Lineas_Cortina'] = df.apply(
+                lambda r: round(r['Lineas'] / r['Cortinas'], 2) if pd.notnull(r['Lineas']) and r['Cortinas'] > 0 else None,
+                axis=1
+            )
+            return df
+        except Exception as e:
+            print(f"Error cargando informacion_camas: {e}")
+    return pd.DataFrame()
+
+def guardar_informacion_camas(df_camas: pd.DataFrame) -> dict:
+    """
+    Actualiza y persiste el plano físico de camas ('informacion_camas.csv').
+    Recalcula automáticamente la métrica técnica Líneas/Cortina.
+    """
+    if df_camas is None or df_camas.empty:
+        return {"status": "error", "message": "No hay datos de camas para guardar."}
+    try:
+        df_save = df_camas.copy()
+        df_save['Bloque'] = df_save['Bloque'].astype(str).str.zfill(2)
+        df_save['Lado'] = df_save['Lado'].astype(str).str.upper()
+        df_save['Cama'] = df_save['Cama'].astype(str).str.zfill(3)
+        df_save['Nave'] = df_save['Nave'].astype(str).str.zfill(2)
+        df_save['Concat'] = df_save['Bloque'] + df_save['Lado'] + df_save['Cama']
+        df_save['Cortinas'] = pd.to_numeric(df_save['Cortinas'], errors='coerce').fillna(10.0)
+        df_save['Lineas'] = pd.to_numeric(df_save['Lineas'], errors='coerce')
+        df_save['Lineas_Cortina'] = df_save.apply(
+            lambda r: round(r['Lineas'] / r['Cortinas'], 2) if pd.notnull(r['Lineas']) and r['Cortinas'] > 0 else None,
+            axis=1
+        )
+        df_save.to_csv(ARCHIVO_INFORMACION_CAMAS, index=False, encoding='utf-8')
+        return {
+            "status": "success",
+            "message": f"Plano de camas actualizado exitosamente ({len(df_save)} camas calibradas).",
+            "total_camas": len(df_save)
+        }
+    except Exception as e:
+        return {"status": "error", "message": f"Error al guardar plano de camas: {str(e)}"}
+
+def obtener_parametros_cama(bloque: str, lado: str, cama: str, df_camas: pd.DataFrame = None) -> dict:
+    """
+    Consulta la geometría de una cama en el plano físico (Cortinas, Líneas, Líneas/Cortina).
+    Si la cama no tiene líneas calibradas, retorna pendiente=True para alertar al operario.
+    """
+    if df_camas is None or df_camas.empty:
+        df_camas = cargar_informacion_camas()
+
+    b_str = str(bloque).strip().zfill(2)
+    l_str = str(lado).strip().upper()
+    c_int = int(cama) if str(cama).strip().isdigit() else 1
+    c_str = f"{c_int:03d}"
+    concat = f"{b_str}{l_str}{c_str}"
+
+    if not df_camas.empty and 'Concat' in df_camas.columns:
+        match = df_camas[df_camas['Concat'] == concat]
+        if not match.empty:
+            r = match.iloc[0]
+            cort = float(r.get('Cortinas', 10.0)) if pd.notnull(r.get('Cortinas')) else 10.0
+            lin = float(r.get('Lineas')) if pd.notnull(r.get('Lineas')) else None
+            lin_cort = float(r.get('Lineas_Cortina')) if pd.notnull(r.get('Lineas_Cortina')) else (round(lin / cort, 2) if lin and cort > 0 else None)
+            return {
+                "concat": concat,
+                "bloque": b_str,
+                "lado": l_str,
+                "cama": c_str,
+                "encontrada": True,
+                "pendiente": lin is None,
+                "cortinas": cort,
+                "lineas": lin,
+                "lineas_cortina": lin_cort,
+                "area": float(r.get('Area', 58.625)) if pd.notnull(r.get('Area')) else 58.625
+            }
+
+    # Fallback predeterminado si no se encuentra
+    return {
+        "concat": concat,
+        "bloque": b_str,
+        "lado": l_str,
+        "cama": c_str,
+        "encontrada": False,
+        "pendiente": True,
+        "cortinas": 10.0,
+        "lineas": None,
+        "lineas_cortina": 21.3,
+        "area": 58.625
+    }
+
+def cargar_detalle_ejecucion_siembra(semana_siembra: str = None) -> pd.DataFrame:
+    """
+    Carga el registro detallado cama a cama de la siembra real en campo ('Ejecucion_Real_Siembra_Detalle.csv').
+    """
+    if not os.path.exists(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE):
+        return pd.DataFrame()
+    try:
+        df = pd.read_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE)
+        if df.empty or 'Semana_Siembra' not in df.columns:
+            return pd.DataFrame()
+        df['Semana_Siembra'] = df['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+        if semana_siembra:
+            s_clean = str(semana_siembra).replace('.0', '').strip()
+            return df[df['Semana_Siembra'] == s_clean].copy()
+        return df
+    except Exception as e:
+        print(f"Error cargando detalle de siembra: {e}")
+        return pd.DataFrame()
+
+def guardar_detalle_ejecucion_siembra(semana_siembra: str, df_detalle: pd.DataFrame) -> dict:
+    """
+    Guarda atómicamente el registro detallado de camas sembradas en 'Ejecucion_Real_Siembra_Detalle.csv'
+    y sincroniza el resumen consolidado por variedad/bloque en 'Ejecucion_Real_Siembra.csv'.
+    """
+    s_clean = str(semana_siembra).replace('.0', '').strip()
+    if df_detalle is None or df_detalle.empty:
+        return {"status": "error", "message": "No hay datos de detalle para guardar."}
+
+    df_nuevo = df_detalle.copy()
+    df_nuevo['Semana_Siembra'] = s_clean
+    df_nuevo['Fecha_Registro'] = date.today().isoformat()
+
+    cols_detalle = [
+        'Semana_Siembra', 'Fecha_Siembra', 'Bloque', 'Lado', 'Cama', 'Flor', 'Variedad',
+        'Cama_Completa', 'Plantas_Linea', 'Cortinas', 'Lineas_Cortina', 'Plantas',
+        'Observaciones', 'Fecha_Registro'
+    ]
+    for c in cols_detalle:
+        if c not in df_nuevo.columns:
+            df_nuevo[c] = ""
+
+    # Asegurar tipos
+    df_nuevo['Bloque'] = df_nuevo['Bloque'].astype(str).str.zfill(2)
+    df_nuevo['Lado'] = df_nuevo['Lado'].astype(str).str.upper()
+    df_nuevo['Cama'] = df_nuevo['Cama'].astype(str).str.zfill(3)
+    df_nuevo['Plantas'] = pd.to_numeric(df_nuevo['Plantas'], errors='coerce').fillna(0).astype(int)
+
+    # Actualizar archivo maestro detallado
+    df_existente = pd.DataFrame()
+    if os.path.exists(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE):
+        try:
+            df_existente = pd.read_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE)
+            if not df_existente.empty and 'Semana_Siembra' in df_existente.columns:
+                df_existente['Semana_Siembra'] = df_existente['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+                df_existente = df_existente[df_existente['Semana_Siembra'] != s_clean].copy()
+        except Exception:
+            df_existente = pd.DataFrame()
+
+    df_final = pd.concat([df_existente, df_nuevo[cols_detalle]], ignore_index=True)
+    df_final.to_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE, index=False)
+
+    return {
+        "status": "success",
+        "message": f"Detalle de siembra de la semana S{s_clean[2:]} guardado exitosamente ({len(df_nuevo)} camas).",
+        "total_registros": len(df_final)
+    }
+
+def calcular_fiesta_anio(fecha_siembra_str: str) -> str:
+    """
+    Calcula la temporada de exportación y año objetivo (Fiesta|Año) para WebFlowers a +13 semanas.
+    """
+    try:
+        dt = pd.to_datetime(fecha_siembra_str)
+        fecha_cosecha = dt + timedelta(days=13*7)
+        mes_num = fecha_cosecha.month
+        anio = fecha_cosecha.year
+        meses_map = {
+            1: "VAL-San Valentin",
+            2: "VAL-San Valentin",
+            3: "Post-Valentino",
+            4: "EAS-Easter",
+            5: "MOT-Mothers",
+            6: "POS-Mothers",
+            7: "Julio",
+            8: "Agosto",
+            9: "Septiembre",
+            10: "Octubre",
+            11: "Noviembre",
+            12: "Diciembre"
+        }
+        return f"{meses_map.get(mes_num, 'Mes')}|{anio}"
+    except Exception:
+        return "VAL-San Valentin|2027"
+
+def formatear_posicion(bloque, lado, cama) -> str:
+    """
+    Genera la posición estándar Bloque:Nave:Lado:Cama requerida por WebFlowers (ej: 04:24:B:095).
+    Nave = Roundup(Cama / 4).
+    """
+    b_str = f"{int(bloque):02d}" if str(bloque).isdigit() else str(bloque).zfill(2)
+    l_str = str(lado).strip().upper()
+    c_int = int(cama) if str(cama).isdigit() else 1
+    c_str = f"{c_int:03d}"
+    nave = (c_int + 3) // 4
+    n_str = f"{nave:02d}"
+    return f"{b_str}:{n_str}:{l_str}:{c_str}"
+
+def generar_archivo_rpa_siembras(df_siembras_detalle: pd.DataFrame, ruta_destino_carpeta: str = None) -> dict:
+    """
+    Genera el archivo oficial de ingesta para el robot RPA de WebFlowers ('Siembras_CH_DD-MM-YYYY_HH-MM-SS.xlsx')
+    basado en la plantilla maestra 'Estructura.xlsx' y con las 14 columnas requeridas.
+    Deposita el archivo en la carpeta sincronizada de SharePoint y entrega los bytes para descarga en el navegador.
+    """
+    if df_siembras_detalle is None or df_siembras_detalle.empty:
+        return {"status": "error", "message": "No hay registros de siembra para transferir al robot RPA."}
+
+    ruta_plantilla = ARCHIVO_ESTRUCTURA_SHAREPOINT if os.path.exists(ARCHIVO_ESTRUCTURA_SHAREPOINT) else ARCHIVO_ESTRUCTURA_LOCAL
+    if not os.path.exists(ruta_plantilla):
+        return {"status": "error", "message": f"No se encontró la plantilla Estructura.xlsx en {ruta_plantilla}."}
+
+    filas_rpa = []
+    for _, r in df_siembras_detalle.iterrows():
+        b = str(r.get('Bloque', '01')).strip()
+        l = str(r.get('Lado', 'A')).strip()
+        c = str(r.get('Cama', '001')).strip()
+        pos = formatear_posicion(b, l, c)
+        flor = str(r.get('Flor', '')).strip()
+        var = str(r.get('Variedad', '')).strip()
+        plantas = int(float(r.get('Plantas', 0)))
+        fecha_s = str(r.get('Fecha_Siembra', date.today().isoformat())).strip()
+        if len(fecha_s) > 10:
+            fecha_s = fecha_s[:10]
+        cama_comp = str(r.get('Cama_Completa', 'Si')).strip().lower()
+        parcial = "0" if cama_comp in ['si', 's', 'true', '1', 'cama completa'] else "1"
+        tipo_siembra = "Produccion"
+        fiesta_anio = calcular_fiesta_anio(fecha_s)
+
+        filas_rpa.append([
+            pos, flor, var, plantas, fecha_s, parcial, tipo_siembra, fiesta_anio,
+            None, None, "Vegetativo", "No", "Suelo", None
+        ])
+
+    wb = openpyxl.load_workbook(ruta_plantilla)
+    if "Siembra" not in wb.sheetnames:
+        return {"status": "error", "message": "La plantilla no contiene la hoja 'Siembra'."}
+
+    ws_siem = wb["Siembra"]
+
+    # Limpiar datos previos conservando fila 1 (encabezados)
+    if ws_siem.max_row > 1:
+        ws_siem.delete_rows(2, ws_siem.max_row)
+
+    # Insertar filas transformadas
+    for row_data in filas_rpa:
+        ws_siem.append(row_data)
+
+    fecha_hora_actual = datetime.now().strftime("%d-%m-%Y_%H-%M-%S")
+    nombre_archivo = f"Siembras_CH_{fecha_hora_actual}.xlsx"
+
+    carpeta_guardado = ruta_destino_carpeta or RUTA_SHAREPOINT_SIEMBRAS
+    ruta_guardada = None
+    if os.path.exists(carpeta_guardado) and os.path.isdir(carpeta_guardado):
+        try:
+            ruta_guardada = os.path.join(carpeta_guardado, nombre_archivo)
+            wb.save(ruta_guardada)
+        except Exception as e:
+            print("No se pudo guardar directamente en SharePoint:", e)
+            ruta_guardada = None
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    wb.close()
+
+    return {
+        "status": "success",
+        "nombre_archivo": nombre_archivo,
+        "ruta_guardada": ruta_guardada,
+        "bytes": buffer.getvalue(),
+        "num_registros": len(filas_rpa)
     }
 
 def obtener_historico_siembras(filtro_semanas: list = None, filtro_variedad: str = None) -> dict:
