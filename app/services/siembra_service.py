@@ -270,11 +270,90 @@ def obtener_parametros_cama(bloque: str, lado: str, cama: str, df_camas: pd.Data
     }
 
 
+
+def obtener_disponibilidad_camas_campo(df_camas: pd.DataFrame = None) -> tuple[pd.DataFrame, dict, pd.DataFrame]:
+    """
+    Determina con exactitud el estado físico real de ocupación y disponibilidad de las camas de la finca,
+    mapeando el catálogo físico ('informacion_camas.csv') contra los planos de siembra activa ('Siembra Actual (16).xlsx'
+    y 'Ejecucion_Real_Siembra_Detalle.csv').
+    Retorna:
+    - df_camas_estado: DataFrame con cada cama clasificada como 'Libre' u 'Ocupada' (con variedad y fecha).
+    - dict_ocupadas: Mapa rápido por Concat (ej. '04B095': {'variedad': 'Spartak', 'fecha': '2026-10-22'}).
+    - df_resumen_bloques: Resumen agrupado por bloque (Total, Libres, Ocupadas, % Libre).
+    """
+    import glob
+    if df_camas is None or df_camas.empty:
+        df_camas = cargar_informacion_camas()
+
+    df_camas = df_camas.copy()
+    df_camas['b_str'] = df_camas['Bloque'].apply(lambda x: f"{int(float(x)):02d}" if pd.notnull(x) and str(x).replace('.','').isdigit() else str(x).zfill(2))
+    df_camas['l_str'] = df_camas['Lado'].astype(str).str.strip().str.upper()
+    df_camas['c_str'] = df_camas['Cama'].apply(lambda x: f"{int(float(x)):03d}" if pd.notnull(x) and str(x).replace('.','').isdigit() else str(x).zfill(3))
+    df_camas['Concat'] = df_camas['b_str'] + df_camas['l_str'] + df_camas['c_str']
+
+    camas_ocupadas = {}
+
+    # 1. Leer Siembra Actual de la finca
+    candidatos_act = glob.glob("Siembra Actual*.xlsx") + glob.glob("data/Siembra Actual*.xlsx")
+    if candidatos_act:
+        try:
+            df_act = pd.read_excel(candidatos_act[0])
+            for _, r in df_act.iterrows():
+                b = f"{int(float(r['Bloque'])):02d}" if pd.notnull(r.get('Bloque')) and str(r.get('Bloque')).replace('.','').isdigit() else ''
+                l = str(r.get('Lado', '')).strip().upper()
+                c = f"{int(float(r['Cama'])):03d}" if pd.notnull(r.get('Cama')) and str(r.get('Cama')).replace('.','').isdigit() else ''
+                if b and l and c:
+                    concat = f"{b}{l}{c}"
+                    camas_ocupadas[concat] = {
+                        'variedad': str(r.get('Variedad', '')).strip(),
+                        'flor': str(r.get('Flor', '')).strip(),
+                        'fecha_siembra': str(r.get('Fecha de siembra', ''))[:10],
+                        'plantas': int(float(r.get('Total plantas', 0))) if pd.notnull(r.get('Total plantas')) and str(r.get('Total plantas')).replace('.','').isdigit() else 0
+                    }
+        except Exception as e:
+            print("Aviso al leer Siembra Actual:", e)
+
+    # 2. Sumar ejecuciones registradas en plataforma
+    if os.path.exists(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE):
+        try:
+            df_ej = pd.read_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE, dtype=str)
+            for _, r in df_ej.iterrows():
+                b = str(r.get('Bloque', '')).strip().zfill(2)
+                l = str(r.get('Lado', '')).strip().upper()
+                c = f"{int(r['Cama']):03d}" if str(r.get('Cama', '')).strip().isdigit() else str(r.get('Cama', '')).strip().zfill(3)
+                if b and l and c:
+                    concat = f"{b}{l}{c}"
+                    if concat not in camas_ocupadas:
+                        camas_ocupadas[concat] = {
+                            'variedad': str(r.get('Variedad', '')).strip(),
+                            'flor': str(r.get('Flor', '')).strip(),
+                            'fecha_siembra': str(r.get('Fecha_Siembra', ''))[:10],
+                            'plantas': int(float(r.get('Plantas', 0))) if str(r.get('Plantas', '')).replace('.','').isdigit() else 0
+                        }
+        except Exception as e:
+            print("Aviso al leer detalle existente:", e)
+
+    df_camas['Estado_Campo'] = df_camas['Concat'].apply(lambda x: 'Ocupada' if x in camas_ocupadas else 'Libre')
+    df_camas['Variedad_Activa'] = df_camas['Concat'].apply(lambda x: camas_ocupadas[x]['variedad'] if x in camas_ocupadas else '')
+    df_camas['Fecha_Siembra_Activa'] = df_camas['Concat'].apply(lambda x: camas_ocupadas[x]['fecha_siembra'] if x in camas_ocupadas else '')
+
+    resumen = df_camas.groupby('b_str')['Estado_Campo'].value_counts().unstack(fill_value=0)
+    for col in ['Libre', 'Ocupada']:
+        if col not in resumen.columns:
+            resumen[col] = 0
+    resumen['Total'] = resumen['Libre'] + resumen['Ocupada']
+    resumen['Libres'] = resumen['Libre']
+    resumen['Ocupadas'] = resumen['Ocupada']
+    resumen['Pct_Libre'] = (resumen['Libre'] / resumen['Total'] * 100).round(1)
+
+    return df_camas, camas_ocupadas, resumen
+
 def verificar_y_completar_detalle_siembra(
     df_detalle: pd.DataFrame,
     df_camas: pd.DataFrame = None,
     map_var_flor: dict = None,
-    fecha_labor_defecto: str = None
+    fecha_labor_defecto: str = None,
+    dict_ocupadas: dict = None
 ) -> tuple[pd.DataFrame, dict]:
     """
     Verifica y completa integralmente la grilla de siembra diaria:
@@ -385,10 +464,16 @@ def verificar_y_completar_detalle_siembra(
         df_res.at[idx, 'Plantas'] = plantas_calc
 
         # 5. Estado de Aseguramiento y Verificación
+        concat_cama = f"{b_str}{l_str}{c_clean}"
         if not encontrada:
             not_found_count += 1
             st_text = '🔴 Cama no existe en plano'
             alertas.append(f'Cama {b_str}{l_str}{c_clean}: No existe en el plano físico (verifique bloque y cama).')
+        elif dict_ocupadas and concat_cama in dict_ocupadas:
+            info_oc = dict_ocupadas[concat_cama]
+            st_text = f"⚠️ Ocupada ({info_oc['variedad']})"
+            alertas.append(f"Cama {b_str}{l_str}{c_clean}: Ocupada en campo por {info_oc['variedad']} (sembrada {info_oc['fecha_siembra']}). Verifique rotación.")
+            ok_count += 1
         elif not tiene_lineas:
             pend_lines_count += 1
             st_text = '🟡 Faltan líneas en plano'
@@ -399,7 +484,7 @@ def verificar_y_completar_detalle_siembra(
             alertas.append(f'Cama {b_str}{l_str}{c_clean}: Marcada como Completa pero cortinas digitadas ({cort_val:.1f}) difieren del plano ({cort_plano:.1f}).')
         else:
             ok_count += 1
-            st_text = '🟢 OK Verificada'
+            st_text = '🟢 OK Verificada (Libre)'
 
         df_res.at[idx, 'Verificacion'] = st_text
 

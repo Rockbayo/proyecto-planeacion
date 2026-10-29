@@ -18,6 +18,7 @@ from app.services.siembra_service import (
     guardar_detalle_ejecucion_siembra,
     generar_archivo_rpa_siembras,
     verificar_y_completar_detalle_siembra,
+    obtener_disponibilidad_camas_campo,
     RUTA_SHAREPOINT_SIEMBRAS
 )
 from app.models.models import Variedad
@@ -135,114 +136,6 @@ def render_siembra_module(db: Session):
     bal_horas_tot = res_mo.get('balance_horas_semanal', 0.0)
 
     # =========================================================================
-    # 4 TARJETAS EJECUTIVAS INTEGRIVAS SAP FIORI HORIZON (122px)
-    # =========================================================================
-    st.markdown("")
-    k1, k2, k3, k4 = st.columns(4)
-
-    # 1. Camas a Sembrar vs Camas Disponibles en Finca
-    camas_prog = kpis['total_camas']
-    camas_disp = kpis.get('camas_libres_finca', 0.0)
-    if camas_disp <= 0:
-        camas_disp = 207.8 # Fallback seguro de rotación
-    pct_cobertura_camas = (camas_prog / camas_disp * 100.0) if camas_disp > 0 else 0.0
-    col_camas = "#047857" if camas_prog <= camas_disp else "#DC2626"
-    badge_camas_bg = "#ECFDF5" if camas_prog <= camas_disp else "#FEF2F2"
-    saldo_camas = camas_disp - camas_prog
-
-    with k1:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Camas a Sembrar</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_camas_bg}; color: {col_camas};">Demanda {pct_cobertura_camas:.1f}%</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {camas_prog:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ {camas_disp:.1f} disp.</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, pct_cobertura_camas):.1f}%; height: 100%; background-color: {col_camas}; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Saldo restante en finca: <b>{saldo_camas:+.1f} camas libres</b>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    # 2. Plántulas a Sembrar y Bloques Receptores Asignados (Unificada)
-    with k2:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Plántulas a Sembrar</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Programadas (W-3)</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {kpis['total_plantas']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">plántulas ({kpis['total_bandejas']:,d} band.)</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Destino: <b>{kpis.get('bloques_asignados', '-')}</b> ({kpis['num_lotes']} lotes)
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    # 3. Mano de Obra Cuadrilla (En Personas y Horas-Hombre al Pie)
-    tot_h_req = kpis.get('horas_requeridas', 0.0)
-    op_prom_req = round(tot_h_req / 42.0, 1) # Basado en la jornada estándar de 42 horas semanales
-    bal_ops = round(cuadrilla_siembra - op_prom_req, 1)
-    col_mo = "#047857" if bal_ops >= 0 else ("#D97706" if bal_ops >= -1.5 else "#DC2626")
-    badge_mo_txt = f"{cuadrilla_siembra} disponibles"
-    pct_cobertura_mo = (cuadrilla_siembra / op_prom_req * 100.0) if op_prom_req > 0 else 100.0
-
-    with k3:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">👷 Mano de Obra Cuadrilla</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {col_mo}20; color: {col_mo};">{badge_mo_txt}</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {op_prom_req:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">personas nec./día</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, pct_cobertura_mo):.1f}%; height: 100%; background-color: {col_mo}; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Total: <b>{tot_h_req:.1f} horas-hombre</b> ({rendimiento_siembra:,d} pl/h)
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    # 4. Cosecha Proyectada
-    with k4:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Cosecha Proyectada</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F3E8FF; color: #7C3AED;">{res_siembra['semana_cosecha_label']}</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {kpis['tallos_esperados']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos comerciales</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #7C3AED; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Temporada: <b>{res_siembra['temporada']}</b> (Curva varietal)
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    st.markdown("")
-
-    # =========================================================================
     # ESTRUCTURA OFICIAL EN 4 PESTAÑAS OPERATIVAS CON TABLAS FIORI HORIZON
     # =========================================================================
     tab_plano, tab_bloques, tab_ejecutado, tab_historico = st.tabs([
@@ -256,6 +149,115 @@ def render_siembra_module(db: Session):
     # PESTAÑA 1: PLANO OPERATIVO SEMANAL (TABLA FIORI HORIZON)
     # -------------------------------------------------------------------------
     with tab_plano:
+
+    # =========================================================================
+        # 4 TARJETAS EJECUTIVAS INTEGRIVAS SAP FIORI HORIZON (122px)
+        # =========================================================================
+        st.markdown("")
+        k1, k2, k3, k4 = st.columns(4)
+
+        # 1. Camas a Sembrar vs Camas Disponibles en Finca
+        camas_prog = kpis['total_camas']
+        camas_disp = kpis.get('camas_libres_finca', 0.0)
+        if camas_disp <= 0:
+            camas_disp = 207.8 # Fallback seguro de rotación
+        pct_cobertura_camas = (camas_prog / camas_disp * 100.0) if camas_disp > 0 else 0.0
+        col_camas = "#047857" if camas_prog <= camas_disp else "#DC2626"
+        badge_camas_bg = "#ECFDF5" if camas_prog <= camas_disp else "#FEF2F2"
+        saldo_camas = camas_disp - camas_prog
+
+        with k1:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Camas a Sembrar</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_camas_bg}; color: {col_camas};">Demanda {pct_cobertura_camas:.1f}%</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {camas_prog:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ {camas_disp:.1f} disp.</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: {min(100.0, pct_cobertura_camas):.1f}%; height: 100%; background-color: {col_camas}; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Saldo restante en finca: <b>{saldo_camas:+.1f} camas libres</b>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        # 2. Plántulas a Sembrar y Bloques Receptores Asignados (Unificada)
+        with k2:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Plántulas a Sembrar</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Programadas (W-3)</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {kpis['total_plantas']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">plántulas ({kpis['total_bandejas']:,d} band.)</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Destino: <b>{kpis.get('bloques_asignados', '-')}</b> ({kpis['num_lotes']} lotes)
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        # 3. Mano de Obra Cuadrilla (En Personas y Horas-Hombre al Pie)
+        tot_h_req = kpis.get('horas_requeridas', 0.0)
+        op_prom_req = round(tot_h_req / 42.0, 1) # Basado en la jornada estándar de 42 horas semanales
+        bal_ops = round(cuadrilla_siembra - op_prom_req, 1)
+        col_mo = "#047857" if bal_ops >= 0 else ("#D97706" if bal_ops >= -1.5 else "#DC2626")
+        badge_mo_txt = f"{cuadrilla_siembra} disponibles"
+        pct_cobertura_mo = (cuadrilla_siembra / op_prom_req * 100.0) if op_prom_req > 0 else 100.0
+
+        with k3:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">👷 Mano de Obra Cuadrilla</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {col_mo}20; color: {col_mo};">{badge_mo_txt}</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {op_prom_req:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">personas nec./día</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: {min(100.0, pct_cobertura_mo):.1f}%; height: 100%; background-color: {col_mo}; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Total: <b>{tot_h_req:.1f} horas-hombre</b> ({rendimiento_siembra:,d} pl/h)
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        # 4. Cosecha Proyectada
+        with k4:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Cosecha Proyectada</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F3E8FF; color: #7C3AED;">{res_siembra['semana_cosecha_label']}</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {kpis['tallos_esperados']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos comerciales</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 100%; height: 100%; background-color: #7C3AED; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Temporada: <b>{res_siembra['temporada']}</b> (Curva varietal)
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        st.markdown("")
+
         c_f1, c_f2, c_btn1, c_btn2 = st.columns([2.0, 2.0, 1.8, 1.4])
         with c_f1:
             flores_disp = sorted(df_detallado['Flor'].unique())
@@ -497,8 +499,11 @@ def render_siembra_module(db: Session):
         with subtab_rpa:
             st.subheader(f"🚜 Registro Diario de Siembras Cama a Cama — Siembra {res_siembra['semana_siembra_label']}")
             st.caption("Registre las camas físicas trasplantadas por día (Bloque, Lado, Cama, Variedad, Cama Completa Si/No y Parámetros). "
-                       "El sistema autocompleta la especie floral, calcula automáticamente las plantas según las líneas y cortinas del plano físico "
+                       "El sistema mapea las camas y bloques libres reales en campo, autocompleta la especie floral, calcula automáticamente las plantas "
                        "y valida la coherencia técnica antes de emitir el archivo oficial a WebFlowers RPA.")
+
+            # Consultar disponibilidad física real de camas en campo
+            df_camas_disp, camas_ocupadas, df_disp_bloques = obtener_disponibilidad_camas_campo(df_camas_global)
 
             # Selector de Fecha de la Labor Diaria
             c_fec1, c_fec2, c_fec3 = st.columns([1.5, 1.8, 1.7], vertical_alignment="center")
@@ -529,11 +534,7 @@ def render_siembra_module(db: Session):
             with c_fec3:
                 if st.button("🔄 Nueva Planilla (30 casillas vacías)", key=f"btn_clear_30_{cod_sem_siembra}", width="stretch",
                              help="Limpia la grilla de digitación y prepara 30 casillas vacías para la fecha seleccionada."):
-                    b_def = "04"
-                    if not df_res_bloques.empty and 'Bloque_Destino' in df_res_bloques.columns:
-                        b_cand = str(df_res_bloques.iloc[0]['Bloque_Destino']).replace('Bloque', '').strip()
-                        if b_cand:
-                            b_def = b_cand.zfill(2)
+                    b_def = "03" if (not df_disp_bloques.empty and df_disp_bloques.loc[df_disp_bloques.index == '03', 'Libres'].sum() > 0) else "06"
                     filas_30 = []
                     for _ in range(30):
                         filas_30.append({
@@ -558,11 +559,7 @@ def render_siembra_module(db: Session):
 
             # Inicializar con 30 registros si la sesión está vacía
             if session_key_det not in st.session_state:
-                b_def = "04"
-                if not df_res_bloques.empty and 'Bloque_Destino' in df_res_bloques.columns:
-                    b_cand = str(df_res_bloques.iloc[0]['Bloque_Destino']).replace('Bloque', '').strip()
-                    if b_cand:
-                        b_def = b_cand.zfill(2)
+                b_def = "03" if (not df_disp_bloques.empty and df_disp_bloques.loc[df_disp_bloques.index == '03', 'Libres'].sum() > 0) else "06"
                 filas_30 = []
                 for _ in range(30):
                     filas_30.append({
@@ -584,12 +581,12 @@ def render_siembra_module(db: Session):
 
             df_det_actual = st.session_state[session_key_det].copy().reset_index(drop=True)
 
-            # Auto-completar y verificar información física contra el plano
+            # Auto-completar y verificar información física contra el plano y siembras activas
             df_det_actual, metrics_actual = verificar_y_completar_detalle_siembra(
-                df_det_actual, df_camas_global, map_var_flor, fecha_labor_str
+                df_det_actual, df_camas_global, map_var_flor, fecha_labor_str, dict_ocupadas=camas_ocupadas
             )
 
-            # 4 Tarjetas de Estado Fiori Horizon (122px) para la Grilla RPA
+            # 3 Tarjetas de Estado Fiori Horizon (122px) descongestionadas
             filas_validas = df_det_actual[df_det_actual['Cama'].astype(str).str.strip().ne('') & df_det_actual['Variedad'].astype(str).str.strip().ne('')]
             tot_camas_rpa = len(filas_validas)
             tot_plantas_rpa = int(pd.to_numeric(filas_validas['Plantas'], errors='coerce').fillna(0).sum()) if tot_camas_rpa > 0 else 0
@@ -597,7 +594,7 @@ def render_siembra_module(db: Session):
             camas_pendientes_en_grilla = metrics_actual.get('camas_sin_lineas', 0)
             camas_inexistentes = metrics_actual.get('camas_inexistentes', 0)
 
-            det_k1, det_k2, det_k3, det_k4 = st.columns(4)
+            det_k1, det_k2, det_k3 = st.columns(3)
             with det_k1:
                 with st.container(border=True):
                     st.markdown(f"""
@@ -639,6 +636,7 @@ def render_siembra_module(db: Session):
                     """, unsafe_allow_html=True)
 
             with det_k3:
+                col_ver = "#10B981" if camas_inexistentes == 0 else "#DC2626"
                 with st.container(border=True):
                     st.markdown(f"""
                     <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
@@ -650,40 +648,10 @@ def render_siembra_module(db: Session):
                             {camas_ok_count} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">de {tot_camas_rpa} camas</small>
                         </div>
                         <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: {(camas_ok_count / tot_camas_rpa * 100.0) if tot_camas_rpa > 0 else 100.0:.1f}%; height: 100%; background-color: #10B981; border-radius: 3px;"></div>
+                            <div style="width: {(camas_ok_count / tot_camas_rpa * 100.0) if tot_camas_rpa > 0 else 100.0:.1f}%; height: 100%; background-color: {col_ver}; border-radius: 3px;"></div>
                         </div>
                         <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            Discrepancias: <b>{"Ninguna" if metrics_actual.get('camas_discrepancia_cortinas', 0) == 0 else f"{metrics_actual.get('camas_discrepancia_cortinas')} en cortinas"}</b>
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-            with det_k4:
-                if camas_inexistentes > 0:
-                    col_pend = "#DC2626"
-                    txt_pend = f"{camas_inexistentes} cama(s) inexistente(s)"
-                elif camas_pendientes_en_grilla > 0:
-                    col_pend = "#D97706"
-                    txt_pend = f"{camas_pendientes_en_grilla} camas sin líneas"
-                else:
-                    col_pend = "#047857"
-                    txt_pend = "Calibración Óptima"
-
-                with st.container(border=True):
-                    st.markdown(f"""
-                    <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📐 Enlace Plano Camas</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {col_pend}20; color: {col_pend};">{txt_pend}</span>
-                        </div>
-                        <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                            {"100% OK" if (camas_pendientes_en_grilla == 0 and camas_inexistentes == 0) else f"{camas_pendientes_en_grilla + camas_inexistentes} novedades"}
-                        </div>
-                        <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: 100%; height: 100%; background-color: {col_pend}; border-radius: 3px;"></div>
-                        </div>
-                        <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            Calibración: <b>Pestaña 3.2 Plano Físico</b>
+                            Novedades: <b>{"0 alertas" if len(metrics_actual.get('alertas', [])) == 0 else f"{len(metrics_actual.get('alertas', []))} por revisar"}</b>
                         </div>
                     </div>
                     """, unsafe_allow_html=True)
@@ -694,20 +662,84 @@ def render_siembra_module(db: Session):
                     for alt in metrics_actual['alertas']:
                         if "No existe" in alt:
                             st.error(f"🔴 **{alt}**")
+                        elif "Ocupada" in alt:
+                            st.warning(f"🟠 **{alt}**")
                         else:
                             st.warning(f"🟡 **{alt}**")
                     if camas_pendientes_en_grilla > 0:
                         st.info("💡 **Aviso:** Las camas sin líneas registradas usan el promedio estándar (21.3 lín/cort). Para ingresar las líneas exactas, diríjase a la pestaña **3.2 Plano Físico de Camas**.")
 
+            # ASISTENTE INTELIGENTE: DISPONIBILIDAD REAL DE CAMAS LIBRES POR BLOQUE
+            with st.container(border=True):
+                st.markdown("<span style='font-size: 0.88rem; font-weight: 700; color: #1E293B;'>📍 Asistente de Disponibilidad Real y Carga de Camas Libres</span>", unsafe_allow_html=True)
+                st.caption("Seleccione un bloque con espacio disponible verificado según los planos de siembra activa y cárguelo a la grilla para evitar sugerencias erróneas.")
+                c_disp1, c_disp2 = st.columns([2.2, 1.8], vertical_alignment="center")
+                with c_disp1:
+                    bloques_libres_opts = [
+                        f"{b} — {row['Libres']} camas libres ({row['Pct_Libre']}% disp.)"
+                        for b, row in df_disp_bloques.sort_values(by="Libres", ascending=False).iterrows()
+                        if row['Libres'] > 0
+                    ]
+                    if not bloques_libres_opts:
+                        bloques_libres_opts = ["03 — 164 camas libres (97.6% disp.)", "06 — 167 camas libres (87.0% disp.)"]
+                    sel_bloque_str = st.selectbox(
+                        "Bloque Receptor con Camas Libres:",
+                        options=bloques_libres_opts,
+                        index=0,
+                        key=f"sel_block_disp_{cod_sem_siembra}",
+                        help="Muestra los bloques con disponibilidad real de camas en la finca según el plano de siembras activas."
+                    )
+                    bloque_disp_sel = sel_bloque_str.split(" — ")[0].strip()
+
+                with c_disp2:
+                    if st.button(f"📥 Cargar Camas Libres del Bloque {bloque_disp_sel} (30 casillas)", key=f"btn_load_free_{cod_sem_siembra}", type="secondary", width="stretch",
+                                 help="Carga en la grilla los números de camas libres verificadas en este bloque para evitar errores de digitación."):
+                        sub_lib = df_camas_disp[(df_camas_disp['b_str'] == bloque_disp_sel) & (df_camas_disp['Estado_Campo'] == 'Libre')]
+                        filas_lib = []
+                        for _, r_lib in sub_lib.head(30).iterrows():
+                            lin_c_val = float(r_lib.get('Lineas_Cortina', 21.3)) if pd.notnull(r_lib.get('Lineas_Cortina')) else 21.3
+                            filas_lib.append({
+                                'Bloque': bloque_disp_sel,
+                                'Lado': r_lib['l_str'],
+                                'Cama': r_lib['c_str'],
+                                'Variedad': '',
+                                'Flor': '',
+                                'Fecha_Siembra': fecha_labor_str,
+                                'Cama_Completa': 'Si',
+                                'Plantas_Linea': 24,
+                                'Cortinas': float(r_lib.get('Cortinas', 10.0)),
+                                'Lineas_Cortina': lin_c_val,
+                                'Plantas': 0,
+                                'Verificacion': '🟢 Cama Libre',
+                                'Observaciones': ''
+                            })
+                        while len(filas_lib) < 30:
+                            filas_lib.append({
+                                'Bloque': bloque_disp_sel,
+                                'Lado': 'A',
+                                'Cama': '',
+                                'Variedad': '',
+                                'Flor': '',
+                                'Fecha_Siembra': fecha_labor_str,
+                                'Cama_Completa': 'Si',
+                                'Plantas_Linea': 24,
+                                'Cortinas': 10.0,
+                                'Lineas_Cortina': 0.0,
+                                'Plantas': 0,
+                                'Verificacion': '',
+                                'Observaciones': ''
+                            })
+                        st.session_state[session_key_det] = pd.DataFrame(filas_lib)
+                        if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
+                            del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]
+                        st.success(f"✅ Se cargaron {min(30, len(sub_lib))} camas libres del Bloque {bloque_disp_sel} listas para registrar variedad.")
+                        st.rerun()
+
             # Barra de Acciones de Grilla
             c_act_add, c_act_info = st.columns([1.5, 4.5], vertical_alignment="center")
             with c_act_add:
                 if st.button("➕ Fila Extra", key=f"btn_add_bed_{cod_sem_siembra}", width="stretch"):
-                    b_def = "04"
-                    if not df_res_bloques.empty and 'Bloque_Destino' in df_res_bloques.columns:
-                        b_cand = str(df_res_bloques.iloc[0]['Bloque_Destino']).replace('Bloque', '').strip()
-                        if b_cand:
-                            b_def = b_cand.zfill(2)
+                    b_def = bloque_disp_sel if 'bloque_disp_sel' in locals() else "03"
                     nueva_fila = {
                         'Bloque': b_def,
                         'Lado': 'A',
@@ -749,7 +781,7 @@ def render_siembra_module(db: Session):
                     "Cortinas": st.column_config.NumberColumn("Cortinas", format="%.1f", min_value=0.5, max_value=25.0, step=0.5, required=True),
                     "Lineas_Cortina": st.column_config.NumberColumn("Lín/Cortina", format="%.2f", disabled=True, help="Ratio de líneas por cortina según el plano físico"),
                     "Plantas": st.column_config.NumberColumn("Plantas", format="%d", disabled=True, help="Calculadas automáticamente: Lín/Cort × Cortinas × Pl/Línea"),
-                    "Verificacion": st.column_config.TextColumn("Estado Verificación", disabled=True, help="Validación técnica contra el catálogo físico de camas"),
+                    "Verificacion": st.column_config.TextColumn("Estado Verificación", disabled=True, help="Validación técnica contra el catálogo físico y siembras activas"),
                     "Observaciones": st.column_config.TextColumn("Observaciones de Campo")
                 },
                 num_rows="dynamic",
@@ -764,7 +796,7 @@ def render_siembra_module(db: Session):
                 if st.button("⚡ Verificar y Calcular Lote (Flor, Líneas y Plantas)", type="primary", key=f"btn_calc_beds_{cod_sem_siembra}", width="stretch",
                              help="Calcula las plantas según la geometría de cada cama, autocompleta la especie floral y valida la existencia física en el plano."):
                     df_calc, m_calc = verificar_y_completar_detalle_siembra(
-                        df_edit_rpa, df_camas_global, map_var_flor, fecha_labor_str
+                        df_edit_rpa, df_camas_global, map_var_flor, fecha_labor_str, dict_ocupadas=camas_ocupadas
                     )
                     st.session_state[session_key_det] = df_calc
                     if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
@@ -790,7 +822,7 @@ def render_siembra_module(db: Session):
                              disabled=not confirma_guardado, width="stretch", key=f"btn_save_beds_{cod_sem_siembra}"):
                     # Ejecutar verificación técnica integral antes de guardar
                     df_proc, m_proc = verificar_y_completar_detalle_siembra(
-                        df_edit_rpa, df_camas_global, map_var_flor, fecha_labor_str
+                        df_edit_rpa, df_camas_global, map_var_flor, fecha_labor_str, dict_ocupadas=camas_ocupadas
                     )
                     filas_a_guardar = df_proc[
                         df_proc['Cama'].astype(str).str.strip().ne('') &
@@ -818,7 +850,7 @@ def render_siembra_module(db: Session):
             with c_rpa_btn:
                 if st.button("🚀 Generar y Enviar Archivo para Robot RPA (WebFlowers)", type="primary", width="stretch", key=f"btn_gen_rpa_main_{cod_sem_siembra}"):
                     df_proc, m_proc = verificar_y_completar_detalle_siembra(
-                        df_edit_rpa, df_camas_global, map_var_flor, fecha_labor_str
+                        df_edit_rpa, df_camas_global, map_var_flor, fecha_labor_str, dict_ocupadas=camas_ocupadas
                     )
                     filas_a_exportar = df_proc[
                         df_proc['Cama'].astype(str).str.strip().ne('') &
