@@ -84,27 +84,24 @@ def render_siembra_module(db: Session):
             help="Número de operarios disponibles en la cuadrilla de siembra en campo."
         )
 
-    # Si la semana seleccionada NO cuenta con ejecución real, bloquear y explicar didácticamente
+    # Si la semana seleccionada no cuenta con ejecución real previa en enraizamiento
     if not semana_sel.get('Tiene_Ejecucion_Real', False):
-        st.error(
-            f"⛔ **La Semana {semana_sel['Semana_Siembra_Label']} ({semana_sel['Semana_Siembra']}) no puede cargarse:**\n\n"
-            f"Aún no tiene ingresada la **Ejecución Real de Clavado** en el módulo de enraizamiento para su semana origen (**{semana_sel['Semana_Enraizamiento_Label']}**).\n\n"
-            "⚠️ **El sistema no simula que el plan se ejecutó al 100%**, ya que en campo únicamente es agronómicamente viable "
-            "programar las plántulas que efectivamente fueron clavadas y enraizadas en propagación con 3 semanas de anticipación."
+        st.info(
+            f"📋 **Plan de Ejecución en Campo del Material Enraizado — Semana {semana_sel['Semana_Siembra_Label']} ({semana_sel['Semana_Siembra']})**\n\n"
+            f"La programación operativa de siembra se habilita a partir de las plántulas efectivamente consolidadas en propagación "
+            f"durante la semana de enraizamiento origen **{semana_sel['Semana_Enraizamiento_Label']}** (W-3)."
         )
         with st.container(border=True):
             st.markdown(
-                f"#### 🔒 Bloqueo de Trazabilidad Agronómica — Siembra {semana_sel['Semana_Siembra_Label']}\n\n"
-                f"- **Semana de Enraizamiento Requerida (W-3):** `{semana_sel['Semana_Enraizamiento_Label']}` (`{semana_sel['Semana_Enraizamiento']}`)\n"
-                f"- **Temporada Proyectada:** {semana_sel['Temporada']} (Cosecha estimada: {semana_sel['Semana_Cosecha_Label']})\n"
-                f"- **Estado en Propagación:** `🔴 0 bandejas reales registradas (Pendiente de Clavado)`\n\n"
+                f"#### 🌿 Estado de Enlace con Propagación — {semana_sel['Semana_Siembra_Label']}\n\n"
+                f"- **Semana de Enraizamiento Origen (W-3):** `{semana_sel['Semana_Enraizamiento_Label']}` (`{semana_sel['Semana_Enraizamiento']}`)\n"
+                f"- **Temporada Proyectada:** {semana_sel['Temporada']} (Ventana estimada de corte: {semana_sel['Semana_Cosecha_Label']})\n"
+                f"- **Disponibilidad de Material:** `Pendiente de consolidación en enraizamiento`\n\n"
                 "---\n\n"
-                "##### 🛠️ ¿Cómo habilitar y emitir este Plano de Siembra?\n"
-                "1. En el menú de navegación lateral, ingrese a **📋 Plan de Enraizamiento**.\n"
-                f"2. Seleccione la semana **{semana_sel['Semana_Enraizamiento_Label']}** en el selector superior.\n"
-                "3. Abra la **Pestaña 3: ✅ Registro de Ejecutado Real**.\n"
-                "4. Digite las bandejas efectivamente clavadas por variedad y presione **'💾 Guardar Ejecutado'** o **'✅ Aprobar y Descontar de Inventario'**.\n"
-                f"5. Regrese a este módulo (**🌱 Plan de Siembra**): la semana **{semana_sel['Semana_Siembra_Label']}** se desbloqueará de inmediato reflejando exactamente las plántulas vivas disponibles para trasplante a campo."
+                "##### 💡 Flujo de Habilitación de Siembra:\n"
+                f"1. En el menú lateral, ingrese a **📋 Plan de Enraizamiento** y seleccione la semana **{semana_sel['Semana_Enraizamiento_Label']}**.\n"
+                "2. En la pestaña **✅ Registro de Ejecutado Real**, confirme o guarde las bandejas clavadas.\n"
+                f"3. Al volver a este módulo, el plano operativo de la semana **{semana_sel['Semana_Siembra_Label']}** se desplegará de inmediato con la asignación a bloques y cuadrilla de campo."
             )
         return
 
@@ -164,17 +161,17 @@ def render_siembra_module(db: Session):
             </div>
             """, unsafe_allow_html=True)
 
-    # 2. Material Vegetal Asegurado y Bloques Receptores Asignados (Unificada)
+    # 2. Plántulas a Sembrar y Bloques Receptores Asignados (Unificada)
     with k2:
         with st.container(border=True):
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌿 Plántulas Aseguradas</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Aseguradas (W-3)</span>
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Plántulas a Sembrar</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Programadas (W-3)</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {kpis['total_plantas']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes ({kpis['total_bandejas']:,d} band.)</small>
+                    {kpis['total_plantas']:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">plántulas ({kpis['total_bandejas']:,d} band.)</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
                     <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
@@ -229,7 +226,7 @@ def render_siembra_module(db: Session):
                     <div style="width: 100%; height: 100%; background-color: #7C3AED; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Temporada: <b>{res_siembra['temporada']}</b> (+11 semanas)
+                    Temporada: <b>{res_siembra['temporada']}</b> (Curva varietal)
                 </div>
             </div>
             """, unsafe_allow_html=True)
@@ -351,7 +348,7 @@ def render_siembra_module(db: Session):
         st.caption(
             "💡 **Cálculo Técnico de Siembra:** Cada cama estándar aloja ~5,200 plántulas enraizadas "
             "(aproximadamente 46 bandejas de 112 cavidades). La siembra se distribuye a lo largo de la semana para "
-            "concentrar la cosecha en el pico de floración proyectado a las 11 semanas."
+            "sincronizar la cosecha con la curva fenológica y pico de floración proyectado según cada variedad."
         )
 
     # -------------------------------------------------------------------------
@@ -650,7 +647,30 @@ def render_siembra_module(db: Session):
                 max_height="480px"
             )
         else:
-            st.warning("✏️ **Modo Edición Activado:** Puede ajustar las camas y plantas reales sembradas, el bloque definitivo y registrar observaciones. Al finalizar, presione 'Guardar Ejecución Real'.")
+            st.warning("✏️ **Modo Edición Activado:** Puede ajustar las camas y plantas reales sembradas, reasignar el bloque definitivo y registrar observaciones de campo. Al finalizar, presione 'Guardar Ejecución Real'.")
+
+            opciones_bloques = ["Bloque 01", "Bloque 02", "Bloque 03", "Bloque 04", "Bloque 05", "Bloque 06", "Invernadero"]
+            if 'Bloque_Real' in df_ej_actual.columns:
+                for b_exist in df_ej_actual['Bloque_Real'].dropna().unique():
+                    b_str = str(b_exist).strip()
+                    if b_str and b_str not in opciones_bloques:
+                        opciones_bloques.append(b_str)
+
+            with st.expander("🔄 Reasignación Rápida de Bloque (Cambio de Bloque en Lote)", expanded=False):
+                c_re1, c_re2, c_re3 = st.columns([2, 2, 1.2], vertical_alignment="bottom")
+                with c_re1:
+                    blqs_en_tabla = ["(Todos los bloques)"] + sorted([str(b) for b in df_ej_actual['Bloque_Real'].dropna().unique() if str(b).strip()])
+                    blq_origen = st.selectbox("Cambiar desde bloque:", blqs_en_tabla, key=f"sel_blq_orig_{cod_sem_siembra}")
+                with c_re2:
+                    blq_nuevo = st.selectbox("Reasignar hacia bloque:", opciones_bloques, key=f"sel_blq_dest_{cod_sem_siembra}")
+                with c_re3:
+                    if st.button("Aplicar a Tabla", key=f"btn_reasig_blq_{cod_sem_siembra}", width="stretch"):
+                        if blq_origen == "(Todos los bloques)":
+                            df_ej_actual['Bloque_Real'] = blq_nuevo
+                        else:
+                            df_ej_actual.loc[df_ej_actual['Bloque_Real'] == blq_origen, 'Bloque_Real'] = blq_nuevo
+                        st.session_state[session_key_siem] = df_ej_actual
+                        st.rerun()
 
             df_editado = st.data_editor(
                 df_ej_actual[cols_editor],
@@ -664,7 +684,7 @@ def render_siembra_module(db: Session):
                     "Plantas_Sembradas": st.column_config.NumberColumn("Plantas Prog.", format="%d", disabled=True),
                     "Plantas_Reales": st.column_config.NumberColumn("Plantas Reales", format="%d", min_value=0, max_value=500000, step=100, required=True),
                     "Bloque_Destino": st.column_config.TextColumn("Bloque Prog.", disabled=True),
-                    "Bloque_Real": st.column_config.TextColumn("Bloque Real"),
+                    "Bloque_Real": st.column_config.SelectboxColumn("Bloque Real", help="Seleccione el bloque definitivo donde se ejecutó la siembra", options=opciones_bloques, required=True),
                     "Dia_Real": st.column_config.SelectboxColumn("Día Real", options=["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]),
                     "Merma_Trasplante_%": st.column_config.NumberColumn("Merma Trasplante (%)", format="%.1f%%", min_value=0.0, max_value=50.0, step=0.1),
                     "Observaciones": st.column_config.TextColumn("Observaciones de Campo")
