@@ -2,7 +2,7 @@
 
 > **Memoria Institucional y Documentación Maestra del Proyecto**  
 > *Plataforma Integrada de Planeación de Demanda, Capacidad, Propagación y Campo*  
-> **Última Actualización:** 2026-10-28 | **Estándar Visual:** SAP Fiori Horizon UI  
+> **Última Actualización:** 2026-10-29 | **Estándar Visual:** SAP Fiori Horizon UI  
 > **Estado Técnico:** 10/10 Módulos Operativos (0 Runtime Exceptions, 0 Pyflakes Warnings)
 
 ---
@@ -46,7 +46,7 @@ flowchart TD
 | **5** | **🏗️ Ocupación** | `app/ui/ocupacion_ui.py` | `ocupacion_service.py` | Auditoría física de bloques (B01-B06 e INV) frente a `Planos sección.csv` (61,878 m²), balance estacional 52w y nivelación quirúrgica de picos. |
 | **6** | **🌱 Pedido de Esquejes** | `app/ui/pedido_ui.py` | `mva_service.py`<br/>`ocupacion_service.py` | Generación y exportación de requerimientos de esquejes a proveedores externos a +24 semanas, con detección de semanas de alta temporada (`config_temporadas.json`). |
 | **7** | **🌿 Plan de Enraizamiento** | `app/ui/enraizamiento_ui.py` | `enraizamiento_service.py` | Hoja de ruta semanal en bancos de propagación, compensación jerárquica de inventario en cuarto frío, registro de clavado real y auditoría plurianual. |
-| **8** | **🚜 Plan de Siembra en Campo** | `app/ui/siembra_ui.py` | `siembra_service.py` | Plano operativo semanal con asignación dinámica a bloques con camas libres de ocupación, cuadrilla con rendimiento parametrizable (1,700 pl/h), modo protegido de ejecutado real y PDF en 1 página. |
+| **8** | **🚜 Plan de Siembra en Campo** | `app/ui/siembra_ui.py` | `siembra_service.py` | Plano operativo semanal con asignación dinámica a bloques con camas libres de ocupación, cuadrilla con rendimiento parametrizable (1,700 pl/h), modo protegido de ejecutado real, reasignación por bloque (individual o por lote) y exportación a PDF/Excel. |
 | **9** | **📊 Rendimiento e Histórico** | `app/ui/curvas_ui.py` | `forecast_service.py` | Análisis de curvas de extracción real ($C_1$ a $C_{15}$), porcentajes de aprovechamiento histórico y simulación por tipo de flor. |
 | **10** | **🎯 Ajuste y Precisión** | `app/ui/accuracy_ui.py` | `calibracion_service.py` | Ingesta de reportes PER4 de Webflowers (`ReporteEstimadosVSRecepcion.xls`), grilla de 2,000 simulaciones y optimización segmentada por flor ($\alpha$ y ciclos). |
 
