@@ -349,6 +349,197 @@ def obtener_disponibilidad_camas_campo(df_camas: pd.DataFrame = None) -> tuple[p
 
     return df_camas, camas_ocupadas, resumen
 
+
+def obtener_variedades_programa_semanal(res_siembra: dict) -> list[dict]:
+    """
+    Extrae las variedades programadas para la semana actual a partir del plano operativo
+    generado desde el enraizamiento (res_siembra['df_plano_detallado']).
+    Retorna lista de diccionarios con:
+    'variedad', 'flor', 'color', 'plantas_programadas', 'camas_programadas', 'bandejas_programadas', 'bloque_sugerido'
+    """
+    if not res_siembra or 'df_plano_detallado' not in res_siembra:
+        return []
+    df_p = res_siembra['df_plano_detallado']
+    if df_p is None or df_p.empty:
+        return []
+
+    variedades = []
+    grp = df_p.groupby(['Variedad', 'Flor'], as_index=False).agg({
+        'Color': 'first',
+        'Plantas_Sembradas': 'sum',
+        'Camas_Campo': 'sum',
+        'Bandejas_112': 'sum',
+        'Bloque_Destino': lambda x: ', '.join(sorted(set(str(v) for v in x if str(v).strip())))
+    })
+
+    for _, r in grp.iterrows():
+        variedades.append({
+            'variedad': str(r['Variedad']).strip(),
+            'flor': str(r['Flor']).strip(),
+            'color': str(r['Color']).strip(),
+            'plantas_programadas': int(r['Plantas_Sembradas']),
+            'camas_programadas': round(float(r['Camas_Campo']), 1),
+            'bandejas_programadas': int(r['Bandejas_112']),
+            'bloque_sugerido': str(r['Bloque_Destino']).strip()
+        })
+
+    variedades.sort(key=lambda x: x['plantas_programadas'], reverse=True)
+    return variedades
+
+
+def calcular_disponibilidad_camas_con_saldos(
+    df_camas_global: pd.DataFrame,
+    camas_ocupadas_previas: dict,
+    df_ejecucion_semana: pd.DataFrame = None
+) -> tuple[pd.DataFrame, list[dict]]:
+    """
+    Calcula la disponibilidad real y precisa de camas considerando:
+    1. Ocupación histórica previa (Siembras Activas).
+    2. Ejecuciones de siembra registradas en la semana (tanto completas como parciales).
+    3. Saldos reales de cortinas disponibles por cama.
+    4. Cierre y bloqueo automático cuando una cama queda 100% llena (saldo == 0).
+    """
+    import re
+    if df_camas_global is None or df_camas_global.empty:
+        df_camas_global = cargar_informacion_camas()
+
+    df_camas = df_camas_global.copy()
+    if 'b_str' not in df_camas.columns:
+        df_camas['b_str'] = df_camas['Bloque'].apply(lambda x: f"{int(float(x)):02d}" if pd.notnull(x) and str(x).replace('.','').isdigit() else str(x).zfill(2))
+    if 'l_str' not in df_camas.columns:
+        df_camas['l_str'] = df_camas['Lado'].astype(str).str.strip().str.upper()
+    if 'c_str' not in df_camas.columns:
+        df_camas['c_str'] = df_camas['Cama'].apply(lambda x: f"{int(float(x)):03d}" if pd.notnull(x) and str(x).replace('.','').isdigit() else str(x).zfill(3))
+    if 'Concat' not in df_camas.columns:
+        df_camas['Concat'] = df_camas['b_str'] + df_camas['l_str'] + df_camas['c_str']
+
+    dict_ocup = camas_ocupadas_previas or {}
+
+    # Mapear ejecuciones acumuladas en la semana
+    ej_map = {}
+    if df_ejecucion_semana is not None and not df_ejecucion_semana.empty:
+        for _, r in df_ejecucion_semana.iterrows():
+            b = str(r.get('Bloque', '')).replace('Bloque', '').strip().zfill(2)
+            l = str(r.get('Lado', '')).strip().upper()
+            c = str(r.get('Cama', '')).strip()
+            m_full = re.match(r'^(\d+)[-_](\d+)[-_]?([a-zA-Z])$', c)
+            if m_full:
+                b = f"{int(m_full.group(1)):02d}"
+                c = f"{int(m_full.group(2)):03d}"
+                l = m_full.group(3).upper()
+            elif re.match(r'^\d+$', c):
+                c = f"{int(c):03d}"
+
+            concat_k = f"{b}{l}{c}"
+            if concat_k not in ej_map:
+                ej_map[concat_k] = []
+            ej_map[concat_k].append(r)
+
+    registros = []
+    disponibles = []
+
+    for _, c in df_camas.iterrows():
+        concat = str(c['Concat']).strip()
+        b_str = str(c['b_str']).strip()
+        l_str = str(c['l_str']).strip()
+        c_str = str(c['c_str']).strip()
+        cap_cort = float(c.get('Cortinas', 10.0)) if pd.notnull(c.get('Cortinas')) and float(c.get('Cortinas', 0)) > 0 else 10.0
+        lin_cort = float(c.get('Lineas_Cortina', 21.3)) if pd.notnull(c.get('Lineas_Cortina')) and float(c.get('Lineas_Cortina', 0)) > 0 else 21.3
+
+        ocup_prev = cap_cort if concat in dict_ocup else 0.0
+
+        cort_ej = 0.0
+        filas_ej = ej_map.get(concat, [])
+        for r_ej in filas_ej:
+            comp = str(r_ej.get('Cama_Completa', 'Si')).strip().lower() == 'si'
+            if comp:
+                cort_ej = max(0.0, cap_cort - ocup_prev)
+                break
+            else:
+                try:
+                    cort_ej += float(r_ej.get('Cortinas', 0.0))
+                except (ValueError, TypeError):
+                    cort_ej += 0.0
+
+        tot_ocup = ocup_prev + cort_ej
+        saldo_cort = max(0.0, cap_cort - tot_ocup)
+
+        if saldo_cort <= 0.001 or tot_ocup >= cap_cort:
+            estado = 'Ocupada'
+        elif tot_ocup > 0.001:
+            estado = 'Parcial'
+        else:
+            estado = 'Libre'
+
+        item = {
+            'Concat': concat,
+            'Bloque': b_str,
+            'Lado': l_str,
+            'Cama': c_str,
+            'Capacidad_Cortinas': cap_cort,
+            'Cortinas_Ocupadas': round(tot_ocup, 2),
+            'Saldo_Cortinas': round(saldo_cort, 2),
+            'Lineas_Cortina': lin_cort,
+            'Estado': estado,
+            'Variedad_Activa': dict_ocup.get(concat, {}).get('variedad', '') if concat in dict_ocup else ''
+        }
+        registros.append(item)
+
+        if estado in ['Libre', 'Parcial'] and saldo_cort > 0.001:
+            badge = "🟢 Libre" if estado == "Libre" else f"⚠️ Parcial ({saldo_cort:.1f}/{cap_cort:.1f} cort.)"
+            item_disp = dict(item)
+            item_disp['label'] = f"{b_str}-{c_str}-{l_str} — {badge}"
+            item_disp['cod_cama'] = f"{b_str}-{c_str}-{l_str}"
+            disponibles.append(item_disp)
+
+    df_saldos = pd.DataFrame(registros)
+    return df_saldos, disponibles
+
+
+def actualizar_geometria_cama_en_db(concat: str, cortinas: float, lineas_cortina: float, lineas: float = None) -> dict:
+    """
+    Actualiza en caliente la geometría física (cortinas y ratio líneas/cortina)
+    de una cama en la tabla SQLite CamaFisica y sincroniza el archivo en memoria.
+    """
+    import re
+    from app.core.database import SessionLocal
+    from app.models.models import CamaFisica
+    db_sess = SessionLocal()
+    try:
+        cama = db_sess.query(CamaFisica).filter(CamaFisica.concat == concat).first()
+        if not cama:
+            m = re.match(r'^(\d{2})([A-Z])(\d{3})$', concat)
+            b = m.group(1) if m else "01"
+            l = m.group(2) if m else "A"
+            c = m.group(3) if m else "001"
+            cama = CamaFisica(
+                concat=concat,
+                sede="CH",
+                bloque=b,
+                lado=l,
+                cama=c,
+                nave=1,
+                area_m2=58.625,
+                cortinas=cortinas,
+                lineas=lineas if lineas is not None else (cortinas * lineas_cortina),
+                lineas_cortina=lineas_cortina
+            )
+            db_sess.add(cama)
+        else:
+            cama.cortinas = float(cortinas)
+            if lineas is not None:
+                cama.lineas = float(lineas)
+            cama.lineas_cortina = float(lineas_cortina)
+
+        db_sess.commit()
+        return {"status": "success", "message": f"Geometría de cama {concat} calibrada a {cortinas:.1f} cortinas y {lineas_cortina:.2f} lín/cort."}
+    except Exception as e:
+        db_sess.rollback()
+        return {"status": "error", "message": f"Error actualizando geometría de cama: {str(e)}"}
+    finally:
+        db_sess.close()
+
+
 def verificar_y_completar_detalle_siembra(
     df_detalle: pd.DataFrame,
     df_camas: pd.DataFrame = None,
