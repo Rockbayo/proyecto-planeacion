@@ -22,6 +22,7 @@ from app.services.siembra_service import (
     obtener_variedades_programa_semanal,
     calcular_disponibilidad_camas_con_saldos,
     actualizar_geometria_cama_en_db,
+    ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE,
     RUTA_SHAREPOINT_SIEMBRAS
 )
 from app.models.models import Variedad
@@ -513,7 +514,7 @@ def render_siembra_module(db: Session):
 
             session_key_det = f"df_siem_det_{cod_sem_siembra}"
 
-            # 2. Inicializar DataFrame de ejecución si no existe
+            # 2. Inicializar DataFrame de ejecución limpio si no existe
             if session_key_det not in st.session_state:
                 df_hist_ini = cargar_detalle_ejecucion_siembra(cod_sem_siembra)
                 if not df_hist_ini.empty:
@@ -532,13 +533,24 @@ def render_siembra_module(db: Session):
                 df_camas_global, camas_ocupadas, df_ejec_actual
             )
 
-            # 4. Obtener variedades programadas a partir del enraizamiento
+            # 4. Obtener variedades programadas a partir del enraizamiento y calcular saldos dinámicos
             variedades_prog = obtener_variedades_programa_semanal(res_siembra)
             if not variedades_prog:
                 variedades_prog = [{
                     'variedad': v, 'flor': map_var_flor.get(v, 'Estándar'), 'color': 'Mix',
                     'plantas_programadas': 0, 'camas_programadas': 0.0, 'bandejas_programadas': 0, 'bloque_sugerido': '01'
                 } for v in variedades_opts]
+
+            # Calcular balance decreciente de plántulas por variedad
+            for v in variedades_prog:
+                v_nom = v['variedad']
+                v_meta = v['plantas_programadas']
+                df_v = df_ejec_actual[df_ejec_actual['Variedad'] == v_nom]
+                v_sem = int(pd.to_numeric(df_v['Plantas'], errors='coerce').fillna(0).sum()) if not df_v.empty else 0
+                v['plantas_sembradas'] = v_sem
+                v['camas_sembradas'] = len(df_v)
+                v['saldo_pendiente'] = max(0, v_meta - v_sem)
+                v['pct_cumplimiento'] = (v_sem / v_meta * 100.0) if v_meta > 0 else 0.0
 
             # 5. Tarjetas Fiori Horizon de Ejecución (122px)
             tot_pl_prog = kpis.get('total_plantas', 0)
@@ -618,7 +630,7 @@ def render_siembra_module(db: Session):
                     """, unsafe_allow_html=True)
 
             # -----------------------------------------------------------------
-            # PASO 1: SELECCIONAR LA VARIEDAD PROGRAMADA (W-3)
+            # PASO 1: SELECCIONAR LA VARIEDAD PROGRAMADA (CON SALDO DECRECIENTE)
             # -----------------------------------------------------------------
             st.markdown("")
             with st.container(border=True):
@@ -635,16 +647,22 @@ def render_siembra_module(db: Session):
                     fecha_labor_str = fecha_labor_dia.isoformat()
 
                 with c_v2:
-                    opciones_var_labels = [
-                        f"{v['variedad']} — {v['plantas_programadas']:,d} pl. ({v['camas_programadas']} camas | {v['flor']} - {v['color']})"
-                        for v in variedades_prog
-                    ]
+                    opciones_var_labels = []
+                    for v in variedades_prog:
+                        if v['saldo_pendiente'] <= 0 and v['plantas_programadas'] > 0:
+                            lbl = f"✅ {v['variedad']} — 100% COMPLETADA ({v['plantas_sembradas']:,d} pl. | 0 pendientes)"
+                        elif v['plantas_sembradas'] > 0:
+                            lbl = f"⏳ {v['variedad']} — Saldo: {v['saldo_pendiente']:,d} pl. ({v['plantas_sembradas']:,d} sembradas / {v['plantas_programadas']:,d} enraizadas)"
+                        else:
+                            lbl = f"🌱 {v['variedad']} — Saldo: {v['saldo_pendiente']:,d} pl. (0% sembradas | {v['flor']} - {v['color']})"
+                        opciones_var_labels.append(lbl)
+
                     var_sel_idx = st.selectbox(
                         "Variedad a Sembrar (Plan Semanal de Enraizamiento):",
                         options=range(len(variedades_prog)),
                         format_func=lambda idx: opciones_var_labels[idx],
                         key=f"sel_var_prog_{cod_sem_siembra}",
-                        help="Seleccione la variedad programada para esta semana según el plano operativo generado desde enraizamiento."
+                        help="Seleccione la variedad programada. El saldo pendiente disminuye en tiempo real conforme se asignan camas."
                     )
 
                 var_info_activa = variedades_prog[var_sel_idx]
@@ -653,14 +671,13 @@ def render_siembra_module(db: Session):
                 color_activo = var_info_activa['color']
                 meta_pl_var = var_info_activa['plantas_programadas']
                 meta_camas_var = var_info_activa['camas_programadas']
-
-                df_var_ejec = df_ejec_actual[df_ejec_actual['Variedad'] == var_nombre_activo]
-                pl_ejec_var = int(pd.to_numeric(df_var_ejec['Plantas'], errors='coerce').fillna(0).sum()) if not df_var_ejec.empty else 0
-                camas_ejec_var = len(df_var_ejec)
-                pct_var_cumpl = (pl_ejec_var / meta_pl_var * 100.0) if meta_pl_var > 0 else 0.0
+                pl_ejec_var = var_info_activa['plantas_sembradas']
+                camas_ejec_var = var_info_activa['camas_sembradas']
+                saldo_var_activo = var_info_activa['saldo_pendiente']
+                pct_var_cumpl = var_info_activa['pct_cumplimiento']
 
                 st.markdown(f"""
-                <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 10px 14px; margin-top: 6px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;">
+                <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 12px 16px; margin-top: 6px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;">
                     <div>
                         <span style="font-size: 0.85rem; color: #64748B;">Especie Floral:</span>
                         <b style="font-size: 0.95rem; color: #047857; margin-left: 4px;">🌼 {flor_activa}</b>
@@ -669,11 +686,19 @@ def render_siembra_module(db: Session):
                         <span style="margin-left: 12px; font-size: 0.85rem; color: #64748B;">Bloque Sugerido:</span>
                         <b style="font-size: 0.90rem; color: #0070F2; margin-left: 4px;">🏢 {var_info_activa.get('bloque_sugerido', '01')}</b>
                     </div>
-                    <div>
-                        <span style="font-size: 0.85rem; color: #64748B;">Meta Programada:</span>
-                        <b style="font-size: 0.90rem; color: #1E293B; margin-left: 4px;">{meta_pl_var:,d} plántulas ({meta_camas_var} camas)</b>
-                        <span style="margin-left: 14px; font-size: 0.85rem; color: #64748B;">Ejecutado:</span>
-                        <b style="font-size: 0.90rem; color: {'#047857' if pct_var_cumpl >= 95 else '#D97706'}; margin-left: 4px;">{pl_ejec_var:,d} plántulas ({camas_ejec_var} camas | {pct_var_cumpl:.1f}%)</b>
+                    <div style="display: flex; gap: 16px; align-items: center;">
+                        <div>
+                            <span style="font-size: 0.80rem; color: #64748B;">Total Enraizado:</span><br/>
+                            <b style="font-size: 0.95rem; color: #1E293B;">{meta_pl_var:,d} pl. <small style="color: #64748B;">({meta_camas_var} c.)</small></b>
+                        </div>
+                        <div>
+                            <span style="font-size: 0.80rem; color: #64748B;">Sembrado:</span><br/>
+                            <b style="font-size: 0.95rem; color: #0070F2;">{pl_ejec_var:,d} pl. <small style="color: #64748B;">({camas_ejec_var} c. | {pct_var_cumpl:.1f}%)</small></b>
+                        </div>
+                        <div style="background-color: {'#ECFDF5' if saldo_var_activo > 0 else '#F1F5F9'}; padding: 4px 12px; border-radius: 6px; border: 1px solid {'#A7F3D0' if saldo_var_activo > 0 else '#CBD5E1'}; text-align: right;">
+                            <span style="font-size: 0.76rem; font-weight: 600; color: {'#065F46' if saldo_var_activo > 0 else '#64748B'};">SALDO PENDIENTE:</span><br/>
+                            <b style="font-size: 1.15rem; color: {'#047857' if saldo_var_activo > 0 else '#475569'};">{saldo_var_activo:,d} pl.</b>
+                        </div>
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -763,7 +788,7 @@ def render_siembra_module(db: Session):
                             value=24,
                             step=1,
                             key=f"pl_linea_in_{concat_cama}",
-                            help="Dato real de densidad sembrada en campo reportada por la cuadrilla."
+                            help="Dato real de densidad sembrada en campo reportada por la cuadrilla (comúnmente 16, 17, 20 o 24 según variedad)."
                         )
 
                     with c_in2:
@@ -795,12 +820,29 @@ def render_siembra_module(db: Session):
                                 help=f"Ingrese las cortinas reales sembradas (Máximo disponible: {saldo_cort:.1f})"
                             )
 
-                    plantas_calculadas = int(round(cortinas_a_sembrar * lin_cort_cama * densidad_pl_linea))
+                    # Cálculo exacto de plantas conforme a la fórmula oficial de Siembras RPA
+                    plantas_calculadas = int(float(lin_cort_cama) * float(cortinas_a_sembrar) * int(densidad_pl_linea))
+
+                    # Control para no registrar más de lo enraizado
+                    variedad_completada = (saldo_var_activo <= 0 and meta_pl_var > 0)
+                    excede_enraizado = (plantas_calculadas > saldo_var_activo and saldo_var_activo > 0)
+
+                    permitir_excedente = False
+                    if excede_enraizado or variedad_completada:
+                        cort_sug = max(0.5, round(saldo_var_activo / (lin_cort_cama * densidad_pl_linea), 1)) if saldo_var_activo > 0 else 0.0
+                        if variedad_completada:
+                            st.warning(f"⛔ **Variedad 100% Completada:** Ya se sembraron las {meta_pl_var:,d} plántulas enraizadas para {var_nombre_activo}.")
+                        else:
+                            st.warning(f"⚠️ **Exceso sobre lo Enraizado:** Esta cama calcula **{plantas_calculadas:,d} plántulas**, superando el saldo disponible (**{saldo_var_activo:,d} pl.**). "
+                                       f"Para saldar exactamente sin exceder, siembre **{cort_sug:.1f} cortinas**.")
+                        permitir_excedente = st.checkbox("Autorizar registro de plántulas adicionales sobre el programa de enraizamiento", value=False, key=f"chk_exced_{concat_cama}")
 
                     with c_in4:
+                        btn_deshabilitado = (variedad_completada and not permitir_excedente) or (excede_enraizado and not permitir_excedente)
                         btn_asignar = st.button(
                             "➕ Asignar Cama",
                             type="primary",
+                            disabled=btn_deshabilitado,
                             width="stretch",
                             key=f"btn_asig_cama_{concat_cama}_{var_nombre_activo}",
                             help=f"Registra esta cama con {plantas_calculadas:,d} plantas para {var_nombre_activo}."
@@ -810,7 +852,7 @@ def render_siembra_module(db: Session):
                     alerta_bloqueo = "🔒 **Esta cama completará el 100% de su capacidad y quedará bloqueada para futuras siembras.**" if quedara_llena else f"ℹ️ Esta cama quedará con un saldo de **{saldo_cort - cortinas_a_sembrar:.1f} cortinas** disponible para otra variedad."
                     st.markdown(f"""
                     <div style="font-size: 0.82rem; color: #334155; margin-top: 6px;">
-                        🧮 <b>Cálculo:</b> {cortinas_a_sembrar:.1f} cortinas × {lin_cort_cama:.2f} lín/cort × {densidad_pl_linea} pl/lín = <b style="color: #047857; font-size: 0.90rem;">{plantas_calculadas:,d} plantas</b> | {alerta_bloqueo}
+                        🧮 <b>Fórmula Oficial RPA:</b> INT( {lin_cort_cama:.2f} lín/cort × {cortinas_a_sembrar:.1f} cortinas × {densidad_pl_linea} pl/lín ) = <b style="color: #047857; font-size: 0.90rem;">{plantas_calculadas:,d} plantas</b> | {alerta_bloqueo}
                     </div>
                     """, unsafe_allow_html=True)
 
@@ -831,25 +873,26 @@ def render_siembra_module(db: Session):
                         }
                         df_nueva_lista = pd.concat([df_ejec_actual, pd.DataFrame([nueva_fila])], ignore_index=True)
                         st.session_state[session_key_det] = df_nueva_lista
-                        st.success(f"✅ Cama {cama_obj_elegida['cod_cama']} asignada exitosamente a {var_nombre_activo} ({plantas_calculadas:,d} plantas).")
+                        st.success(f"✅ Cama {cama_obj_elegida['cod_cama']} asignada exitosamente a {var_nombre_activo} ({plantas_calculadas:,d} plantas). Saldo restante de variedad actualizado.")
                         st.rerun()
 
             # -----------------------------------------------------------------
             # PASO 3: TABLA DE CAMAS REGISTRADAS Y CONSOLIDADO DE LA SEMANA
             # -----------------------------------------------------------------
             st.markdown("")
+            df_var_ejec_actual = df_ejec_actual[df_ejec_actual['Variedad'] == var_nombre_activo]
             tab_var_camas, tab_todo_plano = st.tabs([
-                f"📋 Camas de {var_nombre_activo} ({len(df_var_ejec)} camas)",
+                f"📋 Camas de {var_nombre_activo} ({len(df_var_ejec_actual)} camas | {pl_ejec_var:,d} pl.)",
                 f"🌐 Plano Consolidado Semanal ({len(df_ejec_actual)} camas registradas)"
             ])
 
             with tab_var_camas:
-                if df_var_ejec.empty:
+                if df_var_ejec_actual.empty:
                     st.info(f"💡 Aún no se han asignado camas para **{var_nombre_activo}** en esta semana. Seleccione una cama en el paso 2 y presione '➕ Asignar Cama'.")
                 else:
                     cols_ver = ['Bloque', 'Lado', 'Cama', 'Fecha_Siembra', 'Cama_Completa', 'Plantas_Linea', 'Cortinas', 'Lineas_Cortina', 'Plantas']
-                    cols_ver = [c for c in cols_ver if c in df_var_ejec.columns]
-                    st.dataframe(df_var_ejec[cols_ver], hide_index=True, width="stretch")
+                    cols_ver = [c for c in cols_ver if c in df_var_ejec_actual.columns]
+                    st.dataframe(df_var_ejec_actual[cols_ver], hide_index=True, width="stretch")
 
                     c_del1, c_del2 = st.columns([3.0, 1.0])
                     with c_del2:
@@ -868,10 +911,10 @@ def render_siembra_module(db: Session):
                     st.dataframe(df_ejec_actual[cols_todo], hide_index=True, width="stretch")
 
             # -----------------------------------------------------------------
-            # PASO 4: BOTONERA DE GUARDADO Y EMISIÓN PARA ROBOT RPA WEBFLOWERS
+            # PASO 4: BOTONERA DE GUARDADO, LIMPIEZA Y EMISIÓN PARA ROBOT RPA
             # -----------------------------------------------------------------
             st.markdown("")
-            c_chk_sav, c_btn_sav, c_btn_rpa = st.columns([1.8, 1.2, 1.5], vertical_alignment="center")
+            c_chk_sav, c_btn_sav, c_btn_rpa, c_btn_clean = st.columns([1.8, 1.0, 1.2, 1.0], vertical_alignment="center")
 
             with c_chk_sav:
                 confirma_guardado = st.checkbox(
@@ -883,7 +926,7 @@ def render_siembra_module(db: Session):
 
             with c_btn_sav:
                 btn_save_act = st.button(
-                    "💾 Guardar Ejecución",
+                    "💾 Guardar",
                     type="primary" if confirma_guardado else "secondary",
                     disabled=not confirma_guardado,
                     width="stretch",
@@ -892,12 +935,48 @@ def render_siembra_module(db: Session):
 
             with c_btn_rpa:
                 btn_rpa_act = st.button(
-                    "🚀 Emitir WebFlowers RPA",
+                    "🚀 Emitir RPA",
                     type="primary",
                     width="stretch",
                     key=f"btn_gen_rpa_main_{cod_sem_siembra}",
                     help="Genera el archivo oficial de ingesta para el robot RPA."
                 )
+
+            with c_btn_clean:
+                btn_clean_all = st.button(
+                    "🧹 Limpiar Todo",
+                    type="secondary",
+                    width="stretch",
+                    key=f"btn_clean_all_beds_{cod_sem_siembra}",
+                    help="Borra las siembras de prueba registradas para reiniciar la semana limpia."
+                )
+
+            if btn_clean_all:
+                st.session_state[session_key_det] = pd.DataFrame(columns=[
+                    'Bloque', 'Lado', 'Cama', 'Flor', 'Variedad', 'Fecha_Siembra',
+                    'Cama_Completa', 'Plantas_Linea', 'Cortinas', 'Lineas_Cortina',
+                    'Plantas', 'Observaciones'
+                ])
+                # Limpiar archivo y SQLite
+                cols_vacias = [
+                    'Semana_Siembra', 'Fecha_Siembra', 'Bloque', 'Lado', 'Cama', 'Flor', 'Variedad',
+                    'Cama_Completa', 'Plantas_Linea', 'Cortinas', 'Lineas_Cortina', 'Plantas',
+                    'Observaciones', 'Fecha_Registro'
+                ]
+                pd.DataFrame(columns=cols_vacias).to_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE, index=False, encoding='utf-8')
+                try:
+                    from app.core.database import SessionLocal
+                    from app.models.models import EjecucionSiembraDetalle
+                    db_cl = SessionLocal()
+                    db_cl.query(EjecucionSiembraDetalle).delete()
+                    db_cl.commit()
+                    db_cl.close()
+                except Exception:
+                    pass
+                if "df_camas_disp" in st.session_state:
+                    del st.session_state["df_camas_disp"]
+                st.success("🧹 Registro de siembras de la semana limpiado por completo.")
+                st.rerun()
 
             if btn_save_act:
                 filas_guardar = df_ejec_actual[

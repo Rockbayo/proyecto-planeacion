@@ -443,8 +443,17 @@ def calcular_disponibilidad_camas_con_saldos(
         b_str = str(c['b_str']).strip()
         l_str = str(c['l_str']).strip()
         c_str = str(c['c_str']).strip()
-        cap_cort = float(c.get('Cortinas', 10.0)) if pd.notnull(c.get('Cortinas')) and float(c.get('Cortinas', 0)) > 0 else 10.0
-        lin_cort = float(c.get('Lineas_Cortina', 21.3)) if pd.notnull(c.get('Lineas_Cortina')) and float(c.get('Lineas_Cortina', 0)) > 0 else 21.3
+        fallbacks_lin_cort = {
+            '01': 20.91, '02': 21.35, '03': 22.67, '04': 21.43, '05': 20.50, '06': 21.30
+        }
+        fallbacks_cortinas = {
+            '01': 10.0, '02': 10.0, '03': 10.0, '04': 9.0, '05': 9.0, '06': 10.0
+        }
+        cap_def = fallbacks_cortinas.get(b_str, 10.0)
+        lin_def = fallbacks_lin_cort.get(b_str, 21.30)
+
+        cap_cort = float(c.get('Cortinas', cap_def)) if pd.notnull(c.get('Cortinas')) and float(c.get('Cortinas', 0)) > 0 else cap_def
+        lin_cort = float(c.get('Lineas_Cortina', lin_def)) if pd.notnull(c.get('Lineas_Cortina')) and float(c.get('Lineas_Cortina', 0)) > 0 else lin_def
 
         ocup_prev = cap_cort if concat in dict_ocup else 0.0
 
@@ -694,7 +703,7 @@ def verificar_y_completar_detalle_siembra(
             tiene_lineas = False
 
         df_res.at[idx, 'Lineas_Cortina'] = round(ratio_uso, 2)
-        plantas_calc = int(round(ratio_uso * cort_val * pl_lin_val))
+        plantas_calc = int(float(ratio_uso) * float(cort_val) * int(pl_lin_val))
         df_res.at[idx, 'Plantas'] = plantas_calc
 
         # 5. Estado de Aseguramiento y Verificación
