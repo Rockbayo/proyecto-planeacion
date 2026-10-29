@@ -46,7 +46,7 @@ flowchart TD
 | **5** | **🏗️ Ocupación** | `app/ui/ocupacion_ui.py` | `ocupacion_service.py` | Auditoría física de bloques (B01-B06 e INV) frente a `Planos sección.csv` (61,878 m²), balance estacional 52w y nivelación quirúrgica de picos. |
 | **6** | **🌱 Pedido de Esquejes** | `app/ui/pedido_ui.py` | `mva_service.py`<br/>`ocupacion_service.py` | Generación y exportación de requerimientos de esquejes a proveedores externos a +24 semanas, con detección de semanas de alta temporada (`config_temporadas.json`). |
 | **7** | **🌿 Plan de Enraizamiento** | `app/ui/enraizamiento_ui.py` | `enraizamiento_service.py` | Hoja de ruta semanal en bancos de propagación, compensación jerárquica de inventario en cuarto frío, registro de clavado real y auditoría plurianual. |
-| **8** | **🚜 Plan de Siembra en Campo** | `app/ui/siembra_ui.py` | `siembra_service.py` | Plano operativo semanal con asignación dinámica a bloques con camas libres de ocupación, cuadrilla con rendimiento parametrizable (1,700 pl/h), modo protegido de ejecutado real, reasignación por bloque (individual o por lote) y exportación a PDF/Excel. |
+| **8** | **🚜 Plan de Siembra en Campo** | `app/ui/siembra_ui.py` | `siembra_service.py` | Plano operativo semanal con asignación dinámica a bloques con camas libres, cuadrilla (1,700 pl/h), grilla de digitación física de camas, calibración del plano de camas (cortinas/líneas) y generación automática del archivo de entrada para el robot RPA de WebFlowers en SharePoint. |
 | **9** | **📊 Rendimiento e Histórico** | `app/ui/curvas_ui.py` | `forecast_service.py` | Análisis de curvas de extracción real ($C_1$ a $C_{15}$), porcentajes de aprovechamiento histórico y simulación por tipo de flor. |
 | **10** | **🎯 Ajuste y Precisión** | `app/ui/accuracy_ui.py` | `calibracion_service.py` | Ingesta de reportes PER4 de Webflowers (`ReporteEstimadosVSRecepcion.xls`), grilla de 2,000 simulaciones y optimización segmentada por flor ($\alpha$ y ciclos). |
 
@@ -88,6 +88,9 @@ flowchart TD
   - `Plan_Aprobado_Detallado.csv`: Requerimiento desglosado a nivel de lote/variedad derivado de `PedidoConsolidado_master.xlsx`.
   - `Ejecucion_Real_Enraizamiento.csv`: Bitácora histórica y vigente de bandejas clavadas en propagación.
   - `Ejecucion_Real_Siembra.csv`: Bitácora de trasplantes reales en campo, bloques receptores y porcentaje de merma.
+  - `Ejecucion_Real_Siembra_Detalle.csv`: Bitácora detallada cama por cama con parámetros físicos para WebFlowers.
+  - `informacion_camas.csv`: Catálogo físico y geométrico de las 1,152 camas de la finca (cortinas, líneas totales y ratio líneas/cortina).
+  - `Estructura.xlsx`: Plantilla oficial de WebFlowers RPA para la emisión automática de archivos `Siembras_CH_*.xlsx`.
   - `config_temporadas.json` y `config_capacidad.json`: Parámetros atemporales configurables por el usuario.
   - `parametros_calibrados.json`: Parámetros biológicos calibrados ($\alpha$, número de ciclos) segmentados por tipo de flor.
 
