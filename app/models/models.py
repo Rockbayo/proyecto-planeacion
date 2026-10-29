@@ -169,3 +169,162 @@ class FastTrackMVA(Base):
     variedad_nombre = Column(String, nullable=False)                  # Ej: Dropshot, Linette
     breeder = Column(String, nullable=True)
     observaciones = Column(String, nullable=True)
+
+
+# =============================================================================
+# MODELOS DE LA BASE DE DATOS UNIFICADA (SINGLE SOURCE OF TRUTH)
+# =============================================================================
+
+class CamaFisica(Base):
+    """
+    Catálogo físico y dimensional maestro de todas las camas de la finca (1,152 camas).
+    Almacena las cortinas estándar, líneas exactas y el ratio de líneas/cortina calibrado.
+    """
+    __tablename__ = "camas_fisicas"
+
+    id = Column(Integer, primary_key=True, index=True)
+    concat = Column(String(10), unique=True, index=True, nullable=False) # '01A001', '06B002'
+    sede = Column(String(10), default="CH", nullable=False)
+    bloque = Column(String(5), index=True, nullable=False)               # '01', '02', '03', '04', '05', '06'
+    nave = Column(Integer, nullable=False)                               # 1 a 26
+    lado = Column(String(2), nullable=False)                             # 'A', 'B'
+    cama = Column(String(5), index=True, nullable=False)                # '001' a '105'
+    area_m2 = Column(Float, nullable=False, default=58.625)
+    cortinas = Column(Float, nullable=False, default=10.0)
+    lineas = Column(Float, nullable=True)                               # Conteo físico de líneas
+    lineas_cortina = Column(Float, nullable=True)                       # Ratio: Lineas / Cortinas
+
+
+class SiembraActiva(Base):
+    """
+    Foto oficial y estado de ocupación actual de las camas en campo ('Siembra Actual').
+    Permite determinar al instante si una cama está libre u ocupada sin abrir archivos Excel.
+    """
+    __tablename__ = "siembras_activas"
+
+    id = Column(Integer, primary_key=True, index=True)
+    concat = Column(String(10), index=True, nullable=False)             # '01A101', '06B002'
+    sede = Column(String(10), default="CH", nullable=False)
+    bloque = Column(String(5), index=True, nullable=False)
+    nave = Column(Integer, nullable=True)
+    lado = Column(String(2), nullable=False)
+    cama = Column(String(5), nullable=False)
+    flor = Column(String(50), nullable=True)                            # 'Cushion', 'Daisy', etc.
+    color = Column(String(50), nullable=True)
+    variedad = Column(String(100), index=True, nullable=False)          # 'Sherpa', 'Alma', etc.
+    semana_siembra = Column(String(10), index=True, nullable=True)      # '202636'
+    fecha_siembra = Column(String(15), index=True, nullable=True)       # 'YYYY-MM-DD'
+    plantas = Column(Integer, default=0)
+    estado = Column(String(20), default="Ocupada", nullable=False)       # 'Ocupada', 'Libre', 'Cosechada'
+
+
+class EjecucionSiembraDetalle(Base):
+    """
+    Histórico transaccional oficial de las siembras diarias ejecutadas en campo.
+    Alimenta los cierres semanales y la emisión del archivo de ingesta WebFlowers RPA.
+    """
+    __tablename__ = "ejecucion_siembra_detalle"
+
+    id = Column(Integer, primary_key=True, index=True)
+    semana_siembra = Column(String(10), index=True, nullable=False)     # '202646'
+    fecha_siembra = Column(String(15), index=True, nullable=False)      # 'YYYY-MM-DD'
+    bloque = Column(String(5), nullable=False)
+    lado = Column(String(2), nullable=False)
+    cama = Column(String(10), nullable=False)                           # '06-002-B' o '002'
+    flor = Column(String(50), nullable=True)
+    variedad = Column(String(100), index=True, nullable=False)
+    cama_completa = Column(String(5), default="Si", nullable=False)
+    plantas_linea = Column(Integer, default=24, nullable=False)
+    cortinas = Column(Float, default=10.0, nullable=False)
+    lineas_cortina = Column(Float, default=21.3, nullable=False)
+    plantas = Column(Integer, default=0, nullable=False)
+    posicion_rpa = Column(String(30), nullable=True)                    # '06:01:B:002'
+    fecha_registro = Column(String(30), nullable=True)                  # Timestamp de inserción
+    observaciones = Column(String(255), nullable=True)
+
+
+class PlanAprobado(Base):
+    """
+    Plan Maestro S&OP Aprobado por la Dirección Comercial y Operativa (Semanas del ciclo).
+    Alimenta la programación, MVA y comparativas de capacidad.
+    """
+    __tablename__ = "plan_aprobado"
+
+    id = Column(Integer, primary_key=True, index=True)
+    semana = Column(Integer, index=True, nullable=False)                # 202640 a 202720
+    flor = Column(String(50), nullable=False)
+    color = Column(String(50), nullable=False)
+    variedad = Column(String(100), index=True, nullable=False)
+    tallos_pedidos = Column(Float, default=0.0, nullable=False)
+    tallos_producir = Column(Float, default=0.0, nullable=False)
+    diferencia = Column(Float, default=0.0, nullable=False)
+
+
+class CierreEnraizamiento(Base):
+    """
+    Cierre semanal oficial del área de propagación y enraizamiento.
+    Controla inventarios en frío, bajas de descarte y balance de esquejes.
+    """
+    __tablename__ = "cierre_enraizamiento"
+
+    id = Column(Integer, primary_key=True, index=True)
+    semana_enraizamiento = Column(Integer, index=True, nullable=False)
+    fecha_ingreso = Column(String(15), nullable=True)
+    flor = Column(String(50), nullable=True)
+    color = Column(String(50), nullable=True)
+    variedad = Column(String(100), index=True, nullable=False)
+    stock_cuarto_frio = Column(Integer, default=0, nullable=False)
+    esquejes_recepcion = Column(Integer, default=0, nullable=False)
+    bajas_descartes = Column(Integer, default=0, nullable=False)
+    total_disponible = Column(Integer, default=0, nullable=False)
+    esquejes_requeridos = Column(Integer, default=0, nullable=False)
+    diferencia = Column(Integer, default=0, nullable=False)
+    observaciones = Column(String(255), nullable=True)
+
+
+class InventarioEsquejes(Base):
+    """
+    Balance de inventario físico y recepciones de esquejes al inicio de semana (Lunes).
+    """
+    __tablename__ = "inventario_esquejes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    semana_enraizamiento = Column(Integer, index=True, nullable=False)
+    fecha_ingreso = Column(String(15), nullable=True)
+    flor = Column(String(50), nullable=True)
+    color = Column(String(50), nullable=True)
+    variedad = Column(String(100), index=True, nullable=False)
+    stock_cuarto_frio = Column(Integer, default=0, nullable=False)
+    esquejes_recepcion = Column(Integer, default=0, nullable=False)
+    diferencia_recepcion = Column(Integer, default=0, nullable=False)
+    total_disponible = Column(Integer, default=0, nullable=False)
+    esquejes_requeridos = Column(Integer, default=0, nullable=False)
+
+
+class HistoricoCurva(Base):
+    """
+    Histórico de curvas de floración y producción real por variedad y fecha de siembra.
+    """
+    __tablename__ = "historico_curvas"
+
+    id = Column(Integer, primary_key=True, index=True)
+    variedad = Column(String(100), index=True, nullable=False)
+    fecha_siembra = Column(String(15), nullable=True)
+    numero_plantas = Column(Integer, default=0, nullable=False)
+    fecha_desbotone = Column(String(15), nullable=True)
+    fecha_inicio_produccion = Column(String(15), nullable=True)
+    corte_1 = Column(Float, default=0.0)
+    corte_2 = Column(Float, default=0.0)
+    corte_3 = Column(Float, default=0.0)
+    corte_4 = Column(Float, default=0.0)
+    corte_5 = Column(Float, default=0.0)
+    corte_6 = Column(Float, default=0.0)
+    corte_7 = Column(Float, default=0.0)
+    corte_8 = Column(Float, default=0.0)
+    corte_9 = Column(Float, default=0.0)
+    corte_10 = Column(Float, default=0.0)
+    corte_11 = Column(Float, default=0.0)
+    corte_12 = Column(Float, default=0.0)
+    corte_13 = Column(Float, default=0.0)
+    corte_14 = Column(Float, default=0.0)
+    corte_15 = Column(Float, default=0.0)

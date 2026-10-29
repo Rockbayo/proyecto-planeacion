@@ -273,14 +273,15 @@ def obtener_parametros_cama(bloque: str, lado: str, cama: str, df_camas: pd.Data
 
 def obtener_disponibilidad_camas_campo(df_camas: pd.DataFrame = None) -> tuple[pd.DataFrame, dict, pd.DataFrame]:
     """
-    Determina con exactitud el estado físico real de ocupación y disponibilidad de las camas de la finca,
-    mapeando el catálogo físico ('informacion_camas.csv') contra los planos de siembra activa ('Siembra Actual (16).xlsx'
-    y 'Ejecucion_Real_Siembra_Detalle.csv').
-    Retorna:
-    - df_camas_estado: DataFrame con cada cama clasificada como 'Libre' u 'Ocupada' (con variedad y fecha).
-    - dict_ocupadas: Mapa rápido por Concat (ej. '04B095': {'variedad': 'Spartak', 'fecha': '2026-10-22'}).
-    - df_resumen_bloques: Resumen agrupado por bloque (Total, Libres, Ocupadas, % Libre).
+    Determina con exactitud el estado físico real de ocupación y disponibilidad de las camas de la finca.
+    Prioriza la consulta directa e indexada en SQLite (< 5ms) con fallback transparente a archivo plano.
     """
+    try:
+        from app.services.database_sync_service import obtener_disponibilidad_camas_desde_db
+        return obtener_disponibilidad_camas_desde_db()
+    except Exception:
+        pass
+
     import glob
     if df_camas is None or df_camas.empty:
         df_camas = cargar_informacion_camas()
@@ -639,9 +640,14 @@ def guardar_detalle_ejecucion_siembra(semana_siembra: str, df_detalle: pd.DataFr
     else:
         df_final = df_nuevo.copy()
 
-    # Guardar archivo maestro detallado sin la columna auxiliar de clave
+    # Guardar archivo maestro detallado y sincronizar en SQLite
     df_final_guardar = df_final[cols_detalle].copy()
     df_final_guardar.to_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE, index=False, encoding='utf-8')
+    try:
+        from app.services.database_sync_service import sincronizar_ejecucion_siembra
+        sincronizar_ejecucion_siembra(forzar=True)
+    except Exception:
+        pass
 
     # Total acumulado para la semana en curso
     total_semana = len(df_final_guardar[df_final_guardar['Semana_Siembra'] == s_clean])
