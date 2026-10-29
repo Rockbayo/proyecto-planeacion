@@ -290,14 +290,26 @@ def cargar_detalle_ejecucion_siembra(semana_siembra: str = None) -> pd.DataFrame
 
 def guardar_detalle_ejecucion_siembra(semana_siembra: str, df_detalle: pd.DataFrame) -> dict:
     """
-    Guarda atómicamente el registro detallado de camas sembradas en 'Ejecucion_Real_Siembra_Detalle.csv'
-    y sincroniza el resumen consolidado por variedad/bloque en 'Ejecucion_Real_Siembra.csv'.
+    Guarda de forma estrictamente IDEMPOTENTE el registro diario de camas sembradas
+    en 'Ejecucion_Real_Siembra_Detalle.csv' sin sobreescribir ni duplicar registros de días anteriores.
+    Clave de unicidad: (Semana_Siembra, Bloque, Lado, Cama, Fecha_Siembra).
     """
     s_clean = str(semana_siembra).replace('.0', '').strip()
     if df_detalle is None or df_detalle.empty:
         return {"status": "error", "message": "No hay datos de detalle para guardar."}
 
     df_nuevo = df_detalle.copy()
+    
+    # 1. Filtrar únicamente filas con Cama y Variedad válidas (ignorar plantillas vacías)
+    df_nuevo = df_nuevo[
+        df_nuevo['Cama'].astype(str).str.strip().ne('') &
+        df_nuevo['Cama'].astype(str).str.strip().ne('000') &
+        df_nuevo['Variedad'].astype(str).str.strip().ne('')
+    ].copy()
+
+    if df_nuevo.empty:
+        return {"status": "warning", "message": "No se encontraron camas con información completa (Cama y Variedad requeridas)."}
+
     df_nuevo['Semana_Siembra'] = s_clean
     df_nuevo['Fecha_Registro'] = date.today().isoformat()
 
@@ -310,30 +322,65 @@ def guardar_detalle_ejecucion_siembra(semana_siembra: str, df_detalle: pd.DataFr
         if c not in df_nuevo.columns:
             df_nuevo[c] = ""
 
-    # Asegurar tipos
+    # Normalizar formatos para unicidad exacta
     df_nuevo['Bloque'] = df_nuevo['Bloque'].astype(str).str.zfill(2)
     df_nuevo['Lado'] = df_nuevo['Lado'].astype(str).str.upper()
-    df_nuevo['Cama'] = df_nuevo['Cama'].astype(str).str.zfill(3)
+    df_nuevo['Cama'] = df_nuevo['Cama'].apply(lambda x: f"{int(x):03d}" if str(x).strip().isdigit() else str(x).strip().zfill(3))
+    df_nuevo['Fecha_Siembra'] = df_nuevo['Fecha_Siembra'].astype(str).str[:10]
     df_nuevo['Plantas'] = pd.to_numeric(df_nuevo['Plantas'], errors='coerce').fillna(0).astype(int)
 
-    # Actualizar archivo maestro detallado
+    # Clave de idempotencia
+    df_nuevo['Key_Idemp'] = (
+        df_nuevo['Semana_Siembra'] + "_" +
+        df_nuevo['Bloque'] + df_nuevo['Lado'] + df_nuevo['Cama'] + "_" +
+        df_nuevo['Fecha_Siembra']
+    )
+
+    # Si hay duplicados dentro del mismo lote que se envía hoy, conservar la última versión
+    df_nuevo = df_nuevo.drop_duplicates(subset=['Key_Idemp'], keep='last')
+
+    # Cargar archivo existente
     df_existente = pd.DataFrame()
     if os.path.exists(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE):
         try:
-            df_existente = pd.read_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE)
+            df_existente = pd.read_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE, dtype=str)
             if not df_existente.empty and 'Semana_Siembra' in df_existente.columns:
                 df_existente['Semana_Siembra'] = df_existente['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-                df_existente = df_existente[df_existente['Semana_Siembra'] != s_clean].copy()
-        except Exception:
+                df_existente['Bloque'] = df_existente['Bloque'].astype(str).str.zfill(2)
+                df_existente['Lado'] = df_existente['Lado'].astype(str).str.upper()
+                df_existente['Cama'] = df_existente['Cama'].apply(lambda x: f"{int(x):03d}" if str(x).strip().isdigit() else str(x).strip().zfill(3))
+                df_existente['Fecha_Siembra'] = df_existente['Fecha_Siembra'].astype(str).str[:10]
+                df_existente['Key_Idemp'] = (
+                    df_existente['Semana_Siembra'] + "_" +
+                    df_existente['Bloque'] + df_existente['Lado'] + df_existente['Cama'] + "_" +
+                    df_existente['Fecha_Siembra']
+                )
+        except Exception as e:
+            print(f"Error leyendo detalle existente: {e}")
             df_existente = pd.DataFrame()
 
-    df_final = pd.concat([df_existente, df_nuevo[cols_detalle]], ignore_index=True)
-    df_final.to_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE, index=False)
+    # Fusión Idempotente (Upsert): Retirar del existente las camas que coincidan con la nueva entrega y agregar las nuevas
+    if not df_existente.empty and 'Key_Idemp' in df_existente.columns:
+        keys_a_actualizar = set(df_nuevo['Key_Idemp'])
+        df_conservar = df_existente[~df_existente['Key_Idemp'].isin(keys_a_actualizar)].copy()
+        df_final = pd.concat([df_conservar, df_nuevo], ignore_index=True)
+    else:
+        df_final = df_nuevo.copy()
+
+    # Guardar archivo maestro detallado sin la columna auxiliar de clave
+    df_final_guardar = df_final[cols_detalle].copy()
+    df_final_guardar.to_csv(ARCHIVO_EJECUCION_REAL_SIEMBRA_DETALLE, index=False, encoding='utf-8')
+
+    # Total acumulado para la semana en curso
+    total_semana = len(df_final_guardar[df_final_guardar['Semana_Siembra'] == s_clean])
+    total_plantas_semana = int(pd.to_numeric(df_final_guardar[df_final_guardar['Semana_Siembra'] == s_clean]['Plantas'], errors='coerce').fillna(0).sum())
 
     return {
         "status": "success",
-        "message": f"Detalle de siembra de la semana S{s_clean[2:]} guardado exitosamente ({len(df_nuevo)} camas).",
-        "total_registros": len(df_final)
+        "message": f"Se registraron exitosamente {len(df_nuevo)} camas para la labor. Total acumulado en la semana: {total_semana} camas ({total_plantas_semana:,d} plantas).",
+        "camas_guardadas_lote": len(df_nuevo),
+        "total_acumulado_semana": total_semana,
+        "total_plantas_semana": total_plantas_semana
     }
 
 def calcular_fiesta_anio(fecha_siembra_str: str) -> str:
