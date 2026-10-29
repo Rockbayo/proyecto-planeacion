@@ -497,8 +497,16 @@ def render_siembra_module(db: Session):
         # SUBPESTAÑA 3.1: REGISTRO CAMA A CAMA Y GENERACIÓN PARA ROBOT RPA
         # =====================================================================
         with subtab_rpa:
-            # Consultar disponibilidad física real de camas en campo (Siembra Actual + Catálogo)
-            df_camas_disp, camas_ocupadas, df_disp_bloques = obtener_disponibilidad_camas_campo(df_camas_global)
+            # Consultar disponibilidad física real de camas en campo (Con caché en sesión para evitar leer Excel en disco en cada interacción)
+            if "df_camas_disp" not in st.session_state:
+                df_camas_disp, camas_ocupadas, df_disp_bloques = obtener_disponibilidad_camas_campo(df_camas_global)
+                st.session_state["df_camas_disp"] = df_camas_disp
+                st.session_state["camas_ocupadas"] = camas_ocupadas
+                st.session_state["df_disp_bloques"] = df_disp_bloques
+            else:
+                df_camas_disp = st.session_state["df_camas_disp"]
+                camas_ocupadas = st.session_state["camas_ocupadas"]
+                df_disp_bloques = st.session_state["df_disp_bloques"]
 
             session_key_det = f"df_siem_det_{cod_sem_siembra}"
 
@@ -673,13 +681,12 @@ def render_siembra_module(db: Session):
             # -----------------------------------------------------------------
             # 3. CONSTRUCCIÓN DE OPCIONES PARA LISTAS DESPLEGABLES (SELECTBOX)
             # -----------------------------------------------------------------
-            # Filtrar opciones de camas libres según el bloque seleccionado
+            # Filtrar opciones de camas libres según el bloque seleccionado (incluyendo siempre el bloque para certeza absoluta)
             if bloque_disp_sel.startswith("Todos"):
                 sub_libres_scope = df_camas_disp[df_camas_disp['Estado_Campo'] == 'Libre']
-                camas_libres_opts = [''] + sorted((sub_libres_scope['b_str'] + '-' + sub_libres_scope['c_str'] + '-' + sub_libres_scope['l_str']).unique().tolist())
             else:
                 sub_libres_scope = df_camas_disp[(df_camas_disp['b_str'] == bloque_disp_sel) & (df_camas_disp['Estado_Campo'] == 'Libre')]
-                camas_libres_opts = [''] + sorted((sub_libres_scope['c_str'] + '-' + sub_libres_scope['l_str']).unique().tolist())
+            camas_libres_opts = [''] + sorted((sub_libres_scope['b_str'] + '-' + sub_libres_scope['c_str'] + '-' + sub_libres_scope['l_str']).unique().tolist())
 
             # Asegurar que las camas actualmente en la sesión existan en las opciones del SelectboxColumn
             for c_exist in df_det_actual['Cama'].dropna().unique():
@@ -775,6 +782,8 @@ def render_siembra_module(db: Session):
                     else:
                         res_det = guardar_detalle_ejecucion_siembra(cod_sem_siembra, filas_a_guardar)
                         if res_det.get("status") == "success":
+                            if "df_camas_disp" in st.session_state:
+                                del st.session_state["df_camas_disp"]
                             st.session_state[session_key_det] = df_proc
                             if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
                                 del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]

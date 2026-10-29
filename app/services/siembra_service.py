@@ -426,9 +426,30 @@ def verificar_y_completar_detalle_siembra(
         elif m_dash:
             c_clean = f"{int(m_dash.group(1)):03d}"
             l_str = m_dash.group(2).upper()
+            concat_curr = f"{b_str}{l_str}{c_clean}"
+            if df_camas is not None and not df_camas.empty and concat_curr not in df_camas['Concat'].values:
+                cand_beds = df_camas[(df_camas['Cama'].astype(str).str.zfill(3) == c_clean) & (df_camas['Lado'].astype(str).str.upper() == l_str)]
+                if not cand_beds.empty:
+                    b_elegido = None
+                    for _, r_cand in cand_beds.iterrows():
+                        b_cand = f"{int(float(r_cand['Bloque'])):02d}" if str(r_cand['Bloque']).replace('.','').isdigit() else str(r_cand['Bloque']).zfill(2)
+                        concat_cand = f"{b_cand}{l_str}{c_clean}"
+                        if dict_ocupadas is None or concat_cand not in dict_ocupadas:
+                            b_elegido = b_cand
+                            break
+                    if not b_elegido:
+                        b_cand_raw = cand_beds.iloc[0]['Bloque']
+                        b_elegido = f"{int(float(b_cand_raw)):02d}" if str(b_cand_raw).replace('.','').isdigit() else str(b_cand_raw).zfill(2)
+                    b_str = b_elegido
         elif m_nodash:
             c_clean = f"{int(m_nodash.group(1)):03d}"
             l_str = m_nodash.group(2).upper()
+            concat_curr = f"{b_str}{l_str}{c_clean}"
+            if df_camas is not None and not df_camas.empty and concat_curr not in df_camas['Concat'].values:
+                cand_beds = df_camas[(df_camas['Cama'].astype(str).str.zfill(3) == c_clean) & (df_camas['Lado'].astype(str).str.upper() == l_str)]
+                if not cand_beds.empty:
+                    b_cand_raw = cand_beds.iloc[0]['Bloque']
+                    b_str = f"{int(float(b_cand_raw)):02d}" if str(b_cand_raw).replace('.','').isdigit() else str(b_cand_raw).zfill(2)
         elif m_num:
             c_clean = f"{int(m_num.group(1)):03d}"
         else:
