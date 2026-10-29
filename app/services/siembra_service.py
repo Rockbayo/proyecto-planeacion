@@ -411,11 +411,32 @@ def verificar_y_completar_detalle_siembra(
 
         b_str = str(df_res.at[idx, 'Bloque'] or '01').replace('Bloque', '').strip().zfill(2)
         l_str = str(df_res.at[idx, 'Lado'] or 'A').strip().upper()
-        c_clean = f"{int(c_str):03d}" if c_str.isdigit() else c_str.zfill(3)
+        
+        # Reconocimiento flexible y robusto de formatos de cama ('03-021-A', '021-A', '101a', '101')
+        import re
+        m_full = re.match(r'^(\d+)[-_](\d+)[-_]?([a-zA-Z])$', c_str)
+        m_dash = re.match(r'^(\d+)[-_]([a-zA-Z])$', c_str)
+        m_nodash = re.match(r'^(\d+)([a-zA-Z])$', c_str)
+        m_num = re.match(r'^(\d+)$', c_str)
+
+        if m_full:
+            b_str = f"{int(m_full.group(1)):02d}"
+            c_clean = f"{int(m_full.group(2)):03d}"
+            l_str = m_full.group(3).upper()
+        elif m_dash:
+            c_clean = f"{int(m_dash.group(1)):03d}"
+            l_str = m_dash.group(2).upper()
+        elif m_nodash:
+            c_clean = f"{int(m_nodash.group(1)):03d}"
+            l_str = m_nodash.group(2).upper()
+        elif m_num:
+            c_clean = f"{int(m_num.group(1)):03d}"
+        else:
+            c_clean = c_str.zfill(3)
 
         df_res.at[idx, 'Bloque'] = b_str
         df_res.at[idx, 'Lado'] = l_str
-        df_res.at[idx, 'Cama'] = c_clean
+        df_res.at[idx, 'Cama'] = c_str
         df_res.at[idx, 'Variedad'] = v_str
 
         # 1. Asignar automáticamente Flor según la variedad
@@ -643,11 +664,33 @@ def calcular_fiesta_anio(fecha_siembra_str: str) -> str:
 def formatear_posicion(bloque, lado, cama) -> str:
     """
     Genera la posición estándar Bloque:Nave:Lado:Cama requerida por WebFlowers (ej: 04:24:B:095).
-    Nave = Roundup(Cama / 4).
+    Nave = Roundup(Cama / 4). Soporta camas con sufijo de lado ('021-A', '03-021-A', '101a', '101').
     """
-    b_str = f"{int(bloque):02d}" if str(bloque).isdigit() else str(bloque).zfill(2)
+    import re
+    b_digits = ''.join(ch for ch in str(bloque) if ch.isdigit())
+    b_str = f"{int(b_digits):02d}" if b_digits else str(bloque).zfill(2)
+
     l_str = str(lado).strip().upper()
-    c_int = int(cama) if str(cama).isdigit() else 1
+    c_str_raw = str(cama).strip()
+
+    m_full = re.match(r'^(\d+)[-_](\d+)[-_]?([a-zA-Z])$', c_str_raw)
+    m_dash = re.match(r'^(\d+)[-_]([a-zA-Z])$', c_str_raw)
+    m_nodash = re.match(r'^(\d+)([a-zA-Z])$', c_str_raw)
+
+    if m_full:
+        b_str = f"{int(m_full.group(1)):02d}"
+        c_int = int(m_full.group(2))
+        l_str = m_full.group(3).upper()
+    elif m_dash:
+        c_int = int(m_dash.group(1))
+        l_str = m_dash.group(2).upper()
+    elif m_nodash:
+        c_int = int(m_nodash.group(1))
+        l_str = m_nodash.group(2).upper()
+    else:
+        c_digits = ''.join(ch for ch in c_str_raw.split('-')[0] if ch.isdigit())
+        c_int = int(c_digits) if c_digits else 1
+
     c_str = f"{c_int:03d}"
     nave = (c_int + 3) // 4
     n_str = f"{nave:02d}"

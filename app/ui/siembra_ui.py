@@ -498,64 +498,19 @@ def render_siembra_module(db: Session):
         # =====================================================================
         with subtab_rpa:
             st.subheader(f"🚜 Registro Diario de Siembras Cama a Cama — Siembra {res_siembra['semana_siembra_label']}")
-            st.caption("Registre las camas físicas trasplantadas por día (Bloque, Lado, Cama, Variedad, Cama Completa Si/No y Parámetros). "
-                       "El sistema mapea las camas y bloques libres reales en campo, autocompleta la especie floral, calcula automáticamente las plantas "
-                       "y valida la coherencia técnica antes de emitir el archivo oficial a WebFlowers RPA.")
+            st.caption("Registre las camas físicas trasplantadas por día seleccionando camas y parámetros desde **listas desplegables verificadas**. "
+                       "El sistema restringe las opciones a las camas libres reales en campo (excluyendo camas ya sembradas), autocompleta la especie floral "
+                       "y calcula automáticamente las plantas para emitir el archivo oficial a WebFlowers RPA.")
 
-            # Consultar disponibilidad física real de camas en campo
+            # Consultar disponibilidad física real de camas en campo (Siembra Actual + Catálogo)
             df_camas_disp, camas_ocupadas, df_disp_bloques = obtener_disponibilidad_camas_campo(df_camas_global)
-
-            # Selector de Fecha de la Labor Diaria
-            c_fec1, c_fec2, c_fec3 = st.columns([1.5, 1.8, 1.7], vertical_alignment="center")
-            with c_fec1:
-                fecha_labor_dia = st.date_input(
-                    "📅 Fecha de Labor de Siembra:",
-                    value=date.today(),
-                    help="Seleccione la fecha en que la cuadrilla ejecutó físicamente el trasplante.",
-                    key=f"date_labor_{cod_sem_siembra}"
-                )
-                fecha_labor_str = fecha_labor_dia.isoformat()
 
             session_key_det = f"df_siem_det_{cod_sem_siembra}"
 
-            # Sincronización automática de fecha de labor seleccionada
+            # Fecha por defecto
+            fecha_def_val = date.today()
             last_fecha_key = f"last_fecha_labor_{cod_sem_siembra}"
-            if st.session_state.get(last_fecha_key) != fecha_labor_str:
-                st.session_state[last_fecha_key] = fecha_labor_str
-                if session_key_det in st.session_state and isinstance(st.session_state[session_key_det], pd.DataFrame) and not st.session_state[session_key_det].empty:
-                    st.session_state[session_key_det]['Fecha_Siembra'] = fecha_labor_str
-                    if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
-                        del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]
-
-            with c_fec2:
-                st.caption(f"Semana S&OP: **{cod_sem_siembra}**")
-                st.caption(f"Fecha activa de lote: **{fecha_labor_str}**")
-
-            with c_fec3:
-                if st.button("🔄 Nueva Planilla (30 casillas vacías)", key=f"btn_clear_30_{cod_sem_siembra}", width="stretch",
-                             help="Limpia la grilla de digitación y prepara 30 casillas vacías para la fecha seleccionada."):
-                    b_def = "03" if (not df_disp_bloques.empty and df_disp_bloques.loc[df_disp_bloques.index == '03', 'Libres'].sum() > 0) else "06"
-                    filas_30 = []
-                    for _ in range(30):
-                        filas_30.append({
-                            'Bloque': b_def,
-                            'Lado': 'A',
-                            'Cama': '',
-                            'Variedad': '',
-                            'Flor': '',
-                            'Fecha_Siembra': fecha_labor_str,
-                            'Cama_Completa': 'Si',
-                            'Plantas_Linea': 24,
-                            'Cortinas': 10.0,
-                            'Lineas_Cortina': 0.0,
-                            'Plantas': 0,
-                            'Verificacion': '',
-                            'Observaciones': ''
-                        })
-                    st.session_state[session_key_det] = pd.DataFrame(filas_30)
-                    if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
-                        del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]
-                    st.rerun()
+            fecha_labor_str = st.session_state.get(last_fecha_key, fecha_def_val.isoformat())
 
             # Inicializar con 30 registros si la sesión está vacía
             if session_key_det not in st.session_state:
@@ -586,12 +541,13 @@ def render_siembra_module(db: Session):
                 df_det_actual, df_camas_global, map_var_flor, fecha_labor_str, dict_ocupadas=camas_ocupadas
             )
 
-            # 3 Tarjetas de Estado Fiori Horizon (122px) descongestionadas
+            # -----------------------------------------------------------------
+            # 1. TARJETAS DE ESTADO FIORI HORIZON (122px) AL TOPE DE LA VISTA
+            # -----------------------------------------------------------------
             filas_validas = df_det_actual[df_det_actual['Cama'].astype(str).str.strip().ne('') & df_det_actual['Variedad'].astype(str).str.strip().ne('')]
             tot_camas_rpa = len(filas_validas)
             tot_plantas_rpa = int(pd.to_numeric(filas_validas['Plantas'], errors='coerce').fillna(0).sum()) if tot_camas_rpa > 0 else 0
             camas_ok_count = metrics_actual.get('camas_ok', 0)
-            camas_pendientes_en_grilla = metrics_actual.get('camas_sin_lineas', 0)
             camas_inexistentes = metrics_actual.get('camas_inexistentes', 0)
 
             det_k1, det_k2, det_k3 = st.columns(3)
@@ -656,25 +612,29 @@ def render_siembra_module(db: Session):
                     </div>
                     """, unsafe_allow_html=True)
 
-            # Reporte de Verificación Técnica Expandible
-            if metrics_actual.get('alertas'):
-                with st.expander(f"⚠️ Reporte de Verificación Técnica de Camas ({len(metrics_actual['alertas'])} novedades detectadas)", expanded=True):
-                    for alt in metrics_actual['alertas']:
-                        if "No existe" in alt:
-                            st.error(f"🔴 **{alt}**")
-                        elif "Ocupada" in alt:
-                            st.warning(f"🟠 **{alt}**")
-                        else:
-                            st.warning(f"🟡 **{alt}**")
-                    if camas_pendientes_en_grilla > 0:
-                        st.info("💡 **Aviso:** Las camas sin líneas registradas usan el promedio estándar (21.3 lín/cort). Para ingresar las líneas exactas, diríjase a la pestaña **3.2 Plano Físico de Camas**.")
-
-            # ASISTENTE INTELIGENTE: DISPONIBILIDAD REAL DE CAMAS LIBRES POR BLOQUE
+            # -----------------------------------------------------------------
+            # 2. SELECTORES Y PARÁMETROS DE SIEMBRA (UBICADOS DEBAJO DE LAS TARJETAS)
+            # -----------------------------------------------------------------
             with st.container(border=True):
-                st.markdown("<span style='font-size: 0.88rem; font-weight: 700; color: #1E293B;'>📍 Asistente de Disponibilidad Real y Carga de Camas Libres</span>", unsafe_allow_html=True)
-                st.caption("Seleccione un bloque con espacio disponible verificado según los planos de siembra activa y cárguelo a la grilla para evitar sugerencias erróneas.")
-                c_disp1, c_disp2 = st.columns([2.2, 1.8], vertical_alignment="center")
-                with c_disp1:
+                st.markdown("<span style='font-size: 0.88rem; font-weight: 700; color: #1E293B;'>⚙️ Parámetros de Labor y Disponibilidad Real de Camas</span>", unsafe_allow_html=True)
+                c_sel1, c_sel2, c_sel3, c_sel4 = st.columns([1.5, 2.0, 1.3, 1.2], vertical_alignment="center")
+
+                with c_sel1:
+                    fecha_labor_dia = st.date_input(
+                        "📅 Fecha de Labor:",
+                        value=date.today(),
+                        help="Seleccione la fecha en que la cuadrilla ejecutó físicamente el trasplante.",
+                        key=f"date_labor_{cod_sem_siembra}"
+                    )
+                    fecha_labor_str = fecha_labor_dia.isoformat()
+                    if st.session_state.get(last_fecha_key) != fecha_labor_str:
+                        st.session_state[last_fecha_key] = fecha_labor_str
+                        if session_key_det in st.session_state and isinstance(st.session_state[session_key_det], pd.DataFrame) and not st.session_state[session_key_det].empty:
+                            st.session_state[session_key_det]['Fecha_Siembra'] = fecha_labor_str
+                            if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
+                                del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]
+
+                with c_sel2:
                     bloques_libres_opts = [
                         f"{b} — {row['Libres']} camas libres ({row['Pct_Libre']}% disp.)"
                         for b, row in df_disp_bloques.sort_values(by="Libres", ascending=False).iterrows()
@@ -682,26 +642,33 @@ def render_siembra_module(db: Session):
                     ]
                     if not bloques_libres_opts:
                         bloques_libres_opts = ["03 — 164 camas libres (97.6% disp.)", "06 — 167 camas libres (87.0% disp.)"]
+                    bloques_libres_opts.append("Todos los Bloques (Disponibles)")
+
                     sel_bloque_str = st.selectbox(
-                        "Bloque Receptor con Camas Libres:",
+                        "🏢 Bloque Disponible:",
                         options=bloques_libres_opts,
                         index=0,
                         key=f"sel_block_disp_{cod_sem_siembra}",
-                        help="Muestra los bloques con disponibilidad real de camas en la finca según el plano de siembras activas."
+                        help="Filtra la lista desplegable de camas a aquellas libres en este bloque."
                     )
                     bloque_disp_sel = sel_bloque_str.split(" — ")[0].strip()
 
-                with c_disp2:
-                    if st.button(f"📥 Cargar Camas Libres del Bloque {bloque_disp_sel} (30 casillas)", key=f"btn_load_free_{cod_sem_siembra}", type="secondary", width="stretch",
-                                 help="Carga en la grilla los números de camas libres verificadas en este bloque para evitar errores de digitación."):
-                        sub_lib = df_camas_disp[(df_camas_disp['b_str'] == bloque_disp_sel) & (df_camas_disp['Estado_Campo'] == 'Libre')]
+                with c_sel3:
+                    if st.button("📥 Cargar Libres (30)", key=f"btn_load_free_{cod_sem_siembra}", type="primary", width="stretch",
+                                 help="Carga en la grilla los números de camas libres verificadas en este bloque."):
+                        if bloque_disp_sel.startswith("Todos"):
+                            sub_lib = df_camas_disp[df_camas_disp['Estado_Campo'] == 'Libre']
+                        else:
+                            sub_lib = df_camas_disp[(df_camas_disp['b_str'] == bloque_disp_sel) & (df_camas_disp['Estado_Campo'] == 'Libre')]
+                        
                         filas_lib = []
                         for _, r_lib in sub_lib.head(30).iterrows():
                             lin_c_val = float(r_lib.get('Lineas_Cortina', 21.3)) if pd.notnull(r_lib.get('Lineas_Cortina')) else 21.3
+                            cama_lbl = f"{r_lib['c_str']}-{r_lib['l_str']}" if not bloque_disp_sel.startswith("Todos") else f"{r_lib['b_str']}-{r_lib['c_str']}-{r_lib['l_str']}"
                             filas_lib.append({
-                                'Bloque': bloque_disp_sel,
+                                'Bloque': r_lib['b_str'],
                                 'Lado': r_lib['l_str'],
-                                'Cama': r_lib['c_str'],
+                                'Cama': cama_lbl,
                                 'Variedad': '',
                                 'Flor': '',
                                 'Fecha_Siembra': fecha_labor_str,
@@ -715,7 +682,7 @@ def render_siembra_module(db: Session):
                             })
                         while len(filas_lib) < 30:
                             filas_lib.append({
-                                'Bloque': bloque_disp_sel,
+                                'Bloque': bloque_disp_sel if not bloque_disp_sel.startswith("Todos") else "03",
                                 'Lado': 'A',
                                 'Cama': '',
                                 'Variedad': '',
@@ -732,66 +699,128 @@ def render_siembra_module(db: Session):
                         st.session_state[session_key_det] = pd.DataFrame(filas_lib)
                         if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
                             del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]
-                        st.success(f"✅ Se cargaron {min(30, len(sub_lib))} camas libres del Bloque {bloque_disp_sel} listas para registrar variedad.")
+                        st.success(f"✅ Se precargaron {min(30, len(sub_lib))} camas libres en la grilla.")
                         st.rerun()
 
-            # Barra de Acciones de Grilla
-            c_act_add, c_act_info = st.columns([1.5, 4.5], vertical_alignment="center")
-            with c_act_add:
-                if st.button("➕ Fila Extra", key=f"btn_add_bed_{cod_sem_siembra}", width="stretch"):
-                    b_def = bloque_disp_sel if 'bloque_disp_sel' in locals() else "03"
-                    nueva_fila = {
-                        'Bloque': b_def,
-                        'Lado': 'A',
-                        'Cama': '',
-                        'Variedad': '',
-                        'Flor': '',
-                        'Fecha_Siembra': fecha_labor_str,
-                        'Cama_Completa': 'Si',
-                        'Plantas_Linea': 24,
-                        'Cortinas': 10.0,
-                        'Lineas_Cortina': 0.0,
-                        'Plantas': 0,
-                        'Verificacion': '',
-                        'Observaciones': ''
-                    }
-                    df_det_actual = pd.concat([df_det_actual, pd.DataFrame([nueva_fila])], ignore_index=True)
-                    st.session_state[session_key_det] = df_det_actual
-                    if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
-                        del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]
-                    st.rerun()
+                with c_sel4:
+                    if st.button("🔄 Nueva Planilla", key=f"btn_clear_30_{cod_sem_siembra}", width="stretch",
+                                 help="Limpia la grilla y prepara 30 casillas vacías con listas desplegables."):
+                        b_limpia = bloque_disp_sel if not bloque_disp_sel.startswith("Todos") else "03"
+                        filas_30 = []
+                        for _ in range(30):
+                            filas_30.append({
+                                'Bloque': b_limpia,
+                                'Lado': 'A',
+                                'Cama': '',
+                                'Variedad': '',
+                                'Flor': '',
+                                'Fecha_Siembra': fecha_labor_str,
+                                'Cama_Completa': 'Si',
+                                'Plantas_Linea': 24,
+                                'Cortinas': 10.0,
+                                'Lineas_Cortina': 0.0,
+                                'Plantas': 0,
+                                'Verificacion': '',
+                                'Observaciones': ''
+                            })
+                        st.session_state[session_key_det] = pd.DataFrame(filas_30)
+                        if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
+                            del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]
+                        st.rerun()
 
-            with c_act_info:
-                st.caption(f"ℹ️ **Fecha Protegida:** Asignada desde el selector superior (`{fecha_labor_str}`). La especie floral se autocompleta al digitar la variedad.")
+            # Reporte de Verificación Técnica Expandible (si hay novedades)
+            if metrics_actual.get('alertas'):
+                with st.expander(f"⚠️ Reporte de Verificación Técnica ({len(metrics_actual['alertas'])} novedades detectadas)", expanded=True):
+                    for alt in metrics_actual['alertas']:
+                        if "No existe" in alt:
+                            st.error(f"🔴 **{alt}**")
+                        elif "Ocupada" in alt:
+                            st.warning(f"🟠 **{alt}**")
+                        else:
+                            st.warning(f"🟡 **{alt}**")
 
-            st.markdown("")
+            # -----------------------------------------------------------------
+            # 3. CONSTRUCCIÓN DE OPCIONES PARA LISTAS DESPLEGABLES (SELECTBOX)
+            # -----------------------------------------------------------------
+            # Filtrar opciones de camas libres según el bloque seleccionado
+            if bloque_disp_sel.startswith("Todos"):
+                sub_libres_scope = df_camas_disp[df_camas_disp['Estado_Campo'] == 'Libre']
+                camas_libres_opts = [''] + sorted((sub_libres_scope['b_str'] + '-' + sub_libres_scope['c_str'] + '-' + sub_libres_scope['l_str']).unique().tolist())
+            else:
+                sub_libres_scope = df_camas_disp[(df_camas_disp['b_str'] == bloque_disp_sel) & (df_camas_disp['Estado_Campo'] == 'Libre')]
+                camas_libres_opts = [''] + sorted((sub_libres_scope['c_str'] + '-' + sub_libres_scope['l_str']).unique().tolist())
 
-            # Data Editor para la digitación física de camas (30 filas iniciales dinámicas)
+            # Asegurar que las camas actualmente en la sesión existan en las opciones del SelectboxColumn
+            for c_exist in df_det_actual['Cama'].dropna().unique():
+                c_clean_exist = str(c_exist).strip()
+                if c_clean_exist and c_clean_exist not in camas_libres_opts:
+                    camas_libres_opts.append(c_clean_exist)
+            camas_libres_opts = sorted(list(set(camas_libres_opts)))
+
+            # Opciones de variedades
+            variedades_dropdown = [''] + sorted([str(v) for v in variedades_opts if v])
+
+            # Opciones de cortinas y densidad
+            cortinas_dropdown = [10.0, 9.5, 9.0, 8.5, 8.0, 7.5, 7.0, 6.5, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0]
+            densidad_dropdown = [16, 17, 18, 20, 22, 24, 25, 26, 28, 30]
+
+            # -----------------------------------------------------------------
+            # 4. GRILLA DE DIGITACIÓN 100% POR LISTAS DESPLEGABLES (DATA EDITOR)
+            # -----------------------------------------------------------------
             df_edit_rpa = st.data_editor(
                 df_det_actual,
                 column_config={
-                    "Bloque": st.column_config.SelectboxColumn("Bloque", options=["01", "02", "03", "04", "05", "06", "INV"], required=True),
-                    "Lado": st.column_config.SelectboxColumn("Lado", options=["A", "B"], required=True),
-                    "Cama": st.column_config.TextColumn("Cama", help="Número de cama (ej. 021, 095)", required=True),
-                    "Variedad": st.column_config.SelectboxColumn("Variedad", options=variedades_opts, required=True),
+                    "Bloque": st.column_config.TextColumn("Bloque", disabled=True, help="Bloque asignado por el selector superior"),
+                    "Lado": st.column_config.TextColumn("Lado", disabled=True, help="Lado físico determinado por la cama"),
+                    "Cama": st.column_config.SelectboxColumn("Cama (Lado)", options=camas_libres_opts, required=True, help="Seleccione una cama libre disponible (las ocupadas quedan excluidas)"),
+                    "Variedad": st.column_config.SelectboxColumn("Variedad", options=variedades_dropdown, required=True),
                     "Flor": st.column_config.TextColumn("Flor", disabled=True, help="Autocompletada automáticamente por la variedad seleccionada"),
                     "Fecha_Siembra": st.column_config.TextColumn("Fecha Siembra", disabled=True, help="Asignada automáticamente por el selector de fecha superior"),
                     "Cama_Completa": st.column_config.SelectboxColumn("Cama Completa", options=["Si", "No"], required=True),
-                    "Plantas_Linea": st.column_config.NumberColumn("Pl / Línea", format="%d", min_value=10, max_value=50, step=1, required=True),
-                    "Cortinas": st.column_config.NumberColumn("Cortinas", format="%.1f", min_value=0.5, max_value=25.0, step=0.5, required=True),
+                    "Plantas_Linea": st.column_config.SelectboxColumn("Pl / Línea", options=densidad_dropdown, required=True),
+                    "Cortinas": st.column_config.SelectboxColumn("Cortinas", options=cortinas_dropdown, required=True),
                     "Lineas_Cortina": st.column_config.NumberColumn("Lín/Cortina", format="%.2f", disabled=True, help="Ratio de líneas por cortina según el plano físico"),
                     "Plantas": st.column_config.NumberColumn("Plantas", format="%d", disabled=True, help="Calculadas automáticamente: Lín/Cort × Cortinas × Pl/Línea"),
                     "Verificacion": st.column_config.TextColumn("Estado Verificación", disabled=True, help="Validación técnica contra el catálogo físico y siembras activas"),
                     "Observaciones": st.column_config.TextColumn("Observaciones de Campo")
                 },
+                column_order=[
+                    "Bloque", "Lado", "Cama", "Variedad", "Flor", "Fecha_Siembra",
+                    "Cama_Completa", "Plantas_Linea", "Cortinas", "Lineas_Cortina",
+                    "Plantas", "Verificacion", "Observaciones"
+                ],
                 num_rows="dynamic",
                 hide_index=True,
                 width="stretch",
                 key=f"editor_rpa_detalle_{cod_sem_siembra}"
             )
 
-            # Botón de Cálculo y Verificación en Vivo
-            c_calc1, c_calc2 = st.columns([2.0, 3.0], vertical_alignment="center")
+            # Auto-sincronización proactiva: Si se seleccionó Cama y Variedad, autocompletar Flor y cálculos
+            if df_edit_rpa is not None and not df_edit_rpa.empty:
+                necesita_sync = False
+                for _, r_chk in df_edit_rpa.iterrows():
+                    v_chk = str(r_chk.get('Variedad', '')).strip()
+                    c_chk_val = str(r_chk.get('Cama', '')).strip()
+                    f_chk = str(r_chk.get('Flor', '')).strip()
+                    p_chk = r_chk.get('Plantas', 0)
+                    if v_chk and c_chk_val:
+                        var_flor_esperada = map_var_flor.get(v_chk, 'Estándar') if map_var_flor else 'Estándar'
+                        if not f_chk or f_chk != var_flor_esperada or p_chk == 0 or pd.isna(p_chk):
+                            necesita_sync = True
+                            break
+                if necesita_sync:
+                    df_calc_sync, _ = verificar_y_completar_detalle_siembra(
+                        df_edit_rpa, df_camas_global, map_var_flor, fecha_labor_str, dict_ocupadas=camas_ocupadas
+                    )
+                    st.session_state[session_key_det] = df_calc_sync
+                    if f"editor_rpa_detalle_{cod_sem_siembra}" in st.session_state:
+                        del st.session_state[f"editor_rpa_detalle_{cod_sem_siembra}"]
+                    st.rerun()
+
+            # -----------------------------------------------------------------
+            # 5. BOTÓN DE CÁLCULO Y VERIFICACIÓN EN VIVO TRAS DIGITAR
+            # -----------------------------------------------------------------
+            c_calc1, c_calc2 = st.columns([2.2, 2.8], vertical_alignment="center")
             with c_calc1:
                 if st.button("⚡ Verificar y Calcular Lote (Flor, Líneas y Plantas)", type="primary", key=f"btn_calc_beds_{cod_sem_siembra}", width="stretch",
                              help="Calcula las plantas según la geometría de cada cama, autocompleta la especie floral y valida la existencia física en el plano."):
@@ -804,14 +833,16 @@ def render_siembra_module(db: Session):
                     st.rerun()
 
             with c_calc2:
-                st.caption("Presione este botón tras digitar camas para autocompletar la Flor, calcular las plantas exactas y verificar contra el plano físico.")
+                st.caption("Presione este botón para autocompletar la Flor, calcular las plantas exactas y verificar contra el plano físico y camas libres.")
 
-            # Restricción de Idempotencia y Botonera de Guardado / Exportación
+            # -----------------------------------------------------------------
+            # 6. RESTRICCIÓN DE IDEMPOTENCIA Y BOTONERA DE GUARDADO / RPA
+            # -----------------------------------------------------------------
             st.markdown("")
             c_chk, c_btnsav = st.columns([2.5, 1.5], vertical_alignment="center")
             with c_chk:
                 confirma_guardado = st.checkbox(
-                    "🔒 **Confirmación de Idempotencia:** He verificado los datos digitados para esta fecha y autorizo la fusión segura sin duplicados.",
+                    "🔒 **Confirmación de Idempotencia:** He verificado los datos seleccionados para esta fecha y autorizo la fusión segura sin duplicados.",
                     value=False,
                     key=f"chk_confirma_siem_{cod_sem_siembra}",
                     help="Habilita el guardado asegurando que las camas no se dupliquen ni sobreescriban días previos de la semana."
