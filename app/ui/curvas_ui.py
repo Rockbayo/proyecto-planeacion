@@ -2,10 +2,11 @@
 """
 Módulo 9: Rendimiento e Histórico en Campo (Curvas e Índices).
 Diseño 100% SAP Fiori Horizon en Lenguaje Ciudadano:
-1. Análisis de Aprovechamiento y Curvas Reales (Por Tipo de Flor y Por Variedad).
-2. Tarjetas KPI Fiori Horizon de 110px (Ciclos, Plantas, Tallos, Aprovechamiento % y Ciclo Fenológico).
-3. Gráficas interactivas Plotly con paleta oficial Fiori Horizon.
-4. Ingreso de Datos y Motor de Suavización Estadística de Curvas.
+1. Tarjetas Ejecutivas Fiori Horizon al inicio de la pestaña (Ciclos, Plantas, Tallos, Aprovechamiento %, Ciclo Fenológico).
+2. Filtros e interacción directamente debajo de las tarjetas (Rango de fechas, Tipo de flor, Variedades).
+3. Tablas de datos formateadas con botón de exportación CSV.
+4. Gráficas interactivas Plotly con paleta sobria Fiori Horizon.
+5. Pestaña de Ingreso de Datos y Motor de Suavización Estadística de Curvas.
 """
 
 import os
@@ -58,7 +59,7 @@ def obtener_mapeo_variedades(db) -> tuple[dict, dict]:
 
 def render_curvas_kpi_cards(tot_ciclos: int, tot_plantas: float, tot_tallos: float,
                            aprov_ponderado: float, prom_dia_inicio: int, prom_dia_pico: int):
-    """Renderiza las 5 Tarjetas Ejecutivas Fiori Horizon del módulo de curvas."""
+    """Renderiza las 5 Tarjetas Ejecutivas Fiori Horizon siempre al inicio de la pestaña."""
     k1, k2, k3, k4, k5 = st.columns(5)
 
     col_aprov = "#047857" if aprov_ponderado >= 0.80 else "#D97706"
@@ -158,6 +159,10 @@ def render_curvas_module(db):
 
     tab1, tab2 = st.tabs(["📊 Análisis por Flor y Periodo", "⚙️ Ingreso y Simulación de Datos"])
 
+    # =========================================================================
+    # PESTAÑA 1: ANÁLISIS POR FLOR Y PERIODO
+    # REGLA ARQUITECTURAL: 1. Tarjetas al inicio | 2. Filtros debajo
+    # =========================================================================
     with tab1:
         st.subheader("Análisis de Aprovechamiento y Curvas Reales de Campo")
         st.caption("Comportamiento y rendimiento fenológico real obtenido por tipo de flor o variedad en ciclos cosechados.")
@@ -179,7 +184,6 @@ def render_curvas_module(db):
         df_hist['Flor'] = df_hist['Variedad'].astype(str).str.strip().str.lower().map(var_to_flor).fillna('Desconocida')
         df_hist['Color'] = df_hist['Variedad'].astype(str).str.strip().str.lower().map(var_to_color).fillna('Desconocido')
 
-        # Filtros de fecha basados en FechaInicioProduccion
         min_date = df_hist['FechaInicioProduccion'].min()
         max_date = df_hist['FechaInicioProduccion'].max()
 
@@ -187,13 +191,31 @@ def render_curvas_module(db):
             st.warning("⚠️ Las fechas de inicio de producción en el histórico no son válidas.")
             return
 
-        col_f1, col_f2, col_f3 = st.columns([1.5, 1.5, 2])
+        # 1. CONTENEDOR DE TARJETAS AL INICIO DE LA PESTAÑA
+        tarjetas_placeholder = st.container()
+
+        # 2. FILTROS Y OBJETOS DE INTERACCIÓN DEBAJO DE LAS TARJETAS
+        st.markdown("---")
+        col_f1, col_f2, col_f3 = st.columns([1.5, 1.5, 2.0], vertical_alignment="bottom")
         with col_f1:
-            start_date = st.date_input("Fecha Inicio Cosecha:", value=min_date.date() if hasattr(min_date, 'date') else min_date)
+            start_date = st.date_input(
+                "Fecha Inicio Cosecha:",
+                value=min_date.date() if hasattr(min_date, 'date') else min_date,
+                key="curvas_flt_start_date"
+            )
         with col_f2:
-            end_date = st.date_input("Fecha Fin Cosecha:", value=max_date.date() if hasattr(max_date, 'date') else max_date)
+            end_date = st.date_input(
+                "Fecha Fin Cosecha:",
+                value=max_date.date() if hasattr(max_date, 'date') else max_date,
+                key="curvas_flt_end_date"
+            )
         with col_f3:
-            modo_vista = st.radio("¿Cómo deseas ver el análisis?", ["Por Tipo de Flor", "Por Variedad"], horizontal=True)
+            modo_vista = st.radio(
+                "¿Cómo deseas ver el análisis?",
+                ["Por Tipo de Flor", "Por Variedad"],
+                horizontal=True,
+                key="curvas_flt_modo_vista"
+            )
 
         start_ts = pd.to_datetime(start_date)
         end_ts = pd.to_datetime(end_date)
@@ -202,6 +224,9 @@ def render_curvas_module(db):
         df_filtered = df_hist.loc[mask].copy()
 
         if df_filtered.empty:
+            # Si no hay datos, renderizar tarjetas en cero
+            with tarjetas_placeholder:
+                render_curvas_kpi_cards(0, 0.0, 0.0, 0.0, 0, 0)
             st.info("ℹ️ No hay ciclos cosechados en el periodo seleccionado. Intente ampliar el rango de fechas.")
             return
 
@@ -250,7 +275,6 @@ def render_curvas_module(db):
 
             if resultados:
                 df_res = pd.DataFrame(resultados)
-                st.markdown("#### Resumen Ejecutivo de Rendimiento")
 
                 tot_ciclos = int(df_res['Ciclos Evaluados'].sum())
                 tot_plantas = float(df_res['Total Plantas'].sum())
@@ -259,7 +283,9 @@ def render_curvas_module(db):
                 prom_dia_inicio = int(round((df_res['Día Inicio (Promedio)'] * df_res['Total Tallos']).sum() / tot_tallos)) if tot_tallos > 0 else 0
                 prom_dia_pico = int(round((df_res['Día Pico (Promedio)'] * df_res['Total Tallos']).sum() / tot_tallos)) if tot_tallos > 0 else 0
 
-                render_curvas_kpi_cards(tot_ciclos, tot_plantas, tot_tallos, aprov_ponderado, prom_dia_inicio, prom_dia_pico)
+                # INYECTAR LAS TARJETAS ARRIBA DE TODO EN tarjetas_placeholder
+                with tarjetas_placeholder:
+                    render_curvas_kpi_cards(tot_ciclos, tot_plantas, tot_tallos, aprov_ponderado, prom_dia_inicio, prom_dia_pico)
 
                 df_base = df_res[['Flor', 'Ciclos Evaluados', 'Total Plantas', 'Total Tallos', 'Aprovechamiento', 'Día Inicio (Promedio)', 'Día Pico (Promedio)']].copy()
                 row_total = pd.DataFrame([{
@@ -281,8 +307,10 @@ def render_curvas_module(db):
                 df_show['Día Inicio (Promedio)'] = df_show['Día Inicio (Promedio)'].map("{:.0f}".format)
                 df_show['Día Pico (Promedio)'] = df_show['Día Pico (Promedio)'].map("{:.0f}".format)
 
+                st.markdown("")
                 c_tbl_head, c_tbl_down = st.columns([3, 1], vertical_alignment="bottom")
                 with c_tbl_head:
+                    st.markdown("#### Resumen Consolidado por Tipo de Flor")
                     st.caption(f"Detalle consolidado para {tot_ciclos} lotes cosechados entre {start_date} y {end_date}.")
                 with c_tbl_down:
                     csv_export = df_final.to_csv(index=False).encode('utf-8')
@@ -323,9 +351,13 @@ def render_curvas_module(db):
         # -----------------------------------------------------------------
         else:
             flores_disponibles = sorted([f for f in df_filtered['Flor'].unique() if f and f != 'Desconocida'])
-            col_var1, col_var2 = st.columns([1, 2])
+            col_var1, col_var2 = st.columns([1.2, 2.8], vertical_alignment="bottom")
             with col_var1:
-                flor_sel = st.selectbox("Filtrar por Flor:", ["Todas"] + flores_disponibles)
+                flor_sel = st.selectbox(
+                    "Filtrar por Flor:",
+                    ["Todas"] + flores_disponibles,
+                    key="curvas_flt_flor_sel"
+                )
 
             df_var_filter = df_filtered if flor_sel == "Todas" else df_filtered[df_filtered['Flor'] == flor_sel]
             top_vars_vol = df_var_filter.groupby('Variedad')['NumeroPlantas'].sum().sort_values(ascending=False).index.tolist()
@@ -335,10 +367,13 @@ def render_curvas_module(db):
                     "Variedades a comparar:",
                     options=top_vars_vol,
                     default=top_vars_vol[:5] if len(top_vars_vol) >= 5 else top_vars_vol,
-                    help="Seleccione las variedades que desea comparar en la curva fenológica de días de vida."
+                    help="Seleccione las variedades que desea comparar en la curva fenológica de días de vida.",
+                    key="curvas_flt_vars_selected"
                 )
 
             if not vars_selected:
+                with tarjetas_placeholder:
+                    render_curvas_kpi_cards(0, 0.0, 0.0, 0.0, 0, 0)
                 st.warning("⚠️ Seleccione al menos una variedad para graficar y analizar.")
             else:
                 resultados_var = []
@@ -381,7 +416,6 @@ def render_curvas_module(db):
 
                 if resultados_var:
                     df_res_var = pd.DataFrame(resultados_var)
-                    st.markdown("#### Resumen de Variedades Seleccionadas")
 
                     tot_ciclos_v = int(df_res_var['Ciclos Evaluados'].sum())
                     tot_plantas_v = float(df_res_var['Total Plantas'].sum())
@@ -390,7 +424,9 @@ def render_curvas_module(db):
                     prom_dia_inicio_v = int(round((df_res_var['Día Inicio (Promedio)'] * df_res_var['Total Tallos']).sum() / tot_tallos_v)) if tot_tallos_v > 0 else 0
                     prom_dia_pico_v = int(round((df_res_var['Día Pico (Promedio)'] * df_res_var['Total Tallos']).sum() / tot_tallos_v)) if tot_tallos_v > 0 else 0
 
-                    render_curvas_kpi_cards(tot_ciclos_v, tot_plantas_v, tot_tallos_v, aprov_ponderado_v, prom_dia_inicio_v, prom_dia_pico_v)
+                    # INYECTAR LAS TARJETAS ARRIBA DE TODO EN tarjetas_placeholder
+                    with tarjetas_placeholder:
+                        render_curvas_kpi_cards(tot_ciclos_v, tot_plantas_v, tot_tallos_v, aprov_ponderado_v, prom_dia_inicio_v, prom_dia_pico_v)
 
                     df_base_v = df_res_var[['Variedad', 'Flor', 'Ciclos Evaluados', 'Total Plantas', 'Total Tallos', 'Aprovechamiento', 'Día Inicio (Promedio)', 'Día Pico (Promedio)']].copy()
                     row_total_v = pd.DataFrame([{
@@ -413,8 +449,10 @@ def render_curvas_module(db):
                     df_show_v['Día Inicio (Promedio)'] = df_show_v['Día Inicio (Promedio)'].map("{:.0f}".format)
                     df_show_v['Día Pico (Promedio)'] = df_show_v['Día Pico (Promedio)'].map("{:.0f}".format)
 
+                    st.markdown("")
                     c_tbl_head2, c_tbl_down2 = st.columns([3, 1], vertical_alignment="bottom")
                     with c_tbl_head2:
+                        st.markdown("#### Resumen Comparativo de Variedades")
                         st.caption(f"Comparativa de {len(vars_selected)} variedades seleccionadas ({tot_ciclos_v} lotes evaluados).")
                     with c_tbl_down2:
                         csv_export_v = df_final_v.to_csv(index=False).encode('utf-8')
