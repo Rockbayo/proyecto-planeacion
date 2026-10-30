@@ -499,9 +499,9 @@ def calcular_disponibilidad_camas_con_saldos(
         registros.append(item)
 
         if estado in ['Libre', 'Parcial'] and saldo_cort > 0.001:
-            badge = "🟢 Libre" if estado == "Libre" else f"⚠️ Parcial ({saldo_cort:.1f}/{cap_cort:.1f} cort.)"
+            estado_txt = "Libre" if estado == "Libre" else f"Parcial ({saldo_cort:.1f}/{cap_cort:.1f} cort.)"
             item_disp = dict(item)
-            item_disp['label'] = f"{b_str}-{c_str}-{l_str} — {badge}"
+            item_disp['label'] = f"{b_str}-{c_str}-{l_str} ({estado_txt})"
             item_disp['cod_cama'] = f"{b_str}-{c_str}-{l_str}"
             disponibles.append(item_disp)
 
@@ -545,6 +545,19 @@ def actualizar_geometria_cama_en_db(concat: str, cortinas: float, lineas_cortina
             cama.lineas_cortina = float(lineas_cortina)
 
         db_sess.commit()
+        # Sincronizar también el archivo CSV de camas si existe
+        try:
+            if os.path.exists(ARCHIVO_INFORMACION_CAMAS):
+                df_csv = pd.read_csv(ARCHIVO_INFORMACION_CAMAS, dtype=str)
+                m_c = df_csv['Concat'].str.strip() == concat.strip()
+                if m_c.any():
+                    df_csv.loc[m_c, 'Cortinas'] = f"{cortinas:.1f}"
+                    if lineas is not None:
+                        df_csv.loc[m_c, 'Lineas'] = f"{lineas:.1f}"
+                    df_csv.loc[m_c, 'Lineas_Cortina'] = f"{lineas_cortina:.2f}"
+                    df_csv.to_csv(ARCHIVO_INFORMACION_CAMAS, index=False, encoding='utf-8')
+        except Exception:
+            pass
         return {"status": "success", "message": f"Geometría de cama {concat} calibrada a {cortinas:.1f} cortinas y {lineas_cortina:.2f} lín/cort."}
     except Exception as e:
         db_sess.rollback()

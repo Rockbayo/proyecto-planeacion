@@ -158,3 +158,4 @@ if "db.close()" not in main_code[-200:]:
 with open('app/ui/main_ui.py', 'w', encoding='utf-8') as f:
     f.write(main_code)
 print("app/ui/main_ui.py updated!")
+

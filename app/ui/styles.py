@@ -110,14 +110,16 @@ html, body, [data-testid="stAppViewContainer"], .main, .stApp {
 
 
 
+/* Cabezote nativo de Streamlit ocultado para usar el Shellbar institucional */
 header[data-testid="stHeader"] {
-
-    background-color: var(--sap-shell-bg) !important;
-
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
-
-    height: 3.5rem !important;
-
+    display: none !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
 }
 
 
@@ -1102,45 +1104,58 @@ div[data-baseweb="select"] svg {
     box-shadow: none !important;
 }
 
-/* Pastillas / Chips de MultiSelect estilo Fiori Horizon */
-div[data-baseweb="tag"] {
-    background-color: #EFF6FF !important;
-    border: 1px solid #BFDBFE !important;
-    border-radius: 16px !important;
-    padding: 2px 10px !important;
+/* Pastillas / Chips de MultiSelect estilo Fiori Horizon Sobrio (Sin saturación) */
+div[data-baseweb="tag"],
+span[data-baseweb="tag"],
+[data-testid="stMultiSelect"] [data-baseweb="tag"],
+[data-testid="stMultiSelect"] span[data-baseweb="tag"] {
+    background-color: #F1F5F9 !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 6px !important;
+    padding: 3px 8px !important;
     margin: 2px 4px 2px 0 !important;
     box-shadow: none !important;
-    height: 28px !important;
+    height: auto !important;
+    min-height: 26px !important;
     display: inline-flex !important;
     align-items: center !important;
 }
 
-div[data-baseweb="tag"] span {
-    color: #1D4ED8 !important;
+div[data-baseweb="tag"] span,
+span[data-baseweb="tag"] span,
+[data-testid="stMultiSelect"] [data-baseweb="tag"] span {
+    color: #1E293B !important;
     font-size: 0.82rem !important;
     font-weight: 600 !important;
-    line-height: 1 !important;
+    line-height: 1.2 !important;
 }
 
 div[data-baseweb="tag"] [role="button"],
 div[data-baseweb="tag"] button,
-div[data-baseweb="tag"] svg {
+div[data-baseweb="tag"] svg,
+span[data-baseweb="tag"] [role="button"],
+span[data-baseweb="tag"] button,
+span[data-baseweb="tag"] svg {
     color: #64748B !important;
-    margin-left: 4px !important;
+    fill: #64748B !important;
+    margin-left: 6px !important;
     border: none !important;
     background: transparent !important;
-    border-radius: 50% !important;
-    padding: 0 !important;
+    border-radius: 4px !important;
+    padding: 1px !important;
     width: 14px !important;
     height: 14px !important;
     cursor: pointer !important;
-    transition: color 0.15s ease !important;
+    transition: all 0.15s ease !important;
 }
 
 div[data-baseweb="tag"] [role="button"]:hover,
-div[data-baseweb="tag"] button:hover {
-    color: #EF4444 !important;
-    background-color: rgba(239, 68, 68, 0.1) !important;
+div[data-baseweb="tag"] button:hover,
+span[data-baseweb="tag"] [role="button"]:hover,
+span[data-baseweb="tag"] button:hover {
+    color: #DC2626 !important;
+    fill: #DC2626 !important;
+    background-color: #FEE2E2 !important;
 }
 
 /* Menú desplegable flotante (Popover de opciones) */
@@ -2199,7 +2214,109 @@ div[data-testid="stTable"] td {
     font-size: 0.74rem !important;
     font-weight: 600 !important;
 }
-</style>
+\n
+   CABEZOTE SUPERIOR INTEGRADO Y FIJO AL HACER SCROLL (UNIFIED SHELLBAR)
+   Aprovecha el cabezote azul corporativo y mantiene visible el header
+   ==================================================================== */
+
+/* Contenedor principal de la aplicación: eliminar padding superior excesivo */
+.main .block-container,
+[data-testid="stAppViewContainer"] .block-container {
+    padding-top: 0rem !important;
+    padding-bottom: 2rem !important;
+    max-width: 100% !important;
+}
+
+/* Cabezote Azul Unificado Institucional (Único, Fijo en top: 0 y siempre visible al hacer scroll) */
+.fiori-unified-shell-banner {
+    position: sticky !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: calc(100% + 2rem) !important;
+    z-index: 999999 !important;
+    background: linear-gradient(180deg, #1D2D3E 0%, #14212E 100%) !important;
+    border-bottom: 2px solid #0057D2 !important;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35) !important;
+    padding: 10px 24px !important;
+    margin: 0 -1rem 1.25rem -1rem !important;
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 16px !important;
+}
+
+.fiori-shell-content-left {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 2px !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+}
+
+.fiori-shell-breadcrumb {
+    font-size: 0.68rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.06em !important;
+    color: #94A3B8 !important;
+    line-height: 1 !important;
+}
+
+.fiori-shell-title-row {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+}
+
+.fiori-shell-page-title {
+    font-size: 1.22rem !important;
+    font-weight: 800 !important;
+    color: #FFFFFF !important;
+    letter-spacing: -0.01em !important;
+    line-height: 1.2 !important;
+}
+
+.fiori-shell-subtitle-sep {
+    color: #64748B !important;
+    font-size: 0.90rem !important;
+}
+
+.fiori-shell-subtitle-text {
+    font-size: 0.82rem !important;
+    color: #CBD5E1 !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 600px !important;
+}
+
+.fiori-shell-content-right {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    flex-shrink: 0 !important;
+}
+
+.fiori-shell-week-badge {
+    background-color: rgba(0, 87, 210, 0.25) !important;
+    color: #93C5FD !important;
+    border: 1px solid rgba(147, 197, 253, 0.4) !important;
+    font-weight: 600 !important;
+    font-size: 0.76rem !important;
+    padding: 3px 9px !important;
+    border-radius: 4px !important;
+}
+
+.fiori-shell-status-badge {
+    font-weight: 600 !important;
+    font-size: 0.76rem !important;
+    padding: 3px 9px !important;
+    border-radius: 4px !important;
+}
+\n</style>
 
 
 """
@@ -2745,5 +2862,3 @@ def render_fiori_table_html(
 
     html.append('</tbody></table></div>')
     st.markdown("".join(html), unsafe_allow_html=True)
-
-
