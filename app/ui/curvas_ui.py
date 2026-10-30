@@ -21,6 +21,8 @@ from app.services.variedades_inv_service import (
     inicializar_datos_variedades_inv,
     obtener_variedades_base,
     calcular_fila_total,
+    calcular_fila_total_desbotone,
+    calcular_fila_total_arranques,
     actualizar_parametro_corte_luz,
     exportar_excel_comite_inv,
     obtener_sabanas_labores_semanales,
@@ -913,7 +915,7 @@ def render_curvas_module(db):
             c_head_d, c_btn_d = st.columns([2.5, 2.5], vertical_alignment="bottom")
             with c_head_d:
                 st.markdown(f"##### Sábana Semanal de Desbotone (Semana S{semana_sel} · {anio_sel})")
-                st.caption(f"Camas a desbotonar: **{tot_camas_desb} camas** | Mano de obra estimada: **{horas_desb:.0f} horas** (~{ops_desb} operarios a 1 cama/h).")
+                st.caption(f"Camas a desbotonar: **{tot_camas_desb} camas** | Mano de obra estimada: **{horas_desb:.0f} horas** (~{ops_desb} operarios a 1 cama/h) | Jornada estándar: 42h (Lun-Vie 7.5h, Sáb 5h, Dom 0h).")
             with c_btn_d:
                 col_b1, col_b2 = st.columns(2)
                 with col_b1:
@@ -925,7 +927,7 @@ def render_curvas_module(db):
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         key=f"btn_dl_desb_xlsx_s{semana_sel}",
                         disabled=tot_camas_desb == 0,
-                        help="Descargar archivo Excel con matriz de días (Lunes a Sábado, Fuera de Semana) para registrar ejecución y verificar atrasos."
+                        help="Descargar archivo Excel con estilo Fiori y matriz de días (Lunes a Sábado, Fuera de Semana) para registrar ejecución y verificar atrasos."
                     )
                 with col_b2:
                     csv_desb_bytes = df_desb_sem.to_csv(index=False).encode('utf-8-sig')
@@ -941,8 +943,11 @@ def render_curvas_module(db):
             if tot_camas_desb == 0:
                 st.info(f"ℹ️ No hay camas programadas para labor de desbotone en la Semana S{semana_sel}.")
             else:
+                fila_tot_desb = calcular_fila_total_desbotone(df_desb_sem)
+                df_desb_display = pd.concat([df_desb_sem, pd.DataFrame([fila_tot_desb])], ignore_index=True)
+
                 st.dataframe(
-                    df_desb_sem[[
+                    df_desb_display[[
                         "Ubicación", "Variedad", "Fecha Siembra", "Fecha Proyectada Desbotone", "Día Proyectado",
                         "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Fuera de Semana", "Observaciones"
                     ]],
@@ -961,7 +966,7 @@ def render_curvas_module(db):
                         "Viernes": st.column_config.TextColumn("Viernes", width="small"),
                         "Sábado": st.column_config.TextColumn("Sábado", width="small"),
                         "Fuera de Semana": st.column_config.TextColumn("Fuera de Sem.", width="small"),
-                        "Observaciones": st.column_config.TextColumn("Observaciones", width="medium"),
+                        "Observaciones": st.column_config.TextColumn("Observaciones / Jornada", width="medium"),
                     }
                 )
 
@@ -972,7 +977,7 @@ def render_curvas_module(db):
             c_head_a, c_btn_a = st.columns([2.5, 2.5], vertical_alignment="bottom")
             with c_head_a:
                 st.markdown(f"##### Sábana de Arranques y Camas a Liberar (Semana S{semana_sel} · {anio_sel})")
-                st.caption(f"Inician arranque: **{camas_inician_arr} camas** | Camas que se liberan para rotación: **{camas_liberadas} camas**.")
+                st.caption(f"Camas a arrancar/liberar: **{len(df_arr_sem)} camas** | Inician arranque: **{camas_inician_arr} camas** | Camas que se liberan para rotación: **{camas_liberadas} camas**.")
             with c_btn_a:
                 col_ba1, col_ba2 = st.columns(2)
                 with col_ba1:
@@ -1000,31 +1005,27 @@ def render_curvas_module(db):
             if df_arr_sem.empty:
                 st.info(f"ℹ️ No hay camas programadas para arranque ni liberación en la Semana S{semana_sel}.")
             else:
-                df_arr_display = df_arr_sem.copy()
-                if "Aprovechamiento" in df_arr_display.columns:
-                    df_arr_display["Aprovechamiento"] = df_arr_display["Aprovechamiento"] * 100.0
+                fila_tot_arr = calcular_fila_total_arranques(df_arr_sem)
+                df_arr_display = pd.concat([df_arr_sem, pd.DataFrame([fila_tot_arr])], ignore_index=True)
 
                 st.dataframe(
                     df_arr_display[[
-                        "Semana Consulta", "Ubicación", "Variedad", "Fecha Siembra", "Semana Siembra",
+                        "Semana Consulta", "Ubicación", "Fecha Siembra", "Semana Siembra",
                         "Días Ciclo", "Semana Arranque", "Semana Liberación", "Estado en la Semana",
-                        "Plantas en Cama", "Aprovechamiento", "Tallos Estimados"
+                        "Plantas en Cama"
                     ]],
                     hide_index=True,
                     width='stretch',
                     column_config={
                         "Semana Consulta": st.column_config.TextColumn("Semana", width="small"),
                         "Ubicación": st.column_config.TextColumn("Bloque-Nave-Lado-Cama", width="medium"),
-                        "Variedad": st.column_config.TextColumn("Variedad", width="small"),
                         "Fecha Siembra": st.column_config.TextColumn("Fecha Siembra", width="small"),
                         "Semana Siembra": st.column_config.TextColumn("Sem. Siembra", width="small"),
-                        "Días Ciclo": st.column_config.NumberColumn("Días Ciclo", format="%d d"),
+                        "Días Ciclo": st.column_config.NumberColumn("Días Ciclo", format="%.0f d"),
                         "Semana Arranque": st.column_config.TextColumn("Sem. Arranque", width="small"),
                         "Semana Liberación": st.column_config.TextColumn("Sem. Liberación", width="small"),
-                        "Estado en la Semana": st.column_config.TextColumn("Estado en S{semana_sel}", width="medium"),
+                        "Estado en la Semana": st.column_config.TextColumn(f"Estado en S{semana_sel}", width="medium"),
                         "Plantas en Cama": st.column_config.NumberColumn("Plantas", format="%d"),
-                        "Aprovechamiento": st.column_config.ProgressColumn("Aprovechamiento", format="%.1f%%", min_value=0.0, max_value=100.0),
-                        "Tallos Estimados": st.column_config.NumberColumn("Tallos Estimados", format="%d"),
                     }
                 )
 

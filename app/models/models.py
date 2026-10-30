@@ -328,3 +328,20 @@ class HistoricoCurva(Base):
     corte_13 = Column(Float, default=0.0)
     corte_14 = Column(Float, default=0.0)
     corte_15 = Column(Float, default=0.0)
+
+
+class JornadaLaboral(Base):
+    """
+    Parametros de jornadas laborales efectivas por dia de la semana.
+    Estandar agroindustrial de la Sabana de Bogota (42.0h semanales ordinarias):
+    - Lunes a Viernes: 7.5h (6:00 am - 2:00 pm con 0.5h de almuerzo)
+    - Sabado: 5.0h (6:00 am - 11:00 am sin almuerzo)
+    - Domingo: 0.0h (descanso dominical protegido, no laborable)
+    """
+    __tablename__ = "jornadas_laborales"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dia = Column(String(20), unique=True, nullable=False)
+    horas_ordinarias = Column(Float, nullable=False, default=7.5)
+    es_laborable = Column(Boolean, nullable=False, default=True)
+    descripcion = Column(String(100), nullable=True)
