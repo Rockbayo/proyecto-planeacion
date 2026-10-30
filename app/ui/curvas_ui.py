@@ -930,32 +930,39 @@ def render_curvas_module(db):
         ])
 
         # -------------------------------------------------------------
-        # SUBPESTAÑA 1: SÁBANA DE DESBOTONE
+        # SUBPESTAÑA 1: PROGRAMA DESBOTONE SEMANAL JARDINES DE CHÍA
         # -------------------------------------------------------------
         with tab_desb:
-            c_head_d, c_btn_d = st.columns([2.5, 2.5], vertical_alignment="bottom")
+            c_head_d, c_btn_d = st.columns([3.0, 2.0], vertical_alignment="bottom")
             with c_head_d:
-                st.markdown(f"##### Sábana Semanal de Desbotone (Semana S{semana_sel} · {anio_sel})")
-                st.caption(f"Camas a desbotonar: **{tot_camas_desb} camas** | Mano de obra estimada: **{horas_desb:.0f} horas** (~{ops_desb} operarios a 1 cama/h) | Jornada estándar: 42h (Lun-Vie 7.5h, Sáb 5h, Dom 0h).")
+                st.markdown(f'''
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
+                    <h4 style="margin: 0; color: #0F172A; font-weight: 700;">Programa Desbotone Semanal Jardines de Chía</h4>
+                    <span style="background-color: #D9EAD3; color: #145A32; font-weight: 800; font-size: 0.82rem; padding: 3px 10px; border-radius: 4px; border: 1px solid #82E0AA;">
+                        Sem_Desb: {anio_sel}{int(semana_sel):02d}
+                    </span>
+                </div>
+                ''', unsafe_allow_html=True)
+                st.caption(f"Camas a desbotonar: **{tot_camas_desb} camas** | Mano de obra: **{horas_desb:.0f} horas** (~{ops_desb} operarios a 1 cama/h) | Jornada: 42h (Lun-Vie 7.5h, Sáb 5h, Dom 0h).")
             with c_btn_d:
                 col_b1, col_b2 = st.columns(2)
                 with col_b1:
                     excel_desb_bytes = exportar_excel_sabana_desbotone(df_desb_sem, int(semana_sel), int(anio_sel))
                     st.download_button(
-                        "📥 Sábana Desbotone (.xlsx)",
+                        "📥 Desbotone (.xlsx)",
                         data=excel_desb_bytes,
-                        file_name=f"Sabana_Desbotone_S{semana_sel}_{anio_sel}.xlsx",
+                        file_name=f"Programa_Desbotone_Semanal_{anio_sel}{int(semana_sel):02d}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         key=f"btn_dl_desb_xlsx_s{semana_sel}",
                         disabled=tot_camas_desb == 0,
-                        help="Descargar archivo Excel con estilo Fiori y matriz de días (Lunes a Sábado, Fuera de Semana) para registrar ejecución y verificar atrasos."
+                        help="Descargar archivo Excel oficial con la plantilla 'Programa Desbotone Semanal Jardines de Chía' y matriz de días de ejecución."
                     )
                 with col_b2:
                     csv_desb_bytes = df_desb_sem.to_csv(index=False).encode('utf-8-sig')
                     st.download_button(
                         "📥 Descargar CSV",
                         data=csv_desb_bytes,
-                        file_name=f"Sabana_Desbotone_S{semana_sel}_{anio_sel}.csv",
+                        file_name=f"Programa_Desbotone_Semanal_{anio_sel}{int(semana_sel):02d}.csv",
                         mime="text/csv",
                         key=f"btn_dl_desb_csv_s{semana_sel}",
                         disabled=tot_camas_desb == 0
@@ -970,46 +977,65 @@ def render_curvas_module(db):
                 render_fiori_table_html(
                     df_desb_display,
                     cols_order=[
-                        "Ubicación", "Variedad", "Fecha Siembra", "Fecha Proyectada Desbotone", "Día Proyectado",
-                        "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Fuera de Semana", "Observaciones"
+                        "Bloque", "Cama", "Lado", "Variedad", "Día_Desb", ".",
+                        "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "Observaciones"
                     ],
-                    numeric_cols=[],
-                    meta_cols=[
-                        "Ubicación", "Variedad", "Fecha Siembra", "Fecha Proyectada Desbotone", "Día Proyectado",
-                        "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Fuera de Semana", "Observaciones"
-                    ],
-                    total_row_val="TOTAL PROGRAMADO SEMANA",
-                    total_row_col="Ubicación",
-                    max_height="520px"
+                    numeric_cols=["."],
+                    meta_cols=["Bloque", "Cama", "Lado", "Variedad", "Día_Desb", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "Observaciones"],
+                    total_row_val="Total",
+                    total_row_col="Bloque",
+                    column_styles={
+                        "Bloque": {"th": "text-align: center; width: 60px;", "td": "text-align: center; font-weight: 600; width: 60px;"},
+                        "Cama": {"th": "text-align: center; width: 60px;", "td": "text-align: center; font-weight: 700; width: 60px;"},
+                        "Lado": {"th": "text-align: center; width: 50px;", "td": "text-align: center; font-weight: 700; width: 50px;"},
+                        "Variedad": {"th": "text-align: left; min-width: 140px;", "td": "text-align: left; font-weight: 600; min-width: 140px;"},
+                        "Día_Desb": {"th": "text-align: center; width: 90px;", "td": "text-align: center; font-weight: 600; color: #0057D2; width: 90px;"},
+                        ".": {"th": "text-align: center; width: 45px;", "td": "text-align: center; font-weight: 700; width: 45px;"},
+                        "lunes": {"th": "text-align: center; width: 60px;", "td": "text-align: center; width: 60px;"},
+                        "martes": {"th": "text-align: center; width: 60px;", "td": "text-align: center; width: 60px;"},
+                        "miércoles": {"th": "text-align: center; width: 65px;", "td": "text-align: center; width: 65px;"},
+                        "jueves": {"th": "text-align: center; width: 60px;", "td": "text-align: center; width: 60px;"},
+                        "viernes": {"th": "text-align: center; width: 60px;", "td": "text-align: center; width: 60px;"},
+                        "sábado": {"th": "text-align: center; width: 60px;", "td": "text-align: center; width: 60px;"},
+                        "Observaciones": {"th": "text-align: left; min-width: 180px;", "td": "text-align: left; min-width: 180px;"},
+                    },
+                    max_height="540px"
                 )
 
         # -------------------------------------------------------------
-        # SUBPESTAÑA 2: SÁBANA DE ARRANQUES DE CAMAS
+        # SUBPESTAÑA 2: PROGRAMA ARRANQUES SEMANAL JARDINES DE CHÍA
         # -------------------------------------------------------------
         with tab_arr:
-            c_head_a, c_btn_a = st.columns([2.5, 2.5], vertical_alignment="bottom")
+            c_head_a, c_btn_a = st.columns([3.0, 2.0], vertical_alignment="bottom")
             with c_head_a:
-                st.markdown(f"##### Sábana de Arranques de Camas (Semana S{semana_sel} · {anio_sel})")
-                st.caption(f"Camas a arrancar: **{len(df_arr_sem)} camas** | Columna habilitada para registrar en campo la fecha real de ejecución.")
+                st.markdown(f'''
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
+                    <h4 style="margin: 0; color: #0F172A; font-weight: 700;">Programa Arranques Semanal Jardines de Chía</h4>
+                    <span style="background-color: #D9EAD3; color: #145A32; font-weight: 800; font-size: 0.82rem; padding: 3px 10px; border-radius: 4px; border: 1px solid #82E0AA;">
+                        Sem_Arranque: {anio_sel}{int(semana_sel):02d}
+                    </span>
+                </div>
+                ''', unsafe_allow_html=True)
+                st.caption(f"Camas a arrancar/erradicar en la semana: **{len(df_arr_sem)} camas** | Espacio habilitado para registrar la fecha real de erradicación en campo.")
             with c_btn_a:
                 col_ba1, col_ba2 = st.columns(2)
                 with col_ba1:
                     excel_arr_bytes = exportar_excel_sabana_arranques(df_arr_sem, int(semana_sel), int(anio_sel))
                     st.download_button(
-                        "📥 Sábana Arranques (.xlsx)",
+                        "📥 Arranques (.xlsx)",
                         data=excel_arr_bytes,
-                        file_name=f"Sabana_Arranques_S{semana_sel}_{anio_sel}.xlsx",
+                        file_name=f"Programa_Arranques_Semanal_{anio_sel}{int(semana_sel):02d}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         key=f"btn_dl_arr_xlsx_s{semana_sel}",
                         disabled=len(df_arr_sem) == 0,
-                        help="Descargar archivo Excel con listado de camas a arrancar y columna en blanco para registro de fecha real."
+                        help="Descargar archivo Excel oficial con la plantilla 'Programa Arranques Semanal Jardines de Chía' y columna para Fecha Erradicación."
                     )
                 with col_ba2:
                     csv_arr_bytes = df_arr_sem.to_csv(index=False).encode('utf-8-sig')
                     st.download_button(
                         "📥 Descargar CSV",
                         data=csv_arr_bytes,
-                        file_name=f"Sabana_Arranques_S{semana_sel}_{anio_sel}.csv",
+                        file_name=f"Programa_Arranques_Semanal_{anio_sel}{int(semana_sel):02d}.csv",
                         mime="text/csv",
                         key=f"btn_dl_arr_csv_s{semana_sel}",
                         disabled=len(df_arr_sem) == 0
@@ -1024,21 +1050,21 @@ def render_curvas_module(db):
                 render_fiori_table_html(
                     df_arr_display,
                     cols_order=[
-                        "Semana Consulta", "Ubicación", "Fecha Siembra",
-                        "Plantas en Cama", "Fecha de Arranque", "Observaciones"
+                        "Bloque", "Cama", "Lado", "Variedad", ".", "Fecha Erradicación"
                     ],
-                    numeric_cols=["Plantas en Cama"],
-                    meta_cols=["Semana Consulta", "Ubicación", "Fecha Siembra", "Fecha de Arranque", "Observaciones"],
-                    total_row_val="TOTAL SEMANA",
-                    total_row_col="Semana Consulta",
-                    format_dict={"Plantas en Cama": "{:,.0f}"},
+                    numeric_cols=["."],
+                    meta_cols=["Bloque", "Cama", "Lado", "Variedad", "Fecha Erradicación"],
+                    total_row_val="Total",
+                    total_row_col="Bloque",
                     column_styles={
-                        "Fecha de Arranque": {
-                            "th": "background-color: #F8FAFC !important; border: 1px dashed #CBD5E1 !important;",
-                            "td": "background-color: #FFFFFF !important; border: 1px dashed #CBD5E1 !important; color: #64748B; font-style: italic;"
-                        }
+                        "Bloque": {"th": "text-align: center; width: 70px;", "td": "text-align: center; font-weight: 600; width: 70px;"},
+                        "Cama": {"th": "text-align: center; width: 70px;", "td": "text-align: center; font-weight: 700; width: 70px;"},
+                        "Lado": {"th": "text-align: center; width: 60px;", "td": "text-align: center; font-weight: 700; width: 60px;"},
+                        "Variedad": {"th": "text-align: left; min-width: 160px;", "td": "text-align: left; font-weight: 600; min-width: 160px;"},
+                        ".": {"th": "text-align: center; width: 50px;", "td": "text-align: center; font-weight: 700; width: 50px;"},
+                        "Fecha Erradicación": {"th": "text-align: center; min-width: 180px;", "td": "border: 1px dashed #CBD5E1 !important; background-color: #FFFFFF !important; text-align: center; min-width: 180px;"}
                     },
-                    max_height="520px"
+                    max_height="540px"
                 )
 
     # =========================================================================
