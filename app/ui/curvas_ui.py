@@ -895,8 +895,8 @@ def render_curvas_module(db):
         horas_desb = float(tot_camas_desb) # 1 cama / hora
         ops_desb = round(horas_desb / 42.0, 1)
 
-        camas_inician_arr = len(df_arr_sem[df_arr_sem["Inicia Arranque Esta Semana"] == "Sí"]) if not df_arr_sem.empty else 0
-        camas_liberadas = len(df_arr_sem[df_arr_sem["Se Libera Esta Semana"] == "Sí"]) if not df_arr_sem.empty else 0
+        camas_inician_arr = len(df_arr_sem[df_arr_sem["Inicia Arranque Esta Semana"] == "Sí"]) if (not df_arr_sem.empty and "Inicia Arranque Esta Semana" in df_arr_sem.columns) else 0
+        camas_liberadas = len(df_arr_sem[df_arr_sem["Se Libera Esta Semana"] == "Sí"]) if (not df_arr_sem.empty and "Se Libera Esta Semana" in df_arr_sem.columns) else 0
 
         # INYECTAR LAS TARJETAS ARRIBA DE TODO EN tarjetas_labores_placeholder
         with tarjetas_labores_placeholder:
@@ -905,7 +905,7 @@ def render_curvas_module(db):
         # 3. SUBPESTAÑAS DE SÁBANAS OPERATIVAS
         tab_desb, tab_arr = st.tabs([
             f"✂️ Sábana de Desbotone (S{semana_sel})",
-            f"🌾 Sábana de Arranques y Camas a Liberar (S{semana_sel})"
+            f"🌾 Sábana de Arranques de Camas (S{semana_sel})"
         ])
 
         # -------------------------------------------------------------
@@ -971,13 +971,13 @@ def render_curvas_module(db):
                 )
 
         # -------------------------------------------------------------
-        # SUBPESTAÑA 2: SÁBANA DE ARRANQUES Y CAMAS A LIBERAR
+        # SUBPESTAÑA 2: SÁBANA DE ARRANQUES DE CAMAS
         # -------------------------------------------------------------
         with tab_arr:
             c_head_a, c_btn_a = st.columns([2.5, 2.5], vertical_alignment="bottom")
             with c_head_a:
-                st.markdown(f"##### Sábana de Arranques y Camas a Liberar (Semana S{semana_sel} · {anio_sel})")
-                st.caption(f"Camas a arrancar/liberar: **{len(df_arr_sem)} camas** | Inician arranque: **{camas_inician_arr} camas** | Camas que se liberan para rotación: **{camas_liberadas} camas**.")
+                st.markdown(f"##### Sábana de Arranques de Camas (Semana S{semana_sel} · {anio_sel})")
+                st.caption(f"Camas a arrancar: **{len(df_arr_sem)} camas** | Columna habilitada para registrar en campo la fecha real de ejecución.")
             with c_btn_a:
                 col_ba1, col_ba2 = st.columns(2)
                 with col_ba1:
@@ -985,34 +985,33 @@ def render_curvas_module(db):
                     st.download_button(
                         "📥 Sábana Arranques (.xlsx)",
                         data=excel_arr_bytes,
-                        file_name=f"Sabana_Arranques_Liberacion_S{semana_sel}_{anio_sel}.xlsx",
+                        file_name=f"Sabana_Arranques_S{semana_sel}_{anio_sel}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         key=f"btn_dl_arr_xlsx_s{semana_sel}",
                         disabled=len(df_arr_sem) == 0,
-                        help="Descargar archivo Excel con proyección de camas que inician corte y camas liberadas para planificar personal y rotación de camas."
+                        help="Descargar archivo Excel con listado de camas a arrancar y columna en blanco para registro de fecha real."
                     )
                 with col_ba2:
                     csv_arr_bytes = df_arr_sem.to_csv(index=False).encode('utf-8-sig')
                     st.download_button(
                         "📥 Descargar CSV",
                         data=csv_arr_bytes,
-                        file_name=f"Sabana_Arranques_Liberacion_S{semana_sel}_{anio_sel}.csv",
+                        file_name=f"Sabana_Arranques_S{semana_sel}_{anio_sel}.csv",
                         mime="text/csv",
                         key=f"btn_dl_arr_csv_s{semana_sel}",
                         disabled=len(df_arr_sem) == 0
                     )
 
             if df_arr_sem.empty:
-                st.info(f"ℹ️ No hay camas programadas para arranque ni liberación en la Semana S{semana_sel}.")
+                st.info(f"ℹ️ No hay camas programadas para arranque en la Semana S{semana_sel}.")
             else:
                 fila_tot_arr = calcular_fila_total_arranques(df_arr_sem)
                 df_arr_display = pd.concat([df_arr_sem, pd.DataFrame([fila_tot_arr])], ignore_index=True)
 
                 st.dataframe(
                     df_arr_display[[
-                        "Semana Consulta", "Ubicación", "Fecha Siembra", "Semana Siembra",
-                        "Días Ciclo", "Semana Arranque", "Semana Liberación", "Estado en la Semana",
-                        "Plantas en Cama"
+                        "Semana Consulta", "Ubicación", "Fecha Siembra",
+                        "Plantas en Cama", "Fecha de Arranque", "Observaciones"
                     ]],
                     hide_index=True,
                     width='stretch',
@@ -1020,12 +1019,9 @@ def render_curvas_module(db):
                         "Semana Consulta": st.column_config.TextColumn("Semana", width="small"),
                         "Ubicación": st.column_config.TextColumn("Bloque-Nave-Lado-Cama", width="medium"),
                         "Fecha Siembra": st.column_config.TextColumn("Fecha Siembra", width="small"),
-                        "Semana Siembra": st.column_config.TextColumn("Sem. Siembra", width="small"),
-                        "Días Ciclo": st.column_config.NumberColumn("Días Ciclo", format="%.0f d"),
-                        "Semana Arranque": st.column_config.TextColumn("Sem. Arranque", width="small"),
-                        "Semana Liberación": st.column_config.TextColumn("Sem. Liberación", width="small"),
-                        "Estado en la Semana": st.column_config.TextColumn(f"Estado en S{semana_sel}", width="medium"),
-                        "Plantas en Cama": st.column_config.NumberColumn("Plantas", format="%d"),
+                        "Plantas en Cama": st.column_config.NumberColumn("Plantas", format="%d", width="small"),
+                        "Fecha de Arranque": st.column_config.TextColumn("📅 Fecha Real Arranque", width="medium", help="Espacio para registrar en campo la fecha en que se ejecutó el arranque."),
+                        "Observaciones": st.column_config.TextColumn("Observaciones", width="medium"),
                     }
                 )
 
