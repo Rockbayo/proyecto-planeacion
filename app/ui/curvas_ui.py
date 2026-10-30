@@ -270,12 +270,104 @@ def render_ficha_inv_kpi_cards(tot_vars: int, prom_aprov: float, prom_corte_luz:
             """, unsafe_allow_html=True)
 
 
+def render_labores_kpi_cards(tot_camas_desb: int, horas_desb: float, ops_desb: float,
+                             camas_inician_arr: int, camas_liberadas: int):
+    """Renderiza las 5 Tarjetas Ejecutivas Fiori Horizon al inicio de la pestaña de Labores en Cultivo."""
+    k1, k2, k3, k4, k5 = st.columns(5)
+
+    with k1:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">✂️ Desbotone Semanal</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Programación</span>
+                </div>
+                <div style="font-size: 1.40rem; font-weight: 700; color: #047857; line-height: 1.2;">
+                    {tot_camas_desb:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
+                    Camas a intervenir en la semana
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with k2:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⏱️ Mano de Obra</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">1 c/h</span>
+                </div>
+                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {horas_desb:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">horas</small>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
+                    Rendimiento: 1 cama por hora
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with k3:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">👥 Personal Desbotone</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">42h/sem</span>
+                </div>
+                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {ops_desb:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">operarios</small>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
+                    Jornada legal semanal completa
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with k4:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Inicio de Arranques</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Cosecha</span>
+                </div>
+                <div style="font-size: 1.40rem; font-weight: 700; color: #0057D2; line-height: 1.2;">
+                    {camas_inician_arr:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
+                    Inician corte comercial esta semana
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with k5:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🏁 Camas que se Liberan</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #FEF9C3; color: #854D0E;">Rotación</span>
+                </div>
+                <div style="font-size: 1.40rem; font-weight: 700; color: #854D0E; line-height: 1.2;">
+                    {camas_liberadas:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
+                    Fin de ciclo / Disponibles para siembra
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+
 def render_curvas_module(db):
     """Renderiza el Módulo de Rendimiento e Histórico en Campo (Curvas e Índices)."""
 
-    tab1, tab2, tab3 = st.tabs([
+    tab1, tab2, tab3, tab4 = st.tabs([
         "📊 Análisis por Flor y Periodo",
-        "📋 Ficha Técnica INV y Labores Culturales",
+        "📋 Ficha Técnica INV",
+        "📅 Programación de Labores en Cultivo",
         "⚙️ Ingreso y Simulación de Datos"
     ])
 
@@ -609,12 +701,12 @@ def render_curvas_module(db):
                     st.plotly_chart(fig, width='stretch')
 
     # =========================================================================
-    # PESTAÑA 2: FICHA TÉCNICA INV Y LABORES CULTURALES
+    # PESTAÑA 2: FICHA TÉCNICA DE VARIEDADES (COMITÉS INV)
     # REGLA ARQUITECTURAL: 1. Tarjetas al inicio | 2. Filtros e interacción debajo
     # =========================================================================
     with tab2:
-        st.subheader("Ficha Técnica de Variedades Evaluadas y Labores Culturales (Comités INV)")
-        st.caption("Parámetros fenológicos oficiales para comités técnicos INV, inducción de fotoperiodo y calendario de labores culturales de campo.")
+        st.subheader("Ficha Técnica de Variedades Evaluadas (Comités INV)")
+        st.caption("Parámetros fenológicos oficiales para comités técnicos INV, aprovechamiento comercial esperado y calibración agronómica de fotoperiodo (Corte de Luz).")
 
         df_inv_base = obtener_variedades_base()
 
@@ -652,7 +744,7 @@ def render_curvas_module(db):
                         file_name=f"Ficha_Tecnica_Variedades_INV_{datetime.date.today().strftime('%Y%m%d')}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         key="btn_descarga_excel_inv",
-                        help="Descargar archivo Excel con formato corporativo, cabecera azul, columna amarilla de Corte de Luz y fila de totales/promedios."
+                        help="Descargar archivo Excel con formato corporativo Fiori, cabecera azul, columna verde de Aprovechamiento, amarilla de Corte de Luz y fila de totales/promedios."
                     )
                 with col_d2:
                     csv_inv_bytes = df_filtrado.to_csv(index=False).encode('utf-8-sig')
@@ -683,8 +775,13 @@ def render_curvas_module(db):
             fila_tot = calcular_fila_total(df_filtrado)
             df_display = pd.concat([df_filtrado, pd.DataFrame([fila_tot])], ignore_index=True)
 
+            # Escalamos el aprovechamiento por 100 para que Glide Data Grid y ProgressColumn muestren 84.6% y no 0.8%
+            df_tabla_display = df_display.copy()
+            if "Aprovechamiento" in df_tabla_display.columns:
+                df_tabla_display["Aprovechamiento"] = df_tabla_display["Aprovechamiento"] * 100.0
+
             st.dataframe(
-                df_display,
+                df_tabla_display,
                 hide_index=True,
                 width='stretch',
                 column_config={
@@ -695,7 +792,7 @@ def render_curvas_module(db):
                         "Aprovechamiento",
                         format="%.1f%%",
                         min_value=0.0,
-                        max_value=1.0,
+                        max_value=100.0,
                         help="Rendimiento fenológico comercial esperado (tallos/planta)"
                     ),
                     "Dia_Inicio": st.column_config.NumberColumn("Día Inicio", format="%d d", help="Días de siembra a inicio de corte comercial"),
@@ -744,213 +841,197 @@ def render_curvas_module(db):
                         else:
                             st.error(f"❌ {msg}")
 
-            # 5. PROGRAMACIÓN SEMANAL DE LABORES: SÁBANAS DE DESBOTONE Y ARRANQUES
-            st.markdown("---")
-            st.markdown("### 📅 Programación Semanal de Labores en Cultivo")
-            st.caption("Genere y descargue las sábanas de trabajo semanal para desbotone y arranques de cosecha por bloque, cama y lado según la fecha de siembra y ciclos fenológicos.")
-
-            # Determinamos semana actual de la finca (ej. S44 · 2026)
-            hoy = datetime.date.today()
-            sem_actual = int(hoy.isocalendar()[1])
-            anio_actual = int(hoy.isocalendar()[0])
-
-            col_sem1, col_sem2, col_sem3 = st.columns([1.5, 1.5, 3.0], vertical_alignment="bottom")
-            with col_sem1:
-                semana_sel = st.number_input(
-                    "Semana de Programación:",
-                    min_value=1,
-                    max_value=53,
-                    value=sem_actual,
-                    step=1,
-                    key="inv_sel_semana_prog"
-                )
-            with col_sem2:
-                anios_disp = [anio_actual - 1, anio_actual, anio_actual + 1]
-                idx_def_anio = 1 if anio_actual in anios_disp else 0
-                anio_sel = st.selectbox(
-                    "Año:",
-                    anios_disp,
-                    index=idx_def_anio,
-                    key="inv_sel_anio_prog"
-                )
-            with col_sem3:
-                lunes_sem, domingo_sem = obtener_rango_fechas_semana_iso(int(anio_sel), int(semana_sel))
-                st.markdown(f"""
-                <div style="padding: 8px 12px; background: #F1F5F9; border-radius: 6px; border: 1px solid #CBD5E1; font-size: 0.85rem; color: #1E293B;">
-                    📅 <strong>Semana S{semana_sel}</strong>: {lunes_sem.strftime('%d-%b-%Y')} al {domingo_sem.strftime('%d-%b-%Y')}
-                </div>
-                """, unsafe_allow_html=True)
-
-            df_desb_sem, df_arr_sem = obtener_sabanas_labores_semanales(db, int(semana_sel), int(anio_sel))
-
-            tab_desb, tab_arr = st.tabs([
-                f"✂️ Sábana de Desbotone (S{semana_sel})",
-                f"🌾 Sábana de Arranques (S{semana_sel})"
-            ])
-
-            # -------------------------------------------------------------
-            # SUBPESTAÑA: SÁBANA DE DESBOTONE
-            # -------------------------------------------------------------
-            with tab_desb:
-                tot_camas_desb = len(df_desb_sem)
-                tot_plantas_desb = int(df_desb_sem['Plantas en Cama'].sum()) if tot_camas_desb > 0 else 0
-                vars_desb = int(df_desb_sem['Variedad'].nunique()) if tot_camas_desb > 0 else 0
-
-                c_dk1, c_dk2, c_dk3 = st.columns(3)
-                with c_dk1:
-                    with st.container(border=True):
-                        st.markdown(f"""
-                        <div style="min-height: 85px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="font-size: 0.80rem; font-weight: 600; color: #475569;">🛏️ Camas a Desbotonar</div>
-                            <div style="font-size: 1.35rem; font-weight: 700; color: #047857;">{tot_camas_desb:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small></div>
-                            <div style="font-size: 0.70rem; color: #64748B;">Programadas en S{semana_sel}</div>
-                        </div>
-                        """, unsafe_allow_html=True)
-                with c_dk2:
-                    with st.container(border=True):
-                        st.markdown(f"""
-                        <div style="min-height: 85px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Población a Intervenir</div>
-                            <div style="font-size: 1.35rem; font-weight: 700; color: #131E29;">{tot_plantas_desb:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">plantas</small></div>
-                            <div style="font-size: 0.70rem; color: #64748B;">Total esquejes sembrados</div>
-                        </div>
-                        """, unsafe_allow_html=True)
-                with c_dk3:
-                    with st.container(border=True):
-                        st.markdown(f"""
-                        <div style="min-height: 85px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌸 Variedades en Desbotone</div>
-                            <div style="font-size: 1.35rem; font-weight: 700; color: #131E29;">{vars_desb} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small></div>
-                            <div style="font-size: 0.70rem; color: #64748B;">Portafolio con labor activa</div>
-                        </div>
-                        """, unsafe_allow_html=True)
-
-                st.markdown("")
-                c_head_d, c_btn_d = st.columns([2.5, 2.5], vertical_alignment="bottom")
-                with c_head_d:
-                    st.markdown(f"##### Camas Programadas para Desbotone (Semana S{semana_sel} · {anio_sel})")
-                with c_btn_d:
-                    col_b1, col_b2 = st.columns(2)
-                    with col_b1:
-                        excel_desb_bytes = exportar_excel_sabana_desbotone(df_desb_sem, int(semana_sel), int(anio_sel))
-                        st.download_button(
-                            "📥 Sábana Desbotone (.xlsx)",
-                            data=excel_desb_bytes,
-                            file_name=f"Sabana_Desbotone_S{semana_sel}_{anio_sel}.xlsx",
-                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            key=f"btn_dl_desb_xlsx_s{semana_sel}",
-                            disabled=tot_camas_desb == 0
-                        )
-                    with col_b2:
-                        csv_desb_bytes = df_desb_sem.to_csv(index=False).encode('utf-8-sig')
-                        st.download_button(
-                            "📥 Descargar CSV",
-                            data=csv_desb_bytes,
-                            file_name=f"Sabana_Desbotone_S{semana_sel}_{anio_sel}.csv",
-                            mime="text/csv",
-                            key=f"btn_dl_desb_csv_s{semana_sel}",
-                            disabled=tot_camas_desb == 0
-                        )
-
-                if tot_camas_desb == 0:
-                    st.info(f"ℹ️ No hay camas programadas para labor de desbotone en la Semana S{semana_sel}.")
-                else:
-                    st.dataframe(
-                        df_desb_sem,
-                        hide_index=True,
-                        width='stretch',
-                        column_config={
-                            "Plantas en Cama": st.column_config.NumberColumn("Plantas", format="%d"),
-                            "Días a Desbotone": st.column_config.NumberColumn("Días Desb", format="%d d"),
-                            "Ventana a Corte (Días)": st.column_config.NumberColumn("Días a Corte", format="%d d")
-                        }
-                    )
-
-            # -------------------------------------------------------------
-            # SUBPESTAÑA: SÁBANA DE ARRANQUES (COSECHA COMERCIAL)
-            # -------------------------------------------------------------
-            with tab_arr:
-                tot_camas_arr = len(df_arr_sem)
-                tot_plantas_arr = int(df_arr_sem['Plantas Sembradas'].sum()) if tot_camas_arr > 0 else 0
-                tot_tallos_arr = int(df_arr_sem['Tallos Proyectados'].sum()) if tot_camas_arr > 0 else 0
-
-                c_ak1, c_ak2, c_ak3 = st.columns(3)
-                with c_ak1:
-                    with st.container(border=True):
-                        st.markdown(f"""
-                        <div style="min-height: 85px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Camas a Arrancar</div>
-                            <div style="font-size: 1.35rem; font-weight: 700; color: #0057D2;">{tot_camas_arr:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small></div>
-                            <div style="font-size: 0.70rem; color: #64748B;">Inicio de corte en S{semana_sel}</div>
-                        </div>
-                        """, unsafe_allow_html=True)
-                with c_ak2:
-                    with st.container(border=True):
-                        st.markdown(f"""
-                        <div style="min-height: 85px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Plantas en Arranque</div>
-                            <div style="font-size: 1.35rem; font-weight: 700; color: #131E29;">{tot_plantas_arr:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">plantas</small></div>
-                            <div style="font-size: 0.70rem; color: #64748B;">Población de corte inicial</div>
-                        </div>
-                        """, unsafe_allow_html=True)
-                with c_ak3:
-                    with st.container(border=True):
-                        st.markdown(f"""
-                        <div style="min-height: 85px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌸 Tallos Proyectados</div>
-                            <div style="font-size: 1.35rem; font-weight: 700; color: #047857;">{tot_tallos_arr:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small></div>
-                            <div style="font-size: 0.70rem; color: #64748B;">Estimado según aprovechamiento</div>
-                        </div>
-                        """, unsafe_allow_html=True)
-
-                st.markdown("")
-                c_head_a, c_btn_a = st.columns([2.5, 2.5], vertical_alignment="bottom")
-                with c_head_a:
-                    st.markdown(f"##### Camas que Inician Corte (Semana S{semana_sel} · {anio_sel})")
-                with c_btn_a:
-                    col_ba1, col_ba2 = st.columns(2)
-                    with col_ba1:
-                        excel_arr_bytes = exportar_excel_sabana_arranques(df_arr_sem, int(semana_sel), int(anio_sel))
-                        st.download_button(
-                            "📥 Sábana Arranques (.xlsx)",
-                            data=excel_arr_bytes,
-                            file_name=f"Sabana_Arranques_S{semana_sel}_{anio_sel}.xlsx",
-                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            key=f"btn_dl_arr_xlsx_s{semana_sel}",
-                            disabled=tot_camas_arr == 0
-                        )
-                    with col_ba2:
-                        csv_arr_bytes = df_arr_sem.to_csv(index=False).encode('utf-8-sig')
-                        st.download_button(
-                            "📥 Descargar CSV",
-                            data=csv_arr_bytes,
-                            file_name=f"Sabana_Arranques_S{semana_sel}_{anio_sel}.csv",
-                            mime="text/csv",
-                            key=f"btn_dl_arr_csv_s{semana_sel}",
-                            disabled=tot_camas_arr == 0
-                        )
-
-                if tot_camas_arr == 0:
-                    st.info(f"ℹ️ No hay camas programadas para inicio de corte en la Semana S{semana_sel}.")
-                else:
-                    st.dataframe(
-                        df_arr_sem,
-                        hide_index=True,
-                        width='stretch',
-                        column_config={
-                            "Plantas Sembradas": st.column_config.NumberColumn("Plantas", format="%d"),
-                            "Aprovechamiento": st.column_config.ProgressColumn("Aprovechamiento", format="%.1f%%", min_value=0.0, max_value=1.0),
-                            "Tallos Proyectados": st.column_config.NumberColumn("Tallos Proyectados", format="%d"),
-                            "Días a Inicio Corte": st.column_config.NumberColumn("Día Inicio", format="%d d"),
-                            "Día Pico Proyectado": st.column_config.NumberColumn("Día Pico", format="%d d"),
-                            "Días Ciclo Cierre": st.column_config.NumberColumn("Días Ciclo", format="%d d"),
-                        }
-                    )
-
     # =========================================================================
-    # PESTAÑA 3: INGRESO DE DATOS Y MOTOR DE SUAVIZACIÓN
+    # PESTAÑA 3: PROGRAMACIÓN SEMANAL DE LABORES EN CULTIVO
+    # REGLA ARQUITECTURAL: 1. Tarjetas al inicio | 2. Filtros e interacción debajo
     # =========================================================================
     with tab3:
+        st.subheader("Programación Semanal de Labores en Cultivo")
+        st.caption("Planificación operativa semanal de desbotone (con matriz de verificación y cálculo de mano de obra a 1 cama/hora) y sábanas de arranques con proyección de camas que se liberan.")
+
+        # Determinamos semana actual de la finca (ej. S44 · 2026)
+        hoy = datetime.date.today()
+        sem_actual = int(hoy.isocalendar()[1])
+        anio_actual = int(hoy.isocalendar()[0])
+
+        # 1. CONTENEDOR DE TARJETAS AL INICIO DE LA PESTAÑA
+        tarjetas_labores_placeholder = st.container()
+
+        # 2. FILTROS Y CONTROLES DE INTERACCIÓN DEBAJO DE LAS TARJETAS
+        st.markdown("---")
+        col_sem1, col_sem2, col_sem3 = st.columns([1.5, 1.5, 3.0], vertical_alignment="bottom")
+        with col_sem1:
+            semana_sel = st.number_input(
+                "Semana de Programación:",
+                min_value=1,
+                max_value=53,
+                value=sem_actual,
+                step=1,
+                key="lab_sel_semana_prog"
+            )
+        with col_sem2:
+            anios_disp = [anio_actual - 1, anio_actual, anio_actual + 1]
+            idx_def_anio = 1 if anio_actual in anios_disp else 0
+            anio_sel = st.selectbox(
+                "Año:",
+                anios_disp,
+                index=idx_def_anio,
+                key="lab_sel_anio_prog"
+            )
+        with col_sem3:
+            lunes_sem, domingo_sem = obtener_rango_fechas_semana_iso(int(anio_sel), int(semana_sel))
+            st.markdown(f"""
+            <div style="padding: 8px 12px; background: #F1F5F9; border-radius: 6px; border: 1px solid #CBD5E1; font-size: 0.85rem; color: #1E293B;">
+                📅 <strong>Semana S{semana_sel}</strong>: {lunes_sem.strftime('%d-%b-%Y')} al {domingo_sem.strftime('%d-%b-%Y')}
+            </div>
+            """, unsafe_allow_html=True)
+
+        df_desb_sem, df_arr_sem = obtener_sabanas_labores_semanales(db, int(semana_sel), int(anio_sel))
+
+        # Métricas para tarjetas
+        tot_camas_desb = len(df_desb_sem)
+        horas_desb = float(tot_camas_desb) # 1 cama / hora
+        ops_desb = round(horas_desb / 42.0, 1)
+
+        camas_inician_arr = len(df_arr_sem[df_arr_sem["Inicia Arranque Esta Semana"] == "Sí"]) if not df_arr_sem.empty else 0
+        camas_liberadas = len(df_arr_sem[df_arr_sem["Se Libera Esta Semana"] == "Sí"]) if not df_arr_sem.empty else 0
+
+        # INYECTAR LAS TARJETAS ARRIBA DE TODO EN tarjetas_labores_placeholder
+        with tarjetas_labores_placeholder:
+            render_labores_kpi_cards(tot_camas_desb, horas_desb, ops_desb, camas_inician_arr, camas_liberadas)
+
+        # 3. SUBPESTAÑAS DE SÁBANAS OPERATIVAS
+        tab_desb, tab_arr = st.tabs([
+            f"✂️ Sábana de Desbotone (S{semana_sel})",
+            f"🌾 Sábana de Arranques y Camas a Liberar (S{semana_sel})"
+        ])
+
+        # -------------------------------------------------------------
+        # SUBPESTAÑA 1: SÁBANA DE DESBOTONE
+        # -------------------------------------------------------------
+        with tab_desb:
+            c_head_d, c_btn_d = st.columns([2.5, 2.5], vertical_alignment="bottom")
+            with c_head_d:
+                st.markdown(f"##### Sábana Semanal de Desbotone (Semana S{semana_sel} · {anio_sel})")
+                st.caption(f"Camas a desbotonar: **{tot_camas_desb} camas** | Mano de obra estimada: **{horas_desb:.0f} horas** (~{ops_desb} operarios a 1 cama/h).")
+            with c_btn_d:
+                col_b1, col_b2 = st.columns(2)
+                with col_b1:
+                    excel_desb_bytes = exportar_excel_sabana_desbotone(df_desb_sem, int(semana_sel), int(anio_sel))
+                    st.download_button(
+                        "📥 Sábana Desbotone (.xlsx)",
+                        data=excel_desb_bytes,
+                        file_name=f"Sabana_Desbotone_S{semana_sel}_{anio_sel}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key=f"btn_dl_desb_xlsx_s{semana_sel}",
+                        disabled=tot_camas_desb == 0,
+                        help="Descargar archivo Excel con matriz de días (Lunes a Sábado, Fuera de Semana) para registrar ejecución y verificar atrasos."
+                    )
+                with col_b2:
+                    csv_desb_bytes = df_desb_sem.to_csv(index=False).encode('utf-8-sig')
+                    st.download_button(
+                        "📥 Descargar CSV",
+                        data=csv_desb_bytes,
+                        file_name=f"Sabana_Desbotone_S{semana_sel}_{anio_sel}.csv",
+                        mime="text/csv",
+                        key=f"btn_dl_desb_csv_s{semana_sel}",
+                        disabled=tot_camas_desb == 0
+                    )
+
+            if tot_camas_desb == 0:
+                st.info(f"ℹ️ No hay camas programadas para labor de desbotone en la Semana S{semana_sel}.")
+            else:
+                st.dataframe(
+                    df_desb_sem[[
+                        "Ubicación", "Variedad", "Fecha Siembra", "Fecha Proyectada Desbotone", "Día Proyectado",
+                        "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Fuera de Semana", "Observaciones"
+                    ]],
+                    hide_index=True,
+                    width='stretch',
+                    column_config={
+                        "Ubicación": st.column_config.TextColumn("Bloque-Nave-Lado-Cama", width="medium"),
+                        "Variedad": st.column_config.TextColumn("Variedad", width="small"),
+                        "Fecha Siembra": st.column_config.TextColumn("Fecha Siembra", width="small"),
+                        "Fecha Proyectada Desbotone": st.column_config.TextColumn("Fecha Proy. Desb.", width="small"),
+                        "Día Proyectado": st.column_config.TextColumn("Día Proy.", width="small"),
+                        "Lunes": st.column_config.TextColumn("Lunes", width="small"),
+                        "Martes": st.column_config.TextColumn("Martes", width="small"),
+                        "Miércoles": st.column_config.TextColumn("Miércoles", width="small"),
+                        "Jueves": st.column_config.TextColumn("Jueves", width="small"),
+                        "Viernes": st.column_config.TextColumn("Viernes", width="small"),
+                        "Sábado": st.column_config.TextColumn("Sábado", width="small"),
+                        "Fuera de Semana": st.column_config.TextColumn("Fuera de Sem.", width="small"),
+                        "Observaciones": st.column_config.TextColumn("Observaciones", width="medium"),
+                    }
+                )
+
+        # -------------------------------------------------------------
+        # SUBPESTAÑA 2: SÁBANA DE ARRANQUES Y CAMAS A LIBERAR
+        # -------------------------------------------------------------
+        with tab_arr:
+            c_head_a, c_btn_a = st.columns([2.5, 2.5], vertical_alignment="bottom")
+            with c_head_a:
+                st.markdown(f"##### Sábana de Arranques y Camas a Liberar (Semana S{semana_sel} · {anio_sel})")
+                st.caption(f"Inician arranque: **{camas_inician_arr} camas** | Camas que se liberan para rotación: **{camas_liberadas} camas**.")
+            with c_btn_a:
+                col_ba1, col_ba2 = st.columns(2)
+                with col_ba1:
+                    excel_arr_bytes = exportar_excel_sabana_arranques(df_arr_sem, int(semana_sel), int(anio_sel))
+                    st.download_button(
+                        "📥 Sábana Arranques (.xlsx)",
+                        data=excel_arr_bytes,
+                        file_name=f"Sabana_Arranques_Liberacion_S{semana_sel}_{anio_sel}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key=f"btn_dl_arr_xlsx_s{semana_sel}",
+                        disabled=len(df_arr_sem) == 0,
+                        help="Descargar archivo Excel con proyección de camas que inician corte y camas liberadas para planificar personal y rotación de camas."
+                    )
+                with col_ba2:
+                    csv_arr_bytes = df_arr_sem.to_csv(index=False).encode('utf-8-sig')
+                    st.download_button(
+                        "📥 Descargar CSV",
+                        data=csv_arr_bytes,
+                        file_name=f"Sabana_Arranques_Liberacion_S{semana_sel}_{anio_sel}.csv",
+                        mime="text/csv",
+                        key=f"btn_dl_arr_csv_s{semana_sel}",
+                        disabled=len(df_arr_sem) == 0
+                    )
+
+            if df_arr_sem.empty:
+                st.info(f"ℹ️ No hay camas programadas para arranque ni liberación en la Semana S{semana_sel}.")
+            else:
+                df_arr_display = df_arr_sem.copy()
+                if "Aprovechamiento" in df_arr_display.columns:
+                    df_arr_display["Aprovechamiento"] = df_arr_display["Aprovechamiento"] * 100.0
+
+                st.dataframe(
+                    df_arr_display[[
+                        "Semana Consulta", "Ubicación", "Variedad", "Fecha Siembra", "Semana Siembra",
+                        "Días Ciclo", "Semana Arranque", "Semana Liberación", "Estado en la Semana",
+                        "Plantas en Cama", "Aprovechamiento", "Tallos Estimados"
+                    ]],
+                    hide_index=True,
+                    width='stretch',
+                    column_config={
+                        "Semana Consulta": st.column_config.TextColumn("Semana", width="small"),
+                        "Ubicación": st.column_config.TextColumn("Bloque-Nave-Lado-Cama", width="medium"),
+                        "Variedad": st.column_config.TextColumn("Variedad", width="small"),
+                        "Fecha Siembra": st.column_config.TextColumn("Fecha Siembra", width="small"),
+                        "Semana Siembra": st.column_config.TextColumn("Sem. Siembra", width="small"),
+                        "Días Ciclo": st.column_config.NumberColumn("Días Ciclo", format="%d d"),
+                        "Semana Arranque": st.column_config.TextColumn("Sem. Arranque", width="small"),
+                        "Semana Liberación": st.column_config.TextColumn("Sem. Liberación", width="small"),
+                        "Estado en la Semana": st.column_config.TextColumn("Estado en S{semana_sel}", width="medium"),
+                        "Plantas en Cama": st.column_config.NumberColumn("Plantas", format="%d"),
+                        "Aprovechamiento": st.column_config.ProgressColumn("Aprovechamiento", format="%.1f%%", min_value=0.0, max_value=100.0),
+                        "Tallos Estimados": st.column_config.NumberColumn("Tallos Estimados", format="%d"),
+                    }
+                )
+
+    # =========================================================================
+    # PESTAÑA 4: INGRESO DE DATOS Y MOTOR DE SUAVIZACIÓN
+    # =========================================================================
+    with tab4:
         st.subheader("Ingreso de Datos y Motor de Suavización de Curvas")
         st.caption("Cargue el Reporte de Camas Piloto (Cosecha real y mermas) para actualizar estadísticamente el comportamiento fenológico.")
 

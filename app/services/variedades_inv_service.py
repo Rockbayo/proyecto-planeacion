@@ -7,8 +7,8 @@ Permite:
 2. Actualizar el parámetro agronómico 'Corte de Luz' de acuerdo a su comportamiento fenológico.
 3. Generar reporte en formato Excel (.xlsx) con estilo profesional SAP Fiori Horizon.
 4. Generar y exportar las dos sábanas operativas de labores de cultivo por semana:
-   - Sábana 1: Programación Semanal de Desbotone (variedades y camas a desbotonar en la semana).
-   - Sábana 2: Programación Semanal de Arranques (camas que se van a arrancar en la semana por bloque, cama, lado).
+   - Sábana 1: Programación Semanal de Desbotone (Posición Bloque-Nave-Lado-Cama, variedad, fecha siembra, fecha proyectada y matriz de días de ejecución).
+   - Sábana 2: Programación Semanal de Arranques (por semana: programación de corte y camas liberadas para desmonte/rotación).
 """
 
 import os
@@ -330,8 +330,13 @@ def _int_or_empty(val):
 def obtener_sabanas_labores_semanales(db, semana_target: int, anio_target: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Genera las dos sábanas operativas de labores de cultivo para la semana y año indicados:
-    1. Sábana de Desbotone: camas y variedades a desbotonar en la semana.
-    2. Sábana de Arranques: camas que inician cosecha en la semana por bloque, cama, lado.
+    1. Sábana de Desbotone:
+       - Columnas requeridas: Bloque - Nave - Lado - Cama, Variedad, Fecha Siembra, Fecha Proyectada Desbotone,
+         y matriz en blanco con los días (Lunes a Sábado, Fuera de Semana, Observaciones) para verificar ejecución.
+    2. Sábana de Arranques (por semana):
+       - Columnas requeridas: Semana Arranque, Semana Liberación, Bloque - Nave - Lado - Cama, Variedad,
+         Fecha Siembra, Días Ciclo, Plantas, Aprovechamiento y Tallos Estimados,
+         permitiendo programar el personal y conocer cuántas camas se liberan esa semana.
     """
     df_inv = obtener_variedades_base()
     inv_dict = {}
@@ -368,80 +373,105 @@ def obtener_sabanas_labores_semanales(db, semana_target: int, anio_target: int) 
         if pd.isna(aprov) or aprov == 0:
             aprov = 0.807
 
-        f_desb = s.fecha_siembra + timedelta(days=int(dias_desb))
-        f_arr = s.fecha_siembra + timedelta(days=int(dia_inicio))
+        f_siembra = s.fecha_siembra
+        f_desb = f_siembra + timedelta(days=int(dias_desb))
+        f_arr = f_siembra + timedelta(days=int(dia_inicio))
+        f_cierre = f_siembra + timedelta(days=int(dias_ciclo))
 
         iso_desb = f_desb.isocalendar()
         iso_arr = f_arr.isocalendar()
+        iso_cierre = f_cierre.isocalendar()
 
         b_str = str(s.ubicacion.bloque).replace(".0", "").zfill(2)
-        c_str = str(s.ubicacion.cama).replace(".0", "").zfill(3)
+        n_str = str(s.ubicacion.nave).replace(".0", "").zfill(2)
         l_str = str(s.ubicacion.lado).strip().upper()
-        pos = f"{b_str}-{c_str}-{l_str}"
+        c_str = str(s.ubicacion.cama).replace(".0", "").zfill(3)
+        pos = f"{b_str}-{n_str}-{l_str}-{c_str}"
 
-        # Sábana de Desbotone
+        # 1. SÁBANA DE DESBOTONE
         if iso_desb[0] == anio_target and iso_desb[1] == semana_target:
+            dia_prog = _dia_semana_es(f_desb.weekday())
             records_desb.append({
-                "Semana": f"S{semana_target}",
-                "Fecha Desbotone": f_desb.strftime("%Y-%m-%d"),
-                "Día": _dia_semana_es(f_desb.weekday()),
+                "Ubicación": pos,
                 "Bloque": b_str,
-                "Cama": c_str,
+                "Nave": n_str,
                 "Lado": l_str,
-                "Posición": pos,
+                "Cama": c_str,
                 "Variedad": var_name,
-                "Flor": s.variedad.flor if s.variedad else "",
-                "Color": s.variedad.color if s.variedad else "",
-                "Fecha Siembra": s.fecha_siembra.strftime("%Y-%m-%d"),
-                "Días a Desbotone": int(dias_desb),
-                "Plantas en Cama": int(s.plantas_sembradas),
-                "Ventana a Corte (Días)": max(0, int(dia_inicio) - int(dias_desb))
+                "Fecha Siembra": f_siembra.strftime("%Y-%m-%d"),
+                "Fecha Proyectada Desbotone": f_desb.strftime("%Y-%m-%d"),
+                "Día Proyectado": dia_prog,
+                "Lunes": "🎯 Prog" if dia_prog == "Lunes" else "",
+                "Martes": "🎯 Prog" if dia_prog == "Martes" else "",
+                "Miércoles": "🎯 Prog" if dia_prog == "Miércoles" else "",
+                "Jueves": "🎯 Prog" if dia_prog == "Jueves" else "",
+                "Viernes": "🎯 Prog" if dia_prog == "Viernes" else "",
+                "Sábado": "🎯 Prog" if dia_prog == "Sábado" else "",
+                "Fuera de Semana": "",
+                "Observaciones": ""
             })
 
-        # Sábana de Arranques (Cosecha Comercial)
-        if iso_arr[0] == anio_target and iso_arr[1] == semana_target:
+        # 2. SÁBANA DE ARRANQUES (POR SEMANA: ARRANQUE Y LIBERACIÓN DE CAMAS)
+        es_semana_arranque = (iso_arr[0] == anio_target and iso_arr[1] == semana_target)
+        es_semana_liberacion = (iso_cierre[0] == anio_target and iso_cierre[1] == semana_target)
+
+        if es_semana_arranque or es_semana_liberacion:
+            if es_semana_liberacion and es_semana_arranque:
+                estado_semana = "🟢 Inicia / 🏁 Se Libera"
+            elif es_semana_liberacion:
+                estado_semana = "🏁 Se Libera Cama (Desmonte)"
+            else:
+                estado_semana = "🟢 Inicia Arranque (Cosecha)"
+
             tallos_est = int(round(s.plantas_sembradas * float(aprov)))
             records_arr.append({
-                "Semana": f"S{semana_target}",
-                "Fecha Arranque": f_arr.strftime("%Y-%m-%d"),
-                "Día": _dia_semana_es(f_arr.weekday()),
+                "Semana Consulta": f"S{semana_target}",
+                "Ubicación": pos,
                 "Bloque": b_str,
-                "Cama": c_str,
+                "Nave": n_str,
                 "Lado": l_str,
-                "Posición": pos,
+                "Cama": c_str,
                 "Variedad": var_name,
-                "Flor": s.variedad.flor if s.variedad else "",
-                "Color": s.variedad.color if s.variedad else "",
-                "Fecha Siembra": s.fecha_siembra.strftime("%Y-%m-%d"),
-                "Días a Inicio Corte": int(dia_inicio),
-                "Día Pico Proyectado": int(dia_pico),
-                "Días Ciclo Cierre": int(dias_ciclo),
-                "Plantas Sembradas": int(s.plantas_sembradas),
+                "Fecha Siembra": f_siembra.strftime("%Y-%m-%d"),
+                "Semana Siembra": f"S{f_siembra.isocalendar()[1]}",
+                "Días Ciclo": int(dias_ciclo),
+                "Semana Arranque": f"S{iso_arr[1]}",
+                "Semana Liberación": f"S{iso_cierre[1]}",
+                "Estado en la Semana": estado_semana,
+                "Se Libera Esta Semana": "Sí" if es_semana_liberacion else "No",
+                "Inicia Arranque Esta Semana": "Sí" if es_semana_arranque else "No",
+                "Plantas en Cama": int(s.plantas_sembradas),
                 "Aprovechamiento": round(float(aprov), 4),
-                "Tallos Proyectados": tallos_est
+                "Tallos Estimados": tallos_est
             })
 
     df_desb = pd.DataFrame(records_desb)
     df_arr = pd.DataFrame(records_arr)
 
     if not df_desb.empty:
-        df_desb = df_desb.sort_values(["Fecha Desbotone", "Bloque", "Cama", "Lado"])
+        df_desb = df_desb.sort_values(["Fecha Proyectada Desbotone", "Bloque", "Nave", "Lado", "Cama"])
     if not df_arr.empty:
-        df_arr = df_arr.sort_values(["Fecha Arranque", "Bloque", "Cama", "Lado"])
+        df_arr = df_arr.sort_values(["Estado en la Semana", "Bloque", "Nave", "Lado", "Cama"])
 
     return df_desb, df_arr
 
 
 def exportar_excel_sabana_desbotone(df_desb: pd.DataFrame, semana: int, anio: int) -> bytes:
-    """Genera la sábana de programación de Desbotone de la semana en formato Excel (.xlsx)."""
+    """
+    Genera la sábana de programación de Desbotone de la semana con:
+    - Columnas requeridas: Bloque - Nave - Lado - Cama, Variedad, Fecha Siembra, Fecha Proyectada Desbotone,
+    - Matriz de días: Lunes, Martes, Miércoles, Jueves, Viernes, Sábado, Fuera de Semana, Observaciones.
+    - Día proyectado destacado y resto en blanco para verificación de ejecución en campo.
+    """
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = f"Desbotone_S{semana}_{anio}"
 
     headers = [
-        "Semana", "Fecha Desbotone", "Día", "Bloque", "Cama", "Lado", 
-        "Posición", "Variedad", "Flor", "Color", "Fecha Siembra", 
-        "Días a Desbotone", "Plantas en Cama", "Ventana a Corte (Días)"
+        "Ubicación (Bloque-Nave-Lado-Cama)", "Variedad", "Fecha Siembra", 
+        "Fecha Proyectada Desbotone", "Día Proyectado",
+        "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", 
+        "Fuera de Semana", "Observaciones"
     ]
     ws.append(headers)
 
@@ -450,10 +480,13 @@ def exportar_excel_sabana_desbotone(df_desb: pd.DataFrame, semana: int, anio: in
     align_header = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
     font_data = Font(name="Calibri", size=10, bold=False, color="131E29")
+    font_prog = Font(name="Calibri", size=10, bold=True, color="047857")
+    fill_prog = PatternFill(start_color="ECFDF5", end_color="ECFDF5", fill_type="solid")
+
     thin_border_side = Side(style="thin", color="CBD5E1")
     border_cell = Border(left=thin_border_side, right=thin_border_side, top=thin_border_side, bottom=thin_border_side)
 
-    ws.row_dimensions[1].height = 25
+    ws.row_dimensions[1].height = 26
     for col_idx in range(1, len(headers) + 1):
         cell = ws.cell(row=1, column=col_idx)
         cell.font = font_header
@@ -461,26 +494,22 @@ def exportar_excel_sabana_desbotone(df_desb: pd.DataFrame, semana: int, anio: in
         cell.alignment = align_header
         cell.border = border_cell
 
-    tot_plantas = 0
     for row_idx, r in enumerate(df_desb.itertuples(index=False), start=2):
-        ws.row_dimensions[row_idx].height = 19
-        p_val = getattr(r, "Plantas_en_Cama", getattr(r, "Plantas", 0))
-        tot_plantas += p_val
+        ws.row_dimensions[row_idx].height = 20
         row_vals = [
-            getattr(r, "Semana", ""),
-            getattr(r, "Fecha_Desbotone", ""),
-            getattr(r, "Día", getattr(r, "Dia", "")),
-            getattr(r, "Bloque", ""),
-            getattr(r, "Cama", ""),
-            getattr(r, "Lado", ""),
-            getattr(r, "Posición", getattr(r, "Posicion", "")),
+            getattr(r, "Ubicación", getattr(r, "Ubicacion", "")),
             getattr(r, "Variedad", ""),
-            getattr(r, "Flor", ""),
-            getattr(r, "Color", ""),
             getattr(r, "Fecha_Siembra", ""),
-            getattr(r, "Días_a_Desbotone", getattr(r, "Dias_a_Desb", 0)),
-            p_val,
-            getattr(r, "Ventana_a_Corte__Días_", getattr(r, "Ventana_a_Corte", 0))
+            getattr(r, "Fecha_Proyectada_Desbotone", ""),
+            getattr(r, "Día_Proyectado", getattr(r, "Dia_Proyectado", "")),
+            getattr(r, "Lunes", ""),
+            getattr(r, "Martes", ""),
+            getattr(r, "Miércoles", getattr(r, "Miercoles", "")),
+            getattr(r, "Jueves", ""),
+            getattr(r, "Viernes", ""),
+            getattr(r, "Sábado", getattr(r, "Sabado", "")),
+            getattr(r, "Fuera_de_Semana", ""),
+            getattr(r, "Observaciones", "")
         ]
         ws.append(row_vals)
 
@@ -488,22 +517,35 @@ def exportar_excel_sabana_desbotone(df_desb: pd.DataFrame, semana: int, anio: in
             cell = ws.cell(row=row_idx, column=col_idx)
             cell.font = font_data
             cell.border = border_cell
-            if col_idx in [12, 13, 14]:
-                cell.alignment = Alignment(horizontal="right", vertical="center")
-                if col_idx == 13:
-                    cell.number_format = "#,##0"
-            elif col_idx in [1, 2, 3, 4, 5, 6, 7]:
+
+            # Alineación
+            if col_idx in [1, 3, 4, 5]:
                 cell.alignment = Alignment(horizontal="center", vertical="center")
+            elif col_idx in range(6, 13):
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+                # Si es el día programado, resaltar
+                if cell.value and "Prog" in str(cell.value):
+                    cell.font = font_prog
+                    cell.fill = fill_prog
             else:
                 cell.alignment = Alignment(horizontal="left", vertical="center")
 
-    # Fila de Totales
+    # Fila de Totales y Mano de Obra (Rendimiento 1 cama / hora)
     tot_row = ws.max_row + 1
-    ws.row_dimensions[tot_row].height = 22
+    ws.row_dimensions[tot_row].height = 24
     font_tot = Font(name="Calibri", size=11, bold=True, color="047857")
     fill_tot = PatternFill(start_color="ECFDF5", end_color="ECFDF5", fill_type="solid")
 
-    tot_vals = ["TOTAL CAMAS:", len(df_desb), "", "", "", "", "", "", "", "", "", "", tot_plantas, ""]
+    tot_camas = len(df_desb)
+    horas_req = float(tot_camas) # 1 cama / hora
+    ops_req = round(horas_req / 42.0, 1)
+
+    tot_vals = [
+        f"TOTAL CAMAS: {tot_camas}",
+        f"HORAS EST. (1 CAMA/H): {horas_req:.0f} h",
+        f"OPERARIOS (42H/SEM): {ops_req}",
+        "", "", "", "", "", "", "", "", "", ""
+    ]
     ws.append(tot_vals)
 
     for col_idx in range(1, len(headers) + 1):
@@ -511,9 +553,6 @@ def exportar_excel_sabana_desbotone(df_desb: pd.DataFrame, semana: int, anio: in
         cell.font = font_tot
         cell.fill = fill_tot
         cell.border = border_cell
-        if col_idx == 13:
-            cell.number_format = "#,##0"
-            cell.alignment = Alignment(horizontal="right", vertical="center")
 
     for col in ws.columns:
         max_len = 0
@@ -531,16 +570,18 @@ def exportar_excel_sabana_desbotone(df_desb: pd.DataFrame, semana: int, anio: in
 
 
 def exportar_excel_sabana_arranques(df_arr: pd.DataFrame, semana: int, anio: int) -> bytes:
-    """Genera la sábana de programación de Arranques (Cosecha Comercial) en formato Excel (.xlsx)."""
+    """
+    Genera la sábana de programación de Arranques y Camas a Liberar (por semana):
+    - Permite programar el personal de corte y conocer cuántas camas se liberan esa semana.
+    """
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = f"Arranques_S{semana}_{anio}"
+    ws.title = f"Arranques_Liberacion_S{semana}"
 
     headers = [
-        "Semana", "Fecha Arranque", "Día", "Bloque", "Cama", "Lado", 
-        "Posición", "Variedad", "Flor", "Color", "Fecha Siembra", 
-        "Días a Inicio Corte", "Día Pico Proyectado", "Días Ciclo Cierre", 
-        "Plantas Sembradas", "Aprovechamiento", "Tallos Proyectados"
+        "Semana Consulta", "Ubicación (Bloque-Nave-Lado-Cama)", "Variedad", "Fecha Siembra", 
+        "Semana Siembra", "Días Ciclo", "Semana Arranque", "Semana Liberación", 
+        "Estado en la Semana", "Plantas en Cama", "Aprovechamiento", "Tallos Estimados"
     ]
     ws.append(headers)
 
@@ -549,10 +590,16 @@ def exportar_excel_sabana_arranques(df_arr: pd.DataFrame, semana: int, anio: int
     align_header = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
     font_data = Font(name="Calibri", size=10, bold=False, color="131E29")
+    fill_libera = PatternFill(start_color="FEF9C3", end_color="FEF9C3", fill_type="solid") # Amarillo suave
+    font_libera = Font(name="Calibri", size=10, bold=True, color="854D0E")
+
+    fill_arr = PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid") # Cyan suave
+    font_arr = Font(name="Calibri", size=10, bold=True, color="0057D2")
+
     thin_border_side = Side(style="thin", color="CBD5E1")
     border_cell = Border(left=thin_border_side, right=thin_border_side, top=thin_border_side, bottom=thin_border_side)
 
-    ws.row_dimensions[1].height = 25
+    ws.row_dimensions[1].height = 26
     for col_idx in range(1, len(headers) + 1):
         cell = ws.cell(row=1, column=col_idx)
         cell.font = font_header
@@ -562,29 +609,33 @@ def exportar_excel_sabana_arranques(df_arr: pd.DataFrame, semana: int, anio: int
 
     tot_plantas = 0
     tot_tallos = 0
+    camas_liberadas = 0
+    camas_inician = 0
+
     for row_idx, r in enumerate(df_arr.itertuples(index=False), start=2):
-        ws.row_dimensions[row_idx].height = 19
-        p_val = getattr(r, "Plantas_Sembradas", getattr(r, "Plantas", 0))
-        t_val = getattr(r, "Tallos_Proyectados", getattr(r, "Tallos", 0))
+        ws.row_dimensions[row_idx].height = 20
+        p_val = getattr(r, "Plantas_en_Cama", getattr(r, "Plantas", 0))
+        t_val = getattr(r, "Tallos_Estimados", getattr(r, "Tallos", 0))
         tot_plantas += p_val
         tot_tallos += t_val
 
+        estado = getattr(r, "Estado_en_la_Semana", getattr(r, "Estado", ""))
+        if "Libera" in estado:
+            camas_liberadas += 1
+        if "Inicia" in estado:
+            camas_inician += 1
+
         aprov_val = getattr(r, "Aprovechamiento", 0.0)
         row_vals = [
-            getattr(r, "Semana", ""),
-            getattr(r, "Fecha_Arranque", ""),
-            getattr(r, "Día", getattr(r, "Dia", "")),
-            getattr(r, "Bloque", ""),
-            getattr(r, "Cama", ""),
-            getattr(r, "Lado", ""),
-            getattr(r, "Posición", getattr(r, "Posicion", "")),
+            getattr(r, "Semana_Consulta", f"S{semana}"),
+            getattr(r, "Ubicación", getattr(r, "Ubicacion", "")),
             getattr(r, "Variedad", ""),
-            getattr(r, "Flor", ""),
-            getattr(r, "Color", ""),
             getattr(r, "Fecha_Siembra", ""),
-            getattr(r, "Días_a_Inicio_Corte", getattr(r, "Dias_a_Inicio", 0)),
-            getattr(r, "Día_Pico_Proyectado", getattr(r, "Dia_Pico", 0)),
-            getattr(r, "Días_Ciclo_Cierre", getattr(r, "Dias_Ciclo", 0)),
+            getattr(r, "Semana_Siembra", ""),
+            getattr(r, "Días_Ciclo", getattr(r, "Dias_Ciclo", 0)),
+            getattr(r, "Semana_Arranque", ""),
+            getattr(r, "Semana_Liberación", getattr(r, "Semana_Liberacion", "")),
+            estado,
             p_val,
             float(aprov_val) if pd.notna(aprov_val) else 0.0,
             t_val
@@ -595,25 +646,40 @@ def exportar_excel_sabana_arranques(df_arr: pd.DataFrame, semana: int, anio: int
             cell = ws.cell(row=row_idx, column=col_idx)
             cell.font = font_data
             cell.border = border_cell
-            if col_idx in [12, 13, 14, 15, 17]:
+
+            # Alineación y formato
+            if col_idx in [1, 2, 4, 5, 6, 7, 8]:
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+            elif col_idx == 9: # Estado
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+                if "Libera" in estado:
+                    cell.fill = fill_libera
+                    cell.font = font_libera
+                else:
+                    cell.fill = fill_arr
+                    cell.font = font_arr
+            elif col_idx in [10, 12]:
                 cell.alignment = Alignment(horizontal="right", vertical="center")
-                if col_idx in [15, 17]:
-                    cell.number_format = "#,##0"
-            elif col_idx == 16:
+                cell.number_format = "#,##0"
+            elif col_idx == 11:
                 cell.alignment = Alignment(horizontal="right", vertical="center")
                 cell.number_format = "0.0%"
-            elif col_idx in [1, 2, 3, 4, 5, 6, 7]:
-                cell.alignment = Alignment(horizontal="center", vertical="center")
             else:
                 cell.alignment = Alignment(horizontal="left", vertical="center")
 
     # Fila de Totales
     tot_row = ws.max_row + 1
-    ws.row_dimensions[tot_row].height = 22
+    ws.row_dimensions[tot_row].height = 24
     font_tot = Font(name="Calibri", size=11, bold=True, color="003A8C")
     fill_tot = PatternFill(start_color="BAE6FD", end_color="BAE6FD", fill_type="solid")
 
-    tot_vals = ["TOTAL CAMAS:", len(df_arr), "", "", "", "", "", "", "", "", "", "", "", "", tot_plantas, "", tot_tallos]
+    tot_vals = [
+        f"TOTAL REGISTROS: {len(df_arr)}",
+        f"CAMAS QUE SE LIBERAN: {camas_liberadas}",
+        f"CAMAS INICIAN ARRANQUE: {camas_inician}",
+        "", "", "", "", "", "TOTALES:",
+        tot_plantas, "", tot_tallos
+    ]
     ws.append(tot_vals)
 
     for col_idx in range(1, len(headers) + 1):
@@ -621,7 +687,7 @@ def exportar_excel_sabana_arranques(df_arr: pd.DataFrame, semana: int, anio: int
         cell.font = font_tot
         cell.fill = fill_tot
         cell.border = border_cell
-        if col_idx in [15, 17]:
+        if col_idx in [10, 12]:
             cell.number_format = "#,##0"
             cell.alignment = Alignment(horizontal="right", vertical="center")
 
@@ -632,7 +698,7 @@ def exportar_excel_sabana_arranques(df_arr: pd.DataFrame, semana: int, anio: int
             val_str = str(cell.value or "")
             if len(val_str) > max_len:
                 max_len = len(val_str)
-        ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
+        ws.column_dimensions[col_letter].width = max(max_len + 4, 13)
 
     output = io.BytesIO()
     wb.save(output)
