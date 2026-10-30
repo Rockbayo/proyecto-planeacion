@@ -11,11 +11,20 @@ Diseño 100% SAP Fiori Horizon en Lenguaje Ciudadano:
 
 import os
 import io
+import datetime
 import streamlit as st
 import pandas as pd
 import plotly.express as px
 from app.models.models import Variedad
 from app.ui.styles import estilizar_figura_plotly
+from app.services.variedades_inv_service import (
+    inicializar_datos_variedades_inv,
+    obtener_variedades_base,
+    calcular_fila_total,
+    actualizar_parametro_corte_luz,
+    calcular_cronograma_labores,
+    exportar_excel_comite_inv
+)
 
 
 @st.cache_data(ttl=600, show_spinner=False)
@@ -154,10 +163,105 @@ def render_curvas_kpi_cards(tot_ciclos: int, tot_plantas: float, tot_tallos: flo
             """, unsafe_allow_html=True)
 
 
+def render_ficha_inv_kpi_cards(tot_vars: int, prom_corte_luz: float, prom_desb: float,
+                               prom_inicio: float, prom_pico: float, prom_ciclo: float):
+    """Renderiza las 5 Tarjetas Ejecutivas Fiori Horizon al inicio de la pestaña de Ficha INV."""
+    k1, k2, k3, k4, k5 = st.columns(5)
+
+    with k1:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Variedades</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Comité INV</span>
+                </div>
+                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {tot_vars} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
+                    Portafolio en evaluación activa
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with k2:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">💡 Corte de Luz</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #FEF9C3; color: #854D0E;">Fotoperiodo</span>
+                </div>
+                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {prom_corte_luz:.0f} d <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">promedio</small>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
+                    Días con luz vegetativa artificial
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with k3:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">✂️ Desbotone</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Manejo</span>
+                </div>
+                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {prom_desb:.0f} d <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">siembra</small>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
+                    Días siembra a poda lateral
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with k4:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Arranques (Corte)</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Cosecha</span>
+                </div>
+                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {prom_inicio:.0f} d <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ Pico {prom_pico:.0f} d</small>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
+                    Días de siembra a corte comercial
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with k5:
+        with st.container(border=True):
+            st.markdown(f"""
+            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⏱️ Ciclo Total Finca</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Cierre Cama</span>
+                </div>
+                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                    {prom_ciclo:.0f} d <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">duración</small>
+                </div>
+                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
+                    Días totales a desmonte de cama
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+
 def render_curvas_module(db):
     """Renderiza el Módulo de Rendimiento e Histórico en Campo (Curvas e Índices)."""
 
-    tab1, tab2 = st.tabs(["📊 Análisis por Flor y Periodo", "⚙️ Ingreso y Simulación de Datos"])
+    tab1, tab2, tab3 = st.tabs([
+        "📊 Análisis por Flor y Periodo",
+        "📋 Ficha Técnica INV y Labores Culturales",
+        "⚙️ Ingreso y Simulación de Datos"
+    ])
 
     # =========================================================================
     # PESTAÑA 1: ANÁLISIS POR FLOR Y PERIODO
@@ -489,9 +593,258 @@ def render_curvas_module(db):
                     st.plotly_chart(fig, width='stretch')
 
     # =========================================================================
-    # PESTAÑA 2: INGRESO DE DATOS Y MOTOR DE SUAVIZACIÓN
+    # PESTAÑA 2: FICHA TÉCNICA INV Y LABORES CULTURALES
+    # REGLA ARQUITECTURAL: 1. Tarjetas al inicio | 2. Filtros e interacción debajo
     # =========================================================================
     with tab2:
+        st.subheader("Ficha Técnica de Variedades Evaluadas y Labores Culturales (Comités INV)")
+        st.caption("Parámetros fenológicos oficiales para comités técnicos INV, inducción de fotoperiodo y calendario de labores culturales de campo.")
+
+        df_inv_base = obtener_variedades_base()
+
+        if df_inv_base.empty:
+            st.warning("⚠️ No se encontraron registros de variedades evaluadas para Comités INV. Verifique la existencia de 'data/datos_variedades_inv.csv'.")
+        else:
+            # 1. TARJETAS EJECUTIVAS FIORI HORIZON SIEMPRE AL INICIO DE LA PESTAÑA
+            tarjetas_inv_placeholder = st.container()
+
+            # 2. FILTROS Y CONTROLES DE INTERACCIÓN DEBAJO DE LAS TARJETAS
+            st.markdown("---")
+            c_flt1, c_flt2, c_down = st.columns([1.5, 2.0, 2.5], vertical_alignment="bottom")
+
+            with c_flt1:
+                flores_disp = ["Todas"] + sorted([str(f) for f in df_inv_base["Flor"].dropna().unique() if str(f).strip().lower() != "total"])
+                flor_sel = st.selectbox("Filtrar por Tipo de Flor:", flores_disp, key="inv_flt_flor")
+
+            with c_flt2:
+                busq_var = st.text_input("Buscar Variedad:", placeholder="Ej. Copper, Lovato...", key="inv_flt_busq_var")
+
+            # Aplicar filtros
+            df_filtrado = df_inv_base.copy()
+            if flor_sel != "Todas":
+                df_filtrado = df_filtrado[df_filtrado["Flor"] == flor_sel]
+            if busq_var.strip():
+                df_filtrado = df_filtrado[df_filtrado["Variedad"].astype(str).str.contains(busq_var.strip(), case=False, na=False)]
+
+            with c_down:
+                col_d1, col_d2 = st.columns(2)
+                with col_d1:
+                    excel_inv_bytes = exportar_excel_comite_inv(df_filtrado)
+                    st.download_button(
+                        "📥 Descargar INV (.xlsx)",
+                        data=excel_inv_bytes,
+                        file_name=f"Ficha_Tecnica_Variedades_INV_{datetime.date.today().strftime('%Y%m%d')}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key="btn_descarga_excel_inv",
+                        help="Descargar archivo Excel con formato corporativo, cabecera azul, columna amarilla de Corte de Luz y fila de totales/promedios."
+                    )
+                with col_d2:
+                    csv_inv_bytes = df_filtrado.to_csv(index=False).encode('utf-8-sig')
+                    st.download_button(
+                        "📥 Descargar CSV",
+                        data=csv_inv_bytes,
+                        file_name=f"Ficha_Tecnica_Variedades_INV_{datetime.date.today().strftime('%Y%m%d')}.csv",
+                        mime="text/csv",
+                        key="btn_descarga_csv_inv"
+                    )
+
+            # INYECTAR LAS TARJETAS ARRIBA DE TODO EN tarjetas_inv_placeholder
+            tot_vars = len(df_filtrado)
+            prom_corte_luz = float(df_filtrado["Corte de Luz"].mean()) if tot_vars > 0 else 0.0
+            prom_desb = float(df_filtrado["Dias_Desb"].mean()) if tot_vars > 0 else 0.0
+            prom_inicio = float(df_filtrado["Dia_Inicio"].mean()) if tot_vars > 0 else 0.0
+            prom_pico = float(df_filtrado["Dia_Pico"].mean()) if tot_vars > 0 else 0.0
+            prom_ciclo = float(df_filtrado["Dias_Ciclo"].mean()) if tot_vars > 0 else 0.0
+
+            with tarjetas_inv_placeholder:
+                render_ficha_inv_kpi_cards(tot_vars, prom_corte_luz, prom_desb, prom_inicio, prom_pico, prom_ciclo)
+
+            # 3. TABLA DE DATOS IDÉNTICA A LA HOJA 'DATOS_VARIEDADES'
+            st.markdown("#### Ficha Técnica de Variedades Evaluadas")
+            st.caption(f"Mostrando {tot_vars} variedades evaluadas. La columna 'Corte de Luz' es el parámetro agronómico clave para inducción de floración.")
+
+            fila_tot = calcular_fila_total(df_filtrado)
+            df_display = pd.concat([df_filtrado, pd.DataFrame([fila_tot])], ignore_index=True)
+
+            df_tabla_show = df_display.copy()
+            for col_num in ["Dia_Inicio", "Dia_Pico", "Dias_Ciclo", "Span_Dias", "Dias_Desb", "Desb_Corte", "Corte de Luz"]:
+                if col_num in df_tabla_show.columns:
+                    df_tabla_show[col_num] = df_tabla_show[col_num].apply(
+                        lambda x: f"{int(round(float(x)))}" if pd.notna(x) and str(x) != "" and str(x) != "nan" else "-"
+                    )
+
+            df_tabla_show = df_tabla_show.fillna("-")
+
+            st.dataframe(
+                df_tabla_show,
+                hide_index=True,
+                width='stretch',
+                column_config={
+                    "Flor": st.column_config.TextColumn("Flor", width="small"),
+                    "Color": st.column_config.TextColumn("Color", width="small"),
+                    "Variedad": st.column_config.TextColumn("Variedad", width="medium"),
+                    "Dia_Inicio": st.column_config.TextColumn("Día Inicio", help="Días de siembra a inicio de corte comercial"),
+                    "Dia_Pico": st.column_config.TextColumn("Día Pico", help="Días de siembra al pico de corte"),
+                    "Dias_Ciclo": st.column_config.TextColumn("Días Ciclo", help="Días totales del ciclo de la cama"),
+                    "Span_Dias": st.column_config.TextColumn("Span Días", help="Ventana de cosecha (Días Ciclo - Día Inicio)"),
+                    "Dias_Desb": st.column_config.TextColumn("Días Desb", help="Días de siembra al desbotone en campo"),
+                    "Desb_Corte": st.column_config.TextColumn("Desb Corte", help="Días entre desbotone e inicio de corte"),
+                    "Corte de Luz": st.column_config.TextColumn("💡 Corte de Luz", help="Parámetro agronómico: días de iluminación vegetativa"),
+                    "Dia_Siembra": st.column_config.TextColumn("Día Siembra", width="small", help="Día habitual de siembra programada"),
+                }
+            )
+
+            # 4. EXPANDER: EDICIÓN DEL PARÁMETRO AGRONÓMICO 'CORTE DE LUZ'
+            with st.expander("✏️ Ajustar Parámetro Agronómico 'Corte de Luz' por Variedad", expanded=False):
+                st.info("💡 **Parámetro Fenológico**: El Corte de Luz determina cuántos días de iluminación artificial vegetativa requiere la variedad antes de suspender la luz para inducir floración. Modifíquelo cuando observe respuestas fenológicas específicas en campo.")
+
+                col_e1, col_e2, col_e3 = st.columns([2, 1.5, 1.5], vertical_alignment="bottom")
+                vars_disponibles = sorted(df_inv_base["Variedad"].dropna().unique().tolist())
+
+                with col_e1:
+                    var_a_editar = st.selectbox("Seleccione Variedad a calibrar:", vars_disponibles, key="sel_var_edit_luz")
+
+                # Obtener valor actual
+                val_actual = 17
+                row_edit = df_inv_base[df_inv_base["Variedad"] == var_a_editar]
+                if not row_edit.empty and pd.notna(row_edit.iloc[0]["Corte de Luz"]):
+                    val_actual = int(round(row_edit.iloc[0]["Corte de Luz"]))
+
+                with col_e2:
+                    nuevo_valor_luz = st.number_input(
+                        f"Corte de Luz (Días) para '{var_a_editar}':",
+                        min_value=1,
+                        max_value=45,
+                        value=val_actual,
+                        step=1,
+                        key="input_nuevo_corte_luz",
+                        help="Días de iluminación antes de inducir fotoperiodo corto."
+                    )
+                with col_e3:
+                    if st.button("💾 Guardar Parámetro", type="primary", key="btn_guardar_corte_luz"):
+                        ok, msg = actualizar_parametro_corte_luz(var_a_editar, nuevo_valor_luz)
+                        if ok:
+                            st.success(f"✅ {msg}")
+                            st.rerun()
+                        else:
+                            st.error(f"❌ {msg}")
+
+            # 5. PROGRAMACIÓN Y PROYECCIÓN DE LABORES CULTURALES DE CULTIVO
+            st.markdown("---")
+            st.markdown("### 📅 Programación y Proyección de Labores Culturales de Cultivo")
+            st.caption("A partir de la fecha de siembra y los parámetros fenológicos de la variedad, se calculan automáticamente las fechas exactas para Corte de Luz, Desbotone, Arranques, Pico de Cosecha y Cierre de Cama.")
+
+            col_p1, col_p2, col_p3 = st.columns([2, 1.5, 1.5], vertical_alignment="bottom")
+            with col_p1:
+                var_prog = st.selectbox("Seleccione Variedad para Programación:", vars_disponibles, key="sel_var_prog_labores")
+            with col_p2:
+                fecha_siembra_prog = st.date_input(
+                    "Fecha de Siembra (Lote/Cama):",
+                    value=datetime.date.today(),
+                    key="date_siembra_prog_labores"
+                )
+            with col_p3:
+                cama_opcional = st.text_input("Identificador Cama / Lote (Opcional):", placeholder="Ej. 01-014-A", key="txt_cama_prog_labores")
+
+            cronograma = calcular_cronograma_labores(var_prog, fecha_siembra_prog)
+            labores = cronograma["Labores"]
+            df_labores = pd.DataFrame(labores)
+
+            # 4 tarjetas de resumen de fechas de labores culturales
+            c_lb1, c_lb2, c_lb3, c_lb4 = st.columns(4)
+            with c_lb1:
+                with st.container(border=True):
+                    st.markdown(f"""
+                    <div style="min-height: 95px; display: flex; flex-direction: column; justify-content: space-between;">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">💡 Corte de Luz</span>
+                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #FEF9C3; color: #854D0E;">{labores[0]['Días desde Siembra']}</span>
+                        </div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #131E29;">
+                            {labores[0]['Fecha Programada']}
+                        </div>
+                        <div style="font-size: 0.72rem; color: #64748B;">
+                            {labores[0]['Día Semana'].capitalize()} ({labores[0]['Semana']})
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+            with c_lb2:
+                with st.container(border=True):
+                    st.markdown(f"""
+                    <div style="min-height: 95px; display: flex; flex-direction: column; justify-content: space-between;">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">✂️ Desbotone</span>
+                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">{labores[1]['Días desde Siembra']}</span>
+                        </div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #131E29;">
+                            {labores[1]['Fecha Programada']}
+                        </div>
+                        <div style="font-size: 0.72rem; color: #64748B;">
+                            {labores[1]['Día Semana'].capitalize()} ({labores[1]['Semana']})
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+            with c_lb3:
+                with st.container(border=True):
+                    st.markdown(f"""
+                    <div style="min-height: 95px; display: flex; flex-direction: column; justify-content: space-between;">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Arranques (Corte)</span>
+                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">{labores[2]['Días desde Siembra']}</span>
+                        </div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #131E29;">
+                            {labores[2]['Fecha Programada']}
+                        </div>
+                        <div style="font-size: 0.72rem; color: #64748B;">
+                            {labores[2]['Día Semana'].capitalize()} ({labores[2]['Semana']})
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+            with c_lb4:
+                with st.container(border=True):
+                    st.markdown(f"""
+                    <div style="min-height: 95px; display: flex; flex-direction: column; justify-content: space-between;">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🏁 Cierre de Cama</span>
+                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">{labores[4]['Días desde Siembra']}</span>
+                        </div>
+                        <div style="font-size: 1.25rem; font-weight: 700; color: #131E29;">
+                            {labores[4]['Fecha Programada']}
+                        </div>
+                        <div style="font-size: 0.72rem; color: #64748B;">
+                            {labores[4]['Día Semana'].capitalize()} ({labores[4]['Semana']})
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+            st.markdown("")
+            col_tlab, col_dlab = st.columns([3, 1], vertical_alignment="bottom")
+            with col_tlab:
+                cama_str = f" | Cama: {cama_opcional}" if cama_opcional.strip() else ""
+                st.markdown(f"##### Cronograma Detallado de Labores ({var_prog}{cama_str} | Siembra: {fecha_siembra_prog.strftime('%Y-%m-%d')})")
+            with col_dlab:
+                csv_labores = df_labores.to_csv(index=False).encode('utf-8-sig')
+                st.download_button(
+                    "📥 Exportar Cronograma (CSV)",
+                    data=csv_labores,
+                    file_name=f"Cronograma_Labores_{var_prog}_{fecha_siembra_prog.strftime('%Y%m%d')}.csv",
+                    mime="text/csv",
+                    key="btn_descarga_labores_csv"
+                )
+
+            st.dataframe(
+                df_labores[["Labor", "Fase", "Días desde Siembra", "Fecha Programada", "Día Semana", "Semana", "Objetivo Técnico"]],
+                hide_index=True,
+                width='stretch'
+            )
+
+    # =========================================================================
+    # PESTAÑA 3: INGRESO DE DATOS Y MOTOR DE SUAVIZACIÓN
+    # =========================================================================
+    with tab3:
         st.subheader("Ingreso de Datos y Motor de Suavización de Curvas")
         st.caption("Cargue el Reporte de Camas Piloto (Cosecha real y mermas) para actualizar estadísticamente el comportamiento fenológico.")
 
