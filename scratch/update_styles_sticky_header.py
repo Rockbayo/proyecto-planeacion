@@ -94,3 +94,4 @@ with open('app/ui/styles.py', 'w', encoding='utf-8') as f:
     f.write(text)
 
 print("styles.py saved!")
+
