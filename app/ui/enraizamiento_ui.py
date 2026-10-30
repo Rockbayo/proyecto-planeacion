@@ -350,13 +350,13 @@ def render_enraizamiento_module(db):
                 <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📋 Material Requerido</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Meta Plano</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Meta Plano</span>
                     </div>
                     <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                         {base_req:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq. prog.</small>
                     </div>
                     <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                     </div>
                     <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                         Semana: <b>{semana_sel['Semana_Enraizamiento_Label']}</b> (Siembra: {semana_sel['Semana_Siembra_Label']})
@@ -786,13 +786,13 @@ def render_enraizamiento_module(db):
                 <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📋 Meta Programada</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Plano S&OP</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Plano S&OP</span>
                     </div>
                     <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                         {tot_req_ej:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq. meta</small>
                     </div>
                     <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                     </div>
                     <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                         Semana: <b>{semana_sel['Semana_Enraizamiento_Label']}</b> • {tot_ban_prog:,d} ban. prog.
@@ -1140,13 +1140,13 @@ def render_enraizamiento_module(db):
                         <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                             <div style="display: flex; justify-content: space-between; align-items: center;">
                                 <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Equivalentes</span>
-                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">112 Cav</span>
+                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">112 Cav</span>
                             </div>
                             <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                                 {tot_ban_hist:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
                             </div>
                             <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                                <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                                <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                             </div>
                             <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 Camas teóricas: <b>~{tot_esq_hist / 5200.0:.1f} camas</b>

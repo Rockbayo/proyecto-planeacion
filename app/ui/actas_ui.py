@@ -52,13 +52,13 @@ def render_actas_module(db: Session):
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🏆 Temporadas MVA</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Activas</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Activas</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                     {num_temporadas} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">temporadas</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                    <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                     Matrices comerciales configuradas
@@ -118,7 +118,7 @@ def render_actas_module(db: Session):
                     {num_fasttrack} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #F59E0B; border-radius: 3px;"></div>
+                    <div style="width: 100%; height: 100%; background-color: #D97706; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                     Introducciones genéticas de breeders

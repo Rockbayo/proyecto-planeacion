@@ -569,7 +569,7 @@ def render_siembra_module(db: Session):
 
             k1_det, k2_det, k3_det = st.columns(3)
             with k1_det:
-                col_bar_pl = "#047857" if pct_avance_pl >= 90 else ("#0070F2" if pct_avance_pl >= 40 else "#D97706")
+                col_bar_pl = "#047857" if pct_avance_pl >= 90 else ("#0057D2" if pct_avance_pl >= 40 else "#D97706")
                 with st.container(border=True):
                     st.markdown(f"""
                     <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
@@ -595,13 +595,13 @@ def render_siembra_module(db: Session):
                     <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🚜 Camas Registradas</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Semana S{cod_sem_siembra[2:]}</span>
+                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Semana S{cod_sem_siembra[2:]}</span>
                         </div>
                         <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                             {tot_camas_ejec} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas asignadas</small>
                         </div>
                         <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: {min(100.0, (tot_camas_ejec / tot_camas_prog * 100.0) if tot_camas_prog > 0 else 100.0):.1f}%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                            <div style="width: {min(100.0, (tot_camas_ejec / tot_camas_prog * 100.0) if tot_camas_prog > 0 else 100.0):.1f}%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                         </div>
                         <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                             Desglose: <b>{camas_comp_count} completas</b> | <b>{camas_parc_count} parciales</b>
@@ -700,7 +700,7 @@ def render_siembra_module(db: Session):
                         <span style="margin-left: 12px; font-size: 0.85rem; color: #64748B;">Color:</span>
                         <b style="font-size: 0.90rem; color: #1E293B; margin-left: 4px;">🎨 {color_activo}</b>
                         <span style="margin-left: 12px; font-size: 0.85rem; color: #64748B;">Bloque Sugerido:</span>
-                        <b style="font-size: 0.90rem; color: #0070F2; margin-left: 4px;">🏢 {var_info_activa.get('bloque_sugerido', '01')}</b>
+                        <b style="font-size: 0.90rem; color: #0057D2; margin-left: 4px;">🏢 {var_info_activa.get('bloque_sugerido', '01')}</b>
                     </div>
                     <div style="display: flex; gap: 16px; align-items: center;">
                         <div>
@@ -709,7 +709,7 @@ def render_siembra_module(db: Session):
                         </div>
                         <div>
                             <span style="font-size: 0.80rem; color: #64748B;">Sembrado:</span><br/>
-                            <b style="font-size: 0.95rem; color: #0070F2;">{pl_ejec_var:,d} pl. <small style="color: #64748B;">({camas_ejec_var} c. | {pct_var_cumpl:.1f}%)</small></b>
+                            <b style="font-size: 0.95rem; color: #0057D2;">{pl_ejec_var:,d} pl. <small style="color: #64748B;">({camas_ejec_var} c. | {pct_var_cumpl:.1f}%)</small></b>
                         </div>
                         <div style="background-color: {'#ECFDF5' if saldo_var_activo > 0 else '#F1F5F9'}; padding: 4px 12px; border-radius: 6px; border: 1px solid {'#A7F3D0' if saldo_var_activo > 0 else '#CBD5E1'}; text-align: right;">
                             <span style="font-size: 0.76rem; font-weight: 600; color: {'#065F46' if saldo_var_activo > 0 else '#64748B'};">SALDO PENDIENTE:</span><br/>
@@ -1174,13 +1174,13 @@ def render_siembra_module(db: Session):
                     <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🏛️ Total Camas Finca</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Censo 100%</span>
+                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Censo 100%</span>
                         </div>
                         <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                             {tot_camas_censo} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
                         </div>
                         <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                            <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                         </div>
                         <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                             Bloques: <b>B01 a B06 (CH)</b>
@@ -1464,13 +1464,13 @@ def render_siembra_module(db: Session):
                 <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📅 Semanas Auditadas</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Histórico</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Histórico</span>
                     </div>
                     <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                         {k_hist['total_semanas']} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">semanas</small>
                     </div>
                     <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                     </div>
                     <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                         Semanas con registro real

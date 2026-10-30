@@ -62,13 +62,13 @@ def render_ocupacion_module(db):
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📐 Área Productiva y Libre</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Instalada</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Instalada</span>
                 </div>
                 <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                     {area_com_tot:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">m² comercial</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, pct_area_occ):.1f}%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                    <div style="width: {min(100.0, pct_area_occ):.1f}%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                     Disponibilidad inmediata: <b>{area_com_lib:,.0f} m² libres</b>
@@ -98,7 +98,7 @@ def render_ocupacion_module(db):
 
     with c3:
         with st.container(border=True):
-            col_occ = "#0070F2" if pct_com_occ < 85 else ("#047857" if pct_com_occ <= 95 else "#D97706")
+            col_occ = "#0057D2" if pct_com_occ < 85 else ("#047857" if pct_com_occ <= 95 else "#D97706")
             st.markdown(f"""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -371,7 +371,7 @@ def render_ocupacion_module(db):
             }
             mapa_colores = {
                 '1. Inventario Vivo en Suelo (Lotes Actuales)': '#059669',
-                '2. Siembras Proyectadas (Enraizamiento / Pedido)': '#0070F2'
+                '2. Siembras Proyectadas (Enraizamiento / Pedido)': '#0057D2'
             }
 
             if mostrar_total:
@@ -433,7 +433,7 @@ def render_ocupacion_module(db):
                 y=alt.Y('Camas_Plan_Original:Q', title='Camas Requeridas', scale=alt.Scale(domain=[0, techo_camas * 1.15])),
                 tooltip=['Semana_Label:N', 'Semana:N', 'Temporada:N', alt.Tooltip('Camas_Plan_Original:Q', title='Plan Base (Camas)', format='.1f')]
             )
-            line_adj = base_chart.mark_line(point=True, color='#0070F2', strokeWidth=2.8).encode(
+            line_adj = base_chart.mark_line(point=True, color='#0057D2', strokeWidth=2.8).encode(
                 y='Camas_Niveladas_OpB:Q',
                 tooltip=['Semana_Label:N', 'Semana:N', 'Temporada:N', alt.Tooltip('Camas_Niveladas_OpB:Q', title='Plan Vigente (Camas)', format='.1f')]
             )
@@ -530,13 +530,13 @@ def render_ocupacion_module(db):
                 <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">Capacidad Nominal Instalada</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Nominal</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Nominal</span>
                     </div>
                     <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                         {CAMAS_COMERCIALES_TOTALES:.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
                     </div>
                     <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                     </div>
                     <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                         1,168 camas comerciales disponibles

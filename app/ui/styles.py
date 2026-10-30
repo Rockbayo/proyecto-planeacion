@@ -1062,9 +1062,9 @@ div[data-testid="stTextInput"] input:focus,
 div[data-testid="stNumberInput"] input:focus, 
 div[data-testid="stDateInput"] input:focus,
 textarea:focus {
-    border-color: #0070F2 !important;
+    border-color: #0057D2 !important;
     outline: none !important;
-    box-shadow: 0 0 0 3px rgba(0, 112, 242, 0.15) !important;
+    box-shadow: 0 0 0 3px rgba(0, 87, 210, 0.15) !important;
 }
 
 /* Selectbox y MultiSelect: Contenedor Principal Fiori */
@@ -1089,8 +1089,8 @@ div[data-baseweb="select"] > div:first-child:hover {
 }
 
 div[data-baseweb="select"] > div:first-child:focus-within {
-    border-color: #0070F2 !important;
-    box-shadow: 0 0 0 3px rgba(0, 112, 242, 0.15) !important;
+    border-color: #0057D2 !important;
+    box-shadow: 0 0 0 3px rgba(0, 87, 210, 0.15) !important;
     outline: none !important;
 }
 
@@ -1107,15 +1107,26 @@ div[data-baseweb="select"] svg {
     box-shadow: none !important;
 }
 
-/* Pastillas / Chips de MultiSelect estilo Fiori Horizon Sobrio (Sin saturación) */
+/* Pastillas / Chips de MultiSelect estilo Fiori Horizon Sobrio (Sin saturación)
+   Soporte universal: Streamlit moderno (span[data-tag], [data-testid="stMultiSelectTagsContainer"])
+   y BaseWeb heredado (div[data-baseweb="tag"]) */
+span[data-tag],
+span[data-tag-index],
+[data-testid="stMultiSelectTagsContainer"] span,
+[data-testid="stMultiSelect"] span[data-tag],
+[data-testid="stMultiSelect"] span[class*="e1kig3hy"],
+[data-testid="stMultiSelect"] [class*="e1kig3hy3"],
+div[data-baseweb="select"] [data-baseweb="tag"],
 div[data-baseweb="tag"],
 span[data-baseweb="tag"],
 [data-testid="stMultiSelect"] [data-baseweb="tag"],
 [data-testid="stMultiSelect"] span[data-baseweb="tag"] {
     background-color: #F1F5F9 !important;
+    background: #F1F5F9 !important;
+    color: #1E293B !important;
     border: 1px solid #CBD5E1 !important;
     border-radius: 6px !important;
-    padding: 3px 8px !important;
+    padding: 2px 8px !important;
     margin: 2px 4px 2px 0 !important;
     box-shadow: none !important;
     height: auto !important;
@@ -1124,6 +1135,15 @@ span[data-baseweb="tag"],
     align-items: center !important;
 }
 
+/* Texto del chip / pastilla */
+span[data-tag] span,
+span[data-tag] div,
+span[data-tag] *,
+span[data-tag-index] *,
+span[class*="e1kig3hy"] *,
+[data-testid="stMultiSelectTagsContainer"] span *,
+[data-testid="stMultiSelect"] span[data-tag] *,
+[data-testid="stMultiSelect"] [class*="e1kig3hy3"] *,
 div[data-baseweb="tag"] span,
 span[data-baseweb="tag"] span,
 [data-testid="stMultiSelect"] [data-baseweb="tag"] span {
@@ -1133,6 +1153,10 @@ span[data-baseweb="tag"] span,
     line-height: 1.2 !important;
 }
 
+/* Botón cerrar / eliminar (X) del chip */
+span[data-tag] button,
+span[data-tag] svg,
+[data-testid="stMultiSelectTagsContainer"] button,
 div[data-baseweb="tag"] [role="button"],
 div[data-baseweb="tag"] button,
 div[data-baseweb="tag"] svg,
@@ -1152,6 +1176,11 @@ span[data-baseweb="tag"] svg {
     transition: all 0.15s ease !important;
 }
 
+span[data-tag] button:hover,
+span[data-tag] button:hover svg,
+span[data-tag-index] button:hover,
+span[class*="e1kig3hy"] button:hover,
+[data-testid="stMultiSelectTagsContainer"] button:hover,
 div[data-baseweb="tag"] [role="button"]:hover,
 div[data-baseweb="tag"] button:hover,
 span[data-baseweb="tag"] [role="button"]:hover,
@@ -1183,7 +1212,7 @@ li[role="option"] {
 li[role="option"]:hover,
 li[role="option"][aria-selected="true"] {
     background-color: #F1F5F9 !important;
-    color: #0070F2 !important;
+    color: #0057D2 !important;
     font-weight: 600 !important;
 }
 
@@ -1201,7 +1230,7 @@ div[data-testid="stTooltipIcon"] button {
 }
 
 div[data-testid="stTooltipIcon"] button:hover {
-    color: #0070F2 !important;
+    color: #0057D2 !important;
     background: transparent !important;
     border: none !important;
 }
@@ -2828,7 +2857,7 @@ def render_fiori_table_html(
                 elif pct_clamp >= 80.0:
                     bar_col = '#047857'  # Verde (Rango optimo)
                 elif pct_clamp > 0.0:
-                    bar_col = '#0070F2'  # Azul (Holgura)
+                    bar_col = '#0057D2'  # Azul (Holgura)
                 else:
                     bar_col = '#94A3B8'  # Gris (0% / Libre)
 

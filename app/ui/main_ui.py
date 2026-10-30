@@ -605,13 +605,13 @@ elif modulo == "ForeCast y Exportación":
                         <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                             <div style="display: flex; justify-content: space-between; align-items: center;">
                                 <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Plan de Producción</span>
-                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Plan Aprobado</span>
+                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Plan Aprobado</span>
                             </div>
                             <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                                 {tot_plan:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
                             </div>
                             <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                                <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                                <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                             </div>
                             <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 Meta acordada en Plan de Producción
@@ -764,13 +764,13 @@ elif modulo == "ForeCast y Exportación":
                         hovertemplate="<b>Semana %{x}</b><br>🟣 Material Vegetal Pedido (MVA): %{y:,.0f} tallos<extra></extra>"
                     ))
 
-                # Trazo 4: Plan de Producción Aprobado (Azul SAP Fiori #0070F2 dash)
+                # Trazo 4: Plan de Producción Aprobado (Azul SAP Fiori #0057D2 dash)
                 fig_fc.add_trace(go.Scatter(
                     x=semanas_futuras,
                     y=plan_series_cap,
                     mode='lines+markers',
                     name="Plan de Producción Aprobado",
-                    line=dict(color='#0070F2', width=2.8, dash='dash'),
+                    line=dict(color='#0057D2', width=2.8, dash='dash'),
                     marker=dict(size=6, symbol='triangle-up'),
                     hovertemplate="<b>Semana %{x}</b><br>🟦 Plan de Producción Aprobado: %{y:,.0f} tallos<extra></extra>"
                 ))
@@ -842,8 +842,8 @@ elif modulo == "ForeCast y Exportación":
                 html_bal.append('<tr style="background: #F8FAFC; border-bottom: 1px solid #E2E8F0;">')
                 html_bal.append('<td style="padding: 9px 14px; font-weight: 700; color: #131E29; white-space: nowrap; border-right: 1px solid #E2E8F0;">🎯 Plan de Producción (Tallos)</td>')
                 for val in fila_demanda:
-                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #0070F2; font-weight: 600; font-family: Consolas, monospace; border-right: 1px solid #E2E8F0; white-space: nowrap;">{val:,.0f}</td>')
-                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #0070F2; font-weight: 800; background-color: #F1F5F9; font-family: Consolas, monospace; font-size: 0.88rem; white-space: nowrap;">{tot_d:,.0f}</td>')
+                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #0057D2; font-weight: 600; font-family: Consolas, monospace; border-right: 1px solid #E2E8F0; white-space: nowrap;">{val:,.0f}</td>')
+                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #0057D2; font-weight: 800; background-color: #F1F5F9; font-family: Consolas, monospace; font-size: 0.88rem; white-space: nowrap;">{tot_d:,.0f}</td>')
                 html_bal.append('</tr>')
 
                 # Fila 3: Diferencia / Brecha
@@ -1539,13 +1539,13 @@ elif modulo == "Programación Diaria y Temporadas":
                 <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">✂️ Ritmo Promedio Diario</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">{dias_con_actividad} días de corte</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">{dias_con_actividad} días de corte</span>
                     </div>
                     <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                         ~{ritmo_prom:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos/día</small>
                     </div>
                     <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                     </div>
                     <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                         Exigencia media para personal de campo
@@ -1565,7 +1565,7 @@ elif modulo == "Programación Diaria y Temporadas":
                         {dia_pico} <small style="font-size: 0.74rem; font-weight: 500; color: #64748B;">({vol_pico:,.0f} tll)</small>
                     </div>
                     <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {pct_pico:.0f}%; height: 100%; background-color: #F59E0B; border-radius: 3px;"></div>
+                        <div style="width: {pct_pico:.0f}%; height: 100%; background-color: #D97706; border-radius: 3px;"></div>
                     </div>
                     <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                         Máxima concentración de labor y poscosecha
@@ -1612,7 +1612,7 @@ elif modulo == "Programación Diaria y Temporadas":
 
         with col_cfg2:
             st.markdown(f"""
-            <div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-left: 4px solid #0070F2; border-radius: 8px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); min-height: 140px;">
+            <div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-left: 4px solid #0057D2; border-radius: 8px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); min-height: 140px;">
                 <div style="font-weight: 700; color: #1E293B; margin-bottom: 6px; font-size: 0.88rem;">⚖️ Capacidad Laboral Reglamentaria</div>
                 <div style="color: #475569; font-size: 0.80rem; line-height: 1.5;">
                     • <b>Jornada Estándar:</b> {TOTAL_HORAS_SEMANA_ESTANDAR:.1f}h efectivas/sem (L-J 7.5h, V 7.0h con deducción de 30 min almuerzo; Sábado 5.0h).<br/>
@@ -1766,13 +1766,13 @@ elif modulo == "Programación Diaria y Temporadas":
                     <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Demanda Planificada</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">52 Semanas</span>
+                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">52 Semanas</span>
                         </div>
                         <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                             {tot_plan_all:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
                         </div>
                         <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                            <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                         </div>
                         <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                             Plan de Producción acordado
@@ -1887,7 +1887,7 @@ elif modulo == "Programación Diaria y Temporadas":
                     x=df_res_seasons["Temporada"],
                     y=df_res_seasons["Plan de Producción"],
                     name="🎯 Plan de Producción",
-                    marker_color="#0070F2"
+                    marker_color="#0057D2"
                 ))
                 fig_seasons.add_trace(go.Bar(
                     x=df_res_seasons["Temporada"],
@@ -2058,13 +2058,13 @@ elif modulo == "Plan de Producción (MVA)":
                     <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📅 Semanas en Plan</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0070F2;">Oficial</span>
+                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Oficial</span>
                         </div>
                         <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
                             {resumen_vigente['num_semanas']} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">semanas</small>
                         </div>
                         <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: 100%; height: 100%; background-color: #0070F2; border-radius: 3px;"></div>
+                            <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
                         </div>
                         <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                             Rango: <b>{resumen_vigente['semana_min']}</b> a <b>{resumen_vigente['semana_max']}</b>

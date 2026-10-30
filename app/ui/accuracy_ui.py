@@ -430,7 +430,7 @@ def render_accuracy_module(db):
 
                         domain=['Cushion', 'Daisy', 'Novelty', 'Global'],
 
-                        range=['#0070F2', '#059669', '#D97706', '#7C3AED']
+                        range=['#0057D2', '#059669', '#D97706', '#7C3AED']
 
                     )),
 
@@ -706,7 +706,7 @@ def render_accuracy_module(db):
 
                     domain=['Flor Real Poscosecha', 'Proyección Estimada'], 
 
-                    range=['#059669', '#0070F2']
+                    range=['#059669', '#0057D2']
 
                 )),
 
@@ -830,7 +830,7 @@ def render_accuracy_module(db):
 
             # Gráfico Multi-Línea Interanual con Altair
 
-            paleta_anios = ['#0070F2', '#E23232', '#059669', '#FF9800', '#9C27B0']
+            paleta_anios = ['#0057D2', '#106333', '#B45309', '#7C3AED', '#0284C7']
 
             chart_trend = alt.Chart(df_trend_comp).mark_line(point=True).encode(
 
