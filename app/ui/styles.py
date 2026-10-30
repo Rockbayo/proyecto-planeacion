@@ -2793,6 +2793,7 @@ def render_fiori_table_html(
     highlight_dif=False,
     highlight_pct=False,
     progress_cols=None,
+    column_styles=None,
     empty_msg="No hay datos para mostrar."
 ):
     """
@@ -2802,6 +2803,8 @@ def render_fiori_table_html(
     - Columna de TOTAL destacada con fondo sutil (#F8FAFC) y negrita (800).
     - Números formateados con coma de miles y tipografía monospace alineada a la derecha.
     - Metadatos (Flor, Color, Variedad, etc.) en negrita suave (600) alineados a la izquierda.
+    - Soporte para column_styles (estilos personalizados por columna, ej. Corte de Luz en amarillo).
+    - Soporte para etiquetas visuales Fiori en badges (ej. 🎯 Prog).
     """
     import pandas as pd
     if df is None or df.empty:
@@ -2825,22 +2828,32 @@ def render_fiori_table_html(
     html.append('<thead><tr>')
     for c in cols:
         th_cls = "th-total" if c == total_col else ""
+        th_extra = ""
+        if column_styles and c in column_styles:
+            cs = column_styles[c]
+            th_extra = cs.get("th", cs) if isinstance(cs, dict) else cs
+
         if progress_cols and c in progress_cols:
             align = "text-align: center; min-width: 140px;"
         else:
             align = "text-align: right;" if c in numeric_cols else "text-align: left;"
-        html.append(f'<th class="{th_cls}" style="{align}">{c}</th>')
+        
+        final_style = f"{align} {th_extra}".strip()
+        html.append(f'<th class="{th_cls}" style="{final_style}">{c}</th>')
     html.append('</tr></thead><tbody>')
 
     # tbody
     for r_idx, (_, row) in enumerate(df.iterrows()):
         is_tot_row = False
         if total_row_col and total_row_col in row.index:
-            if str(row[total_row_col]).strip() == total_row_val:
+            row_col_str = str(row[total_row_col]).strip().upper()
+            target_str = str(total_row_val).strip().upper() if total_row_val else "TOTAL"
+            if row_col_str == target_str or row_col_str.startswith("TOTAL"):
                 is_tot_row = True
         elif total_row_val:
             for val in row.values:
-                if str(val).strip() == total_row_val:
+                val_str = str(val).strip().upper()
+                if val_str == str(total_row_val).strip().upper() or val_str.startswith("TOTAL"):
                     is_tot_row = True
                     break
 
@@ -2850,6 +2863,11 @@ def render_fiori_table_html(
         for c in cols:
             val = row.get(c, "")
             is_tot_c = (c == total_col)
+            
+            td_extra = ""
+            if column_styles and c in column_styles:
+                cs = column_styles[c]
+                td_extra = cs.get("td", cs) if isinstance(cs, dict) else cs
             
             if progress_cols and c in progress_cols:
                 try:
@@ -2876,7 +2894,7 @@ def render_fiori_table_html(
                     f'<span style="font-weight: 700; font-size: 0.82rem; min-width: 44px; text-align: right; color: #1E293B;">{pct:.1f}%</span>'
                     f'</div>'
                 )
-                html.append(f'<td class="td-progress" style="min-width: 140px;">{bar_html}</td>')
+                html.append(f'<td class="td-progress" style="min-width: 140px; {td_extra}">{bar_html}</td>')
             elif c in numeric_cols:
                 td_cls = "td-total-col" if is_tot_c else "td-num"
                 
@@ -2887,30 +2905,35 @@ def render_fiori_table_html(
                 except Exception:
                     val_str = str(val)
 
-                inline_style = ""
+                inline_style = td_extra
                 if highlight_dif and ("Brecha" in c or "Diferencia" in c):
                     try:
                         n = float(val)
                         if n < -500:
-                            inline_style = "color: #DC2626; font-weight: 700; background-color: #FEF2F2;"
+                            inline_style += " color: #DC2626; font-weight: 700; background-color: #FEF2F2;"
                         elif n > 500:
-                            inline_style = "color: #059669; font-weight: 700; background-color: #ECFDF5;"
+                            inline_style += " color: #059669; font-weight: 700; background-color: #ECFDF5;"
                         else:
-                            inline_style = "color: #64748B; font-weight: 600;"
+                            inline_style += " color: #64748B; font-weight: 600;"
                     except Exception:
                         pass
                 elif highlight_pct and "%" in c:
                     try:
                         n = float(val)
                         col_c = '#047857' if n >= 95 else ('#D97706' if n >= 85 else '#DC2626')
-                        inline_style = f"color: {col_c}; font-weight: 700;"
+                        inline_style += f" color: {col_c}; font-weight: 700;"
                     except Exception:
                         pass
 
-                html.append(f'<td class="{td_cls}" style="{inline_style}">{val_str}</td>')
+                html.append(f'<td class="{td_cls}" style="{inline_style.strip()}">{val_str}</td>')
             else:
                 td_cls = "td-meta"
-                html.append(f'<td class="{td_cls}">{val}</td>')
+                val_disp = str(val) if pd.notna(val) else ""
+                if "🎯" in val_disp or "Prog" in val_disp:
+                    badge_html = f'<span style="background-color: #EBF3FB; color: #0057D2; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.8rem; border: 1px solid #BFDBFE;">{val_disp}</span>'
+                    html.append(f'<td class="{td_cls}" style="text-align: center; {td_extra}">{badge_html}</td>')
+                else:
+                    html.append(f'<td class="{td_cls}" style="{td_extra}">{val_disp}</td>')
 
         html.append('</tr>')
 

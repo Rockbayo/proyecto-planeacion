@@ -16,7 +16,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 from app.models.models import Variedad
-from app.ui.styles import estilizar_figura_plotly
+from app.ui.styles import estilizar_figura_plotly, render_fiori_table_html
 from app.services.variedades_inv_service import (
     inicializar_datos_variedades_inv,
     obtener_variedades_base,
@@ -513,13 +513,6 @@ def render_curvas_module(db):
                 }])
 
                 df_final = pd.concat([df_base, row_total], ignore_index=True)
-                df_show = df_final.copy()
-                df_show['Ciclos Evaluados'] = df_show['Ciclos Evaluados'].map("{:,.0f}".format)
-                df_show['Total Plantas'] = df_show['Total Plantas'].map("{:,.0f}".format)
-                df_show['Total Tallos'] = df_show['Total Tallos'].map("{:,.0f}".format)
-                df_show['Aprovechamiento'] = (df_show['Aprovechamiento'] * 100).map("{:.1f}%".format)
-                df_show['Día Inicio (Promedio)'] = df_show['Día Inicio (Promedio)'].map("{:.0f}".format)
-                df_show['Día Pico (Promedio)'] = df_show['Día Pico (Promedio)'].map("{:.0f}".format)
 
                 st.markdown("")
                 c_tbl_head, c_tbl_down = st.columns([3, 1], vertical_alignment="bottom")
@@ -536,7 +529,24 @@ def render_curvas_module(db):
                         key="btn_descarga_curvas_flor"
                     )
 
-                st.dataframe(df_show, hide_index=True, width='stretch')
+                df_fiori_flor = df_final.copy()
+                df_fiori_flor['Aprovechamiento'] = df_fiori_flor['Aprovechamiento'] * 100.0
+                render_fiori_table_html(
+                    df_fiori_flor,
+                    cols_order=['Flor', 'Ciclos Evaluados', 'Total Plantas', 'Total Tallos', 'Aprovechamiento', 'Día Inicio (Promedio)', 'Día Pico (Promedio)'],
+                    numeric_cols=['Ciclos Evaluados', 'Total Plantas', 'Total Tallos', 'Día Inicio (Promedio)', 'Día Pico (Promedio)'],
+                    progress_cols=['Aprovechamiento'],
+                    total_row_val="TOTAL / PROMEDIO",
+                    total_row_col="Flor",
+                    format_dict={
+                        'Ciclos Evaluados': '{:,.0f}',
+                        'Total Plantas': '{:,.0f}',
+                        'Total Tallos': '{:,.0f}',
+                        'Día Inicio (Promedio)': '{:.0f} d',
+                        'Día Pico (Promedio)': '{:.0f} d'
+                    },
+                    max_height=None
+                )
 
                 st.markdown("#### Comportamiento Fenológico por Días de Vida")
                 df_plot = pd.DataFrame(records_plot).sort_values(['Serie', 'Día de Vida'])
@@ -655,13 +665,6 @@ def render_curvas_module(db):
                     }])
 
                     df_final_v = pd.concat([df_base_v, row_total_v], ignore_index=True)
-                    df_show_v = df_final_v.copy()
-                    df_show_v['Ciclos Evaluados'] = df_show_v['Ciclos Evaluados'].map("{:,.0f}".format)
-                    df_show_v['Total Plantas'] = df_show_v['Total Plantas'].map("{:,.0f}".format)
-                    df_show_v['Total Tallos'] = df_show_v['Total Tallos'].map("{:,.0f}".format)
-                    df_show_v['Aprovechamiento'] = (df_show_v['Aprovechamiento'] * 100).map("{:.1f}%".format)
-                    df_show_v['Día Inicio (Promedio)'] = df_show_v['Día Inicio (Promedio)'].map("{:.0f}".format)
-                    df_show_v['Día Pico (Promedio)'] = df_show_v['Día Pico (Promedio)'].map("{:.0f}".format)
 
                     st.markdown("")
                     c_tbl_head2, c_tbl_down2 = st.columns([3, 1], vertical_alignment="bottom")
@@ -678,7 +681,24 @@ def render_curvas_module(db):
                             key="btn_descarga_curvas_var"
                         )
 
-                    st.dataframe(df_show_v, hide_index=True, width='stretch')
+                    df_fiori_var = df_final_v.copy()
+                    df_fiori_var['Aprovechamiento'] = df_fiori_var['Aprovechamiento'] * 100.0
+                    render_fiori_table_html(
+                        df_fiori_var,
+                        cols_order=['Variedad', 'Flor', 'Color', 'Ciclos Evaluados', 'Total Plantas', 'Total Tallos', 'Aprovechamiento', 'Día Inicio (Promedio)', 'Día Pico (Promedio)'],
+                        numeric_cols=['Ciclos Evaluados', 'Total Plantas', 'Total Tallos', 'Día Inicio (Promedio)', 'Día Pico (Promedio)'],
+                        progress_cols=['Aprovechamiento'],
+                        total_row_val="TOTAL / PROMEDIO",
+                        total_row_col="Variedad",
+                        format_dict={
+                            'Ciclos Evaluados': '{:,.0f}',
+                            'Total Plantas': '{:,.0f}',
+                            'Total Tallos': '{:,.0f}',
+                            'Día Inicio (Promedio)': '{:.0f} d',
+                            'Día Pico (Promedio)': '{:.0f} d'
+                        },
+                        max_height="480px"
+                    )
 
                     st.markdown("#### Comportamiento Fenológico por Días de Vida")
                     df_plot_v = pd.DataFrame(records_plot_var).sort_values(['Serie', 'Día de Vida'])
@@ -777,35 +797,36 @@ def render_curvas_module(db):
             fila_tot = calcular_fila_total(df_filtrado)
             df_display = pd.concat([df_filtrado, pd.DataFrame([fila_tot])], ignore_index=True)
 
-            # Escalamos el aprovechamiento por 100 para que Glide Data Grid y ProgressColumn muestren 84.6% y no 0.8%
-            df_tabla_display = df_display.copy()
-            if "Aprovechamiento" in df_tabla_display.columns:
-                df_tabla_display["Aprovechamiento"] = df_tabla_display["Aprovechamiento"] * 100.0
+            df_tabla_fiori = df_display.copy()
+            if "Aprovechamiento" in df_tabla_fiori.columns:
+                df_tabla_fiori["Aprovechamiento"] = df_tabla_fiori["Aprovechamiento"] * 100.0
 
-            st.dataframe(
-                df_tabla_display,
-                hide_index=True,
-                width='stretch',
-                column_config={
-                    "Flor": st.column_config.TextColumn("Flor", width="small"),
-                    "Color": st.column_config.TextColumn("Color", width="small"),
-                    "Variedad": st.column_config.TextColumn("Variedad", width="medium"),
-                    "Aprovechamiento": st.column_config.ProgressColumn(
-                        "Aprovechamiento",
-                        format="%.1f%%",
-                        min_value=0.0,
-                        max_value=100.0,
-                        help="Rendimiento fenológico comercial esperado (tallos/planta)"
-                    ),
-                    "Dia_Inicio": st.column_config.NumberColumn("Día Inicio", format="%d d", help="Días de siembra a inicio de corte comercial"),
-                    "Dia_Pico": st.column_config.NumberColumn("Día Pico", format="%d d", help="Días de siembra al pico de corte"),
-                    "Dias_Ciclo": st.column_config.NumberColumn("Días Ciclo", format="%d d", help="Días totales del ciclo de la cama"),
-                    "Span_Dias": st.column_config.NumberColumn("Span Días", format="%d d", help="Ventana de cosecha (Días Ciclo - Día Inicio)"),
-                    "Dias_Desb": st.column_config.NumberColumn("Días Desb", format="%d d", help="Días de siembra al desbotone en campo"),
-                    "Desb_Corte": st.column_config.NumberColumn("Desb Corte", format="%d d", help="Días entre desbotone e inicio de corte"),
-                    "Corte de Luz": st.column_config.NumberColumn("💡 Corte Luz", format="%d d", help="Parámetro agronómico: días de iluminación vegetativa"),
-                    "Dia_Siembra": st.column_config.TextColumn("Día Siembra", width="small", help="Día habitual de siembra programada"),
-                }
+            render_fiori_table_html(
+                df_tabla_fiori,
+                cols_order=[
+                    "Flor", "Color", "Variedad", "Aprovechamiento", "Dia_Inicio", "Dia_Pico",
+                    "Dias_Ciclo", "Span_Dias", "Dias_Desb", "Desb_Corte", "Corte de Luz", "Dia_Siembra"
+                ],
+                numeric_cols=["Dia_Inicio", "Dia_Pico", "Dias_Ciclo", "Span_Dias", "Dias_Desb", "Desb_Corte", "Corte de Luz"],
+                progress_cols=["Aprovechamiento"],
+                total_row_val="TOTAL / PROMEDIO",
+                total_row_col="Flor",
+                format_dict={
+                    "Dia_Inicio": "{:.0f} d",
+                    "Dia_Pico": "{:.0f} d",
+                    "Dias_Ciclo": "{:.0f} d",
+                    "Span_Dias": "{:.0f} d",
+                    "Dias_Desb": "{:.0f} d",
+                    "Desb_Corte": "{:.0f} d",
+                    "Corte de Luz": "{:.0f} d",
+                },
+                column_styles={
+                    "Corte de Luz": {
+                        "th": "background-color: #FEF08A !important; color: #854D0E !important; font-weight: 800 !important; text-align: center;",
+                        "td": "background-color: #FEF9C3 !important; color: #854D0E !important; font-weight: 700 !important; text-align: center;"
+                    }
+                },
+                max_height="560px"
             )
 
             # 4. EXPANDER: EDICIÓN DEL PARÁMETRO AGRONÓMICO 'CORTE DE LUZ'
@@ -946,28 +967,20 @@ def render_curvas_module(db):
                 fila_tot_desb = calcular_fila_total_desbotone(df_desb_sem)
                 df_desb_display = pd.concat([df_desb_sem, pd.DataFrame([fila_tot_desb])], ignore_index=True)
 
-                st.dataframe(
-                    df_desb_display[[
+                render_fiori_table_html(
+                    df_desb_display,
+                    cols_order=[
                         "Ubicación", "Variedad", "Fecha Siembra", "Fecha Proyectada Desbotone", "Día Proyectado",
                         "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Fuera de Semana", "Observaciones"
-                    ]],
-                    hide_index=True,
-                    width='stretch',
-                    column_config={
-                        "Ubicación": st.column_config.TextColumn("Bloque-Nave-Lado-Cama", width="medium"),
-                        "Variedad": st.column_config.TextColumn("Variedad", width="small"),
-                        "Fecha Siembra": st.column_config.TextColumn("Fecha Siembra", width="small"),
-                        "Fecha Proyectada Desbotone": st.column_config.TextColumn("Fecha Proy. Desb.", width="small"),
-                        "Día Proyectado": st.column_config.TextColumn("Día Proy.", width="small"),
-                        "Lunes": st.column_config.TextColumn("Lunes", width="small"),
-                        "Martes": st.column_config.TextColumn("Martes", width="small"),
-                        "Miércoles": st.column_config.TextColumn("Miércoles", width="small"),
-                        "Jueves": st.column_config.TextColumn("Jueves", width="small"),
-                        "Viernes": st.column_config.TextColumn("Viernes", width="small"),
-                        "Sábado": st.column_config.TextColumn("Sábado", width="small"),
-                        "Fuera de Semana": st.column_config.TextColumn("Fuera de Sem.", width="small"),
-                        "Observaciones": st.column_config.TextColumn("Observaciones / Jornada", width="medium"),
-                    }
+                    ],
+                    numeric_cols=[],
+                    meta_cols=[
+                        "Ubicación", "Variedad", "Fecha Siembra", "Fecha Proyectada Desbotone", "Día Proyectado",
+                        "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Fuera de Semana", "Observaciones"
+                    ],
+                    total_row_val="TOTAL PROGRAMADO SEMANA",
+                    total_row_col="Ubicación",
+                    max_height="520px"
                 )
 
         # -------------------------------------------------------------
@@ -1008,21 +1021,24 @@ def render_curvas_module(db):
                 fila_tot_arr = calcular_fila_total_arranques(df_arr_sem)
                 df_arr_display = pd.concat([df_arr_sem, pd.DataFrame([fila_tot_arr])], ignore_index=True)
 
-                st.dataframe(
-                    df_arr_display[[
+                render_fiori_table_html(
+                    df_arr_display,
+                    cols_order=[
                         "Semana Consulta", "Ubicación", "Fecha Siembra",
                         "Plantas en Cama", "Fecha de Arranque", "Observaciones"
-                    ]],
-                    hide_index=True,
-                    width='stretch',
-                    column_config={
-                        "Semana Consulta": st.column_config.TextColumn("Semana", width="small"),
-                        "Ubicación": st.column_config.TextColumn("Bloque-Nave-Lado-Cama", width="medium"),
-                        "Fecha Siembra": st.column_config.TextColumn("Fecha Siembra", width="small"),
-                        "Plantas en Cama": st.column_config.NumberColumn("Plantas", format="%d", width="small"),
-                        "Fecha de Arranque": st.column_config.TextColumn("📅 Fecha Real Arranque", width="medium", help="Espacio para registrar en campo la fecha en que se ejecutó el arranque."),
-                        "Observaciones": st.column_config.TextColumn("Observaciones", width="medium"),
-                    }
+                    ],
+                    numeric_cols=["Plantas en Cama"],
+                    meta_cols=["Semana Consulta", "Ubicación", "Fecha Siembra", "Fecha de Arranque", "Observaciones"],
+                    total_row_val="TOTAL SEMANA",
+                    total_row_col="Semana Consulta",
+                    format_dict={"Plantas en Cama": "{:,.0f}"},
+                    column_styles={
+                        "Fecha de Arranque": {
+                            "th": "background-color: #F8FAFC !important; border: 1px dashed #CBD5E1 !important;",
+                            "td": "background-color: #FFFFFF !important; border: 1px dashed #CBD5E1 !important; color: #64748B; font-style: italic;"
+                        }
+                    },
+                    max_height="520px"
                 )
 
     # =========================================================================
@@ -1233,7 +1249,11 @@ def render_curvas_module(db):
                     if resultados_sim:
                         df_res_sim = pd.DataFrame(resultados_sim)
                         st.markdown("#### 📊 Previsualización Dinámica de Curvas Suavizadas")
-                        st.dataframe(df_res_sim, hide_index=True, width='stretch')
+                        render_fiori_table_html(
+                            df_res_sim,
+                            numeric_cols=['Día Inicio', 'Día Pico'],
+                            max_height="400px"
+                        )
                         st.info("💡 **Nota del Motor de Cálculo:** Las curvas suavizadas se calculan en memoria a partir de los datos históricos y parámetros del ForeCast. No sobrescriben datos maestros hasta su aprobación formal en el Módulo de Calibración.")
 
                         if st.button("Limpiar Simulador", type="secondary"):

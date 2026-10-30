@@ -5,6 +5,7 @@ import pandas as pd
 import os
 
 import altair as alt
+from app.ui.styles import render_fiori_table_html
 
 from app.services.calibracion_service import (
 
@@ -470,25 +471,29 @@ def render_accuracy_module(db):
 
                 })
 
-                st.dataframe(
-                    df_display_mejora[[
+                render_fiori_table_html(
+                    df_display_mejora,
+                    cols_order=[
                         "Flor", "Color", "Variedad", "Flor Real Poscosecha",
                         "Proyección Anterior", "Proyección Ajustada",
                         "Diferencia Anterior", "Diferencia Ajustada", "Tallos Ganados en Exactitud",
                         "Certeza Anterior (%)", "Certeza Ajustada (%)"
-                    ]],
-                    hide_index=True,
-                    width="stretch",
-                    column_config={
-                        "Flor Real Poscosecha": st.column_config.NumberColumn("Real Poscosecha", format="%d"),
-                        "Proyección Anterior": st.column_config.NumberColumn("Proy. Anterior", format="%d"),
-                        "Proyección Ajustada": st.column_config.NumberColumn("Proy. Ajustada", format="%d"),
-                        "Diferencia Anterior": st.column_config.NumberColumn("Dif. Anterior", format="%+d"),
-                        "Diferencia Ajustada": st.column_config.NumberColumn("Dif. Ajustada", format="%+d"),
-                        "Tallos Ganados en Exactitud": st.column_config.NumberColumn("Tallos Ganados", format="%+d"),
-                        "Certeza Anterior (%)": st.column_config.ProgressColumn("Certeza Anterior", format="%.1f%%", min_value=0, max_value=100),
-                        "Certeza Ajustada (%)": st.column_config.ProgressColumn("Certeza Ajustada", format="%.1f%%", min_value=0, max_value=100),
-                    }
+                    ],
+                    numeric_cols=[
+                        "Flor Real Poscosecha", "Proyección Anterior", "Proyección Ajustada",
+                        "Diferencia Anterior", "Diferencia Ajustada", "Tallos Ganados en Exactitud"
+                    ],
+                    progress_cols=["Certeza Anterior (%)", "Certeza Ajustada (%)"],
+                    format_dict={
+                        "Flor Real Poscosecha": "{:,.0f}",
+                        "Proyección Anterior": "{:,.0f}",
+                        "Proyección Ajustada": "{:,.0f}",
+                        "Diferencia Anterior": "{:+,.0f}",
+                        "Diferencia Ajustada": "{:+,.0f}",
+                        "Tallos Ganados en Exactitud": "{:+,.0f}"
+                    },
+                    highlight_dif=True,
+                    max_height="480px"
                 )
 
 
@@ -739,19 +744,20 @@ def render_accuracy_module(db):
 
         })
 
-        st.dataframe(
-            df_sem_display[[
+        render_fiori_table_html(
+            df_sem_display,
+            cols_order=[
                 "Semana", "Flor", "Color", "Variedad",
                 "Flor Real Poscosecha", "Proyección Estimada", "Cumplimiento (%)",
                 "Fuente", "Fecha de Carga"
-            ]],
-            hide_index=True,
-            width="stretch",
-            column_config={
-                "Flor Real Poscosecha": st.column_config.NumberColumn("Real Poscosecha", format="%d"),
-                "Proyección Estimada": st.column_config.NumberColumn("Proy. Estimada", format="%d"),
-                "Cumplimiento (%)": st.column_config.ProgressColumn("Cumplimiento", format="%.1f%%", min_value=0, max_value=200),
-            }
+            ],
+            numeric_cols=["Flor Real Poscosecha", "Proyección Estimada"],
+            progress_cols=["Cumplimiento (%)"],
+            format_dict={
+                "Flor Real Poscosecha": "{:,.0f}",
+                "Proyección Estimada": "{:,.0f}"
+            },
+            max_height="480px"
         )
 
 
@@ -935,7 +941,14 @@ def render_accuracy_module(db):
                 for col in df_pivot_display.columns:
                     if col.startswith("Var_"):
                         formato_cols_display[col] = "{:+.1f}%"
-                st.dataframe(df_pivot_display.style.format(formato_cols_display), hide_index=True, width="stretch")
+                render_fiori_table_html(
+                    df_pivot_display,
+                    numeric_cols=[c for c in df_pivot_display.columns if c != "Semana"],
+                    meta_cols=["Semana"],
+                    format_dict=formato_cols_display,
+                    highlight_pct=True,
+                    max_height="500px"
+                )
 
         else:
 
