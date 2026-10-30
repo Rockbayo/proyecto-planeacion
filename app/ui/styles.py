@@ -1768,18 +1768,25 @@ section[data-testid="stSidebar"] div[data-testid="stRadio"] label:has([aria-chec
 
 
 
-/* H. Tablas y DataFrames */
+/* H. Tablas, DataFrames y Editores (Unificado SAP Fiori Horizon) */
 
-div[data-testid="stDataFrame"], div[data-testid="stTable"] {
-    background: var(--sap-bg-surface) !important;
-    border: 1px solid var(--sap-border-subtle) !important;
+div[data-testid="stDataFrame"], 
+div[data-testid="stDataEditor"], 
+div[data-testid="stTable"] {
+    background: #FFFFFF !important;
+    border: 1px solid #D5DADD !important;
     border-radius: 8px !important;
-    box-shadow: var(--sap-shadow-card) !important;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important;
+    overflow: hidden !important;
+    margin-bottom: 14px !important;
 }
 
 div[data-testid="stDataFrame"] th,
+div[data-testid="stDataEditor"] th,
 div[data-testid="stDataFrame"] div[role="columnheader"],
-div[data-testid="stDataFrame"] div[role="columnheader"] span {
+div[data-testid="stDataEditor"] div[role="columnheader"],
+div[data-testid="stDataFrame"] div[role="columnheader"] span,
+div[data-testid="stDataEditor"] div[role="columnheader"] span {
     font-weight: 700 !important;
     color: #0F172A !important;
     background-color: #F1F5F9 !important;

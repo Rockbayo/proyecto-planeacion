@@ -471,21 +471,24 @@ def render_accuracy_module(db):
                 })
 
                 st.dataframe(
-
                     df_display_mejora[[
-
-                        'Flor', 'Color', 'Variedad', 'Flor Real Poscosecha',
-
-                        'Proyección Anterior', 'Proyección Ajustada',
-
-                        'Diferencia Anterior', 'Diferencia Ajustada', 'Tallos Ganados en Exactitud',
-
-                        'Certeza Anterior (%)', 'Certeza Ajustada (%)'
-
+                        "Flor", "Color", "Variedad", "Flor Real Poscosecha",
+                        "Proyección Anterior", "Proyección Ajustada",
+                        "Diferencia Anterior", "Diferencia Ajustada", "Tallos Ganados en Exactitud",
+                        "Certeza Anterior (%)", "Certeza Ajustada (%)"
                     ]],
-
-                    width='stretch'
-
+                    hide_index=True,
+                    width="stretch",
+                    column_config={
+                        "Flor Real Poscosecha": st.column_config.NumberColumn("Real Poscosecha", format="%d"),
+                        "Proyección Anterior": st.column_config.NumberColumn("Proy. Anterior", format="%d"),
+                        "Proyección Ajustada": st.column_config.NumberColumn("Proy. Ajustada", format="%d"),
+                        "Diferencia Anterior": st.column_config.NumberColumn("Dif. Anterior", format="%+d"),
+                        "Diferencia Ajustada": st.column_config.NumberColumn("Dif. Ajustada", format="%+d"),
+                        "Tallos Ganados en Exactitud": st.column_config.NumberColumn("Tallos Ganados", format="%+d"),
+                        "Certeza Anterior (%)": st.column_config.ProgressColumn("Certeza Anterior", format="%.1f%%", min_value=0, max_value=100),
+                        "Certeza Ajustada (%)": st.column_config.ProgressColumn("Certeza Ajustada", format="%.1f%%", min_value=0, max_value=100),
+                    }
                 )
 
 
@@ -737,19 +740,18 @@ def render_accuracy_module(db):
         })
 
         st.dataframe(
-
             df_sem_display[[
-
-                'Semana', 'Flor', 'Color', 'Variedad', 
-
-                'Flor Real Poscosecha', 'Proyección Estimada', 'Cumplimiento (%)', 
-
-                'Fuente', 'Fecha de Carga'
-
+                "Semana", "Flor", "Color", "Variedad",
+                "Flor Real Poscosecha", "Proyección Estimada", "Cumplimiento (%)",
+                "Fuente", "Fecha de Carga"
             ]],
-
-            width='stretch'
-
+            hide_index=True,
+            width="stretch",
+            column_config={
+                "Flor Real Poscosecha": st.column_config.NumberColumn("Real Poscosecha", format="%d"),
+                "Proyección Estimada": st.column_config.NumberColumn("Proy. Estimada", format="%d"),
+                "Cumplimiento (%)": st.column_config.ProgressColumn("Cumplimiento", format="%.1f%%", min_value=0, max_value=200),
+            }
         )
 
 
@@ -928,7 +930,12 @@ def render_accuracy_module(db):
 
 
 
-                st.dataframe(df_pivot_comp.style.format(formato_cols), width='stretch')
+                df_pivot_display = df_pivot_comp.reset_index().rename(columns={"index": "Semana"})
+                formato_cols_display = {col: "{:,.0f}" for col in df_pivot_display.columns if col != "Semana" and not col.startswith("Var_")}
+                for col in df_pivot_display.columns:
+                    if col.startswith("Var_"):
+                        formato_cols_display[col] = "{:+.1f}%"
+                st.dataframe(df_pivot_display.style.format(formato_cols_display), hide_index=True, width="stretch")
 
         else:
 

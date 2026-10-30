@@ -343,7 +343,19 @@ def render_actas_module(db: Session):
                     df_display = df_cambios.sort_values(by="Estado").reset_index(drop=True)
                     df_display["Porcentaje Actual"] = df_display["_pct_num"].apply(lambda x: f"{x:.2f}%")
                     df_display["Porcentaje Nuevo"] = df_display["_pct_num_nuevo"].apply(lambda x: f"{x:.2f}%")
-                    st.dataframe(df_display[["Flor", "Color", "Variedad", "Porcentaje Actual", "Porcentaje Nuevo", "Estado"]], width='stretch')
+                    st.dataframe(
+                        df_display[["Flor", "Color", "Variedad", "Porcentaje Actual", "Porcentaje Nuevo", "Estado"]],
+                        hide_index=True,
+                        width='stretch',
+                        column_config={
+                            "Flor": st.column_config.TextColumn("Flor", width="small"),
+                            "Color": st.column_config.TextColumn("Color", width="small"),
+                            "Variedad": st.column_config.TextColumn("Variedad", width="medium"),
+                            "Porcentaje Actual": st.column_config.TextColumn("Porcentaje Actual", width="small"),
+                            "Porcentaje Nuevo": st.column_config.TextColumn("Porcentaje Nuevo", width="small"),
+                            "Estado": st.column_config.TextColumn("Estado", width="small"),
+                        }
+                    )
 
         # Fast Track
         if "ft_edits" in st.session_state:
