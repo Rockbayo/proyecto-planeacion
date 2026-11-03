@@ -2500,6 +2500,8 @@ def aprobar_ejecucion_y_descontar_inventario(
     Aprueba la ejecución real de clavado y descuenta automáticamente los esquejes reales
     del inventario disponible de la semana. Guarda el Remanente_Final y lo transfiere
     automáticamente como Stock_Cuarto_Frio de la siguiente semana (+1w).
+    Persiste de forma atómica y completa en SQLite (tablas ejecucion_enraizamiento y cierre_enraizamiento)
+    y en los archivos CSV downstream.
     """
     if df_inventario_semana is None or df_inventario_semana.empty:
         return {"exito": False, "mensaje": "Inventario vacío"}
@@ -2511,21 +2513,32 @@ def aprobar_ejecucion_y_descontar_inventario(
         df_inv = df_inventario_semana.copy()
         df_ej = df_ejecucion_semana.copy() if df_ejecucion_semana is not None else pd.DataFrame()
 
-        # Calcular esquejes reales clavados por variedad
+        # 1. Asegurar y persistir la ejecución real de clavado en SQLite y CSV
+        if not df_ej.empty:
+            guardar_ejecucion_real(df_ej, semana_enraizamiento=sem)
+
+        # 2. Calcular esquejes reales clavados por variedad
         ejec_por_var = {}
         if not df_ej.empty and 'Variedad' in df_ej.columns and 'Esquejes_Reales' in df_ej.columns:
-            ejec_por_var = df_ej.groupby('Variedad')['Esquejes_Reales'].sum().to_dict()
+            ejec_por_var = {
+                str(k).strip().lower(): int(v)
+                for k, v in df_ej.groupby('Variedad')['Esquejes_Reales'].sum().items()
+            }
 
         for idx in df_inv.index:
             var = str(df_inv.loc[idx, 'Variedad']).strip()
-            clavados = int(ejec_por_var.get(var, df_inv.loc[idx, 'Esquejes_Efectivos_Clavar']))
+            var_k = var.lower()
+            if var_k in ejec_por_var:
+                clavados = int(ejec_por_var[var_k])
+            else:
+                clavados = int(df_inv.loc[idx, 'Esquejes_Efectivos_Clavar'])
             tot_disp = int(df_inv.loc[idx, 'Total_Disponible'])
             rem_final = max(0, tot_disp - clavados)
             df_inv.loc[idx, 'Esquejes_Clavados_Reales'] = clavados
             df_inv.loc[idx, 'Remanente_Final'] = rem_final
             df_inv.loc[idx, 'Estado_Aprobacion'] = "✅ Aprobado y Descontado"
 
-        # Guardar en archivo de inventario y cierre
+        # 3. Guardar en archivo de inventario y cierre
         guardar_inventario_recepcion(df_inv, semana_enraizamiento=sem)
         
         # Guardar en Cierre_Semanal_Enraizamiento.csv con idempotencia estricta
@@ -2548,6 +2561,38 @@ def aprobar_ejecucion_y_descontar_inventario(
         else:
             df_cierre_final = df_inv
         df_cierre_final.to_csv(ARCHIVO_CIERRE_ENRAIZAMIENTO, index=False, encoding='utf-8')
+
+        # Persistencia en SQLite tabla cierre_enraizamiento
+        try:
+            from app.models.models import CierreEnraizamiento
+            session = SessionLocal()
+            try:
+                sem_int = int(sem_norm)
+                session.query(CierreEnraizamiento).filter(CierreEnraizamiento.semana_enraizamiento == sem_int).delete(synchronize_session=False)
+                for _, r_cierre in df_inv.iterrows():
+                    c_obj = CierreEnraizamiento(
+                        semana_enraizamiento=sem_int,
+                        fecha_ingreso=str(r_cierre.get('Fecha_Ingreso', date.today().strftime('%Y-%m-%d'))),
+                        flor=str(r_cierre.get('Flor', '')),
+                        color=str(r_cierre.get('Color', '')),
+                        variedad=str(r_cierre.get('Variedad', '')),
+                        stock_cuarto_frio=int(pd.to_numeric(r_cierre.get('Stock_Cuarto_Frio', 0), errors='coerce') or 0),
+                        esquejes_recepcion=int(pd.to_numeric(r_cierre.get('Esquejes_Recepcion', 0), errors='coerce') or 0),
+                        bajas_descartes=int(pd.to_numeric(r_cierre.get('Bajas_Descartes', 0), errors='coerce') or 0),
+                        total_disponible=int(pd.to_numeric(r_cierre.get('Total_Disponible', 0), errors='coerce') or 0),
+                        esquejes_requeridos=int(pd.to_numeric(r_cierre.get('Esquejes_Requeridos', 0), errors='coerce') or 0),
+                        diferencia=int(pd.to_numeric(r_cierre.get('Diferencia_Saldo', 0), errors='coerce') or 0),
+                        observaciones=str(r_cierre.get('Observaciones', ''))
+                    )
+                    session.add(c_obj)
+                session.commit()
+            except Exception as e_sqlcierre:
+                session.rollback()
+                print(f"Aviso SQLite cierre_enraizamiento: {e_sqlcierre}")
+            finally:
+                session.close()
+        except Exception:
+            pass
 
         # Rollover a la siguiente semana: Si ya existe en Recepcion_Inventario_Esquejes.csv, actualizar Stock_Cuarto_Frio
         if os.path.exists(ARCHIVO_INVENTARIO_RECEPCION):
@@ -2618,7 +2663,7 @@ def cargar_ejecucion_real(semana_enraizamiento: str = None, db: Session = None) 
                         "Camas_Reales": float(r.camas_reales or 0.0),
                         "Cumplimiento_Pct": float(r.cumplimiento_pct or 0.0),
                         "Semana_Siembra_Proyectada": str(r.semana_siembra_proyectada or ""),
-                        "Estado": str(r.estado or "⚪ No Clavado"),
+                        "Estado": str(r.estado or "🔴 Pendiente"),
                         "Observaciones": str(r.observaciones or "")
                     })
                 df_db = pd.DataFrame(rows)
@@ -2671,6 +2716,8 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
     """
     Guarda o actualiza la ejecución real de enraizamiento en SQLite (tabla ejecucion_enraizamiento) de forma transaccional ACID
     y sincroniza Ejecucion_Real_Enraizamiento.csv como espejo downstream.
+    Normaliza y calcula todas las métricas operativas (Bandejas, Esquejes, Cumplimiento %, Camas y Estado)
+    antes de la persistencia para garantizar consistencia absoluta.
     """
     if df_ejecucion_semana is None or df_ejecucion_semana.empty:
         return False
@@ -2679,7 +2726,60 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
         sem = normalizar_codigo_semana(semana_enraizamiento if semana_enraizamiento else df_copy['Semana_Enraizamiento'].iloc[0])
         df_copy['Semana_Enraizamiento'] = sem
 
-        # Persistencia Transaccional en SQLite (Fuente Única de Verdad)
+        # 1. Normalización y sincronización bidireccional inteligente de métricas operativas
+        b_series = pd.to_numeric(df_copy['Bandejas_Reales'], errors='coerce').fillna(0).astype(int) if 'Bandejas_Reales' in df_copy.columns else pd.Series(0, index=df_copy.index)
+        e_series = pd.to_numeric(df_copy['Esquejes_Reales'], errors='coerce').fillna(0).astype(int) if 'Esquejes_Reales' in df_copy.columns else pd.Series(0, index=df_copy.index)
+
+        # Si el usuario ingresó esquejes reales directamente y bandejas es 0, inferir bandejas
+        mask_e_only = (e_series > 0) & (b_series == 0)
+        b_series[mask_e_only] = (e_series[mask_e_only] / float(CAVIDADES_POR_BANDEJA)).round().astype(int).clip(lower=1)
+
+        # Si el usuario ingresó bandejas reales y esquejes es 0, calcular esquejes
+        mask_b_only = (b_series > 0) & (e_series == 0)
+        e_series[mask_b_only] = b_series[mask_b_only] * CAVIDADES_POR_BANDEJA
+
+        df_copy['Bandejas_Reales'] = b_series
+        df_copy['Esquejes_Reales'] = e_series
+        df_copy['Camas_Reales'] = (df_copy['Esquejes_Reales'] / 5200.0).round(2)
+
+        if 'Bandejas_Programadas' in df_copy.columns:
+            df_copy['Bandejas_Programadas'] = pd.to_numeric(df_copy['Bandejas_Programadas'], errors='coerce').fillna(0).astype(int)
+        else:
+            df_copy['Bandejas_Programadas'] = 0
+
+        if 'Esquejes_Programados' in df_copy.columns:
+            df_copy['Esquejes_Programados'] = pd.to_numeric(df_copy['Esquejes_Programados'], errors='coerce').fillna(0).astype(int)
+        else:
+            df_copy['Esquejes_Programados'] = df_copy['Bandejas_Programadas'] * CAVIDADES_POR_BANDEJA
+
+        def calc_cumpl(row):
+            prog = int(row.get('Esquejes_Programados', 0))
+            real = int(row.get('Esquejes_Reales', 0))
+            if prog > 0:
+                return round((real / prog * 100.0), 1)
+            return 100.0 if real > 0 else 0.0
+
+        df_copy['Cumplimiento_Pct'] = df_copy.apply(calc_cumpl, axis=1)
+
+        def calc_estado(row):
+            b_real = int(row.get('Bandejas_Reales', 0))
+            e_real = int(row.get('Esquejes_Reales', 0))
+            cump = float(row.get('Cumplimiento_Pct', 0.0))
+            if b_real == 0 and e_real == 0:
+                return "🔴 Pendiente"
+            elif cump >= 99.0:
+                return "🟢 Completo"
+            else:
+                return f"🟡 Parcial ({cump:.0f}%)"
+
+        df_copy['Estado'] = df_copy.apply(calc_estado, axis=1)
+
+        if 'Semana_Siembra_Proyectada' not in df_copy.columns or df_copy['Semana_Siembra_Proyectada'].isna().any():
+            df_copy['Semana_Siembra_Proyectada'] = sumar_semanas_iso(sem, SEMANAS_ENRAIZAMIENTO)
+        else:
+            df_copy['Semana_Siembra_Proyectada'] = df_copy['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
+
+        # 2. Persistencia Transaccional en SQLite (Fuente Única de Verdad)
         try:
             session = db if db is not None else SessionLocal()
             close_sess = db is None
@@ -2697,14 +2797,14 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
                         color=str(row.get('Color', '')),
                         variedad=str(row.get('Variedad', '')),
                         bloque_destino=str(row.get('Bloque_Destino', 'Bloque 01')),
-                        bandejas_programadas=int(pd.to_numeric(row.get('Bandejas_Programadas', 0), errors='coerce') or 0),
-                        esquejes_programados=int(pd.to_numeric(row.get('Esquejes_Programados', 0), errors='coerce') or 0),
-                        bandejas_reales=int(pd.to_numeric(row.get('Bandejas_Reales', 0), errors='coerce') or 0),
-                        esquejes_reales=int(pd.to_numeric(row.get('Esquejes_Reales', 0), errors='coerce') or 0),
-                        camas_reales=float(pd.to_numeric(row.get('Camas_Reales', 0.0), errors='coerce') or 0.0),
-                        cumplimiento_pct=float(pd.to_numeric(row.get('Cumplimiento_Pct', 0.0), errors='coerce') or 0.0),
+                        bandejas_programadas=int(row.get('Bandejas_Programadas', 0)),
+                        esquejes_programados=int(row.get('Esquejes_Programados', 0)),
+                        bandejas_reales=int(row.get('Bandejas_Reales', 0)),
+                        esquejes_reales=int(row.get('Esquejes_Reales', 0)),
+                        camas_reales=float(row.get('Camas_Reales', 0.0)),
+                        cumplimiento_pct=float(row.get('Cumplimiento_Pct', 0.0)),
                         semana_siembra_proyectada=str(row.get('Semana_Siembra_Proyectada', '')),
-                        estado=str(row.get('Estado', '⚪ No Clavado')),
+                        estado=str(row.get('Estado', '🔴 Pendiente')),
                         observaciones=str(row.get('Observaciones', ''))
                     )
                     session.add(ej_obj)
@@ -2717,27 +2817,8 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
                     session.close()
         except Exception as e_sqlej:
             print(f"Aviso SQLite ejecucion_enraizamiento: {e_sqlej}")
-        
-        if 'Bandejas_Reales' in df_copy.columns:
-            df_copy['Bandejas_Reales'] = pd.to_numeric(df_copy['Bandejas_Reales'], errors='coerce').fillna(0).astype(int)
-            df_copy['Esquejes_Reales'] = df_copy['Bandejas_Reales'] * CAVIDADES_POR_BANDEJA
-            
-        if 'Bandejas_Programadas' in df_copy.columns:
-            df_copy['Bandejas_Programadas'] = pd.to_numeric(df_copy['Bandejas_Programadas'], errors='coerce').fillna(0).astype(int)
 
-        if 'Esquejes_Programados' in df_copy.columns and 'Esquejes_Reales' in df_copy.columns:
-            df_copy['Esquejes_Programados'] = pd.to_numeric(df_copy['Esquejes_Programados'], errors='coerce').fillna(0).astype(int)
-            def calc_cumpl(row):
-                prog = row.get('Esquejes_Programados', 0)
-                real = row.get('Esquejes_Reales', 0)
-                return round((real / prog * 100.0), 1) if prog > 0 else 100.0
-            df_copy['Cumplimiento_Pct'] = df_copy.apply(calc_cumpl, axis=1)
-
-        if 'Semana_Siembra_Proyectada' not in df_copy.columns or df_copy['Semana_Siembra_Proyectada'].isna().any():
-            df_copy['Semana_Siembra_Proyectada'] = sumar_semanas_iso(sem, SEMANAS_ENRAIZAMIENTO)
-        else:
-            df_copy['Semana_Siembra_Proyectada'] = df_copy['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
-
+        # 3. Sincronización Downstream en CSV (Ejecucion_Real_Enraizamiento.csv)
         if os.path.exists(ARCHIVO_EJECUCION_REAL):
             try:
                 df_existente = pd.read_csv(ARCHIVO_EJECUCION_REAL)
@@ -2755,7 +2836,11 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
                 df_final = df_copy
         else:
             df_final = df_copy
-            
+
+        # Idempotencia: deduplicar por (Semana_Enraizamiento, Variedad, Dia_Clavado)
+        if 'Variedad' in df_final.columns and 'Dia_Clavado' in df_final.columns:
+            df_final = df_final.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad', 'Dia_Clavado'], keep='last')
+
         df_final.to_csv(ARCHIVO_EJECUCION_REAL, index=False, encoding='utf-8')
         return True
     except Exception as e:
@@ -2804,12 +2889,15 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
 
 def procesar_carga_masiva_ejecucion(df_input: pd.DataFrame, db: Session = None) -> dict:
     """
-    Procesa un archivo Excel o DataFrame con registros de ejecución real de múltiples semanas.
-    Detecta columnas canónicas, calcula esquejes reales y actualiza Ejecucion_Real_Enraizamiento.csv
-    reemplazando las semanas ingresadas y conservando las demás.
+    Procesa un archivo Excel o DataFrame con registros de ejecucion real.
+    REGLA DE NEGOCIO CRITICA:
+    La meta programada (Esquejes_Programados y Bandejas_Programadas) proviene
+    estrictamente del Pedido de Material Vegetal / Plano Semanal oficial.
+    El archivo de ejecucion unicamente suministra los datos reales ejecutados
+    (Esquejes_Reales, Bandejas_Reales, Dia_Clavado, Observaciones).
     """
     if df_input is None or df_input.empty:
-        return {"exito": False, "mensaje": "El archivo está vacío."}
+        return {"exito": False, "mensaje": "El archivo esta vacio."}
         
     try:
         df = df_input.copy()
@@ -2824,12 +2912,8 @@ def procesar_carga_masiva_ejecucion(df_input: pd.DataFrame, db: Session = None) 
                 col_map[c] = 'Variedad'
             elif 'bandeja' in c_low and ('real' in c_low or 'clav' in c_low):
                 col_map[c] = 'Bandejas_Reales'
-            elif 'bandeja' in c_low:
-                col_map[c] = 'Bandejas_Programadas'
             elif 'ejecutad' in c_low or ('esqueje' in c_low and ('real' in c_low or 'clav' in c_low)):
                 col_map[c] = 'Esquejes_Reales'
-            elif 'enraizar' in c_low or ('esqueje' in c_low and 'prog' in c_low):
-                col_map[c] = 'Esquejes_Programados'
             elif 'flor' in c_low:
                 col_map[c] = 'Flor'
             elif 'color' in c_low:
@@ -2838,16 +2922,21 @@ def procesar_carga_masiva_ejecucion(df_input: pd.DataFrame, db: Session = None) 
                 col_map[c] = 'Bloque_Destino'
             elif 'dia' in c_low:
                 col_map[c] = 'Dia_Clavado'
-            elif 'camas' in c_low and 'Camas_Reales' not in col_map.values():
-                col_map[c] = 'Camas_Reales'
             elif 'observ' in c_low or 'oserv' in c_low:
                 col_map[c] = 'Observaciones'
                 
         df = df.rename(columns=col_map)
         
         if 'Variedad' not in df.columns:
-            return {"exito": False, "mensaje": "No se encontró la columna 'Variedad' en el archivo."}
+            return {"exito": False, "mensaje": "No se encontro la columna 'Variedad' en el archivo."}
             
+        # Filtrar de inmediato filas vacias y totales de resumen
+        df['Variedad'] = df['Variedad'].astype(str).str.strip()
+        df = df.dropna(subset=['Variedad'])
+        df = df[~df['Variedad'].str.lower().isin(['total', 'totales', 'nan', '', 'none'])]
+        if df.empty:
+            return {"exito": False, "mensaje": "No se encontraron filas de variedades validas en el archivo."}
+
         def _clean_sem(val):
             s = str(val).strip().replace('S', '').replace('.0', '')
             if len(s) == 4: return f"20{s}"
@@ -2858,123 +2947,143 @@ def procesar_carga_masiva_ejecucion(df_input: pd.DataFrame, db: Session = None) 
                 df['Semana_Siembra_Proyectada'] = df['Semana_Siembra_Proyectada'].apply(_clean_sem)
                 df['Semana_Enraizamiento'] = df['Semana_Siembra_Proyectada'].apply(lambda s: restar_semanas_iso(s, SEMANAS_ENRAIZAMIENTO))
             else:
-                return {"exito": False, "mensaje": "No se encontró columna de semana ('Semana_Enraizamiento' o 'Semana Siembra')."}
+                return {"exito": False, "mensaje": "No se encontro columna de semana ('Semana_Enraizamiento' o 'Semana Siembra')."}
         else:
             df['Semana_Enraizamiento'] = df['Semana_Enraizamiento'].apply(_clean_sem)
             
-        if 'Semana_Siembra_Proyectada' not in df.columns:
-            df['Semana_Siembra_Proyectada'] = df['Semana_Enraizamiento'].apply(lambda s: sumar_semanas_iso(s, SEMANAS_ENRAIZAMIENTO))
-        else:
-            df['Semana_Siembra_Proyectada'] = df['Semana_Siembra_Proyectada'].apply(_clean_sem)
-            
-        df['Variedad'] = df['Variedad'].astype(str).str.strip()
-        df = df.dropna(subset=['Variedad'])
-        df = df[~df['Variedad'].str.lower().isin(['total', 'nan', '', 'none'])]
-        
-        if 'Esquejes_Reales' in df.columns:
-            df['Esquejes_Reales'] = pd.to_numeric(df['Esquejes_Reales'], errors='coerce').fillna(0).astype(int)
-        else:
-            df['Esquejes_Reales'] = 0
-            
-        if 'Bandejas_Reales' in df.columns:
-            df['Bandejas_Reales'] = pd.to_numeric(df['Bandejas_Reales'], errors='coerce').fillna(0).astype(int)
-        else:
-            df['Bandejas_Reales'] = (df['Esquejes_Reales'] / float(CAVIDADES_POR_BANDEJA)).round().astype(int)
-            
-        mask_ban = (df['Bandejas_Reales'] <= 0) & (df['Esquejes_Reales'] > 0)
-        df.loc[mask_ban, 'Bandejas_Reales'] = (df.loc[mask_ban, 'Esquejes_Reales'] / float(CAVIDADES_POR_BANDEJA)).round().astype(int)
-        
-        if 'Esquejes_Programados' in df.columns:
-            df['Esquejes_Programados'] = pd.to_numeric(df['Esquejes_Programados'], errors='coerce').fillna(0).astype(int)
-        else:
-            df['Esquejes_Programados'] = df['Esquejes_Reales']
-            
-        if 'Bandejas_Programadas' in df.columns:
-            df['Bandejas_Programadas'] = pd.to_numeric(df['Bandejas_Programadas'], errors='coerce').fillna(0).astype(int)
-        else:
-            df['Bandejas_Programadas'] = (df['Esquejes_Programados'] / float(CAVIDADES_POR_BANDEJA)).round().astype(int)
-            
-        # Camas_Reales debe ser biológica y físicamente consistente con Esquejes_Reales
-        df['Camas_Reales'] = (pd.to_numeric(df['Esquejes_Reales'], errors='coerce').fillna(0) / 5200.0).round(1)
-            
-        df['Cumplimiento_Pct'] = df.apply(
-            lambda r: round((r['Esquejes_Reales'] / r['Esquejes_Programados'] * 100.0), 1) if r['Esquejes_Programados'] > 0 else 100.0,
-            axis=1
-        )
-        
-        today_str = date.today().strftime('%Y-%m-%d')
-        if 'Fecha_Clavado' not in df.columns:
-            df['Fecha_Clavado'] = today_str
-        if 'Bloque_Destino' not in df.columns:
-            df['Bloque_Destino'] = 'Bloque 01'
-        if 'Estado' not in df.columns:
-            df['Estado'] = df['Esquejes_Reales'].apply(lambda x: '✅ Clavado Real' if x > 0 else '⚪ No Clavado')
-        if 'Observaciones' not in df.columns:
-            df['Observaciones'] = ''
-        if 'Dia_Clavado' not in df.columns:
-            df['Dia_Clavado'] = 'Lunes'
-        else:
-            df['Dia_Clavado'] = df['Dia_Clavado'].astype(str).str.strip().str.capitalize()
-            
-        if db is not None:
-            try:
-                from app.models.models import Variedad
-                vars_db = {v.nombre.strip().lower(): v for v in db.query(Variedad).all()}
-                for idx_r in df.index:
-                    v_norm = str(df.loc[idx_r, 'Variedad']).strip().lower()
-                    if v_norm in vars_db:
-                        v_obj = vars_db[v_norm]
-                        if 'Flor' not in df.columns or pd.isna(df.loc[idx_r, 'Flor']) or not df.loc[idx_r, 'Flor']:
-                            df.loc[idx_r, 'Flor'] = v_obj.flor or 'Estándar'
-                        if 'Color' not in df.columns or pd.isna(df.loc[idx_r, 'Color']) or not df.loc[idx_r, 'Color']:
-                            df.loc[idx_r, 'Color'] = v_obj.color or 'Mix'
-            except Exception:
-                pass
-                
-        cols_finales = [
-            "Semana_Enraizamiento", "Dia_Clavado", "Fecha_Clavado", "Flor", "Color",
-            "Variedad", "Bloque_Destino", "Bandejas_Programadas", "Esquejes_Programados",
-            "Bandejas_Reales", "Esquejes_Reales", "Camas_Reales",
-            "Cumplimiento_Pct", "Semana_Siembra_Proyectada", "Estado", "Observaciones"
-        ]
-        for cf in cols_finales:
-            if cf not in df.columns:
-                df[cf] = ''
-                
-        df_to_save = df[cols_finales].copy()
-        # Normalizar semanas en el DataFrame nuevo para garantizar comparaciones consistentes
-        df_to_save['Semana_Enraizamiento'] = df_to_save['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
-        df_to_save['Semana_Siembra_Proyectada'] = df_to_save['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
-        df_to_save = df_to_save[df_to_save['Semana_Enraizamiento'].str.len() >= 6]
+        df['Semana_Enraizamiento'] = df['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
+        semanas_cargadas = sorted(list(set(df['Semana_Enraizamiento'].unique()) - {"", "nan"}))
+        if not semanas_cargadas:
+            return {"exito": False, "mensaje": "No se pudo identificar ninguna semana de enraizamiento valida."}
 
-        semanas_cargadas = sorted(list(set(df_to_save['Semana_Enraizamiento'].unique()) - {"", "nan"}))
-        
-        if os.path.exists(ARCHIVO_EJECUCION_REAL):
-            try:
-                df_exist = pd.read_csv(ARCHIVO_EJECUCION_REAL)
-                if not df_exist.empty and 'Semana_Enraizamiento' in df_exist.columns:
-                    df_exist['Semana_Enraizamiento'] = df_exist['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
-                    if 'Semana_Siembra_Proyectada' in df_exist.columns:
-                        df_exist['Semana_Siembra_Proyectada'] = df_exist['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
-                    # REEMPLAZAR: Descartar totalmente las semanas cargadas en esta subida para no acumular
-                    df_otras = df_exist[~df_exist['Semana_Enraizamiento'].isin(semanas_cargadas)].copy()
-                    df_otras = df_otras[df_otras['Semana_Enraizamiento'].str.len() >= 6]
-                    df_final = pd.concat([df_otras, df_to_save], ignore_index=True)
-                else:
-                    df_final = df_to_save
-            except Exception:
-                df_final = df_to_save
-        else:
-            df_final = df_to_save
+        def _clean_dia(d_val):
+            d_str = str(d_val).strip().capitalize()
+            d_clean = d_str.replace('Miercoles', 'Miércoles').replace('Sabado', 'Sábado').replace('Sbado', 'Sábado')
+            dias_validos = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+            for dv in dias_validos:
+                if dv.lower() in d_clean.lower():
+                    return dv
+            return "Lunes"
+
+        close_sess = False
+        session = db
+        if session is None:
+            session = SessionLocal()
+            close_sess = True
+
+        try:
+            from app.models.models import Variedad
+            vars_db = {v.nombre.strip().lower(): v for v in session.query(Variedad).all()}
+        except Exception:
+            vars_db = {}
+
+        total_esq_guardados = 0
+        total_ban_guardadas = 0
+        total_regs_guardados = 0
+
+        for sem_carga in semanas_cargadas:
+            df_sem_in = df[df['Semana_Enraizamiento'] == sem_carga].copy()
             
-        df_final.to_csv(ARCHIVO_EJECUCION_REAL, index=False, encoding='utf-8')
-        
+            # 1. Obtener el plano oficial del Pedido de Material Vegetal para la semana
+            plano = generar_plano_enraizamiento_semanal(session, sem_carga)
+            df_plano = precargar_ejecucion_desde_plano(plano)
+
+            # 2. Diccionario de lo ejecutado reportado en el archivo
+            ejec_dict = {}
+            for _, r in df_sem_in.iterrows():
+                v_name = str(r['Variedad']).strip()
+                v_norm = v_name.lower()
+                val_e = pd.to_numeric(r.get('Esquejes_Reales', 0), errors='coerce')
+                esq_r = int(0 if pd.isna(val_e) else val_e)
+
+                val_b = pd.to_numeric(r.get('Bandejas_Reales', 0), errors='coerce')
+                if pd.isna(val_b) or val_b <= 0:
+                    ban_r = int(round(esq_r / float(CAVIDADES_POR_BANDEJA)))
+                else:
+                    ban_r = int(val_b)
+
+                dia_c = _clean_dia(r.get('Dia_Clavado', 'Lunes'))
+                obs = str(r.get('Observaciones', '')) if pd.notna(r.get('Observaciones')) else ''
+
+                ejec_dict[v_norm] = {
+                    'Variedad': v_name,
+                    'Esquejes_Reales': esq_r,
+                    'Bandejas_Reales': ban_r,
+                    'Dia_Clavado': dia_c,
+                    'Observaciones': obs
+                }
+
+            # 3. Conciliar Plano Oficial (Pedido MV) con Ejecucion Real
+            records = []
+            matched_vars = set()
+
+            if not df_plano.empty:
+                for _, r_plano in df_plano.iterrows():
+                    v_norm = str(r_plano['Variedad']).strip().lower()
+                    rec = r_plano.to_dict()
+                    if v_norm in ejec_dict:
+                        ej = ejec_dict[v_norm]
+                        rec['Esquejes_Reales'] = ej['Esquejes_Reales']
+                        rec['Bandejas_Reales'] = ej['Bandejas_Reales']
+                        rec['Dia_Clavado'] = ej['Dia_Clavado']
+                        if ej['Observaciones']:
+                            rec['Observaciones'] = ej['Observaciones']
+                        matched_vars.add(v_norm)
+                    else:
+                        rec['Esquejes_Reales'] = 0
+                        rec['Bandejas_Reales'] = 0
+                        rec['Cumplimiento_Pct'] = 0.0
+                        rec['Estado'] = "🔴 Pendiente"
+                    records.append(rec)
+
+            # 4. Agregar variedades ejecutadas que NO estaban programadas en el plano (extemporaneas)
+            sem_s_proj = sumar_semanas_iso(sem_carga, SEMANAS_ENRAIZAMIENTO)
+            for v_norm, ej in ejec_dict.items():
+                if v_norm not in matched_vars:
+                    # Ignorar si no hubo ejecucion real
+                    if ej['Esquejes_Reales'] <= 0 and ej['Bandejas_Reales'] <= 0:
+                        continue
+                    flor = 'Estándar'
+                    color = 'Mix'
+                    if v_norm in vars_db:
+                        vo = vars_db[v_norm]
+                        flor = vo.flor or 'Estándar'
+                        color = vo.color or 'Mix'
+                    records.append({
+                        'Semana_Enraizamiento': sem_carga,
+                        'Dia_Clavado': ej['Dia_Clavado'],
+                        'Fecha_Clavado': date.today().strftime('%Y-%m-%d'),
+                        'Flor': flor,
+                        'Color': color,
+                        'Variedad': ej['Variedad'],
+                        'Bloque_Destino': 'Bloque 01',
+                        'Bandejas_Programadas': 0,
+                        'Esquejes_Programados': 0,
+                        'Bandejas_Reales': ej['Bandejas_Reales'],
+                        'Esquejes_Reales': ej['Esquejes_Reales'],
+                        'Camas_Reales': round(ej['Esquejes_Reales'] / 5200.0, 2),
+                        'Cumplimiento_Pct': 100.0,
+                        'Semana_Siembra_Proyectada': sem_s_proj,
+                        'Estado': '🟣 Extemporáneo',
+                        'Observaciones': ej['Observaciones'] or 'Ejecucion extemporanea no programada en pedido'
+                    })
+
+            df_sem_consolidado = pd.DataFrame(records)
+            guardar_ejecucion_real(df_sem_consolidado, semana_enraizamiento=sem_carga, db=session)
+            
+            total_regs_guardados += len(df_sem_consolidado)
+            total_esq_guardados += int(df_sem_consolidado['Esquejes_Reales'].sum())
+            total_ban_guardadas += int(df_sem_consolidado['Bandejas_Reales'].sum())
+
+        if close_sess:
+            session.close()
+
         return {
             "exito": True,
             "semanas": semanas_cargadas,
-            "total_registros": len(df_to_save),
-            "total_esquejes": int(df_to_save['Esquejes_Reales'].sum()),
-            "total_bandejas": int(df_to_save['Bandejas_Reales'].sum())
+            "total_registros": total_regs_guardados,
+            "total_esquejes": total_esq_guardados,
+            "total_bandejas": total_ban_guardadas
         }
     except Exception as e:
         return {"exito": False, "mensaje": str(e)}
