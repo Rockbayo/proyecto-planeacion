@@ -65,6 +65,27 @@ def sumar_semanas_iso(sem_str: str, n_semanas: int = 4) -> str:
     except Exception:
         return str(sem_str)
 
+def generar_rango_semanas_iso(sem_desde: str, sem_hasta: str) -> list:
+    """Genera lista de semanas ISO consecutivas 'SYYYYWW' desde sem_desde hasta sem_hasta inclusive."""
+    s_d = str(sem_desde).replace('S', '').replace('s', '').strip()
+    s_h = str(sem_hasta).replace('S', '').replace('s', '').strip()
+    try:
+        y_d, w_d = int(s_d[:4]), int(s_d[4:])
+        y_h, w_h = int(s_h[:4]), int(s_h[4:])
+        dt_cur = date.fromisocalendar(y_d, w_d, 4)
+        dt_end = date.fromisocalendar(y_h, w_h, 4)
+        if dt_cur > dt_end:
+            dt_cur, dt_end = dt_end, dt_cur
+    except Exception:
+        return [f"S{s_d}"]
+
+    res = []
+    while dt_cur <= dt_end:
+        y, w, _ = dt_cur.isocalendar()
+        res.append(f"S{y}{w:02d}")
+        dt_cur += timedelta(weeks=1)
+    return res
+
 def obtener_stats_jerarquicos(db, alpha: float = None, num_ciclos: int = None):
     """
     Construye las estadísticas jerárquicas biológicas para el pedido de esquejes:
@@ -173,17 +194,27 @@ def exportar_matriz_estandar_erp(
     col_semana: str = 'Semana_Pedido', 
     col_valor: str = 'Esquejes',
     preservar_historico_master: bool = False,
-    master_file: str = "PedidoConsolidado_master.xlsx"
+    master_file: str = "PedidoConsolidado_master.xlsx",
+    semana_inicio: str = None,
+    semana_fin: str = None
 ) -> bytes:
     """
     Genera un archivo Excel exactamente con la estructura estándar requerida por la plataforma ERP:
     - Hoja única: 'Hoja1'
     - Columnas: 'Flor', 'Color', 'Variedad', seguidas de las semanas 'S{YYYYWW}'
     - Sin encabezados adicionales, comentarios ni columnas auxiliares.
+    - Si semana_inicio se especifica, garantiza que las columnas de semanas comiencen exactamente
+      desde dicha semana (rellenando con 0 las semanas intermedias sin pedido).
     - Si preservar_historico_master=True, rescata las semanas históricas existentes en el maestro previo.
     """
     if df_records.empty and not (preservar_historico_master and os.path.exists(master_file)):
-        df_empty = pd.DataFrame(columns=['Flor', 'Color', 'Variedad'])
+        if semana_inicio:
+            s_ini = semana_inicio if semana_inicio.startswith('S') else f"S{semana_inicio}"
+            s_end = semana_fin if semana_fin else s_ini
+            rango_cols = generar_rango_semanas_iso(s_ini, s_end)
+            df_empty = pd.DataFrame(columns=['Flor', 'Color', 'Variedad'] + rango_cols)
+        else:
+            df_empty = pd.DataFrame(columns=['Flor', 'Color', 'Variedad'])
         out = io.BytesIO()
         with pd.ExcelWriter(out, engine='xlsxwriter') as writer:
             df_empty.to_excel(writer, sheet_name='Hoja1', index=False)
@@ -199,6 +230,24 @@ def exportar_matriz_estandar_erp(
     else:
         df_pivot = pd.DataFrame(columns=['Flor', 'Color', 'Variedad'])
         semanas_nuevas = []
+
+    # Ajuste de rango continuo comenzando desde semana_inicio si se especifica
+    if semana_inicio:
+        s_ini = semana_inicio if semana_inicio.startswith('S') else f"S{semana_inicio}"
+        if semana_fin:
+            s_end = semana_fin if semana_fin.startswith('S') else f"S{semana_fin}"
+        else:
+            s_end = max(semanas_nuevas) if semanas_nuevas else s_ini
+        
+        if s_end < s_ini:
+            s_end = s_ini
+            
+        rango_cols = generar_rango_semanas_iso(s_ini, s_end)
+        for c_sem in rango_cols:
+            if c_sem not in df_pivot.columns:
+                df_pivot[c_sem] = 0
+        semanas_nuevas = rango_cols
+        df_pivot = df_pivot[['Flor', 'Color', 'Variedad'] + semanas_nuevas]
 
     if preservar_historico_master and os.path.exists(master_file):
         try:
@@ -705,16 +754,21 @@ def render_pedido_module(db):
                     max_height="400px"
                 )
 
+            # Exportación estricta del Pedido Regular en Firme (Regla de negocio >= 24 semanas)
+            excel_pedido_firme = exportar_matriz_estandar_erp(
+                df_raw_f, col_semana='Semana_Pedido', col_valor='Esquejes', preservar_historico_master=False
+            )
+            # Exportación opcional del archivo maestro acumulado con histórico previo
             excel_consolidado_completo = exportar_matriz_estandar_erp(
                 df_raw_f, col_semana='Semana_Pedido', col_valor='Esquejes', preservar_historico_master=True
             )
 
-            col_df1, col_df2 = st.columns(2)
+            col_df1, col_df2 = st.columns([1.6, 1.4])
             with col_df1:
                 st.download_button(
-                    label="📥 Descargar Pedido Consolidado (Histórico + Firme Calibrado)",
-                    data=excel_consolidado_completo,
-                    file_name=f"PedidoConsolidado_{date.today()}.xlsx",
+                    label=f"📥 Descargar Pedido Regular en Firme ({sem_inicio_f_fmt}+ / Regla 24 Semanas)",
+                    data=excel_pedido_firme,
+                    file_name=f"PedidoRegular_Firme_{sem_inicio_f_fmt}_{date.today()}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     type="primary",
                     width='stretch'
@@ -730,6 +784,17 @@ def render_pedido_module(db):
                             st.success(f"✅ 'PedidoConsolidado_master.xlsx' actualizado: {n_act} semanas firmes sincronizadas preservando intactas {n_hist} semanas históricas anteriores. Los módulos de ForeCast ahora proyectarán con este archivo maestro.")
                         else:
                             st.error(f"Error sincronizando archivo maestro: {res_sync_firme.get('message', 'Desconocido')}")
+
+            with st.expander("📁 Descargas Adicionales: Histórico Completo de Pedidos", expanded=False):
+                st.caption("Si requieres el archivo maestro acumulado que incluye tanto el histórico pasado previo como las nuevas semanas en firme consolidadas:")
+                st.download_button(
+                    label="📥 Descargar Archivo Maestro Acumulado (Histórico Pasado + Firme)",
+                    data=excel_consolidado_completo,
+                    file_name=f"PedidoConsolidado_MaestroCompleto_{date.today()}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    type="secondary",
+                    width='stretch'
+                )
 
     # =========================================================================
     # TAB 2: PEDIDOS EXTEMPORÁNEOS REACTIVOS (< 24 SEMANAS)
@@ -847,8 +912,17 @@ def render_pedido_module(db):
                                 w = int(sem_cos[4:])
                                 f_pico = date.fromisocalendar(y, w, 4)
                                 f_siem = f_pico - timedelta(days=dia_pico)
-                                f_ped = f_siem - timedelta(weeks=4)
-                                sem_ped = get_iso_week_string(f_ped)
+                                # Cronología Biológica Estricta:
+                                # 1. f_siem: Trasplante en campo
+                                # 2. f_clavado = f_siem - 3 semanas (21 días en banco de enraizamiento bajo nebulización)
+                                # 3. f_recep = f_clavado - 1 semana (7 días en cuarto frío aclimatando/almacenado)
+                                # -> Total permanencia en finca antes de suelo = 4 semanas exactas
+                                f_clavado = f_siem - timedelta(weeks=3)
+                                f_recep = f_siem - timedelta(weeks=4)
+                                sem_siem = get_iso_week_string(f_siem)
+                                sem_clav = get_iso_week_string(f_clavado)
+                                sem_recep = get_iso_week_string(f_recep)
+                                sem_ped = sem_recep # La orden se fija para arribo en la semana de recepción
                             except Exception:
                                 continue
 
@@ -884,6 +958,9 @@ def render_pedido_module(db):
                                     "Color": col,
                                     "Variedad": v,
                                     "Semana_Cosecha": f"S{sem_cos}",
+                                    "Semana_Siembra": sem_siem,
+                                    "Semana_Clavado": sem_clav,
+                                    "Semana_Recepcion_Frio": sem_recep,
                                     "Semana_Pedido": sem_ped,
                                     "Tallos_Plan": int(round(r[col_capacidad])),
                                     "Tallos_ForeCast": int(round(r['Tallos_Forecast'])),
@@ -1003,7 +1080,8 @@ def render_pedido_module(db):
 
             # Detalle ejecutivo en estándar Fiori Horizon
             cols_ext_disp = [
-                'Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Pedido',
+                'Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Siembra', 'Semana_Clavado',
+                'Semana_Recepcion_Frio', 'Semana_Pedido',
                 'Tallos_Plan', 'Tallos_ForeCast', 'Balance_Color_Neto', 'Deficit_Tallos',
                 'Aprovechamiento_%', 'Plantas_Teoricas', 'Colchon_%', 'Camas_5200', 'Esquejes', 'Motivo'
             ]
@@ -1013,15 +1091,43 @@ def render_pedido_module(db):
                 max_height="480px"
             )
 
-            # Generación del archivo en formato estándar ERP (idéntico al pedido regular)
-            excel_ext_erp = exportar_matriz_estandar_erp(df_ext, col_semana='Semana_Pedido', col_valor='Esquejes')
+            # Opciones de exportación para la plataforma ERP comenzando desde semana actual
+            sem_actual_iso = get_iso_week_string(date.today())
+            sem_firme_ant = sumar_semanas_iso(sem_firme_default, -1)
+            sems_en_ext = sorted([c for c in df_ext['Semana_Pedido'].unique() if str(c).startswith('S')])
+            sem_max_ext = max(sems_en_ext) if sems_en_ext else sem_firme_ant
+
+            col_opt1, col_opt2 = st.columns([1.8, 1.2], vertical_alignment="center")
+            with col_opt1:
+                modo_rango_ext = st.radio(
+                    "Rango de Semanas para Archivo de Plataforma (ERP):",
+                    [
+                        f"📅 Desde Semana Actual ({sem_actual_iso}) hasta Última con Pedido ({sem_max_ext})",
+                        f"🌐 Ventana Reactiva Completa ({sem_actual_iso} a {sem_firme_ant} - 24 semanas consecutivas)"
+                    ],
+                    key="radio_rango_ext",
+                    horizontal=True
+                )
+            with col_opt2:
+                st.caption(f"ℹ️ **Exigencia Plataforma:** El archivo comenzará exactamente en **{sem_actual_iso}** con columnas consecutivas.")
+
+            sem_fin_target = sem_firme_ant if "Ventana Reactiva Completa" in modo_rango_ext else sem_max_ext
+
+            # Generación del archivo en formato estándar ERP iniciando en la semana actual
+            excel_ext_erp = exportar_matriz_estandar_erp(
+                df_ext, 
+                col_semana='Semana_Pedido', 
+                col_valor='Esquejes',
+                semana_inicio=sem_actual_iso,
+                semana_fin=sem_fin_target
+            )
 
             col_dex1, col_dex2 = st.columns([2, 1])
             with col_dex1:
                 st.download_button(
-                    label="📥 Descargar Archivo para Plataforma (Pedido Extemporáneo - Formato ERP)",
+                    label=f"📥 Descargar Archivo para Plataforma (Desde {sem_actual_iso} - Formato ERP)",
                     data=excel_ext_erp,
-                    file_name=f"Pedido_Extemporaneo_{date.today()}.xlsx",
+                    file_name=f"Pedido_Extemporaneo_{sem_actual_iso}_{date.today()}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     type="primary",
                     width='stretch'
@@ -1096,8 +1202,8 @@ def render_pedido_module(db):
                         var_m['Tallos_Forecast'] = var_m['Tallos_Forecast'].fillna(0)
                         var_m['Flor_Norm'] = var_m[col_flor].str.strip().str.lower()
                         var_m['Color_Norm'] = var_m['Color'].str.strip().str.lower()
-                        # Límite máximo permitido: Plan * 1.10
-                        var_m['Raw_Surplus'] = (var_m['Tallos_Forecast'] - var_m[col_capacidad] * 1.10).clip(lower=0)
+                        # Límite máximo permitido: Plan * 1.15 (115% máximo de cumplimiento del plan, mínimo 100%)
+                        var_m['Raw_Surplus'] = (var_m['Tallos_Forecast'] - var_m[col_capacidad] * 1.15).clip(lower=0)
                         
                         # Regla de Nivelación y Techo de Temporadas:
                         # Se respeta el cumplimiento de temporadas con un margen de hasta +10% del Plan (Plan * 1.10).
@@ -1113,7 +1219,7 @@ def render_pedido_module(db):
 
                         gc_info = pd.merge(gc_plan, gc_fc, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'])
                         gc_info = pd.merge(gc_info, gc_raw_sur, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'])
-                        gc_info['GC_Net_Surplus'] = (gc_info['GC_FC'] - gc_info['GC_Plan'] * 1.10).clip(lower=0)
+                        gc_info['GC_Net_Surplus'] = (gc_info['GC_FC'] - gc_info['GC_Plan'] * 1.15).clip(lower=0)
 
                         df_eval = pd.merge(var_m, gc_info, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'], how='left')
 
@@ -1146,8 +1252,12 @@ def render_pedido_module(db):
                                 w = int(sem_cos[4:])
                                 f_pico = date.fromisocalendar(y, w, 4)
                                 f_siem = f_pico - timedelta(days=dia_pico)
-                                f_ped = f_siem - timedelta(weeks=4)
-                                sem_canc = get_iso_week_string(f_ped)
+                                f_clavado = f_siem - timedelta(weeks=3)
+                                f_recep = f_siem - timedelta(weeks=4)
+                                sem_siem = get_iso_week_string(f_siem)
+                                sem_clav = get_iso_week_string(f_clavado)
+                                sem_recep = get_iso_week_string(f_recep)
+                                sem_canc = sem_recep
                             except Exception:
                                 continue
 
@@ -1178,12 +1288,14 @@ def render_pedido_module(db):
                                             "Color": col,
                                             "Variedad": v,
                                             "Semana_Cosecha": f"S{sem_cos}",
-                                            "Semana_Siembra": get_iso_week_string(f_siem),
+                                            "Semana_Siembra": sem_siem,
+                                            "Semana_Clavado": sem_clav,
+                                            "Semana_Recepcion_Frio": sem_recep,
                                             "Semana_Cancelacion": sem_canc,
                                             "Tallos_Plan": int(round(r[col_capacidad])),
-                                            "Plan_con_Colchon_10%": int(round(r[col_capacidad] * 1.10)),
+                                            "Plan_con_Colchon_15%": int(round(r[col_capacidad] * 1.15)),
                                             "Tallos_ForeCast": int(round(r['Tallos_Forecast'])),
-                                            "Excedente_Color_Neto": f"Exceso Color >10%: {int(round(r['GC_Net_Surplus'])):,} tll",
+                                            "Excedente_Color_Neto": f"Exceso Color >15%: {int(round(r['GC_Net_Surplus'])):,} tll",
                                             "Excedente_Tallos": int(round(net_surplus)),
                                             "Aprovechamiento_%": round(aprov * 100.0, 1),
                                             "Camas_a_Cancelar": camas_canc,
@@ -1192,7 +1304,7 @@ def render_pedido_module(db):
                                             "Finca_Margen_Tallos": int(round(restante_fc - r[col_capacidad])),
                                             "Gobernanza_Riesgo": "🟢 Segura (Mín. 1 Cama / Protege 100% Plan)" if es_segura else "🟡 Condicionada a Propagación",
                                             "Es_Segura": es_segura,
-                                            "Motivo": f"Supera límite +10% sobre Plan. Libera {camas_canc} cama(s) y mantiene {cump_restante_pct}% de meta"
+                                            "Motivo": f"Supera límite +15% sobre Plan. Libera {camas_canc} cama(s) y mantiene {cump_restante_pct}% de meta"
                                         })
 
                         if not cancel_records:
@@ -1350,9 +1462,10 @@ def render_pedido_module(db):
                         st.markdown(f"**{m_tot_vars:,}**")
 
                 cols_mostrar = [
-                    'Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Cancelacion',
+                    'Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Siembra', 'Semana_Clavado',
+                    'Semana_Recepcion_Frio', 'Semana_Cancelacion',
                     'Gobernanza_Riesgo', 'Finca_Cumplimiento_%',
-                    'Tallos_Plan', 'Plan_con_Colchon_10%', 'Tallos_ForeCast', 'Excedente_Color_Neto', 'Excedente_Tallos',
+                    'Tallos_Plan', 'Plan_con_Colchon_15%', 'Tallos_ForeCast', 'Excedente_Color_Neto', 'Excedente_Tallos',
                     'Aprovechamiento_%', 'Camas_a_Cancelar', 'Esquejes_a_Cancelar', 'Motivo'
                 ]
                 cols_mostrar = [c for c in cols_mostrar if c in df_canc_mostrar.columns]

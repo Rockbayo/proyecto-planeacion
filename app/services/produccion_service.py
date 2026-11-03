@@ -468,15 +468,11 @@ def sincronizar_plan_maestro_y_detallado(
     if os.path.exists(detailed_file_path):
         try:
             df_det_master = pd.read_csv(detailed_file_path)
-            # Si el archivo detallado ya es el Pedido de Material Vegetal oficial consolidado (con sus semanas de siembra exactas y 20M+ esquejes),
-            # preservamos estrictamente su integridad sin sobreescribir con corrimientos sintéticos.
-            if len(df_det_master) > 0 and 'Semana_Siembra' in df_det_master.columns and df_det_master['Esquejes'].sum() > 20000000:
-                df_det_consolidado = df_det_master
-            else:
-                if 'Semana_Cosecha' in df_det_master.columns:
-                    df_det_master['Semana_Cosecha'] = df_det_master['Semana_Cosecha'].apply(clean_sem)
-                    df_det_master = df_det_master[~df_det_master['Semana_Cosecha'].isin(nuevas_semanas)]
-                df_det_consolidado = pd.concat([df_det_master, df_det_new], ignore_index=True)
+            # Actualizar las semanas ajustadas en el plan detallado y preservar el resto
+            if 'Semana_Cosecha' in df_det_master.columns:
+                df_det_master['Semana_Cosecha'] = df_det_master['Semana_Cosecha'].apply(clean_sem)
+                df_det_master = df_det_master[~df_det_master['Semana_Cosecha'].isin(nuevas_semanas)]
+            df_det_consolidado = pd.concat([df_det_master, df_det_new], ignore_index=True)
         except Exception:
             df_det_consolidado = df_det_new
     else:
@@ -486,6 +482,13 @@ def sincronizar_plan_maestro_y_detallado(
     det_order = [c for c in det_order if c in df_det_consolidado.columns]
     df_det_consolidado = df_det_consolidado[det_order].sort_values(['Semana_Siembra', 'Flor', 'Color', 'Variedad'])
     df_det_consolidado.to_csv(detailed_file_path, index=False)
+
+    # 3. Sincronizar atómicamente SQLite (tabla plan_aprobado)
+    try:
+        from app.services.database_sync_service import sincronizar_plan_aprobado
+        sincronizar_plan_aprobado(db=db, forzar=True)
+    except Exception as e_sql:
+        print(f"Aviso sync SQLite plan_aprobado: {e_sql}")
 
     return {
         "nuevas_semanas": nuevas_semanas,
@@ -559,3 +562,364 @@ def obtener_resumen_plan_vigente(plan_file_path: str = "Plan_Aprobado.csv", db =
     except Exception as e:
         return {"activo": False, "error": str(e)}
 
+
+
+def redistribuir_plan_produccion_con_mva(
+    db, 
+    semana_desde: str = None, 
+    modo_corte: str = "pedido_firme_24w",
+    finca: str = "CH",
+    plan_file_path: str = "Plan_Aprobado.csv",
+    detailed_file_path: str = "Plan_Aprobado_Detallado.csv",
+    sincronizar_pedidos: bool = True
+) -> dict:
+    """
+    Redistribuye atómicamente el Plan de Producción Aprobado vigente y sincroniza los pedidos futuros
+    aplicando la matriz MVA actualizada de la base de datos (DistribucionMVA), sin requerir un nuevo
+    archivo Excel de demanda comercial.
+    
+    1. Preserva 100% intactas las semanas del 'Pedido en Piedra' (ventana < 24 semanas de pedido),
+       manteniendo su MVA anterior para no alterar las órdenes confirmadas con los proveedores.
+    2. Aplica la nueva mezcla MVA únicamente a las semanas de cosecha cuyo pedido cae en el horizonte
+       en firme (>= 24 semanas de pedido), recalculando su reparto varietal y camas.
+    3. Sincroniza atómicamente 'Plan_Aprobado.csv' y 'Plan_Aprobado_Detallado.csv'.
+    4. Si sincronizar_pedidos=True, recalcula el pedido regular en firme (>= 24 sem) y actualiza
+       'PedidoConsolidado_master.xlsx' preservando su histórico.
+    """
+    import os
+    import pandas as pd
+    from datetime import date, timedelta
+    from app.models.models import DistribucionMVA, Variedad
+    from app.services.forecast_service import isocalendar_to_string, calcular_curvas_dinamicas
+    from app.services.mva_service import sincronizar_pedido_consolidado_master
+    from app.services.ocupacion_service import (
+        obtener_dimensiones_camas_bloques, 
+        calcular_ocupacion_semanal_52w, 
+        resolver_bloque_tentativo
+    )
+
+    if not os.path.exists(plan_file_path):
+        return {"status": "error", "message": f"No se encontró el archivo '{plan_file_path}'."}
+
+    try:
+        df_master = pd.read_csv(plan_file_path)
+        if df_master.empty:
+            return {"status": "error", "message": "El Plan Aprobado actual está vacío."}
+
+        def clean_s(val):
+            if pd.isna(val): return ""
+            try: return str(int(float(val)))
+            except: return str(val).split('.')[0].strip()
+
+        df_master['Semana'] = df_master['Semana'].apply(clean_s)
+        df_master = df_master[df_master['Semana'] != ""].copy()
+
+        hoy = date.today()
+        sem_firme_clean = isocalendar_to_string(hoy + timedelta(weeks=24)).replace("S", "").replace("s", "")
+        sem_hoy_clean = isocalendar_to_string(hoy).replace("S", "").replace("s", "")
+
+        if modo_corte == "pedido_firme_24w":
+            # Proteger estrictamente el 'Pedido en Piedra' (< 24 semanas de pedido al proveedor)
+            from app.ui.pedido_ui import resolver_curva_variedad, obtener_stats_jerarquicos
+            v_map_p, dyn_p, fc_stats, f_stats, global_stats = obtener_stats_jerarquicos(db)
+            dyn_lower_p = {k.lower(): v for k, v in dyn_p.items()}
+
+            rows_hist = []
+            rows_fut = []
+
+            for _, r in df_master.iterrows():
+                sem_c = str(r['Semana']).split('.')[0].strip().replace("S", "").replace("s", "")
+                if sem_c < sem_hoy_clean:
+                    rows_hist.append(r)
+                    continue
+
+                v = str(r['Variedad']).strip()
+                fl = str(r['Flor']).strip()
+                col = str(r['Color']).strip()
+
+                aprov, dia_pico, _ = resolver_curva_variedad(v, fl, col, dyn_lower_p, fc_stats, f_stats, global_stats)
+                try:
+                    y_c = int(sem_c[:4])
+                    w_c = int(sem_c[4:])
+                    fp_c = date.fromisocalendar(y_c, w_c, 4)
+                    fs_c = fp_c - timedelta(days=dia_pico)
+                    fped_c = fs_c - timedelta(weeks=4)
+                    from app.services.produccion_service import get_iso_week_string
+                    sped_c = get_iso_week_string(fped_c).replace("S", "").replace("s", "")
+                except Exception:
+                    sped_c = "000000"
+
+                if sped_c < sem_firme_clean:
+                    # Pedido en Piedra: mantiene el MVA anterior
+                    rows_hist.append(r)
+                else:
+                    # Pedido en Firme (+24 sem): se redistribuye con el nuevo MVA
+                    rows_fut.append(r)
+
+            df_hist = pd.DataFrame(rows_hist)
+            df_fut = pd.DataFrame(rows_fut)
+        else:
+            # Modo por semana de cosecha explícita
+            if semana_desde is None:
+                semana_desde = sem_firme_default
+            df_hist = df_master[df_master['Semana'] < semana_desde].copy()
+            df_fut = df_master[df_master['Semana'] >= semana_desde].copy()
+
+        if df_fut.empty:
+            return {"status": "warning", "message": f"No hay semanas en el Plan Aprobado >= {semana_desde} para redistribuir."}
+
+        # 1. Cargar matriz MVA desde Base de Datos
+        mva_records = db.query(DistribucionMVA).filter(DistribucionMVA.finca.in_([finca, "ALL"])).all()
+        mva_dict = {}
+        for r in mva_records:
+            if not r.flor or not r.color or not r.temporada or not r.variedad_nombre:
+                continue
+            k = (str(r.temporada).strip().upper(), str(r.flor).strip().upper(), str(r.color).strip().upper())
+            if k not in mva_dict:
+                mva_dict[k] = []
+            if r.porcentaje and r.porcentaje > 0:
+                mva_dict[k].append((str(r.variedad_nombre).strip(), float(r.porcentaje)))
+
+        vars_db = db.query(Variedad).all()
+        v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db}
+
+        dyn_curves = calcular_curvas_dinamicas()
+        var_dict = {k.strip().lower(): v for k, v in dyn_curves.items()}
+
+        def get_temp(sem_str):
+            s = str(sem_str).replace('S', '')
+            if len(s) == 6:
+                try:
+                    w = int(s[4:])
+                    if 1 <= w <= 7: return "VALENTINE'S DAY"
+                    if 8 <= w <= 18: return "MOTHER'S DAY"
+                    if 40 <= w <= 46: return "FALL"
+                    if 47 <= w <= 52: return "XMASS"
+                except: pass
+            return "EVERYDAY"
+
+        # 2. Agrupar demanda por Flor, Color, Semana
+        col_ped = 'Tallos Pedidos (Plan)' if 'Tallos Pedidos (Plan)' in df_fut.columns else 'Suma de Tallos'
+        col_cap = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_fut.columns else col_ped
+        
+        grp_demand = df_fut.groupby(['Flor', 'Color', 'Semana'], as_index=False).agg({
+            col_ped: 'sum',
+            col_cap: 'sum'
+        })
+
+        records_mva = []
+        for _, row in grp_demand.iterrows():
+            fl = str(row['Flor']).strip()
+            col = str(row['Color']).strip()
+            sem = str(row['Semana']).strip()
+            tallos = float(row[col_ped])
+            if tallos <= 0:
+                tallos = float(row[col_cap])
+            if tallos <= 0:
+                continue
+
+            temp = get_temp(sem)
+            mva_list = mva_dict.get((temp, fl.upper(), col.upper()))
+            if not mva_list:
+                mva_list = mva_dict.get(("EVERYDAY", fl.upper(), col.upper()))
+
+            if mva_list:
+                for (var_mva, pct) in mva_list:
+                    var_clean = str(var_mva).strip()
+                    fl_can, col_can = v_map.get(var_clean.lower(), (fl, col))
+                    records_mva.append({
+                        "Flor": fl_can, "Color": col_can, "Variedad": var_clean,
+                        "Semana_Cosecha": sem, "Tallos": tallos * pct
+                    })
+            else:
+                sub_orig = df_fut[(df_fut['Flor'] == fl) & (df_fut['Color'] == col) & (df_fut['Semana'] == sem)]
+                for _, r_o in sub_orig.iterrows():
+                    v_orig = str(r_o['Variedad']).strip()
+                    fl_can, col_can = v_map.get(v_orig.lower(), (fl, col))
+                    records_mva.append({
+                        "Flor": fl_can, "Color": col_can, "Variedad": v_orig,
+                        "Semana_Cosecha": sem, "Tallos": float(r_o[col_ped])
+                    })
+
+        df_recs = pd.DataFrame(records_mva)
+        if df_recs.empty:
+            return {"status": "warning", "message": "No se generaron registros válidos de redistribución."}
+
+        df_grouped = df_recs.groupby(['Flor', 'Color', 'Variedad', 'Semana_Cosecha'], as_index=False)['Tallos'].sum()
+
+        # 3. Asignación de camas y Backward Scheduling
+        final_records = []
+        df_grouped_fc = df_grouped.groupby(['Flor', 'Color', 'Semana_Cosecha'])
+
+        for (fl_g, col_g, sem_cos), group in df_grouped_fc:
+            variedades_info = []
+            total_plantas_teoricas = 0.0
+
+            for _, r_g in group.iterrows():
+                var_nom = r_g['Variedad']
+                tll = r_g['Tallos']
+                var_norm = str(var_nom).strip().lower()
+                var_data = var_dict.get(var_norm)
+
+                suma_curva = 1.0
+                dia_pico = 70
+                if var_data:
+                    sc = sum(var_data.get(f'c{i}', 0) for i in range(1, 16))
+                    if sc > 0: suma_curva = sc
+                    if 'dia_pico' in var_data and var_data['dia_pico'] > 0:
+                        dia_pico = var_data['dia_pico']
+
+                pt = tll / suma_curva
+                total_plantas_teoricas += pt
+                variedades_info.append({
+                    'variedad': var_nom, 'tallos': tll, 'plantas_teoricas': pt,
+                    'suma_curva': suma_curva, 'dia_pico': dia_pico
+                })
+
+            camas_objetivo = round(total_plantas_teoricas / 4800)
+            if camas_objetivo == 0 and total_plantas_teoricas > 0:
+                camas_objetivo = 1
+
+            camas_asignadas = 0
+            for info in variedades_info:
+                info['camas'] = int(info['plantas_teoricas'] // 4800)
+                info['fraccion'] = info['plantas_teoricas'] / 4800 - info['camas']
+                camas_asignadas += info['camas']
+
+            camas_faltantes = camas_objetivo - camas_asignadas
+            if camas_faltantes > 0:
+                variedades_info.sort(key=lambda x: x['fraccion'], reverse=True)
+                for i in range(camas_faltantes):
+                    variedades_info[i % len(variedades_info)]['camas'] += 1
+
+            for info in variedades_info:
+                if info['camas'] == 0: continue
+                plantas_siembra = info['camas'] * 4800
+                try:
+                    y_c = int(sem_cos[:4])
+                    w_c = int(sem_cos[4:])
+                    fp = date.fromisocalendar(y_c, w_c, 4)
+                except Exception:
+                    continue
+
+                fs = fp - timedelta(days=info['dia_pico'])
+                sem_s = get_iso_week_string(fs)
+                fe = fs - timedelta(days=21)
+                sem_e = get_iso_week_string(fe)
+
+                final_records.append({
+                    "Flor": fl_g, "Color": col_g, "Variedad": info['variedad'],
+                    "Semana_Cosecha": sem_cos, "Tallos_Requeridos": round(info['tallos'], 2),
+                    "Plantas_Siembra": plantas_siembra, "Semana_Siembra": sem_s,
+                    "Semana_Enraizamiento": sem_e, "Suma_Curva": info['suma_curva']
+                })
+
+        df_bw = pd.DataFrame(final_records)
+        if df_bw.empty:
+            return {"status": "warning", "message": "No se generaron camas viables tras la redistribución."}
+
+        df_bw['Tallos a Producir (Capacidad)'] = (df_bw['Plantas_Siembra'] * df_bw['Suma_Curva']).round(0)
+
+        df_grouped.rename(columns={'Tallos': 'Tallos Pedidos (Plan)'}, inplace=True)
+        df_detailed_fut = pd.merge(
+            df_grouped,
+            df_bw[['Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Plantas_Siembra', 'Semana_Siembra', 'Semana_Enraizamiento', 'Tallos a Producir (Capacidad)']],
+            on=['Flor', 'Color', 'Variedad', 'Semana_Cosecha'],
+            how='left'
+        )
+        df_detailed_fut['Tallos a Producir (Capacidad)'] = df_detailed_fut['Tallos a Producir (Capacidad)'].fillna(0)
+        df_detailed_fut['Plantas_Siembra'] = df_detailed_fut['Plantas_Siembra'].fillna(0)
+        df_detailed_fut['Diferencia'] = df_detailed_fut['Tallos a Producir (Capacidad)'] - df_detailed_fut['Tallos Pedidos (Plan)']
+        df_detailed_fut.rename(columns={'Semana_Cosecha': 'Semana'}, inplace=True)
+
+        canon_cols = ['Semana', 'Flor', 'Color', 'Variedad', 'Tallos Pedidos (Plan)', 'Tallos a Producir (Capacidad)', 'Diferencia']
+        df_detailed_fut = df_detailed_fut[canon_cols]
+
+        # 4. Sincronizar atómicamente con Plan Maestro y Detallado
+        res_sync_plan = sincronizar_plan_maestro_y_detallado(
+            df_detailed_fut, 
+            df_backwards=df_bw, 
+            db=db, 
+            plan_file_path=plan_file_path, 
+            detailed_file_path=detailed_file_path
+        )
+
+        sems_actualizadas = sorted(df_detailed_fut['Semana'].unique().tolist())
+        total_camas_nuevas = int(df_bw['Plantas_Siembra'].sum() / 4800.0)
+        total_esquejes_firme = 0
+        n_firmes_actualizados = 0
+
+        # 5. Sincronizar Pedidos en Firme automáticos si aplica
+        if sincronizar_pedidos:
+            try:
+                from app.ui.pedido_ui import resolver_curva_variedad, obtener_stats_jerarquicos
+                v_map_p, dyn_p, fc_stats, f_stats, global_stats = obtener_stats_jerarquicos(db)
+                dyn_lower_p = {k.lower(): v for k, v in dyn_p.items()}
+                dict_dims = obtener_dimensiones_camas_bloques(db, base_area="productiva", pct_buffer=5.0)
+                _, df_bloques_52w = calcular_ocupacion_semanal_52w(db)
+
+                sem_firme_default = get_iso_week_string(hoy + timedelta(weeks=24))
+                records_firme = []
+
+                for _, r_f in df_detailed_fut.iterrows():
+                    v_f = str(r_f['Variedad']).strip()
+                    fl_f = str(r_f['Flor']).strip()
+                    col_f = str(r_f['Color']).strip()
+                    sem_c_f = str(r_f['Semana']).strip()
+                    cap = float(r_f['Tallos a Producir (Capacidad)'])
+                    if cap <= 0: continue
+
+                    aprov, dia_pico, metodo = resolver_curva_variedad(
+                        v_f, fl_f, col_f, dyn_lower_p, fc_stats, f_stats, global_stats
+                    )
+                    y_f = int(sem_c_f[:4])
+                    w_f = int(sem_c_f[4:])
+                    fp_f = date.fromisocalendar(y_f, w_f, 4)
+                    fs_f = fp_f - timedelta(days=dia_pico)
+                    sem_siem_f = isocalendar_to_string(fs_f)
+                    f_ped_f = fs_f - timedelta(weeks=4)
+                    sem_ped_f = get_iso_week_string(f_ped_f)
+
+                    b_cod, b_info = resolver_bloque_tentativo(
+                        sem_siembra=sem_siem_f,
+                        df_bloques_52w=df_bloques_52w,
+                        modo_bloque="AUTO",
+                        dict_dimensiones=dict_dims
+                    )
+                    plantas_cama = b_info.get("plantas_cama", 4615)
+                    esquejes_cama = b_info.get("esquejes_cama", 4845)
+
+                    pt_f = cap / aprov
+                    camas_f = max(1, round(pt_f / float(plantas_cama)))
+                    esq_pedir = camas_f * esquejes_cama
+
+                    if sem_ped_f >= sem_firme_default:
+                        records_firme.append({
+                            "Flor": fl_f, "Color": col_f, "Variedad": v_f,
+                            "Semana_Pedido": sem_ped_f, "Esquejes": esq_pedir
+                        })
+
+                if records_firme:
+                    df_ped_firme = pd.DataFrame(records_firme)
+                    total_esquejes_firme = int(df_ped_firme['Esquejes'].sum())
+                    res_sync_f = sincronizar_pedido_consolidado_master(df_ped_firme)
+                    if res_sync_f.get("status") == "success":
+                        n_firmes_actualizados = len(res_sync_f.get('semanas_actualizadas', []))
+            except Exception as e_ped:
+                with open("debug_error.txt", "a") as f_err:
+                    f_err.write(f"Warning sincronizando pedido firme en redistribucion: {e_ped}\n")
+
+        return {
+            "status": "success",
+            "semanas_actualizadas": sems_actualizadas,
+            "num_semanas": len(sems_actualizadas),
+            "semana_min": sems_actualizadas[0] if sems_actualizadas else "-",
+            "semana_max": sems_actualizadas[-1] if sems_actualizadas else "-",
+            "variedades_distribuidas": df_detailed_fut['Variedad'].nunique(),
+            "camas_totales": total_camas_nuevas,
+            "total_esquejes_firme": total_esquejes_firme,
+            "semanas_pedido_firme_sincronizadas": n_firmes_actualizados
+        }
+
+    except Exception as e:
+        return {"status": "error", "message": str(e)}

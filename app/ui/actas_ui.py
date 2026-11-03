@@ -452,7 +452,25 @@ def render_actas_module(db: Session):
 
                         db.commit()
                         st.session_state["show_mva_verification"] = False
-                        st.success("¡Base de datos actualizada correctamente!")
+
+                        # Redistribuir automáticamente el Plan Aprobado y sincronizar pedidos con la nueva mezcla MVA
+                        from app.services.produccion_service import redistribuir_plan_produccion_con_mva
+                        res_redis = redistribuir_plan_produccion_con_mva(db)
+                        
+                        # Limpiar caches de pedidos para reflejar inmediatamente los nuevos volúmenes
+                        for k in ['df_pedido_firme_raw', 'df_pedido_firme_audit', 'df_extemporaneo_raw', 'df_cancelacion_raw']:
+                            st.session_state.pop(k, None)
+
+                        if res_redis.get("status") == "success":
+                            n_s = res_redis.get("num_semanas", 0)
+                            n_v = res_redis.get("variedades_distribuidas", 0)
+                            s_min = res_redis.get("semana_min", "")
+                            s_max = res_redis.get("semana_max", "")
+                            st.session_state["flash_plan_save_success"] = f"✅ Matriz MVA aprobada. Se protegió intacto el Pedido en Piedra (< 24 sem) y se redistribuyeron los Pedidos en Firme futuros ({n_s} semanas de cosecha: {s_min} a {s_max}, {n_v} variedades) en Plan Aprobado y Pedidos."
+                            st.toast("✅ Plan y Pedidos redistribuidos con nuevo MVA.")
+                        else:
+                            st.session_state["flash_plan_save_success"] = "✅ Base de datos MVA actualizada correctamente."
+
                         st.rerun()
                     except Exception as e:
                         db.rollback()

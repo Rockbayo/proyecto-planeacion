@@ -793,14 +793,17 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     df_vivo = generar_forecast_13wk(db, alpha=alpha, num_ciclos=num_ciclos, params_por_flor=params_por_flor)
     
     # 2. Enraizamiento Continuo: Empalme Híbrido S&OP
-    # Lotes Reales Ejecutados (<= max_sem_ejecutada) + Lotes Planificados Futuros (> max_sem_ejecutada)
+    # Lotes Reales Ejecutados (<= max_sem_ejecutada consolidada) + Lotes Planificados Futuros (> max_sem_ejecutada consolidada)
     df_enr = pd.read_csv("Ejecucion_Real_Enraizamiento.csv") if os.path.exists("Ejecucion_Real_Enraizamiento.csv") else pd.DataFrame()
     df_enr_active = pd.DataFrame()
     max_sem_enr = 0
     if not df_enr.empty and 'Esquejes_Reales' in df_enr.columns:
-        df_enr_active = df_enr[df_enr['Esquejes_Reales'] > 0].copy()
-        if not df_enr_active.empty:
-            max_sem_enr = int(df_enr_active['Semana_Enraizamiento'].max())
+        # Una semana se considera consolidada en ejecucion si su volumen supera el umbral operativo (>= 100,000 esquejes)
+        sem_totals = df_enr.groupby('Semana_Enraizamiento')['Esquejes_Reales'].sum()
+        sems_consolidadas = sem_totals[sem_totals >= 100000].index.astype(int).tolist()
+        if sems_consolidadas:
+            max_sem_enr = max(sems_consolidadas)
+            df_enr_active = df_enr[df_enr['Semana_Enraizamiento'].isin(sems_consolidadas) & (df_enr['Esquejes_Reales'] > 0)].copy()
             df_enr_active['Esquejes_Para_Siembra (Final)'] = df_enr_active['Esquejes_Reales']
             
             def resolver_semana_siembra(r):
@@ -821,16 +824,20 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         df_det = pd.read_csv("Plan_Aprobado_Detallado.csv")
         if 'Esquejes' in df_det.columns and not df_det.empty:
             if max_sem_enr > 0 and 'Semana_Enraizamiento' in df_det.columns:
-                df_det_futuro = df_det[df_det['Semana_Enraizamiento'] > max_sem_enr].copy()
+                df_det['Sem_Enr_Int'] = pd.to_numeric(df_det['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
+                df_det_futuro = df_det[df_det['Sem_Enr_Int'] > max_sem_enr].copy()
             else:
                 df_det_futuro = df_det.copy()
             df_det_futuro['Esquejes_Para_Siembra (Final)'] = df_det_futuro['Esquejes']
+            df_det_futuro['Semana_Siembra'] = df_det_futuro['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
     elif os.path.exists("PedidoConsolidado_master.xlsx"):
         df_mrp = generar_plan_mva("PedidoConsolidado_master.xlsx", week_is="Pedido")
         if max_sem_enr > 0 and 'Semana_Enraizamiento' in df_mrp.columns:
-            df_det_futuro = df_mrp[df_mrp['Semana_Enraizamiento'] > max_sem_enr].copy()
+            df_mrp['Sem_Enr_Int'] = pd.to_numeric(df_mrp['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
+            df_det_futuro = df_mrp[df_mrp['Sem_Enr_Int'] > max_sem_enr].copy()
         else:
             df_det_futuro = df_mrp.copy()
+        df_det_futuro['Semana_Siembra'] = df_det_futuro['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
 
     # Unir lotes ejecutados reales con lotes futuros planificados para proyección continua
     cols_unif = ['Flor', 'Color', 'Variedad', 'Semana_Siembra', 'Esquejes_Para_Siembra (Final)']
@@ -853,13 +860,13 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         
     sems_restantes = [s for s in semanas_futuras if s not in sems_t1]
     
-    # Tramo 2 (sems_t2): Temporada de cosecha correspondiente al enraizamiento ejecutado (ej. San Valentín 202701 a 202705)
+    # Tramo 2 (sems_t2): Temporada de cosecha correspondiente al enraizamiento ejecutado (ej. San Valentín 202701 a 202706)
     last_enr_sem = None
     if not df_enr_active.empty:
         df_proy_solo_enr = proyectar_cosecha_desde_mva(df_enr_active, db)
         if not df_proy_solo_enr.empty:
             for s in reversed(sems_restantes):
-                if s in df_proy_solo_enr.columns and df_proy_solo_enr[s].sum() > 50000:
+                if s in df_proy_solo_enr.columns and df_proy_solo_enr[s].sum() > 30000:
                     last_enr_sem = s
                     break
                     
@@ -868,8 +875,8 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         sems_t2 = sems_restantes[:idx_cut]
         sems_t3 = sems_restantes[idx_cut:]
     else:
-        sems_t2 = sems_restantes[:5] if len(sems_restantes) >= 5 else sems_restantes
-        sems_t3 = sems_restantes[5:] if len(sems_restantes) >= 5 else []
+        sems_t2 = sems_restantes[:6] if len(sems_restantes) >= 6 else sems_restantes
+        sems_t3 = sems_restantes[6:] if len(sems_restantes) >= 6 else []
 
     def preparar_g(df_src, semanas):
         if df_src is None or df_src.empty:

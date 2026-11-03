@@ -2210,6 +2210,28 @@ elif modulo == "Plan de Producción (MVA)":
                                 width="stretch"
                             )
 
+            st.markdown("")
+            with st.container(border=True):
+                col_red1, col_red2 = st.columns([2.5, 1.5], vertical_alignment="center")
+                with col_red1:
+                    st.markdown("##### 🔄 Redistribución Directa con Matriz MVA Vigente")
+                    st.caption("Protege intacta la ventana de 24 semanas del **Pedido en Piedra** (mantiene el MVA anterior) y redistribuye la nueva mezcla varietal únicamente a los **Pedidos en Firme futuros** (>= 24 semanas) sin requerir un nuevo archivo de demanda.")
+                with col_red2:
+                    if st.button("⚡ Redistribuir Plan y Pedidos Ahora", type="secondary", width="stretch", key="btn_redistribuir_mva_directo"):
+                        with st.spinner("Redistribuyendo Plan Aprobado y sincronizando pedidos futuros con MVA vigente..."):
+                            from app.services.produccion_service import redistribuir_plan_produccion_con_mva
+                            res_red_mva = redistribuir_plan_produccion_con_mva(db)
+                            for k in ['df_pedido_firme_raw', 'df_pedido_firme_audit', 'df_extemporaneo_raw', 'df_cancelacion_raw']:
+                                st.session_state.pop(k, None)
+                            if res_red_mva.get("status") == "success":
+                                n_s = res_red_mva.get("num_semanas", 0)
+                                s_min = res_red_mva.get("semana_min", "")
+                                s_max = res_red_mva.get("semana_max", "")
+                                st.session_state["flash_plan_save_success"] = f"✅ Plan Aprobado redistribuido exitosamente ({n_s} semanas: {s_min} a {s_max}). Los pedidos futuros quedaron sincronizados con la nueva distribución."
+                                st.rerun()
+                            else:
+                                st.error(f"Error redistribuyendo plan: {res_red_mva.get('message', 'Desconocido')}")
+
             st.divider()
         else:
             st.info("💡 Aún no hay un Plan Maestro de Producción consolidado. Sube el primer archivo de plan a continuación.")
