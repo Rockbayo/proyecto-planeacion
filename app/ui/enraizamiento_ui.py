@@ -518,17 +518,17 @@ def render_enraizamiento_module(db):
                 st.markdown(f"""
                 <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Balance de Material</span>
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Programa Semanal</span>
                         <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_inv_bg}; color: {badge_inv_col};">{badge_inv_txt}</span>
                     </div>
                     <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_inv_disp:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ {base_req:,d} meta</small>
+                        {base_req:,d} <small style="font-size: 0.74rem; font-weight: 500; color: #64748B;">prog. / {tot_inv_disp:,d} disp.</small>
                     </div>
                     <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
                         <div style="width: {min(100.0, max(0.0, bar_inv_pct))}%; height: 100%; background-color: {bar_inv_col}; border-radius: 3px;"></div>
                     </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Meta: {base_req:,d} | Disp: {tot_inv_disp:,d} | Saldo: {tot_inv_saldo:+d} esq. | Frío: {tot_inv_cf:,d} | Rec: {tot_inv_rec:,d}">
-                        Saldo: <b>{tot_inv_saldo:+d} esq.</b> • Frío: {tot_inv_cf:,d} + Rec: {tot_inv_rec:,d}
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Programa de la semana: {base_req:,d} esq. | Material total disponible: {tot_inv_disp:,d} esq. | Saldo: {tot_inv_saldo:+,d} esq. | Frío: {tot_inv_cf:,d} | Rec: {tot_inv_rec:,d}">
+                        Saldo disponible: <b>{tot_inv_saldo:+,d} esq.</b> • Frío: {tot_inv_cf:,d} + Rec: {tot_inv_rec:,d}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
