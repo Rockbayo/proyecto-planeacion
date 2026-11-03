@@ -9,3 +9,5 @@ env/
 temp_plan_mva.xlsx
 ~$*
 
+*.db-shm
+*.db-wal

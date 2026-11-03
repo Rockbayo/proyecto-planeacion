@@ -411,3 +411,54 @@ class JornadaLaboral(Base):
     horas_ordinarias = Column(Float, nullable=False, default=7.5)
     es_laborable = Column(Boolean, nullable=False, default=True)
     descripcion = Column(String(100), nullable=True)
+
+
+class PlanAprobadoDetallado(Base):
+    """
+    Plan de Produccion Detallado con fechas sincronizadas de Cosecha, Siembra y Enraizamiento,
+    esquejes y camas proyectadas por variedad.
+    """
+    __tablename__ = "plan_aprobado_detallado"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    flor = Column(String(50), nullable=False, index=True)
+    color = Column(String(50), nullable=True)
+    variedad = Column(String(100), nullable=False, index=True)
+    semana_cosecha = Column(String(20), nullable=False, index=True)
+    semana_siembra = Column(String(20), nullable=False, index=True)
+    semana_enraizamiento = Column(String(20), nullable=True, index=True)
+    esquejes = Column(Float, default=0.0)
+    camas = Column(Float, default=0.0)
+
+
+class PedidoConsolidado(Base):
+    """
+    Matriz consolidada de pedidos de material vegetal (esquejes requeridos) por semana de pedido
+    y variedad, sincronizada con PedidoConsolidado_master.xlsx.
+    """
+    __tablename__ = "pedidos_consolidados"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    semana_pedido = Column(String(20), nullable=False, index=True)
+    flor = Column(String(50), nullable=False, index=True)
+    color = Column(String(50), nullable=True)
+    variedad = Column(String(100), nullable=False, index=True)
+    esquejes = Column(Float, default=0.0)
+
+
+class DatalakeEjecucion(Base):
+    """
+    Registro historico consolidado de recepciones vs estimados proyectados de poscosecha.
+    """
+    __tablename__ = "datalake_ejecuciones"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    semana = Column(String(20), nullable=False, index=True)
+    flor = Column(String(50), nullable=False, index=True)
+    color = Column(String(50), nullable=True)
+    variedad = Column(String(100), nullable=False, index=True)
+    real_recepcionado = Column(Float, default=0.0)
+    estimado_proyectado = Column(Float, default=0.0)
+    balance_pct = Column(Float, default=0.0)
+    fuente = Column(String(100), nullable=True)
+    fecha_registro = Column(String(30), nullable=True)

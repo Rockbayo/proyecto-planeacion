@@ -72,6 +72,19 @@ flowchart TD
    - La asignación de camas a sembrar no es teórica ni estática; consulta en vivo `calcular_ocupacion_semanal_52w(db)` para dirigir los lotes a los bloques con camas libres reales de rotación (ej. Bloque 06 y Bloque 03).
 4. **Trazabilidad y Bloqueo Operativo (W-3):**
    - El plano de siembra de una semana $S$ requiere obligatoriamente que la semana de enraizamiento origen $S - 3$ cuente con su registro de **Ejecución Real de Clavado**. No se simula ejecución al 100% si no hubo clavado físico.
+5. **Cadena de Suministro y Fenología del Material Vegetal:**
+   - **Recepción física en finca (Cuarto Frío):** Semana $S_{\text{recepción}} = S_{\text{siembra}} - 4\text{ semanas}$. El esqueje permanece **1 semana** en cámara de frío aclimatando.
+   - **Enraizamiento en banco de propagación:** Semana $S_{\text{clavado}} = S_{\text{siembra}} - 3\text{ semanas}$. Permanece **3 semanas exactas (21 días)** en bandejas de 112 cavidades bajo nebulización.
+   - **Permanencia total en finca antes de campo:** **4 semanas exactas** (1 sem cuarto frío + 3 sem banco). El pedido debe fijarse estrictamente para arribar en $S_{\text{recepción}}$, evitando arribos anticipados que degraden el material o congestionen cuartos fríos.
+   - **Gobernanza de Temporadas (Extemporáneos y Cancelaciones):**
+     * **Piso Mínimo Garantizado:** 100% del Plan Comercial Aprobado (cubierto mediante Pedidos Extemporáneos con colchón).
+     * **Techo Máximo Permitido:** 115% del Plan Comercial Aprobado ($Plan \times 1.15$).
+     * **Cancelaciones:** Todo excedente neto que supere el **115% del Plan** se cancela oportunamente para evitar sobreocupación física y sobre-ejecución.
+6. **Redistribución Automática del Plan y Pedidos por Cambio de MVA:**
+   - Los cambios en la matriz de participación varietal (distribucion_mva) no requieren un nuevo archivo de demanda comercial externa.
+   - El sistema ejecuta 
+edistribuir_plan_produccion_con_mva(db) preservando el histórico pasado previo (< semana actual) y redistribuyendo el volumen acordado de cada Flor/Color entre las variedades según los nuevos porcentajes.
+   - Actualiza atómicamente Plan_Aprobado.csv y Plan_Aprobado_Detallado.csv, y sincroniza los pedidos en firme ($\ge 24$ semanas) en PedidoConsolidado_master.xlsx.
 
 ---
 
