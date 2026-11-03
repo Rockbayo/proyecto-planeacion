@@ -122,12 +122,28 @@ def encontrar_archivo_planos_seccion() -> str:
 
 def inicializar_o_cargar_capacidad(db: Session) -> pd.DataFrame:
     """
-    Inicializa o sincroniza la tabla 'capacidad_bloques' a partir de 'Planos sección.csv'.
+    Inicializa o sincroniza la tabla 'capacidad_bloques' a partir de SQLite (Fuente Única de Verdad).
     Mantiene el área bruta física de cada bloque según planos y calcula el área productiva normalizada a 61,878 m2
     para los bloques comerciales (01 a 06), separando el bloque INV como Investigación (2,835.02 m2).
     """
     # Asegurar que la tabla exista en la base de datos
     Base.metadata.create_all(bind=engine, tables=[CapacidadBloque.__table__])
+
+    # 1. Consulta directa a SQLite: Si la tabla ya cuenta con registros, retorna sin leer archivos planos
+    registros_db = db.query(CapacidadBloque).all()
+    if registros_db and len(registros_db) >= 7:
+        return pd.DataFrame([
+            {
+                'bloque': cb.bloque,
+                'naves': cb.naves,
+                'camas': cb.camas,
+                'area_bruta_m2': cb.area_bruta_m2,
+                'area_productiva_m2': cb.area_productiva_m2,
+                'es_comercial': cb.es_comercial,
+                'observaciones': cb.observaciones
+            }
+            for cb in registros_db
+        ])
 
     archivo_plano = encontrar_archivo_planos_seccion()
     if not os.path.exists(archivo_plano):

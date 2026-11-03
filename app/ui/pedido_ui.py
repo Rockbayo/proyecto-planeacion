@@ -745,10 +745,17 @@ def render_pedido_module(db):
         )
 
         if modo_ext == "⚡ Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)":
-            c_ext1, c_ext2 = st.columns([1.5, 1.5], vertical_alignment="bottom")
+            c_ext1, c_ext2, c_ext3 = st.columns([1.2, 1.2, 1.4], vertical_alignment="bottom")
             with c_ext1:
                 filtro_flor_ext = st.selectbox("Filtrar por Flor", ["Todas"] + sorted(list(df_plan[col_flor].dropna().unique())), key="filtro_flor_ext")
             with c_ext2:
+                pct_buffer_ext = st.slider(
+                    "% Colchón / Margen de Pérdida:",
+                    min_value=0.0, max_value=10.0, value=5.0, step=0.5,
+                    help="Margen de seguridad para cubrir mermas de enraizamiento, transporte y selección, asegurando el volumen de cosecha del plan.",
+                    key="slider_pct_buffer_ext"
+                )
+            with c_ext3:
                 btn_calc_ext = st.button("⚡ Calcular Pedido Extemporáneo Automático", type="primary", key="btn_calc_ext", width='stretch')
 
             if btn_calc_ext:
@@ -848,12 +855,19 @@ def render_pedido_module(db):
                             # Filtro estricto: Solo semanas ejecutables futuras
                             if sem_siguiente <= sem_ped < sem_firme_default:
                                 tallos_reponer = net_def
-                                # Regla de No-Inflación (Aproximación a la Cama Completa más cercana por encima o por debajo):
-                                # Se discretiza directamente contra el déficit neto para no inflar pedidos ni desperdiciar espacio en campo.
-                                # Si el déficit es 5,900, la cama más cercana es 5,200 (1 cama); no salta a 2 camas ni infla espacio.
-                                camas = int(round(tallos_reponer / 5200.0))
+                                # Conversión Fenológica Rigurosa con Colchón Operacional:
+                                # 1. Déficit de Tallos a Plantas requeridas según aprovechamiento histórico real
+                                # 2. Plantas a Esquejes requeridos sumando el colchón de seguridad (+5% estándar)
+                                # 3. Discretización en Camas Completas (5,200) para garantizar siembra continua
+                                aprov_efectivo = max(0.20, float(aprov)) if (aprov and not pd.isna(aprov) and aprov > 0) else 0.85
+                                plantas_teoricas = tallos_reponer / aprov_efectivo
+                                esquejes_teoricos = plantas_teoricas * (1.0 + (pct_buffer_ext / 100.0))
+
+                                camas = int(round(esquejes_teoricos / 5200.0))
+                                if camas < 1 and esquejes_teoricos >= 2600:
+                                    camas = 1
                                 if camas < 1:
-                                    continue  # Variaciones marginales (< 2,600 esquejes) absorbidas en campo sin pedir cama extra
+                                    continue  # Variaciones marginales absorbidas en campo
 
                                 esquejes_pedir = camas * 5200
 
@@ -876,6 +890,8 @@ def render_pedido_module(db):
                                     "Balance_Color_Neto": balance_reg,
                                     "Deficit_Tallos": int(round(net_def)),
                                     "Aprovechamiento_%": round(aprov * 100.0, 1),
+                                    "Plantas_Teoricas": int(round(plantas_teoricas)),
+                                    "Colchon_%": f"+{pct_buffer_ext}%",
                                     "Metodo_Curva": metodo,
                                     "Camas_5200": camas,
                                     "Esquejes": esquejes_pedir,
@@ -989,7 +1005,7 @@ def render_pedido_module(db):
             cols_ext_disp = [
                 'Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Pedido',
                 'Tallos_Plan', 'Tallos_ForeCast', 'Balance_Color_Neto', 'Deficit_Tallos',
-                'Aprovechamiento_%', 'Camas_5200', 'Esquejes', 'Motivo'
+                'Aprovechamiento_%', 'Plantas_Teoricas', 'Colchon_%', 'Camas_5200', 'Esquejes', 'Motivo'
             ]
             cols_ext_avail = [c for c in cols_ext_disp if c in df_ext.columns]
             render_fiori_table_html(

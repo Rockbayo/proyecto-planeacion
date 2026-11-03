@@ -285,12 +285,13 @@ class CierreEnraizamiento(Base):
 class InventarioEsquejes(Base):
     """
     Balance de inventario físico y recepciones de esquejes al inicio de semana (Lunes).
+    Controla stock de cuarto frío, recepciones, descartes y saldo disponible para clavado.
     """
     __tablename__ = "inventario_esquejes"
 
     id = Column(Integer, primary_key=True, index=True)
-    semana_enraizamiento = Column(Integer, index=True, nullable=False)
-    fecha_ingreso = Column(String(15), nullable=True)
+    semana_enraizamiento = Column(String(10), index=True, nullable=False)
+    fecha_ingreso = Column(String(20), nullable=True)
     flor = Column(String(50), nullable=True)
     color = Column(String(50), nullable=True)
     variedad = Column(String(100), index=True, nullable=False)
@@ -299,6 +300,43 @@ class InventarioEsquejes(Base):
     diferencia_recepcion = Column(Integer, default=0, nullable=False)
     total_disponible = Column(Integer, default=0, nullable=False)
     esquejes_requeridos = Column(Integer, default=0, nullable=False)
+    diferencia_saldo = Column(Integer, default=0, nullable=False)
+    bandejas_112_disponibles = Column(Integer, default=0, nullable=False)
+    estado_disponibilidad = Column(String(50), nullable=True)
+    observaciones = Column(String(255), nullable=True)
+    bajas_descartes = Column(Integer, default=0, nullable=False)
+    compensacion_volumen = Column(Integer, default=0, nullable=False)
+    reprogramado_siguiente_semana = Column(Integer, default=0, nullable=False)
+    esquejes_efectivos_clavar = Column(Integer, default=0, nullable=False)
+    remanente_final = Column(Integer, default=0, nullable=False)
+    estado_aprobacion = Column(String(50), nullable=True)
+    bandejas_programadas = Column(Integer, default=0, nullable=False)
+    esquejes_clavados_reales = Column(Integer, default=0, nullable=False)
+
+
+class EjecucionEnraizamiento(Base):
+    """
+    Ejecución real y diaria de enraizamiento y clavado de esquejes en camas/bloques de propagación.
+    """
+    __tablename__ = "ejecucion_enraizamiento"
+
+    id = Column(Integer, primary_key=True, index=True)
+    semana_enraizamiento = Column(String(10), index=True, nullable=False)
+    dia_clavado = Column(String(20), nullable=True)
+    fecha_clavado = Column(String(20), nullable=True)
+    flor = Column(String(50), nullable=True)
+    color = Column(String(50), nullable=True)
+    variedad = Column(String(100), index=True, nullable=False)
+    bloque_destino = Column(String(20), nullable=True)
+    bandejas_programadas = Column(Integer, default=0, nullable=False)
+    esquejes_programados = Column(Integer, default=0, nullable=False)
+    bandejas_reales = Column(Integer, default=0, nullable=False)
+    esquejes_reales = Column(Integer, default=0, nullable=False)
+    camas_reales = Column(Float, default=0.0, nullable=False)
+    cumplimiento_pct = Column(Float, default=0.0, nullable=False)
+    semana_siembra_proyectada = Column(String(10), nullable=True)
+    estado = Column(String(50), nullable=True)
+    observaciones = Column(String(255), nullable=True)
 
 
 class HistoricoCurva(Base):
