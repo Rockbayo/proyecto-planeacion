@@ -843,15 +843,15 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
         if grid_ciclos is None:
             grid_ciclos = g_ciclos
 
-    if not os.path.exists('Historico_Curvas.csv'):
-        raise FileNotFoundError("No se encontró el archivo Historico_Curvas.csv con los ciclos históricos.")
-
     # 1. Cargar catálogo de variedades para mapeo consistente Flor y Color
     vars_db = db.query(Variedad).all()
     v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db if v.nombre}
 
-    # 2. Cargar Historico_Curvas.csv y precomputar caché vectorial por variedad en memoria
-    df_hist = pd.read_csv('Historico_Curvas.csv')
+    # 2. Cargar curvas históricas directamente desde la Base de Datos SQLite (historico_curvas)
+    from app.services.curvas_service import obtener_historico_curvas_df
+    df_hist = obtener_historico_curvas_df(db=db)
+    if df_hist.empty:
+        raise FileNotFoundError("No se encontraron registros en el histórico de curvas de la base de datos.")
     cortes_cols = [f'Corte {i}' for i in range(1, 16)]
     for c in cortes_cols:
         if c not in df_hist.columns:
