@@ -238,91 +238,7 @@ def render_enraizamiento_module(db):
         bar_inv_col = "#DC2626"
         bar_inv_pct = cob_inv_pct
 
-    # =========================================================================
-    # 4 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO FIORI HORIZON 122px)
-    # =========================================================================
-    kpi_col1, kpi_col2, kpi_col3, kpi_col4 = st.columns(4)
-    with kpi_col1:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Balance de Material</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_inv_bg}; color: {badge_inv_col};">{badge_inv_txt}</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_inv_disp:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ {base_req:,d} meta</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, max(0.0, bar_inv_pct))}%; height: 100%; background-color: {bar_inv_col}; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Meta: {base_req:,d} | Disp: {tot_inv_disp:,d} | Saldo: {tot_inv_saldo:+d} esq. | Frío: {tot_inv_cf:,d} | Rec: {tot_inv_rec:,d}">
-                    Saldo: <b>{tot_inv_saldo:+d} esq.</b> • Frío: {tot_inv_cf:,d} + Rec: {tot_inv_rec:,d}
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with kpi_col2:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Estandarizadas</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">112 Cavidades</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_ban:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Rendimiento: <b>~{kpis.get('rendimiento_ponderado', 700):,.0f} esq/h</b>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with kpi_col3:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🛏️ Camas Equivalentes</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">5,200 / Cama</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {int(round(tot_cam)):,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Siembra en campo: <b>{semana_sel['Semana_Siembra_Label']}</b> (3 sem banco)
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with kpi_col4:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">👥 Dotación de Cuadrilla</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_bg}; color: {badge_col};">{badge_estado_txt}</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_op_fijos} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">Operarios</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: {bar_col}; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Carga: <b>{kpis.get('horas_requeridas', 0):.1f}h req</b> / {kpis.get('horas_disponibles', 0):.1f}h disp
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    # =========================================================================
+        # =========================================================================
     # FLUJO OPERATIVO GUIADO EN 4 PASOS
     # =========================================================================
     tab_inventario, tab_plano, tab_ejecutado, tab_historico = st.tabs([
@@ -596,6 +512,93 @@ def render_enraizamiento_module(db):
     # -------------------------------------------------------------------------
     with tab_plano:
         st.subheader("📋 2. Plano Operativo Semanal de Clavado por Lote y Variedad")
+
+    # =========================================================================
+        # 4 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO FIORI HORIZON 122px)
+        # =========================================================================
+        kpi_col1, kpi_col2, kpi_col3, kpi_col4 = st.columns(4)
+        with kpi_col1:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Balance de Material</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_inv_bg}; color: {badge_inv_col};">{badge_inv_txt}</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_inv_disp:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ {base_req:,d} meta</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: {min(100.0, max(0.0, bar_inv_pct))}%; height: 100%; background-color: {bar_inv_col}; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Meta: {base_req:,d} | Disp: {tot_inv_disp:,d} | Saldo: {tot_inv_saldo:+d} esq. | Frío: {tot_inv_cf:,d} | Rec: {tot_inv_rec:,d}">
+                        Saldo: <b>{tot_inv_saldo:+d} esq.</b> • Frío: {tot_inv_cf:,d} + Rec: {tot_inv_rec:,d}
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with kpi_col2:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Estandarizadas</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">112 Cavidades</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_ban:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Rendimiento: <b>~{kpis.get('rendimiento_ponderado', 700):,.0f} esq/h</b>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with kpi_col3:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🛏️ Camas Equivalentes</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">5,200 / Cama</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {int(round(tot_cam)):,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Siembra en campo: <b>{semana_sel['Semana_Siembra_Label']}</b> (3 sem banco)
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with kpi_col4:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">👥 Dotación de Cuadrilla</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_bg}; color: {badge_col};">{badge_estado_txt}</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_op_fijos} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">Operarios</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 100%; height: 100%; background-color: {bar_col}; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Carga: <b>{kpis.get('horas_requeridas', 0):.1f}h req</b> / {kpis.get('horas_disponibles', 0):.1f}h disp
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+
+
 
         es_plano_ajustado = res_plano.get('es_ajustado_inventario', False)
         if es_plano_ajustado:
