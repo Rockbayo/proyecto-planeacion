@@ -126,31 +126,27 @@ def render_enraizamiento_module(db):
                 f"Total programado: **{semana_sel['Total_Esquejes']:,d} esquejes** ({semana_sel['Total_Bandejas_112']:,d} bandejas 112, {int(round(semana_sel['Total_Camas'])):,d} camas completas)."
             )
 
-    # Configuración de Cuadrilla (en expander discreto)
-    with st.expander("👥 Configuración de Cuadrilla y Rendimientos de Clavado", expanded=False):
-        c_rend1, c_rend2, c_rend3 = st.columns(3)
-        with c_rend1:
-            rend_fijo = st.number_input("Rendimiento Operario Normal (esq/h):", min_value=300, max_value=1200, value=700, step=25)
-        with c_rend2:
-            rend_refuerzo = st.number_input("Rendimiento Refuerzo (esq/h):", min_value=200, max_value=800, value=500, step=25)
-        with c_rend3:
-            rend_aprendizaje = st.number_input("Rendimiento Aprendizaje (esq/h):", min_value=100, max_value=600, value=350, step=25)
-
-        c_op1, c_op2, c_op3 = st.columns(3)
-        with c_op1:
-            num_fijos = st.number_input("Operarios Fijos:", min_value=1, max_value=20, value=4, step=1)
-        with c_op2:
-            num_refuerzo = st.number_input("Operarios Refuerzo:", min_value=0, max_value=10, value=0, step=1)
-        with c_op3:
-            num_aprendizaje = st.number_input("Operarios Aprendizaje:", min_value=0, max_value=10, value=0, step=1)
+    # Parámetros operativos de cuadrilla (inicialización reactiva en session_state)
+    if "cuadrilla_rend_fijo" not in st.session_state:
+        st.session_state["cuadrilla_rend_fijo"] = 700
+    if "cuadrilla_rend_refuerzo" not in st.session_state:
+        st.session_state["cuadrilla_rend_refuerzo"] = 500
+    if "cuadrilla_rend_aprendizaje" not in st.session_state:
+        st.session_state["cuadrilla_rend_aprendizaje"] = 350
+    if "cuadrilla_num_fijos" not in st.session_state:
+        st.session_state["cuadrilla_num_fijos"] = 4
+    if "cuadrilla_num_refuerzo" not in st.session_state:
+        st.session_state["cuadrilla_num_refuerzo"] = 0
+    if "cuadrilla_num_aprendizaje" not in st.session_state:
+        st.session_state["cuadrilla_num_aprendizaje"] = 0
 
     config_cuadrilla = {
-        "operarios_fijos": num_fijos,
-        "operarios_refuerzo": num_refuerzo,
-        "operarios_aprendizaje": num_aprendizaje,
-        "rendimiento_fijo": rend_fijo,
-        "rendimiento_refuerzo": rend_refuerzo,
-        "rendimiento_aprendizaje": rend_aprendizaje
+        "operarios_fijos": st.session_state["cuadrilla_num_fijos"],
+        "operarios_refuerzo": st.session_state["cuadrilla_num_refuerzo"],
+        "operarios_aprendizaje": st.session_state["cuadrilla_num_aprendizaje"],
+        "rendimiento_fijo": st.session_state["cuadrilla_rend_fijo"],
+        "rendimiento_refuerzo": st.session_state["cuadrilla_rend_refuerzo"],
+        "rendimiento_aprendizaje": st.session_state["cuadrilla_rend_aprendizaje"]
     }
 
     cod_sem = semana_sel['Semana_Enraizamiento'] if semana_sel else "202643"
@@ -599,6 +595,47 @@ def render_enraizamiento_module(db):
 
 
 
+
+        with st.expander("⚙️ Configuración de Cuadrilla y Rendimientos de Clavado", expanded=False):
+            c_rend1, c_rend2, c_rend3 = st.columns(3)
+            with c_rend1:
+                st.number_input(
+                    "Rendimiento Operario Normal (esq/h):",
+                    min_value=300, max_value=1200, step=25,
+                    key="cuadrilla_rend_fijo"
+                )
+            with c_rend2:
+                st.number_input(
+                    "Rendimiento Refuerzo (esq/h):",
+                    min_value=200, max_value=800, step=25,
+                    key="cuadrilla_rend_refuerzo"
+                )
+            with c_rend3:
+                st.number_input(
+                    "Rendimiento Aprendizaje (esq/h):",
+                    min_value=100, max_value=600, step=25,
+                    key="cuadrilla_rend_aprendizaje"
+                )
+
+            c_op1, c_op2, c_op3 = st.columns(3)
+            with c_op1:
+                st.number_input(
+                    "Operarios Fijos:",
+                    min_value=1, max_value=20, step=1,
+                    key="cuadrilla_num_fijos"
+                )
+            with c_op2:
+                st.number_input(
+                    "Operarios Refuerzo:",
+                    min_value=0, max_value=10, step=1,
+                    key="cuadrilla_num_refuerzo"
+                )
+            with c_op3:
+                st.number_input(
+                    "Operarios Aprendizaje:",
+                    min_value=0, max_value=10, step=1,
+                    key="cuadrilla_num_aprendizaje"
+                )
 
         es_plano_ajustado = res_plano.get('es_ajustado_inventario', False)
         if es_plano_ajustado:
