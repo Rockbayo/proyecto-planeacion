@@ -707,12 +707,16 @@ elif modulo == "ForeCast y Exportación":
                 y_fc = [fc_agrupado.get(s, 0) for s in semanas_futuras]
 
                 tramos_meta = getattr(df_forecast, 'attrs', {}).get('tramos', {})
-                cfg_t1 = [s for s in tramos_meta.get('sems_t1', []) if s in semanas_futuras]
-                cfg_t2 = [s for s in tramos_meta.get('sems_t2', []) if s in semanas_futuras]
-                cfg_t3 = [s for s in tramos_meta.get('sems_t3', []) if s in semanas_futuras]
+                all_t1 = tramos_meta.get('sems_t1', [])
+                all_t2 = tramos_meta.get('sems_t2', [])
+                all_t3 = tramos_meta.get('sems_t3', [])
 
-                # Fallback seguro
-                if not cfg_t1 and not cfg_t2:
+                cfg_t1 = [s for s in all_t1 if s in semanas_futuras]
+                cfg_t2 = [s for s in all_t2 if s in semanas_futuras]
+                cfg_t3 = [s for s in all_t3 if s in semanas_futuras]
+
+                # Fallback seguro: solo si la metadata de tramos no fue generada en lo absoluto
+                if not all_t1 and not all_t2 and not all_t3:
                     lim1 = min(10, len(semanas_futuras))
                     cfg_t1 = semanas_futuras[:lim1]
                     lim2 = min(13, len(semanas_futuras)) if len(semanas_futuras) > 10 else lim1

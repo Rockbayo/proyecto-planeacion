@@ -1099,10 +1099,12 @@ def render_pedido_module(db):
                         # Límite máximo permitido: Plan * 1.10
                         var_m['Raw_Surplus'] = (var_m['Tallos_Forecast'] - var_m[col_capacidad] * 1.10).clip(lower=0)
                         
-                        # Regla de Alta Temporada Dinámica (desde config_temporadas.json):
-                        # En alta temporada se permite sobrepasar el 110% si el área lo permite; no se cancela material en semanas pico
+                        # Regla de Nivelación y Techo de Temporadas:
+                        # Se respeta el cumplimiento de temporadas con un margen de hasta +10% del Plan (Plan * 1.10).
+                        # Todo excedente neto que supere ese 110% se considera cancelable para evitar sobreocupación
+                        # física en campo y sobre-ejecución, garantizando que tras la cancelación la oferta nunca caiga
+                        # por debajo del 100% del Plan Aprobado.
                         mapa_altas_canc = obtener_semanas_temporada_alta()
-                        var_m.loc[var_m['Semana_Clean'].isin(mapa_altas_canc.keys()), 'Raw_Surplus'] = 0.0
 
                         # Balance a nivel de Grupo Color [Flor, Color, Semana] con límite +10%
                         gc_plan = var_m.groupby(['Flor_Norm', 'Color_Norm', 'Semana_Clean'])[col_capacidad].sum().reset_index().rename(columns={col_capacidad: 'GC_Plan'})
@@ -1112,7 +1114,6 @@ def render_pedido_module(db):
                         gc_info = pd.merge(gc_plan, gc_fc, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'])
                         gc_info = pd.merge(gc_info, gc_raw_sur, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'])
                         gc_info['GC_Net_Surplus'] = (gc_info['GC_FC'] - gc_info['GC_Plan'] * 1.10).clip(lower=0)
-                        gc_info.loc[gc_info['Semana_Clean'].isin(mapa_altas_canc.keys()), 'GC_Net_Surplus'] = 0.0
 
                         df_eval = pd.merge(var_m, gc_info, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'], how='left')
 
