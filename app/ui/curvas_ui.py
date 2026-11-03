@@ -16,6 +16,11 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 from app.models.models import Variedad
+from app.services.curvas_service import (
+    obtener_historico_curvas_df,
+    integrar_lotes_camas_piloto,
+    exportar_historico_a_csv_espejo
+)
 from app.ui.styles import estilizar_figura_plotly, render_fiori_table_html
 from app.services.variedades_inv_service import (
     inicializar_datos_variedades_inv,
@@ -1101,65 +1106,27 @@ def render_curvas_module(db):
                     help="1.0 asigna 100% de peso a los N ciclos recientes (estadística pura de corto plazo). 0.0 mantiene el histórico completo."
                 )
 
-            if st.button("Procesar e Integrar Archivo", type="primary"):
-                with st.spinner("Procesando e integrando lotes al histórico..."):
+            if st.button("Procesar e Integrar Camas Piloto", type="primary"):
+                with st.spinner("Validando catálogo maestro e integrando lotes a la base de datos..."):
                     try:
-                        excel_obj = pd.ExcelFile(archivo.getvalue())
-                        hojas = excel_obj.sheet_names
-                        hoja_target = 'CapturaCiclos2' if 'CapturaCiclos2' in hojas else hojas[0]
-                        df_ciclos = pd.read_excel(excel_obj, sheet_name=hoja_target)
+                        res = integrar_lotes_camas_piloto(archivo.getvalue(), db)
 
-                        df_nuevo = df_ciclos.dropna(subset=['Variedad']).copy()
-                        for f in ['FechaSiembra', 'FechaDesbotone', 'FechaInicioProduccion']:
-                            if f in df_nuevo.columns:
-                                df_nuevo[f] = pd.to_datetime(df_nuevo[f], errors='coerce').dt.normalize()
-
-                        lotes_nuevos = 0
-                        variedades_a_analizar = []
-
-                        if os.path.exists('Historico_Curvas.csv'):
-                            df_hist_local = pd.read_csv('Historico_Curvas.csv')
-                            if not df_hist_local.empty:
-                                for f in ['FechaSiembra', 'FechaDesbotone', 'FechaInicioProduccion']:
-                                    if f in df_hist_local.columns:
-                                        df_hist_local[f] = pd.to_datetime(df_hist_local[f], errors='coerce').dt.normalize()
-
-                                merge_cols = ['Variedad', 'FechaSiembra', 'NumeroPlantas']
-                                if all(c in df_nuevo.columns and c in df_hist_local.columns for c in merge_cols):
-                                    df_merged = pd.merge(df_nuevo, df_hist_local[merge_cols], on=merge_cols, how='left', indicator=True)
-                                    df_truly_new = df_nuevo[df_merged['_merge'] == 'left_only'].copy()
-                                else:
-                                    df_truly_new = df_nuevo
-
-                                lotes_nuevos = len(df_truly_new)
-
-                                if lotes_nuevos > 0:
-                                    df_consolidado = pd.concat([df_hist_local, df_truly_new], ignore_index=True)
-                                    df_consolidado.to_csv('Historico_Curvas.csv', index=False)
-                                    variedades_a_analizar = df_truly_new['Variedad'].unique()
-                                else:
-                                    df_consolidado = df_hist_local
-                            else:
-                                df_nuevo.to_csv('Historico_Curvas.csv', index=False)
-                                df_consolidado = df_nuevo
-                                lotes_nuevos = len(df_nuevo)
-                                variedades_a_analizar = df_nuevo['Variedad'].unique()
+                        if res["status"] == "error":
+                            st.error(f"❌ {res['mensaje']}")
                         else:
-                            df_nuevo.to_csv('Historico_Curvas.csv', index=False)
-                            df_consolidado = df_nuevo
-                            lotes_nuevos = len(df_nuevo)
-                            variedades_a_analizar = df_nuevo['Variedad'].unique()
+                            df_consolidado = obtener_historico_curvas_df(db)
+                            st.cache_data.clear()
+                            st.session_state['df_hist_full'] = df_consolidado
+                            st.session_state['variedades_a_analizar'] = res.get('variedades_actualizadas', [])
+                            st.session_state['lotes_nuevos'] = res.get('lotes_nuevos', 0)
+                            st.session_state['lotes_rechazados'] = res.get('lotes_rechazados', 0)
+                            st.session_state['lotes_duplicados'] = res.get('lotes_duplicados', 0)
+                            st.session_state['variedades_desconocidas'] = res.get('variedades_desconocidas', [])
+                            st.session_state['ver_uploader_camas_piloto'] += 1
 
-                        st.cache_data.clear()
-                        st.session_state['df_hist_full'] = df_consolidado
-                        st.session_state['variedades_a_analizar'] = variedades_a_analizar
-                        st.session_state['lotes_nuevos'] = lotes_nuevos
-                        st.session_state['ver_uploader_camas_piloto'] += 1
-
-                        msg_curvas = f"✅ Archivo procesado con éxito: {lotes_nuevos} lotes nuevos integrados al histórico de curvas." if lotes_nuevos > 0 else "ℹ️ Archivo procesado: Todos los registros ya existían en el histórico de curvas."
-                        st.session_state['flash_curvas_success'] = msg_curvas
-                        st.toast(msg_curvas)
-                        st.rerun()
+                            st.session_state['flash_curvas_success'] = res['mensaje']
+                            st.toast(res['mensaje'])
+                            st.rerun()
 
                     except Exception as e:
                         import traceback
@@ -1168,10 +1135,16 @@ def render_curvas_module(db):
 
             if 'df_hist_full' in st.session_state:
                 lotes_nuevos = st.session_state.get('lotes_nuevos', 0)
-                if lotes_nuevos == 0:
-                    st.warning("⚠️ El archivo subido no contiene ciclos nuevos. Todos los registros ya existían en el histórico.")
-                else:
-                    st.success(f"✅ Se integraron {lotes_nuevos} lotes nuevos al histórico.")
+                lotes_rech = st.session_state.get('lotes_rechazados', 0)
+                vars_desc = st.session_state.get('variedades_desconocidas', [])
+
+                if lotes_nuevos == 0 and lotes_rech == 0:
+                    st.info("ℹ️ Todos los registros ya existían en el histórico de la base de datos.")
+                elif lotes_nuevos > 0:
+                    st.success(f"✅ Se integraron exitosamente {lotes_nuevos} lotes nuevos al histórico relacional.")
+
+                if lotes_rech > 0:
+                    st.warning(f"⚠️ Se omitieron {lotes_rech} registros cuyas variedades no están registradas en el catálogo maestro: {', '.join(vars_desc[:5])}.")
 
                 df_full = st.session_state['df_hist_full']
                 cortes_cols = [f'Corte {i}' for i in range(1, 16)]

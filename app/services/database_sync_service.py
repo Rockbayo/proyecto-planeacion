@@ -1,3 +1,4 @@
+from app.services.curvas_service import sincronizar_csv_a_db_si_vacia
 # -*- coding: utf-8 -*-
 """
 Servicio Maestro de Unificación y Sincronización de Base de Datos (Single Source of Truth).
@@ -260,6 +261,7 @@ def sincronizar_toda_la_base_de_datos(db: Session = None, forzar: bool = False) 
         "siembras_activas": sincronizar_siembras_activas(db, forzar),
         "ejecucion_siembra": sincronizar_ejecucion_siembra(db, forzar),
         "plan_aprobado": sincronizar_plan_aprobado(db, forzar),
+        "historico_curvas": sincronizar_csv_a_db_si_vacia(db),
     }
     if close_db:
         db.close()

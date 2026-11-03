@@ -303,16 +303,20 @@ class InventarioEsquejes(Base):
 
 class HistoricoCurva(Base):
     """
-    Histórico de curvas de floración y producción real por variedad y fecha de siembra.
+    Historico de curvas de floracion y produccion real por variedad y cama piloto.
+    Mantiene integridad referencial contra la tabla 'variedades' y trazabilidad por bloque, cama y defectos.
     """
     __tablename__ = "historico_curvas"
 
     id = Column(Integer, primary_key=True, index=True)
-    variedad = Column(String(100), index=True, nullable=False)
-    fecha_siembra = Column(String(15), nullable=True)
+    variedad_id = Column(Integer, ForeignKey("variedades.id", ondelete="RESTRICT"), nullable=False, index=True)
+    variedad_nombre = Column(String(100), index=True, nullable=False)
+    fecha_siembra = Column(Date, index=True, nullable=True)
     numero_plantas = Column(Integer, default=0, nullable=False)
-    fecha_desbotone = Column(String(15), nullable=True)
-    fecha_inicio_produccion = Column(String(15), nullable=True)
+    fecha_desbotone = Column(Date, nullable=True)
+    fecha_inicio_produccion = Column(Date, index=True, nullable=True)
+
+    # Cortes semanales de produccion (tallos cortados)
     corte_1 = Column(Float, default=0.0)
     corte_2 = Column(Float, default=0.0)
     corte_3 = Column(Float, default=0.0)
@@ -329,6 +333,30 @@ class HistoricoCurva(Base):
     corte_14 = Column(Float, default=0.0)
     corte_15 = Column(Float, default=0.0)
 
+    # Defectos y mermas fitosanitarias / mecanicas (tallos descartados)
+    torcidos = Column(Float, default=0.0)
+    tres_puntos = Column(Float, default=0.0)
+    ramificado = Column(Float, default=0.0)
+    delgados = Column(Float, default=0.0)
+    d_mecanico = Column(Float, default=0.0)
+    vegetativo = Column(Float, default=0.0)
+    corto = Column(Float, default=0.0)
+    acaros = Column(Float, default=0.0)
+    trips = Column(Float, default=0.0)
+    pseudomonas = Column(Float, default=0.0)
+    flor_centro_amarillo = Column(Float, default=0.0)
+    mezcla = Column(Float, default=0.0)
+    flor_abierta = Column(Float, default=0.0)
+
+    # Trazabilidad agronomica y ubicacion fisica
+    bloque = Column(String(50), nullable=True)
+    lado = Column(String(20), nullable=True)
+    cama = Column(String(50), nullable=True)
+    densidad_siembra = Column(Float, default=0.0)
+    estado = Column(String(50), default="Cosechado")
+
+    # Relacion ORM
+    variedad = relationship("Variedad", backref="curvas_historicas")
 
 class JornadaLaboral(Base):
     """
