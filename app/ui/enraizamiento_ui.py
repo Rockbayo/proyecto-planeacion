@@ -1067,273 +1067,279 @@ def render_enraizamiento_module(db):
     # PESTAÑA 4: HISTÓRICO Y AUDITORÍA DE ENRAIZAMIENTO
     # -------------------------------------------------------------------------
     with tab_historico:
-        st.subheader("📜 Historial de Enraizamiento y Auditoría de Cierres")
+        st.subheader("📊 Historial de Enraizamiento y Auditoría de Cierres")
         st.caption("Consulta histórica de semanas pasadas, trazabilidad completa del cultivo y corrección segura sin duplicación de registros.")
 
-        # Filtros Superiores
+        # 1. Cargar dataset histórico según el tipo de registro seleccionado
+        tipo_registro_actual = st.session_state.get("hist_tipo_registro", "📋 Cierres Semanales Consolidados (Aprobados)")
+        if "Cierres" in tipo_registro_actual:
+            df_hist_raw = cargar_historico_enraizamiento("cierres")
+            tipo_clave = "cierres"
+        elif "Ejecuci" in tipo_registro_actual:
+            df_hist_raw = cargar_historico_enraizamiento("ejecucion")
+            tipo_clave = "ejecucion"
+        else:
+            df_hist_raw = cargar_historico_enraizamiento("inventario")
+            tipo_clave = "inventario"
+
+        # 2. Filtrar dataset según estado actual de filtros
+        sems_hist_sel = st.session_state.get("hist_filtro_semanas", [])
+        var_hist_sel = st.session_state.get("hist_filtro_variedad", "(Todas las Variedades)")
+
+        df_hist_filtered = df_hist_raw.copy() if not df_hist_raw.empty else pd.DataFrame()
+        if not df_hist_filtered.empty:
+            if sems_hist_sel:
+                df_hist_filtered = df_hist_filtered[df_hist_filtered['Semana_Enraizamiento'].astype(str).isin(sems_hist_sel)]
+            if var_hist_sel != "(Todas las Variedades)":
+                df_hist_filtered = df_hist_filtered[df_hist_filtered['Variedad'].astype(str) == var_hist_sel]
+
+        # 3. Métricas ejecutivas para tarjetas
+        tot_esq_hist = 0
+        tot_ban_hist = 0
+        if not df_hist_filtered.empty:
+            if "Esquejes_Reales" in df_hist_filtered.columns:
+                tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Esquejes_Reales'], errors='coerce').fillna(0).sum())
+                tot_ban_hist = int(pd.to_numeric(df_hist_filtered.get('Bandejas_Reales', 0), errors='coerce').fillna(0).sum())
+            elif "Esquejes_Clavados_Reales" in df_hist_filtered.columns:
+                tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Esquejes_Clavados_Reales'], errors='coerce').fillna(0).sum())
+                tot_ban_hist = int(round(tot_esq_hist / 112.0))
+            elif "Esquejes_Recepcion" in df_hist_filtered.columns:
+                tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Esquejes_Recepcion'], errors='coerce').fillna(0).sum())
+                tot_ban_hist = int(pd.to_numeric(df_hist_filtered.get('Bandejas_112_Disponibles', 0), errors='coerce').fillna(0).sum())
+            elif "Total_Disponible" in df_hist_filtered.columns:
+                tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Total_Disponible'], errors='coerce').fillna(0).sum())
+                tot_ban_hist = int(round(tot_esq_hist / 112.0))
+
+        num_sems_hist = df_hist_filtered['Semana_Enraizamiento'].nunique() if not df_hist_filtered.empty and 'Semana_Enraizamiento' in df_hist_filtered.columns else 0
+        num_reg_hist = len(df_hist_filtered)
+
+        cump_avg = 100.0
+        if not df_hist_filtered.empty and 'Cumplimiento_Pct' in df_hist_filtered.columns:
+            cump_series = pd.to_numeric(df_hist_filtered['Cumplimiento_Pct'], errors='coerce').dropna()
+            if not cump_series.empty:
+                cump_avg = round(float(cump_series.mean()), 1)
+
+        # =========================================================================
+        # 1. 4 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO FIORI HORIZON 122px)
+        # =========================================================================
+        h_kpi1, h_kpi2, h_kpi3, h_kpi4 = st.columns(4)
+        with h_kpi1:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📊 Esquejes Auditados</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Histórico</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_esq_hist:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq.</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Registros: <b>{num_reg_hist} filas</b> filtradas
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with h_kpi2:
+            with st.container(border=True):
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Equivalentes</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">112 Cav</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {tot_ban_hist:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Equivalente: <b>{int(round(tot_esq_hist / 5200.0)):,d} camas</b>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with h_kpi3:
+            with st.container(border=True):
+                num_vars_hist = df_hist_filtered['Variedad'].nunique() if not df_hist_filtered.empty and 'Variedad' in df_hist_filtered.columns else 0
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌸 Variedades Distintas</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Genética</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {num_vars_hist} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small>
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Semanas activas: <b>{', '.join([str(s) for s in df_hist_filtered['Semana_Enraizamiento'].unique()[:3]]) if num_sems_hist > 0 else 'N/A'}</b>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        with h_kpi4:
+            with st.container(border=True):
+                col_cump = "#047857" if cump_avg >= 98 else ("#D97706" if cump_avg >= 90 else "#DC2626")
+                st.markdown(f"""
+                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Cumplimiento Promedio</span>
+                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #FEF3C7; color: #B45309;">Ejecución</span>
+                    </div>
+                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
+                        {cump_avg:.1f}%
+                    </div>
+                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
+                        <div style="width: {min(100.0, cump_avg)}%; height: 100%; background-color: {col_cump}; border-radius: 3px;"></div>
+                    </div>
+                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        Estado: <b>{'🟢 Excelente' if cump_avg >= 98 else ('🟡 Aceptable' if cump_avg >= 90 else '🔴 Requiere Revisión')}</b>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        # =========================================================================
+        # 2. FILTROS DIRECTAMENTE DEBAJO DE LAS TARJETAS
+        # =========================================================================
         with st.container(border=True):
             col_t_reg, col_f_sem, col_f_var = st.columns([1.5, 1.3, 1.2])
             with col_t_reg:
                 tipo_registro = st.selectbox(
                     "Tipo de Registro Histórico:",
                     [
-                        "🏆 Cierres Semanales Consolidados (Aprobados)",
+                        "📋 Cierres Semanales Consolidados (Aprobados)",
                         "✅ Ejecución Real de Clavado (Día a Día)",
                         "📦 Control de Inventario y Recepciones Cuarto Frío"
                     ],
-                    index=0,
                     key="hist_tipo_registro"
                 )
 
-            # Cargar dataset según tipo
-            if "Cierres" in tipo_registro:
-                df_hist_raw = cargar_historico_enraizamiento("cierres")
-                tipo_clave = "cierres"
-            elif "Ejecuci" in tipo_registro:
-                df_hist_raw = cargar_historico_enraizamiento("ejecucion")
-                tipo_clave = "ejecucion"
+            sems_exist = sorted([str(s) for s in df_hist_raw['Semana_Enraizamiento'].dropna().unique()], reverse=True) if not df_hist_raw.empty and 'Semana_Enraizamiento' in df_hist_raw.columns else []
+            with col_f_sem:
+                sems_hist_sel = st.multiselect(
+                    "Filtrar por Grupo de Semanas:",
+                    options=sems_exist,
+                    placeholder="Todas las semanas (o selecciona varias)",
+                    key="hist_filtro_semanas"
+                )
+
+            vars_exist = sorted([str(v) for v in df_hist_raw['Variedad'].dropna().unique()]) if not df_hist_raw.empty and 'Variedad' in df_hist_raw.columns else []
+            with col_f_var:
+                var_hist_sel = st.selectbox(
+                    "Filtrar por Variedad:",
+                    ["(Todas las Variedades)"] + vars_exist,
+                    key="hist_filtro_variedad"
+                )
+
+        if df_hist_raw.empty:
+            st.info("ℹ️ No se registran datos históricos en el repositorio seleccionado.")
+        else:
+            # Control de Edición / Corrección Retroactiva
+            col_tgl_hist, col_exp_hist = st.columns([2.5, 1.5], vertical_alignment="center")
+            with col_tgl_hist:
+                toggle_corr_hist = st.toggle(
+                    "✏️ Habilitar Modo Corrección Retroactiva",
+                    key="toggle_corr_hist",
+                    help="Permite ajustar o corregir valores de semanas pasadas de forma directa y segura sin duplicar registros."
+                )
+            with col_exp_hist:
+                # Botón de Descarga Excel
+                buf_hist = io.BytesIO()
+                with pd.ExcelWriter(buf_hist, engine='openpyxl') as writer:
+                    df_hist_filtered.to_excel(writer, index=False, sheet_name="Historico_Enraizamiento")
+                st.download_button(
+                    label="📥 Descargar Dataset en Excel",
+                    data=buf_hist.getvalue(),
+                    file_name=f"Historico_Enraizamiento_{tipo_clave}_{date.today()}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key="btn_descarga_hist_excel",
+                    width='stretch'
+                )
+
+            if not toggle_corr_hist:
+                # Resumen Consolidado por Semana si se filtran 2 o más semanas
+                if num_sems_hist > 1:
+                    st.markdown("##### 📊 Resumen Consolidado por Grupo de Semanas")
+                    
+                    agg_dict = {}
+                    if 'Esquejes_Reales' in df_hist_filtered.columns:
+                        agg_dict['Esquejes_Reales'] = ('Esquejes_Reales', 'sum')
+                    elif 'Total_Disponible' in df_hist_filtered.columns:
+                        agg_dict['Total_Disponible'] = ('Total_Disponible', 'sum')
+                    elif 'Esquejes_Recepcion' in df_hist_filtered.columns:
+                        agg_dict['Esquejes_Recepcion'] = ('Esquejes_Recepcion', 'sum')
+
+                    if 'Bandejas_Reales' in df_hist_filtered.columns:
+                        agg_dict['Bandejas_Reales'] = ('Bandejas_Reales', 'sum')
+                    
+                    agg_dict['Variedades'] = ('Variedad', 'nunique')
+                    
+                    df_grp_sem = df_hist_filtered.groupby('Semana_Enraizamiento').agg(**agg_dict).reset_index()
+                    
+                    # Formato amigable de columnas
+                    ren_map = {
+                        'Semana_Enraizamiento': 'Semana',
+                        'Esquejes_Reales': 'Esquejes Reales',
+                        'Total_Disponible': 'Esquejes Disponibles',
+                        'Esquejes_Recepcion': 'Esquejes Recepción',
+                        'Bandejas_Reales': 'Bandejas (112)',
+                        'Variedades': 'N° Variedades'
+                    }
+                    df_grp_ren = df_grp_sem.rename(columns=ren_map)
+                    
+                    # Fila de Total Grupo
+                    row_tot_grp = {'Semana': 'TOTAL GRUPO'}
+                    for c in df_grp_ren.columns:
+                        if c != 'Semana':
+                            row_tot_grp[c] = df_grp_ren[c].sum()
+                    df_grp_final = pd.concat([df_grp_ren, pd.DataFrame([row_tot_grp])], ignore_index=True)
+                    render_fiori_table_html(df_grp_final, max_height="220px")
+                    st.divider()
+
+                st.caption("🔒 **Modo Protegido (Solo Lectura):** Tabla Fiori Horizon auditada. Active el interruptor superior para realizar correcciones retroactivas.")
+                df_hist_display = df_hist_filtered.copy()
+                render_fiori_table_html(df_hist_display, max_height="520px")
             else:
-                df_hist_raw = cargar_historico_enraizamiento("inventario")
-                tipo_clave = "inventario"
-
-            if df_hist_raw.empty:
-                st.info("ℹ️ No se registran datos históricos en el repositorio seleccionado.")
-            else:
-                # Opciones de semanas (soporte para grupos de semanas)
-                sems_exist = sorted([str(s) for s in df_hist_raw['Semana_Enraizamiento'].dropna().unique()], reverse=True) if 'Semana_Enraizamiento' in df_hist_raw.columns else []
-                with col_f_sem:
-                    sems_hist_sel = st.multiselect(
-                        "Filtrar por Grupo de Semanas:",
-                        options=sems_exist,
-                        default=[],
-                        placeholder="Todas las semanas (o selecciona varias)",
-                        key="hist_filtro_semanas"
-                    )
-
-                # Opciones de variedades
-                vars_exist = sorted([str(v) for v in df_hist_raw['Variedad'].dropna().unique()]) if 'Variedad' in df_hist_raw.columns else []
-                with col_f_var:
-                    var_hist_sel = st.selectbox(
-                        "Filtrar por Variedad:",
-                        ["(Todas las Variedades)"] + vars_exist,
-                        index=0,
-                        key="hist_filtro_variedad"
-                    )
-
-                # Aplicar filtros
-                df_hist_filtered = df_hist_raw.copy()
-                if sems_hist_sel:
-                    df_hist_filtered = df_hist_filtered[df_hist_filtered['Semana_Enraizamiento'].astype(str).isin(sems_hist_sel)]
-                if var_hist_sel != "(Todas las Variedades)":
-                    df_hist_filtered = df_hist_filtered[df_hist_filtered['Variedad'].astype(str) == var_hist_sel]
-
-                # 4 KPI Cards Fiori Horizon 122px
-                h_kpi1, h_kpi2, h_kpi3, h_kpi4 = st.columns(4)
+                st.info("✍️ **Modo Corrección Activo:** Modifique los datos necesarios y presione 'Guardar Corrección Histórica'. El registro se actualizará de forma directa sin duplicar datos.")
                 
-                tot_esq_hist = 0
-                tot_ban_hist = 0
-                if "Esquejes_Reales" in df_hist_filtered.columns:
-                    tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Esquejes_Reales'], errors='coerce').fillna(0).sum())
-                    tot_ban_hist = int(pd.to_numeric(df_hist_filtered.get('Bandejas_Reales', 0), errors='coerce').fillna(0).sum())
-                elif "Esquejes_Clavados_Reales" in df_hist_filtered.columns:
-                    tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Esquejes_Clavados_Reales'], errors='coerce').fillna(0).sum())
-                    tot_ban_hist = int(round(tot_esq_hist / 112.0))
-                elif "Esquejes_Recepcion" in df_hist_filtered.columns:
-                    tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Esquejes_Recepcion'], errors='coerce').fillna(0).sum())
-                    tot_ban_hist = int(pd.to_numeric(df_hist_filtered.get('Bandejas_112_Disponibles', 0), errors='coerce').fillna(0).sum())
-                elif "Total_Disponible" in df_hist_filtered.columns:
-                    tot_esq_hist = int(pd.to_numeric(df_hist_filtered['Total_Disponible'], errors='coerce').fillna(0).sum())
-                    tot_ban_hist = int(round(tot_esq_hist / 112.0))
-
-                num_sems_hist = df_hist_filtered['Semana_Enraizamiento'].nunique() if 'Semana_Enraizamiento' in df_hist_filtered.columns else 0
-                num_reg_hist = len(df_hist_filtered)
-
-                cump_avg = 100.0
-                if 'Cumplimiento_Pct' in df_hist_filtered.columns:
-                    cump_series = pd.to_numeric(df_hist_filtered['Cumplimiento_Pct'], errors='coerce').dropna()
-                    if not cump_series.empty:
-                        cump_avg = round(float(cump_series.mean()), 1)
-
-                with h_kpi1:
-                    with st.container(border=True):
-                        st.markdown(f"""
-                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📊 Esquejes Auditados</span>
-                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Histórico</span>
-                            </div>
-                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                                {tot_esq_hist:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq.</small>
-                            </div>
-                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                                <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                            </div>
-                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                Registros: <b>{num_reg_hist} filas</b> filtradas
-                            </div>
-                        </div>
-                        """, unsafe_allow_html=True)
-
-                with h_kpi2:
-                    with st.container(border=True):
-                        st.markdown(f"""
-                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Equivalentes</span>
-                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">112 Cav</span>
-                            </div>
-                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                                {tot_ban_hist:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
-                            </div>
-                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                                <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                            </div>
-                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                Camas teóricas: <b>~{tot_esq_hist / 5200.0:.1f} camas</b>
-                            </div>
-                        </div>
-                        """, unsafe_allow_html=True)
-
-                with h_kpi3:
-                    with st.container(border=True):
-                        st.markdown(f"""
-                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📅 Cobertura Temporal</span>
-                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Semanas</span>
-                            </div>
-                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                                {num_sems_hist} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">semanas</small>
-                            </div>
-                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                                <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
-                            </div>
-                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                Semanas activas: <b>{', '.join([str(s) for s in df_hist_filtered['Semana_Enraizamiento'].unique()[:3]]) if num_sems_hist > 0 else 'N/A'}</b>
-                            </div>
-                        </div>
-                        """, unsafe_allow_html=True)
-
-                with h_kpi4:
-                    with st.container(border=True):
-                        col_cump = "#047857" if cump_avg >= 98 else ("#D97706" if cump_avg >= 90 else "#DC2626")
-                        st.markdown(f"""
-                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📈 Cumplimiento Promedio</span>
-                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #FEF3C7; color: #B45309;">Ejecución</span>
-                            </div>
-                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                                {cump_avg:.1f}%
-                            </div>
-                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                                <div style="width: {min(100.0, cump_avg)}%; height: 100%; background-color: {col_cump}; border-radius: 3px;"></div>
-                            </div>
-                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                Estado: <b>{'🟢 Excelente' if cump_avg >= 98 else ('🟡 Aceptable' if cump_avg >= 90 else '🔴 Requiere Revisión')}</b>
-                            </div>
-                        </div>
-                        """, unsafe_allow_html=True)
-
-                # Control de Edición / Corrección Retroactiva
-                col_tgl_hist, col_exp_hist = st.columns([2.5, 1.5], vertical_alignment="center")
-                with col_tgl_hist:
-                    toggle_corr_hist = st.toggle(
-                        "✏️ Habilitar Modo Corrección Retroactiva",
-                        key="toggle_corr_hist",
-                        help="Permite ajustar o corregir valores de semanas pasadas de forma directa y segura sin duplicar registros."
-                    )
-                with col_exp_hist:
-                    # Botón de Descarga Excel
-                    buf_hist = io.BytesIO()
-                    with pd.ExcelWriter(buf_hist, engine='openpyxl') as writer:
-                        df_hist_filtered.to_excel(writer, index=False, sheet_name="Historico_Enraizamiento")
-                    st.download_button(
-                        label="📥 Descargar Dataset en Excel",
-                        data=buf_hist.getvalue(),
-                        file_name=f"Historico_Enraizamiento_{tipo_clave}_{date.today()}.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        key="btn_descarga_hist_excel",
-                        width='stretch'
+                sems_en_filtro = sorted([str(s) for s in df_hist_filtered['Semana_Enraizamiento'].dropna().unique()], reverse=True)
+                sem_target = sems_en_filtro[0] if len(sems_en_filtro) == 1 else st.selectbox(
+                    "Seleccione la semana específica que desea editar:",
+                    options=sems_en_filtro,
+                    key=f"sel_target_sem_{tipo_clave}"
+                )
+                
+                df_sub_edit = df_hist_filtered[df_hist_filtered['Semana_Enraizamiento'].astype(str) == str(sem_target)].reset_index(drop=True)
+                
+                with st.form(key=f"form_hist_{tipo_clave}_{sem_target}", clear_on_submit=False):
+                    df_corregido = st.data_editor(
+                        df_sub_edit,
+                        key=f"editor_hist_{tipo_clave}_{sem_target}",
+                        num_rows="dynamic",
+                        width='stretch',
+                        hide_index=True
                     )
 
-                if not toggle_corr_hist:
-                    # Resumen Consolidado por Semana si se filtran 2 o más semanas
-                    if num_sems_hist > 1:
-                        st.markdown("##### 📊 Resumen Consolidado por Grupo de Semanas")
-                        
-                        agg_dict = {}
-                        if 'Esquejes_Reales' in df_hist_filtered.columns:
-                            agg_dict['Esquejes_Reales'] = ('Esquejes_Reales', 'sum')
-                        elif 'Total_Disponible' in df_hist_filtered.columns:
-                            agg_dict['Total_Disponible'] = ('Total_Disponible', 'sum')
-                        elif 'Esquejes_Recepcion' in df_hist_filtered.columns:
-                            agg_dict['Esquejes_Recepcion'] = ('Esquejes_Recepcion', 'sum')
+                    col_save_corr, col_cancel_corr = st.columns([1.5, 3.5])
+                    with col_save_corr:
+                        btn_save_corr_hist = st.form_submit_button(f"💾 Guardar Corrección Histórica (Semana {sem_target})", type="primary", width='stretch')
 
-                        if 'Bandejas_Reales' in df_hist_filtered.columns:
-                            agg_dict['Bandejas_Reales'] = ('Bandejas_Reales', 'sum')
-                        
-                        agg_dict['Variedades'] = ('Variedad', 'nunique')
-                        
-                        df_grp_sem = df_hist_filtered.groupby('Semana_Enraizamiento').agg(**agg_dict).reset_index()
-                        
-                        # Formato amigable de columnas
-                        ren_map = {
-                            'Semana_Enraizamiento': 'Semana',
-                            'Esquejes_Reales': 'Esquejes Reales',
-                            'Total_Disponible': 'Esquejes Disponibles',
-                            'Esquejes_Recepcion': 'Esquejes Recepción',
-                            'Bandejas_Reales': 'Bandejas (112)',
-                            'Variedades': 'N° Variedades'
-                        }
-                        df_grp_ren = df_grp_sem.rename(columns=ren_map)
-                        
-                        # Fila de Total Grupo
-                        row_tot_grp = {'Semana': 'TOTAL GRUPO'}
-                        for c in df_grp_ren.columns:
-                            if c != 'Semana':
-                                row_tot_grp[c] = df_grp_ren[c].sum()
-                        df_grp_final = pd.concat([df_grp_ren, pd.DataFrame([row_tot_grp])], ignore_index=True)
-                        render_fiori_table_html(df_grp_final, max_height="220px")
-                        st.divider()
-
-                    st.caption("🔒 **Modo Protegido (Solo Lectura):** Tabla Fiori Horizon auditada. Active el interruptor superior para realizar correcciones retroactivas.")
-                    df_hist_display = df_hist_filtered.copy()
-                    render_fiori_table_html(df_hist_display, max_height="520px")
-                else:
-                    st.info("✍️ **Modo Corrección Activo:** Modifique los datos necesarios y presione 'Guardar Corrección Histórica'. El registro se actualizará de forma directa sin duplicar datos.")
-                    
-                    sems_en_filtro = sorted([str(s) for s in df_hist_filtered['Semana_Enraizamiento'].dropna().unique()], reverse=True)
-                    sem_target = sems_en_filtro[0] if len(sems_en_filtro) == 1 else st.selectbox(
-                        "Seleccione la semana específica que desea editar:",
-                        options=sems_en_filtro,
-                        key=f"sel_target_sem_{tipo_clave}"
+                if btn_save_corr_hist:
+                    exito_corr = guardar_correccion_historica(
+                        tipo_registro=tipo_registro,
+                        df_corregido=df_corregido,
+                        semana=sem_target
                     )
-                    
-                    df_sub_edit = df_hist_filtered[df_hist_filtered['Semana_Enraizamiento'].astype(str) == str(sem_target)].reset_index(drop=True)
-                    
-                    with st.form(key=f"form_hist_{tipo_clave}_{sem_target}", clear_on_submit=False):
-                        df_corregido = st.data_editor(
-                            df_sub_edit,
-                            key=f"editor_hist_{tipo_clave}_{sem_target}",
-                            num_rows="dynamic",
-                            width='stretch',
-                            hide_index=True
-                        )
-
-                        col_save_corr, col_cancel_corr = st.columns([1.5, 3.5])
-                        with col_save_corr:
-                            btn_save_corr_hist = st.form_submit_button(f"💾 Guardar Corrección Histórica (Semana {sem_target})", type="primary", width='stretch')
-
-                    if btn_save_corr_hist:
-                        exito_corr = guardar_correccion_historica(
-                            tipo_registro=tipo_registro,
-                            df_corregido=df_corregido,
-                            semana=sem_target
-                        )
-                        if exito_corr:
-                            st.toast(f"✅ Semana {sem_target} corregida exitosamente sin duplicación.")
-                            st.success(f"✅ Los cambios de la semana {sem_target} han sido guardados de forma segura en el registro histórico.")
-                            st.rerun()
-                        else:
-                            st.error("Error al guardar la corrección histórica.")
+                    if exito_corr:
+                        st.toast(f"✅ Semana {sem_target} corregida exitosamente sin duplicación.")
+                        st.success(f"✅ Los cambios de la semana {sem_target} han sido guardados de forma segura en el registro histórico.")
+                        st.rerun()
+                    else:
+                        st.error("Error al guardar la corrección histórica.")
