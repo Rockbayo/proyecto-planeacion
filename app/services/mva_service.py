@@ -103,31 +103,43 @@ def generar_plan_mva(filepath, week_is="Pedido"):
     return df_resultado
 
 
-def proyectar_cosecha_desde_mva(df_mrp, db, var_dict=None):
+def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None):
     """
     Toma el DataFrame resultante de generar_plan_mva (que contiene Semana_Siembra y Plantas finales)
     y proyecta la cosecha a futuro (52 semanas) usando las curvas de las variedades.
+    Optimizado con modular math O(1), itertuples y agregación directa sin pivot_table lenta.
     """
+    from datetime import date, timedelta
     from app.models.models import Variedad
     from app.services.forecast_service import isocalendar_to_string, calcular_curvas_dinamicas
-    
-    records = []
-    
-    # Calcular curvas dinámicamente con los parámetros óptimos calibrados
-    curvas_dinamicas = calcular_curvas_dinamicas(db=db)
-    
+
+    if df_mrp is None or df_mrp.empty:
+        return pd.DataFrame()
+
+    if curvas_dinamicas is None:
+        curvas_dinamicas = calcular_curvas_dinamicas(db=db)
+
     if var_dict is None:
-        # Cargar todas las variedades en un diccionario para rapido acceso
         variedades_db = db.query(Variedad).all()
         var_dict = {v.nombre.strip().lower(): v for v in variedades_db}
-    
-    for idx, row in df_mrp.iterrows():
-        var_nombre_orig = row['Variedad']
-        var_norm = str(var_nombre_orig).strip().lower()
-        
-        # Obtener valores dinámicos si existen, fallback a DB
-        if var_nombre_orig in curvas_dinamicas:
-            v_dyn = curvas_dinamicas[var_nombre_orig]
+
+    data_dict = {}
+    col_idx = {name: i for i, name in enumerate(df_mrp.columns)}
+    idx_var = col_idx.get('Variedad')
+    idx_sem = col_idx.get('Semana_Siembra')
+    idx_esq = col_idx.get('Esquejes_Para_Siembra (Final)', col_idx.get('Esquejes', col_idx.get('Plantas_Siembra')))
+    idx_flor = col_idx.get('Flor')
+    idx_color = col_idx.get('Color')
+
+    if idx_var is None or idx_sem is None:
+        return pd.DataFrame()
+
+    for row in df_mrp.itertuples(index=False):
+        var_orig = row[idx_var]
+        var_norm = str(var_orig).strip().lower()
+
+        if var_orig in curvas_dinamicas:
+            v_dyn = curvas_dinamicas[var_orig]
             dia_pico = v_dyn['dia_pico']
             dia_inicio = v_dyn['dia_inicio']
             curvas = [v_dyn[f'c{i}'] for i in range(1, 16)]
@@ -139,74 +151,59 @@ def proyectar_cosecha_desde_mva(df_mrp, db, var_dict=None):
                       var.c6, var.c7, var.c8, var.c9, var.c10, 
                       var.c11, var.c12, var.c13, var.c14, var.c15]
         else:
-            # Crear variedad genérica (mock) para no perder los tallos
             dia_pico = 70
             dia_inicio = 68
             curvas = [1.0] + [0.0] * 14
-            
-        sem_siembra = str(row['Semana_Siembra']).split('.')[0].strip()
-        plantas = float(row.get('Esquejes_Para_Siembra (Final)', 0) or row.get('Esquejes', 0) or row.get('Plantas_Siembra', 0) or 0)
-        
-        if plantas <= 0 or len(sem_siembra) < 6:
+
+        sem_val = str(row[idx_sem]).split('.')[0].strip()
+        if len(sem_val) < 6:
             continue
-            
-        # Determinar la fecha de siembra óptima en esa semana
-        year = int(sem_siembra[:4])
-        week = int(sem_siembra[4:])
-        
-        fecha_siembra = date.fromisocalendar(year, week, 1) # Default a lunes
-        for d in range(1, 8):
-            test_fecha = date.fromisocalendar(year, week, d)
-            fecha_pico_test = test_fecha + timedelta(days=dia_pico)
-            if fecha_pico_test.isoweekday() == 4: # 4 = Jueves
-                fecha_siembra = test_fecha
-                break
-        
+
+        try:
+            plantas = float(row[idx_esq] or 0) if idx_esq is not None else 0.0
+        except (ValueError, TypeError):
+            continue
+
+        if plantas <= 0:
+            continue
+
+        year = int(sem_val[:4])
+        week = int(sem_val[4:])
+        d_opt = ((3 - dia_pico) % 7) + 1
+        fecha_siembra = date.fromisocalendar(year, week, d_opt)
         fecha_inicio_cosecha = fecha_siembra + timedelta(days=dia_inicio)
-        
-        for dia_indice, porcentaje_cosecha in enumerate(curvas):
-            if porcentaje_cosecha and porcentaje_cosecha > 0:
-                fecha_corte_dia = fecha_inicio_cosecha + timedelta(days=dia_indice)
-                semana_operativa = isocalendar_to_string(fecha_corte_dia)
-                tallos_esperados = plantas * porcentaje_cosecha
-                
-                if tallos_esperados > 0:
-                    var_obj = var_dict.get(var_norm)
-                    if var_obj and var_obj.flor and var_obj.color:
-                        flor_val = var_obj.flor
-                        color_val = var_obj.color
-                    else:
-                        flor_val = row.get('Flor') or 'Novelty'
-                        color_val = row.get('Color') or 'Mix'
-                        
-                    records.append({
-                        "Flor": flor_val,
-                        "Color": color_val,
-                        "Variedad": var_nombre_orig,
-                        "Semana_Siembra": sem_siembra,
-                        "Semana_Cosecha": semana_operativa,
-                        "Tallos_Proyectados": tallos_esperados
-                    })
-                    
-    if not records:
+
+        var_obj = var_dict.get(var_norm)
+        flor_val = var_obj.flor if (var_obj and var_obj.flor) else (row[idx_flor] if idx_flor is not None else 'Novelty')
+        color_val = var_obj.color if (var_obj and var_obj.color) else (row[idx_color] if idx_color is not None else 'Mix')
+        key = (flor_val, color_val, var_orig)
+
+        if key not in data_dict:
+            data_dict[key] = {}
+        row_sems = data_dict[key]
+
+        for dia_indice, pct in enumerate(curvas):
+            if pct and pct > 0:
+                dt_corte = fecha_inicio_cosecha + timedelta(days=dia_indice)
+                iy, iw, _ = dt_corte.isocalendar()
+                sem_op = f"{iy}{iw:02d}"
+                row_sems[sem_op] = row_sems.get(sem_op, 0.0) + (plantas * pct)
+
+    if not data_dict:
         return pd.DataFrame()
-        
-    df = pd.DataFrame(records)
-    
-    df_pivot = pd.pivot_table(
-        df, 
-        values='Tallos_Proyectados', 
-        index=['Flor', 'Color', 'Variedad'], 
-        columns=['Semana_Cosecha'], 
-        aggfunc='sum',
-        fill_value=0
-    ).reset_index()
-    
-    # Ordenar columnas numericas
-    cols_semanas = sorted([c for c in df_pivot.columns if str(c).startswith('202')])
-    meta_cols = [c for c in ['Flor', 'Color', 'Variedad'] if c in df_pivot.columns]
-    
-    return df_pivot[meta_cols + cols_semanas]
+
+    rows_list = []
+    all_sems = set()
+    for (fl, col, var), sems in data_dict.items():
+        r_dict = {'Flor': fl, 'Color': col, 'Variedad': var}
+        r_dict.update(sems)
+        all_sems.update(sems.keys())
+        rows_list.append(r_dict)
+
+    df_res = pd.DataFrame(rows_list).fillna(0.0)
+    cols_semanas = sorted([c for c in all_sems if str(c).startswith('202')])
+    meta_cols = [c for c in ['Flor', 'Color', 'Variedad'] if c in df_res.columns]
+    return df_res[meta_cols + cols_semanas]
 
 def extraer_semana_iso(val):
     """
@@ -790,6 +787,13 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     meta_cols = ['Flor', 'Color', 'Variedad']
     
     # 1. Tramo 1: Base Suelo (Inventario Vivo en Suelo para semanas restantes del año en curso)
+    from app.models.models import Variedad
+    from app.services.forecast_service import calcular_curvas_dinamicas
+    curvas_dinamicas = calcular_curvas_dinamicas(alpha=alpha, num_ciclos=num_ciclos, db=db, params_por_flor=params_por_flor)
+    variedades_db = db.query(Variedad).all()
+    var_dict = {v.nombre.strip().lower(): v for v in variedades_db}
+
+    # 1. Tramo 1: Base Suelo (Inventario Vivo en Suelo para semanas restantes del año en curso)
     df_vivo = generar_forecast_13wk(db, alpha=alpha, num_ciclos=num_ciclos, params_por_flor=params_por_flor)
     
     # 2. Enraizamiento Continuo: Empalme Híbrido S&OP
@@ -850,7 +854,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         batches_to_project.append(df_det_futuro[c_fut])
         
     df_enr_continuo = pd.concat(batches_to_project, ignore_index=True) if batches_to_project else pd.DataFrame()
-    df_proy_enr_continuo = proyectar_cosecha_desde_mva(df_enr_continuo, db) if not df_enr_continuo.empty else pd.DataFrame()
+    df_proy_enr_continuo = proyectar_cosecha_desde_mva(df_enr_continuo, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict) if not df_enr_continuo.empty else pd.DataFrame()
 
     # Segmentación Dinámica de los 3 Tramos
     # Tramo 1 (sems_t1): Semanas del año actual cubiertas por el inventario vivo en suelo
@@ -863,7 +867,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     # Tramo 2 (sems_t2): Temporada de cosecha correspondiente al enraizamiento ejecutado (ej. San Valentín 202701 a 202706)
     last_enr_sem = None
     if not df_enr_active.empty:
-        df_proy_solo_enr = proyectar_cosecha_desde_mva(df_enr_active, db)
+        df_proy_solo_enr = proyectar_cosecha_desde_mva(df_enr_active, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict)
         if not df_proy_solo_enr.empty:
             for s in reversed(sems_restantes):
                 if s in df_proy_solo_enr.columns and df_proy_solo_enr[s].sum() > 30000:

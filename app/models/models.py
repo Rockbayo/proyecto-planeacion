@@ -52,10 +52,10 @@ class Ubicacion(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     sede = Column(String, nullable=False, default="CH")
-    bloque = Column(String, nullable=False)
+    bloque = Column(String, nullable=False, index=True)
     nave = Column(String, nullable=False)
     lado = Column(String, nullable=False)
-    cama = Column(String, nullable=False)
+    cama = Column(String, nullable=False, index=True)
     
     # Variables fsicas
     area_m2 = Column(Float, nullable=False)
@@ -90,16 +90,16 @@ class Siembra(Base):
     __tablename__ = "siembras"
 
     id = Column(Integer, primary_key=True, index=True)
-    ubicacion_id = Column(Integer, ForeignKey("ubicaciones.id"), nullable=False)
-    variedad_id = Column(Integer, ForeignKey("variedades.id"), nullable=False)
+    ubicacion_id = Column(Integer, ForeignKey("ubicaciones.id"), nullable=False, index=True)
+    variedad_id = Column(Integer, ForeignKey("variedades.id"), nullable=False, index=True)
     
-    fecha_siembra = Column(Date, nullable=False)
+    fecha_siembra = Column(Date, nullable=False, index=True)
     area_m2 = Column(Float, nullable=False, default=0.0)
     plantas_sembradas = Column(Integer, nullable=False)
     plantas_muertas = Column(Integer, default=0)
     
     # El estado avanza a medida que pasa el tiempo
-    estado = Column(Enum(EstadoSiembra), default=EstadoSiembra.PROGRAMADA)
+    estado = Column(Enum(EstadoSiembra), default=EstadoSiembra.PROGRAMADA, index=True)
 
     ubicacion = relationship("Ubicacion", back_populates="siembras")
     variedad = relationship("Variedad", back_populates="siembras")

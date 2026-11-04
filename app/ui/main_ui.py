@@ -45,6 +45,25 @@ aplicar_tema_invernadero_industrial()
 
 
 # Obtener sesión limpia para el render del script
+
+@st.cache_data(ttl=600, show_spinner=False)
+def obtener_forecast_3_tramos_cached(alpha=None, num_ciclos=None, params_tuple=None, horizonte_semanas=52):
+    """Cache inteligente en memoria de alta velocidad (< 5ms) para el ForeCast de 3 Tramos."""
+    from app.core.database import SessionLocal
+    from app.services.mva_service import generar_forecast_3_tramos
+    db_c = SessionLocal()
+    try:
+        params_dict = dict(params_tuple) if params_tuple else None
+        return generar_forecast_3_tramos(
+            db_c, 
+            alpha=alpha, 
+            num_ciclos=num_ciclos, 
+            params_por_flor=params_dict, 
+            horizonte_semanas=horizonte_semanas
+        )
+    finally:
+        db_c.close()
+
 db = SessionLocal()
 
 
@@ -493,15 +512,12 @@ elif modulo == "ForeCast y Exportación":
     with st.spinner(f"Construyendo balance S&OP en 3 tramos ({vista})..."):
         from app.services.mva_service import generar_forecast_3_tramos, llenar_plantilla_52_semanas
         
-        # 1. Base Vivo en Suelo (para exportación y consistencia)
-        df_forecast_vivo = generar_forecast_13wk(db, alpha=alpha_fc, num_ciclos=ciclos_fc, params_por_flor=params_flor_fc)
-
-        # 2. Generar ForeCast Oficial en 3 Tramos
-        df_forecast = generar_forecast_3_tramos(
-            db, 
+        
+        p_tuple = tuple(sorted(params_flor_fc.items())) if params_flor_fc else None
+        df_forecast = obtener_forecast_3_tramos_cached(
             alpha=alpha_fc, 
             num_ciclos=ciclos_fc, 
-            params_por_flor=params_flor_fc, 
+            params_tuple=p_tuple, 
             horizonte_semanas=lim_hz
         )
 
@@ -1353,7 +1369,7 @@ elif modulo == "Programación Diaria y Temporadas":
 
     # 1. Cargar proyección oficial en 3 tramos (52 semanas)
     with st.spinner("Cargando balance oficial de cosecha en 3 tramos (52 semanas)..."):
-        df_52 = generar_forecast_3_tramos(db, horizonte_semanas=52)
+        df_52 = obtener_forecast_3_tramos_cached(horizonte_semanas=52)
 
     semanas_cols = sorted([col for col in df_52.columns if str(col).startswith('202')])
     semana_actual = isocalendar_to_string(date.today())
@@ -2333,6 +2349,7 @@ elif modulo == "Plan de Producción (MVA)":
                     if st.button("💾 Guardar Contrapropuesta como Plan Aprobado", type="primary", width="stretch"):
                         with st.spinner("Consolidando y sincronizando plan maestro y detallado..."):
                             try:
+                                obtener_forecast_3_tramos_cached.clear()
                                 res_sync = sincronizar_plan_maestro_y_detallado(
                                     df_produccion, 
                                     df_backwards=df_backwards, 

@@ -12,9 +12,32 @@ def isocalendar_to_string(dt: date) -> str:
 
 import os
 
+# Cache global en memoria para curvas dinámicas suavizadas
+_CACHE_CURVAS_DINAMICAS = {}
+_CACHE_HISTORICO_MTIME = 0
+
+def limpiar_cache_curvas_dinamicas():
+    """Invalida la caché en memoria de curvas dinámicas."""
+    global _CACHE_CURVAS_DINAMICAS, _CACHE_HISTORICO_MTIME
+    _CACHE_CURVAS_DINAMICAS.clear()
+    _CACHE_HISTORICO_MTIME = 0
+
 def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: Session = None, params_por_flor: dict = None):
     # Retorna un diccionario con las variedades y sus valores suavizados
     # { 'VariedadA': { 'aprov': 0.85, 'dia_inicio': 60, 'c1': ..., 'c15': ..., 'flor': 'Cushion' }, ... }
+    global _CACHE_CURVAS_DINAMICAS, _CACHE_HISTORICO_MTIME
+    # Verificar timestamp del archivo para auto-invalidar si el usuario cargó nuevas curvas
+    mtime_actual = os.path.getmtime('Historico_Curvas.csv') if os.path.exists('Historico_Curvas.csv') else 0
+    if mtime_actual != _CACHE_HISTORICO_MTIME:
+        _CACHE_CURVAS_DINAMICAS.clear()
+        _CACHE_HISTORICO_MTIME = mtime_actual
+
+    # Clave de cache
+    params_key = tuple(sorted(params_por_flor.items())) if params_por_flor else None
+    cache_key = (alpha, num_ciclos, params_key)
+    if cache_key in _CACHE_CURVAS_DINAMICAS:
+        return _CACHE_CURVAS_DINAMICAS[cache_key]
+
     dict_vars = {}
     if not os.path.exists('Historico_Curvas.csv'):
         return dict_vars
@@ -149,6 +172,7 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
             
         dict_vars[var_name] = res
         
+    _CACHE_CURVAS_DINAMICAS[cache_key] = dict_vars
     return dict_vars
 
 def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = None, num_ciclos: int = None, params_por_flor: dict = None):
@@ -163,7 +187,11 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
     # Calcular las curvas suavizadas dinámicamente con los parámetros calibrados por flor
     curvas_dinamicas = calcular_curvas_dinamicas(alpha=alpha, num_ciclos=num_ciclos, db=db, params_por_flor=params_por_flor)
         
-    siembras = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
+    from sqlalchemy.orm import joinedload
+    siembras = db.query(Siembra).options(
+        joinedload(Siembra.variedad),
+        joinedload(Siembra.ubicacion)
+    ).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
 
     
     forecast_records = []

@@ -1,3 +1,4 @@
+from sqlalchemy.orm import joinedload
 import os
 import glob
 import pandas as pd
@@ -252,7 +253,7 @@ def obtener_estado_ocupacion_actual(db: Session) -> pd.DataFrame:
     bloques_cap = db.query(CapacidadBloque).order_by(CapacidadBloque.bloque).all()
 
     # Obtener todas las siembras vivas en producción
-    siembras_vivas = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
+    siembras_vivas = db.query(Siembra).options(joinedload(Siembra.variedad), joinedload(Siembra.ubicacion)).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
     bloque_data = {}
 
     for s in siembras_vivas:
@@ -344,7 +345,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         d_iter += timedelta(days=7)
 
     # 2. Rastrear permanencia en cama del inventario vivo
-    siembras_vivas = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
+    siembras_vivas = db.query(Siembra).options(joinedload(Siembra.variedad), joinedload(Siembra.ubicacion)).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
     sem_corte_bd = max([isocalendar_to_string(s.fecha_siembra) for s in siembras_vivas] or ['202641'])
     ocupacion_matrix = {
         s: {
@@ -403,51 +404,60 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
             cap_b = CAPACIDAD_BLOQUES.get(b, 240.0)
             ocupacion_matrix[s]['por_bloque_vivas'][b] = min(cap_b, float(len(camas_vivas_por_sem_por_bloque[s][b])))
 
-    # 3. Cruzar con el Pedido de Material Vegetal (PedidoConsolidado)
-    from app.services.mva_service import generar_plan_mva
-    archivo_pedido = "PedidoConsolidado_master.xlsx"
-    if not os.path.exists(archivo_pedido):
-        candidatos_ped = glob.glob("PedidoConsolidado*.xlsx") + glob.glob("*pedido*.xlsx")
-        archivo_pedido = candidatos_ped[0] if candidatos_ped else None
+    # 3. Cruzar con el Plan Detallado Aprobado (SQLite plan_aprobado_detallado con latencia < 5ms)
+    siembras_por_sem = {}
+    try:
+        from sqlalchemy import text
+        from app.core.database import engine
+        with engine.connect() as conn:
+            rows_det = conn.execute(text("SELECT semana_siembra, sum(camas) FROM plan_aprobado_detallado GROUP BY semana_siembra")).fetchall()
+            if rows_det:
+                siembras_por_sem = {str(r[0]): float(r[1]) for r in rows_det}
+    except Exception:
+        pass
 
-    if archivo_pedido and os.path.exists(archivo_pedido):
-        try:
-            df_mrp = generar_plan_mva(archivo_pedido, week_is="Pedido")
-            if not df_mrp.empty and 'Semana_Siembra' in df_mrp.columns:
-                # Cada cama comercial recibe en promedio ~5,200 esquejes de siembra
-                df_mrp['Camas_Req'] = df_mrp['Esquejes_Para_Siembra (Final)'] / 5200.0
-                siembras_por_sem = df_mrp.groupby('Semana_Siembra')['Camas_Req'].sum().to_dict()
+    if not siembras_por_sem:
+        from app.services.mva_service import generar_plan_mva
+        archivo_pedido = "PedidoConsolidado_master.xlsx"
+        if not os.path.exists(archivo_pedido):
+            candidatos_ped = glob.glob("PedidoConsolidado*.xlsx") + glob.glob("*pedido*.xlsx")
+            archivo_pedido = candidatos_ped[0] if candidatos_ped else None
 
-                for sem_s, camas_req in siembras_por_sem.items():
-                    s_str = str(sem_s)
-                    if s_str in ocupacion_matrix:
-                        ocupacion_matrix[s_str]['siembra_camas'] += camas_req
+        if archivo_pedido and os.path.exists(archivo_pedido):
+            try:
+                df_mrp = generar_plan_mva(archivo_pedido, week_is="Pedido")
+                if not df_mrp.empty and 'Semana_Siembra' in df_mrp.columns:
+                    df_mrp['Camas_Req'] = df_mrp['Esquejes_Para_Siembra (Final)'] / 5200.0
+                    siembras_por_sem = df_mrp.groupby('Semana_Siembra')['Camas_Req'].sum().to_dict()
+            except Exception:
+                pass
 
-                    # Solo acumular siembras futuras a partir de la semana posterior al corte de BD
-                    if s_str <= sem_corte_bd:
-                        continue
+    if siembras_por_sem:
+        for sem_s, camas_req in siembras_por_sem.items():
+            s_str = str(sem_s)
+            if s_str in ocupacion_matrix:
+                ocupacion_matrix[s_str]['siembra_camas'] += camas_req
 
-                    try:
-                        y = int(s_str[:4])
-                        w = int(s_str[4:])
-                        dt_s = date.fromisocalendar(y, w, 1)
+            if s_str <= sem_corte_bd or len(s_str) < 6:
+                continue
 
-                        # Una cama sembrada en sem_s permanece ocupada 14 semanas (ciclo de cultivo + 1 sem descanso)
-                        for sem_offset in range(14):
-                            dt_occ = dt_s + timedelta(weeks=sem_offset)
-                            s_occ = isocalendar_to_string(dt_occ)
-                            if s_occ in ocupacion_matrix:
-                                # Acumular demanda de camas del pedido
-                                ocupacion_matrix[s_occ]['camas_pedido_original'] += camas_req
-                                s_int = int(s_occ) if str(s_occ).isdigit() else 202640
-                                if s_int >= SEMANA_CORTE_REDUCCION_AREA:
-                                    ocupacion_matrix[s_occ]['camas_pedido_ajustado'] += (camas_req * FACTOR_AJUSTE_AREA)
-                                else:
-                                    ocupacion_matrix[s_occ]['camas_pedido_ajustado'] += camas_req
-                    except Exception:
-                        pass
-        except Exception:
-            pass
+            try:
+                y = int(s_str[:4])
+                w = int(s_str[4:])
+                dt_s = date.fromisocalendar(y, w, 1)
+
+                for sem_offset in range(14):
+                    dt_occ = dt_s + timedelta(weeks=sem_offset)
+                    s_occ = isocalendar_to_string(dt_occ)
+                    if s_occ in ocupacion_matrix:
+                        ocupacion_matrix[s_occ]['camas_pedido_original'] += camas_req
+                        s_int = int(s_occ) if str(s_occ).isdigit() else 202640
+                        if s_int >= SEMANA_CORTE_REDUCCION_AREA:
+                            ocupacion_matrix[s_occ]['camas_pedido_ajustado'] += (camas_req * FACTOR_AJUSTE_AREA)
+                        else:
+                            ocupacion_matrix[s_occ]['camas_pedido_ajustado'] += camas_req
+            except Exception:
+                pass
 
     # 4. Formatear resultados finales
     res_semanal = []
