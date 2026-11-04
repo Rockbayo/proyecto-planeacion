@@ -998,15 +998,24 @@ def render_siembra_module(db: Session):
             ]
             cols_edit_avail = [c for c in cols_edit_order if c in df_ejec_actual.columns]
 
+            # Sanitizar tipos de datos para compatibilidad estricta con st.data_editor
+            df_for_editor = df_ejec_actual[cols_edit_avail].copy()
+            for c_str in ['Fecha_Siembra', 'Bloque', 'Lado', 'Cama', 'Flor', 'Variedad', 'Cama_Completa', 'Observaciones']:
+                if c_str in df_for_editor.columns:
+                    df_for_editor[c_str] = df_for_editor[c_str].fillna('').astype(str)
+            for c_num in ['Plantas_Linea', 'Cortinas', 'Lineas_Cortina', 'Plantas']:
+                if c_num in df_for_editor.columns:
+                    df_for_editor[c_num] = pd.to_numeric(df_for_editor[c_num], errors='coerce').fillna(0)
+
             with st.form(key=f"form_siem_editor_{cod_sem_siembra}", clear_on_submit=False):
                 df_ejec_editado = st.data_editor(
-                    df_ejec_actual[cols_edit_avail],
+                    df_for_editor,
                     column_order=cols_edit_avail,
                     num_rows="dynamic",
                     width="stretch",
                     hide_index=True,
                     column_config={
-                        "Fecha_Siembra": st.column_config.DateColumn("Fecha Siembra", required=True),
+                        "Fecha_Siembra": st.column_config.TextColumn("Fecha Siembra", max_chars=10, help="Formato AAAA-MM-DD"),
                         "Bloque": st.column_config.SelectboxColumn("Bloque", options=["01", "02", "03", "04", "05", "06"], required=True),
                         "Lado": st.column_config.SelectboxColumn("Lado", options=["A", "B"], required=True),
                         "Cama": st.column_config.TextColumn("Cama", required=True),
@@ -1111,8 +1120,16 @@ def render_siembra_module(db: Session):
                 df_camas_view = df_camas_view[df_camas_view['Lineas'].notnull()]
 
             cols_plano_editor = ['Concat', 'Bloque', 'Lado', 'Nave', 'Cama', 'Area', 'Cortinas', 'Lineas', 'Lineas_Cortina']
+            df_camas_for_ed = df_camas_view[cols_plano_editor].copy()
+            for c_str in ['Concat', 'Bloque', 'Lado', 'Nave', 'Cama']:
+                if c_str in df_camas_for_ed.columns:
+                    df_camas_for_ed[c_str] = df_camas_for_ed[c_str].fillna('').astype(str)
+            for c_num in ['Area', 'Cortinas', 'Lineas', 'Lineas_Cortina']:
+                if c_num in df_camas_for_ed.columns:
+                    df_camas_for_ed[c_num] = pd.to_numeric(df_camas_for_ed[c_num], errors='coerce').fillna(0.0)
+
             df_camas_editado = st.data_editor(
-                df_camas_view[cols_plano_editor],
+                df_camas_for_ed,
                 column_config={
                     "Concat": st.column_config.TextColumn("Código Cama", disabled=True),
                     "Bloque": st.column_config.TextColumn("Bloque", disabled=True),
