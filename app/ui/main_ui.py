@@ -47,13 +47,14 @@ aplicar_tema_invernadero_industrial()
 # Obtener sesión limpia para el render del script
 
 @st.cache_data(ttl=600, show_spinner=False)
-def obtener_forecast_3_tramos_cached(alpha=None, num_ciclos=None, params_tuple=None, horizonte_semanas=52):
+def obtener_forecast_3_tramos_cached(alpha=None, num_ciclos=None, params_json=None, horizonte_semanas=52):
     """Cache inteligente en memoria de alta velocidad (< 5ms) para el ForeCast de 3 Tramos."""
+    import json
     from app.core.database import SessionLocal
     from app.services.mva_service import generar_forecast_3_tramos
     db_c = SessionLocal()
     try:
-        params_dict = dict(params_tuple) if params_tuple else None
+        params_dict = json.loads(params_json) if params_json else None
         return generar_forecast_3_tramos(
             db_c, 
             alpha=alpha, 
@@ -513,11 +514,12 @@ elif modulo == "ForeCast y Exportación":
         from app.services.mva_service import generar_forecast_3_tramos, llenar_plantilla_52_semanas
         
         
-        p_tuple = tuple(sorted(params_flor_fc.items())) if params_flor_fc else None
+        import json
+        p_json = json.dumps(params_flor_fc, sort_keys=True) if params_flor_fc else None
         df_forecast = obtener_forecast_3_tramos_cached(
             alpha=alpha_fc, 
             num_ciclos=ciclos_fc, 
-            params_tuple=p_tuple, 
+            params_json=p_json, 
             horizonte_semanas=lim_hz
         )
 

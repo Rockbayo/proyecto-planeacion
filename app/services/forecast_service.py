@@ -32,8 +32,12 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
         _CACHE_CURVAS_DINAMICAS.clear()
         _CACHE_HISTORICO_MTIME = mtime_actual
 
-    # Clave de cache
-    params_key = tuple(sorted(params_por_flor.items())) if params_por_flor else None
+    # Clave de cache (serializada de forma segura como JSON hashable)
+    import json
+    try:
+        params_key = json.dumps(params_por_flor, sort_keys=True) if params_por_flor else None
+    except Exception:
+        params_key = str(params_por_flor)
     cache_key = (alpha, num_ciclos, params_key)
     if cache_key in _CACHE_CURVAS_DINAMICAS:
         return _CACHE_CURVAS_DINAMICAS[cache_key]
