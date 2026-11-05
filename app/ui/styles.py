@@ -19,6 +19,7 @@ Directrices:
 
 
 import streamlit as st
+import html
 
 import altair as alt
 
@@ -1817,6 +1818,7 @@ div[data-testid="stTable"] td {
    ==================================================================== */
 .fiori-table-container {
     overflow: auto;
+    overscroll-behavior: contain;
     border: 1px solid #D5DADD;
     border-radius: 8px;
     background: #FFFFFF;
@@ -2262,9 +2264,37 @@ div[data-testid="stTable"] td {
 .main .block-container,
 [data-testid="stAppViewContainer"] .block-container,
 .stMainBlockContainer {
-    padding-top: 4.2rem !important;
-    padding-bottom: 2rem !important;
+    padding-top: 3.6rem !important;
+    padding-bottom: 0.1rem !important;
     max-width: 100% !important;
+}
+
+/* Optimización de pestañas sin espacio muerto ni scroll parásito */
+div[data-testid="stTabs"] {
+    margin-top: 2px !important;
+}
+
+div[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    gap: 6px !important;
+    margin-bottom: 4px !important;
+    padding-bottom: 2px !important;
+}
+
+div[data-testid="stTabs"] [data-baseweb="tab-panel"] {
+    padding-top: 4px !important;
+    padding-bottom: 0px !important;
+}
+
+.stMainBlockContainer div[data-testid="stVerticalBlock"] > div.element-container {
+    margin-bottom: 0.35rem !important;
+}
+
+footer {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0px !important;
+    padding: 0 !important;
+    margin: 0 !important;
 }
 
 /* Cabezote Fijo Superior: Se posiciona exactamente dentro del cabezote azul superior (top: 0)
@@ -2370,6 +2400,80 @@ div[data-testid="stTable"] td {
     padding: 3px 9px !important;
     border-radius: 4px !important;
 }
+
+/* ====================================================================
+   RESPONSIVIDAD Y BREAKPOINTS (MÓVIL, TABLET, ESCRITORIO)
+   ==================================================================== */
+
+/* Dispositivos Móviles (≤ 640px) */
+@media screen and (max-width: 640px) {
+    div[data-testid="stHorizontalBlock"] {
+        flex-direction: column !important;
+        gap: 0.75rem !important;
+    }
+    div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+        width: 100% !important;
+        flex: 1 1 100% !important;
+        min-width: 100% !important;
+    }
+    .fiori-unified-shell-banner {
+        padding: 0 0.85rem !important;
+        height: auto !important;
+        min-height: 3.6rem !important;
+    }
+    .fiori-shell-subtitle-text, .fiori-shell-subtitle-sep {
+        display: none !important;
+    }
+    .fiori-shell-page-title {
+        font-size: 0.95rem !important;
+    }
+    .fiori-shell-content-right {
+        gap: 4px !important;
+    }
+    .fiori-shell-week-badge, .fiori-shell-status-badge {
+        font-size: 0.68rem !important;
+        padding: 2px 6px !important;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        padding: 0.85rem !important;
+    }
+    /* El sidebar en móvil es un drawer sobrepuesto; no desplazar el shellbar */
+    [data-testid="stSidebar"][aria-expanded="true"] ~ [data-testid="stMain"] .fiori-unified-shell-banner,
+    [data-testid="stAppViewContainer"]:has([data-testid="stSidebar"][aria-expanded="true"]) .fiori-unified-shell-banner {
+        left: 0 !important;
+        width: 100% !important;
+        padding-left: 0.85rem !important;
+    }
+}
+
+/* Tablets e iPads (641px a 1024px) */
+@media screen and (min-width: 641px) and (max-width: 1024px) {
+    div[data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap !important;
+        gap: 1rem !important;
+    }
+    div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+        flex: 1 1 calc(50% - 0.75rem) !important;
+        min-width: calc(50% - 0.75rem) !important;
+    }
+    .fiori-unified-shell-banner {
+        padding: 0 1.5rem !important;
+    }
+    .fiori-shell-page-title {
+        font-size: 1.05rem !important;
+    }
+    .fiori-shell-subtitle-text {
+        max-width: 280px !important;
+    }
+}
+
+/* Escritorio (≥ 1025px) */
+@media screen and (min-width: 1025px) {
+    div[data-testid="stHorizontalBlock"] {
+        flex-wrap: nowrap !important;
+    }
+}
+
 \n</style>
 
 
@@ -2592,6 +2696,9 @@ PALETA_SAP = PALETA_INVERNADERO
 
 
 def render_sap_shellbar(active_module: str = "Dashboard General", user_name: str = "Planificador Maestro", user_role: str = "Operaciones"):
+    safe_module = sanitize_html(active_module)
+    safe_name = sanitize_html(user_name)
+    safe_role = sanitize_html(user_role)
 
     """
 
@@ -2619,7 +2726,7 @@ def render_sap_shellbar(active_module: str = "Dashboard General", user_name: str
 
         <div class="sap-shellbar-center">
 
-            <span class="sap-nav-item active">{active_module}</span>
+            <span class="sap-nav-item active">{safe_module}</span>
 
         </div>
 
@@ -2627,9 +2734,9 @@ def render_sap_shellbar(active_module: str = "Dashboard General", user_name: str
 
             <div class="sap-user-badge">
 
-                <span class="sap-user-name">{user_name}</span>
+                <span class="sap-user-name">{safe_name}</span>
 
-                <span class="sap-user-role">{user_role}</span>
+                <span class="sap-user-role">{safe_role}</span>
 
             </div>
 
@@ -2645,6 +2752,13 @@ def render_sap_shellbar(active_module: str = "Dashboard General", user_name: str
 
 
 
+
+def sanitize_html(text: str) -> str:
+    """Sanitiza cadenas de texto para prevenir inyecciones HTML / XSS."""
+    if text is None:
+        return ""
+    return html.escape(str(text))
+
 def render_sap_page_header(breadcrumb: str, title: str, subtitle: str, actions_html: str = ""):
 
     """
@@ -2652,6 +2766,9 @@ def render_sap_page_header(breadcrumb: str, title: str, subtitle: str, actions_h
     Renderiza el Encabezado de Vista Institucional (Nivel 2: .sap-page-header).
 
     """
+    safe_bc = sanitize_html(breadcrumb)
+    safe_tit = sanitize_html(title)
+    safe_sub = sanitize_html(subtitle)
 
     actions_markup = f'<div class="sap-page-header-right">{actions_html}</div>' if actions_html else ''
 
@@ -2663,11 +2780,11 @@ def render_sap_page_header(breadcrumb: str, title: str, subtitle: str, actions_h
 
             <div class="sap-page-header-left">
 
-                <div class="sap-breadcrumb">{breadcrumb}</div>
+                <div class="sap-breadcrumb">{safe_bc}</div>
 
-                <h1>{title}</h1>
+                <h1>{safe_tit}</h1>
 
-                <p class="sap-page-header-subtitle">{subtitle}</p>
+                <p class="sap-page-header-subtitle">{safe_sub}</p>
 
             </div>
 
@@ -2719,7 +2836,7 @@ def render_sap_badge(texto: str, tipo: str = "info") -> str:
 
     cls = clases.get(t, "sap-badge-info")
 
-    return f'<span class="sap-badge {cls}">{texto}</span>'
+    return f'<span class="sap-badge {cls}">{sanitize_html(texto)}</span>'
 
 
 
@@ -2771,7 +2888,7 @@ def render_sap_alert(tipo: str, mensaje: str):
 
     <div class="{cls}" style="margin: 12px 0;">
 
-        <span style="font-weight: 800; margin-right: 6px;">{icon}</span> {mensaje}
+        <span style="font-weight: 800; margin-right: 6px;">{icon}</span> {sanitize_html(mensaje)}
 
     </div>
 
@@ -2820,7 +2937,7 @@ def render_fiori_table_html(
         meta_cols = [c for c in cols if c not in numeric_cols]
 
     html = []
-    style_container = f'max-height: {max_height};' if max_height else ''
+    style_container = f'max-height: {max_height}; overscroll-behavior: contain;' if max_height else 'overscroll-behavior: contain;'
     html.append(f'<div class="fiori-table-container" style="{style_container}">')
     html.append('<table class="fiori-table">')
     
@@ -2939,3 +3056,81 @@ def render_fiori_table_html(
 
     html.append('</tbody></table></div>')
     st.markdown("".join(html), unsafe_allow_html=True)
+
+
+def render_fiori_status_band(items: list, margin: str = "4px 0 10px 0"):
+    """
+    Renderiza una fila de mini-tarjetas ejecutivas Fiori Horizon compactas
+    (estilo tarjeta individual) a partir de la lista de indicadores.
+    Cada tarjeta es una unidad visual blanca (#FFFFFF) con bordes nítidos,
+    sombra sutil y tipografía corporativa de alto impacto en 2 niveles (título y métrica),
+    eliminando la saturación visual y garantizando máxima elegancia y legibilidad.
+    """
+    if not items:
+        return
+    cells_html = []
+    for item in items:
+        item_str = str(item).strip()
+        # Detectar si tiene estructura '<b>Label:</b> Value' para dividirlo en 2 niveles limpios
+        if "</b>" in item_str:
+            parts = item_str.split("</b>", 1)
+            raw_label = parts[0].replace("<b>", "").strip()
+            label_clean = raw_label.rstrip(":").strip()
+            val_part = parts[1].strip()
+            cell_inner = (
+                f'<span style="font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">{label_clean}</span>'
+                f'<span style="font-size: 1.08rem; font-weight: 700; color: #0F172A; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.2;">{val_part}</span>'
+            )
+        else:
+            cell_inner = f'<span style="font-size: 0.86rem; font-weight: 600; color: #1E293B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{item_str}</span>'
+
+        cells_html.append(
+            f'<div style="flex: 1; min-width: 130px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 12px; text-align: center; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 56px;">{cell_inner}</div>'
+        )
+
+    html = f'<div style="display: flex; gap: 10px; margin: {margin}; width: 100%; box-sizing: border-box; align-items: stretch; overflow-x: auto;">{"".join(cells_html)}</div>'
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def render_fiori_kpi_cards(cards: list, cols_count: int = None, margin: str = "4px 0 10px 0"):
+    """
+    Renderiza una fila de Mini-Tarjetas Ejecutivas Fiori Horizon compactas (~72px).
+    Proporciona modularidad ordenada y limpia a modo de tarjetas individuales,
+    con tipografía corporativa de alto impacto, micro-badges de estado y métricas directas,
+    eliminando la saturación visual, las barras de progreso excesivas y los pies redundantes.
+    """
+    if not cards:
+        return
+    n = cols_count if cols_count is not None else len(cards)
+    cols = st.columns(n)
+    for col, card in zip(cols, cards):
+        title = html.escape(str(card.get('title', '')))
+        value = html.escape(str(card.get('value', '')))
+        subval = card.get('subvalue', '')
+        subval_html = f' <small style="font-size: 0.74rem; font-weight: 500; color: #64748B;">{html.escape(str(subval))}</small>' if subval else ''
+        
+        badge = card.get('badge')
+        badge_html = ""
+        if badge:
+            b_color = card.get('badge_color', '#047857')
+            b_bg = card.get('badge_bg', '#ECFDF5')
+            badge_html = f'<span style="font-size: 0.68rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {b_bg}; color: {b_color}; white-space: nowrap;">{html.escape(str(badge))}</span>'
+        
+        subtext = card.get('subtext', '')
+        subtext_html = f'<div style="font-size: 0.70rem; color: #64748B; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #F1F5F9; padding-top: 3px;">{subtext}</div>' if subtext else ''
+        
+        card_html = (
+            f'<div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 11px; height: 72px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); margin: {margin};">'
+            f'<div style="display: flex; justify-content: space-between; align-items: center; gap: 4px;">'
+            f'<span style="font-size: 0.74rem; font-weight: 600; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{title}</span>'
+            f'{badge_html}'
+            f'</div>'
+            f'<div style="font-size: 1.20rem; font-weight: 700; color: #0F172A; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">'
+            f'{value}{subval_html}'
+            f'</div>'
+            f'{subtext_html}'
+            f'</div>'
+        )
+        with col:
+            st.markdown(card_html, unsafe_allow_html=True)
+

@@ -1,18 +1,18 @@
 {
     "por_flor": {
         "Cushion": {
-            "alpha": 1.0,
-            "ponderacion_%": 100,
-            "num_ciclos": 23,
-            "wape_%": 15.64,
-            "bias_%": -7.14
+            "alpha": 0.18,
+            "ponderacion_%": 18,
+            "num_ciclos": 4,
+            "wape_%": 15.62,
+            "bias_%": -7.78
         },
         "Daisy": {
-            "alpha": 0.6,
-            "ponderacion_%": 60,
+            "alpha": 0.64,
+            "ponderacion_%": 64,
             "num_ciclos": 4,
-            "wape_%": 8.92,
-            "bias_%": -2.97
+            "wape_%": 8.9,
+            "bias_%": -3.04
         },
         "Novelty": {
             "alpha": 1.0,
@@ -26,18 +26,18 @@
         "alpha": 0.5,
         "ponderacion_%": 50,
         "num_ciclos": 4,
-        "wape_%": 15.6,
-        "bias_%": -2.33
+        "wape_%": 15.59,
+        "bias_%": -2.34
     },
     "alpha": 0.5,
     "ponderacion_%": 50,
     "num_ciclos": 4,
-    "wape_%": 15.6,
+    "wape_%": 15.59,
     "wape_anterior_%": 16.18,
-    "reduccion_error_%": 0.58,
-    "fecha_calibracion": "2026-11-03 09:44",
+    "reduccion_error_%": 0.59,
+    "fecha_calibracion": "2026-11-04 12:43",
     "semana_evaluada": "202642",
-    "total_iteraciones": 2000,
-    "simulaciones_por_flor": 500,
+    "total_iteraciones": 5000,
+    "simulaciones_por_flor": 1250,
     "origen": "Calibración Biológica Segmentada por Flor (2,000 Simulaciones)"
 }

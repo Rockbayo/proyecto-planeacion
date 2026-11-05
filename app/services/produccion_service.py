@@ -1,6 +1,11 @@
 import pandas as pd
 from datetime import date, timedelta
 
+# Constantes de capacidad y densidad ponderada real de la finca (62,212 m2 y 1,120 camas comerciales)
+# Área media por cama: 53.26 m2 x 87.1 pl/m2 = 4,639 plantas útiles / 4,871 esquejes (+5% buffer propagación)
+DENSIDAD_PONDERADA_FINCA_PLANTAS = 4639.0
+DENSIDAD_PONDERADA_FINCA_ESQUEJES = 4871.0
+
 
 def get_iso_week_string(dt: date) -> str:
     y, w, _ = dt.isocalendar()
@@ -197,16 +202,16 @@ def process_plan_produccion(plan_bytes: bytes, db):
                 'dia_pico': dia_pico
             })
             
-        # Calcular total de camas para este Flor-Color-Semana
-        camas_objetivo = round(total_plantas_teoricas / 4800)
+        # Calcular total de camas para este Flor-Color-Semana con densidad ponderada real de finca
+        camas_objetivo = round(total_plantas_teoricas / DENSIDAD_PONDERADA_FINCA_PLANTAS)
         if camas_objetivo == 0 and total_plantas_teoricas > 0:
             camas_objetivo = 1
             
         # Asignación inicial (pisos)
         camas_asignadas = 0
         for info in variedades_info:
-            info['camas'] = int(info['plantas_teoricas'] // 4800)
-            info['fraccion'] = info['plantas_teoricas'] / 4800 - info['camas']
+            info['camas'] = int(info['plantas_teoricas'] // DENSIDAD_PONDERADA_FINCA_PLANTAS)
+            info['fraccion'] = info['plantas_teoricas'] / DENSIDAD_PONDERADA_FINCA_PLANTAS - info['camas']
             camas_asignadas += info['camas']
             
         # Asignar camas restantes a los que tengan mayor fracción
@@ -222,7 +227,7 @@ def process_plan_produccion(plan_bytes: bytes, db):
             if info['camas'] == 0:
                 continue # No se planta esta variedad porque el volumen fue muy pequeño y perdió en el reparto
                 
-            plantas_siembra = info['camas'] * 4800
+            plantas_siembra = int(info['camas'] * DENSIDAD_PONDERADA_FINCA_PLANTAS)
             
             try:
                 year = int(sem_cosecha[:4])
@@ -238,6 +243,9 @@ def process_plan_produccion(plan_bytes: bytes, db):
             
             fecha_enraizamiento = fecha_siembra - timedelta(days=21)
             sem_enraizamiento = get_iso_week_string(fecha_enraizamiento)
+
+            fecha_recepcion = fecha_siembra - timedelta(days=28)
+            sem_recepcion = get_iso_week_string(fecha_recepcion)
             
             final_records.append({
                 "Flor": flor,
@@ -246,8 +254,9 @@ def process_plan_produccion(plan_bytes: bytes, db):
                 "Semana_Cosecha": sem_cosecha,
                 "Tallos_Requeridos": round(info['tallos'], 2),
                 "Plantas_Siembra": plantas_siembra,
-                "Semana_Siembra": sem_siembra,
+                "Semana_Recepcion": sem_recepcion,
                 "Semana_Enraizamiento": sem_enraizamiento,
+                "Semana_Siembra": sem_siembra,
                 "Suma_Curva": info['suma_curva']
             })
         
@@ -328,7 +337,7 @@ def process_plan_produccion(plan_bytes: bytes, db):
         
         df_detailed = pd.merge(
             df_grouped,
-            df_backwards[['Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Plantas_Siembra', 'Semana_Siembra', 'Semana_Enraizamiento', 'Tallos a Producir (Capacidad)']],
+            df_backwards[['Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Plantas_Siembra', 'Semana_Recepcion', 'Semana_Enraizamiento', 'Semana_Siembra', 'Tallos a Producir (Capacidad)']],
             on=['Flor', 'Color', 'Variedad', 'Semana_Cosecha'],
             how='left'
         )
@@ -357,7 +366,8 @@ def sincronizar_plan_maestro_y_detallado(
     df_backwards: pd.DataFrame = None, 
     db = None,
     plan_file_path: str = "Plan_Aprobado.csv",
-    detailed_file_path: str = "Plan_Aprobado_Detallado.csv"
+    detailed_file_path: str = "Plan_Aprobado_Detallado.csv",
+    actualizar_detallado: bool = False
 ) -> dict:
     """
     Consolida de manera atómica y persistente el plan de producción aprobado
@@ -410,78 +420,94 @@ def sincronizar_plan_maestro_y_detallado(
     df_consolidado.to_csv(plan_file_path, index=False)
 
     # 2. Consolidar Plan_Aprobado_Detallado.csv
-    vars_db = {v.nombre.lower().strip(): v for v in db.query(Variedad).all()} if db else {}
-    
-    recs_det = []
-    if df_backwards is not None and not df_backwards.empty:
-        df_bw = df_backwards.copy()
-        for _, r in df_bw.iterrows():
-            sem_c = clean_sem(r.get('Semana_Cosecha', ''))
-            sem_s = clean_sem(r.get('Semana_Siembra', ''))
-            sem_e = clean_sem(r.get('Semana_Enraizamiento', ''))
-            plantas = int(round(r.get('Plantas_Siembra', 0)))
-            camas = round(plantas / 5200.0, 1)
-            recs_det.append({
-                'Flor': r.get('Flor', ''),
-                'Color': r.get('Color', ''),
-                'Variedad': r.get('Variedad', ''),
-                'Semana_Cosecha': sem_c,
-                'Semana_Siembra': sem_s,
-                'Semana_Enraizamiento': sem_e,
-                'Esquejes': plantas,
-                'Camas': camas
-            })
-    else:
-        for _, r in df_p.iterrows():
-            v_nom = str(r['Variedad']).strip()
-            v_obj = vars_db.get(v_nom.lower())
-            dp = v_obj.dia_pico if (v_obj and v_obj.dia_pico) else 77
-            ap = v_obj.aprov_pp if (v_obj and v_obj.aprov_pp and v_obj.aprov_pp > 0) else 0.806
-            tallos = float(r.get('Tallos a Producir (Capacidad)', 0) or r.get('Tallos Pedidos (Plan)', 0) or 0)
-            if tallos <= 0:
-                continue
-            esq = int(round(tallos / ap))
-            cam = round(esq / 5200.0, 1)
-            sem_c = clean_sem(r['Semana'])
-            y = int(sem_c[:4])
-            w = int(sem_c[4:])
-            fp = date.fromisocalendar(y, w, 4)
-            fs = fp - timedelta(days=dp)
-            y_s, w_s, _ = fs.isocalendar()
-            sem_s = f'{y_s}{w_s:02d}'
-            fe = fs - timedelta(days=21)
-            y_e, w_e, _ = fe.isocalendar()
-            sem_e = f'{y_e}{w_e:02d}'
-            recs_det.append({
-                'Flor': r['Flor'],
-                'Color': r['Color'],
-                'Variedad': v_nom,
-                'Semana_Cosecha': sem_c,
-                'Semana_Siembra': sem_s,
-                'Semana_Enraizamiento': sem_e,
-                'Esquejes': esq,
-                'Camas': cam
-            })
-
-    df_det_new = pd.DataFrame(recs_det)
-    
-    if os.path.exists(detailed_file_path):
-        try:
-            df_det_master = pd.read_csv(detailed_file_path)
-            # Actualizar las semanas ajustadas en el plan detallado y preservar el resto
-            if 'Semana_Cosecha' in df_det_master.columns:
-                df_det_master['Semana_Cosecha'] = df_det_master['Semana_Cosecha'].apply(clean_sem)
-                df_det_master = df_det_master[~df_det_master['Semana_Cosecha'].isin(nuevas_semanas)]
-            df_det_consolidado = pd.concat([df_det_master, df_det_new], ignore_index=True)
-        except Exception:
+    if actualizar_detallado:
+        vars_db = {v.nombre.lower().strip(): v for v in db.query(Variedad).all()} if db else {}
+        recs_det = []
+        if df_backwards is not None and not df_backwards.empty:
+            df_bw = df_backwards.copy()
+            for _, r in df_bw.iterrows():
+                sem_c = clean_sem(r.get('Semana_Cosecha', ''))
+                sem_s = clean_sem(r.get('Semana_Siembra', ''))
+                sem_e = clean_sem(r.get('Semana_Enraizamiento', ''))
+                sem_r = clean_sem(r.get('Semana_Recepcion', ''))
+                if not sem_r and sem_s:
+                    from app.services.mva_service import iso_add_weeks
+                    sem_r = iso_add_weeks(sem_s, -4)
+                plantas = int(round(r.get('Plantas_Siembra', 0)))
+                camas = round(plantas / DENSIDAD_PONDERADA_FINCA_PLANTAS, 1)
+                recs_det.append({
+                    'Flor': r.get('Flor', ''),
+                    'Color': r.get('Color', ''),
+                    'Variedad': r.get('Variedad', ''),
+                    'Semana_Cosecha': sem_c,
+                    'Semana_Recepcion': sem_r,
+                    'Semana_Enraizamiento': sem_e,
+                    'Semana_Siembra': sem_s,
+                    'Esquejes': plantas,
+                    'Camas': camas
+                })
+        else:
+            from app.services.forecast_service import calcular_curvas_dinamicas
+            dyn_curves = calcular_curvas_dinamicas(db=db) if db else {}
+            for _, r in df_p.iterrows():
+                v_nom = str(r['Variedad']).strip()
+                v_dyn = dyn_curves.get(v_nom)
+                v_obj = vars_db.get(v_nom.lower())
+                dp = v_dyn['dia_pico'] if (v_dyn and 'dia_pico' in v_dyn and v_dyn['dia_pico'] > 0) else (v_obj.dia_pico if (v_obj and v_obj.dia_pico) else 77)
+                ap = v_dyn['aprov'] if (v_dyn and 'aprov' in v_dyn and v_dyn['aprov'] > 0) else (v_obj.aprov_pp if (v_obj and v_obj.aprov_pp and v_obj.aprov_pp > 0) else 0.806)
+                tallos = float(r.get('Tallos a Producir (Capacidad)', 0) or r.get('Tallos Pedidos (Plan)', 0) or 0)
+                if tallos <= 0:
+                    continue
+                esq = int(round(tallos / ap))
+                cam = round(esq / DENSIDAD_PONDERADA_FINCA_PLANTAS, 1)
+                sem_c = clean_sem(r['Semana'])
+                y = int(sem_c[:4])
+                w = int(sem_c[4:])
+                fp = date.fromisocalendar(y, w, 4)
+                fs = fp - timedelta(days=dp)
+                y_s, w_s, _ = fs.isocalendar()
+                sem_s = f'{y_s}{w_s:02d}'
+                fe = fs - timedelta(days=21)
+                y_e, w_e, _ = fe.isocalendar()
+                sem_e = f'{y_e}{w_e:02d}'
+                fr = fs - timedelta(days=28)
+                y_r, w_r, _ = fr.isocalendar()
+                sem_r = f'{y_r}{w_r:02d}'
+                recs_det.append({
+                    'Flor': r['Flor'],
+                    'Color': r['Color'],
+                    'Variedad': v_nom,
+                    'Semana_Cosecha': sem_c,
+                    'Semana_Recepcion': sem_r,
+                    'Semana_Enraizamiento': sem_e,
+                    'Semana_Siembra': sem_s,
+                    'Esquejes': esq,
+                    'Camas': cam
+                })
+        df_det_new = pd.DataFrame(recs_det)
+        if os.path.exists(detailed_file_path):
+            try:
+                df_det_master = pd.read_csv(detailed_file_path)
+                if 'Semana_Cosecha' in df_det_master.columns:
+                    df_det_master['Semana_Cosecha'] = df_det_master['Semana_Cosecha'].apply(clean_sem)
+                    df_det_master = df_det_master[~df_det_master['Semana_Cosecha'].isin(nuevas_semanas)]
+                df_det_consolidado = pd.concat([df_det_master, df_det_new], ignore_index=True)
+            except Exception:
+                df_det_consolidado = df_det_new
+        else:
             df_det_consolidado = df_det_new
+        det_order = ['Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Recepcion', 'Semana_Enraizamiento', 'Semana_Siembra', 'Esquejes', 'Camas']
+        det_order = [c for c in det_order if c in df_det_consolidado.columns]
+        df_det_consolidado = df_det_consolidado[det_order].sort_values(['Semana_Siembra', 'Flor', 'Color', 'Variedad'])
+        df_det_consolidado.to_csv(detailed_file_path, index=False)
     else:
-        df_det_consolidado = df_det_new
-
-    det_order = ['Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Siembra', 'Semana_Enraizamiento', 'Esquejes', 'Camas']
-    det_order = [c for c in det_order if c in df_det_consolidado.columns]
-    df_det_consolidado = df_det_consolidado[det_order].sort_values(['Semana_Siembra', 'Flor', 'Color', 'Variedad'])
-    df_det_consolidado.to_csv(detailed_file_path, index=False)
+        if not os.path.exists(detailed_file_path) and os.path.exists('PedidoConsolidado_master.xlsx'):
+            try:
+                from app.services.mva_service import sincronizar_plan_detallado_desde_pedido_master
+                sincronizar_plan_detallado_desde_pedido_master(db=db)
+            except Exception as e_mva:
+                print(f'Aviso sync pedido master: {e_mva}')
+        df_det_consolidado = pd.read_csv(detailed_file_path) if os.path.exists(detailed_file_path) else pd.DataFrame()
 
     # 3. Sincronizar atómicamente SQLite (tabla plan_aprobado)
     try:
@@ -501,16 +527,16 @@ def sincronizar_plan_maestro_y_detallado(
 
 def obtener_resumen_plan_vigente(plan_file_path: str = "Plan_Aprobado.csv", db = None) -> dict:
     """
-    Retorna los KPIs y datos consolidados del plan maestro actualmente activo.
+    Retorna los KPIs y datos consolidados del plan maestro actualmente activo directamente de SQLite.
     """
     import os
     from datetime import datetime
-
-    if not os.path.exists(plan_file_path):
-        return {"activo": False}
+    from app.services.database_sync_service import obtener_plan_aprobado_df
 
     try:
-        df = pd.read_csv(plan_file_path)
+        df = obtener_plan_aprobado_df(db=db)
+        if df.empty and os.path.exists(plan_file_path):
+            df = pd.read_csv(plan_file_path)
         if df.empty:
             return {"activo": False}
 
@@ -656,13 +682,11 @@ def redistribuir_plan_produccion_con_mva(
                     # Pedido en Firme (+24 sem): se redistribuye con el nuevo MVA
                     rows_fut.append(r)
 
-            df_hist = pd.DataFrame(rows_hist)
             df_fut = pd.DataFrame(rows_fut)
         else:
             # Modo por semana de cosecha explícita
             if semana_desde is None:
-                semana_desde = sem_firme_default
-            df_hist = df_master[df_master['Semana'] < semana_desde].copy()
+                semana_desde = sem_firme_clean
             df_fut = df_master[df_master['Semana'] >= semana_desde].copy()
 
         if df_fut.empty:
@@ -836,7 +860,7 @@ def redistribuir_plan_produccion_con_mva(
         df_detailed_fut = df_detailed_fut[canon_cols]
 
         # 4. Sincronizar atómicamente con Plan Maestro y Detallado
-        res_sync_plan = sincronizar_plan_maestro_y_detallado(
+        sincronizar_plan_maestro_y_detallado(
             df_detailed_fut, 
             df_backwards=df_bw, 
             db=db, 

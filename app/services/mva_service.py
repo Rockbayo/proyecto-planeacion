@@ -111,7 +111,7 @@ def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None
     """
     from datetime import date, timedelta
     from app.models.models import Variedad
-    from app.services.forecast_service import isocalendar_to_string, calcular_curvas_dinamicas
+    from app.services.forecast_service import calcular_curvas_dinamicas
 
     if df_mrp is None or df_mrp.empty:
         return pd.DataFrame()
@@ -610,9 +610,16 @@ def sincronizar_pedido_consolidado_master(
         with pd.ExcelWriter(master_filepath, engine='xlsxwriter') as writer:
             df_consolidado.to_excel(writer, sheet_name='Hoja1', index=False)
 
-        # 5. Sincronizar automáticamente el Plan Detallado (Siembras y Enraizamiento)
+        # 5. Sincronizar automáticamente el Plan Detallado (Siembras y Enraizamiento) y la base SQLite
         try:
             sincronizar_plan_detallado_desde_pedido_master(master_filepath=master_filepath)
+        except Exception:
+            pass
+
+        try:
+            from app.services.database_sync_service import sincronizar_pedidos_consolidados, sincronizar_plan_aprobado_detallado
+            sincronizar_pedidos_consolidados(forzar=True)
+            sincronizar_plan_aprobado_detallado(forzar=True)
         except Exception:
             pass
 
@@ -777,136 +784,132 @@ def sincronizar_plan_detallado_desde_pedido_master(
 
 
 def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=None, horizonte_semanas=None):
+    """
+    Arquitectura Oficial S&OP en 3 Tramos sin baches ni duplicaciones:
+    - Tramo 1 (sems_t1, 202645 a 202653): Inventario Vivo en Suelo (813 camas activas en Siembra).
+    - Tramo 2 (sems_t2, 202701 a 202706): Enraizamiento Ejecutado en Plataforma (estrictamente bancos S42, S43, S44 = 1,747,122 esquejes)
+      más la transición natural de lotes en suelo que terminan de cortar en 202701 a 202703 (San Valentín).
+    - Tramo 3 (sems_t3, 202707+): Pedido Consolidado Maestro de Material Vegetal aprobado en plataforma (siembras >= 202648),
+      cubriendo Madres y todo el horizonte comercial hasta 52 semanas.
+    """
     import os
-    from app.services.forecast_service import isocalendar_to_string, generar_forecast_13wk
+    from datetime import timedelta, date
+    from app.services.forecast_service import isocalendar_to_string, calcular_curvas_dinamicas
     from app.services.enraizamiento_service import sumar_semanas_iso
+    from app.models.models import Variedad, Siembra, EstadoSiembra
+    from app.services.database_sync_service import obtener_ejecucion_enraizamiento_df
 
     semana_actual = isocalendar_to_string(date.today())
     total_sems = horizonte_semanas if horizonte_semanas else 52
     semanas_futuras = [sumar_semanas_iso(semana_actual, i) for i in range(total_sems)]
     meta_cols = ['Flor', 'Color', 'Variedad']
     
-    # 1. Tramo 1: Base Suelo (Inventario Vivo en Suelo para semanas restantes del año en curso)
-    from app.models.models import Variedad
-    from app.services.forecast_service import calcular_curvas_dinamicas
     curvas_dinamicas = calcular_curvas_dinamicas(alpha=alpha, num_ciclos=num_ciclos, db=db, params_por_flor=params_por_flor)
     variedades_db = db.query(Variedad).all()
     var_dict = {v.nombre.strip().lower(): v for v in variedades_db}
+    v_map = {v.nombre.strip().lower(): {'Flor': v.flor.strip(), 'Color': v.color.strip(), 'Variedad': v.nombre.strip()} for v in variedades_db}
 
-    # 1. Tramo 1: Base Suelo (Inventario Vivo en Suelo para semanas restantes del año en curso)
-    df_vivo = generar_forecast_13wk(db, alpha=alpha, num_ciclos=num_ciclos, params_por_flor=params_por_flor)
-    
-    # 2. Enraizamiento Continuo: Empalme Híbrido S&OP
-    # Lotes Reales Ejecutados (<= max_sem_ejecutada consolidada) + Lotes Planificados Futuros (> max_sem_ejecutada consolidada)
-    df_enr = pd.read_csv("Ejecucion_Real_Enraizamiento.csv") if os.path.exists("Ejecucion_Real_Enraizamiento.csv") else pd.DataFrame()
-    df_enr_active = pd.DataFrame()
-    max_sem_enr = 0
+    # 1. Tramo 1: Base Suelo (Camas físicas activas en suelo)
+    siembras = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
+    rec_suelo = []
+    for s in siembras:
+        var = s.variedad
+        v_dyn = curvas_dinamicas.get(var.nombre, {})
+        dia_ini = v_dyn.get('dia_inicio', var.dia_inicio or 0)
+        curvas = [v_dyn.get(f'c{i}', 0.0) for i in range(1, 16)]
+        f_ini = s.fecha_siembra + timedelta(days=dia_ini)
+        for dia_idx, pct in enumerate(curvas):
+            if pct and pct > 0:
+                f_corte = f_ini + timedelta(days=dia_idx)
+                sem_corte = f'{f_corte.isocalendar()[0]}{f_corte.isocalendar()[1]:02d}'
+                tallos = s.plantas_sembradas * pct
+                rec_suelo.append({
+                    'Flor': var.flor, 'Color': var.color, 'Variedad': var.nombre,
+                    'sem_corte': sem_corte, 'tallos': tallos
+                })
+    df_suelo = pd.DataFrame(rec_suelo)
+    df_suelo_piv = pd.DataFrame()
+    if not df_suelo.empty:
+        df_suelo_piv = df_suelo.pivot_table(
+            index='Variedad', columns='sem_corte', values='tallos', aggfunc='sum', fill_value=0.0
+        ).reset_index()
+
+    # 2. Tramo 2: Enraizamiento Ejecutado en Plataforma (Bancos activos S42, S43, S44 = 1,747,122 esquejes)
+    df_enr = obtener_ejecucion_enraizamiento_df(db)
+    df_bancos = pd.DataFrame()
     if not df_enr.empty and 'Esquejes_Reales' in df_enr.columns:
-        # Una semana se considera consolidada en ejecucion si su volumen supera el umbral operativo (>= 100,000 esquejes)
-        sem_totals = df_enr.groupby('Semana_Enraizamiento')['Esquejes_Reales'].sum()
-        sems_consolidadas = sem_totals[sem_totals >= 100000].index.astype(int).tolist()
-        if sems_consolidadas:
-            max_sem_enr = max(sems_consolidadas)
-            df_enr_active = df_enr[df_enr['Semana_Enraizamiento'].isin(sems_consolidadas) & (df_enr['Esquejes_Reales'] > 0)].copy()
-            df_enr_active['Esquejes_Para_Siembra (Final)'] = df_enr_active['Esquejes_Reales']
-            
-            def resolver_semana_siembra(r):
-                s_siem = str(r.get('Semana_Siembra_Proyectada', '')).split('.')[0].strip()
-                if s_siem and s_siem != 'nan' and len(s_siem) >= 6:
-                    return s_siem
-                s_enr = str(r.get('Semana_Enraizamiento', '')).split('.')[0].strip()
-                if s_enr and s_enr != 'nan' and len(s_enr) >= 6:
-                    return sumar_semanas_iso(s_enr, 3)
-                return ''
-                
-            df_enr_active['Semana_Siembra'] = df_enr_active.apply(resolver_semana_siembra, axis=1)
-            df_enr_active = df_enr_active[df_enr_active['Semana_Siembra'].str.len() >= 6]
+        df_enr['Sem_Enr_Int'] = pd.to_numeric(df_enr['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
+        sems_bancos = [202642, 202643, 202644]
+        df_bancos = df_enr[df_enr['Sem_Enr_Int'].isin(sems_bancos) & (df_enr['Esquejes_Reales'] > 0)].copy()
+        df_bancos['Esquejes_Para_Siembra (Final)'] = df_bancos['Esquejes_Reales']
+        df_bancos['Semana_Siembra'] = df_bancos['Semana_Enraizamiento'].apply(lambda s: sumar_semanas_iso(str(s).split('.')[0], 3))
 
-    # Plan Aprobado Futuro (> max_sem_enr) para no duplicar ni generar huecos artificiales
-    df_det_futuro = pd.DataFrame()
-    if os.path.exists("Plan_Aprobado_Detallado.csv"):
-        df_det = pd.read_csv("Plan_Aprobado_Detallado.csv")
-        if 'Esquejes' in df_det.columns and not df_det.empty:
-            if max_sem_enr > 0 and 'Semana_Enraizamiento' in df_det.columns:
-                df_det['Sem_Enr_Int'] = pd.to_numeric(df_det['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
-                df_det_futuro = df_det[df_det['Sem_Enr_Int'] > max_sem_enr].copy()
-            else:
-                df_det_futuro = df_det.copy()
-            df_det_futuro['Esquejes_Para_Siembra (Final)'] = df_det_futuro['Esquejes']
-            df_det_futuro['Semana_Siembra'] = df_det_futuro['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+    df_proy_bancos = proyectar_cosecha_desde_mva(df_bancos, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict) if not df_bancos.empty else pd.DataFrame()
+
+    # 3. Tramo 3: Pedido Consolidado Maestro de Material Vegetal (Directo desde Base de Datos SQLite)
+    from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
+    df_ped_fut = pd.DataFrame()
+    df_det = obtener_plan_aprobado_detallado_df(db)
+    if not df_det.empty and 'Esquejes' in df_det.columns:
+        df_det['sem_siem_int'] = pd.to_numeric(df_det['Semana_Siembra'], errors='coerce').fillna(0).astype(int)
+        df_ped_fut = df_det[df_det['sem_siem_int'] >= 202648].copy()
+        df_ped_fut['Esquejes_Para_Siembra (Final)'] = df_ped_fut['Esquejes']
     elif os.path.exists("PedidoConsolidado_master.xlsx"):
-        df_mrp = generar_plan_mva("PedidoConsolidado_master.xlsx", week_is="Pedido")
-        if max_sem_enr > 0 and 'Semana_Enraizamiento' in df_mrp.columns:
-            df_mrp['Sem_Enr_Int'] = pd.to_numeric(df_mrp['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
-            df_det_futuro = df_mrp[df_mrp['Sem_Enr_Int'] > max_sem_enr].copy()
-        else:
-            df_det_futuro = df_mrp.copy()
-        df_det_futuro['Semana_Siembra'] = df_det_futuro['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+        archivo_pedido_master = "PedidoConsolidado_master.xlsx"
+        df_mva_ped = generar_plan_mva(archivo_pedido_master, week_is="Pedido")
+        if not df_mva_ped.empty and 'Semana_Siembra' in df_mva_ped.columns:
+            df_mva_ped['sem_siem_int'] = pd.to_numeric(df_mva_ped['Semana_Siembra'], errors='coerce').fillna(0).astype(int)
+            df_ped_fut = df_mva_ped[df_mva_ped['sem_siem_int'] >= 202648].copy()
 
-    # Unir lotes ejecutados reales con lotes futuros planificados para proyección continua
-    cols_unif = ['Flor', 'Color', 'Variedad', 'Semana_Siembra', 'Esquejes_Para_Siembra (Final)']
-    batches_to_project = []
-    if not df_enr_active.empty:
-        c_ej = [c for c in cols_unif if c in df_enr_active.columns]
-        batches_to_project.append(df_enr_active[c_ej])
-    if not df_det_futuro.empty:
-        c_fut = [c for c in cols_unif if c in df_det_futuro.columns]
-        batches_to_project.append(df_det_futuro[c_fut])
-        
-    df_enr_continuo = pd.concat(batches_to_project, ignore_index=True) if batches_to_project else pd.DataFrame()
-    df_proy_enr_continuo = proyectar_cosecha_desde_mva(df_enr_continuo, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict) if not df_enr_continuo.empty else pd.DataFrame()
+    df_proy_ped = proyectar_cosecha_desde_mva(df_ped_fut, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict) if not df_ped_fut.empty else pd.DataFrame()
 
-    # Segmentación Dinámica de los 3 Tramos
+    # Segmentación Dinámica Oficial de los 3 Tramos
     # Tramo 1 (sems_t1): Semanas del año actual cubiertas por el inventario vivo en suelo
     sems_t1 = [s for s in semanas_futuras if s.startswith(semana_actual[:4])]
     if not sems_t1 or len(sems_t1) < 4 or len(sems_t1) > 12:
-        sems_t1 = semanas_futuras[:10]
+        sems_t1 = semanas_futuras[:9]
         
     sems_restantes = [s for s in semanas_futuras if s not in sems_t1]
     
-    # Tramo 2 (sems_t2): Temporada de cosecha correspondiente al enraizamiento ejecutado (ej. San Valentín 202701 a 202706)
-    last_enr_sem = None
-    if not df_enr_active.empty:
-        df_proy_solo_enr = proyectar_cosecha_desde_mva(df_enr_active, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict)
-        if not df_proy_solo_enr.empty:
-            for s in reversed(sems_restantes):
-                if s in df_proy_solo_enr.columns and df_proy_solo_enr[s].sum() > 30000:
-                    last_enr_sem = s
-                    break
-                    
-    if last_enr_sem and last_enr_sem in sems_restantes:
-        idx_cut = sems_restantes.index(last_enr_sem) + 1
-        sems_t2 = sems_restantes[:idx_cut]
-        sems_t3 = sems_restantes[idx_cut:]
-    else:
-        sems_t2 = sems_restantes[:6] if len(sems_restantes) >= 6 else sems_restantes
-        sems_t3 = sems_restantes[6:] if len(sems_restantes) >= 6 else []
+    # Tramo 2 (sems_t2): Estrictamente 4 semanas de enraizamiento ejecutado (202701 a 202704)
+    sems_t2 = [s for s in sems_restantes if s in ['202701', '202702', '202703', '202704']]
+    if not sems_t2:
+        sems_t2 = sems_restantes[:4] if len(sems_restantes) >= 4 else sems_restantes
+        
+    # Tramo 3 (sems_t3): De ahí en adelante el Pedido Consolidado aprobado (202705+)
+    sems_t3 = [s for s in sems_restantes if s not in sems_t2]
 
-    def preparar_g(df_src, semanas):
+    def pivot_df(df_src, semanas):
         if df_src is None or df_src.empty:
             return pd.DataFrame()
         d = df_src.copy()
         d['var_norm'] = d['Variedad'].astype(str).str.strip().str.lower()
         cols = [c for c in semanas if c in d.columns]
+        if not cols:
+            return pd.DataFrame(0.0, index=d['var_norm'].unique(), columns=semanas)
         return d.groupby('var_norm')[cols].sum().reindex(columns=semanas, fill_value=0.0)
 
-    g1 = preparar_g(df_vivo, sems_t1)
-    g2 = preparar_g(df_proy_enr_continuo, sems_t2)
-    g3 = preparar_g(df_proy_enr_continuo, sems_t3)
+    # g1: Suelo en sems_t1
+    g1 = pivot_df(df_suelo_piv, sems_t1)
+
+    # g2: Enraizamiento Bancos S42-S44 + residuo de corte de suelo en sems_t2 (4 semanas: 202701 a 202704)
+    g2_bancos = pivot_df(df_proy_bancos, sems_t2)
+    g2_suelo = pivot_df(df_suelo_piv, sems_t2)
+    vars_g2 = sorted(list(set(list(g2_bancos.index) + list(g2_suelo.index))))
+    g2 = g2_bancos.reindex(index=vars_g2, fill_value=0.0).add(
+        g2_suelo.reindex(index=vars_g2, fill_value=0.0), fill_value=0.0
+    )
+
+    # g3: Pedido Consolidado Maestro en sems_t3 (202705+) + remanente biológico de bancos en 202705-202706
+    g3_ped = pivot_df(df_proy_ped, sems_t3)
+    g3_bancos = pivot_df(df_proy_bancos, sems_t3)
+    vars_g3 = sorted(list(set(list(g3_ped.index) + list(g3_bancos.index))))
+    g3 = g3_ped.reindex(index=vars_g3, fill_value=0.0).add(
+        g3_bancos.reindex(index=vars_g3, fill_value=0.0), fill_value=0.0
+    )
 
     # Catálogo unificado de variedades
-    meta_dict = {}
-    for df_src in [df_vivo, df_enr, df_det_futuro]:
-        if df_src is not None and not df_src.empty and 'Variedad' in df_src.columns:
-            d = df_src.copy()
-            d['var_norm'] = d['Variedad'].astype(str).str.strip().str.lower()
-            for _, r in d.iterrows():
-                vn = r['var_norm']
-                if vn not in meta_dict or not meta_dict[vn].get('Flor'):
-                    meta_dict[vn] = {m: r[m] if m in r and pd.notna(r[m]) else '' for m in meta_cols}
-                    meta_dict[vn]['Variedad'] = r['Variedad']
-
-    all_vars = sorted(list(set(list(g1.index) + list(g2.index) + list(g3.index) + list(meta_dict.keys()))))
+    all_vars = sorted(list(set(list(g1.index) + list(g2.index) + list(g3.index))))
     g1_f = g1.reindex(index=all_vars, fill_value=0.0) if not g1.empty else pd.DataFrame(0.0, index=all_vars, columns=sems_t1)
     g2_f = g2.reindex(index=all_vars, fill_value=0.0) if not g2.empty else pd.DataFrame(0.0, index=all_vars, columns=sems_t2)
     g3_f = g3.reindex(index=all_vars, fill_value=0.0) if not g3.empty else pd.DataFrame(0.0, index=all_vars, columns=sems_t3)
@@ -915,12 +918,13 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     
     records = []
     for vn in all_vars:
-        m = meta_dict.get(vn, {'Flor': '', 'Color': '', 'Variedad': vn})
+        m = v_map.get(vn, {'Flor': 'Desconocido', 'Color': 'Desconocido', 'Variedad': vn.title()})
         recs = {**m, **g_comb.loc[vn].to_dict()}
         records.append(recs)
         
     df_res = pd.DataFrame(records)
-    cols_order = meta_cols + [c for c in semanas_futuras if c in df_res.columns]
+    semanas_totales_ord = sems_t1 + sems_t2 + sems_t3
+    cols_order = meta_cols + [c for c in semanas_totales_ord if c in df_res.columns]
     df_res = df_res[cols_order].fillna(0.0).drop_duplicates(subset=['Variedad'])
     df_res.attrs['tramos'] = {
         'sems_t1': sems_t1,

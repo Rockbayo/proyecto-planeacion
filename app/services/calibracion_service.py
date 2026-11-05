@@ -10,7 +10,7 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
-from app.models.models import Variedad, Siembra, EstadoSiembra
+from app.models.models import Variedad
 
 from app.services.forecast_service import isocalendar_to_string
 
@@ -843,11 +843,7 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
         if grid_ciclos is None:
             grid_ciclos = g_ciclos
 
-    # 1. Cargar catálogo de variedades para mapeo consistente Flor y Color
-    vars_db = db.query(Variedad).all()
-    v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db if v.nombre}
-
-    # 2. Cargar curvas históricas directamente desde la Base de Datos SQLite (historico_curvas)
+    # 1. Cargar curvas históricas directamente desde la Base de Datos SQLite (historico_curvas)
     from app.services.curvas_service import obtener_historico_curvas_df
     df_hist = obtener_historico_curvas_df(db=db)
     if df_hist.empty:

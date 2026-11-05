@@ -150,13 +150,51 @@ def render_actas_module(db: Session):
                         if existe:
                             st.warning("Esa variedad ya existe en el catálogo.")
                         else:
-                            nueva = Variedad(nombre=nv_nombre, flor=nv_flor, color=nv_color, activo=True)
+                            nueva = Variedad(
+                                nombre=nv_nombre.strip(),
+                                flor=nv_flor.strip(),
+                                color=nv_color.strip(),
+                                dia_inicio=77,
+                                dia_pico=84,
+                                dias_desb=45,
+                                aprov_pp=0.85,
+                                c1=0.40,
+                                c2=0.60,
+                                activo=True
+                            )
                             db.add(nueva)
                             db.commit()
-                            st.success(f"Variedad '{nv_nombre}' agregada al catálogo. La página se recargará.")
+                            st.success(f"Variedad '{nv_nombre}' agregada con fenología estándar (Día Inicio: 77, Pico: 84). Puedes calibrarla en el módulo de Curvas.")
                             st.rerun()
                     else:
                         st.error("Por favor completa todos los campos.")
+
+        with st.expander("➕ Crear Nueva Temporada Comercial MVA", expanded=False):
+            with st.form("form_nueva_temporada", clear_on_submit=True):
+                c_t1, c_t2 = st.columns([2, 1])
+                nueva_temp = c_t1.text_input("Nombre de la Nueva Temporada (ej. MADRES, VALENTINE'S DAY, SUMMER)")
+                temp_base = c_t2.selectbox("Copiar estructura base desde:", options=temporadas)
+                if st.form_submit_button("Crear Temporada MVA", type="primary"):
+                    temp_clean = nueva_temp.strip().upper()
+                    if temp_clean:
+                        if temp_clean in [t.upper() for t in temporadas]:
+                            st.warning(f"La temporada '{temp_clean}' ya existe.")
+                        else:
+                            base_recs = [r for r in dist_records if r.temporada == temp_base]
+                            for br in base_recs:
+                                db.add(DistribucionMVA(
+                                    finca=finca_global,
+                                    temporada=temp_clean,
+                                    flor=br.flor,
+                                    color=br.color,
+                                    variedad_nombre=br.variedad_nombre,
+                                    porcentaje=round(br.porcentaje, 4)
+                                ))
+                            db.commit()
+                            st.success(f"Temporada '{temp_clean}' creada exitosamente a partir de '{temp_base}'.")
+                            st.rerun()
+                    else:
+                        st.error("Por favor ingresa un nombre para la nueva temporada.")
 
     # Catálogos maestros para edición
     flores_list = sorted(list(set(
@@ -409,7 +447,7 @@ def render_actas_module(db: Session):
                                     flor=row["Flor"],
                                     color=row["Color"],
                                     variedad_nombre=row["Variedad"],
-                                    porcentaje=row["_pct_num_nuevo"] / 100.0
+                                    porcentaje=round(row["_pct_num_nuevo"] / 100.0, 4)
                                 )
                                 db.add(new_mva)
 
@@ -419,6 +457,12 @@ def render_actas_module(db: Session):
                                         nombre=row["Variedad"],
                                         flor=row["Flor"],
                                         color=row["Color"],
+                                        dia_inicio=77,
+                                        dia_pico=84,
+                                        dias_desb=45,
+                                        aprov_pp=0.85,
+                                        c1=0.40,
+                                        c2=0.60,
                                         activo=True
                                     )
                                     db.add(new_var)
@@ -446,6 +490,12 @@ def render_actas_module(db: Session):
                                             nombre=var_name,
                                             flor=str(row.get("Flor", "")),
                                             color=str(row.get("Color", "")),
+                                            dia_inicio=77,
+                                            dia_pico=84,
+                                            dias_desb=45,
+                                            aprov_pp=0.85,
+                                            c1=0.40,
+                                            c2=0.60,
                                             activo=True
                                         )
                                         db.add(new_var)

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, Date, ForeignKey, Enum
+from sqlalchemy import Column, Integer, String, Float, Boolean, Date, ForeignKey, Enum, CheckConstraint, UniqueConstraint
 from sqlalchemy.orm import relationship
 import enum
 from app.core.database import Base
@@ -89,9 +89,14 @@ class Siembra(Base):
     """
     __tablename__ = "siembras"
 
+    __table_args__ = (
+        CheckConstraint("plantas_sembradas >= 0", name="chk_siembra_plantas_pos"),
+        CheckConstraint("plantas_muertas >= 0", name="chk_siembra_muertas_pos"),
+    )
+
     id = Column(Integer, primary_key=True, index=True)
-    ubicacion_id = Column(Integer, ForeignKey("ubicaciones.id"), nullable=False, index=True)
-    variedad_id = Column(Integer, ForeignKey("variedades.id"), nullable=False, index=True)
+    ubicacion_id = Column(Integer, ForeignKey("ubicaciones.id", ondelete="RESTRICT"), nullable=False, index=True)
+    variedad_id = Column(Integer, ForeignKey("variedades.id", ondelete="RESTRICT"), nullable=False, index=True)
     
     fecha_siembra = Column(Date, nullable=False, index=True)
     area_m2 = Column(Float, nullable=False, default=0.0)
@@ -100,6 +105,11 @@ class Siembra(Base):
     
     # El estado avanza a medida que pasa el tiempo
     estado = Column(Enum(EstadoSiembra), default=EstadoSiembra.PROGRAMADA, index=True)
+    version_id = Column(Integer, nullable=False, default=1)
+
+    __mapper_args__ = {
+        "version_id_col": version_id
+    }
 
     ubicacion = relationship("Ubicacion", back_populates="siembras")
     variedad = relationship("Variedad", back_populates="siembras")
@@ -115,7 +125,7 @@ class RegistroCorte(Base):
     __tablename__ = "registros_cortes"
 
     id = Column(Integer, primary_key=True, index=True)
-    siembra_id = Column(Integer, ForeignKey("siembras.id"), nullable=False)
+    siembra_id = Column(Integer, ForeignKey("siembras.id", ondelete="CASCADE"), nullable=False, index=True)
     
     semana_corte = Column(Integer, nullable=False) # 1, 2, ..., 15
     tallos_recolectados = Column(Integer, nullable=False, default=0)
@@ -131,7 +141,7 @@ class RegistroPerdida(Base):
     __tablename__ = "registros_perdidas"
 
     id = Column(Integer, primary_key=True, index=True)
-    siembra_id = Column(Integer, ForeignKey("siembras.id"), nullable=False)
+    siembra_id = Column(Integer, ForeignKey("siembras.id", ondelete="CASCADE"), nullable=False, index=True)
     
     causa = Column(String, nullable=False) # Ej: "Torcidos", "Mecanico", "Trips"
     cantidad = Column(Integer, nullable=False, default=0)
@@ -154,6 +164,10 @@ class DistribucionMVA(Base):
     variedad_nombre = Column(String, nullable=False)                  # Nombre de la variedad
     porcentaje = Column(Float, nullable=False, default=0.0)           # Ej: 0.9 (90%)
 
+    __table_args__ = (
+        UniqueConstraint("finca", "temporada", "flor", "color", "variedad_nombre", name="uq_distribucion_mva"),
+    )
+
 
 class FastTrackMVA(Base):
     """
@@ -169,6 +183,10 @@ class FastTrackMVA(Base):
     variedad_nombre = Column(String, nullable=False)                  # Ej: Dropshot, Linette
     breeder = Column(String, nullable=True)
     observaciones = Column(String, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("finca", "flor", "color", "variedad_nombre", name="uq_fasttrack_mva"),
+    )
 
 
 # =============================================================================
@@ -415,8 +433,8 @@ class JornadaLaboral(Base):
 
 class PlanAprobadoDetallado(Base):
     """
-    Plan de Produccion Detallado con fechas sincronizadas de Cosecha, Siembra y Enraizamiento,
-    esquejes y camas proyectadas por variedad.
+    Plan de Produccion Detallado con fechas sincronizadas de Cosecha, Siembra, Enraizamiento
+    y Recepcion en Cuarto Frio, esquejes y camas proyectadas por variedad.
     """
     __tablename__ = "plan_aprobado_detallado"
 
@@ -427,6 +445,7 @@ class PlanAprobadoDetallado(Base):
     semana_cosecha = Column(String(20), nullable=False, index=True)
     semana_siembra = Column(String(20), nullable=False, index=True)
     semana_enraizamiento = Column(String(20), nullable=True, index=True)
+    semana_recepcion = Column(String(20), nullable=True, index=True)
     esquejes = Column(Float, default=0.0)
     camas = Column(Float, default=0.0)
 

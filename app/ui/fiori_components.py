@@ -19,8 +19,7 @@ PAGE_FRIENDLY_LABELS = {
     "Plan de Producción (MVA)": "📋 Plan Maestro de Producción",
     "Ocupación de Área y Capacidad": "🏗️ Ocupación",
     "Pedido Material Vegetal": "🌱 Pedido de Esquejes",
-    "Plan de Enraizamiento": "🌿 Plan de Enraizamiento",
-    "Plan de Siembra": "🚜 Plan de Siembra en Campo",
+    "Plan de Enraizamiento": "🌿 Plan de Enraizamiento y Entrega a Campo",
     "Curvas e Índices (Campo)": "📊 Rendimiento e Histórico en Campo",
     "Calibración de Curvas": "🎯 Ajuste y Precisión de Curvas"
 }
@@ -213,18 +212,30 @@ def render_dashboard_kpi_cards(engine, db):
         seg_html_list.append(f'<div style="width: {f_pct:.1f}%; height: 100%; background-color: {c_color};" title="{rf["Flor"]}: {f_pct:.1f}%"></div>')
     seg_html = "".join(seg_html_list) if seg_html_list else '<div style="width: 100%; height: 100%; background-color: #0057D2;"></div>'
 
-    # 0. Cálculo de esquejes en tránsito en bancos (ciclo activo de permanencia de 3 semanas: 21 días)
+    # 0. Cálculo de esquejes en tránsito en bancos (SSOT: SQLite vía database_sync_service)
     total_esquejes_bancos = 0
     total_bandejas_bancos = 0
     camas_proyectadas_bancos = 0.0
     semanas_bancos_str = "3 semanas"
     try:
-        if os.path.exists("Ejecucion_Real_Enraizamiento.csv"):
+        from app.services.database_sync_service import obtener_ejecucion_enraizamiento_df
+        from app.services.enraizamiento_service import normalizar_codigo_semana
+        df_ej = obtener_ejecucion_enraizamiento_df(db)
+        if df_ej.empty and os.path.exists("Ejecucion_Real_Enraizamiento.csv"):
             df_ej = pd.read_csv("Ejecucion_Real_Enraizamiento.csv", encoding="utf-8")
-            from app.services.enraizamiento_service import normalizar_codigo_semana
-            df_ej["Semana_Enraizamiento"] = df_ej["Semana_Enraizamiento"].apply(normalizar_codigo_semana)
+        if not df_ej.empty and "Esquejes_Reales" in df_ej.columns:
+            df_ej["Semana_Enraizamiento"] = df_ej["Semana_Enraizamiento"].astype(str).apply(normalizar_codigo_semana)
             df_ej = df_ej[df_ej["Semana_Enraizamiento"].str.len() >= 6]
             df_ej = df_ej.drop_duplicates(subset=["Semana_Enraizamiento", "Variedad"], keep="last")
+            df_ej["Esquejes_Reales"] = pd.to_numeric(df_ej["Esquejes_Reales"], errors="coerce").fillna(0).astype(int)
+            if "Bandejas_Reales" not in df_ej.columns:
+                df_ej["Bandejas_Reales"] = (df_ej["Esquejes_Reales"] / 112.0).round().astype(int)
+            else:
+                df_ej["Bandejas_Reales"] = pd.to_numeric(df_ej["Bandejas_Reales"], errors="coerce").fillna(df_ej["Esquejes_Reales"] / 112.0).astype(int)
+            if "Camas_Reales" not in df_ej.columns:
+                df_ej["Camas_Reales"] = (df_ej["Esquejes_Reales"] / 4478.0).round(1)
+            else:
+                df_ej["Camas_Reales"] = pd.to_numeric(df_ej["Camas_Reales"], errors="coerce").fillna(df_ej["Esquejes_Reales"] / 4478.0).astype(float)
             df_con_datos = df_ej[df_ej["Esquejes_Reales"] > 0].groupby("Semana_Enraizamiento")[["Esquejes_Reales", "Bandejas_Reales", "Camas_Reales"]].sum().reset_index()
             if not df_con_datos.empty:
                 ultimas_3 = df_con_datos.tail(3)
@@ -243,7 +254,7 @@ def render_dashboard_kpi_cards(engine, db):
         with st.container(border=True):
             st.markdown(
                 f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="min-height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌿 Enraizamiento</span>
                         <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">{semanas_bancos_str}</span>
@@ -267,7 +278,7 @@ def render_dashboard_kpi_cards(engine, db):
         with st.container(border=True):
             st.markdown(
                 f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="min-height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌸 Variedades en Campo</span>
                         <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #EBF5ED; color: #106333;">{len(df_flor)} especies</span>
@@ -291,7 +302,7 @@ def render_dashboard_kpi_cards(engine, db):
         with st.container(border=True):
             st.markdown(
                 f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="min-height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📐 Área Sembrada</span>
                         <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">{pct_area:.1f}% uso</span>
@@ -315,7 +326,7 @@ def render_dashboard_kpi_cards(engine, db):
         with st.container(border=True):
             st.markdown(
                 f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="min-height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🚜 Plano de Siembras</span>
                         <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #FFF4E5; color: #D97706;">{pct_camas:.1f}% techo</span>
@@ -339,7 +350,7 @@ def render_dashboard_kpi_cards(engine, db):
         with st.container(border=True):
             st.markdown(
                 f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="min-height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Plantas Sembradas</span>
                         <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #F1F5F9; color: #475569;">{densidad_campo:.1f} pl/m²</span>

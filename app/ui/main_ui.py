@@ -24,7 +24,7 @@ from app.core.database import SessionLocal, engine
 
 from app.models.models import Variedad
 
-from app.services.forecast_service import generar_forecast_13wk, isocalendar_to_string
+from app.services.forecast_service import isocalendar_to_string
 
 from app.services.alertas_service import render_panel_alertas_sop, obtener_alertas_sop
 
@@ -150,20 +150,12 @@ MODULE_METADATA = {
         "badge_type": "ok"
     },
     "Plan de Enraizamiento": {
-        "breadcrumb": "ENRAIZAMIENTO Y SIEMBRA > PLAN DE ENRAIZAMIENTO",
-        "title": "Plan Semanal de Enraizamiento",
-        "subtitle": "Organización diaria de bandejas de 112 cavidades, días de permanencia y registro de lo clavado.",
-        "floorplan": "Vista: Trabajo Semanal de Enraizamiento",
-        "badge": "Semana 42: 466k",
+        "breadcrumb": "PROPAGACIÓN Y CAMPO > PLAN DE ENRAIZAMIENTO Y ENTREGA A CAMPO",
+        "title": "Plan de Enraizamiento y Entrega a Campo (W+3)",
+        "subtitle": "Gestión operativa de recepción, inventario en frío, clavado semanal y emisión del plano de trasplante a camas de campo.",
+        "floorplan": "Vista: Enraizamiento y Trasplante a Campo",
+        "badge": "Semana Activa",
         "badge_type": "ok"
-    },
-    "Plan de Siembra": {
-        "breadcrumb": "ENRAIZAMIENTO Y SIEMBRA > PLAN DE SIEMBRA EN CAMPO",
-        "title": "Plan Semanal de Siembra en Campo",
-        "subtitle": "Programación de trasplante a camas definitivas usando únicamente las bandejas que ya completaron su enraizamiento.",
-        "floorplan": "Vista: Trabajo Semanal en Campo",
-        "badge": "Operación Activa",
-        "badge_type": "info"
     }
 }
 
@@ -407,37 +399,23 @@ if modulo == "Dashboard General":
             )
 
             if uploaded_pedido is not None:
-
-                st.caption("ℹ️ **Lógica S&OP:** Actualiza semanas y conserva histórico.")
-
+                st.caption(f"ℹ️ **Archivo:** `{uploaded_pedido.name}` (Sincroniza semanas y conserva histórico).")
                 if st.button("Procesar y Sincronizar Pedido", type="primary", width="stretch", key="btn_proc_pedido"):
-
                     with st.spinner("Sincronizando pedido y preservando semanas históricas..."):
-
                         from app.services.mva_service import sincronizar_pedido_consolidado_master
-
                         res_sync = sincronizar_pedido_consolidado_master(uploaded_pedido)
-
                         if res_sync.get("status") == "success":
-
+                            obtener_forecast_3_tramos_cached.clear()
+                            st.cache_data.clear()
                             n_act = len(res_sync['semanas_actualizadas'])
-
                             n_hist = len(res_sync['semanas_historicas_preservadas'])
-
                             s_min = res_sync['semana_min']
-
                             s_max = res_sync['semana_max']
-
                             st.session_state["ver_upload_pedido"] += 1
-
                             st.session_state["flash_pedido_success"] = f"✅ Pedido sincronizado: {n_act} semanas actualizadas y {n_hist} semanas históricas conservadas (Total: {s_min} a {s_max}, {res_sync['total_variedades']} variedades)."
-
                             st.toast("✅ Pedido Consolidado sincronizado con éxito.")
-
                             st.rerun()
-
                         else:
-
                             st.error(f"Error procesando pedido: {res_sync.get('message', 'Desconocido')}")
 
                 
@@ -511,10 +489,10 @@ elif modulo == "ForeCast y Exportación":
     ciclos_fc = None
     
     with st.spinner(f"Construyendo balance S&OP en 3 tramos ({vista})..."):
-        from app.services.mva_service import generar_forecast_3_tramos, llenar_plantilla_52_semanas
+        from app.services.mva_service import llenar_plantilla_52_semanas
         
         
-        import json
+        # json already imported
         p_json = json.dumps(params_flor_fc, sort_keys=True) if params_flor_fc else None
         df_forecast = obtener_forecast_3_tramos_cached(
             alpha=alpha_fc, 
@@ -534,7 +512,7 @@ elif modulo == "ForeCast y Exportación":
         st.info(f"💡 **Arquitectura S&OP Oficial en 3 Tramos:** "
                 f"🟢 **Tramo 1 {t1_lbl}:** Inventario Vivo en Suelo (plano actual). | "
                 f"🟠 **Tramo 2 {t2_lbl}:** Proyección del Enraizamiento Ejecutado en Plataforma. | "
-                f"🟣 **Tramo 3 {t3_lbl}:** Proyección del Enraizamiento del Material Vegetal Planificado (MVA).")
+                f"🟣 **Tramo 3 {t3_lbl}:** Proyección del Pedido Consolidado de Material Vegetal (MVA).")
         
     if df_forecast.empty:
         st.warning("No hay datos suficientes para generar el forecast.")
@@ -548,32 +526,30 @@ elif modulo == "ForeCast y Exportación":
         else: # Personalizado
             semanas_futuras = [s for s in semanas_cols if sem_desde <= s <= sem_hasta]
             
-        # Cargar Plan de Producción Aprobado (Demanda Comercial)
-        plan_aprobado_path = "Plan_Aprobado.csv"
+        # Cargar Plan de Producción Aprobado (Demanda Comercial) directamente de SQLite
+        from app.services.database_sync_service import obtener_plan_aprobado_df
         plan_series_cap = pd.Series(0.0, index=semanas_futuras)
         df_plan_app = pd.DataFrame()
         
-        if os.path.exists(plan_aprobado_path):
-            try:
-                df_plan_app = pd.read_csv(plan_aprobado_path)
+        try:
+            df_plan_app = obtener_plan_aprobado_df(db)
+            if not df_plan_app.empty and 'Semana' in df_plan_app.columns:
                 col_capacidad = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_plan_app.columns else 'Suma de Tallos'
+                def clean_semana(val):
+                    if pd.isna(val): return ""
+                    try: return str(int(float(val)))
+                    except: return str(val).strip()
+                        
+                df_plan_app['Semana'] = df_plan_app['Semana'].apply(clean_semana)
                 
-                if 'Semana' in df_plan_app.columns:
-                    def clean_semana(val):
-                        if pd.isna(val): return ""
-                        try: return str(int(float(val)))
-                        except: return str(val).strip()
-                            
-                    df_plan_app['Semana'] = df_plan_app['Semana'].apply(clean_semana)
-                    
-                    if col_capacidad in df_plan_app.columns:
-                        df_plan_grp_cap = df_plan_app.groupby('Semana')[col_capacidad].sum()
-                        for sem_fut in semanas_futuras:
-                            sem_clean = sem_fut.split(" ")[0]
-                            if sem_clean in df_plan_grp_cap.index:
-                                plan_series_cap[sem_fut] = df_plan_grp_cap[sem_clean]
-            except Exception as e:
-                st.warning(f"No se pudo leer el Plan Aprobado: {e}")
+                if col_capacidad in df_plan_app.columns:
+                    df_plan_grp_cap = df_plan_app.groupby('Semana')[col_capacidad].sum()
+                    for sem_fut in semanas_futuras:
+                        sem_clean = sem_fut.split(" ")[0]
+                        if sem_clean in df_plan_grp_cap.index:
+                            plan_series_cap[sem_fut] = df_plan_grp_cap[sem_clean]
+        except Exception as e:
+            st.warning(f"No se pudo leer el Plan Aprobado desde SQLite: {e}")
 
         # RESUMEN EJECUTIVO PREVIO A LAS PESTAÑAS
         fc_agrupado = pd.Series(0.0, index=semanas_futuras)
@@ -775,7 +751,7 @@ elif modulo == "ForeCast y Exportación":
                     last_pt = cfg_t2[-1] if cfg_t2 else (cfg_t1[-1] if cfg_t1 else None)
                     plot_x_t3 = ([last_pt] if last_pt else []) + cfg_t3
                     plot_y_t3 = [fc_agrupado.get(s, 0) for s in plot_x_t3]
-                    t3_name = f"3. Material Vegetal Planificado MVA ({cfg_t3[0]}+)"
+                    t3_name = f"3. Pedido Consolidado MVA ({cfg_t3[0]}+)"
                     fig_fc.add_trace(go.Scatter(
                         x=plot_x_t3,
                         y=plot_y_t3,
@@ -783,7 +759,7 @@ elif modulo == "ForeCast y Exportación":
                         name=t3_name,
                         line=dict(color='#7C3AED', width=3.2, dash='solid'),
                         marker=dict(size=7, symbol='diamond'),
-                        hovertemplate="<b>Semana %{x}</b><br>🟣 Material Vegetal Pedido (MVA): %{y:,.0f} tallos<extra></extra>"
+                        hovertemplate="<b>Semana %{x}</b><br>🟣 Pedido Consolidado (MVA): %{y:,.0f} tallos<extra></extra>"
                     ))
 
                 # Trazo 4: Plan de Producción Aprobado (Azul SAP Fiori #0057D2 dash)
@@ -1279,7 +1255,7 @@ elif modulo == "Programación Diaria y Temporadas":
     import math
     from datetime import date, timedelta
     from app.services.forecast_service import isocalendar_to_string
-    from app.services.mva_service import generar_forecast_3_tramos
+    # generar_forecast_3_tramos already imported above
     from app.ui.styles import render_fiori_table_html, estilizar_figura_plotly
     from app.services.enraizamiento_service import (
         HORAS_JORNADA, 
@@ -1689,14 +1665,12 @@ elif modulo == "Programación Diaria y Temporadas":
         st.markdown("#### 🏆 Balance de Oferta Biológica vs. Plan de Producción por Temporada")
         st.caption("Consolidación sobre el horizonte anual oficial de 52 semanas en 3 tramos.")
 
-        # Cargar Plan Aprobado
-        df_plan_app_s = pd.DataFrame()
-        plan_path = "Plan_Aprobado.csv"
-        if os.path.exists(plan_path):
-            try:
-                df_plan_app_s = pd.read_csv(plan_path)
-            except Exception:
-                df_plan_app_s = pd.DataFrame()
+        # Cargar Plan Aprobado directamente de SQLite
+        from app.services.database_sync_service import obtener_plan_aprobado_df
+        try:
+            df_plan_app_s = obtener_plan_aprobado_df(db)
+        except Exception:
+            df_plan_app_s = pd.DataFrame()
 
         # Construir series semanales de demanda y oferta
         cols_hz = [col for col in df_52.columns if str(col).startswith('202')]
@@ -2355,13 +2329,14 @@ elif modulo == "Plan de Producción (MVA)":
                                 res_sync = sincronizar_plan_maestro_y_detallado(
                                     df_produccion, 
                                     df_backwards=df_backwards, 
-                                    db=db
+                                    db=db,
+                                    actualizar_detallado=False
                                 )
                                 num_nuevas = len(res_sync['nuevas_semanas'])
                                 s_min = min(res_sync['nuevas_semanas']) if num_nuevas > 0 else "-"
                                 s_max = max(res_sync['nuevas_semanas']) if num_nuevas > 0 else "-"
                                 st.success(f"✅ ¡Plan consolidado y guardado permanentemente! Se actualizaron {num_nuevas} semanas ({s_min} a {s_max}).")
-                                st.info("🔄 Sincronización completa: 'Plan_Aprobado.csv' y 'Plan_Aprobado_Detallado.csv' quedaron 100% alineados. Los módulos de ForeCast, Pedido y Enraizamiento se actualizaron automáticamente.")
+                                st.info("🔄 Sincronización completa: 'Plan_Aprobado.csv' actualizado con el Plan de Producción acordado. La Oferta de Cosecha (Tramo 3) se mantiene fiel al Pedido Consolidado de Material Vegetal aprobado.")
 
                                 # Limpiar estado temporal y refrescar
                                 if "df_contra" in st.session_state: del st.session_state["df_contra"]
@@ -2417,10 +2392,6 @@ elif modulo == "Pedido Material Vegetal":
 elif modulo == "Plan de Enraizamiento":
     from app.ui.enraizamiento_ui import render_enraizamiento_module
     render_enraizamiento_module(db)
-
-elif modulo == "Plan de Siembra":
-    from app.ui.siembra_ui import render_siembra_module
-    render_siembra_module(db)
 
 # Asegurar cierre limpio de sesión al finalizar cada ciclo de render
 try:

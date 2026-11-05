@@ -2,8 +2,8 @@
 
 > **Memoria Institucional y Documentación Maestra del Proyecto**  
 > *Plataforma Integrada de Planeación de Demanda, Capacidad, Propagación y Campo*  
-> **Última Actualización:** 2026-10-29 | **Estándar Visual:** SAP Fiori Horizon UI  
-> **Estado Técnico:** 10/10 Módulos Operativos (0 Runtime Exceptions, 0 Pyflakes Warnings)
+> **Última Actualización:** 2026-11-05 | **Estándar Visual:** SAP Fiori Horizon UI  
+> **Estado Técnico:** 9 Módulos Operativos Esbeltos (0 Runtime Exceptions, 0 Pyflakes Warnings)
 
 ---
 
@@ -13,12 +13,12 @@ La plataforma automatiza el ciclo integral de **Sales & Operations Planning (S&O
 
 El sistema garantiza:
 1. **Coherencia Matemática Plurianual:** Unificación entre inventario vivo en suelo, ejecución real en propagación y pedidos comerciales de material vegetal sin vacíos de proyección.
-2. **Experiencia de Usuario Institucional:** Adopción total del **Sistema de Diseño SAP Fiori Horizon**, con tarjetas ejecutivas de 122px de altura simétrica, lenguaje 100% ciudadano y tablas corporativas interactivas (`render_fiori_table_html`).
-3. **Gobierno y Trazabilidad Agronómica:** Bloqueo estricto que impide programar labores de campo sobre material vegetal no confirmado biológicamente en propagación.
+2. **Experiencia de Usuario Institucional:** Adopción total del **Sistema de Diseño SAP Fiori Horizon**, con bandas de estado ejecutivas Fiori de ancho completo (`render_fiori_status_band`), lenguaje 100% ciudadano y tablas corporativas interactivas (`render_fiori_table_html`).
+3. **Flujo Esbelto y Trazabilidad Biológica:** Integración natural del flujo de propagación y campo: Enraizamiento ($W$) entrega directamente el Plano Oficial de Trasplante a Campo ($W+3$) con descargas PDF/Excel en un solo módulo, evitando digitación manual duplicada de camas que ya gestiona el ERP central (WebFlowers).
 
 ---
 
-## 2. Mapa Arquitectónico de los 10 Módulos
+## 2. Mapa Arquitectónico de los 9 Módulos
 
 ```mermaid
 flowchart TD
@@ -26,29 +26,26 @@ flowchart TD
     M1 --> M5["5. 🏗️ Ocupación<br/>(Censo y 52 Semanas)"]
     
     M4["4. 📋 Plan Maestro (MVA)<br/>(Actas INV y Mix Comercial)"] --> M6["6. 🌱 Pedido Esquejes<br/>(Abastecimiento Propagación)"]
-    M6 --> M7["7. 🌿 Plan Enraizamiento<br/>(Clavado y Banco Frío)"]
-    M7 --> M8["8. 🚜 Plan de Siembra<br/>(Trasplante a Campo)"]
+    M6 --> M7["7. 🌿 Plan Enraizamiento y Entrega a Campo<br/>(Recepción, Clavado y Plano Trasplante W+3)"]
     
     M2 --> M3["3. 📅 Corte Diario<br/>(Calendario y Jornadas)"]
-    M8 --> M9["9. 📊 Curvas e Índices<br/>(Fenología y Rendimientos)"]
-    M9 --> M10["10. 🎯 Calibración Curvas<br/>(Optimización ML Segmentada)"]
+    M7 --> M8["8. 📊 Rendimiento e Histórico en Campo<br/>(Fenología y Rendimientos)"]
+    M8 --> M9["9. 🎯 Ajuste y Precisión de Curvas<br/>(Optimización ML Segmentada)"]
     
-    M5 -.->|Bloques Libres| M8
-    M7 -.->|Trazabilidad W-3| M8
+    M1 -.->|Ingesta WebFlowers / Excel| M2
 ```
 
 | # | Módulo | Archivo UI | Servicio Principal | Función Clave |
 | :-: | :--- | :--- | :--- | :--- |
-| **1** | **🏠 Tablero General** | `app/ui/main_ui.py` | `alertas_service.py` | KPIs consolidados (122px), semáforo S&OP y resumen fenológico de cultivo. |
+| **1** | **🏠 Tablero General** | `app/ui/main_ui.py` | `alertas_service.py` | KPIs consolidados, semáforo S&OP, ingesta directa de siembras reales de WebFlowers (`Siembra Actual (16).xlsx`) y sincronización atómica. |
 | **2** | **📈 Proyección de Cosecha** | `app/ui/main_ui.py` | `mva_service.py`<br/>`forecast_service.py` | Curva S&OP continua en 3 tramos (Suelo + Ejecutado Real + Pedido Aprobado), sin baches en San Valentín. Descarga de plantillas de 13 y 52 semanas. |
 | **3** | **📅 Corte Diario y Temporadas** | `app/ui/main_ui.py` | `produccion_service.py` | Distribución porcentual y asignación entera de tallos por día de la semana, respetando jornadas efectivas (46.5h) y festivos de Colombia. |
 | **4** | **📋 Plan Maestro de Producción** | `app/ui/actas_ui.py` | `mva_service.py` | Configuración del mix comercial por flor/color según Actas del Comité INV y portafolio de variedades de prueba (Fast Track). |
 | **5** | **🏗️ Ocupación** | `app/ui/ocupacion_ui.py` | `ocupacion_service.py` | Auditoría física de bloques (B01-B06 e INV) frente a `Planos sección.csv` (61,878 m²), balance estacional 52w y nivelación quirúrgica de picos. |
-| **6** | **🌱 Pedido de Esquejes** | `app/ui/pedido_ui.py` | `mva_service.py`<br/>`ocupacion_service.py` | Generación y exportación de requerimientos de esquejes a proveedores externos a +24 semanas, con detección de semanas de alta temporada (`config_temporadas.json`). |
-| **7** | **🌿 Plan de Enraizamiento** | `app/ui/enraizamiento_ui.py` | `enraizamiento_service.py` | Hoja de ruta semanal en bancos de propagación, compensación jerárquica de inventario en cuarto frío, registro de clavado real y auditoría plurianual. |
-| **8** | **🚜 Plan de Siembra en Campo** | `app/ui/siembra_ui.py` | `siembra_service.py` | Plano operativo semanal con asignación dinámica a bloques con camas libres, cuadrilla (1,700 pl/h), grilla de digitación física de camas, calibración del plano de camas (cortinas/líneas) y generación automática del archivo de entrada para el robot RPA de WebFlowers en SharePoint. |
-| **9** | **📊 Rendimiento e Histórico** | `app/ui/curvas_ui.py` | `forecast_service.py` | Análisis de curvas de extracción real ($C_1$ a $C_{15}$), porcentajes de aprovechamiento histórico y simulación por tipo de flor. |
-| **10** | **🎯 Ajuste y Precisión** | `app/ui/accuracy_ui.py` | `calibracion_service.py` | Ingesta de reportes PER4 de Webflowers (`ReporteEstimadosVSRecepcion.xls`), grilla de 2,000 simulaciones y optimización segmentada por flor ($\alpha$ y ciclos). |
+| **6** | **🌱 Pedido de Esquejes** | `app/ui/pedido_ui.py` | `mva_service.py`<br/>`ocupacion_service.py` | Generación y exportación de requerimientos de esquejes a proveedores externos a +24 semanas con estándar institucional único de 5,200 esquejes/cama y consulta directa a SQLite. |
+| **7** | **🌿 Plan de Enraizamiento y Entrega a Campo** | `app/ui/enraizamiento_ui.py` | `enraizamiento_service.py`<br/>`siembra_service.py` | Flujo guiado en 5 pasos: 1. Recepción e inventario en frío, 2. Plano de clavado, 3. Registro de ejecutado real, 4. **Plano de Trasplante a Campo ($W+3$)** con emisión de PDF 1 pág y Excel, 5. Histórico y auditoría. |
+| **8** | **📊 Rendimiento e Histórico** | `app/ui/curvas_ui.py` | `forecast_service.py` | Análisis de curvas de extracción real ($C_1$ a $C_{15}$), porcentajes de aprovechamiento histórico y simulación por tipo de flor. |
+| **9** | **🎯 Ajuste y Precisión** | `app/ui/accuracy_ui.py` | `calibracion_service.py` | Ingesta de reportes PER4 de Webflowers (`ReporteEstimadosVSRecepcion.xls`), grilla de 2,000 simulaciones y optimización segmentada por flor ($\alpha$ y ciclos). |
 
 ---
 
@@ -65,26 +62,39 @@ flowchart TD
    - Tramo 2 ($> \text{Semana Actual}$ hasta límite de propagación $\le \text{W}43$): Lotes efectivamente clavados en enraizamiento.
    - Tramo 3 ($> \text{W}43$): Pedido maestro de material vegetal aprobado (`Plan_Aprobado_Detallado.csv`).
    - Esta continuidad elimina el agujero artificial del 50% en las semanas de San Valentín 202701 a 202705.
-2. **Capacidad Estándar de Cama en Campo:**
-   - 1 Cama estándar = 5,200 esquejes / plántulas enraizadas (~46.4 bandejas de 112 cavidades).
+2. **Capacidad y Arquitectura de Camas en Campo (2 Niveles):**
+   - **Nivel 1 (Macro S&OP y Contrapropuesta):** Utiliza el **Promedio Ponderado Físico Real de la Finca** ($53.26\text{ m}^2 \times 87.1\text{ pl/m}^2 = \mathbf{4,639\text{ plantas útiles por cama}}$ / $\mathbf{4,871\text{ esquejes}}$ con 5.0% buffer de propagación), eliminando distorsiones y manteniendo la proyección en el centro de la banda de cumplimiento ($95\% - 110\%$).
+   - **Nivel 2 (Micro Operativo en Campo - Módulo 8):** Al asignar el bloque libre para trasplante, se aplica la capacidad geométrica instalada de cada sección (desde $4,296\text{ pl/cama}$ en los Bloques 05 y 06 con camas de $49\text{ m}^2$, hasta $5,004\text{ pl/cama}$ en el Bloque 03 con camas de $57.5\text{ m}^2$).
    - El rendimiento estándar de mano de obra en trasplante a campo es de **1,700 plántulas por hora-hombre** (parametrizable por el usuario).
 3. **Asignación Dinámica de Bloques:**
    - La asignación de camas a sembrar no es teórica ni estática; consulta en vivo `calcular_ocupacion_semanal_52w(db)` para dirigir los lotes a los bloques con camas libres reales de rotación (ej. Bloque 06 y Bloque 03).
 4. **Trazabilidad y Bloqueo Operativo (W-3):**
    - El plano de siembra de una semana $S$ requiere obligatoriamente que la semana de enraizamiento origen $S - 3$ cuente con su registro de **Ejecución Real de Clavado**. No se simula ejecución al 100% si no hubo clavado físico.
-5. **Cadena de Suministro y Fenología del Material Vegetal:**
-   - **Recepción física en finca (Cuarto Frío):** Semana $S_{\text{recepción}} = S_{\text{siembra}} - 4\text{ semanas}$. El esqueje permanece **1 semana** en cámara de frío aclimatando.
-   - **Enraizamiento en banco de propagación:** Semana $S_{\text{clavado}} = S_{\text{siembra}} - 3\text{ semanas}$. Permanece **3 semanas exactas (21 días)** en bandejas de 112 cavidades bajo nebulización.
-   - **Permanencia total en finca antes de campo:** **4 semanas exactas** (1 sem cuarto frío + 3 sem banco). El pedido debe fijarse estrictamente para arribar en $S_{\text{recepción}}$, evitando arribos anticipados que degraden el material o congestionen cuartos fríos.
-   - **Gobernanza de Temporadas (Extemporáneos y Cancelaciones):**
-     * **Piso Mínimo Garantizado:** 100% del Plan Comercial Aprobado (cubierto mediante Pedidos Extemporáneos con colchón).
-     * **Techo Máximo Permitido:** 115% del Plan Comercial Aprobado ($Plan \times 1.15$).
-     * **Cancelaciones:** Todo excedente neto que supere el **115% del Plan** se cancela oportunamente para evitar sobreocupación física y sobre-ejecución.
+5. **Cadena Logística y Fenológica del Material Vegetal (Cronología 3 Hitos):**
+   - **Hito 1 — Recepción física en finca (Cuarto Frío):** Semana $\mathbf{S_{\text{recepción}} = S_{\text{siembra}} - 4\text{ semanas}}$. El esqueje arriba del proveedor y permanece **1 semana** en cámara de frío aclimatando. Utilizado directamente por Compras para emitir órdenes a breeders.
+   - **Hito 2 — Enraizamiento en bancos (Propagación):** Semana $\mathbf{S_{\text{enraizamiento}} = S_{\text{siembra}} - 3\text{ semanas}}$. Permanece **3 semanas exactas (21 días)** en bandejas de 112 cavidades bajo nebulización. Utilizado por la nave de propagación.
+   - **Hito 3 — Trasplante a campo (Operación Agrícola):** Semana $\mathbf{S_{\text{siembra}}}$. Plántula enraizada sembrada en suelo. Utilizado por agronomía y cuadrillas.
+   - **Permanencia total en finca antes de campo:** **4 semanas exactas** (1 sem cuarto frío + 3 sem banco). El Plan Detallado (`plan_aprobado_detallado` y `Plan_Aprobado_Detallado.csv`) registra de forma explícita las 3 semanas de la cadena para eliminar ambigüedades operativas.
+   - **Gobernanza de Abastecimiento de Esquejes (Estándar Fijo Único e Idempotencia):**
+     * **Estándar Único de Abastecimiento:** **5,200 esquejes por cama** en todas las ventanas de pedido (Regular en Firme, Extemporáneos y Cancelaciones). Este estándar cubre de forma garantizada las pérdidas fitosanitarias, descarte de propagación, mermas de transporte y asegura que ninguna cama en campo quede corta de plántulas.
+     * **Fuente Única de Verdad (SQLite First):** El módulo de Pedido consulta directamente las tablas SQLite `plan_aprobado` y `plan_aprobado_detallado`, eliminando bloqueos de archivos CSV.
+     * **Piso Mínimo Garantizado:** 100% del Plan Comercial Aprobado (cubierto mediante Pedidos Extemporáneos).
+     * **Techo Máximo Permitido:** 115% del Plan Comercial Aprobado ($Plan \times 1.15$). Todo excedente neto que supere el 115% a nivel de Grupo Color se cancela oportunamente protegiendo siempre el 100% del Plan.
+     * **Mapeo de Sincronización:** La sincronización de `plan_aprobado_detallado` mapea atómicamente la columna `semana_recepcion`.
+   - **Gobernanza del Plan de Enraizamiento (Módulo 7 - SQLite First y Aislamiento):**
+     * **Fuente Primaria Relacional (SQLite First):** Las funciones `obtener_semanas_enraizamiento_disponibles`, `generar_plano_enraizamiento_semanal` y `obtener_datos_comparativos_enraizamiento_y_camas` leen directamente de SQLite (`plan_aprobado_detallado`) a través de `obtener_plan_aprobado_detallado_df(db)` en memoria WAL (<5 ms), manteniendo al CSV como fallback secundario.
+     * **Regla Agronómica de Cama Completa:** Toda compensación en cuarto frío se modula en múltiplos de media cama ($\ge 2,600$ esquejes) o cama completa ($5,200$ esquejes). Déficits inferiores a media cama devuelven $0$ esquejes transferidos porque se absorben con la densidad en campo, impidiendo fraccionar camas con micro-lotes de variedades mezcladas.
+     * **Aislamiento Cromático Absoluto:** Las transferencias de compensación están herméticamente restringidas al mismo Grupo Color. Faltantes de colores no cubiertos se reprograman ($+1w$) sin violar la barrera de color.
+     * **Bloqueo Operativo Invulnerable $W-3 \rightarrow W$:** El módulo de siembra en campo (`siembra_service.py`) valida físicamente que la semana $S-3$ tenga registros reales de clavado en propagación con bandejas reales $> 0$; en caso contrario, bloquea la emisión del plano impidiendo programar en suelo material vegetal no producido.
 6. **Redistribución Automática del Plan y Pedidos por Cambio de MVA:**
-   - Los cambios en la matriz de participación varietal (distribucion_mva) no requieren un nuevo archivo de demanda comercial externa.
-   - El sistema ejecuta 
-edistribuir_plan_produccion_con_mva(db) preservando el histórico pasado previo (< semana actual) y redistribuyendo el volumen acordado de cada Flor/Color entre las variedades según los nuevos porcentajes.
-   - Actualiza atómicamente Plan_Aprobado.csv y Plan_Aprobado_Detallado.csv, y sincroniza los pedidos en firme ($\ge 24$ semanas) en PedidoConsolidado_master.xlsx.
+   - Los cambios en la matriz de participación varietal (`distribucion_mva`) no requieren un nuevo archivo de demanda comercial externa.
+   - El sistema ejecuta `redistribuir_plan_produccion_con_mva(db)` preservando el histórico pasado previo (< semana actual) y redistribuyendo el volumen acordado de cada Flor/Color entre las variedades según los nuevos porcentajes.
+   - Actualiza atómicamente `Plan_Aprobado.csv` y `Plan_Aprobado_Detallado.csv`, y sincroniza los pedidos en firme ($\ge 24$ semanas) en `PedidoConsolidado_master.xlsx`.
+   - **Blindaje de Idempotencia y Calidad de Datos en MVA:**
+     * Restricción única relacional `UniqueConstraint('finca', 'temporada', 'flor', 'color', 'variedad_nombre')` en SQLite para prevenir registros duplicados.
+     * Redondeo estricto a 4 decimales (`round(p, 4)`) eliminando residuos de coma flotante.
+     * Creador de nuevas temporadas MVA en interfaz (`actas_ui.py`) con clonación de estructura base.
+     * Inicialización biológica obligatoria (`dia_inicio=77`, `dia_pico=84`, curvas $C_1=0.40, C_2=0.60$) para cualquier nueva variedad creada desde Actas.
 
 ---
 
@@ -118,7 +128,7 @@ edistribuir_plan_produccion_con_mva(db) preservando el histórico pasado previo 
 ---
 
 ## Instrucción para el Asistente en Próximas Sesiones:
-Al retomar el proyecto:
+Al retomar el proyecto el lunes:
 1. Revisa este documento y verifica que el servidor Streamlit esté activo en el puerto 8501 (`python -m streamlit run app/ui/main_ui.py --server.port 8501 --server.headless true`).
-2. Mantén intactos los principios de lenguaje 100% ciudadano, las tarjetas Fiori de 122px y el estándar de tablas `render_fiori_table_html`.
-3. El próximo módulo en la hoja de ruta de modernización y auditoría es **Módulo 9: 📊 Rendimiento e Histórico en Campo (Curvas e Índices)**.
+2. Mantén intactos los principios de lenguaje 100% ciudadano, las mini-tarjetas Fiori Horizon de ~56px en módulos esbeltos y el estándar de tablas `render_fiori_table_html`.
+3. El próximo módulo en la hoja de ruta de modernización y auditoría es **Módulo 9: 🎯 Ajuste y Precisión de Curvas (Calibración Fenológica y Aprobación)** (`app/ui/accuracy_ui.py` y `app/services/calibracion_service.py`).

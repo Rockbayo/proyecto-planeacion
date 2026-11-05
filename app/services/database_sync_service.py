@@ -12,6 +12,7 @@ from datetime import datetime, date
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.core.database import engine, Base, SessionLocal
+from app.services.mva_service import iso_add_weeks
 from app.models.models import (
     CamaFisica,
     SiembraActiva,
@@ -267,13 +268,16 @@ def sincronizar_plan_aprobado_detallado(db: Session = None, forzar: bool = False
         db.query(PlanAprobadoDetallado).delete()
         objs = []
         for _, r in df.iterrows():
+            sem_s = str(int(float(r['Semana_Siembra']))) if pd.notna(r.get('Semana_Siembra')) else ''
+            sem_rec = str(int(float(r['Semana_Recepcion']))) if pd.notna(r.get('Semana_Recepcion')) and str(r.get('Semana_Recepcion')).strip() != '' else (iso_add_weeks(sem_s, -4) if sem_s else '')
             objs.append(PlanAprobadoDetallado(
                 flor=str(r.get('Flor', '')).strip(),
                 color=str(r.get('Color', '')).strip() if pd.notna(r.get('Color')) else '',
                 variedad=str(r.get('Variedad', '')).strip(),
                 semana_cosecha=str(int(float(r['Semana_Cosecha']))) if pd.notna(r.get('Semana_Cosecha')) else '',
-                semana_siembra=str(int(float(r['Semana_Siembra']))) if pd.notna(r.get('Semana_Siembra')) else '',
+                semana_siembra=sem_s,
                 semana_enraizamiento=str(int(float(r['Semana_Enraizamiento']))) if pd.notna(r.get('Semana_Enraizamiento')) else '',
+                semana_recepcion=sem_rec,
                 esquejes=float(pd.to_numeric(r.get('Esquejes', 0), errors='coerce') or 0.0),
                 camas=float(pd.to_numeric(r.get('Camas', 0), errors='coerce') or 0.0)
             ))
@@ -510,6 +514,122 @@ def obtener_disponibilidad_camas_desde_db(db: Session = None) -> tuple[pd.DataFr
 
         return df_camas, dict_ocupadas, resumen
 
+    finally:
+        if close_db:
+            db.close()
+
+
+def obtener_plan_aprobado_df(db: Session = None) -> pd.DataFrame:
+    """
+    Obtiene el Plan de Producción Aprobado (Demanda Comercial) directamente de SQLite (< 5ms).
+    """
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    try:
+        if db.query(PlanAprobado).count() == 0:
+            sincronizar_plan_aprobado(db)
+        recs = db.query(PlanAprobado).all()
+        if not recs:
+            return pd.DataFrame()
+        return pd.DataFrame([{
+            'Semana': str(r.semana).strip(),
+            'Flor': r.flor,
+            'Color': r.color,
+            'Variedad': r.variedad,
+            'Tallos Pedidos (Plan)': float(r.tallos_pedidos or 0.0),
+            'Tallos a Producir (Capacidad)': float(r.tallos_producir or 0.0),
+            'Diferencia': float(r.diferencia or 0.0)
+        } for r in recs])
+    finally:
+        if close_db:
+            db.close()
+
+
+def obtener_plan_aprobado_detallado_df(db: Session = None) -> pd.DataFrame:
+    """
+    Obtiene el Plan Aprobado Detallado (Material Vegetal Planificado / Pedido) directamente de SQLite (< 5ms).
+    """
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    try:
+        if db.query(PlanAprobadoDetallado).count() == 0:
+            sincronizar_plan_aprobado_detallado(db)
+        recs = db.query(PlanAprobadoDetallado).all()
+        if not recs:
+            return pd.DataFrame()
+        return pd.DataFrame([{
+            'Flor': r.flor,
+            'Color': r.color,
+            'Variedad': r.variedad,
+            'Semana_Cosecha': str(r.semana_cosecha).strip(),
+            'Semana_Siembra': str(r.semana_siembra).strip(),
+            'Semana_Enraizamiento': str(r.semana_enraizamiento or '').strip(),
+            'Semana_Recepcion': str(r.semana_recepcion or '').strip(),
+            'Esquejes': int(round(r.esquejes or 0)),
+            'Camas': float(r.camas or 0.0)
+        } for r in recs])
+    finally:
+        if close_db:
+            db.close()
+
+
+def obtener_ejecucion_enraizamiento_df(db: Session = None) -> pd.DataFrame:
+    """
+    Obtiene los lotes de Enraizamiento Real Ejecutados directamente de SQLite (< 5ms).
+    """
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    try:
+        from app.models.models import EjecucionEnraizamiento
+        recs = db.query(EjecucionEnraizamiento).all()
+        if not recs:
+            # Fallback si aún no se ha migrado
+            if os.path.exists("Ejecucion_Real_Enraizamiento.csv"):
+                return pd.read_csv("Ejecucion_Real_Enraizamiento.csv")
+            return pd.DataFrame()
+        return pd.DataFrame([{
+            'Semana_Enraizamiento': r.semana_enraizamiento,
+            'Dia_Clavado': r.dia_clavado,
+            'Fecha_Clavado': str(r.fecha_clavado) if r.fecha_clavado else None,
+            'Flor': r.flor,
+            'Color': r.color,
+            'Variedad': r.variedad,
+            'Bloque_Destino': r.bloque_destino,
+            'Esquejes_Reales': float(r.esquejes_reales or 0.0),
+            'Semana_Siembra_Proyectada': str(r.semana_siembra_proyectada).strip() if r.semana_siembra_proyectada else ''
+        } for r in recs])
+    finally:
+        if close_db:
+            db.close()
+
+
+def obtener_pedidos_consolidados_df(db: Session = None) -> pd.DataFrame:
+    """
+    Obtiene los Pedidos Consolidados de Material Vegetal directamente de SQLite (< 5ms).
+    """
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    try:
+        if db.query(PedidoConsolidado).count() == 0:
+            sincronizar_pedidos_consolidados(db)
+        recs = db.query(PedidoConsolidado).all()
+        if not recs:
+            return pd.DataFrame()
+        return pd.DataFrame([{
+            'Semana_Pedido': str(r.semana_pedido).strip(),
+            'Flor': r.flor,
+            'Color': r.color,
+            'Variedad': r.variedad,
+            'Esquejes': float(r.esquejes or 0.0)
+        } for r in recs])
     finally:
         if close_db:
             db.close()

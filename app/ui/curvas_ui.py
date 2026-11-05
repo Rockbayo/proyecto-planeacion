@@ -10,7 +10,6 @@ Diseño 100% SAP Fiori Horizon en Lenguaje Ciudadano:
 """
 
 import os
-import io
 import datetime
 import streamlit as st
 import pandas as pd
@@ -18,12 +17,10 @@ import plotly.express as px
 from app.models.models import Variedad
 from app.services.curvas_service import (
     obtener_historico_curvas_df,
-    integrar_lotes_camas_piloto,
-    exportar_historico_a_csv_espejo
+    integrar_lotes_camas_piloto
 )
 from app.ui.styles import estilizar_figura_plotly, render_fiori_table_html
 from app.services.variedades_inv_service import (
-    inicializar_datos_variedades_inv,
     obtener_variedades_base,
     calcular_fila_total,
     calcular_fila_total_desbotone,
@@ -45,16 +42,26 @@ def obtener_rango_fechas_semana_iso(anio: int, semana: int) -> tuple[datetime.da
     return lunes_semana, domingo_semana
 
 
-@st.cache_data(ttl=600, show_spinner=False)
-def cargar_historico_curvas_cache(mtime: float) -> pd.DataFrame:
+def obtener_historico_curvas_normalizado(db) -> pd.DataFrame:
     """
-    Carga y normaliza el archivo Historico_Curvas.csv con caché eficiente en memoria.
-    Se invalida automáticamente si la fecha de modificación del archivo cambia.
+    Carga y normaliza el histórico de curvas fenológicas desde SQLite (tabla historico_curvas),
+    con fallback seguro a Historico_Curvas.csv si la base de datos no está disponible.
     """
-    if not os.path.exists('Historico_Curvas.csv'):
-        return pd.DataFrame()
+    df = pd.DataFrame()
+    if db is not None:
+        try:
+            df = obtener_historico_curvas_df(db)
+        except Exception:
+            df = pd.DataFrame()
 
-    df = pd.read_csv('Historico_Curvas.csv')
+    if df.empty and os.path.exists('Historico_Curvas.csv'):
+        try:
+            df = pd.read_csv('Historico_Curvas.csv')
+        except Exception:
+            df = pd.DataFrame()
+
+    if df.empty:
+        return pd.DataFrame()
 
     for f in ['FechaSiembra', 'FechaDesbotone', 'FechaInicioProduccion']:
         if f in df.columns:
@@ -86,286 +93,67 @@ def obtener_mapeo_variedades(db) -> tuple[dict, dict]:
 
 def render_curvas_kpi_cards(tot_ciclos: int, tot_plantas: float, tot_tallos: float,
                            aprov_ponderado: float, prom_dia_inicio: int, prom_dia_pico: int):
-    """Renderiza las 5 Tarjetas Ejecutivas Fiori Horizon siempre al inicio de la pestaña."""
-    k1, k2, k3, k4, k5 = st.columns(5)
-
+    """Renderiza las 5 Mini-Tarjetas Ejecutivas Fiori Horizon compactas."""
     col_aprov = "#047857" if aprov_ponderado >= 0.80 else "#D97706"
-    badge_aprov_bg = "#ECFDF5" if aprov_ponderado >= 0.80 else "#FEF3C7"
-
-    with k1:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Ciclos Totales</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Histórico</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_ciclos:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">lotes</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Lotes cosechados evaluados
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k2:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Plantas Sembradas</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Inicial</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_plantas:,.0f}
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Población vegetal inicial
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k3:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌸 Tallos Cosechados</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Producción</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_tallos:,.0f}
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Corte comercial obtenido
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k4:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📈 Aprovechamiento</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_aprov_bg}; color: {col_aprov};">{aprov_ponderado*100:.1f}%</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {aprov_ponderado*100:.1f}% <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos/pl.</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, aprov_ponderado*100):.1f}%; height: 100%; background-color: {col_aprov}; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Rendimiento real ponderado
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k5:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⏱️ Ciclo Fenológico</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Días</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {prom_dia_inicio} d <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ Pico {prom_dia_pico} d</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Días desde siembra a inicio/pico
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+    cards = [
+        ("🌾 CICLOS TOTALES", f"{tot_ciclos:,} lotes"),
+        ("🌱 PLANTAS SEMBRADAS", f"{tot_plantas:,.0f}"),
+        ("🌸 TALLOS COSECHADOS", f"{tot_tallos:,.0f}"),
+        ("📈 APROVECHAMIENTO", f"<span style='color: {col_aprov};'>{aprov_ponderado*100:.1f}%</span> <small style='font-size: 0.74rem; color: #64748B;'>tallos/pl.</small>"),
+        ("⏱️ CICLO FENOLÓGICO", f"Inicio {prom_dia_inicio} d <small style='font-size: 0.74rem; color: #64748B;'>/ Pico {prom_dia_pico} d</small>")
+    ]
+    cards_html = [
+        f'<div style="flex: 1; min-width: 120px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 10px; text-align: center; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 56px;">'
+        f'<span style="font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">{t}</span>'
+        f'<span style="font-size: 1.08rem; font-weight: 700; color: #0F172A; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.2;">{v}</span>'
+        f'</div>'
+        for t, v in cards
+    ]
+    html = f'<div style="display: flex; gap: 10px; margin: 4px 0 12px 0; width: 100%; box-sizing: border-box; align-items: stretch; overflow-x: auto;">{"".join(cards_html)}</div>'
+    st.markdown(html, unsafe_allow_html=True)
 
 
 def render_ficha_inv_kpi_cards(tot_vars: int, prom_aprov: float, prom_corte_luz: float, prom_desb: float,
                                prom_inicio: float, prom_pico: float, prom_ciclo: float):
-    """Renderiza las 5 Tarjetas Ejecutivas Fiori Horizon al inicio de la pestaña de Ficha INV."""
-    k1, k2, k3, k4, k5 = st.columns(5)
-
-    with k1:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Variedades</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Comité INV</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {tot_vars} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Portafolio en evaluación activa
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k2:
-        with st.container(border=True):
-            col_aprov = "#047857" if prom_aprov >= 0.80 else "#D97706"
-            badge_aprov_bg = "#ECFDF5" if prom_aprov >= 0.80 else "#FEF3C7"
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📈 Aprovechamiento</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_aprov_bg}; color: {col_aprov};">{prom_aprov*100:.1f}%</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {prom_aprov*100:.1f}% <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos/pl.</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, prom_aprov*100):.1f}%; height: 100%; background-color: {col_aprov}; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Rendimiento fenológico comercial
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k3:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">💡 Corte de Luz</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #FEF9C3; color: #854D0E;">Fotoperiodo</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {prom_corte_luz:.0f} d <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">promedio</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Días con luz vegetativa artificial
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k4:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">✂️ Desbotone</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Manejo</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {prom_desb:.0f} d <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">siembra</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Días siembra a poda lateral
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k5:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Arranques / Ciclo</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Cosecha</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {prom_inicio:.0f} d <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ Ciclo {prom_ciclo:.0f} d</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Inicio de corte / Cierre de cama
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+    """Renderiza las 5 Mini-Tarjetas Ejecutivas Fiori Horizon al inicio de la Ficha INV."""
+    col_aprov = "#047857" if prom_aprov >= 0.80 else "#D97706"
+    cards = [
+        ("🌾 VARIEDADES INV", f"{tot_vars} variedades"),
+        ("📈 APROVECHAMIENTO", f"<span style='color: {col_aprov};'>{prom_aprov*100:.1f}%</span> <small style='font-size: 0.74rem; color: #64748B;'>comercial</small>"),
+        ("💡 CORTE DE LUZ", f"{prom_corte_luz:.0f} d <small style='font-size: 0.74rem; color: #64748B;'>fotoperiodo</small>"),
+        ("✂️ DESBOTONE", f"{prom_desb:.0f} d <small style='font-size: 0.74rem; color: #64748B;'>a poda</small>"),
+        ("🎯 DÍAS A PICO", f"{prom_pico:.0f} d <small style='font-size: 0.74rem; color: #64748B;'>/ Ciclo {prom_ciclo:.0f} d</small>")
+    ]
+    cards_html = [
+        f'<div style="flex: 1; min-width: 120px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 10px; text-align: center; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 56px;">'
+        f'<span style="font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">{t}</span>'
+        f'<span style="font-size: 1.08rem; font-weight: 700; color: #0F172A; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.2;">{v}</span>'
+        f'</div>'
+        for t, v in cards
+    ]
+    html = f'<div style="display: flex; gap: 10px; margin: 4px 0 12px 0; width: 100%; box-sizing: border-box; align-items: stretch; overflow-x: auto;">{"".join(cards_html)}</div>'
+    st.markdown(html, unsafe_allow_html=True)
 
 
 def render_labores_kpi_cards(tot_camas_desb: int, horas_desb: float, ops_desb: float,
                              camas_inician_arr: int, camas_liberadas: int):
-    """Renderiza las 5 Tarjetas Ejecutivas Fiori Horizon al inicio de la pestaña de Labores en Cultivo."""
-    k1, k2, k3, k4, k5 = st.columns(5)
-
-    with k1:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">✂️ Desbotone Semanal</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Programación</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #047857; line-height: 1.2;">
-                    {tot_camas_desb:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Camas a intervenir en la semana
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k2:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⏱️ Mano de Obra</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">1 c/h</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {horas_desb:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">horas</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Rendimiento: 1 cama por hora
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k3:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">👥 Personal Desbotone</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">42h/sem</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {ops_desb:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">operarios</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Jornada legal semanal completa
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k4:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Inicio de Arranques</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Cosecha</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #0057D2; line-height: 1.2;">
-                    {camas_inician_arr:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Inician corte comercial esta semana
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with k5:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🏁 Camas que se Liberan</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #FEF9C3; color: #854D0E;">Rotación</span>
-                </div>
-                <div style="font-size: 1.40rem; font-weight: 700; color: #854D0E; line-height: 1.2;">
-                    {camas_liberadas:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px;">
-                    Fin de ciclo / Disponibles para siembra
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+    """Renderiza las 5 Mini-Tarjetas Ejecutivas Fiori Horizon al inicio de Labores."""
+    cards = [
+        ("✂️ DESBOTONE SEMANAL", f"{tot_camas_desb:,} camas"),
+        ("⏱️ HORAS REQUERIDAS", f"{horas_desb:,.0f} h <small style='font-size: 0.74rem; color: #64748B;'>(1 c/h)</small>"),
+        ("👥 PERSONAL DESBOTONE", f"{ops_desb:.1f} operarios"),
+        ("🌾 INICIO ARRANQUES", f"{camas_inician_arr:,} camas"),
+        ("🟢 CAMAS LIBERADAS", f"{camas_liberadas:,} camas")
+    ]
+    cards_html = [
+        f'<div style="flex: 1; min-width: 120px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 10px; text-align: center; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 56px;">'
+        f'<span style="font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">{t}</span>'
+        f'<span style="font-size: 1.08rem; font-weight: 700; color: #0F172A; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.2;">{v}</span>'
+        f'</div>'
+        for t, v in cards
+    ]
+    html = f'<div style="display: flex; gap: 10px; margin: 4px 0 12px 0; width: 100%; box-sizing: border-box; align-items: stretch; overflow-x: auto;">{"".join(cards_html)}</div>'
+    st.markdown(html, unsafe_allow_html=True)
 
 
 def render_curvas_module(db):
@@ -386,15 +174,10 @@ def render_curvas_module(db):
         st.subheader("Análisis de Aprovechamiento y Curvas Reales de Campo")
         st.caption("Comportamiento y rendimiento fenológico real obtenido por tipo de flor o variedad en ciclos cosechados.")
 
-        if not os.path.exists('Historico_Curvas.csv'):
-            st.warning("⚠️ No hay datos históricos disponibles (`Historico_Curvas.csv`). Por favor, cargue un reporte en la pestaña de Ingreso de Datos.")
-            return
-
-        mtime = os.path.getmtime('Historico_Curvas.csv')
-        df_hist = cargar_historico_curvas_cache(mtime).copy()
+        df_hist = obtener_historico_curvas_normalizado(db).copy()
 
         if df_hist.empty:
-            st.warning("⚠️ El archivo histórico está vacío. Por favor cargue registros válidos.")
+            st.warning("⚠️ No hay datos históricos disponibles en la base de datos relacional (`historico_curvas`). Por favor, cargue un reporte en la pestaña de Ingreso de Datos.")
             return
 
         # Cargar información de Flor y Color de la BD maestra
@@ -1190,7 +973,7 @@ def render_curvas_module(db):
                             semana_pico_hist = int(corte_max_hist.replace("Corte ", ""))
                         except Exception:
                             semana_pico_hist = 1
-                        dia_pico_hist = (semana_pico_hist - 1) * 7 + 3
+                        dia_pico_hist = dia_inicio_hist + (semana_pico_hist - 1)
 
                         df_var_n_ciclos = df_var_all.tail(num_ciclos)
                         total_plantas_nuevo = df_var_n_ciclos['NumeroPlantas'].sum() if 'NumeroPlantas' in df_var_n_ciclos.columns else 0
@@ -1216,7 +999,7 @@ def render_curvas_module(db):
                             semana_pico = int(corte_max.replace("Corte ", ""))
                         except Exception:
                             semana_pico = 1
-                        dia_pico_nuevo = (semana_pico - 1) * 7 + 3
+                        dia_pico_nuevo = dias_inicio_nuevo + (semana_pico - 1)
 
                         aprov_suavizado = (aprov_nuevo * alpha) + (aprov_hist * (1 - alpha))
                         dia_inicio_suav = int((dias_inicio_nuevo * alpha) + (dia_inicio_hist * (1 - alpha)))
@@ -1238,6 +1021,7 @@ def render_curvas_module(db):
                             f'Aprov. Reciente (N={num_ciclos})': f"{aprov_nuevo*100:.1f}%",
                             'Aprov. Ponderado': f"{aprov_suavizado*100:.1f}%",
                             'Día Inicio': dia_inicio_suav,
+                            'Días Desb': dias_desb_suav,
                             'Día Pico': dia_pico_suav
                         }
                         for i in range(1, 16):

@@ -254,92 +254,104 @@ def obtener_semanas_enraizamiento_disponibles(
     """
     asegurar_sincronizacion_pedido_y_plan_detallado(db=db, archivo_pedido=archivo_pedido)
 
-    if modo_plan in ["aprobado", "max_capacidad"] and os.path.exists("Plan_Aprobado_Detallado.csv"):
+    if modo_plan in ["aprobado", "max_capacidad"]:
+        df_det = pd.DataFrame()
         try:
-            df_det = pd.read_csv("Plan_Aprobado_Detallado.csv")
-            
-            if correr_variedades:
-                df_det = aplicar_corrimiento_fenologico_a_plan(df_det, db=db)
-                grouped = df_det.groupby('Semana_Enraizamiento').agg(
-                    total_esquejes=('Esquejes', 'sum'),
-                    total_tallos=('Tallos_Esperados', 'sum') if 'Tallos_Esperados' in df_det.columns else ('Esquejes', 'sum'),
-                    total_camas=('Camas', 'sum'),
-                    num_variedades=('Variedad', 'nunique'),
-                    sem_siembra=('Semana_Siembra', 'first'),
-                    sem_cosecha=('Semana_Cosecha', 'first')
-                ).reset_index()
-
-                res = []
-                for _, row in grouped.iterrows():
-                    sem_e = str(row['Semana_Enraizamiento'])
-                    sem_s = str(row['sem_siembra'])
-                    sem_c = str(row['sem_cosecha'])
-                    base_esq = int(row['total_esquejes'])
-                    esq = int(round(base_esq * factor_expansion))
-                    base_tallos = int(row.get('total_tallos', esq * 0.835))
-                    tallos = int(round(base_tallos * factor_expansion))
-                    bandejas = calcular_bandejas_redondeadas(esq)
-                    camas = round(esq / 5200.0, 1)
-                    temp = clasificar_temporada_semana(int(sem_c) if str(sem_c).isdigit() else 202704)
-
-                    res.append({
-                        "Semana_Enraizamiento": sem_e,
-                        "Semana_Enraizamiento_Label": f"S{sem_e[2:]}",
-                        "Semana_Siembra": sem_s,
-                        "Semana_Siembra_Label": f"S{sem_s[2:]}",
-                        "Semana_Cosecha": sem_c,
-                        "Semana_Cosecha_Label": f"S{sem_c[2:]}",
-                        "Temporada": temp,
-                        "Total_Esquejes": esq,
-                        "Total_Tallos": tallos,
-                        "Total_Bandejas_112": bandejas,
-                        "Total_Camas": camas,
-                        "Num_Variedades": int(row['num_variedades'])
-                    })
-
-                res = sorted(res, key=lambda x: x['Semana_Enraizamiento'])
-                return res
-            else:
-                grouped = df_det.groupby('Semana_Siembra').agg(
-                    total_esquejes=('Esquejes', 'sum'),
-                    total_tallos=('Tallos_Esperados', 'sum') if 'Tallos_Esperados' in df_det.columns else ('Esquejes', 'sum'),
-                    num_variedades=('Variedad', 'nunique')
-                ).reset_index()
-
-                res = []
-                for _, row in grouped.iterrows():
-                    sem_s = str(int(float(row['Semana_Siembra'])))
-                    sem_e = restar_semanas_iso(sem_s, SEMANAS_ENRAIZAMIENTO)
-                    base_esq = int(row['total_esquejes'])
-                    esq = int(round(base_esq * factor_expansion))
-                    base_tallos = int(row.get('total_tallos', esq * 0.835))
-                    tallos = int(round(base_tallos * factor_expansion))
-                    bandejas = calcular_bandejas_redondeadas(esq)
-                    camas = round(esq / 5200.0, 1)
-
-                    sem_c = sumar_semanas_iso(sem_s, 11)
-                    sem_c_int = int(sem_c) if sem_c.isdigit() else 202704
-                    temp = clasificar_temporada_semana(sem_c_int)
-
-                    res.append({
-                        "Semana_Enraizamiento": sem_e,
-                        "Semana_Enraizamiento_Label": f"S{sem_e[2:]}",
-                        "Semana_Siembra": sem_s,
-                        "Semana_Siembra_Label": f"S{sem_s[2:]}",
-                        "Semana_Cosecha": sem_c,
-                        "Semana_Cosecha_Label": f"S{sem_c[2:]}",
-                        "Temporada": temp,
-                        "Total_Esquejes": esq,
-                        "Total_Tallos": tallos,
-                        "Total_Bandejas_112": bandejas,
-                        "Total_Camas": camas,
-                        "Num_Variedades": int(row['num_variedades'])
-                    })
-
-                res = sorted(res, key=lambda x: x['Semana_Enraizamiento'])
-                return res
+            from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
+            df_det = obtener_plan_aprobado_detallado_df(db=db)
         except Exception:
-            pass
+            df_det = pd.DataFrame()
+
+        if df_det.empty and os.path.exists("Plan_Aprobado_Detallado.csv"):
+            try:
+                df_det = pd.read_csv("Plan_Aprobado_Detallado.csv")
+            except Exception:
+                df_det = pd.DataFrame()
+
+        if not df_det.empty:
+            try:
+                if correr_variedades:
+                    df_det = aplicar_corrimiento_fenologico_a_plan(df_det, db=db)
+                    grouped = df_det.groupby('Semana_Enraizamiento').agg(
+                        total_esquejes=('Esquejes', 'sum'),
+                        total_tallos=('Tallos_Esperados', 'sum') if 'Tallos_Esperados' in df_det.columns else ('Esquejes', 'sum'),
+                        total_camas=('Camas', 'sum'),
+                        num_variedades=('Variedad', 'nunique'),
+                        sem_siembra=('Semana_Siembra', 'first'),
+                        sem_cosecha=('Semana_Cosecha', 'first')
+                    ).reset_index()
+
+                    res = []
+                    for _, row in grouped.iterrows():
+                        sem_e = str(row['Semana_Enraizamiento'])
+                        sem_s = str(row['sem_siembra'])
+                        sem_c = str(row['sem_cosecha'])
+                        base_esq = int(row['total_esquejes'])
+                        esq = int(round(base_esq * factor_expansion))
+                        base_tallos = int(row.get('total_tallos', esq * 0.835))
+                        tallos = int(round(base_tallos * factor_expansion))
+                        bandejas = calcular_bandejas_redondeadas(esq)
+                        camas = round(esq / 5200.0, 1)
+                        temp = clasificar_temporada_semana(int(sem_c) if str(sem_c).isdigit() else 202704)
+
+                        res.append({
+                            "Semana_Enraizamiento": sem_e,
+                            "Semana_Enraizamiento_Label": f"S{sem_e[2:]}",
+                            "Semana_Siembra": sem_s,
+                            "Semana_Siembra_Label": f"S{sem_s[2:]}",
+                            "Semana_Cosecha": sem_c,
+                            "Semana_Cosecha_Label": f"S{sem_c[2:]}",
+                            "Temporada": temp,
+                            "Total_Esquejes": esq,
+                            "Total_Tallos": tallos,
+                            "Total_Bandejas_112": bandejas,
+                            "Total_Camas": camas,
+                            "Num_Variedades": int(row['num_variedades'])
+                        })
+
+                    res = sorted(res, key=lambda x: x['Semana_Enraizamiento'])
+                    return res
+                else:
+                    grouped = df_det.groupby('Semana_Siembra').agg(
+                        total_esquejes=('Esquejes', 'sum'),
+                        total_tallos=('Tallos_Esperados', 'sum') if 'Tallos_Esperados' in df_det.columns else ('Esquejes', 'sum'),
+                        num_variedades=('Variedad', 'nunique')
+                    ).reset_index()
+
+                    res = []
+                    for _, row in grouped.iterrows():
+                        sem_s = str(int(float(row['Semana_Siembra'])))
+                        sem_e = restar_semanas_iso(sem_s, SEMANAS_ENRAIZAMIENTO)
+                        base_esq = int(row['total_esquejes'])
+                        esq = int(round(base_esq * factor_expansion))
+                        base_tallos = int(row.get('total_tallos', esq * 0.835))
+                        tallos = int(round(base_tallos * factor_expansion))
+                        bandejas = calcular_bandejas_redondeadas(esq)
+                        camas = round(esq / 5200.0, 1)
+
+                        sem_c = sumar_semanas_iso(sem_s, 11)
+                        sem_c_int = int(sem_c) if sem_c.isdigit() else 202704
+                        temp = clasificar_temporada_semana(sem_c_int)
+
+                        res.append({
+                            "Semana_Enraizamiento": sem_e,
+                            "Semana_Enraizamiento_Label": f"S{sem_e[2:]}",
+                            "Semana_Siembra": sem_s,
+                            "Semana_Siembra_Label": f"S{sem_s[2:]}",
+                            "Semana_Cosecha": sem_c,
+                            "Semana_Cosecha_Label": f"S{sem_c[2:]}",
+                            "Temporada": temp,
+                            "Total_Esquejes": esq,
+                            "Total_Tallos": tallos,
+                            "Total_Bandejas_112": bandejas,
+                            "Total_Camas": camas,
+                            "Num_Variedades": int(row['num_variedades'])
+                        })
+
+                    res = sorted(res, key=lambda x: x['Semana_Enraizamiento'])
+                    return res
+            except Exception:
+                pass
 
     # Modo plataforma base o fallback
     if not os.path.exists(archivo_pedido):
@@ -569,32 +581,45 @@ def generar_plano_enraizamiento_semanal(
     asegurar_sincronizacion_pedido_y_plan_detallado(db=db, archivo_pedido=archivo_pedido)
     df_sem = pd.DataFrame()
 
-    if modo_plan in ["aprobado", "max_capacidad"] and os.path.exists("Plan_Aprobado_Detallado.csv"):
+    if modo_plan in ["aprobado", "max_capacidad"]:
+        df_all = pd.DataFrame()
         try:
-            df_all = pd.read_csv("Plan_Aprobado_Detallado.csv")
-            for c_sem in ['Semana_Siembra', 'Semana_Enraizamiento', 'Semana_Cosecha']:
-                if c_sem in df_all.columns:
-                    df_all[c_sem] = df_all[c_sem].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-            mask_bad = df_all['Semana_Enraizamiento'].isin(['nan', 'None', '', 'NaN'])
-            if mask_bad.any():
-                df_all.loc[mask_bad, 'Semana_Enraizamiento'] = df_all.loc[mask_bad, 'Semana_Siembra'].apply(
-                    lambda s: restar_semanas_iso(s, SEMANAS_ENRAIZAMIENTO)
-                )
-            cod_e_norm = normalizar_codigo_semana(semana_enraizamiento)
-
-            if correr_variedades:
-                df_all_sh = aplicar_corrimiento_fenologico_a_plan(df_all, db=db)
-                df_all_sh['Semana_Enraizamiento'] = df_all_sh['Semana_Enraizamiento'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-                df_sem = df_all_sh[df_all_sh['Semana_Enraizamiento'].apply(normalizar_codigo_semana) == cod_e_norm].copy()
-                if not df_sem.empty:
-                    df_sem['Esquejes_Para_Siembra (Final)'] = (df_sem['Esquejes'] * factor_expansion).round().astype(int)
-            else:
-                sem_s_int = int(float(sem_siembra)) if str(sem_siembra).isdigit() else 202640
-                df_sem = df_all[df_all['Semana_Siembra'].astype(str) == str(sem_s_int)].copy()
-                if not df_sem.empty:
-                    df_sem['Esquejes_Para_Siembra (Final)'] = (df_sem['Esquejes'] * factor_expansion).round().astype(int)
+            from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
+            df_all = obtener_plan_aprobado_detallado_df(db=db)
         except Exception:
-            pass
+            df_all = pd.DataFrame()
+
+        if df_all.empty and os.path.exists("Plan_Aprobado_Detallado.csv"):
+            try:
+                df_all = pd.read_csv("Plan_Aprobado_Detallado.csv")
+            except Exception:
+                df_all = pd.DataFrame()
+
+        if not df_all.empty:
+            try:
+                for c_sem in ['Semana_Siembra', 'Semana_Enraizamiento', 'Semana_Cosecha']:
+                    if c_sem in df_all.columns:
+                        df_all[c_sem] = df_all[c_sem].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+                mask_bad = df_all['Semana_Enraizamiento'].isin(['nan', 'None', '', 'NaN'])
+                if mask_bad.any():
+                    df_all.loc[mask_bad, 'Semana_Enraizamiento'] = df_all.loc[mask_bad, 'Semana_Siembra'].apply(
+                        lambda s: restar_semanas_iso(s, SEMANAS_ENRAIZAMIENTO)
+                    )
+                cod_e_norm = normalizar_codigo_semana(semana_enraizamiento)
+
+                if correr_variedades:
+                    df_all_sh = aplicar_corrimiento_fenologico_a_plan(df_all, db=db)
+                    df_all_sh['Semana_Enraizamiento'] = df_all_sh['Semana_Enraizamiento'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
+                    df_sem = df_all_sh[df_all_sh['Semana_Enraizamiento'].apply(normalizar_codigo_semana) == cod_e_norm].copy()
+                    if not df_sem.empty:
+                        df_sem['Esquejes_Para_Siembra (Final)'] = (df_sem['Esquejes'] * factor_expansion).round().astype(int)
+                else:
+                    sem_s_int = int(float(sem_siembra)) if str(sem_siembra).isdigit() else 202640
+                    df_sem = df_all[df_all['Semana_Siembra'].astype(str) == str(sem_s_int)].copy()
+                    if not df_sem.empty:
+                        df_sem['Esquejes_Para_Siembra (Final)'] = (df_sem['Esquejes'] * factor_expansion).round().astype(int)
+            except Exception:
+                pass
 
     if df_sem.empty:
         if not os.path.exists(archivo_pedido):
@@ -1102,11 +1127,10 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
     today_str = date.today().strftime('%d/%m/%Y')
 
     # 1. Encabezado Institucional Compacto
-    es_ajust = res_plano.get("es_ajustado_inventario", False)
     header_data = [
         [
-            Paragraph("<b>JARDINES DE CHÍA S.A.S. — PLANO OPERATIVO DE ENRAIZAMIENTO (AJUSTADO)</b>" if es_ajust else "<b>JARDINES DE CHÍA S.A.S. — PLANO OPERATIVO DE ENRAIZAMIENTO</b>", title_style),
-            Paragraph(f"<b>EMISIÓN OPERATIVA AJUSTADA</b> | Fecha: {today_str}" if es_ajust else f"<b>EMISIÓN S&OP</b> | Fecha: {today_str}", subtitle_style)
+            Paragraph("<b>JARDINES DE CHÍA S.A.S. — PLANO OPERATIVO DE ENRAIZAMIENTO</b>", title_style),
+            Paragraph(f"<b>EMISIÓN OFICIAL S&OP</b> | Fecha: {today_str}", subtitle_style)
         ],
         [
             Paragraph(
@@ -1168,9 +1192,9 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
     # 3. Plano Detallado de Enraizamiento con Columna de Ejecutado Real y Observaciones
     if not df_det.empty:
         det_cols = [
-            "Día Prog.", "Flor", "Color", "Variedad", 
-            "Esquejes", "Bandejas (112)", "Bloque Campo", 
-            "Sem. Siembra", "Ejecutado Real", "Observaciones en Campo"
+            "Día Clavado", "Flor", "Color", "Variedad", 
+            "Esquejes", "Bandejas (112)", "Sem. Siembra", 
+            "Sem. Pico", "Ejecutado Real", "Observaciones en Propagación"
         ]
         table_data = [[Paragraph(f"<b>{c}</b>", th_style) for c in det_cols]]
 
@@ -1192,22 +1216,15 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
                 # Recuadro claro para anotar con esfero
                 ejec_box = Paragraph("<font color='#555555'>[ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; ]</font>", tc_box_input)
 
-            var_txt = str(r['Variedad'])
-            comp_val = int(pd.to_numeric(r.get('Compensacion_Volumen', 0), errors='coerce') or 0)
-            es_ext = r.get('Es_Extemporaneo', False)
-            is_extemporaneo = (
-                pd.notnull(es_ext)
-                and (es_ext is True or es_ext == 1 or str(es_ext).strip().lower() == 'true')
-                and int(pd.to_numeric(r.get('Esquejes_Pedido', 1), errors='coerce') or 0) == 0
-            )
-            if is_extemporaneo:
-                var_txt += " <i>(Extemp.)</i>"
-            elif comp_val > 0:
-                var_txt += f" <i>(+{comp_val:,d} comp.)</i>"
-            elif esq_val == 0:
-                var_txt += " <i>(Reprog. +1w)</i>"
-
+            var_txt = str(r['Variedad']).strip()
             obs_cell = Paragraph("", tc_style)
+
+            # Formateo canónico de semanas operativas
+            sem_s_raw = str(r.get('Semana_Siembra', '')).replace('S', '').replace('s', '').strip()
+            sem_s_txt = f"S{sem_s_raw[-4:]}" if len(sem_s_raw) >= 4 else (f"S{sem_s_raw}" if sem_s_raw else "-")
+
+            sem_p_raw = str(r.get('Semana_Cosecha', '')).replace('S', '').replace('s', '').strip()
+            sem_p_txt = f"S{sem_p_raw[-4:]}" if len(sem_p_raw) >= 4 else (f"S{sem_p_raw}" if sem_p_raw else "-")
 
             table_data.append([
                 Paragraph(dia_txt, tc_style),
@@ -1216,20 +1233,21 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
                 Paragraph(f"<b>{var_txt}</b>", tc_bold),
                 Paragraph(f"<b>{esq_val:,d}</b>" if esq_val > 0 else "0", tc_center_bold if esq_val > 0 else tc_center),
                 Paragraph(f"{ban_val:,d}", tc_center),
-                Paragraph(str(r.get('Bloque_Destino', 'Bloque 01')), tc_center),
-                Paragraph(f"S{str(r['Semana_Siembra'])[2:]}", tc_center),
+                Paragraph(sem_s_txt, tc_center),
+                Paragraph(sem_p_txt, tc_center_bold),
                 ejec_box,
                 obs_cell,
             ])
 
-        # Fila de Totales
+        # Fila de Totales con SPAN en las primeras 3 columnas para evitar saltos de texto
         tot_esq_det = int(df_det['Esquejes'].sum())
         tot_ban_det = int(df_det['Bandejas_112'].sum())
+        tot_cam_det = int(round(tot_esq_det / 5200.0))
         table_data.append([
             Paragraph("<b>TOTAL GENERAL</b>", tc_bold),
-            Paragraph("-", tc_center),
-            Paragraph("-", tc_center),
-            Paragraph(f"<b>{len(df_det)} Variedades</b>", tc_bold),
+            Paragraph("", tc_center),
+            Paragraph("", tc_center),
+            Paragraph(f"<b>{len(df_det)} Variedades ({tot_cam_det} camas)</b>", tc_bold),
             Paragraph(f"<b>{tot_esq_det:,d}</b>", tc_center_bold),
             Paragraph(f"<b>{tot_ban_det:,d}</b>", tc_center_bold),
             Paragraph("-", tc_center),
@@ -1239,7 +1257,7 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
         ])
 
         # Ancho total: 764 pt (14 pt márgenes a cada lado de carta horizontal 792 pt)
-        t_det = Table(table_data, colWidths=[48, 44, 44, 138, 52, 52, 54, 48, 76, 208], repeatRows=1)
+        t_det = Table(table_data, colWidths=[52, 46, 46, 136, 52, 52, 50, 50, 76, 204], repeatRows=1)
         t_det.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1b5e20')),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cfd8dc')),
@@ -1248,28 +1266,27 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
             ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#f9fbe7')]),
             ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#e8f5e9')),
             ('LINEABOVE', (0, -1), (-1, -1), 1.0, colors.HexColor('#1b5e20')),
+            ('SPAN', (0, -1), (2, -1)),  # Fusiona Día, Flor y Color en la fila TOTAL para que nunca se descuadre
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]))
         elements.append(t_det)
         elements.append(Spacer(1, 2))
 
     # Nota Operativa
-    if es_ajust:
-        nota_style = ParagraphStyle(
-            'NotaAjust',
-            parent=meta_style,
-            fontName='Helvetica-Oblique',
-            fontSize=6.8,
-            leading=8.0,
-            textColor=colors.HexColor('#1b5e20')
-        )
-        nota_ajust = Paragraph(
-            "<b>* NOTA OPERATIVA:</b> Incorpora ajustes de inventario en frío, compensaciones por flor-color (≥0.5 camas) y extemporáneos. "
-            "Lotes <b>REPROG. +1W</b> corresponden a faltantes reprogramados para la siguiente semana.",
-            nota_style
-        )
-        elements.append(nota_ajust)
-        elements.append(Spacer(1, 2))
+    nota_style = ParagraphStyle(
+        'NotaAjust',
+        parent=meta_style,
+        fontName='Helvetica-Oblique',
+        fontSize=6.8,
+        leading=8.0,
+        textColor=colors.HexColor('#1b5e20')
+    )
+    nota_txt = (
+        "<b>* NOTA OPERATIVA:</b> Estándar institucional único de 5,200 esquejes/cama (46 bandejas de 112 cavidades). "
+        "Verificar sanidad de material vegetal recibido y condiciones de microclima en banco de propagación."
+    )
+    elements.append(Paragraph(nota_txt, nota_style))
+    elements.append(Spacer(1, 2))
 
     # 4. Pie de Control y Firmas
     sig_style = ParagraphStyle(
@@ -1324,9 +1341,21 @@ def obtener_datos_comparativos_enraizamiento_y_camas(
     dict_camas_siembra = {}
     dict_tallos_cosecha = {}
 
-    if os.path.exists("Plan_Aprobado_Detallado.csv"):
+    df_det = pd.DataFrame()
+    try:
+        from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
+        df_det = obtener_plan_aprobado_detallado_df(db=db)
+    except Exception:
+        df_det = pd.DataFrame()
+
+    if df_det.empty and os.path.exists("Plan_Aprobado_Detallado.csv"):
         try:
             df_det = pd.read_csv("Plan_Aprobado_Detallado.csv")
+        except Exception:
+            df_det = pd.DataFrame()
+
+    if not df_det.empty:
+        try:
             if correr_variedades:
                 df_det_calc = aplicar_corrimiento_fenologico_a_plan(df_det, db=db)
                 grp_enr = df_det_calc.groupby('Semana_Enraizamiento').agg(
@@ -1441,21 +1470,23 @@ def obtener_datos_comparativos_enraizamiento_y_camas(
     df_liberacion_camas = pd.DataFrame(rows_lib)
 
     # 3. Proyección Biológica de Cosecha del Plan de Enraizamiento vs Plan de Producción (ForeCast)
-    # Empalme Híbrido Continuo: Ejecutado Real (<= max_sem) + Plan Aprobado Futuro (> max_sem)
+    # Empalme Hibrido Continuo: Ejecutado Real (<= max_sem) + Plan Aprobado Futuro (> max_sem)
     df_cosecha_vs_plan = pd.DataFrame()
-    if os.path.exists("Plan_Aprobado_Detallado.csv") and db is not None:
+    if db is not None:
         try:
             from app.services.mva_service import proyectar_cosecha_desde_mva
-            df_det_raw = pd.read_csv("Plan_Aprobado_Detallado.csv")
-            
-            # Verificar si existe enraizamiento real ejecutado para consolidar empalme híbrido
-            df_enr_real = pd.read_csv("Ejecucion_Real_Enraizamiento.csv") if os.path.exists("Ejecucion_Real_Enraizamiento.csv") else pd.DataFrame()
+            from app.services.database_sync_service import obtener_plan_aprobado_detallado_df, obtener_ejecucion_enraizamiento_df
+            df_det_raw = obtener_plan_aprobado_detallado_df(db)
+            df_enr_real = obtener_ejecucion_enraizamiento_df(db)
             df_enr_act = pd.DataFrame()
             max_sem_ej = 0
             if not df_enr_real.empty and 'Esquejes_Reales' in df_enr_real.columns:
-                df_enr_act = df_enr_real[df_enr_real['Esquejes_Reales'] > 0].copy()
-                if not df_enr_act.empty:
-                    max_sem_ej = int(df_enr_act['Semana_Enraizamiento'].max())
+                df_enr_real['Sem_Enr_Int'] = pd.to_numeric(df_enr_real['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
+                sem_totals = df_enr_real.groupby('Sem_Enr_Int')['Esquejes_Reales'].sum()
+                sems_consolidadas = sem_totals[sem_totals >= 100000].index.tolist()
+                if sems_consolidadas:
+                    max_sem_ej = max(sems_consolidadas)
+                    df_enr_act = df_enr_real[df_enr_real['Sem_Enr_Int'].isin(sems_consolidadas) & (df_enr_real['Esquejes_Reales'] > 0)].copy()
                     df_enr_act['Esquejes_Para_Siembra (Final)'] = df_enr_act['Esquejes_Reales']
                     def _res_siem(r):
                         s_s = str(r.get('Semana_Siembra_Proyectada', '')).split('.')[0].strip()
@@ -1467,20 +1498,31 @@ def obtener_datos_comparativos_enraizamiento_y_camas(
                         return ''
                     df_enr_act['Semana_Siembra'] = df_enr_act.apply(_res_siem, axis=1)
                     df_enr_act = df_enr_act[df_enr_act['Semana_Siembra'].str.len() >= 6]
-
             if not df_enr_act.empty and max_sem_ej > 0:
-                df_fut = df_det_raw[df_det_raw['Semana_Enraizamiento'] > max_sem_ej].copy() if 'Semana_Enraizamiento' in df_det_raw.columns else df_det_raw.copy()
-                df_fut['Esquejes_Para_Siembra (Final)'] = df_fut['Esquejes']
+                archivo_ped_master = "PedidoConsolidado_master.xlsx"
+                if os.path.exists(archivo_ped_master):
+                    from app.services.mva_service import iso_add_weeks
+                    df_mva_ped = generar_plan_mva(archivo_ped_master, week_is="Pedido")
+                    df_mva_ped['Semana_Enraizamiento'] = df_mva_ped['Semana_Siembra'].apply(lambda s: iso_add_weeks(str(s).split('.')[0], -3))
+                    df_mva_ped['Sem_Enr_Int'] = pd.to_numeric(df_mva_ped['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
+                    df_fut = df_mva_ped[df_mva_ped['Sem_Enr_Int'] > max_sem_ej].copy()
+                    df_fut['Esquejes_Para_Siembra (Final)'] = df_fut['Esquejes_Para_Siembra (Final)']
+                else:
+                    df_det_raw['Sem_Enr_Int'] = pd.to_numeric(df_det_raw['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
+                    df_fut = df_det_raw[df_det_raw['Sem_Enr_Int'] > max_sem_ej].copy() if 'Semana_Enraizamiento' in df_det_raw.columns else df_det_raw.copy()
+                    df_fut['Esquejes_Para_Siembra (Final)'] = df_fut['Esquejes']
                 cols_u = ['Flor', 'Color', 'Variedad', 'Semana_Siembra', 'Esquejes_Para_Siembra (Final)']
                 b_proj = [df_enr_act[[c for c in cols_u if c in df_enr_act.columns]],
                           df_fut[[c for c in cols_u if c in df_fut.columns]]]
                 df_det_all = pd.concat(b_proj, ignore_index=True)
             else:
-                df_det_all = df_det_raw.copy()
-                df_det_all['Esquejes_Para_Siembra (Final)'] = df_det_all['Esquejes']
-
+                archivo_ped_master = "PedidoConsolidado_master.xlsx"
+                if os.path.exists(archivo_ped_master):
+                    df_det_all = generar_plan_mva(archivo_ped_master, week_is="Pedido")
+                else:
+                    df_det_all = df_det_raw.copy()
+                    df_det_all['Esquejes_Para_Siembra (Final)'] = df_det_all['Esquejes']
             df_proj_all = proyectar_cosecha_desde_mva(df_det_all, db)
-
             cols_sem_c = sorted([c for c in df_proj_all.columns if str(c).startswith('202')])
             tot_cosecha_sem = df_proj_all[cols_sem_c].sum()
 

@@ -7,7 +7,7 @@ y sincronización en tiempo real con el archivo espejo Historico_Curvas.csv.
 import os
 import io
 import logging
-from datetime import datetime, date
+from datetime import date
 from typing import Union, Dict, Any, List, Optional
 import pandas as pd
 from sqlalchemy.orm import Session

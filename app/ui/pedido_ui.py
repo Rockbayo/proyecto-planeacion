@@ -8,11 +8,6 @@ from app.models.models import Variedad
 from app.services.forecast_service import calcular_curvas_dinamicas, generar_forecast_13wk, isocalendar_to_string
 from app.services.mva_service import generar_plan_mva, proyectar_cosecha_desde_mva, combinar_proyecciones_52_semanas
 from app.services.alertas_service import obtener_alertas_sop
-from app.services.ocupacion_service import (
-    obtener_dimensiones_camas_bloques,
-    resolver_bloque_tentativo,
-    calcular_ocupacion_semanal_52w,
-)
 from app.ui.styles import render_fiori_table_html
 
 def obtener_semanas_temporada_alta() -> dict[str, str]:
@@ -318,12 +313,17 @@ def render_pedido_module(db):
                         width="stretch"
                     )
 
-    plan_file_path = "Plan_Aprobado.csv"
-    if not os.path.exists(plan_file_path):
-        st.warning("⚠️ No se encontró ningún Plan Aprobado. Ve a 'Plan de Producción (MVA)', procesa el archivo de demanda y guarda una contrapropuesta.")
-        return
+    # Carga de Plan Aprobado directamente desde SQLite (Single Source of Truth) con fallback
+    from app.services.database_sync_service import obtener_plan_aprobado_df
+    df_plan = obtener_plan_aprobado_df(db=db)
+    if df_plan.empty:
+        plan_file_path = "Plan_Aprobado.csv"
+        if os.path.exists(plan_file_path):
+            df_plan = pd.read_csv(plan_file_path)
+        else:
+            st.warning("⚠️ No se encontró ningún Plan Aprobado en la Base de Datos ni en archivo. Ve a 'Plan de Producción (MVA)', procesa el archivo de demanda y guarda una contrapropuesta.")
+            return
 
-    df_plan = pd.read_csv(plan_file_path)
     col_flor = 'Flor' if 'Flor' in df_plan.columns else 'Flower'
     col_capacidad = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_plan.columns else 'Suma de Tallos'
     
@@ -356,23 +356,27 @@ def render_pedido_module(db):
     if camas_instaladas_total == 0:
         camas_instaladas_total = 1120
 
-    # Calcular ritmo semanal operativo desde el Plan Aprobado
-    plan_det_path = "Plan_Aprobado_Detallado.csv"
+    # Calcular ritmo semanal operativo consultando SQLite directamente (plan_aprobado_detallado)
     ritmo_esq_sem = 400000.0
     ritmo_camas_sem = 77.0
-    prom_esq_cama_calib = 5198.0
-    if os.path.exists(plan_det_path):
-        try:
-            df_det_top = pd.read_csv(plan_det_path)
+    try:
+        from app.models.models import PlanAprobadoDetallado
+        rows_det = db.query(PlanAprobadoDetallado.semana_siembra, PlanAprobadoDetallado.esquejes, PlanAprobadoDetallado.camas).all()
+        if rows_det:
+            df_det_top = pd.DataFrame(rows_det, columns=['Semana_Siembra', 'Esquejes', 'Camas'])
+        elif os.path.exists("Plan_Aprobado_Detallado.csv"):
+            df_det_top = pd.read_csv("Plan_Aprobado_Detallado.csv")
+        else:
+            df_det_top = pd.DataFrame()
+
+        if not df_det_top.empty:
             col_sem_siem = 'Semana_Siembra' if 'Semana_Siembra' in df_det_top.columns else 'Semana'
             if 'Esquejes' in df_det_top.columns and col_sem_siem in df_det_top.columns:
                 ritmo_esq_sem = float(df_det_top.groupby(col_sem_siem)['Esquejes'].sum().mean())
             if 'Camas' in df_det_top.columns and col_sem_siem in df_det_top.columns:
                 ritmo_camas_sem = float(df_det_top.groupby(col_sem_siem)['Camas'].sum().mean())
-            if ritmo_camas_sem > 0 and ritmo_esq_sem > 0:
-                prom_esq_cama_calib = ritmo_esq_sem / ritmo_camas_sem
-        except Exception:
-            pass
+    except Exception:
+        pass
 
     c1, c2, c3, c4 = st.columns(4)
 
@@ -438,20 +442,20 @@ def render_pedido_module(db):
 
     with c4:
         with st.container(border=True):
-            st.markdown(f"""
+            st.markdown("""
             <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📐 Dimensionamiento Dinámico</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #FEF3C7; color: #B45309;">Por Bloque</span>
+                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📏 Estándar Fitosanitario</span>
+                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">5,200 / Cama</span>
                 </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    ~{prom_esq_cama_calib:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq / cama</small>
+                <div style="font-size: 1.45rem; font-weight: 700; color: #047857; line-height: 1.2;">
+                    5,200 <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq / cama</small>
                 </div>
                 <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #D97706; border-radius: 3px;"></div>
+                    <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
                 </div>
                 <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Gobernanza: <b>Protege B01-B03 y B05-B06</b>
+                    Gobernanza: <b>Cubre mermas fito, descarte y faltantes</b>
                 </div>
             </div>
             """, unsafe_allow_html=True)
@@ -469,106 +473,27 @@ def render_pedido_module(db):
         st.subheader("📦 Pedido Regular en Firme (+24 Semanas)")
         
         with st.container(border=True):
-            col_cfg0, col_cfg1, col_cfg2, col_cfg3 = st.columns([1.2, 1.6, 1.4, 1.0], vertical_alignment="bottom")
+            col_cfg0, col_cfg1, col_cfg2 = st.columns([1.5, 2.0, 1.5], vertical_alignment="bottom")
             with col_cfg0:
                 sem_inicio_firme = st.text_input("Semana Inicio (≥ 24 sem)", value=sem_firme_default, key="sem_inicio_firme")
                 if sem_inicio_firme < sem_firme_default:
                     st.warning(f"Ajustado a {sem_firme_default} (S&OP).")
                     sem_inicio_firme = sem_firme_default
             with col_cfg1:
-                modo_dim = st.selectbox(
-                    "Modo de Dimensionamiento:",
-                    [
-                        "🎯 Calibración por Bloque Tentativo de Destino (Recomendado)",
-                        "🌐 Promedio Ponderado de Finca (62,212 m² / 1,120 Camas)",
-                        "📏 Estándar Fijo Anterior (5,200 Esquejes/Cama)"
-                    ],
-                    key="sel_modo_dim"
+                st.text_input(
+                    "Estándar Único de Abastecimiento:",
+                    value="📏 5,200 Esquejes / Cama (Estándar Fitosanitario)",
+                    disabled=True,
+                    help="Estándar único institucional para compras: asegura cobertura completa de pérdidas fitosanitarias, descarte de propagación y previene faltantes en campo."
                 )
-
             with col_cfg2:
-                if modo_dim.startswith("🎯"):
-                    sel_bloque = st.selectbox(
-                        "Asignación de Bloque Tentativo:",
-                        [
-                            "🔄 Rotación Dinámica según Disponibilidad (Auto)",
-                            "Bloque 01 (240 Camas hoy / 224 Camas post-red)",
-                            "Bloque 02 (160 Camas hoy / 144 Camas post-red)",
-                            "Bloque 03 (184 Camas hoy / 168 Camas post-red)",
-                            "Bloque 04 (232 Camas - 51.8 m²)",
-                            "Bloque 05 (160 Camas - 49.1 m²)",
-                            "Bloque 06 (192 Camas - 48.6 m²)"
-                        ],
-                        key="sel_bloque_dest"
-                    )
-                elif modo_dim.startswith("🌐"):
-                    st.text_input("Asignación de Bloque:", value="🌐 Finca Consolidada (1,120 Camas)", disabled=True)
-                    sel_bloque = "FINCA"
-                else:
-                    st.text_input("Asignación de Bloque:", value="📏 Estándar Fijo Anterior", disabled=True)
-                    sel_bloque = "STD_5200"
-
-            with col_cfg3:
-                pct_buffer_val = st.slider(
-                    "% Pérdida / Margen Seguridad:",
-                    min_value=3.0,
-                    max_value=10.0,
-                    value=5.0,
-                    step=0.5,
-                    help="Margen de seguridad para cubrir mermas de enraizamiento, transporte y selección, garantizando que ninguna cama quede corta de plantas.",
-                    key="slider_pct_buffer"
-                )
-
-            col_sub1, col_sub2 = st.columns([2, 1], vertical_alignment="bottom")
-            with col_sub1:
-                base_area_sel = st.radio(
-                    "Base de Área de Cama:",
-                    ["Área Productiva Normalizada (62,212 m² - Recomendado)", "Área Bruta de Planos (Planos sección.csv)"],
-                    horizontal=True,
-                    key="radio_base_area"
-                )
-            with col_sub2:
-                base_area_code = "productiva" if "Productiva" in base_area_sel else "bruta"
-                dims_demo = obtener_dimensiones_camas_bloques(db, base_area=base_area_code, pct_buffer=pct_buffer_val)
-                finca_demo = dims_demo.get("FINCA", {})
-                st.caption(f"📊 **Promedio Finca:** {finca_demo.get('m2_cama', 52.98)} m²/cama → **{finca_demo.get('esquejes_cama', 4845):,} esquejes/cama** (+{pct_buffer_val}% buffer)")
-
-            with st.expander("🔍 Ver Tabla Maestra de Calibración de Camas por Bloque", expanded=False):
-                tbl_rows = []
-                for b_k in ['01', '02', '03', '04', '05', '06', 'FINCA']:
-                    d_b = dims_demo.get(b_k, {})
-                    tbl_rows.append({
-                        "Bloque": d_b.get("nombre", b_k),
-                        "Camas Instaladas": d_b.get("camas", 0),
-                        "m² por Cama": d_b.get("m2_cama", 0.0),
-                        "Plantas Netas / Cama (87.1 pl/m²)": d_b.get("plantas_cama", 0),
-                        f"Esquejes a Pedir (+{pct_buffer_val}% Buffer)": d_b.get("esquejes_cama", 0),
-                        "Ajuste vs Estándar 5,200": f"{d_b.get('dif_vs_5200', 0):+d} esq/cama"
-                    })
-                render_fiori_table_html(pd.DataFrame(tbl_rows), max_height="320px")
+                st.caption("🛡️ **Cobertura Fitosanitaria y Descarte:** 5,200 esquejes por cama garantizan la densidad completa en campo frente a mermas de transporte y prendimiento.")
 
         if st.button("Calcular Pedido Consolidado en Firme", type="primary", key="btn_gen_pedido_firme"):
-            with st.spinner("Calculando curvas dinámicas, rotación de bloques y dimensionamiento de esquejes..."):
+            with st.spinner("Calculando curvas dinámicas y dimensionamiento a 5,200 esquejes/cama..."):
                 try:
                     records_firme = []
                     records_audit = []
-
-                    # Cargar dimensiones físicas calibradas
-                    dict_dims = obtener_dimensiones_camas_bloques(db, base_area=base_area_code, pct_buffer=pct_buffer_val)
-                    
-                    # Cargar ocupación de bloques para rotación automática si aplica
-                    _, df_bloques_52w = calcular_ocupacion_semanal_52w(db)
-
-                    # Determinar código de modo de bloque
-                    if modo_dim.startswith("🎯"):
-                        if sel_bloque.startswith("🔄"):
-                            modo_bloque_cod = "AUTO"
-                        else:
-                            modo_bloque_cod = sel_bloque.split()[1] # '01', '02', etc.
-                    elif modo_dim.startswith("🌐"):
-                        modo_bloque_cod = "FINCA"
-                    else:
-                        modo_bloque_cod = "STD_5200"
 
                     for _, row in df_plan.iterrows():
                         variedad = str(row['Variedad']).strip()
@@ -600,32 +525,15 @@ def render_pedido_module(db):
                         except Exception:
                             continue
 
-                        # Resolver dimensionamiento del bloque de destino
-                        b_cod, b_info = resolver_bloque_tentativo(
-                            sem_siembra=sem_siembra,
-                            df_bloques_52w=df_bloques_52w,
-                            modo_bloque=modo_bloque_cod,
-                            dict_dimensiones=dict_dims
-                        )
-
-                        plantas_cama = b_info.get("plantas_cama", 4615)
-                        esquejes_cama = b_info.get("esquejes_cama", 4845)
-                        area_cama_m2 = b_info.get("m2_cama", 52.98)
-                        nombre_bloque = b_info.get("nombre", f"Bloque {b_cod}")
-
+                        # Estándar fijo institucional: 5,200 esquejes por cama
                         plantas_teoricas = meta_tallos / aprov
-                        camas = round(plantas_teoricas / float(plantas_cama))
+                        camas = round(plantas_teoricas / 5200.0)
                         if camas == 0 and plantas_teoricas > 0:
                             camas = 1
 
-                        esquejes_pedir = camas * esquejes_cama
+                        esquejes_pedir = int(camas * 5200)
                         if esquejes_pedir == 0:
                             continue
-
-                        # Comparativa vs Estándar Anterior 5,200
-                        camas_5200 = max(1, round(plantas_teoricas / 5200.0))
-                        esquejes_5200 = camas_5200 * 5200
-                        dif_esquejes = esquejes_pedir - esquejes_5200
 
                         records_audit.append({
                             "Flor": flor,
@@ -634,18 +542,13 @@ def render_pedido_module(db):
                             "Semana_Cosecha": f"S{sem_clean}",
                             "Semana_Siembra": f"S{sem_siembra}",
                             "Semana_Pedido": sem_pedido,
-                            "Bloque_Destino": nombre_bloque,
-                            "Area_Cama_m2": area_cama_m2,
-                            "Plantas_Cama": plantas_cama,
-                            "Esquejes_Cama": esquejes_cama,
                             "Tallos_Plan": capacidad,
                             "Aprovechamiento_%": aprov * 100.0,
                             "Dia_Pico": dia_pico,
                             "Metodo_Curva": metodo,
                             "Camas": camas,
                             "Esquejes_Pedir": esquejes_pedir,
-                            "Esquejes_Std_5200": esquejes_5200,
-                            "Ajuste_vs_5200": dif_esquejes
+                            "Esquejes_Cama": 5200
                         })
 
                         sem_inicio_f_fmt = sem_inicio_firme if sem_inicio_firme.startswith("S") else f"S{sem_inicio_firme}"
@@ -666,9 +569,8 @@ def render_pedido_module(db):
                     else:
                         st.session_state['df_pedido_firme_raw'] = df_ped_firme
                         st.session_state['df_pedido_firme_audit'] = df_audit
-                        st.session_state['pedido_modo_dim'] = modo_dim
-                        st.session_state['pedido_pct_buffer'] = pct_buffer_val
-                        st.success("✅ Pedido Consolidado en Firme generado con calibración de material vegetal.")
+                        st.session_state['pedido_modo_dim'] = "Estándar 5,200"
+                        st.success("✅ Pedido Consolidado en Firme generado con estándar institucional de 5,200 esquejes/cama.")
 
                 except Exception as e:
                     st.error(f"Error generando pedido en firme: {e}")
@@ -685,33 +587,24 @@ def render_pedido_module(db):
             total_esq = df_pivot_f[semanas_cols].sum().sum()
             sem_inicio_f_fmt = sem_inicio_firme if sem_inicio_firme.startswith("S") else f"S{sem_inicio_firme}"
             df_audit_firme = df_audit[df_audit['Semana_Pedido'] >= sem_inicio_f_fmt] if not df_audit.empty else df_audit
-            total_cam = df_audit_firme['Camas'].sum() if 'Camas' in df_audit_firme.columns else (total_esq / 4845.0)
-            prom_esq_cama = (total_esq / total_cam) if total_cam > 0 else 4845.0
-
-            total_esq_5200 = df_audit_firme['Esquejes_Std_5200'].sum() if 'Esquejes_Std_5200' in df_audit_firme.columns else (total_cam * 5200.0)
-            dif_neta = total_esq - total_esq_5200
+            total_cam = df_audit_firme['Camas'].sum() if 'Camas' in df_audit_firme.columns else (total_esq / 5200.0)
+            prom_esq_cama = 5200.0
             total_v = df_pivot_f['Variedad'].nunique()
 
-            m1, m2, m3, m4, m5 = st.columns(5)
+            m1, m2, m3, m4 = st.columns(4)
             with m1:
                 with st.container(border=True):
                     st.caption("Total Esquejes Firme")
                     st.markdown(f"**{total_esq:,.0f}**")
             with m2:
                 with st.container(border=True):
-                    st.caption("Total Camas Calibradas")
+                    st.caption("Total Camas Proyectadas")
                     st.markdown(f"**{total_cam:,.0f}** camas")
             with m3:
                 with st.container(border=True):
-                    st.caption("Promedio Esquejes/Cama")
-                    st.markdown(f"**{prom_esq_cama:,.0f}** esq")
+                    st.caption("Estándar de Abastecimiento")
+                    st.markdown(f"**{prom_esq_cama:,.0f}** esq / cama")
             with m4:
-                with st.container(border=True):
-                    lbl_ahorro = "Ahorro Sobre-Pedido" if dif_neta < 0 else "Protección Faltantes"
-                    val_ahorro = f"{abs(dif_neta):,.0f} esq" if dif_neta < 0 else f"+{dif_neta:,.0f} esq"
-                    st.caption(lbl_ahorro)
-                    st.markdown(f"**{val_ahorro}**")
-            with m5:
                 with st.container(border=True):
                     st.caption("Variedades en Pedido")
                     st.markdown(f"**{total_v:,}** ({len(semanas_cols)} sem)")
@@ -728,26 +621,9 @@ def render_pedido_module(db):
                 max_height="520px"
             )
 
-            with st.expander("🔍 Auditoría Detallada: Dimensionamiento por Bloque, Curvas y Rendimientos", expanded=False):
-                st.markdown("##### 📊 Distribución de Camas y Esquejes por Bloque Tentativo")
-                if not df_audit_firme.empty and 'Bloque_Destino' in df_audit_firme.columns:
-                    col_ab1, col_ab2 = st.columns([1.8, 2.2], vertical_alignment="top")
-                    with col_ab1:
-                        df_bloque_sum = df_audit_firme.groupby('Bloque_Destino').agg(
-                            Camas=('Camas', 'sum'),
-                            Esquejes=('Esquejes_Pedir', 'sum'),
-                            Ajuste_vs_5200=('Ajuste_vs_5200', lambda x: -x.sum())
-                        ).reset_index().rename(columns={'Ajuste_vs_5200': 'Ahorro_vs_5200'})
-                        render_fiori_table_html(df_bloque_sum, max_height="280px")
-                    with col_ab2:
-                        metodos_resumen = df_audit_firme.groupby('Metodo_Curva')['Variedad'].nunique()
-                        st.markdown("**Variedades por Origen de Curva Biológica:**")
-                        for m_name, count in metodos_resumen.items():
-                            st.write(f"- **{m_name}:** {count} variedades")
-
-                st.divider()
-                st.markdown("##### 📋 Detalle Fila por Fila (Auditoría Integral)")
-                cols_show = ['Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Pedido', 'Bloque_Destino', 'Area_Cama_m2', 'Esquejes_Cama', 'Camas', 'Esquejes_Pedir', 'Aprovechamiento_%', 'Dia_Pico', 'Metodo_Curva']
+            with st.expander("🔍 Auditoría Detallada: Curvas Biológicas y Rendimientos por Variedad", expanded=False):
+                st.markdown("##### 📋 Detalle Fila por Fila (Auditoría Integral con Estándar 5,200)")
+                cols_show = ['Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Pedido', 'Esquejes_Cama', 'Camas', 'Esquejes_Pedir', 'Aprovechamiento_%', 'Dia_Pico', 'Metodo_Curva']
                 cols_avail = [c for c in cols_show if c in df_audit_firme.columns]
                 render_fiori_table_html(
                     df_audit_firme[cols_avail].head(200),
@@ -810,18 +686,11 @@ def render_pedido_module(db):
         )
 
         if modo_ext == "⚡ Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)":
-            c_ext1, c_ext2, c_ext3 = st.columns([1.2, 1.2, 1.4], vertical_alignment="bottom")
+            c_ext1, c_ext2 = st.columns([1.5, 2.5], vertical_alignment="bottom")
             with c_ext1:
                 filtro_flor_ext = st.selectbox("Filtrar por Flor", ["Todas"] + sorted(list(df_plan[col_flor].dropna().unique())), key="filtro_flor_ext")
             with c_ext2:
-                pct_buffer_ext = st.slider(
-                    "% Colchón / Margen de Pérdida:",
-                    min_value=0.0, max_value=10.0, value=5.0, step=0.5,
-                    help="Margen de seguridad para cubrir mermas de enraizamiento, transporte y selección, asegurando el volumen de cosecha del plan.",
-                    key="slider_pct_buffer_ext"
-                )
-            with c_ext3:
-                btn_calc_ext = st.button("⚡ Calcular Pedido Extemporáneo Automático", type="primary", key="btn_calc_ext", width='stretch')
+                btn_calc_ext = st.button("⚡ Calcular Pedido Extemporáneo Automático (Estándar 5,200)", type="primary", key="btn_calc_ext", width='stretch')
 
             if btn_calc_ext:
                 with st.spinner("Consolidando ForeCast 52 semanas y evaluando balance por Grupo Color..."):
@@ -929,16 +798,13 @@ def render_pedido_module(db):
                             # Filtro estricto: Solo semanas ejecutables futuras
                             if sem_siguiente <= sem_ped < sem_firme_default:
                                 tallos_reponer = net_def
-                                # Conversión Fenológica Rigurosa con Colchón Operacional:
+                                # Conversión Fenológica Rigurosa a Estándar Institucional (5,200 esquejes/cama):
                                 # 1. Déficit de Tallos a Plantas requeridas según aprovechamiento histórico real
-                                # 2. Plantas a Esquejes requeridos sumando el colchón de seguridad (+5% estándar)
-                                # 3. Discretización en Camas Completas (5,200) para garantizar siembra continua
+                                # 2. Discretización directa en Camas Completas de 5,200 esquejes (cubre mermas fito y descarte)
                                 aprov_efectivo = max(0.20, float(aprov)) if (aprov and not pd.isna(aprov) and aprov > 0) else 0.85
                                 plantas_teoricas = tallos_reponer / aprov_efectivo
-                                esquejes_teoricos = plantas_teoricas * (1.0 + (pct_buffer_ext / 100.0))
-
-                                camas = int(round(esquejes_teoricos / 5200.0))
-                                if camas < 1 and esquejes_teoricos >= 2600:
+                                camas = int(round(plantas_teoricas / 5200.0))
+                                if camas < 1 and plantas_teoricas >= 2600:
                                     camas = 1
                                 if camas < 1:
                                     continue  # Variaciones marginales absorbidas en campo
@@ -968,7 +834,7 @@ def render_pedido_module(db):
                                     "Deficit_Tallos": int(round(net_def)),
                                     "Aprovechamiento_%": round(aprov * 100.0, 1),
                                     "Plantas_Teoricas": int(round(plantas_teoricas)),
-                                    "Colchon_%": f"+{pct_buffer_ext}%",
+                                    "Estandar_Cama": "5,200",
                                     "Metodo_Curva": metodo,
                                     "Camas_5200": camas,
                                     "Esquejes": esquejes_pedir,
@@ -1210,7 +1076,6 @@ def render_pedido_module(db):
                         # Todo excedente neto que supere ese 110% se considera cancelable para evitar sobreocupación
                         # física en campo y sobre-ejecución, garantizando que tras la cancelación la oferta nunca caiga
                         # por debajo del 100% del Plan Aprobado.
-                        mapa_altas_canc = obtener_semanas_temporada_alta()
 
                         # Balance a nivel de Grupo Color [Flor, Color, Semana] con límite +10%
                         gc_plan = var_m.groupby(['Flor_Norm', 'Color_Norm', 'Semana_Clean'])[col_capacidad].sum().reset_index().rename(columns={col_capacidad: 'GC_Plan'})

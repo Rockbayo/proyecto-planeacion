@@ -20,8 +20,13 @@ from app.services.enraizamiento_service import (
     calcular_estado_disponibilidad,
     cargar_historico_enraizamiento,
     guardar_correccion_historica,
+    sumar_semanas_iso,
 )
-from app.ui.styles import render_fiori_table_html
+from app.services.siembra_service import (
+    generar_plano_siembra_semanal,
+    generar_pdf_plano_siembra,
+)
+from app.ui.styles import render_fiori_table_html, render_fiori_status_band
 
 def render_enraizamiento_module(db):
     # Cargar catálogo de variedades para mapeos y listas desplegables
@@ -69,62 +74,41 @@ def render_enraizamiento_module(db):
             default_idx = idx
             break
 
-    # Selector de Semana y Parámetros Operativos
-    with st.container(border=True):
-        def format_semana(opt):
-            cam_txt = f" | {opt.get('Total_Camas', 0):.0f} cam." if opt.get('Total_Camas') else ""
-            tot_tll = opt.get('Total_Tallos', 0)
-            tll_txt = f" ➔ {tot_tll:,d} tallos" if tot_tll > 0 else ""
-            return (
-                f"{opt['Semana_Enraizamiento_Label']} "
-                f"(Siembra {opt['Semana_Siembra_Label']} ➔ Cosecha {opt.get('Semana_Cosecha_Label', '')} | {opt['Temporada']}) — "
-                f"{opt['Total_Esquejes']:,d} esq.{tll_txt} ({opt['Total_Bandejas_112']:,d} band.{cam_txt})"
-            )
+    # Selector de Semana y Parámetros Operativos (Fiori Horizon Minimalista y Alineado)
+    base_capacidad = "std_5200"
 
-        col_sem, col_mod, col_cap = st.columns([2.0, 1.0, 1.0])
-        with col_sem:
-            semana_sel = st.selectbox(
-                "Semana de enraizamiento a programar:",
-                options=semanas_disp,
-                index=default_idx,
-                format_func=format_semana,
-                help="Semana en la que ingresa el material vegetal a las camas de nebulización en propagación."
-            )
-        with col_mod:
-            modelo_sel = st.selectbox(
-                "Modelo operativo:",
-                options=["⭐ Plan Operativo Aprobado S&OP", "📋 Base Histórica Plataforma"],
-                index=0,
-                help="El Plan Operativo Aprobado sincroniza directamente con el pedido aprobado de S&OP."
-            )
-            if "Base Histórica" in modelo_sel:
-                modo_plan = "plataforma_base"
+    def format_semana(opt):
+        sem_lbl = opt.get('Semana_Enraizamiento_Label', '')
+        temp = opt.get('Temporada', 'Regular')
+        return f"{sem_lbl} — {temp}"
 
-        with col_cap:
-            base_cap_sel = st.selectbox(
-                "Capacidad Camas:",
-                options=[
-                    "🏗️ Capacidad Física por Bloque",
-                    "🚜 Promedio Ponderado Finca",
-                    "📦 Estándar Fijo (5,200 esq/cama)"
-                ],
-                index=0,
-                help="Ajusta el enraizamiento respetando las dimensiones agronómicas del bloque de destino."
-            )
-            if "Capacidad Física" in base_cap_sel:
-                base_capacidad = "bloque"
-            elif "Promedio Ponderado" in base_cap_sel:
-                base_capacidad = "finca"
-            else:
-                base_capacidad = "std_5200"
-
+    col_sem, col_info = st.columns([1.35, 2.65], vertical_alignment="top")
+    with col_sem:
+        semana_sel = st.selectbox(
+            "Semana de enraizamiento a programar:",
+            options=semanas_disp,
+            index=default_idx,
+            format_func=format_semana,
+            help="Semana canónica de clavado en banco de propagación bajo nebulización."
+        )
+    with col_info:
         if semana_sel:
-            st.caption(
-                f"🌱 **Programa Operativo Semana {semana_sel['Semana_Enraizamiento_Label']}:** "
-                f"Siembra en campo: **{semana_sel['Semana_Siembra_Label']}** (3 sem en banco) • "
-                f"Cosecha estimada: **{semana_sel.get('Semana_Cosecha_Label', '')}** (Temporada: **{semana_sel['Temporada']}**) • "
-                f"Total programado: **{semana_sel['Total_Esquejes']:,d} esquejes** ({semana_sel['Total_Bandejas_112']:,d} bandejas 112, {int(round(semana_sel['Total_Camas'])):,d} camas completas)."
+            sem_enr_lbl = semana_sel['Semana_Enraizamiento_Label']
+            sem_siem_lbl = semana_sel['Semana_Siembra_Label']
+            sem_cos_lbl = semana_sel.get('Semana_Cosecha_Label', '')
+            info_html = (
+                f'<div style="display: flex; flex-direction: column;">'
+                f'<div style="font-size: 14px; font-weight: 500; color: #131E29; line-height: 1.5; min-height: 24px; margin-bottom: 4px; display: flex; align-items: center;">'
+                f'Ruta Biológica y Estándar Técnico:'
+                f'</div>'
+                f'<div style="height: 40px; display: flex; align-items: center; justify-content: space-between; background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 0 14px; font-size: 0.81rem; color: #334155; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); box-sizing: border-box; overflow: hidden; white-space: nowrap;">'
+                f'<span>🌱 <b>Ruta:</b> {sem_enr_lbl} ➔ Siembra {sem_siem_lbl} ➔ Cosecha {sem_cos_lbl}</span>'
+                f'<span style="color: #CBD5E1; margin: 0 8px;">|</span>'
+                f'<span>🏷️ <b>Estándar Fijo:</b> 5,200 esq/cama (46 band. 112)</span>'
+                f'</div>'
+                f'</div>'
             )
+            st.markdown(info_html, unsafe_allow_html=True)
 
     # Parámetros operativos de cuadrilla (inicialización reactiva en session_state)
     if "cuadrilla_rend_fijo" not in st.session_state:
@@ -175,23 +159,6 @@ def render_enraizamiento_module(db):
     tot_ban = kpis.get('total_bandejas', 0)
     tot_cam = kpis.get('total_camas', 0)
     tot_op_fijos = mano_obra.get('total_operarios_fijos', 4)
-    bal_sem = mano_obra.get('balance_semanal_operarios', 0)
-    
-    if bal_sem >= 0:
-        badge_estado_txt = "Cubierta"
-        badge_bg = "#ECFDF5"
-        badge_col = "#047857"
-        bar_col = "#047857"
-    elif bal_sem >= -1.0:
-        badge_estado_txt = "Ajustada"
-        badge_bg = "#FEF3C7"
-        badge_col = "#B45309"
-        bar_col = "#D97706"
-    else:
-        badge_estado_txt = f"Sobrecarga (+{abs(bal_sem):.0f})"
-        badge_bg = "#FEE2E2"
-        badge_col = "#DC2626"
-        bar_col = "#DC2626"
 
     # Métricas de Inventario de la Semana para visual rápida inmediata
     session_key_inv = f"df_inv_recepcion_{cod_sem}"
@@ -209,132 +176,34 @@ def render_enraizamiento_module(db):
     tot_inv_saldo = tot_inv_disp - base_req
     cob_inv_pct = round((tot_inv_disp / base_req * 100.0), 1) if base_req > 0 else 100.0
 
-    if tot_inv_disp == 0 and tot_inv_cf == 0 and tot_inv_rec == 0:
-        badge_inv_txt = "Pendiente Ingreso"
-        badge_inv_bg = "#FEE2E2"
-        badge_inv_col = "#DC2626"
-        bar_inv_col = "#DC2626"
-        bar_inv_pct = 0.0
-    elif cob_inv_pct >= 100.0:
-        badge_inv_txt = f"{cob_inv_pct:.0f}% Cubierto"
-        badge_inv_bg = "#ECFDF5"
-        badge_inv_col = "#047857"
-        bar_inv_col = "#047857"
-        bar_inv_pct = 100.0
-    elif cob_inv_pct >= 90.0:
-        badge_inv_txt = f"{cob_inv_pct:.0f}% Cobertura"
-        badge_inv_bg = "#FEF3C7"
-        badge_inv_col = "#B45309"
-        bar_inv_col = "#D97706"
-        bar_inv_pct = cob_inv_pct
-    else:
-        badge_inv_txt = f"{cob_inv_pct:.0f}% Déficit"
-        badge_inv_bg = "#FEE2E2"
-        badge_inv_col = "#DC2626"
-        bar_inv_col = "#DC2626"
-        bar_inv_pct = cob_inv_pct
-
-        # =========================================================================
-    # FLUJO OPERATIVO GUIADO EN 4 PASOS
     # =========================================================================
-    tab_inventario, tab_plano, tab_ejecutado, tab_historico = st.tabs([
+    # FLUJO OPERATIVO GUIADO EN 5 PASOS
+    # =========================================================================
+    tab_inventario, tab_plano, tab_ejecutado, tab_siembra_campo, tab_historico = st.tabs([
         "📦 1. Recepción e Inventario",
         "📋 2. Plano Operativo Semanal",
         "✅ 3. Registro de Ejecutado Real",
-        "📜 4. Histórico y Trazabilidad"
+        "🚜 4. Plano de Trasplante a Campo (W+3)",
+        "📜 5. Histórico y Trazabilidad"
     ])
 
     # -------------------------------------------------------------------------
     # PASO 1: CONTROL DE RECEPCIÓN E INVENTARIO (LUNES AM)
     # -------------------------------------------------------------------------
     with tab_inventario:
-        col_inv_head1, col_inv_head2 = st.columns([2.5, 1.5], vertical_alignment="bottom")
-        with col_inv_head1:
-            st.subheader("📦 1. Control de Recepción de Material Vegetal y Cuarto Frío")
-        with col_inv_head2:
+        saldo_col = "#047857" if tot_inv_saldo >= 0 else "#B91C1C"
+        render_fiori_status_band([
+            f"📋 <b>Meta Plano:</b> {base_req:,d} esq.",
+            f"❄️ <b>Cuarto Frío:</b> {tot_inv_cf:,d} esq.",
+            f"🚚 <b>Recepción:</b> {tot_inv_rec:,d} esq.",
+            f"⚖️ <b>Saldo Neto:</b> <span style='font-weight: 700; color: {saldo_col};'>{tot_inv_saldo:+d} esq. ({cob_inv_pct:.1f}% cob.)</span>"
+        ])
+
+        col_inv_txt, col_inv_tgl = st.columns([3.5, 1.5], vertical_alignment="center")
+        with col_inv_txt:
+            st.caption("🔒 **Control de Recepción:** Registra existencias en frío, material recibido y bajas sanitarias.")
+        with col_inv_tgl:
             modo_edicion_inv = st.toggle("✏️ Habilitar Modo Edición / Registro", value=False, key=f"toggle_edit_inv_{cod_sem}")
-
-        # 4 Tarjetas Ejecutivas de Inventario Fiori Horizon (122px)
-        inv_k1, inv_k2, inv_k3, inv_k4 = st.columns(4)
-        with inv_k1:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📋 Material Requerido</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Meta Plano</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {base_req:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq. prog.</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Semana: <b>{semana_sel['Semana_Enraizamiento_Label']}</b> (Siembra: {semana_sel['Semana_Siembra_Label']})
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with inv_k2:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">❄️ Stock Cuarto Frío</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Lunes AM</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_inv_cf:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {min(100.0, (tot_inv_cf / base_req * 100.0) if base_req > 0 else 0):.1f}%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Remanente previo en cámara fría
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with inv_k3:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🚚 Recepción Lunes</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Propagación</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_inv_rec:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {min(100.0, (tot_inv_rec / base_req * 100.0) if base_req > 0 else 0):.1f}%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Bajas / Mermas: <b>-{tot_inv_bajas:,d} esq.</b>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with inv_k4:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚖️ Saldo Neto y Cobertura</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_inv_bg}; color: {badge_inv_col};">{badge_inv_txt}</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_inv_disp:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes disp.</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {min(100.0, max(0.0, bar_inv_pct))}%; height: 100%; background-color: {bar_inv_col}; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Balance vs Plano: <b>{tot_inv_saldo:+d} esq.</b> ({cob_inv_pct:.1f}% cob.)
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
 
         session_key_inv = f"df_inv_recepcion_{cod_sem}"
         if session_key_inv not in st.session_state:
@@ -375,7 +244,6 @@ def render_enraizamiento_module(db):
                 tot_comp_vol = int(df_inv['Compensacion_Volumen'].abs().sum() // 2)
                 if tot_comp_vol > 0:
                     st.info(f"🤖 **Compensación Automática Activa:** El sistema verificó diferencias en recepción y ajustó automáticamente **{tot_comp_vol:,d} esquejes** en módulos de camas completas (5,200) respetando Flor y Color.")
-            st.caption("🔒 **Modo Protegido (Lectura Oficial):** Vista Fiori Horizon protegida contra ediciones accidentales. Activa el interruptor superior para ingresar recepción, mermas o existencias.")
             
             df_inv_ren = df_inv[cols_inv_avail].rename(columns={
                 'Flor': 'Flor',
@@ -391,9 +259,9 @@ def render_enraizamiento_module(db):
                 'Reprogramado_Siguiente_Semana': 'Reprog. (+1w)',
                 'Estado_Disponibilidad': 'Estado'
             })
-            render_fiori_table_html(df_inv_ren, max_height="480px")
+            render_fiori_table_html(df_inv_ren, max_height="280px")
 
-            col_exp1, col_exp2 = st.columns([1.5, 2.5])
+            col_exp1, _ = st.columns([1.5, 3.5])
             with col_exp1:
                 excel_inv_bytes = io.BytesIO()
                 with pd.ExcelWriter(excel_inv_bytes, engine='openpyxl') as wr:
@@ -434,6 +302,7 @@ def render_enraizamiento_module(db):
                     column_order=cols_orden_editor_inv,
                     num_rows="dynamic",
                     width="stretch",
+                    height=380,
                     hide_index=True,
                     column_config={
                         "Flor": st.column_config.TextColumn("Flor", disabled=True),
@@ -507,261 +376,193 @@ def render_enraizamiento_module(db):
     # PASO 2: PLANO OPERATIVO SEMANAL
     # -------------------------------------------------------------------------
     with tab_plano:
-        st.subheader("📋 2. Plano Operativo Semanal de Clavado por Lote y Variedad")
+        # Banda de Estado Ejecutiva Fiori de ancho completo con líneas de división
+        render_fiori_status_band([
+            f"📦 <b>Programa:</b> {base_req:,d} esq.",
+            f"🪴 <b>Bandejas (112):</b> {tot_ban:,d}",
+            f"🛏️ <b>Camas (std 5,200):</b> {int(round(tot_cam)):,d} camas",
+            f"👥 <b>Cuadrilla:</b> {tot_op_fijos} operarios <small style='color: #64748B;'>({kpis.get('horas_requeridas', 0):.1f}h req / {kpis.get('horas_disponibles', 0):.1f}h disp)</small>"
+        ])
 
-    # =========================================================================
-        # 4 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO FIORI HORIZON 122px)
-        # =========================================================================
-        kpi_col1, kpi_col2, kpi_col3, kpi_col4 = st.columns(4)
-        with kpi_col1:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Programa Semanal</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_inv_bg}; color: {badge_inv_col};">{badge_inv_txt}</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {base_req:,d} <small style="font-size: 0.74rem; font-weight: 500; color: #64748B;">prog. / {tot_inv_disp:,d} disp.</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {min(100.0, max(0.0, bar_inv_pct))}%; height: 100%; background-color: {bar_inv_col}; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Programa de la semana: {base_req:,d} esq. | Material total disponible: {tot_inv_disp:,d} esq. | Saldo: {tot_inv_saldo:+,d} esq. | Frío: {tot_inv_cf:,d} | Rec: {tot_inv_rec:,d}">
-                        Saldo disponible: <b>{tot_inv_saldo:+,d} esq.</b> • Frío: {tot_inv_cf:,d} + Rec: {tot_inv_rec:,d}
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+        sub_plano_det, sub_plano_dia = st.tabs([
+            "📋 Plano Detallado por Variedad",
+            "⏱️ Jornada Diaria y Cuadrilla"
+        ])
 
-        with kpi_col2:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Estandarizadas</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">112 Cavidades</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_ban:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Rendimiento: <b>~{kpis.get('rendimiento_ponderado', 700):,.0f} esq/h</b>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+        with sub_plano_det:
+            # Barra de Herramientas y Filtros en 1 sola fila nivelada
+            c_btn1, c_btn2, c_f1, c_f2 = st.columns([1.2, 1.2, 1.3, 1.3], vertical_alignment="bottom")
 
-        with kpi_col3:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🛏️ Camas Equivalentes</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">5,200 / Cama</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {int(round(tot_cam)):,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Siembra en campo: <b>{semana_sel['Semana_Siembra_Label']}</b> (3 sem banco)
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with kpi_col4:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">👥 Dotación de Cuadrilla</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_bg}; color: {badge_col};">{badge_estado_txt}</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_op_fijos} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">Operarios</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: {bar_col}; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Carga: <b>{kpis.get('horas_requeridas', 0):.1f}h req</b> / {kpis.get('horas_disponibles', 0):.1f}h disp
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-
-
-
-        with st.expander("⚙️ Configuración de Cuadrilla y Rendimientos de Clavado", expanded=False):
-            c_rend1, c_rend2, c_rend3 = st.columns(3)
-            with c_rend1:
-                st.number_input(
-                    "Rendimiento Operario Normal (esq/h):",
-                    min_value=300, max_value=1200, step=25,
-                    key="cuadrilla_rend_fijo"
-                )
-            with c_rend2:
-                st.number_input(
-                    "Rendimiento Refuerzo (esq/h):",
-                    min_value=200, max_value=800, step=25,
-                    key="cuadrilla_rend_refuerzo"
-                )
-            with c_rend3:
-                st.number_input(
-                    "Rendimiento Aprendizaje (esq/h):",
-                    min_value=100, max_value=600, step=25,
-                    key="cuadrilla_rend_aprendizaje"
+            pdf_bytes = generar_pdf_plano_enraizamiento(res_plano)
+            with c_btn1:
+                st.download_button(
+                    label="📥 Plano en PDF",
+                    data=pdf_bytes,
+                    file_name=f"Plano_Enraizamiento_{res_plano['semana_enraizamiento_label']}.pdf",
+                    mime="application/pdf",
+                    type="primary",
+                    width="stretch",
+                    help="Descarga el plano oficial con semana de siembra y semana de pico para entregar a propagación."
                 )
 
-            c_op1, c_op2, c_op3 = st.columns(3)
-            with c_op1:
-                st.number_input(
-                    "Operarios Fijos:",
-                    min_value=1, max_value=20, step=1,
-                    key="cuadrilla_num_fijos"
-                )
-            with c_op2:
-                st.number_input(
-                    "Operarios Refuerzo:",
-                    min_value=0, max_value=10, step=1,
-                    key="cuadrilla_num_refuerzo"
-                )
-            with c_op3:
-                st.number_input(
-                    "Operarios Aprendizaje:",
-                    min_value=0, max_value=10, step=1,
-                    key="cuadrilla_num_aprendizaje"
-                )
-
-        es_plano_ajustado = res_plano.get('es_ajustado_inventario', False)
-        if es_plano_ajustado:
-            st.caption("⚡ **Plano sincronizado con Inventario Real:** Incluye compensaciones en camas completas (5,200).")
-
-        # Botones de Descarga en barra superior
-        col_btn1, col_btn2, col_spacer = st.columns([1.5, 1.5, 3])
-        pdf_bytes = generar_pdf_plano_enraizamiento(res_plano)
-        label_pdf = "📥 Descargar Plano en PDF"
-
-        with col_btn1:
-            st.download_button(
-                label=label_pdf,
-                data=pdf_bytes,
-                file_name=f"Plano_Enraizamiento_{res_plano['semana_enraizamiento_label']}.pdf",
-                mime="application/pdf",
-                type="primary",
-                help="Descarga el plano en formato horizontal con firmas y casillas de control para entregar a propagación."
-            )
-
-        excel_buffer = io.BytesIO()
-        with pd.ExcelWriter(excel_buffer, engine='openpyxl') as writer:
-            df_detallado.to_excel(writer, index=False, sheet_name='Plano_Enraizamiento')
-            df_res_dia.to_excel(writer, index=False, sheet_name='Resumen_Diario')
-        with col_btn2:
-            st.download_button(
-                label="📊 Descargar Plano en Excel",
-                data=excel_buffer.getvalue(),
-                file_name=f"Plano_Enraizamiento_{res_plano['semana_enraizamiento_label']}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                type="secondary",
-                help="Descarga la data detallada y resumen diario en formato Excel."
-            )
-
-        # Filtros rápidos
-        c_f1, c_f2 = st.columns(2)
-        with c_f1:
-            flores_disp = sorted(df_detallado['Flor'].unique()) if not df_detallado.empty else []
-            filtro_flor = st.multiselect("Filtrar por tipo de flor:", options=flores_disp, default=[], placeholder="Todas las flores")
-        with c_f2:
-            dias_disp = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
-            filtro_dias = st.multiselect("Filtrar por día programado:", options=dias_disp, default=[], placeholder="Todos los días")
-
-        df_display = df_detallado.copy()
-        if filtro_flor and not df_display.empty:
-            df_display = df_display[df_display['Flor'].isin(filtro_flor)]
-        if filtro_dias and not df_display.empty:
-            df_display = df_display[df_display['Dia_Programado'].isin(filtro_dias)]
-
-        if not df_display.empty:
-            df_display['Destino'] = df_display.apply(
-                lambda r: f"S{str(r.get('Semana_Siembra','')).replace('S','')} ➔ S{str(r.get('Semana_Cosecha','')).replace('S','')}", axis=1
-            )
-            df_display['Camas_Enteras'] = df_display['Camas_Campo'].apply(lambda x: int(round(x)) if pd.notnull(x) else 0)
-
-            cols_tabla_8 = [
+            # Excel curado sin bloque tentativo y con semana de pico
+            cols_excel = [
                 "Dia_Programado", "Flor", "Color", "Variedad",
-                "Esquejes", "Bandejas_112", "Camas_Enteras", "Destino"
+                "Esquejes", "Bandejas_112", "Camas_Campo",
+                "Semana_Siembra", "Semana_Cosecha", "Temporada"
             ]
-
-            row_tot = {
-                "Dia_Programado": "TOTAL GENERAL",
-                "Flor": "-",
-                "Color": "-",
-                "Variedad": f"{len(df_display)} Variedades",
-                "Esquejes": int(df_display['Esquejes'].sum()),
-                "Bandejas_112": int(df_display['Bandejas_112'].sum()),
-                "Camas_Enteras": int(df_display['Camas_Enteras'].sum()),
-                "Destino": f"{semana_sel['Temporada']}"
-            }
-            df_tabla_final = pd.concat([df_display[cols_tabla_8], pd.DataFrame([row_tot])], ignore_index=True)
-
-            df_tabla_ren = df_tabla_final.rename(columns={
+            cols_excel_avail = [c for c in cols_excel if c in df_detallado.columns]
+            df_excel_export = df_detallado[cols_excel_avail].rename(columns={
                 "Dia_Programado": "Día Clavado",
                 "Flor": "Flor",
                 "Color": "Color",
                 "Variedad": "Variedad",
                 "Esquejes": "Esquejes a Clavar",
                 "Bandejas_112": "Bandejas (112)",
-                "Camas_Enteras": "Camas (5,200)",
-                "Destino": "Destino (Siembra ➔ Cosecha)"
+                "Camas_Campo": "Camas (std 5,200)",
+                "Semana_Siembra": "Semana Siembra",
+                "Semana_Cosecha": "Semana Pico Cosecha",
+                "Temporada": "Temporada"
             })
-            render_fiori_table_html(df_tabla_ren, max_height="480px")
+            excel_buffer = io.BytesIO()
+            with pd.ExcelWriter(excel_buffer, engine='openpyxl') as writer:
+                df_excel_export.to_excel(writer, index=False, sheet_name='Plano_Enraizamiento')
+                df_res_dia.to_excel(writer, index=False, sheet_name='Resumen_Diario')
+            with c_btn2:
+                st.download_button(
+                    label="📊 Plano en Excel",
+                    data=excel_buffer.getvalue(),
+                    file_name=f"Plano_Enraizamiento_{res_plano['semana_enraizamiento_label']}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    type="secondary",
+                    width="stretch",
+                    help="Descarga la data detallada y resumen diario en formato Excel."
+                )
 
-        # SUB-RESUMEN INTEGRADO: DISTRIBUCIÓN DIARIA Y CUADRILLA
-        st.divider()
-        st.markdown("#### ⏱️ Distribución Diaria de Clavado y Cuadrilla Semanal")
-        st.caption("Nivelación de jornadas efectivas (46.5h semanales, deduciendo 30 min de almuerzo L-V). Concentra el pico de corte los jueves.")
+            flores_disp = sorted(df_detallado['Flor'].unique()) if not df_detallado.empty else []
+            with c_f1:
+                filtro_flor = st.multiselect("Flor:", options=flores_disp, default=[], placeholder="Todas las flores", key="filtro_flor_p2")
 
-        if not df_res_dia.empty:
-            cols_dia_disp = [
-                "Dia", "Horas_Jornada", "Total_Esquejes", "Bandejas (112)",
-                "% Semana", "Horas Requeridas", "Operarios Requeridos", "Estado"
-            ]
-            cols_dia_avail = [c for c in cols_dia_disp if c in df_res_dia.columns]
-            df_dia_ren = df_res_dia[cols_dia_avail].rename(columns={
-                "Dia": "Día",
-                "Horas_Jornada": "Horas Efectivas",
-                "Total_Esquejes": "Esquejes Día",
-                "Bandejas (112)": "Bandejas Día",
-                "% Semana": "% del Total",
-                "Horas Requeridas": "Horas Req.",
-                "Operarios Requeridos": "Op. Requeridos",
-                "Estado": "Capacidad"
-            })
-            render_fiori_table_html(df_dia_ren, max_height="300px")
+            dias_disp = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+            with c_f2:
+                filtro_dias = st.multiselect("Día:", options=dias_disp, default=[], placeholder="Todos los días", key="filtro_dia_p2")
+
+            df_display = df_detallado.copy()
+            if filtro_flor and not df_display.empty:
+                df_display = df_display[df_display['Flor'].isin(filtro_flor)]
+            if filtro_dias and not df_display.empty:
+                df_display = df_display[df_display['Dia_Programado'].isin(filtro_dias)]
+
+            if not df_display.empty:
+                df_display['Destino'] = df_display.apply(
+                    lambda r: f"S{str(r.get('Semana_Siembra','')).replace('S','')} ➔ S{str(r.get('Semana_Cosecha','')).replace('S','')}", axis=1
+                )
+                df_display['Camas_Enteras'] = df_display['Camas_Campo'].apply(lambda x: int(round(x)) if pd.notnull(x) else 0)
+
+                cols_tabla_8 = [
+                    "Dia_Programado", "Flor", "Color", "Variedad",
+                    "Esquejes", "Bandejas_112", "Camas_Enteras", "Destino"
+                ]
+
+                row_tot = {
+                    "Dia_Programado": "TOTAL GENERAL",
+                    "Flor": "-",
+                    "Color": "-",
+                    "Variedad": f"{len(df_display)} Variedades",
+                    "Esquejes": int(df_display['Esquejes'].sum()),
+                    "Bandejas_112": int(df_display['Bandejas_112'].sum()),
+                    "Camas_Enteras": int(df_display['Camas_Enteras'].sum()),
+                    "Destino": f"{semana_sel['Temporada']}"
+                }
+                df_tabla_final = pd.concat([df_display[cols_tabla_8], pd.DataFrame([row_tot])], ignore_index=True)
+
+                df_tabla_ren = df_tabla_final.rename(columns={
+                    "Dia_Programado": "Día Clavado",
+                    "Flor": "Flor",
+                    "Color": "Color",
+                    "Variedad": "Variedad",
+                    "Esquejes": "Esquejes a Clavar",
+                    "Bandejas_112": "Bandejas (112)",
+                    "Camas_Enteras": "Camas (5,200)",
+                    "Destino": "Destino (Siembra ➔ Pico)"
+                })
+                render_fiori_table_html(df_tabla_ren, max_height="280px")
+
+        with sub_plano_dia:
+            with st.expander("⚙️ Configuración de Cuadrilla y Rendimientos de Clavado", expanded=False):
+                c_rend1, c_rend2, c_rend3 = st.columns(3)
+                with c_rend1:
+                    st.number_input(
+                        "Rendimiento Operario Normal (esq/h):",
+                        min_value=300, max_value=1200, step=25,
+                        key="cuadrilla_rend_fijo"
+                    )
+                with c_rend2:
+                    st.number_input(
+                        "Rendimiento Refuerzo (esq/h):",
+                        min_value=200, max_value=800, step=25,
+                        key="cuadrilla_rend_refuerzo"
+                    )
+                with c_rend3:
+                    st.number_input(
+                        "Rendimiento Aprendizaje (esq/h):",
+                        min_value=100, max_value=600, step=25,
+                        key="cuadrilla_rend_aprendizaje"
+                    )
+
+                c_op1, c_op2, c_op3 = st.columns(3)
+                with c_op1:
+                    st.number_input(
+                        "Operarios Fijos:",
+                        min_value=1, max_value=20, step=1,
+                        key="cuadrilla_num_fijos"
+                    )
+                with c_op2:
+                    st.number_input(
+                        "Operarios Refuerzo:",
+                        min_value=0, max_value=10, step=1,
+                        key="cuadrilla_num_refuerzo"
+                    )
+                with c_op3:
+                    st.number_input(
+                        "Operarios Aprendizaje:",
+                        min_value=0, max_value=10, step=1,
+                        key="cuadrilla_num_aprendizaje"
+                    )
+
+            st.caption("Nivelación de jornadas efectivas (46.5h semanales, deduciendo 30 min de almuerzo L-V). Concentra el pico de corte los jueves.")
+
+            if not df_res_dia.empty:
+                cols_dia_disp = [
+                    "Dia", "Horas_Jornada", "Total_Esquejes", "Bandejas (112)",
+                    "% Semana", "Horas Requeridas", "Operarios Requeridos", "Estado"
+                ]
+                cols_dia_avail = [c for c in cols_dia_disp if c in df_res_dia.columns]
+                df_dia_ren = df_res_dia[cols_dia_avail].rename(columns={
+                    "Dia": "Día",
+                    "Horas_Jornada": "Horas Efectivas",
+                    "Total_Esquejes": "Esquejes Día",
+                    "Bandejas (112)": "Bandejas Día",
+                    "% Semana": "% del Total",
+                    "Horas Requeridas": "Horas Req.",
+                    "Operarios Requeridos": "Op. Requeridos",
+                    "Estado": "Capacidad"
+                })
+                render_fiori_table_html(df_dia_ren, max_height="280px")
 
 
     # -------------------------------------------------------------------------
     # PESTAÑA 3: REGISTRO DE EJECUTADO REAL
     # -------------------------------------------------------------------------
     with tab_ejecutado:
-        col_ej_head1, col_ej_head2 = st.columns([2.5, 1.5], vertical_alignment="bottom")
-        with col_ej_head1:
-            st.subheader("✅ Registro y Cumplimiento de Clavado Real")
-        with col_ej_head2:
-            if st.session_state.pop("cerrar_edicion_ejec", False):
-                st.session_state[f"toggle_edit_ejec_{cod_sem}"] = False
-            modo_edicion_ejec = st.toggle("✏️ Habilitar Modo Edición / Captura", value=False, key=f"toggle_edit_ejec_{cod_sem}")
-
         session_key_ejec = f"df_ejec_real_{cod_sem}"
         df_ej_guardado = cargar_ejecucion_real(cod_sem)
         tiene_guardado = df_ej_guardado is not None and not df_ej_guardado.empty and (
             (df_ej_guardado.get('Bandejas_Reales', pd.Series(0)).fillna(0).astype(int) > 0).any() or
             (df_ej_guardado.get('Esquejes_Reales', pd.Series(0)).fillna(0).astype(int) > 0).any()
         )
+
+        modo_edicion_ejec = st.session_state.get(f"toggle_edit_ejec_{cod_sem}", False)
 
         if not modo_edicion_ejec:
             if tiene_guardado:
@@ -822,125 +623,43 @@ def render_enraizamiento_module(db):
 
         if tot_real_esq == 0:
             badge_ej_txt = "Pendiente Clavado"
-            badge_ej_bg = "#FEE2E2"
             badge_ej_col = "#DC2626"
-            bar_ej_col = "#DC2626"
-            bar_ej_pct = 0.0
         elif cumpl_pct >= 99.0:
             badge_ej_txt = f"{cumpl_pct:.1f}% Cumplido"
-            badge_ej_bg = "#ECFDF5"
             badge_ej_col = "#047857"
-            bar_ej_col = "#047857"
-            bar_ej_pct = min(100.0, cumpl_pct)
         elif cumpl_pct >= 90.0:
             badge_ej_txt = f"{cumpl_pct:.1f}% Ajustado"
-            badge_ej_bg = "#FEF3C7"
             badge_ej_col = "#B45309"
-            bar_ej_col = "#D97706"
-            bar_ej_pct = cumpl_pct
         else:
             badge_ej_txt = f"{cumpl_pct:.1f}% Déficit"
-            badge_ej_bg = "#FEE2E2"
             badge_ej_col = "#DC2626"
-            bar_ej_col = "#DC2626"
-            bar_ej_pct = cumpl_pct
 
-        saldo_camara_remanente = max(0, tot_inv_disp - tot_real_esq)
-        pct_aprov = round((tot_real_esq / tot_inv_disp * 100.0), 1) if tot_inv_disp > 0 else 100.0
+        # Banda de Estado Ejecutiva Fiori de ancho completo con líneas de división
+        saldo_ej_col = "#047857" if saldo_ejec >= 0 else "#B91C1C"
+        render_fiori_status_band([
+            f"📋 <b>Meta Plano:</b> {tot_req_ej:,d} esq. ({tot_ban_prog:,d} band.)",
+            f"⚡ <b>Clavado:</b> {tot_real_esq:,d} esq. ({tot_ban_real:,d} band. | {tot_cam_real:.1f} cam)",
+            f"⚖️ <b>Diferencia:</b> <span style='font-weight: 700; color: {saldo_ej_col};'>{saldo_ejec:+d} esq.</span>",
+            f"🎯 <b>Cumplimiento:</b> <span style='font-weight: 700; color: {badge_ej_col};'>{cumpl_pct:.1f}% ({badge_ej_txt})</span>"
+        ])
+
+        col_ej_txt, col_ej_tgl = st.columns([3.5, 1.5], vertical_alignment="center")
+        with col_ej_txt:
+            st.caption("🔒 **Registro de Clavado Real:** Digita las bandejas clavadas efectivamente en propagación.")
+        with col_ej_tgl:
+            if st.session_state.pop("cerrar_edicion_ejec", False):
+                st.session_state[f"toggle_edit_ejec_{cod_sem}"] = False
+            modo_edicion_ejec = st.toggle("✏️ Habilitar Modo Edición / Captura", value=modo_edicion_ejec, key=f"toggle_edit_ejec_{cod_sem}")
 
         # Verificar si la semana ya fue aprobada y conciliada oficialmente
         semana_aprobada = False
         if not df_inv.empty and 'Estado_Aprobacion' in df_inv.columns:
             semana_aprobada = bool((df_inv['Estado_Aprobacion'].astype(str).str.contains("Aprobado", case=False, na=False)).any())
 
-        # 4 Tarjetas Ejecutivas de Cumplimiento Fiori Horizon (122px)
-        ej_k1, ej_k2, ej_k3, ej_k4 = st.columns(4)
-        with ej_k1:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📋 Meta Programada</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Plano S&OP</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_req_ej:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq. meta</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Semana: <b>{semana_sel['Semana_Enraizamiento_Label']}</b> • {tot_ban_prog:,d} ban. prog.
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with ej_k2:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚡ Clavado Real</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Ejecutado</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_real_esq:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq. reales</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {min(100.0, max(0.0, bar_ej_pct))}%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        {tot_ban_real:,d} bandejas clavadas • <b>{tot_cam_real:.1f} camas</b>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with ej_k3:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Cumplimiento de Meta</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_ej_bg}; color: {badge_ej_col};">{badge_ej_txt}</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {cumpl_pct:.1f}% <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">alcanzado</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {min(100.0, max(0.0, bar_ej_pct))}%; height: 100%; background-color: {bar_ej_col}; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Diferencia: <b>{saldo_ejec:+d} esq.</b> vs meta plano
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with ej_k4:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚖️ Aprovechamiento</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">{pct_aprov:.0f}% Usado</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_real_esq:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ {tot_inv_disp:,d} disp.</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {min(100.0, max(0.0, pct_aprov))}%; height: 100%; background-color: #0284C7; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Remanente cámara fría: <b>+{saldo_camara_remanente:,d} esq.</b>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
         # MODO PROTEGIDO (TABLA FIORI HORIZON ELEGANTE)
         if not modo_edicion_ejec:
             if semana_aprobada:
-                st.success("🔒 **Semana Oficialmente Aprobada y Conciliada:** El clavado real ya fue registrado y descontado del inventario de cuarto frío.")
-            else:
-                st.caption("🔒 **Modo Protegido (Lectura Oficial):** Cumplimiento registrado en propagación. Activa el interruptor superior para registrar o modificar el clavado.")
+                st.success("🔒 **Semana Conciliada:** El clavado real ya fue registrado y descontado del inventario de cuarto frío.")
 
             df_ejec_ren = df_ejec[cols_ej_avail].rename(columns={
                 'Dia_Clavado': 'Día Clavado',
@@ -954,7 +673,7 @@ def render_enraizamiento_module(db):
                 'Estado': 'Estado',
                 'Observaciones': 'Observaciones'
             })
-            render_fiori_table_html(df_ejec_ren, max_height="480px")
+            render_fiori_table_html(df_ejec_ren, max_height="280px")
 
             col_ap1, col_ap2 = st.columns([2.0, 1.2])
             with col_ap1:
@@ -1030,6 +749,7 @@ def render_enraizamiento_module(db):
                     column_order=cols_orden_editor_ejec,
                     num_rows="dynamic",
                     width="stretch",
+                    height=380,
                     hide_index=True,
                     column_config={
                         "Dia_Clavado": st.column_config.SelectboxColumn("Día Clavado", options=["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"], required=True),
@@ -1161,12 +881,141 @@ def render_enraizamiento_module(db):
                     else:
                         st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
 
-            # PESTAÑA 4: HISTÓRICO Y AUDITORÍA DE ENRAIZAMIENTO
+            # -------------------------------------------------------------------------
+    # PASO 4: PLANO DE TRASPLANTE Y ENTREGA A CAMPO (W+3)
+    # -------------------------------------------------------------------------
+    with tab_siembra_campo:
+        sem_siembra_campo = sumar_semanas_iso(cod_sem, 3)
+        res_siembra = generar_plano_siembra_semanal(db, sem_siembra_campo)
+
+        if "error" in res_siembra:
+            st.info(
+                f"🌱 **Entrega y Plano de Siembra a Campo — Semana de Siembra {sem_siembra_campo} (W+3)**\n\n"
+                f"El plano operativo de siembra en camas definitivas se emite a partir de las bandejas efectivamente clavadas "
+                f"en esta semana de enraizamiento (**{cod_sem}**).\n\n"
+                f"👉 Por favor confirme y guarde las bandejas clavadas en la pestaña **✅ 3. Registro de Ejecutado Real** "
+                f"para habilitar automáticamente la hoja de ruta de trasplante, asignación de bloques y descargas PDF/Excel para campo."
+            )
+        else:
+            kpis_s = res_siembra.get('kpis', {})
+            df_det_s = res_siembra.get('df_plano_detallado', pd.DataFrame())
+            df_dia_s = res_siembra.get('df_resumen_diario', pd.DataFrame())
+            df_bloq_s = res_siembra.get('df_resumen_bloques', pd.DataFrame())
+
+            # Banda Fiori de Estado Ejecutivo de 100% ancho con líneas de división
+            render_fiori_status_band([
+                f"🌱 <b>Camas a Sembrar:</b> {kpis_s.get('total_camas', 0):.1f} camas",
+                f"🌿 <b>Plántulas:</b> {kpis_s.get('total_plantas', 0):,d} ({kpis_s.get('total_bandejas', 0):,d} band.)",
+                f"🏢 <b>Bloques Destino:</b> {kpis_s.get('bloques_asignados', '-')}",
+                f"🎯 <b>Cosecha Proyectada:</b> {res_siembra.get('semana_cosecha_label', '-')} ({res_siembra.get('temporada', 'Regular')})"
+            ])
+
+            # Toolbar de Descargas y Filtros
+            c_sf1, c_sf2, c_sbtn1, c_sbtn2 = st.columns([2.0, 2.0, 1.8, 1.4])
+            with c_sf1:
+                flores_s = sorted(df_det_s['Flor'].unique()) if 'Flor' in df_det_s.columns else []
+                filtro_fl_s = st.multiselect("Filtrar por tipo de flor:", options=flores_s, default=[], placeholder="Todas las flores", key=f"flt_fl_s_{cod_sem}")
+            with c_sf2:
+                dias_s = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+                filtro_dia_s = st.multiselect("Filtrar por día programado:", options=dias_s, default=[], placeholder="Todos los días", key=f"flt_dia_s_{cod_sem}")
+
+            pdf_siem_bytes = generar_pdf_plano_siembra(res_siembra)
+            with c_sbtn1:
+                st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+                st.download_button(
+                    label="📥 Descargar PDF Siembra (1 pág)",
+                    data=pdf_siem_bytes,
+                    file_name=f"Plano_Siembra_{res_siembra['semana_siembra_label']}.pdf",
+                    mime="application/pdf",
+                    help="Descarga el plano oficial de siembra en 1 sola hoja horizontal para entrega a supervisores de campo.",
+                    width="stretch"
+                )
+
+            excel_siem_buf = io.BytesIO()
+            with pd.ExcelWriter(excel_siem_buf, engine='openpyxl') as wr:
+                df_det_s.to_excel(wr, index=False, sheet_name='Plano_Siembra')
+                if not df_dia_s.empty:
+                    df_dia_s.to_excel(wr, index=False, sheet_name='Resumen_Diario')
+                if not df_bloq_s.empty:
+                    df_bloq_s.to_excel(wr, index=False, sheet_name='Resumen_Bloques')
+            with c_sbtn2:
+                st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+                st.download_button(
+                    label="📊 Descargar Excel",
+                    data=excel_siem_buf.getvalue(),
+                    file_name=f"Plano_Siembra_{res_siembra['semana_siembra_label']}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    help="Descarga el plano de siembra en formato Excel.",
+                    width="stretch"
+                )
+
+            df_s_disp = df_det_s.copy()
+            if filtro_fl_s:
+                df_s_disp = df_s_disp[df_s_disp['Flor'].isin(filtro_fl_s)]
+            if filtro_dia_s:
+                df_s_disp = df_s_disp[df_s_disp['Dia_Programado'].isin(filtro_dia_s)]
+
+            cols_s_ord = [
+                "Dia_Programado", "Flor", "Color", "Variedad", "Bloque_Destino",
+                "Camas_Campo", "Plantas_Sembradas", "Bandejas_112",
+                "Ejecutado_Real", "Observaciones"
+            ]
+            cols_s_ord = [c for c in cols_s_ord if c in df_s_disp.columns]
+
+            row_tot_s = {
+                "Dia_Programado": "TOTAL GENERAL",
+                "Flor": "-",
+                "Color": "-",
+                "Variedad": f"{len(df_s_disp)} Variedades",
+                "Bloque_Destino": f"{df_s_disp['Bloque_Destino'].nunique()} Bloques" if 'Bloque_Destino' in df_s_disp.columns else "-",
+                "Camas_Campo": round(float(df_s_disp['Camas_Campo'].sum()), 1) if 'Camas_Campo' in df_s_disp.columns else 0.0,
+                "Plantas_Sembradas": int(df_s_disp['Plantas_Sembradas'].sum()) if 'Plantas_Sembradas' in df_s_disp.columns else 0,
+                "Bandejas_112": int(df_s_disp['Bandejas_112'].sum()) if 'Bandejas_112' in df_s_disp.columns else 0,
+                "Ejecutado_Real": "",
+                "Observaciones": ""
+            }
+            df_s_con_tot = pd.concat([df_s_disp[cols_s_ord], pd.DataFrame([row_tot_s])], ignore_index=True)
+            df_s_fiori = df_s_con_tot.rename(columns={
+                "Dia_Programado": "Día Programado",
+                "Flor": "Flor",
+                "Color": "Color",
+                "Variedad": "Variedad",
+                "Bloque_Destino": "Bloque Destino",
+                "Camas_Campo": "Camas a Sembrar",
+                "Plantas_Sembradas": "Plántulas a Sembrar",
+                "Bandejas_112": "Bandejas (112)",
+                "Ejecutado_Real": "Ejecutado Real",
+                "Observaciones": "Observaciones"
+            })
+
+            render_fiori_table_html(
+                df_s_fiori,
+                numeric_cols=["Camas a Sembrar", "Plántulas a Sembrar", "Bandejas (112)"],
+                format_dict={"Camas a Sembrar": "{:,.1f}", "Plántulas a Sembrar": "{:,.0f}", "Bandejas (112)": "{:,.0f}"},
+                total_row_val="TOTAL GENERAL",
+                total_row_col="Día Programado",
+                max_height="280px"
+            )
+
+            # Sub-sección compacta de Bloques y Distribución
+            if not df_bloq_s.empty or not df_dia_s.empty:
+                c_sb1, c_sb2 = st.columns([1.1, 1.9])
+                with c_sb1:
+                    st.markdown("##### 🏢 Camas por Bloque Receptor")
+                    df_bl_ren = df_bloq_s.rename(columns={
+                        "Bloque_Destino": "Bloque", "Camas": "Camas", "Plantas": "Plántulas",
+                        "Bandejas": "Bandejas", "Variedades": "Lotes"
+                    })
+                    render_fiori_table_html(df_bl_ren, max_height="220px")
+                with c_sb2:
+                    st.markdown("##### 📅 Distribución por Día")
+                    cols_d_show = [c for c in ["Día", "Camas", "Plantas / Esquejes", "Bandejas (112)", "% de la Semana"] if c in df_dia_s.columns]
+                    render_fiori_table_html(df_dia_s[cols_d_show], max_height="220px")
+
+    # -------------------------------------------------------------------------
+    # PASO 5: HISTÓRICO Y AUDITORÍA DE ENRAIZAMIENTO
     # -------------------------------------------------------------------------
     with tab_historico:
-        st.subheader("📊 Historial de Enraizamiento y Auditoría de Cierres")
-        st.caption("Consulta histórica de semanas pasadas, trazabilidad completa del cultivo y corrección segura sin duplicación de registros.")
-
         # 1. Cargar dataset histórico según el tipo de registro seleccionado
         tipo_registro_actual = st.session_state.get("hist_tipo_registro", "📋 Cierres Semanales Consolidados (Aprobados)")
         if "Cierres" in tipo_registro_actual:
@@ -1216,124 +1065,47 @@ def render_enraizamiento_module(db):
             if not cump_series.empty:
                 cump_avg = round(float(cump_series.mean()), 1)
 
-        # =========================================================================
-        # 1. 4 TARJETAS TOP KPI HORIZON (ESTÁNDAR EJECUTIVO FIORI HORIZON 122px)
-        # =========================================================================
-        h_kpi1, h_kpi2, h_kpi3, h_kpi4 = st.columns(4)
-        with h_kpi1:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📊 Esquejes Auditados</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #ECFDF5; color: #047857;">Histórico</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_esq_hist:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq.</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Registros: <b>{num_reg_hist} filas</b> filtradas
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with h_kpi2:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📥 Bandejas Equivalentes</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">112 Cav</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_ban_hist:,d} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">bandejas</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Equivalente: <b>{int(round(tot_esq_hist / 5200.0)):,d} camas</b>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with h_kpi3:
-            with st.container(border=True):
-                num_vars_hist = df_hist_filtered['Variedad'].nunique() if not df_hist_filtered.empty and 'Variedad' in df_hist_filtered.columns else 0
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌸 Variedades Distintas</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #F1F5F9; color: #475569;">Genética</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {num_vars_hist} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Semanas activas: <b>{', '.join([str(s) for s in df_hist_filtered['Semana_Enraizamiento'].unique()[:3]]) if num_sems_hist > 0 else 'N/A'}</b>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with h_kpi4:
-            with st.container(border=True):
-                col_cump = "#047857" if cump_avg >= 98 else ("#D97706" if cump_avg >= 90 else "#DC2626")
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Cumplimiento Promedio</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #FEF3C7; color: #B45309;">Ejecución</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {cump_avg:.1f}%
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {min(100.0, cump_avg)}%; height: 100%; background-color: {col_cump}; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Estado: <b>{'🟢 Excelente' if cump_avg >= 98 else ('🟡 Aceptable' if cump_avg >= 90 else '🔴 Requiere Revisión')}</b>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+        # Banda de Estado Ejecutiva Fiori de ancho completo con líneas de división
+        col_cump = "#047857" if cump_avg >= 98 else ("#D97706" if cump_avg >= 90 else "#DC2626")
+        num_vars_hist = df_hist_filtered['Variedad'].nunique() if not df_hist_filtered.empty and 'Variedad' in df_hist_filtered.columns else 0
+        render_fiori_status_band([
+            f"📊 <b>Esquejes Auditados:</b> {tot_esq_hist:,d} esq. ({num_reg_hist} registros)",
+            f"📥 <b>Bandejas:</b> {tot_ban_hist:,d} (112 cav.) • {int(round(tot_esq_hist / 5200.0)):,d} camas",
+            f"🌸 <b>Variedades:</b> {num_vars_hist} genéticas",
+            f"🎯 <b>Cumplimiento Promedio:</b> <span style='font-weight: 700; color: {col_cump};'>{cump_avg:.1f}%</span>"
+        ])
 
         # =========================================================================
         # 2. FILTROS DIRECTAMENTE DEBAJO DE LAS TARJETAS
         # =========================================================================
-        with st.container(border=True):
-            col_t_reg, col_f_sem, col_f_var = st.columns([1.5, 1.3, 1.2])
-            with col_t_reg:
-                tipo_registro = st.selectbox(
-                    "Tipo de Registro Histórico:",
-                    [
-                        "📋 Cierres Semanales Consolidados (Aprobados)",
-                        "✅ Ejecución Real de Clavado (Día a Día)",
-                        "📦 Control de Inventario y Recepciones Cuarto Frío"
-                    ],
-                    key="hist_tipo_registro"
-                )
+        col_t_reg, col_f_sem, col_f_var = st.columns([1.5, 1.3, 1.2])
+        with col_t_reg:
+            tipo_registro = st.selectbox(
+                "Tipo de Registro Histórico:",
+                [
+                    "📋 Cierres Semanales Consolidados (Aprobados)",
+                    "✅ Ejecución Real de Clavado (Día a Día)",
+                    "📦 Control de Inventario y Recepciones Cuarto Frío"
+                ],
+                key="hist_tipo_registro"
+            )
 
-            sems_exist = sorted([str(s) for s in df_hist_raw['Semana_Enraizamiento'].dropna().unique()], reverse=True) if not df_hist_raw.empty and 'Semana_Enraizamiento' in df_hist_raw.columns else []
-            with col_f_sem:
-                sems_hist_sel = st.multiselect(
-                    "Filtrar por Grupo de Semanas:",
-                    options=sems_exist,
-                    placeholder="Todas las semanas (o selecciona varias)",
-                    key="hist_filtro_semanas"
-                )
+        sems_exist = sorted([str(s) for s in df_hist_raw['Semana_Enraizamiento'].dropna().unique()], reverse=True) if not df_hist_raw.empty and 'Semana_Enraizamiento' in df_hist_raw.columns else []
+        with col_f_sem:
+            sems_hist_sel = st.multiselect(
+                "Filtrar por Grupo de Semanas:",
+                options=sems_exist,
+                placeholder="Todas las semanas (o selecciona varias)",
+                key="hist_filtro_semanas"
+            )
 
-            vars_exist = sorted([str(v) for v in df_hist_raw['Variedad'].dropna().unique()]) if not df_hist_raw.empty and 'Variedad' in df_hist_raw.columns else []
-            with col_f_var:
-                var_hist_sel = st.selectbox(
-                    "Filtrar por Variedad:",
-                    ["(Todas las Variedades)"] + vars_exist,
-                    key="hist_filtro_variedad"
-                )
+        vars_exist = sorted([str(v) for v in df_hist_raw['Variedad'].dropna().unique()]) if not df_hist_raw.empty and 'Variedad' in df_hist_raw.columns else []
+        with col_f_var:
+            var_hist_sel = st.selectbox(
+                "Filtrar por Variedad:",
+                ["(Todas las Variedades)"] + vars_exist,
+                key="hist_filtro_variedad"
+            )
 
         if df_hist_raw.empty:
             st.info("ℹ️ No se registran datos históricos en el repositorio seleccionado.")
@@ -1361,48 +1133,50 @@ def render_enraizamiento_module(db):
                 )
 
             if not toggle_corr_hist:
-                # Resumen Consolidado por Semana si se filtran 2 o más semanas
                 if num_sems_hist > 1:
-                    st.markdown("##### 📊 Resumen Consolidado por Grupo de Semanas")
-                    
-                    agg_dict = {}
-                    if 'Esquejes_Reales' in df_hist_filtered.columns:
-                        agg_dict['Esquejes_Reales'] = ('Esquejes_Reales', 'sum')
-                    elif 'Total_Disponible' in df_hist_filtered.columns:
-                        agg_dict['Total_Disponible'] = ('Total_Disponible', 'sum')
-                    elif 'Esquejes_Recepcion' in df_hist_filtered.columns:
-                        agg_dict['Esquejes_Recepcion'] = ('Esquejes_Recepcion', 'sum')
+                    sub_hist_det, sub_hist_grp = st.tabs([
+                        "📋 Detalle de Registros Históricos",
+                        "📊 Resumen Consolidado por Semana"
+                    ])
+                    with sub_hist_det:
+                        df_hist_display = df_hist_filtered.copy()
+                        render_fiori_table_html(df_hist_display, max_height="280px")
+                    with sub_hist_grp:
+                        st.caption("📊 **Resumen Consolidado por Grupo de Semanas**")
+                        agg_dict = {}
+                        if 'Esquejes_Reales' in df_hist_filtered.columns:
+                            agg_dict['Esquejes_Reales'] = ('Esquejes_Reales', 'sum')
+                        elif 'Total_Disponible' in df_hist_filtered.columns:
+                            agg_dict['Total_Disponible'] = ('Total_Disponible', 'sum')
+                        elif 'Esquejes_Recepcion' in df_hist_filtered.columns:
+                            agg_dict['Esquejes_Recepcion'] = ('Esquejes_Recepcion', 'sum')
 
-                    if 'Bandejas_Reales' in df_hist_filtered.columns:
-                        agg_dict['Bandejas_Reales'] = ('Bandejas_Reales', 'sum')
-                    
-                    agg_dict['Variedades'] = ('Variedad', 'nunique')
-                    
-                    df_grp_sem = df_hist_filtered.groupby('Semana_Enraizamiento').agg(**agg_dict).reset_index()
-                    
-                    # Formato amigable de columnas
-                    ren_map = {
-                        'Semana_Enraizamiento': 'Semana',
-                        'Esquejes_Reales': 'Esquejes Reales',
-                        'Total_Disponible': 'Esquejes Disponibles',
-                        'Esquejes_Recepcion': 'Esquejes Recepción',
-                        'Bandejas_Reales': 'Bandejas (112)',
-                        'Variedades': 'N° Variedades'
-                    }
-                    df_grp_ren = df_grp_sem.rename(columns=ren_map)
-                    
-                    # Fila de Total Grupo
-                    row_tot_grp = {'Semana': 'TOTAL GRUPO'}
-                    for c in df_grp_ren.columns:
-                        if c != 'Semana':
-                            row_tot_grp[c] = df_grp_ren[c].sum()
-                    df_grp_final = pd.concat([df_grp_ren, pd.DataFrame([row_tot_grp])], ignore_index=True)
-                    render_fiori_table_html(df_grp_final, max_height="220px")
-                    st.divider()
-
-                st.caption("🔒 **Modo Protegido (Solo Lectura):** Tabla Fiori Horizon auditada. Active el interruptor superior para realizar correcciones retroactivas.")
-                df_hist_display = df_hist_filtered.copy()
-                render_fiori_table_html(df_hist_display, max_height="520px")
+                        if 'Bandejas_Reales' in df_hist_filtered.columns:
+                            agg_dict['Bandejas_Reales'] = ('Bandejas_Reales', 'sum')
+                        
+                        agg_dict['Variedades'] = ('Variedad', 'nunique')
+                        
+                        df_grp_sem = df_hist_filtered.groupby('Semana_Enraizamiento').agg(**agg_dict).reset_index()
+                        
+                        ren_map = {
+                            'Semana_Enraizamiento': 'Semana',
+                            'Esquejes_Reales': 'Esquejes Reales',
+                            'Total_Disponible': 'Esquejes Disponibles',
+                            'Esquejes_Recepcion': 'Esquejes Recepción',
+                            'Bandejas_Reales': 'Bandejas (112)',
+                            'Variedades': 'N° Variedades'
+                        }
+                        df_grp_ren = df_grp_sem.rename(columns=ren_map)
+                        
+                        row_tot_grp = {'Semana': 'TOTAL GRUPO'}
+                        for c in df_grp_ren.columns:
+                            if c != 'Semana':
+                                row_tot_grp[c] = df_grp_ren[c].sum()
+                        df_grp_final = pd.concat([df_grp_ren, pd.DataFrame([row_tot_grp])], ignore_index=True)
+                        render_fiori_table_html(df_grp_final, max_height="280px")
+                else:
+                    df_hist_display = df_hist_filtered.copy()
+                    render_fiori_table_html(df_hist_display, max_height="280px")
             else:
                 st.info("✍️ **Modo Corrección Activo:** Modifique los datos necesarios y presione 'Guardar Corrección Histórica'. El registro se actualizará de forma directa sin duplicar datos.")
                 
@@ -1421,6 +1195,7 @@ def render_enraizamiento_module(db):
                         key=f"editor_hist_{tipo_clave}_{sem_target}",
                         num_rows="dynamic",
                         width='stretch',
+                        height=380,
                         hide_index=True
                     )
 
