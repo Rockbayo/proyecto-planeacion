@@ -1,18 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-Módulo 10: Ajuste y Precisión de Curvas (Machine Learning & Webflowers PER4)
+Módulo 9: Calibración y Aprobación de Curvas Fenológicas (Machine Learning & WebFlowers PER4).
 Diseño 100% SAP Fiori Horizon en Lenguaje Ciudadano:
-1. Tarjetas Ejecutivas Fiori Horizon de 110 px con badges y micro-indicadores.
-2. Textos directos, concisos y orientados a la operación agronómica y de poscosecha.
-3. Tablas con formato oficial render_fiori_table_html.
-4. Gráficas interactivas con paleta sobria Fiori Horizon.
+1. Mini-Tarjetas Ejecutivas Fiori Horizon compactas (~72px / ~56px) con micro-badges y tipografía jerárquica.
+2. Cero scroll parásito: organización en sub-pestañas para gráficos y tablas comparativas.
+3. Tablas corporativas interactivas con render_fiori_table_html calibradas a 280px.
+4. Enlace directo relacional SQLite-First con el Data Lake de recepciones reales (datalake_ejecuciones).
 """
 
 import os
+import datetime
 import streamlit as st
 import pandas as pd
 import altair as alt
-from app.ui.styles import render_fiori_table_html
+from app.ui.styles import render_fiori_table_html, render_fiori_kpi_cards
 from app.services.calibracion_service import (
     parse_webflowers_report,
     cargar_parametros_calibrados,
@@ -23,108 +24,11 @@ from app.services.calibracion_service import (
 )
 
 
-def render_fiori_metric_card(
-    title: str,
-    badge_text: str,
-    badge_bg: str,
-    badge_color: str,
-    value: str,
-    subtext: str,
-    progress_pct: float = None,
-    progress_color: str = "#0057D2"
-):
-    """Renderiza una tarjeta ejecutiva Fiori Horizon de 110 px de altura exacta."""
-    prog_html = ""
-    if progress_pct is not None:
-        clamped = max(0.0, min(100.0, float(progress_pct)))
-        prog_html = (
-            f'<div style="width: 100%; height: 5px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden; margin: 2px 0;">'
-            f'<div style="width: {clamped:.1f}%; height: 100%; background-color: {progress_color}; border-radius: 3px;"></div>'
-            f'</div>'
-        )
-    html = (
-        f'<div style="min-height: 110px; height: 110px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box;">'
-        f'<div style="display: flex; justify-content: space-between; align-items: center; gap: 4px;">'
-        f'<span style="font-size: 0.80rem; font-weight: 600; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{title}</span>'
-        f'<span style="font-size: 0.70rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {badge_bg}; color: {badge_color}; white-space: nowrap;">{badge_text}</span>'
-        f'</div>'
-        f'<div style="font-size: 1.35rem; font-weight: 700; color: #131E29; line-height: 1.2;">{value}</div>'
-        f'{prog_html}'
-        f'<div style="font-size: 0.72rem; color: #64748B; border-top: 1px solid #EDF0F2; padding-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{subtext}</div>'
-        f'</div>'
-    )
-    with st.container(border=True):
-        st.html(html)
-
-
 def render_accuracy_module(db):
-    # Cargar estado de calibración actual
+    """Renderiza el Módulo de Calibración y Aprobación de Curvas Fenológicas."""
+
+    # 1. Cargar estado de calibración actual
     params_act = cargar_parametros_calibrados()
-
-    if params_act.get('fecha_calibracion'):
-        por_fl = params_act.get('por_flor', {})
-        sem_eval = params_act.get('semana_evaluada', 'N/A')
-        f_cal = params_act.get('fecha_calibracion')
-
-        st.markdown(f"##### 🎯 Parámetros de Calibración Vigentes — Semana S{sem_eval} ({f_cal})")
-
-        c_m1, c_m2, c_m3, c_m4 = st.columns(4)
-        cush = por_fl.get('Cushion', {})
-        dais = por_fl.get('Daisy', {})
-        nov = por_fl.get('Novelty', {})
-        glob = params_act.get('global', {})
-
-        with c_m1:
-            render_fiori_metric_card(
-                title="🌸 Cushion",
-                badge_text=f"WAPE: {cush.get('wape_%', 0):.1f}%",
-                badge_bg="#ECFDF5",
-                badge_color="#047857",
-                value=f"{cush.get('ponderacion_%', 100)}% <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>recientes</small>",
-                subtext=f"{cush.get('num_ciclos', 9)} lotes analizados",
-                progress_pct=cush.get('ponderacion_%', 100),
-                progress_color="#0057D2"
-            )
-
-        with c_m2:
-            render_fiori_metric_card(
-                title="🌼 Daisy",
-                badge_text=f"WAPE: {dais.get('wape_%', 0):.1f}%",
-                badge_bg="#ECFDF5",
-                badge_color="#047857",
-                value=f"{dais.get('ponderacion_%', 100)}% <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>recientes</small>",
-                subtext=f"{dais.get('num_ciclos', 9)} lotes analizados",
-                progress_pct=dais.get('ponderacion_%', 100),
-                progress_color="#059669"
-            )
-
-        with c_m3:
-            render_fiori_metric_card(
-                title="🌺 Novelty",
-                badge_text=f"WAPE: {nov.get('wape_%', 0):.1f}%",
-                badge_bg="#ECFDF5",
-                badge_color="#047857",
-                value=f"{nov.get('ponderacion_%', 100)}% <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>recientes</small>",
-                subtext=f"{nov.get('num_ciclos', 9)} lotes analizados",
-                progress_pct=nov.get('ponderacion_%', 100),
-                progress_color="#D97706"
-            )
-
-        with c_m4:
-            render_fiori_metric_card(
-                title="🌐 Toda la Finca",
-                badge_text=f"WAPE: {glob.get('wape_%', 0):.1f}%",
-                badge_bg="#EFF6FF",
-                badge_color="#1D4ED8",
-                value=f"{glob.get('ponderacion_%', 100)}% <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>recientes</small>",
-                subtext=f"{glob.get('num_ciclos', 9)} lotes / General finca",
-                progress_pct=glob.get('ponderacion_%', 100),
-                progress_color="#7C3AED"
-            )
-
-        st.caption(f"Ajuste por tipo de flor activo en la plataforma. Basado en {params_act.get('total_iteraciones', 2000):,} pruebas analizadas.")
-    else:
-        st.info("ℹ️ Parámetros estándar iniciales (100% peso reciente). Ejecuta las pruebas de calibración en la pestaña 1 para afinar según historial de poscosecha.")
 
     tab1, tab2, tab3 = st.tabs([
         "🔄 Calibración y Ajuste de Curvas",
@@ -132,7 +36,7 @@ def render_accuracy_module(db):
         "📈 Comparativo Histórico entre Años"
     ])
 
-    # Cargar Data Lake compartido
+    # Cargar Data Lake compartido (SQLite First con fallback a CSV)
     df_dl = inicializar_o_cargar_datalake(db)
     total_dl_reg = len(df_dl)
     semanas_dl = sorted(df_dl['Semana'].astype(str).unique())
@@ -146,6 +50,71 @@ def render_accuracy_module(db):
     with tab1:
         st.subheader("Calibración y Ajuste de Curvas de Floración")
         st.caption("Ajusta la ponderación entre lotes recientes e historia para minimizar la diferencia entre la flor proyectada en campo y la recibida en poscosecha.")
+
+        # Determinar parámetros vigentes o recién calculados para las tarjetas
+        if 'res_opt' in st.session_state:
+            res_opt = st.session_state['res_opt']
+            info_res = res_opt['resultado']
+            por_flor_res = info_res.get('por_flor', {})
+            cush_info = por_flor_res.get('Cushion', {})
+            dais_info = por_flor_res.get('Daisy', {})
+            nov_info = por_flor_res.get('Novelty', {})
+            glob_info = info_res.get('global', {})
+            red_err = info_res.get('reduccion_error_%', 0)
+            badge_glob = f"-{red_err:.1f}% error" if red_err > 0 else f"WAPE: {glob_info.get('wape_%', 0):.1f}%"
+        elif params_act.get('fecha_calibracion'):
+            por_fl = params_act.get('por_flor', {})
+            cush_info = por_fl.get('Cushion', {})
+            dais_info = por_fl.get('Daisy', {})
+            nov_info = por_fl.get('Novelty', {})
+            glob_info = params_act.get('global', {})
+            badge_glob = f"WAPE: {glob_info.get('wape_%', 0):.1f}%"
+        else:
+            cush_info = {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
+            dais_info = {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
+            nov_info = {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
+            glob_info = {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
+            badge_glob = "Estándar"
+
+        # 1. Tarjetas Fiori Horizon de estado (SE MUESTRAN UNA SOLA VEZ AL INICIO DE TAB 1)
+        render_fiori_kpi_cards([
+            {
+                "title": "🌸 Cushion",
+                "value": f"{cush_info.get('ponderacion_%', 100)}%",
+                "subvalue": "recientes",
+                "badge": f"WAPE: {cush_info.get('wape_%', 0):.1f}%",
+                "badge_bg": "#ECFDF5",
+                "badge_color": "#047857",
+                "subtext": f"{cush_info.get('num_ciclos', 9)} lotes analizados"
+            },
+            {
+                "title": "🌼 Daisy",
+                "value": f"{dais_info.get('ponderacion_%', 100)}%",
+                "subvalue": "recientes",
+                "badge": f"WAPE: {dais_info.get('wape_%', 0):.1f}%",
+                "badge_bg": "#ECFDF5",
+                "badge_color": "#047857",
+                "subtext": f"{dais_info.get('num_ciclos', 9)} lotes analizados"
+            },
+            {
+                "title": "🌺 Novelty",
+                "value": f"{nov_info.get('ponderacion_%', 100)}%",
+                "subvalue": "recientes",
+                "badge": f"WAPE: {nov_info.get('wape_%', 0):.1f}%",
+                "badge_bg": "#ECFDF5",
+                "badge_color": "#047857",
+                "subtext": f"{nov_info.get('num_ciclos', 9)} lotes analizados"
+            },
+            {
+                "title": "🌐 Toda la Finca",
+                "value": f"{glob_info.get('ponderacion_%', 100)}%",
+                "subvalue": "recientes",
+                "badge": badge_glob,
+                "badge_bg": "#EFF6FF",
+                "badge_color": "#1D4ED8",
+                "subtext": f"{glob_info.get('num_ciclos', 9)} lotes / General finca"
+            }
+        ])
 
         with st.container(border=True):
             st.markdown("##### ⚙️ Parámetros de Calibración")
@@ -218,76 +187,21 @@ def render_accuracy_module(db):
             info_res = res_opt['resultado']
             df_iteraciones = res_opt['df_iteraciones']
             df_detalle_ml = res_opt['df_detalle']
-            por_flor_res = info_res.get('por_flor', {})
             tot_iter_ejecutada = info_res.get('total_iteraciones', num_iter)
 
-            with st.container(border=True):
-                st.markdown("##### 🏆 Resultados del Ajuste Óptimo")
-                st.success(f"**Calibración exitosa ({tot_iter_ejecutada:,} pruebas):** Parámetros guardados y aplicados automáticamente a las proyecciones.")
+            st.markdown("---")
+            # Sub-Pestañas para evitar scroll parásito entre gráfico y tabla
+            sub_conv_graf, sub_conv_tbl = st.tabs([
+                f"📈 Curvas de Convergencia ({tot_iter_ejecutada:,} Pruebas)",
+                "🌿 Comparativo de Precisión por Variedad"
+            ])
 
-                col_cush, col_dais, col_nov, col_glob = st.columns(4)
-                cush_info = por_flor_res.get('Cushion', {})
-                dais_info = por_flor_res.get('Daisy', {})
-                nov_info = por_flor_res.get('Novelty', {})
-                glob_info = info_res.get('global', {})
-                red_err = info_res.get('reduccion_error_%', 0)
-
-                with col_cush:
-                    render_fiori_metric_card(
-                        title="🌸 Cushion",
-                        badge_text=f"WAPE: {cush_info.get('wape_%', 0):.1f}%",
-                        badge_bg="#ECFDF5",
-                        badge_color="#047857",
-                        value=f"{cush_info.get('ponderacion_%', 100)}% <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>recientes</small>",
-                        subtext=f"{cush_info.get('num_ciclos', 9)} lotes analizados",
-                        progress_pct=cush_info.get('ponderacion_%', 100),
-                        progress_color="#0057D2"
-                    )
-
-                with col_dais:
-                    render_fiori_metric_card(
-                        title="🌼 Daisy",
-                        badge_text=f"WAPE: {dais_info.get('wape_%', 0):.1f}%",
-                        badge_bg="#ECFDF5",
-                        badge_color="#047857",
-                        value=f"{dais_info.get('ponderacion_%', 100)}% <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>recientes</small>",
-                        subtext=f"{dais_info.get('num_ciclos', 9)} lotes analizados",
-                        progress_pct=dais_info.get('ponderacion_%', 100),
-                        progress_color="#059669"
-                    )
-
-                with col_nov:
-                    render_fiori_metric_card(
-                        title="🌺 Novelty",
-                        badge_text=f"WAPE: {nov_info.get('wape_%', 0):.1f}%",
-                        badge_bg="#ECFDF5",
-                        badge_color="#047857",
-                        value=f"{nov_info.get('ponderacion_%', 100)}% <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>recientes</small>",
-                        subtext=f"{nov_info.get('num_ciclos', 9)} lotes analizados",
-                        progress_pct=nov_info.get('ponderacion_%', 100),
-                        progress_color="#D97706"
-                    )
-
-                with col_glob:
-                    badge_glob = f"-{red_err:.1f}% error" if red_err > 0 else f"WAPE: {glob_info.get('wape_%', 0):.1f}%"
-                    render_fiori_metric_card(
-                        title="🌐 Toda la Finca",
-                        badge_text=badge_glob,
-                        badge_bg="#EFF6FF",
-                        badge_color="#1D4ED8",
-                        value=f"{glob_info.get('ponderacion_%', 100)}% <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>recientes</small>",
-                        subtext=f"{glob_info.get('num_ciclos', 9)} lotes / General finca",
-                        progress_pct=glob_info.get('ponderacion_%', 100),
-                        progress_color="#7C3AED"
-                    )
-
-                # Selector de Flor para explorar las curvas de convergencia
-                st.divider()
-                st.markdown(f"##### 📉 Convergencia del Margen de Desviación ({tot_iter_ejecutada:,} Pruebas)")
+            with sub_conv_graf:
                 flor_chart_sel = st.radio(
                     "Tipo de flor a visualizar:",
                     ["Todas las Flores (Comparativa)", "Cushion", "Daisy", "Novelty", "Toda la Finca"],
-                    horizontal=True
+                    horizontal=True,
+                    key="radio_flor_conv"
                 )
 
                 df_chart_source = df_iteraciones.copy()
@@ -303,12 +217,11 @@ def render_accuracy_module(db):
                         range=['#0057D2', '#059669', '#D97706', '#7C3AED']
                     )),
                     tooltip=['Flor', 'iteracion', 'num_ciclos', 'ponderacion_%', 'wape_%', 'error_tallos']
-                ).properties(height=340, title=f"Búsqueda del Menor Margen de Desviación ({flor_chart_sel})")
+                ).properties(height=320, title=f"Búsqueda del Menor Margen de Desviación ({flor_chart_sel})")
 
                 st.altair_chart(chart_iter, width='stretch')
 
-                # Tabla comparativa de variedades
-                st.markdown("##### 🌿 Comparativo de Precisión por Variedad")
+            with sub_conv_tbl:
                 df_mejora = df_detalle_ml.sort_values(by='Mejora_Tallos', ascending=False).copy()
                 df_display_mejora = df_mejora.rename(columns={
                     'Real_Recepcionado': 'Flor Real Poscosecha',
@@ -320,6 +233,20 @@ def render_accuracy_module(db):
                     'Precision_Anterior_%': 'Certeza Anterior (%)',
                     'Precision_ML_%': 'Certeza Ajustada (%)'
                 })
+
+                c_tbld1, c_tbld2 = st.columns([3, 1], vertical_alignment="bottom")
+                with c_tbld1:
+                    st.markdown("##### 🌿 Comparativo de Precisión por Variedad")
+                    st.caption(f"Comparativo de precisión para {len(df_display_mejora)} variedades evaluadas.")
+                with c_tbld2:
+                    csv_mejora = df_display_mejora.to_csv(index=False).encode('utf-8-sig')
+                    st.download_button(
+                        "📥 Descargar CSV",
+                        data=csv_mejora,
+                        file_name=f"Precision_Variedades_{datetime.date.today().strftime('%Y%m%d')}.csv",
+                        mime="text/csv",
+                        key="btn_dl_precision_ml"
+                    )
 
                 render_fiori_table_html(
                     df_display_mejora,
@@ -343,7 +270,7 @@ def render_accuracy_module(db):
                         "Tallos Ganados en Exactitud": "{:+,.0f}"
                     },
                     highlight_dif=True,
-                    max_height="480px"
+                    max_height="280px"
                 )
 
     # =========================================================================
@@ -353,43 +280,43 @@ def render_accuracy_module(db):
         st.subheader("Historial de Recepciones Poscosecha (PER4 - Webflowers)")
         st.caption("Consolidado acumulativo de recepciones reales en poscosecha para seguimiento de cumplimiento y calibración continua.")
 
-        dl_c1, dl_c2, dl_c3, dl_c4 = st.columns(4)
-        with dl_c1:
-            render_fiori_metric_card(
-                title="🗄️ Historial PER4",
-                badge_text="Data Lake",
-                badge_bg="#F1F5F9",
-                badge_color="#475569",
-                value=f"{total_dl_reg:,} <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>registros</small>",
-                subtext="Recepciones acumuladas en poscosecha"
-            )
-        with dl_c2:
-            render_fiori_metric_card(
-                title="📅 Semanas Acumuladas",
-                badge_text=f"S{ult_sem[-2:]}" if ult_sem != "N/A" else "N/A",
-                badge_bg="#EFF6FF",
-                badge_color="#1D4ED8",
-                value=f"{len(semanas_dl)} <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>semanas</small>",
-                subtext=f"Rango: {prim_sem} a {ult_sem}"
-            )
-        with dl_c3:
-            render_fiori_metric_card(
-                title="🌾 Variedades Monitoreadas",
-                badge_text="Catálogo",
-                badge_bg="#ECFDF5",
-                badge_color="#047857",
-                value=f"{vars_dl:,} <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>variedades</small>",
-                subtext="En seguimiento de poscosecha"
-            )
-        with dl_c4:
-            render_fiori_metric_card(
-                title="⏱️ Última Actualización",
-                badge_text="Vigente",
-                badge_bg="#FEF3C7",
-                badge_color="#92400E",
-                value=f"Semana S{ult_sem}",
-                subtext="Reporte más reciente cargado"
-            )
+        render_fiori_kpi_cards([
+            {
+                "title": "🗄️ Historial PER4",
+                "value": f"{total_dl_reg:,}",
+                "subvalue": "registros",
+                "badge": "Data Lake",
+                "badge_bg": "#F1F5F9",
+                "badge_color": "#475569",
+                "subtext": "Recepciones acumuladas en poscosecha"
+            },
+            {
+                "title": "📅 Semanas Acumuladas",
+                "value": f"{len(semanas_dl)}",
+                "subvalue": "semanas",
+                "badge": f"S{ult_sem[-2:]}" if ult_sem != "N/A" else "N/A",
+                "badge_bg": "#EFF6FF",
+                "badge_color": "#1D4ED8",
+                "subtext": f"Rango: {prim_sem} a {ult_sem}"
+            },
+            {
+                "title": "🌾 Variedades Monitoreadas",
+                "value": f"{vars_dl:,}",
+                "subvalue": "variedades",
+                "badge": "Catálogo",
+                "badge_bg": "#ECFDF5",
+                "badge_color": "#047857",
+                "subtext": "En seguimiento de poscosecha"
+            },
+            {
+                "title": "⏱️ Última Actualización",
+                "value": f"Semana S{ult_sem}",
+                "badge": "Vigente",
+                "badge_bg": "#FEF3C7",
+                "badge_color": "#92400E",
+                "subtext": "Reporte más reciente cargado"
+            }
+        ])
 
         # Zona de Carga e Integración Continua al Data Lake
         st.divider()
@@ -460,77 +387,47 @@ def render_accuracy_module(db):
         err_sem = (df_sem_view['Real_Recepcionado'] - df_sem_view['Estimado_Proyectado']).abs().sum() if tot_est_sem > 0 else 0
         wape_sem = (err_sem / tot_rec_sem * 100) if tot_rec_sem > 0 else 0
 
-        k1, k2, k3, k4 = st.columns(4)
-        with k1:
-            render_fiori_metric_card(
-                title="📦 Flor Recibida",
-                badge_text=f"Semana S{semana_activa}",
-                badge_bg="#F1F5F9",
-                badge_color="#475569",
-                value=f"{tot_rec_sem:,.0f} <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>tallos</small>",
-                subtext="Total real en poscosecha"
-            )
-        with k2:
-            render_fiori_metric_card(
-                title="📊 Proyección Estimada",
-                badge_text="Campo",
-                badge_bg="#EFF6FF",
-                badge_color="#1D4ED8",
-                value=f"{tot_est_sem:,.0f} <small style='font-size: 0.75rem; font-weight: 500; color: #64748B;'>tallos</small>" if tot_est_sem > 0 else "N/D",
-                subtext="Tallos proyectados para corte" if tot_est_sem > 0 else "Historial base sin proyección"
-            )
-        with k3:
-            badge_bg_bal = "#ECFDF5" if bal_sem >= 90 else ("#FEF3C7" if bal_sem >= 75 else "#FEE2E2")
-            badge_col_bal = "#047857" if bal_sem >= 90 else ("#92400E" if bal_sem >= 75 else "#B91C1C")
-            bar_col_bal = "#059669" if bal_sem >= 90 else ("#D97706" if bal_sem >= 75 else "#DC2626")
-            render_fiori_metric_card(
-                title="🎯 Cumplimiento de Entrega",
-                badge_text=f"{bal_sem:.1f}%" if tot_est_sem > 0 else "Base Real",
-                badge_bg=badge_bg_bal if tot_est_sem > 0 else "#F1F5F9",
-                badge_color=badge_col_bal if tot_est_sem > 0 else "#475569",
-                value=f"{bal_sem:.1f}%" if tot_est_sem > 0 else "100.0%",
-                subtext="Relación real vs. proyectado" if tot_est_sem > 0 else "Base histórica de poscosecha",
-                progress_pct=min(100.0, bal_sem) if tot_est_sem > 0 else 100.0,
-                progress_color=bar_col_bal
-            )
-        with k4:
-            render_fiori_metric_card(
-                title="📐 Margen de Desviación",
-                badge_text="WAPE",
-                badge_bg="#F1F5F9",
-                badge_color="#475569",
-                value=f"{wape_sem:.1f}%" if tot_est_sem > 0 else "N/A",
-                subtext=f"Diferencia: {err_sem:,.0f} tallos" if tot_est_sem > 0 else "Historial de poscosecha"
-            )
+        badge_bg_bal = "#ECFDF5" if bal_sem >= 90 else ("#FEF3C7" if bal_sem >= 75 else "#FEE2E2")
+        badge_col_bal = "#047857" if bal_sem >= 90 else ("#92400E" if bal_sem >= 75 else "#B91C1C")
 
-        # Gráfico comparativo de la semana si tiene estimaciones
-        if tot_est_sem > 0:
-            df_chart_sem = df_sem_view.head(15).melt(
-                id_vars=['Variedad'],
-                value_vars=['Real_Recepcionado', 'Estimado_Proyectado'],
-                var_name='Tipo',
-                value_name='Tallos'
-            )
-            df_chart_sem['Tipo_Label'] = df_chart_sem['Tipo'].map({
-                'Real_Recepcionado': 'Flor Real Poscosecha',
-                'Estimado_Proyectado': 'Proyección Estimada'
-            })
+        render_fiori_kpi_cards([
+            {
+                "title": "📦 Flor Recibida",
+                "value": f"{tot_rec_sem:,.0f}",
+                "subvalue": "tallos",
+                "badge": f"Semana S{semana_activa}",
+                "badge_bg": "#F1F5F9",
+                "badge_color": "#475569",
+                "subtext": "Total real en poscosecha"
+            },
+            {
+                "title": "📊 Proyección Estimada",
+                "value": f"{tot_est_sem:,.0f}" if tot_est_sem > 0 else "N/D",
+                "subvalue": "tallos" if tot_est_sem > 0 else "",
+                "badge": "Campo",
+                "badge_bg": "#EFF6FF",
+                "badge_color": "#1D4ED8",
+                "subtext": "Tallos proyectados para corte" if tot_est_sem > 0 else "Historial base sin proyección"
+            },
+            {
+                "title": "🎯 Cumplimiento de Entrega",
+                "value": f"{bal_sem:.1f}%" if tot_est_sem > 0 else "100.0%",
+                "badge": f"{bal_sem:.1f}%" if tot_est_sem > 0 else "Base Real",
+                "badge_bg": badge_bg_bal if tot_est_sem > 0 else "#F1F5F9",
+                "badge_color": badge_col_bal if tot_est_sem > 0 else "#475569",
+                "subtext": "Relación real vs. proyectado" if tot_est_sem > 0 else "Base histórica de poscosecha"
+            },
+            {
+                "title": "📐 Margen de Desviación",
+                "value": f"{wape_sem:.1f}%" if tot_est_sem > 0 else "N/A",
+                "badge": "WAPE",
+                "badge_bg": "#F1F5F9",
+                "badge_color": "#475569",
+                "subtext": f"Diferencia: {err_sem:,.0f} tallos" if tot_est_sem > 0 else "Historial de poscosecha"
+            }
+        ])
 
-            chart_sem = alt.Chart(df_chart_sem).mark_bar().encode(
-                x=alt.X('Variedad:N', sort='-y', title='Variedad'),
-                y=alt.Y('Tallos:Q', title='Tallos'),
-                color=alt.Color('Tipo_Label:N', title='Categoría', scale=alt.Scale(
-                    domain=['Flor Real Poscosecha', 'Proyección Estimada'],
-                    range=['#059669', '#0057D2']
-                )),
-                xOffset='Tipo_Label:N',
-                tooltip=['Variedad', 'Tipo_Label', 'Tallos']
-            ).properties(height=320, title=f"Top 15 Variedades Semana S{semana_activa}: Real vs. Estimado")
-
-            st.altair_chart(chart_sem, width='stretch')
-
-        # Detalle de la semana en el Data Lake
-        st.markdown(f"##### 📋 Registros Detallados Semana S{semana_activa}")
+        # Detalle Semanal organizado en Sub-Pestañas para evitar scroll
         df_sem_display = df_sem_view.rename(columns={
             'Real_Recepcionado': 'Flor Real Poscosecha',
             'Estimado_Proyectado': 'Proyección Estimada',
@@ -538,21 +435,97 @@ def render_accuracy_module(db):
             'Fecha_Registro': 'Fecha de Carga'
         })
 
-        render_fiori_table_html(
-            df_sem_display,
-            cols_order=[
-                "Semana", "Flor", "Color", "Variedad",
-                "Flor Real Poscosecha", "Proyección Estimada", "Cumplimiento (%)",
-                "Fuente", "Fecha de Carga"
-            ],
-            numeric_cols=["Flor Real Poscosecha", "Proyección Estimada"],
-            progress_cols=["Cumplimiento (%)"],
-            format_dict={
-                "Flor Real Poscosecha": "{:,.0f}",
-                "Proyección Estimada": "{:,.0f}"
-            },
-            max_height="480px"
-        )
+        if tot_est_sem > 0:
+            sub_per_graf, sub_per_tbl = st.tabs([
+                f"📊 Top 15 Variedades (Semana S{semana_activa})",
+                f"📋 Registros Detallados ({len(df_sem_display)} filas)"
+            ])
+
+            with sub_per_graf:
+                df_chart_sem = df_sem_view.head(15).melt(
+                    id_vars=['Variedad'],
+                    value_vars=['Real_Recepcionado', 'Estimado_Proyectado'],
+                    var_name='Tipo',
+                    value_name='Tallos'
+                )
+                df_chart_sem['Tipo_Label'] = df_chart_sem['Tipo'].map({
+                    'Real_Recepcionado': 'Flor Real Poscosecha',
+                    'Estimado_Proyectado': 'Proyección Estimada'
+                })
+
+                chart_sem = alt.Chart(df_chart_sem).mark_bar().encode(
+                    x=alt.X('Variedad:N', sort='-y', title='Variedad'),
+                    y=alt.Y('Tallos:Q', title='Tallos'),
+                    color=alt.Color('Tipo_Label:N', title='Categoría', scale=alt.Scale(
+                        domain=['Flor Real Poscosecha', 'Proyección Estimada'],
+                        range=['#059669', '#0057D2']
+                    )),
+                    xOffset='Tipo_Label:N',
+                    tooltip=['Variedad', 'Tipo_Label', 'Tallos']
+                ).properties(height=320, title=f"Top 15 Variedades Semana S{semana_activa}: Real vs. Estimado")
+
+                st.altair_chart(chart_sem, width='stretch')
+
+            with sub_per_tbl:
+                c_tblp1, c_tblp2 = st.columns([3, 1], vertical_alignment="bottom")
+                with c_tblp1:
+                    st.markdown(f"##### Registros Poscosecha Semana S{semana_activa}")
+                    st.caption(f"Mostrando {len(df_sem_display)} registros en poscosecha para la semana seleccionada.")
+                with c_tblp2:
+                    csv_per_sem = df_sem_display.to_csv(index=False).encode('utf-8-sig')
+                    st.download_button(
+                        "📥 Descargar CSV",
+                        data=csv_per_sem,
+                        file_name=f"PER4_Semana_S{semana_activa}.csv",
+                        mime="text/csv",
+                        key=f"btn_dl_sem_{semana_activa}"
+                    )
+
+                render_fiori_table_html(
+                    df_sem_display,
+                    cols_order=[
+                        "Semana", "Flor", "Color", "Variedad",
+                        "Flor Real Poscosecha", "Proyección Estimada", "Cumplimiento (%)",
+                        "Fuente", "Fecha de Carga"
+                    ],
+                    numeric_cols=["Flor Real Poscosecha", "Proyección Estimada"],
+                    progress_cols=["Cumplimiento (%)"],
+                    format_dict={
+                        "Flor Real Poscosecha": "{:,.0f}",
+                        "Proyección Estimada": "{:,.0f}"
+                    },
+                    max_height="280px"
+                )
+        else:
+            c_tblp1, c_tblp2 = st.columns([3, 1], vertical_alignment="bottom")
+            with c_tblp1:
+                st.markdown(f"##### Registros Poscosecha Semana S{semana_activa}")
+                st.caption(f"Mostrando {len(df_sem_display)} registros en poscosecha para la semana seleccionada.")
+            with c_tblp2:
+                csv_per_sem = df_sem_display.to_csv(index=False).encode('utf-8-sig')
+                st.download_button(
+                    "📥 Descargar CSV",
+                    data=csv_per_sem,
+                    file_name=f"PER4_Semana_S{semana_activa}.csv",
+                    mime="text/csv",
+                    key=f"btn_dl_sem_{semana_activa}"
+                )
+
+            render_fiori_table_html(
+                df_sem_display,
+                cols_order=[
+                    "Semana", "Flor", "Color", "Variedad",
+                    "Flor Real Poscosecha", "Proyección Estimada", "Cumplimiento (%)",
+                    "Fuente", "Fecha de Carga"
+                ],
+                numeric_cols=["Flor Real Poscosecha", "Proyección Estimada"],
+                progress_cols=["Cumplimiento (%)"],
+                format_dict={
+                    "Flor Real Poscosecha": "{:,.0f}",
+                    "Proyección Estimada": "{:,.0f}"
+                },
+                max_height="280px"
+            )
 
     # =========================================================================
     # TAB 3: TENDENCIAS HISTÓRICAS MULTI-CICLO (COMPARATIVO ENTRE AÑOS)
@@ -611,7 +584,7 @@ def render_accuracy_module(db):
                     alt.Tooltip('Real_Recepcionado:Q', title='Tallos en Poscosecha', format=',.0f')
                 ]
             ).properties(
-                height=400,
+                height=360,
                 title=f"Recepciones por Año: {', '.join(anios_detectados)} ({flor_sel_comp})"
             )
 
@@ -643,7 +616,7 @@ def render_accuracy_module(db):
                     meta_cols=["Semana"],
                     format_dict=formato_cols_display,
                     highlight_pct=True,
-                    max_height="500px"
+                    max_height="280px"
                 )
         else:
             st.info("No se encontraron registros de recepciones en el Data Lake para los filtros seleccionados.")

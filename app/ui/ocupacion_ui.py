@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 import altair as alt
-from datetime import date
+from datetime import date, timedelta
 from app.services.ocupacion_service import (
     inicializar_o_cargar_capacidad,
     obtener_estado_ocupacion_actual,
@@ -17,7 +17,14 @@ from app.services.ocupacion_service import (
     META_TALLOS_M2_ANUAL,
     CICLOS_ANUALES_PROMEDIO,
 )
-from app.ui.styles import render_fiori_table_html
+import io
+from app.ui.styles import render_fiori_table_html, render_fiori_status_band
+from app.services.cedula_service import (
+    obtener_cedulas_inventario_vivo,
+    generar_pdf_cedulas_rollo,
+    generar_cedula_html_card,
+    render_boton_impresion_directa
+)
 
 
 def render_ocupacion_module(db):
@@ -52,101 +59,62 @@ def render_ocupacion_module(db):
         desglose_lib_str = "0 camas libres"
 
     # =========================================================================
-    # 4 TARJETAS EJECUTIVAS HOMOGÉNEAS (122PX) DE CAPACIDAD FÍSICA INTEGRADA
+    # 4 MINI-TARJETAS EJECUTIVAS FIORI HORIZON (ESTÁNDAR UNIFICADO ~56PX)
     # =========================================================================
-    c1, c2, c3, c4 = st.columns(4)
+    from app.ui.styles import render_fiori_kpi_cards
+    col_occ = "#0057D2" if pct_com_occ < 85 else ("#047857" if pct_com_occ <= 95 else "#D97706")
 
-    with c1:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📐 Área Productiva y Libre</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Instalada</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {area_com_tot:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">m² comercial</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, pct_area_occ):.1f}%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Disponibilidad inmediata: <b>{area_com_lib:,.0f} m² libres</b>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with c2:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🛏️ Capacidad y Camas Libres</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #F1F5F9; color: #475569;">1,168 Camas</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {camas_com_tot:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas totales</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, pct_com_occ):.1f}%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Disponibles hoy: <b>{camas_com_lib:,} camas libres</b> ({desglose_lib_str})
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with c3:
-        with st.container(border=True):
-            col_occ = "#0057D2" if pct_com_occ < 85 else ("#047857" if pct_com_occ <= 95 else "#D97706")
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📊 Ocupación en Suelo Hoy</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #EFF6FF; color: #1D4ED8;">{pct_com_occ:.1f}% Ocupado</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {camas_com_occ:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">/ {camas_com_tot:,} camas</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: {min(100.0, pct_com_occ):.1f}%; height: 100%; background-color: {col_occ}; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    En suelo: <b>{lotes_com_tot:,} lotes</b> ({camas_compartidas_tot} camas multivariedad)
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with c4:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🔄 Rotación y Productividad</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">Meta: {META_TALLOS_M2_ANUAL:.0f} tallos/m²</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {CICLOS_ANUALES_PROMEDIO:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">ciclos/año</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Duración media: <b>~14.9 sem</b> / ciclo completo
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+    cards_ocup = [
+        {
+            "title": "📐 Área Productiva",
+            "value": f"{area_com_tot:,.0f}",
+            "subvalue": "m² comercial",
+            "badge": f"{pct_area_occ:.1f}% uso",
+            "badge_bg": "#E8F4FD",
+            "badge_color": "#0057D2",
+            "subtext": f"Disponibilidad: {area_com_lib:,.0f} m² libres"
+        },
+        {
+            "title": "🛏️ Capacidad y Libres",
+            "value": f"{camas_com_tot:,}",
+            "subvalue": "camas totales",
+            "badge": "1,168 Camas",
+            "badge_bg": "#F1F5F9",
+            "badge_color": "#475569",
+            "subtext": f"Disponibles: {camas_com_lib:,} libres ({desglose_lib_str})"
+        },
+        {
+            "title": "📊 Ocupación en Suelo",
+            "value": f"{camas_com_occ:,}",
+            "subvalue": f"/ {camas_com_tot:,} camas",
+            "badge": f"{pct_com_occ:.1f}% Ocupado",
+            "badge_bg": "#EFF6FF",
+            "badge_color": col_occ,
+            "subtext": f"{lotes_com_tot:,} lotes ({camas_compartidas_tot} multivariedad)"
+        },
+        {
+            "title": "🔄 Rotación y Ciclos",
+            "value": f"{CICLOS_ANUALES_PROMEDIO:.1f}",
+            "subvalue": "ciclos/año",
+            "badge": f"Meta: {META_TALLOS_M2_ANUAL:.0f} t/m²",
+            "badge_bg": "#ECFDF5",
+            "badge_color": "#047857",
+            "subtext": "Duración media: ~14.9 sem / ciclo"
+        }
+    ]
+    render_fiori_kpi_cards(cards_ocup, margin="4px 0 10px 0")
 
     st.markdown("")
 
     # =========================================================================
     # PESTAÑAS DEL MÓDULO (INMEDIATAMENTE DEBAJO DE LAS 4 TARJETAS)
     # =========================================================================
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
         "🔍 Diagnóstico Físico Actual de Bloques",
         "📈 Curva de Ocupación 52 Semanas (Cruzada con Pedido)",
         "⚖️ Balanceo Estacional & Plan de Transición",
-        "🗺️ Heatmap Espacial de Finca"
+        "🗺️ Heatmap Espacial de Finca",
+        "🏷️ Cédulas de Cama (100×55 mm)"
     ])
 
     # =========================================================================
@@ -521,90 +489,50 @@ def render_ocupacion_module(db):
         )
 
 
-        # 4 TARJETAS EJECUTIVAS DE PARÁMETROS ESTACIONALES (122PX)
-        cb1, cb2, cb3, cb4 = st.columns(4)
+        # 4 MINI-TARJETAS EJECUTIVAS DE PARÁMETROS ESTACIONALES (ESTÁNDAR FIORI HORIZON ~56PX)
+        from app.ui.styles import render_fiori_kpi_cards
+        pico_camas = kpis_niv.get('max_camas_nivelado', 1168)
+        sems_plenas = kpis_niv.get('semanas_intactas_100pct', 42)
 
-        with cb1:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">Capacidad Nominal Instalada</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Nominal</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {CAMAS_COMERCIALES_TOTALES:.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        1,168 camas comerciales disponibles
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with cb2:
-            with st.container(border=True):
-                pico_camas = kpis_niv.get('max_camas_nivelado', 1168)
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">Pico Máximo Proyectado</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">100% Utilización</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {pico_camas:.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Tope estricto de seguridad agronómica
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with cb3:
-            with st.container(border=True):
-                sems_plenas = kpis_niv.get('semanas_intactas_100pct', 42)
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">Semanas con Ocupación Plena</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #EFF6FF; color: #1D4ED8;">Alta Eficiencia</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {sems_plenas} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">semanas</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {(sems_plenas/52.0*100.0):.1f}%; height: 100%; background-color: #1D4ED8; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        81% del año con utilización sobre 85%
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with cb4:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">Capacidad Operativa Programada</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #FEF3C7; color: #B45309;">Régimen Calibrado</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {CAMAS_COMERCIALES_REDUCIDAS:.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 95.9%; height: 100%; background-color: #B45309; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        -48 camas (Bloques 01, 02 y 03)
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+        cards_estac = [
+            {
+                "title": "Capacidad Nominal",
+                "value": f"{CAMAS_COMERCIALES_TOTALES:.0f}",
+                "subvalue": "camas",
+                "badge": "Nominal",
+                "badge_bg": "#E8F4FD",
+                "badge_color": "#0057D2",
+                "subtext": "1,168 camas comerciales disponibles"
+            },
+            {
+                "title": "Pico Máximo Proyectado",
+                "value": f"{pico_camas:.0f}",
+                "subvalue": "camas",
+                "badge": "100% Utilización",
+                "badge_bg": "#ECFDF5",
+                "badge_color": "#047857",
+                "subtext": "Tope estricto de seguridad agronómica"
+            },
+            {
+                "title": "Ocupación Plena",
+                "value": f"{sems_plenas}",
+                "subvalue": "semanas",
+                "badge": "Alta Eficiencia",
+                "badge_bg": "#EFF6FF",
+                "badge_color": "#1D4ED8",
+                "subtext": "81% del año con utilización > 85%"
+            },
+            {
+                "title": "Capacidad Programada",
+                "value": f"{CAMAS_COMERCIALES_REDUCIDAS:.0f}",
+                "subvalue": "camas",
+                "badge": "Régimen Calibrado",
+                "badge_bg": "#FEF3C7",
+                "badge_color": "#B45309",
+                "subtext": "-48 camas (Bloques 01, 02 y 03)"
+            }
+        ]
+        render_fiori_kpi_cards(cards_estac, margin="4px 0 10px 0")
 
         st.markdown("")
 
@@ -675,3 +603,240 @@ def render_ocupacion_module(db):
 
         st.altair_chart(heat_chart, width="stretch")
         st.caption("🟢 **Escala de Color:** Verde oscuro = Bloque con alta ocupación (85-100%). Verde claro = Bloque con camas libres disponibles para nuevas siembras.")
+
+    # =========================================================================
+    # TAB 5: CÉDULAS DE CAMA (100x55 mm) - INVENTARIO VIVO
+    # =========================================================================
+    with tab5:
+        st.markdown("#### 🏷️ Emisión y Reimpresión de Cédulas de Cama (100×55 mm)")
+        st.caption(
+            "Generación oficial de tarjetas para impresora de etiquetas en rollo térmico continuo (203 DPI) "
+            "a partir del **Inventario Vivo (Plano de Siembra Real)** actualmente sembrado en campo."
+        )
+
+        todas_cedulas = obtener_cedulas_inventario_vivo(db)
+
+        if not todas_cedulas:
+            st.info(
+                "🌱 **No hay camas registradas en el Inventario Vivo:**\n\n"
+                "Para emitir cédulas de identificación física, cargue el plano de siembras en el Dashboard "
+                "o verifique la tabla `siembras_activas` en la base de datos."
+            )
+        else:
+            tot_camas = len(todas_cedulas)
+            bloques_disponibles = sorted(list({c['bloque'] for c in todas_cedulas}))
+            variedades_disponibles = sorted(list({c['variedad'] for c in todas_cedulas}))
+
+            # Banda Fiori de Estado
+            render_fiori_status_band([
+                f"🌱 <b>Inventario Vivo:</b> {tot_camas} camas activas",
+                f"🏢 <b>Bloques en Suelo:</b> {len(bloques_disponibles)} bloques ({', '.join(bloques_disponibles)})",
+                f"🌸 <b>Variedades Sembradas:</b> {len(variedades_disponibles)} variedades",
+                "🖨️ <b>Formato Etiqueta:</b> Rollo Térmico 100×55 mm (Zona de grapa 4.5 mm)"
+            ])
+
+            # Barra de Filtros - Fila 1: Ubicación y Variedad
+            cf1, cf2, cf3, cf4 = st.columns([1.5, 1.2, 2.0, 2.3])
+            with cf1:
+                filtro_bl = st.selectbox(
+                    "Filtrar por Bloque:",
+                    options=["Todos"] + bloques_disponibles,
+                    key="flt_ced_bloque"
+                )
+            with cf2:
+                naves_del_bloque = sorted(list({
+                    c['nave'] for c in todas_cedulas
+                    if (filtro_bl == "Todos" or c['bloque'] == filtro_bl)
+                }))
+                filtro_nv = st.selectbox(
+                    "Nave:",
+                    options=["Todas"] + [f"Nave {n:02d}" for n in naves_del_bloque],
+                    key="flt_ced_nave"
+                )
+                nv_sel_val = int(filtro_nv.replace("Nave ", "")) if filtro_nv != "Todas" else None
+            with cf3:
+                vars_del_bloque = sorted(list({
+                    c['variedad'] for c in todas_cedulas
+                    if (filtro_bl == "Todos" or c['bloque'] == filtro_bl)
+                }))
+                filtro_var = st.selectbox(
+                    "Variedad:",
+                    options=["Todas"] + vars_del_bloque,
+                    key="flt_ced_var"
+                )
+            with cf4:
+                busq_cama = st.text_input(
+                    "Buscar por código / cama (ej. 01B002 o 015):",
+                    value="",
+                    placeholder="Escriba código de cama...",
+                    key="flt_ced_busq"
+                )
+
+            # Barra de Filtros - Fila 2: Rango de Fechas de Siembra
+            fechas_disp = sorted([c['fecha_siembra'] for c in todas_cedulas if c.get('fecha_siembra')])
+            min_fs = fechas_disp[0] if fechas_disp else date.today()
+            max_fs = fechas_disp[-1] if fechas_disp else date.today()
+
+            c_fdate1, c_fdate2, c_fdate3 = st.columns([2.0, 2.8, 2.2])
+            with c_fdate1:
+                modo_fecha = st.radio(
+                    "Filtro por Fecha de Siembra:",
+                    options=["Todas las Fechas", "Última Siembra (Reciente)", "Rango Personalizado"],
+                    index=0,
+                    horizontal=False,
+                    key="flt_modo_fecha_ced"
+                )
+
+            f_desde = None
+            f_hasta = None
+
+            if modo_fecha == "Última Siembra (Reciente)":
+                # Ventana de los últimos 7 días con registro de siembra
+                f_desde = max_fs - timedelta(days=6)
+                f_hasta = max_fs
+                with c_fdate2:
+                    st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
+                    st.info(f"📅 **Ventana Reciente:** {f_desde.strftime('%d/%m/%Y')} al {f_hasta.strftime('%d/%m/%Y')}")
+            elif modo_fecha == "Rango Personalizado":
+                with c_fdate2:
+                    rango_input = st.date_input(
+                        "Seleccione Rango (Desde - Hasta):",
+                        value=(max_fs - timedelta(days=7), max_fs),
+                        min_value=min_fs,
+                        max_value=max_fs,
+                        key="flt_rango_fechas_ced"
+                    )
+                    if isinstance(rango_input, (tuple, list)):
+                        if len(rango_input) == 2:
+                            f_desde, f_hasta = rango_input
+                        elif len(rango_input) == 1:
+                            f_desde, f_hasta = rango_input[0], rango_input[0]
+
+            with c_fdate3:
+                st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
+                st.caption(
+                    f"🗓️ **Inventario Vivo en Suelo:**\n"
+                    f"Siembras registradas desde **{min_fs.strftime('%d/%m/%Y')}** hasta **{max_fs.strftime('%d/%m/%Y')}**."
+                )
+
+            # Filtrar cédulas según selección
+            cedulas_filtradas = [
+                c for c in todas_cedulas
+                if (filtro_bl == "Todos" or c['bloque'] == filtro_bl)
+                and (nv_sel_val is None or c['nave'] == nv_sel_val)
+                and (filtro_var == "Todas" or c['variedad'].lower() == filtro_var.lower())
+                and (not busq_cama.strip() or busq_cama.strip().upper() in c['concat'].upper() or busq_cama.strip() in c['cama'])
+                and (f_desde is None or (c.get('fecha_siembra') and f_desde <= c['fecha_siembra'] <= f_hasta))
+            ]
+
+            num_filt = len(cedulas_filtradas)
+
+            # Barra de Acciones y Descarga
+            c_act1, c_act2, c_act3, c_act4 = st.columns([2.2, 2.5, 1.8, 1.3])
+            with c_act1:
+                st.markdown(
+                    f"<div style='padding-top: 10px; font-size: 0.88rem; color: var(--sap-text-base);'>"
+                    f"Seleccionadas: <b>{num_filt:,d}</b> camas "
+                    f"<span style='color: var(--sap-text-muted); font-size: 0.78rem;'>(de {tot_camas:,d} activas)</span>"
+                    f"</div>",
+                    unsafe_allow_html=True
+                )
+
+            if num_filt > 0:
+                with c_act2:
+                    render_boton_impresion_directa(cedulas_filtradas)
+
+                pdf_ced_bytes = generar_pdf_cedulas_rollo(cedulas_filtradas)
+                with c_act3:
+                    nombre_archivo_pdf = f"Cedulas_Camas_B{filtro_bl if filtro_bl != 'Todos' else 'Completo'}_{num_filt}camas.pdf"
+                    st.download_button(
+                        label="📥 Guardar PDF",
+                        data=pdf_ced_bytes,
+                        file_name=nombre_archivo_pdf,
+                        mime="application/pdf",
+                        help="Descarga el documento vectorial 100x55 mm como respaldo.",
+                        width="stretch",
+                        key="btn_down_ced_pdf"
+                    )
+
+                excel_ced_buf = io.BytesIO()
+                df_exp_ced = pd.DataFrame([{
+                    "Concat": c['concat'],
+                    "Bloque": c['bloque'],
+                    "Nave": c['nave'],
+                    "Lado": c['lado'],
+                    "Cama": c['cama'],
+                    "Variedad": c['variedad'],
+                    "Flor": c['flor'],
+                    "Color": c['color'],
+                    "Plantas": c['plantas'],
+                    "Fecha Siembra": c['fecha_siembra_str'],
+                    "Semana Siembra": c['semana_siembra_str'],
+                    "Corte de Luz": c['corte_luz_str'],
+                    "Desbotone": c['desb_str'],
+                    "Inicio Cosecha": c['inicio_str'],
+                    "Día Pico": c['dia_pico_str'],
+                    "Semana Pico": c['semana_pico_str'],
+                    "Temporada": c['temporada'],
+                    "Arranque": c['arranque_str']
+                } for c in cedulas_filtradas])
+
+                with pd.ExcelWriter(excel_ced_buf, engine='openpyxl') as wr:
+                    df_exp_ced.to_excel(wr, index=False, sheet_name='Cedulas_Camas')
+
+                with c_act4:
+                    st.download_button(
+                        label="📊 Excel",
+                        data=excel_ced_buf.getvalue(),
+                        file_name=f"Relacion_Cedulas_Camas_{num_filt}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        help="Descarga la relación tabular de cédulas e hitos fenológicos en formato Excel.",
+                        width="stretch",
+                        key="btn_down_ced_excel"
+                    )
+
+                st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+
+                # Layout Dividido: Tabla interactiva a la izquierda, Vista Previa Fiel a la derecha
+                c_tbl, c_prev = st.columns([1.65, 1.15])
+
+                with c_tbl:
+                    st.markdown("##### 📋 Listado de Camas Filtradas")
+                    df_tbl_display = pd.DataFrame([{
+                        "Concat": c['concat'],
+                        "Bloque": c['bloque'],
+                        "Nave": f"{c['nave']:02d}",
+                        "Lado": c['lado'],
+                        "Cama": c['cama'],
+                        "Variedad": c['variedad'],
+                        "F. Siembra": c['fecha_siembra_str'],
+                        "Sem. Siembra": c['semana_siembra_str'],
+                        "Sem. Pico": c['semana_pico_str'],
+                        "Temporada": c['temporada']
+                    } for c in cedulas_filtradas])
+
+                    render_fiori_table_html(df_tbl_display, max_height="320px")
+
+                    # Selector de cama para previsualizar
+                    opciones_prev = [f"{c['concat']} — {c['variedad']} (Cama {c['cama']}, Bloque {c['bloque']})" for c in cedulas_filtradas]
+                    sel_cama_prev = st.selectbox(
+                        "🔍 Seleccionar Cama para Previsualizar:",
+                        options=opciones_prev,
+                        index=0,
+                        key="sel_cama_preview_box"
+                    )
+                    idx_cama_sel = opciones_prev.index(sel_cama_prev) if sel_cama_prev in opciones_prev else 0
+                    cedula_a_mostrar = cedulas_filtradas[idx_cama_sel]
+
+                with c_prev:
+                    st.markdown("##### 🖨️ Vista Previa Oficial (Etiqueta 100×55 mm)")
+                    st.caption("Réplica monocromática exacta de cómo se imprimirá en el rollo:")
+                    st.html(generar_cedula_html_card(cedula_a_mostrar))
+                    st.info(
+                        "📌 **Especificaciones de Impresión:**\n"
+                        "* **Dimensiones:** $100 \\times 55\\text{ mm}$ (Relación 1:1 vectorial).\n"
+                        "* **Resolución:** 203 DPI (8 dots/mm) para cabezales Zebra / TSC / Honeywell.\n"
+                        "* **Zona de Grapado:** Franja negra superior de $4.5\\text{ mm}$ para engrapar al cabezal de madera sin perforar datos."
+                    )
+            else:
+                st.warning("No se encontraron camas que coincidan con los filtros seleccionados.")

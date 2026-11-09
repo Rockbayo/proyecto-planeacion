@@ -192,26 +192,6 @@ def render_dashboard_kpi_cards(engine, db):
         flower_parts.append(f"{rf['Flor']}: {int(rf['Variedades'])}")
     footer_t1 = " • ".join(flower_parts) if flower_parts else "Sin datos de flores"
 
-    # Paleta de colores para barras segmentadas
-    flower_palette = ["#0057D2", "#106333", "#D97706", "#7C3AED", "#0284C7", "#475569"]
-
-    # Barra segmentada de variedades para tarjeta 1
-    seg_vars_list = []
-    for i, rf in df_flor.iterrows():
-        v_pct = (rf["Variedades"] / vars_activas * 100) if vars_activas > 0 else 0
-        c_color = flower_palette[i % len(flower_palette)]
-        seg_vars_list.append(f'<div style="width: {v_pct:.1f}%; height: 100%; background-color: {c_color};" title="{rf["Flor"]}: {int(rf["Variedades"])} vars ({v_pct:.1f}%)"></div>')
-    seg_vars_html = "".join(seg_vars_list) if seg_vars_list else '<div style="width: 100%; height: 100%; background-color: #0057D2;"></div>'
-
-    # Segmentos para la barra multicolor de tarjeta 4 (plantas)
-    seg_html_list = []
-    tot_p_fl = df_flor["Plantas"].sum() if not df_flor.empty and df_flor["Plantas"].sum() > 0 else total_plantas
-    for i, rf in df_flor.iterrows():
-        f_pct = (rf["Plantas"] / tot_p_fl * 100) if tot_p_fl > 0 else 0
-        c_color = flower_palette[i % len(flower_palette)]
-        seg_html_list.append(f'<div style="width: {f_pct:.1f}%; height: 100%; background-color: {c_color};" title="{rf["Flor"]}: {f_pct:.1f}%"></div>')
-    seg_html = "".join(seg_html_list) if seg_html_list else '<div style="width: 100%; height: 100%; background-color: #0057D2;"></div>'
-
     # 0. Cálculo de esquejes en tránsito en bancos (SSOT: SQLite vía database_sync_service)
     total_esquejes_bancos = 0
     total_bandejas_bancos = 0
@@ -246,128 +226,56 @@ def render_dashboard_kpi_cards(engine, db):
     except Exception:
         pass
 
-    # RENDERIZADO DE LAS 5 TARJETAS EN UNA SOLA FILA CON ALTURA HOMOGÉNEA
-    col0, col1, col2, col3, col4 = st.columns(5)
-
-    # TARJETA 0: ENRAIZAMIENTO (Esquejes en tránsito en bancos de propagación)
-    with col0:
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <div style="min-height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌿 Enraizamiento</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">{semanas_bancos_str}</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {total_esquejes_bancos:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esquejes</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #059669; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{total_bandejas_bancos:,} bandejas de 112 cavidades • Proyección a campo: ~{camas_proyectadas_bancos:,.0f} camas">
-                        <b>{total_bandejas_bancos:,}</b> bds • ~<b>{camas_proyectadas_bancos:,.0f}</b> camas proyect.
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-    # TARJETA 1: VARIEDADES EN CAMPO (Exclusiva del cultivo activo, sin referencia al catálogo total)
-    with col1:
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <div style="min-height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌸 Variedades en Campo</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #EBF5ED; color: #106333;">{len(df_flor)} especies</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {vars_activas:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden; display: flex;">
-                        {seg_vars_html}
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{footer_t1}">
-                        {footer_t1}
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-    # TARJETA 2: ÁREA OCUPADA
-    with col2:
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <div style="min-height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📐 Área Sembrada</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">{pct_area:.1f}% uso</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {area_ocupada:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">m² en suelo</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {min(100.0, pct_area):.1f}%; height: 100%; background-color: #106333; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Espacio libre: {area_libre:,.0f} m² disponibles de {AREA_TOTAL_M2:,.0f} m² comerciales">
-                        🟢 <b>{area_libre:,.0f} m²</b> libres ({100 - pct_area:.1f}%)
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-    # TARJETA 3: PLANO DE SIEMBRAS (Camas activas en suelo)
-    with col3:
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <div style="min-height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🚜 Plano de Siembras</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #FFF4E5; color: #D97706;">{pct_camas:.1f}% techo</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {total_camas:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas activas</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {min(100.0, pct_camas):.1f}%; height: 100%; background-color: #D97706; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Promedio: <b>{prom_plantas_lote:,.0f}</b> pl/cama
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-    # TARJETA 4: PLANTAS VIVAS EN SUELO
-    with col4:
-        with st.container(border=True):
-            st.markdown(
-                f"""
-                <div style="min-height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌱 Plantas Sembradas</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #F1F5F9; color: #475569;">{densidad_campo:.1f} pl/m²</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {total_plantas:,} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">plantas vivas</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden; display: flex;">
-                        {seg_html}
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Densidad real: <b>{densidad_campo:.1f}</b> plantas/m²
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
+    # RENDERIZADO DE LAS 5 MINI-TARJETAS FIORI HORIZON (ESTÁNDAR COMPACTO UNIFICADO)
+    from app.ui.styles import render_fiori_kpi_cards
+    cards = [
+        {
+            "title": "🌿 Enraizamiento",
+            "value": f"{total_esquejes_bancos:,}",
+            "subvalue": "esquejes",
+            "badge": semanas_bancos_str,
+            "badge_bg": "#ECFDF5",
+            "badge_color": "#047857",
+            "subtext": f"{total_bandejas_bancos:,} bds • ~{camas_proyectadas_bancos:,.0f} camas proyectadas"
+        },
+        {
+            "title": "🌸 Variedades Activas",
+            "value": f"{vars_activas:,}",
+            "subvalue": "variedades",
+            "badge": f"{len(df_flor)} especies",
+            "badge_bg": "#EBF5ED",
+            "badge_color": "#106333",
+            "subtext": footer_t1
+        },
+        {
+            "title": "📐 Área Sembrada",
+            "value": f"{area_ocupada:,.0f}",
+            "subvalue": "m² en suelo",
+            "badge": f"{pct_area:.1f}% uso",
+            "badge_bg": "#E8F4FD",
+            "badge_color": "#0057D2",
+            "subtext": f"🟢 {area_libre:,.0f} m² libres ({100 - pct_area:.1f}%)"
+        },
+        {
+            "title": "🚜 Camas Sembradas",
+            "value": f"{total_camas:,}",
+            "subvalue": "camas",
+            "badge": f"{pct_camas:.1f}% techo",
+            "badge_bg": "#FFF4E5",
+            "badge_color": "#D97706",
+            "subtext": f"Promedio: {prom_plantas_lote:,.0f} plantas/cama"
+        },
+        {
+            "title": "🌱 Plantas en Suelo",
+            "value": f"{total_plantas:,}",
+            "subvalue": "plantas vivas",
+            "badge": f"{densidad_campo:.1f} pl/m²",
+            "badge_bg": "#F1F5F9",
+            "badge_color": "#475569",
+            "subtext": f"Densidad real: {densidad_campo:.1f} plantas/m²"
+        }
+    ]
+    render_fiori_kpi_cards(cards, margin="4px 0 12px 0")
 
     # DESPLEGABLE DISCRETO CON LA TABLA RESUMEN POR TIPO DE FLOR
     with st.expander("📋 Ver tabla resumen por Tipo de Flor", expanded=False):
@@ -406,32 +314,10 @@ def render_dashboard_kpi_cards(engine, db):
                     "Área Ocupada (m²)": "{:,.1f} m²",
                     "% del Cultivo": "{:,.1f}%"
                 },
-                max_height="400px"
+                max_height="280px"
             )
         else:
             st.info("No hay datos de siembras registradas en el plano actual.")
 
 
-# Mantener función anterior como alias para compatibilidad
-def render_fiori_ovp_cards(engine, db, key_suffix: str = "ovp"):
-    pass
 
-
-# Funciones de compatibilidad sin renderizado adicional
-def render_fiori_launchpad_home(*args, **kwargs):
-    pass
-
-def render_fiori_worklist_alertas(*args, **kwargs):
-    pass
-
-def render_fiori_visual_filter_bar(*args, **kwargs) -> dict:
-    return {"flores": [], "tramo": "Todas las Etapas", "alp_mode": "📊 Híbrida"}
-
-def render_fiori_ibp_planning_grid(*args, **kwargs):
-    pass
-
-def render_fiori_supply_chain_canvas(*args, **kwargs):
-    pass
-
-def render_fiori_footer_toolbar(*args, **kwargs):
-    return False, False, False

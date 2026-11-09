@@ -378,87 +378,47 @@ def render_pedido_module(db):
     except Exception:
         pass
 
-    c1, c2, c3, c4 = st.columns(4)
-
-    with c1:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🔒 Ventana Congelada (S&OP)</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Zona Firme</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {sem_firme_default} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">(+24 sem)</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Horizonte regular: <b>{sem_firme_default} en adelante</b>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with c2:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📦 Ritmo de Material Vegetal</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">Semanal S&OP</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {ritmo_esq_sem:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq / semana</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Base anual estimada: <b>~{(ritmo_esq_sem * 52) / 1_000_000:.1f}M esquejes / año</b>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with c3:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🛏️ Ritmo de Siembra Semanal</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #F1F5F9; color: #475569;">En Suelo</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {ritmo_camas_sem:.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">camas / semana</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Capacidad instalada: <b>{camas_instaladas_total:,} camas</b> ({ciclos_anuales:.1f} ciclos/año)
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with c4:
-        with st.container(border=True):
-            st.markdown("""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📏 Estándar Fitosanitario</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">5,200 / Cama</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #047857; line-height: 1.2;">
-                    5,200 <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">esq / cama</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #047857; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Gobernanza: <b>Cubre mermas fito, descarte y faltantes</b>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+    # 4 MINI-TARJETAS EJECUTIVAS FIORI HORIZON (ESTÁNDAR UNIFICADO ~56PX)
+    from app.ui.styles import render_fiori_kpi_cards
+    cards_pedido = [
+        {
+            "title": "🔒 Ventana Congelada (S&OP)",
+            "value": sem_firme_default,
+            "subvalue": "(+24 sem)",
+            "badge": "Zona Firme",
+            "badge_bg": "#E8F4FD",
+            "badge_color": "#0057D2",
+            "subtext": f"Horizonte regular: {sem_firme_default} en adelante"
+        },
+        {
+            "title": "📦 Ritmo de Material Vegetal",
+            "value": f"{ritmo_esq_sem:,.0f}",
+            "subvalue": "esq / sem",
+            "badge": "Semanal S&OP",
+            "badge_bg": "#ECFDF5",
+            "badge_color": "#047857",
+            "subtext": f"Base anual: ~{(ritmo_esq_sem * 52) / 1_000_000:.1f}M esquejes / año"
+        },
+        {
+            "title": "🛏️ Ritmo de Siembra Semanal",
+            "value": f"{ritmo_camas_sem:.0f}",
+            "subvalue": "camas / sem",
+            "badge": "En Suelo",
+            "badge_bg": "#F1F5F9",
+            "badge_color": "#475569",
+            "subtext": f"Capacidad: {camas_instaladas_total:,} camas ({ciclos_anuales:.1f} cic/año)"
+        },
+        {
+            "title": "📏 Estándar Fitosanitario",
+            "value": '<span style="color: #047857; font-weight: 700;">5,200</span>',
+            "subvalue": "esq / cama",
+            "badge": "46 band. 112",
+            "badge_bg": "#ECFDF5",
+            "badge_color": "#047857",
+            "subtext": "Cubre mermas fito, descarte y faltantes"
+        }
+    ]
+    render_fiori_kpi_cards(cards_pedido, margin="4px 0 10px 0")
 
     tab_firme, tab_extemporaneo, tab_cancelacion = st.tabs([
         "📦 Pedido Mensual Regular en Firme (+24 Semanas)", 

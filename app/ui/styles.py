@@ -20,6 +20,7 @@ Directrices:
 
 import streamlit as st
 import html
+import re
 
 import altair as alt
 
@@ -3062,75 +3063,106 @@ def render_fiori_status_band(items: list, margin: str = "4px 0 10px 0"):
     """
     Renderiza una fila de mini-tarjetas ejecutivas Fiori Horizon compactas
     (estilo tarjeta individual) a partir de la lista de indicadores.
-    Cada tarjeta es una unidad visual blanca (#FFFFFF) con bordes nítidos,
-    sombra sutil y tipografía corporativa de alto impacto en 2 niveles (título y métrica),
-    eliminando la saturación visual y garantizando máxima elegancia y legibilidad.
+    Convierte automáticamente cadenas estructuradas con '<b>Label:</b> Valor'
+    al estándar corporativo unificado de mini-tarjetas KPI Fiori Horizon,
+    separando métricas principales de subtítulos/porcentajes y eliminando textos recortados.
     """
     if not items:
         return
-    cells_html = []
+
+    cards = []
     for item in items:
         item_str = str(item).strip()
-        # Detectar si tiene estructura '<b>Label:</b> Value' para dividirlo en 2 niveles limpios
         if "</b>" in item_str:
             parts = item_str.split("</b>", 1)
             raw_label = parts[0].replace("<b>", "").strip()
-            label_clean = raw_label.rstrip(":").strip()
-            val_part = parts[1].strip()
-            cell_inner = (
-                f'<span style="font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">{label_clean}</span>'
-                f'<span style="font-size: 1.08rem; font-weight: 700; color: #0F172A; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.2;">{val_part}</span>'
-            )
+            title = raw_label.rstrip(":").strip()
+            val_raw = parts[1].strip()
+
+            # 1. Extraer subtexto en <small> primero si existe
+            subtext = ""
+            small_match = re.search(r"<small[^>]*>(.*?)</small>", val_raw, re.IGNORECASE)
+            if small_match:
+                subtext = small_match.group(1).strip("() ")
+                val_raw = val_raw[:small_match.start()] + val_raw[small_match.end():]
+
+            # 2. Extraer estilo/color del valor principal
+            color_match = re.search(r"color:\s*([#A-Za-z0-9]+)", val_raw)
+            custom_color = color_match.group(1) if color_match else None
+
+            # 3. Limpiar tags html para valor de texto
+            text_clean = re.sub(r"<[^>]+>", "", val_raw).strip()
+
+            # 4. Paréntesis al final si no había subtext previo
+            paren_match = re.search(r"\(([^)]+)\)\s*$", text_clean)
+            if paren_match and not subtext:
+                subtext = paren_match.group(1).strip()
+                text_clean = text_clean[:paren_match.start()].strip()
+
+            val_display = text_clean
+            if custom_color:
+                val_display = f'<span style="color: {custom_color}; font-weight: 700;">{html.escape(text_clean)}</span>'
+
+            card = {
+                "title": title,
+                "value": val_display
+            }
+            if subtext:
+                card["subtext"] = subtext
+            cards.append(card)
         else:
-            cell_inner = f'<span style="font-size: 0.86rem; font-weight: 600; color: #1E293B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{item_str}</span>'
+            cards.append({
+                "title": item_str,
+                "value": ""
+            })
 
-        cells_html.append(
-            f'<div style="flex: 1; min-width: 130px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 12px; text-align: center; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 56px;">{cell_inner}</div>'
-        )
-
-    html = f'<div style="display: flex; gap: 10px; margin: {margin}; width: 100%; box-sizing: border-box; align-items: stretch; overflow-x: auto;">{"".join(cells_html)}</div>'
-    st.markdown(html, unsafe_allow_html=True)
+    render_fiori_kpi_cards(cards, margin=margin)
 
 
 def render_fiori_kpi_cards(cards: list, cols_count: int = None, margin: str = "4px 0 10px 0"):
     """
-    Renderiza una fila de Mini-Tarjetas Ejecutivas Fiori Horizon compactas (~72px).
-    Proporciona modularidad ordenada y limpia a modo de tarjetas individuales,
+    Renderiza una fila de Mini-Tarjetas Ejecutivas Fiori Horizon compactas (~56px - 64px).
+    Proporciona modularidad ordenada y limpia a modo de tarjetas individuales en un contenedor flexbox,
     con tipografía corporativa de alto impacto, micro-badges de estado y métricas directas,
-    eliminando la saturación visual, las barras de progreso excesivas y los pies redundantes.
+    eliminando la saturación visual, las barras de progreso excesivas y los textos recortados.
     """
     if not cards:
         return
-    n = cols_count if cols_count is not None else len(cards)
-    cols = st.columns(n)
-    for col, card in zip(cols, cards):
+
+    cards_html = []
+    for card in cards:
         title = html.escape(str(card.get('title', '')))
-        value = html.escape(str(card.get('value', '')))
+        raw_val = str(card.get('value', ''))
+        # Preservar tags HTML seguros como <small> o <span> si ya vienen formateados
+        val_html = raw_val if ("<" in raw_val and ">" in raw_val) else html.escape(raw_val)
+
         subval = card.get('subvalue', '')
         subval_html = f' <small style="font-size: 0.74rem; font-weight: 500; color: #64748B;">{html.escape(str(subval))}</small>' if subval else ''
-        
+
         badge = card.get('badge')
         badge_html = ""
         if badge:
             b_color = card.get('badge_color', '#047857')
             b_bg = card.get('badge_bg', '#ECFDF5')
             badge_html = f'<span style="font-size: 0.68rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {b_bg}; color: {b_color}; white-space: nowrap;">{html.escape(str(badge))}</span>'
-        
+
         subtext = card.get('subtext', '')
-        subtext_html = f'<div style="font-size: 0.70rem; color: #64748B; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #F1F5F9; padding-top: 3px;">{subtext}</div>' if subtext else ''
-        
-        card_html = (
-            f'<div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 11px; height: 72px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); margin: {margin};">'
-            f'<div style="display: flex; justify-content: space-between; align-items: center; gap: 4px;">'
+        subtext_html = f'<div style="font-size: 0.70rem; color: #64748B; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #F1F5F9; padding-top: 2px; line-height: 1.2;">{html.escape(str(subtext))}</div>' if subtext else ''
+
+        card_item = (
+            f'<div style="flex: 1; min-width: 140px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 11px; min-height: 56px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);">'
+            f'<div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 2px;">'
             f'<span style="font-size: 0.74rem; font-weight: 600; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{title}</span>'
             f'{badge_html}'
             f'</div>'
-            f'<div style="font-size: 1.20rem; font-weight: 700; color: #0F172A; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">'
-            f'{value}{subval_html}'
+            f'<div style="font-size: 1.15rem; font-weight: 700; color: #0F172A; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">'
+            f'{val_html}{subval_html}'
             f'</div>'
             f'{subtext_html}'
             f'</div>'
         )
-        with col:
-            st.markdown(card_html, unsafe_allow_html=True)
+        cards_html.append(card_item)
+
+    full_html = f'<div style="display: flex; gap: 10px; margin: {margin}; width: 100%; box-sizing: border-box; align-items: stretch; overflow-x: auto;">{"".join(cards_html)}</div>'
+    st.markdown(full_html, unsafe_allow_html=True)
 

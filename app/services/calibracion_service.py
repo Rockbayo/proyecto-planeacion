@@ -240,42 +240,55 @@ def inicializar_o_cargar_datalake(db: Session) -> pd.DataFrame:
 
     """
 
-    vars_db = db.query(Variedad).all()
-
+    vars_db = db.query(Variedad).all() if db else []
     v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db if v.nombre}
 
+    # 1. Priorizar lectura relacional de SQLite (datalake_ejecuciones)
+    if db is not None:
+        try:
+            from app.models.models import DatalakeEjecucion
+            total_db = db.query(DatalakeEjecucion).count()
+            if total_db > 0:
+                archivo_wf = "ReporteEstimadosVSRecepcion.xls"
+                if os.path.exists(archivo_wf) and os.path.exists(DATALAKE_EJECUCIONES_FILE):
+                    if os.path.getmtime(archivo_wf) > os.path.getmtime(DATALAKE_EJECUCIONES_FILE):
+                        df_wf = parse_webflowers_report(archivo_wf)
+                        df_dl, _, _ = integrar_reporte_al_datalake(df_wf, db)
+                        return df_dl
 
+                filas = db.query(DatalakeEjecucion).all()
+                data = [{
+                    'Semana': str(r.semana),
+                    'Flor': r.flor,
+                    'Color': r.color,
+                    'Variedad': r.variedad,
+                    'Real_Recepcionado': float(r.real_recepcionado or 0.0),
+                    'Estimado_Proyectado': float(r.estimado_proyectado or 0.0),
+                    'Balance_%': float(r.balance_pct or 0.0),
+                    'Fuente': r.fuente or 'SQLite',
+                    'Fecha_Registro': str(r.fecha_registro) if r.fecha_registro else None
+                } for r in filas]
+                df_dl = pd.DataFrame(data)
+                df_dl['Semana'] = df_dl['Semana'].astype(str)
+                return df_dl
+        except Exception:
+            pass
 
     if os.path.exists(DATALAKE_EJECUCIONES_FILE):
-
         try:
-
             archivo_wf = "ReporteEstimadosVSRecepcion.xls"
-
             if os.path.exists(archivo_wf):
-
                 mtime_wf = os.path.getmtime(archivo_wf)
-
                 mtime_dl = os.path.getmtime(DATALAKE_EJECUCIONES_FILE)
-
                 if mtime_wf > mtime_dl:
-
                     df_wf = parse_webflowers_report(archivo_wf)
-
                     df_dl, _, _ = integrar_reporte_al_datalake(df_wf, db)
-
                     return df_dl
 
-
-
             df_dl = pd.read_csv(DATALAKE_EJECUCIONES_FILE)
-
             df_dl['Semana'] = df_dl['Semana'].astype(str)
-
             return df_dl
-
         except Exception:
-
             pass
 
 
@@ -533,6 +546,14 @@ def integrar_reporte_al_datalake(df_nuevo: pd.DataFrame, db: Session) -> tuple:
 
 
     df_consolidado.to_csv(DATALAKE_EJECUCIONES_FILE, index=False)
+
+    # Sincronizar inmediatamente en SQLite datalake_ejecuciones
+    if db is not None:
+        try:
+            from app.services.database_sync_service import sincronizar_datalake_ejecuciones
+            sincronizar_datalake_ejecuciones(db=db, forzar=True, file_path=DATALAKE_EJECUCIONES_FILE)
+        except Exception:
+            pass
 
     nuevos_count = len(df_incoming)
 

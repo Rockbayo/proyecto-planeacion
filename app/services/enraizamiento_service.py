@@ -94,26 +94,8 @@ RENDIMIENTO_NORMAL = 2016.0         # 18 bandejas/hora (1 cada 3.33 min)
 RENDIMIENTO_REFUERZO = 1700.0       # 15.2 bandejas/hora (1 cada 3.95 min)
 RENDIMIENTO_APRENDIZAJE = 1000.0    # 8.9 bandejas/hora (1 cada 6.72 min)
 
-def restar_semanas_iso(sem_str: str, n_semanas: int = 3) -> str:
-    """Resta n semanas de calendario ISO manejando transiciones de año."""
-    s = str(sem_str).strip()
-    y = int(s[:4])
-    w = int(s[4:])
-    dt = date.fromisocalendar(y, w, 1) - timedelta(weeks=n_semanas)
-    iso = dt.isocalendar()
-    return f"{iso.year}{iso.week:02d}"
-
-def sumar_semanas_iso(sem_str: str, n_semanas: int = 3) -> str:
-    """Suma n semanas de calendario ISO manejando transiciones de año."""
-    s = str(sem_str).strip()
-    y = int(s[:4])
-    w = int(s[4:])
-    dt = date.fromisocalendar(y, w, 1) + timedelta(weeks=n_semanas)
-    iso = dt.isocalendar()
-    return f"{iso.year}{iso.week:02d}"
-
 def normalizar_codigo_semana(val) -> str:
-    """Normaliza cualquier representación de semana (ej. 202640.0, 'S202640', 202640, '2640') al estándar canónico YYYYWW."""
+    """Normaliza cualquier representación de semana (ej. 202640.0, 'S202640', 202640, '2640', 'S2640') al estándar canónico YYYYWW."""
     if pd.isna(val):
         return ""
     s = str(val).strip()
@@ -123,6 +105,28 @@ def normalizar_codigo_semana(val) -> str:
     if len(s) == 4 and s.isdigit():
         return f"20{s}"
     return s
+
+def restar_semanas_iso(sem_str: str, n_semanas: int = 3) -> str:
+    """Resta n semanas de calendario ISO manejando transiciones de año."""
+    s = normalizar_codigo_semana(sem_str)
+    if not s or len(s) < 6:
+        return ""
+    y = int(s[:4])
+    w = int(s[4:])
+    dt = date.fromisocalendar(y, w, 1) - timedelta(weeks=n_semanas)
+    iso = dt.isocalendar()
+    return f"{iso.year}{iso.week:02d}"
+
+def sumar_semanas_iso(sem_str: str, n_semanas: int = 3) -> str:
+    """Suma n semanas de calendario ISO manejando transiciones de año."""
+    s = normalizar_codigo_semana(sem_str)
+    if not s or len(s) < 6:
+        return ""
+    y = int(s[:4])
+    w = int(s[4:])
+    dt = date.fromisocalendar(y, w, 1) + timedelta(weeks=n_semanas)
+    iso = dt.isocalendar()
+    return f"{iso.year}{iso.week:02d}"
 
 def cargar_temporadas_config() -> list[dict]:
     """Carga las ventanas oficiales de temporada definidas en config_temporadas.json."""
@@ -431,6 +435,9 @@ def nivelar_distribucion_diaria(lotes: list[dict], horas_jornada: dict = None) -
     total_esquejes = sum(l['Esquejes'] for l in lotes)
     
     if total_esquejes == 0:
+        for l in lotes:
+            l['Dia_Programado'] = l.get('Dia_Tentativo', 'Lunes')
+            l['Es_Nivelado'] = False
         return lotes
 
     # Capacidad objetivo en esquejes por día según su jornada laboral
@@ -464,7 +471,13 @@ def nivelar_distribucion_diaria(lotes: list[dict], horas_jornada: dict = None) -
             lote['Dia_Programado'] = dia_elegido
             carga_actual[dia_elegido] += lote['Esquejes']
 
-        lote['Es_Nivelado'] = (lote['Dia_Programado'] != lote['Dia_Tentativo'])
+        lote['Es_Nivelado'] = (lote['Dia_Programado'] != lote.get('Dia_Tentativo', 'Lunes'))
+
+    for lote in lotes:
+        if 'Dia_Programado' not in lote or not lote['Dia_Programado']:
+            lote['Dia_Programado'] = lote.get('Dia_Tentativo', 'Lunes')
+        if 'Es_Nivelado' not in lote:
+            lote['Es_Nivelado'] = False
 
     return lotes
 
@@ -942,7 +955,7 @@ def generar_plano_enraizamiento_semanal(
     dia_order_map = {d: i for i, d in enumerate(dias_orden)}
     lotes_nivelados = sorted(
         lotes_nivelados, 
-        key=lambda x: (dia_order_map.get(x['Dia_Programado'], 9), x['Flor'], x['Variedad'])
+        key=lambda x: (dia_order_map.get(x.get('Dia_Programado', 'Lunes'), 9), str(x.get('Flor', '')), str(x.get('Variedad', '')))
     )
     df_plano_detallado = pd.DataFrame(lotes_nivelados)
     if not df_plano_detallado.empty:
@@ -1199,7 +1212,7 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
         table_data = [[Paragraph(f"<b>{c}</b>", th_style) for c in det_cols]]
 
         for _, r in df_det.iterrows():
-            dia_txt = str(r['Dia_Programado'])
+            dia_txt = str(r.get('Dia_Programado', 'Lunes'))
             if r.get('Es_Nivelado', False):
                 dia_txt += " *"
 

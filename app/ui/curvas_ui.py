@@ -19,7 +19,7 @@ from app.services.curvas_service import (
     obtener_historico_curvas_df,
     integrar_lotes_camas_piloto
 )
-from app.ui.styles import estilizar_figura_plotly, render_fiori_table_html
+from app.ui.styles import estilizar_figura_plotly, render_fiori_table_html, render_fiori_status_band
 from app.services.variedades_inv_service import (
     obtener_variedades_base,
     calcular_fila_total,
@@ -95,65 +95,38 @@ def render_curvas_kpi_cards(tot_ciclos: int, tot_plantas: float, tot_tallos: flo
                            aprov_ponderado: float, prom_dia_inicio: int, prom_dia_pico: int):
     """Renderiza las 5 Mini-Tarjetas Ejecutivas Fiori Horizon compactas."""
     col_aprov = "#047857" if aprov_ponderado >= 0.80 else "#D97706"
-    cards = [
-        ("🌾 CICLOS TOTALES", f"{tot_ciclos:,} lotes"),
-        ("🌱 PLANTAS SEMBRADAS", f"{tot_plantas:,.0f}"),
-        ("🌸 TALLOS COSECHADOS", f"{tot_tallos:,.0f}"),
-        ("📈 APROVECHAMIENTO", f"<span style='color: {col_aprov};'>{aprov_ponderado*100:.1f}%</span> <small style='font-size: 0.74rem; color: #64748B;'>tallos/pl.</small>"),
-        ("⏱️ CICLO FENOLÓGICO", f"Inicio {prom_dia_inicio} d <small style='font-size: 0.74rem; color: #64748B;'>/ Pico {prom_dia_pico} d</small>")
-    ]
-    cards_html = [
-        f'<div style="flex: 1; min-width: 120px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 10px; text-align: center; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 56px;">'
-        f'<span style="font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">{t}</span>'
-        f'<span style="font-size: 1.08rem; font-weight: 700; color: #0F172A; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.2;">{v}</span>'
-        f'</div>'
-        for t, v in cards
-    ]
-    html = f'<div style="display: flex; gap: 10px; margin: 4px 0 12px 0; width: 100%; box-sizing: border-box; align-items: stretch; overflow-x: auto;">{"".join(cards_html)}</div>'
-    st.markdown(html, unsafe_allow_html=True)
+    render_fiori_status_band([
+        f"🌾 <b>Ciclos Totales:</b> {tot_ciclos:,} lotes",
+        f"🌱 <b>Plantas Sembradas:</b> {tot_plantas:,.0f}",
+        f"🌸 <b>Tallos Cosechados:</b> {tot_tallos:,.0f}",
+        f"📈 <b>Aprovechamiento:</b> <span style='color: {col_aprov};'>{aprov_ponderado*100:.1f}%</span> <small style='color: #64748B;'>(tallos/pl.)</small>",
+        f"⏱️ <b>Ciclo Fenológico:</b> Inicio {prom_dia_inicio} d <small style='color: #64748B;'>(Pico {prom_dia_pico} d)</small>"
+    ], margin="4px 0 12px 0")
 
 
 def render_ficha_inv_kpi_cards(tot_vars: int, prom_aprov: float, prom_corte_luz: float, prom_desb: float,
                                prom_inicio: float, prom_pico: float, prom_ciclo: float):
     """Renderiza las 5 Mini-Tarjetas Ejecutivas Fiori Horizon al inicio de la Ficha INV."""
     col_aprov = "#047857" if prom_aprov >= 0.80 else "#D97706"
-    cards = [
-        ("🌾 VARIEDADES INV", f"{tot_vars} variedades"),
-        ("📈 APROVECHAMIENTO", f"<span style='color: {col_aprov};'>{prom_aprov*100:.1f}%</span> <small style='font-size: 0.74rem; color: #64748B;'>comercial</small>"),
-        ("💡 CORTE DE LUZ", f"{prom_corte_luz:.0f} d <small style='font-size: 0.74rem; color: #64748B;'>fotoperiodo</small>"),
-        ("✂️ DESBOTONE", f"{prom_desb:.0f} d <small style='font-size: 0.74rem; color: #64748B;'>a poda</small>"),
-        ("🎯 DÍAS A PICO", f"{prom_pico:.0f} d <small style='font-size: 0.74rem; color: #64748B;'>/ Ciclo {prom_ciclo:.0f} d</small>")
-    ]
-    cards_html = [
-        f'<div style="flex: 1; min-width: 120px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 10px; text-align: center; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 56px;">'
-        f'<span style="font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">{t}</span>'
-        f'<span style="font-size: 1.08rem; font-weight: 700; color: #0F172A; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.2;">{v}</span>'
-        f'</div>'
-        for t, v in cards
-    ]
-    html = f'<div style="display: flex; gap: 10px; margin: 4px 0 12px 0; width: 100%; box-sizing: border-box; align-items: stretch; overflow-x: auto;">{"".join(cards_html)}</div>'
-    st.markdown(html, unsafe_allow_html=True)
+    render_fiori_status_band([
+        f"🌾 <b>Variedades INV:</b> {tot_vars} variedades",
+        f"📈 <b>Aprovechamiento:</b> <span style='color: {col_aprov};'>{prom_aprov*100:.1f}%</span> <small style='color: #64748B;'>(comercial)</small>",
+        f"💡 <b>Corte de Luz:</b> {prom_corte_luz:.0f} d <small style='color: #64748B;'>(fotoperiodo)</small>",
+        f"✂️ <b>Desbotone:</b> {prom_desb:.0f} d <small style='color: #64748B;'>(a poda)</small>",
+        f"🎯 <b>Días a Pico:</b> {prom_pico:.0f} d <small style='color: #64748B;'>(Ciclo {prom_ciclo:.0f} d)</small>"
+    ], margin="4px 0 12px 0")
 
 
 def render_labores_kpi_cards(tot_camas_desb: int, horas_desb: float, ops_desb: float,
                              camas_inician_arr: int, camas_liberadas: int):
     """Renderiza las 5 Mini-Tarjetas Ejecutivas Fiori Horizon al inicio de Labores."""
-    cards = [
-        ("✂️ DESBOTONE SEMANAL", f"{tot_camas_desb:,} camas"),
-        ("⏱️ HORAS REQUERIDAS", f"{horas_desb:,.0f} h <small style='font-size: 0.74rem; color: #64748B;'>(1 c/h)</small>"),
-        ("👥 PERSONAL DESBOTONE", f"{ops_desb:.1f} operarios"),
-        ("🌾 INICIO ARRANQUES", f"{camas_inician_arr:,} camas"),
-        ("🟢 CAMAS LIBERADAS", f"{camas_liberadas:,} camas")
-    ]
-    cards_html = [
-        f'<div style="flex: 1; min-width: 120px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 7px 10px; text-align: center; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 56px;">'
-        f'<span style="font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">{t}</span>'
-        f'<span style="font-size: 1.08rem; font-weight: 700; color: #0F172A; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.2;">{v}</span>'
-        f'</div>'
-        for t, v in cards
-    ]
-    html = f'<div style="display: flex; gap: 10px; margin: 4px 0 12px 0; width: 100%; box-sizing: border-box; align-items: stretch; overflow-x: auto;">{"".join(cards_html)}</div>'
-    st.markdown(html, unsafe_allow_html=True)
+    render_fiori_status_band([
+        f"✂️ <b>Desbotone Semanal:</b> {tot_camas_desb:,} camas",
+        f"⏱️ <b>Horas Requeridas:</b> {horas_desb:,.0f} h <small style='color: #64748B;'>(1 c/h)</small>",
+        f"👥 <b>Personal Desbotone:</b> {ops_desb:.1f} operarios",
+        f"🌾 <b>Inicio Arranques:</b> {camas_inician_arr:,} camas",
+        f"🟢 <b>Camas Liberadas:</b> {camas_liberadas:,} camas"
+    ], margin="4px 0 12px 0")
 
 
 def render_curvas_module(db):

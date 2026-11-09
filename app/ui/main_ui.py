@@ -566,107 +566,56 @@ elif modulo == "ForeCast y Exportación":
             cumpl_global = (tot_fc / tot_plan * 100) if tot_plan > 0 else 100.0
 
         if semanas_futuras:
-            # 4 Tarjetas Ejecutivas Enriquecidas con altura homogénea
-            col_k1, col_k2, col_k3, col_k4 = st.columns(4)
+            # 4 Mini-Tarjetas Ejecutivas Fiori Horizon (Estándar Unificado ~56px)
+            from app.ui.styles import render_fiori_kpi_cards
+            bg_dif = "#ECFDF5" if brecha_tot >= 0 else "#FEF2F2"
+            col_dif = "#047857" if brecha_tot >= 0 else "#DC2626"
+            lbl_dif = "Superávit (+)" if brecha_tot >= 0 else "Déficit (-)"
+            txt_foot_dif = "Excedente vs Plan" if brecha_tot >= 0 else "Faltante vs Plan"
 
-            with col_k1:
-                with st.container(border=True):
-                    st.markdown(
-                        f"""
-                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Oferta de Cosecha</span>
-                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">{len(semanas_futuras)} semanas</span>
-                            </div>
-                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                                {tot_fc:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
-                            </div>
-                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                                <div style="width: 100%; height: 100%; background-color: #059669; border-radius: 3px;"></div>
-                            </div>
-                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                Proyección biológica en 3 tramos
-                            </div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
+            bg_cov = "#ECFDF5" if cumpl_global >= 95 else ("#FFFBEB" if cumpl_global >= 85 else "#FEF2F2")
+            col_cov = "#047857" if cumpl_global >= 95 else ("#D97706" if cumpl_global >= 85 else "#DC2626")
+            lbl_cov = "En Meta" if cumpl_global >= 95 else ("Atención" if cumpl_global >= 85 else "Crítico")
 
-            with col_k2:
-                with st.container(border=True):
-                    st.markdown(
-                        f"""
-                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Plan de Producción</span>
-                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Plan Aprobado</span>
-                            </div>
-                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                                {tot_plan:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
-                            </div>
-                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                                <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                            </div>
-                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                Meta acordada en Plan de Producción
-                            </div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
-
-            with col_k3:
-                with st.container(border=True):
-                    bg_dif = "#ECFDF5" if brecha_tot >= 0 else "#FEF2F2"
-                    col_dif = "#047857" if brecha_tot >= 0 else "#DC2626"
-                    lbl_dif = "Superávit (+)" if brecha_tot >= 0 else "Déficit (-)"
-                    txt_foot_dif = "Excedente vs Plan de Producción" if brecha_tot >= 0 else "Faltante vs Plan de Producción"
-                    st.markdown(
-                        f"""
-                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚖️ Diferencia Neta</span>
-                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: {bg_dif}; color: {col_dif};">{lbl_dif}</span>
-                            </div>
-                            <div style="font-size: 1.45rem; font-weight: 700; color: {col_dif}; line-height: 1.2;">
-                                {brecha_tot:+,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
-                            </div>
-                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                                <div style="width: 100%; height: 100%; background-color: {col_dif}; border-radius: 3px;"></div>
-                            </div>
-                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                {txt_foot_dif}
-                            </div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
-
-            with col_k4:
-                with st.container(border=True):
-                    bg_cov = "#ECFDF5" if cumpl_global >= 95 else ("#FFFBEB" if cumpl_global >= 85 else "#FEF2F2")
-                    col_cov = "#047857" if cumpl_global >= 95 else ("#D97706" if cumpl_global >= 85 else "#DC2626")
-                    lbl_cov = "En Meta" if cumpl_global >= 95 else ("Atención" if cumpl_global >= 85 else "Crítico")
-                    st.markdown(
-                        f"""
-                        <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📈 Nivel de Cobertura</span>
-                                <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: {bg_cov}; color: {col_cov};">{lbl_cov}</span>
-                            </div>
-                            <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                                {cumpl_global:.1f}% <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">cobertura</small>
-                            </div>
-                            <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                                <div style="width: {min(100.0, cumpl_global):.1f}%; height: 100%; background-color: {col_cov}; border-radius: 3px;"></div>
-                            </div>
-                            <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                Alineación Oferta vs Plan de Producción
-                            </div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
+            cards_fc = [
+                {
+                    "title": "🌾 Oferta de Cosecha",
+                    "value": f"{tot_fc:,.0f}",
+                    "subvalue": "tallos",
+                    "badge": f"{len(semanas_futuras)} semanas",
+                    "badge_bg": "#ECFDF5",
+                    "badge_color": "#047857",
+                    "subtext": "Proyección biológica en 3 tramos"
+                },
+                {
+                    "title": "🎯 Plan de Producción",
+                    "value": f"{tot_plan:,.0f}",
+                    "subvalue": "tallos",
+                    "badge": "Plan Aprobado",
+                    "badge_bg": "#E8F4FD",
+                    "badge_color": "#0057D2",
+                    "subtext": "Meta acordada en Plan de Producción"
+                },
+                {
+                    "title": "⚖️ Diferencia Neta",
+                    "value": f'<span style="color: {col_dif}; font-weight: 700;">{brecha_tot:+,.0f}</span>',
+                    "subvalue": "tallos",
+                    "badge": lbl_dif,
+                    "badge_bg": bg_dif,
+                    "badge_color": col_dif,
+                    "subtext": txt_foot_dif
+                },
+                {
+                    "title": "📈 Nivel de Cobertura",
+                    "value": f'<span style="color: {col_cov}; font-weight: 700;">{cumpl_global:.1f}%</span>',
+                    "subvalue": "cobertura",
+                    "badge": lbl_cov,
+                    "badge_bg": bg_cov,
+                    "badge_color": col_cov,
+                    "subtext": "Alineación Oferta vs Plan de Producción"
+                }
+            ]
+            render_fiori_kpi_cards(cards_fc, margin="4px 0 12px 0")
 
 
         # 3 PESTAÑAS ESTRUCTURALES Y DESPEJADAS
@@ -1087,13 +1036,46 @@ elif modulo == "ForeCast y Exportación":
             skus_bal = ((df_gap_sku['Brecha / Gap (Tallos)'] >= -500) & (df_gap_sku['Brecha / Gap (Tallos)'] <= 500)).sum()
             skus_sup = (df_gap_sku['Brecha / Gap (Tallos)'] > 500).sum()
 
-            cd1, cd2, cd3, cd4 = st.columns(4)
-            cd1.metric("Segmentos Evaluados", f"{tot_skus:,}", f"{nivel_gran.split(' ')[1]}")
-            cd2.metric("En Déficit Crítico", f"{skus_def:,}", f"{(skus_def/tot_skus*100 if tot_skus>0 else 0):.1f}% del mix", delta_color="inverse")
-            cd3.metric("Balanceados / En Meta", f"{skus_bal:,}", f"{(skus_bal/tot_skus*100 if tot_skus>0 else 0):.1f}% del mix")
-            cd4.metric("En Superávit", f"{skus_sup:,}", f"{(skus_sup/tot_skus*100 if tot_skus>0 else 0):.1f}% del mix")
-
-            st.markdown("")
+            from app.ui.styles import render_fiori_kpi_cards
+            cards_gap = [
+                {
+                    "title": "📊 Segmentos Evaluados",
+                    "value": f"{tot_skus:,}",
+                    "subvalue": "grupos",
+                    "badge": nivel_gran.split(' ')[1] if len(nivel_gran.split(' ')) > 1 else nivel_gran,
+                    "badge_bg": "#F1F5F9",
+                    "badge_color": "#475569",
+                    "subtext": "Total agrupaciones analizadas"
+                },
+                {
+                    "title": "🔴 En Déficit Crítico",
+                    "value": f"{skus_def:,}",
+                    "subvalue": "grupos",
+                    "badge": f"{(skus_def/tot_skus*100 if tot_skus>0 else 0):.1f}%",
+                    "badge_bg": "#FEF2F2",
+                    "badge_color": "#DC2626",
+                    "subtext": "Brecha negativa > 500 tallos"
+                },
+                {
+                    "title": "🟢 Balanceados / En Meta",
+                    "value": f"{skus_bal:,}",
+                    "subvalue": "grupos",
+                    "badge": f"{(skus_bal/tot_skus*100 if tot_skus>0 else 0):.1f}%",
+                    "badge_bg": "#ECFDF5",
+                    "badge_color": "#047857",
+                    "subtext": "Desviación dentro de ±500 tallos"
+                },
+                {
+                    "title": "🔵 En Superávit",
+                    "value": f"{skus_sup:,}",
+                    "subvalue": "grupos",
+                    "badge": f"{(skus_sup/tot_skus*100 if tot_skus>0 else 0):.1f}%",
+                    "badge_bg": "#EFF6FF",
+                    "badge_color": "#1D4ED8",
+                    "subtext": "Excedente > 500 tallos"
+                }
+            ]
+            render_fiori_kpi_cards(cards_gap, margin="4px 0 10px 0")
 
             from app.ui.styles import render_fiori_table_html
             render_fiori_table_html(
@@ -1108,7 +1090,7 @@ elif modulo == "ForeCast y Exportación":
                     'Brecha / Gap (Tallos)': '{:+,.0f}',
                     '% Cumplimiento': '{:.1f}%'
                 },
-                max_height="480px"
+                max_height="280px"
             )
 
             col_dl_gap, _ = st.columns([1, 2])
@@ -1509,89 +1491,47 @@ elif modulo == "Programación Diaria y Temporadas":
                 rendimiento_std = 250.0  # tallos/hora estándar en poscosecha
                 operarios_req = (tot_vol_sem / (total_horas_efectivas * rendimiento_std)) if total_horas_efectivas > 0 else 0.0
 
-        # 4. 4 TARJETAS EJECUTIVAS DE CORTE DIARIO (HOMOGÉNEAS 122PX)
-        c_k1, c_k2, c_k3, c_k4 = st.columns(4)
-        with c_k1:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Volumen Semanal</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">Semana {semana_target}</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {tot_vol_sem:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #059669; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        <b>{num_vars_act}</b> variedades con cosecha activa
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with c_k2:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">✂️ Ritmo Promedio Diario</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">{dias_con_actividad} días de corte</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        ~{ritmo_prom:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos/día</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Exigencia media para personal de campo
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with c_k3:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚡ Día Pico de Cosecha</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #FEF3C7; color: #B45309;">{pct_pico:.1f}% semanal</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #B45309; line-height: 1.2;">
-                        {dia_pico} <small style="font-size: 0.74rem; font-weight: 500; color: #64748B;">({vol_pico:,.0f} tll)</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: {pct_pico:.0f}%; height: 100%; background-color: #D97706; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Máxima concentración de labor y poscosecha
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        with c_k4:
-            with st.container(border=True):
-                st.markdown(f"""
-                <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⏱️ Capacidad y Jornada</span>
-                        <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: {bg_jornada}; color: {col_jornada};">{lbl_jornada}</span>
-                    </div>
-                    <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                        {total_horas_efectivas:.1f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">horas efectivas</small>
-                    </div>
-                    <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                        <div style="width: 100%; height: 100%; background-color: {col_jornada}; border-radius: 3px;"></div>
-                    </div>
-                    <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        Req. estimado: ~<b>{operarios_req:.1f}</b> operarios poscosecha
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-        st.markdown("")
+        # 4. 4 MINI-TARJETAS EJECUTIVAS DE CORTE DIARIO (ESTÁNDAR FIORI HORIZON ~56PX)
+        from app.ui.styles import render_fiori_kpi_cards
+        cards_diario = [
+            {
+                "title": "🌾 Volumen Semanal",
+                "value": f"{tot_vol_sem:,.0f}",
+                "subvalue": "tallos",
+                "badge": f"Semana {semana_target}",
+                "badge_bg": "#ECFDF5",
+                "badge_color": "#047857",
+                "subtext": f"{num_vars_act} variedades con cosecha activa"
+            },
+            {
+                "title": "✂️ Ritmo Promedio Diario",
+                "value": f"~{ritmo_prom:,.0f}",
+                "subvalue": "tallos/día",
+                "badge": f"{dias_con_actividad} días de corte",
+                "badge_bg": "#E8F4FD",
+                "badge_color": "#0057D2",
+                "subtext": "Exigencia media para personal de campo"
+            },
+            {
+                "title": "⚡ Día Pico de Cosecha",
+                "value": f'<span style="color: #B45309; font-weight: 700;">{dia_pico}</span>',
+                "subvalue": f"({vol_pico:,.0f} tll)",
+                "badge": f"{pct_pico:.1f}% semanal",
+                "badge_bg": "#FEF3C7",
+                "badge_color": "#B45309",
+                "subtext": "Máxima concentración de labor"
+            },
+            {
+                "title": "⏱️ Capacidad y Jornada",
+                "value": f"{total_horas_efectivas:.1f}",
+                "subvalue": "horas efectivas",
+                "badge": lbl_jornada,
+                "badge_bg": bg_jornada,
+                "badge_color": col_jornada,
+                "subtext": f"Req. estimado: ~{operarios_req:.1f} operarios poscosecha"
+            }
+        ]
+        render_fiori_kpi_cards(cards_diario, margin="4px 0 10px 0")
 
         # 5. TABLA 1: DISTRIBUCIÓN PORCENTUAL DE CORTE DIARIO (PRIMERO)
         st.markdown("#### 📊 Distribución Porcentual del Corte Diario")
@@ -1753,96 +1693,55 @@ elif modulo == "Programación Diaria y Temporadas":
                 dif_critica = 0.0
                 pct_critica = 100.0
 
-            # 4 TARJETAS EJECUTIVAS DE TEMPORADAS (HOMOGÉNEAS 122PX)
-            col_st1, col_st2, col_st3, col_st4 = st.columns(4)
+            # 4 MINI-TARJETAS EJECUTIVAS DE TEMPORADAS (ESTÁNDAR FIORI HORIZON ~56PX)
+            from app.ui.styles import render_fiori_kpi_cards
+            bg_scov = "#ECFDF5" if tot_cob_all >= 95 else ("#FFFBEB" if tot_cob_all >= 85 else "#FEF2F2")
+            col_scov = "#047857" if tot_cob_all >= 95 else ("#D97706" if tot_cob_all >= 85 else "#DC2626")
+            lbl_scov = "En Meta" if tot_cob_all >= 95 else ("Atención" if tot_cob_all >= 85 else "Déficit")
 
-            with col_st1:
-                with st.container(border=True):
-                    st.markdown(f"""
-                    <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Demanda Planificada</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">52 Semanas</span>
-                        </div>
-                        <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                            {tot_plan_all:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
-                        </div>
-                        <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                        </div>
-                        <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            Plan de Producción acordado
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
+            bg_crit = "#FEF2F2" if dif_critica < 0 else "#ECFDF5"
+            col_crit = "#DC2626" if dif_critica < 0 else "#047857"
+            lbl_crit = "Mayor Déficit" if dif_critica < 0 else "Equilibrada"
 
-            with col_st2:
-                with st.container(border=True):
-                    st.markdown(f"""
-                    <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🌾 Oferta Biológica</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">3 Tramos</span>
-                        </div>
-                        <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                            {tot_proj_all:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
-                        </div>
-                        <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: 100%; height: 100%; background-color: #059669; border-radius: 3px;"></div>
-                        </div>
-                        <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            Cosecha viva + enraizamiento
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-            with col_st3:
-                with st.container(border=True):
-                    bg_scov = "#ECFDF5" if tot_cob_all >= 95 else ("#FFFBEB" if tot_cob_all >= 85 else "#FEF2F2")
-                    col_scov = "#047857" if tot_cob_all >= 95 else ("#D97706" if tot_cob_all >= 85 else "#DC2626")
-                    lbl_scov = "En Meta" if tot_cob_all >= 95 else ("Atención" if tot_cob_all >= 85 else "Déficit")
-                    st.markdown(f"""
-                    <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📈 Cobertura Global</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: {bg_scov}; color: {col_scov};">{lbl_scov}</span>
-                        </div>
-                        <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                            {tot_cob_all:.1f}% <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">cobertura</small>
-                        </div>
-                        <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: {min(100.0, tot_cob_all):.1f}%; height: 100%; background-color: {col_scov}; border-radius: 3px;"></div>
-                        </div>
-                        <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            Diferencia neta: <b>{tot_dif_all:+,.0f}</b> tallos
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-            with col_st4:
-                with st.container(border=True):
-                    bg_crit = "#FEF2F2" if dif_critica < 0 else "#ECFDF5"
-                    col_crit = "#DC2626" if dif_critica < 0 else "#047857"
-                    lbl_crit = "Mayor Déficit" if dif_critica < 0 else "Equilibrada"
-                    st.markdown(f"""
-                    <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚡ Temporada Neurálgica</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: {bg_crit}; color: {col_crit};">{lbl_crit}</span>
-                        </div>
-                        <div style="font-size: 1.25rem; font-weight: 700; color: {col_crit}; line-height: 1.2;">
-                            {temp_critica}
-                        </div>
-                        <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: {min(100.0, pct_critica):.1f}%; height: 100%; background-color: {col_crit}; border-radius: 3px;"></div>
-                        </div>
-                        <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            Brecha: <b>{dif_critica:+,.0f}</b> tll ({pct_critica:.1f}%)
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-            st.markdown("")
+            cards_temporadas = [
+                {
+                    "title": "🎯 Demanda Planificada",
+                    "value": f"{tot_plan_all:,.0f}",
+                    "subvalue": "tallos",
+                    "badge": "52 Semanas",
+                    "badge_bg": "#E8F4FD",
+                    "badge_color": "#0057D2",
+                    "subtext": "Plan de Producción acordado"
+                },
+                {
+                    "title": "🌾 Oferta Biológica",
+                    "value": f"{tot_proj_all:,.0f}",
+                    "subvalue": "tallos",
+                    "badge": "3 Tramos",
+                    "badge_bg": "#ECFDF5",
+                    "badge_color": "#047857",
+                    "subtext": "Cosecha viva + enraizamiento"
+                },
+                {
+                    "title": "📈 Cobertura Global",
+                    "value": f'<span style="color: {col_scov}; font-weight: 700;">{tot_cob_all:.1f}%</span>',
+                    "subvalue": "cobertura",
+                    "badge": lbl_scov,
+                    "badge_bg": bg_scov,
+                    "badge_color": col_scov,
+                    "subtext": f"Diferencia neta: {tot_dif_all:+,.0f} tallos"
+                },
+                {
+                    "title": "⚡ Temporada Neurálgica",
+                    "value": f'<span style="color: {col_crit}; font-weight: 700;">{temp_critica}</span>',
+                    "subvalue": "",
+                    "badge": lbl_crit,
+                    "badge_bg": bg_crit,
+                    "badge_color": col_crit,
+                    "subtext": f"Brecha: {dif_critica:+,.0f} tll ({pct_critica:.1f}%)"
+                }
+            ]
+            render_fiori_kpi_cards(cards_temporadas, margin="4px 0 10px 0")
 
             # TABLA COMPARATIVA CON FORMATO FIORI HORIZON Y GRÁFICO
             col_t_tab, col_t_chart = st.columns([1.6, 1.4])
@@ -2045,93 +1944,51 @@ elif modulo == "Plan de Producción (MVA)":
             variacion = resumen_vigente['variacion']
             cumpl_plan = (total_capacidad / total_pedidos * 100.0) if total_pedidos > 0 else 100.0
 
-            # 4 TARJETAS EJECUTIVAS HOMOGÉNEAS (122PX)
-            c_p1, c_p2, c_p3, c_p4 = st.columns(4)
+            # 4 MINI-TARJETAS EJECUTIVAS DEL PLAN MAESTRO VIGENTE (ESTÁNDAR FIORI HORIZON ~56PX)
+            from app.ui.styles import render_fiori_kpi_cards
+            bg_var = "#ECFDF5" if variacion >= 0 else "#FEF2F2"
+            col_var = "#047857" if variacion >= 0 else "#DC2626"
+            lbl_var = "Superávit (+)" if variacion >= 0 else "Déficit (-)"
 
-            with c_p1:
-                with st.container(border=True):
-                    st.markdown(f"""
-                    <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">📅 Semanas en Plan</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Oficial</span>
-                        </div>
-                        <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                            {resumen_vigente['num_semanas']} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">semanas</small>
-                        </div>
-                        <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                        </div>
-                        <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            Rango: <b>{resumen_vigente['semana_min']}</b> a <b>{resumen_vigente['semana_max']}</b>
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-            with c_p2:
-                with st.container(border=True):
-                    st.markdown(f"""
-                    <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🎯 Demanda Pedidos</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #F1F5F9; color: #475569;">Solicitado</span>
-                        </div>
-                        <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                            {total_pedidos:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
-                        </div>
-                        <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
-                        </div>
-                        <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            Requerimiento comercial de clientes
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-            with c_p3:
-                with st.container(border=True):
-                    st.markdown(f"""
-                    <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🚜 Capacidad Aprobada</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #ECFDF5; color: #047857;">Finca Viable</span>
-                        </div>
-                        <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                            {total_capacidad:,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
-                        </div>
-                        <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: 100%; height: 100%; background-color: #059669; border-radius: 3px;"></div>
-                        </div>
-                        <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            San Valentín: <b>{resumen_vigente['sv_capacidad']:,.0f}</b> tallos
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-            with c_p4:
-                bg_var = "#ECFDF5" if variacion >= 0 else "#FEF2F2"
-                col_var = "#047857" if variacion >= 0 else "#DC2626"
-                lbl_var = "Superávit (+)" if variacion >= 0 else "Déficit (-)"
-                with st.container(border=True):
-                    st.markdown(f"""
-                    <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚖️ Variación vs Pedido</span>
-                            <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: {bg_var}; color: {col_var};">{lbl_var}</span>
-                        </div>
-                        <div style="font-size: 1.45rem; font-weight: 700; color: {col_var}; line-height: 1.2;">
-                            {variacion:+,.0f} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">tallos</small>
-                        </div>
-                        <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                            <div style="width: {min(100.0, cumpl_plan):.1f}%; height: 100%; background-color: {col_var}; border-radius: 3px;"></div>
-                        </div>
-                        <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            Alineación comercial: <b>{cumpl_plan:.1f}%</b>
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-            st.markdown("")
+            cards_plan = [
+                {
+                    "title": "📅 Semanas en Plan",
+                    "value": f"{resumen_vigente['num_semanas']}",
+                    "subvalue": "semanas",
+                    "badge": "Oficial",
+                    "badge_bg": "#E8F4FD",
+                    "badge_color": "#0057D2",
+                    "subtext": f"Rango: {resumen_vigente['semana_min']} a {resumen_vigente['semana_max']}"
+                },
+                {
+                    "title": "🎯 Demanda Pedidos",
+                    "value": f"{total_pedidos:,.0f}",
+                    "subvalue": "tallos",
+                    "badge": "Solicitado",
+                    "badge_bg": "#F1F5F9",
+                    "badge_color": "#475569",
+                    "subtext": "Requerimiento comercial de clientes"
+                },
+                {
+                    "title": "🚜 Capacidad Aprobada",
+                    "value": f"{total_capacidad:,.0f}",
+                    "subvalue": "tallos",
+                    "badge": "Finca Viable",
+                    "badge_bg": "#ECFDF5",
+                    "badge_color": "#047857",
+                    "subtext": f"San Valentín: {resumen_vigente['sv_capacidad']:,.0f} tallos"
+                },
+                {
+                    "title": "⚖️ Variación vs Pedido",
+                    "value": f'<span style="color: {col_var}; font-weight: 700;">{variacion:+,.0f}</span>',
+                    "subvalue": "tallos",
+                    "badge": lbl_var,
+                    "badge_bg": bg_var,
+                    "badge_color": col_var,
+                    "subtext": f"Alineación comercial: {cumpl_plan:.1f}%"
+                }
+            ]
+            render_fiori_kpi_cards(cards_plan, margin="4px 0 10px 0")
 
             with st.expander("🔍 Explorar Plan Maestro Vigente por Semana y Variedad", expanded=False):
                 df_vig_disp = resumen_vigente['df_plan'].copy()

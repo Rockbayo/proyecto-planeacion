@@ -583,7 +583,7 @@ def generar_pdf_plano_siembra(res_siembra: dict) -> bytes:
         table_data = [[Paragraph(f"<b>{c}</b>", th_style) for c in det_cols]]
 
         for _, r in df_det.iterrows():
-            dia_txt = str(r['Dia_Programado'])
+            dia_txt = str(r.get('Dia_Programado', 'Lunes'))
             if r.get('Es_Nivelado', False):
                 dia_txt += " *"
 

@@ -17,10 +17,12 @@ class Variedad(Base):
     flor = Column(String, index=True, nullable=False)   # Ej: Cushion, Daisy, Novelty
     color = Column(String, nullable=False)
     
-    # Tiempos fenolgicos (Das)
+    # Tiempos fenologicos (Dias)
     dia_inicio = Column(Integer, nullable=False, default=0)
     dia_pico = Column(Integer, nullable=False, default=0)
     dias_desb = Column(Integer, nullable=False, default=0)
+    corte_luz = Column(Integer, nullable=False, default=16)
+    dias_ciclo = Column(Integer, nullable=False, default=84)
     
     # Rendimiento esperado general
     aprov_pp = Column(Float, nullable=False, default=1.0) # Ej: 0.95 (95%)

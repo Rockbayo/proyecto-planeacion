@@ -117,6 +117,10 @@ def sincronizar_siembras_activas(db: Session = None, forzar: bool = False) -> di
 
         registros = []
         for _, r in df_act.iterrows():
+            if not col_v or pd.isna(r[col_v]) or str(r[col_v]).strip() in ['', 'nan', 'NaT', 'Total', 'TOTAL']:
+                continue
+            if not col_c or pd.isna(r[col_c]) or str(r[col_c]).strip().lower() in ['', 'nan', 'nat', 'total']:
+                continue
             b_val = str(r[col_b]).replace('.0', '').strip().zfill(2) if col_b and pd.notnull(r[col_b]) else '01'
             l_val = str(r[col_l]).strip().upper() if col_l and pd.notnull(r[col_l]) else 'A'
             c_val = f"{int(float(r[col_c])):03d}" if col_c and pd.notnull(r[col_c]) and str(r[col_c]).replace('.','').isdigit() else str(r[col_c]).zfill(3)
