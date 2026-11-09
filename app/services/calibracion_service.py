@@ -704,40 +704,31 @@ def simular_curvas_en_memoria(df_full: pd.DataFrame, alpha: float, num_ciclos: i
         # Histórico Completo
 
         tot_plantas_hist = df_var_all['NumeroPlantas'].sum() if 'NumeroPlantas' in df_var_all.columns else 0
-
-        sum_cortes_hist = df_var_all[cortes_cols].sum()
+        valid_cols = [c for c in cortes_cols if c in df_var_all.columns]
+        if valid_cols:
+            sum_cortes_hist = df_var_all[valid_cols].sum().reindex(cortes_cols, fill_value=0.0)
+        else:
+            sum_cortes_hist = pd.Series(0.0, index=cortes_cols)
 
         tot_tallos_hist = sum_cortes_hist.sum()
-
         aprov_hist = (tot_tallos_hist / tot_plantas_hist) if tot_plantas_hist > 0 else 0.0
 
-
-
         curva_hist = [sum_cortes_hist[f'Corte {i}'] / tot_plantas_hist if tot_plantas_hist > 0 else 0.0 for i in range(1, 16)]
-
         dias_ini_hist = df_var_all['Dias_Inicio'].mean() if 'Dias_Inicio' in df_var_all.columns and not df_var_all['Dias_Inicio'].dropna().empty else 90
 
-
-
         # Últimos N Ciclos
-
         df_var_n = df_var_all.tail(num_ciclos)
-
         tot_plantas_nuevo = df_var_n['NumeroPlantas'].sum() if 'NumeroPlantas' in df_var_n.columns else 0
 
-
-
         if tot_plantas_nuevo == 0:
-
             aprov_suav = aprov_hist
-
             curva_suav = curva_hist
-
             dia_inicio_suav = int(dias_ini_hist)
-
         else:
-
-            sum_cortes_nuevo = df_var_n[cortes_cols].sum()
+            if valid_cols:
+                sum_cortes_nuevo = df_var_n[valid_cols].sum().reindex(cortes_cols, fill_value=0.0)
+            else:
+                sum_cortes_nuevo = pd.Series(0.0, index=cortes_cols)
 
             tot_tallos_nuevo = sum_cortes_nuevo.sum()
 
