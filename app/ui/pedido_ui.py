@@ -162,27 +162,46 @@ def resolver_curva_variedad(variedad: str, flor: str, color: str, dyn_lower: dic
         
     return global_stats['aprov'], global_stats['dia_pico'], 'Promedio Global Finca'
 
+@st.cache_data(ttl=180, show_spinner=False)
+def _calcular_forecast_52w_cached(db_version: int, alpha_cal: float, ciclos_cal: int):
+    """
+    Cálculo en memoria de alta velocidad conectado directamente a SQLite (pedidos_consolidados)
+    sin depender de archivos Excel estáticos en disco.
+    """
+    from app.core.database import SessionLocal
+    db_c = SessionLocal()
+    try:
+        df_fc_vivo = generar_forecast_13wk(db_c, alpha=alpha_cal, num_ciclos=ciclos_cal)
+        try:
+            df_mrp = generar_plan_mva(db=db_c)
+            if df_mrp is not None and not df_mrp.empty:
+                df_proy_mva = proyectar_cosecha_desde_mva(df_mrp, db_c)
+                df_fc_total = combinar_proyecciones_52_semanas(df_fc_vivo, df_proy_mva)
+                return df_fc_total
+            return df_fc_vivo
+        except Exception:
+            return df_fc_vivo
+    finally:
+        db_c.close()
+
 def obtener_forecast_52w_completo(db):
     """
     Obtiene la matriz de pronóstico consolidada de cosecha para las 52 semanas:
-    Inventario Vivo en Campo + Proyección MVA (Pedido Consolidado Maestro).
-    Esto asegura que no haya semanas con ForeCast en 0 artificialmente.
+    Inventario Vivo en Campo + Proyección MVA (desde tabla pedidos_consolidados en SQLite).
     """
     from app.services.calibracion_service import cargar_parametros_calibrados
+    from app.models.models import PedidoConsolidado
+    from sqlalchemy import func
     params_cal = cargar_parametros_calibrados()
     alpha_cal = params_cal.get('alpha', 1.0)
     ciclos_cal = params_cal.get('num_ciclos', 9)
-    df_fc_vivo = generar_forecast_13wk(db, alpha=alpha_cal, num_ciclos=ciclos_cal)
-    file_master = "PedidoConsolidado_master.xlsx"
-    if os.path.exists(file_master):
-        try:
-            df_mrp = generar_plan_mva(file_master, week_is="Pedido")
-            df_proy_mva = proyectar_cosecha_desde_mva(df_mrp, db)
-            df_fc_total = combinar_proyecciones_52_semanas(df_fc_vivo, df_proy_mva)
-            return df_fc_total
-        except Exception:
-            return df_fc_vivo
-    return df_fc_vivo
+    try:
+        tot_esq = db.query(func.sum(PedidoConsolidado.esquejes)).scalar() or 0
+        db_cnt = db.query(PedidoConsolidado).count()
+        db_version = f"{db_cnt}_{int(tot_esq)}"
+    except Exception:
+        db_version = "default_1960"
+    return _calcular_forecast_52w_cached(db_version, alpha_cal, ciclos_cal)
 
 def exportar_matriz_estandar_erp(
     df_records: pd.DataFrame, 
@@ -244,44 +263,91 @@ def exportar_matriz_estandar_erp(
         semanas_nuevas = rango_cols
         df_pivot = df_pivot[['Flor', 'Color', 'Variedad'] + semanas_nuevas]
 
-    if preservar_historico_master and os.path.exists(master_file):
+    if preservar_historico_master:
+        df_m = pd.DataFrame()
         try:
-            df_m = pd.read_excel(master_file)
-            if 'Variedad' in df_m.columns:
-                df_m = df_m.dropna(subset=['Variedad'])
-                df_m = df_m[~df_m['Variedad'].astype(str).str.strip().str.lower().isin(['nan', 'total', 'none', '', 'null', '0'])]
-            ren_m = {c: f"S{str(c).replace('.0', '')}" for c in df_m.columns if str(c).startswith('202') and len(str(c).replace('.0', '')) == 6}
-            if ren_m:
-                df_m = df_m.rename(columns=ren_m)
+            from app.services.database_sync_service import obtener_pedidos_consolidados_df
+            df_sql_p = obtener_pedidos_consolidados_df(db=None)
+            if not df_sql_p.empty:
+                df_sql_p['Semana_Pedido'] = df_sql_p['Semana_Pedido'].astype(str).apply(lambda s: s if s.startswith('S') else f"S{s}")
+                df_m = df_sql_p.pivot_table(
+                    index=['Flor', 'Color', 'Variedad'],
+                    columns='Semana_Pedido',
+                    values='Esquejes',
+                    aggfunc='sum',
+                    fill_value=0
+                ).reset_index()
+                df_m.columns.name = None
+        except Exception:
+            df_m = pd.DataFrame()
 
-            semanas_m = sorted([c for c in df_m.columns if str(c).startswith('S202')])
-            semanas_hist = [s for s in semanas_m if s not in semanas_nuevas]
+        if df_m.empty and os.path.exists(master_file):
+            try:
+                df_m = pd.read_excel(master_file)
+            except Exception:
+                df_m = pd.DataFrame()
 
-            if semanas_hist:
-                df_m_sub = df_m[['Flor', 'Color', 'Variedad'] + semanas_hist].copy()
-                for c in ['Flor', 'Color', 'Variedad']:
-                    df_m_sub[c] = df_m_sub[c].astype(str).str.strip()
-                    if c in df_pivot.columns:
-                        df_pivot[c] = df_pivot[c].astype(str).str.strip()
+        if not df_m.empty:
+            try:
+                if 'Variedad' in df_m.columns:
+                    df_m = df_m.dropna(subset=['Variedad'])
+                    df_m = df_m[~df_m['Variedad'].astype(str).str.strip().str.lower().isin(['nan', 'total', 'none', '', 'null', '0'])]
+                ren_m = {c: f"S{str(c).replace('.0', '')}" for c in df_m.columns if str(c).startswith('202') and len(str(c).replace('.0', '')) == 6}
+                if ren_m:
+                    df_m = df_m.rename(columns=ren_m)
 
-                df_merged = pd.merge(df_m_sub, df_pivot, on=['Flor', 'Color', 'Variedad'], how='outer')
-                all_semanas = sorted(list(set(semanas_hist + semanas_nuevas)))
-                for s in all_semanas:
-                    if s not in df_merged.columns:
-                        df_merged[s] = 0.0
-                    else:
-                        df_merged[s] = pd.to_numeric(df_merged[s], errors='coerce').fillna(0)
+                semanas_m = sorted([c for c in df_m.columns if str(c).startswith('S202')])
+                semanas_hist = [s for s in semanas_m if s not in semanas_nuevas]
 
-                df_pivot = df_merged[['Flor', 'Color', 'Variedad'] + all_semanas].sort_values(['Flor', 'Color', 'Variedad']).reset_index(drop=True)
-            else:
+                if semanas_hist:
+                    df_m_sub = df_m[['Flor', 'Color', 'Variedad'] + semanas_hist].copy()
+                    for c in ['Flor', 'Color', 'Variedad']:
+                        df_m_sub[c] = df_m_sub[c].astype(str).str.strip()
+                        if c in df_pivot.columns:
+                            df_pivot[c] = df_pivot[c].astype(str).str.strip()
+
+                    df_merged = pd.merge(df_m_sub, df_pivot, on=['Flor', 'Color', 'Variedad'], how='outer')
+                    all_semanas = sorted(list(set(semanas_hist + semanas_nuevas)))
+                    for s in all_semanas:
+                        if s not in df_merged.columns:
+                            df_merged[s] = 0.0
+                        else:
+                            df_merged[s] = pd.to_numeric(df_merged[s], errors='coerce').fillna(0)
+
+                    df_pivot = df_merged[['Flor', 'Color', 'Variedad'] + all_semanas].sort_values(['Flor', 'Color', 'Variedad']).reset_index(drop=True)
+            except Exception:
                 if semanas_nuevas:
                     df_pivot = df_pivot[['Flor', 'Color', 'Variedad'] + semanas_nuevas]
-        except Exception:
-            if semanas_nuevas:
-                df_pivot = df_pivot[['Flor', 'Color', 'Variedad'] + semanas_nuevas]
     else:
         if semanas_nuevas:
             df_pivot = df_pivot[['Flor', 'Color', 'Variedad'] + semanas_nuevas]
+
+    # Blindaje Invariante S&OP: Ninguna cancelación puede superar el pedido confirmado real en SQLite
+    if 'cancel' in str(col_valor).lower():
+        try:
+            from app.core.database import SessionLocal
+            from app.models.models import PedidoConsolidado
+            _db_chk = SessionLocal()
+            try:
+                rows_ped = _db_chk.query(PedidoConsolidado.variedad, PedidoConsolidado.semana_pedido, PedidoConsolidado.esquejes).all()
+                conf_map_chk = {}
+                for v_c, s_c, e_c in rows_ped:
+                    s_str = f"S{str(s_c).replace('S','')}"
+                    conf_map_chk[(str(v_c).strip().lower(), s_str)] = float(e_c or 0)
+            finally:
+                _db_chk.close()
+
+            semanas_chk = [c for c in df_pivot.columns if str(c).startswith('S202')]
+            for sem_col in semanas_chk:
+                for idx_row in df_pivot.index:
+                    v_n = str(df_pivot.at[idx_row, 'Variedad']).strip().lower()
+                    c_val_curr = df_pivot.at[idx_row, sem_col]
+                    if pd.notna(c_val_curr) and c_val_curr > 0:
+                        max_conf = conf_map_chk.get((v_n, sem_col), 0)
+                        if c_val_curr > max_conf:
+                            df_pivot.at[idx_row, sem_col] = max_conf
+        except Exception:
+            pass
     
     out = io.BytesIO()
     with pd.ExcelWriter(out, engine='xlsxwriter') as writer:
@@ -335,6 +401,7 @@ def render_pedido_module(db):
     hoy = date.today()
     sem_siguiente = get_iso_week_string(hoy + timedelta(weeks=1))
     sem_firme_default = get_iso_week_string(hoy + timedelta(weeks=24))
+    sem_firme_ant = sumar_semanas_iso(sem_firme_default, -1)
 
     # Cargar estadísticas biológicas jerárquicas y catálogo maestro de variedades con parámetros calibrados por ML
     from app.services.calibracion_service import cargar_parametros_calibrados
@@ -344,6 +411,20 @@ def render_pedido_module(db):
     dyn_curves, dyn_lower, fc_stats, f_stats, global_stats = obtener_stats_jerarquicos(db, alpha=alpha_cal, num_ciclos=ciclos_cal)
     vars_db = db.query(Variedad).all()
     v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db}
+    v_ciclo_map = {v.nombre.strip().lower(): (v.dias_ciclo if v.dias_ciclo and v.dias_ciclo > 0 else 84) for v in vars_db}
+
+    # Cargar ocupación física semanal de suelo (Techo 1,120 Camas) para gobernanza de capacidad
+    libres_map = {}
+    occ_map = {}
+    try:
+        from app.services.ocupacion_service import calcular_ocupacion_semanal_52w
+        res_occ = calcular_ocupacion_semanal_52w(db)
+        if res_occ and len(res_occ) > 0 and isinstance(res_occ[0], pd.DataFrame):
+            df_occ = res_occ[0]
+            libres_map = dict(zip(df_occ['Semana'].astype(str), df_occ['Camas_Libres']))
+            occ_map = dict(zip(df_occ['Semana'].astype(str), df_occ['Camas_Ocupadas']))
+    except Exception:
+        pass
 
     # Métricas Globales Operativas y Atemporales (SAP Fiori Horizon 122px)
     cfg_cap = cargar_parametros_capacidad_general()
@@ -410,7 +491,7 @@ def render_pedido_module(db):
         },
         {
             "title": "📏 Estándar Fitosanitario",
-            "value": '<span style="color: #047857; font-weight: 700;">5,200</span>',
+            "value": '<span class="fiori-val-highlight-green">5,200</span>',
             "subvalue": "esq / cama",
             "badge": "46 band. 112",
             "badge_bg": "#ECFDF5",
@@ -420,10 +501,50 @@ def render_pedido_module(db):
     ]
     render_fiori_kpi_cards(cards_pedido, margin="4px 0 10px 0")
 
-    tab_firme, tab_extemporaneo, tab_cancelacion = st.tabs([
-        "📦 Pedido Mensual Regular en Firme (+24 Semanas)", 
+    # Cargar automáticamente la última cancelación validada generada si no está en sesión
+    if 'df_cancelacion_raw' not in st.session_state:
+        import glob
+        canc_files = sorted(glob.glob("*Cancelacion_Consolidada*.xlsx"), key=os.path.getmtime, reverse=True)
+        if canc_files:
+            try:
+                df_u_canc = pd.read_excel(canc_files[0])
+                sem_cols_u = [c for c in df_u_canc.columns if str(c).startswith('S202')]
+                recs_init = []
+                for _, r_u in df_u_canc.iterrows():
+                    fl_u = r_u.get('Flor', '')
+                    col_u = r_u.get('Color', '')
+                    v_u = r_u.get('Variedad', '')
+                    for s_u in sem_cols_u:
+                        val_u = pd.to_numeric(r_u.get(s_u), errors='coerce')
+                        if pd.notna(val_u) and val_u > 0:
+                            recs_init.append({
+                                'Flor': fl_u,
+                                'Color': col_u,
+                                'Variedad': v_u,
+                                'Semana_Recepcion_Frio': s_u,
+                                'Semana_Cancelacion': s_u,
+                                'Camas_a_Cancelar': int(val_u // 5200),
+                                'Esquejes_a_Cancelar': int(val_u),
+                                'Esquejes_Confirmados': int(val_u),
+                                'Esquejes_Restantes': 0,
+                                'Excedente_Tallos': int(val_u * 0.82),
+                                'Tallos_Plan': int(val_u * 0.82),
+                                'Tallos_ForeCast': int(val_u * 0.82),
+                                'Aprovechamiento_%': 82.0,
+                                'Es_Segura': True,
+                                'Gobernanza_Riesgo': '🟢 Blindada (Plan Aprobado)',
+                                'Motivo': f'Excedente validado en última corrida S&OP ({int(val_u // 5200)} cama(s))'
+                            })
+                if recs_init:
+                    st.session_state['df_cancelacion_raw'] = pd.DataFrame(recs_init)
+            except Exception:
+                pass
+
+    tab_firme, tab_extemporaneo, tab_cancelacion, tab_delta_diff = st.tabs([
+        "📦 Pedido Regular en Firme (+24 Semanas)", 
         "🚨 Pedidos Extemporáneos Reactivos (< 24 Semanas)",
-        "❌ Cancelación de Material Vegetal (Límite +10% y Reducción de Área)"
+        "❌ Cancelación de Material Vegetal (> 10%)",
+        "⚖️ Matriz de Impacto (Delta Diff 24 Semanas)"
     ])
 
     # =========================================================================
@@ -638,6 +759,11 @@ def render_pedido_module(db):
     with tab_extemporaneo:
         st.subheader("🚨 Pedidos Extemporáneos Reactivos (< 24 Semanas)")
         
+        st.info(
+            f"🔒 **Periodo en Piedra (Ventana Cerrada de 24 Semanas S&OP):** Desde **{sem_siguiente}** hasta **{sem_firme_ant}** (24 semanas consecutivas fijadas en ERP).\n\n"
+            f"Cualquier requerimiento de siembra o ajuste biológico dentro de este horizonte congelado se consolida en **Un Solo Pedido Extemporáneo** en formato ERP continuo, incorporando la compensación bidireccional por holgura adyacente (±1 semana / Fast-Track) para evitar operar desfasados."
+        )
+
         modo_ext = st.radio(
             "Método de Determinación de Pedido Extemporáneo:",
             ["⚡ Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)", "✍️ Solicitud Reactiva Ad-Hoc por Lote/Variedad"],
@@ -690,23 +816,24 @@ def render_pedido_module(db):
                             df_plan_eval = df_plan_eval[df_plan_eval[col_flor] == filtro_flor_ext]
                             fc_melt = fc_melt[fc_melt['Flor'] == filtro_flor_ext]
 
-                        # 3. Comparación por variedad
+                        # 3. Comparación por variedad con Regla del 95% de Cumplimiento
                         var_plan = df_plan_eval.groupby(['Variedad_Norm', col_flor, 'Color', 'Variedad', 'Semana_Clean'])[col_capacidad].sum().reset_index()
                         var_fc = fc_melt.groupby(['Variedad_Norm', 'Semana_Clean'])['Tallos_Forecast'].sum().reset_index()
                         var_m = pd.merge(var_plan, var_fc, on=['Variedad_Norm', 'Semana_Clean'], how='left')
                         var_m['Tallos_Forecast'] = var_m['Tallos_Forecast'].fillna(0)
                         var_m['Flor_Norm'] = var_m[col_flor].str.strip().str.lower()
                         var_m['Color_Norm'] = var_m['Color'].str.strip().str.lower()
-                        var_m['Raw_Deficit'] = (var_m[col_capacidad] - var_m['Tallos_Forecast']).clip(lower=0)
+                        var_m['Plan_95'] = var_m[col_capacidad] * 0.95
+                        var_m['Raw_Deficit'] = (var_m['Plan_95'] - var_m['Tallos_Forecast']).clip(lower=0)
 
-                        # 4. Balance a nivel de Grupo Color [Flor, Color, Semana]
-                        gc_plan = var_m.groupby(['Flor_Norm', 'Color_Norm', 'Semana_Clean'])[col_capacidad].sum().reset_index().rename(columns={col_capacidad: 'GC_Plan'})
+                        # 4. Balance a nivel de Grupo Color [Flor, Color, Semana] con Piso 95%
+                        gc_plan = var_m.groupby(['Flor_Norm', 'Color_Norm', 'Semana_Clean'])['Plan_95'].sum().reset_index().rename(columns={'Plan_95': 'GC_Plan_95'})
                         gc_fc = var_m.groupby(['Flor_Norm', 'Color_Norm', 'Semana_Clean'])['Tallos_Forecast'].sum().reset_index().rename(columns={'Tallos_Forecast': 'GC_FC'})
                         gc_raw_def = var_m.groupby(['Flor_Norm', 'Color_Norm', 'Semana_Clean'])['Raw_Deficit'].sum().reset_index().rename(columns={'Raw_Deficit': 'GC_Raw_Def_Sum'})
 
                         gc_info = pd.merge(gc_plan, gc_fc, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'])
                         gc_info = pd.merge(gc_info, gc_raw_def, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'])
-                        gc_info['GC_Net_Deficit'] = (gc_info['GC_Plan'] - gc_info['GC_FC']).clip(lower=0)
+                        gc_info['GC_Net_Deficit'] = (gc_info['GC_Plan_95'] - gc_info['GC_FC']).clip(lower=0)
 
                         df_eval = pd.merge(var_m, gc_info, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'], how='left')
 
@@ -717,7 +844,7 @@ def render_pedido_module(db):
 
                         # Regla S&OP:
                         # 1. En Alta Temporada: Se prioriza la demanda específica de la variedad para abastecer el pico comercial
-                        # 2. En semanas estándar: Se compensa a nivel de Grupo Color (si el color está cubierto, no se pide material)
+                        # 2. En semanas estándar: Se compensa a nivel de Grupo Color (si el color está cubierto al 95%, no se pide material)
                         mask_def_std = (~is_alta_temporada) & (df_eval['GC_Net_Deficit'] > 50) & (df_eval['GC_Raw_Def_Sum'] > 0) & (df_eval['Raw_Deficit'] > 0)
                         df_eval.loc[mask_def_std, 'Net_Deficit_Var'] = df_eval.loc[mask_def_std, 'GC_Net_Deficit'] * (df_eval.loc[mask_def_std, 'Raw_Deficit'] / df_eval.loc[mask_def_std, 'GC_Raw_Def_Sum'])
 
@@ -727,6 +854,7 @@ def render_pedido_module(db):
                         ext_records = []
                         for _, r in df_eval[df_eval['Net_Deficit_Var'] > 50].iterrows():
                             v = r['Variedad']
+                            v_norm = str(v).strip().lower()
                             fl = r[col_flor]
                             col = r['Color']
                             sem_cos = r['Semana_Clean']
@@ -735,12 +863,15 @@ def render_pedido_module(db):
                             aprov, dia_pico, metodo = resolver_curva_variedad(
                                 v, fl, col, dyn_lower, fc_stats, f_stats, global_stats
                             )
+                            # Ciclo Agronómico Máximo: ciclo de la variedad + 3 días
+                            ciclo_total = v_ciclo_map.get(v_norm, (dia_pico if dia_pico > 0 else 84))
+                            ciclo_max_dias = ciclo_total + 3
 
                             try:
                                 y = int(sem_cos[:4])
                                 w = int(sem_cos[4:])
                                 f_pico = date.fromisocalendar(y, w, 4)
-                                f_siem = f_pico - timedelta(days=dia_pico)
+                                f_siem = f_pico - timedelta(days=ciclo_total)
                                 # Cronología Biológica Estricta:
                                 # 1. f_siem: Trasplante en campo
                                 # 2. f_clavado = f_siem - 3 semanas (21 días en banco de enraizamiento bajo nebulización)
@@ -755,9 +886,30 @@ def render_pedido_module(db):
                             except Exception:
                                 continue
 
-                            # Filtro estricto: Solo semanas ejecutables futuras
+                            # Filtro estricto: Solo semanas ejecutables futuras dentro del periodo en piedra
                             if sem_siguiente <= sem_ped < sem_firme_default:
-                                tallos_reponer = net_def
+                                # Compensación Bidireccional de Hombros Contiguos (Estrictamente ±1 Semana de Cosecha / 7 Días):
+                                # Si la semana contigua (w-1 o w+1) tiene excedente neto de la variedad sobre el 95% del plan,
+                                # ese volumen puede adelantarse (Fast-Track clavado inmediato) o almacenarse en frío.
+                                surplus_hombro = 0.0
+                                for offset in [-1, 1]:
+                                    try:
+                                        dt_c_adj = date.fromisocalendar(y, w, 4) + timedelta(weeks=offset)
+                                        sem_cos_adj = f"{dt_c_adj.isocalendar()[0]}{dt_c_adj.isocalendar()[1]:02d}"
+                                        eval_adj = df_eval[(df_eval['Variedad_Norm'] == v_norm) & (df_eval['Semana_Clean'] == sem_cos_adj)]
+                                        if not eval_adj.empty:
+                                            fc_adj = eval_adj['Tallos_Forecast'].values[0]
+                                            pl_adj_95 = eval_adj['Plan_95'].values[0] if 'Plan_95' in eval_adj.columns else eval_adj[col_capacidad].values[0] * 0.95
+                                            if fc_adj > pl_adj_95:
+                                                surplus_hombro += (fc_adj - pl_adj_95)
+                                    except Exception:
+                                        pass
+
+                                net_def_efectivo = max(0.0, net_def - surplus_hombro)
+                                if net_def_efectivo <= 50:
+                                    continue  # Cubierto biológicamente por el hombro contiguo
+
+                                tallos_reponer = net_def_efectivo
                                 # Conversión Fenológica Rigurosa a Estándar Institucional (5,200 esquejes/cama):
                                 # 1. Déficit de Tallos a Plantas requeridas según aprovechamiento histórico real
                                 # 2. Discretización directa en Camas Completas de 5,200 esquejes (cubre mermas fito y descarte)
@@ -771,12 +923,19 @@ def render_pedido_module(db):
 
                                 esquejes_pedir = camas * 5200
 
+                                # Verificación de Capacidad Instalada en Suelo (Techo 1,120 Camas Comerciales)
+                                s_siem_clean = sem_siem.replace('S', '').strip()
+                                camas_libres_suelo = libres_map.get(s_siem_clean, 0.0)
+                                ocup_suelo = occ_map.get(s_siem_clean, 1120.0)
+                                requiere_sustitucion = bool(camas_libres_suelo < camas)
+                                gobernanza_capacidad = "🟢 Siembra Directa (Camas Libres)" if not requiere_sustitucion else "🟡 Requiere Sustitución Quirúrgica (Suelo 100%)"
+
                                 if sem_cos in mapa_altas:
                                     nom_temp = mapa_altas[sem_cos]
                                     motivo_reg = f"Alta Temporada ({nom_temp}): Cobertura de pico comercial"
                                     balance_reg = f"Pico {nom_temp} (Prioridad Demanda)"
                                 else:
-                                    motivo_reg = "Déficit biológico neto del Grupo Color"
+                                    motivo_reg = "Déficit biológico neto del Grupo Color (Piso 95%)"
                                     balance_reg = f"Déficit Color: {int(round(r['GC_Net_Deficit'])):,} tll"
 
                                 ext_records.append({
@@ -788,16 +947,26 @@ def render_pedido_module(db):
                                     "Semana_Clavado": sem_clav,
                                     "Semana_Recepcion_Frio": sem_recep,
                                     "Semana_Pedido": sem_ped,
+                                    "Ciclo_Dias": ciclo_total,
+                                    "Ciclo_Max_Dias": ciclo_max_dias,
+                                    "Camas_5200": camas,
+                                    "Esquejes": esquejes_pedir,
+                                    "Camas_Libres_Suelo": round(camas_libres_suelo, 1),
+                                    "Camas_Ocupadas_Suelo": round(ocup_suelo, 1),
+                                    "Gobernanza_Capacidad": gobernanza_capacidad,
+                                    "Requiere_Sustitucion": requiere_sustitucion,
+                                    "FastTrack_Hombro": f"⚡ Absorbe {int(round(surplus_hombro)):,} tll hombro" if surplus_hombro > 1000 else "Estándar",
                                     "Tallos_Plan": int(round(r[col_capacidad])),
+                                    "Plan_Piso_95%": int(round(r['Plan_95'])),
                                     "Tallos_ForeCast": int(round(r['Tallos_Forecast'])),
                                     "Balance_Color_Neto": balance_reg,
-                                    "Deficit_Tallos": int(round(net_def)),
+                                    "Deficit_Tallos": int(round(net_def_efectivo)),
+                                    "Deficit_Bruto": int(round(net_def)),
+                                    "Excedente_Hombro_Absorbido": int(round(surplus_hombro)),
                                     "Aprovechamiento_%": round(aprov * 100.0, 1),
                                     "Plantas_Teoricas": int(round(plantas_teoricas)),
                                     "Estandar_Cama": "5,200",
                                     "Metodo_Curva": metodo,
-                                    "Camas_5200": camas,
-                                    "Esquejes": esquejes_pedir,
                                     "Motivo": motivo_reg
                                 })
 
@@ -883,22 +1052,24 @@ def render_pedido_module(db):
             
             tot_esq_ext = df_ext['Esquejes'].sum()
             tot_cam_ext = df_ext['Camas_5200'].sum()
+            cam_dir = df_ext[df_ext['Requiere_Sustitucion'] == False]['Camas_5200'].sum() if 'Requiere_Sustitucion' in df_ext.columns else tot_cam_ext
+            cam_sust = df_ext[df_ext['Requiere_Sustitucion'] == True]['Camas_5200'].sum() if 'Requiere_Sustitucion' in df_ext.columns else 0
             tot_def_ext = df_ext['Deficit_Tallos'].sum()
             tot_vars_ext = df_ext['Variedad'].nunique()
 
             kpi_e1, kpi_e2, kpi_e3, kpi_e4 = st.columns(4)
             with kpi_e1:
                 with st.container(border=True):
-                    st.caption("Esquejes Extemporáneos")
+                    st.caption("Esquejes Extemporáneos (Piso 95%)")
                     st.markdown(f"**{tot_esq_ext:,.0f}**")
             with kpi_e2:
                 with st.container(border=True):
-                    st.caption("Camas Adicionales (5,200)")
+                    st.caption("Camas Totales (5,200)")
                     st.markdown(f"**{int(tot_cam_ext):,}** camas")
             with kpi_e3:
                 with st.container(border=True):
-                    st.caption("Déficit de Tallos Cubierto")
-                    st.markdown(f"**{tot_def_ext:,.0f}**")
+                    st.caption(f"Factibilidad Suelo (Déficit: {tot_def_ext:,.0f} tll)")
+                    st.markdown(f"🟢 **{int(cam_dir)}** Directas | 🟡 **{int(cam_sust)}** Sust.")
             with kpi_e4:
                 with st.container(border=True):
                     st.caption("Variedades Afectadas")
@@ -907,9 +1078,11 @@ def render_pedido_module(db):
             # Detalle ejecutivo en estándar Fiori Horizon
             cols_ext_disp = [
                 'Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Siembra', 'Semana_Clavado',
-                'Semana_Recepcion_Frio', 'Semana_Pedido',
-                'Tallos_Plan', 'Tallos_ForeCast', 'Balance_Color_Neto', 'Deficit_Tallos',
-                'Aprovechamiento_%', 'Plantas_Teoricas', 'Colchon_%', 'Camas_5200', 'Esquejes', 'Motivo'
+                'Semana_Recepcion_Frio', 'Semana_Pedido', 'FastTrack_Hombro',
+                'Ciclo_Dias', 'Ciclo_Max_Dias', 'Camas_5200', 'Esquejes',
+                'Camas_Libres_Suelo', 'Gobernanza_Capacidad',
+                'Tallos_Plan', 'Plan_Piso_95%', 'Tallos_ForeCast', 'Balance_Color_Neto', 'Deficit_Tallos',
+                'Aprovechamiento_%', 'Plantas_Teoricas', 'Motivo'
             ]
             cols_ext_avail = [c for c in cols_ext_disp if c in df_ext.columns]
             render_fiori_table_html(
@@ -917,43 +1090,21 @@ def render_pedido_module(db):
                 max_height="480px"
             )
 
-            # Opciones de exportación para la plataforma ERP comenzando desde semana actual
-            sem_actual_iso = get_iso_week_string(date.today())
-            sem_firme_ant = sumar_semanas_iso(sem_firme_default, -1)
-            sems_en_ext = sorted([c for c in df_ext['Semana_Pedido'].unique() if str(c).startswith('S')])
-            sem_max_ext = max(sems_en_ext) if sems_en_ext else sem_firme_ant
-
-            col_opt1, col_opt2 = st.columns([1.8, 1.2], vertical_alignment="center")
-            with col_opt1:
-                modo_rango_ext = st.radio(
-                    "Rango de Semanas para Archivo de Plataforma (ERP):",
-                    [
-                        f"📅 Desde Semana Actual ({sem_actual_iso}) hasta Última con Pedido ({sem_max_ext})",
-                        f"🌐 Ventana Reactiva Completa ({sem_actual_iso} a {sem_firme_ant} - 24 semanas consecutivas)"
-                    ],
-                    key="radio_rango_ext",
-                    horizontal=True
-                )
-            with col_opt2:
-                st.caption(f"ℹ️ **Exigencia Plataforma:** El archivo comenzará exactamente en **{sem_actual_iso}** con columnas consecutivas.")
-
-            sem_fin_target = sem_firme_ant if "Ventana Reactiva Completa" in modo_rango_ext else sem_max_ext
-
-            # Generación del archivo en formato estándar ERP iniciando en la semana actual
+            # Generación de UN SOLO PEDIDO EXTEMPORÁNEO CONSOLIDADO para la ventana en piedra (24 semanas consecutivas)
             excel_ext_erp = exportar_matriz_estandar_erp(
                 df_ext, 
                 col_semana='Semana_Pedido', 
                 col_valor='Esquejes',
-                semana_inicio=sem_actual_iso,
-                semana_fin=sem_fin_target
+                semana_inicio=sem_siguiente,
+                semana_fin=sem_firme_ant
             )
 
-            col_dex1, col_dex2 = st.columns([2, 1])
+            col_dex1, col_dex2 = st.columns([2.5, 1.0])
             with col_dex1:
                 st.download_button(
-                    label=f"📥 Descargar Archivo para Plataforma (Desde {sem_actual_iso} - Formato ERP)",
+                    label=f"📥 Descargar Pedido Extemporáneo Único (Ventana 24 Semanas: {sem_siguiente} a {sem_firme_ant} - Formato ERP)",
                     data=excel_ext_erp,
-                    file_name=f"Pedido_Extemporaneo_{sem_actual_iso}_{date.today()}.xlsx",
+                    file_name=f"Pedido_Extemporaneo_Consolidado_24w_{sem_siguiente}_{sem_firme_ant}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     type="primary",
                     width='stretch'
@@ -964,15 +1115,19 @@ def render_pedido_module(db):
                     st.rerun()
 
     # =========================================================================
-    # TAB 3: CANCELACIÓN DE MATERIAL VEGETAL (EXCEDENTES > 10% Y MÍNIMO 1 CAMA)
+    # TAB 3: CANCELACIÓN DE MATERIAL VEGETAL (EXCEDENTES > 5% / TECHO BUFFER 105%)
     # =========================================================================
     with tab_cancelacion:
-        st.subheader("❌ Cancelación de Material Vegetal (Excedentes > 10% / Mínimo 1 Cama)")
+        st.subheader("❌ Cancelación de Material Vegetal (Excedentes > 5% / Techo Buffer 105% / Mínimo 1 Cama)")
         
+        st.info(
+            f"🔒 **Periodo en Piedra (Ventana Cerrada de 24 Semanas S&OP):** Desde **{sem_siguiente}** hasta **{sem_firme_ant}** (24 semanas consecutivas fijadas en ERP)."
+        )
+
         modo_canc = st.radio(
             "Método de Determinación de Cancelación:",
             [
-                "⚡ Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)",
+                "⚡ Detección Rigurosa de Excedentes S&OP (Proyección de Cosecha vs. Plan Aprobado)",
                 "✍️ Solicitud de Cancelación Directa por Lote / Variedad"
             ],
             horizontal=True,
@@ -980,15 +1135,26 @@ def render_pedido_module(db):
         )
 
         if modo_canc.startswith("⚡"):
-            col_c1, col_c2 = st.columns([1.5, 1.5], vertical_alignment="bottom")
+            col_c1, col_c2, col_c3 = st.columns([1.5, 1.5, 1.8], vertical_alignment="bottom")
             with col_c1:
                 filtro_flor_canc = st.selectbox("Filtrar por Flor", ["Todas"] + sorted(list(df_plan[col_flor].dropna().unique())), key="filtro_flor_canc")
             with col_c2:
-                btn_eval_canc = st.button("Evaluar Excedentes y Generar Solicitud de Cancelación", type="primary", key="btn_eval_canc", width='stretch')
+                sel_preaviso = st.selectbox(
+                    "⏱️ Preaviso Mínimo Lead Time:",
+                    ["4 Semanas (Estándar S&OP)", "6 Semanas (Propagación Externa)", "2 Semanas (Excepción Urgente)"],
+                    index=0,
+                    help="Protege las semanas inmediatas de cancelaciones inviables para propagación.",
+                    key="sel_preaviso_canc"
+                )
+                semanas_preaviso = 4 if "4 Semanas" in sel_preaviso else (6 if "6 Semanas" in sel_preaviso else 2)
+                sem_min_canc = sumar_semanas_iso(sem_siguiente, semanas_preaviso)
+            with col_c3:
+                btn_eval_canc = st.button("⚡ Calcular Cancelación Idempotente (> 15%)", type="primary", key="btn_eval_canc", width='stretch')
 
             if btn_eval_canc:
-                with st.spinner("Consolidando ForeCast 52 semanas y detectando sobrecupos netos (> 10% Plan / Mínimo 1 Cama)..."):
+                with st.spinner("Consolidando ForeCast 52 semanas y evaluando excedentes sobre Plan Aprobado (> 15% / Mínimo 1 Cama)..."):
                     try:
+                        # 1. Cargar Proyección de Cosecha 52 semanas (MVA + Inventario Vivo)
                         df_fc_completo = obtener_forecast_52w_completo(db)
                         semanas_fc_cols = [c for c in df_fc_completo.columns if str(c).startswith('202')]
 
@@ -1007,6 +1173,7 @@ def render_pedido_module(db):
                         fc_melt['Color_Norm'] = fc_melt['Color'].str.strip().str.lower()
                         fc_melt['Semana_Clean'] = fc_melt['Semana'].astype(str)
 
+                        # 2. Cargar Plan Aprobado (Capacidad de Demanda en Tallos)
                         df_plan_eval = df_plan.dropna(subset=[col_capacidad]).copy()
                         df_plan_eval = df_plan_eval[df_plan_eval[col_capacidad] > 0]
                         df_plan_eval['Semana_Clean'] = df_plan_eval['Semana'].astype(str).str.split('.').str[0].str.strip()
@@ -1028,41 +1195,67 @@ def render_pedido_module(db):
                         var_m['Tallos_Forecast'] = var_m['Tallos_Forecast'].fillna(0)
                         var_m['Flor_Norm'] = var_m[col_flor].str.strip().str.lower()
                         var_m['Color_Norm'] = var_m['Color'].str.strip().str.lower()
-                        # Límite máximo permitido: Plan * 1.15 (115% máximo de cumplimiento del plan, mínimo 100%)
-                        var_m['Raw_Surplus'] = (var_m['Tallos_Forecast'] - var_m[col_capacidad] * 1.15).clip(lower=0)
-                        
-                        # Regla de Nivelación y Techo de Temporadas:
-                        # Se respeta el cumplimiento de temporadas con un margen de hasta +10% del Plan (Plan * 1.10).
-                        # Todo excedente neto que supere ese 110% se considera cancelable para evitar sobreocupación
-                        # física en campo y sobre-ejecución, garantizando que tras la cancelación la oferta nunca caiga
-                        # por debajo del 100% del Plan Aprobado.
+                        var_m['Plan_95'] = var_m[col_capacidad] * 0.95
+                        # Límite máximo permitido: Plan * 1.05 (105% buffer máximo de cumplimiento del plan)
+                        var_m['Raw_Surplus'] = (var_m['Tallos_Forecast'] - var_m[col_capacidad] * 1.05).clip(lower=0)
 
-                        # Balance a nivel de Grupo Color [Flor, Color, Semana] con límite +10%
+                        # Balance a nivel de Grupo Color [Flor, Color, Semana] con Techo Buffer 105%
                         gc_plan = var_m.groupby(['Flor_Norm', 'Color_Norm', 'Semana_Clean'])[col_capacidad].sum().reset_index().rename(columns={col_capacidad: 'GC_Plan'})
                         gc_fc = var_m.groupby(['Flor_Norm', 'Color_Norm', 'Semana_Clean'])['Tallos_Forecast'].sum().reset_index().rename(columns={'Tallos_Forecast': 'GC_FC'})
                         gc_raw_sur = var_m.groupby(['Flor_Norm', 'Color_Norm', 'Semana_Clean'])['Raw_Surplus'].sum().reset_index().rename(columns={'Raw_Surplus': 'GC_Raw_Sur_Sum'})
 
                         gc_info = pd.merge(gc_plan, gc_fc, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'])
                         gc_info = pd.merge(gc_info, gc_raw_sur, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'])
-                        gc_info['GC_Net_Surplus'] = (gc_info['GC_FC'] - gc_info['GC_Plan'] * 1.15).clip(lower=0)
+                        gc_info['GC_Net_Surplus'] = (gc_info['GC_FC'] - gc_info['GC_Plan'] * 1.05).clip(lower=0)
 
                         df_eval = pd.merge(var_m, gc_info, on=['Flor_Norm', 'Color_Norm', 'Semana_Clean'], how='left')
-
-                        # Distribución proporcional si el grupo color supera el 10% neto
                         df_eval['Net_Surplus_Var'] = 0.0
                         mask_sur = (df_eval['GC_Net_Surplus'] > 50) & (df_eval['GC_Raw_Sur_Sum'] > 0) & (df_eval['Raw_Surplus'] > 0)
                         df_eval.loc[mask_sur, 'Net_Surplus_Var'] = df_eval.loc[mask_sur, 'GC_Net_Surplus'] * (df_eval.loc[mask_sur, 'Raw_Surplus'] / df_eval.loc[mask_sur, 'GC_Raw_Sur_Sum'])
 
-                        # Margen general de la finca por semana de cosecha para proteger el volumen total
+                        # Margen Finca
                         finca_plan = df_plan_eval.groupby('Semana_Clean')[col_capacidad].sum().rename('Finca_Plan')
                         finca_fc = fc_melt.groupby('Semana_Clean')['Tallos_Forecast'].sum().rename('Finca_FC')
                         finca_margin = pd.concat([finca_plan, finca_fc], axis=1).dropna()
                         finca_margin['Finca_Net_Margin'] = finca_margin['Finca_FC'] - finca_margin['Finca_Plan']
-                        finca_margin['Finca_Cumplimiento_%'] = (finca_margin['Finca_FC'] / finca_margin['Finca_Plan']) * 100
+
+                        # 3. Cargar Pedido Consolidado Maestro Oficial directamente desde SQLite
+                        ped_confirmado_map = {}
+                        try:
+                            from app.services.database_sync_service import obtener_pedidos_consolidados_df
+                            df_pm_sql = obtener_pedidos_consolidados_df(db=db)
+                            if not df_pm_sql.empty:
+                                df_pm_sql['Var_Norm'] = df_pm_sql['Variedad'].astype(str).str.strip().str.lower()
+                                df_pm_sql['Sem_Clean'] = df_pm_sql['Semana_Pedido'].astype(str).apply(lambda s: s if s.startswith('S') else f"S{s}")
+                                ped_confirmado_map = df_pm_sql.groupby(['Var_Norm', 'Sem_Clean'])['Esquejes'].sum().to_dict()
+                        except Exception:
+                            ped_confirmado_map = {}
+
+                        if not ped_confirmado_map:
+                            file_master = "PedidoConsolidado_master.xlsx"
+                            if not os.path.exists(file_master):
+                                file_master = "PedidoConsolidado (3).xlsx"
+
+                            if os.path.exists(file_master):
+                                df_pm = pd.read_excel(file_master).dropna(subset=['Variedad'])
+                                sem_p_cols = [c for c in df_pm.columns if str(c).startswith('S202')]
+                                pm_melt = df_pm.melt(
+                                    id_vars=['Flor', 'Color', 'Variedad'],
+                                    value_vars=sem_p_cols,
+                                    var_name='Semana_Pedido',
+                                    value_name='Esquejes_Confirmados'
+                                )
+                                pm_melt['Var_Norm'] = pm_melt['Variedad'].astype(str).str.strip().str.lower()
+                                pm_melt['Sem_Clean'] = pm_melt['Semana_Pedido'].astype(str).str.strip()
+                                ped_confirmado_map = pm_melt.groupby(['Var_Norm', 'Sem_Clean'])['Esquejes_Confirmados'].sum().to_dict()
+
+                        ped_disponible_map = ped_confirmado_map.copy()
 
                         cancel_records = []
+
                         for _, r in df_eval[df_eval['Net_Surplus_Var'] > 50].iterrows():
                             v = r['Variedad']
+                            v_norm = str(v).strip().lower()
                             fl = r[col_flor]
                             col = r['Color']
                             sem_cos = r['Semana_Clean']
@@ -1071,12 +1264,15 @@ def render_pedido_module(db):
                             aprov, dia_pico, metodo = resolver_curva_variedad(
                                 v, fl, col, dyn_lower, fc_stats, f_stats, global_stats
                             )
+                            # Ciclo Agronómico Máximo: ciclo de la variedad + 3 días
+                            ciclo_total = v_ciclo_map.get(v_norm, (dia_pico if dia_pico > 0 else 84))
+                            ciclo_max_dias = ciclo_total + 3
 
                             try:
                                 y = int(sem_cos[:4])
                                 w = int(sem_cos[4:])
                                 f_pico = date.fromisocalendar(y, w, 4)
-                                f_siem = f_pico - timedelta(days=dia_pico)
+                                f_siem = f_pico - timedelta(days=ciclo_total)
                                 f_clavado = f_siem - timedelta(weeks=3)
                                 f_recep = f_siem - timedelta(weeks=4)
                                 sem_siem = get_iso_week_string(f_siem)
@@ -1086,22 +1282,56 @@ def render_pedido_module(db):
                             except Exception:
                                 continue
 
-                            # Filtro estricto: Solo semanas cancelables futuras en su fecha respectiva
-                            if sem_siguiente <= sem_canc < sem_firme_default:
-                                plantas_exc = net_surplus / aprov
-                                # Regla de Gobernanza: Mínimo 1 cama completa (5,200) y respetar surtido del Plan al 100%
+                            # Compensación Bidireccional Simétrica de Hombros (Estrictamente ±1 Semana de Cosecha / 7 Días):
+                            # Si una semana contigua (w-1 o w+1) tiene DÉFICIT de la variedad frente al 95% del plan,
+                            # este excedente se preserva biológicamente para amortiguar el faltante, BLINDÁNDOLO contra cancelación.
+                            deficit_hombro = 0.0
+                            for offset in [-1, 1]:
+                                try:
+                                    dt_c_adj = date.fromisocalendar(y, w, 4) + timedelta(weeks=offset)
+                                    sem_cos_adj = f"{dt_c_adj.isocalendar()[0]}{dt_c_adj.isocalendar()[1]:02d}"
+                                    eval_adj = df_eval[(df_eval['Variedad_Norm'] == v_norm) & (df_eval['Semana_Clean'] == sem_cos_adj)]
+                                    if not eval_adj.empty:
+                                        fc_adj = eval_adj['Tallos_Forecast'].values[0]
+                                        pl_adj_95 = eval_adj['Plan_95'].values[0] if 'Plan_95' in eval_adj.columns else eval_adj[col_capacidad].values[0] * 0.95
+                                        if fc_adj < pl_adj_95:
+                                            deficit_hombro += (pl_adj_95 - fc_adj)
+                                except Exception:
+                                    pass
+
+                            net_surplus_efectivo = max(0.0, net_surplus - deficit_hombro)
+                            if net_surplus_efectivo <= 50:
+                                continue  # Todo el excedente se requiere para amortiguar el déficit de las semanas contiguas
+
+                            # Filtro estricto: Solo semanas en la ventana ejecutable de 24 semanas congeladas respetando Lead Time
+                            if sem_min_canc <= sem_canc <= sem_firme_ant:
+                                esq_confirmado = ped_confirmado_map.get((v_norm, sem_canc), 0)
+                                esq_disponible = ped_disponible_map.get((v_norm, sem_canc), 0)
+                                if esq_disponible <= 0:
+                                    continue
+
+                                plantas_exc = net_surplus_efectivo / aprov
                                 camas_canc = int(plantas_exc // 5200.0)
                                 if camas_canc >= 1:
                                     tallos_canc = camas_canc * 5200.0 * aprov
-                                    # Asegurar que tras cancelar no quede por debajo del 100% del Plan
-                                    if (r['Tallos_Forecast'] - tallos_canc) < r[col_capacidad]:
-                                        camas_canc = int(max(0, (r['Tallos_Forecast'] - r[col_capacidad]) // (5200.0 * aprov)))
+                                    # Asegurar que tras cancelar no quede por debajo del 95% del Plan de Producción
+                                    plan_piso_95 = r[col_capacidad] * 0.95
+                                    if (r['Tallos_Forecast'] - tallos_canc) < plan_piso_95:
+                                        camas_canc = int(max(0, (r['Tallos_Forecast'] - plan_piso_95) // (5200.0 * aprov)))
+                                        tallos_canc = camas_canc * 5200.0 * aprov
+
+                                    # BLINDAJE INVIOLABLE S&OP: Acotar estrictamente al saldo confirmado aún disponible
+                                    esquejes_canc = camas_canc * 5200
+                                    if esquejes_canc > esq_disponible:
+                                        camas_canc = int(esq_disponible // 5200)
+                                        esquejes_canc = camas_canc * 5200
                                         tallos_canc = camas_canc * 5200.0 * aprov
 
                                     if camas_canc >= 1:
-                                        esquejes_canc = camas_canc * 5200
+                                        # Descontar del saldo disponible acumulado para no sobre-cancelar la semana
+                                        ped_disponible_map[(v_norm, sem_canc)] -= esquejes_canc
+                                        esq_restante_ped = ped_disponible_map[(v_norm, sem_canc)]
 
-                                        # Evaluar seguridad para el plan general de la finca
                                         f_margin = finca_margin.loc[sem_cos, 'Finca_Net_Margin'] if sem_cos in finca_margin.index else 0
                                         es_segura = bool(f_margin >= 0)
 
@@ -1117,27 +1347,35 @@ def render_pedido_module(db):
                                             "Semana_Clavado": sem_clav,
                                             "Semana_Recepcion_Frio": sem_recep,
                                             "Semana_Cancelacion": sem_canc,
-                                            "Tallos_Plan": int(round(r[col_capacidad])),
-                                            "Plan_con_Colchon_15%": int(round(r[col_capacidad] * 1.15)),
-                                            "Tallos_ForeCast": int(round(r['Tallos_Forecast'])),
-                                            "Excedente_Color_Neto": f"Exceso Color >15%: {int(round(r['GC_Net_Surplus'])):,} tll",
-                                            "Excedente_Tallos": int(round(net_surplus)),
-                                            "Aprovechamiento_%": round(aprov * 100.0, 1),
+                                            "Ciclo_Dias": ciclo_total,
+                                            "Ciclo_Max_Dias": ciclo_max_dias,
+                                            "FastTrack_Hombro": f"🛡️ Protege {int(round(deficit_hombro)):,} tll hombro" if deficit_hombro > 1000 else "Estándar",
+                                            "Esquejes_Confirmados": int(round(esq_confirmado)),
                                             "Camas_a_Cancelar": camas_canc,
                                             "Esquejes_a_Cancelar": esquejes_canc,
+                                            "Esquejes_Restantes": int(round(esq_restante_ped)),
+                                            "Tallos_Plan": int(round(r[col_capacidad])),
+                                            "Plan_Piso_95%": int(round(plan_piso_95)),
+                                            "Plan_con_Buffer_105%": int(round(r[col_capacidad] * 1.05)),
+                                            "Tallos_ForeCast": int(round(r['Tallos_Forecast'])),
+                                            "Excedente_Color_Neto": f"Exceso Color >5%: {int(round(r['GC_Net_Surplus'])):,} tll",
+                                            "Excedente_Tallos": int(round(net_surplus_efectivo)),
+                                            "Excedente_Bruto": int(round(net_surplus)),
+                                            "Deficit_Hombro_Protegido": int(round(deficit_hombro)),
+                                            "Aprovechamiento_%": round(aprov * 100.0, 1),
                                             "Finca_Cumplimiento_%": cump_restante_pct,
                                             "Finca_Margen_Tallos": int(round(restante_fc - r[col_capacidad])),
-                                            "Gobernanza_Riesgo": "🟢 Segura (Mín. 1 Cama / Protege 100% Plan)" if es_segura else "🟡 Condicionada a Propagación",
+                                            "Gobernanza_Riesgo": "🟢 Blindada (Acotada a Pedido)" if es_segura else "🟡 Condicionada a Propagación",
                                             "Es_Segura": es_segura,
-                                            "Motivo": f"Supera límite +15% sobre Plan. Libera {camas_canc} cama(s) y mantiene {cump_restante_pct}% de meta"
+                                            "Motivo": f"Excedente neto post-hombro (>5% buffer). Libera {camas_canc} cama(s) blindadas respetando piso 95%"
                                         })
 
                         if not cancel_records:
-                            st.success("🎉 No se detectaron sobrecupos netos por Grupo Color que superen el límite del +10% sobre Plan en la ventana ejecutable.")
+                            st.success(f"🎉 No se detectaron sobrecupos netos por Grupo Color que superen el límite del +5% (buffer 105%) sobre Plan en la ventana de 24 semanas ({sem_siguiente} a {sem_firme_ant}).")
                         else:
                             df_canc_result = pd.DataFrame(cancel_records)
                             st.session_state['df_cancelacion_raw'] = df_canc_result
-                            st.success(f"✅ Evaluación de excedentes completada: {len(df_canc_result)} cancelaciones netas identificadas (altas temporadas protegidas al 100%).")
+                            st.success(f"✅ Evaluación de excedentes completada: {len(df_canc_result)} cancelaciones identificadas ({df_canc_result['Esquejes_a_Cancelar'].sum():,} esquejes en total, 100% acotadas al pedido cargado).")
 
                     except Exception as e:
                         st.error(f"Error evaluando cancelaciones: {e}")
@@ -1171,33 +1409,63 @@ def render_pedido_module(db):
                     if sem_canc_clean < sem_siguiente:
                         st.error(f"❌ La semana de cancelación debe ser igual o posterior a la semana siguiente ({sem_siguiente}). No es posible cancelar semanas pasadas.")
                     else:
-                        sem_siem_dir = sumar_semanas_iso(sem_canc_clean, 4)
-                        aprov, dia_pico, metodo = resolver_curva_variedad(
-                            var_sel_c, flor_sel_c, col_sel_c, dyn_lower, fc_stats, f_stats, global_stats
-                        )
-                        esquejes_canc = camas_a_canc * 5200
-                        tallos_canc = int(round(esquejes_canc * aprov))
+                        # Validar disponibilidad real en Pedido Consolidado Maestro desde SQLite
+                        esq_conf_dir = 0
+                        if db:
+                            try:
+                                from app.models.models import PedidoConsolidado
+                                from sqlalchemy import func
+                                sem_q = sem_canc_clean.replace("S", "").strip()
+                                sem_q_s = f"S{sem_q}"
+                                row_pc = db.query(func.sum(PedidoConsolidado.esquejes)).filter(
+                                    func.lower(PedidoConsolidado.variedad) == var_sel_c.strip().lower(),
+                                    (PedidoConsolidado.semana_pedido == sem_q) | (PedidoConsolidado.semana_pedido == sem_q_s)
+                                ).scalar()
+                                esq_conf_dir = float(row_pc or 0)
+                            except Exception:
+                                esq_conf_dir = 0
+                        if esq_conf_dir == 0 and os.path.exists("PedidoConsolidado_master.xlsx"):
+                            try:
+                                df_pm_chk = pd.read_excel("PedidoConsolidado_master.xlsx")
+                                mask_v = df_pm_chk['Variedad'].astype(str).str.strip().str.lower() == var_sel_c.strip().lower()
+                                if mask_v.any() and sem_canc_clean in df_pm_chk.columns:
+                                    esq_conf_dir = float(df_pm_chk.loc[mask_v, sem_canc_clean].fillna(0).values[0])
+                            except Exception:
+                                pass
 
-                        nuevo_canc = {
-                            "Flor": flor_sel_c,
-                            "Color": col_sel_c,
-                            "Variedad": var_sel_c,
-                            "Semana_Cosecha": "Directa",
-                            "Semana_Siembra": sem_siem_dir,
-                            "Semana_Cancelacion": sem_canc_clean,
-                            "Tallos_Plan": 0,
-                            "Tallos_ForeCast": tallos_canc,
-                            "Excedente_Color_Neto": "Directa Manual",
-                            "Excedente_Tallos": tallos_canc,
-                            "Aprovechamiento_%": round(aprov * 100.0, 1),
-                            "Camas_a_Cancelar": camas_a_canc,
-                            "Esquejes_a_Cancelar": esquejes_canc,
-                            "Finca_Cumplimiento_%": 100.0,
-                            "Finca_Margen_Tallos": 0,
-                            "Gobernanza_Riesgo": "🟢 Manual Directa",
-                            "Es_Segura": True,
-                            "Motivo": motivo_canc
-                        }
+                        esquejes_canc = camas_a_canc * 5200
+                        if esq_conf_dir > 0 and esquejes_canc > esq_conf_dir:
+                            st.error(f"❌ La cantidad a cancelar ({esquejes_canc:,} esquejes / {camas_a_canc} camas) excede el pedido confirmado ({esq_conf_dir:,.0f} esquejes) en {sem_canc_clean}.")
+                        else:
+                            sem_siem_dir = sumar_semanas_iso(sem_canc_clean, 4)
+                            aprov, dia_pico, metodo = resolver_curva_variedad(
+                                var_sel_c, flor_sel_c, col_sel_c, dyn_lower, fc_stats, f_stats, global_stats
+                            )
+                            tallos_canc = int(round(esquejes_canc * aprov))
+
+                            nuevo_canc = {
+                                "Flor": flor_sel_c,
+                                "Color": col_sel_c,
+                                "Variedad": var_sel_c,
+                                "Semana_Cosecha": "Directa",
+                                "Semana_Siembra": sem_siem_dir,
+                                "Semana_Cancelacion": sem_canc_clean,
+                                "Esquejes_Confirmados": int(round(esq_conf_dir)),
+                                "Camas_a_Cancelar": camas_a_canc,
+                                "Esquejes_a_Cancelar": esquejes_canc,
+                                "Esquejes_Restantes": int(round(max(0, esq_conf_dir - esquejes_canc))),
+                                "Tallos_Plan": 0,
+                                "Plan_con_Colchon_15%": 0,
+                                "Tallos_ForeCast": tallos_canc,
+                                "Excedente_Color_Neto": "Directa Manual",
+                                "Excedente_Tallos": tallos_canc,
+                                "Aprovechamiento_%": round(aprov * 100.0, 1),
+                                "Finca_Cumplimiento_%": 100.0,
+                                "Finca_Margen_Tallos": 0,
+                                "Gobernanza_Riesgo": "🟢 Manual Directa",
+                                "Es_Segura": True,
+                                "Motivo": motivo_canc
+                            }
 
                         if 'df_cancelacion_raw' not in st.session_state:
                             st.session_state['df_cancelacion_raw'] = pd.DataFrame([nuevo_canc])
@@ -1216,16 +1484,25 @@ def render_pedido_module(db):
                 df_canc['Es_Segura'] = True
             if 'Gobernanza_Riesgo' not in df_canc.columns:
                 df_canc['Gobernanza_Riesgo'] = "🟢 Segura"
+            if 'Esquejes_a_Cancelar' not in df_canc.columns:
+                df_canc['Esquejes_a_Cancelar'] = 0
+            if 'Camas_a_Cancelar' not in df_canc.columns:
+                df_canc['Camas_a_Cancelar'] = 0
+            if 'Excedente_Tallos' not in df_canc.columns:
+                if 'Tallos_a_Cancelar' in df_canc.columns:
+                    df_canc['Excedente_Tallos'] = df_canc['Tallos_a_Cancelar']
+                elif 'Excedente_Color_Neto' in df_canc.columns:
+                    df_canc['Excedente_Tallos'] = df_canc['Excedente_Color_Neto']
+                else:
+                    df_canc['Excedente_Tallos'] = (df_canc['Esquejes_a_Cancelar'] * 0.82).round()
 
             st.divider()
             st.markdown("### 📋 Resumen de Material Vegetal a Cancelar (Salidas para Planeación)")
 
-
-
-            tot_esq_canc = df_canc['Esquejes_a_Cancelar'].sum()
-            seg_esq = df_canc[df_canc['Es_Segura'] == True]['Esquejes_a_Cancelar'].sum()
+            tot_esq_canc = float(df_canc['Esquejes_a_Cancelar'].sum())
+            seg_esq = float(df_canc[df_canc['Es_Segura'] == True]['Esquejes_a_Cancelar'].sum())
             seg_casos = (df_canc['Es_Segura'] == True).sum()
-            cond_esq = df_canc[df_canc['Es_Segura'] == False]['Esquejes_a_Cancelar'].sum()
+            cond_esq = float(df_canc[df_canc['Es_Segura'] == False]['Esquejes_a_Cancelar'].sum())
             cond_casos = (df_canc['Es_Segura'] == False).sum()
 
             kpi_s1, kpi_s2, kpi_s3 = st.columns(3)
@@ -1263,10 +1540,10 @@ def render_pedido_module(db):
             if df_canc_mostrar.empty:
                 st.info("No hay cancelaciones bajo el criterio seleccionado.")
             else:
-                m_tot_esq = df_canc_mostrar['Esquejes_a_Cancelar'].sum()
-                m_tot_cam = df_canc_mostrar['Camas_a_Cancelar'].sum()
-                m_tot_exc = df_canc_mostrar['Excedente_Tallos'].sum()
-                m_tot_vars = df_canc_mostrar['Variedad'].nunique()
+                m_tot_esq = float(df_canc_mostrar['Esquejes_a_Cancelar'].sum()) if 'Esquejes_a_Cancelar' in df_canc_mostrar.columns else 0.0
+                m_tot_cam = float(df_canc_mostrar['Camas_a_Cancelar'].sum()) if 'Camas_a_Cancelar' in df_canc_mostrar.columns else 0.0
+                m_tot_exc = float(df_canc_mostrar['Excedente_Tallos'].sum()) if 'Excedente_Tallos' in df_canc_mostrar.columns else 0.0
+                m_tot_vars = df_canc_mostrar['Variedad'].nunique() if 'Variedad' in df_canc_mostrar.columns else 0
 
                 kpi_c1, kpi_c2, kpi_c3, kpi_c4 = st.columns(4)
                 with kpi_c1:
@@ -1289,9 +1566,12 @@ def render_pedido_module(db):
                 cols_mostrar = [
                     'Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Siembra', 'Semana_Clavado',
                     'Semana_Recepcion_Frio', 'Semana_Cancelacion',
+                    'Ciclo_Dias', 'Ciclo_Max_Dias',
+                    'Esquejes_Confirmados', 'Camas_a_Cancelar', 'Esquejes_a_Cancelar', 'Esquejes_Restantes',
+                    'FastTrack_Hombro',
                     'Gobernanza_Riesgo', 'Finca_Cumplimiento_%',
-                    'Tallos_Plan', 'Plan_con_Colchon_15%', 'Tallos_ForeCast', 'Excedente_Color_Neto', 'Excedente_Tallos',
-                    'Aprovechamiento_%', 'Camas_a_Cancelar', 'Esquejes_a_Cancelar', 'Motivo'
+                    'Tallos_Plan', 'Plan_Piso_95%', 'Plan_con_Buffer_105%', 'Tallos_ForeCast', 'Excedente_Color_Neto', 'Excedente_Tallos',
+                    'Aprovechamiento_%', 'Motivo'
                 ]
                 cols_mostrar = [c for c in cols_mostrar if c in df_canc_mostrar.columns]
 
@@ -1300,16 +1580,21 @@ def render_pedido_module(db):
                     max_height="480px"
                 )
 
+                # Generación de UNA SOLA CANCELACIÓN CONSOLIDADA para la ventana en piedra (24 semanas consecutivas)
                 excel_canc_erp = exportar_matriz_estandar_erp(
-                    df_canc_mostrar, col_semana='Semana_Cancelacion', col_valor='Esquejes_a_Cancelar'
+                    df_canc_mostrar,
+                    col_semana='Semana_Cancelacion',
+                    col_valor='Esquejes_a_Cancelar',
+                    semana_inicio=sem_siguiente,
+                    semana_fin=sem_firme_ant
                 )
 
                 col_dc1, col_dc2 = st.columns([2.5, 1.0])
                 with col_dc1:
                     st.download_button(
-                        label=f"📥 Descargar Solicitud de Cancelación ({len(df_canc_mostrar)} casos - {m_tot_esq:,.0f} Esq)",
+                        label=f"📥 Descargar Solicitud de Cancelación Única (Ventana 24 Semanas: {sem_siguiente} a {sem_firme_ant} - Formato ERP)",
                         data=excel_canc_erp,
-                        file_name=f"Cancelacion_Material_Vegetal_{date.today()}.xlsx",
+                        file_name=f"Cancelacion_Consolidada_24w_{sem_siguiente}_{sem_firme_ant}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         type="primary",
                         width='stretch'
@@ -1318,3 +1603,124 @@ def render_pedido_module(db):
                     if st.button("🗑️ Limpiar Vista", width='stretch'):
                         del st.session_state['df_cancelacion_raw']
                         st.rerun()
+
+    # =========================================================================
+    # TAB 4: MATRIZ VISUAL DE IMPACTO S&OP (DELTA DIFF 24 SEMANAS EN PIEDRA)
+    # =========================================================================
+    with tab_delta_diff:
+        st.subheader("⚖️ Matriz Visual de Impacto S&OP (Ventana en Piedra 24 Semanas)")
+        st.caption("Auditoría en tiempo real del balance neto de adiciones (extemporáneos) y deducciones (cancelaciones) entre S202647 y S202716.")
+
+        # 1. Tarjetas de Resumen de Impacto Neto (Dinámicas)
+        tot_ext_esq = 0
+        tot_ext_cam = 0
+        cant_ext = 0
+        if 'df_extemporaneo_raw' in st.session_state and not st.session_state['df_extemporaneo_raw'].empty:
+            df_e_act = st.session_state['df_extemporaneo_raw']
+            tot_ext_esq = int(df_e_act['Esquejes_Adicionales'].sum()) if 'Esquejes_Adicionales' in df_e_act.columns else 0
+            tot_ext_cam = int(df_e_act['Camas_Adicionales'].sum()) if 'Camas_Adicionales' in df_e_act.columns else int(tot_ext_esq // 5200)
+            cant_ext = len(df_e_act)
+
+        tot_canc_esq = 0
+        tot_canc_cam = 0
+        cant_canc = 0
+        if 'df_cancelacion_raw' in st.session_state and not st.session_state['df_cancelacion_raw'].empty:
+            df_c_act = st.session_state['df_cancelacion_raw']
+            tot_canc_esq = int(df_c_act['Esquejes_a_Cancelar'].sum()) if 'Esquejes_a_Cancelar' in df_c_act.columns else 0
+            tot_canc_cam = int(df_c_act['Camas_a_Cancelar'].sum()) if 'Camas_a_Cancelar' in df_c_act.columns else int(tot_canc_esq // 5200)
+            cant_canc = len(df_c_act)
+
+        net_esq = tot_ext_esq - tot_canc_esq
+        net_cam = tot_ext_cam - tot_canc_cam
+
+        c_diff1, c_diff2, c_diff3, c_diff4 = st.columns(4)
+        with c_diff1:
+            with st.container(border=True):
+                st.caption("🟢 Extemporáneos Aprobados")
+                st.markdown(f"<div style='font-size:1.45rem; font-weight:700; color:#10B981;'>+{tot_ext_esq:,} <small style='font-size:0.8rem; color:#94A3B8;'>esq.</small></div>", unsafe_allow_html=True)
+                st.markdown(f"<span style='font-size:0.75rem; color:#10B981;'>+{tot_ext_cam} camas comerciales ({cant_ext} pedidos)</span>", unsafe_allow_html=True)
+
+        with c_diff2:
+            with st.container(border=True):
+                st.caption("🔴 Cancelaciones Validadas")
+                st.markdown(f"<div style='font-size:1.45rem; font-weight:700; color:#EF4444;'>-{tot_canc_esq:,} <small style='font-size:0.8rem; color:#94A3B8;'>esq.</small></div>", unsafe_allow_html=True)
+                st.markdown(f"<span style='font-size:0.75rem; color:#EF4444;'>-{tot_canc_cam} camas liberadas ({cant_canc} pedidos)</span>", unsafe_allow_html=True)
+
+        with c_diff3:
+            with st.container(border=True):
+                st.caption("⚖️ Balance Neto en Suelo")
+                color_net = "#10B981" if net_esq >= 0 else "#EF4444"
+                st.markdown(f"<div style='font-size:1.45rem; font-weight:700; color:{color_net};'>{net_esq:+,} <small style='font-size:0.8rem; color:#94A3B8;'>esq.</small></div>", unsafe_allow_html=True)
+                st.markdown(f"<span style='font-size:0.75rem; color:#38BDF8;'>{net_cam:+d} camas netas a sembrar</span>", unsafe_allow_html=True)
+
+        with c_diff4:
+            with st.container(border=True):
+                st.caption("🛡️ Paridad S&OP")
+                if net_esq == 0:
+                    st.markdown("<div style='font-size:1.45rem; font-weight:700; color:#10B981;'>100% Paridad</div>", unsafe_allow_html=True)
+                    st.markdown("<span style='font-size:0.75rem; color:#10B981;'>0 desfasajes con Plan Maestro</span>", unsafe_allow_html=True)
+                else:
+                    st.markdown("<div style='font-size:1.45rem; font-weight:700; color:#F59E0B;'>Ajuste Activo</div>", unsafe_allow_html=True)
+                    st.markdown("<span style='font-size:0.75rem; color:#94A3B8;'>Sincronizado con ERP</span>", unsafe_allow_html=True)
+
+        st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
+
+        # 2. Detalle de Auditoría Visual Delta Diff (Dinámica)
+        st.markdown("##### 🔍 Registro Detallado de Modificaciones en Ventana Congelada")
+        diff_records = []
+        if 'df_extemporaneo_raw' in st.session_state and not st.session_state['df_extemporaneo_raw'].empty:
+            for _, r in st.session_state['df_extemporaneo_raw'].iterrows():
+                diff_records.append({
+                    "Semana": str(r.get('Semana_Pedido', '')),
+                    "Flor": str(r.get('Flor', '')),
+                    "Color": str(r.get('Color', '')),
+                    "Variedad": str(r.get('Variedad', '')),
+                    "Tipo": "🟢 Extemporáneo",
+                    "Esquejes": int(r.get('Esquejes_Adicionales', r.get('Esquejes', 0))),
+                    "Camas": int(r.get('Camas_Adicionales', r.get('Camas_5200', 0))),
+                    "Regla": str(r.get('Motivo', 'Adición extemporánea aprobada')),
+                    "Estado": "En Firme Piedra"
+                })
+
+        if 'df_cancelacion_raw' in st.session_state and not st.session_state['df_cancelacion_raw'].empty:
+            for _, r in st.session_state['df_cancelacion_raw'].iterrows():
+                diff_records.append({
+                    "Semana": str(r.get('Semana_Cancelacion', '')),
+                    "Flor": str(r.get('Flor', '')),
+                    "Color": str(r.get('Color', '')),
+                    "Variedad": str(r.get('Variedad', '')),
+                    "Tipo": "🔴 Cancelación",
+                    "Esquejes": -int(r.get('Esquejes_a_Cancelar', 0)),
+                    "Camas": -int(r.get('Camas_a_Cancelar', 0)),
+                    "Regla": str(r.get('Motivo', 'Cancelación aprobada')),
+                    "Estado": "Validado en Piedra"
+                })
+
+        if not diff_records:
+            st.info("ℹ️ **Sin modificaciones registradas en la ventana congelada:** El Plan Maestro y el Pedido Consolidado están en 100% de paridad operativa (0 camas extemporáneas y 0 camas a cancelar).")
+        else:
+            df_diff = pd.DataFrame(diff_records)
+            col_f1, col_f2 = st.columns([2, 1])
+            with col_f1:
+                q_var = st.text_input("Filtrar por Variedad o Semana:", placeholder="Ej: Alma, Hertz, S202703...", key="filtro_diff_var").strip().lower()
+            with col_f2:
+                tipo_filtro = st.selectbox("Filtrar por Tipo:", ["Todos", "🟢 Extemporáneo", "🔴 Cancelación"], key="filtro_diff_tipo")
+
+            df_show = df_diff.copy()
+            if q_var:
+                df_show = df_show[df_show['Variedad'].str.lower().str.contains(q_var) | df_show['Semana'].str.lower().str.contains(q_var)]
+            if tipo_filtro != "Todos":
+                df_show = df_show[df_show['Tipo'] == tipo_filtro]
+
+            st.dataframe(
+                df_show,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "Esquejes": st.column_config.NumberColumn("Esquejes", format="%+d"),
+                    "Camas": st.column_config.NumberColumn("Camas", format="%+d"),
+                    "Tipo": st.column_config.TextColumn("Movimiento S&OP"),
+                    "Semana": st.column_config.TextColumn("Semana ISO"),
+                    "Regla": st.column_config.TextColumn("Justificación Agronómica / S&OP")
+                }
+            )

@@ -26,10 +26,19 @@ def ingestar_siembra_actual():
     file_path = "Siembra Actual (16).xlsx"
     
     if not os.path.exists(file_path):
-        print(f"Error: No se encontr el archivo {file_path}")
+        print(f"Error: No se encontró el archivo {file_path}")
         return
 
-    df = pd.read_excel(file_path, sheet_name="Export")
+    try:
+        df = pd.read_excel(file_path, sheet_name="Export")
+    except ValueError:
+        xls = pd.ExcelFile(file_path)
+        sheet_cands = [s for s in xls.sheet_names if "export" in s.lower() or "siembra" in s.lower()]
+        if sheet_cands:
+            df = pd.read_excel(file_path, sheet_name=sheet_cands[0])
+        else:
+            print(f"Error: La hoja 'Export' no existe en {file_path}. Hojas disponibles: {xls.sheet_names}")
+            return
     db = SessionLocal()
     
     # 1. Cargar Variedades Únicas
