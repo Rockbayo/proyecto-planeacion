@@ -1604,8 +1604,10 @@ def render_pedido_module(db):
         cant_ext = 0
         if 'df_extemporaneo_raw' in st.session_state and not st.session_state['df_extemporaneo_raw'].empty:
             df_e_act = st.session_state['df_extemporaneo_raw']
-            tot_ext_esq = int(df_e_act['Esquejes_Adicionales'].sum()) if 'Esquejes_Adicionales' in df_e_act.columns else 0
-            tot_ext_cam = int(df_e_act['Camas_Adicionales'].sum()) if 'Camas_Adicionales' in df_e_act.columns else int(tot_ext_esq // 5200)
+            col_e_esq = 'Esquejes' if 'Esquejes' in df_e_act.columns else ('Esquejes_Adicionales' if 'Esquejes_Adicionales' in df_e_act.columns else None)
+            col_e_cam = 'Camas_5200' if 'Camas_5200' in df_e_act.columns else ('Camas_Adicionales' if 'Camas_Adicionales' in df_e_act.columns else None)
+            tot_ext_esq = int(pd.to_numeric(df_e_act[col_e_esq], errors='coerce').fillna(0).sum()) if col_e_esq else 0
+            tot_ext_cam = int(pd.to_numeric(df_e_act[col_e_cam], errors='coerce').fillna(0).sum()) if col_e_cam else int(tot_ext_esq // 5200)
             cant_ext = len(df_e_act)
 
         tot_canc_esq = 0
@@ -1657,14 +1659,16 @@ def render_pedido_module(db):
         diff_records = []
         if 'df_extemporaneo_raw' in st.session_state and not st.session_state['df_extemporaneo_raw'].empty:
             for _, r in st.session_state['df_extemporaneo_raw'].iterrows():
+                val_e_esq = r.get('Esquejes', r.get('Esquejes_Adicionales', 0))
+                val_e_cam = r.get('Camas_5200', r.get('Camas_Adicionales', 0))
                 diff_records.append({
                     "Semana": str(r.get('Semana_Pedido', '')),
                     "Flor": str(r.get('Flor', '')),
                     "Color": str(r.get('Color', '')),
                     "Variedad": str(r.get('Variedad', '')),
                     "Tipo": "🟢 Extemporáneo",
-                    "Esquejes": int(r.get('Esquejes_Adicionales', r.get('Esquejes', 0))),
-                    "Camas": int(r.get('Camas_Adicionales', r.get('Camas_5200', 0))),
+                    "Esquejes": int(pd.to_numeric(val_e_esq, errors='coerce') or 0),
+                    "Camas": int(pd.to_numeric(val_e_cam, errors='coerce') or 0),
                     "Regla": str(r.get('Motivo', 'Adición extemporánea aprobada')),
                     "Estado": "En Firme Piedra"
                 })
