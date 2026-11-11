@@ -3,7 +3,7 @@ import calendar
 from datetime import datetime, date, timedelta
 import streamlit as st
 
-def obtener_alertas_sop():
+def obtener_alertas_sop(db=None):
     """
     Calcula el estado del semáforo y las alertas operativas S&OP
     según las reglas de negocio de la florícola:

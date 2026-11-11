@@ -1,7 +1,11 @@
+import os
+import logging
 from datetime import timedelta, date
 from sqlalchemy.orm import Session
 import pandas as pd
 from app.models.models import Siembra, Variedad, EstadoSiembra
+
+logger = logging.getLogger(__name__)
 
 def isocalendar_to_string(dt: date) -> str:
     """Convierte una fecha a formato AioSemana (ej. 202639).
@@ -9,8 +13,6 @@ def isocalendar_to_string(dt: date) -> str:
     dt_shifted = dt + timedelta(days=1)
     iso_year, iso_week, _ = dt_shifted.isocalendar()
     return f"{iso_year}{iso_week:02d}"
-
-import os
 
 # Cache global en memoria para curvas dinámicas suavizadas
 _CACHE_CURVAS_DINAMICAS = {}
@@ -328,7 +330,7 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
                     except Exception:
                         continue
     except Exception as e_enr:
-        print(f"Advertencia al proyectar desde enraizamiento ejecutado: {e_enr}")
+        logger.warning(f"Advertencia al proyectar desde enraizamiento ejecutado: {e_enr}")
 
     # Convertir a DataFrame
     if forecast_records:

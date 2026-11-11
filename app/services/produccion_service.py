@@ -1,5 +1,8 @@
+import logging
 import pandas as pd
 from datetime import date, timedelta
+
+logger = logging.getLogger(__name__)
 
 # Constantes de capacidad y densidad ponderada real de la finca (62,212 m2 y 1,120 camas comerciales)
 # Área media por cama: 53.26 m2 x 87.1 pl/m2 = 4,639 plantas útiles / 4,871 esquejes (+5% buffer propagación)
@@ -506,15 +509,17 @@ def sincronizar_plan_maestro_y_detallado(
                 from app.services.mva_service import sincronizar_plan_detallado_desde_pedido_master
                 sincronizar_plan_detallado_desde_pedido_master(db=db)
             except Exception as e_mva:
-                print(f'Aviso sync pedido master: {e_mva}')
+                logger.warning(f"Aviso sync pedido master: {e_mva}")
         df_det_consolidado = pd.read_csv(detailed_file_path) if os.path.exists(detailed_file_path) else pd.DataFrame()
 
-    # 3. Sincronizar atómicamente SQLite (tabla plan_aprobado)
+    # 3. Sincronizar atómicamente SQLite (tablas plan_aprobado y plan_aprobado_detallado)
     try:
-        from app.services.database_sync_service import sincronizar_plan_aprobado
+        from app.services.database_sync_service import sincronizar_plan_aprobado, sincronizar_plan_aprobado_detallado
         sincronizar_plan_aprobado(db=db, forzar=True)
+        if actualizar_detallado and os.path.exists(detailed_file_path):
+            sincronizar_plan_aprobado_detallado(db=db, forzar=True, file_path=detailed_file_path)
     except Exception as e_sql:
-        print(f"Aviso sync SQLite plan_aprobado: {e_sql}")
+        logger.warning(f"Aviso sync SQLite plan_aprobado: {e_sql}")
 
     return {
         "nuevas_semanas": nuevas_semanas,
@@ -624,14 +629,23 @@ def redistribuir_plan_produccion_con_mva(
         resolver_bloque_tentativo
     )
 
-    if not os.path.exists(plan_file_path):
-        return {"status": "error", "message": f"No se encontró el archivo '{plan_file_path}'."}
+    df_master = pd.DataFrame()
+    try:
+        from app.services.database_sync_service import obtener_plan_aprobado_df
+        df_master = obtener_plan_aprobado_df(db=db)
+    except Exception:
+        df_master = pd.DataFrame()
+
+    if df_master.empty and os.path.exists(plan_file_path):
+        try:
+            df_master = pd.read_csv(plan_file_path)
+        except Exception:
+            df_master = pd.DataFrame()
+
+    if df_master.empty:
+        return {"status": "error", "message": "El Plan Aprobado actual está vacío."}
 
     try:
-        df_master = pd.read_csv(plan_file_path)
-        if df_master.empty:
-            return {"status": "error", "message": "El Plan Aprobado actual está vacío."}
-
         def clean_s(val):
             if pd.isna(val): return ""
             try: return str(int(float(val)))

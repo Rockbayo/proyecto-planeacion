@@ -1,5 +1,9 @@
+import logging
+import os
 import pandas as pd
 from datetime import date, timedelta
+
+logger = logging.getLogger(__name__)
 
 def iso_add_weeks(iso_str: str, weeks: int) -> str:
     """
@@ -23,36 +27,48 @@ def iso_add_weeks(iso_str: str, weeks: int) -> str:
     new_year, new_week, _ = dt_new.isocalendar()
     return f"{new_year}{new_week:02d}"
 
-def generar_plan_mva(filepath, week_is="Pedido"):
+def generar_plan_mva(filepath=None, week_is="Pedido", db=None):
     """
-    Lee el PedidoConsolidado y explota los materiales calculando las semanas
-    de Siembra.
-    
-    week_is: Define qué representa la semana de la columna en el archivo.
-             Por defecto asumimos que representa la Semana de Pedido.
+    Lee el PedidoConsolidado y explota los materiales calculando las semanas de Siembra.
+    Prioriza la consulta directa a SQLite (tabla pedidos_consolidados) para no depender
+    de archivos estáticos en disco.
     """
-    df = pd.read_excel(filepath)
-    
-    # Filtrar filas de totales o vacías del archivo de pedido
-    if 'Variedad' in df.columns:
-        df = df.dropna(subset=['Variedad'])
-        df = df[~df['Variedad'].astype(str).str.strip().str.lower().isin(['nan', 'total', 'none', '', 'null'])]
-    if 'Color' in df.columns:
-        df = df[~df['Color'].astype(str).str.strip().str.lower().isin(['total'])]
-    
-    # Identificamos las columnas de semanas
-    cols_semanas = [c for c in df.columns if str(c).startswith('S202') or str(c).startswith('202')]
-    
-    # Melt para pasar las semanas a filas
-    id_vars = ['Flor', 'Color', 'Variedad']
-    # Filtrar solo si existen en el df
-    id_vars = [c for c in id_vars if c in df.columns]
-    
-    df_melt = pd.melt(df, id_vars=id_vars, value_vars=cols_semanas, 
-                      var_name='Semana_Archivo', value_name='Cantidad_Archivo')
-    
-    # Filtrar ceros o nulos
-    df_melt = df_melt[df_melt['Cantidad_Archivo'] > 0].copy()
+    df_melt = None
+    if filepath is not None and isinstance(filepath, str) and os.path.exists(filepath):
+        try:
+            df = pd.read_excel(filepath)
+            if 'Variedad' in df.columns:
+                df = df.dropna(subset=['Variedad'])
+                df = df[~df['Variedad'].astype(str).str.strip().str.lower().isin(['nan', 'total', 'none', '', 'null'])]
+            if 'Color' in df.columns:
+                df = df[~df['Color'].astype(str).str.strip().str.lower().isin(['total'])]
+            cols_semanas = [c for c in df.columns if str(c).startswith('S202') or str(c).startswith('202')]
+            id_vars = [c for c in ['Flor', 'Color', 'Variedad'] if c in df.columns]
+            df_melt = pd.melt(df, id_vars=id_vars, value_vars=cols_semanas, var_name='Semana_Archivo', value_name='Cantidad_Archivo')
+            df_melt = df_melt[df_melt['Cantidad_Archivo'] > 0].copy()
+        except Exception:
+            df_melt = None
+
+    if df_melt is None or df_melt.empty:
+        # SINGLE SOURCE OF TRUTH: Base de Datos SQLite (tabla pedidos_consolidados)
+        from app.core.database import SessionLocal
+        from app.models.models import PedidoConsolidado
+        _db_mrp = db or SessionLocal()
+        try:
+            rows_ped = _db_mrp.query(PedidoConsolidado).filter(PedidoConsolidado.esquejes > 0).all()
+            if rows_ped:
+                df_melt = pd.DataFrame([{
+                    'Flor': r.flor,
+                    'Color': r.color,
+                    'Variedad': r.variedad,
+                    'Semana_Archivo': f"S{str(r.semana_pedido).replace('S','')}",
+                    'Cantidad_Archivo': float(r.esquejes)
+                } for r in rows_ped])
+            else:
+                df_melt = pd.DataFrame(columns=['Flor', 'Color', 'Variedad', 'Semana_Archivo', 'Cantidad_Archivo'])
+        finally:
+            if db is None:
+                _db_mrp.close()
     
     # Cargar catálogo maestro de variedades desde BD para garantizar flor y color correctos
     from app.core.database import SessionLocal
@@ -545,11 +561,33 @@ def sincronizar_pedido_consolidado_master(
                 df_nuevo[col_id] = "Desconocido"
             df_nuevo[col_id] = df_nuevo[col_id].astype(str).str.strip()
 
-        # 2. Si existe el maestro previo, preservar histórico
+        # 2. Preservar histórico consultando primero SQLite (o el archivo maestro si existe)
         semanas_hist = []
-        if os.path.exists(master_filepath):
+        df_master = pd.DataFrame()
+        try:
+            from app.services.database_sync_service import obtener_pedidos_consolidados_df
+            df_sql_ped = obtener_pedidos_consolidados_df()
+            if not df_sql_ped.empty:
+                df_sql_ped['Semana_Pedido'] = df_sql_ped['Semana_Pedido'].astype(str).apply(lambda s: s if s.startswith('S') else f"S{s}")
+                df_master = df_sql_ped.pivot_table(
+                    index=['Flor', 'Color', 'Variedad'],
+                    columns='Semana_Pedido',
+                    values='Esquejes',
+                    aggfunc='sum',
+                    fill_value=0
+                ).reset_index()
+                df_master.columns.name = None
+        except Exception:
+            df_master = pd.DataFrame()
+
+        if df_master.empty and os.path.exists(master_filepath):
             try:
                 df_master = pd.read_excel(master_filepath)
+            except Exception:
+                df_master = pd.DataFrame()
+
+        if not df_master.empty:
+            try:
                 # Estandarizar columnas del maestro
                 ren_m = {}
                 for c in df_master.columns:
@@ -656,16 +694,14 @@ def sincronizar_plan_detallado_desde_pedido_master(
     from app.models.models import Variedad
     from app.services.forecast_service import calcular_curvas_dinamicas
 
-    if not os.path.exists(master_filepath):
-        return pd.DataFrame()
-
     close_db = False
     if db is None:
         db = SessionLocal()
         close_db = True
 
     try:
-        df_mva = generar_plan_mva(master_filepath, week_is="Pedido")
+        master_src = master_filepath if (master_filepath and os.path.exists(master_filepath)) else None
+        df_mva = generar_plan_mva(filepath=master_src, week_is="Pedido")
 
         if df_mva.empty or 'Semana_Siembra' not in df_mva.columns:
             return pd.DataFrame()
@@ -762,9 +798,19 @@ def sincronizar_plan_detallado_desde_pedido_master(
             if c_sem in df_consolidado.columns:
                 df_consolidado[c_sem] = df_consolidado[c_sem].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
         df_consolidado = df_consolidado[det_cols].sort_values(['Semana_Siembra', 'Flor', 'Color', 'Variedad']).reset_index(drop=True)
-        df_consolidado.to_csv(detailed_filepath, index=False)
+        try:
+            df_consolidado.to_csv(detailed_filepath, index=False)
+        except Exception:
+            pass
 
-        # 5. Re-aplicar automáticamente ajustes y absorciones de inventario registradas
+        # 5. Sincronizar atómicamente la tabla SQLite plan_aprobado_detallado
+        try:
+            from app.services.database_sync_service import sincronizar_plan_aprobado_detallado
+            sincronizar_plan_aprobado_detallado(db=db, forzar=True, file_path=detailed_filepath)
+        except Exception as e_sdet:
+            logger.warning(f"Aviso sync SQLite plan_aprobado_detallado: {e_sdet}")
+
+        # 6. Re-aplicar automáticamente ajustes y absorciones de inventario registradas
         try:
             from app.services.enraizamiento_service import ARCHIVO_INVENTARIO_RECEPCION, sincronizar_plan_detallado_con_inventario_ajustado
             if os.path.exists(ARCHIVO_INVENTARIO_RECEPCION):
@@ -775,7 +821,7 @@ def sincronizar_plan_detallado_desde_pedido_master(
                         sincronizar_plan_detallado_con_inventario_ajustado(str(sem_inv), df_sem_inv, detailed_file=detailed_filepath, db=db)
                 df_consolidado = pd.read_csv(detailed_filepath)
         except Exception as e_reinv:
-            print(f"Aviso re-aplicando inventario en plan detallado: {e_reinv}")
+            logger.warning(f"Aviso re-aplicando inventario en plan detallado: {e_reinv}")
 
         return df_consolidado
     finally:

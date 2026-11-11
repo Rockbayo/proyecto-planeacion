@@ -1,7 +1,10 @@
 import glob
+import logging
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.models.models import Variedad
+
+logger = logging.getLogger(__name__)
 
 def procesar_archivos_variedades(archivos_o_rutas, db: Session):
     """
@@ -41,7 +44,7 @@ def procesar_archivos_variedades(archivos_o_rutas, db: Session):
             if 'variedad' in df.columns:
                 dfs.append(df)
         except Exception as e:
-            print(f"Error procesando archivo de variedades: {e}")
+            logger.error(f"Error procesando archivo de variedades: {e}")
             
     if not dfs:
         return {"total": 0, "insertadas": 0, "actualizadas": 0, "error": "No se pudieron leer datos válidos"}
@@ -111,7 +114,7 @@ def procesar_archivos_variedades(archivos_o_rutas, db: Session):
         df_save = df_total.drop_duplicates(subset=['variedad'])
         df_save.to_excel(master_file, index=False)
     except Exception as e:
-        print(f"Error guardando master excel: {e}")
+        logger.error(f"Error guardando master excel: {e}")
         
     db.commit()
     

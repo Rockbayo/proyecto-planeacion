@@ -1,7 +1,10 @@
+import logging
 import streamlit as st
 import pandas as pd
 import io
 from datetime import date
+
+logger = logging.getLogger(__name__)
 
 from app.models.models import Variedad
 from app.services.enraizamiento_service import (
@@ -46,7 +49,7 @@ def render_enraizamiento_module(db):
                     )
             lista_nombres_db = sorted(list(set(lista_nombres_db)))
         except Exception as e:
-            print(f"Error al consultar catálogo de variedades: {e}")
+            logger.error(f"Error al consultar catálogo de variedades: {e}")
 
     # 1. Semanas disponibles en el Pedido Aprobado
     modo_plan = "aprobado"
@@ -384,8 +387,34 @@ def render_enraizamiento_module(db):
             f"👥 <b>Cuadrilla:</b> {tot_op_fijos} operarios <small style='color: #64748B;'>({kpis.get('horas_requeridas', 0):.1f}h req / {kpis.get('horas_disponibles', 0):.1f}h disp)</small>"
         ])
 
-        sub_plano_det, sub_plano_dia = st.tabs([
+        # Alerta del Motor Autónomo S&OP de Nivelación de Cosechas
+        n_adelantados = kpis.get('lotes_adelantados_sop', 0)
+        n_pospuestos = kpis.get('lotes_pospuestos_sop', 0)
+        tallos_resc = kpis.get('tallos_rescatados_deficit', 0)
+        tallos_desc = kpis.get('tallos_descongestionados', 0)
+        n_sobrecupo = kpis.get('lotes_sobrecupo_plan', 0)
+        n_deficit = kpis.get('lotes_deficit_plan', 0)
+        tot_esq_plan = kpis.get('total_esquejes_plan', base_req)
+        cump_plan_global = round((kpis.get('tallos_esperados', 0) / kpis.get('tallos_plan_meta', 1)) * 100, 1) if kpis.get('tallos_plan_meta', 0) > 0 else 100.0
+
+        if n_adelantados > 0 or n_pospuestos > 0:
+            st.success(
+                f"🤖 **Motor Autónomo S&OP Activo:** "
+                f"Para nivelar cosechas, el sistema ejecutó automáticamente **{n_adelantados} decisiones de adelanto (Fast-Track)** "
+                f"rescatando **{tallos_resc:,d} tallos** para cubrir déficits en cosechas pico (Madres), y "
+                f"**{n_pospuestos} decisiones de desplazamiento de siembra (+1 sem buffer)** "
+                f"descongestionando **{tallos_desc:,d} tallos** de sobrecupo."
+            )
+        elif n_sobrecupo > 0 or n_deficit > 0:
+            st.info(
+                f"🛡️ **Doble Verificación S&OP (Pedido vs Plan Comercial):** "
+                f"Pedido: **{base_req:,d} esq** vs Meta Plan: **{tot_esq_plan:,d} esq** ({cump_plan_global}% global). "
+                f"Se detectaron **{n_sobrecupo} lotes con sobrecupo (>115%)** y **{n_deficit} lotes bajo plan**."
+            )
+
+        sub_plano_det, sub_doble_verif, sub_plano_dia = st.tabs([
             "📋 Plano Detallado por Variedad",
+            "🛡️ Doble Verificación S&OP (Pedido vs Plan)",
             "⏱️ Jornada Diaria y Cuadrilla"
         ])
 
@@ -405,11 +434,13 @@ def render_enraizamiento_module(db):
                     help="Descarga el plano oficial con semana de siembra y semana de pico para entregar a propagación."
                 )
 
-            # Excel curado sin bloque tentativo y con semana de pico
+            # Excel curado con decisiones S&OP y destinos efectivos
             cols_excel = [
                 "Dia_Programado", "Flor", "Color", "Variedad",
                 "Esquejes", "Bandejas_112", "Camas_Campo",
-                "Semana_Siembra", "Semana_Cosecha", "Temporada"
+                "Semana_Siembra_Original", "Semana_Siembra",
+                "Semana_Cosecha_Original", "Semana_Cosecha",
+                "Decision_SOP", "Motivo_SOP", "Temporada"
             ]
             cols_excel_avail = [c for c in cols_excel if c in df_detallado.columns]
             df_excel_export = df_detallado[cols_excel_avail].rename(columns={
@@ -420,8 +451,12 @@ def render_enraizamiento_module(db):
                 "Esquejes": "Esquejes a Clavar",
                 "Bandejas_112": "Bandejas (112)",
                 "Camas_Campo": "Camas (std 5,200)",
-                "Semana_Siembra": "Semana Siembra",
-                "Semana_Cosecha": "Semana Pico Cosecha",
+                "Semana_Siembra_Original": "Semana Siembra Original",
+                "Semana_Siembra": "Semana Siembra Efectiva",
+                "Semana_Cosecha_Original": "Semana Cosecha Original",
+                "Semana_Cosecha": "Semana Pico Efectiva",
+                "Decision_SOP": "Decisión S&OP Autónoma",
+                "Motivo_SOP": "Motivo Nivelación Cosechas",
                 "Temporada": "Temporada"
             })
             excel_buffer = io.BytesIO()
@@ -458,10 +493,11 @@ def render_enraizamiento_module(db):
                     lambda r: f"S{str(r.get('Semana_Siembra','')).replace('S','')} ➔ S{str(r.get('Semana_Cosecha','')).replace('S','')}", axis=1
                 )
                 df_display['Camas_Enteras'] = df_display['Camas_Campo'].apply(lambda x: int(round(x)) if pd.notnull(x) else 0)
+                df_display['Decisión S&OP'] = df_display['Decision_SOP'].fillna('🟢 Calendario Estándar') if 'Decision_SOP' in df_display.columns else '🟢 Calendario Estándar'
 
                 cols_tabla_8 = [
                     "Dia_Programado", "Flor", "Color", "Variedad",
-                    "Esquejes", "Bandejas_112", "Camas_Enteras", "Destino"
+                    "Esquejes", "Bandejas_112", "Camas_Enteras", "Destino", "Decisión S&OP"
                 ]
 
                 row_tot = {
@@ -472,7 +508,8 @@ def render_enraizamiento_module(db):
                     "Esquejes": int(df_display['Esquejes'].sum()),
                     "Bandejas_112": int(df_display['Bandejas_112'].sum()),
                     "Camas_Enteras": int(df_display['Camas_Enteras'].sum()),
-                    "Destino": f"{semana_sel['Temporada']}"
+                    "Destino": f"{semana_sel['Temporada']}",
+                    "Decisión S&OP": "-"
                 }
                 df_tabla_final = pd.concat([df_display[cols_tabla_8], pd.DataFrame([row_tot])], ignore_index=True)
 
@@ -484,9 +521,88 @@ def render_enraizamiento_module(db):
                     "Esquejes": "Esquejes a Clavar",
                     "Bandejas_112": "Bandejas (112)",
                     "Camas_Enteras": "Camas (5,200)",
-                    "Destino": "Destino (Siembra ➔ Pico)"
+                    "Destino": "Destino Efectivo (Siembra ➔ Pico)",
+                    "Decisión S&OP": "Decisión S&OP (Nivelación)"
                 })
-                render_fiori_table_html(df_tabla_ren, max_height="280px")
+                render_fiori_table_html(df_tabla_ren, max_height="320px")
+
+        with sub_doble_verif:
+            st.markdown("##### 🛡️ Doble Verificación S&OP: Motor Autónomo de Nivelación de Cosechas")
+            st.caption("Decisiones autónomas e inteligentes ejecutadas por el sistema para nivelar la oferta comercial: adelanta clavados en recepción ante déficits y corre siembras ante sobrecupos.")
+            
+            # 4 KPIs Fiori
+            col_v1, col_v2, col_v3, col_v4 = st.columns(4)
+            with col_v1:
+                with st.container(border=True):
+                    st.caption("📦 Esquejes Pedido vs Meta")
+                    st.markdown(f"**{base_req:,d}** / **{tot_esq_plan:,d}**")
+                    st.caption(f"{int(round(tot_cam)):,d} camas vs {kpis.get('total_camas_plan', 0):.1f} plan")
+            with col_v2:
+                with st.container(border=True):
+                    st.caption("⚖️ Cumplimiento Plan Global")
+                    color_cump = "#107E3E" if 90 <= cump_plan_global <= 115 else ("#E9730C" if cump_plan_global > 115 else "#BB0000")
+                    st.markdown(f"<span style='color:{color_cump}; font-weight:700; font-size:1.3rem;'>{cump_plan_global}%</span>", unsafe_allow_html=True)
+                    st.caption(f"{n_sobrecupo} con sobrecupo / {n_deficit} con déficit")
+            with col_v3:
+                with st.container(border=True):
+                    st.caption("⚡ Adelantos Automáticos (Fast-Track)")
+                    st.markdown(f"**{n_adelantados} lotes**")
+                    st.caption(f"Rescata {tallos_resc:,d} tallos para Madres")
+            with col_v4:
+                with st.container(border=True):
+                    st.caption("⏳ Pospuestos (+1 sem Buffer Frío)")
+                    st.markdown(f"**{n_pospuestos} lotes**")
+                    st.caption(f"Descongestiona {tallos_desc:,d} tallos")
+
+            # Tabla de Decisiones Autónomas S&OP
+            cols_verif = [
+                'Dia_Programado', 'Flor', 'Variedad',
+                'Esquejes', 'Camas_Campo',
+                'Semana_Siembra_Original', 'Semana_Siembra',
+                'Semana_Cosecha_Original', 'Semana_Cosecha',
+                'Decision_SOP', 'Motivo_SOP',
+                'Cumplimiento_Plan_%', 'Alerta_Doble_Verif'
+            ]
+            cols_verif_disp = [c for c in cols_verif if c in df_detallado.columns]
+            
+            if not df_detallado.empty and cols_verif_disp:
+                df_verif_mostrar = df_detallado[cols_verif_disp].rename(columns={
+                    'Dia_Programado': 'Día Clavado',
+                    'Esquejes': 'Esq. Clavar',
+                    'Camas_Campo': 'Camas',
+                    'Semana_Siembra_Original': 'Siembra Orig.',
+                    'Semana_Siembra': 'Siembra Efectiva',
+                    'Semana_Cosecha_Original': 'Pico Orig.',
+                    'Semana_Cosecha': 'Pico Efectivo',
+                    'Decision_SOP': 'Decisión S&OP Autónoma',
+                    'Motivo_SOP': 'Motivo Nivelación',
+                    'Cumplimiento_Plan_%': '% Cumpl. Plan',
+                    'Alerta_Doble_Verif': 'Estado S&OP'
+                })
+                render_fiori_table_html(df_verif_mostrar, max_height="480px")
+
+            # Protocolo Autónomo S&OP: Gobernanza Determinística
+            with st.expander("🤖 Gobernanza del Motor Autónomo S&OP: Reglas de Nivelación de Cosechas", expanded=False):
+                st.markdown(
+                    r"""
+                    **El sistema no deja el clavado inmediato ni los corrimientos al criterio manual del usuario.**  
+                    El algoritmo evalúa permanentemente la curva de demanda comercial (`Plan_Aprobado.csv`) y ejecuta acciones determinísticas autónomas:
+
+                    1. **⚡ DÉFICIT EN COSECHA PREVIA ($w_{c-1}$) ➔ ADELANTO AUTOMÁTICO (Fast-Track):**
+                       - Si la semana previa de corte entra en déficit respecto al plan comercial ($\ge 2,500$ tallos), el sistema **adelanta automáticamente el clavado a la semana de recepción** ($w_p$), omitiendo el búfer tradicional de 1 semana en frío.
+                       - **Ganancia:** 7 días de calendario (1 semana fenológica completa).
+                       - **Siembra y Cosecha:** Se adelantan exactamente a $w_s - 1$ y $w_c - 1$, cubriendo la demanda pico (Madres/San Valentín) sin solicitar material extemporáneo ni favores a propagación.
+                       - **Asignación en Banco:** Se programa en **Lunes o Martes** como máxima prioridad.
+
+                    2. **⏳ SOBREPRODUCCIÓN EN COSECHA ACTUAL ($w_c$) ➔ CORRIMIENTO AUTOMÁTICO (+1 sem Buffer Frío):**
+                       - Si por ciclos fenológicos una variedad sobreproduce (>115% de la meta) y la semana siguiente ($w_{c+1}$) tiene déficit o capacidad disponible, el sistema **posterga automáticamente la siembra 1 semana**.
+                       - **Manejo:** El esqueje permanece 1 semana adicional en frío controlado bajo condiciones de conservación técnica.
+                       - **Siembra y Cosecha:** Se desplazan a $w_s + 1$ y $w_c + 1$, evitando cuellos de botella en poscosecha y remates a pérdida.
+
+                    3. **🟢 CUMPLIMIENTO EN META (85% a 115%):**
+                       - Mantiene el calendario agronómico estándar asegurando un flujo continuo y predecible.
+                    """
+                )
 
         with sub_plano_dia:
             with st.expander("⚙️ Configuración de Cuadrilla y Rendimientos de Clavado", expanded=False):

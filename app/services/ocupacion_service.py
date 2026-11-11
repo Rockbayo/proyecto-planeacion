@@ -1,3 +1,4 @@
+import logging
 from sqlalchemy.orm import joinedload
 import os
 import glob
@@ -7,8 +8,9 @@ from sqlalchemy.orm import Session
 from app.models.models import Siembra, EstadoSiembra, CapacidadBloque
 from app.core.database import Base, engine
 from app.services.forecast_service import isocalendar_to_string
-
 import json
+
+logger = logging.getLogger(__name__)
 
 CONFIG_CAPACIDAD_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "config_capacidad.json")
 if not os.path.exists(CONFIG_CAPACIDAD_FILE):
@@ -418,19 +420,13 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
 
     if not siembras_por_sem:
         from app.services.mva_service import generar_plan_mva
-        archivo_pedido = "PedidoConsolidado_master.xlsx"
-        if not os.path.exists(archivo_pedido):
-            candidatos_ped = glob.glob("PedidoConsolidado*.xlsx") + glob.glob("*pedido*.xlsx")
-            archivo_pedido = candidatos_ped[0] if candidatos_ped else None
-
-        if archivo_pedido and os.path.exists(archivo_pedido):
-            try:
-                df_mrp = generar_plan_mva(archivo_pedido, week_is="Pedido")
-                if not df_mrp.empty and 'Semana_Siembra' in df_mrp.columns:
-                    df_mrp['Camas_Req'] = df_mrp['Esquejes_Para_Siembra (Final)'] / 5200.0
-                    siembras_por_sem = df_mrp.groupby('Semana_Siembra')['Camas_Req'].sum().to_dict()
-            except Exception:
-                pass
+        try:
+            df_mrp = generar_plan_mva(filepath=None, week_is="Pedido")
+            if not df_mrp.empty and 'Semana_Siembra' in df_mrp.columns:
+                df_mrp['Camas_Req'] = df_mrp['Esquejes_Para_Siembra (Final)'] / 5200.0
+                siembras_por_sem = df_mrp.groupby('Semana_Siembra')['Camas_Req'].sum().to_dict()
+        except Exception:
+            pass
 
     if siembras_por_sem:
         for sem_s, camas_req in siembras_por_sem.items():
@@ -651,7 +647,7 @@ def consultar_camas_disponibles_campo(semana_siembra: str, db: Session = None, r
                     for _, r in df_sem.iterrows()
                 }
         except Exception as e:
-            print(f"Error consultando ocupación de campo: {e}")
+            logger.error(f"Error consultando ocupación de campo: {e}")
             _CACHE_OCUPACION_DICT = {}
 
     info = _CACHE_OCUPACION_DICT.get(sem_str)
@@ -771,19 +767,7 @@ def aplicar_nivelacion_quirurgica_picos(db: Session, max_camas: float = CAMAS_CO
     """
     from app.services.mva_service import generar_plan_mva
 
-    archivo_pedido = "PedidoConsolidado_master.xlsx"
-    if not os.path.exists(archivo_pedido):
-        candidatos_ped = glob.glob("PedidoConsolidado*.xlsx") + glob.glob("*pedido*.xlsx")
-        archivo_pedido = candidatos_ped[0] if candidatos_ped else None
-
-    if not archivo_pedido or not os.path.exists(archivo_pedido):
-        return {
-            "df_semanal_nivelado": pd.DataFrame(),
-            "df_pedido_nivelado": pd.DataFrame(),
-            "kpis_nivelacion": {}
-        }
-
-    df_mrp = generar_plan_mva(archivo_pedido, week_is="Pedido")
+    df_mrp = generar_plan_mva(filepath=None, week_is="Pedido")
     if df_mrp.empty or 'Semana_Siembra' not in df_mrp.columns:
         return {
             "df_semanal_nivelado": pd.DataFrame(),
@@ -1125,16 +1109,10 @@ def calcular_cancelaciones_reduccion_area_s2648(archivo_pedido: str = "PedidoCon
     Identifica para cada orden en la ventana ejecutable (< 24 semanas) los esquejes 
     que no tienen cama disponible y deben ser cancelados para evitar sobrecostos.
     """
-    import glob
     from datetime import date, timedelta
     from app.services.mva_service import generar_plan_mva
 
-    if not os.path.exists(archivo_pedido):
-        candidatos = glob.glob("PedidoConsolidado*.xlsx") + glob.glob("*pedido*.xlsx")
-        archivo_pedido = candidatos[0] if candidatos else None
-
-    if not archivo_pedido or not os.path.exists(archivo_pedido):
-        return pd.DataFrame()
+    filepath_eval = archivo_pedido if (archivo_pedido and os.path.exists(archivo_pedido)) else None
 
     hoy = date.today()
     if not sem_inicio:
@@ -1147,7 +1125,7 @@ def calcular_cancelaciones_reduccion_area_s2648(archivo_pedido: str = "PedidoCon
     sem_ini_clean = sem_inicio if sem_inicio.startswith("S") else f"S{sem_inicio}"
     sem_fin_clean = sem_fin if sem_fin.startswith("S") else f"S{sem_fin}"
 
-    df_mrp = generar_plan_mva(archivo_pedido, week_is="Pedido")
+    df_mrp = generar_plan_mva(filepath=filepath_eval, week_is="Pedido")
     if df_mrp.empty or "Semana_Siembra" not in df_mrp.columns:
         return pd.DataFrame()
 
@@ -1166,16 +1144,17 @@ def calcular_cancelaciones_reduccion_area_s2648(archivo_pedido: str = "PedidoCon
 
     FACTOR_REDUCCION = CAMAS_COMERCIALES_REDUCIDAS / CAMAS_COMERCIALES_TOTALES
 
-    # Cargar Plan Detallado Aprobado para proteger el surtido al 100% y validar techo +10%
+    # Cargar Plan Detallado Aprobado directamente desde SQLite para proteger el surtido al 100% y validar techo +10%
     plan_map = {}
-    if os.path.exists("Plan_Aprobado_Detallado.csv"):
-        try:
-            df_det = pd.read_csv("Plan_Aprobado_Detallado.csv")
+    try:
+        from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
+        df_det = obtener_plan_aprobado_detallado_df(db=None)
+        if not df_det.empty:
             df_det['Semana_Siembra'] = df_det['Semana_Siembra'].astype(str)
             df_det['Var_Norm'] = df_det['Variedad'].astype(str).str.strip().str.lower()
             plan_map = df_det.groupby(['Var_Norm', 'Semana_Siembra'])['Esquejes'].sum().to_dict()
-        except Exception:
-            plan_map = {}
+    except Exception:
+        plan_map = {}
 
     # Agrupar pedidos consolidados por variedad y semana
     df_agg = df_filt.groupby(['Flor', 'Color', 'Variedad', 'Sem_Siem_Clean', 'Sem_Ped_Clean'])['Esquejes_Para_Siembra (Final)'].sum().reset_index()
@@ -1278,7 +1257,49 @@ def aplicar_cancelaciones_a_planes_maestros(
     afectados_det = 0
     afectados_ped = 0
 
-    # 1. Actualizar Plan_Aprobado_Detallado.csv
+    # 1. Actualizar Base de Datos SQLite (Single Source of Truth)
+    try:
+        from app.core.database import SessionLocal
+        from app.models.models import PlanAprobadoDetallado, PedidoConsolidado
+        from sqlalchemy import func
+        from app.services.mva_service import iso_add_weeks
+        
+        with SessionLocal() as db_session:
+            for _, row in df_canc.iterrows():
+                v_clean = str(row['Variedad']).strip()
+                sem_canc = str(row.get('Semana_Cancelacion', '')).replace('S', '').strip()
+                sem_s = str(row.get('Semana_Siembra', '')).replace('S', '').strip()
+                if not sem_s or sem_s.lower() == 'nan':
+                    sem_s = iso_add_weeks(sem_canc, 4) if sem_canc else ""
+                esq_canc = int(row['Esquejes_a_Cancelar'])
+                cam_canc = float(row['Camas_a_Cancelar'])
+
+                # Descontar en PlanAprobadoDetallado
+                det_rows = db_session.query(PlanAprobadoDetallado).filter(
+                    func.lower(PlanAprobadoDetallado.variedad) == v_clean.lower(),
+                    PlanAprobadoDetallado.semana_siembra == sem_s
+                ).all()
+                for d_row in det_rows:
+                    d_row.esquejes = max(0, int(round((d_row.esquejes or 0) - esq_canc)))
+                    d_row.camas = max(0.0, round((d_row.camas or 0.0) - cam_canc, 1))
+                    afectados_det += 1
+
+                # Descontar en PedidoConsolidado
+                sem_p_clean = sem_canc
+                sem_p_s = f"S{sem_canc}"
+                ped_rows = db_session.query(PedidoConsolidado).filter(
+                    func.lower(PedidoConsolidado.variedad) == v_clean.lower(),
+                    (PedidoConsolidado.semana_pedido == sem_p_clean) | (PedidoConsolidado.semana_pedido == sem_p_s)
+                ).all()
+                for p_row in ped_rows:
+                    p_row.esquejes = max(0, int(round((p_row.esquejes or 0) - esq_canc)))
+                    afectados_ped += 1
+
+            db_session.commit()
+    except Exception as e_sql:
+        logger.warning(f"Aviso actualizando SQLite en cancelaciones: {e_sql}")
+
+    # 2. Espejo opcional en Plan_Aprobado_Detallado.csv
     if os.path.exists(detailed_file):
         try:
             df_det = pd.read_csv(detailed_file)
@@ -1303,14 +1324,13 @@ def aplicar_cancelaciones_a_planes_maestros(
                     
                     df_det.at[idx, 'Esquejes'] = max(0, esq_act - esq_canc)
                     df_det.at[idx, 'Camas'] = max(0.0, round(cam_act - cam_canc, 1))
-                    afectados_det += 1
 
             df_det = df_det.drop(columns=['Var_Norm', 'Sem_Siem_Clean'], errors='ignore')
             df_det.to_csv(detailed_file, index=False)
-        except Exception as e:
-            return {"status": "error", "message": f"Error actualizando Plan Detallado: {e}", "camas": 0, "esquejes": 0}
+        except Exception:
+            pass
 
-    # 2. Actualizar PedidoConsolidado_master.xlsx
+    # 3. Espejo opcional en PedidoConsolidado_master.xlsx
     if os.path.exists(pedido_file):
         try:
             df_ped = pd.read_excel(pedido_file)
@@ -1329,7 +1349,6 @@ def aplicar_cancelaciones_a_planes_maestros(
                         idx = df_ped[mask].index[0]
                         val_act = pd.to_numeric(df_ped.at[idx, sem_ped], errors='coerce') or 0
                         df_ped.at[idx, sem_ped] = max(0, int(round(val_act - esq_canc)))
-                        afectados_ped += 1
 
             df_ped = df_ped.drop(columns=['Var_Norm'], errors='ignore')
             cols_sem = [c for c in df_ped.columns if str(c).startswith('S202')]
@@ -1338,8 +1357,8 @@ def aplicar_cancelaciones_a_planes_maestros(
 
             with pd.ExcelWriter(pedido_file, engine='xlsxwriter') as writer:
                 df_ped.to_excel(writer, sheet_name='Hoja1', index=False)
-        except Exception as e:
-            return {"status": "error", "message": f"Error actualizando Pedido Master: {e}", "camas": 0, "esquejes": 0}
+        except Exception:
+            pass
 
     return {
         "status": "success",

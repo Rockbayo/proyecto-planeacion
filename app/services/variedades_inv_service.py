@@ -13,6 +13,7 @@ Permite:
 
 import os
 import io
+import logging
 from datetime import timedelta
 import pandas as pd
 import numpy as np
@@ -21,6 +22,8 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 from app.models.models import Siembra, Ubicacion, Variedad
+
+logger = logging.getLogger(__name__)
 
 CSV_VARIEDADES_INV_PATH = os.path.join("data", "datos_variedades_inv.csv")
 EXCEL_ANALITICA_PATH = os.path.join("archive", "Analitica_Planeacion_2.0.xlsm")
@@ -68,7 +71,7 @@ def inicializar_datos_variedades_inv() -> pd.DataFrame:
             df.to_csv(CSV_VARIEDADES_INV_PATH, index=False, encoding="utf-8-sig")
             return df
         except Exception as e:
-            print(f"Error extrayendo Datos_Variedades: {e}")
+            logger.error(f"Error extrayendo Datos_Variedades: {e}")
 
     return pd.DataFrame(columns=COLS_FICHA_INV)
 

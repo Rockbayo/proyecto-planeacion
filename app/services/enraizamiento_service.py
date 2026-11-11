@@ -1,6 +1,6 @@
 import os
-import glob
 import json
+import logging
 from datetime import date, timedelta
 import pandas as pd
 from sqlalchemy.orm import Session
@@ -11,6 +11,8 @@ from app.services.mva_service import (
     generar_plan_mva,
     sincronizar_plan_detallado_desde_pedido_master
 )
+
+logger = logging.getLogger(__name__)
 from app.services.ocupacion_service import (
     resolver_bloque_tentativo, 
     calcular_ocupacion_semanal_52w,
@@ -20,30 +22,29 @@ from app.services.ocupacion_service import (
 
 def asegurar_sincronizacion_pedido_y_plan_detallado(db: Session = None, archivo_pedido: str = "PedidoConsolidado_master.xlsx") -> None:
     """
-    Verifica si el archivo maestro de pedidos ha sido actualizado o si el plan detallado no existe,
-    y ejecuta la sincronización automática de tallos y esquejes sin cifras estáticas.
+    Verifica que la base de datos SQLite (tabla plan_aprobado_detallado) esté sincronizada
+    con pedidos_consolidados de forma determinística sin depender de archivos estáticos.
     """
-    detailed_file = "Plan_Aprobado_Detallado.csv"
-    if archivo_pedido and os.path.exists(archivo_pedido):
-        necesita_sync = False
-        if not os.path.exists(detailed_file):
-            necesita_sync = True
-        else:
-            try:
-                if os.path.getmtime(archivo_pedido) > os.path.getmtime(detailed_file):
-                    necesita_sync = True
-            except Exception:
-                necesita_sync = True
-                
-        if necesita_sync:
-            try:
-                sincronizar_plan_detallado_desde_pedido_master(
-                    master_filepath=archivo_pedido,
-                    detailed_filepath=detailed_file,
-                    db=db
-                )
-            except Exception:
-                pass
+    from app.models.models import PlanAprobadoDetallado, PedidoConsolidado
+
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    try:
+        count_det = db.query(PlanAprobadoDetallado).count()
+        count_ped = db.query(PedidoConsolidado).count()
+        if count_det == 0 and count_ped > 0:
+            sincronizar_plan_detallado_desde_pedido_master(
+                master_filepath=archivo_pedido if (archivo_pedido and os.path.exists(archivo_pedido)) else None,
+                detailed_filepath="Plan_Aprobado_Detallado.csv",
+                db=db
+            )
+    except Exception:
+        pass
+    finally:
+        if close_db:
+            db.close()
 
 
 # Constantes Maestras de Enraizamiento y Propagación
@@ -357,16 +358,10 @@ def obtener_semanas_enraizamiento_disponibles(
             except Exception:
                 pass
 
-    # Modo plataforma base o fallback
-    if not os.path.exists(archivo_pedido):
-        candidatos = glob.glob("PedidoConsolidado*.xlsx") + glob.glob("*pedido*.xlsx")
-        archivo_pedido = candidatos[0] if candidatos else None
-
-    if not archivo_pedido or not os.path.exists(archivo_pedido):
-        return []
-
+    # Modo plataforma base o fallback consultando SQLite directamente
     try:
-        df_mrp = generar_plan_mva(archivo_pedido, week_is="Pedido")
+        ped_src = archivo_pedido if (archivo_pedido and os.path.exists(archivo_pedido)) else None
+        df_mrp = generar_plan_mva(filepath=ped_src, week_is="Pedido")
         if df_mrp.empty or 'Semana_Siembra' not in df_mrp.columns:
             return []
 
@@ -425,6 +420,8 @@ def calcular_dia_tentativo_enraizamiento(dia_pico: int = 0) -> str:
 def nivelar_distribucion_diaria(lotes: list[dict], horas_jornada: dict = None) -> list[dict]:
     """
     Nivela los lotes de enraizamiento a lo largo de la semana (Lunes a Sábado).
+    Prioriza lotes críticos de alta temporada o aceleración de ciclo (ej. Skylie, Madres)
+    en los primeros días de la semana (Lunes y Martes) para ganar 3-5 días fenológicos.
     Si un día está sobrecargado respecto a sus horas disponibles, redistribuye lotes completos
     hacia los días con capacidad disponible, manteniendo la integridad del lote de variedad.
     """
@@ -432,7 +429,7 @@ def nivelar_distribucion_diaria(lotes: list[dict], horas_jornada: dict = None) -
         horas_jornada = HORAS_JORNADA.copy()
 
     total_horas = sum(horas_jornada.values()) or TOTAL_HORAS_SEMANA_ESTANDAR
-    total_esquejes = sum(l['Esquejes'] for l in lotes)
+    total_esquejes = sum(l.get('Esquejes', 0) for l in lotes)
     
     if total_esquejes == 0:
         for l in lotes:
@@ -449,27 +446,57 @@ def nivelar_distribucion_diaria(lotes: list[dict], horas_jornada: dict = None) -
     max_por_dia = {d: target_por_dia[d] * 1.20 for d in target_por_dia}
     carga_actual = {d: 0 for d in target_por_dia}
 
-    lotes_ordenados = sorted(lotes, key=lambda x: x['Esquejes'], reverse=True)
+    # Ordenar lotes:
+    # 1. Primero los lotes con Prioridad_Clavado_Temprano (Lunes / Martes)
+    # 2. Luego por volumen de esquejes descendente
+    lotes_ordenados = sorted(
+        lotes, 
+        key=lambda x: (
+            0 if x.get('Prioridad_Clavado_Temprano', False) else 1,
+            -x.get('Esquejes', 0)
+        )
+    )
     dias_activos = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
 
     for lote in lotes_ordenados:
-        dia_tentativo = lote.get('Dia_Tentativo', 'Jueves')
+        es_temprano = lote.get('Prioridad_Clavado_Temprano', False)
+        dia_tentativo = lote.get('Dia_Tentativo', 'Lunes' if es_temprano else 'Jueves')
         if dia_tentativo not in carga_actual or dia_tentativo == 'Domingo':
-            dia_tentativo = 'Jueves'
+            dia_tentativo = 'Lunes' if es_temprano else 'Jueves'
 
-        # Si cabe dentro del día tentativo sin superar el techo máximo
-        if (carga_actual[dia_tentativo] + lote['Esquejes']) <= max_por_dia[dia_tentativo]:
-            lote['Dia_Programado'] = dia_tentativo
-            carga_actual[dia_tentativo] += lote['Esquejes']
+        # Si el lote tiene prioridad de clavado temprano, intentar Lunes primero, luego Martes
+        if es_temprano:
+            if (carga_actual.get('Lunes', 0) + lote['Esquejes']) <= max_por_dia.get('Lunes', 999999):
+                lote['Dia_Programado'] = 'Lunes'
+                carga_actual['Lunes'] += lote['Esquejes']
+            elif (carga_actual.get('Martes', 0) + lote['Esquejes']) <= max_por_dia.get('Martes', 999999):
+                lote['Dia_Programado'] = 'Martes'
+                carga_actual['Martes'] += lote['Esquejes']
+            elif (carga_actual.get(dia_tentativo, 0) + lote['Esquejes']) <= max_por_dia.get(dia_tentativo, 999999):
+                lote['Dia_Programado'] = dia_tentativo
+                carga_actual[dia_tentativo] += lote['Esquejes']
+            else:
+                dias_candidatos = sorted(
+                    dias_activos,
+                    key=lambda d: (carga_actual[d] / target_por_dia[d]) if target_por_dia[d] > 0 else 999
+                )
+                dia_elegido = dias_candidatos[0]
+                lote['Dia_Programado'] = dia_elegido
+                carga_actual[dia_elegido] += lote['Esquejes']
         else:
-            # Buscar el día con mayor holgura relativa (Menor % de ocupación vs target)
-            dias_candidatos = sorted(
-                dias_activos,
-                key=lambda d: (carga_actual[d] / target_por_dia[d]) if target_por_dia[d] > 0 else 999
-            )
-            dia_elegido = dias_candidatos[0]
-            lote['Dia_Programado'] = dia_elegido
-            carga_actual[dia_elegido] += lote['Esquejes']
+            # Lotes regulares
+            if (carga_actual[dia_tentativo] + lote['Esquejes']) <= max_por_dia[dia_tentativo]:
+                lote['Dia_Programado'] = dia_tentativo
+                carga_actual[dia_tentativo] += lote['Esquejes']
+            else:
+                # Buscar el día con mayor holgura relativa (Menor % de ocupación vs target)
+                dias_candidatos = sorted(
+                    dias_activos,
+                    key=lambda d: (carga_actual[d] / target_por_dia[d]) if target_por_dia[d] > 0 else 999
+                )
+                dia_elegido = dias_candidatos[0]
+                lote['Dia_Programado'] = dia_elegido
+                carga_actual[dia_elegido] += lote['Esquejes']
 
         lote['Es_Nivelado'] = (lote['Dia_Programado'] != lote.get('Dia_Tentativo', 'Lunes'))
 
@@ -480,6 +507,133 @@ def nivelar_distribucion_diaria(lotes: list[dict], horas_jornada: dict = None) -
             lote['Es_Nivelado'] = False
 
     return lotes
+
+def aplicar_nivelacion_autonoma_sop(
+    lotes: list[dict],
+    plan_comercial_map: dict,
+    harvest_forecast_map: dict
+) -> tuple[list[dict], dict]:
+    """
+    Motor Autónomo de Nivelación S&OP (Adelanto Fast-Track y Desplazamiento de Siembra):
+    Toma decisiones autónomas e inteligentes sobre cada lote para nivelar cosechas:
+    
+    1. ADELANTO AUTÓNOMO (Fast-Track por Déficit):
+       Si la semana anterior de cosecha (w_c - 1) presenta un déficit de tallos vs el Plan Comercial,
+       y este lote tiene programada su cosecha en w_c, el sistema decide AUTOMÁTICAMENTE adelantar
+       el clavado a la semana de recepción (omitiendo el búfer de frío estándar de 1 semana).
+       -> Gana 7 días de calendario (1 semana fenológica completa).
+       -> Siembra efectiva = w_s - 1. Cosecha efectiva = w_c - 1.
+       -> Prioridad de clavado: LUNES o MARTES garantizado.
+       -> Rescata tallos para cubrir la meta comercial sin favores a propagación.
+       
+    2. DESPLAZAMIENTO AUTÓNOMO (Buffer Frío +1 sem por Sobrecupo):
+       Si en la semana actual (w_c) la variedad presenta sobreproducción (>115% de la meta del Plan)
+       y la semana siguiente (w_c + 1) tiene déficit o holgura de capacidad disponible,
+       el sistema decide AUTOMÁTICAMENTE correr la siembra 1 semana reteniendo el esqueje en frío controlado.
+       -> Siembra efectiva = w_s + 1. Cosecha efectiva = w_c + 1.
+       -> Descongestiona poscosecha y evita sobreoferta devaluada.
+       
+    3. CALENDARIO ESTÁNDAR:
+       Si el lote se encuentra en meta equilibrada (85% a 115%), mantiene el calendario estándar.
+    """
+    h_map = dict(harvest_forecast_map)
+    tot_adel = 0
+    tot_posp = 0
+    tallos_resc = 0.0
+    tallos_desc = 0.0
+
+    for lote in lotes:
+        v_low = str(lote.get('Variedad', '')).strip().lower()
+        sem_c = str(lote.get('Semana_Cosecha', '')).replace('S', '').split('.')[0].strip()
+        sem_s = str(lote.get('Semana_Siembra', '')).replace('S', '').split('.')[0].strip()
+        sem_e = str(lote.get('Semana_Enraizamiento', '')).replace('S', '').split('.')[0].strip()
+        sem_c_prev = restar_semanas_iso(sem_c, 1)
+        sem_c_next = sumar_semanas_iso(sem_c, 1)
+        sem_s_prev = restar_semanas_iso(sem_s, 1)
+        sem_s_next = sumar_semanas_iso(sem_s, 1)
+        tallos = lote.get('Tallos_Esperados', 0)
+
+        # 1. Evaluar Déficit en semana anterior (w_c - 1) -> Adelanto Fast-Track
+        meta_prev = plan_comercial_map.get((v_low, sem_c_prev), 0)
+        fc_prev = h_map.get((v_low, sem_c_prev), 0)
+        def_prev = meta_prev - fc_prev
+
+        if def_prev >= 2500:
+            decision = "⚡ Adelantado Automático (Fast-Track)"
+            tipo = "Adelanto"
+            lote['Semana_Siembra_Original'] = sem_s
+            lote['Semana_Cosecha_Original'] = sem_c
+            lote['Semana_Siembra'] = sem_s_prev
+            lote['Semana_Cosecha'] = sem_c_prev
+            lote['Semana_Siembra_Efectiva'] = sem_s_prev
+            lote['Semana_Cosecha_Efectiva'] = sem_c_prev
+            lote['Semana_Enraizamiento_Efectiva'] = restar_semanas_iso(sem_e, 1)
+            lote['Decision_SOP'] = decision
+            lote['Tipo_Maniobra'] = tipo
+            lote['Prioridad_Clavado_Temprano'] = True
+            lote['Dia_Tentativo'] = 'Lunes'
+            lote['Etiqueta_Prioridad'] = "⚡ Fast-Track Automático (Lunes/Martes)"
+            resc = min(tallos, int(round(def_prev)))
+            lote['Tallos_Rescatados_Deficit'] = resc
+            lote['Tallos_Descongestionados'] = 0
+            lote['Motivo_SOP'] = f"Déficit en S{sem_c_prev[-2:]} ({int(round(def_prev)):,} tll): Clavado Inmediato rescata {resc:,} tll"
+            h_map[(v_low, sem_c_prev)] = fc_prev + tallos
+            h_map[(v_low, sem_c)] = h_map.get((v_low, sem_c), tallos) - tallos
+            tot_adel += 1
+            tallos_resc += resc
+            continue
+
+        # 2. Evaluar Sobrecupo en semana actual (w_c) -> Desplazamiento Siembra +1 sem
+        meta_curr = plan_comercial_map.get((v_low, sem_c), 0)
+        fc_curr = h_map.get((v_low, sem_c), tallos)
+        sobrecupo_curr = fc_curr - (meta_curr * 1.15)
+        meta_next = plan_comercial_map.get((v_low, sem_c_next), 0)
+        fc_next = h_map.get((v_low, sem_c_next), 0)
+
+        if sobrecupo_curr >= 2500 and (fc_next < (meta_next * 1.15) or meta_next > fc_next):
+            decision = "⏳ Pospuesto Automático (Buffer Frío +1 sem)"
+            tipo = "Pospuesto"
+            lote['Semana_Siembra_Original'] = sem_s
+            lote['Semana_Cosecha_Original'] = sem_c
+            lote['Semana_Siembra'] = sem_s_next
+            lote['Semana_Cosecha'] = sem_c_next
+            lote['Semana_Siembra_Efectiva'] = sem_s_next
+            lote['Semana_Cosecha_Efectiva'] = sem_c_next
+            lote['Semana_Enraizamiento_Efectiva'] = sumar_semanas_iso(sem_e, 1)
+            lote['Decision_SOP'] = decision
+            lote['Tipo_Maniobra'] = tipo
+            lote['Prioridad_Clavado_Temprano'] = False
+            lote['Etiqueta_Prioridad'] = "⏳ Desplazamiento Siembra +1 Sem"
+            desc = min(tallos, int(round(sobrecupo_curr)))
+            lote['Tallos_Descongestionados'] = desc
+            lote['Tallos_Rescatados_Deficit'] = 0
+            lote['Motivo_SOP'] = f"Sobrecupo en S{sem_c[-2:]} (+{int(round(sobrecupo_curr)):,} tll): Desplaza siembra a S{sem_s_next[-2:]} para nivelar S{sem_c_next[-2:]}"
+            h_map[(v_low, sem_c)] = fc_curr - tallos
+            h_map[(v_low, sem_c_next)] = fc_next + tallos
+            tot_posp += 1
+            tallos_desc += desc
+            continue
+
+        # 3. Calendario Estándar
+        lote['Semana_Siembra_Original'] = sem_s
+        lote['Semana_Cosecha_Original'] = sem_c
+        lote['Semana_Siembra_Efectiva'] = sem_s
+        lote['Semana_Cosecha_Efectiva'] = sem_c
+        lote['Semana_Enraizamiento_Efectiva'] = sem_e
+        lote['Decision_SOP'] = "🟢 Calendario Estándar"
+        lote['Tipo_Maniobra'] = "Estándar"
+        lote['Tallos_Rescatados_Deficit'] = 0
+        lote['Tallos_Descongestionados'] = 0
+        lote['Motivo_SOP'] = "En meta de plan comercial (flujo óptimo)"
+
+    summary = {
+        'lotes_adelantados_sop': tot_adel,
+        'lotes_pospuestos_sop': tot_posp,
+        'lotes_estandar_sop': len(lotes) - tot_adel - tot_posp,
+        'tallos_rescatados_deficit': int(round(tallos_resc)),
+        'tallos_descongestionados': int(round(tallos_desc))
+    }
+    return lotes, summary
 
 def calcular_mano_obra_enraizamiento(esquejes_por_dia: dict, config_cuadrilla: dict = None) -> dict:
     """
@@ -635,16 +789,10 @@ def generar_plano_enraizamiento_semanal(
                 pass
 
     if df_sem.empty:
-        if not os.path.exists(archivo_pedido):
-            candidatos = glob.glob("PedidoConsolidado*.xlsx") + glob.glob("*pedido*.xlsx")
-            archivo_pedido = candidatos[0] if candidatos else None
-
-        if not archivo_pedido or not os.path.exists(archivo_pedido):
-            return {"error": "Archivo de Pedido Consolidado no encontrado."}
-
-        df_mrp = generar_plan_mva(archivo_pedido, week_is="Pedido")
+        ped_src = archivo_pedido if (archivo_pedido and os.path.exists(archivo_pedido)) else None
+        df_mrp = generar_plan_mva(filepath=ped_src, week_is="Pedido")
         if df_mrp.empty or 'Semana_Siembra' not in df_mrp.columns:
-            return {"error": "El pedido no contiene órdenes de siembra válidas."}
+            return {"error": "El pedido consolidado no contiene órdenes de siembra válidas en SQLite."}
 
         df_sem = df_mrp[df_mrp['Semana_Siembra'] == str(sem_siembra)].copy()
 
@@ -674,6 +822,33 @@ def generar_plano_enraizamiento_semanal(
     # Cosecha comercial estimada (~11 semanas post-siembra como default)
     sem_c_global = sumar_semanas_iso(sem_siembra, 11)
     temporada_cosecha = clasificar_temporada_semana(int(sem_c_global) if sem_c_global.isdigit() else 202704)
+
+    # Cargar Plan Aprobado Comercial directamente desde SQLite para Doble Verificación S&OP (Pedido vs Plan)
+    plan_comercial_map = {}
+    try:
+        from app.services.database_sync_service import obtener_plan_aprobado_df, obtener_plan_aprobado_detallado_df
+        df_plan_com = obtener_plan_aprobado_df(db=db)
+        if not df_plan_com.empty:
+            col_cap_nom = "Tallos a Producir (Capacidad)" if "Tallos a Producir (Capacidad)" in df_plan_com.columns else "Tallos Pedidos (Plan)"
+            df_plan_com['Var_Norm'] = df_plan_com['Variedad'].astype(str).str.strip().str.lower()
+            df_plan_com['Sem_Norm'] = df_plan_com['Semana'].astype(str).str.split('.').str[0].str.strip()
+            plan_comercial_map = df_plan_com.groupby(['Var_Norm', 'Sem_Norm'])[col_cap_nom].sum().to_dict()
+    except Exception:
+        plan_comercial_map = {}
+
+    # Cargar proyección global de cosecha directamente desde SQLite
+    harvest_forecast_map = {}
+    try:
+        df_p_det = obtener_plan_aprobado_detallado_df(db=db)
+        if not df_p_det.empty:
+            df_p_det['V_Norm'] = df_p_det['Variedad'].astype(str).str.strip().str.lower()
+            df_p_det['Sem_C_Norm'] = df_p_det['Semana_Cosecha'].astype(str).str.replace('S', '').str.split('.').str[0].str.strip()
+            if 'Tallos_Esperados' in df_p_det.columns:
+                harvest_forecast_map = df_p_det.groupby(['V_Norm', 'Sem_C_Norm'])['Tallos_Esperados'].sum().to_dict()
+            else:
+                harvest_forecast_map = df_p_det.groupby(['V_Norm', 'Sem_C_Norm'])['Esquejes'].sum().to_dict()
+    except Exception:
+        harvest_forecast_map = {}
 
     for _, row in df_sem.iterrows():
         v_nom = str(row['Variedad']).strip()
@@ -734,6 +909,40 @@ def generar_plano_enraizamiento_semanal(
         # Día tentativo fenológico (Pico Jueves)
         dia_tentativo = calcular_dia_tentativo_enraizamiento(dia_pico)
 
+        # -------------------------------------------------------------
+        # DOBLE VERIFICACIÓN: PEDIDO VS PLAN DE PRODUCCIÓN COMERCIAL
+        # -------------------------------------------------------------
+        sem_c_clean = str(sem_cosecha_var).replace('S', '').split('.')[0].strip()
+        tallos_plan_meta = plan_comercial_map.get((v_nom.lower(), sem_c_clean), 0)
+        esq_plan_meta = int(round(tallos_plan_meta / aprov_pp)) if (aprov_pp > 0 and tallos_plan_meta > 0) else esq_enraizamiento
+        camas_plan_meta = round(esq_plan_meta / 5200.0, 1)
+
+        if tallos_plan_meta > 0:
+            cump_plan_pct = round((tallos_esperados / tallos_plan_meta) * 100.0, 1)
+            dif_esq_plan = esq_enraizamiento - esq_plan_meta
+            if cump_plan_pct > 115.0 and dif_esq_plan >= 5200:
+                camas_exc = int(dif_esq_plan // 5200)
+                alerta_plan = f"⚠️ Sobrecupo Plan ({cump_plan_pct}%): +{camas_exc} cam exc"
+                estado_plan = "🟡 Sobrecupo Plan"
+            elif cump_plan_pct < 85.0:
+                alerta_plan = f"🟡 Déficit vs Plan ({cump_plan_pct}%)"
+                estado_plan = "🔴 Déficit Plan"
+            else:
+                alerta_plan = f"🟢 En Meta ({cump_plan_pct}%)"
+                estado_plan = "🟢 En Meta"
+        else:
+            cump_plan_pct = 100.0
+            dif_esq_plan = 0
+            alerta_plan = "⚪ Fuera de Plan / Sin Meta"
+            estado_plan = "⚪ Sin Meta"
+
+        # Prioridad de Clavado Temprano (Días 1 y 2: Lunes y Martes):
+        # - Variedades con desfase de hombro para aceleración (Skylie)
+        # - Lotes cuya cosecha entra en Madres, San Valentín o pico comercial
+        es_alta_temp = any(t in temp_cosecha_var.lower() for t in ["madre", "valentin", "navidad", "pico"])
+        es_acelerable = bool(v_nom.lower() in ['skylie'] or es_alta_temp or 'madre' in temporada_cosecha.lower())
+        etiqueta_prioridad = "🚀 Clavado Temprano (Lunes/Martes)" if es_acelerable else "Clavado Regular"
+
         lotes_raw.append({
             "Flor": flor,
             "Color": color,
@@ -756,7 +965,16 @@ def generar_plano_enraizamiento_semanal(
             "Semana_Cosecha": sem_cosecha_var,
             "Temporada": temp_cosecha_var,
             "Es_Extemporaneo": False,
-            "Observaciones": ""
+            "Observaciones": "",
+            "Esquejes_Meta_Plan": esq_plan_meta,
+            "Tallos_Plan_Meta": int(round(tallos_plan_meta)),
+            "Camas_Meta_Plan": camas_plan_meta,
+            "Cumplimiento_Plan_%": cump_plan_pct,
+            "Diferencia_Esquejes_Plan": dif_esq_plan,
+            "Alerta_Doble_Verif": alerta_plan,
+            "Estado_Doble_Verif": estado_plan,
+            "Prioridad_Clavado_Temprano": es_acelerable,
+            "Etiqueta_Prioridad": etiqueta_prioridad
         })
 
     # Sincronización dinámica con Ajustes de Inventario y Compensaciones (si existen)
@@ -857,6 +1075,9 @@ def generar_plano_enraizamiento_semanal(
                             "Observaciones": ""
                         })
                         es_ajustado = True
+
+    # Aplicar Motor Autónomo de Nivelación S&OP (Adelanto Fast-Track por Déficit y Desplazamiento por Sobrecupo)
+    lotes_raw, resumen_sop = aplicar_nivelacion_autonoma_sop(lotes_raw, plan_comercial_map, harvest_forecast_map)
 
     # Nivelar distribución a lo largo de la semana (Lunes a Sábado)
     lotes_nivelados = nivelar_distribucion_diaria(lotes_raw)
@@ -983,13 +1204,25 @@ def generar_plano_enraizamiento_semanal(
         "kpis": {
             "total_esquejes": tot_esq_sem,
             "total_esquejes_pedido": sum(l.get('Esquejes_Pedido', l['Esquejes']) for l in lotes_nivelados),
+            "total_esquejes_plan": sum(l.get('Esquejes_Meta_Plan', l['Esquejes']) for l in lotes_nivelados),
             "total_bandejas": res_mano_obra['total_bandejas'],
             "total_camas": round(sum(l['Camas_Campo'] for l in lotes_nivelados), 1),
+            "total_camas_plan": round(sum(l.get('Camas_Meta_Plan', l['Camas_Campo']) for l in lotes_nivelados), 1),
             "num_lotes": len(lotes_nivelados),
             "horas_requeridas": res_mano_obra['total_horas_requeridas'],
             "operarios_promedio": res_mano_obra['promedio_operarios_requeridos'],
             "rendimiento_ponderado": res_mano_obra['rendimiento_ponderado'],
             "tallos_esperados": sum(l['Tallos_Esperados'] for l in lotes_nivelados),
+            "tallos_plan_meta": sum(l.get('Tallos_Plan_Meta', 0) for l in lotes_nivelados),
+            "lotes_sobrecupo_plan": sum(1 for l in lotes_nivelados if "Sobrecupo" in l.get('Estado_Doble_Verif', '')),
+            "lotes_deficit_plan": sum(1 for l in lotes_nivelados if "Déficit" in l.get('Estado_Doble_Verif', '')),
+            "lotes_en_meta_plan": sum(1 for l in lotes_nivelados if "En Meta" in l.get('Estado_Doble_Verif', '')),
+            "lotes_clavado_temprano": sum(1 for l in lotes_nivelados if l.get('Prioridad_Clavado_Temprano', False)),
+            "lotes_adelantados_sop": resumen_sop.get('lotes_adelantados_sop', 0),
+            "lotes_pospuestos_sop": resumen_sop.get('lotes_pospuestos_sop', 0),
+            "lotes_estandar_sop": resumen_sop.get('lotes_estandar_sop', len(lotes_nivelados)),
+            "tallos_rescatados_deficit": resumen_sop.get('tallos_rescatados_deficit', 0),
+            "tallos_descongestionados": resumen_sop.get('tallos_descongestionados', 0),
             "base_capacidad": base_capacidad
         },
         "es_ajustado_inventario": es_ajustado
@@ -1897,7 +2130,7 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
                 if close_sess:
                     session.close()
         except Exception as e_sql:
-            print(f"Aviso SQLite inventario_esquejes: {e_sql}")
+            logger.warning(f"Aviso SQLite inventario_esquejes: {e_sql}")
 
         # Normalizar nombres Recepción / Recibidos
         if 'Esquejes_Recepcion' not in df_copy.columns and 'Esquejes_Recibidos' in df_copy.columns:
@@ -1969,7 +2202,7 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
 
         return True
     except Exception as e:
-        print(f"Error al guardar inventario recepción: {e}")
+        logger.error(f"Error al guardar inventario recepción: {e}")
         return False
 
 # Alias para compatibilidad con código existente
@@ -2239,10 +2472,21 @@ def sincronizar_plan_detallado_con_inventario_ajustado(
             df_det = pd.concat([df_det, df_new], ignore_index=True)
 
         df_det = df_det.drop(columns=['Sem_Enr_Clean', 'Var_Norm'], errors='ignore')
-        df_det.to_csv(detailed_file, index=False)
+        try:
+            df_det.to_csv(detailed_file, index=False)
+        except Exception:
+            pass
+
+        # Sincronizar atómicamente SQLite plan_aprobado_detallado
+        try:
+            from app.services.database_sync_service import sincronizar_plan_aprobado_detallado
+            sincronizar_plan_aprobado_detallado(db=db, forzar=True, file_path=detailed_file)
+        except Exception as e_sql:
+            logger.warning(f"Aviso sync SQLite plan_aprobado_detallado tras inventario: {e_sql}")
+
         return True
     except Exception as e:
-        print(f"Error sincronizando Plan_Aprobado_Detallado con inventario: {e}")
+        logger.error(f"Error sincronizando Plan_Aprobado_Detallado con inventario: {e}")
         return False
 
 
@@ -2643,7 +2887,7 @@ def aprobar_ejecucion_y_descontar_inventario(
                 session.commit()
             except Exception as e_sqlcierre:
                 session.rollback()
-                print(f"Aviso SQLite cierre_enraizamiento: {e_sqlcierre}")
+                logger.warning(f"Aviso SQLite cierre_enraizamiento: {e_sqlcierre}")
             finally:
                 session.close()
         except Exception:
@@ -2830,7 +3074,10 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
         df_copy['Estado'] = df_copy.apply(calc_estado, axis=1)
 
         if 'Semana_Siembra_Proyectada' not in df_copy.columns or df_copy['Semana_Siembra_Proyectada'].isna().any():
-            df_copy['Semana_Siembra_Proyectada'] = sumar_semanas_iso(sem, SEMANAS_ENRAIZAMIENTO)
+            if 'Semana_Siembra' in df_copy.columns and df_copy['Semana_Siembra'].notna().all():
+                df_copy['Semana_Siembra_Proyectada'] = df_copy['Semana_Siembra'].apply(normalizar_codigo_semana)
+            else:
+                df_copy['Semana_Siembra_Proyectada'] = sumar_semanas_iso(sem, SEMANAS_ENRAIZAMIENTO)
         else:
             df_copy['Semana_Siembra_Proyectada'] = df_copy['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
 
@@ -2871,7 +3118,7 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
                 if close_sess:
                     session.close()
         except Exception as e_sqlej:
-            print(f"Aviso SQLite ejecucion_enraizamiento: {e_sqlej}")
+            logger.warning(f"Aviso SQLite ejecucion_enraizamiento: {e_sqlej}")
 
         # 3. Sincronización Downstream en CSV (Ejecucion_Real_Enraizamiento.csv)
         if os.path.exists(ARCHIVO_EJECUCION_REAL):
@@ -2899,7 +3146,7 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
         df_final.to_csv(ARCHIVO_EJECUCION_REAL, index=False, encoding='utf-8')
         return True
     except Exception as e:
-        print(f"Error al guardar ejecucion real: {e}")
+        logger.error(f"Error al guardar ejecucion real: {e}")
         return False
 
 
@@ -3170,7 +3417,7 @@ def cargar_historico_enraizamiento(tipo_registro: str = "cierres", db: Session =
             df['Semana_Enraizamiento'] = df['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
         return df
     except Exception as e:
-        print(f"Error al cargar historico ({arch}): {e}")
+        logger.error(f"Error al cargar historico ({arch}): {e}")
         return pd.DataFrame()
 
 
@@ -3226,5 +3473,5 @@ def guardar_correccion_historica(tipo_registro: str, df_corregido: pd.DataFrame,
 
         return True
     except Exception as e:
-        print(f"Error en guardar_correccion_historica: {e}")
+        logger.error(f"Error en guardar_correccion_historica: {e}")
         return False

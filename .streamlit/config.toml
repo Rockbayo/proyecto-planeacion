@@ -1,52 +1,43 @@
 # ==============================================================================
-# CONFIGURACIÓN VISUAL CORPORATIVA SAP FIORI HORIZON (ENTERPRISE HIGH-CONTRAST UI)
+# CONFIGURACIÓN VISUAL CORPORATIVA: INVERNADERO INDUSTRIAL (ENTERPRISE DARK)
 # ==============================================================================
 
 [theme]
-base = "light"
-primaryColor = "#0057D2"              # Azul corporativo primario SAP Horizon
-backgroundColor = "#F5F6F7"           # Fondo general de la aplicación (Canvas)
-secondaryBackgroundColor = "#FFFFFF"  # Fondo de tarjetas y encabezados (Surface)
-textColor = "#131E29"                 # Texto principal de alto contraste (WCAG AAA)
-borderColor = "#D5DADD"               # Bordes de tarjetas y divisores
+base = "dark"
+primaryColor = "#10B981"              # Esmeralda Neón Corporativo (Brote Tecnológico)
+backgroundColor = "#0F172A"           # Pizarra Metálica Oscura (Invernadero Industrial)
+secondaryBackgroundColor = "#1E293B"  # Superficie de Tarjetas y Menús
+textColor = "#F8FAFC"                 # Blanco Nieve de Alta Legibilidad
+borderColor = "#334155"               # Bordes Metálicos de Precisión
 showWidgetBorder = true
 showSidebarBorder = true
-baseRadius = "6px"                    # Redondeo sobrio institucional
-buttonRadius = "6px"
-font = "'Segoe UI':https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600;700&display=swap"
-headingFont = "'Segoe UI':https://fonts.googleapis.com/css2?family=Segoe+UI:wght@600;700&display=swap"
-codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
-baseFontSize = 15
-baseFontWeight = 400
-codeFontSize = "13px"
-headingFontSizes = ["26px", "20px", "16px", "14px", "13px", "12px"]
-headingFontWeights = [700, 600, 600, 600, 500, 500]
-linkUnderline = false
+baseRadius = "8px"
+buttonRadius = "8px"
+font = "sans serif"
 
-# Colores Semánticos SAP Fiori Horizon
-greenColor = "#106333"   # Confirmación / Estado Óptimo
-redColor = "#A61C1C"     # Alerta Crítica / Error
-yellowColor = "#7A4100"  # Atención / Advertencia
-orangeColor = "#E76500"  # Riesgo Operativo
-blueColor = "#0057D2"    # Plan Maestro / Demanda
-violetColor = "#7C3AED"  # Variedades Estratégicas
-grayColor = "#475569"    # Subtítulos y Metadatos
+# Colores Semánticos S&OP
+greenColor = "#10B981"   # Cumplimiento Óptimo / En Suelo
+redColor = "#EF4444"     # Alerta Crítica / Déficit
+yellowColor = "#F59E0B"  # Atención / Enraizamiento
+orangeColor = "#F97316"  # Riesgo Operativo
+blueColor = "#3B82F6"    # Demanda y Plan Maestro
+violetColor = "#8B5CF6"  # Variedades Estratégicas
+grayColor = "#64748B"    # Metadatos y Subtítulos
 
-# Paleta Oficial S&OP para Gráficas
+# Paleta S&OP para Gráficas
 chartCategoricalColors = [
-    "#0057D2",  # 1. Plan Maestro / Demanda Comercial (Azul SAP Horizon)
-    "#106333",  # 2. Oferta de Cosecha / En Campo (Verde Acento)
-    "#7A4100",  # 3. Solicitud de Propagación / Enraizamiento (Ámbar)
-    "#7C3AED",  # 4. Programación de Siembra (Púrpura)
-    "#0284C7",  # 5. Capacidad Ajustada (Celeste)
-    "#A61C1C",  # 6. Techo Físico / Capacidad Máxima (Rojo Alerta)
-    "#475569"   # 7. Línea Base Histórica (Gris Pizarra)
+    "#3B82F6",  # 1. Demanda Comercial / Plan Maestro
+    "#10B981",  # 2. Cosecha Efectiva / En Campo
+    "#F59E0B",  # 3. Propagación / Enraizamiento
+    "#8B5CF6",  # 4. Programación de Siembra
+    "#06B6D4",  # 5. Capacidad Ajustada
+    "#EF4444",  # 6. Techo Físico Finca
+    "#64748B"   # 7. Línea Base
 ]
 
-# Estilo de Tablas y DataFrames
-dataframeBorderColor = "#D5DADD"
-dataframeHeaderBackgroundColor = "#EDF0F2"
-dataframeHeaderTextColor = "#131E29"
+dataframeBorderColor = "#334155"
+dataframeHeaderBackgroundColor = "#1E293B"
+dataframeHeaderTextColor = "#F8FAFC"
 
 [client]
 toolbarMode = "minimal"
