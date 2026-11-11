@@ -1,8 +1,6 @@
 import pandas as pd
 import io
 import openpyxl
-from app.services.forecast_service import generar_forecast_13wk
-from app.core.database import SessionLocal
 from app.services.mva_service import extraer_semana_iso
 
 def procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan=None):

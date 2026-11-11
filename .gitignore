@@ -11,3 +11,5 @@ temp_plan_mva.xlsx
 
 *.db-shm
 *.db-wal
+scratch/*
+!scratch/.gitkeep
