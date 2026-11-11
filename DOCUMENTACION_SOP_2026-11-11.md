@@ -73,6 +73,18 @@ El sistema opera bajo reglas simétricas y matemáticamente blindadas para evita
   * **🟢 Siembra Directa:** Cuando la ocupación proyectada de la semana es $\le 1.120$ camas.
   * **🟡 Requiere Sustitución Quirúrgica:** Cuando la semana excede las 1.120 camas, indicando que debe liberarse suelo de mayor volumen o retrasar siembra mediante cuarto frío (hasta 14 días a 2–4°C).
 
+### 2.6. Blindaje de Proceso y Exclusión Mutua entre los 3 Pedidos
+* **1. Pedido Mensual (Horizonte Firme $\ge 24$ Semanas):**
+  * Programa regular consolidado de compras a largo plazo. Establece la base contractual con proveedores y propagación.
+* **2. Pedido Extemporáneo (Ventana Congelada $< 24$ Semanas):**
+  * Adiciones reactivas para cubrir quiebres fitosanitarios o desajustes biológicos que dejen la proyección por debajo del $95\%$ del plan.
+* **3. Cancelaciones (Ventana Congelada $< 24$ Semanas):**
+  * Reducciones de sobrecupos que superen el techo buffer del $105\%$, respetando lead time de preaviso y acotados al volumen previamente confirmado.
+* **4. Regla de Exclusión Mutua (Anti-Doble Vía):**
+  * Si una variedad en una semana de recepción tiene un **Pedido Extemporáneo activo**, queda **estrictamente blindada y excluida de sugerencias de cancelación** en esa misma semana.
+  * Si una variedad tiene una **Cancelación activa** en una semana, queda **excluida de sugerencias de extemporáneos** en esa misma semana.
+  * En la pestaña **Conciliación S&OP**, el auditor verifica automáticamente que $\text{Solapamientos} = 0$, asegurando paridad y congruencia absoluta.
+
 ---
 
 ## 3. Arquitectura del Módulo de Cédulas y Enraizamiento (Módulos 7 y 8)
