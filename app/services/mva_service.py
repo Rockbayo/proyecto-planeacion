@@ -831,12 +831,12 @@ def sincronizar_plan_detallado_desde_pedido_master(
 
 def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=None, horizonte_semanas=None):
     """
-    Arquitectura Oficial S&OP en 3 Tramos sin baches ni duplicaciones:
-    - Tramo 1 (sems_t1, 202645 a 202653): Inventario Vivo en Suelo (813 camas activas en Siembra).
-    - Tramo 2 (sems_t2, 202701 a 202706): Enraizamiento Ejecutado en Plataforma (estrictamente bancos S42, S43, S44 = 1,747,122 esquejes)
-      más la transición natural de lotes en suelo que terminan de cortar en 202701 a 202703 (San Valentín).
-    - Tramo 3 (sems_t3, 202707+): Pedido Consolidado Maestro de Material Vegetal aprobado en plataforma (siembras >= 202648),
-      cubriendo Madres y todo el horizonte comercial hasta 52 semanas.
+    Arquitectura Oficial S&OP en 3 Tramos sin baches, solapamientos ni duplicaciones:
+    - Tramo 1 (sems_t1, 10 semanas desde semana actual): Inventario Vivo en Suelo (lotes activos en Siembra).
+    - Tramo 2 (sems_t2, 4 semanas de empalme biológico): Enraizamiento Ejecutado en Bancos de Propagación
+      (semanas ejecutadas en plataforma que completan su ciclo hacia corte) más la transición de camas de suelo.
+    - Tramo 3 (sems_t3, en adelante hasta el horizonte de 52/91 semanas): Pedido Consolidado Maestro / S&OP Aprobado
+      para siembras futuras no ejecutadas, garantizando continuidad agronómica perfecta.
     """
     import os
     from datetime import timedelta, date
@@ -855,7 +855,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     var_dict = {v.nombre.strip().lower(): v for v in variedades_db}
     v_map = {v.nombre.strip().lower(): {'Flor': v.flor.strip(), 'Color': v.color.strip(), 'Variedad': v.nombre.strip()} for v in variedades_db}
 
-    # 1. Tramo 1: Base Suelo (Camas físicas activas en suelo)
+    # 1. Base Suelo (Camas físicas activas en suelo)
     siembras = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
     rec_suelo = []
     for s in siembras:
@@ -880,49 +880,133 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
             index='Variedad', columns='sem_corte', values='tallos', aggfunc='sum', fill_value=0.0
         ).reset_index()
 
-    # 2. Tramo 2: Enraizamiento Ejecutado en Plataforma (Bancos activos S42, S43, S44 = 1,747,122 esquejes)
+    # 2. Base Enraizamiento Ejecutado (Bancos de propagación activos con Roll-over y Merma Agronómica)
+    # Lógica de Negocio S&OP:
+    # 1. Si en una semana cerrada en campo la siembra física fue inferior al enraizamiento ejecutado,
+    #    el material remanente no sembrado se transfiere automáticamente a la semana siguiente
+    #    aplicándole un 2% de merma técnica por envejecimiento en banco / descarte de manipulación.
+    # 2. En la semana actual de siembra (202646), se toma lo que aún está PENDIENTE por sembrar
+    #    (Enraizamiento S43 - Siembra preliminar ya registrada en suelo) MÁS el saldo acumulado transferido.
+    # 3. Las semanas futuras de enraizamiento (S44, S45) entran completas hacia sus semanas de siembra proyectadas.
     df_enr = obtener_ejecucion_enraizamiento_df(db)
     df_bancos = pd.DataFrame()
+    max_sem_enr_ejecutada = 0
     if not df_enr.empty and 'Esquejes_Reales' in df_enr.columns:
         df_enr['Sem_Enr_Int'] = pd.to_numeric(df_enr['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
-        sems_bancos = [202642, 202643, 202644]
-        df_bancos = df_enr[df_enr['Sem_Enr_Int'].isin(sems_bancos) & (df_enr['Esquejes_Reales'] > 0)].copy()
-        df_bancos['Esquejes_Para_Siembra (Final)'] = df_bancos['Esquejes_Reales']
-        df_bancos['Semana_Siembra'] = df_bancos['Semana_Enraizamiento'].apply(lambda s: sumar_semanas_iso(str(s).split('.')[0], 3))
+        df_enr_activos = df_enr[df_enr['Esquejes_Reales'] > 0].copy()
+        if not df_enr_activos.empty:
+            max_sem_enr_ejecutada = int(df_enr_activos['Sem_Enr_Int'].max())
+            df_enr_activos['var_norm'] = df_enr_activos['Variedad'].astype(str).str.strip().str.lower()
+            df_enr_activos['sem_siembra_proy'] = df_enr_activos['Semana_Enraizamiento'].apply(
+                lambda s: sumar_semanas_iso(str(s).split('.')[0], 3)
+            )
+
+            # DataFrame auxiliar de plantas físicas en suelo por variedad y semana
+            df_s_aux = pd.DataFrame([
+                {
+                    'var_norm': s.variedad.nombre.strip().lower(),
+                    'sem_siembra': isocalendar_to_string(s.fecha_siembra),
+                    'plantas': s.plantas_sembradas
+                }
+                for s in siembras if s.fecha_siembra
+            ])
+
+            # Identificar semanas de siembra efectivamente cerradas (las estrictamente anteriores a la semana actual)
+            # En este contexto, semanas cerradas en campo son <= 202645
+            sems_cerradas_campo = sorted([s for s in df_s_aux['sem_siembra'].unique() if s < semana_actual])
+            
+            # Calcular roll-over histórico con merma del 2%
+            saldo_carry = {} # var_norm -> float
+            for sem_c in sems_cerradas_campo:
+                enr_sem = df_enr_activos[df_enr_activos['sem_siembra_proy'] == sem_c].groupby('var_norm')['Esquejes_Reales'].sum().to_dict()
+                suelo_sem = df_s_aux[df_s_aux['sem_siembra'] == sem_c].groupby('var_norm')['plantas'].sum().to_dict()
+                todas_vars_sem = set(enr_sem.keys()).union(set(suelo_sem.keys())).union(set(saldo_carry.keys()))
+                nuevo_carry = {}
+                for vn in todas_vars_sem:
+                    disp = enr_sem.get(vn, 0.0) + saldo_carry.get(vn, 0.0)
+                    sembr = suelo_sem.get(vn, 0.0)
+                    rem = disp - sembr
+                    if rem > 10.0: # tolerancia técnica mínima
+                        nuevo_carry[vn] = rem * 0.98 # -2% merma
+                saldo_carry = nuevo_carry
+
+            # Construir registros para la proyección de enraizamiento
+            recs_enr_proj = []
+            
+            # A. Para la semana actual (en proceso de siembra operativa):
+            e_act = df_enr_activos[df_enr_activos['sem_siembra_proy'] == semana_actual].groupby('var_norm')['Esquejes_Reales'].sum().to_dict()
+            s_act = df_s_aux[df_s_aux['sem_siembra'] == semana_actual].groupby('var_norm')['plantas'].sum().to_dict()
+            todas_vars_act = set(e_act.keys()).union(set(s_act.keys())).union(set(saldo_carry.keys()))
+            
+            for vn in todas_vars_act:
+                pend_sembrar = max(0.0, e_act.get(vn, 0.0) - s_act.get(vn, 0.0))
+                c_in = saldo_carry.get(vn, 0.0)
+                tot_sembrar = pend_sembrar + c_in
+                if tot_sembrar > 0 and vn in var_dict:
+                    vo = var_dict[vn]
+                    recs_enr_proj.append({
+                        'Variedad': vo.nombre,
+                        'Flor': vo.flor,
+                        'Color': vo.color,
+                        'Semana_Siembra': semana_actual,
+                        'Esquejes_Para_Siembra (Final)': tot_sembrar
+                    })
+
+            # B. Para las semanas futuras de bancos (que aún no tienen siembra en suelo, ej. S47, S48):
+            df_bancos_futuros = df_enr_activos[df_enr_activos['sem_siembra_proy'] > semana_actual].copy()
+            for _, r_bf in df_bancos_futuros.iterrows():
+                recs_enr_proj.append({
+                    'Variedad': r_bf['Variedad'],
+                    'Flor': r_bf.get('Flor', 'Standard'),
+                    'Color': r_bf.get('Color', 'Mix'),
+                    'Semana_Siembra': r_bf['sem_siembra_proy'],
+                    'Esquejes_Para_Siembra (Final)': r_bf['Esquejes_Reales']
+                })
+
+            df_bancos = pd.DataFrame(recs_enr_proj)
 
     df_proy_bancos = proyectar_cosecha_desde_mva(df_bancos, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict) if not df_bancos.empty else pd.DataFrame()
 
-    # 3. Tramo 3: Pedido Consolidado Maestro de Material Vegetal (Directo desde Base de Datos SQLite)
+    # 3. Base Pedido Consolidado Maestro (Directo desde Base de Datos SQLite)
+    # BLINDAJE: El pedido futuro toma siembras a partir de semanas de enraizamiento no ejecutadas
+    # Si la última semana ejecutada de enraizamiento es 202645, su siembra proyectada es 202648.
+    # Por lo tanto, el pedido futuro arranca estrictamente en siembras >= 202649 para no duplicar 202648.
     from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
     df_ped_fut = pd.DataFrame()
     df_det = obtener_plan_aprobado_detallado_df(db)
+    
+    if max_sem_enr_ejecutada > 0:
+        # 100% Móvil y Dinámico según calendario ISO:
+        # Se toma la última semana ejecutada de bancos, se proyecta su siembra (+3 semanas)
+        # y el pedido maestro toma a partir de la siguiente semana de siembra (+4 semanas en total).
+        sem_siem_umbral = int(sumar_semanas_iso(str(max_sem_enr_ejecutada), 4))
+    else:
+        sem_siem_umbral = int(sumar_semanas_iso(semana_actual, 3))
+
     if not df_det.empty and 'Esquejes' in df_det.columns:
         df_det['sem_siem_int'] = pd.to_numeric(df_det['Semana_Siembra'], errors='coerce').fillna(0).astype(int)
-        df_ped_fut = df_det[df_det['sem_siem_int'] >= 202648].copy()
+        df_ped_fut = df_det[df_det['sem_siem_int'] >= sem_siem_umbral].copy()
         df_ped_fut['Esquejes_Para_Siembra (Final)'] = df_ped_fut['Esquejes']
     elif os.path.exists("PedidoConsolidado_master.xlsx"):
         archivo_pedido_master = "PedidoConsolidado_master.xlsx"
         df_mva_ped = generar_plan_mva(archivo_pedido_master, week_is="Pedido")
         if not df_mva_ped.empty and 'Semana_Siembra' in df_mva_ped.columns:
             df_mva_ped['sem_siem_int'] = pd.to_numeric(df_mva_ped['Semana_Siembra'], errors='coerce').fillna(0).astype(int)
-            df_ped_fut = df_mva_ped[df_mva_ped['sem_siem_int'] >= 202648].copy()
+            df_ped_fut = df_mva_ped[df_mva_ped['sem_siem_int'] >= sem_siem_umbral].copy()
 
     df_proy_ped = proyectar_cosecha_desde_mva(df_ped_fut, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict) if not df_ped_fut.empty else pd.DataFrame()
 
-    # Segmentación Dinámica Oficial de los 3 Tramos
-    # Tramo 1 (sems_t1): Semanas del año actual cubiertas por el inventario vivo en suelo
-    sems_t1 = [s for s in semanas_futuras if s.startswith(semana_actual[:4])]
-    if not sems_t1 or len(sems_t1) < 4 or len(sems_t1) > 12:
-        sems_t1 = semanas_futuras[:9]
-        
-    sems_restantes = [s for s in semanas_futuras if s not in sems_t1]
+    # -------------------------------------------------------------
+    # Segmentación Dinámica y Canónica de los 3 Tramos S&OP
+    # -------------------------------------------------------------
+    # Tramo 1 (sems_t1): Estrictamente 10 semanas de Inventario Vivo en Suelo
+    sems_t1 = semanas_futuras[:10] if len(semanas_futuras) >= 10 else semanas_futuras
     
-    # Tramo 2 (sems_t2): Estrictamente 4 semanas de enraizamiento ejecutado (202701 a 202704)
-    sems_t2 = [s for s in sems_restantes if s in ['202701', '202702', '202703', '202704']]
-    if not sems_t2:
-        sems_t2 = sems_restantes[:4] if len(sems_restantes) >= 4 else sems_restantes
-        
-    # Tramo 3 (sems_t3): De ahí en adelante el Pedido Consolidado aprobado (202705+)
+    # Tramo 2 (sems_t2): Estrictamente 4 semanas de Enraizamiento Ejecutado en plataforma
+    sems_restantes = [s for s in semanas_futuras if s not in sems_t1]
+    sems_t2 = sems_restantes[:4] if len(sems_restantes) >= 4 else sems_restantes
+    
+    # Tramo 3 (sems_t3): De la semana 15 en adelante (Pedido Consolidado Aprobado MVA)
     sems_t3 = [s for s in sems_restantes if s not in sems_t2]
 
     def pivot_df(df_src, semanas):
@@ -935,18 +1019,25 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
             return pd.DataFrame(0.0, index=d['var_norm'].unique(), columns=semanas)
         return d.groupby('var_norm')[cols].sum().reindex(columns=semanas, fill_value=0.0)
 
-    # g1: Suelo en sems_t1
+    # g1: Suelo puro en las 10 semanas vivas (sems_t1)
     g1 = pivot_df(df_suelo_piv, sems_t1)
 
-    # g2: Enraizamiento Bancos S42-S44 + residuo de corte de suelo en sems_t2 (4 semanas: 202701 a 202704)
+    # g2: Enraizamiento en bancos para sems_t2 + remanente biológico de suelo + flor del Pedido Aprobado en transición
+    # BLINDAJE S&OP: Las semanas de transición (ej. 202705 y 202706) reciben la flor de los bancos ejecutados
+    # MÁS la flor que el Pedido Consolidado Aprobado proyecta cosechar en esas mismas semanas para evitar
+    # que queden castigadas o desabastecidas artificialmente sin el pedido comercial.
     g2_bancos = pivot_df(df_proy_bancos, sems_t2)
     g2_suelo = pivot_df(df_suelo_piv, sems_t2)
-    vars_g2 = sorted(list(set(list(g2_bancos.index) + list(g2_suelo.index))))
+    g2_ped = pivot_df(df_proy_ped, sems_t2)
+    
+    vars_g2 = sorted(list(set(list(g2_bancos.index) + list(g2_suelo.index) + list(g2_ped.index))))
     g2 = g2_bancos.reindex(index=vars_g2, fill_value=0.0).add(
         g2_suelo.reindex(index=vars_g2, fill_value=0.0), fill_value=0.0
+    ).add(
+        g2_ped.reindex(index=vars_g2, fill_value=0.0), fill_value=0.0
     )
 
-    # g3: Pedido Consolidado Maestro en sems_t3 (202705+) + remanente biológico de bancos en 202705-202706
+    # g3: Pedido Consolidado Maestro en sems_t3 + remanente biológico de bancos
     g3_ped = pivot_df(df_proy_ped, sems_t3)
     g3_bancos = pivot_df(df_proy_bancos, sems_t3)
     vars_g3 = sorted(list(set(list(g3_ped.index) + list(g3_bancos.index))))
