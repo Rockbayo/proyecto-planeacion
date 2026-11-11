@@ -1,41 +1,41 @@
 {
     "por_flor": {
         "Cushion": {
+            "alpha": 0.48,
+            "ponderacion_%": 48,
+            "num_ciclos": 4,
+            "wape_%": 15.88,
+            "bias_%": 2.29
+        },
+        "Daisy": {
             "alpha": 1.0,
             "ponderacion_%": 100,
             "num_ciclos": 1,
-            "wape_%": 15.44,
-            "bias_%": 3.49
-        },
-        "Daisy": {
-            "alpha": 0.65,
-            "ponderacion_%": 65,
-            "num_ciclos": 1,
-            "wape_%": 11.51,
-            "bias_%": -9.85
+            "wape_%": 11.09,
+            "bias_%": -9.31
         },
         "Novelty": {
             "alpha": 1.0,
             "ponderacion_%": 100,
             "num_ciclos": 2,
-            "wape_%": 20.96,
-            "bias_%": 4.06
+            "wape_%": 21.01,
+            "bias_%": 4.01
         }
     },
     "global": {
         "alpha": 1.0,
         "ponderacion_%": 100,
         "num_ciclos": 1,
-        "wape_%": 15.74,
-        "bias_%": -2.1
+        "wape_%": 16.04,
+        "bias_%": -1.88
     },
     "alpha": 1.0,
     "ponderacion_%": 100,
     "num_ciclos": 1,
-    "wape_%": 15.74,
-    "wape_anterior_%": 16.25,
-    "reduccion_error_%": 0.51,
-    "fecha_calibracion": "2026-11-09 09:03",
+    "wape_%": 16.04,
+    "wape_anterior_%": 16.32,
+    "reduccion_error_%": 0.28,
+    "fecha_calibracion": "2026-11-11 08:06",
     "semana_evaluada": "202645",
     "total_iteraciones": 6000,
     "simulaciones_por_flor": 1500,
