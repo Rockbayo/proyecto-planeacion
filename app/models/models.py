@@ -483,3 +483,26 @@ class DatalakeEjecucion(Base):
     balance_pct = Column(Float, default=0.0)
     fuente = Column(String(100), nullable=True)
     fecha_registro = Column(String(30), nullable=True)
+
+
+class RolUsuario(str, enum.Enum):
+    ADMINISTRADOR = "Administrador"
+    PLANEADOR = "Planeador"
+    OPERADOR = "Operador"
+
+
+class Usuario(Base):
+    """
+    Modelo de Usuario para Autenticación Corporativa y Control de Acceso Basado en Roles (RBAC).
+    """
+    __tablename__ = "usuarios"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    username = Column(String(50), unique=True, nullable=False, index=True)
+    nombre_completo = Column(String(100), nullable=False)
+    email = Column(String(100), nullable=True)
+    password_hash = Column(String(255), nullable=False)
+    rol = Column(String(50), nullable=False, default="Operador")
+    activo = Column(Boolean, nullable=False, default=True)
+    ultimo_login = Column(String(30), nullable=True)
+    creado_en = Column(String(30), nullable=True)

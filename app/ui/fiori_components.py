@@ -10,6 +10,7 @@ import os
 from datetime import date
 import streamlit as st
 import pandas as pd
+from app.core.auth import get_current_user, get_allowed_modules, logout_user
 
 
 PAGE_FRIENDLY_LABELS = {
@@ -21,22 +22,25 @@ PAGE_FRIENDLY_LABELS = {
     "Pedido Material Vegetal": "🌱 Pedido de Esquejes",
     "Plan de Enraizamiento": "🌿 Plan de Enraizamiento y Entrega a Campo",
     "Curvas e Índices (Campo)": "📊 Rendimiento e Histórico en Campo",
-    "Calibración de Curvas": "🎯 Ajuste y Precisión de Curvas"
+    "Calibración de Curvas": "🎯 Ajuste y Precisión de Curvas",
+    "Gestión de Usuarios": "👥 Gestión de Usuarios y Accesos"
 }
 
 ALL_MODULES = list(PAGE_FRIENDLY_LABELS.keys())
 
 
-def init_fiori_state():
-    """Inicializa el módulo activo por defecto en el Tablero General."""
-    if "fiori_active_module" not in st.session_state or st.session_state["fiori_active_module"] not in ALL_MODULES:
-        st.session_state["fiori_active_module"] = "Dashboard General"
+def init_fiori_state(allowed_modules=None):
+    """Inicializa el módulo activo por defecto según los permisos del usuario."""
+    valid_modules = allowed_modules if allowed_modules else ALL_MODULES
+    if "fiori_active_module" not in st.session_state or st.session_state["fiori_active_module"] not in valid_modules:
+        st.session_state["fiori_active_module"] = valid_modules[0] if valid_modules else "Dashboard General"
 
 
-def navigate_to_module(module_name: str):
-    """Cambia a la sección seleccionada."""
-    if module_name not in ALL_MODULES:
-        module_name = "Dashboard General"
+def navigate_to_module(module_name: str, allowed_modules=None):
+    """Cambia a la sección seleccionada respetando RBAC."""
+    valid_modules = allowed_modules if allowed_modules else ALL_MODULES
+    if module_name not in valid_modules:
+        module_name = valid_modules[0] if valid_modules else "Dashboard General"
     st.session_state["fiori_active_module"] = module_name
 
 
@@ -46,11 +50,21 @@ def navigate_to_module(module_name: str):
 def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -> str:
     """
     Renderiza únicamente el menú lateral izquierdo limpio y organizado,
-    eliminando las barras superiores repetidas y controles innecesarios.
+    filtrando las secciones por el rol autenticado (RBAC) y mostrando perfil de usuario.
     Retorna el nombre del módulo activo.
     """
-    init_fiori_state()
+    user = get_current_user()
+    user_role = user.get("rol")
+    allowed = get_allowed_modules(user_role)
+    if not allowed:
+        allowed = ["Dashboard General"]
+
+    init_fiori_state(allowed)
     active_mod = st.session_state["fiori_active_module"]
+    if active_mod not in allowed:
+        active_mod = allowed[0]
+        st.session_state["fiori_active_module"] = active_mod
+
     today = date.today()
     iso_year, iso_week, _ = today.isocalendar()
 
@@ -58,21 +72,40 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
         st.markdown("### 🌸 Planeación Agrícola")
         st.caption("Gestión de Cultivo, Enraizamiento y Cosecha")
         st.markdown(
-            f'<div style="background: #E8F4FD; color: #0057D2; padding: 5px 10px; border-radius: 6px; font-weight: 600; font-size: 0.80rem; text-align: center; border: 1px solid #B8D6F5; margin: 4px 0 10px 0;">📅 Semana {iso_week} • {iso_year}</div>',
+            f'<div class="fiori-sidebar-week-pill">📅 Semana {iso_week} • {iso_year}</div>',
             unsafe_allow_html=True
         )
+
+        # Tarjeta de Usuario Corporativo y Logout
+        if user and user.get("username"):
+            st.markdown(
+                f"""
+                <div style="background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; margin-top: 10px; margin-bottom: 8px;">
+                    <div style="font-size: 0.86rem; font-weight: 600; color: #F8FAFC; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">👤 {user.get('nombre', user.get('username'))}</div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
+                        <span style="font-size: 0.72rem; padding: 2px 7px; background: rgba(16, 185, 129, 0.15); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 4px; font-weight: 600;">{user.get('rol', 'Operador')}</span>
+                        <span style="font-size: 0.72rem; color: #94A3B8;">@{user.get('username')}</span>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+            if st.button("🚪 Cerrar Sesión", key="btn_logout_sidebar", use_container_width=True):
+                logout_user()
+                st.rerun()
+
         st.divider()
 
         st.session_state["fiori_sidebar_radio_sync"] = active_mod
 
         def _on_sidebar_nav():
             sel = st.session_state.get("fiori_sidebar_radio_sync")
-            if sel:
-                navigate_to_module(sel)
+            if sel and sel in allowed:
+                navigate_to_module(sel, allowed)
 
         st.radio(
             "Secciones de trabajo:",
-            ALL_MODULES,
+            allowed,
             format_func=lambda x: PAGE_FRIENDLY_LABELS.get(x, x),
             key="fiori_sidebar_radio_sync",
             on_change=_on_sidebar_nav
@@ -96,40 +129,139 @@ def render_fiori_app_header(
     export_filename: str = "Reporte_Planeacion.csv"
 ) -> str:
     """
-    Renderiza la información del módulo directamente en la Barra Superior Shellbar (azul corporativa fija),
-    evitando que se oculte al hacer scroll y aprovechando el espacio al 100%.
+    Renderiza la cabecera ejecutiva del módulo integrada en el flujo natural de la página.
+    100% responsiva, sin posición fija que tape contenidos y con contraste WCAG AAA.
     """
     today = date.today()
     iso_year, iso_week, _ = today.isocalendar()
     week_str = f"📅 S{iso_week} • {iso_year}"
 
-    badge_cls = {
-        "ok": "sap-badge-ok",
-        "info": "sap-badge-info",
-        "warn": "sap-badge-warn",
-        "err": "sap-badge-err"
-    }.get(status_type, "sap-badge-info")
+    badge_styles = {
+        "ok": "background: rgba(16, 185, 129, 0.15); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3);",
+        "info": "background: rgba(59, 130, 246, 0.15); color: #60A5FA; border: 1px solid rgba(59, 130, 246, 0.3);",
+        "warn": "background: rgba(245, 158, 11, 0.15); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.3);",
+        "err": "background: rgba(239, 68, 68, 0.15); color: #F87171; border: 1px solid rgba(239, 68, 68, 0.3);"
+    }
+    badge_style = badge_styles.get(status_type, badge_styles["info"])
 
-    # Inyectar el contenido dinámico del módulo dentro de la barra superior fija (stHeader)
-    # y mostrar un banner sticky integrado de alto contraste
     header_html = f"""
-    <div class="fiori-unified-shell-banner">
-        <div class="fiori-shell-content-left">
-            <span class="fiori-shell-breadcrumb">{breadcrumb}</span>
-            <div class="fiori-shell-title-row">
-                <span class="fiori-shell-page-title">{title}</span>
-                <span class="fiori-shell-subtitle-sep">•</span>
-                <span class="fiori-shell-subtitle-text">{subtitle}</span>
-            </div>
+    <div style="background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 14px 18px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
+        <div style="flex: 1; min-width: 260px;">
+            <div style="font-size: 0.72rem; font-weight: 700; color: #10B981; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 3px;">{breadcrumb}</div>
+            <h2 style="margin: 0; font-size: 1.30rem; font-weight: 700; color: #F8FAFC; line-height: 1.25;">{title}</h2>
+            <div style="font-size: 0.82rem; color: #94A3B8; margin-top: 3px; line-height: 1.3;">{subtitle}</div>
         </div>
-        <div class="fiori-shell-content-right">
-            <span class="sap-badge sap-badge-info fiori-shell-week-badge">{week_str}</span>
-            <span class="sap-badge {badge_cls} fiori-shell-status-badge">{status_badge}</span>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="background: #0F172A; color: #94A3B8; padding: 5px 12px; border-radius: 6px; font-size: 0.78rem; border: 1px solid #334155; font-weight: 500;">{week_str}</span>
+            <span style="{badge_style} padding: 5px 12px; border-radius: 6px; font-size: 0.78rem; font-weight: 600;">{status_badge}</span>
         </div>
     </div>
     """
     st.markdown(header_html, unsafe_allow_html=True)
     return "Default"
+
+
+# ==============================================================================
+# 2.1 PIPELINE AGRONÓMICO S&OP (STEPPER DE CICLO DE VIDA)
+# ==============================================================================
+PIPELINE_STAGES = [
+    {
+        "fase": "1",
+        "modulo": "Pedido Material Vegetal",
+        "titulo": "1. Pedido en Piedra",
+        "ventana": "+24w Congelada",
+        "icono": "📦"
+    },
+    {
+        "fase": "2",
+        "modulo": "Plan de Enraizamiento",
+        "titulo": "2. Enraizamiento",
+        "ventana": "W+3 Clavado/Frío",
+        "icono": "🌿"
+    },
+    {
+        "fase": "3",
+        "modulo": "Ocupación de Área y Capacidad",
+        "titulo": "3. Trasplante a Suelo",
+        "ventana": "1,120 Camas",
+        "icono": "🌱"
+    },
+    {
+        "fase": "4",
+        "modulo": "Curvas e Índices (Campo)",
+        "titulo": "4. Rendimiento",
+        "ventana": "Curvas y Pilotos",
+        "icono": "📊"
+    },
+    {
+        "fase": "5",
+        "modulo": "Programación Diaria y Temporadas",
+        "titulo": "5. Corte y Madres",
+        "ventana": "San Valentín/Madres",
+        "icono": "🌸"
+    }
+]
+
+
+def render_sop_pipeline_stepper(current_module: str):
+    """
+    Renderiza el Stepper Interactivo del Ciclo de Vida Agronómico S&OP.
+    Permite visualizar la secuencia operativa natural y cambiar de fase con un solo clic.
+    """
+    with st.container():
+        cols = st.columns(len(PIPELINE_STAGES))
+        for idx, stage in enumerate(PIPELINE_STAGES):
+            is_active = (current_module == stage["modulo"])
+            border_col = "#10B981" if is_active else "#334155"
+            bg_col = "rgba(16, 185, 129, 0.12)" if is_active else "#1E293B"
+            title_col = "#10B981" if is_active else "#F8FAFC"
+            badge_icon = "▶" if is_active else stage["icono"]
+
+            with cols[idx]:
+                card_html = f"""
+                <div style="background: {bg_col}; border: 1.5px solid {border_col}; border-radius: 6px; padding: 6px 10px; margin-bottom: 6px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 0.72rem; font-weight: 700; color: {title_col};">{stage['titulo']}</span>
+                        <span style="font-size: 0.70rem;">{badge_icon}</span>
+                    </div>
+                    <div style="font-size: 0.68rem; color: #94A3B8; margin-top: 2px;">{stage['ventana']}</div>
+                </div>
+                """
+                st.markdown(card_html, unsafe_allow_html=True)
+                btn_type = "primary" if is_active else "secondary"
+                if st.button(f"{stage['icono']} Fase {stage['fase']}", key=f"btn_step_stage_{idx}", type=btn_type, use_container_width=True):
+                    st.session_state["fiori_active_module"] = stage["modulo"]
+                    st.rerun()
+
+
+# ==============================================================================
+# 2.2 BARRA DE FILTRO GLOBAL INTELIGENTE (SMART GLOBAL SCOPE BAR)
+# ==============================================================================
+def render_global_scope_bar():
+    """
+    Barra persistente y sutil de ámbito global con Streamlit Pills:
+    Filtro por especie de flor y horizonte temporal S&OP sincronizado en st.session_state.
+    """
+    with st.container(border=True):
+        col_scope1, col_scope2 = st.columns([1.2, 1.8])
+        with col_scope1:
+            sel_flor = st.pills(
+                "🌸 Especie / Flor:",
+                options=["Todas", "Cushion", "Daisy", "Novelty"],
+                default=st.session_state.get("global_scope_flor", "Todas"),
+                key="pills_global_flor"
+            )
+            st.session_state["global_scope_flor"] = sel_flor or "Todas"
+
+        with col_scope2:
+            sel_horiz = st.pills(
+                "⏳ Horizonte S&OP:",
+                options=["13 Semanas (Cierre)", "24 Semanas (Piedra)", "52 Semanas (Anual)"],
+                default=st.session_state.get("global_scope_horizonte", "24 Semanas (Piedra)"),
+                key="pills_global_horizonte"
+            )
+            st.session_state["global_scope_horizonte"] = sel_horiz or "24 Semanas (Piedra)"
+
 
 
 # ==============================================================================

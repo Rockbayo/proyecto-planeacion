@@ -1,47 +1,27 @@
 import sys
-
 import os
-
 import json
-
-import streamlit as st
-
-import pandas as pd
-
 from datetime import date
-
+import streamlit as st
+import pandas as pd
 import plotly.graph_objects as go
 
-
-
 # Añadir el directorio raíz al path
-
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
-
-
 from app.core.database import SessionLocal, engine
-
 from app.models.models import Variedad
-
 from app.services.forecast_service import isocalendar_to_string
-
-from app.services.alertas_service import render_panel_alertas_sop, obtener_alertas_sop
-
+from app.services.alertas_service import obtener_alertas_sop
 from app.ui.styles import (
-
     aplicar_tema_invernadero_industrial,
-
     estilizar_figura_plotly,
-
 )
-
 
 
 st.set_page_config(page_title="Flores Corporativas S&OP | Planeación Integrada", layout="wide", page_icon="🌸")
 
 aplicar_tema_invernadero_industrial()
-
 
 
 # Obtener sesión limpia para el render del script
@@ -56,10 +36,10 @@ def obtener_forecast_3_tramos_cached(alpha=None, num_ciclos=None, params_json=No
     try:
         params_dict = json.loads(params_json) if params_json else None
         return generar_forecast_3_tramos(
-            db_c, 
-            alpha=alpha, 
-            num_ciclos=num_ciclos, 
-            params_por_flor=params_dict, 
+            db_c,
+            alpha=alpha,
+            num_ciclos=num_ciclos,
+            params_por_flor=params_dict,
             horizonte_semanas=horizonte_semanas
         )
     finally:
@@ -67,12 +47,29 @@ def obtener_forecast_3_tramos_cached(alpha=None, num_ciclos=None, params_json=No
 
 db = SessionLocal()
 
+# Control de Autenticación y Cierre de Sesión (Triada CIA: Confidencialidad e Integridad)
+from app.core.auth import (
+    is_authenticated,
+    render_login_screen,
+    has_permission,
+    get_current_user
+)
+
+if not is_authenticated():
+    render_login_screen(db)
+    try:
+        db.close()
+    except Exception:
+        pass
+    st.stop()
+
 
 
 from app.ui.fiori_components import (
     render_fiori_shellbar_and_navigation,
     render_fiori_app_header,
-    render_dashboard_kpi_cards
+    render_sop_pipeline_stepper,
+    render_global_scope_bar
 )
 
 # Catálogo de secciones con títulos claros y en lenguaje ciudadano
@@ -156,6 +153,14 @@ MODULE_METADATA = {
         "floorplan": "Vista: Enraizamiento y Trasplante a Campo",
         "badge": "Semana Activa",
         "badge_type": "ok"
+    },
+    "Gestión de Usuarios": {
+        "breadcrumb": "ADMINISTRACIÓN > GESTIÓN DE USUARIOS Y SEGURIDAD",
+        "title": "Gestión de Usuarios y Control de Acceso (RBAC)",
+        "subtitle": "Administración centralizada de cuentas, asignación de roles corporativos y reseteo de contraseñas.",
+        "floorplan": "Vista: Administración y Seguridad",
+        "badge": "Módulo Admin",
+        "badge_type": "warn"
     }
 }
 
@@ -163,6 +168,13 @@ alertas_sop_global = obtener_alertas_sop()
 
 # Nivel 1: Barra Superior Global y Navegación por Áreas de Trabajo
 modulo = render_fiori_shellbar_and_navigation(db, engine, alertas_sop_global)
+
+# Control de Acceso Basado en Roles (RBAC) - Mínimo Privilegio
+current_user = get_current_user()
+if not has_permission(modulo, current_user.get("rol")):
+    st.error(f"⛔ **Acceso Denegado:** El perfil '{current_user.get('rol')}' no dispone de autorización para acceder al módulo '{modulo}'.")
+    st.info("Consulte con el Administrador del Sistema si requiere elevar sus privilegios operativos.")
+    st.stop()
 
 meta = MODULE_METADATA.get(modulo, {
     "breadcrumb": f"PLANEACIÓN > {modulo.upper()}",
@@ -183,34 +195,25 @@ render_fiori_app_header(
     module_key=modulo.replace(" ", "_").lower()
 )
 
+# Pipeline Visual del Ciclo Agronómico S&OP + Filtro de Ámbito Global
+render_sop_pipeline_stepper(modulo)
+render_global_scope_bar()
+
 from app.ui.curvas_ui import render_curvas_module
 from app.ui.accuracy_ui import render_accuracy_module
 from app.ui.actas_ui import render_actas_module
 from app.ui.ocupacion_ui import render_ocupacion_module
 
 if modulo == "Dashboard General":
-    # 1. Tarjetas Ejecutivas Enriquecidas del Inventario Vivo en Campo + Resumen por Tipo de Flor
-    render_dashboard_kpi_cards(engine, db)
-
-    # 2. Panel Único de Avisos y Fechas Clave
-    st.markdown("")
-    render_panel_alertas_sop()
-
-    
+    from app.ui.dashboard_sop_ui import render_dashboard_sop_home
+    render_dashboard_sop_home(db, engine)
 
     st.divider()
-
-    
-
     st.subheader("Carga de Insumos Maestros")
-
     st.caption("Archivos base y catálogos de sincronización institucional para toda la plataforma.")
-
-    
 
     col_ins1, col_ins2, col_ins3 = st.columns(3)
 
-    
 
     with col_ins1:
 
@@ -226,7 +229,6 @@ if modulo == "Dashboard General":
 
             flores_str = ", ".join([f"{r['flor']}: {r['cant']}" for _, r in flores_count.iterrows()]) if not flores_count.empty else "Ninguna"
 
-            
 
             if total_catalog > 0:
 
@@ -236,7 +238,6 @@ if modulo == "Dashboard General":
 
                 st.warning("⚠️ No hay catálogo de variedades registrado.")
 
-                
 
             if "ver_upload_vars" not in st.session_state:
 
@@ -246,15 +247,14 @@ if modulo == "Dashboard General":
 
                 st.success(st.session_state.pop("flash_vars_success"))
 
-                
 
             uploaded_vars = st.file_uploader(
 
-                "Cargar Listado(s) de Variedades", 
+                "Cargar Listado(s) de Variedades",
 
-                type=["xlsx", "xls"], 
+                type=["xlsx", "xls"],
 
-                accept_multiple_files=True, 
+                accept_multiple_files=True,
 
                 key=f"upload_vars_{st.session_state['ver_upload_vars']}"
 
@@ -278,7 +278,6 @@ if modulo == "Dashboard General":
 
                         st.rerun()
 
-                    
 
     with col_ins2:
 
@@ -298,11 +297,9 @@ if modulo == "Dashboard General":
 
                 last_file = "Ninguno"
 
-                
 
             st.info(f"**Archivo en Uso:** {last_file}\n\n*Base oficial de camas sembradas*")
 
-            
 
             if "ver_upload_siembras" not in st.session_state:
 
@@ -312,53 +309,49 @@ if modulo == "Dashboard General":
 
                 st.success(st.session_state.pop("flash_siembras_success"))
 
-                
 
             uploaded_file = st.file_uploader(
 
-                "Cargar nuevo archivo de Siembras", 
+                "Cargar nuevo archivo de Siembras",
 
-                type=["xlsx", "xls"], 
+                type=["xlsx", "xls"],
 
                 key=f"upload_siembras_{st.session_state['ver_upload_siembras']}"
 
             )
 
             if uploaded_file is not None:
-
                 if st.button("Procesar Siembras", width="stretch", key="btn_proc_siembras"):
+                    with st.spinner("Validando y procesando archivo de siembras..."):
+                        sheets_chk = []
+                        try:
+                            import openpyxl
+                            uploaded_file.seek(0)
+                            wb_chk = openpyxl.load_workbook(uploaded_file, read_only=True)
+                            sheets_chk = wb_chk.sheetnames
+                            wb_chk.close()
+                        except Exception:
+                            sheets_chk = []
 
-                    with st.spinner("Procesando archivo de siembras..."):
+                        if "Export" not in sheets_chk:
+                            st.error(f"❌ El archivo '{uploaded_file.name}' no corresponde al formato de Siembras en Suelo (falta la hoja 'Export'). Si es un Pedido Consolidado de Esquejes, cárgalo en la tarjeta contigua '📦 Pedido Consolidado'.")
+                        else:
+                            file_path = "Siembra Actual (16).xlsx"
+                            uploaded_file.seek(0)
+                            with open(file_path, "wb") as f:
+                                f.write(uploaded_file.getbuffer())
 
-                        file_path = "Siembra Actual (16).xlsx"
+                            with open("last_dataset_name.txt", "w") as f:
+                                f.write(uploaded_file.name)
 
-                        with open(file_path, "wb") as f:
+                            from scripts.ingestar_siembra import ingestar_siembra_actual
+                            ingestar_siembra_actual()
 
-                            f.write(uploaded_file.getbuffer())
+                            st.session_state["ver_upload_siembras"] += 1
+                            st.session_state["flash_siembras_success"] = f"✅ Datos de siembra actualizados desde '{uploaded_file.name}'."
+                            st.toast("✅ Archivo de siembras actualizado exitosamente.")
+                            st.rerun()
 
-                        
-
-                        with open("last_dataset_name.txt", "w") as f:
-
-                            f.write(uploaded_file.name)
-
-                        
-
-                        from scripts.ingestar_siembra import ingestar_siembra_actual
-
-                        ingestar_siembra_actual()
-
-                        
-
-                        st.session_state["ver_upload_siembras"] += 1
-
-                        st.session_state["flash_siembras_success"] = f"✅ Datos de siembra actualizados desde '{uploaded_file.name}'."
-
-                        st.toast("✅ Archivo de siembras actualizado exitosamente.")
-
-                        st.rerun()
-
-                    
 
     with col_ins3:
 
@@ -368,15 +361,13 @@ if modulo == "Dashboard General":
 
             st.caption("Compromisos de entrega y horizonte MVA.")
 
-            if os.path.exists("PedidoConsolidado_master.xlsx"):
-
+            from app.models.models import PedidoConsolidado
+            has_pedidos = (db.query(PedidoConsolidado).count() > 0) if db else os.path.exists("PedidoConsolidado_master.xlsx")
+            if has_pedidos:
                 st.info("✅ **Pedido Vigente:** Disponible en plataforma.\n\n*Horizonte comercial S&OP*")
-
             else:
-
                 st.warning("⚠️ No hay Pedido Consolidado cargado.")
 
-                
 
             if "ver_upload_pedido" not in st.session_state:
 
@@ -386,13 +377,12 @@ if modulo == "Dashboard General":
 
                 st.success(st.session_state.pop("flash_pedido_success"))
 
-                
 
             uploaded_pedido = st.file_uploader(
 
-                "Cargar nuevo Pedido Consolidado", 
+                "Cargar nuevo Pedido Consolidado",
 
-                type=["xlsx", "xls"], 
+                type=["xlsx", "xls"],
 
                 key=f"upload_pedido_{st.session_state['ver_upload_pedido']}"
 
@@ -418,10 +408,8 @@ if modulo == "Dashboard General":
                         else:
                             st.error(f"Error procesando pedido: {res_sync.get('message', 'Desconocido')}")
 
-                
 
     st.divider()
-
 
 
 elif modulo == "Curvas e Índices (Campo)":
@@ -429,15 +417,13 @@ elif modulo == "Curvas e Índices (Campo)":
     render_curvas_module(db)
 
 
-
 elif modulo == "Calibración de Curvas":
 
     render_accuracy_module(db)
 
 
-
 elif modulo == "ForeCast y Exportación":
-    
+
     # Selector de horizonte (13 Semanas PER13, 52 Semanas PER52, Personalizado)
     from app.services.enraizamiento_service import sumar_semanas_iso
 
@@ -447,13 +433,13 @@ elif modulo == "ForeCast y Exportación":
     col_hzt1, col_hzt2 = st.columns([2, 2])
     with col_hzt1:
         vista = st.radio(
-            "Selecciona el horizonte de proyección:", 
-            ["13 Semanas (PER13)", "52 Semanas (PER52)", "Personalizado"], 
+            "Selecciona el horizonte de proyección:",
+            ["13 Semanas (PER13)", "52 Semanas (PER52)", "Personalizado"],
             index=0,
             horizontal=True,
             key="fc_vista_horizonte"
         )
-    
+
     sem_desde = semana_actual
     if "13" in vista or "PER13" in vista:
         sem_hasta = sumar_semanas_iso(semana_actual, 13)
@@ -469,7 +455,7 @@ elif modulo == "ForeCast y Exportación":
             idx_default = min(13, len(opciones_hasta) - 1)
             sem_hasta = col_p2.selectbox("Semana Hasta:", opciones_hasta, index=idx_default)
         lim_hz = 52
-    
+
     # Alertas y Contexto S&OP por horizonte
     alertas_sop = obtener_alertas_sop()
     if "13" in vista or "PER13" in vista:
@@ -480,24 +466,24 @@ elif modulo == "ForeCast y Exportación":
         st.caption(f"{a52.get('icono', '📅')} **Regla 2 S&OP (52 Semanas / Anual PER52):** Carga los 4º Jueves de cada mes. {a52.get('mensaje', '')}")
     else:
         st.caption(f"🎯 **Horizonte Personalizado:** Visualizando rango operativo desde la semana **{sem_desde}** hasta la semana **{sem_hasta}**.")
-    
+
     # Cargar parámetros biológicos calculados automáticamente
     from app.services.calibracion_service import cargar_parametros_calibrados
     params_cal = cargar_parametros_calibrados()
     params_flor_fc = params_cal.get('por_flor') if params_cal.get('fecha_calibracion') else None
     alpha_fc = None
     ciclos_fc = None
-    
+
     with st.spinner(f"Construyendo balance S&OP en 3 tramos ({vista})..."):
         from app.services.mva_service import llenar_plantilla_52_semanas
-        
-        
+
+
         # json already imported
         p_json = json.dumps(params_flor_fc, sort_keys=True) if params_flor_fc else None
         df_forecast = obtener_forecast_3_tramos_cached(
-            alpha=alpha_fc, 
-            num_ciclos=ciclos_fc, 
-            params_json=p_json, 
+            alpha=alpha_fc,
+            num_ciclos=ciclos_fc,
+            params_json=p_json,
             horizonte_semanas=lim_hz
         )
 
@@ -513,24 +499,24 @@ elif modulo == "ForeCast y Exportación":
                 f"🟢 **Tramo 1 {t1_lbl}:** Inventario Vivo en Suelo (plano actual). | "
                 f"🟠 **Tramo 2 {t2_lbl}:** Proyección del Enraizamiento Ejecutado en Plataforma. | "
                 f"🟣 **Tramo 3 {t3_lbl}:** Proyección del Pedido Consolidado de Material Vegetal (MVA).")
-        
+
     if df_forecast.empty:
         st.warning("No hay datos suficientes para generar el forecast.")
     else:
         semanas_cols = sorted([col for col in df_forecast.columns if str(col).startswith('202')])
-        
+
         if "13" in vista or "PER13" in vista:
             semanas_futuras = [s for s in semanas_cols if s >= semana_actual][:14]
         elif "52" in vista or "PER52" in vista:
             semanas_futuras = [s for s in semanas_cols if s >= semana_actual][:52]
         else: # Personalizado
             semanas_futuras = [s for s in semanas_cols if sem_desde <= s <= sem_hasta]
-            
+
         # Cargar Plan de Producción Aprobado (Demanda Comercial) directamente de SQLite
         from app.services.database_sync_service import obtener_plan_aprobado_df
         plan_series_cap = pd.Series(0.0, index=semanas_futuras)
         df_plan_app = pd.DataFrame()
-        
+
         try:
             df_plan_app = obtener_plan_aprobado_df(db)
             if not df_plan_app.empty and 'Semana' in df_plan_app.columns:
@@ -539,9 +525,9 @@ elif modulo == "ForeCast y Exportación":
                     if pd.isna(val): return ""
                     try: return str(int(float(val)))
                     except: return str(val).strip()
-                        
+
                 df_plan_app['Semana'] = df_plan_app['Semana'].apply(clean_semana)
-                
+
                 if col_capacidad in df_plan_app.columns:
                     df_plan_grp_cap = df_plan_app.groupby('Semana')[col_capacidad].sum()
                     for sem_fut in semanas_futuras:
@@ -738,8 +724,8 @@ elif modulo == "ForeCast y Exportación":
                 )
                 fig_fc = estilizar_figura_plotly(fig_fc)
                 fig_fc.update_xaxes(
-                    type='category', 
-                    categoryorder='array', 
+                    type='category',
+                    categoryorder='array',
                     categoryarray=semanas_futuras,
                     title="Semana Operativa",
                     tickangle=-45
@@ -943,23 +929,23 @@ elif modulo == "ForeCast y Exportación":
             with col_g1:
                 opc_sem_gap = ["Consolidado Horizonte Completo"] + semanas_futuras
                 sel_sem_gap = st.selectbox("Semana Operativa:", opc_sem_gap, key="sel_sem_gap")
-            
+
             flores_disp_gap = sorted(list(df_forecast['Flor'].dropna().unique()))
             with col_g2:
                 sel_flores = st.multiselect("Filtrar por Flor (Macro):", flores_disp_gap, default=[], placeholder="Todas las flores", key="sel_flores_gap_multi")
-            
+
             if sel_flores:
                 df_for_colores = df_forecast[df_forecast['Flor'].isin(sel_flores)]
             else:
                 df_for_colores = df_forecast
             colores_disp_gap = sorted(list(df_for_colores['Color'].dropna().unique()))
-            
+
             with col_g3:
                 sel_colores = st.multiselect("Filtrar por Color:", colores_disp_gap, default=[], placeholder="Todos los colores", key="sel_colores_gap_multi")
 
             # Construir tabla de brechas base por SKU
             meta_cols = [c for c in ['Flor', 'Color', 'Variedad'] if c in df_forecast.columns]
-            
+
             if sel_sem_gap == "Consolidado Horizonte Completo":
                 sems_evaluar = semanas_futuras
                 df_fc_sku = df_forecast.groupby(meta_cols)[sems_evaluar].sum().sum(axis=1).reset_index(name='ForeCast Biológico (Oferta)')
@@ -1112,13 +1098,13 @@ elif modulo == "ForeCast y Exportación":
             st.caption("Carga y diligenciamiento oficial de plantillas para Webflowers (PER13) y Proyecciones Anuales (PER52).")
 
             sub_exp1, sub_exp2 = st.tabs([
-                "Exportación Webflowers (13 Semanas - PER13)", 
+                "Exportación Webflowers (13 Semanas - PER13)",
                 "Exportación Anual (52 Semanas - PER52)"
             ])
-            
+
             with sub_exp1:
                 st.markdown("##### Exportación Webflowers (13 Semanas - PER13)")
-                
+
                 if "ver_uploader_wf_13" not in st.session_state:
                     st.session_state["ver_uploader_wf_13"] = 0
                 if "res_wf13_data" not in st.session_state:
@@ -1127,9 +1113,9 @@ elif modulo == "ForeCast y Exportación":
                 col_up1, col_up2 = st.columns([1.5, 1])
                 with col_up1:
                     uploaded_templates = st.file_uploader(
-                        "📥 Subir Plantillas Webflowers Vacías (Excel)", 
-                        type=["xlsx", "xls"], 
-                        accept_multiple_files=True, 
+                        "📥 Subir Plantillas Webflowers Vacías (Excel)",
+                        type=["xlsx", "xls"],
+                        accept_multiple_files=True,
                         key=f"uploader_wf_13_{st.session_state['ver_uploader_wf_13']}"
                     )
                 with col_up2:
@@ -1139,21 +1125,24 @@ elif modulo == "ForeCast y Exportación":
                     if st.button("Procesar y Llenar Plantillas 13 Wk", type="primary", key="btn_procesar_wf13"):
                         with st.spinner("Generando proyecciones e inyectando datos en las plantillas..."):
                             df_plan = None
-                            if os.path.exists("Plan_Aprobado.csv"):
-                                try:
+                            try:
+                                from app.services.database_sync_service import obtener_plan_aprobado_df
+                                df_p_raw = obtener_plan_aprobado_df(db=db)
+                                if df_p_raw.empty and os.path.exists("Plan_Aprobado.csv"):
                                     df_p_raw = pd.read_csv("Plan_Aprobado.csv")
-                                    col_t = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_p_raw.columns else 'Suma de Tallos'
+                                if not df_p_raw.empty:
+                                    col_t = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_p_raw.columns else 'Tallos Pedidos (Plan)'
                                     df_p_raw['Semana'] = df_p_raw['Semana'].apply(lambda v: str(int(float(v))) if pd.notna(v) and str(v).replace('.','',1).isdigit() else str(v).strip())
                                     df_plan = df_p_raw.pivot_table(index='Variedad', columns='Semana', values=col_t, aggfunc='sum', fill_value=0)
                                     df_plan.index = df_plan.index.astype(str).str.strip().str.lower()
-                                except Exception:
-                                    df_plan = None
-                                    
+                            except Exception:
+                                df_plan = None
+
                             from scripts.export_plataforma import procesar_plantillas_plataforma
-                            
+
                             templates_dict = {f.name: f.getvalue() for f in uploaded_templates}
                             resultados = procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan)
-                            
+
                             st.session_state["res_wf13_data"] = resultados
                             st.session_state["ver_uploader_wf_13"] += 1
                             st.rerun()
@@ -1161,7 +1150,7 @@ elif modulo == "ForeCast y Exportación":
                 if st.session_state.get("res_wf13_data"):
                     resultados = st.session_state["res_wf13_data"]
                     st.success(f"✅ Se procesaron {len(resultados)} plantillas exitosamente.")
-                    
+
                     c_btn_dl, c_btn_rst = st.columns([3, 1])
                     with c_btn_rst:
                         if st.button("🔄 Nueva Plantilla / Limpiar", key="btn_reset_wf13"):
@@ -1181,7 +1170,7 @@ elif modulo == "ForeCast y Exportación":
             with sub_exp2:
                 st.markdown("##### Exportación Anual (52 Semanas - PER52)")
                 st.caption("📌 **Cadena Agronómica S&OP:** Recepción en Frío (Semana S-4) ➔ Enclavado en Enraizamiento (Semana S-3, 21 días) ➔ Trasplante a Suelo (Semana S).")
-                
+
                 if "ver_uploader_wf_52" not in st.session_state:
                     st.session_state["ver_uploader_wf_52"] = 0
                 if "res_wf52_data" not in st.session_state:
@@ -1190,12 +1179,12 @@ elif modulo == "ForeCast y Exportación":
                     st.session_state["res_wf52_mrp"] = None
 
                 uploaded_templates_52 = st.file_uploader(
-                    "📋 Cargar Plantilla(s) Vacía(s) 52 Semanas (Excel)", 
-                    type=["xlsx", "xls"], 
-                    accept_multiple_files=True, 
+                    "📋 Cargar Plantilla(s) Vacía(s) 52 Semanas (Excel)",
+                    type=["xlsx", "xls"],
+                    accept_multiple_files=True,
                     key=f"uploader_wf_52_{st.session_state['ver_uploader_wf_52']}"
                 )
-                
+
                 if uploaded_templates_52:
                     if st.button("Procesar y Llenar Plantilla(s) 52 Semanas", type="primary", key="btn_procesar_wf52"):
                         with st.spinner("Procesando archivos para proyección 52 semanas..."):
@@ -1207,7 +1196,7 @@ elif modulo == "ForeCast y Exportación":
                                     resultados_52[f.name] = filled_template_bytes
                                 except Exception as e:
                                     errores_52[f.name] = str(e)
-                            
+
                             st.session_state["res_wf52_data"] = resultados_52
                             st.session_state["ver_uploader_wf_52"] += 1
                             st.rerun()
@@ -1215,7 +1204,7 @@ elif modulo == "ForeCast y Exportación":
                 if st.session_state.get("res_wf52_data"):
                     resultados_52 = st.session_state["res_wf52_data"]
                     st.success(f"✅ Se procesaron {len(resultados_52)} plantillas anuales exitosamente.")
-                    
+
                     c_btn_dl52, c_btn_rst52 = st.columns([3, 1])
                     with c_btn_rst52:
                         if st.button("🔄 Nueva Plantilla / Limpiar", key="btn_reset_wf52"):
@@ -1240,7 +1229,7 @@ elif modulo == "Programación Diaria y Temporadas":
     # generar_forecast_3_tramos already imported above
     from app.ui.styles import render_fiori_table_html, estilizar_figura_plotly
     from app.services.enraizamiento_service import (
-        HORAS_JORNADA, 
+        HORAS_JORNADA,
         TOTAL_HORAS_SEMANA_ESTANDAR,
         HORAS_JORNADA_TEMPORADA,
         TOTAL_HORAS_SEMANA_TEMPORADA
@@ -1356,7 +1345,7 @@ elif modulo == "Programación Diaria y Temporadas":
 
     # PESTAÑAS ESTRUCTURALES INMEDIATAMENTE DEBAJO DEL HEADER
     tab1, tab2 = st.tabs([
-        "📅 Distribución de Corte Diario", 
+        "📅 Distribución de Corte Diario",
         "🏆 Seguimiento y Balance de Temporadas"
     ])
 
@@ -1637,7 +1626,7 @@ elif modulo == "Programación Diaria y Temporadas":
             s_fin = int(float(s.get("Semana Fin", 0)))
 
             sems_in_s = [
-                c for c in cols_hz 
+                c for c in cols_hz
                 if s_ini <= int(float(str(c).split('.')[0].strip())) <= s_fin
             ]
             semanas_cubiertas.update(sems_in_s)
@@ -1821,7 +1810,7 @@ elif modulo == "Programación Diaria y Temporadas":
             s_ini = int(float(s.get("Semana Inicio", 0)))
             s_fin = int(float(s.get("Semana Fin", 0)))
             dom = bool(s.get("Domingo Activo", False)) or ("valentin" in str(s_name).lower() or "madres" in str(s_name).lower())
-            
+
             # Duración en semanas
             if s_ini > 0 and s_fin >= s_ini:
                 if s_fin // 100 == s_ini // 100:
@@ -2040,24 +2029,51 @@ elif modulo == "Plan de Producción (MVA)":
                 st.markdown("")
                 col_dla, col_dlb = st.columns(2)
                 with col_dla:
-                    with open("Plan_Aprobado.csv", "rb") as f_a:
+                    csv_bytes_a = None
+                    try:
+                        from app.services.database_sync_service import obtener_plan_aprobado_df
+                        df_pla_sql = obtener_plan_aprobado_df(db=db)
+                        if not df_pla_sql.empty:
+                            csv_bytes_a = df_pla_sql.to_csv(index=False).encode('utf-8')
+                    except Exception:
+                        pass
+                    if not csv_bytes_a and os.path.exists("Plan_Aprobado.csv"):
+                        try:
+                            with open("Plan_Aprobado.csv", "rb") as f_a:
+                                csv_bytes_a = f_a.read()
+                        except Exception:
+                            pass
+                    if csv_bytes_a:
                         st.download_button(
-                            "📥 Descargar Plan_Aprobado.csv (Maestro)", 
-                            f_a.read(), 
-                            file_name="Plan_Aprobado.csv", 
-                            mime="text/csv", 
+                            "📥 Descargar Plan_Aprobado.csv (Maestro)",
+                            csv_bytes_a,
+                            file_name="Plan_Aprobado.csv",
+                            mime="text/csv",
                             width="stretch"
                         )
                 with col_dlb:
-                    if os.path.exists("Plan_Aprobado_Detallado.csv"):
-                        with open("Plan_Aprobado_Detallado.csv", "rb") as f_b:
-                            st.download_button(
-                                "📥 Descargar Plan_Aprobado_Detallado.csv (Siembra / Enraizamiento)", 
-                                f_b.read(), 
-                                file_name="Plan_Aprobado_Detallado.csv", 
-                                mime="text/csv", 
-                                width="stretch"
-                            )
+                    csv_bytes_b = None
+                    try:
+                        from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
+                        df_pld_sql = obtener_plan_aprobado_detallado_df(db=db)
+                        if not df_pld_sql.empty:
+                            csv_bytes_b = df_pld_sql.to_csv(index=False).encode('utf-8')
+                    except Exception:
+                        pass
+                    if not csv_bytes_b and os.path.exists("Plan_Aprobado_Detallado.csv"):
+                        try:
+                            with open("Plan_Aprobado_Detallado.csv", "rb") as f_b:
+                                csv_bytes_b = f_b.read()
+                        except Exception:
+                            pass
+                    if csv_bytes_b:
+                        st.download_button(
+                            "📥 Descargar Plan_Aprobado_Detallado.csv (Siembra / Enraizamiento)",
+                            csv_bytes_b,
+                            file_name="Plan_Aprobado_Detallado.csv",
+                            mime="text/csv",
+                            width="stretch"
+                        )
 
             st.markdown("")
             with st.container(border=True):
@@ -2099,8 +2115,8 @@ elif modulo == "Plan de Producción (MVA)":
             st.success(st.session_state.pop("flash_plan_save_success"))
 
         plan_file = st.file_uploader(
-            "Subir Archivo de Plan Semanal (Excel)", 
-            type=["xlsx", "xls"], 
+            "Subir Archivo de Plan Semanal (Excel)",
+            type=["xlsx", "xls"],
             key=f"uploader_plan_produccion_{st.session_state['ver_uploader_plan']}"
         )
 
@@ -2184,8 +2200,8 @@ elif modulo == "Plan de Producción (MVA)":
                             try:
                                 obtener_forecast_3_tramos_cached.clear()
                                 res_sync = sincronizar_plan_maestro_y_detallado(
-                                    df_produccion, 
-                                    df_backwards=df_backwards, 
+                                    df_produccion,
+                                    df_backwards=df_backwards,
                                     db=db,
                                     actualizar_detallado=False
                                 )
@@ -2249,6 +2265,10 @@ elif modulo == "Pedido Material Vegetal":
 elif modulo == "Plan de Enraizamiento":
     from app.ui.enraizamiento_ui import render_enraizamiento_module
     render_enraizamiento_module(db)
+
+elif modulo == "Gestión de Usuarios":
+    from app.ui.usuarios_ui import render_usuarios_module
+    render_usuarios_module(db)
 
 # Asegurar cierre limpio de sesión al finalizar cada ciclo de render
 try:
