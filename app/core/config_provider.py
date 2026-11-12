@@ -1,0 +1,449 @@
+"""
+Proveedor Central de Parametrización y Gobernanza S&OP
+Gestiona el acceso unificado, cache en memoria y sincronización de parámetros
+desde SQLite ('data/planeacion.db').
+"""
+
+import json
+import os
+import logging
+from dataclasses import dataclass
+from typing import Dict, List, Any, Optional
+from sqlalchemy.orm import Session
+
+from app.core.database import engine, Base, SessionLocal
+from app.models.config_models import (
+    TenantBrandConfig,
+    SedeConfig,
+    EspecieCultivoConfig,
+    OperacionGobernanzaConfig
+)
+
+logger = logging.getLogger(__name__)
+
+# Cache en memoria singleton
+_CONFIG_CACHE: Optional["GlobalConfig"] = None
+
+
+@dataclass
+class GlobalConfig:
+    brand: TenantBrandConfig
+    sedes: Dict[str, SedeConfig]
+    especies: Dict[str, EspecieCultivoConfig]
+    gobernanza: OperacionGobernanzaConfig
+
+    def get_sede(self, codigo: str = "CH") -> SedeConfig:
+        """Obtiene la configuración de una sede por código, fallback a la primera."""
+        return self.sedes.get(codigo) or next(iter(self.sedes.values()))
+
+    def get_capacidad_camas(self, semana: Optional[Any] = None, codigo_sede: str = "CH") -> float:
+        """
+        Retorna la capacidad comercial dinámica en número de camas.
+        Resuelve la discrepancia histórica entre 1,168 (vigente hoy) y 1,120 (post-reducción).
+        """
+        sede = self.get_sede(codigo_sede)
+        if semana is not None:
+            try:
+                sem_int = int(str(semana).replace("S", "").split(" ")[0])
+                if sem_int >= sede.semana_corte_reduccion:
+                    return float(sede.camas_comerciales_reducida)
+                return float(sede.camas_comerciales_actual)
+            except Exception:
+                pass
+        return float(sede.camas_comerciales_actual)
+
+    def get_area_m2(self, semana: Optional[Any] = None, codigo_sede: str = "CH") -> float:
+        """Retorna el área productiva dinámica (64,878 m² vs 62,212 m² post-reducción)."""
+        sede = self.get_sede(codigo_sede)
+        if semana is not None:
+            try:
+                sem_int = int(str(semana).replace("S", "").split(" ")[0])
+                if sem_int >= sede.semana_corte_reduccion:
+                    return float(sede.area_productiva_reducida_m2)
+                return float(sede.area_productiva_actual_m2)
+            except Exception:
+                pass
+        return float(sede.area_productiva_actual_m2)
+
+    def get_capacidad_bloques(self, semana: Optional[Any] = None, codigo_sede: str = "CH") -> Dict[str, float]:
+        """Retorna la distribución de camas por bloque según la semana consultada."""
+        sede = self.get_sede(codigo_sede)
+        bloques_data = {}
+        if sede.capacidad_bloques_json:
+            try:
+                bloques_data = json.loads(sede.capacidad_bloques_json)
+            except Exception as e:
+                logger.warning(f"Error parseando capacidad_bloques_json: {e}")
+
+        # Fallback a bloques estándar si el JSON está vacío
+        if not bloques_data:
+            bloques_data = {
+                "01": {"camas_actual": 240.0, "camas_reducida": 224.0},
+                "02": {"camas_actual": 160.0, "camas_reducida": 144.0},
+                "03": {"camas_actual": 184.0, "camas_reducida": 168.0},
+                "04": {"camas_actual": 216.0, "camas_reducida": 216.0},
+                "05": {"camas_actual": 184.0, "camas_reducida": 184.0},
+                "06": {"camas_actual": 184.0, "camas_reducida": 184.0},
+                "INV": {"camas_actual": 48.0, "camas_reducida": 48.0}
+            }
+
+        es_reducida = False
+        if semana is not None:
+            try:
+                sem_int = int(str(semana).replace("S", "").split(" ")[0])
+                es_reducida = (sem_int >= sede.semana_corte_reduccion)
+            except Exception:
+                pass
+
+        resultado = {}
+        for blk, info in bloques_data.items():
+            if isinstance(info, dict):
+                resultado[blk] = float(info.get("camas_reducida" if es_reducida else "camas_actual", 0.0))
+            else:
+                resultado[blk] = float(info)
+        return resultado
+
+    def get_especies_list(self, solo_activas: bool = True) -> List[str]:
+        """Retorna la lista de nombres de especies configuradas (ej. ['Cushion', 'Daisy', 'Novelty'])."""
+        if solo_activas:
+            return [esp.nombre for esp in self.especies.values() if esp.activa]
+        return [esp.nombre for esp in self.especies.values()]
+
+    def get_especie(self, nombre: str) -> Optional[EspecieCultivoConfig]:
+        """Obtiene la configuración agronómica de una flor por su nombre."""
+        return self.especies.get(nombre)
+
+    def get_paleta_colores(self) -> Dict[str, str]:
+        """Retorna un mapeo flor -> color_hex para gráficos Plotly."""
+        return {esp.nombre: esp.color_hex for esp in self.especies.values()}
+
+    def get_festivos(self) -> Dict[str, str]:
+        """Retorna el diccionario de festivos {'YYYY-MM-DD': 'Nombre Festivo'}."""
+        if self.gobernanza.festivos_json:
+            try:
+                return json.loads(self.gobernanza.festivos_json)
+            except Exception:
+                pass
+        return {}
+
+    def get_temporadas(self) -> List[Dict[str, Any]]:
+        """Retorna la lista de temporadas y reglas de corte dominical."""
+        if self.gobernanza.temporadas_json:
+            try:
+                return json.loads(self.gobernanza.temporadas_json)
+            except Exception:
+                pass
+        return []
+
+    def get_rendimientos_cuadrilla(self) -> Dict[str, float]:
+        """
+        Retorna los rendimientos nominales unificados (esquejes/h).
+        Resuelve la discrepancia de 2,016 vs 700 esquejes/h.
+        """
+        return {
+            "normal": float(self.gobernanza.rend_prop_normal),
+            "refuerzo": float(self.gobernanza.rend_prop_refuerzo),
+            "aprendizaje": float(self.gobernanza.rend_prop_aprendizaje),
+            "siembra": float(self.gobernanza.rend_siembra_campo)
+        }
+
+    def get_jornadas_semanales(self) -> Dict[str, float]:
+        """Retorna las horas semanales efectivas de jornada ordinaria y temporada."""
+        return {
+            "propagacion_estandar": float(self.gobernanza.jornada_prop_estandar_h),
+            "propagacion_temporada": float(self.gobernanza.jornada_prop_temporada_h),
+            "cosecha_estandar": float(self.gobernanza.jornada_corte_estandar_h),
+            "cosecha_temporada": float(self.gobernanza.jornada_corte_temporada_h)
+        }
+
+
+def init_config_tables():
+    """Crea las tablas de parametrización en SQLite si aún no existen."""
+    Base.metadata.create_all(bind=engine)
+
+
+def seed_default_config(db: Session):
+    """
+    Inicializa automáticamente los datos maestros de parametrización si las tablas están vacías.
+    Absorbe los archivos JSON existentes (config_capacidad, config_temporadas, parametros_calibrados).
+    """
+    # 1. Identidad y Marca
+    if not db.query(TenantBrandConfig).first():
+        brand = TenantBrandConfig(
+            razon_social="JARDINES DE CHÍA S.A.S.",
+            nombre_comercial="Jardines de Chía",
+            app_title="INGOR PLANNING",
+            app_subtitle="S&OP Enterprise System",
+            app_version="v2.6",
+            monogram="S&OP",
+            logo_path="",
+            copyright_text="© 2026 INGOR • Todos los derechos reservados",
+            unidad_area="Cama",
+            unidad_propagacion="Esqueje",
+            unidad_cosecha="Tallo",
+            unidad_envase="Bandeja"
+        )
+        db.add(brand)
+        logger.info("Seeded TenantBrandConfig")
+
+    # 2. Sedes e Infraestructura
+    if not db.query(SedeConfig).first():
+        # Cargar config_capacidad.json si existe
+        cap_file = "config_capacidad.json"
+        cap_json_content = None
+        if os.path.exists(cap_file):
+            try:
+                with open(cap_file, "r", encoding="utf-8") as f:
+                    cap_data = json.load(f)
+                    cap_json_content = json.dumps(cap_data.get("capacidad_nominal", {}))
+            except Exception as e:
+                logger.warning(f"No se pudo leer {cap_file}: {e}")
+
+        sede_ch = SedeConfig(
+            codigo="CH",
+            nombre="Jardines de Chía",
+            activa=True,
+            camas_comerciales_actual=1168.0,
+            camas_comerciales_reducida=1120.0,
+            camas_inv=48.0,
+            camas_totales_instaladas=1216.0,
+            camas_totales_post_reduccion=1168.0,
+            semana_corte_reduccion=202648,
+            camas_reducidas=48.0,
+            naves_reducidas=6,
+            area_productiva_actual_m2=64878.0,
+            area_productiva_reducida_m2=62212.0,
+            ancho_cama_m=1.20,
+            largo_cama_m=30.00,
+            area_neta_cama_m2=36.0,
+            meta_tallos_m2_anual=265.0,
+            plan_tallos_anual_default=15800000.0,
+            ciclos_anuales_promedio=3.5,
+            ocupacion_min_optima_pct=85.0,
+            ocupacion_max_optima_pct=95.0,
+            capacidad_techo_pct=105.0,
+            capacidad_bloques_json=cap_json_content
+        )
+        db.add(sede_ch)
+        logger.info("Seeded SedeConfig (CH)")
+
+    # 3. Catálogo de Especies de Cultivo y Parámetros Calibrados
+    if not db.query(EspecieCultivoConfig).first():
+        calib_file = "parametros_calibrados.json"
+        calib_data = {}
+        if os.path.exists(calib_file):
+            try:
+                with open(calib_file, "r", encoding="utf-8") as f:
+                    calib_data = json.load(f).get("por_flor", {})
+            except Exception as e:
+                logger.warning(f"No se pudo leer {calib_file}: {e}")
+
+        # Catálogo Inicial Base
+        especies_seed = [
+            {
+                "nombre": "Cushion",
+                "color_hex": "#1E3A8A", # Azul institucional oscuro
+                "densidad_estandar": 5200.0,
+                "densidad_ponderada_plantas": 4639.0,
+                "densidad_ponderada_esquejes": 4871.0,
+                "cavidades_por_bandeja": 112,
+                "bandejas_por_cama": 46.0,
+                "dias_ciclo": 84,
+                "semanas_a_cosecha": 11,
+                "dia_pico": 70,
+                "dias_desbotone": 35,
+                "semanas_enraizamiento": 3,
+                "dias_permanencia_banco": 21,
+                "alpha_calibrado": calib_data.get("Cushion", {}).get("alpha", 0.48),
+                "num_ciclos_calibrado": calib_data.get("Cushion", {}).get("num_ciclos", 4),
+                "wape_pct": calib_data.get("Cushion", {}).get("wape_%", 15.88),
+                "bias_pct": calib_data.get("Cushion", {}).get("bias_%", 2.29)
+            },
+            {
+                "nombre": "Daisy",
+                "color_hex": "#0F766E", # Verde azulado sobrio
+                "densidad_estandar": 5200.0,
+                "densidad_ponderada_plantas": 4639.0,
+                "densidad_ponderada_esquejes": 4871.0,
+                "cavidades_por_bandeja": 112,
+                "bandejas_por_cama": 46.0,
+                "dias_ciclo": 84,
+                "semanas_a_cosecha": 11,
+                "dia_pico": 70,
+                "dias_desbotone": 35,
+                "semanas_enraizamiento": 3,
+                "dias_permanencia_banco": 21,
+                "alpha_calibrado": calib_data.get("Daisy", {}).get("alpha", 1.0),
+                "num_ciclos_calibrado": calib_data.get("Daisy", {}).get("num_ciclos", 1),
+                "wape_pct": calib_data.get("Daisy", {}).get("wape_%", 11.09),
+                "bias_pct": calib_data.get("Daisy", {}).get("bias_%", -9.31)
+            },
+            {
+                "nombre": "Novelty",
+                "color_hex": "#D97706", # Ámbar ejecutivo
+                "densidad_estandar": 5200.0,
+                "densidad_ponderada_plantas": 4639.0,
+                "densidad_ponderada_esquejes": 4871.0,
+                "cavidades_por_bandeja": 112,
+                "bandejas_por_cama": 46.0,
+                "dias_ciclo": 84,
+                "semanas_a_cosecha": 11,
+                "dia_pico": 70,
+                "dias_desbotone": 35,
+                "semanas_enraizamiento": 3,
+                "dias_permanencia_banco": 21,
+                "alpha_calibrado": calib_data.get("Novelty", {}).get("alpha", 1.0),
+                "num_ciclos_calibrado": calib_data.get("Novelty", {}).get("num_ciclos", 2),
+                "wape_pct": calib_data.get("Novelty", {}).get("wape_%", 21.01),
+                "bias_pct": calib_data.get("Novelty", {}).get("bias_%", 4.01)
+            }
+        ]
+
+        for esp_dict in especies_seed:
+            esp_obj = EspecieCultivoConfig(**esp_dict)
+            db.add(esp_obj)
+        logger.info("Seeded EspecieCultivoConfig (Cushion, Daisy, Novelty)")
+
+    # 4. Operación y Gobernanza S&OP
+    if not db.query(OperacionGobernanzaConfig).first():
+        # Cargar config_temporadas.json si existe
+        temp_file = "config_temporadas.json"
+        temp_content = None
+        if os.path.exists(temp_file):
+            try:
+                with open(temp_file, "r", encoding="utf-8") as f:
+                    temp_content = f.read()
+            except Exception as e:
+                logger.warning(f"No se pudo leer {temp_file}: {e}")
+
+        # Festivos Oficiales Colombia (Ley Emiliani)
+        festivos_colombia = {
+            "2026-01-01": "Año Nuevo",
+            "2026-01-12": "Reyes Magos",
+            "2026-03-23": "Día de San José",
+            "2026-04-02": "Jueves Santo",
+            "2026-04-03": "Viernes Santo",
+            "2026-05-01": "Día del Trabajo",
+            "2026-05-18": "Ascensión del Señor",
+            "2026-06-08": "Corpus Christi",
+            "2026-06-15": "Sagrado Corazón",
+            "2026-06-29": "San Pedro y San Pablo",
+            "2026-07-20": "Día de la Independencia",
+            "2026-08-07": "Batalla de Boyacá",
+            "2026-08-17": "Asunción de la Virgen",
+            "2026-10-12": "Día de la Raza",
+            "2026-11-02": "Todos los Santos",
+            "2026-11-16": "Independencia de Cartagena",
+            "2026-12-08": "Inmaculada Concepción",
+            "2026-12-25": "Navidad",
+            "2027-01-01": "Año Nuevo",
+            "2027-01-11": "Reyes Magos",
+            "2027-03-22": "Día de San José",
+            "2027-03-25": "Jueves Santo",
+            "2027-03-26": "Viernes Santo",
+            "2027-05-01": "Día del Trabajo",
+            "2027-05-10": "Ascensión del Señor",
+            "2027-05-31": "Corpus Christi",
+            "2027-06-07": "Sagrado Corazón",
+            "2027-07-05": "San Pedro y San Pablo",
+            "2027-07-20": "Día de la Independencia",
+            "2027-08-07": "Batalla de Boyacá",
+            "2027-08-16": "Asunción de la Virgen",
+            "2027-10-18": "Día de la Raza",
+            "2027-11-01": "Todos los Santos",
+            "2027-11-15": "Independencia de Cartagena",
+            "2027-12-08": "Inmaculada Concepción",
+            "2027-12-25": "Navidad"
+        }
+
+        # Desglose Horario Diario Estándar
+        horas_diarias = {
+            "propagacion_estandar": {"Lunes": 7.5, "Martes": 7.5, "Miércoles": 7.5, "Jueves": 7.5, "Viernes": 7.0, "Sábado": 5.0, "Domingo": 0.0},
+            "propagacion_temporada": {"Lunes": 7.5, "Martes": 7.5, "Miércoles": 7.5, "Jueves": 7.5, "Viernes": 7.0, "Sábado": 5.0, "Domingo": 5.0},
+            "cosecha_estandar": {"Lunes": 7.5, "Martes": 7.5, "Miércoles": 7.0, "Jueves": 7.5, "Viernes": 7.0, "Sábado": 5.0, "Domingo": 0.0},
+            "cosecha_temporada": {"Lunes": 7.5, "Martes": 7.5, "Miércoles": 7.0, "Jueves": 7.5, "Viernes": 7.0, "Sábado": 7.0, "Domingo": 5.0}
+        }
+
+        op_gob = OperacionGobernanzaConfig(
+            jornada_prop_estandar_h=42.0,
+            jornada_prop_temporada_h=47.0,
+            jornada_corte_estandar_h=41.5,
+            jornada_corte_temporada_h=46.5,
+            horas_diarias_json=json.dumps(horas_diarias),
+            rend_prop_normal=2016.0,
+            rend_prop_refuerzo=1700.0,
+            rend_prop_aprendizaje=1000.0,
+            rend_siembra_campo=1700.0,
+            festivos_json=json.dumps(festivos_colombia),
+            temporadas_json=temp_content,
+            horizonte_corto_plazo_semanas=13,
+            horizonte_mediano_plazo_semanas=24,
+            horizonte_largo_plazo_semanas=52,
+            semanas_piedra=24,
+            buffer_cap_pct=105.0,
+            tolerancia_cancelacion_pct=5.0,
+            umbral_diferencia_despreciable=500.0,
+            minimo_compensacion_esquejes=5200.0,
+            alpha_global_default=1.0,
+            num_ciclos_global_default=6
+        )
+        db.add(op_gob)
+        logger.info("Seeded OperacionGobernanzaConfig")
+
+    db.commit()
+
+
+def get_config(db: Optional[Session] = None) -> GlobalConfig:
+    """
+    Retorna el objeto GlobalConfig cacheado en memoria de alta velocidad (< 1ms).
+    Si no existe o fue invalidado, lo consulta en SQLite (creando tablas y seed si es necesario).
+    """
+    global _CONFIG_CACHE
+
+    if _CONFIG_CACHE is not None:
+        return _CONFIG_CACHE
+
+    init_config_tables()
+
+    owns_db = False
+    if db is None:
+        db = SessionLocal()
+        owns_db = True
+
+    try:
+        # Verificar si se necesita poblar con datos por defecto
+        brand_row = db.query(TenantBrandConfig).first()
+        if not brand_row:
+            seed_default_config(db)
+            brand_row = db.query(TenantBrandConfig).first()
+
+        sedes_rows = db.query(SedeConfig).all()
+        sedes_dict = {s.codigo: s for s in sedes_rows}
+
+        especies_rows = db.query(EspecieCultivoConfig).all()
+        especies_dict = {e.nombre: e for e in especies_rows}
+
+        gob_row = db.query(OperacionGobernanzaConfig).first()
+
+        _CONFIG_CACHE = GlobalConfig(
+            brand=brand_row,
+            sedes=sedes_dict,
+            especies=especies_dict,
+            gobernanza=gob_row
+        )
+        return _CONFIG_CACHE
+    finally:
+        if owns_db:
+            db.close()
+
+
+def invalidate_config_cache():
+    """Limpia el caché en memoria para forzar recarga inmediata de la base de datos."""
+    global _CONFIG_CACHE
+    _CONFIG_CACHE = None
+    logger.info("Cache de configuración global invalidado.")
+
+
+def clear_config_cache():
+    """Alias para invalidate_config_cache()."""
+    invalidate_config_cache()

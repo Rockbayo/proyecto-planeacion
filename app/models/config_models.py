@@ -1,0 +1,153 @@
+"""
+Módulo de Modelos de Parametrización y Gobernanza S&OP
+Almacena la configuración institucional, sedes, catálogo dinámico de cultivos,
+mano de obra, calendarios y reglas de gobernanza en data/planeacion.db.
+"""
+
+from datetime import datetime
+from sqlalchemy import Column, Integer, String, Float, Boolean, Text, DateTime
+from app.core.database import Base
+
+
+class TenantBrandConfig(Base):
+    """Identidad Corporativa, Marca y White-Labeling del Sistema."""
+    __tablename__ = "tenant_brand_config"
+
+    id = Column(Integer, primary_key=True)
+    razon_social = Column(String(200), nullable=False, default="JARDINES DE CHÍA S.A.S.")
+    nombre_comercial = Column(String(200), nullable=False, default="Jardines de Chía")
+    app_title = Column(String(100), nullable=False, default="INGOR PLANNING")
+    app_subtitle = Column(String(150), nullable=False, default="S&OP Enterprise System")
+    app_version = Column(String(50), nullable=False, default="v2.6")
+    monogram = Column(String(20), nullable=False, default="S&OP")
+    logo_path = Column(String(500), nullable=True, default="")
+    copyright_text = Column(String(200), nullable=False, default="© 2026 INGOR • Todos los derechos reservados")
+    
+    # Unidades de Medida y Negocio Paramétricas
+    unidad_area = Column(String(50), nullable=False, default="Cama")
+    unidad_propagacion = Column(String(50), nullable=False, default="Esqueje")
+    unidad_cosecha = Column(String(50), nullable=False, default="Tallo")
+    unidad_envase = Column(String(50), nullable=False, default="Bandeja")
+
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class SedeConfig(Base):
+    """Configuración Física, Capacidad Instalada e Infraestructura por Sede."""
+    __tablename__ = "sedes_config"
+
+    id = Column(Integer, primary_key=True)
+    codigo = Column(String(20), unique=True, index=True, nullable=False, default="CH")
+    nombre = Column(String(150), nullable=False, default="Jardines de Chía")
+    activa = Column(Boolean, nullable=False, default=True)
+
+    # Capacidad Física de Camas
+    camas_comerciales_actual = Column(Float, nullable=False, default=1168.0)
+    camas_comerciales_reducida = Column(Float, nullable=False, default=1120.0)
+    camas_inv = Column(Float, nullable=False, default=48.0)
+    camas_totales_instaladas = Column(Float, nullable=False, default=1216.0)
+    camas_totales_post_reduccion = Column(Float, nullable=False, default=1168.0)
+
+    # Reglas de Transición y Reducción
+    semana_corte_reduccion = Column(Integer, nullable=False, default=202648)
+    camas_reducidas = Column(Float, nullable=False, default=48.0)
+    naves_reducidas = Column(Integer, nullable=False, default=6)
+
+    # Dimensiones y Superficies en Metros Cuadrados
+    area_productiva_actual_m2 = Column(Float, nullable=False, default=64878.0)
+    area_productiva_reducida_m2 = Column(Float, nullable=False, default=62212.0)
+    ancho_cama_m = Column(Float, nullable=False, default=1.20)
+    largo_cama_m = Column(Float, nullable=False, default=30.00)
+    area_neta_cama_m2 = Column(Float, nullable=False, default=36.0)
+
+    # Metas Presupuestales y Productividad
+    meta_tallos_m2_anual = Column(Float, nullable=False, default=265.0)
+    plan_tallos_anual_default = Column(Float, nullable=False, default=15800000.0)
+    ciclos_anuales_promedio = Column(Float, nullable=False, default=3.5)
+
+    # Rangos de Semáforo de Ocupación
+    ocupacion_min_optima_pct = Column(Float, nullable=False, default=85.0)
+    ocupacion_max_optima_pct = Column(Float, nullable=False, default=95.0)
+    capacidad_techo_pct = Column(Float, nullable=False, default=105.0)
+
+    # Distribución Física Detallada por Bloques (JSON serializado)
+    capacidad_bloques_json = Column(Text, nullable=True)
+
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class EspecieCultivoConfig(Base):
+    """Catálogo Dinámico de Especies / Flores y Factores Agronómicos."""
+    __tablename__ = "especies_cultivo_config"
+
+    id = Column(Integer, primary_key=True)
+    nombre = Column(String(100), unique=True, index=True, nullable=False) # 'Cushion', 'Daisy', 'Novelty'
+    color_hex = Column(String(20), nullable=False, default="#3B82F6")
+    activa = Column(Boolean, nullable=False, default=True)
+
+    # Factores de Conversión y Densidades Agronómicas
+    densidad_estandar = Column(Float, nullable=False, default=5200.0)
+    densidad_ponderada_plantas = Column(Float, nullable=False, default=4639.0)
+    densidad_ponderada_esquejes = Column(Float, nullable=False, default=4871.0)
+    cavidades_por_bandeja = Column(Integer, nullable=False, default=112)
+    bandejas_por_cama = Column(Float, nullable=False, default=46.0)
+
+    # Ciclos Fenológicos y Biológicos
+    dias_ciclo = Column(Integer, nullable=False, default=84)
+    semanas_a_cosecha = Column(Integer, nullable=False, default=11)
+    dia_pico = Column(Integer, nullable=False, default=70)
+    dias_desbotone = Column(Integer, nullable=False, default=35)
+    semanas_enraizamiento = Column(Integer, nullable=False, default=3)
+    dias_permanencia_banco = Column(Integer, nullable=False, default=21)
+
+    # Parámetros de Calibración WAPE / PER4
+    alpha_calibrado = Column(Float, nullable=False, default=1.0)
+    num_ciclos_calibrado = Column(Integer, nullable=False, default=4)
+    wape_pct = Column(Float, nullable=True)
+    bias_pct = Column(Float, nullable=True)
+
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class OperacionGobernanzaConfig(Base):
+    """Jornadas de Mano de Obra, Rendimientos, Festivos y Reglas de Gobernanza S&OP."""
+    __tablename__ = "operacion_gobernanza_config"
+
+    id = Column(Integer, primary_key=True)
+
+    # Jornadas Laborales Semanales Efectivas (Horas)
+    jornada_prop_estandar_h = Column(Float, nullable=False, default=42.0)
+    jornada_prop_temporada_h = Column(Float, nullable=False, default=47.0)
+    jornada_corte_estandar_h = Column(Float, nullable=False, default=41.5)
+    jornada_corte_temporada_h = Column(Float, nullable=False, default=46.5)
+
+    # Desglose Diario de Turnos (JSON serializado)
+    horas_diarias_json = Column(Text, nullable=True)
+
+    # Rendimientos Estándar de Cuadrilla (Esquejes / Hora)
+    rend_prop_normal = Column(Float, nullable=False, default=2016.0)
+    rend_prop_refuerzo = Column(Float, nullable=False, default=1700.0)
+    rend_prop_aprendizaje = Column(Float, nullable=False, default=1000.0)
+    rend_siembra_campo = Column(Float, nullable=False, default=1700.0)
+
+    # Festivos y Temporadas (JSON serializados)
+    festivos_json = Column(Text, nullable=True)
+    temporadas_json = Column(Text, nullable=True)
+
+    # Horizontes de Planeación S&OP (Semanas)
+    horizonte_corto_plazo_semanas = Column(Integer, nullable=False, default=13)
+    horizonte_mediano_plazo_semanas = Column(Integer, nullable=False, default=24)
+    horizonte_largo_plazo_semanas = Column(Integer, nullable=False, default=52)
+
+    # Reglas de Gobernanza y Tolerancias
+    semanas_piedra = Column(Integer, nullable=False, default=24)
+    buffer_cap_pct = Column(Float, nullable=False, default=105.0)
+    tolerancia_cancelacion_pct = Column(Float, nullable=False, default=5.0)
+    umbral_diferencia_despreciable = Column(Float, nullable=False, default=500.0)
+    minimo_compensacion_esquejes = Column(Float, nullable=False, default=5200.0)
+
+    # Calibración Global de Respaldo
+    alpha_global_default = Column(Float, nullable=False, default=1.0)
+    num_ciclos_global_default = Column(Integer, nullable=False, default=6)
+
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
