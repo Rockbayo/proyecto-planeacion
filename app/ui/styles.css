@@ -59,13 +59,13 @@ html, body, .stApp {
     line-height: 1.5 !important;
 }
 
-/* Integración con el marco nativo de Streamlit: transparente y no invasivo */
+/* Cabecera nativa limpia de Streamlit */
 header[data-testid="stHeader"] {
-    background-color: transparent !important;
-    border-bottom: none !important;
-    height: 0 !important;
-    z-index: 100 !important;
-    pointer-events: none !important;
+    background-color: rgba(244, 246, 249, 0.92) !important;
+    backdrop-filter: blur(8px) !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
+    height: 2.75rem !important;
+    z-index: 99 !important;
 }
 
 header[data-testid="stHeader"] button,
@@ -73,45 +73,40 @@ header[data-testid="stHeader"] [data-testid="stToolbar"] {
     pointer-events: auto !important;
 }
 
-/* Reducir el padding superior vacío del contenedor principal para que la cabecera sea el marco */
+/* Ajuste proporcional natural del contenedor principal (sin ensanchamiento forzado) */
 div[data-testid="stMainBlockContainer"],
 .main .block-container {
-    padding-top: 0 !important;
-    padding-left: 2rem !important;
-    padding-right: 2rem !important;
-    max-width: 100% !important;
+    padding-top: 1rem !important;
+    padding-bottom: 2.5rem !important;
 }
 
 /* ==============================================================================
-   CABECERA INTEGRADA EN EL MARCO SUPERIOR (STICKY TOP APP BAR)
-   Edge-to-edge inmóvil con división sutil inferior (estilo SaaS moderno)
+   CABECERA INMÓVIL EJECUTIVA (STICKY CARD HEADER)
+   Mantiene el tamaño y proporciones originales de tarjeta con fijación al scroll
    ============================================================================== */
 div[data-testid="element-container"]:has(.fiori-app-header-sticky),
 div[data-testid="stVerticalBlock"] > div:has(.fiori-app-header-sticky) {
     position: sticky !important;
-    top: 0 !important;
-    z-index: 95 !important;
+    top: 2.85rem !important;
+    z-index: 90 !important;
     background: transparent !important;
-    margin-left: -2rem !important;
-    margin-right: -2rem !important;
-    width: calc(100% + 4rem) !important;
 }
 
 .fiori-app-header-sticky {
     position: sticky !important;
-    top: 0 !important;
-    z-index: 95 !important;
-    background: #FFFFFF !important;
-    border-bottom: 1px solid var(--border-subtle) !important;
-    border-top: none !important;
-    border-left: none !important;
-    border-right: none !important;
-    border-radius: 0 !important;
-    padding: 10px 4.5rem 10px 2rem !important;
-    margin: 0 0 1.25rem 0 !important;
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;
+    top: 2.85rem !important;
+    z-index: 90 !important;
+    background: rgba(255, 255, 255, 0.98) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-lg) !important;
+    padding: 12px 18px !important;
+    margin-bottom: 14px !important;
+    box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.06), 0 2px 4px -1px rgba(0, 0, 0, 0.03) !important;
     box-sizing: border-box !important;
     width: 100% !important;
+    transition: box-shadow 0.2s ease !important;
 }
 
 /* Jerarquía de Títulos con Tipografía Fluida clamp() */
