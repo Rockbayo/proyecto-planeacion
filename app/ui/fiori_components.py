@@ -145,15 +145,15 @@ def render_fiori_app_header(
     badge_style = badge_styles.get(status_type, badge_styles["info"])
 
     header_html = f"""
-    <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 14px 18px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; box-shadow: var(--shadow-card);">
+    <div class="fiori-app-header-sticky" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
         <div style="flex: 1; min-width: 260px;">
-            <div style="font-size: 0.72rem; font-weight: 700; color: var(--accent-primary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 3px;">{breadcrumb}</div>
-            <h2 style="margin: 0; font-size: 1.30rem; font-weight: 700; color: var(--text-primary); line-height: 1.25; letter-spacing: -0.015em;">{title}</h2>
-            <div style="font-size: 0.82rem; color: var(--text-secondary); margin-top: 3px; line-height: 1.3;">{subtitle}</div>
+            <div style="font-size: 0.72rem; font-weight: 700; color: var(--accent-primary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px;">{breadcrumb}</div>
+            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--text-primary); line-height: 1.25; letter-spacing: -0.015em;">{title}</h2>
+            <div style="font-size: 0.80rem; color: var(--text-secondary); margin-top: 2px; line-height: 1.3;">{subtitle}</div>
         </div>
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <span style="background: var(--bg-subtle); color: var(--text-secondary); padding: 5px 12px; border-radius: 6px; font-size: 0.78rem; border: 1px solid var(--border-subtle); font-weight: 500;">{week_str}</span>
-            <span style="{badge_style} padding: 5px 12px; border-radius: 6px; font-size: 0.78rem; font-weight: 600;">{status_badge}</span>
+            <span style="background: var(--bg-subtle); color: var(--text-secondary); padding: 4px 10px; border-radius: 6px; font-size: 0.78rem; border: 1px solid var(--border-subtle); font-weight: 500;">{week_str}</span>
+            <span style="{badge_style} padding: 4px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 600;">{status_badge}</span>
         </div>
     </div>
     """
