@@ -40,12 +40,12 @@
     --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.07), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
     --shadow-card-hover: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
 
-    /* Geometría y Alturas Estandarizadas */
+    /* Geometría y Alturas Estandarizadas (High-Density Workspace) */
     --radius-sm: 4px;
     --radius-md: 6px;
     --radius-lg: 8px;
-    --control-height: 38px;
-    --button-height: 40px;
+    --control-height: 36px;
+    --button-height: 36px;
 }
 
 /* ==============================================================================
@@ -63,14 +63,8 @@ html, body, .stApp {
    ESTRUCTURA GENERAL Y CONTENEDORES MAESTROS (HEADER, SIDEBAR Y MAIN)
    ============================================================================== */
 
-/* Cabecera nativa de Streamlit limpia y transparente (sin fondo que tape nada) */
-header[data-testid="stHeader"] {
-    background-color: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-}
-
-/* Ocultar botones de desarrollo nativos (deploy, running man, hamburguesa de streamlit) */
+/* Ocultar barra de decoración nativa y herramientas de Streamlit para ganar pantalla limpia */
+[data-testid="stDecoration"],
 #MainMenu,
 [data-testid="stToolbar"],
 footer {
@@ -78,61 +72,86 @@ footer {
     visibility: hidden !important;
 }
 
-/* Barra Lateral (Sidebar) Permanente y Riel de Iconos al Colapsar */
+/* Cabecera nativa de Streamlit transparente manteniendo accesible el control de sidebar */
+header[data-testid="stHeader"] {
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    z-index: 1001 !important;
+    height: 48px !important;
+    pointer-events: none !important;
+}
+
+header[data-testid="stHeader"] button,
+header[data-testid="stHeader"] [data-testid="stSidebarCollapsedControl"],
+[data-testid="stSidebarCollapsedControl"],
+button[data-testid="stSidebarCollapseButton"] {
+    pointer-events: auto !important;
+    visibility: visible !important;
+    display: flex !important;
+    z-index: 1002 !important;
+}
+
+/* 3. BARRA LATERAL COLAPSABLE CON ICONOS POR MÓDULO (MINI-SIDEBAR RAIL) */
 section[data-testid="stSidebar"] {
     background-color: #FFFFFF !important;
     border-right: 1px solid var(--border-subtle) !important;
     box-shadow: 1px 0 4px rgba(0, 0, 0, 0.04) !important;
     transition: width 0.2s ease, min-width 0.2s ease !important;
-    z-index: 100 !important;
+    z-index: 1000 !important;
 }
 
-/* Modo Expandido: ancho completo con texto y perfil */
-section[data-testid="stSidebar"][aria-expanded="true"] {
-    min-width: 270px !important;
-    width: 270px !important;
+/* Estado Expandido: 240px de ancho */
+section[data-testid="stSidebar"][aria-expanded="true"],
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) {
+    width: 240px !important;
+    min-width: 240px !important;
+    max-width: 240px !important;
 }
 
 section[data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarUserContent"] {
-    padding: 1.25rem 1rem !important;
+    padding: 1.25rem 0.85rem !important;
 }
 
-/* Modo Colapsado: Riel de Iconos visible en pantalla */
+/* Estado Minimizado (aria-expanded="false"): Riel fijo de 64px */
 section[data-testid="stSidebar"][aria-expanded="false"] {
     display: block !important;
     visibility: visible !important;
     transform: none !important;
     margin-left: 0 !important;
-    min-width: 62px !important;
-    max-width: 62px !important;
-    width: 62px !important;
-    overflow-x: hidden !important;
+    width: 64px !important;
+    min-width: 64px !important;
+    max-width: 64px !important;
+    overflow: visible !important;
 }
 
 section[data-testid="stSidebar"][aria-expanded="false"] [data-testid="stSidebarUserContent"] {
     padding: 0.8rem 0.25rem !important;
-    overflow: hidden !important;
+    overflow: visible !important;
 }
 
+/* Ocultar elementos largos en modo riel */
 section[data-testid="stSidebar"][aria-expanded="false"] .fiori-sidebar-week-pill,
 section[data-testid="stSidebar"][aria-expanded="false"] .sidebar-user-card,
-section[data-testid="stSidebar"][aria-expanded="false"] p,
+section[data-testid="stSidebar"][aria-expanded="false"] p:not([data-tooltip-text]),
 section[data-testid="stSidebar"][aria-expanded="false"] span.sidebar-caption,
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stSidebarHeader"] h3,
 section[data-testid="stSidebar"][aria-expanded="false"] hr {
     display: none !important;
 }
 
+/* En modo riel: Iconos centrados y texto recortado a icono */
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label {
-    padding: 8px 0 !important;
+    padding: 10px 0 !important;
     justify-content: center !important;
     text-align: center !important;
-    font-size: 1.25rem !important;
-    width: 44px !important;
-    margin: 0 auto 3px auto !important;
-    overflow: hidden !important;
+    font-size: 1.35rem !important;
+    width: 48px !important;
+    margin: 0 auto 4px auto !important;
+    overflow: visible !important;
     white-space: nowrap !important;
     border-radius: var(--radius-md) !important;
+    position: relative !important;
 }
 
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label > div:first-child {
@@ -140,16 +159,46 @@ section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio
 }
 
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label div[data-testid="stMarkdownContainer"] {
-    max-width: 28px !important;
+    width: 32px !important;
     overflow: hidden !important;
     white-space: nowrap !important;
+    margin: 0 auto !important;
+}
+
+/* Tooltip al hacer hover en el riel colapsado */
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label:hover {
+    overflow: visible !important;
+    background-color: var(--bg-hover) !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label:hover div[data-testid="stMarkdownContainer"] {
+    position: relative !important;
+    overflow: visible !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label:hover div[data-testid="stMarkdownContainer"] p {
+    position: absolute !important;
+    left: 48px !important;
+    top: -6px !important;
+    background: #0F172A !important;
+    color: #FFFFFF !important;
+    padding: 6px 12px !important;
+    border-radius: 4px !important;
+    font-size: 0.80rem !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2) !important;
+    z-index: 10000 !important;
+    pointer-events: none !important;
+    display: block !important;
+    width: auto !important;
 }
 
 /* Estilo para los ítems de navegación en la barra lateral expandida */
 section[data-testid="stSidebar"] div[data-testid="stRadio"] label {
-    padding: 8px 12px !important;
+    padding: 7px 10px !important;
     border-radius: var(--radius-md) !important;
-    font-size: 0.86rem !important;
+    font-size: 0.85rem !important;
     font-weight: 600 !important;
     color: var(--text-primary) !important;
     transition: background-color 0.15s ease, color 0.15s ease !important;
@@ -165,20 +214,20 @@ section[data-testid="stSidebar"] div[data-testid="stRadio"] label:hover {
     background-color: var(--bg-subtle);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    padding: 6px 12px;
-    font-size: 0.82rem;
+    padding: 5px 10px;
+    font-size: 0.80rem;
     font-weight: 600;
     color: var(--text-primary);
     text-align: center;
     margin-top: 4px;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
 }
 
-/* Contenedor principal con proporciones óptimas y descansadas (Aprovecha el ancho sin márgenes muertos) */
+/* 1. OPTIMIZACIÓN TOTAL DE PANTALLA (CERO MÁRGENES MUERTOS) */
 div[data-testid="stMainBlockContainer"],
 .main .block-container {
-    padding-top: 0.5rem !important;
-    padding-bottom: 2rem !important;
+    padding-top: 3.5rem !important;
+    padding-bottom: 1rem !important;
     padding-left: 1.25rem !important;
     padding-right: 1.25rem !important;
     max-width: 100% !important;
@@ -187,11 +236,11 @@ div[data-testid="stMainBlockContainer"],
 
 /* Compactación de espaciado vertical entre bloques */
 div[data-testid="stVerticalBlock"] {
-    gap: 0.55rem !important;
+    gap: 0.50rem !important;
 }
 
 div[data-testid="stHorizontalBlock"] {
-    gap: 0.65rem !important;
+    gap: 0.60rem !important;
 }
 
 div[data-testid="stVerticalBlockBorderWrapper"] {
@@ -199,8 +248,8 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     border: 1px solid var(--border-subtle) !important;
     border-radius: var(--radius-lg) !important;
     box-shadow: var(--shadow-card) !important;
-    padding: 0.60rem 0.90rem !important;
-    margin-bottom: 0.40rem !important;
+    padding: 0.55rem 0.85rem !important;
+    margin-bottom: 0.35rem !important;
 }
 
 /* Streamlit Pills compactas con alto contraste para filtros */
@@ -232,117 +281,79 @@ div[data-testid="stPills"] button[aria-selected="true"] {
 }
 
 /* ==============================================================================
-   CABECERA EJECUTIVA SAAS ENTERPRISE FIJA AL SCROLL (.fiori-app-header-card)
+   2. TOP BAR EJECUTIVA FIJA (SHELLBAR 48px)
    ============================================================================== */
-div[data-testid="stElementContainer"]:has(.fiori-app-header-card),
-div[data-testid="element-container"]:has(.fiori-app-header-card) {
-    position: sticky !important;
+.fiori-fixed-shellbar {
+    position: fixed !important;
     top: 0 !important;
-    z-index: 95 !important;
-    background: transparent !important;
-}
-
-.fiori-app-header-card {
+    left: 0 !important;
+    right: 0 !important;
+    height: 48px !important;
     background: #FFFFFF !important;
-    border: 1px solid #CBD5E1 !important;
-    border-radius: var(--radius-md) !important;
-    box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.08) !important;
-    margin-top: 0 !important;
-    margin-bottom: 0.50rem !important;
-    overflow: hidden !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
-}
-
-.header-card-topbar {
-    background-color: #0F172A !important;
-    color: #F8FAFC !important;
-    height: 32px !important;
-    min-height: 32px !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
+    z-index: 999 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
-    padding: 0 1rem !important;
+    padding: 0 1.25rem 0 3.75rem !important;
     box-sizing: border-box !important;
-    border-bottom: 1px solid #1E293B !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
 }
 
-.header-card-brand {
+.shellbar-left {
     display: flex !important;
     align-items: center !important;
-    gap: 6px !important;
-    font-size: 0.80rem !important;
+    gap: 8px !important;
 }
 
-.header-brand-icon {
-    font-size: 0.95rem !important;
+.shellbar-brand-icon {
+    font-size: 1.15rem !important;
 }
 
-.header-brand-title {
+.shellbar-brand-title {
     font-weight: 700 !important;
-    color: #FFFFFF !important;
+    font-size: 0.92rem !important;
+    color: #0F172A !important;
     letter-spacing: -0.01em !important;
 }
 
-.header-brand-sep {
+.shellbar-sep {
     color: #94A3B8 !important;
     font-size: 0.85rem !important;
 }
 
-.header-brand-crumb {
-    color: #F8FAFC !important;
+.shellbar-module-badge {
     font-weight: 600 !important;
-    font-size: 0.78rem !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.03em !important;
+    font-size: 0.86rem !important;
+    color: #2563EB !important;
+    background: #EFF6FF !important;
+    padding: 2px 8px !important;
+    border-radius: 4px !important;
+    border: 1px solid #BFDBFE !important;
 }
 
-.header-card-pills {
+.shellbar-right {
     display: flex !important;
     align-items: center !important;
-    gap: 6px !important;
+    gap: 8px !important;
 }
 
-.header-pill-week {
-    background-color: #1E293B !important;
-    color: #FFFFFF !important;
-    border: 1px solid #475569 !important;
-    padding: 1px 8px !important;
-    border-radius: 4px !important;
-    font-size: 0.72rem !important;
+.shellbar-pill-week,
+.shellbar-pill-role {
+    font-size: 0.74rem !important;
     font-weight: 600 !important;
-}
-
-.header-pill-status {
-    padding: 1px 8px !important;
-    border-radius: 4px !important;
-    font-size: 0.72rem !important;
-    font-weight: 700 !important;
-}
-
-.header-card-body {
-    background-color: #FFFFFF !important;
-    padding: 8px 1rem 9px 1rem !important;
-    box-sizing: border-box !important;
-}
-
-.header-card-title {
-    margin: 0 !important;
-    padding: 0 !important;
-    font-size: 1.22rem !important;
-    font-weight: 800 !important;
-    color: #0F172A !important;
-    letter-spacing: -0.02em !important;
-    line-height: 1.25 !important;
-}
-
-.header-card-subtitle {
-    margin: 2px 0 0 0 !important;
-    padding: 0 !important;
-    font-size: 0.82rem !important;
     color: #334155 !important;
-    font-weight: 500 !important;
-    line-height: 1.35 !important;
+    background: #F1F5F9 !important;
+    border: 1px solid #CBD5E1 !important;
+    padding: 3px 8px !important;
+    border-radius: 4px !important;
+}
+
+.shellbar-pill-status {
+    font-size: 0.74rem !important;
+    font-weight: 700 !important;
+    padding: 3px 8px !important;
+    border-radius: 4px !important;
 }
 
 /* Jerarquía de Títulos con Tipografía Fluida clamp() */
@@ -435,11 +446,12 @@ button[data-testid="baseButton-secondary"],
 [data-testid="stDownloadButton"] button,
 [data-testid="stFormSubmitButton"] button,
 a[data-testid="baseButton-secondary"] {
-    min-height: var(--button-height) !important;
-    padding: 8px 16px !important;
+    min-height: 36px !important;
+    height: 36px !important;
+    padding: 4px 12px !important;
     border-radius: var(--radius-md) !important;
-    font-size: 0.88rem !important;
-    font-weight: 500 !important;
+    font-size: 0.84rem !important;
+    font-weight: 600 !important;
     letter-spacing: -0.01em !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -448,7 +460,7 @@ a[data-testid="baseButton-secondary"] {
     box-shadow: var(--shadow-sm) !important;
     text-decoration: none !important;
     box-sizing: border-box !important;
-    line-height: 1.25 !important;
+    line-height: 1 !important;
 }
 
 /* Botón Primario Sobrio */

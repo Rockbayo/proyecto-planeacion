@@ -129,12 +129,14 @@ def render_fiori_app_header(
     export_filename: str = "Reporte_Planeacion.csv"
 ) -> str:
     """
-    Renderiza la cabecera ejecutiva del módulo estilo SaaS Enterprise.
-    Limpia, elegante, 100% responsiva y perfectamente alineada con los tableros.
+    Renderiza la Top Bar Ejecutiva Fija (Shellbar 48px) de alta densidad.
+    Muestra título de plataforma, módulo activo e indicadores de contexto sin ocupar espacio extra.
     """
+    user = get_current_user()
+    user_role = user.get("rol", "Operador")
     today = date.today()
     iso_year, iso_week, _ = today.isocalendar()
-    week_str = f"📅 S{iso_week} • {iso_year}"
+    week_str = f"S{iso_week} • {iso_year}"
 
     badge_styles = {
         "ok": "background: #ECFDF5; color: #047857; border: 1px solid #6EE7B7; font-weight: 700;",
@@ -144,29 +146,22 @@ def render_fiori_app_header(
     }
     badge_style = badge_styles.get(status_type, badge_styles["info"])
 
-    header_html = f"""
-    <div class="fiori-app-header-card">
-        <!-- Nivel 1: Shellbar Superior Pizarra Oscura -->
-        <div class="header-card-topbar">
-            <div class="header-card-brand">
-                <span class="header-brand-icon">🌸</span>
-                <span class="header-brand-title">Planeación S&OP</span>
-                <span class="header-brand-sep">›</span>
-                <span class="header-brand-crumb">{breadcrumb}</span>
-            </div>
-            <div class="header-card-pills">
-                <span class="header-pill-week">{week_str}</span>
-                <span class="header-pill-status" style="{badge_style}">{status_badge}</span>
-            </div>
+    shellbar_html = f"""
+    <div class="fiori-fixed-shellbar">
+        <div class="shellbar-left">
+            <span class="shellbar-brand-icon">🌸</span>
+            <span class="shellbar-brand-title">Planeación Agrícola S&OP</span>
+            <span class="shellbar-sep">/</span>
+            <span class="shellbar-module-badge">{title}</span>
         </div>
-        <!-- Nivel 2: Barra de Contexto Blanco Puro -->
-        <div class="header-card-body">
-            <h1 class="header-card-title">{title}</h1>
-            <p class="header-card-subtitle">{subtitle}</p>
+        <div class="shellbar-right">
+            <span class="shellbar-pill-week">📅 {week_str}</span>
+            <span class="shellbar-pill-role">👤 {user_role}</span>
+            <span class="shellbar-pill-status" style="{badge_style}">{status_badge}</span>
         </div>
     </div>
     """
-    st.markdown(header_html, unsafe_allow_html=True)
+    st.markdown(shellbar_html, unsafe_allow_html=True)
     return "Default"
 
 
