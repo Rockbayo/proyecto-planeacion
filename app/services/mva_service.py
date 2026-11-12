@@ -1063,6 +1063,48 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     semanas_totales_ord = sems_t1 + sems_t2 + sems_t3
     cols_order = meta_cols + [c for c in semanas_totales_ord if c in df_res.columns]
     df_res = df_res[cols_order].fillna(0.0).drop_duplicates(subset=['Variedad'])
+
+    # -------------------------------------------------------------
+    # Ajuste Operativo S&OP: Aguante de Flor de Sábado Pre-Temporada
+    # -------------------------------------------------------------
+    # En temporadas con corte de domingo a domingo (San Valentín, Madres),
+    # el sábado inmediatamente anterior no se corta. La fracción de flor
+    # aguantada en cama se cosecha el domingo de apertura de la temporada alta.
+    # Desplazamos ese volumen retenido desde la semana previa a la de inicio.
+    import json
+    seasons_file = "config_temporadas.json"
+    if os.path.exists(seasons_file):
+        try:
+            with open(seasons_file, "r", encoding="utf-8") as f_cfg:
+                saved_seasons_cfg = json.load(f_cfg)
+            
+            tot_h_std = 41.5
+            pct_sab_teorico = 5.0 / tot_h_std
+            split_sab_default = {
+                "Daisy": {"Viernes": 0.50, "Domingo": 0.50},
+                "Cushion": {"Viernes": 0.30, "Domingo": 0.70},
+                "Novelty": {"Viernes": 0.35, "Domingo": 0.65}
+            }
+
+            for s_cfg in saved_seasons_cfg:
+                if s_cfg.get("Domingo Activo", False):
+                    s_ini_str = str(s_cfg.get("Semana Inicio", "")).split('.')[0].strip()
+                    if s_ini_str:
+                        s_prev_str = sumar_semanas_iso(s_ini_str, -1)
+                        if s_prev_str in df_res.columns and s_ini_str in df_res.columns:
+                            splits_season = s_cfg.get("Distribucion Sabado Previo", split_sab_default)
+                            for idx_r, row_r in df_res.iterrows():
+                                fl_r = row_r.get('Flor', 'Daisy')
+                                sp_r = splits_season.get(fl_r, split_sab_default.get(fl_r, {"Viernes": 0.40, "Domingo": 0.60}))
+                                vol_prev_r = row_r[s_prev_str]
+                                if vol_prev_r > 0:
+                                    t_sab_r = vol_prev_r * pct_sab_teorico
+                                    t_dom_extra_r = t_sab_r * sp_r.get("Domingo", 0.60)
+                                    df_res.at[idx_r, s_prev_str] = max(0.0, df_res.at[idx_r, s_prev_str] - t_dom_extra_r)
+                                    df_res.at[idx_r, s_ini_str] = df_res.at[idx_r, s_ini_str] + t_dom_extra_r
+        except Exception as e_cfg:
+            logger.warning(f"Aviso aplicando aguante de flor de sábado pre-temporada: {e_cfg}")
+
     df_res.attrs['tramos'] = {
         'sems_t1': sems_t1,
         'sems_t2': sems_t2,

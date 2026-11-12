@@ -1498,18 +1498,6 @@ elif modulo == "Programación Diaria y Temporadas":
             df_week = df_52[['Flor', 'Color', 'Variedad', semana_target]].copy()
             df_week = df_week[df_week[semana_target] > 0].reset_index(drop=True)
 
-            # Si es inicio de temporada alta, recuperar la flor retenida del sábado previo
-            extra_domingo_map = {}
-            if s_ini and sem_prev_clean in df_52.columns:
-                df_prev_w = df_52[['Flor', 'Variedad', sem_prev_clean]].copy()
-                for _, r_pw in df_prev_w.iterrows():
-                    v_pw = r_pw[sem_prev_clean]
-                    if v_pw > 0:
-                        fl_pw = r_pw['Flor']
-                        split_cfg = s_ini.get("Distribucion Sabado Previo", {}).get(fl_pw, SPLIT_SABADO_DEFAULT.get(fl_pw, {"Viernes": 0.40, "Domingo": 0.60}))
-                        t_sab_teor = v_pw * (HORAS_BASE_ESTANDAR.get("Sábado", 5.0) / tot_h_std)
-                        extra_domingo_map[r_pw['Variedad']] = int(round(t_sab_teor * split_cfg["Domingo"]))
-
             records_diarios = []
 
             for _, row in df_week.iterrows():
@@ -1526,15 +1514,11 @@ elif modulo == "Programación Diaria y Temporadas":
                 for i in range(faltante):
                     tallos_diarios[dias_ord[i % len(dias_ord)]] += 1
 
-                # Si es inicio de temporada, Domingo absorbe la flor retenida del sábado previo
-                extra_d = extra_domingo_map.get(var, 0)
-                tallos_diarios["Domingo"] += extra_d
-
                 rec = {
                     "Flor": flor,
                     "Color": row['Color'],
                     "Variedad": var,
-                    "Vol. Semanal": vol_semanal + extra_d
+                    "Vol. Semanal": vol_semanal
                 }
                 rec.update(tallos_diarios)
                 rec["Total Tallos"] = sum(tallos_diarios.values())
@@ -1719,23 +1703,6 @@ elif modulo == "Programación Diaria y Temporadas":
 
             demanda_t = float(plan_series_s[sems_in_s].sum()) if sems_in_s else 0.0
             oferta_t = float(df_proj_tot[sems_in_s].sum()) if sems_in_s else 0.0
-
-            # Si la temporada arranca en domingo con corte activo, percibe la flor retenida del sábado previo
-            extra_t = 0.0
-            if dom_act and s_ini > 0:
-                from app.services.enraizamiento_service import sumar_semanas_iso
-                sem_prev_ini = str(sumar_semanas_iso(str(s_ini), -1))
-                if sem_prev_ini in cols_hz:
-                    tot_h_std = sum(HORAS_BASE_ESTANDAR.values()) or 41.5
-                    df_prev_s = df_52[['Flor', sem_prev_ini]].copy()
-                    for f_name, f_grp in df_prev_s.groupby('Flor'):
-                        vol_f = f_grp[sem_prev_ini].sum()
-                        split_cfg = s.get("Distribucion Sabado Previo", {}).get(f_name, SPLIT_SABADO_DEFAULT.get(f_name, {"Viernes": 0.40, "Domingo": 0.60}))
-                        t_sab = vol_f * (HORAS_BASE_ESTANDAR.get("Sábado", 5.0) / tot_h_std)
-                        extra_t += t_sab * split_cfg["Domingo"]
-
-            oferta_t += extra_t
-            tot_extra_temporadas += extra_t
             dif_t = oferta_t - demanda_t
             pct_t = (oferta_t / demanda_t * 100.0) if demanda_t > 0 else (100.0 if oferta_t > 0 else 0.0)
 
@@ -1753,7 +1720,7 @@ elif modulo == "Programación Diaria y Temporadas":
         sems_resto = [c for c in cols_hz if c not in semanas_cubiertas]
         if sems_resto:
             demanda_r = float(plan_series_s[sems_resto].sum())
-            oferta_r = max(0.0, float(df_proj_tot[sems_resto].sum()) - tot_extra_temporadas)
+            oferta_r = float(df_proj_tot[sems_resto].sum())
             dif_r = oferta_r - demanda_r
             pct_r = (oferta_r / demanda_r * 100.0) if demanda_r > 0 else (100.0 if oferta_r > 0 else 0.0)
             season_records.append({
