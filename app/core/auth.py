@@ -50,6 +50,7 @@ def validate_password_strength(password: str) -> tuple[bool, str]:
 ROLE_PERMISSIONS = {
     RolUsuario.ADMINISTRADOR.value: [
         "Dashboard General",
+        "Parametrización",
         "Gestión de Usuarios",
         "Plan de Producción (MVA)",
         "ForeCast y Exportación",

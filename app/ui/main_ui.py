@@ -205,6 +205,14 @@ MODULE_METADATA = {
         "badge": "Semana Activa",
         "badge_type": "ok"
     },
+    "Parametrización": {
+        "breadcrumb": "SISTEMA Y GOBERNANZA > CONFIGURACIÓN GLOBAL",
+        "title": "Centro de Parametrización y Gobernanza S&OP",
+        "subtitle": "Gestión unificada de identidad corporativa, catálogo dinámico de cultivos, capacidad física, mano de obra y sincronización maestra.",
+        "floorplan": "Vista: Gobernanza y Configuración Central",
+        "badge": "Control Maestro",
+        "badge_type": "warn"
+    },
     "Gestión de Usuarios": {
         "breadcrumb": "ADMINISTRACIÓN > GESTIÓN DE USUARIOS Y SEGURIDAD",
         "title": "Gestión de Usuarios y Control de Acceso (RBAC)",
@@ -1636,6 +1644,10 @@ elif modulo == "Pedido Material Vegetal":
 elif modulo == "Plan de Enraizamiento":
     from app.ui.enraizamiento_ui import render_enraizamiento_module
     render_enraizamiento_module(db)
+
+elif modulo == "Parametrización":
+    from app.ui.parametrizacion_ui import render_parametrizacion_module
+    render_parametrizacion_module(db)
 
 elif modulo == "Gestión de Usuarios":
     from app.ui.usuarios_ui import render_usuarios_module

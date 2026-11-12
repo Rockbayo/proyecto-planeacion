@@ -23,6 +23,7 @@ PAGE_FRIENDLY_LABELS = {
     "Plan de Enraizamiento": ":material/category: Plan de Enraizamiento",
     "Curvas e Índices (Campo)": ":material/timeline: Rendimiento en Campo",
     "Calibración de Curvas": ":material/tune: Ajuste y Precisión",
+    "Parametrización": ":material/settings_applications: Parametrización",
     "Gestión de Usuarios": ":material/admin_panel_settings: Gestión de Usuarios"
 }
 
