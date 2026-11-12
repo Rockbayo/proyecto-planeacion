@@ -413,25 +413,26 @@ def render_parametrizacion_module(db: Session):
         st.caption("Verifica el estado físico de los archivos y sincronízalos hacia SQLite ('planeacion.db') para evitar desincronización de datos.")
 
         from app.services.database_sync_service import (
-            migrar_informacion_camas_csv,
-            migrar_siembra_actual_excel,
-            migrar_ejecucion_siembra_detalle_csv,
-            migrar_plan_aprobado_csv,
+            sincronizar_camas_fisicas,
+            sincronizar_siembras_activas,
+            sincronizar_ejecucion_siembra,
+            sincronizar_plan_aprobado,
             sincronizar_plan_aprobado_detallado,
             sincronizar_pedidos_consolidados,
             sincronizar_datalake_ejecuciones,
-            sincronizar_cierre_semanal_enraizamiento
+            sincronizar_cierre_enraizamiento_historico,
+            sincronizar_toda_la_base_de_datos
         )
 
         archivos_maestros = [
-            ("Catálogo de Camas", "data/informacion_camas.csv", "camas_fisicas", migrar_informacion_camas_csv),
-            ("Siembras en Suelo", "Siembra Actual (16).xlsx", "siembras_activas", migrar_siembra_actual_excel),
-            ("Detalle de Siembra", "Ejecucion_Real_Siembra_Detalle.csv", "ejecucion_siembra_detalle", migrar_ejecucion_siembra_detalle_csv),
-            ("Plan Aprobado (Meta)", "Plan_Aprobado.csv", "plan_aprobado", migrar_plan_aprobado_csv),
+            ("Catálogo de Camas", "data/informacion_camas.csv", "camas_fisicas", sincronizar_camas_fisicas),
+            ("Siembras en Suelo", "Siembra Actual (16).xlsx", "siembras_activas", sincronizar_siembras_activas),
+            ("Detalle de Siembra", "Ejecucion_Real_Siembra_Detalle.csv", "ejecucion_siembra_detalle", sincronizar_ejecucion_siembra),
+            ("Plan Aprobado (Meta)", "Plan_Aprobado.csv", "plan_aprobado", sincronizar_plan_aprobado),
             ("Plan Aprobado Detallado", "Plan_Aprobado_Detallado.csv", "plan_aprobado_detallado", sincronizar_plan_aprobado_detallado),
             ("Pedido Consolidado Master", "PedidoConsolidado_master.xlsx", "pedidos_consolidados", sincronizar_pedidos_consolidados),
             ("Datalake Curvas Históricas", "Datalake_Ejecuciones.csv", "datalake_ejecuciones", sincronizar_datalake_ejecuciones),
-            ("Cierres Enraizamiento", "Cierre_Semanal_Enraizamiento.csv", "cierres_semanales_enraizamiento", sincronizar_cierre_semanal_enraizamiento)
+            ("Cierres Enraizamiento", "Cierre_Semanal_Enraizamiento.csv", "cierres_semanales_enraizamiento", sincronizar_cierre_enraizamiento_historico)
         ]
 
         data_arch = []
@@ -459,8 +460,12 @@ def render_parametrizacion_module(db: Session):
                     res_sync = []
                     for nombre, path, tabla, fn in archivos_maestros:
                         try:
-                            n = fn(db)
-                            res_sync.append(f"{nombre}: {n} registros")
+                            res_fn = fn(db, forzar=True)
+                            if isinstance(res_fn, dict):
+                                total = res_fn.get("total", res_fn.get("registros", res_fn.get("message", res_fn.get("status", "ok"))))
+                            else:
+                                total = res_fn
+                            res_sync.append(f"{nombre}: {total}")
                         except Exception as e:
                             res_sync.append(f"{nombre}: Error ({e})")
                     db.commit()
