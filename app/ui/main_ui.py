@@ -683,7 +683,21 @@ elif modulo == "ForeCast y Exportación":
                     cfg_t2 = semanas_futuras[lim1:lim2]
                     cfg_t3 = semanas_futuras[lim2:]
 
-                # Tramo 1: Inventario Vivo en Suelo
+                # Trazo de Referencia: Plan de Producción Aprobado (Línea grafito base con sombreado sutil de fondo)
+                y_plan_vals = [plan_series_cap.get(s, 0.0) for s in semanas_futuras]
+                fig_fc.add_trace(go.Scatter(
+                    x=semanas_futuras,
+                    y=y_plan_vals,
+                    mode='lines',
+                    name="Plan de Producción Aprobado",
+                    legendrank=4,
+                    line=dict(color='#0F172A', width=2, dash='dash'),
+                    fill='tozeroy',
+                    fillcolor='rgba(15, 23, 42, 0.04)',
+                    hovertemplate="<b>Semana %{x}</b><br>Plan de Producción Aprobado: %{y:,.0f} tallos<extra></extra>"
+                ))
+
+                # Tramo 1: Inventario Vivo en Suelo (Verde esmeralda corporativo)
                 if cfg_t1:
                     y_t1 = [fc_agrupado.get(s, 0) for s in cfg_t1]
                     t1_name = f"1. Inventario Vivo en Suelo ({cfg_t1[0]} a {cfg_t1[-1]})"
@@ -692,12 +706,13 @@ elif modulo == "ForeCast y Exportación":
                         y=y_t1,
                         mode='lines+markers',
                         name=t1_name,
-                        line=dict(color='#0F766E', width=3.2),
-                        marker=dict(size=7, symbol='circle'),
+                        legendrank=1,
+                        line=dict(color='#059669', width=2.5),
+                        marker=dict(size=6, symbol='circle'),
                         hovertemplate="<b>Semana %{x}</b><br>Inventario Vivo (Suelo): %{y:,.0f} tallos<extra></extra>"
                     ))
 
-                # Tramo 2: Enraizamiento Ejecutado en Plataforma (conecta con el último punto de T1 para continuidad)
+                # Tramo 2: Enraizamiento Ejecutado en Plataforma (Ámbar / ocre ejecutivo con diamantes)
                 if cfg_t2:
                     plot_x_t2 = ([cfg_t1[-1]] if cfg_t1 else []) + cfg_t2
                     plot_y_t2 = [fc_agrupado.get(s, 0) for s in plot_x_t2]
@@ -707,12 +722,13 @@ elif modulo == "ForeCast y Exportación":
                         y=plot_y_t2,
                         mode='lines+markers',
                         name=t2_name,
-                        line=dict(color='#475569', width=3.2),
-                        marker=dict(size=7, symbol='square'),
+                        legendrank=2,
+                        line=dict(color='#D97706', width=2.5),
+                        marker=dict(size=7, symbol='diamond'),
                         hovertemplate="<b>Semana %{x}</b><br>Enraizamiento Ejecutado: %{y:,.0f} tallos<extra></extra>"
                     ))
 
-                # Tramo 3: Material Vegetal Planificado MVA (conecta con el último punto de T2 para continuidad)
+                # Tramo 3: Material Vegetal Planificado MVA (Azul cobalto)
                 if cfg_t3:
                     last_pt = cfg_t2[-1] if cfg_t2 else (cfg_t1[-1] if cfg_t1 else None)
                     plot_x_t3 = ([last_pt] if last_pt else []) + cfg_t3
@@ -723,21 +739,28 @@ elif modulo == "ForeCast y Exportación":
                         y=plot_y_t3,
                         mode='lines+markers',
                         name=t3_name,
-                        line=dict(color='#3B82F6', width=3.2, dash='solid'),
-                        marker=dict(size=7, symbol='diamond'),
+                        legendrank=3,
+                        line=dict(color='#2563EB', width=2.5),
+                        marker=dict(size=6, symbol='circle'),
                         hovertemplate="<b>Semana %{x}</b><br>Pedido Consolidado (MVA): %{y:,.0f} tallos<extra></extra>"
                     ))
 
-                # Trazo 4: Plan de Producción Aprobado (Azul SAP Fiori #0057D2 dash)
-                fig_fc.add_trace(go.Scatter(
-                    x=semanas_futuras,
-                    y=plan_series_cap,
-                    mode='lines+markers',
-                    name="Plan de Producción Aprobado",
-                    line=dict(color='#1E293B', width=2.8, dash='dash'),
-                    marker=dict(size=6, symbol='triangle-up'),
-                    hovertemplate="<b>Semana %{x}</b><br>Plan de Producción Aprobado: %{y:,.0f} tallos<extra></extra>"
-                ))
+                # Líneas verticales sutiles en los puntos de cambio de tramo
+                if cfg_t1 and (cfg_t2 or cfg_t3):
+                    fig_fc.add_vline(
+                        x=cfg_t1[-1],
+                        line_dash='dot',
+                        line_color='#94A3B8',
+                        opacity=0.5
+                    )
+
+                if cfg_t2 and cfg_t3:
+                    fig_fc.add_vline(
+                        x=cfg_t2[-1],
+                        line_dash='dot',
+                        line_color='#94A3B8',
+                        opacity=0.5
+                    )
 
                 fig_fc.update_layout(
                     title=f"Balance S&OP: Oferta de Cosecha vs. Plan de Producción ({vista})",
@@ -759,9 +782,13 @@ elif modulo == "ForeCast y Exportación":
                     categoryorder='array',
                     categoryarray=semanas_futuras,
                     title="Semana Operativa",
-                    tickangle=-45
+                    tickangle=-45,
+                    gridcolor='#F1F5F9'
                 )
-                fig_fc.update_yaxes(title="Volumen de Tallos Proyectados")
+                fig_fc.update_yaxes(
+                    title="Volumen de Tallos Proyectados",
+                    gridcolor='#F1F5F9'
+                )
                 st.plotly_chart(fig_fc, width='stretch')
 
                 # =============================================================
