@@ -31,9 +31,9 @@ def render_accuracy_module(db):
     params_act = cargar_parametros_calibrados()
 
     tab1, tab2, tab3 = st.tabs([
-        "🔄 Calibración y Ajuste de Curvas",
-        "🗄️ Historial de Recepciones Poscosecha (PER4)",
-        "📈 Comparativo Histórico entre Años"
+        "Calibración y Ajuste de Curvas",
+        "Historial de Recepciones Poscosecha (PER4)",
+        "Comparativo Histórico entre Años"
     ])
 
     # Cargar Data Lake compartido (SQLite First con fallback a CSV)
@@ -79,7 +79,7 @@ def render_accuracy_module(db):
         # 1. Tarjetas Fiori Horizon de estado (SE MUESTRAN UNA SOLA VEZ AL INICIO DE TAB 1)
         render_fiori_kpi_cards([
             {
-                "title": "🌸 Cushion",
+                "title": "Cushion",
                 "value": f"{cush_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
                 "badge": f"WAPE: {cush_info.get('wape_%', 0):.1f}%",
@@ -88,7 +88,7 @@ def render_accuracy_module(db):
                 "subtext": f"{cush_info.get('num_ciclos', 9)} lotes analizados"
             },
             {
-                "title": "🌼 Daisy",
+                "title": "Daisy",
                 "value": f"{dais_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
                 "badge": f"WAPE: {dais_info.get('wape_%', 0):.1f}%",
@@ -97,7 +97,7 @@ def render_accuracy_module(db):
                 "subtext": f"{dais_info.get('num_ciclos', 9)} lotes analizados"
             },
             {
-                "title": "🌺 Novelty",
+                "title": "Novelty",
                 "value": f"{nov_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
                 "badge": f"WAPE: {nov_info.get('wape_%', 0):.1f}%",
@@ -106,7 +106,7 @@ def render_accuracy_module(db):
                 "subtext": f"{nov_info.get('num_ciclos', 9)} lotes analizados"
             },
             {
-                "title": "🌐 Toda la Finca",
+                "title": "Toda la Finca",
                 "value": f"{glob_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
                 "badge": badge_glob,
@@ -117,7 +117,7 @@ def render_accuracy_module(db):
         ])
 
         with st.container(border=True):
-            st.markdown("##### ⚙️ Parámetros de Calibración")
+            st.markdown("##### Parámetros de Calibración")
             col_iter1, col_iter2 = st.columns([2, 1.2])
             with col_iter1:
                 num_iter = st.slider(
@@ -135,13 +135,13 @@ def render_accuracy_module(db):
             c_btn1, c_btn2 = st.columns([2.5, 1])
             with c_btn1:
                 btn_iterar = st.button(
-                    f"🚀 Ejecutar Calibración ({num_iter:,} Pruebas)",
+                    f"Ejecutar Calibración ({num_iter:,} Pruebas)",
                     type="primary",
                     width="stretch",
                     help=f"Evalúa {num_iter:,} combinaciones históricas ({pruebas_por_flor:,} por tipo de flor)."
                 )
             with c_btn2:
-                if st.button("🗑️ Restablecer Valores", width="stretch"):
+                if st.button("Restablecer Valores", width="stretch"):
                     if os.path.exists("parametros_calibrados.json"):
                         os.remove("parametros_calibrados.json")
                     if 'res_opt' in st.session_state:
@@ -174,7 +174,7 @@ def render_accuracy_module(db):
                         grid_ciclos=ciclos_grid
                     )
                     st.session_state['res_opt'] = res_opt
-                    st.toast(f"✅ ¡Calibración de {num_iter:,} pruebas completada con éxito!")
+                    st.toast(f"Calibración de {num_iter:,} pruebas completada con éxito.")
                     st.rerun()
                 except Exception as e:
                     import traceback
@@ -192,8 +192,8 @@ def render_accuracy_module(db):
             st.markdown("---")
             # Sub-Pestañas para evitar scroll parásito entre gráfico y tabla
             sub_conv_graf, sub_conv_tbl = st.tabs([
-                f"📈 Curvas de Convergencia ({tot_iter_ejecutada:,} Pruebas)",
-                "🌿 Comparativo de Precisión por Variedad"
+                f"Curvas de Convergencia ({tot_iter_ejecutada:,} Pruebas)",
+                "Comparativo de Precisión por Variedad"
             ])
 
             with sub_conv_graf:
@@ -214,7 +214,7 @@ def render_accuracy_module(db):
                     y=alt.Y('wape_%:Q', title='Margen de Desviación WAPE (%)', scale=alt.Scale(zero=False)),
                     color=alt.Color('Flor:N', title='Tipo de Flor', scale=alt.Scale(
                         domain=['Cushion', 'Daisy', 'Novelty', 'Global'],
-                        range=['#0057D2', '#059669', '#D97706', '#7C3AED']
+                        range=['#1E3A8A', '#3B82F6', '#0F766E', '#475569']
                     )),
                     tooltip=['Flor', 'iteracion', 'num_ciclos', 'ponderacion_%', 'wape_%', 'error_tallos']
                 ).properties(height=320, title=f"Búsqueda del Menor Margen de Desviación ({flor_chart_sel})")
@@ -236,12 +236,12 @@ def render_accuracy_module(db):
 
                 c_tbld1, c_tbld2 = st.columns([3, 1], vertical_alignment="bottom")
                 with c_tbld1:
-                    st.markdown("##### 🌿 Comparativo de Precisión por Variedad")
+                    st.markdown("##### Comparativo de Precisión por Variedad")
                     st.caption(f"Comparativo de precisión para {len(df_display_mejora)} variedades evaluadas.")
                 with c_tbld2:
                     csv_mejora = df_display_mejora.to_csv(index=False).encode('utf-8-sig')
                     st.download_button(
-                        "📥 Descargar CSV",
+                        "Descargar CSV",
                         data=csv_mejora,
                         file_name=f"Precision_Variedades_{datetime.date.today().strftime('%Y%m%d')}.csv",
                         mime="text/csv",
@@ -282,7 +282,7 @@ def render_accuracy_module(db):
 
         render_fiori_kpi_cards([
             {
-                "title": "🗄️ Historial PER4",
+                "title": "Historial PER4",
                 "value": f"{total_dl_reg:,}",
                 "subvalue": "registros",
                 "badge": "Data Lake",
@@ -291,7 +291,7 @@ def render_accuracy_module(db):
                 "subtext": "Recepciones acumuladas en poscosecha"
             },
             {
-                "title": "📅 Semanas Acumuladas",
+                "title": "Semanas Acumuladas",
                 "value": f"{len(semanas_dl)}",
                 "subvalue": "semanas",
                 "badge": f"S{ult_sem[-2:]}" if ult_sem != "N/A" else "N/A",
@@ -300,7 +300,7 @@ def render_accuracy_module(db):
                 "subtext": f"Rango: {prim_sem} a {ult_sem}"
             },
             {
-                "title": "🌾 Variedades Monitoreadas",
+                "title": "Variedades Monitoreadas",
                 "value": f"{vars_dl:,}",
                 "subvalue": "variedades",
                 "badge": "Catálogo",
@@ -320,7 +320,7 @@ def render_accuracy_module(db):
 
         # Zona de Carga e Integración Continua al Data Lake
         st.divider()
-        st.markdown("##### 📥 Sincronización de Reportes PER4")
+        st.markdown("##### Sincronización de Reportes PER4")
         st.caption("Carga un nuevo reporte PER4 de Webflowers para incorporar historial sin modificar semanas previas.")
 
         file_default = "ReporteEstimadosVSRecepcion.xls"
@@ -340,13 +340,13 @@ def render_accuracy_module(db):
         with col_up2:
             st.markdown("**O sincronizar archivo local detectado:**")
             if os.path.exists(file_default):
-                st.caption(f"📁 Detectado: `{file_default}`")
-                if st.button("🔄 Sincronizar archivo local ('ReporteEstimadosVSRecepcion.xls')", type="secondary", width="stretch"):
+                st.caption(f"Detectado: `{file_default}`")
+                if st.button("Sincronizar archivo local ('ReporteEstimadosVSRecepcion.xls')", type="secondary", width="stretch"):
                     try:
                         df_wf_raw = parse_webflowers_report(file_default)
                         df_dl, count_new, sem_af = integrar_reporte_al_datalake(df_wf_raw, db)
-                        st.session_state["flash_lake_success"] = f"✅ Historial PER4 actualizado: {count_new} registros incorporados para la semana {sem_af}. Total: {len(df_dl):,}."
-                        st.toast("✅ Reporte PER4 integrado con éxito.")
+                        st.session_state["flash_lake_success"] = f"Historial PER4 actualizado: {count_new} registros incorporados para la semana {sem_af}. Total: {len(df_dl):,}."
+                        st.toast("Reporte PER4 integrado con éxito.")
                         st.rerun()
                     except Exception as e:
                         st.error(f"Error sincronizando archivo: {e}")
@@ -356,15 +356,15 @@ def render_accuracy_module(db):
                 df_wf_raw = parse_webflowers_report(archivo_subido)
                 df_dl, count_new, sem_af = integrar_reporte_al_datalake(df_wf_raw, db)
                 st.session_state["ver_uploader_wf_lake"] += 1
-                st.session_state["flash_lake_success"] = f"✅ Reporte PER4 integrado: {count_new} registros incorporados para la semana {sem_af}. Total histórico: {len(df_dl):,}."
-                st.toast("✅ Reporte PER4 integrado al Data Lake.")
+                st.session_state["flash_lake_success"] = f"Reporte PER4 integrado: {count_new} registros incorporados para la semana {sem_af}. Total histórico: {len(df_dl):,}."
+                st.toast("Reporte PER4 integrado al Data Lake.")
                 st.rerun()
             except Exception as e:
                 st.error(f"Error procesando archivo: {e}")
 
         # Selector de Semana y Nivel de Análisis
         st.divider()
-        st.markdown("##### 🔍 Cumplimiento Semanal")
+        st.markdown("##### Cumplimiento Semanal")
 
         c_sel1, c_sel2 = st.columns([1.5, 1])
         with c_sel1:
@@ -392,7 +392,7 @@ def render_accuracy_module(db):
 
         render_fiori_kpi_cards([
             {
-                "title": "📦 Flor Recibida",
+                "title": "Flor Recibida",
                 "value": f"{tot_rec_sem:,.0f}",
                 "subvalue": "tallos",
                 "badge": f"Semana S{semana_activa}",
@@ -401,7 +401,7 @@ def render_accuracy_module(db):
                 "subtext": "Total real en poscosecha"
             },
             {
-                "title": "📊 Proyección Estimada",
+                "title": "Proyección Estimada",
                 "value": f"{tot_est_sem:,.0f}" if tot_est_sem > 0 else "N/D",
                 "subvalue": "tallos" if tot_est_sem > 0 else "",
                 "badge": "Campo",
@@ -410,7 +410,7 @@ def render_accuracy_module(db):
                 "subtext": "Tallos proyectados para corte" if tot_est_sem > 0 else "Historial base sin proyección"
             },
             {
-                "title": "🎯 Cumplimiento de Entrega",
+                "title": "Cumplimiento de Entrega",
                 "value": f"{bal_sem:.1f}%" if tot_est_sem > 0 else "100.0%",
                 "badge": f"{bal_sem:.1f}%" if tot_est_sem > 0 else "Base Real",
                 "badge_bg": badge_bg_bal if tot_est_sem > 0 else "#F1F5F9",
@@ -418,7 +418,7 @@ def render_accuracy_module(db):
                 "subtext": "Relación real vs. proyectado" if tot_est_sem > 0 else "Base histórica de poscosecha"
             },
             {
-                "title": "📐 Margen de Desviación",
+                "title": "Margen de Desviación",
                 "value": f"{wape_sem:.1f}%" if tot_est_sem > 0 else "N/A",
                 "badge": "WAPE",
                 "badge_bg": "#F1F5F9",
@@ -437,8 +437,8 @@ def render_accuracy_module(db):
 
         if tot_est_sem > 0:
             sub_per_graf, sub_per_tbl = st.tabs([
-                f"📊 Top 15 Variedades (Semana S{semana_activa})",
-                f"📋 Registros Detallados ({len(df_sem_display)} filas)"
+                f"Top 15 Variedades (Semana S{semana_activa})",
+                f"Registros Detallados ({len(df_sem_display)} filas)"
             ])
 
             with sub_per_graf:
@@ -458,7 +458,7 @@ def render_accuracy_module(db):
                     y=alt.Y('Tallos:Q', title='Tallos'),
                     color=alt.Color('Tipo_Label:N', title='Categoría', scale=alt.Scale(
                         domain=['Flor Real Poscosecha', 'Proyección Estimada'],
-                        range=['#059669', '#0057D2']
+                        range=['#3B82F6', '#1E293B']
                     )),
                     xOffset='Tipo_Label:N',
                     tooltip=['Variedad', 'Tipo_Label', 'Tallos']
@@ -474,7 +474,7 @@ def render_accuracy_module(db):
                 with c_tblp2:
                     csv_per_sem = df_sem_display.to_csv(index=False).encode('utf-8-sig')
                     st.download_button(
-                        "📥 Descargar CSV",
+                        "Descargar CSV",
                         data=csv_per_sem,
                         file_name=f"PER4_Semana_S{semana_activa}.csv",
                         mime="text/csv",
@@ -504,7 +504,7 @@ def render_accuracy_module(db):
             with c_tblp2:
                 csv_per_sem = df_sem_display.to_csv(index=False).encode('utf-8-sig')
                 st.download_button(
-                    "📥 Descargar CSV",
+                    "Descargar CSV",
                     data=csv_per_sem,
                     file_name=f"PER4_Semana_S{semana_activa}.csv",
                     mime="text/csv",
@@ -550,7 +550,7 @@ def render_accuracy_module(db):
             flores_comp = ["Todas (Total Finca)"] + sorted(list(df_dl_trend['Flor'].dropna().unique()))
             flor_sel_comp = st.selectbox("Filtrar por Flor:", flores_comp, key="sel_flor_comp_tab3")
         with c_t2:
-            st.caption(f"📁 **Historial PER4:** {len(df_dl):,} registros acumulados.<br>📅 **Años:** {', '.join(anios_detectados)} | **Última semana:** S{ult_sem}", unsafe_allow_html=True)
+            st.caption(f"**Historial PER4:** {len(df_dl):,} registros acumulados.<br>**Años:** {', '.join(anios_detectados)} | **Última semana:** S{ult_sem}", unsafe_allow_html=True)
 
         if flor_sel_comp != "Todas (Total Finca)":
             df_dl_trend = df_dl_trend[df_dl_trend['Flor'] == flor_sel_comp]
@@ -560,7 +560,7 @@ def render_accuracy_module(db):
         df_trend_comp['Semana_Label'] = df_trend_comp['Semana_Num'].apply(lambda w: f"S{w:02d}")
 
         if not df_trend_comp.empty:
-            paleta_anios = ['#0057D2', '#106333', '#B45309', '#7C3AED', '#0284C7']
+            paleta_anios = ['#1E3A8A', '#3B82F6', '#334155', '#0F766E', '#64748B']
             chart_trend = alt.Chart(df_trend_comp).mark_line(point=True).encode(
                 x=alt.X(
                     'Semana_Num:Q',
@@ -591,7 +591,7 @@ def render_accuracy_module(db):
             st.altair_chart(chart_trend, width='stretch')
 
             # Matriz Comparativa Detallada Semana a Semana
-            with st.expander("📋 Ver Matriz Comparativa y Variaciones Interanuales", expanded=False):
+            with st.expander("Ver Matriz Comparativa y Variaciones Interanuales", expanded=False):
                 df_pivot_comp = df_trend_comp.pivot(index='Semana_Num', columns='Año', values='Real_Recepcionado').fillna(0)
 
                 if len(anios_detectados) >= 2:

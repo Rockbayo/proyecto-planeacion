@@ -211,7 +211,7 @@ modulo = render_fiori_shellbar_and_navigation(db, engine, alertas_sop_global)
 # Control de Acceso Basado en Roles (RBAC) - Mínimo Privilegio
 current_user = get_current_user()
 if not has_permission(modulo, current_user.get("rol")):
-    st.error(f"⛔ **Acceso Denegado:** El perfil '{current_user.get('rol')}' no dispone de autorización para acceder al módulo '{modulo}'.")
+    st.error(f"**Acceso Restringido:** El perfil '{current_user.get('rol')}' no dispone de autorización para acceder al módulo '{modulo}'.")
     st.info("Consulte con el Administrador del Sistema si requiere elevar sus privilegios operativos.")
     st.stop()
 
@@ -253,7 +253,7 @@ if modulo == "Dashboard General":
 
     with col_ins1:
         with st.container(border=True):
-            st.markdown("#### 📖 Catálogo de Variedades", help="Maestro oficial de especies, colores y variedades.")
+            st.markdown("#### Catálogo de Variedades", help="Maestro oficial de especies, colores y variedades.")
 
             total_catalog = db.query(Variedad).count()
 
@@ -268,7 +268,7 @@ if modulo == "Dashboard General":
 
             else:
 
-                st.warning("⚠️ No hay catálogo de variedades registrado.")
+                st.warning("No hay catálogo de variedades registrado.")
 
 
             if "ver_upload_vars" not in st.session_state:
@@ -304,16 +304,16 @@ if modulo == "Dashboard General":
 
                         st.session_state["ver_upload_vars"] += 1
 
-                        st.session_state["flash_vars_success"] = f"✅ Catálogo actualizado con éxito: {res.get('total_en_db', 0)} variedades en total ({res.get('insertadas', 0)} nuevas, {res.get('actualizadas', 0)} actualizadas)."
+                        st.session_state["flash_vars_success"] = f"Catálogo actualizado con éxito: {res.get('total_en_db', 0)} variedades en total ({res.get('insertadas', 0)} nuevas, {res.get('actualizadas', 0)} actualizadas)."
 
-                        st.toast("✅ Catálogo de Variedades actualizado exitosamente.")
+                        st.toast("Catálogo de Variedades actualizado exitosamente.")
 
                         st.rerun()
 
 
     with col_ins2:
         with st.container(border=True):
-            st.markdown("#### 🚜 Plano de Siembra", help="Inventario vivo actual en camas de cultivo.")
+            st.markdown("#### Plano de Siembra", help="Inventario vivo actual en camas de cultivo.")
 
             if os.path.exists("last_dataset_name.txt"):
 
@@ -362,7 +362,7 @@ if modulo == "Dashboard General":
                             sheets_chk = []
 
                         if "Export" not in sheets_chk:
-                            st.error(f"❌ El archivo '{uploaded_file.name}' no corresponde al formato de Siembras en Suelo (falta la hoja 'Export'). Si es un Pedido Consolidado de Esquejes, cárgalo en la tarjeta contigua '📦 Pedido Consolidado'.")
+                            st.error(f"El archivo '{uploaded_file.name}' no corresponde al formato de Siembras en Suelo (falta la hoja 'Export'). Si es un Pedido Consolidado de Esquejes, cárgalo en la tarjeta contigua 'Pedido Consolidado'.")
                         else:
                             file_path = "Siembra Actual (16).xlsx"
                             uploaded_file.seek(0)
@@ -376,21 +376,21 @@ if modulo == "Dashboard General":
                             ingestar_siembra_actual()
 
                             st.session_state["ver_upload_siembras"] += 1
-                            st.session_state["flash_siembras_success"] = f"✅ Datos de siembra actualizados desde '{uploaded_file.name}'."
-                            st.toast("✅ Archivo de siembras actualizado exitosamente.")
+                            st.session_state["flash_siembras_success"] = f"Datos de siembra actualizados desde '{uploaded_file.name}'."
+                            st.toast("Archivo de siembras actualizado exitosamente.")
                             st.rerun()
 
 
     with col_ins3:
         with st.container(border=True):
-            st.markdown("#### 📦 Pedido Consolidado", help="Compromisos de entrega y horizonte MVA.")
+            st.markdown("#### Pedido Consolidado", help="Compromisos de entrega y horizonte MVA.")
 
             from app.models.models import PedidoConsolidado
             has_pedidos = (db.query(PedidoConsolidado).count() > 0) if db else os.path.exists("PedidoConsolidado_master.xlsx")
             if has_pedidos:
-                st.info("✅ **Pedido Vigente:** Disponible en plataforma.\n\n*Horizonte comercial S&OP*")
+                st.info("**Pedido Vigente:** Disponible en plataforma.\n\n*Horizonte comercial S&OP*")
             else:
-                st.warning("⚠️ No hay Pedido Consolidado cargado.")
+                st.warning("No hay Pedido Consolidado cargado.")
 
 
             if "ver_upload_pedido" not in st.session_state:
@@ -426,8 +426,8 @@ if modulo == "Dashboard General":
                             s_min = res_sync['semana_min']
                             s_max = res_sync['semana_max']
                             st.session_state["ver_upload_pedido"] += 1
-                            st.session_state["flash_pedido_success"] = f"✅ Pedido sincronizado: {n_act} semanas actualizadas y {n_hist} semanas históricas conservadas (Total: {s_min} a {s_max}, {res_sync['total_variedades']} variedades)."
-                            st.toast("✅ Pedido Consolidado sincronizado con éxito.")
+                            st.session_state["flash_pedido_success"] = f"Pedido sincronizado: {n_act} semanas actualizadas y {n_hist} semanas históricas conservadas (Total: {s_min} a {s_max}, {res_sync['total_variedades']} variedades)."
+                            st.toast("Pedido Consolidado sincronizado con éxito.")
                             st.rerun()
                         else:
                             st.error(f"Error procesando pedido: {res_sync.get('message', 'Desconocido')}")
@@ -487,9 +487,9 @@ elif modulo == "ForeCast y Exportación":
         st.caption(f"{a13.get('icono', '⏰')} **Regla 1 S&OP (13 Semanas / Webflowers PER13):** Cierre los Miércoles antes de las 12:00 m. {a13.get('mensaje', '')}")
     elif "52" in vista or "PER52" in vista:
         a52 = alertas_sop.get("regla_52wk", {})
-        st.caption(f"{a52.get('icono', '📅')} **Regla 2 S&OP (52 Semanas / Anual PER52):** Carga los 4º Jueves de cada mes. {a52.get('mensaje', '')}")
+        st.caption(f"**Regla 2 S&OP (52 Semanas / Anual PER52):** Carga los 4º Jueves de cada mes. {a52.get('mensaje', '')}")
     else:
-        st.caption(f"🎯 **Horizonte Personalizado:** Visualizando rango operativo desde la semana **{sem_desde}** hasta la semana **{sem_hasta}**.")
+        st.caption(f"**Horizonte Personalizado:** Visualizando rango operativo desde la semana **{sem_desde}** hasta la semana **{sem_hasta}**.")
 
     # Cargar parámetros biológicos calculados automáticamente
     from app.services.calibracion_service import cargar_parametros_calibrados
@@ -519,8 +519,8 @@ elif modulo == "ForeCast y Exportación":
         t2_lbl = f"({t2_list[0]} a {t2_list[-1]})" if t2_list else "(Enraizamiento)"
         t3_lbl = f"({t3_list[0]}+)" if t3_list else "(MVA)"
 
-        desc_tramos = f"🟢 Tramo 1 {t1_lbl}: Inventario en Suelo | 🟠 Tramo 2 {t2_lbl}: Enraizamiento Ejecutado | 🟣 Tramo 3 {t3_lbl}: Pedido Consolidado MVA"
-        st.markdown("#### 🌾 Balance de Cosecha (3 Tramos) vs. Plan de Producción", help=f"Arquitectura S&OP Oficial: {desc_tramos}")
+        desc_tramos = f"Tramo 1 {t1_lbl}: Inventario en Suelo | Tramo 2 {t2_lbl}: Enraizamiento Ejecutado | Tramo 3 {t3_lbl}: Pedido Consolidado MVA"
+        st.markdown("#### Balance de Cosecha (3 Tramos) vs. Plan de Producción", help=f"Arquitectura S&OP Oficial: {desc_tramos}")
 
     if df_forecast.empty:
         st.warning("No hay datos suficientes para generar el forecast.")
@@ -587,7 +587,7 @@ elif modulo == "ForeCast y Exportación":
 
             cards_fc = [
                 {
-                    "title": "🌾 Oferta de Cosecha",
+                    "title": "Oferta de Cosecha",
                     "value": f"{tot_fc:,.0f}",
                     "subvalue": "tallos",
                     "badge": f"{len(semanas_futuras)} semanas",
@@ -596,7 +596,7 @@ elif modulo == "ForeCast y Exportación":
                     "subtext": "Proyección biológica en 3 tramos"
                 },
                 {
-                    "title": "🎯 Plan de Producción",
+                    "title": "Plan de Producción",
                     "value": f"{tot_plan:,.0f}",
                     "subvalue": "tallos",
                     "badge": "Plan Aprobado",
@@ -605,7 +605,7 @@ elif modulo == "ForeCast y Exportación":
                     "subtext": "Meta acordada en Plan de Producción"
                 },
                 {
-                    "title": "⚖️ Diferencia Neta",
+                    "title": "Diferencia Neta",
                     "value": f'<span style="color: {col_dif}; font-weight: 700;">{brecha_tot:+,.0f}</span>',
                     "subvalue": "tallos",
                     "badge": lbl_dif,
@@ -614,7 +614,7 @@ elif modulo == "ForeCast y Exportación":
                     "subtext": txt_foot_dif
                 },
                 {
-                    "title": "📈 Nivel de Cobertura",
+                    "title": "Nivel de Cobertura",
                     "value": f'<span style="color: {col_cov}; font-weight: 700;">{cumpl_global:.1f}%</span>',
                     "subvalue": "cobertura",
                     "badge": lbl_cov,
@@ -628,9 +628,9 @@ elif modulo == "ForeCast y Exportación":
 
         # 3 PESTAÑAS ESTRUCTURALES Y DESPEJADAS
         tab_balance, tab_matriz, tab_export = st.tabs([
-            "📈 Balance de Cosecha (Oferta vs. Plan de Producción)",
-            "📋 Matriz de Cosecha y Brechas por Variedad",
-            "📤 Diligenciar Plantillas (Webflowers y Anual)"
+            "Balance de Cosecha (Oferta vs. Plan de Producción)",
+            "Matriz de Cosecha y Brechas por Variedad",
+            "Diligenciar Plantillas (Webflowers y Anual)"
         ])
 
         # =====================================================================
@@ -683,9 +683,9 @@ elif modulo == "ForeCast y Exportación":
                         y=y_t1,
                         mode='lines+markers',
                         name=t1_name,
-                        line=dict(color='#059669', width=3.2),
+                        line=dict(color='#0F766E', width=3.2),
                         marker=dict(size=7, symbol='circle'),
-                        hovertemplate="<b>Semana %{x}</b><br>🟢 Inventario Vivo (Suelo): %{y:,.0f} tallos<extra></extra>"
+                        hovertemplate="<b>Semana %{x}</b><br>Inventario Vivo (Suelo): %{y:,.0f} tallos<extra></extra>"
                     ))
 
                 # Tramo 2: Enraizamiento Ejecutado en Plataforma (conecta con el último punto de T1 para continuidad)
@@ -698,9 +698,9 @@ elif modulo == "ForeCast y Exportación":
                         y=plot_y_t2,
                         mode='lines+markers',
                         name=t2_name,
-                        line=dict(color='#D97706', width=3.2),
+                        line=dict(color='#475569', width=3.2),
                         marker=dict(size=7, symbol='square'),
-                        hovertemplate="<b>Semana %{x}</b><br>🟠 Enraizamiento Ejecutado: %{y:,.0f} tallos<extra></extra>"
+                        hovertemplate="<b>Semana %{x}</b><br>Enraizamiento Ejecutado: %{y:,.0f} tallos<extra></extra>"
                     ))
 
                 # Tramo 3: Material Vegetal Planificado MVA (conecta con el último punto de T2 para continuidad)
@@ -714,9 +714,9 @@ elif modulo == "ForeCast y Exportación":
                         y=plot_y_t3,
                         mode='lines+markers',
                         name=t3_name,
-                        line=dict(color='#7C3AED', width=3.2, dash='solid'),
+                        line=dict(color='#3B82F6', width=3.2, dash='solid'),
                         marker=dict(size=7, symbol='diamond'),
-                        hovertemplate="<b>Semana %{x}</b><br>🟣 Pedido Consolidado (MVA): %{y:,.0f} tallos<extra></extra>"
+                        hovertemplate="<b>Semana %{x}</b><br>Pedido Consolidado (MVA): %{y:,.0f} tallos<extra></extra>"
                     ))
 
                 # Trazo 4: Plan de Producción Aprobado (Azul SAP Fiori #0057D2 dash)
@@ -725,9 +725,9 @@ elif modulo == "ForeCast y Exportación":
                     y=plan_series_cap,
                     mode='lines+markers',
                     name="Plan de Producción Aprobado",
-                    line=dict(color='#0057D2', width=2.8, dash='dash'),
+                    line=dict(color='#1E293B', width=2.8, dash='dash'),
                     marker=dict(size=6, symbol='triangle-up'),
-                    hovertemplate="<b>Semana %{x}</b><br>🟦 Plan de Producción Aprobado: %{y:,.0f} tallos<extra></extra>"
+                    hovertemplate="<b>Semana %{x}</b><br>Plan de Producción Aprobado: %{y:,.0f} tallos<extra></extra>"
                 ))
 
                 fig_fc.update_layout(
@@ -758,7 +758,7 @@ elif modulo == "ForeCast y Exportación":
                 # =============================================================
                 # MATRIZ DE BALANCE SEMANAL TRANSPUESTA (S&OP EJECUTIVO)
                 # =============================================================
-                st.markdown("#### 📋 Matriz de Balance Semanal (Transpuesta)", help="Comparativa semanal en filas con totales consolidados y brechas resaltadas.")
+                st.markdown("#### Matriz de Balance Semanal (Transpuesta)", help="Comparativa semanal en filas con totales consolidados y brechas resaltadas.")
 
                 fila_oferta = [fc_agrupado.get(s, 0) for s in semanas_futuras]
                 fila_demanda = [plan_series_cap.get(s, 0) for s in semanas_futuras]
@@ -786,21 +786,21 @@ elif modulo == "ForeCast y Exportación":
 
                 # Fila 1: Oferta de Cosecha
                 html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
-                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">🌾 Oferta de Cosecha (Tallos)</td>')
+                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Oferta de Cosecha (Tallos)</td>')
                 for val in fila_oferta:
                     html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #059669; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
                 html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #059669; font-weight: 700; background-color: var(--bg-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_o:,.0f}</td></tr>')
 
                 # Fila 2: Plan de Producción
                 html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);">'
-                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">🎯 Plan de Producción (Tallos)</td>')
+                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Plan de Producción (Tallos)</td>')
                 for val in fila_demanda:
                     html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #2563EB; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
                 html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #2563EB; font-weight: 700; background-color: #EFF6FF; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_d:,.0f}</td></tr>')
 
                 # Fila 3: Diferencia / Brecha
                 html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
-                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">⚖️ Diferencia / Brecha (Tallos)</td>')
+                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Diferencia / Brecha (Tallos)</td>')
                 for val in fila_dif:
                     c_dif = "#DC2626" if val < 0 else ("#059669" if val > 0 else "#64748B")
                     bg_c = "background-color: #FEF2F2;" if val < 0 else ("background-color: #ECFDF5;" if val > 0 else "")
@@ -811,7 +811,7 @@ elif modulo == "ForeCast y Exportación":
 
                 # Fila 4: % Cumplimiento
                 html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 2px solid var(--border-medium);">'
-                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">📈 % Cumplimiento</td>')
+                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">% Cumplimiento</td>')
                 for val in fila_cumpl:
                     col_p = "#059669" if val >= 95 else ("#D97706" if val >= 85 else "#DC2626")
                     html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: {col_p}; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:.1f}%</td>')
@@ -842,7 +842,7 @@ elif modulo == "ForeCast y Exportación":
         # PESTAÑA 2: MATRIZ DE COSECHA Y BRECHAS POR VARIEDAD
         # =====================================================================
         with tab_matriz:
-            st.markdown("#### 🌸 Resumen Total por Tipo de Flor")
+            st.markdown("#### Resumen Total por Tipo de Flor")
 
             df_fc_matrix = df_forecast.copy()
             df_fc_matrix['TOTAL'] = df_fc_matrix[semanas_futuras].sum(axis=1) if semanas_futuras else 0
@@ -895,7 +895,7 @@ elif modulo == "ForeCast y Exportación":
                 st.markdown("".join(html_flor), unsafe_allow_html=True)
 
             st.markdown("---")
-            st.markdown("#### 🌾 Matriz ForeCast Detallada por Variedad")
+            st.markdown("#### Matriz ForeCast Detallada por Variedad")
             st.caption("Proyección de tallos semana a semana para cada variedad activa.")
 
             if semanas_futuras:
@@ -931,7 +931,7 @@ elif modulo == "ForeCast y Exportación":
                 )
 
             st.markdown("---")
-            st.subheader("🔍 Diagnóstico Detallado de Brechas", help="Auditoría jerárquica (de lo macro a lo micro) para identificar desviaciones y balance de producción por flor, color y variedad.")
+            st.subheader("Diagnóstico Detallado de Brechas", help="Auditoría jerárquica (de lo macro a lo micro) para identificar desviaciones y balance de producción por flor, color y variedad.")
 
             # Filtros combinados: Semana, Flor y Color
             col_g1, col_g2, col_g3 = st.columns([1.5, 1.2, 1.2])
@@ -985,7 +985,7 @@ elif modulo == "ForeCast y Exportación":
             c_gran1, c_gran2 = st.columns([2.2, 1])
             with c_gran1:
                 nivel_gran = st.radio(
-                    "Nivel de Granularidad (Macro ➔ Micro):",
+                    "Nivel de Granularidad (Macro -> Micro):",
                     ["Por Flor (Macro)", "Por Flor y Color (Intermedio)", "Por Variedad / SKU (Micro)"],
                     index=0 if (not sel_flores and not sel_colores) else (1 if not sel_colores else 2),
                     horizontal=True,
@@ -1009,18 +1009,18 @@ elif modulo == "ForeCast y Exportación":
                 p = r['Plan de Producción']
                 fc = r['ForeCast Biológico (Oferta)']
                 if p == 0:
-                    return '🔵 Solo Oferta'
+                    return 'Solo Oferta'
                 if fc == 0:
-                    return '🔴 Sin Oferta (Déficit Total)'
+                    return 'Sin Oferta (Déficit Total)'
                 pct = (fc / p) * 100
                 if pct < 85:
-                    return '🔴 Déficit Crítico'
+                    return 'Déficit Crítico'
                 elif pct < 95:
-                    return '🟡 Déficit Menor'
+                    return 'Déficit Menor'
                 elif pct <= 105:
-                    return '🟢 Balanceado'
+                    return 'Balanceado'
                 else:
-                    return '🔵 Superávit'
+                    return 'Superávit'
 
             df_gap_sku['Diagnóstico S&OP'] = df_gap_sku.apply(_diag_sku, axis=1)
             sort_cols = [c for c in ['Brecha / Gap (Tallos)', 'Flor', 'Color', 'Variedad'] if c in df_gap_sku.columns]
@@ -1034,7 +1034,7 @@ elif modulo == "ForeCast y Exportación":
             from app.ui.styles import render_fiori_kpi_cards
             cards_gap = [
                 {
-                    "title": "📊 Segmentos Evaluados",
+                    "title": "Segmentos Evaluados",
                     "value": f"{tot_skus:,}",
                     "subvalue": "grupos",
                     "badge": nivel_gran.split(' ')[1] if len(nivel_gran.split(' ')) > 1 else nivel_gran,
@@ -1043,7 +1043,7 @@ elif modulo == "ForeCast y Exportación":
                     "subtext": "Total agrupaciones analizadas"
                 },
                 {
-                    "title": "🔴 En Déficit Crítico",
+                    "title": "En Déficit Crítico",
                     "value": f"{skus_def:,}",
                     "subvalue": "grupos",
                     "badge": f"{(skus_def/tot_skus*100 if tot_skus>0 else 0):.1f}%",
@@ -1052,7 +1052,7 @@ elif modulo == "ForeCast y Exportación":
                     "subtext": "Brecha negativa > 500 tallos"
                 },
                 {
-                    "title": "🟢 Balanceados / En Meta",
+                    "title": "Balanceados / En Meta",
                     "value": f"{skus_bal:,}",
                     "subvalue": "grupos",
                     "badge": f"{(skus_bal/tot_skus*100 if tot_skus>0 else 0):.1f}%",
@@ -1061,7 +1061,7 @@ elif modulo == "ForeCast y Exportación":
                     "subtext": "Desviación dentro de ±500 tallos"
                 },
                 {
-                    "title": "🔵 En Superávit",
+                    "title": "En Superávit",
                     "value": f"{skus_sup:,}",
                     "subvalue": "grupos",
                     "badge": f"{(skus_sup/tot_skus*100 if tot_skus>0 else 0):.1f}%",
@@ -1103,7 +1103,7 @@ elif modulo == "ForeCast y Exportación":
         # PESTAÑA 3: DILIGENCIAR PLANTILLAS (WEBFLOWERS Y ANUAL)
         # =====================================================================
         with tab_export:
-            st.markdown("#### 📤 Diligenciamiento Oficial de Plantillas")
+            st.markdown("#### Diligenciamiento Oficial de Plantillas")
             st.caption("Carga y diligenciamiento oficial de plantillas para Webflowers (PER13) y Proyecciones Anuales (PER52).")
 
             sub_exp1, sub_exp2 = st.tabs([
@@ -1122,7 +1122,7 @@ elif modulo == "ForeCast y Exportación":
                 col_up1, col_up2 = st.columns([1.5, 1])
                 with col_up1:
                     uploaded_templates = st.file_uploader(
-                        "📥 Subir Plantillas Webflowers Vacías (Excel)",
+                        "Subir Plantillas Webflowers Vacías (Excel)",
                         type=["xlsx", "xls"],
                         accept_multiple_files=True,
                         key=f"uploader_wf_13_{st.session_state['ver_uploader_wf_13']}"
@@ -1158,11 +1158,11 @@ elif modulo == "ForeCast y Exportación":
 
                 if st.session_state.get("res_wf13_data"):
                     resultados = st.session_state["res_wf13_data"]
-                    st.success(f"✅ Se procesaron {len(resultados)} plantillas exitosamente.")
+                    st.success(f"Se procesaron {len(resultados)} plantillas exitosamente.")
 
                     c_btn_dl, c_btn_rst = st.columns([3, 1])
                     with c_btn_rst:
-                        if st.button("🔄 Nueva Plantilla / Limpiar", key="btn_reset_wf13"):
+                        if st.button("Nueva Plantilla / Limpiar", key="btn_reset_wf13"):
                             st.session_state["res_wf13_data"] = None
                             st.rerun()
 
@@ -1178,7 +1178,7 @@ elif modulo == "ForeCast y Exportación":
 
             with sub_exp2:
                 st.markdown("##### Exportación Anual (52 Semanas - PER52)")
-                st.caption("📌 **Cadena Agronómica S&OP:** Recepción en Frío (Semana S-4) ➔ Enclavado en Enraizamiento (Semana S-3, 21 días) ➔ Trasplante a Suelo (Semana S).")
+                st.caption("**Cadena Agronómica S&OP:** Recepción en Frío (Semana S-4) -> Enclavado en Enraizamiento (Semana S-3, 21 días) -> Trasplante a Suelo (Semana S).")
 
                 if "ver_uploader_wf_52" not in st.session_state:
                     st.session_state["ver_uploader_wf_52"] = 0
@@ -1188,7 +1188,7 @@ elif modulo == "ForeCast y Exportación":
                     st.session_state["res_wf52_mrp"] = None
 
                 uploaded_templates_52 = st.file_uploader(
-                    "📋 Cargar Plantilla(s) Vacía(s) 52 Semanas (Excel)",
+                    "Cargar Plantilla(s) Vacía(s) 52 Semanas (Excel)",
                     type=["xlsx", "xls"],
                     accept_multiple_files=True,
                     key=f"uploader_wf_52_{st.session_state['ver_uploader_wf_52']}"
@@ -1212,11 +1212,11 @@ elif modulo == "ForeCast y Exportación":
 
                 if st.session_state.get("res_wf52_data"):
                     resultados_52 = st.session_state["res_wf52_data"]
-                    st.success(f"✅ Se procesaron {len(resultados_52)} plantillas anuales exitosamente.")
+                    st.success(f"Se procesaron {len(resultados_52)} plantillas anuales exitosamente.")
 
                     c_btn_dl52, c_btn_rst52 = st.columns([3, 1])
                     with c_btn_rst52:
-                        if st.button("🔄 Nueva Plantilla / Limpiar", key="btn_reset_wf52"):
+                        if st.button("Nueva Plantilla / Limpiar", key="btn_reset_wf52"):
                             st.session_state["res_wf52_data"] = None
                             st.rerun()
 
@@ -1236,7 +1236,7 @@ elif modulo == "Programación Diaria y Temporadas":
     render_corte_diario_y_temporadas(db, df_forecast_52=obtener_forecast_3_tramos_cached(horizonte_semanas=52))
 
 elif modulo == "Plan de Producción (MVA)":
-    tab_plan, tab_actas = st.tabs(["📋 Planificación y Contrapropuesta", "📄 Gestión de Distribución MVA"])
+    tab_plan, tab_actas = st.tabs(["Planificación y Contrapropuesta", "Gestión de Distribución MVA"])
 
     with tab_actas:
         render_actas_module(db)
@@ -1248,7 +1248,7 @@ elif modulo == "Plan de Producción (MVA)":
 
         # 1. Visor Permanente del Plan Maestro Aprobado Vigente
         if resumen_vigente.get("activo"):
-            st.markdown("#### 📋 Plan Maestro de Producción Vigente")
+            st.markdown("#### Plan Maestro de Producción Vigente")
             st.caption(
                 f"Plan oficial consolidado y guardado en la plataforma. "
                 f"Última actualización: **{resumen_vigente['fecha_actualizacion']}** | "
@@ -1268,7 +1268,7 @@ elif modulo == "Plan de Producción (MVA)":
 
             cards_plan = [
                 {
-                    "title": "📅 Semanas en Plan",
+                    "title": "Semanas en Plan",
                     "value": f"{resumen_vigente['num_semanas']}",
                     "subvalue": "semanas",
                     "badge": "Oficial",
@@ -1277,7 +1277,7 @@ elif modulo == "Plan de Producción (MVA)":
                     "subtext": f"Rango: {resumen_vigente['semana_min']} a {resumen_vigente['semana_max']}"
                 },
                 {
-                    "title": "🎯 Demanda Pedidos",
+                    "title": "Demanda Pedidos",
                     "value": f"{total_pedidos:,.0f}",
                     "subvalue": "tallos",
                     "badge": "Solicitado",
@@ -1286,7 +1286,7 @@ elif modulo == "Plan de Producción (MVA)":
                     "subtext": "Requerimiento comercial de clientes"
                 },
                 {
-                    "title": "🚜 Capacidad Aprobada",
+                    "title": "Capacidad Aprobada",
                     "value": f"{total_capacidad:,.0f}",
                     "subvalue": "tallos",
                     "badge": "Finca Viable",
@@ -1295,7 +1295,7 @@ elif modulo == "Plan de Producción (MVA)":
                     "subtext": f"San Valentín: {resumen_vigente['sv_capacidad']:,.0f} tallos"
                 },
                 {
-                    "title": "⚖️ Variación vs Pedido",
+                    "title": "Variación vs Pedido",
                     "value": f'<span style="color: {col_var}; font-weight: 700;">{variacion:+,.0f}</span>',
                     "subvalue": "tallos",
                     "badge": lbl_var,
@@ -1306,16 +1306,16 @@ elif modulo == "Plan de Producción (MVA)":
             ]
             render_fiori_kpi_cards(cards_plan, margin="4px 0 10px 0")
 
-            with st.expander("🔍 Explorar Plan Maestro Vigente por Semana y Variedad", expanded=False):
+            with st.expander("Explorar Plan Maestro Vigente por Semana y Variedad", expanded=False):
                 df_vig_disp = resumen_vigente['df_plan'].copy()
                 sems_disp = ["Todas las Semanas"] + resumen_vigente['semanas']
 
                 col_f1, col_f2 = st.columns([1.5, 2.5], vertical_alignment="bottom")
                 with col_f1:
-                    sem_filter = st.selectbox("📅 Semana de Cosecha:", sems_disp, index=0)
+                    sem_filter = st.selectbox("Semana de Cosecha:", sems_disp, index=0)
                 with col_f2:
                     flores_disp = ["Todas las Flores"] + sorted(df_vig_disp['Flor'].dropna().unique().tolist()) if 'Flor' in df_vig_disp.columns else []
-                    flor_filter = st.selectbox("🌸 Tipo de Flor:", flores_disp, index=0)
+                    flor_filter = st.selectbox("Tipo de Flor:", flores_disp, index=0)
 
                 df_filt = df_vig_disp.copy()
                 if sem_filter != "Todas las Semanas":
@@ -1372,7 +1372,7 @@ elif modulo == "Plan de Producción (MVA)":
                             pass
                     if csv_bytes_a:
                         st.download_button(
-                            "📥 Descargar Plan_Aprobado.csv (Maestro)",
+                            "Descargar Plan_Aprobado.csv (Maestro)",
                             csv_bytes_a,
                             file_name="Plan_Aprobado.csv",
                             mime="text/csv",
@@ -1395,7 +1395,7 @@ elif modulo == "Plan de Producción (MVA)":
                             pass
                     if csv_bytes_b:
                         st.download_button(
-                            "📥 Descargar Plan_Aprobado_Detallado.csv (Siembra / Enraizamiento)",
+                            "Descargar Plan_Aprobado_Detallado.csv (Siembra / Enraizamiento)",
                             csv_bytes_b,
                             file_name="Plan_Aprobado_Detallado.csv",
                             mime="text/csv",
@@ -1406,10 +1406,10 @@ elif modulo == "Plan de Producción (MVA)":
             with st.container(border=True):
                 col_red1, col_red2 = st.columns([2.5, 1.5], vertical_alignment="center")
                 with col_red1:
-                    st.markdown("##### 🔄 Redistribución Directa con Matriz MVA Vigente")
+                    st.markdown("##### Redistribución Directa con Matriz MVA Vigente")
                     st.caption("Protege intacta la ventana de 24 semanas del **Pedido en Piedra** (mantiene el MVA anterior) y redistribuye la nueva mezcla varietal únicamente a los **Pedidos en Firme futuros** (>= 24 semanas) sin requerir un nuevo archivo de demanda.")
                 with col_red2:
-                    if st.button("⚡ Redistribuir Plan y Pedidos Ahora", type="secondary", width="stretch", key="btn_redistribuir_mva_directo"):
+                    if st.button("Redistribuir Plan y Pedidos Ahora", type="secondary", width="stretch", key="btn_redistribuir_mva_directo"):
                         with st.spinner("Redistribuyendo Plan Aprobado y sincronizando pedidos futuros con MVA vigente..."):
                             from app.services.produccion_service import redistribuir_plan_produccion_con_mva
                             res_red_mva = redistribuir_plan_produccion_con_mva(db)
@@ -1419,17 +1419,17 @@ elif modulo == "Plan de Producción (MVA)":
                                 n_s = res_red_mva.get("num_semanas", 0)
                                 s_min = res_red_mva.get("semana_min", "")
                                 s_max = res_red_mva.get("semana_max", "")
-                                st.session_state["flash_plan_save_success"] = f"✅ Plan Aprobado redistribuido exitosamente ({n_s} semanas: {s_min} a {s_max}). Los pedidos futuros quedaron sincronizados con la nueva distribución."
+                                st.session_state["flash_plan_save_success"] = f"Plan Aprobado redistribuido exitosamente ({n_s} semanas: {s_min} a {s_max}). Los pedidos futuros quedaron sincronizados con la nueva distribución."
                                 st.rerun()
                             else:
                                 st.error(f"Error redistribuyendo plan: {res_red_mva.get('message', 'Desconocido')}")
 
             st.divider()
         else:
-            st.info("💡 Aún no hay un Plan Maestro de Producción consolidado. Sube el primer archivo de plan a continuación.")
+            st.info("Aún no hay un Plan Maestro de Producción consolidado. Sube el primer archivo de plan a continuación.")
 
         # 2. Sección de Cargue y Actualización de Planes
-        st.markdown("#### 📤 Cargar o Consolidar Nuevo Archivo de Plan Semanal")
+        st.markdown("#### Cargar o Consolidar Nuevo Archivo de Plan Semanal")
         st.caption(
             "Sube el archivo de plan semanal (Ej: `CH-ValentinesDay-Easter...xlsx`). "
             "El sistema aplica la distribución MVA, la regla de 2,000 tallos mínimos, el cálculo de camas completas según rendimiento, "
@@ -1480,7 +1480,7 @@ elif modulo == "Plan de Producción (MVA)":
                 df_backwards = st.session_state.get("df_backwards")
 
                 st.success("¡Contrapropuesta generada exitosamente!")
-                st.markdown("#### 📋 Contrapropuesta (Ajuste a Capacidad y Aprovechamiento)")
+                st.markdown("#### Contrapropuesta (Ajuste a Capacidad y Aprovechamiento)")
                 st.caption("Consolidación por tipo de flor con redondeo a camas completas y validación de mínimos técnicos.")
 
                 columnas_ui = list(df_contrapropuesta.columns)
@@ -1522,7 +1522,7 @@ elif modulo == "Plan de Producción (MVA)":
                 col_save, col_dl1, col_dl2 = st.columns([2, 1, 1])
 
                 with col_save:
-                    if st.button("💾 Guardar Contrapropuesta como Plan Aprobado", type="primary", width="stretch"):
+                    if st.button("Guardar Contrapropuesta como Plan Aprobado", type="primary", width="stretch"):
                         with st.spinner("Consolidando y sincronizando plan maestro y detallado..."):
                             try:
                                 obtener_forecast_3_tramos_cached.clear()
@@ -1535,8 +1535,8 @@ elif modulo == "Plan de Producción (MVA)":
                                 num_nuevas = len(res_sync['nuevas_semanas'])
                                 s_min = min(res_sync['nuevas_semanas']) if num_nuevas > 0 else "-"
                                 s_max = max(res_sync['nuevas_semanas']) if num_nuevas > 0 else "-"
-                                st.success(f"✅ ¡Plan consolidado y guardado permanentemente! Se actualizaron {num_nuevas} semanas ({s_min} a {s_max}).")
-                                st.info("🔄 Sincronización completa: 'Plan_Aprobado.csv' actualizado con el Plan de Producción acordado. La Oferta de Cosecha (Tramo 3) se mantiene fiel al Pedido Consolidado de Material Vegetal aprobado.")
+                                st.success(f"¡Plan consolidado y guardado permanentemente! Se actualizaron {num_nuevas} semanas ({s_min} a {s_max}).")
+                                st.info("Sincronización completa: 'Plan_Aprobado.csv' actualizado con el Plan de Producción acordado. La Oferta de Cosecha (Tramo 3) se mantiene fiel al Pedido Consolidado de Material Vegetal aprobado.")
 
                                 # Limpiar estado temporal y refrescar
                                 if "df_contra" in st.session_state: del st.session_state["df_contra"]
@@ -1544,8 +1544,8 @@ elif modulo == "Plan de Producción (MVA)":
                                 if "df_backwards" in st.session_state: del st.session_state["df_backwards"]
 
                                 st.session_state["ver_uploader_plan"] = st.session_state.get("ver_uploader_plan", 0) + 1
-                                st.session_state["flash_plan_save_success"] = f"✅ ¡Plan consolidado y guardado permanentemente! Se actualizaron {num_nuevas} semanas ({s_min} a {s_max})."
-                                st.toast("✅ Plan Maestro consolidado y guardado permanentemente.")
+                                st.session_state["flash_plan_save_success"] = f"¡Plan consolidado y guardado permanentemente! Se actualizaron {num_nuevas} semanas ({s_min} a {s_max})."
+                                st.toast("Plan Maestro consolidado y guardado permanentemente.")
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Error al sincronizar el plan maestro: {e}")
@@ -1559,7 +1559,7 @@ elif modulo == "Plan de Producción (MVA)":
 
                 with col_dl1:
                     st.download_button(
-                        label="📥 Descargar Contrapropuesta",
+                        label="Descargar Contrapropuesta",
                         data=output_contra.getvalue(),
                         file_name=f"Contrapropuesta_{date.today()}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1574,7 +1574,7 @@ elif modulo == "Plan de Producción (MVA)":
 
                 with col_dl2:
                     st.download_button(
-                        label="📥 Descargar Plan Detallado",
+                        label="Descargar Plan Detallado",
                         data=output_plan.getvalue(),
                         file_name=f"Plan_Detallado_MVA_{date.today()}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

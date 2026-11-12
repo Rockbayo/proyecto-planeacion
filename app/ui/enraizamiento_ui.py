@@ -64,7 +64,7 @@ def render_enraizamiento_module(db):
     )
 
     if not semanas_disp:
-        st.warning("⚠️ No se encontraron órdenes de siembra en el archivo de pedidos consolidado maestro.")
+        st.warning("No se encontraron órdenes de siembra en el archivo de pedidos consolidado maestro.")
         return
 
     # Resolución atemporal y dinámica de la semana por defecto
@@ -105,9 +105,9 @@ def render_enraizamiento_module(db):
                 f'Ruta Biológica y Estándar Técnico:'
                 f'</div>'
                 f'<div style="height: 40px; display: flex; align-items: center; justify-content: space-between; background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 0 14px; font-size: 0.81rem; color: #334155; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); box-sizing: border-box; overflow: hidden; white-space: nowrap;">'
-                f'<span>🌱 <b>Ruta:</b> {sem_enr_lbl} ➔ Siembra {sem_siem_lbl} ➔ Cosecha {sem_cos_lbl}</span>'
+                f'<span><b>Ruta:</b> {sem_enr_lbl} -> Siembra {sem_siem_lbl} -> Cosecha {sem_cos_lbl}</span>'
                 f'<span style="color: #CBD5E1; margin: 0 8px;">|</span>'
-                f'<span>🏷️ <b>Estándar Fijo:</b> 5,200 esq/cama (46 band. 112)</span>'
+                f'<span><b>Estándar Fijo:</b> 5,200 esq/cama (46 band. 112)</span>'
                 f'</div>'
                 f'</div>'
             )
@@ -183,11 +183,11 @@ def render_enraizamiento_module(db):
     # FLUJO OPERATIVO GUIADO EN 5 PASOS
     # =========================================================================
     tab_inventario, tab_plano, tab_ejecutado, tab_siembra_campo, tab_historico = st.tabs([
-        "📦 1. Recepción e Inventario",
-        "📋 2. Plano Operativo Semanal",
-        "✅ 3. Registro de Ejecutado Real",
-        "🚜 4. Plano de Trasplante a Campo (W+3)",
-        "📜 5. Histórico y Trazabilidad"
+        "1. Recepción e Inventario",
+        "2. Plano Operativo Semanal",
+        "3. Registro de Ejecutado Real",
+        "4. Trasplante a Campo (W+3)",
+        "5. Histórico y Trazabilidad"
     ])
 
     # -------------------------------------------------------------------------
@@ -196,17 +196,17 @@ def render_enraizamiento_module(db):
     with tab_inventario:
         saldo_col = "#047857" if tot_inv_saldo >= 0 else "#B91C1C"
         render_fiori_status_band([
-            f"📋 <b>Meta Plano:</b> {base_req:,d} esq.",
-            f"❄️ <b>Cuarto Frío:</b> {tot_inv_cf:,d} esq.",
-            f"🚚 <b>Recepción:</b> {tot_inv_rec:,d} esq.",
-            f"⚖️ <b>Saldo Neto:</b> <span style='font-weight: 700; color: {saldo_col};'>{tot_inv_saldo:+d} esq. ({cob_inv_pct:.1f}% cob.)</span>"
+            f"<b>Meta Plano:</b> {base_req:,d} esq.",
+            f"<b>Cuarto Frío:</b> {tot_inv_cf:,d} esq.",
+            f"<b>Recepción:</b> {tot_inv_rec:,d} esq.",
+            f"<b>Saldo Neto:</b> <span style='font-weight: 700; color: {saldo_col};'>{tot_inv_saldo:+d} esq. ({cob_inv_pct:.1f}% cob.)</span>"
         ])
 
         col_inv_txt, col_inv_tgl = st.columns([3.5, 1.5], vertical_alignment="center")
         with col_inv_txt:
-            st.caption("🔒 **Control de Recepción:** Registra existencias en frío, material recibido y bajas sanitarias.")
+            st.caption("**Control de Recepción:** Registra existencias en frío, material recibido y bajas sanitarias.")
         with col_inv_tgl:
-            modo_edicion_inv = st.toggle("✏️ Habilitar Modo Edición / Registro", value=False, key=f"toggle_edit_inv_{cod_sem}")
+            modo_edicion_inv = st.toggle("Habilitar Modo Edición / Registro", value=False, key=f"toggle_edit_inv_{cod_sem}")
 
         session_key_inv = f"df_inv_recepcion_{cod_sem}"
         if session_key_inv not in st.session_state:
@@ -246,7 +246,7 @@ def render_enraizamiento_module(db):
             if 'Compensacion_Volumen' in df_inv.columns:
                 tot_comp_vol = int(df_inv['Compensacion_Volumen'].abs().sum() // 2)
                 if tot_comp_vol > 0:
-                    st.info(f"🤖 **Compensación Automática Activa:** El sistema verificó diferencias en recepción y ajustó automáticamente **{tot_comp_vol:,d} esquejes** en módulos de camas completas (5,200) respetando Flor y Color.")
+                    st.info(f"**Compensación Automática Activa:** El sistema verificó diferencias en recepción y ajustó automáticamente **{tot_comp_vol:,d} esquejes** en módulos de camas completas (5,200) respetando Flor y Color.")
             
             df_inv_ren = df_inv[cols_inv_avail].rename(columns={
                 'Flor': 'Flor',
@@ -270,7 +270,7 @@ def render_enraizamiento_module(db):
                 with pd.ExcelWriter(excel_inv_bytes, engine='openpyxl') as wr:
                     df_inv.to_excel(wr, index=False, sheet_name='Inventario_Recepcion')
                 st.download_button(
-                    label="📥 Exportar Inventario a Excel",
+                    label="Exportar Inventario a Excel",
                     data=excel_inv_bytes.getvalue(),
                     file_name=f"Inventario_Recepcion_{cod_sem}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -279,12 +279,12 @@ def render_enraizamiento_module(db):
 
         # MODO EDICIÓN / CAPTURA ACTIVA (ST.DATA_EDITOR)
         else:
-            st.caption("✏️ **Modo Edición Activo:** Modifica directamente el Stock en Cuarto Frío, Recepción y Bajas. Al terminar, pulsa **Guardar Recepción**.")
+            st.caption("**Modo Edición Activo:** Modifica directamente el Stock en Cuarto Frío, Recepción y Bajas. Al terminar, pulsa **Guardar Recepción**.")
 
             # Barra de herramientas superior
             c_inv_top1, c_inv_top2 = st.columns([1.5, 3.5])
             with c_inv_top1:
-                btn_reset_inv = st.button("🔄 Recargar Valores del Plano", key="btn_reset_inv", width="stretch", help="Restaura la planilla teórica del plano semanal.")
+                btn_reset_inv = st.button("Recargar Valores del Plano", key="btn_reset_inv", width="stretch", help="Restaura la planilla teórica del plano semanal.")
 
             nombres_existentes_inv = set(df_inv['Variedad'].dropna().astype(str).str.strip())
             lista_opciones_inv = sorted(list(set(lista_nombres_db) | {n for n in nombres_existentes_inv if n}))
@@ -325,7 +325,7 @@ def render_enraizamiento_module(db):
                 )
 
                 st.caption("ℹ️ *Ingresa las cantidades recibidas, existencias o bajas. Al guardar, el sistema verificará automáticamente las diferencias y aplicará la compensación en camas completas (5,200 esq.):*")
-                btn_guardar_inv = st.form_submit_button("💾 Guardar Recepción e Inventario (Compensación Automática)", type="primary", width="stretch")
+                btn_guardar_inv = st.form_submit_button("Guardar Recepción e Inventario (Compensación Automática)", type="primary", width="stretch")
 
             if btn_reset_inv:
                 st.session_state[session_key_inv] = precargar_inventario_desde_plano(res_plano)
@@ -365,11 +365,11 @@ def render_enraizamiento_module(db):
                     exito_save = guardar_inventario_recepcion(df_final, semana_enraizamiento=cod_sem)
                     if exito_save:
                         if fue_compensado:
-                            st.toast("✅ Inventario guardado y compensación de camas generada automáticamente.")
-                            st.success(f"✅ Recepción e inventario guardados para la semana {cod_sem}. El sistema verificó la necesidad y compensó automáticamente en módulos de camas completas (5,200 esq.).")
+                            st.toast("Inventario guardado y compensación de camas generada automáticamente.")
+                            st.success(f"Recepción e inventario guardados para la semana {cod_sem}. El sistema verificó la necesidad y compensó automáticamente en módulos de camas completas (5,200 esq.).")
                         else:
-                            st.toast("✅ Inventario y recepción guardados exitosamente.")
-                            st.success(f"✅ Recepción e inventario guardados para la semana {cod_sem}.")
+                            st.toast("Inventario y recepción guardados exitosamente.")
+                            st.success(f"Recepción e inventario guardados para la semana {cod_sem}.")
                         st.rerun()
                     else:
                         st.error("Error al guardar inventario de recepción.")
@@ -381,10 +381,10 @@ def render_enraizamiento_module(db):
     with tab_plano:
         # Banda de Estado Ejecutiva Fiori de ancho completo con líneas de división
         render_fiori_status_band([
-            f"📦 <b>Programa:</b> {base_req:,d} esq.",
-            f"🪴 <b>Bandejas (112):</b> {tot_ban:,d}",
-            f"🛏️ <b>Camas (std 5,200):</b> {int(round(tot_cam)):,d} camas",
-            f"👥 <b>Cuadrilla:</b> {tot_op_fijos} operarios <small style='color: #64748B;'>({kpis.get('horas_requeridas', 0):.1f}h req / {kpis.get('horas_disponibles', 0):.1f}h disp)</small>"
+            f"<b>Programa:</b> {base_req:,d} esq.",
+            f"<b>Bandejas (112):</b> {tot_ban:,d}",
+            f"<b>Camas (std 5,200):</b> {int(round(tot_cam)):,d} camas",
+            f"<b>Cuadrilla:</b> {tot_op_fijos} operarios <small style='color: #64748B;'>({kpis.get('horas_requeridas', 0):.1f}h req / {kpis.get('horas_disponibles', 0):.1f}h disp)</small>"
         ])
 
         # Alerta del Motor Autónomo S&OP de Nivelación de Cosechas
@@ -399,7 +399,7 @@ def render_enraizamiento_module(db):
 
         if n_adelantados > 0 or n_pospuestos > 0:
             st.success(
-                f"🤖 **Motor Autónomo S&OP Activo:** "
+                f"**Motor Autónomo S&OP Activo:** "
                 f"Para nivelar cosechas, el sistema ejecutó automáticamente **{n_adelantados} decisiones de adelanto (Fast-Track)** "
                 f"rescatando **{tallos_resc:,d} tallos** para cubrir déficits en cosechas pico (Madres), y "
                 f"**{n_pospuestos} decisiones de desplazamiento de siembra (+1 sem buffer)** "
@@ -407,14 +407,14 @@ def render_enraizamiento_module(db):
             )
         elif n_sobrecupo > 0 or n_deficit > 0:
             st.info(
-                f"🛡️ **Doble Verificación S&OP (Pedido vs Plan Comercial):** "
+                f"**Doble Verificación S&OP (Pedido vs Plan Comercial):** "
                 f"Pedido: **{base_req:,d} esq** vs Meta Plan: **{tot_esq_plan:,d} esq** ({cump_plan_global}% global). "
                 f"Se detectaron **{n_sobrecupo} lotes con sobrecupo (>115%)** y **{n_deficit} lotes bajo plan**."
             )
 
         sub_plano_det, sub_doble_verif, sub_plano_dia = st.tabs([
-            "📋 Plano Detallado por Variedad",
-            "🛡️ Doble Verificación S&OP (Pedido vs Plan)",
+            "Plano Detallado por Variedad",
+            "Doble Verificación S&OP (Pedido vs Plan)",
             "⏱️ Jornada Diaria y Cuadrilla"
         ])
 
@@ -425,7 +425,7 @@ def render_enraizamiento_module(db):
             pdf_bytes = generar_pdf_plano_enraizamiento(res_plano)
             with c_btn1:
                 st.download_button(
-                    label="📥 Plano en PDF",
+                    label="Plano en PDF",
                     data=pdf_bytes,
                     file_name=f"Plano_Enraizamiento_{res_plano['semana_enraizamiento_label']}.pdf",
                     mime="application/pdf",
@@ -465,7 +465,7 @@ def render_enraizamiento_module(db):
                 df_res_dia.to_excel(writer, index=False, sheet_name='Resumen_Diario')
             with c_btn2:
                 st.download_button(
-                    label="📊 Plano en Excel",
+                    label="Plano en Excel",
                     data=excel_buffer.getvalue(),
                     file_name=f"Plano_Enraizamiento_{res_plano['semana_enraizamiento_label']}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -490,10 +490,10 @@ def render_enraizamiento_module(db):
 
             if not df_display.empty:
                 df_display['Destino'] = df_display.apply(
-                    lambda r: f"S{str(r.get('Semana_Siembra','')).replace('S','')} ➔ S{str(r.get('Semana_Cosecha','')).replace('S','')}", axis=1
+                    lambda r: f"S{str(r.get('Semana_Siembra','')).replace('S','')} -> S{str(r.get('Semana_Cosecha','')).replace('S','')}", axis=1
                 )
                 df_display['Camas_Enteras'] = df_display['Camas_Campo'].apply(lambda x: int(round(x)) if pd.notnull(x) else 0)
-                df_display['Decisión S&OP'] = df_display['Decision_SOP'].fillna('🟢 Calendario Estándar') if 'Decision_SOP' in df_display.columns else '🟢 Calendario Estándar'
+                df_display['Decisión S&OP'] = df_display['Decision_SOP'].fillna('Calendario Estándar').astype(str).str.replace(r'[\U00010000-\U0010ffff]|[\u2600-\u27bf]', '', regex=True).str.strip() if 'Decision_SOP' in df_display.columns else 'Calendario Estándar'
 
                 cols_tabla_8 = [
                     "Dia_Programado", "Flor", "Color", "Variedad",
@@ -521,31 +521,31 @@ def render_enraizamiento_module(db):
                     "Esquejes": "Esquejes a Clavar",
                     "Bandejas_112": "Bandejas (112)",
                     "Camas_Enteras": "Camas (5,200)",
-                    "Destino": "Destino Efectivo (Siembra ➔ Pico)",
+                    "Destino": "Destino Efectivo (Siembra -> Pico)",
                     "Decisión S&OP": "Decisión S&OP (Nivelación)"
                 })
                 render_fiori_table_html(df_tabla_ren, max_height="320px")
 
         with sub_doble_verif:
-            st.markdown("##### 🛡️ Doble Verificación S&OP: Motor Autónomo de Nivelación de Cosechas")
+            st.markdown("##### Doble Verificación S&OP: Motor Autónomo de Nivelación de Cosechas")
             st.caption("Decisiones autónomas e inteligentes ejecutadas por el sistema para nivelar la oferta comercial: adelanta clavados en recepción ante déficits y corre siembras ante sobrecupos.")
             
             # 4 KPIs Fiori
             col_v1, col_v2, col_v3, col_v4 = st.columns(4)
             with col_v1:
                 with st.container(border=True):
-                    st.caption("📦 Esquejes Pedido vs Meta")
+                    st.caption("Esquejes Pedido vs Meta")
                     st.markdown(f"**{base_req:,d}** / **{tot_esq_plan:,d}**")
                     st.caption(f"{int(round(tot_cam)):,d} camas vs {kpis.get('total_camas_plan', 0):.1f} plan")
             with col_v2:
                 with st.container(border=True):
-                    st.caption("⚖️ Cumplimiento Plan Global")
+                    st.caption("Cumplimiento Plan Global")
                     color_cump = "#107E3E" if 90 <= cump_plan_global <= 115 else ("#E9730C" if cump_plan_global > 115 else "#BB0000")
                     st.markdown(f"<span style='color:{color_cump}; font-weight:700; font-size:1.3rem;'>{cump_plan_global}%</span>", unsafe_allow_html=True)
                     st.caption(f"{n_sobrecupo} con sobrecupo / {n_deficit} con déficit")
             with col_v3:
                 with st.container(border=True):
-                    st.caption("⚡ Adelantos Automáticos (Fast-Track)")
+                    st.caption("Adelantos Automáticos (Fast-Track)")
                     st.markdown(f"**{n_adelantados} lotes**")
                     st.caption(f"Rescata {tallos_resc:,d} tallos para Madres")
             with col_v4:
@@ -582,30 +582,30 @@ def render_enraizamiento_module(db):
                 render_fiori_table_html(df_verif_mostrar, max_height="480px")
 
             # Protocolo Autónomo S&OP: Gobernanza Determinística
-            with st.expander("🤖 Gobernanza del Motor Autónomo S&OP: Reglas de Nivelación de Cosechas", expanded=False):
+            with st.expander("Gobernanza del Motor Autónomo S&OP: Reglas de Nivelación de Cosechas", expanded=False):
                 st.markdown(
                     r"""
                     **El sistema no deja el clavado inmediato ni los corrimientos al criterio manual del usuario.**  
                     El algoritmo evalúa permanentemente la curva de demanda comercial (`Plan_Aprobado.csv`) y ejecuta acciones determinísticas autónomas:
 
-                    1. **⚡ DÉFICIT EN COSECHA PREVIA ($w_{c-1}$) ➔ ADELANTO AUTOMÁTICO (Fast-Track):**
+                    1. **DÉFICIT EN COSECHA PREVIA ($w_{c-1}$) -> ADELANTO AUTOMÁTICO (Fast-Track):**
                        - Si la semana previa de corte entra en déficit respecto al plan comercial ($\ge 2,500$ tallos), el sistema **adelanta automáticamente el clavado a la semana de recepción** ($w_p$), omitiendo el búfer tradicional de 1 semana en frío.
                        - **Ganancia:** 7 días de calendario (1 semana fenológica completa).
                        - **Siembra y Cosecha:** Se adelantan exactamente a $w_s - 1$ y $w_c - 1$, cubriendo la demanda pico (Madres/San Valentín) sin solicitar material extemporáneo ni favores a propagación.
                        - **Asignación en Banco:** Se programa en **Lunes o Martes** como máxima prioridad.
 
-                    2. **⏳ SOBREPRODUCCIÓN EN COSECHA ACTUAL ($w_c$) ➔ CORRIMIENTO AUTOMÁTICO (+1 sem Buffer Frío):**
+                    2. **SOBREPRODUCCIÓN EN COSECHA ACTUAL ($w_c$) -> CORRIMIENTO AUTOMÁTICO (+1 sem Buffer Frío):**
                        - Si por ciclos fenológicos una variedad sobreproduce (>115% de la meta) y la semana siguiente ($w_{c+1}$) tiene déficit o capacidad disponible, el sistema **posterga automáticamente la siembra 1 semana**.
                        - **Manejo:** El esqueje permanece 1 semana adicional en frío controlado bajo condiciones de conservación técnica.
                        - **Siembra y Cosecha:** Se desplazan a $w_s + 1$ y $w_c + 1$, evitando cuellos de botella en poscosecha y remates a pérdida.
 
-                    3. **🟢 CUMPLIMIENTO EN META (85% a 115%):**
+                    3. **CUMPLIMIENTO EN META (85% a 115%):**
                        - Mantiene el calendario agronómico estándar asegurando un flujo continuo y predecible.
                     """
                 )
 
         with sub_plano_dia:
-            with st.expander("⚙️ Configuración de Cuadrilla y Rendimientos de Clavado", expanded=False):
+            with st.expander("Configuración de Cuadrilla y Rendimientos de Clavado", expanded=False):
                 c_rend1, c_rend2, c_rend3 = st.columns(3)
                 with c_rend1:
                     st.number_input(
@@ -713,11 +713,11 @@ def render_enraizamiento_module(db):
             b_r = int(row.get('Bandejas_Reales', 0))
             c_pct = float(row.get('Cumplimiento_Pct', 0.0))
             if b_r == 0:
-                return "🔴 Pendiente"
+                return "Pendiente"
             elif c_pct >= 99.0:
-                return "🟢 Completo"
+                return "Completo"
             else:
-                return f"🟡 Parcial ({c_pct:.0f}%)"
+                return f"Parcial ({c_pct:.0f}%)"
 
         df_ejec['Estado'] = df_ejec.apply(_calc_estado_ejec, axis=1)
 
@@ -753,19 +753,19 @@ def render_enraizamiento_module(db):
         # Banda de Estado Ejecutiva Fiori de ancho completo con líneas de división
         saldo_ej_col = "#047857" if saldo_ejec >= 0 else "#B91C1C"
         render_fiori_status_band([
-            f"📋 <b>Meta Plano:</b> {tot_req_ej:,d} esq. ({tot_ban_prog:,d} band.)",
-            f"⚡ <b>Clavado:</b> {tot_real_esq:,d} esq. ({tot_ban_real:,d} band. | {tot_cam_real:.1f} cam)",
-            f"⚖️ <b>Diferencia:</b> <span style='font-weight: 700; color: {saldo_ej_col};'>{saldo_ejec:+d} esq.</span>",
-            f"🎯 <b>Cumplimiento:</b> <span style='font-weight: 700; color: {badge_ej_col};'>{cumpl_pct:.1f}% ({badge_ej_txt})</span>"
+            f"<b>Meta Plano:</b> {tot_req_ej:,d} esq. ({tot_ban_prog:,d} band.)",
+            f"<b>Clavado:</b> {tot_real_esq:,d} esq. ({tot_ban_real:,d} band. | {tot_cam_real:.1f} cam)",
+            f"<b>Diferencia:</b> <span style='font-weight: 700; color: {saldo_ej_col};'>{saldo_ejec:+d} esq.</span>",
+            f"<b>Cumplimiento:</b> <span style='font-weight: 700; color: {badge_ej_col};'>{cumpl_pct:.1f}% ({badge_ej_txt})</span>"
         ])
 
         col_ej_txt, col_ej_tgl = st.columns([3.5, 1.5], vertical_alignment="center")
         with col_ej_txt:
-            st.caption("🔒 **Registro de Clavado Real:** Digita las bandejas clavadas efectivamente en propagación.")
+            st.caption("**Registro de Clavado Real:** Digita las bandejas clavadas efectivamente en propagación.")
         with col_ej_tgl:
             if st.session_state.pop("cerrar_edicion_ejec", False):
                 st.session_state[f"toggle_edit_ejec_{cod_sem}"] = False
-            modo_edicion_ejec = st.toggle("✏️ Habilitar Modo Edición / Captura", value=modo_edicion_ejec, key=f"toggle_edit_ejec_{cod_sem}")
+            modo_edicion_ejec = st.toggle("Habilitar Modo Edición / Captura", value=modo_edicion_ejec, key=f"toggle_edit_ejec_{cod_sem}")
 
         # Verificar si la semana ya fue aprobada y conciliada oficialmente
         semana_aprobada = False
@@ -775,7 +775,7 @@ def render_enraizamiento_module(db):
         # MODO PROTEGIDO (TABLA FIORI HORIZON ELEGANTE)
         if not modo_edicion_ejec:
             if semana_aprobada:
-                st.success("🔒 **Semana Conciliada:** El clavado real ya fue registrado y descontado del inventario de cuarto frío.")
+                st.success("**Semana Conciliada:** El clavado real ya fue registrado y descontado del inventario de cuarto frío.")
 
             df_ejec_ren = df_ejec[cols_ej_avail].rename(columns={
                 'Dia_Clavado': 'Día Clavado',
@@ -793,7 +793,7 @@ def render_enraizamiento_module(db):
 
             col_ap1, col_ap2 = st.columns([2.0, 1.2])
             with col_ap1:
-                btn_aprob_label = "🔒 Volver a Conciliar y Guardar Aprobación" if semana_aprobada else "🔒 Aprobar Semana y Descontar Inventario"
+                btn_aprob_label = "Volver a Conciliar y Guardar Aprobación" if semana_aprobada else "Aprobar Semana y Descontar Inventario"
                 btn_aprob_type = "secondary" if semana_aprobada else "primary"
                 btn_aprob_ejec = st.button(btn_aprob_label, type=btn_aprob_type, key="btn_aprob_ejec_locked", width="stretch")
             with col_ap2:
@@ -801,7 +801,7 @@ def render_enraizamiento_module(db):
                 with pd.ExcelWriter(excel_ej_bytes, engine='openpyxl') as wr:
                     df_ejec.to_excel(wr, index=False, sheet_name='Ejecucion_Real')
                 st.download_button(
-                    label="📥 Exportar Ejecución a Excel",
+                    label="Exportar Ejecución a Excel",
                     data=excel_ej_bytes.getvalue(),
                     file_name=f"Ejecucion_Real_{cod_sem}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -820,17 +820,17 @@ def render_enraizamiento_module(db):
                 )
                 if res_aprob.get("exito"):
                     st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
-                    st.toast("🔒 Semana aprobada y descontada.")
+                    st.toast("Semana aprobada y descontada.")
                     st.rerun()
                 else:
                     st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
 
         # MODO EDICIÓN / CAPTURA ACTIVA (ST.DATA_EDITOR)
         else:
-            st.caption("✏️ **Modo Edición Activo:** Ingresa directamente las **Bandejas Clavadas Reales** por variedad. Al terminar, pulsa **Guardar Ejecución Real** o **Aprobar Semana y Descontar Inventario**.")
+            st.caption("**Modo Edición Activo:** Ingresa directamente las **Bandejas Clavadas Reales** por variedad. Al terminar, pulsa **Guardar Ejecución Real** o **Aprobar Semana y Descontar Inventario**.")
 
             # Carga masiva opcional desde Excel (para migración histórica)
-            with st.expander("📤 Carga Masiva de Ejecución Real desde Excel (Archivo Histórico)", expanded=False):
+            with st.expander("Carga Masiva de Ejecución Real desde Excel (Archivo Histórico)", expanded=False):
                 up_ejec_file = st.file_uploader("Seleccionar Excel de ejecución:", type=["xlsx", "xls"], key="up_ejec_rapido")
                 if up_ejec_file is not None:
                     if st.button("Procesar Archivo Masivo", type="primary", key="btn_proc_up_ejec"):
@@ -838,13 +838,13 @@ def render_enraizamiento_module(db):
                         res_c = procesar_carga_masiva_ejecucion(df_up, db)
                         if res_c.get("exito"):
                             st.session_state.pop(session_key_ejec, None)
-                            st.toast("✅ Ejecución masiva incorporada exitosamente.")
+                            st.toast("Ejecución masiva incorporada exitosamente.")
                             st.rerun()
 
             # Herramientas superiores
             col_ej_top1, col_ej_top2 = st.columns([1.5, 3.5])
             with col_ej_top1:
-                btn_reload_ejec = st.button("🔄 Recargar desde Plano", key="btn_reload_ejec", width="stretch", help="Restaura la programación teórica de clavado del plano semanal.")
+                btn_reload_ejec = st.button("Recargar desde Plano", key="btn_reload_ejec", width="stretch", help="Restaura la programación teórica de clavado del plano semanal.")
 
             nombres_existentes_ejec = set(df_ejec['Variedad'].dropna().astype(str).str.strip())
             lista_opciones_ejec = sorted(list(set(lista_nombres_db) | {n for n in nombres_existentes_ejec if n}))
@@ -885,9 +885,9 @@ def render_enraizamiento_module(db):
                 st.caption("ℹ️ *Ingresa todas las bandejas clavadas con total fluidez. La página se actualizará y guardará una sola vez al confirmar:*")
                 col_ej_btn1, col_ej_btn2 = st.columns([1.5, 2.0])
                 with col_ej_btn1:
-                    btn_guardar_ejec = st.form_submit_button("💾 Guardar Ejecución Real", type="primary", width="stretch")
+                    btn_guardar_ejec = st.form_submit_button("Guardar Ejecución Real", type="primary", width="stretch")
                 with col_ej_btn2:
-                    btn_aprob_ejec_edit = st.form_submit_button("🔒 Aprobar Semana y Descontar Inventario", type="secondary", width="stretch")
+                    btn_aprob_ejec_edit = st.form_submit_button("Aprobar Semana y Descontar Inventario", type="secondary", width="stretch")
 
             if btn_reload_ejec:
                 st.session_state[session_key_ejec] = precargar_ejecucion_desde_plano(res_plano)
@@ -925,18 +925,18 @@ def render_enraizamiento_module(db):
                         cump = df_to_save_ej.loc[idx_row, 'Cumplimiento_Pct']
                         e_r = df_to_save_ej.loc[idx_row, 'Esquejes_Reales']
                         if e_r == 0:
-                            df_to_save_ej.loc[idx_row, 'Estado'] = "🔴 Pendiente"
+                            df_to_save_ej.loc[idx_row, 'Estado'] = "Pendiente"
                         elif cump >= 99.0:
-                            df_to_save_ej.loc[idx_row, 'Estado'] = "🟢 Completo"
+                            df_to_save_ej.loc[idx_row, 'Estado'] = "Completo"
                         else:
-                            df_to_save_ej.loc[idx_row, 'Estado'] = f"🟡 Parcial ({cump:.0f}%)"
+                            df_to_save_ej.loc[idx_row, 'Estado'] = f"Parcial ({cump:.0f}%)"
 
                     st.session_state[session_key_ejec] = df_to_save_ej
                     st.session_state.pop(f"editor_ejec_{cod_sem}", None)
                     exito_ej = guardar_ejecucion_real(df_to_save_ej, semana_enraizamiento=cod_sem)
                     if exito_ej:
-                        st.toast("✅ Ejecución real de clavado guardada exitosamente.")
-                        st.success(f"✅ Ejecución de clavado guardada para la semana {cod_sem}.")
+                        st.toast("Ejecución real de clavado guardada exitosamente.")
+                        st.success(f"Ejecución de clavado guardada para la semana {cod_sem}.")
                         st.rerun()
                     else:
                         st.error("Error al guardar ejecución real.")
@@ -973,11 +973,11 @@ def render_enraizamiento_module(db):
                         cump = df_curr_ejec.loc[idx_row, 'Cumplimiento_Pct']
                         e_r = df_curr_ejec.loc[idx_row, 'Esquejes_Reales']
                         if e_r == 0:
-                            df_curr_ejec.loc[idx_row, 'Estado'] = "🔴 Pendiente"
+                            df_curr_ejec.loc[idx_row, 'Estado'] = "Pendiente"
                         elif cump >= 99.0:
-                            df_curr_ejec.loc[idx_row, 'Estado'] = "🟢 Completo"
+                            df_curr_ejec.loc[idx_row, 'Estado'] = "Completo"
                         else:
-                            df_curr_ejec.loc[idx_row, 'Estado'] = f"🟡 Parcial ({cump:.0f}%)"
+                            df_curr_ejec.loc[idx_row, 'Estado'] = f"Parcial ({cump:.0f}%)"
 
                     st.session_state[session_key_ejec] = df_curr_ejec
                     st.session_state.pop(f"editor_ejec_{cod_sem}", None)
@@ -992,7 +992,7 @@ def render_enraizamiento_module(db):
                     if res_aprob.get("exito"):
                         st.session_state["cerrar_edicion_ejec"] = True
                         st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
-                        st.toast("✅ Semana aprobada y descontada exitosamente.")
+                        st.toast("Semana aprobada y descontada exitosamente.")
                         st.rerun()
                     else:
                         st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
@@ -1006,10 +1006,10 @@ def render_enraizamiento_module(db):
 
         if "error" in res_siembra:
             st.info(
-                f"🌱 **Entrega y Plano de Siembra a Campo — Semana de Siembra {sem_siembra_campo} (W+3)**\n\n"
+                f"**Entrega y Plano de Siembra a Campo — Semana de Siembra {sem_siembra_campo} (W+3)**\n\n"
                 f"El plano operativo de siembra en camas definitivas se emite a partir de las bandejas efectivamente clavadas "
                 f"en esta semana de enraizamiento (**{cod_sem}**).\n\n"
-                f"👉 Por favor confirme y guarde las bandejas clavadas en la pestaña **✅ 3. Registro de Ejecutado Real** "
+                f"Por favor confirme y guarde las bandejas clavadas en la pestaña **3. Registro de Ejecutado Real** "
                 f"para habilitar automáticamente la hoja de ruta de trasplante, asignación de bloques y descargas PDF/Excel para campo."
             )
         else:
@@ -1020,10 +1020,10 @@ def render_enraizamiento_module(db):
 
             # Banda Fiori de Estado Ejecutivo de 100% ancho con líneas de división
             render_fiori_status_band([
-                f"🌱 <b>Camas a Sembrar:</b> {kpis_s.get('total_camas', 0):.1f} camas",
-                f"🌿 <b>Plántulas:</b> {kpis_s.get('total_plantas', 0):,d} ({kpis_s.get('total_bandejas', 0):,d} band.)",
-                f"🏢 <b>Bloques Destino:</b> {kpis_s.get('bloques_asignados', '-')}",
-                f"🎯 <b>Cosecha Proyectada:</b> {res_siembra.get('semana_cosecha_label', '-')} ({res_siembra.get('temporada', 'Regular')})"
+                f"<b>Camas a Sembrar:</b> {kpis_s.get('total_camas', 0):.1f} camas",
+                f"<b>Plántulas:</b> {kpis_s.get('total_plantas', 0):,d} ({kpis_s.get('total_bandejas', 0):,d} band.)",
+                f"<b>Bloques Destino:</b> {kpis_s.get('bloques_asignados', '-')}",
+                f"<b>Cosecha Proyectada:</b> {res_siembra.get('semana_cosecha_label', '-')} ({res_siembra.get('temporada', 'Regular')})"
             ])
 
             # Toolbar de Descargas y Filtros
@@ -1039,7 +1039,7 @@ def render_enraizamiento_module(db):
             with c_sbtn1:
                 st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
                 st.download_button(
-                    label="📥 Descargar PDF Siembra (1 pág)",
+                    label="Descargar PDF Siembra (1 pág)",
                     data=pdf_siem_bytes,
                     file_name=f"Plano_Siembra_{res_siembra['semana_siembra_label']}.pdf",
                     mime="application/pdf",
@@ -1057,7 +1057,7 @@ def render_enraizamiento_module(db):
             with c_sbtn2:
                 st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
                 st.download_button(
-                    label="📊 Descargar Excel",
+                    label="Descargar Excel",
                     data=excel_siem_buf.getvalue(),
                     file_name=f"Plano_Siembra_{res_siembra['semana_siembra_label']}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1117,14 +1117,14 @@ def render_enraizamiento_module(db):
             if not df_bloq_s.empty or not df_dia_s.empty:
                 c_sb1, c_sb2 = st.columns([1.1, 1.9])
                 with c_sb1:
-                    st.markdown("##### 🏢 Camas por Bloque Receptor")
+                    st.markdown("##### Camas por Bloque Receptor")
                     df_bl_ren = df_bloq_s.rename(columns={
                         "Bloque_Destino": "Bloque", "Camas": "Camas", "Plantas": "Plántulas",
                         "Bandejas": "Bandejas", "Variedades": "Lotes"
                     })
                     render_fiori_table_html(df_bl_ren, max_height="220px")
                 with c_sb2:
-                    st.markdown("##### 📅 Distribución por Día")
+                    st.markdown("##### Distribución por Día")
                     cols_d_show = [c for c in ["Día", "Camas", "Plantas / Esquejes", "Bandejas (112)", "% de la Semana"] if c in df_dia_s.columns]
                     render_fiori_table_html(df_dia_s[cols_d_show], max_height="220px")
 
@@ -1133,7 +1133,7 @@ def render_enraizamiento_module(db):
     # -------------------------------------------------------------------------
     with tab_historico:
         # 1. Cargar dataset histórico según el tipo de registro seleccionado
-        tipo_registro_actual = st.session_state.get("hist_tipo_registro", "📋 Cierres Semanales Consolidados (Aprobados)")
+        tipo_registro_actual = st.session_state.get("hist_tipo_registro", "Cierres Semanales Consolidados (Aprobados)")
         if "Cierres" in tipo_registro_actual:
             df_hist_raw = cargar_historico_enraizamiento("cierres")
             tipo_clave = "cierres"
@@ -1185,10 +1185,10 @@ def render_enraizamiento_module(db):
         col_cump = "#047857" if cump_avg >= 98 else ("#D97706" if cump_avg >= 90 else "#DC2626")
         num_vars_hist = df_hist_filtered['Variedad'].nunique() if not df_hist_filtered.empty and 'Variedad' in df_hist_filtered.columns else 0
         render_fiori_status_band([
-            f"📊 <b>Esquejes Auditados:</b> {tot_esq_hist:,d} esq. ({num_reg_hist} registros)",
-            f"📥 <b>Bandejas:</b> {tot_ban_hist:,d} (112 cav.) • {int(round(tot_esq_hist / 5200.0)):,d} camas",
-            f"🌸 <b>Variedades:</b> {num_vars_hist} genéticas",
-            f"🎯 <b>Cumplimiento Promedio:</b> <span style='font-weight: 700; color: {col_cump};'>{cump_avg:.1f}%</span>"
+            f"<b>Esquejes Auditados:</b> {tot_esq_hist:,d} esq. ({num_reg_hist} registros)",
+            f"<b>Bandejas:</b> {tot_ban_hist:,d} (112 cav.) • {int(round(tot_esq_hist / 5200.0)):,d} camas",
+            f"<b>Variedades:</b> {num_vars_hist} genéticas",
+            f"<b>Cumplimiento Promedio:</b> <span style='font-weight: 700; color: {col_cump};'>{cump_avg:.1f}%</span>"
         ])
 
         # =========================================================================
@@ -1199,9 +1199,9 @@ def render_enraizamiento_module(db):
             tipo_registro = st.selectbox(
                 "Tipo de Registro Histórico:",
                 [
-                    "📋 Cierres Semanales Consolidados (Aprobados)",
-                    "✅ Ejecución Real de Clavado (Día a Día)",
-                    "📦 Control de Inventario y Recepciones Cuarto Frío"
+                    "Cierres Semanales Consolidados (Aprobados)",
+                    "Ejecución Real de Clavado (Día a Día)",
+                    "Control de Inventario y Recepciones Cuarto Frío"
                 ],
                 key="hist_tipo_registro"
             )
@@ -1230,7 +1230,7 @@ def render_enraizamiento_module(db):
             col_tgl_hist, col_exp_hist = st.columns([2.5, 1.5], vertical_alignment="center")
             with col_tgl_hist:
                 toggle_corr_hist = st.toggle(
-                    "✏️ Habilitar Modo Corrección Retroactiva",
+                    "Habilitar Modo Corrección Retroactiva",
                     key="toggle_corr_hist",
                     help="Permite ajustar o corregir valores de semanas pasadas de forma directa y segura sin duplicar registros."
                 )
@@ -1240,7 +1240,7 @@ def render_enraizamiento_module(db):
                 with pd.ExcelWriter(buf_hist, engine='openpyxl') as writer:
                     df_hist_filtered.to_excel(writer, index=False, sheet_name="Historico_Enraizamiento")
                 st.download_button(
-                    label="📥 Descargar Dataset en Excel",
+                    label="Descargar Dataset en Excel",
                     data=buf_hist.getvalue(),
                     file_name=f"Historico_Enraizamiento_{tipo_clave}_{date.today()}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1251,14 +1251,14 @@ def render_enraizamiento_module(db):
             if not toggle_corr_hist:
                 if num_sems_hist > 1:
                     sub_hist_det, sub_hist_grp = st.tabs([
-                        "📋 Detalle de Registros Históricos",
-                        "📊 Resumen Consolidado por Semana"
+                        "Detalle de Registros Históricos",
+                        "Resumen Consolidado por Semana"
                     ])
                     with sub_hist_det:
                         df_hist_display = df_hist_filtered.copy()
                         render_fiori_table_html(df_hist_display, max_height="280px")
                     with sub_hist_grp:
-                        st.caption("📊 **Resumen Consolidado por Grupo de Semanas**")
+                        st.caption("**Resumen Consolidado por Grupo de Semanas**")
                         agg_dict = {}
                         if 'Esquejes_Reales' in df_hist_filtered.columns:
                             agg_dict['Esquejes_Reales'] = ('Esquejes_Reales', 'sum')
@@ -1294,7 +1294,7 @@ def render_enraizamiento_module(db):
                     df_hist_display = df_hist_filtered.copy()
                     render_fiori_table_html(df_hist_display, max_height="280px")
             else:
-                st.info("✍️ **Modo Corrección Activo:** Modifique los datos necesarios y presione 'Guardar Corrección Histórica'. El registro se actualizará de forma directa sin duplicar datos.")
+                st.info("**Modo Corrección Activo:** Modifique los datos necesarios y presione 'Guardar Corrección Histórica'. El registro se actualizará de forma directa sin duplicar datos.")
                 
                 sems_en_filtro = sorted([str(s) for s in df_hist_filtered['Semana_Enraizamiento'].dropna().unique()], reverse=True)
                 sem_target = sems_en_filtro[0] if len(sems_en_filtro) == 1 else st.selectbox(
@@ -1317,7 +1317,7 @@ def render_enraizamiento_module(db):
 
                     col_save_corr, col_cancel_corr = st.columns([1.5, 3.5])
                     with col_save_corr:
-                        btn_save_corr_hist = st.form_submit_button(f"💾 Guardar Corrección Histórica (Semana {sem_target})", type="primary", width='stretch')
+                        btn_save_corr_hist = st.form_submit_button(f"Guardar Corrección Histórica (Semana {sem_target})", type="primary", width='stretch')
 
                 if btn_save_corr_hist:
                     exito_corr = guardar_correccion_historica(
@@ -1326,8 +1326,8 @@ def render_enraizamiento_module(db):
                         semana=sem_target
                     )
                     if exito_corr:
-                        st.toast(f"✅ Semana {sem_target} corregida exitosamente sin duplicación.")
-                        st.success(f"✅ Los cambios de la semana {sem_target} han sido guardados de forma segura en el registro histórico.")
+                        st.toast(f"Semana {sem_target} corregida exitosamente sin duplicación.")
+                        st.success(f"Los cambios de la semana {sem_target} han sido guardados de forma segura en el registro histórico.")
                         st.rerun()
                     else:
                         st.error("Error al guardar la corrección histórica.")

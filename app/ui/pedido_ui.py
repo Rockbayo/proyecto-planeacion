@@ -362,16 +362,16 @@ def render_pedido_module(db):
     with st.container(border=True):
         col_gob1, col_gob2 = st.columns([2.5, 1.5])
         with col_gob1:
-            st.markdown(f"**{regla_ped.get('icono', '📦')} {regla_ped.get('titulo', '3. Pedido Material Vegetal')}** — *{regla_ped.get('deadline', '1ª Semana de cada mes')}*")
+            st.markdown(f"**{regla_ped.get('icono', '')} {regla_ped.get('titulo', '3. Pedido Material Vegetal')}** — *{regla_ped.get('deadline', '1ª Semana de cada mes')}*")
             if regla_ped.get('activo', False):
-                st.caption(f"🟢 {regla_ped.get('mensaje', 'Ventana activa para pedido regular.')}")
+                st.caption(f"{regla_ped.get('mensaje', 'Ventana activa para pedido regular.')}")
             else:
-                st.caption(f"ℹ️ {regla_ped.get('mensaje', 'Gobernanza activa.')}")
+                st.caption(f"{regla_ped.get('mensaje', 'Gobernanza activa.')}")
         with col_gob2:
             if os.path.exists("Distribucion_Produccion_Flor_Color.xlsx"):
                 with open("Distribucion_Produccion_Flor_Color.xlsx", "rb") as f_dist:
                     st.download_button(
-                        label="📊 Descargar Distribución Flor/Color (Excel)",
+                        label="Descargar Distribución Flor/Color (Excel)",
                         data=f_dist.read(),
                         file_name="Distribucion_Produccion_Flor_Color.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -387,14 +387,14 @@ def render_pedido_module(db):
         if os.path.exists(plan_file_path):
             df_plan = pd.read_csv(plan_file_path)
         else:
-            st.warning("⚠️ No se encontró ningún Plan Aprobado en la Base de Datos ni en archivo. Ve a 'Plan de Producción (MVA)', procesa el archivo de demanda y guarda una contrapropuesta.")
+            st.warning("No se encontró ningún Plan Aprobado en la Base de Datos ni en archivo. Ve a 'Plan de Producción (MVA)', procesa el archivo de demanda y guarda una contrapropuesta.")
             return
 
     col_flor = 'Flor' if 'Flor' in df_plan.columns else 'Flower'
     col_capacidad = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_plan.columns else 'Suma de Tallos'
     
     if 'Variedad' not in df_plan.columns:
-        st.error("❌ El Plan Aprobado actual no contiene detalle por Variedad. Por favor regenera la contrapropuesta en 'Plan de Producción'.")
+        st.error("El Plan Aprobado actual no contiene detalle por Variedad. Por favor regenera la contrapropuesta en 'Plan de Producción'.")
         return
 
     # Fechas operativas clave
@@ -463,7 +463,7 @@ def render_pedido_module(db):
     from app.ui.styles import render_fiori_kpi_cards
     cards_pedido = [
         {
-            "title": "🔒 Ventana Congelada (S&OP)",
+            "title": "Ventana Congelada (S&OP)",
             "value": sem_firme_default,
             "subvalue": "(+24 sem)",
             "badge": "Zona Firme",
@@ -472,7 +472,7 @@ def render_pedido_module(db):
             "subtext": f"Horizonte regular: {sem_firme_default} en adelante"
         },
         {
-            "title": "📦 Ritmo de Material Vegetal",
+            "title": "Ritmo de Material Vegetal",
             "value": f"{ritmo_esq_sem:,.0f}",
             "subvalue": "esq / sem",
             "badge": "Semanal S&OP",
@@ -481,7 +481,7 @@ def render_pedido_module(db):
             "subtext": f"Base anual: ~{(ritmo_esq_sem * 52) / 1_000_000:.1f}M esquejes / año"
         },
         {
-            "title": "🛏️ Ritmo de Siembra Semanal",
+            "title": "Ritmo de Siembra Semanal",
             "value": f"{ritmo_camas_sem:.0f}",
             "subvalue": "camas / sem",
             "badge": "En Suelo",
@@ -490,7 +490,7 @@ def render_pedido_module(db):
             "subtext": f"Capacidad: {camas_instaladas_total:,} camas ({ciclos_anuales:.1f} cic/año)"
         },
         {
-            "title": "📏 Estándar Fitosanitario",
+            "title": "Estándar Fitosanitario",
             "value": '<span class="fiori-val-highlight-green">5,200</span>',
             "subvalue": "esq / cama",
             "badge": "46 band. 112",
@@ -502,17 +502,17 @@ def render_pedido_module(db):
     render_fiori_kpi_cards(cards_pedido, margin="4px 0 10px 0")
 
     tab_mensual, tab_extemporaneo, tab_cancelacion, tab_delta_diff = st.tabs([
-        "📦 Pedido Mensual (+24 Semanas)", 
-        "🚨 Pedidos Extemporáneos (< 24 Semanas)",
-        "❌ Cancelación de Material Vegetal (Excedentes > 5% / Techo 105%)",
-        "⚖️ Conciliación S&OP (Matriz Neta de Impacto)"
+        "Pedido Mensual (+24 Semanas)", 
+        "Pedidos Extemporáneos (< 24 Semanas)",
+        "Cancelación de Material Vegetal (Excedentes > 5% / Techo 105%)",
+        "Conciliación S&OP (Matriz Neta de Impacto)"
     ])
 
     # =========================================================================
     # TAB 1: PEDIDO MENSUAL (+24 SEMANAS)
     # =========================================================================
     with tab_mensual:
-        st.subheader("📦 Pedido Mensual (Horizonte Firme +24 Semanas)")
+        st.subheader("Pedido Mensual (Horizonte Firme +24 Semanas)")
         
         with st.container(border=True):
             col_cfg0, col_cfg1, col_cfg2 = st.columns([1.5, 2.0, 1.5], vertical_alignment="bottom")
@@ -524,12 +524,12 @@ def render_pedido_module(db):
             with col_cfg1:
                 st.text_input(
                     "Estándar Único de Abastecimiento:",
-                    value="📏 5,200 Esquejes / Cama (Estándar Fitosanitario)",
+                    value="5,200 Esquejes / Cama (Estándar Fitosanitario)",
                     disabled=True,
                     help="Estándar único institucional para compras: asegura cobertura completa de pérdidas fitosanitarias, descarte de propagación y previene faltantes en campo."
                 )
             with col_cfg2:
-                st.caption("🛡️ **Cobertura Fitosanitaria y Descarte:** 5,200 esquejes por cama garantizan la densidad completa en campo frente a mermas de transporte y prendimiento.")
+                st.caption("**Cobertura Fitosanitaria y Descarte:** 5,200 esquejes por cama garantizan la densidad completa en campo frente a mermas de transporte y prendimiento.")
 
         if st.button("Calcular Pedido Mensual (+24 Semanas)", type="primary", key="btn_gen_pedido_firme"):
             with st.spinner("Calculando curvas dinámicas y dimensionamiento a 5,200 esquejes/cama..."):
@@ -612,7 +612,7 @@ def render_pedido_module(db):
                         st.session_state['df_pedido_firme_raw'] = df_ped_firme
                         st.session_state['df_pedido_firme_audit'] = df_audit
                         st.session_state['pedido_modo_dim'] = "Estándar 5,200"
-                        st.success("✅ Pedido Mensual generado con estándar institucional de 5,200 esquejes/cama.")
+                        st.success("Pedido Mensual generado con estándar institucional de 5,200 esquejes/cama.")
 
                 except Exception as e:
                     st.error(f"Error generando pedido en firme: {e}")
@@ -663,8 +663,8 @@ def render_pedido_module(db):
                 max_height="520px"
             )
 
-            with st.expander("🔍 Auditoría Detallada: Curvas Biológicas y Rendimientos por Variedad", expanded=False):
-                st.markdown("##### 📋 Detalle Fila por Fila (Auditoría Integral con Estándar 5,200)")
+            with st.expander("Auditoría Detallada: Curvas Biológicas y Rendimientos por Variedad", expanded=False):
+                st.markdown("##### Detalle Fila por Fila (Auditoría Integral con Estándar 5,200)")
                 cols_show = ['Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Pedido', 'Esquejes_Cama', 'Camas', 'Esquejes_Pedir', 'Aprovechamiento_%', 'Dia_Pico', 'Metodo_Curva']
                 cols_avail = [c for c in cols_show if c in df_audit_firme.columns]
                 render_fiori_table_html(
@@ -684,7 +684,7 @@ def render_pedido_module(db):
             col_df1, col_df2 = st.columns([1.6, 1.4])
             with col_df1:
                 st.download_button(
-                    label=f"📥 Descargar Pedido Mensual ({sem_inicio_f_fmt}+ / Regla 24 Semanas)",
+                    label=f"Descargar Pedido Mensual ({sem_inicio_f_fmt}+ / Regla 24 Semanas)",
                     data=excel_pedido_firme,
                     file_name=f"PedidoMensual_{sem_inicio_f_fmt}_{date.today()}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -692,21 +692,21 @@ def render_pedido_module(db):
                     width='stretch'
                 )
             with col_df2:
-                if st.button("💾 Guardar y Sincronizar PedidoConsolidado_master.xlsx", width='stretch'):
+                if st.button("Guardar y Sincronizar PedidoConsolidado_master.xlsx", width='stretch'):
                     with st.spinner("Sincronizando con archivo maestro y preservando histórico..."):
                         from app.services.mva_service import sincronizar_pedido_consolidado_master
                         res_sync_firme = sincronizar_pedido_consolidado_master(df_raw_f)
                         if res_sync_firme.get("status") == "success":
                             n_act = len(res_sync_firme['semanas_actualizadas'])
                             n_hist = len(res_sync_firme['semanas_historicas_preservadas'])
-                            st.success(f"✅ 'PedidoConsolidado_master.xlsx' actualizado: {n_act} semanas firmes sincronizadas preservando intactas {n_hist} semanas históricas anteriores. Los módulos de ForeCast ahora proyectarán con este archivo maestro.")
+                            st.success(f"'PedidoConsolidado_master.xlsx' actualizado: {n_act} semanas firmes sincronizadas preservando intactas {n_hist} semanas históricas anteriores. Los módulos de ForeCast ahora proyectarán con este archivo maestro.")
                         else:
                             st.error(f"Error sincronizando archivo maestro: {res_sync_firme.get('message', 'Desconocido')}")
 
-            with st.expander("📁 Descargas Adicionales: Histórico Completo de Pedidos", expanded=False):
+            with st.expander("Descargas Adicionales: Histórico Completo de Pedidos", expanded=False):
                 st.caption("Si requieres el archivo maestro acumulado que incluye tanto el histórico pasado previo como las nuevas semanas en firme consolidadas:")
                 st.download_button(
-                    label="📥 Descargar Archivo Maestro Acumulado (Histórico Pasado + Firme)",
+                    label="Descargar Archivo Maestro Acumulado (Histórico Pasado + Firme)",
                     data=excel_consolidado_completo,
                     file_name=f"PedidoConsolidado_MaestroCompleto_{date.today()}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -718,26 +718,26 @@ def render_pedido_module(db):
     # TAB 2: PEDIDOS EXTEMPORÁNEOS REACTIVOS (< 24 SEMANAS)
     # =========================================================================
     with tab_extemporaneo:
-        st.subheader("🚨 Pedidos Extemporáneos Reactivos (< 24 Semanas)")
+        st.subheader("Pedidos Extemporáneos Reactivos (< 24 Semanas)")
         
         st.info(
-            f"🔒 **Periodo en Piedra (Ventana Cerrada de 24 Semanas S&OP):** Desde **{sem_siguiente}** hasta **{sem_firme_ant}** (24 semanas consecutivas fijadas en ERP).\n\n"
+            f"**Periodo en Piedra (Ventana Cerrada de 24 Semanas S&OP):** Desde **{sem_siguiente}** hasta **{sem_firme_ant}** (24 semanas consecutivas fijadas en ERP).\n\n"
             f"Cualquier requerimiento de siembra o ajuste biológico dentro de este horizonte congelado se consolida en **Un Solo Pedido Extemporáneo** en formato ERP continuo, incorporando la compensación bidireccional por holgura adyacente (±1 semana / Fast-Track) para evitar operar desfasados."
         )
 
         modo_ext = st.radio(
             "Método de Determinación de Pedido Extemporáneo:",
-            ["⚡ Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)", "✍️ Solicitud Reactiva Ad-Hoc por Lote/Variedad"],
+            ["Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)", "Solicitud Reactiva Ad-Hoc por Lote/Variedad"],
             horizontal=True,
             key="radio_modo_ext"
         )
 
-        if modo_ext == "⚡ Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)":
+        if modo_ext == "Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast)":
             c_ext1, c_ext2 = st.columns([1.5, 2.5], vertical_alignment="bottom")
             with c_ext1:
                 filtro_flor_ext = st.selectbox("Filtrar por Flor", ["Todas"] + sorted(list(df_plan[col_flor].dropna().unique())), key="filtro_flor_ext")
             with c_ext2:
-                btn_calc_ext = st.button("⚡ Calcular Pedido Extemporáneo Automático (Estándar 5,200)", type="primary", key="btn_calc_ext", width='stretch')
+                btn_calc_ext = st.button("Calcular Pedido Extemporáneo Automático (Estándar 5,200)", type="primary", key="btn_calc_ext", width='stretch')
 
             if btn_calc_ext:
                 with st.spinner("Consolidando ForeCast 52 semanas y evaluando balance por Grupo Color..."):
@@ -902,7 +902,7 @@ def render_pedido_module(db):
                                 camas_libres_suelo = libres_map.get(s_siem_clean, 0.0)
                                 ocup_suelo = occ_map.get(s_siem_clean, 1120.0)
                                 requiere_sustitucion = bool(camas_libres_suelo < camas)
-                                gobernanza_capacidad = "🟢 Siembra Directa (Camas Libres)" if not requiere_sustitucion else "🟡 Requiere Sustitución Quirúrgica (Suelo 100%)"
+                                gobernanza_capacidad = "Siembra Directa (Camas Libres)" if not requiere_sustitucion else "Requiere Sustitución Quirúrgica (Suelo 100%)"
 
                                 if sem_cos in mapa_altas:
                                     nom_temp = mapa_altas[sem_cos]
@@ -929,7 +929,7 @@ def render_pedido_module(db):
                                     "Camas_Ocupadas_Suelo": round(ocup_suelo, 1),
                                     "Gobernanza_Capacidad": gobernanza_capacidad,
                                     "Requiere_Sustitucion": requiere_sustitucion,
-                                    "FastTrack_Hombro": f"⚡ Absorbe {int(round(surplus_hombro)):,} tll hombro" if surplus_hombro > 1000 else "Estándar",
+                                    "FastTrack_Hombro": f"Absorbe {int(round(surplus_hombro)):,} tll hombro" if surplus_hombro > 1000 else "Estándar",
                                     "Tallos_Plan": int(round(r[col_capacidad])),
                                     "Plan_Piso_95%": int(round(r['Plan_95'])),
                                     "Tallos_ForeCast": int(round(r['Tallos_Forecast'])),
@@ -945,11 +945,11 @@ def render_pedido_module(db):
                                 })
 
                         if not ext_records:
-                            st.success(f"🎉 No se detectaron déficits biológicos netos a nivel de Grupo Color entre {sem_siguiente} y {sem_firme_default}. El volumen total por color está cubierto.")
+                            st.success(f"No se detectaron déficits biológicos netos a nivel de Grupo Color entre {sem_siguiente} y {sem_firme_default}. El volumen total por color está cubierto.")
                         else:
                             df_ext_result = pd.DataFrame(ext_records)
                             st.session_state['df_extemporaneo_raw'] = df_ext_result
-                            st.success(f"✅ Análisis de brecha completado: {len(df_ext_result)} requerimientos extemporáneos identificados respetando la gobernanza de Grupo Color y temporadas altas.")
+                            st.success(f"Análisis de brecha completado: {len(df_ext_result)} requerimientos extemporáneos identificados respetando la gobernanza de Grupo Color y temporadas altas.")
 
                     except Exception as e:
                         st.error(f"Error analizando pedido extemporáneo: {e}")
@@ -983,7 +983,7 @@ def render_pedido_module(db):
                 if st.form_submit_button("Agregar a Pedido Extemporáneo", type="primary"):
                     sem_ped_clean = sem_ped_adhoc if sem_ped_adhoc.startswith("S") else f"S{sem_ped_adhoc}"
                     if sem_ped_clean < sem_siguiente:
-                        st.error(f"❌ La semana de pedido debe ser igual o posterior a la semana siguiente ({sem_siguiente}). Semanas pasadas no son ejecutables.")
+                        st.error(f"La semana de pedido debe ser igual o posterior a la semana siguiente ({sem_siguiente}). Semanas pasadas no son ejecutables.")
                     else:
                         aprov, dia_pico, metodo = resolver_curva_variedad(
                             var_sel, flor_sel, col_sel, dyn_lower, fc_stats, f_stats, global_stats
@@ -1022,7 +1022,7 @@ def render_pedido_module(db):
             df_ext = st.session_state['df_extemporaneo_raw']
 
             st.divider()
-            st.markdown("### 📋 Resumen del Pedido Extemporáneo (Salidas para Planeación)")
+            st.markdown("### Resumen del Pedido Extemporáneo (Salidas para Planeación)")
             
             tot_esq_ext = df_ext['Esquejes'].sum()
             tot_cam_ext = df_ext['Camas_5200'].sum()
@@ -1043,7 +1043,7 @@ def render_pedido_module(db):
             with kpi_e3:
                 with st.container(border=True):
                     st.caption(f"Factibilidad Suelo (Déficit: {tot_def_ext:,.0f} tll)")
-                    st.markdown(f"🟢 **{int(cam_dir)}** Directas | 🟡 **{int(cam_sust)}** Sust.")
+                    st.markdown(f"**{int(cam_dir)}** Directas | **{int(cam_sust)}** Sust.")
             with kpi_e4:
                 with st.container(border=True):
                     st.caption("Variedades Afectadas")
@@ -1076,7 +1076,7 @@ def render_pedido_module(db):
             col_dex1, col_dex2 = st.columns([2.5, 1.0])
             with col_dex1:
                 st.download_button(
-                    label=f"📥 Descargar Pedido Extemporáneo Único (Ventana 24 Semanas: {sem_siguiente} a {sem_firme_ant} - Formato ERP)",
+                    label=f"Descargar Pedido Extemporáneo Único (Ventana 24 Semanas: {sem_siguiente} a {sem_firme_ant} - Formato ERP)",
                     data=excel_ext_erp,
                     file_name=f"Pedido_Extemporaneo_Consolidado_24w_{sem_siguiente}_{sem_firme_ant}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1084,7 +1084,7 @@ def render_pedido_module(db):
                     width='stretch'
                 )
             with col_dex2:
-                if st.button("🗑️ Limpiar Pedido Extemporáneo", width='stretch'):
+                if st.button("Limpiar Pedido Extemporáneo", width='stretch'):
                     del st.session_state['df_extemporaneo_raw']
                     st.rerun()
 
@@ -1092,23 +1092,23 @@ def render_pedido_module(db):
     # TAB 3: CANCELACIÓN DE MATERIAL VEGETAL (EXCEDENTES > 5% / TECHO BUFFER 105%)
     # =========================================================================
     with tab_cancelacion:
-        st.subheader("❌ Cancelación de Material Vegetal (Excedentes > 5% / Techo Buffer 105% / Mínimo 1 Cama)")
+        st.subheader("Cancelación de Material Vegetal (Excedentes > 5% / Techo Buffer 105% / Mínimo 1 Cama)")
         
         st.info(
-            f"🔒 **Periodo en Piedra (Ventana Cerrada de 24 Semanas S&OP):** Desde **{sem_siguiente}** hasta **{sem_firme_ant}** (24 semanas consecutivas fijadas en ERP)."
+            f"**Periodo en Piedra (Ventana Cerrada de 24 Semanas S&OP):** Desde **{sem_siguiente}** hasta **{sem_firme_ant}** (24 semanas consecutivas fijadas en ERP)."
         )
 
         modo_canc = st.radio(
             "Método de Determinación de Cancelación:",
             [
-                "⚡ Detección Rigurosa de Excedentes S&OP (Proyección de Cosecha vs. Plan Aprobado)",
-                "✍️ Solicitud de Cancelación Directa por Lote / Variedad"
+                "Detección Rigurosa de Excedentes S&OP (Proyección de Cosecha vs. Plan Aprobado)",
+                "Solicitud de Cancelación Directa por Lote / Variedad"
             ],
             horizontal=True,
             key="radio_modo_canc"
         )
 
-        if modo_canc.startswith("⚡"):
+        if modo_canc.startswith(""):
             col_c1, col_c2, col_c3 = st.columns([1.5, 1.5, 1.8], vertical_alignment="bottom")
             with col_c1:
                 filtro_flor_canc = st.selectbox("Filtrar por Flor", ["Todas"] + sorted(list(df_plan[col_flor].dropna().unique())), key="filtro_flor_canc")
@@ -1123,7 +1123,7 @@ def render_pedido_module(db):
                 semanas_preaviso = 4 if "4 Semanas" in sel_preaviso else (6 if "6 Semanas" in sel_preaviso else 2)
                 sem_min_canc = sumar_semanas_iso(sem_siguiente, semanas_preaviso)
             with col_c3:
-                btn_eval_canc = st.button("⚡ Calcular Cancelación Idempotente (> 15%)", type="primary", key="btn_eval_canc", width='stretch')
+                btn_eval_canc = st.button("Calcular Cancelación Idempotente (> 15%)", type="primary", key="btn_eval_canc", width='stretch')
 
             if btn_eval_canc:
                 with st.spinner("Consolidando ForeCast 52 semanas y evaluando excedentes sobre Plan Aprobado (> 15% / Mínimo 1 Cama)..."):
@@ -1336,7 +1336,7 @@ def render_pedido_module(db):
                                             "Semana_Cancelacion": sem_canc,
                                             "Ciclo_Dias": ciclo_total,
                                             "Ciclo_Max_Dias": ciclo_max_dias,
-                                            "FastTrack_Hombro": f"🛡️ Protege {int(round(deficit_hombro)):,} tll hombro" if deficit_hombro > 1000 else "Estándar",
+                                            "FastTrack_Hombro": f"Protege {int(round(deficit_hombro)):,} tll hombro" if deficit_hombro > 1000 else "Estándar",
                                             "Esquejes_Confirmados": int(round(esq_confirmado)),
                                             "Camas_a_Cancelar": camas_canc,
                                             "Esquejes_a_Cancelar": esquejes_canc,
@@ -1352,17 +1352,17 @@ def render_pedido_module(db):
                                             "Aprovechamiento_%": round(aprov * 100.0, 1),
                                             "Finca_Cumplimiento_%": cump_restante_pct,
                                             "Finca_Margen_Tallos": int(round(restante_fc - r[col_capacidad])),
-                                            "Gobernanza_Riesgo": "🟢 Blindada (Acotada a Pedido)" if es_segura else "🟡 Condicionada a Propagación",
+                                            "Gobernanza_Riesgo": "Blindada (Acotada a Pedido)" if es_segura else "Condicionada a Propagación",
                                             "Es_Segura": es_segura,
                                             "Motivo": f"Excedente neto post-hombro (>5% buffer). Libera {camas_canc} cama(s) blindadas respetando piso 95%"
                                         })
 
                         if not cancel_records:
-                            st.success(f"🎉 No se detectaron sobrecupos netos por Grupo Color que superen el límite del +5% (buffer 105%) sobre Plan en la ventana de 24 semanas ({sem_siguiente} a {sem_firme_ant}).")
+                            st.success(f"No se detectaron sobrecupos netos por Grupo Color que superen el límite del +5% (buffer 105%) sobre Plan en la ventana de 24 semanas ({sem_siguiente} a {sem_firme_ant}).")
                         else:
                             df_canc_result = pd.DataFrame(cancel_records)
                             st.session_state['df_cancelacion_raw'] = df_canc_result
-                            st.success(f"✅ Evaluación de excedentes completada: {len(df_canc_result)} cancelaciones identificadas ({df_canc_result['Esquejes_a_Cancelar'].sum():,} esquejes en total, 100% acotadas al pedido cargado).")
+                            st.success(f"Evaluación de excedentes completada: {len(df_canc_result)} cancelaciones identificadas ({df_canc_result['Esquejes_a_Cancelar'].sum():,} esquejes en total, 100% acotadas al pedido cargado).")
 
                     except Exception as e:
                         st.error(f"Error evaluando cancelaciones: {e}")
@@ -1394,7 +1394,7 @@ def render_pedido_module(db):
                 if st.form_submit_button("Agregar a Lista de Cancelación", type="primary"):
                     sem_canc_clean = sem_canc_directa if sem_canc_directa.startswith("S") else f"S{sem_canc_directa}"
                     if sem_canc_clean < sem_siguiente:
-                        st.error(f"❌ La semana de cancelación debe ser igual o posterior a la semana siguiente ({sem_siguiente}). No es posible cancelar semanas pasadas.")
+                        st.error(f"La semana de cancelación debe ser igual o posterior a la semana siguiente ({sem_siguiente}). No es posible cancelar semanas pasadas.")
                     else:
                         # Validar disponibilidad real en Pedido Consolidado Maestro desde SQLite
                         esq_conf_dir = 0
@@ -1422,7 +1422,7 @@ def render_pedido_module(db):
 
                         esquejes_canc = camas_a_canc * 5200
                         if esq_conf_dir > 0 and esquejes_canc > esq_conf_dir:
-                            st.error(f"❌ La cantidad a cancelar ({esquejes_canc:,} esquejes / {camas_a_canc} camas) excede el pedido confirmado ({esq_conf_dir:,.0f} esquejes) en {sem_canc_clean}.")
+                            st.error(f"La cantidad a cancelar ({esquejes_canc:,} esquejes / {camas_a_canc} camas) excede el pedido confirmado ({esq_conf_dir:,.0f} esquejes) en {sem_canc_clean}.")
                         else:
                             sem_siem_dir = sumar_semanas_iso(sem_canc_clean, 4)
                             aprov, dia_pico, metodo = resolver_curva_variedad(
@@ -1449,7 +1449,7 @@ def render_pedido_module(db):
                                 "Aprovechamiento_%": round(aprov * 100.0, 1),
                                 "Finca_Cumplimiento_%": 100.0,
                                 "Finca_Margen_Tallos": 0,
-                                "Gobernanza_Riesgo": "🟢 Manual Directa",
+                                "Gobernanza_Riesgo": "Manual Directa",
                                 "Es_Segura": True,
                                 "Motivo": motivo_canc
                             }
@@ -1470,7 +1470,7 @@ def render_pedido_module(db):
             if 'Es_Segura' not in df_canc.columns:
                 df_canc['Es_Segura'] = True
             if 'Gobernanza_Riesgo' not in df_canc.columns:
-                df_canc['Gobernanza_Riesgo'] = "🟢 Segura"
+                df_canc['Gobernanza_Riesgo'] = "Segura"
             if 'Esquejes_a_Cancelar' not in df_canc.columns:
                 df_canc['Esquejes_a_Cancelar'] = 0
             if 'Camas_a_Cancelar' not in df_canc.columns:
@@ -1484,7 +1484,7 @@ def render_pedido_module(db):
                     df_canc['Excedente_Tallos'] = (df_canc['Esquejes_a_Cancelar'] * 0.82).round()
 
             st.divider()
-            st.markdown("### 📋 Resumen de Material Vegetal a Cancelar (Salidas para Planeación)")
+            st.markdown("### Resumen de Material Vegetal a Cancelar (Salidas para Planeación)")
 
             tot_esq_canc = float(df_canc['Esquejes_a_Cancelar'].sum())
             seg_esq = float(df_canc[df_canc['Es_Segura'] == True]['Esquejes_a_Cancelar'].sum())
@@ -1499,19 +1499,19 @@ def render_pedido_module(db):
                     st.markdown(f"**{tot_esq_canc:,.0f} esq** ({len(df_canc)} casos)")
             with kpi_s2:
                 with st.container(border=True):
-                    st.caption("🟢 Cancelaciones Seguras Ya")
+                    st.caption("Cancelaciones Seguras Ya")
                     st.markdown(f"**{seg_esq:,.0f} esq** ({seg_casos} casos)")
             with kpi_s3:
                 with st.container(border=True):
-                    st.caption("🟡 Condicionadas a Propagación")
+                    st.caption("Condicionadas a Propagación")
                     st.markdown(f"**{cond_esq:,.0f} esq** ({cond_casos} casos)")
 
             criterio_canc = st.radio(
                 "Filtro de Gobernanza para Descarga y Análisis:",
                 [
-                    "🟢 Solo Cancelaciones Seguras (Protege 100% del Plan General de la Finca)",
-                    "📋 Ver Todas las Cancelaciones (Seguras + Condicionadas)",
-                    "🟡 Solo Condicionadas a Propagación"
+                    "Solo Cancelaciones Seguras (Protege 100% del Plan General de la Finca)",
+                    "Ver Todas las Cancelaciones (Seguras + Condicionadas)",
+                    "Solo Condicionadas a Propagación"
                 ],
                 horizontal=True,
                 key="radio_criterio_canc"
@@ -1579,7 +1579,7 @@ def render_pedido_module(db):
                 col_dc1, col_dc2 = st.columns([2.5, 1.0])
                 with col_dc1:
                     st.download_button(
-                        label=f"📥 Descargar Solicitud de Cancelación Única (Ventana 24 Semanas: {sem_siguiente} a {sem_firme_ant} - Formato ERP)",
+                        label=f"Descargar Solicitud de Cancelación Única (Ventana 24 Semanas: {sem_siguiente} a {sem_firme_ant} - Formato ERP)",
                         data=excel_canc_erp,
                         file_name=f"Cancelacion_Consolidada_24w_{sem_siguiente}_{sem_firme_ant}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1587,7 +1587,7 @@ def render_pedido_module(db):
                         width='stretch'
                     )
                 with col_dc2:
-                    if st.button("🗑️ Limpiar Vista", width='stretch'):
+                    if st.button("Limpiar Vista", width='stretch'):
                         del st.session_state['df_cancelacion_raw']
                         st.rerun()
 
@@ -1595,7 +1595,7 @@ def render_pedido_module(db):
     # TAB 4: CONCILIACIÓN S&OP (MATRIZ NETA DE IMPACTO Y BLINDAJE DE PROCESO)
     # =========================================================================
     with tab_delta_diff:
-        st.subheader("⚖️ Conciliación S&OP: Paridad Integral entre los 3 Pedidos")
+        st.subheader("Conciliación S&OP: Paridad Integral entre los 3 Pedidos")
         st.caption("Auditoría de consistencia matemática entre el Pedido Mensual Base, Adiciones Extemporáneas y Cancelaciones en la Ventana Congelada (24 Semanas).")
 
         # 1. Tarjetas de Resumen de Impacto Neto (Dinámicas)
@@ -1625,26 +1625,26 @@ def render_pedido_module(db):
         c_diff1, c_diff2, c_diff3, c_diff4 = st.columns(4)
         with c_diff1:
             with st.container(border=True):
-                st.caption("🟢 Extemporáneos Aprobados")
+                st.caption("Extemporáneos Aprobados")
                 st.markdown(f"<div style='font-size:1.45rem; font-weight:700; color:#10B981;'>+{tot_ext_esq:,} <small style='font-size:0.8rem; color:#94A3B8;'>esq.</small></div>", unsafe_allow_html=True)
                 st.markdown(f"<span style='font-size:0.75rem; color:#10B981;'>+{tot_ext_cam} camas comerciales ({cant_ext} pedidos)</span>", unsafe_allow_html=True)
 
         with c_diff2:
             with st.container(border=True):
-                st.caption("🔴 Cancelaciones Validadas")
+                st.caption("Cancelaciones Validadas")
                 st.markdown(f"<div style='font-size:1.45rem; font-weight:700; color:#EF4444;'>-{tot_canc_esq:,} <small style='font-size:0.8rem; color:#94A3B8;'>esq.</small></div>", unsafe_allow_html=True)
                 st.markdown(f"<span style='font-size:0.75rem; color:#EF4444;'>-{tot_canc_cam} camas liberadas ({cant_canc} pedidos)</span>", unsafe_allow_html=True)
 
         with c_diff3:
             with st.container(border=True):
-                st.caption("⚖️ Balance Neto en Suelo")
+                st.caption("Balance Neto en Suelo")
                 color_net = "#10B981" if net_esq >= 0 else "#EF4444"
                 st.markdown(f"<div style='font-size:1.45rem; font-weight:700; color:{color_net};'>{net_esq:+,} <small style='font-size:0.8rem; color:#94A3B8;'>esq.</small></div>", unsafe_allow_html=True)
                 st.markdown(f"<span style='font-size:0.75rem; color:#38BDF8;'>{net_cam:+d} camas netas a sembrar</span>", unsafe_allow_html=True)
 
         with c_diff4:
             with st.container(border=True):
-                st.caption("🛡️ Paridad S&OP")
+                st.caption("Paridad S&OP")
                 if net_esq == 0:
                     st.markdown("<div style='font-size:1.45rem; font-weight:700; color:#10B981;'>100% Paridad</div>", unsafe_allow_html=True)
                     st.markdown("<span style='font-size:0.75rem; color:#10B981;'>0 desfasajes con Plan Maestro</span>", unsafe_allow_html=True)
@@ -1655,7 +1655,7 @@ def render_pedido_module(db):
         st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
 
         # 2. Detalle de Auditoría Visual Delta Diff (Dinámica)
-        st.markdown("##### 🔍 Registro Detallado de Modificaciones en Ventana Congelada")
+        st.markdown("##### Registro Detallado de Modificaciones en Ventana Congelada")
         diff_records = []
         if 'df_extemporaneo_raw' in st.session_state and not st.session_state['df_extemporaneo_raw'].empty:
             for _, r in st.session_state['df_extemporaneo_raw'].iterrows():
@@ -1666,7 +1666,7 @@ def render_pedido_module(db):
                     "Flor": str(r.get('Flor', '')),
                     "Color": str(r.get('Color', '')),
                     "Variedad": str(r.get('Variedad', '')),
-                    "Tipo": "🟢 Extemporáneo",
+                    "Tipo": "Extemporáneo",
                     "Esquejes": int(pd.to_numeric(val_e_esq, errors='coerce') or 0),
                     "Camas": int(pd.to_numeric(val_e_cam, errors='coerce') or 0),
                     "Regla": str(r.get('Motivo', 'Adición extemporánea aprobada')),
@@ -1680,7 +1680,7 @@ def render_pedido_module(db):
                     "Flor": str(r.get('Flor', '')),
                     "Color": str(r.get('Color', '')),
                     "Variedad": str(r.get('Variedad', '')),
-                    "Tipo": "🔴 Cancelación",
+                    "Tipo": "Cancelación",
                     "Esquejes": -int(r.get('Esquejes_a_Cancelar', 0)),
                     "Camas": -int(r.get('Camas_a_Cancelar', 0)),
                     "Regla": str(r.get('Motivo', 'Cancelación aprobada')),
@@ -1692,26 +1692,26 @@ def render_pedido_module(db):
         canc_keys = set()
         for rec in diff_records:
             k = (rec['Variedad'].strip().lower(), rec['Semana'].strip())
-            if rec['Tipo'] == "🟢 Extemporáneo":
+            if rec['Tipo'] == "Extemporáneo":
                 ext_keys.add(k)
-            elif rec['Tipo'] == "🔴 Cancelación":
+            elif rec['Tipo'] == "Cancelación":
                 canc_keys.add(k)
 
         conflictos = ext_keys.intersection(canc_keys)
         if conflictos:
-            st.error(f"🚨 **Discrepancia S&OP Detectada:** Se encontraron {len(conflictos)} solicitudes contradictorias (adición extemporánea y cancelación simultánea para la misma variedad y semana de recepción). El sistema ha neutralizado la sugerencia de cancelación para blindar el plan.")
+            st.error(f"**Discrepancia S&OP Detectada:** Se encontraron {len(conflictos)} solicitudes contradictorias (adición extemporánea y cancelación simultánea para la misma variedad y semana de recepción). El sistema ha neutralizado la sugerencia de cancelación para blindar el plan.")
         else:
-            st.success("🛡️ **Blindaje de Proceso Verificado (100% Consistencia):** No existen solapamientos contradictorios entre Pedido Mensual, Extemporáneos y Cancelaciones. El flujo de suministro es 100% congruente.")
+            st.success("**Blindaje de Proceso Verificado (100% Consistencia):** No existen solapamientos contradictorios entre Pedido Mensual, Extemporáneos y Cancelaciones. El flujo de suministro es 100% congruente.")
 
         if not diff_records:
-            st.info("ℹ️ **Sin modificaciones registradas en la ventana congelada:** El Plan Maestro y el Pedido Consolidado están en 100% de paridad operativa (0 camas extemporáneas y 0 camas a cancelar).")
+            st.info("**Sin modificaciones registradas en la ventana congelada:** El Plan Maestro y el Pedido Consolidado están en 100% de paridad operativa (0 camas extemporáneas y 0 camas a cancelar).")
         else:
             df_diff = pd.DataFrame(diff_records)
             col_f1, col_f2 = st.columns([2, 1])
             with col_f1:
                 q_var = st.text_input("Filtrar por Variedad o Semana:", placeholder="Ej: Alma, Hertz, S202703...", key="filtro_diff_var").strip().lower()
             with col_f2:
-                tipo_filtro = st.selectbox("Filtrar por Tipo:", ["Todos", "🟢 Extemporáneo", "🔴 Cancelación"], key="filtro_diff_tipo")
+                tipo_filtro = st.selectbox("Filtrar por Tipo:", ["Todos", "Extemporáneo", "Cancelación"], key="filtro_diff_tipo")
 
             df_show = df_diff.copy()
             if q_var:

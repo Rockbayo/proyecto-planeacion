@@ -66,7 +66,7 @@ def render_ocupacion_module(db):
 
     cards_ocup = [
         {
-            "title": "📐 Área Productiva",
+            "title": "Área Productiva",
             "value": f"{area_com_tot:,.0f}",
             "subvalue": "m² comercial",
             "badge": f"{pct_area_occ:.1f}% uso",
@@ -75,7 +75,7 @@ def render_ocupacion_module(db):
             "subtext": f"Disponibilidad: {area_com_lib:,.0f} m² libres"
         },
         {
-            "title": "🛏️ Capacidad y Libres",
+            "title": "Capacidad y Libres",
             "value": f"{camas_com_tot:,}",
             "subvalue": "camas totales",
             "badge": "1,168 Camas",
@@ -84,7 +84,7 @@ def render_ocupacion_module(db):
             "subtext": f"Disponibles: {camas_com_lib:,} libres ({desglose_lib_str})"
         },
         {
-            "title": "📊 Ocupación en Suelo",
+            "title": "Ocupación en Suelo",
             "value": f"{camas_com_occ:,}",
             "subvalue": f"/ {camas_com_tot:,} camas",
             "badge": f"{pct_com_occ:.1f}% Ocupado",
@@ -93,7 +93,7 @@ def render_ocupacion_module(db):
             "subtext": f"{lotes_com_tot:,} lotes ({camas_compartidas_tot} multivariedad)"
         },
         {
-            "title": "🔄 Rotación y Ciclos",
+            "title": "Rotación y Ciclos",
             "value": f"{CICLOS_ANUALES_PROMEDIO:.1f}",
             "subvalue": "ciclos/año",
             "badge": f"Meta: {META_TALLOS_M2_ANUAL:.0f} t/m²",
@@ -110,18 +110,18 @@ def render_ocupacion_module(db):
     # PESTAÑAS DEL MÓDULO (INMEDIATAMENTE DEBAJO DE LAS 4 TARJETAS)
     # =========================================================================
     tab1, tab2, tab3, tab4, tab5 = st.tabs([
-        "🔍 Diagnóstico Físico Actual de Bloques",
-        "📈 Curva de Ocupación 52 Semanas (Cruzada con Pedido)",
-        "⚖️ Balanceo Estacional & Plan de Transición",
-        "🗺️ Heatmap Espacial de Finca",
-        "🏷️ Cédulas de Cama (100×55 mm)"
+        "Diagnóstico Físico Actual de Bloques",
+        "Curva de Ocupación 52 Semanas (Cruzada con Pedido)",
+        "Balanceo Estacional & Plan de Transición",
+        "Heatmap Espacial de Finca",
+        "Cédulas de Cama (100×55 mm)"
     ])
 
     # =========================================================================
     # TAB 1: DIAGNÓSTICO ACTUAL DE BLOQUES (SIN TARJETAS REDUNDANTES)
     # =========================================================================
     with tab1:
-        st.markdown("#### 🏢 Estado Físico Actual de Bloques en Campo")
+        st.markdown("#### Estado Físico Actual de Bloques en Campo")
         st.caption(
             "Auditoría física de camas reales, área productiva y nivel de ocupación por bloque frente a planos de sección (`Planos sección.csv`)."
         )
@@ -146,10 +146,10 @@ def render_ocupacion_module(db):
 
         col_d_csv1, col_d_csv2 = st.columns([3, 1], vertical_alignment="bottom")
         with col_d_csv1:
-            st.markdown("##### 📋 Desglose Físico por Bloque (Planos Sección vs. Inventario Vivo)")
+            st.markdown("##### Desglose Físico por Bloque (Planos Sección vs. Inventario Vivo)")
         with col_d_csv2:
             st.download_button(
-                "📥 Descargar Censo Bloques (CSV)",
+                "Descargar Censo Bloques (CSV)",
                 df_display_diag.to_csv(index=False).encode('utf-8'),
                 file_name=f"Estado_Fisico_Bloques_{date.today()}.csv",
                 mime="text/csv",
@@ -216,7 +216,7 @@ def render_ocupacion_module(db):
         b_max = df_comercial.loc[idx_max, 'Bloque'] if pd.notna(idx_max) else "03"
 
         st.info(f"""
-        💡 **Capacidad Física y Disponibilidad Operativa:**
+        **Capacidad Física y Disponibilidad Operativa:**
         1. **Distribución de Ocupación por Bloque:** {b_llenos_str}
         2. **Camas Multivariedad:** Existen **{camas_compartidas_tot} camas** compartidas que albergan 2 o más variedades sembradas simultáneamente.
         3. **Variabilidad de Eras:** El área promedio de cama varía entre **{m2_min:.2f} m²** (Bloque {b_min}) y **{m2_max:.2f} m²** (Bloque {b_max}).
@@ -227,7 +227,7 @@ def render_ocupacion_module(db):
     # TAB 2: CURVA DE OCUPACIÓN 52 SEMANAS (CRUZADA CON PEDIDO)
     # =========================================================================
     with tab2:
-        st.markdown("#### 📈 Proyección Dinámica de Ocupación a 52 Semanas")
+        st.markdown("#### Proyección Dinámica de Ocupación a 52 Semanas")
         st.caption(
             "Esta curva proyecta la ocupación temporal de camas semana a semana cruzando el **inventario vivo en campo** "
             "(cosecha según curvas dinámicas + 1 semana de descanso post-corte) contra el **Pedido Consolidado de Material Vegetal**."
@@ -338,8 +338,8 @@ def render_ocupacion_module(db):
                 'Camas_Siembras_Futuras': '2. Siembras Proyectadas (Enraizamiento / Pedido)'
             }
             mapa_colores = {
-                '1. Inventario Vivo en Suelo (Lotes Actuales)': '#059669',
-                '2. Siembras Proyectadas (Enraizamiento / Pedido)': '#0057D2'
+                '1. Inventario Vivo en Suelo (Lotes Actuales)': '#334155',
+                '2. Siembras Proyectadas (Enraizamiento / Pedido)': '#3B82F6'
             }
 
             if mostrar_total:
@@ -401,27 +401,27 @@ def render_ocupacion_module(db):
                 y=alt.Y('Camas_Plan_Original:Q', title='Camas Requeridas', scale=alt.Scale(domain=[0, techo_camas * 1.15])),
                 tooltip=['Semana_Label:N', 'Semana:N', 'Temporada:N', alt.Tooltip('Camas_Plan_Original:Q', title='Plan Base (Camas)', format='.1f')]
             )
-            line_adj = base_chart.mark_line(point=True, color='#0057D2', strokeWidth=2.8).encode(
+            line_adj = base_chart.mark_line(point=True, color='#1E3A8A', strokeWidth=2.8).encode(
                 y='Camas_Niveladas_OpB:Q',
                 tooltip=['Semana_Label:N', 'Semana:N', 'Temporada:N', alt.Tooltip('Camas_Niveladas_OpB:Q', title='Plan Vigente (Camas)', format='.1f')]
             )
-            titulo_grafico = f"Comparativa: Plan Base (Gris Pizarra) vs. Plan Vigente (Azul SAP Fiori) [{bloque_subtitulo}]"
+            titulo_grafico = f"Comparativa: Plan Base (Gris Pizarra) vs. Plan Vigente (Azul Ejecutivo) [{bloque_subtitulo}]"
             chart_final = band_opt + line_orig + line_adj + rule_techo_inst + rule_techo_red
 
         chart_render = chart_final.properties(height=380, title=titulo_grafico)
         st.altair_chart(chart_render, width="stretch")
 
-        st.caption(f"📌 **Línea Roja Discontinua:** Capacidad nominal ({int(techo_camas)} camas). | **Línea Naranja:** Capacidad operativa programada ({techo_reducido:.0f} camas). | **Franja Verde:** Rango operativo óptimo (85%-95%).")
+        st.caption(f"**Línea Roja Discontinua:** Capacidad nominal ({int(techo_camas)} camas). | **Línea Naranja:** Capacidad operativa programada ({techo_reducido:.0f} camas). | **Franja Verde:** Rango operativo óptimo (85%-95%).")
 
         st.info("""
-        💡 **Distinción Clave entre Inventario Vivo, Siembras de Enraizamiento y Cosecha San Valentín:**
-        * 🟢 **Línea Verde (Inventario Vivo en Suelo):** Muestra el decaimiento natural del cultivo actual a medida que se cosechan los lotes en tierra.
-        * 🔵 **Línea Azul (Siembras Proyectadas de Enraizamiento):** Demuestra cómo el material vegetal ingresa ordenadamente a campo sin saturar las camas.
-        * 🟣 **Coexistencia y Relevo:** Durante las semanas de siembra de San Valentín (S2643-S2647), las nuevas eradas relevan exactamente las camas liberadas por la flor cortada.
+        **Distinción Clave entre Inventario Vivo, Siembras de Enraizamiento y Cosecha San Valentín:**
+        * **Línea Grafito (Inventario Vivo en Suelo):** Muestra el decaimiento natural del cultivo actual a medida que se cosechan los lotes en tierra.
+        * **Línea Azul Acero (Siembras Proyectadas de Enraizamiento):** Demuestra cómo el material vegetal ingresa ordenadamente a campo sin saturar las camas.
+        * **Coexistencia y Relevo:** Durante las semanas de siembra de San Valentín (S2643-S2647), las nuevas eradas relevan exactamente las camas liberadas por la flor cortada.
         """)
 
         # Tabla Semanal Detallada
-        with st.expander(f"📊 Ver Detalle Semana a Semana (52 Semanas) - {bloque_subtitulo}", expanded=False):
+        with st.expander(f"Ver Detalle Semana a Semana (52 Semanas) - {bloque_subtitulo}", expanded=False):
             df_plot_tbl = df_plot.copy()
             df_plot_tbl['Diferencia_Camas'] = (df_plot_tbl['Camas_Plan_Original'] - df_plot_tbl['Camas_Niveladas_OpB']).round(1)
             df_plot_tbl['Ahorro_Esquejes'] = (df_plot_tbl['Diferencia_Camas'] * 5200).round().astype(int)
@@ -447,7 +447,7 @@ def render_ocupacion_module(db):
                 st.caption("Detalle cronológico de ocupación temporal, siembras proyectadas y balance de capacidad.")
             with col_t_csv2:
                 st.download_button(
-                    "📥 Descargar Detalle 52 Semanas (CSV)",
+                    "Descargar Detalle 52 Semanas (CSV)",
                     df_tbl_display.to_csv(index=False).encode('utf-8'),
                     file_name=f"Ocupacion_52_Semanas_{date.today()}.csv",
                     mime="text/csv",
@@ -483,7 +483,7 @@ def render_ocupacion_module(db):
     # TAB 3: BALANCEO ESTACIONAL & PLAN DE TRANSICIÓN (PLURIANUAL)
     # =========================================================================
     with tab3:
-        st.markdown("#### ⚖️ Balance Operativo Estacional y Transición de Capacidad")
+        st.markdown("#### Balance Operativo Estacional y Transición de Capacidad")
         st.caption(
             "Parámetros operativos de balance estacional, capacidad nominal vs. operativa y programación de paradas y descansos de bloques."
         )
@@ -538,7 +538,7 @@ def render_ocupacion_module(db):
 
         # Gobernanza S&OP: Cronograma y Ventana Congelada (24 Semanas)
         with st.container(border=True):
-            st.markdown("##### 🏛️ Gobernanza S&OP: Régimen de Capacidad y Ventana Congelada (24 Semanas)")
+            st.markdown("##### Gobernanza S&OP: Régimen de Capacidad y Ventana Congelada (24 Semanas)")
             st.markdown(f"""
             * **Régimen de Capacidad Operativa y Transición Física:**
               - **Capacidad Nominal Instalada:** 1,168 camas comerciales (64,878 m²).
@@ -548,7 +548,7 @@ def render_ocupacion_module(db):
             """)
 
         st.markdown("")
-        st.markdown("##### 🛠️ Simulación de Parada Programada de Bloques en Summer (Ahorro Operativo)")
+        st.markdown("##### Simulación de Parada Programada de Bloques en Summer (Ahorro Operativo)")
         st.caption(
             "Durante las 17 semanas de Summer, la demanda requiere solo **~750 a 790 camas ocupadas** de las 1,168 disponibles. "
             "En vez de operar con camas vacías salpicadas en los 6 bloques, la configuración óptima agrupa la producción en bloques continuos:"
@@ -577,7 +577,7 @@ def render_ocupacion_module(db):
     # TAB 4: HEATMAP ESPACIAL DE FINCA
     # =========================================================================
     with tab4:
-        st.markdown("#### 🗺️ Mapa Espacial de Ocupación por Bloque (Matriz Gantt de Finca)")
+        st.markdown("#### Mapa Espacial de Ocupación por Bloque (Matriz Gantt de Finca)")
         st.caption(
             "Visualiza el nivel de ocupación de cada bloque a lo largo de las semanas para programar exactamente "
             "en qué bloque y nave se ubicará cada ciclo de siembra."
@@ -602,13 +602,13 @@ def render_ocupacion_module(db):
         )
 
         st.altair_chart(heat_chart, width="stretch")
-        st.caption("🟢 **Escala de Color:** Verde oscuro = Bloque con alta ocupación (85-100%). Verde claro = Bloque con camas libres disponibles para nuevas siembras.")
+        st.caption("**Escala de Color:** Verde oscuro = Bloque con alta ocupación (85-100%). Verde claro = Bloque con camas libres disponibles para nuevas siembras.")
 
     # =========================================================================
     # TAB 5: CÉDULAS DE CAMA (100x55 mm) - INVENTARIO VIVO
     # =========================================================================
     with tab5:
-        st.markdown("#### 🏷️ Emisión y Reimpresión de Cédulas de Cama (100×55 mm)")
+        st.markdown("#### Emisión y Reimpresión de Cédulas de Cama (100×55 mm)")
         st.caption(
             "Generación oficial de tarjetas para impresora de etiquetas en rollo térmico continuo (203 DPI) "
             "a partir del **Inventario Vivo (Plano de Siembra Real)** actualmente sembrado en campo."
@@ -618,7 +618,7 @@ def render_ocupacion_module(db):
 
         if not todas_cedulas:
             st.info(
-                "🌱 **No hay camas registradas en el Inventario Vivo:**\n\n"
+                "**No hay camas registradas en el Inventario Vivo:**\n\n"
                 "Para emitir cédulas de identificación física, cargue el plano de siembras en el Dashboard "
                 "o verifique la tabla `siembras_activas` en la base de datos."
             )
@@ -629,10 +629,10 @@ def render_ocupacion_module(db):
 
             # Banda Fiori de Estado
             render_fiori_status_band([
-                f"🌱 <b>Inventario Vivo:</b> {tot_camas} camas activas",
-                f"🏢 <b>Bloques en Suelo:</b> {len(bloques_disponibles)} bloques ({', '.join(bloques_disponibles)})",
-                f"🌸 <b>Variedades Sembradas:</b> {len(variedades_disponibles)} variedades",
-                "🖨️ <b>Formato Etiqueta:</b> Rollo Térmico 100×55 mm (Zona de grapa 4.5 mm)"
+                f"<b>Inventario Vivo:</b> {tot_camas} camas activas",
+                f"<b>Bloques en Suelo:</b> {len(bloques_disponibles)} bloques ({', '.join(bloques_disponibles)})",
+                f"<b>Variedades Sembradas:</b> {len(variedades_disponibles)} variedades",
+                "<b>Formato Etiqueta:</b> Rollo Térmico 100×55 mm (Zona de grapa 4.5 mm)"
             ])
 
             # Barra de Filtros - Fila 1: Ubicación y Variedad
@@ -696,7 +696,7 @@ def render_ocupacion_module(db):
                 f_hasta = max_fs
                 with c_fdate2:
                     st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
-                    st.info(f"📅 **Ventana Reciente:** {f_desde.strftime('%d/%m/%Y')} al {f_hasta.strftime('%d/%m/%Y')}")
+                    st.info(f"**Ventana Reciente:** {f_desde.strftime('%d/%m/%Y')} al {f_hasta.strftime('%d/%m/%Y')}")
             elif modo_fecha == "Rango Personalizado":
                 with c_fdate2:
                     rango_input = st.date_input(
@@ -715,7 +715,7 @@ def render_ocupacion_module(db):
             with c_fdate3:
                 st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
                 st.caption(
-                    f"🗓️ **Inventario Vivo en Suelo:**\n"
+                    f"**Inventario Vivo en Suelo:**\n"
                     f"Siembras registradas desde **{min_fs.strftime('%d/%m/%Y')}** hasta **{max_fs.strftime('%d/%m/%Y')}**."
                 )
 
@@ -750,7 +750,7 @@ def render_ocupacion_module(db):
                 with c_act3:
                     nombre_archivo_pdf = f"Cedulas_Camas_B{filtro_bl if filtro_bl != 'Todos' else 'Completo'}_{num_filt}camas.pdf"
                     st.download_button(
-                        label="📥 Guardar PDF",
+                        label="Guardar PDF",
                         data=pdf_ced_bytes,
                         file_name=nombre_archivo_pdf,
                         mime="application/pdf",
@@ -786,7 +786,7 @@ def render_ocupacion_module(db):
 
                 with c_act4:
                     st.download_button(
-                        label="📊 Excel",
+                        label="Excel",
                         data=excel_ced_buf.getvalue(),
                         file_name=f"Relacion_Cedulas_Camas_{num_filt}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -801,7 +801,7 @@ def render_ocupacion_module(db):
                 c_tbl, c_prev = st.columns([1.65, 1.15])
 
                 with c_tbl:
-                    st.markdown("##### 📋 Listado de Camas Filtradas")
+                    st.markdown("##### Listado de Camas Filtradas")
                     df_tbl_display = pd.DataFrame([{
                         "Concat": c['concat'],
                         "Bloque": c['bloque'],
@@ -820,7 +820,7 @@ def render_ocupacion_module(db):
                     # Selector de cama para previsualizar
                     opciones_prev = [f"{c['concat']} — {c['variedad']} (Cama {c['cama']}, Bloque {c['bloque']})" for c in cedulas_filtradas]
                     sel_cama_prev = st.selectbox(
-                        "🔍 Seleccionar Cama para Previsualizar:",
+                        "Seleccionar Cama para Previsualizar:",
                         options=opciones_prev,
                         index=0,
                         key="sel_cama_preview_box"
@@ -829,11 +829,11 @@ def render_ocupacion_module(db):
                     cedula_a_mostrar = cedulas_filtradas[idx_cama_sel]
 
                 with c_prev:
-                    st.markdown("##### 🖨️ Vista Previa Oficial (Etiqueta 100×55 mm)")
+                    st.markdown("##### Vista Previa Oficial (Etiqueta 100×55 mm)")
                     st.caption("Réplica monocromática exacta de cómo se imprimirá en el rollo:")
                     st.html(generar_cedula_html_card(cedula_a_mostrar))
                     st.info(
-                        "📌 **Especificaciones de Impresión:**\n"
+                        "**Especificaciones de Impresión:**\n"
                         "* **Dimensiones:** $100 \\times 55\\text{ mm}$ (Relación 1:1 vectorial).\n"
                         "* **Resolución:** 203 DPI (8 dots/mm) para cabezales Zebra / TSC / Honeywell.\n"
                         "* **Zona de Grapado:** Franja negra superior de $4.5\\text{ mm}$ para engrapar al cabezal de madera sin perforar datos."

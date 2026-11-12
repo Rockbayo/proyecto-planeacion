@@ -96,11 +96,11 @@ def render_curvas_kpi_cards(tot_ciclos: int, tot_plantas: float, tot_tallos: flo
     """Renderiza las 5 Mini-Tarjetas Ejecutivas Fiori Horizon compactas."""
     col_aprov = "#047857" if aprov_ponderado >= 0.80 else "#D97706"
     render_fiori_status_band([
-        f"🌾 <b>Ciclos Totales:</b> {tot_ciclos:,} lotes",
-        f"🌱 <b>Plantas Sembradas:</b> {tot_plantas:,.0f}",
-        f"🌸 <b>Tallos Cosechados:</b> {tot_tallos:,.0f}",
-        f"📈 <b>Aprovechamiento:</b> <span style='color: {col_aprov};'>{aprov_ponderado*100:.1f}%</span> <small style='color: #64748B;'>(tallos/pl.)</small>",
-        f"⏱️ <b>Ciclo Fenológico:</b> Inicio {prom_dia_inicio} d <small style='color: #64748B;'>(Pico {prom_dia_pico} d)</small>"
+        f"<b>Ciclos Totales:</b> {tot_ciclos:,} lotes",
+        f"<b>Plantas Sembradas:</b> {tot_plantas:,.0f}",
+        f"<b>Tallos Cosechados:</b> {tot_tallos:,.0f}",
+        f"<b>Aprovechamiento:</b> <span style='color: {col_aprov};'>{aprov_ponderado*100:.1f}%</span> <small style='color: #64748B;'>(tallos/pl.)</small>",
+        f"<b>Ciclo Fenológico:</b> Inicio {prom_dia_inicio} d <small style='color: #64748B;'>(Pico {prom_dia_pico} d)</small>"
     ], margin="4px 0 12px 0")
 
 
@@ -109,11 +109,11 @@ def render_ficha_inv_kpi_cards(tot_vars: int, prom_aprov: float, prom_corte_luz:
     """Renderiza las 5 Mini-Tarjetas Ejecutivas Fiori Horizon al inicio de la Ficha INV."""
     col_aprov = "#047857" if prom_aprov >= 0.80 else "#D97706"
     render_fiori_status_band([
-        f"🌾 <b>Variedades INV:</b> {tot_vars} variedades",
-        f"📈 <b>Aprovechamiento:</b> <span style='color: {col_aprov};'>{prom_aprov*100:.1f}%</span> <small style='color: #64748B;'>(comercial)</small>",
-        f"💡 <b>Corte de Luz:</b> {prom_corte_luz:.0f} d <small style='color: #64748B;'>(fotoperiodo)</small>",
-        f"✂️ <b>Desbotone:</b> {prom_desb:.0f} d <small style='color: #64748B;'>(a poda)</small>",
-        f"🎯 <b>Días a Pico:</b> {prom_pico:.0f} d <small style='color: #64748B;'>(Ciclo {prom_ciclo:.0f} d)</small>"
+        f"<b>Variedades INV:</b> {tot_vars} variedades",
+        f"<b>Aprovechamiento:</b> <span style='color: {col_aprov};'>{prom_aprov*100:.1f}%</span> <small style='color: #64748B;'>(comercial)</small>",
+        f"<b>Corte de Luz:</b> {prom_corte_luz:.0f} d <small style='color: #64748B;'>(fotoperiodo)</small>",
+        f"<b>Desbotone:</b> {prom_desb:.0f} d <small style='color: #64748B;'>(a poda)</small>",
+        f"<b>Días a Pico:</b> {prom_pico:.0f} d <small style='color: #64748B;'>(Ciclo {prom_ciclo:.0f} d)</small>"
     ], margin="4px 0 12px 0")
 
 
@@ -121,11 +121,11 @@ def render_labores_kpi_cards(tot_camas_desb: int, horas_desb: float, ops_desb: f
                              camas_inician_arr: int, camas_liberadas: int):
     """Renderiza las 5 Mini-Tarjetas Ejecutivas Fiori Horizon al inicio de Labores."""
     render_fiori_status_band([
-        f"✂️ <b>Desbotone Semanal:</b> {tot_camas_desb:,} camas",
-        f"⏱️ <b>Horas Requeridas:</b> {horas_desb:,.0f} h <small style='color: #64748B;'>(1 c/h)</small>",
-        f"👥 <b>Personal Desbotone:</b> {ops_desb:.1f} operarios",
-        f"🌾 <b>Inicio Arranques:</b> {camas_inician_arr:,} camas",
-        f"🟢 <b>Camas Liberadas:</b> {camas_liberadas:,} camas"
+        f"<b>Desbotone Semanal:</b> {tot_camas_desb:,} camas",
+        f"<b>Horas Requeridas:</b> {horas_desb:,.0f} h <small style='color: #64748B;'>(1 c/h)</small>",
+        f"<b>Personal Desbotone:</b> {ops_desb:.1f} operarios",
+        f"<b>Inicio Arranques:</b> {camas_inician_arr:,} camas",
+        f"<b>Camas Liberadas:</b> {camas_liberadas:,} camas"
     ], margin="4px 0 12px 0")
 
 
@@ -133,10 +133,10 @@ def render_curvas_module(db):
     """Renderiza el Módulo de Rendimiento e Histórico en Campo (Curvas e Índices)."""
 
     tab1, tab2, tab3, tab4 = st.tabs([
-        "📊 Análisis por Flor y Periodo",
-        "📋 Ficha Técnica INV",
-        "📅 Programación de Labores en Cultivo",
-        "⚙️ Ingreso y Simulación de Datos"
+        "Análisis por Flor y Periodo",
+        "Ficha Técnica INV",
+        "Programación de Labores en Cultivo",
+        "Ingreso y Simulación de Datos"
     ])
 
     # =========================================================================
@@ -150,7 +150,7 @@ def render_curvas_module(db):
         df_hist = obtener_historico_curvas_normalizado(db).copy()
 
         if df_hist.empty:
-            st.warning("⚠️ No hay datos históricos disponibles en la base de datos relacional (`historico_curvas`). Por favor, cargue un reporte en la pestaña de Ingreso de Datos.")
+            st.warning("No hay datos históricos disponibles en la base de datos relacional (`historico_curvas`). Por favor, cargue un reporte en la pestaña de Ingreso de Datos.")
             return
 
         # Cargar información de Flor y Color de la BD maestra
@@ -163,7 +163,7 @@ def render_curvas_module(db):
         max_date = df_hist['FechaInicioProduccion'].max()
 
         if pd.isna(min_date) or pd.isna(max_date):
-            st.warning("⚠️ Las fechas de inicio de producción en el histórico no son válidas.")
+            st.warning("Las fechas de inicio de producción en el histórico no son válidas.")
             return
 
         # 1. CONTENEDOR DE TARJETAS AL INICIO DE LA PESTAÑA
@@ -283,7 +283,7 @@ def render_curvas_module(db):
                 with c_tbl_down:
                     csv_export = df_final.to_csv(index=False).encode('utf-8')
                     st.download_button(
-                        "📥 Descargar Resumen (CSV)",
+                        "Descargar Resumen (CSV)",
                         data=csv_export,
                         file_name=f"Resumen_Curvas_Por_Flor_{start_date}_{end_date}.csv",
                         mime="text/csv",
@@ -317,6 +317,7 @@ def render_curvas_module(db):
                     x='Día de Vida',
                     y='% de Producción',
                     color='Serie',
+                    color_discrete_sequence=['#1E3A8A', '#3B82F6', '#334155', '#0F766E', '#64748B'],
                     markers=True,
                     title=f"Curvas de Cosecha por Días de Vida ({start_date} a {end_date})",
                     labels={'% de Producción': '% de Producción', 'Día de Vida': 'Días de Vida (desde siembra)'},
@@ -359,7 +360,7 @@ def render_curvas_module(db):
             if not vars_selected:
                 with tarjetas_placeholder:
                     render_curvas_kpi_cards(0, 0.0, 0.0, 0.0, 0, 0)
-                st.warning("⚠️ Seleccione al menos una variedad para graficar y analizar.")
+                st.warning("Seleccione al menos una variedad para graficar y analizar.")
             else:
                 resultados_var = []
                 records_plot_var = []
@@ -435,7 +436,7 @@ def render_curvas_module(db):
                     with c_tbl_down2:
                         csv_export_v = df_final_v.to_csv(index=False).encode('utf-8')
                         st.download_button(
-                            "📥 Descargar Resumen (CSV)",
+                            "Descargar Resumen (CSV)",
                             data=csv_export_v,
                             file_name=f"Resumen_Curvas_Variedades_{start_date}_{end_date}.csv",
                             mime="text/csv",
@@ -494,7 +495,7 @@ def render_curvas_module(db):
         df_inv_base = obtener_variedades_base()
 
         if df_inv_base.empty:
-            st.warning("⚠️ No se encontraron registros de variedades evaluadas para Comités INV. Verifique la existencia de 'data/datos_variedades_inv.csv'.")
+            st.warning("No se encontraron registros de variedades evaluadas para Comités INV. Verifique la existencia de 'data/datos_variedades_inv.csv'.")
         else:
             # 1. TARJETAS EJECUTIVAS FIORI HORIZON SIEMPRE AL INICIO DE LA PESTAÑA
             tarjetas_inv_placeholder = st.container()
@@ -522,7 +523,7 @@ def render_curvas_module(db):
                 with col_d1:
                     excel_inv_bytes = exportar_excel_comite_inv(df_filtrado)
                     st.download_button(
-                        "📥 Descargar INV (.xlsx)",
+                        "Descargar INV (.xlsx)",
                         data=excel_inv_bytes,
                         file_name=f"Ficha_Tecnica_Variedades_INV_{datetime.date.today().strftime('%Y%m%d')}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -532,7 +533,7 @@ def render_curvas_module(db):
                 with col_d2:
                     csv_inv_bytes = df_filtrado.to_csv(index=False).encode('utf-8-sig')
                     st.download_button(
-                        "📥 Descargar CSV",
+                        "Descargar CSV",
                         data=csv_inv_bytes,
                         file_name=f"Ficha_Tecnica_Variedades_INV_{datetime.date.today().strftime('%Y%m%d')}.csv",
                         mime="text/csv",
@@ -591,8 +592,8 @@ def render_curvas_module(db):
             )
 
             # 4. EXPANDER: EDICIÓN DEL PARÁMETRO AGRONÓMICO 'CORTE DE LUZ'
-            with st.expander("✏️ Ajustar Parámetro Agronómico 'Corte de Luz' por Variedad", expanded=False):
-                st.info("💡 **Parámetro Fenológico**: El Corte de Luz determina cuántos días de iluminación artificial vegetativa requiere la variedad antes de suspender la luz para inducir floración. Modifíquelo cuando observe respuestas fenológicas específicas en campo.")
+            with st.expander("Ajustar Parámetro Agronómico 'Corte de Luz' por Variedad", expanded=False):
+                st.info("**Parámetro Fenológico**: El Corte de Luz determina cuántos días de iluminación artificial vegetativa requiere la variedad antes de suspender la luz para inducir floración. Modifíquelo cuando observe respuestas fenológicas específicas en campo.")
 
                 col_e1, col_e2, col_e3 = st.columns([2, 1.5, 1.5], vertical_alignment="bottom")
                 vars_disponibles = sorted(df_inv_base["Variedad"].dropna().unique().tolist())
@@ -617,13 +618,13 @@ def render_curvas_module(db):
                         help="Días de iluminación antes de inducir fotoperiodo corto."
                     )
                 with col_e3:
-                    if st.button("💾 Guardar Parámetro", type="primary", key="btn_guardar_corte_luz"):
+                    if st.button("Guardar Parámetro", type="primary", key="btn_guardar_corte_luz"):
                         ok, msg = actualizar_parametro_corte_luz(var_a_editar, nuevo_valor_luz)
                         if ok:
-                            st.success(f"✅ {msg}")
+                            st.success(f"{msg}")
                             st.rerun()
                         else:
-                            st.error(f"❌ {msg}")
+                            st.error(f"{msg}")
 
     # =========================================================================
     # PESTAÑA 3: PROGRAMACIÓN SEMANAL DE LABORES EN CULTIVO
@@ -666,7 +667,7 @@ def render_curvas_module(db):
             lunes_sem, domingo_sem = obtener_rango_fechas_semana_iso(int(anio_sel), int(semana_sel))
             st.markdown(f"""
             <div style="padding: 8px 12px; background: #F1F5F9; border-radius: 6px; border: 1px solid #CBD5E1; font-size: 0.85rem; color: #1E293B;">
-                📅 <strong>Semana S{semana_sel}</strong>: {lunes_sem.strftime('%d-%b-%Y')} al {domingo_sem.strftime('%d-%b-%Y')}
+                <strong>Semana S{semana_sel}</strong>: {lunes_sem.strftime('%d-%b-%Y')} al {domingo_sem.strftime('%d-%b-%Y')}
             </div>
             """, unsafe_allow_html=True)
 
@@ -686,8 +687,8 @@ def render_curvas_module(db):
 
         # 3. SUBPESTAÑAS DE SÁBANAS OPERATIVAS
         tab_desb, tab_arr = st.tabs([
-            f"✂️ Sábana de Desbotone (S{semana_sel})",
-            f"🌾 Sábana de Arranques de Camas (S{semana_sel})"
+            f"Sábana de Desbotone (S{semana_sel})",
+            f"Sábana de Arranques de Camas (S{semana_sel})"
         ])
 
         # -------------------------------------------------------------
@@ -710,7 +711,7 @@ def render_curvas_module(db):
                 with col_b1:
                     excel_desb_bytes = exportar_excel_sabana_desbotone(df_desb_sem, int(semana_sel), int(anio_sel))
                     st.download_button(
-                        "📥 Desbotone (.xlsx)",
+                        "Desbotone (.xlsx)",
                         data=excel_desb_bytes,
                         file_name=f"Programa_Desbotone_Semanal_{anio_sel}{int(semana_sel):02d}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -721,7 +722,7 @@ def render_curvas_module(db):
                 with col_b2:
                     csv_desb_bytes = df_desb_sem.to_csv(index=False).encode('utf-8-sig')
                     st.download_button(
-                        "📥 Descargar CSV",
+                        "Descargar CSV",
                         data=csv_desb_bytes,
                         file_name=f"Programa_Desbotone_Semanal_{anio_sel}{int(semana_sel):02d}.csv",
                         mime="text/csv",
@@ -783,7 +784,7 @@ def render_curvas_module(db):
                 with col_ba1:
                     excel_arr_bytes = exportar_excel_sabana_arranques(df_arr_sem, int(semana_sel), int(anio_sel))
                     st.download_button(
-                        "📥 Arranques (.xlsx)",
+                        "Arranques (.xlsx)",
                         data=excel_arr_bytes,
                         file_name=f"Programa_Arranques_Semanal_{anio_sel}{int(semana_sel):02d}.xlsx",
                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -794,7 +795,7 @@ def render_curvas_module(db):
                 with col_ba2:
                     csv_arr_bytes = df_arr_sem.to_csv(index=False).encode('utf-8-sig')
                     st.download_button(
-                        "📥 Descargar CSV",
+                        "Descargar CSV",
                         data=csv_arr_bytes,
                         file_name=f"Programa_Arranques_Semanal_{anio_sel}{int(semana_sel):02d}.csv",
                         mime="text/csv",
@@ -842,7 +843,7 @@ def render_curvas_module(db):
             st.success(st.session_state.pop("flash_curvas_success"))
 
         archivo = st.file_uploader(
-            "📥 Subir Reporte Camas Piloto (Excel):",
+            "Subir Reporte Camas Piloto (Excel):",
             type=["xlsx", "xls"],
             key=f"uploader_camas_piloto_{st.session_state['ver_uploader_camas_piloto']}"
         )
@@ -868,7 +869,7 @@ def render_curvas_module(db):
                         res = integrar_lotes_camas_piloto(archivo.getvalue(), db)
 
                         if res["status"] == "error":
-                            st.error(f"❌ {res['mensaje']}")
+                            st.error(f"{res['mensaje']}")
                         else:
                             df_consolidado = obtener_historico_curvas_df(db)
                             st.cache_data.clear()
@@ -886,7 +887,7 @@ def render_curvas_module(db):
 
                     except Exception as e:
                         import traceback
-                        st.error(f"❌ Error al procesar el archivo: {e}")
+                        st.error(f"Error al procesar el archivo: {e}")
                         st.text(traceback.format_exc())
 
             if 'df_hist_full' in st.session_state:
@@ -897,10 +898,10 @@ def render_curvas_module(db):
                 if lotes_nuevos == 0 and lotes_rech == 0:
                     st.info("ℹ️ Todos los registros ya existían en el histórico de la base de datos.")
                 elif lotes_nuevos > 0:
-                    st.success(f"✅ Se integraron exitosamente {lotes_nuevos} lotes nuevos al histórico relacional.")
+                    st.success(f"Se integraron exitosamente {lotes_nuevos} lotes nuevos al histórico relacional.")
 
                 if lotes_rech > 0:
-                    st.warning(f"⚠️ Se omitieron {lotes_rech} registros cuyas variedades no están registradas en el catálogo maestro: {', '.join(vars_desc[:5])}.")
+                    st.warning(f"Se omitieron {lotes_rech} registros cuyas variedades no están registradas en el catálogo maestro: {', '.join(vars_desc[:5])}.")
 
                 df_full = st.session_state['df_hist_full']
                 cortes_cols = [f'Corte {i}' for i in range(1, 16)]
@@ -1004,13 +1005,13 @@ def render_curvas_module(db):
 
                     if resultados_sim:
                         df_res_sim = pd.DataFrame(resultados_sim)
-                        st.markdown("#### 📊 Previsualización Dinámica de Curvas Suavizadas")
+                        st.markdown("#### Previsualización Dinámica de Curvas Suavizadas")
                         render_fiori_table_html(
                             df_res_sim,
                             numeric_cols=['Día Inicio', 'Día Pico'],
                             max_height="400px"
                         )
-                        st.info("💡 **Nota del Motor de Cálculo:** Las curvas suavizadas se calculan en memoria a partir de los datos históricos y parámetros del ForeCast. No sobrescriben datos maestros hasta su aprobación formal en el Módulo de Calibración.")
+                        st.info("**Nota del Motor de Cálculo:** Las curvas suavizadas se calculan en memoria a partir de los datos históricos y parámetros del ForeCast. No sobrescriben datos maestros hasta su aprobación formal en el Módulo de Calibración.")
 
                         if st.button("Limpiar Simulador", type="secondary"):
                             st.session_state.pop('df_hist_full', None)

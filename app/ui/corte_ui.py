@@ -52,8 +52,8 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
     saved_seasons = cargar_config_temporadas()
 
     tab1, tab2 = st.tabs([
-        "📅 Distribución de Corte Diario",
-        "🏆 Seguimiento y Balance de Temporadas"
+        "Distribución de Corte Diario",
+        "Seguimiento y Balance de Temporadas"
     ])
 
     # =========================================================================
@@ -64,7 +64,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
         with col_sel1:
             def_idx = semanas_disponibles.index(semana_actual) if semana_actual in semanas_disponibles else 0
             semana_target = st.selectbox(
-                "📅 Semana Operativa:",
+                "Semana Operativa:",
                 semanas_disponibles,
                 index=def_idx,
                 key="sel_semana_corte_diario"
@@ -75,7 +75,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
 
         with col_sel2:
             dias_festivos = st.multiselect(
-                "🗓️ Festivos / No Laborables en la Semana:",
+                "Festivos / No Laborables en la Semana:",
                 options=DIAS_SEMANA_NOMBRES,
                 default=dias_sugeridos,
                 key=f"festivos_multisel_{semana_target}"
@@ -103,7 +103,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
         # 4 Mini-Tarjetas Ejecutivas Fiori Horizon
         cards_diario = [
             {
-                "title": "🌾 Volumen Semanal",
+                "title": "Volumen Semanal",
                 "value": f"{metricas['tot_vol_sem']:,.0f}",
                 "subvalue": "tallos",
                 "badge": f"Semana {semana_target}",
@@ -112,7 +112,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 "subtext": f"{metricas['num_vars_act']} variedades con cosecha activa"
             },
             {
-                "title": "✂️ Ritmo Promedio Diario",
+                "title": "Ritmo Promedio Diario",
                 "value": f"~{metricas['ritmo_prom']:,.0f}",
                 "subvalue": "tallos/día",
                 "badge": f"{metricas['dias_con_actividad']} días de corte",
@@ -121,7 +121,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 "subtext": "Exigencia media para personal de campo"
             },
             {
-                "title": "⚡ Día Pico de Cosecha",
+                "title": "Día Pico de Cosecha",
                 "value": f'<span style="color: #B45309; font-weight: 700;">{metricas["dia_pico"]}</span>',
                 "subvalue": f"({metricas['vol_pico']:,.0f} tll)",
                 "badge": f"{metricas['pct_pico']:.1f}% semanal",
@@ -130,7 +130,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 "subtext": "Máxima concentración de labor"
             },
             {
-                "title": "⏱️ Capacidad y Jornada",
+                "title": "Capacidad y Jornada",
                 "value": f"{total_horas:.1f}",
                 "subvalue": "horas efectivas",
                 "badge": lbl_jornada,
@@ -142,7 +142,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
         render_fiori_kpi_cards(cards_diario, margin="4px 0 10px 0")
 
         # TABLA 1: DISTRIBUCIÓN PORCENTUAL
-        st.markdown("#### 📊 Distribución Porcentual del Corte Diario")
+        st.markdown("#### Distribución Porcentual del Corte Diario")
         st.caption("Distribución porcentual por tipo de flor basada en la capacidad horaria reglamentaria efectiva y días hábiles.")
 
         col_cfg1, col_cfg2 = st.columns([2.2, 1.2])
@@ -162,7 +162,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
         with col_cfg2:
             st.markdown(f"""
             <div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-left: 4px solid #0057D2; border-radius: 8px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); min-height: 140px;">
-                <div style="font-weight: 700; color: #1E293B; margin-bottom: 6px; font-size: 0.88rem;">⚖️ Capacidad Laboral Reglamentaria</div>
+                <div style="font-weight: 700; color: #1E293B; margin-bottom: 6px; font-size: 0.88rem;">Capacidad Laboral Reglamentaria</div>
                 <div style="color: #475569; font-size: 0.80rem; line-height: 1.5;">
                     • <b>Semana Operativa:</b> Domingo a Sábado (7 días de ciclo).<br/>
                     • <b>Jornada Estándar:</b> {TOTAL_HORAS_SEMANA_ESTANDAR:.1f}h efectivas/sem (Dom 0.0h; L-J 7.5h, V 7.0h; Sáb 5.0h).<br/>
@@ -175,18 +175,18 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
         s_pre = info_temp.get("s_pre")
         s_ini = info_temp.get("s_ini")
         if s_pre:
-            st.info(f"🌿 **Semana Pre-Temporada ({s_pre.get('Temporada', 'Alta')}):** El Sábado no se realiza corte. "
+            st.info(f"**Semana Pre-Temporada ({s_pre.get('Temporada', 'Alta')}):** El Sábado no se realiza corte. "
                     f"Se aplicó el apriete de corte al Viernes (Daisy: 50%, Cushion: 30%, Novelty: 35%) "
                     f"y la flor restante se aguantará en cama para cosecharse el Domingo de apertura de temporada.")
         elif s_ini:
-            st.success(f"🏆 **Semana de Apertura de Temporada ({s_ini.get('Temporada', 'Alta')}):** "
+            st.success(f"**Semana de Apertura de Temporada ({s_ini.get('Temporada', 'Alta')}):** "
                        f"El Domingo percibe la flor adicional retenida en cama desde el Sábado pre-temporada.")
 
         st.markdown("---")
 
         # TABLA 2: MATRIZ DE TALLOS DIARIOS POR VARIEDAD
         if not df_diario.empty:
-            st.markdown(f"#### 📋 Matriz de Tallos Diarios por Variedad (Semana {semana_target})")
+            st.markdown(f"#### Matriz de Tallos Diarios por Variedad (Semana {semana_target})")
             st.caption("Asignación entera exacta de tallos por día (sin pérdida ni decimales), totalizando el 100% del volumen semanal.")
 
             cols_diario_num = ["Vol. Semanal"] + DIAS_SEMANA_NOMBRES + ["Total Tallos"]
@@ -211,7 +211,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
             # Exportar CSV de corte diario
             csv_diario = df_diario_display[cols_diario_order].to_csv(index=False).encode('utf-8')
             st.download_button(
-                label=f"📥 Descargar Programación Diaria Semana {semana_target} (CSV)",
+                label=f"Descargar Programación Diaria Semana {semana_target} (CSV)",
                 data=csv_diario,
                 file_name=f"Corte_Diario_Semana_{semana_target}.csv",
                 mime="text/csv",
@@ -224,7 +224,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
     # PESTAÑA 2: SEGUIMIENTO Y BALANCE DE TEMPORADAS
     # =========================================================================
     with tab2:
-        st.markdown("#### 🏆 Balance de Oferta Biológica vs. Plan de Producción por Temporada")
+        st.markdown("#### Balance de Oferta Biológica vs. Plan de Producción por Temporada")
         st.caption("Consolidación sobre el horizonte anual oficial de 52 semanas en 3 tramos.")
 
         from app.services.database_sync_service import obtener_plan_aprobado_df
@@ -247,7 +247,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
 
             cards_temporadas = [
                 {
-                    "title": "🎯 Demanda Planificada",
+                    "title": "Demanda Planificada",
                     "value": f"{kpis_t['tot_plan_all']:,.0f}",
                     "subvalue": "tallos",
                     "badge": "52 Semanas",
@@ -256,7 +256,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                     "subtext": "Plan de Producción acordado"
                 },
                 {
-                    "title": "🌾 Oferta Biológica",
+                    "title": "Oferta Biológica",
                     "value": f"{kpis_t['tot_proj_all']:,.0f}",
                     "subvalue": "tallos",
                     "badge": "3 Tramos",
@@ -265,7 +265,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                     "subtext": "Cosecha viva + enraizamiento"
                 },
                 {
-                    "title": "📈 Cobertura Global",
+                    "title": "Cobertura Global",
                     "value": f'<span style="color: {col_scov}; font-weight: 700;">{kpis_t["tot_cob_all"]:.1f}%</span>',
                     "subvalue": "cobertura",
                     "badge": lbl_scov,
@@ -274,7 +274,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                     "subtext": f"Diferencia neta: {kpis_t['tot_dif_all']:+,.0f} tallos"
                 },
                 {
-                    "title": "⚡ Temporada Neurálgica",
+                    "title": "Temporada Neurálgica",
                     "value": f'<span style="color: {col_crit}; font-weight: 700;">{kpis_t["temp_critica"]}</span>',
                     "subvalue": "",
                     "badge": lbl_crit,
@@ -323,15 +323,15 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                     name="Plan de Producción",
                     x=df_res_seasons["Temporada"],
                     y=df_res_seasons["Plan de Producción"],
-                    marker_color="#0057D2",
-                    hovertemplate="<b>%{x}</b><br>🎯 Plan: %{y:,.0f} tallos<extra></extra>"
+                    marker_color="#1E3A8A",
+                    hovertemplate="<b>%{x}</b><br>Plan: %{y:,.0f} tallos<extra></extra>"
                 ))
                 fig_seasons.add_trace(go.Bar(
                     name="Oferta Biológica",
                     x=df_res_seasons["Temporada"],
                     y=df_res_seasons["Oferta Biológica"],
-                    marker_color="#047857",
-                    hovertemplate="<b>%{x}</b><br>🌾 Oferta: %{y:,.0f} tallos<extra></extra>"
+                    marker_color="#3B82F6",
+                    hovertemplate="<b>%{x}</b><br>Oferta: %{y:,.0f} tallos<extra></extra>"
                 ))
                 fig_seasons.update_layout(
                     title="Demanda Comercial vs. Oferta por Temporada",
@@ -348,10 +348,10 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 f"({kpis_t['tot_plan_all']:,.0f} tallos Plan de Producción vs {kpis_t['tot_proj_all']:,.0f} tallos Oferta Biológica, cobertura {kpis_t['tot_cob_all']:.1f}%)."
             )
         else:
-            st.info("ℹ️ No hay temporadas configuradas o datos suficientes para consolidar el balance estacional.")
+            st.info("No hay temporadas configuradas o datos suficientes para consolidar el balance estacional.")
 
         st.markdown("")
-        st.markdown("#### ⚙️ Parámetros y Calendario de Temporadas de la Finca")
+        st.markdown("#### Parámetros y Calendario de Temporadas de la Finca")
         st.caption(
             "Ventanas operativas oficiales que delimitan cada temporada comercial en la finca. "
             "Define las semanas de inicio, fin y si aplica régimen especial dominical."
@@ -398,15 +398,15 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
 
         col_tog, col_rst = st.columns([2.5, 1.5], vertical_alignment="bottom")
         with col_tog:
-            habilitar_edicion = st.toggle("✏️ Habilitar Ajuste Manual de Parámetros de Temporada", value=False, key="tog_edit_seasons_corte")
+            habilitar_edicion = st.toggle("Habilitar Ajuste Manual de Parámetros de Temporada", value=False, key="tog_edit_seasons_corte")
         with col_rst:
-            if st.button("🔄 Restaurar Temporadas Estándar", key="btn_reset_seasons_corte"):
+            if st.button("Restaurar Temporadas Estándar", key="btn_reset_seasons_corte"):
                 restaurar_config_temporadas_estandar()
-                st.success("✅ Temporadas estándar restauradas.")
+                st.success("Temporadas estándar restauradas.")
                 st.rerun()
 
         if habilitar_edicion:
-            st.info("💡 Edita los valores en la tabla inferior y presiona 'Guardar Calendario' para recalcular el balance S&OP de la plataforma:")
+            st.info("Edita los valores en la tabla inferior y presiona 'Guardar Calendario' para recalcular el balance S&OP de la plataforma:")
             df_edit_base = pd.DataFrame(saved_seasons)
             if "Domingo Activo" not in df_edit_base.columns:
                 df_edit_base["Domingo Activo"] = df_edit_base["Temporada"].astype(str).str.lower().apply(
@@ -431,7 +431,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 key="editor_temporadas_corte_ui"
             )
 
-            if st.button("💾 Guardar y Aplicar Calendario de Temporadas", key="btn_save_seasons_corte", type="primary"):
+            if st.button("Guardar y Aplicar Calendario de Temporadas", key="btn_save_seasons_corte", type="primary"):
                 try:
                     records_to_save = []
                     for _, r in df_seasons_edited.iterrows():
@@ -452,7 +452,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                                 rec["Distribucion Sabado Previo"] = existing_split
                             records_to_save.append(rec)
                     guardar_config_temporadas(records_to_save)
-                    st.success("✅ Calendario de temporadas guardado exitosamente.")
+                    st.success("Calendario de temporadas guardado exitosamente.")
                     st.rerun()
                 except Exception as e:
                     st.error(f"Error al guardar temporadas: {e}")

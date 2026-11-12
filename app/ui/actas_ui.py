@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 from app.models.models import DistribucionMVA, Variedad, FastTrackMVA
 from sqlalchemy.orm import Session
-from app.ui.styles import render_fiori_table_html
+from app.ui.styles import render_fiori_table_html, render_fiori_kpi_cards
 
 def render_actas_module(db: Session):
     finca_global = "CH"
@@ -40,105 +40,57 @@ def render_actas_module(db: Session):
     col_bal = "#047857" if desbalances == 0 else "#D97706"
     sub_bal = "Todas las mezclas suman 100%" if desbalances == 0 else "Revisar sumas por Flor/Color"
 
-    # 4 TARJETAS EJECUTIVAS HOMOGÉNEAS (122PX)
-    st.markdown("#### 📄 Matriz de Distribución de Material Vegetal (MVA) y Fast Track")
+    # 4 TARJETAS EJECUTIVAS METÁLICAS
+    st.markdown("#### Matriz de Distribución de Material Vegetal (MVA) y Fast Track")
     st.caption("Parametrización oficial de mezclas varietales y portafolio de novedades genéticas para proyección agronómica.")
 
-    c_m1, c_m2, c_m3, c_m4 = st.columns(4)
-
-    with c_m1:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🏆 Temporadas MVA</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #E8F4FD; color: #0057D2;">Activas</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {num_temporadas} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">temporadas</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #0057D2; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Matrices comerciales configuradas
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with c_m2:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🧬 Variedades en Matriz</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #F1F5F9; color: #475569;">Portafolio</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #131E29; line-height: 1.2;">
-                    {num_vars_mva} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #64748B; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Participación en mezclas comerciales
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with c_m3:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">⚖️ Balance de Mezcla</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: {bg_bal}; color: {col_bal};">{lbl_bal}</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: {col_bal}; line-height: 1.2;">
-                    100.0% <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">por Flor/Color</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: {col_bal}; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    {sub_bal}
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-    with c_m4:
-        with st.container(border=True):
-            st.markdown(f"""
-            <div style="min-height: 122px; height: 122px; display: flex; flex-direction: column; justify-content: space-between;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: #475569;">🚀 Variedades Fast Track</span>
-                    <span style="font-size: 0.70rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; background: #FEF3C7; color: #B45309;">En Prueba</span>
-                </div>
-                <div style="font-size: 1.45rem; font-weight: 700; color: #B45309; line-height: 1.2;">
-                    {num_fasttrack} <small style="font-size: 0.74rem; font-weight: 400; color: #64748B;">variedades</small>
-                </div>
-                <div style="width: 100%; height: 6px; background-color: #EDF0F2; border-radius: 3px; overflow: hidden;">
-                    <div style="width: 100%; height: 100%; background-color: #D97706; border-radius: 3px;"></div>
-                </div>
-                <div style="font-size: 0.71rem; color: #475569; border-top: 1px solid #EDF0F2; padding-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Introducciones genéticas de breeders
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
+    mva_kpis = [
+        {
+            "label": "TEMPORADAS MVA",
+            "value": f"{num_temporadas}",
+            "unit": "temporadas",
+            "badge": "Activas",
+            "status": "info",
+            "caption": "Matrices comerciales configuradas"
+        },
+        {
+            "label": "VARIEDADES EN MATRIZ",
+            "value": f"{num_vars_mva}",
+            "unit": "variedades",
+            "badge": "Portafolio",
+            "status": "neutral",
+            "caption": "Participación en mezclas comerciales"
+        },
+        {
+            "label": "BALANCE DE MEZCLA",
+            "value": "100.0%",
+            "unit": "por Flor/Color",
+            "badge": lbl_bal,
+            "status": "success" if desbalances == 0 else "warning",
+            "caption": sub_bal
+        },
+        {
+            "label": "VARIEDADES FAST TRACK",
+            "value": f"{num_fasttrack}",
+            "unit": "variedades",
+            "badge": "En Prueba",
+            "status": "warning" if num_fasttrack > 0 else "neutral",
+            "caption": "Introducciones genéticas de breeders"
+        }
+    ]
+    render_fiori_kpi_cards(mva_kpis)
     st.markdown("")
-
     # Barra de herramientas y modo edición
     col_bar1, col_bar2 = st.columns([3, 1.2], vertical_alignment="bottom")
     with col_bar1:
-        st.markdown("##### 📊 Mezcla Varietal por Temporada Comercial")
+        st.markdown("##### Mezcla Varietal por Temporada Comercial")
         st.caption("Distribución porcentual por Flor y Color (cada combinación suma 100.0%).")
     with col_bar2:
-        modo_edicion = st.toggle("✏️ Habilitar Modo Edición", key="modo_edicion_toggle")
+        modo_edicion = st.toggle("Habilitar Modo Edición", key="modo_edicion_toggle")
 
     # Formulario para crear variedad en catálogo si está en modo edición
     if modo_edicion:
-        with st.expander("➕ Crear Nueva Variedad en el Catálogo Institucional", expanded=False):
+        with st.expander("Crear Nueva Variedad en el Catálogo Institucional", expanded=False):
             with st.form("form_nueva_variedad", clear_on_submit=True):
                 col1, col2, col3 = st.columns(3)
                 nv_nombre = col1.text_input("Nombre de Variedad")
@@ -169,7 +121,7 @@ def render_actas_module(db: Session):
                     else:
                         st.error("Por favor completa todos los campos.")
 
-        with st.expander("➕ Crear Nueva Temporada Comercial MVA", expanded=False):
+        with st.expander("Crear Nueva Temporada Comercial MVA", expanded=False):
             with st.form("form_nueva_temporada", clear_on_submit=True):
                 c_t1, c_t2 = st.columns([2, 1])
                 nueva_temp = c_t1.text_input("Nombre de la Nueva Temporada (ej. MADRES, VALENTINE'S DAY, SUMMER)")
@@ -275,7 +227,7 @@ def render_actas_module(db: Session):
     st.markdown("---")
 
     # SECCIÓN FAST TRACK
-    st.markdown("#### 🚀 Variedades en Fast Track (Introducciones y Pruebas)")
+    st.markdown("#### Variedades en Fast Track (Introducciones y Pruebas)")
     st.caption("Variedades en evaluación agronómica y seguimiento con obtentores/breeders.")
 
     ft_records = db.query(FastTrackMVA).filter(FastTrackMVA.finca.in_([finca_global, "ALL", "Todas las fincas"])).all()
@@ -306,7 +258,7 @@ def render_actas_module(db: Session):
         )
         st.session_state["ft_edits"] = edited_ft
 
-        if st.button("🗑️ Eliminar todos los registros Fast Track", type="secondary"):
+        if st.button("Eliminar todos los registros Fast Track", type="secondary"):
             db.query(FastTrackMVA).filter(FastTrackMVA.finca.in_([finca_global, "ALL", "Todas las fincas"])).delete(synchronize_session=False)
             db.commit()
             st.success("Todos los registros de Fast Track han sido eliminados.")
@@ -326,11 +278,11 @@ def render_actas_module(db: Session):
     # FLUJO DE VERIFICACIÓN Y GUARDADO DE CAMBIOS
     if modo_edicion:
         st.divider()
-        if st.button("🔍 Verificar Cambios y Validar Sumas", type="primary"):
+        if st.button("Verificar Cambios y Validar Sumas", type="primary"):
             st.session_state["show_mva_verification"] = True
 
     if st.session_state.get("show_mva_verification", False) and modo_edicion:
-        st.markdown("### 🔍 Revisión de Cambios")
+        st.markdown("### Revisión de Cambios")
 
         cambios_detectados = False
         cambios_por_temporada = {}
@@ -363,15 +315,15 @@ def render_actas_module(db: Session):
 
                 def get_status(row):
                     if row["_pct_num"] == 0 and row["_pct_num_nuevo"] > 0:
-                        return "🟢 NUEVO"
+                        return "NUEVO"
                     elif row["_pct_num"] > 0 and row["_pct_num_nuevo"] == 0:
-                        return "🔴 ELIMINADO"
+                        return "ELIMINADO"
                     elif row["_pct_num"] != row["_pct_num_nuevo"]:
-                        return "🟡 CAMBIO"
-                    return "⚪ IGUAL"
+                        return "MODIFICADO"
+                    return "SIN CAMBIO"
 
                 df_comp["Estado"] = df_comp.apply(get_status, axis=1)
-                df_cambios = df_comp[df_comp["Estado"] != "⚪ IGUAL"]
+                df_cambios = df_comp[df_comp["Estado"] != "SIN CAMBIO"]
 
                 if not df_cambios.empty:
                     cambios_detectados = True
@@ -404,7 +356,7 @@ def render_actas_module(db: Session):
 
         # Validar Sumas
         errores_suma = False
-        st.markdown("### 🧮 Validación de Porcentajes (Flor + Color)")
+        st.markdown("### Validación de Porcentajes (Flor + Color)")
 
         for temp in temporadas:
             df_edited = st.session_state["mva_edits"].get(temp)
@@ -421,18 +373,18 @@ def render_actas_module(db: Session):
 
                     if not errores_temp.empty:
                         errores_suma = True
-                        st.error(f"❌ **Error en la Temporada {temp}:** Existen colores cuya suma no es 100%.")
+                        st.error(f"**Error en la Temporada {temp}:** Existen colores cuya suma no es 100%.")
                         for _, err in errores_temp.iterrows():
                             st.write(f"  - **{err['Flor']} {err['Color']}**: Suma total = {err['Nuevo Porcentaje (%)']:.2f}%")
                     else:
-                        st.success(f"✅ Temporada {temp}: Todas las agrupaciones suman 100%.")
+                        st.success(f"Temporada {temp}: Todas las agrupaciones suman 100%.")
 
         if cambios_detectados:
             if errores_suma:
-                st.error("⚠️ No se puede aprobar la actualización hasta que todos los colores sumen exactamente 100%. Por favor corrige la tabla arriba y vuelve a Verificar Cambios.")
+                st.error("No se puede aprobar la actualización hasta que todos los colores sumen exactamente 100%. Por favor corrige la tabla arriba y vuelve a Verificar Cambios.")
             else:
                 col1, col2 = st.columns(2)
-                if col1.button("✅ Aprobar y Actualizar Sistema", type="primary", width="stretch"):
+                if col1.button("Aprobar y Actualizar Sistema", type="primary", width="stretch"):
                     try:
                         for temp, df_comp in cambios_por_temporada.items():
                             db.query(DistribucionMVA).filter(
@@ -516,17 +468,17 @@ def render_actas_module(db: Session):
                             n_v = res_redis.get("variedades_distribuidas", 0)
                             s_min = res_redis.get("semana_min", "")
                             s_max = res_redis.get("semana_max", "")
-                            st.session_state["flash_plan_save_success"] = f"✅ Matriz MVA aprobada. Se protegió intacto el Pedido en Piedra (< 24 sem) y se redistribuyeron los Pedidos en Firme futuros ({n_s} semanas de cosecha: {s_min} a {s_max}, {n_v} variedades) en Plan Aprobado y Pedidos."
-                            st.toast("✅ Plan y Pedidos redistribuidos con nuevo MVA.")
+                            st.session_state["flash_plan_save_success"] = f"Matriz MVA aprobada. Se protegió intacto el Pedido en Piedra (< 24 sem) y se redistribuyeron los Pedidos en Firme futuros ({n_s} semanas de cosecha: {s_min} a {s_max}, {n_v} variedades) en Plan Aprobado y Pedidos."
+                            st.toast("Plan y Pedidos redistribuidos con nuevo MVA.")
                         else:
-                            st.session_state["flash_plan_save_success"] = "✅ Base de datos MVA actualizada correctamente."
+                            st.session_state["flash_plan_save_success"] = "Base de datos MVA actualizada correctamente."
 
                         st.rerun()
                     except Exception as e:
                         db.rollback()
                         st.error(f"Error al actualizar la base de datos: {e}")
 
-                if col2.button("❌ Cancelar", width="stretch"):
+                if col2.button("Cancelar", width="stretch"):
                     st.session_state["show_mva_verification"] = False
                     st.rerun()
         else:

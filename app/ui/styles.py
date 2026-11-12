@@ -270,7 +270,7 @@ def render_fiori_table_html(
             else:
                 td_cls = "td-meta"
                 val_disp = str(val) if pd.notna(val) else ""
-                if "🎯" in val_disp or "Prog" in val_disp:
+                if "Prog" in val_disp or "Meta" in val_disp:
                     badge_html = f'<span style="background-color: #EFF6FF; color: #2563EB; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.78rem; border: 1px solid #BFDBFE;">{val_disp}</span>'
                     html_parts.append(f'<td class="{td_cls}" style="text-align: center; {td_extra}">{badge_html}</td>')
                 else:

@@ -9,7 +9,7 @@ from app.core.auth import (
     validate_password_strength,
     get_current_user
 )
-from app.ui.styles import render_fiori_table_html
+from app.ui.styles import render_fiori_table_html, render_fiori_kpi_cards
 
 def render_usuarios_module(db: Session) -> None:
     """
@@ -18,7 +18,7 @@ def render_usuarios_module(db: Session) -> None:
     """
     user_actual = get_current_user()
     if user_actual.get("rol") != RolUsuario.ADMINISTRADOR.value:
-        st.error("⛔ **Acceso Denegado:** Esta sección está reservada exclusivamente para Administradores del Sistema.")
+        st.error("**Acceso Restringido:** Esta sección está reservada exclusivamente para Administradores del Sistema.")
         st.info("Si requieres permisos adicionales, por favor solicita la elevación de tu rol a la Gerencia de Operaciones.")
         return
 
@@ -31,29 +31,47 @@ def render_usuarios_module(db: Session) -> None:
     planeadores = sum(1 for u in usuarios_db if u.rol == RolUsuario.PLANEADOR.value)
     operadores = sum(1 for u in usuarios_db if u.rol == RolUsuario.OPERADOR.value)
 
-    kpi_u1, kpi_u2, kpi_u3, kpi_u4 = st.columns(4)
-    with kpi_u1:
-        with st.container(border=True):
-            st.caption("Total de Cuentas")
-            st.markdown(f"**{tot_users}** usuarios")
-    with kpi_u2:
-        with st.container(border=True):
-            st.caption("Cuentas Activas")
-            st.markdown(f"**<span style='color:#10B981;'>{activos_users}</span>** activas ({inactivos_users} bloq.)", unsafe_allow_html=True)
-    with kpi_u3:
-        with st.container(border=True):
-            st.caption("Administradores")
-            st.markdown(f"**{admins}** cuentas clave")
-    with kpi_u4:
-        with st.container(border=True):
-            st.caption("Operaciones / S&OP")
-            st.markdown(f"**{planeadores}** plan. / **{operadores}** oper.")
+    kpis = [
+        {
+            "label": "TOTAL DE CUENTAS",
+            "value": f"{tot_users}",
+            "unit": "usuarios",
+            "badge": "Sistema",
+            "status": "info",
+            "caption": "Cuentas registradas"
+        },
+        {
+            "label": "CUENTAS ACTIVAS",
+            "value": f"{activos_users}",
+            "unit": f"de {tot_users}",
+            "badge": f"{inactivos_users} bloq.",
+            "status": "success" if inactivos_users == 0 else "neutral",
+            "caption": "Acceso operativo vigente"
+        },
+        {
+            "label": "ADMINISTRADORES",
+            "value": f"{admins}",
+            "unit": "cuentas",
+            "badge": "Seguridad",
+            "status": "neutral",
+            "caption": "Control total del sistema"
+        },
+        {
+            "label": "PLANEADORES / OPERADORES",
+            "value": f"{planeadores} / {operadores}",
+            "unit": "perfiles",
+            "badge": "S&OP",
+            "status": "neutral",
+            "caption": "Roles operativos activos"
+        }
+    ]
+    render_fiori_kpi_cards(kpis)
 
     # 2. Pestañas de Gestión
     tab_dir, tab_crear, tab_editar = st.tabs([
-        "📋 Directorio de Usuarios",
-        "➕ Registrar Nuevo Usuario",
-        "⚙️ Modificar Rol y Credenciales"
+        "Directorio de Usuarios",
+        "Registrar Nuevo Usuario",
+        "Modificar Rol y Credenciales"
     ])
 
     # -------------------------------------------------------------------------
@@ -71,7 +89,7 @@ def render_usuarios_module(db: Session) -> None:
                     "Nombre_Completo": u.nombre_completo,
                     "Email": u.email or "Sin email",
                     "Rol": u.rol,
-                    "Estado": "🟢 Activo" if u.activo else "🔴 Bloqueado",
+                    "Estado": "Activo" if u.activo else "Bloqueado",
                     "Ultimo_Acceso": u.ultimo_login or "Nunca",
                     "Fecha_Creacion": u.creado_en or "Inicial"
                 })
@@ -83,7 +101,7 @@ def render_usuarios_module(db: Session) -> None:
     # -------------------------------------------------------------------------
     with tab_crear:
         with st.form("form_crear_usuario", clear_on_submit=True):
-            st.markdown("##### 📝 Alta de Nueva Cuenta en el Sistema")
+            st.markdown("##### Alta de Nueva Cuenta en el Sistema")
             c_nu1, c_nu2 = st.columns(2)
             with c_nu1:
                 new_user = st.text_input("Usuario (Login):", placeholder="ej: j.perez").strip().lower()
@@ -104,17 +122,17 @@ def render_usuarios_module(db: Session) -> None:
                 ok_p, msg_p = validate_password_strength(new_pass)
 
                 if not ok_u:
-                    st.error(f"❌ {msg_u}")
+                    st.error(f"{msg_u}")
                 elif not new_nombre:
-                    st.error("❌ El nombre completo es obligatorio.")
+                    st.error("El nombre completo es obligatorio.")
                 elif not ok_p:
-                    st.error(f"❌ {msg_p}")
+                    st.error(f"{msg_p}")
                 elif new_pass != new_pass_conf:
-                    st.error("❌ Las contraseñas no coinciden.")
+                    st.error("Las contraseñas no coinciden.")
                 else:
                     existe = db.query(Usuario).filter(Usuario.username == new_user).first()
                     if existe:
-                        st.error(f"❌ El nombre de usuario '{new_user}' ya se encuentra registrado.")
+                        st.error(f"El nombre de usuario '{new_user}' ya se encuentra registrado.")
                     else:
                         try:
                             nuevo_u = Usuario(
@@ -128,7 +146,7 @@ def render_usuarios_module(db: Session) -> None:
                             )
                             db.add(nuevo_u)
                             db.commit()
-                            st.success(f"🎉 Usuario '{new_user}' ({new_rol}) creado exitosamente.")
+                            st.success(f"Usuario '{new_user}' ({new_rol}) creado exitosamente.")
                             st.rerun()
                         except Exception as e_add:
                             db.rollback()
@@ -138,7 +156,7 @@ def render_usuarios_module(db: Session) -> None:
     # TAB 3: MODIFICAR ROL Y CREDENCIALES
     # -------------------------------------------------------------------------
     with tab_editar:
-        st.markdown("##### ⚙️ Mantenimiento de Cuentas y Reseteo de Credenciales")
+        st.markdown("##### Mantenimiento de Cuentas y Reseteo de Credenciales")
         mapa_users = {f"{u.id} - {u.username} ({u.nombre_completo})": u for u in usuarios_db}
         sel_label = st.selectbox("Seleccionar Usuario a Modificar:", list(mapa_users.keys()), key="sel_user_mod")
         u_sel = mapa_users[sel_label]
@@ -158,22 +176,21 @@ def render_usuarios_module(db: Session) -> None:
             estado_activo = st.toggle("Cuenta Activa / Habilitada", value=bool(u_sel.activo), key=f"tog_act_{u_sel.id}")
 
             if st.button("Guardar Cambios de Perfil", type="primary", use_container_width=True):
-                # Protección: No permitir que el admin desactive su propio usuario en sesión
                 if u_sel.username == user_actual.get("username") and not estado_activo:
-                    st.error("⛔ No puedes deshabilitar tu propia cuenta mientras estás en sesión.")
+                    st.error("No puedes deshabilitar tu propia cuenta mientras estás en sesión.")
                 else:
                     try:
                         u_sel.rol = nuevo_rol_sel
                         u_sel.activo = estado_activo
                         db.commit()
-                        st.success(f"✅ Perfil de '{u_sel.username}' actualizado.")
+                        st.success(f"Perfil de '{u_sel.username}' actualizado.")
                         st.rerun()
                     except Exception as e_up:
                         db.rollback()
                         st.error(f"Error actualizando perfil: {e_up}")
 
         with col_ed2:
-            st.markdown("###### 🔑 Reseteo Forzoso de Contraseña")
+            st.markdown("###### Reseteo Forzoso de Contraseña")
             with st.form(f"form_reset_{u_sel.id}"):
                 p_reset1 = st.text_input("Nueva Contraseña:", type="password").strip()
                 p_reset2 = st.text_input("Confirmar Nueva Contraseña:", type="password").strip()
@@ -182,14 +199,14 @@ def render_usuarios_module(db: Session) -> None:
                 if btn_reset:
                     ok_pr, msg_pr = validate_password_strength(p_reset1)
                     if not ok_pr:
-                        st.error(f"❌ {msg_pr}")
+                        st.error(f"{msg_pr}")
                     elif p_reset1 != p_reset2:
-                        st.error("❌ Las contraseñas no coinciden.")
+                        st.error("Las contraseñas no coinciden.")
                     else:
                         try:
                             u_sel.password_hash = hash_password(p_reset1)
                             db.commit()
-                            st.success(f"🔒 Contraseña reseteada con éxito para '{u_sel.username}'.")
+                            st.success(f"Contraseña reseteada con éxito para '{u_sel.username}'.")
                         except Exception as e_res:
                             db.rollback()
                             st.error(f"Error al resetear contraseña: {e_res}")
