@@ -209,21 +209,21 @@ def validar_credenciales(db: Session, username: str, password: str) -> tuple[boo
 # ==============================================================================
 def render_login_screen(db: Session) -> bool:
     """
-    Renderiza la tarjeta de login corporativo estilo Invernadero Industrial.
+    Renderiza la tarjeta de login corporativo estilo Light Enterprise.
     Retorna True si el usuario acaba de autenticarse con éxito.
     """
     inicializar_usuarios_base(db)
 
     # Contenedor centrado y sobrio
-    col_izq, col_centro, col_der = st.columns([1, 1.4, 1])
+    col_izq, col_centro, col_der = st.columns([1, 1.35, 1])
 
     with col_centro:
         st.markdown(
             """
             <div style="text-align: center; margin-top: 2rem; margin-bottom: 1.5rem;">
-                <h1 style="font-size: 2.2rem; margin-bottom: 0.2rem; color: #10B981; font-weight: 800;">🌸 FLORES S&OP</h1>
-                <p style="color: #94A3B8; font-size: 0.95rem; margin-top: 0;">Plataforma Integrada de Planeación Agrícola y Operaciones</p>
-                <div style="height: 3px; background: linear-gradient(90deg, transparent, #10B981, transparent); margin: 15px auto; width: 80%;"></div>
+                <h1 style="font-size: 2.1rem; margin-bottom: 0.2rem; color: #0F172A; font-weight: 800; letter-spacing: -0.02em;">🌸 FLORES S&OP</h1>
+                <p style="color: #64748B; font-size: 0.92rem; margin-top: 0;">Plataforma Integrada de Planeación Agrícola y Operaciones</p>
+                <div style="height: 2px; background: linear-gradient(90deg, transparent, #2563EB, transparent); margin: 12px auto; width: 60%;"></div>
             </div>
             """,
             unsafe_allow_html=True
@@ -234,8 +234,8 @@ def render_login_screen(db: Session) -> bool:
             st.caption("Ingresa tus credenciales autorizadas con control de acceso basado en roles (RBAC).")
 
             with st.form("form_login_enterprise", clear_on_submit=False):
-                usuario_input = st.text_input("Usuario:", placeholder="Ej: admin, planeador, operador").strip()
-                password_input = st.text_input("Contraseña:", type="password", placeholder="••••••••").strip()
+                usuario_input = st.text_input("Usuario:", value="admin", placeholder="Ej: admin, planeador, operador").strip()
+                password_input = st.text_input("Contraseña:", value="admin2026*", type="password", placeholder="••••••••").strip()
 
                 st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
                 btn_login = st.form_submit_button("Ingresar al Sistema S&OP", type="primary", use_container_width=True)
@@ -249,7 +249,7 @@ def render_login_screen(db: Session) -> bool:
                         st.success(f"✅ Bienvenido, {usuario_db.nombre_completo} ({usuario_db.rol}).")
                         st.rerun()
 
-        with st.expander("ℹ️ Accesos Rápidos de Prueba (Entorno Seguro)", expanded=False):
+        with st.expander("ℹ️ Accesos Rápidos de Prueba (Entorno Seguro)", expanded=True):
             st.markdown(
                 """
                 | Rol | Usuario | Contraseña | Nivel de Acceso |

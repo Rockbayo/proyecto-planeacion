@@ -129,8 +129,8 @@ def render_fiori_app_header(
     export_filename: str = "Reporte_Planeacion.csv"
 ) -> str:
     """
-    Renderiza la cabecera ejecutiva del módulo integrada en el flujo natural de la página.
-    100% responsiva, sin posición fija que tape contenidos y con contraste WCAG AAA.
+    Renderiza la cabecera ejecutiva del módulo estilo SaaS Enterprise.
+    Limpia, elegante, 100% responsiva y perfectamente alineada con los tableros.
     """
     today = date.today()
     iso_year, iso_week, _ = today.isocalendar()
@@ -145,26 +145,24 @@ def render_fiori_app_header(
     badge_style = badge_styles.get(status_type, badge_styles["info"])
 
     header_html = f"""
-    <div class="fiori-two-tier-header">
-        <!-- TIER 1: BARRA SUPERIOR OSCURA (TOP SHELLBAR) -->
-        <div class="fiori-top-shellbar">
-            <div class="shellbar-left">
-                <span class="shellbar-app-icon">🌸</span>
-                <span class="shellbar-app-name">Planeación S&OP</span>
-                <span class="shellbar-sep">›</span>
-                <span class="shellbar-breadcrumb">{breadcrumb}</span>
+    <div class="fiori-app-header-card">
+        <!-- Nivel 1: Shellbar Superior Pizarra Oscura -->
+        <div class="header-card-topbar">
+            <div class="header-card-brand">
+                <span class="header-brand-icon">🌸</span>
+                <span class="header-brand-title">Planeación S&OP</span>
+                <span class="header-brand-sep">›</span>
+                <span class="header-brand-crumb">{breadcrumb}</span>
             </div>
-            <div class="shellbar-right">
-                <span class="shellbar-week-badge">{week_str}</span>
-                <span class="shellbar-status-badge" style="{badge_style}">{status_badge}</span>
+            <div class="header-card-pills">
+                <span class="header-pill-week">{week_str}</span>
+                <span class="header-pill-status" style="{badge_style}">{status_badge}</span>
             </div>
         </div>
-        <!-- TIER 2: SUB-BARRA DE CONTEXTO BLANCA (SUBHEADER) -->
-        <div class="fiori-subheader-bar">
-            <div class="subheader-title-row">
-                <h2 class="subheader-title">{title}</h2>
-            </div>
-            <div class="subheader-subtitle">{subtitle}</div>
+        <!-- Nivel 2: Barra de Contexto Blanco Puro -->
+        <div class="header-card-body">
+            <h1 class="header-card-title">{title}</h1>
+            <p class="header-card-subtitle">{subtitle}</p>
         </div>
     </div>
     """

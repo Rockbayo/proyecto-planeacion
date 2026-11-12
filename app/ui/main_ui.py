@@ -61,6 +61,29 @@ from app.core.auth import (
 )
 
 if not is_authenticated():
+    from datetime import date
+    _today = date.today()
+    _iso_y, _iso_w, _ = _today.isocalendar()
+    with st.sidebar:
+        st.markdown("### 🌸 Planeación Agrícola")
+        st.caption("Gestión Integral S&OP de Flores")
+        st.markdown(
+            f'<div class="fiori-sidebar-week-pill">📅 Semana {_iso_w} • {_iso_y}</div>',
+            unsafe_allow_html=True
+        )
+        st.divider()
+        st.markdown(
+            """
+            <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 12px; margin-top: 10px; box-shadow: var(--shadow-sm);">
+                <div style="font-weight: 600; font-size: 0.88rem; color: var(--text-primary); margin-bottom: 4px;">🔒 Acceso Restringido</div>
+                <div style="font-size: 0.80rem; color: var(--text-secondary); line-height: 1.4;">
+                    Por favor inicia sesión en la pantalla central para desbloquear los módulos y tableros de planeación.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
     render_login_screen(db)
     try:
         db.close()
