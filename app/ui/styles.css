@@ -1,9 +1,14 @@
 /* ==============================================================================
    SISTEMA DE DISEÑO VISUAL CORPORATIVO S&OP (LIGHT ENTERPRISE)
-   Variables Globales Únicas, Tipografía Fluida y Controles Estandarizados
+   Tipografía Global Inter, Variables Metalizadas y Controles Estandarizados
    ============================================================================== */
 
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
 :root {
+    /* Tipografía Corporativa Oficial */
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
     /* Paleta Metálica Satinada (Titanio / Acero Cepillado) */
     --bg-canvas: #E8EDF2;                     /* Gris Titanio Suave Antideslumbramiento */
     --bg-surface: #FFFFFF;
@@ -51,14 +56,52 @@
 }
 
 /* ==============================================================================
-   1. BASE GLOBAL, LIENZO Y TIPOGRAFÍA FLUIDA
+   1. BASE GLOBAL, LIENZO Y TIPOGRAFÍA FLUIDA INTER
    ============================================================================== */
-html, body, .stApp {
+html, body, .stApp, [class*="css"] {
     background-color: var(--bg-canvas) !important;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+    font-family: var(--font-sans) !important;
     color: var(--text-primary) !important;
     font-size: 14.5px !important;
     line-height: 1.5 !important;
+    -webkit-font-smoothing: antialiased !important;
+    -moz-osx-font-smoothing: grayscale !important;
+}
+
+/* Encabezados Ejecutivos Nítidos */
+h1, h2, h3, h4, h5, h6,
+[data-testid="stHeadingWithActionElements"],
+[data-testid="stHeadingWithActionElements"] h1,
+[data-testid="stHeadingWithActionElements"] h2,
+[data-testid="stHeadingWithActionElements"] h3,
+[data-testid="stHeadingWithActionElements"] h4,
+[data-testid="stHeadingWithActionElements"] h5,
+[data-testid="stHeadingWithActionElements"] h6 {
+    font-family: var(--font-sans) !important;
+    letter-spacing: -0.01em !important;
+}
+
+/* Números tabulares nítidos en todas las métricas, celdas de tablas HTML y st.dataframe */
+[data-testid="stMetric"],
+[data-testid="stMetric"] *,
+[data-testid="stMetricValue"],
+[data-testid="stMetricDelta"],
+.fiori-table td,
+.fiori-table th,
+table td,
+table th,
+[data-testid="stDataFrame"],
+[data-testid="stDataFrame"] *,
+[data-testid="stDataEditor"],
+[data-testid="stDataEditor"] *,
+[data-testid="stTable"],
+[data-testid="stTable"] *,
+.dvn-scroller,
+div[data-testid="stDataFrame"] div,
+.fiori-kpi-value,
+.kpi-metric-val {
+    font-variant-numeric: tabular-nums !important;
+    font-feature-settings: "tnum" 1 !important;
 }
 
 /* ==============================================================================
@@ -851,8 +894,8 @@ div[data-testid="stDataFrame"] div[role="columnheader"] {
 
 .fiori-table td.td-num {
     text-align: right;
-    font-variant-numeric: tabular-nums;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    font-variant-numeric: tabular-nums !important;
+    font-family: var(--font-sans) !important;
     font-weight: 500;
 }
 

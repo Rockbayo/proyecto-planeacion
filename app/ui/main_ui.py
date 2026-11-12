@@ -871,7 +871,7 @@ elif modulo == "ForeCast y Exportación":
                 html_flor = []
                 html_flor.append('''
                 <div style="overflow-x: auto; border: 1px solid #D5DADD; border-radius: 8px; margin-bottom: 12px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                  <table style="width: 100%; border-collapse: collapse; font-family: '72', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 0.84rem;">
+                  <table style="width: 100%; border-collapse: collapse; font-family: var(--font-sans); font-size: 0.84rem;">
                     <thead>
                       <tr style="background: #F1F5F9; border-bottom: 2px solid #CBD5E1;">
                         <th style="padding: 10px 14px; text-align: left; font-weight: 700; color: #0F172A; white-space: nowrap; border-right: 1px solid #E2E8F0;">Tipo de Flor</th>
