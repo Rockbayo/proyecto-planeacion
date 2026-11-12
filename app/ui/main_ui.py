@@ -209,19 +209,13 @@ if modulo == "Dashboard General":
     render_dashboard_sop_home(db, engine)
 
     st.divider()
-    st.subheader("Carga de Insumos Maestros")
-    st.caption("Archivos base y catálogos de sincronización institucional para toda la plataforma.")
+    st.subheader("Carga de Insumos Maestros", help="Archivos base y catálogos de sincronización institucional para toda la plataforma.")
 
     col_ins1, col_ins2, col_ins3 = st.columns(3)
 
-
     with col_ins1:
-
         with st.container(border=True):
-
-            st.markdown("#### 📖 Catálogo de Variedades")
-
-            st.caption("Maestro oficial de especies, colores y variedades.")
+            st.markdown("#### 📖 Catálogo de Variedades", help="Maestro oficial de especies, colores y variedades.")
 
             total_catalog = db.query(Variedad).count()
 
@@ -280,12 +274,8 @@ if modulo == "Dashboard General":
 
 
     with col_ins2:
-
         with st.container(border=True):
-
-            st.markdown("#### 🚜 Plano de Siembra")
-
-            st.caption("Inventario vivo actual en camas de cultivo.")
+            st.markdown("#### 🚜 Plano de Siembra", help="Inventario vivo actual en camas de cultivo.")
 
             if os.path.exists("last_dataset_name.txt"):
 
@@ -354,12 +344,8 @@ if modulo == "Dashboard General":
 
 
     with col_ins3:
-
         with st.container(border=True):
-
-            st.markdown("#### 📦 Pedido Consolidado")
-
-            st.caption("Compromisos de entrega y horizonte MVA.")
+            st.markdown("#### 📦 Pedido Consolidado", help="Compromisos de entrega y horizonte MVA.")
 
             from app.models.models import PedidoConsolidado
             has_pedidos = (db.query(PedidoConsolidado).count() > 0) if db else os.path.exists("PedidoConsolidado_master.xlsx")
@@ -495,10 +481,8 @@ elif modulo == "ForeCast y Exportación":
         t2_lbl = f"({t2_list[0]} a {t2_list[-1]})" if t2_list else "(Enraizamiento)"
         t3_lbl = f"({t3_list[0]}+)" if t3_list else "(MVA)"
 
-        st.info(f"💡 **Arquitectura S&OP Oficial en 3 Tramos:** "
-                f"🟢 **Tramo 1 {t1_lbl}:** Inventario Vivo en Suelo (plano actual). | "
-                f"🟠 **Tramo 2 {t2_lbl}:** Proyección del Enraizamiento Ejecutado en Plataforma. | "
-                f"🟣 **Tramo 3 {t3_lbl}:** Proyección del Pedido Consolidado de Material Vegetal (MVA).")
+        desc_tramos = f"🟢 Tramo 1 {t1_lbl}: Inventario en Suelo | 🟠 Tramo 2 {t2_lbl}: Enraizamiento Ejecutado | 🟣 Tramo 3 {t3_lbl}: Pedido Consolidado MVA"
+        st.markdown("#### 🌾 Balance de Cosecha (3 Tramos) vs. Plan de Producción", help=f"Arquitectura S&OP Oficial: {desc_tramos}")
 
     if df_forecast.empty:
         st.warning("No hay datos suficientes para generar el forecast.")
@@ -736,8 +720,7 @@ elif modulo == "ForeCast y Exportación":
                 # =============================================================
                 # MATRIZ DE BALANCE SEMANAL TRANSPUESTA (S&OP EJECUTIVO)
                 # =============================================================
-                st.markdown("#### 📋 Matriz de Balance Semanal (Transpuesta)")
-                st.caption("Comparativa semanal en filas con totales consolidados y brechas resaltadas.")
+                st.markdown("#### 📋 Matriz de Balance Semanal (Transpuesta)", help="Comparativa semanal en filas con totales consolidados y brechas resaltadas.")
 
                 fila_oferta = [fc_agrupado.get(s, 0) for s in semanas_futuras]
                 fila_demanda = [plan_series_cap.get(s, 0) for s in semanas_futuras]
@@ -752,61 +735,50 @@ elif modulo == "ForeCast y Exportación":
                 # Renderizado HTML Estético de Alta Fidelidad (SAP Fiori Horizon)
                 html_bal = []
                 html_bal.append('''
-                <div style="overflow-x: auto; border: 1px solid #D5DADD; border-radius: 8px; margin-bottom: 12px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                  <table style="width: 100%; border-collapse: collapse; font-family: '72', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 0.84rem;">
+                <div class="fiori-table-container">
+                  <table class="fiori-table">
                     <thead>
-                      <tr style="background: #F1F5F9; border-bottom: 2px solid #CBD5E1;">
-                        <th style="padding: 10px 14px; text-align: left; font-weight: 700; color: #0F172A; white-space: nowrap; border-right: 1px solid #E2E8F0;">Concepto</th>
+                      <tr>
+                        <th style="padding: 10px 14px; text-align: left; font-weight: 600; white-space: nowrap;">Concepto</th>
                 ''')
                 for sem in semanas_futuras:
-                    html_bal.append(f'<th style="padding: 10px 12px; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; border-right: 1px solid #E2E8F0;">{sem}</th>')
-                html_bal.append('<th style="padding: 10px 14px; text-align: right; font-weight: 800; color: #0F172A; background-color: #E2E8F0; white-space: nowrap;">TOTAL</th>')
+                    html_bal.append(f'<th style="padding: 10px 12px; text-align: right; font-weight: 600; white-space: nowrap;">{sem}</th>')
+                html_bal.append('<th class="th-total" style="padding: 10px 14px; text-align: right; font-weight: 700; white-space: nowrap;">TOTAL</th>')
                 html_bal.append('</tr></thead><tbody>')
 
                 # Fila 1: Oferta de Cosecha
-                html_bal.append('<tr style="background: #FFFFFF; border-bottom: 1px solid #E2E8F0;">')
-                html_bal.append('<td style="padding: 9px 14px; font-weight: 700; color: #131E29; white-space: nowrap; border-right: 1px solid #E2E8F0;">🌾 Oferta de Cosecha (Tallos)</td>')
+                html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
+                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">🌾 Oferta de Cosecha (Tallos)</td>')
                 for val in fila_oferta:
-                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #059669; font-weight: 600; font-family: Consolas, monospace; border-right: 1px solid #E2E8F0; white-space: nowrap;">{val:,.0f}</td>')
-                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #059669; font-weight: 800; background-color: #F8FAFC; font-family: Consolas, monospace; font-size: 0.88rem; white-space: nowrap;">{tot_o:,.0f}</td>')
-                html_bal.append('</tr>')
+                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #059669; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
+                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #059669; font-weight: 700; background-color: var(--bg-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_o:,.0f}</td></tr>')
 
                 # Fila 2: Plan de Producción
-                html_bal.append('<tr style="background: #F8FAFC; border-bottom: 1px solid #E2E8F0;">')
-                html_bal.append('<td style="padding: 9px 14px; font-weight: 700; color: #131E29; white-space: nowrap; border-right: 1px solid #E2E8F0;">🎯 Plan de Producción (Tallos)</td>')
+                html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);">'
+                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">🎯 Plan de Producción (Tallos)</td>')
                 for val in fila_demanda:
-                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #0057D2; font-weight: 600; font-family: Consolas, monospace; border-right: 1px solid #E2E8F0; white-space: nowrap;">{val:,.0f}</td>')
-                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #0057D2; font-weight: 800; background-color: #F1F5F9; font-family: Consolas, monospace; font-size: 0.88rem; white-space: nowrap;">{tot_d:,.0f}</td>')
-                html_bal.append('</tr>')
+                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #2563EB; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
+                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #2563EB; font-weight: 700; background-color: #EFF6FF; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_d:,.0f}</td></tr>')
 
                 # Fila 3: Diferencia / Brecha
-                html_bal.append('<tr style="background: #FFFFFF; border-bottom: 1px solid #E2E8F0;">')
-                html_bal.append('<td style="padding: 9px 14px; font-weight: 700; color: #131E29; white-space: nowrap; border-right: 1px solid #E2E8F0;">⚖️ Diferencia / Brecha (Tallos)</td>')
+                html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
+                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">⚖️ Diferencia / Brecha (Tallos)</td>')
                 for val in fila_dif:
-                    if val < 0:
-                        c_dif = "#DC2626"
-                        bg_c = "background-color: #FEF2F2;"
-                    elif val > 0:
-                        c_dif = "#059669"
-                        bg_c = "background-color: #ECFDF5;"
-                    else:
-                        c_dif = "#64748B"
-                        bg_c = ""
-                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: {c_dif}; {bg_c} font-weight: 700; font-family: Consolas, monospace; border-right: 1px solid #E2E8F0; white-space: nowrap;">{val:+,.0f}</td>')
+                    c_dif = "#DC2626" if val < 0 else ("#059669" if val > 0 else "#64748B")
+                    bg_c = "background-color: #FEF2F2;" if val < 0 else ("background-color: #ECFDF5;" if val > 0 else "")
+                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: {c_dif}; {bg_c} font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:+,.0f}</td>')
                 tot_c_dif = "#DC2626" if tot_dif < 0 else ("#059669" if tot_dif > 0 else "#64748B")
-                tot_bg_dif = "#FEF2F2" if tot_dif < 0 else ("#ECFDF5" if tot_dif > 0 else "#F8FAFC")
-                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: {tot_c_dif}; background-color: {tot_bg_dif}; font-weight: 800; font-family: Consolas, monospace; font-size: 0.88rem; white-space: nowrap;">{tot_dif:+,.0f}</td>')
-                html_bal.append('</tr>')
+                tot_bg_dif = "#FEF2F2" if tot_dif < 0 else ("#ECFDF5" if tot_dif > 0 else "var(--bg-subtle)")
+                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: {tot_c_dif}; background-color: {tot_bg_dif}; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_dif:+,.0f}</td></tr>')
 
                 # Fila 4: % Cumplimiento
-                html_bal.append('<tr style="background: #F8FAFC; border-bottom: 1px solid #CBD5E1;">')
-                html_bal.append('<td style="padding: 9px 14px; font-weight: 700; color: #131E29; white-space: nowrap; border-right: 1px solid #E2E8F0;">📈 % Cumplimiento</td>')
+                html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 2px solid var(--border-medium);">'
+                                '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">📈 % Cumplimiento</td>')
                 for val in fila_cumpl:
-                    col_p = "#047857" if val >= 95 else ("#D97706" if val >= 85 else "#DC2626")
-                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: {col_p}; font-weight: 700; font-family: Consolas, monospace; border-right: 1px solid #E2E8F0; white-space: nowrap;">{val:.1f}%</td>')
-                tot_col_p = "#047857" if tot_c >= 95 else ("#D97706" if tot_c >= 85 else "#DC2626")
-                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: {tot_col_p}; font-weight: 800; background-color: #F1F5F9; font-family: Consolas, monospace; font-size: 0.88rem; white-space: nowrap;">{tot_c:.1f}%</td>')
-                html_bal.append('</tr>')
+                    col_p = "#059669" if val >= 95 else ("#D97706" if val >= 85 else "#DC2626")
+                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: {col_p}; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:.1f}%</td>')
+                tot_col_p = "#059669" if tot_c >= 95 else ("#D97706" if tot_c >= 85 else "#DC2626")
+                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: {tot_col_p}; font-weight: 700; background-color: #EFF6FF; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_c:.1f}%</td></tr>')
 
                 html_bal.append('</tbody></table></div>')
                 st.markdown("".join(html_bal), unsafe_allow_html=True)
@@ -921,8 +893,7 @@ elif modulo == "ForeCast y Exportación":
                 )
 
             st.markdown("---")
-            st.subheader("🔍 Diagnóstico Detallado de Brechas por Flor, Color y Variedad")
-            st.markdown("Auditoría jerárquica (de lo macro a lo micro) para identificar desviaciones y balance de producción por flor, color y variedad.")
+            st.subheader("🔍 Diagnóstico Detallado de Brechas", help="Auditoría jerárquica (de lo macro a lo micro) para identificar desviaciones y balance de producción por flor, color y variedad.")
 
             # Filtros combinados: Semana, Flor y Color
             col_g1, col_g2, col_g3 = st.columns([1.5, 1.2, 1.2])

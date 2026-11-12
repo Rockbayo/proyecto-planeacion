@@ -80,11 +80,11 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
         if user and user.get("username"):
             st.markdown(
                 f"""
-                <div style="background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; margin-top: 10px; margin-bottom: 8px;">
-                    <div style="font-size: 0.86rem; font-weight: 600; color: #F8FAFC; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">👤 {user.get('nombre', user.get('username'))}</div>
+                <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 10px 12px; margin-top: 10px; margin-bottom: 8px; box-shadow: var(--shadow-sm);">
+                    <div style="font-size: 0.86rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">👤 {user.get('nombre', user.get('username'))}</div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
-                        <span style="font-size: 0.72rem; padding: 2px 7px; background: rgba(16, 185, 129, 0.15); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 4px; font-weight: 600;">{user.get('rol', 'Operador')}</span>
-                        <span style="font-size: 0.72rem; color: #94A3B8;">@{user.get('username')}</span>
+                        <span style="font-size: 0.72rem; padding: 2px 7px; background: var(--accent-primary-subtle); color: var(--accent-primary); border: 1px solid #BFDBFE; border-radius: 4px; font-weight: 600;">{user.get('rol', 'Operador')}</span>
+                        <span style="font-size: 0.72rem; color: var(--text-secondary);">@{user.get('username')}</span>
                     </div>
                 </div>
                 """,
@@ -137,22 +137,22 @@ def render_fiori_app_header(
     week_str = f"📅 S{iso_week} • {iso_year}"
 
     badge_styles = {
-        "ok": "background: rgba(16, 185, 129, 0.15); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3);",
-        "info": "background: rgba(59, 130, 246, 0.15); color: #60A5FA; border: 1px solid rgba(59, 130, 246, 0.3);",
-        "warn": "background: rgba(245, 158, 11, 0.15); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.3);",
-        "err": "background: rgba(239, 68, 68, 0.15); color: #F87171; border: 1px solid rgba(239, 68, 68, 0.3);"
+        "ok": "background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;",
+        "info": "background: #EFF6FF; color: #2563EB; border: 1px solid #BFDBFE;",
+        "warn": "background: #FFFBEB; color: #D97706; border: 1px solid #FDE68A;",
+        "err": "background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA;"
     }
     badge_style = badge_styles.get(status_type, badge_styles["info"])
 
     header_html = f"""
-    <div style="background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 14px 18px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
+    <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 14px 18px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; box-shadow: var(--shadow-card);">
         <div style="flex: 1; min-width: 260px;">
-            <div style="font-size: 0.72rem; font-weight: 700; color: #10B981; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 3px;">{breadcrumb}</div>
-            <h2 style="margin: 0; font-size: 1.30rem; font-weight: 700; color: #F8FAFC; line-height: 1.25;">{title}</h2>
-            <div style="font-size: 0.82rem; color: #94A3B8; margin-top: 3px; line-height: 1.3;">{subtitle}</div>
+            <div style="font-size: 0.72rem; font-weight: 700; color: var(--accent-primary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 3px;">{breadcrumb}</div>
+            <h2 style="margin: 0; font-size: 1.30rem; font-weight: 700; color: var(--text-primary); line-height: 1.25; letter-spacing: -0.015em;">{title}</h2>
+            <div style="font-size: 0.82rem; color: var(--text-secondary); margin-top: 3px; line-height: 1.3;">{subtitle}</div>
         </div>
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <span style="background: #0F172A; color: #94A3B8; padding: 5px 12px; border-radius: 6px; font-size: 0.78rem; border: 1px solid #334155; font-weight: 500;">{week_str}</span>
+            <span style="background: var(--bg-subtle); color: var(--text-secondary); padding: 5px 12px; border-radius: 6px; font-size: 0.78rem; border: 1px solid var(--border-subtle); font-weight: 500;">{week_str}</span>
             <span style="{badge_style} padding: 5px 12px; border-radius: 6px; font-size: 0.78rem; font-weight: 600;">{status_badge}</span>
         </div>
     </div>
@@ -212,19 +212,19 @@ def render_sop_pipeline_stepper(current_module: str):
         cols = st.columns(len(PIPELINE_STAGES))
         for idx, stage in enumerate(PIPELINE_STAGES):
             is_active = (current_module == stage["modulo"])
-            border_col = "#10B981" if is_active else "#334155"
-            bg_col = "rgba(16, 185, 129, 0.12)" if is_active else "#1E293B"
-            title_col = "#10B981" if is_active else "#F8FAFC"
+            border_col = "var(--accent-primary)" if is_active else "var(--border-subtle)"
+            bg_col = "var(--accent-primary-subtle)" if is_active else "var(--bg-surface)"
+            title_col = "var(--accent-primary)" if is_active else "var(--text-primary)"
             badge_icon = "▶" if is_active else stage["icono"]
 
             with cols[idx]:
                 card_html = f"""
-                <div style="background: {bg_col}; border: 1.5px solid {border_col}; border-radius: 6px; padding: 6px 10px; margin-bottom: 6px;">
+                <div style="background: {bg_col}; border: 1.5px solid {border_col}; border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; box-shadow: var(--shadow-sm);">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-size: 0.72rem; font-weight: 700; color: {title_col};">{stage['titulo']}</span>
                         <span style="font-size: 0.70rem;">{badge_icon}</span>
                     </div>
-                    <div style="font-size: 0.68rem; color: #94A3B8; margin-top: 2px;">{stage['ventana']}</div>
+                    <div style="font-size: 0.68rem; color: var(--text-secondary); margin-top: 2px;">{stage['ventana']}</div>
                 </div>
                 """
                 st.markdown(card_html, unsafe_allow_html=True)
