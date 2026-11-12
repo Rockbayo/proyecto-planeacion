@@ -350,25 +350,25 @@ def render_fiori_kpi_cards(cards: list, cols_count: int = None, margin: str = "4
         val_html = raw_val if ("<" in raw_val and ">" in raw_val) else html.escape(raw_val)
 
         subval = card.get('subvalue', '')
-        subval_html = f' <small style="font-size: 0.74rem; font-weight: 500; color: var(--text-secondary);">{html.escape(str(subval))}</small>' if subval else ''
+        subval_html = f' <small style="font-size: 0.76rem; font-weight: 600; color: #334155;">{html.escape(str(subval))}</small>' if subval else ''
 
         badge = card.get('badge')
         badge_html = ""
         if badge:
-            b_color = card.get('badge_color', '#2563EB')
+            b_color = card.get('badge_color', '#1E40AF')
             b_bg = card.get('badge_bg', '#EFF6FF')
-            badge_html = f'<span style="font-size: 0.68rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: {b_bg}; color: {b_color}; border: 1px solid {b_bg}; white-space: nowrap;">{html.escape(str(badge))}</span>'
+            badge_html = f'<span style="font-size: 0.70rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: {b_bg}; color: {b_color}; border: 1px solid {b_bg}; white-space: nowrap;">{html.escape(str(badge))}</span>'
 
         subtext = card.get('subtext', '')
-        subtext_html = f'<div style="font-size: 0.70rem; color: var(--text-muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--border-subtle); padding-top: 2px; line-height: 1.2;">{html.escape(str(subtext))}</div>' if subtext else ''
+        subtext_html = f'<div style="font-size: 0.74rem; font-weight: 600; color: #475569; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #E2E8F0; padding-top: 2px; line-height: 1.25;">{html.escape(str(subtext))}</div>' if subtext else ''
 
         card_item = (
-            f'<div style="flex: 1; min-width: 140px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 8px 12px; min-height: 58px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; box-shadow: var(--shadow-card);">'
+            f'<div style="flex: 1; min-width: 140px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: var(--radius-md); padding: 8px 12px; min-height: 58px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; box-shadow: var(--shadow-sm);">'
             f'<div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 2px;">'
-            f'<span style="font-size: 0.74rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{title}</span>'
+            f'<span style="font-size: 0.74rem; font-weight: 700; color: #1E293B; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{title}</span>'
             f'{badge_html}'
             f'</div>'
-            f'<div style="font-size: clamp(1.15rem, 1.4vw + 0.2rem, 1.45rem); font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">'
+            f'<div style="font-size: clamp(1.15rem, 1.4vw + 0.2rem, 1.45rem); font-weight: 800; color: #0F172A; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">'
             f'{val_html}{subval_html}'
             f'</div>'
             f'{subtext_html}'

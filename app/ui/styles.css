@@ -13,10 +13,10 @@
     --border-medium: #CBD5E1;
     --border-strong: #94A3B8;
 
-    /* Tipografía Corporativa */
-    --text-primary: #1E293B;
-    --text-secondary: #64748B;
-    --text-muted: #94A3B8;
+    /* Tipografía Corporativa de Alto Contraste */
+    --text-primary: #0F172A;
+    --text-secondary: #334155;
+    --text-muted: #475569;
 
     /* Acento Primario Sobrio */
     --accent-primary: #2563EB;
@@ -78,23 +78,79 @@ footer {
     visibility: hidden !important;
 }
 
-/* Barra Lateral (Sidebar) Permanente y de Alta Fidelidad Estilo SaaS */
+/* Barra Lateral (Sidebar) Permanente y Riel de Iconos al Colapsar */
 section[data-testid="stSidebar"] {
     background-color: #FFFFFF !important;
     border-right: 1px solid var(--border-subtle) !important;
-    box-shadow: 1px 0 3px rgba(0, 0, 0, 0.03) !important;
+    box-shadow: 1px 0 4px rgba(0, 0, 0, 0.04) !important;
+    transition: width 0.2s ease, min-width 0.2s ease !important;
+    z-index: 100 !important;
 }
 
-[data-testid="stSidebarUserContent"] {
+/* Modo Expandido: ancho completo con texto y perfil */
+section[data-testid="stSidebar"][aria-expanded="true"] {
+    min-width: 270px !important;
+    width: 270px !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarUserContent"] {
     padding: 1.25rem 1rem !important;
 }
 
-/* Estilo para los ítems de navegación en la barra lateral */
+/* Modo Colapsado: Riel de Iconos visible en pantalla */
+section[data-testid="stSidebar"][aria-expanded="false"] {
+    display: block !important;
+    visibility: visible !important;
+    transform: none !important;
+    margin-left: 0 !important;
+    min-width: 62px !important;
+    max-width: 62px !important;
+    width: 62px !important;
+    overflow-x: hidden !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] [data-testid="stSidebarUserContent"] {
+    padding: 0.8rem 0.25rem !important;
+    overflow: hidden !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] .fiori-sidebar-week-pill,
+section[data-testid="stSidebar"][aria-expanded="false"] .sidebar-user-card,
+section[data-testid="stSidebar"][aria-expanded="false"] p,
+section[data-testid="stSidebar"][aria-expanded="false"] span.sidebar-caption,
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stSidebarHeader"] h3,
+section[data-testid="stSidebar"][aria-expanded="false"] hr {
+    display: none !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label {
+    padding: 8px 0 !important;
+    justify-content: center !important;
+    text-align: center !important;
+    font-size: 1.25rem !important;
+    width: 44px !important;
+    margin: 0 auto 3px auto !important;
+    overflow: hidden !important;
+    white-space: nowrap !important;
+    border-radius: var(--radius-md) !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label > div:first-child {
+    display: none !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label div[data-testid="stMarkdownContainer"] {
+    max-width: 28px !important;
+    overflow: hidden !important;
+    white-space: nowrap !important;
+}
+
+/* Estilo para los ítems de navegación en la barra lateral expandida */
 section[data-testid="stSidebar"] div[data-testid="stRadio"] label {
     padding: 8px 12px !important;
     border-radius: var(--radius-md) !important;
     font-size: 0.86rem !important;
-    font-weight: 500 !important;
+    font-weight: 600 !important;
     color: var(--text-primary) !important;
     transition: background-color 0.15s ease, color 0.15s ease !important;
     margin-bottom: 2px !important;
@@ -121,7 +177,7 @@ section[data-testid="stSidebar"] div[data-testid="stRadio"] label:hover {
 /* Contenedor principal con proporciones óptimas y descansadas (Aprovecha el ancho sin márgenes muertos) */
 div[data-testid="stMainBlockContainer"],
 .main .block-container {
-    padding-top: 0.6rem !important;
+    padding-top: 0.5rem !important;
     padding-bottom: 2rem !important;
     padding-left: 1.25rem !important;
     padding-right: 1.25rem !important;
@@ -147,7 +203,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     margin-bottom: 0.40rem !important;
 }
 
-/* Streamlit Pills compactas para filtros */
+/* Streamlit Pills compactas con alto contraste para filtros */
 div[data-testid="stPills"] {
     margin-top: 0 !important;
     margin-bottom: 0 !important;
@@ -157,111 +213,136 @@ div[data-testid="stPills"] button {
     padding: 3px 11px !important;
     font-size: 0.80rem !important;
     min-height: 28px !important;
+    color: #1E293B !important;
+    background-color: #F1F5F9 !important;
+    border: 1px solid #CBD5E1 !important;
+    font-weight: 600 !important;
+}
+
+div[data-testid="stPills"] button:hover {
+    background-color: #E2E8F0 !important;
+    color: #0F172A !important;
+}
+
+div[data-testid="stPills"] button[aria-selected="true"] {
+    background-color: #2563EB !important;
+    color: #FFFFFF !important;
+    border-color: #2563EB !important;
+    font-weight: 700 !important;
 }
 
 /* ==============================================================================
-   CABECERA EJECUTIVA SAAS ENTERPRISE (.fiori-app-header-card)
+   CABECERA EJECUTIVA SAAS ENTERPRISE FIJA AL SCROLL (.fiori-app-header-card)
    ============================================================================== */
+div[data-testid="stElementContainer"]:has(.fiori-app-header-card),
+div[data-testid="element-container"]:has(.fiori-app-header-card) {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 95 !important;
+    background: transparent !important;
+}
+
 .fiori-app-header-card {
-    background: #FFFFFF;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-    margin-top: 0;
-    margin-bottom: 0.50rem;
-    overflow: hidden;
-    width: 100%;
-    box-sizing: border-box;
+    background: #FFFFFF !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: var(--radius-md) !important;
+    box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.08) !important;
+    margin-top: 0 !important;
+    margin-bottom: 0.50rem !important;
+    overflow: hidden !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
 }
 
 .header-card-topbar {
-    background-color: #0F172A;
-    color: #F8FAFC;
-    height: 32px;
-    min-height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 1rem;
-    box-sizing: border-box;
-    border-bottom: 1px solid #1E293B;
+    background-color: #0F172A !important;
+    color: #F8FAFC !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 0 1rem !important;
+    box-sizing: border-box !important;
+    border-bottom: 1px solid #1E293B !important;
 }
 
 .header-card-brand {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.78rem;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    font-size: 0.80rem !important;
 }
 
 .header-brand-icon {
-    font-size: 0.95rem;
+    font-size: 0.95rem !important;
 }
 
 .header-brand-title {
-    font-weight: 700;
-    color: #FFFFFF;
-    letter-spacing: -0.01em;
+    font-weight: 700 !important;
+    color: #FFFFFF !important;
+    letter-spacing: -0.01em !important;
 }
 
 .header-brand-sep {
-    color: #64748B;
-    font-size: 0.8rem;
+    color: #94A3B8 !important;
+    font-size: 0.85rem !important;
 }
 
 .header-brand-crumb {
-    color: #94A3B8;
-    font-weight: 500;
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    color: #F8FAFC !important;
+    font-weight: 600 !important;
+    font-size: 0.78rem !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.03em !important;
 }
 
 .header-card-pills {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
 }
 
 .header-pill-week {
-    background-color: #1E293B;
-    color: #CBD5E1;
-    border: 1px solid #334155;
-    padding: 1px 7px;
-    border-radius: 4px;
-    font-size: 0.70rem;
-    font-weight: 500;
+    background-color: #1E293B !important;
+    color: #FFFFFF !important;
+    border: 1px solid #475569 !important;
+    padding: 1px 8px !important;
+    border-radius: 4px !important;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
 }
 
 .header-pill-status {
-    padding: 1px 7px;
-    border-radius: 4px;
-    font-size: 0.70rem;
-    font-weight: 600;
+    padding: 1px 8px !important;
+    border-radius: 4px !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
 }
 
 .header-card-body {
-    background-color: #FFFFFF;
-    padding: 7px 1rem 8px 1rem;
-    box-sizing: border-box;
+    background-color: #FFFFFF !important;
+    padding: 8px 1rem 9px 1rem !important;
+    box-sizing: border-box !important;
 }
 
 .header-card-title {
     margin: 0 !important;
     padding: 0 !important;
-    font-size: 1.18rem !important;
-    font-weight: 700 !important;
+    font-size: 1.22rem !important;
+    font-weight: 800 !important;
     color: #0F172A !important;
-    letter-spacing: -0.015em !important;
+    letter-spacing: -0.02em !important;
     line-height: 1.25 !important;
 }
 
 .header-card-subtitle {
     margin: 2px 0 0 0 !important;
     padding: 0 !important;
-    font-size: 0.78rem !important;
-    color: #64748B !important;
-    line-height: 1.3 !important;
+    font-size: 0.82rem !important;
+    color: #334155 !important;
+    font-weight: 500 !important;
+    line-height: 1.35 !important;
 }
 
 /* Jerarquía de Títulos con Tipografía Fluida clamp() */
