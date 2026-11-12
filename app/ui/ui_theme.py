@@ -39,21 +39,13 @@ THEME_COLORS = {
     "accent_purple_subtle": "#F5F3FF"
 }
 
-_CSS_CACHE = None
-
-
 def get_global_css() -> str:
-    """Carga y cachea la hoja de estilos global styles.css."""
-    global _CSS_CACHE
-    if _CSS_CACHE is not None:
-        return _CSS_CACHE
-
+    """Carga la hoja de estilos global styles.css."""
     css_path = os.path.join(os.path.dirname(__file__), "styles.css")
     if os.path.exists(css_path):
         try:
             with open(css_path, "r", encoding="utf-8") as f:
-                _CSS_CACHE = f.read()
-                return _CSS_CACHE
+                return f.read()
         except Exception:
             pass
     return ""

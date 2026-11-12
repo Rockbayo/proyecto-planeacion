@@ -59,40 +59,59 @@ html, body, .stApp {
     line-height: 1.5 !important;
 }
 
-/* Cabecera nativa limpia sin hacks invasivos */
+/* Integración con el marco nativo de Streamlit: transparente y no invasivo */
 header[data-testid="stHeader"] {
-    background-color: rgba(244, 246, 249, 0.9) !important;
-    backdrop-filter: blur(8px) !important;
-    border-bottom: 1px solid var(--border-subtle) !important;
-    height: 2.75rem !important;
-    z-index: 99 !important;
+    background-color: transparent !important;
+    border-bottom: none !important;
+    height: 0 !important;
+    z-index: 100 !important;
+    pointer-events: none !important;
+}
+
+header[data-testid="stHeader"] button,
+header[data-testid="stHeader"] [data-testid="stToolbar"] {
+    pointer-events: auto !important;
+}
+
+/* Reducir el padding superior vacío del contenedor principal para que la cabecera sea el marco */
+div[data-testid="stMainBlockContainer"],
+.main .block-container {
+    padding-top: 0 !important;
+    padding-left: 2rem !important;
+    padding-right: 2rem !important;
+    max-width: 100% !important;
 }
 
 /* ==============================================================================
-   CABECERA INMÓVIL EJECUTIVA (STICKY APP HEADER)
-   Permanece fija al hacer scroll por el módulo con efecto translúcido elegante
+   CABECERA INTEGRADA EN EL MARCO SUPERIOR (STICKY TOP APP BAR)
+   Edge-to-edge inmóvil con división sutil inferior (estilo SaaS moderno)
    ============================================================================== */
 div[data-testid="element-container"]:has(.fiori-app-header-sticky),
 div[data-testid="stVerticalBlock"] > div:has(.fiori-app-header-sticky) {
     position: sticky !important;
-    top: 2.75rem !important;
-    z-index: 90 !important;
+    top: 0 !important;
+    z-index: 95 !important;
     background: transparent !important;
+    margin-left: -2rem !important;
+    margin-right: -2rem !important;
+    width: calc(100% + 4rem) !important;
 }
 
 .fiori-app-header-sticky {
     position: sticky !important;
-    top: 2.75rem !important;
-    z-index: 90 !important;
-    background: rgba(255, 255, 255, 0.97) !important;
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
-    border: 1px solid var(--border-subtle) !important;
-    border-radius: var(--radius-lg) !important;
-    padding: 11px 18px !important;
-    margin-bottom: 12px !important;
-    box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.07), 0 2px 4px -1px rgba(0, 0, 0, 0.04) !important;
-    transition: box-shadow 0.2s ease !important;
+    top: 0 !important;
+    z-index: 95 !important;
+    background: #FFFFFF !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
+    border-top: none !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-radius: 0 !important;
+    padding: 10px 4.5rem 10px 2rem !important;
+    margin: 0 0 1.25rem 0 !important;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
 }
 
 /* Jerarquía de Títulos con Tipografía Fluida clamp() */
