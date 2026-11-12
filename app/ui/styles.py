@@ -25,6 +25,10 @@ def aplicar_tema_invernadero_industrial():
 
 aplicar_tema_sop_ejecutivo = aplicar_tema_invernadero_industrial
 
+PALETA_INVERNADERO = THEME_COLORS
+PALETA_EJECUTIVA = THEME_COLORS
+PALETA_SAP = THEME_COLORS
+
 
 def estilizar_figura_plotly(fig: go.Figure) -> go.Figure:
     """Aplica la paleta sobria y descansada a figuras Plotly."""
@@ -276,6 +280,56 @@ def render_fiori_table_html(
 
     html_parts.append('</tbody></table></div>')
     st.markdown("".join(html_parts), unsafe_allow_html=True)
+
+
+def render_fiori_status_band(items: list, margin: str = "4px 0 10px 0"):
+    """Renderiza una fila de mini-tarjetas ejecutivas Fiori compactas a partir de strings con formato."""
+    if not items:
+        return
+
+    cards = []
+    for item in items:
+        item_str = str(item).strip()
+        if "</b>" in item_str:
+            parts = item_str.split("</b>", 1)
+            raw_label = parts[0].replace("<b>", "").strip()
+            title = raw_label.rstrip(":").strip()
+            val_raw = parts[1].strip()
+
+            subtext = ""
+            small_match = re.search(r"<small[^>]*>(.*?)</small>", val_raw, re.IGNORECASE)
+            if small_match:
+                subtext = small_match.group(1).strip("() ")
+                val_raw = val_raw[:small_match.start()] + val_raw[small_match.end():]
+
+            color_match = re.search(r"color:\s*([#A-Za-z0-9]+)", val_raw)
+            custom_color = color_match.group(1) if color_match else None
+
+            text_clean = re.sub(r"<[^>]+>", "", val_raw).strip()
+
+            paren_match = re.search(r"\(([^)]+)\)\s*$", text_clean)
+            if paren_match and not subtext:
+                subtext = paren_match.group(1).strip()
+                text_clean = text_clean[:paren_match.start()].strip()
+
+            val_display = text_clean
+            if custom_color:
+                val_display = f'<span style="color: {custom_color}; font-weight: 700;">{html.escape(text_clean)}</span>'
+
+            card = {
+                "title": title,
+                "value": val_display
+            }
+            if subtext:
+                card["subtext"] = subtext
+            cards.append(card)
+        else:
+            cards.append({
+                "title": item_str,
+                "value": ""
+            })
+
+    render_fiori_kpi_cards(cards, margin=margin)
 
 
 def render_fiori_kpi_cards(cards: list, cols_count: int = None, margin: str = "4px 0 10px 0"):
