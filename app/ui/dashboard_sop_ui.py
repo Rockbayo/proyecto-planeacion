@@ -28,10 +28,11 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
         lotes_activos = 781
         camas_activas = 781
 
-    # Capacidad configurada
-    cfg_cap = obtener_config_capacidad()
-    nom_blocks = cfg_cap.get("capacidad_nominal", {})
-    capacidad_camas_total = sum(v.get("camas", 0) for k, v in nom_blocks.items() if v.get("uso") == "Comercial") or 1120
+    # Capacidad configurada dinámica (SSOT: config_provider)
+    from app.core.config_provider import get_config
+    cfg = get_config()
+    capacidad_camas_total = int(cfg.get_capacidad_camas(iso_week))
+    sede_info = cfg.get_sede()
     ocupacion_pct = min(100.0, round((camas_activas / capacidad_camas_total) * 100.0, 1))
 
     # 2. Fila Ejecutiva Unificada de KPIs Críticos S&OP
@@ -43,7 +44,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
             "badge": "En Catálogo",
             "badge_bg": "#EFF6FF",
             "badge_color": "#2563EB",
-            "subtext": "↑ +2 en evaluación INV"
+            "subtext": "Catálogo S&OP dinámico"
         },
         {
             "title": "Ocupación en Suelo",
@@ -52,7 +53,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
             "badge": f"{camas_activas}/{capacidad_camas_total}",
             "badge_bg": "#ECFDF5",
             "badge_color": "#059669",
-            "subtext": "Rango óptimo (85%-95%)"
+            "subtext": f"Rango óptimo ({sede_info.ocupacion_min_optima_pct:.0f}%-{sede_info.ocupacion_max_optima_pct:.0f}%)"
         },
         {
             "title": "Lotes en Producción",
@@ -124,16 +125,24 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                 "##### Distribución por Tipo de Flor",
                 help="Participación porcentual y número de camas sembradas actualmente por especie floral."
             )
-            df_flor_dist = pd.DataFrame([
-                {"Flor": "Cushion", "Porcentaje": 42.5, "Camas": 345},
-                {"Flor": "Daisy", "Porcentaje": 35.0, "Camas": 284},
-                {"Flor": "Novelty", "Porcentaje": 22.5, "Camas": 184}
-            ])
+            paleta_esp = cfg.get_paleta_colores()
+            esp_list = cfg.get_especies_list()
+            # Distribuir camas entre especies configuradas
+            tot_c = float(camas_activas) if camas_activas > 0 else 813.0
+            data_pie = []
+            colores_pie = []
+            pesos = [0.425, 0.35, 0.225] if len(esp_list) == 3 else [1.0 / len(esp_list)] * len(esp_list)
+            for i, fl in enumerate(esp_list):
+                p = pesos[i] if i < len(pesos) else (1.0 / len(esp_list))
+                data_pie.append({"Flor": fl, "Camas": round(tot_c * p), "Porcentaje": round(p * 100, 1)})
+                colores_pie.append(paleta_esp.get(fl, "#334155"))
+
+            df_flor_dist = pd.DataFrame(data_pie)
             fig_pie = go.Figure(data=[go.Pie(
                 labels=df_flor_dist['Flor'],
                 values=df_flor_dist['Camas'],
                 hole=0.55,
-                marker=dict(colors=['#1E3A8A', '#334155', '#0F766E', '#64748B']),
+                marker=dict(colors=colores_pie),
                 textinfo='label+percent'
             )])
             fig_pie.update_layout(

@@ -113,13 +113,17 @@ def render_enraizamiento_module(db):
             )
             st.markdown(info_html, unsafe_allow_html=True)
 
-    # Parámetros operativos de cuadrilla (inicialización reactiva en session_state)
+    # Parámetros operativos de cuadrilla (inicialización reactiva unificada desde config_provider)
+    from app.core.config_provider import get_config
+    cfg = get_config()
+    rends = cfg.get_rendimientos_cuadrilla()
+
     if "cuadrilla_rend_fijo" not in st.session_state:
-        st.session_state["cuadrilla_rend_fijo"] = 700
+        st.session_state["cuadrilla_rend_fijo"] = int(rends["normal"])
     if "cuadrilla_rend_refuerzo" not in st.session_state:
-        st.session_state["cuadrilla_rend_refuerzo"] = 500
+        st.session_state["cuadrilla_rend_refuerzo"] = int(rends["refuerzo"])
     if "cuadrilla_rend_aprendizaje" not in st.session_state:
-        st.session_state["cuadrilla_rend_aprendizaje"] = 350
+        st.session_state["cuadrilla_rend_aprendizaje"] = int(rends["aprendizaje"])
     if "cuadrilla_num_fijos" not in st.session_state:
         st.session_state["cuadrilla_num_fijos"] = 4
     if "cuadrilla_num_refuerzo" not in st.session_state:

@@ -4,10 +4,20 @@ from datetime import date, timedelta
 
 logger = logging.getLogger(__name__)
 
-# Constantes de capacidad y densidad ponderada real de la finca (62,212 m2 y 1,120 camas comerciales)
-# Área media por cama: 53.26 m2 x 87.1 pl/m2 = 4,639 plantas útiles / 4,871 esquejes (+5% buffer propagación)
-DENSIDAD_PONDERADA_FINCA_PLANTAS = 4639.0
-DENSIDAD_PONDERADA_FINCA_ESQUEJES = 4871.0
+# Constantes de capacidad y densidad ponderada real de la finca (SSOT: config_provider)
+try:
+    from app.core.config_provider import get_config
+    _cfg_prod = get_config()
+    _esp_first = next(iter(_cfg_prod.especies.values()), None)
+    if _esp_first:
+        DENSIDAD_PONDERADA_FINCA_PLANTAS = float(_esp_first.densidad_ponderada_plantas)
+        DENSIDAD_PONDERADA_FINCA_ESQUEJES = float(_esp_first.densidad_ponderada_esquejes)
+    else:
+        DENSIDAD_PONDERADA_FINCA_PLANTAS = 4639.0
+        DENSIDAD_PONDERADA_FINCA_ESQUEJES = 4871.0
+except Exception:
+    DENSIDAD_PONDERADA_FINCA_PLANTAS = 4639.0
+    DENSIDAD_PONDERADA_FINCA_ESQUEJES = 4871.0
 
 
 def get_iso_week_string(dt: date) -> str:

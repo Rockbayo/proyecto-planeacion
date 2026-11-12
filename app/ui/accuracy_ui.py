@@ -70,11 +70,16 @@ def render_accuracy_module(db):
             glob_info = params_act.get('global', {})
             badge_glob = f"WAPE: {glob_info.get('wape_%', 0):.1f}%"
         else:
-            cush_info = {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
-            dais_info = {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
-            nov_info = {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
-            glob_info = {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
-            badge_glob = "Estándar"
+            from app.core.config_provider import get_config
+            cfg = get_config()
+            e_cush = cfg.get_especie("Cushion")
+            e_dais = cfg.get_especie("Daisy")
+            e_nov = cfg.get_especie("Novelty")
+            cush_info = {'wape_%': e_cush.wape_pct or 15.9, 'ponderacion_%': int(e_cush.alpha_calibrado * 100), 'num_ciclos': e_cush.num_ciclos_calibrado} if e_cush else {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
+            dais_info = {'wape_%': e_dais.wape_pct or 11.1, 'ponderacion_%': int(e_dais.alpha_calibrado * 100), 'num_ciclos': e_dais.num_ciclos_calibrado} if e_dais else {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
+            nov_info = {'wape_%': e_nov.wape_pct or 21.0, 'ponderacion_%': int(e_nov.alpha_calibrado * 100), 'num_ciclos': e_nov.num_ciclos_calibrado} if e_nov else {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
+            glob_info = {'wape_%': 16.0, 'ponderacion_%': int(cfg.gobernanza.alpha_global_default * 100), 'num_ciclos': cfg.gobernanza.num_ciclos_global_default}
+            badge_glob = "Calibrado"
 
         # 1. Tarjetas Fiori Horizon de estado (SE MUESTRAN UNA SOLA VEZ AL INICIO DE TAB 1)
         render_fiori_kpi_cards([

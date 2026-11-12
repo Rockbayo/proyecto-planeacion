@@ -69,18 +69,21 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
     today = date.today()
     iso_year, iso_week, _ = today.isocalendar()
 
+    from app.core.config_provider import get_config
+    cfg = get_config()
+
     with st.sidebar:
         # 1. Monograma de marca exclusivo para modo riel (64px)
-        st.markdown('<div class="sidebar-rail-brand"><span class="monogram-sop-shellbar" style="width: 28px; height: 28px; font-size: 10px; margin-right: 0;">S&OP</span></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="sidebar-rail-brand"><span class="monogram-sop-shellbar" style="width: 28px; height: 28px; font-size: 10px; margin-right: 0;">{cfg.brand.monogram}</span></div>', unsafe_allow_html=True)
 
         # 2. Encabezado completo visible únicamente en modo expandido (240px)
         sidebar_header_html = f"""
         <div class="sidebar-expanded-only">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
-                <span class="monogram-sop-shellbar" style="width: 24px; height: 24px; font-size: 9px; margin-right: 0;">S&OP</span>
-                <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</span>
+                <span class="monogram-sop-shellbar" style="width: 24px; height: 24px; font-size: 9px; margin-right: 0;">{cfg.brand.monogram}</span>
+                <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">{cfg.brand.app_title}</span>
             </div>
-            <div style="font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 6px;">Integrated S&OP Platform</div>
+            <div style="font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 6px;">{cfg.brand.app_subtitle}</div>
             <div class="fiori-sidebar-week-pill">Semana {iso_week} • {iso_year}</div>
         </div>
         """
@@ -305,9 +308,11 @@ def render_dashboard_kpi_cards(engine, db):
     total_plantas = int(df_metrics['plantas'].iloc[0]) if not df_metrics.empty and pd.notnull(df_metrics['plantas'].iloc[0]) else 0
     area_ocupada = float(df_metrics['area_ocupada'].iloc[0]) if not df_metrics.empty and pd.notnull(df_metrics['area_ocupada'].iloc[0]) else 0.0
 
-    # Constantes operativas de capacidad
-    AREA_TOTAL_M2 = 64878.0
-    CAMAS_CAPACIDAD_TOTAL = 1120
+    # Constantes operativas de capacidad dinámicas (desde config_provider)
+    from app.core.config_provider import get_config
+    cfg = get_config()
+    AREA_TOTAL_M2 = cfg.get_area_m2()
+    CAMAS_CAPACIDAD_TOTAL = cfg.get_capacidad_camas()
 
     pct_area = (area_ocupada / AREA_TOTAL_M2 * 100) if AREA_TOTAL_M2 > 0 else 0.0
     area_libre = max(0.0, AREA_TOTAL_M2 - area_ocupada)

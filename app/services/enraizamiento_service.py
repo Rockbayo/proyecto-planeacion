@@ -47,10 +47,29 @@ def asegurar_sincronizacion_pedido_y_plan_detallado(db: Session = None, archivo_
             db.close()
 
 
-# Constantes Maestras de Enraizamiento y Propagación
-CAVIDADES_POR_BANDEJA = 112             # Bandeja estándar de propagación (112 alvéolos)
-DIAS_PERMANENCIA_BANCO = 21            # 3 semanas exactas bajo cámara de nebulización
-SEMANAS_ENRAIZAMIENTO = 3              # Desfase temporal hacia atrás: Sem_Siembra - 3
+# Constantes Maestras de Enraizamiento y Propagación (SSOT: config_provider)
+try:
+    from app.core.config_provider import get_config
+    _cfg_enr = get_config()
+    _gob = _cfg_enr.gobernanza
+    CAVIDADES_POR_BANDEJA = 112
+    DIAS_PERMANENCIA_BANCO = 21
+    SEMANAS_ENRAIZAMIENTO = 3
+    RENDIMIENTO_NORMAL = float(_gob.rend_prop_normal)
+    RENDIMIENTO_REFUERZO = float(_gob.rend_prop_refuerzo)
+    RENDIMIENTO_APRENDIZAJE = float(_gob.rend_prop_aprendizaje)
+    TOTAL_HORAS_SEMANA_ESTANDAR = float(_gob.jornada_prop_estandar_h)
+    TOTAL_HORAS_SEMANA_TEMPORADA = float(_gob.jornada_prop_temporada_h)
+except Exception:
+    CAVIDADES_POR_BANDEJA = 112
+    DIAS_PERMANENCIA_BANCO = 21
+    SEMANAS_ENRAIZAMIENTO = 3
+    RENDIMIENTO_NORMAL = 2016.0
+    RENDIMIENTO_REFUERZO = 1700.0
+    RENDIMIENTO_APRENDIZAJE = 1000.0
+    TOTAL_HORAS_SEMANA_ESTANDAR = 42.0
+    TOTAL_HORAS_SEMANA_TEMPORADA = 47.0
+
 ARCHIVO_INVENTARIO_RECEPCION = "Recepcion_Inventario_Esquejes.csv"
 ARCHIVO_INVENTARIO_LUNES = "Inventario_Esquejes_Lunes.csv"
 ARCHIVO_EJECUCION_REAL = "Ejecucion_Real_Enraizamiento.csv"
@@ -1821,8 +1840,14 @@ ESQUEJES_POR_CAMA_ESTANDAR = 5200
 BANDEJAS_POR_CAMA_ESTANDAR = 46       # 46 bandejas de 112 cavidades = 5,152 esquejes
 BANDEJAS_POR_MEDIA_CAMA = 23         # Compatibilidad legacy
 ESQUEJES_MEDIA_CAMA = 2600           # Compatibilidad legacy
-MINIMO_COMPENSACION_ESQUEJES = 5200  # Umbral mínimo agronómico de cama completa (5,200) para viabilizar compensación
-UMBRAL_DIFERENCIA_DESPRECIABLE = 500 # Diferencias ≤ 500 esquejes son despreciables (absorbidas en campo)
+try:
+    from app.core.config_provider import get_config
+    _gob_comp = get_config().gobernanza
+    MINIMO_COMPENSACION_ESQUEJES = float(_gob_comp.minimo_compensacion_esquejes)
+    UMBRAL_DIFERENCIA_DESPRECIABLE = float(_gob_comp.umbral_diferencia_despreciable)
+except Exception:
+    MINIMO_COMPENSACION_ESQUEJES = 5200  # Umbral mínimo agronómico de cama completa (5,200) para viabilizar compensación
+    UMBRAL_DIFERENCIA_DESPRECIABLE = 500 # Diferencias ≤ 500 esquejes son despreciables (absorbidas en campo)
 
 def calcular_transferencia_compensacion(needed: int, surplus_val: int) -> int:
     """

@@ -18,6 +18,13 @@ def isocalendar_to_string(dt: date) -> str:
 _CACHE_CURVAS_DINAMICAS = {}
 _CACHE_HISTORICO_MTIME = 0
 
+def _get_default_sede() -> str:
+    try:
+        from app.core.config_provider import get_config
+        return get_config().get_sede().codigo
+    except Exception:
+        return "CH"
+
 def limpiar_cache_curvas_dinamicas():
     """Invalida la caché en memoria de curvas dinámicas."""
     global _CACHE_HISTORICO_MTIME
@@ -317,7 +324,7 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
                                 tallos_est = esq_reales * pct
                                 if tallos_est > 0:
                                     forecast_records.append({
-                                        "Sede": "CH",
+                                        "Sede": _get_default_sede(),
                                         "Bloque": str(r_ej.get('Bloque_Destino', '')).strip() or "PROP",
                                         "Cama": "000",
                                         "Flor": flor_val,
@@ -358,7 +365,7 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
             continue
         seen_vars.add(v_key)
         lista_vars.append({
-            "Sede": "CH",
+            "Sede": _get_default_sede(),
             "Flor": v.flor,
             "Color": v.color,
             "Variedad": v.nombre
@@ -513,7 +520,7 @@ def generar_forecast_ml_live(db: Session, start_date: date = None, semanas_a_pro
             semana_del_año = int(sem_futura[4:])
             
             record = {
-                'Sede': 'CH', # Default
+                'Sede': _get_default_sede(),
                 'Flor': var.flor,
                 'Color': var.color,
                 'Variedad': var_name,

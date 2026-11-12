@@ -510,10 +510,16 @@ def generar_pdf_plano_siembra(res_siembra: dict) -> bytes:
     tot_band = kpis.get("total_bandejas", 0)
     today_str = date.today().strftime('%d/%m/%Y')
 
+    try:
+        from app.core.config_provider import get_config
+        razon_title = get_config().brand.razon_social.upper()
+    except Exception:
+        razon_title = "JARDINES DE CHÍA S.A.S."
+
     # 1. Encabezado Institucional
     header_data = [
         [
-            Paragraph("<b>JARDINES DE CHÍA S.A.S. — PLANO OPERATIVO DE SIEMBRA SEMANAL (CAMPO)</b>", title_style),
+            Paragraph(f"<b>{razon_title} — PLANO OPERATIVO DE SIEMBRA SEMANAL (CAMPO)</b>", title_style),
             Paragraph(f"<b>EMISIÓN REAL CERTIFICADA</b> | Fecha: {today_str}", subtitle_style)
         ],
         [

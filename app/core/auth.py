@@ -219,14 +219,17 @@ def render_login_screen(db: Session) -> bool:
     col_izq, col_centro, col_der = st.columns([1, 1.35, 1])
 
     with col_centro:
+        from app.core.config_provider import get_config
+        cfg = get_config()
+
         st.markdown(
-            """
+            f"""
             <div style="text-align: center; margin-top: 2rem; margin-bottom: 1.5rem;">
                 <h1 style="font-size: 2.1rem; margin-bottom: 0.2rem; color: #0F172A; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; justify-content: center; gap: 10px;">
-                    <span class="monogram-sop-shellbar" style="width: 34px; height: 34px; font-size: 13px;">S&OP</span>
-                    <span>INGOR PLANNING</span>
+                    <span class="monogram-sop-shellbar" style="width: 34px; height: 34px; font-size: 13px;">{cfg.brand.monogram}</span>
+                    <span>{cfg.brand.app_title}</span>
                 </h1>
-                <p style="color: #64748B; font-size: 0.92rem; margin-top: 0;">Plataforma Integrada de Operaciones y Planeación Agrícola (S&OP)</p>
+                <p style="color: #64748B; font-size: 0.92rem; margin-top: 0;">{cfg.brand.app_subtitle}</p>
                 <div style="height: 2px; background: linear-gradient(90deg, transparent, #334155, transparent); margin: 12px auto; width: 60%;"></div>
             </div>
             """,
@@ -265,11 +268,11 @@ def render_login_screen(db: Session) -> bool:
             )
 
         st.markdown(
-            """
+            f"""
             <div style="text-align: center; margin-top: 1.5rem; color: #94A3B8; font-size: 0.75rem;">
-                <div style="font-weight: 600; color: #64748B;">INGOR Planning Suite Enterprise v2.6</div>
+                <div style="font-weight: 600; color: #64748B;">{cfg.brand.app_title} Suite Enterprise {cfg.brand.app_version}</div>
                 <div>Diseñado y Desarrollado por: <span style="color: #2563EB; font-weight: 600;">Ing. Oscar Robayo</span></div>
-                <div style="margin-top: 3px;">© 2026 INGOR • Todos los derechos reservados</div>
+                <div style="margin-top: 3px;">{cfg.brand.copyright_text}</div>
             </div>
             """,
             unsafe_allow_html=True

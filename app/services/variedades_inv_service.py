@@ -521,7 +521,12 @@ def exportar_excel_sabana_desbotone(df_desb: pd.DataFrame, semana: int, anio: in
     # 1. TÍTULO EN FILA 1
     ws.merge_cells("A1:M1")
     cell_title = ws["A1"]
-    cell_title.value = "Programa Desbotone Semanal Jardines de Chía"
+    try:
+        from app.core.config_provider import get_config
+        nom_finca = get_config().brand.nombre_comercial
+    except Exception:
+        nom_finca = "Jardines de Chía"
+    cell_title.value = f"Programa Desbotone Semanal {nom_finca}"
     cell_title.font = Font(name="Segoe UI", size=13, bold=True, color="000000")
     cell_title.alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 28
@@ -677,7 +682,12 @@ def exportar_excel_sabana_arranques(df_arr: pd.DataFrame, semana: int, anio: int
     # 1. TÍTULO EN FILA 1
     ws.merge_cells("A1:F1")
     cell_title = ws["A1"]
-    cell_title.value = "Programa Arranques Semanal Jardines de Chía"
+    try:
+        from app.core.config_provider import get_config
+        nom_finca = get_config().brand.nombre_comercial
+    except Exception:
+        nom_finca = "Jardines de Chía"
+    cell_title.value = f"Programa Arranques Semanal {nom_finca}"
     cell_title.font = Font(name="Segoe UI", size=13, bold=True, color="000000")
     cell_title.alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 28

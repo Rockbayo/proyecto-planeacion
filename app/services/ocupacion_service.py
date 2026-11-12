@@ -60,59 +60,58 @@ def guardar_config_capacidad(cfg: dict):
         json.dump(cfg, f, indent=2, ensure_ascii=False)
 
 
-# Constantes Maestras de la Finca y Cronograma de Transición
-SEMANA_CORTE_REDUCCION_AREA = 202648     # Semana de corte: la reducción física se aplica a partir de S202648
+# Constantes Maestras de la Finca y Cronograma de Transición (SSOT: config_provider)
+try:
+    from app.core.config_provider import get_config
+    _cfg = get_config()
+    _sede = _cfg.get_sede("CH")
+    SEMANA_CORTE_REDUCCION_AREA = _sede.semana_corte_reduccion
+    CAMAS_COMERCIALES_TOTALES = _sede.camas_comerciales_actual
+    CAMAS_COMERCIALES_REDUCIDAS = _sede.camas_comerciales_reducida
+    CAMAS_INV_TOTALES = _sede.camas_inv
+    CAMAS_TOTALES_INSTALADAS = _sede.camas_totales_instaladas
+    CAMAS_TOTALES_POST_REDUCCION = _sede.camas_totales_post_reduccion
+    AREA_PRODUCTIVA_ACTUAL_M2 = _sede.area_productiva_actual_m2
+    AREA_PRODUCTIVA_REDUCIDA_M2 = _sede.area_productiva_reducida_m2
+    AREA_PRODUCTIVA_TOTAL_M2 = _sede.area_productiva_reducida_m2
+    AREA_PRODUCTIVA_ANTERIOR_M2 = _sede.area_productiva_actual_m2
+    ANCHO_CAMA_M = _sede.ancho_cama_m
+    LARGO_CAMA_M = _sede.largo_cama_m
+    AREA_NETA_CAMA_M2 = _sede.area_neta_cama_m2
+    META_TALLOS_M2_ANUAL = _sede.meta_tallos_m2_anual
+    PLAN_TALLOS_ANUAL_DEFAULT = _sede.plan_tallos_anual_default
+    CICLOS_ANUALES_PROMEDIO = _sede.ciclos_anuales_promedio
+except Exception:
+    SEMANA_CORTE_REDUCCION_AREA = 202648
+    CAMAS_COMERCIALES_TOTALES = 1168.0
+    CAMAS_COMERCIALES_REDUCIDAS = 1120.0
+    CAMAS_INV_TOTALES = 48.0
+    CAMAS_TOTALES_INSTALADAS = 1216.0
+    CAMAS_TOTALES_POST_REDUCCION = 1168.0
+    AREA_PRODUCTIVA_ACTUAL_M2 = 64878.0
+    AREA_PRODUCTIVA_REDUCIDA_M2 = 62212.0
+    AREA_PRODUCTIVA_TOTAL_M2 = 62212.0
+    AREA_PRODUCTIVA_ANTERIOR_M2 = 64878.0
+    ANCHO_CAMA_M = 1.20
+    LARGO_CAMA_M = 30.00
+    AREA_NETA_CAMA_M2 = 36.0
+    META_TALLOS_M2_ANUAL = 265.0
+    PLAN_TALLOS_ANUAL_DEFAULT = 15800000.0
+    CICLOS_ANUALES_PROMEDIO = 3.5
 
-# Capacidad de Camas Físicas
-CAMAS_COMERCIALES_TOTALES = 1168.0       # Camas en bloques 01 a 06 vigentes hoy (hasta S202647)
-CAMAS_REDUCIDAS_TOTALES = 48.0           # 6 naves en total: 48 camas (8 camas por nave)
-CAMAS_COMERCIALES_REDUCIDAS = 1120.0     # Capacidad comercial post-reducción (1,168 - 48)
-NAVES_REDUCIDAS_TOTALES = 6              # 2 naves en B01, 2 naves en B02, 2 naves en B03
-CAMAS_INV_TOTALES = 48.0                 # Bloque INV (Investigación / I+D, sin cambio)
-CAMAS_TOTALES_INSTALADAS = 1216.0        # 1,168 comerciales + 48 INV hoy
-CAMAS_TOTALES_POST_REDUCCION = 1168.0    # 1,120 comerciales + 48 INV post-reducción
-
-# Distribución por Bloque de la Reducción
+CAMAS_REDUCIDAS_TOTALES = 48.0
+NAVES_REDUCIDAS_TOTALES = 6
 NAVES_POR_BLOQUE_REDUCIDAS = {'01': 2, '02': 2, '03': 2, '04': 0, '05': 0, '06': 0, 'INV': 0}
 CAMAS_POR_BLOQUE_REDUCIDAS = {'01': 16.0, '02': 16.0, '03': 16.0, '04': 0.0, '05': 0.0, '06': 0.0, 'INV': 0.0}
 
 CAPACIDAD_BLOQUES_ACTUAL = {
-    '01': 240.0,  # 30 naves
-    '02': 160.0,  # 27 naves
-    '03': 184.0,  # 25 naves
-    '04': 232.0,  # 29 naves
-    '05': 160.0,  # 20 naves
-    '06': 192.0,  # 24 naves
-    'INV': 48.0   # 8 naves
+    '01': 240.0, '02': 160.0, '03': 184.0, '04': 232.0, '05': 160.0, '06': 192.0, 'INV': 48.0
 }
-
 CAPACIDAD_BLOQUES_REDUCIDA = {
-    '01': 224.0,  # 240 - 16 (28 naves, -2 naves)
-    '02': 144.0,  # 160 - 16 (25 naves, -2 naves)
-    '03': 168.0,  # 184 - 16 (23 naves, -2 naves)
-    '04': 232.0,  # 29 naves (sin cambio)
-    '05': 160.0,  # 20 naves (sin cambio)
-    '06': 192.0,  # 24 naves (sin cambio)
-    'INV': 48.0   # 8 naves (sin cambio)
+    '01': 224.0, '02': 144.0, '03': 168.0, '04': 232.0, '05': 160.0, '06': 192.0, 'INV': 48.0
 }
-
-# Alias para compatibilidad
 CAPACIDAD_BLOQUES = CAPACIDAD_BLOQUES_ACTUAL
-
-# Áreas Productivas Físicas
-AREA_PRODUCTIVA_ACTUAL_M2 = 64878.0       # Área productiva real comercial actual (hasta semana 202647)
-AREA_PRODUCTIVA_REDUCIDA_M2 = 62212.0     # Área productiva reducida a partir de semana 202648 (-2,666 m2, -4.11%)
-AREA_PRODUCTIVA_TOTAL_M2 = 62212.0        # Área comercial productiva régimen post-reducción
-AREA_PRODUCTIVA_ANTERIOR_M2 = 64878.0    # Área comercial previa
-FACTOR_AJUSTE_AREA = CAMAS_COMERCIALES_REDUCIDAS / CAMAS_COMERCIALES_TOTALES # 0.958904 (-4.1096%)
-
-ANCHO_CAMA_M = 1.20
-LARGO_CAMA_M = 30.00
-AREA_NETA_CAMA_M2 = ANCHO_CAMA_M * LARGO_CAMA_M  # 36.0 m2 (área neta cultivable aproximada)
-
-META_TALLOS_M2_ANUAL = 265.0             # Meta corporativa de productividad anual (apuntando a mejor aprovechamiento)
-PLAN_TALLOS_ANUAL_DEFAULT = 15800000.0   # Plan asignado anual aproximado
-CICLOS_ANUALES_PROMEDIO = 3.5            # Rotación promedio anual de la finca
+FACTOR_AJUSTE_AREA = CAMAS_COMERCIALES_REDUCIDAS / CAMAS_COMERCIALES_TOTALES
 
 def encontrar_archivo_planos_seccion() -> str:
     """Encuentra el archivo de Planos sección independientemente de la codificación de tildes."""

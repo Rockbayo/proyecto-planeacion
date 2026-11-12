@@ -36,6 +36,9 @@ def render_ocupacion_module(db):
     # 1. Cargar o Inicializar Datos de Capacidad
     inicializar_o_cargar_capacidad(db)
     df_estado_actual = obtener_estado_ocupacion_actual(db)
+    from app.core.config_provider import get_config
+    cfg = get_config(db)
+    sede_info = cfg.get_sede()
 
     # Métricas Globales
     df_comercial = df_estado_actual[df_estado_actual['Uso'] == 'Comercial']
@@ -78,7 +81,7 @@ def render_ocupacion_module(db):
             "title": "Capacidad y Libres",
             "value": f"{camas_com_tot:,}",
             "subvalue": "camas totales",
-            "badge": "1,168 Camas",
+            "badge": f"{camas_com_tot:,} Camas",
             "badge_bg": "#F1F5F9",
             "badge_color": "#475569",
             "subtext": f"Disponibles: {camas_com_lib:,} libres ({desglose_lib_str})"
@@ -94,9 +97,9 @@ def render_ocupacion_module(db):
         },
         {
             "title": "Rotación y Ciclos",
-            "value": f"{CICLOS_ANUALES_PROMEDIO:.1f}",
+            "value": f"{sede_info.ciclos_anuales_promedio:.1f}",
             "subvalue": "ciclos/año",
-            "badge": f"Meta: {META_TALLOS_M2_ANUAL:.0f} t/m²",
+            "badge": f"Meta: {sede_info.meta_tallos_m2_anual:.0f} t/m²",
             "badge_bg": "#ECFDF5",
             "badge_color": "#047857",
             "subtext": "Duración media: ~14.9 sem / ciclo"

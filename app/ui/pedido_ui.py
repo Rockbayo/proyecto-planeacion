@@ -12,29 +12,39 @@ from app.ui.styles import render_fiori_table_html
 
 def obtener_semanas_temporada_alta() -> dict[str, str]:
     """
-    Obtiene dinámicamente las semanas de alta temporada y su nombre desde config_temporadas.json.
-    Permite operar en cualquier año (2026, 2027, 2028...) de forma atemporal y configurable.
+    Obtiene dinámicamente las semanas de alta temporada desde config_provider (fallback config_temporadas.json).
+    Permite operar en cualquier año de forma atemporal y configurable.
     Retorna un diccionario { '202715': 'Madres', '202703': 'San Valentín', ... }
     """
     mapa_temporadas = {}
-    if os.path.exists("config_temporadas.json"):
-        try:
+    try:
+        from app.core.config_provider import get_config
+        temps = get_config().get_temporadas()
+        if not temps and os.path.exists("config_temporadas.json"):
             with open("config_temporadas.json", "r", encoding="utf-8") as f:
                 temps = json.load(f)
-            for t in temps:
-                nombre = t.get("Temporada", "").strip()
-                domingo = t.get("Domingo Activo", False)
-                if domingo or any(p in nombre.lower() for p in ["madre", "valentin", "navidad", "fall"]):
-                    s_ini = int(str(t.get("Semana Inicio")).replace('.0', ''))
-                    s_fin = int(str(t.get("Semana Fin")).replace('.0', ''))
-                    for s_val in range(s_ini, s_fin + 1):
-                        mapa_temporadas[str(s_val)] = nombre
-        except Exception:
-            pass
+        for t in temps:
+            nombre = t.get("Temporada", "").strip()
+            domingo = t.get("Domingo Activo", False)
+            if domingo or any(p in nombre.lower() for p in ["madre", "valentin", "navidad", "fall"]):
+                s_ini = int(str(t.get("Semana Inicio")).replace('.0', ''))
+                s_fin = int(str(t.get("Semana Fin")).replace('.0', ''))
+                for s_val in range(s_ini, s_fin + 1):
+                    mapa_temporadas[str(s_val)] = nombre
+    except Exception:
+        pass
     return mapa_temporadas
 
 def cargar_parametros_capacidad_general() -> dict:
-    """Carga parámetros atemporales de capacidad desde config_capacidad.json."""
+    """Carga parámetros de capacidad desde config_provider (fallback config_capacidad.json)."""
+    try:
+        from app.core.config_provider import get_config
+        cfg = get_config()
+        sede = cfg.get_sede()
+        if sede.capacidad_bloques_json:
+            return json.loads(sede.capacidad_bloques_json)
+    except Exception:
+        pass
     if os.path.exists("config_capacidad.json"):
         try:
             with open("config_capacidad.json", "r", encoding="utf-8") as f:

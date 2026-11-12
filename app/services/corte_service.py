@@ -86,6 +86,18 @@ HORAS_BASE_TEMPORADA = {
 }
 TOTAL_HORAS_SEMANA_TEMPORADA = sum(HORAS_BASE_TEMPORADA.values())  # 46.5h efectivas
 
+# Sincronización dinámica desde config_provider
+try:
+    from app.core.config_provider import get_config
+    _cfg_corte = get_config()
+    _fest = _cfg_corte.get_festivos()
+    if _fest:
+        FESTIVOS_COLOMBIA.update(_fest)
+    TOTAL_HORAS_SEMANA_ESTANDAR = float(_cfg_corte.gobernanza.jornada_corte_estandar_h)
+    TOTAL_HORAS_SEMANA_TEMPORADA = float(_cfg_corte.gobernanza.jornada_corte_temporada_h)
+except Exception:
+    pass
+
 # Proporción de distribución de flor del sábado pre-temporada
 SPLIT_SABADO_DEFAULT = {
     "Daisy": {"Viernes": 0.50, "Domingo": 0.50},

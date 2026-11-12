@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 from app.ui.styles import render_fiori_table_html, render_fiori_kpi_cards
 
 def render_actas_module(db: Session):
-    finca_global = "CH"
+    from app.core.config_provider import get_config
+    cfg = get_config(db)
+    finca_global = cfg.get_sede().codigo
 
     # Cargar registros de la base de datos
     dist_records = db.query(DistribucionMVA).filter(DistribucionMVA.finca.in_([finca_global, "ALL"])).all()

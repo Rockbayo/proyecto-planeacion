@@ -564,14 +564,35 @@ def integrar_reporte_al_datalake(df_nuevo: pd.DataFrame, db: Session) -> tuple:
 
 
 def cargar_parametros_calibrados():
-
     """
-
     Carga los parámetros óptimos calculados por la última ejecución de Machine Learning.
-
-    Si no existen o no están calibrados, retorna estructura con valores base.
-
+    Lee directamente desde config_provider (SSOT en SQLite) con fallback a JSON.
     """
+    try:
+        from app.core.config_provider import get_config
+        cfg = get_config()
+        por_flor_cfg = {}
+        for esp_name, esp_obj in cfg.especies.items():
+            por_flor_cfg[esp_name] = {
+                "alpha": esp_obj.alpha_calibrado,
+                "ponderacion_%": int(esp_obj.alpha_calibrado * 100),
+                "num_ciclos": esp_obj.num_ciclos_calibrado,
+                "wape_%": esp_obj.wape_pct,
+                "bias_%": esp_obj.bias_pct
+            }
+        if por_flor_cfg:
+            return {
+                "por_flor": por_flor_cfg,
+                "global": {"alpha": cfg.gobernanza.alpha_global_default, "ponderacion_%": int(cfg.gobernanza.alpha_global_default * 100), "num_ciclos": cfg.gobernanza.num_ciclos_global_default, "wape_%": None, "bias_%": None},
+                "alpha": cfg.gobernanza.alpha_global_default,
+                "ponderacion_%": int(cfg.gobernanza.alpha_global_default * 100),
+                "num_ciclos": cfg.gobernanza.num_ciclos_global_default,
+                "fecha_calibracion": "SSOT SQLite",
+                "wape_%": None,
+                "origen": "Parametros SQLite (Gobernanza)"
+            }
+    except Exception:
+        pass
 
     default_resp = {
 
@@ -668,8 +689,31 @@ def guardar_parametros_calibrados(resultado: dict):
     clean_dict = sanitize(resultado)
 
     with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
-
         json.dump(clean_dict, f, indent=4, ensure_ascii=False)
+
+    # Sincronización atómica con SQLite (SSOT)
+    try:
+        from app.core.database import SessionLocal
+        from app.models.config_models import EspecieCultivoConfig
+        from app.core.config_provider import invalidate_config_cache
+        db_cal = SessionLocal()
+        try:
+            por_flor = clean_dict.get("por_flor", {})
+            for fl_name, fl_data in por_flor.items():
+                esp_row = db_cal.query(EspecieCultivoConfig).filter_by(nombre=fl_name).first()
+                if esp_row:
+                    esp_row.alpha_calibrado = float(fl_data.get("alpha", esp_row.alpha_calibrado))
+                    esp_row.num_ciclos_calibrado = int(fl_data.get("num_ciclos", esp_row.num_ciclos_calibrado))
+                    if "wape_%" in fl_data and fl_data["wape_%"] is not None:
+                        esp_row.wape_pct = float(fl_data["wape_%"])
+                    if "bias_%" in fl_data and fl_data["bias_%"] is not None:
+                        esp_row.bias_pct = float(fl_data["bias_%"])
+            db_cal.commit()
+            invalidate_config_cache()
+        finally:
+            db_cal.close()
+    except Exception as e:
+        logger.warning(f"No se pudo sincronizar calibración con SQLite: {e}")
 
 
 

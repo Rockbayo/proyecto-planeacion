@@ -697,10 +697,14 @@ def render_curvas_module(db):
         # -------------------------------------------------------------
         with tab_desb:
             c_head_d, c_btn_d = st.columns([3.0, 2.0], vertical_alignment="bottom")
+            from app.core.config_provider import get_config
+            cfg = get_config()
+            nom_finca = cfg.brand.nombre_comercial
+
             with c_head_d:
                 st.markdown(f'''
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
-                    <h4 style="margin: 0; color: #0F172A; font-weight: 700;">Programa Desbotone Semanal Jardines de Chía</h4>
+                    <h4 style="margin: 0; color: #0F172A; font-weight: 700;">Programa Desbotone Semanal {nom_finca}</h4>
                     <span style="background-color: #D9EAD3; color: #145A32; font-weight: 800; font-size: 0.82rem; padding: 3px 10px; border-radius: 4px; border: 1px solid #82E0AA;">
                         Sem_Desb: {anio_sel}{int(semana_sel):02d}
                     </span>
@@ -773,7 +777,7 @@ def render_curvas_module(db):
             with c_head_a:
                 st.markdown(f'''
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
-                    <h4 style="margin: 0; color: #0F172A; font-weight: 700;">Programa Arranques Semanal Jardines de Chía</h4>
+                    <h4 style="margin: 0; color: #0F172A; font-weight: 700;">Programa Arranques Semanal {nom_finca}</h4>
                     <span style="background-color: #D9EAD3; color: #145A32; font-weight: 800; font-size: 0.82rem; padding: 3px 10px; border-radius: 4px; border: 1px solid #82E0AA;">
                         Sem_Arranque: {anio_sel}{int(semana_sel):02d}
                     </span>
