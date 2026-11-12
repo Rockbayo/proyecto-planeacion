@@ -1277,7 +1277,7 @@ elif modulo == "Programación Diaria y Temporadas":
         "2027-12-25": "Navidad"
     }
 
-    DIAS_SEMANA_NOMBRES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+    DIAS_SEMANA_NOMBRES = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
 
     def detectar_festivos_semana(sem_str):
         festivos = []
@@ -1286,11 +1286,12 @@ elif modulo == "Programación Diaria y Temporadas":
             y = int(s_clean[:4])
             w = int(s_clean[4:])
             lunes = date.fromisocalendar(y, w, 1)
-            for i in range(7):
-                curr = lunes + timedelta(days=i)
+            domingo = lunes - timedelta(days=1)
+            for i, nom_dia in enumerate(DIAS_SEMANA_NOMBRES):
+                curr = domingo + timedelta(days=i)
                 curr_str = curr.strftime("%Y-%m-%d")
                 if curr_str in FESTIVOS_COLOMBIA:
-                    festivos.append((DIAS_SEMANA_NOMBRES[i], FESTIVOS_COLOMBIA[curr_str], curr_str))
+                    festivos.append((nom_dia, FESTIVOS_COLOMBIA[curr_str], curr_str))
         except Exception:
             pass
         return festivos
@@ -1381,20 +1382,67 @@ elif modulo == "Programación Diaria y Temporadas":
             st.caption(f"ℹ️ **Festivos oficiales detectados en Colombia para esta semana:** {nombres_fest}.")
 
         # 2. Configurar capacidad laboral horaria según temporada y festivos
+        from app.services.enraizamiento_service import sumar_semanas_iso
+
+        sem_tgt_clean = str(semana_target).split('.')[0].strip()
+        sem_sig_clean = str(sumar_semanas_iso(sem_tgt_clean, 1))
+        sem_prev_clean = str(sumar_semanas_iso(sem_tgt_clean, -1))
+
+        SPLIT_SABADO_DEFAULT = {
+            "Daisy": {"Viernes": 0.50, "Domingo": 0.50},
+            "Cushion": {"Viernes": 0.30, "Domingo": 0.70},
+            "Novelty": {"Viernes": 0.35, "Domingo": 0.65}
+        }
+
+        s_pre = None
+        s_ini = None
         es_temporada_domingo = False
         try:
-            sem_tgt_int = int(str(semana_target).split('.')[0].strip())
+            sem_tgt_int = int(sem_tgt_clean)
             for s in saved_seasons:
                 ini = int(float(s.get("Semana Inicio", 0)))
                 fin = int(float(s.get("Semana Fin", 0)))
-                if ini <= sem_tgt_int <= fin:
-                    if s.get("Domingo Activo", False) or "valentin" in str(s.get("Temporada", "")).lower() or "madres" in str(s.get("Temporada", "")).lower():
-                        es_temporada_domingo = True
-                        break
+                dom_act = s.get("Domingo Activo", False) or "valentin" in str(s.get("Temporada", "")).lower() or "madres" in str(s.get("Temporada", "")).lower()
+                if int(sem_sig_clean) == ini and dom_act:
+                    s_pre = s
+                if sem_tgt_int == ini and dom_act:
+                    s_ini = s
+                if ini <= sem_tgt_int <= fin and dom_act:
+                    es_temporada_domingo = True
         except Exception:
             pass
 
-        horas = HORAS_JORNADA_TEMPORADA.copy() if es_temporada_domingo else HORAS_JORNADA.copy()
+        HORAS_BASE_ESTANDAR = {
+            "Domingo": 0.0,
+            "Lunes": 7.5,
+            "Martes": 7.5,
+            "Miércoles": 7.0,
+            "Jueves": 7.5,
+            "Viernes": 7.0,
+            "Sábado": 5.0
+        }
+        HORAS_BASE_TEMPORADA = {
+            "Domingo": 5.0,
+            "Lunes": 7.5,
+            "Martes": 7.5,
+            "Miércoles": 7.0,
+            "Jueves": 7.5,
+            "Viernes": 7.0,
+            "Sábado": 5.0
+        }
+
+        # En la semana previa a temporada alta, el sábado no se corta (0h)
+        if s_pre:
+            horas = HORAS_BASE_ESTANDAR.copy()
+            horas["Domingo"] = 0.0
+            horas["Sábado"] = 0.0
+            lbl_jornada = f"Pre-Temporada ({s_pre.get('Temporada', '')}) - Sábado Sin Corte"
+        elif es_temporada_domingo:
+            horas = HORAS_BASE_TEMPORADA.copy()
+            lbl_jornada = "Temporada Pico (Domingo Activo)"
+        else:
+            horas = HORAS_BASE_ESTANDAR.copy()
+            lbl_jornada = "Jornada Estándar"
 
         # Anular horas en días festivos / no laborables
         for d_fest in dias_festivos:
@@ -1402,20 +1450,31 @@ elif modulo == "Programación Diaria y Temporadas":
                 horas[d_fest] = 0.0
 
         total_horas_efectivas = sum(horas.values())
-
-        # Porcentajes base
-        pct_base_raw = {dia: (h / total_horas_efectivas) * 100.0 if total_horas_efectivas > 0 else 0.0 for dia, h in horas.items()}
-        pct_base_int = ajustar_porcentajes_enteros(pct_base_raw)
+        tot_h_std = sum(HORAS_BASE_ESTANDAR.values()) or 41.5
+        pct_sab_teorico = (HORAS_BASE_ESTANDAR.get("Sábado", 5.0) / tot_h_std) * 100.0
 
         flores_db = sorted(list(set([v.flor for v in db.query(Variedad).all() if v.flor])))
         config_diario = {}
+
         for flor in flores_db:
-            c = pct_base_int.copy()
-            c["Total"] = sum(pct_base_int.values())
-            config_diario[flor] = c
+            if s_pre:
+                split_cfg = s_pre.get("Distribucion Sabado Previo", {}).get(flor, SPLIT_SABADO_DEFAULT.get(flor, {"Viernes": 0.40, "Domingo": 0.60}))
+                pct_v_sab = split_cfg["Viernes"] * pct_sab_teorico
+                p_base = {d: (HORAS_BASE_ESTANDAR[d] / tot_h_std) * 100.0 for d in DIAS_SEMANA_NOMBRES}
+                p_base["Sábado"] = 0.0
+                p_base["Viernes"] += pct_v_sab
+                p_base["Domingo"] = 0.0
+                tot_p = sum(p_base.values())
+                p_norm = {d: (val / tot_p * 100.0) if tot_p > 0 else 0.0 for d, val in p_base.items()}
+                config_diario[flor] = ajustar_porcentajes_enteros(p_norm)
+                config_diario[flor]["Total"] = sum(config_diario[flor].values())
+            else:
+                pct_base_raw = {dia: (h / total_horas_efectivas) * 100.0 if total_horas_efectivas > 0 else 0.0 for dia, h in horas.items()}
+                config_diario[flor] = ajustar_porcentajes_enteros(pct_base_raw)
+                config_diario[flor]["Total"] = sum(config_diario[flor].values())
 
         df_config = pd.DataFrame(config_diario).T.reset_index().rename(columns={"index": "Flor"})
-        dias_cols = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo", "Total"]
+        dias_cols = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Total"]
         cols_cfg_order = ["Flor"] + dias_cols
         format_config = {d: "{:.0f}%" for d in dias_cols}
 
@@ -1430,22 +1489,33 @@ elif modulo == "Programación Diaria y Temporadas":
         dias_con_actividad = len([d for d, h in horas.items() if h > 0])
         operarios_req = 0.0
 
-        lbl_jornada = "Temporada Pico (Domingo Activo)" if es_temporada_domingo else "Jornada Estándar"
         if dias_festivos:
             lbl_jornada += f" ({len(dias_festivos)} festivo{'s' if len(dias_festivos) > 1 else ''})"
-        bg_jornada = "#FFFBEB" if es_temporada_domingo else ("#F1F5F9" if dias_festivos else "#ECFDF5")
-        col_jornada = "#D97706" if es_temporada_domingo else ("#475569" if dias_festivos else "#047857")
+        bg_jornada = "#FFFBEB" if (es_temporada_domingo or s_pre) else ("#F1F5F9" if dias_festivos else "#ECFDF5")
+        col_jornada = "#D97706" if (es_temporada_domingo or s_pre) else ("#475569" if dias_festivos else "#047857")
 
         if semana_target in df_52.columns:
             df_week = df_52[['Flor', 'Color', 'Variedad', semana_target]].copy()
             df_week = df_week[df_week[semana_target] > 0].reset_index(drop=True)
 
+            # Si es inicio de temporada alta, recuperar la flor retenida del sábado previo
+            extra_domingo_map = {}
+            if s_ini and sem_prev_clean in df_52.columns:
+                df_prev_w = df_52[['Flor', 'Variedad', sem_prev_clean]].copy()
+                for _, r_pw in df_prev_w.iterrows():
+                    v_pw = r_pw[sem_prev_clean]
+                    if v_pw > 0:
+                        fl_pw = r_pw['Flor']
+                        split_cfg = s_ini.get("Distribucion Sabado Previo", {}).get(fl_pw, SPLIT_SABADO_DEFAULT.get(fl_pw, {"Viernes": 0.40, "Domingo": 0.60}))
+                        t_sab_teor = v_pw * (HORAS_BASE_ESTANDAR.get("Sábado", 5.0) / tot_h_std)
+                        extra_domingo_map[r_pw['Variedad']] = int(round(t_sab_teor * split_cfg["Domingo"]))
+
             records_diarios = []
-            records_pcts = []
 
             for _, row in df_week.iterrows():
                 flor = row['Flor']
-                pcts_enteros = config_diario.get(flor, pct_base_int)
+                var = row['Variedad']
+                pcts_enteros = config_diario.get(flor, config_diario.get('Daisy', {}))
                 vol_semanal = int(round(row[semana_target]))
 
                 tallos_floors = {d: int(math.floor(vol_semanal * (pcts_enteros[d] / 100.0))) for d in DIAS_SEMANA_NOMBRES}
@@ -1456,11 +1526,15 @@ elif modulo == "Programación Diaria y Temporadas":
                 for i in range(faltante):
                     tallos_diarios[dias_ord[i % len(dias_ord)]] += 1
 
+                # Si es inicio de temporada, Domingo absorbe la flor retenida del sábado previo
+                extra_d = extra_domingo_map.get(var, 0)
+                tallos_diarios["Domingo"] += extra_d
+
                 rec = {
                     "Flor": flor,
                     "Color": row['Color'],
-                    "Variedad": row['Variedad'],
-                    "Vol. Semanal": vol_semanal
+                    "Variedad": var,
+                    "Vol. Semanal": vol_semanal + extra_d
                 }
                 rec.update(tallos_diarios)
                 rec["Total Tallos"] = sum(tallos_diarios.values())
@@ -1468,7 +1542,7 @@ elif modulo == "Programación Diaria y Temporadas":
 
             if records_diarios:
                 df_diario = pd.DataFrame(records_diarios)
-                tot_vol_sem = int(df_diario['Vol. Semanal'].sum())
+                tot_vol_sem = int(df_diario['Total Tallos'].sum())
                 num_vars_act = len(df_diario)
                 sumas_dias = {d: int(df_diario[d].sum()) for d in DIAS_SEMANA_NOMBRES}
                 dias_con_corte = [d for d, v in sumas_dias.items() if v > 0]
@@ -1542,12 +1616,22 @@ elif modulo == "Programación Diaria y Temporadas":
             <div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-left: 4px solid #0057D2; border-radius: 8px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); min-height: 140px;">
                 <div style="font-weight: 700; color: #1E293B; margin-bottom: 6px; font-size: 0.88rem;">⚖️ Capacidad Laboral Reglamentaria</div>
                 <div style="color: #475569; font-size: 0.80rem; line-height: 1.5;">
-                    • <b>Jornada Estándar:</b> {TOTAL_HORAS_SEMANA_ESTANDAR:.1f}h efectivas/sem (L-J 7.5h, V 7.0h con deducción de 30 min almuerzo; Sábado 5.0h).<br/>
+                    • <b>Semana Operativa:</b> Domingo a Sábado (7 días de ciclo).<br/>
+                    • <b>Jornada Estándar:</b> {TOTAL_HORAS_SEMANA_ESTANDAR:.1f}h efectivas/sem (Dom 0.0h; L-J 7.5h, V 7.0h; Sáb 5.0h).<br/>
                     • <b>Temporadas Pico (SV / Madres):</b> {TOTAL_HORAS_SEMANA_TEMPORADA:.1f}h efectivas (+5.0h Domingo activo).<br/>
-                    • <b>Festivos Aplicados:</b> {len(dias_festivos)} día(s) no laborable(s) con 0 horas.
+                    • <b>Pre-Temporada (Aguante y Apriete):</b> Sábado sin corte (0h). Flor transferida al Viernes (Daisy 50%, Cushion 30%, Novelty 35%) y resto aguantado al Domingo de apertura.
                 </div>
             </div>
             """, unsafe_allow_html=True)
+
+        if s_pre:
+            st.info(f"🌿 **Semana Pre-Temporada ({s_pre.get('Temporada', 'Alta')}):** El Sábado no se realiza corte. "
+                    f"Se aplicó el apriete de corte al Viernes (Daisy: 50%, Cushion: 30%, Novelty: 35%) "
+                    f"y la flor restante se aguantará en cama para cosecharse el Domingo de apertura de temporada.")
+        elif s_ini:
+            tot_extra_d = sum(extra_domingo_map.values()) if 'extra_domingo_map' in locals() else 0
+            st.success(f"🏆 **Semana de Apertura de Temporada ({s_ini.get('Temporada', 'Alta')}):** "
+                       f"El Domingo percibe **+{tot_extra_d:,.0f} tallos adicionales** retenidos en cama desde el Sábado pre-temporada.")
 
         st.markdown("---")
 
@@ -1619,11 +1703,13 @@ elif modulo == "Programación Diaria y Temporadas":
         # Consolidar por temporada
         season_records = []
         semanas_cubiertas = set()
+        tot_extra_temporadas = 0.0
 
         for s in saved_seasons:
             s_name = s.get("Temporada", "Sin nombre")
             s_ini = int(float(s.get("Semana Inicio", 0)))
             s_fin = int(float(s.get("Semana Fin", 0)))
+            dom_act = s.get("Domingo Activo", False) or "valentin" in str(s_name).lower() or "madres" in str(s_name).lower()
 
             sems_in_s = [
                 c for c in cols_hz
@@ -1633,6 +1719,23 @@ elif modulo == "Programación Diaria y Temporadas":
 
             demanda_t = float(plan_series_s[sems_in_s].sum()) if sems_in_s else 0.0
             oferta_t = float(df_proj_tot[sems_in_s].sum()) if sems_in_s else 0.0
+
+            # Si la temporada arranca en domingo con corte activo, percibe la flor retenida del sábado previo
+            extra_t = 0.0
+            if dom_act and s_ini > 0:
+                from app.services.enraizamiento_service import sumar_semanas_iso
+                sem_prev_ini = str(sumar_semanas_iso(str(s_ini), -1))
+                if sem_prev_ini in cols_hz:
+                    tot_h_std = sum(HORAS_BASE_ESTANDAR.values()) or 41.5
+                    df_prev_s = df_52[['Flor', sem_prev_ini]].copy()
+                    for f_name, f_grp in df_prev_s.groupby('Flor'):
+                        vol_f = f_grp[sem_prev_ini].sum()
+                        split_cfg = s.get("Distribucion Sabado Previo", {}).get(f_name, SPLIT_SABADO_DEFAULT.get(f_name, {"Viernes": 0.40, "Domingo": 0.60}))
+                        t_sab = vol_f * (HORAS_BASE_ESTANDAR.get("Sábado", 5.0) / tot_h_std)
+                        extra_t += t_sab * split_cfg["Domingo"]
+
+            oferta_t += extra_t
+            tot_extra_temporadas += extra_t
             dif_t = oferta_t - demanda_t
             pct_t = (oferta_t / demanda_t * 100.0) if demanda_t > 0 else (100.0 if oferta_t > 0 else 0.0)
 
@@ -1650,7 +1753,7 @@ elif modulo == "Programación Diaria y Temporadas":
         sems_resto = [c for c in cols_hz if c not in semanas_cubiertas]
         if sems_resto:
             demanda_r = float(plan_series_s[sems_resto].sum())
-            oferta_r = float(df_proj_tot[sems_resto].sum())
+            oferta_r = max(0.0, float(df_proj_tot[sems_resto].sum()) - tot_extra_temporadas)
             dif_r = oferta_r - demanda_r
             pct_r = (oferta_r / demanda_r * 100.0) if demanda_r > 0 else (100.0 if oferta_r > 0 else 0.0)
             season_records.append({

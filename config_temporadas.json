@@ -15,13 +15,41 @@
         "Temporada": "San valentin",
         "Semana Inicio": 202703,
         "Semana Fin": 202705,
-        "Domingo Activo": true
+        "Domingo Activo": true,
+        "Distribucion Sabado Previo": {
+            "Daisy": {
+                "Viernes": 0.50,
+                "Domingo": 0.50
+            },
+            "Cushion": {
+                "Viernes": 0.30,
+                "Domingo": 0.70
+            },
+            "Novelty": {
+                "Viernes": 0.35,
+                "Domingo": 0.65
+            }
+        }
     },
     {
         "Temporada": "Madres",
         "Semana Inicio": 202715,
         "Semana Fin": 202717,
-        "Domingo Activo": true
+        "Domingo Activo": true,
+        "Distribucion Sabado Previo": {
+            "Daisy": {
+                "Viernes": 0.50,
+                "Domingo": 0.50
+            },
+            "Cushion": {
+                "Viernes": 0.30,
+                "Domingo": 0.70
+            },
+            "Novelty": {
+                "Viernes": 0.35,
+                "Domingo": 0.65
+            }
+        }
     },
     {
         "Temporada": "Summer",
