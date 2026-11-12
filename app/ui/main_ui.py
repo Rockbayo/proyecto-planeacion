@@ -61,39 +61,52 @@ from app.core.auth import (
 )
 
 if not is_authenticated():
-    from datetime import date
-    _today = date.today()
-    _iso_y, _iso_w, _ = _today.isocalendar()
-    with st.sidebar:
-        st.markdown('<div class="sidebar-rail-brand"><span class="monogram-sop-shellbar" style="width: 28px; height: 28px; font-size: 10px; margin-right: 0;">S&OP</span></div>', unsafe_allow_html=True)
-        st.markdown(
-            f"""
-            <div class="sidebar-expanded-only">
-                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
-                    <span class="monogram-sop-shellbar" style="width: 24px; height: 24px; font-size: 9px; margin-right: 0;">S&OP</span>
-                    <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</span>
-                </div>
-                <div style="font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 6px;">Integrated S&OP Platform</div>
-                <div class="fiori-sidebar-week-pill">Semana {_iso_w} • {_iso_y}</div>
-                <hr style="margin: 8px 0; border: none; border-top: 1px solid var(--border-subtle);" />
-                <div style="background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%); border: 1px solid #CBD5E1; border-radius: 6px; padding: 12px; margin-top: 10px; box-shadow: inset 0 1px 0 #FFFFFF, 0 1px 3px rgba(15, 23, 42, 0.05);">
-                    <div style="font-weight: 600; font-size: 0.88rem; color: var(--text-primary); margin-bottom: 4px;">Acceso Restringido</div>
-                    <div style="font-size: 0.80rem; color: var(--text-secondary); line-height: 1.4;">
-                        Por favor inicia sesión en la pantalla central para desbloquear los módulos y tableros de planeación.
-                    </div>
-                </div>
-                <div class="sidebar-credits-card" style="margin-top: 1.5rem;">
-                    <div style="font-weight: 700; font-size: 0.80rem; color: var(--text-primary);">INGOR Planning</div>
-                    <div style="font-size: 0.70rem; color: var(--text-secondary); margin-top: 2px;">Diseño y Desarrollo de Plataforma:</div>
-                    <div style="font-size: 0.78rem; font-weight: 700; color: var(--accent-primary); margin-top: 1px;">Ing. Oscar Robayo</div>
-                    <div style="font-size: 0.67rem; color: var(--text-muted); margin-top: 4px; border-top: 1px solid var(--border-subtle); padding-top: 4px;">
-                        v2.6 Enterprise • © 2026 INGOR
-                    </div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+    # Ocultar completamente barra lateral y botón de control en la pantalla de autenticación
+    st.markdown(
+        """
+        <style>
+        /* Ocultar barra lateral y botón de control mientras no haya sesión activa */
+        [data-testid="stSidebar"],
+        section[data-testid="stSidebar"],
+        [data-testid="collapsedControl"],
+        [data-testid="stSidebarCollapsedControl"],
+        button[data-testid="stSidebarCollapseButton"],
+        header[data-testid="stHeader"] [data-testid="collapsedControl"],
+        header[data-testid="stHeader"] [data-testid="stSidebarCollapsedControl"],
+        header[data-testid="stHeader"] button,
+        div[data-testid="stSidebarUserContent"] {
+            display: none !important;
+            visibility: hidden !important;
+            width: 0 !important;
+            height: 0 !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        /* Pantalla completa para login sin desfase lateral */
+        [data-testid="stAppViewContainer"],
+        [data-testid="stAppViewContainer"]:has(section[data-testid="stSidebar"]) {
+            margin-left: 0 !important;
+            padding-left: 0 !important;
+        }
+
+        div[data-testid="stMain"] {
+            margin-left: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+        }
+
+        .main .block-container {
+            max-width: 100% !important;
+            padding-top: 2rem !important;
+            padding-bottom: 2rem !important;
+            padding-left: 1rem !important;
+            padding-right: 1rem !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
 
     render_login_screen(db)
     try:

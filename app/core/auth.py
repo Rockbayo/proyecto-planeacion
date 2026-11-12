@@ -252,7 +252,7 @@ def render_login_screen(db: Session) -> bool:
                         st.success(f"Bienvenido, {usuario_db.nombre_completo} ({usuario_db.rol}).")
                         st.rerun()
 
-        with st.expander("ℹ️ Accesos Rápidos de Prueba (Entorno Seguro)", expanded=True):
+        with st.expander("Accesos Rápidos de Prueba (Entorno Seguro)", expanded=True):
             st.markdown(
                 """
                 | Rol | Usuario | Contraseña | Nivel de Acceso |
