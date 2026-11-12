@@ -81,7 +81,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
     with col_chart:
         with st.container(border=True):
             st.markdown(
-                "##### 📈 Proyección S&OP Consolidada",
+                "##### Proyección S&OP Consolidada",
                 help="Comparativa entre la demanda acordada en el Plan Maestro de Producción y la cosecha viva proyectada en campo."
             )
             semanas_demo = [f"S{w}" for w in range(202647, 202654)] + [f"S2027{w:02d}" for w in range(1, 17)]
@@ -93,20 +93,20 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
             oferta_est = [d * 0.96 + (15000 if i % 2 == 0 else -10000) for i, d in enumerate(demanda_est)]
 
             fig = go.Figure()
+            fig.add_trace(go.Bar(
+                x=semanas_demo,
+                y=oferta_est,
+                name='Cosecha Proyectada (Oferta)',
+                marker_color='#3B82F6',
+                opacity=0.85
+            ))
             fig.add_trace(go.Scatter(
                 x=semanas_demo,
                 y=demanda_est,
                 mode='lines+markers',
                 name='Plan Maestro (Demanda)',
-                line=dict(color='#2563EB', width=2.5),
-                marker=dict(size=5)
-            ))
-            fig.add_trace(go.Bar(
-                x=semanas_demo,
-                y=oferta_est,
-                name='Cosecha Proyectada (Oferta)',
-                marker_color='#059669',
-                opacity=0.75
+                line=dict(color='#1E293B', width=2.5),
+                marker=dict(size=5, color='#1E293B')
             ))
 
             fig.update_layout(
@@ -121,7 +121,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
     with col_side:
         with st.container(border=True):
             st.markdown(
-                "##### 🌺 Distribución por Tipo de Flor",
+                "##### Distribución por Tipo de Flor",
                 help="Participación porcentual y número de camas sembradas actualmente por especie floral."
             )
             df_flor_dist = pd.DataFrame([
@@ -133,7 +133,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                 labels=df_flor_dist['Flor'],
                 values=df_flor_dist['Camas'],
                 hole=0.55,
-                marker=dict(colors=['#059669', '#2563EB', '#7C3AED']),
+                marker=dict(colors=['#1E3A8A', '#334155', '#0F766E', '#64748B']),
                 textinfo='label+percent'
             )])
             fig_pie.update_layout(
@@ -148,26 +148,25 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
     exp_alertas, exp_horizonte, exp_accesos = st.columns(3)
 
     with exp_alertas:
-        with st.expander("🚨 Alertas y Puntos Críticos S&OP", expanded=True):
+        with st.expander("Alertas y Puntos Críticos S&OP", expanded=True):
             alertas = obtener_alertas_sop()
             hay_alerta = False
             for reg_key in ["regla_13wk", "regla_52wk", "regla_pedido"]:
                 r = alertas.get(reg_key, {})
                 if r:
                     status = r.get("status", "info")
-                    icono = r.get("icono", "ℹ️")
                     msg = r.get("mensaje", "")
                     titulo = r.get("titulo", "")
                     if status in ["error", "warning"]:
                         hay_alerta = True
-                        st.warning(f"**{icono} {titulo}:** {msg}")
+                        st.warning(f"**{titulo}:** {msg}")
                     else:
-                        st.caption(f"**{icono} {titulo}:** {msg}")
+                        st.caption(f"**{titulo}:** {msg}")
             if not hay_alerta:
-                st.success("🟢 Todas las variables operativas dentro de los límites S&OP permitidos.")
+                st.success("Todas las variables operativas dentro de los límites S&OP permitidos.")
 
     with exp_horizonte:
-        with st.expander("🔒 Resumen del Periodo en Piedra", expanded=True):
+        with st.expander("Resumen del Periodo en Piedra", expanded=True):
             st.markdown(
                 """
                 * **Horizonte:** `S202647` a `S202716` (24 semanas)
@@ -178,27 +177,27 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
             )
 
     with exp_accesos:
-        with st.expander("⚡ Accesos Rápidos según Privilegio", expanded=True):
+        with st.expander("Accesos Rápidos según Privilegio", expanded=True):
             allowed = get_allowed_modules(user.get("rol", RolUsuario.OPERADOR.value))
             st.caption(f"Perfil: **{user.get('rol')}** ({len(allowed)} secciones habilitadas)")
             
             c_btn1, c_btn2 = st.columns(2)
             with c_btn1:
                 if "Plan de Producción (MVA)" in allowed:
-                    if st.button("📋 Plan MVA", use_container_width=True):
+                    if st.button("Plan MVA", use_container_width=True):
                         st.session_state["fiori_active_module"] = "Plan de Producción (MVA)"
                         st.rerun()
                 elif "Plan de Enraizamiento" in allowed:
-                    if st.button("🌿 Enraizamiento", use_container_width=True):
+                    if st.button("Plan Enraizamiento", use_container_width=True):
                         st.session_state["fiori_active_module"] = "Plan de Enraizamiento"
                         st.rerun()
 
             with c_btn2:
                 if "Pedido Material Vegetal" in allowed:
-                    if st.button("🌱 Pedido Esquejes", use_container_width=True):
+                    if st.button("Pedido Esquejes", use_container_width=True):
                         st.session_state["fiori_active_module"] = "Pedido Material Vegetal"
                         st.rerun()
                 elif "Gestión de Usuarios" in allowed:
-                    if st.button("👥 Usuarios", use_container_width=True):
+                    if st.button("Gestión Usuarios", use_container_width=True):
                         st.session_state["fiori_active_module"] = "Gestión de Usuarios"
                         st.rerun()

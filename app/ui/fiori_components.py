@@ -14,16 +14,16 @@ from app.core.auth import get_current_user, get_allowed_modules, logout_user
 
 
 PAGE_FRIENDLY_LABELS = {
-    "Dashboard General": "🏠 Tablero General",
-    "ForeCast y Exportación": "📈 Proyección de Cosecha y Descargas",
-    "Programación Diaria y Temporadas": "📅 Corte Diario y Temporadas",
-    "Plan de Producción (MVA)": "📋 Plan Maestro de Producción",
-    "Ocupación de Área y Capacidad": "🏗️ Ocupación",
-    "Pedido Material Vegetal": "🌱 Pedido de Esquejes",
-    "Plan de Enraizamiento": "🌿 Plan de Enraizamiento y Entrega a Campo",
-    "Curvas e Índices (Campo)": "📊 Rendimiento e Histórico en Campo",
-    "Calibración de Curvas": "🎯 Ajuste y Precisión de Curvas",
-    "Gestión de Usuarios": "👥 Gestión de Usuarios y Accesos"
+    "Dashboard General": ":material/dashboard: Tablero General",
+    "ForeCast y Exportación": ":material/trending_up: Proyección de Cosecha",
+    "Programación Diaria y Temporadas": ":material/event_available: Corte y Temporadas",
+    "Plan de Producción (MVA)": ":material/inventory_2: Plan Maestro de Producción",
+    "Ocupación de Área y Capacidad": ":material/grid_view: Ocupación",
+    "Pedido Material Vegetal": ":material/eco: Pedido de Esquejes",
+    "Plan de Enraizamiento": ":material/category: Plan de Enraizamiento",
+    "Curvas e Índices (Campo)": ":material/timeline: Rendimiento en Campo",
+    "Calibración de Curvas": ":material/tune: Ajuste y Precisión",
+    "Gestión de Usuarios": ":material/admin_panel_settings: Gestión de Usuarios"
 }
 
 ALL_MODULES = list(PAGE_FRIENDLY_LABELS.keys())
@@ -69,18 +69,18 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
     iso_year, iso_week, _ = today.isocalendar()
 
     with st.sidebar:
-        # 1. Ícono de marca exclusivo para modo riel (64px)
-        st.markdown('<div class="sidebar-rail-brand">🌸</div>', unsafe_allow_html=True)
+        # 1. Monograma de marca exclusivo para modo riel (64px)
+        st.markdown('<div class="sidebar-rail-brand"><span class="monogram-sop-shellbar" style="width: 28px; height: 28px; font-size: 10px; margin-right: 0;">S&OP</span></div>', unsafe_allow_html=True)
 
         # 2. Encabezado completo visible únicamente en modo expandido (240px)
         sidebar_header_html = f"""
         <div class="sidebar-expanded-only">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
-                <span style="font-size: 1.35rem;">🌸</span>
+                <span class="monogram-sop-shellbar" style="width: 24px; height: 24px; font-size: 9px; margin-right: 0;">S&OP</span>
                 <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</span>
             </div>
             <div style="font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 6px;">Integrated S&OP Platform</div>
-            <div class="fiori-sidebar-week-pill">📅 Semana {iso_week} • {iso_year}</div>
+            <div class="fiori-sidebar-week-pill">Semana {iso_week} • {iso_year}</div>
         </div>
         """
         st.markdown(sidebar_header_html, unsafe_allow_html=True)
@@ -89,17 +89,17 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
         if user and user.get("username"):
             st.markdown(
                 f"""
-                <div class="sidebar-expanded-only" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 10px 12px; margin-top: 8px; margin-bottom: 8px; box-shadow: var(--shadow-sm);">
-                    <div style="font-size: 0.86rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">👤 {user.get('nombre', user.get('username'))}</div>
+                <div class="sidebar-expanded-only" style="background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%); border: 1px solid #CBD5E1; border-radius: 6px; padding: 10px 12px; margin-top: 8px; margin-bottom: 8px; box-shadow: inset 0 1px 0 #FFFFFF, 0 1px 3px rgba(15, 23, 42, 0.05);">
+                    <div style="font-size: 0.86rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{user.get('nombre', user.get('username'))}</div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
-                        <span style="font-size: 0.72rem; padding: 2px 7px; background: var(--accent-primary-subtle); color: var(--accent-primary); border: 1px solid #BFDBFE; border-radius: 4px; font-weight: 600;">{user.get('rol', 'Operador')}</span>
+                        <span style="font-size: 0.72rem; padding: 2px 7px; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; border-radius: 4px; font-weight: 600;">{user.get('rol', 'Operador')}</span>
                         <span style="font-size: 0.72rem; color: var(--text-secondary);">@{user.get('username')}</span>
                     </div>
                 </div>
                 """,
                 unsafe_allow_html=True
             )
-            if st.button("🚪 Cerrar Sesión", key="btn_logout_sidebar", use_container_width=True):
+            if st.button("Cerrar Sesión", key="btn_logout_sidebar", use_container_width=True):
                 logout_user()
                 st.rerun()
 
@@ -171,14 +171,14 @@ def render_fiori_app_header(
     shellbar_html = f"""
     <div class="fiori-fixed-shellbar">
         <div class="shellbar-left">
-            <span class="shellbar-brand-icon">🌸</span>
+            <span class="monogram-sop-shellbar">S&OP</span>
             <span class="shellbar-brand-title">INGOR Planning</span>
             <span class="shellbar-sep">/</span>
             <span class="shellbar-module-badge">{title}</span>
         </div>
         <div class="shellbar-right">
-            <span class="shellbar-pill-week">📅 {week_str}</span>
-            <span class="shellbar-pill-role">👤 {user_role}</span>
+            <span class="shellbar-pill-week">{week_str}</span>
+            <span class="shellbar-pill-role">{user_role}</span>
             <span class="shellbar-pill-status" style="{badge_style}">{status_badge}</span>
         </div>
     </div>
@@ -196,35 +196,35 @@ PIPELINE_STAGES = [
         "modulo": "Pedido Material Vegetal",
         "titulo": "1. Pedido en Piedra",
         "ventana": "+24w Congelada",
-        "icono": "📦"
+        "icono": "01"
     },
     {
         "fase": "2",
         "modulo": "Plan de Enraizamiento",
         "titulo": "2. Enraizamiento",
         "ventana": "W+3 Clavado/Frío",
-        "icono": "🌿"
+        "icono": "02"
     },
     {
         "fase": "3",
         "modulo": "Ocupación de Área y Capacidad",
         "titulo": "3. Trasplante a Suelo",
         "ventana": "1,120 Camas",
-        "icono": "🌱"
+        "icono": "03"
     },
     {
         "fase": "4",
         "modulo": "Curvas e Índices (Campo)",
         "titulo": "4. Rendimiento",
         "ventana": "Curvas y Pilotos",
-        "icono": "📊"
+        "icono": "04"
     },
     {
         "fase": "5",
         "modulo": "Programación Diaria y Temporadas",
         "titulo": "5. Corte y Madres",
         "ventana": "San Valentín/Madres",
-        "icono": "🌸"
+        "icono": "05"
     }
 ]
 
@@ -272,7 +272,7 @@ def render_global_scope_bar():
         col_scope1, col_scope2 = st.columns([1.2, 1.8])
         with col_scope1:
             sel_flor = st.pills(
-                "🌸 Especie / Flor:",
+                "Especie / Flor:",
                 options=["Todas", "Cushion", "Daisy", "Novelty"],
                 default=st.session_state.get("global_scope_flor", "Todas"),
                 key="pills_global_flor"
@@ -281,7 +281,7 @@ def render_global_scope_bar():
 
         with col_scope2:
             sel_horiz = st.pills(
-                "⏳ Horizonte S&OP:",
+                "Horizonte S&OP:",
                 options=["13 Semanas (Cierre)", "24 Semanas (Piedra)", "52 Semanas (Anual)"],
                 default=st.session_state.get("global_scope_horizonte", "24 Semanas (Piedra)"),
                 key="pills_global_horizonte"
@@ -388,7 +388,7 @@ def render_dashboard_kpi_cards(engine, db):
     from app.ui.styles import render_fiori_kpi_cards
     cards = [
         {
-            "title": "🌿 Enraizamiento",
+            "title": "Enraizamiento",
             "value": f"{total_esquejes_bancos:,}",
             "subvalue": "esquejes",
             "badge": semanas_bancos_str,
@@ -397,7 +397,7 @@ def render_dashboard_kpi_cards(engine, db):
             "subtext": f"{total_bandejas_bancos:,} bds • ~{camas_proyectadas_bancos:,.0f} camas proyectadas"
         },
         {
-            "title": "🌸 Variedades Activas",
+            "title": "Variedades Activas",
             "value": f"{vars_activas:,}",
             "subvalue": "variedades",
             "badge": f"{len(df_flor)} especies",
@@ -406,16 +406,16 @@ def render_dashboard_kpi_cards(engine, db):
             "subtext": footer_t1
         },
         {
-            "title": "📐 Área Sembrada",
+            "title": "Área Sembrada",
             "value": f"{area_ocupada:,.0f}",
             "subvalue": "m² en suelo",
             "badge": f"{pct_area:.1f}% uso",
             "badge_bg": "#E8F4FD",
             "badge_color": "#0057D2",
-            "subtext": f"🟢 {area_libre:,.0f} m² libres ({100 - pct_area:.1f}%)"
+            "subtext": f"{area_libre:,.0f} m² libres ({100 - pct_area:.1f}%)"
         },
         {
-            "title": "🚜 Camas Sembradas",
+            "title": "Camas Sembradas",
             "value": f"{total_camas:,}",
             "subvalue": "camas",
             "badge": f"{pct_camas:.1f}% techo",
@@ -424,7 +424,7 @@ def render_dashboard_kpi_cards(engine, db):
             "subtext": f"Promedio: {prom_plantas_lote:,.0f} plantas/cama"
         },
         {
-            "title": "🌱 Plantas en Suelo",
+            "title": "Plantas en Suelo",
             "value": f"{total_plantas:,}",
             "subvalue": "plantas vivas",
             "badge": f"{densidad_campo:.1f} pl/m²",
@@ -436,7 +436,7 @@ def render_dashboard_kpi_cards(engine, db):
     render_fiori_kpi_cards(cards, margin="4px 0 12px 0")
 
     # DESPLEGABLE DISCRETO CON LA TABLA RESUMEN POR TIPO DE FLOR
-    with st.expander("📋 Ver tabla resumen por Tipo de Flor", expanded=False):
+    with st.expander("Ver tabla resumen por Tipo de Flor", expanded=False):
         if not df_flor.empty:
             df_table = df_flor.copy()
             df_table.rename(columns={

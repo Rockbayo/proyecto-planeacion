@@ -4,40 +4,39 @@
 
 [theme]
 base = "light"
-primaryColor = "#2563EB"              # Azul Pizarra Corporativo Sobrio
-backgroundColor = "#F4F6F9"           # Gris Suave Descansado (Canvas)
-secondaryBackgroundColor = "#FFFFFF"  # Blanco Puro (Superficies y Tarjetas)
-textColor = "#1E293B"                 # Gris Carbón Oscuro de Alta Legibilidad
-borderColor = "#E2E8F0"               # Borde Neutro Sutil
+primaryColor = "#1D4ED8"              # Azul Cobalto Metálico
+backgroundColor = "#E8EDF2"           # Gris Titanio Suave (Canvas Antideslumbramiento)
+secondaryBackgroundColor = "#F1F5F9"  # Aluminio Satinado Superficies
+textColor = "#0F172A"                 # Gris Carbón Oscuro de Alta Legibilidad
+borderColor = "#CBD5E1"               # Borde Metálico Fino
 showWidgetBorder = true
 showSidebarBorder = true
 baseRadius = "6px"
 buttonRadius = "6px"
 font = "sans serif"
 
-# Colores Semánticos S&OP (Desaturados y Equilibrados)
-greenColor = "#059669"   # Cumplimiento Óptimo / En Suelo (Esmeralda Sobrio)
-redColor = "#DC2626"     # Alerta Crítica / Déficit (Rojo Mate)
-yellowColor = "#D97706"  # Atención / Enraizamiento (Ámbar Mate)
-orangeColor = "#EA580C"  # Riesgo Operativo
-blueColor = "#2563EB"    # Demanda y Plan Maestro (Azul Pizarra)
-violetColor = "#7C3AED"  # Variedades Estratégicas
-grayColor = "#64748B"    # Metadatos y Subtítulos
+# Colores Semánticos S&OP (Acabado Metálico Satinado)
+greenColor = "#0F766E"   # Verde Petróleo / Esmeralda Satinado
+redColor = "#B91C1C"     # Carmesí Mate
+yellowColor = "#B45309"  # Ámbar Bronce
+orangeColor = "#C2410C"  # Cobre
+blueColor = "#1D4ED8"    # Azul Cobalto Acero
+violetColor = "#4338CA"  # Índigo Metálico
+grayColor = "#475569"    # Gris Acero
 
 # Paleta S&OP para Gráficas
 chartCategoricalColors = [
-    "#2563EB",  # 1. Demanda Comercial / Plan Maestro
-    "#059669",  # 2. Cosecha Efectiva / En Campo
-    "#D97706",  # 3. Propagación / Enraizamiento
-    "#7C3AED",  # 4. Programación de Siembra
-    "#0284C7",  # 5. Capacidad Ajustada
-    "#DC2626",  # 6. Techo Físico Finca
-    "#64748B"   # 7. Línea Base
+    "#1E3A8A",  # 1. Azul Marino Ejecutivo
+    "#334155",  # 2. Gris Pizarra / Grafito
+    "#0F766E",  # 3. Verde Petróleo Metálico
+    "#64748B",  # 4. Acero Medio
+    "#3B82F6",  # 5. Azul Acero
+    "#94A3B8"   # 6. Titanio Claro
 ]
 
-dataframeBorderColor = "#E2E8F0"
-dataframeHeaderBackgroundColor = "#F8FAFC"
-dataframeHeaderTextColor = "#1E293B"
+dataframeBorderColor = "#CBD5E1"
+dataframeHeaderBackgroundColor = "#E2E8F0"
+dataframeHeaderTextColor = "#0F172A"
 
 [client]
 toolbarMode = "minimal"

@@ -4,46 +4,48 @@
    ============================================================================== */
 
 :root {
-    /* Paleta Neutra y Superficies */
-    --bg-canvas: #F4F6F9;
+    /* Paleta Metálica Satinada (Titanio / Acero Cepillado) */
+    --bg-canvas: #E8EDF2;                     /* Gris Titanio Suave Antideslumbramiento */
     --bg-surface: #FFFFFF;
-    --bg-subtle: #F8FAFC;
-    --bg-hover: #F1F5F9;
-    --border-subtle: #E2E8F0;
-    --border-medium: #CBD5E1;
-    --border-strong: #94A3B8;
+    --bg-surface-satin: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%);
+    --bg-subtle: #F1F5F9;
+    --bg-hover: #E2E8F0;
+    --border-subtle: #CBD5E1;                 /* Borde Metálico Fino */
+    --border-medium: #94A3B8;
+    --border-strong: #64748B;
 
     /* Tipografía Corporativa de Alto Contraste */
     --text-primary: #0F172A;
     --text-secondary: #334155;
     --text-muted: #475569;
 
-    /* Acento Primario Sobrio */
-    --accent-primary: #2563EB;
-    --accent-primary-hover: #1D4ED8;
+    /* Acento Primario Acero / Azul Cobalto */
+    --accent-primary: #1D4ED8;
+    --accent-primary-hover: #1E40AF;
     --accent-primary-subtle: #EFF6FF;
 
-    /* Acentos Semánticos S&OP (Desaturados y Nobles) */
-    --accent-success: #059669;
+    /* Acentos Semánticos S&OP (Acabado Metálico Satinado) */
+    --accent-success: #0F766E;
     --accent-success-subtle: #ECFDF5;
-    --accent-warning: #D97706;
+    --accent-warning: #B45309;
     --accent-warning-subtle: #FFFBEB;
-    --accent-danger: #DC2626;
+    --accent-danger: #B91C1C;
     --accent-danger-subtle: #FEF2F2;
     --accent-info: #0284C7;
     --accent-info-subtle: #F0F9FF;
-    --accent-purple: #7C3AED;
+    --accent-purple: #4338CA;
     --accent-purple-subtle: #F5F3FF;
 
-    /* Sombras y Elevaciones Suaves */
-    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-    --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.07), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
-    --shadow-card-hover: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+    /* Sombras Metálicas y Brillo Superior */
+    --shadow-metallic: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(15, 23, 42, 0.06);
+    --shadow-sm: inset 0 1px 0 #FFFFFF, 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+    --shadow-card: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(15, 23, 42, 0.06);
+    --shadow-card-hover: inset 0 1px 0 #FFFFFF, 0 4px 6px -1px rgba(15, 23, 42, 0.08);
 
-    /* Geometría y Alturas Estandarizadas (High-Density Workspace) */
+    /* Geometría y Alturas Estandarizadas (6px) */
     --radius-sm: 4px;
     --radius-md: 6px;
-    --radius-lg: 8px;
+    --radius-lg: 6px;
     --control-height: 36px;
     --button-height: 36px;
 }
@@ -94,9 +96,9 @@ button[data-testid="stSidebarCollapseButton"] {
 
 /* 3. BARRA LATERAL COLAPSABLE CON ICONOS POR MÓDULO (MINI-SIDEBAR RAIL) */
 section[data-testid="stSidebar"] {
-    background-color: #FFFFFF !important;
-    border-right: 1px solid var(--border-subtle) !important;
-    box-shadow: 1px 0 4px rgba(0, 0, 0, 0.04) !important;
+    background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
+    border-right: 1px solid #CBD5E1 !important;
+    box-shadow: inset -1px 0 0 #FFFFFF, 1px 0 4px rgba(15, 23, 42, 0.04) !important;
     transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
     z-index: 1000 !important;
 }
@@ -104,6 +106,24 @@ section[data-testid="stSidebar"] {
 /* Marca del riel: oculta por defecto en expandido */
 .sidebar-rail-brand {
     display: none !important;
+}
+
+/* Monograma S&OP Metálico (Acero Grafito) */
+.monogram-sop-shellbar {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 24px !important;
+    height: 24px !important;
+    background: linear-gradient(180deg, #334155 0%, #1E293B 100%) !important;
+    border: 1px solid #475569 !important;
+    border-radius: 4px !important;
+    color: #FFFFFF !important;
+    font-size: 9px !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.2px !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(15, 23, 42, 0.15) !important;
+    line-height: 1 !important;
 }
 
 /* ELIMINAR TOTALMENTE LA BURBUJA O CÍRCULO NATIVO DE RADIO (AZUL Y GRIS) */
@@ -142,33 +162,42 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) [data-testid="stSi
     padding: 1rem 0.75rem !important;
 }
 
-/* En modo expandido: elementos de navegación limpios tipo botón */
-section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] label,
-section[data-testid="stSidebar"]:not([aria-expanded="false"]) div[data-testid="stRadio"] label {
+/* En modo expandido: elementos de navegación limpios tipo botón en gris acero */
+section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] [data-baseweb="radio"],
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) div[data-testid="stRadio"] [data-baseweb="radio"] {
     display: flex !important;
     align-items: center !important;
-    padding: 7px 10px !important;
-    border-radius: var(--radius-md) !important;
+    padding: 8px 10px !important;
+    border-radius: 6px !important;
     font-size: 0.84rem !important;
     font-weight: 600 !important;
-    color: var(--text-primary) !important;
-    transition: background-color 0.15s ease, color 0.15s ease !important;
+    color: #475569 !important;
+    border-left: 3px solid transparent !important;
+    transition: all 0.15s ease !important;
     margin-bottom: 2px !important;
     cursor: pointer !important;
 }
 
-section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] label:hover,
-section[data-testid="stSidebar"]:not([aria-expanded="false"]) div[data-testid="stRadio"] label:hover {
-    background-color: var(--bg-hover) !important;
-    color: var(--accent-primary) !important;
+section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] [data-baseweb="radio"]:hover,
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) div[data-testid="stRadio"] [data-baseweb="radio"]:hover {
+    background-color: #E2E8F0 !important;
+    color: #0F172A !important;
 }
 
-/* Ítem seleccionado en modo expandido */
+/* Ítem seleccionado en modo expandido: Azul Cobalto y Borde Izquierdo Metálico 3px */
 section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked),
 section[data-testid="stSidebar"]:not([aria-expanded="false"]) div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) {
-    background-color: var(--accent-primary-subtle) !important;
-    border: 1px solid #BFDBFE !important;
-    border-radius: var(--radius-md) !important;
+    background: linear-gradient(90deg, #EFF6FF 0%, rgba(239, 246, 255, 0.4) 100%) !important;
+    border-left: 3px solid #1D4ED8 !important;
+    border-radius: 0 6px 6px 0 !important;
+    color: #1D4ED8 !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) p,
+section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) span,
+section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) .material-symbols-rounded {
+    color: #1D4ED8 !important;
+    font-weight: 700 !important;
 }
 
 /* ------------------------------------------------------------------------------
@@ -190,12 +219,11 @@ section[data-testid="stSidebar"][aria-expanded="false"] [data-testid="stSidebarU
     overflow: visible !important;
 }
 
-/* Mostrar ícono de flor centrado en el riel colapsado */
+/* Mostrar monograma centrado en el riel colapsado */
 section[data-testid="stSidebar"][aria-expanded="false"] .sidebar-rail-brand {
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-size: 1.5rem !important;
     height: 40px !important;
     margin-bottom: 8px !important;
     cursor: default !important;
@@ -222,20 +250,21 @@ section[data-testid="stSidebar"][aria-expanded="false"] hr {
 }
 
 /* BOTONES DE NAVEGACIÓN EN MODO RIEL (64px) */
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"],
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label {
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"] {
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    width: 44px !important;
+    width: 48px !important;
     height: 40px !important;
     margin: 3px auto !important;
     padding: 0 !important;
-    border-radius: var(--radius-md) !important;
+    border-radius: 6px !important;
+    border-left: 3px solid transparent !important;
     cursor: pointer !important;
     position: relative !important;
     overflow: visible !important;
-    transition: background-color 0.15s ease !important;
+    color: #475569 !important;
+    transition: all 0.15s ease !important;
 }
 
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-testid="stRadioOption"],
@@ -249,18 +278,25 @@ section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio
     gap: 0 !important;
 }
 
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:hover,
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label:hover {
-    background-color: var(--bg-hover) !important;
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:hover {
+    background-color: #E2E8F0 !important;
+    color: #0F172A !important;
 }
 
-/* Indicador de ítem activo en modo riel */
+/* Indicador de ítem activo en modo riel: Borde Izquierdo 3px Azul Cobalto */
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) {
-    background-color: var(--accent-primary-subtle) !important;
-    border: 1px solid #BFDBFE !important;
+    background: linear-gradient(90deg, #EFF6FF 0%, rgba(239, 246, 255, 0.4) 100%) !important;
+    border-left: 3px solid #1D4ED8 !important;
+    border-radius: 0 6px 6px 0 !important;
+    color: #1D4ED8 !important;
 }
 
-/* Recorte preciso para mostrar ÚNICAMENTE el emoji centrado */
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) span,
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) .material-symbols-rounded {
+    color: #1D4ED8 !important;
+}
+
+/* Recorte preciso para mostrar ÚNICAMENTE el icono centrado en el riel */
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] div[data-testid="stMarkdownContainer"] {
     width: 32px !important;
     height: 32px !important;
@@ -273,22 +309,29 @@ section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio
 }
 
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] div[data-testid="stMarkdownContainer"] p {
-    font-size: 1.35rem !important;
+    font-size: 0 !important;
     line-height: 1 !important;
     margin: 0 !important;
     padding: 0 !important;
-    width: 30px !important;
+    width: 24px !important;
+    height: 24px !important;
     text-align: center !important;
     overflow: hidden !important;
     white-space: nowrap !important;
-    text-overflow: clip !important;
-    display: block !important;
-    color: var(--text-primary) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    color: #475569 !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] div[data-testid="stMarkdownContainer"] p .material-symbols-rounded,
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] div[data-testid="stMarkdownContainer"] p span {
+    font-size: 20px !important;
+    color: #475569 !important;
 }
 
 /* Tooltip elegante al hacer hover sobre un icono en el riel colapsado */
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:hover div[data-testid="stMarkdownContainer"] p,
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label:hover div[data-testid="stMarkdownContainer"] p {
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:hover div[data-testid="stMarkdownContainer"] p {
     position: absolute !important;
     left: 48px !important;
     top: 50% !important;
@@ -306,6 +349,13 @@ section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio
     z-index: 99999 !important;
     pointer-events: none !important;
     overflow: visible !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:hover div[data-testid="stMarkdownContainer"] p .material-symbols-rounded,
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:hover div[data-testid="stMarkdownContainer"] p span {
+    font-size: 16px !important;
+    color: #93C5FD !important;
+    margin-right: 6px !important;
 }
 
 .fiori-sidebar-week-pill {
@@ -354,10 +404,10 @@ div[data-testid="stHorizontalBlock"] {
 }
 
 div[data-testid="stVerticalBlockBorderWrapper"] {
-    background-color: var(--bg-surface) !important;
-    border: 1px solid var(--border-subtle) !important;
-    border-radius: var(--radius-lg) !important;
-    box-shadow: var(--shadow-card) !important;
+    background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 6px !important;
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(15, 23, 42, 0.06) !important;
     padding: 0.55rem 0.85rem !important;
     margin-bottom: 0.35rem !important;
 }
@@ -373,25 +423,28 @@ div[data-testid="stPills"] button {
     font-size: 0.80rem !important;
     min-height: 28px !important;
     color: #1E293B !important;
-    background-color: #F1F5F9 !important;
+    background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
     border: 1px solid #CBD5E1 !important;
+    border-radius: 6px !important;
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(15, 23, 42, 0.04) !important;
     font-weight: 600 !important;
 }
 
 div[data-testid="stPills"] button:hover {
-    background-color: #E2E8F0 !important;
+    background: #E2E8F0 !important;
     color: #0F172A !important;
 }
 
 div[data-testid="stPills"] button[aria-selected="true"] {
-    background-color: #2563EB !important;
+    background: linear-gradient(180deg, #334155 0%, #1E293B 100%) !important;
     color: #FFFFFF !important;
-    border-color: #2563EB !important;
+    border-color: #1E293B !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1px 3px rgba(15, 23, 42, 0.2) !important;
     font-weight: 700 !important;
 }
 
 /* ==============================================================================
-   2. TOP BAR EJECUTIVA FIJA (SHELLBAR 48px)
+   2. TOP BAR EJECUTIVA FIJA (SHELLBAR 48px) - ACABADO SATINADO METÁLICO
    ============================================================================== */
 .fiori-fixed-shellbar {
     position: fixed !important;
@@ -400,15 +453,15 @@ div[data-testid="stPills"] button[aria-selected="true"] {
     width: calc(100% - 240px) !important;
     right: 0 !important;
     height: 48px !important;
-    background: #FFFFFF !important;
-    border-bottom: 1px solid var(--border-subtle) !important;
+    background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
+    border-bottom: 1px solid #CBD5E1 !important;
     z-index: 999 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
     padding: 0 1.25rem !important;
     box-sizing: border-box !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(15, 23, 42, 0.06) !important;
     transition: left 0.2s cubic-bezier(0.4, 0, 0.2, 1), width 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
@@ -571,7 +624,7 @@ div[data-testid="stTabs"] button[aria-selected="true"] {
 }
 
 /* ==============================================================================
-   3. ESTANDARIZACIÓN DE BOTONES (st.button, download, form_submit, link)
+   3. ESTANDARIZACIÓN DE BOTONES - ACABADO ACERO GRAFITO METÁLICO
    ============================================================================== */
 button[data-testid="baseButton-primary"],
 button[data-testid="baseButton-secondary"],
@@ -580,8 +633,8 @@ button[data-testid="baseButton-secondary"],
 a[data-testid="baseButton-secondary"] {
     min-height: 36px !important;
     height: 36px !important;
-    padding: 4px 12px !important;
-    border-radius: var(--radius-md) !important;
+    padding: 4px 14px !important;
+    border-radius: 6px !important;
     font-size: 0.84rem !important;
     font-weight: 600 !important;
     letter-spacing: -0.01em !important;
@@ -589,40 +642,24 @@ a[data-testid="baseButton-secondary"] {
     align-items: center !important;
     justify-content: center !important;
     transition: all 0.15s ease-in-out !important;
-    box-shadow: var(--shadow-sm) !important;
     text-decoration: none !important;
     box-sizing: border-box !important;
     line-height: 1 !important;
-}
-
-/* Botón Primario Sobrio */
-button[data-testid="baseButton-primary"] {
-    background-color: var(--accent-primary) !important;
+    background: linear-gradient(180deg, #334155 0%, #1E293B 100%) !important;
     color: #FFFFFF !important;
-    border: 1px solid var(--accent-primary) !important;
+    border: 1px solid #475569 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1px 2px rgba(15, 23, 42, 0.12) !important;
 }
 
-button[data-testid="baseButton-primary"]:hover {
-    background-color: var(--accent-primary-hover) !important;
-    border-color: var(--accent-primary-hover) !important;
-    box-shadow: var(--shadow-card-hover) !important;
-}
-
-/* Botón Secundario Sobrio */
-button[data-testid="baseButton-secondary"],
-[data-testid="stDownloadButton"] button,
-[data-testid="stFormSubmitButton"] button:not([data-testid="baseButton-primary"]) {
-    background-color: var(--bg-surface) !important;
-    color: var(--text-primary) !important;
-    border: 1px solid var(--border-medium) !important;
-}
-
+button[data-testid="baseButton-primary"]:hover,
 button[data-testid="baseButton-secondary"]:hover,
-[data-testid="stDownloadButton"] button:hover {
-    background-color: var(--bg-hover) !important;
-    border-color: var(--border-strong) !important;
-    color: var(--accent-primary) !important;
-    box-shadow: var(--shadow-card-hover) !important;
+[data-testid="stDownloadButton"] button:hover,
+[data-testid="stFormSubmitButton"] button:hover,
+a[data-testid="baseButton-secondary"]:hover {
+    background: #0F172A !important;
+    border-color: #334155 !important;
+    color: #FFFFFF !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 4px rgba(15, 23, 42, 0.2) !important;
 }
 
 /* ==============================================================================

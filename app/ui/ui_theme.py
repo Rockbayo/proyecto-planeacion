@@ -12,30 +12,30 @@ import os
 import streamlit as st
 import plotly.graph_objects as go
 
-# Paleta Centralizada S&OP (Espejo de variables en styles.css)
+# Paleta Centralizada S&OP (Espejo de variables en styles.css - Acero y Titanio Metálico)
 THEME_COLORS = {
-    "bg_canvas": "#F4F6F9",
+    "bg_canvas": "#E8EDF2",
     "bg_surface": "#FFFFFF",
-    "bg_subtle": "#F8FAFC",
-    "bg_hover": "#F1F5F9",
-    "border_subtle": "#E2E8F0",
-    "border_medium": "#CBD5E1",
-    "border_strong": "#94A3B8",
-    "text_primary": "#1E293B",
-    "text_secondary": "#64748B",
-    "text_muted": "#94A3B8",
-    "accent_primary": "#2563EB",
-    "accent_primary_hover": "#1D4ED8",
+    "bg_subtle": "#F1F5F9",
+    "bg_hover": "#E2E8F0",
+    "border_subtle": "#CBD5E1",
+    "border_medium": "#94A3B8",
+    "border_strong": "#64748B",
+    "text_primary": "#0F172A",
+    "text_secondary": "#334155",
+    "text_muted": "#475569",
+    "accent_primary": "#1D4ED8",
+    "accent_primary_hover": "#1E40AF",
     "accent_primary_subtle": "#EFF6FF",
-    "accent_success": "#059669",
+    "accent_success": "#0F766E",
     "accent_success_subtle": "#ECFDF5",
-    "accent_warning": "#D97706",
+    "accent_warning": "#B45309",
     "accent_warning_subtle": "#FFFBEB",
-    "accent_danger": "#DC2626",
+    "accent_danger": "#B91C1C",
     "accent_danger_subtle": "#FEF2F2",
     "accent_info": "#0284C7",
     "accent_info_subtle": "#F0F9FF",
-    "accent_purple": "#7C3AED",
+    "accent_purple": "#4338CA",
     "accent_purple_subtle": "#F5F3FF"
 }
 
@@ -53,7 +53,7 @@ def get_global_css() -> str:
 
 def init_ui(
     page_title: str = "INGOR Planning | S&OP Platform",
-    page_icon: str = "🌸"
+    page_icon: str = ":material/analytics:"
 ) -> None:
     """
     Inicializa el entorno visual corporativo S&OP:

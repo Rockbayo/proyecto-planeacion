@@ -221,16 +221,19 @@ def render_login_screen(db: Session) -> bool:
         st.markdown(
             """
             <div style="text-align: center; margin-top: 2rem; margin-bottom: 1.5rem;">
-                <h1 style="font-size: 2.1rem; margin-bottom: 0.2rem; color: #0F172A; font-weight: 800; letter-spacing: -0.02em;">🌸 INGOR PLANNING</h1>
+                <h1 style="font-size: 2.1rem; margin-bottom: 0.2rem; color: #0F172A; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                    <span class="monogram-sop-shellbar" style="width: 34px; height: 34px; font-size: 13px;">S&OP</span>
+                    <span>INGOR PLANNING</span>
+                </h1>
                 <p style="color: #64748B; font-size: 0.92rem; margin-top: 0;">Plataforma Integrada de Operaciones y Planeación Agrícola (S&OP)</p>
-                <div style="height: 2px; background: linear-gradient(90deg, transparent, #2563EB, transparent); margin: 12px auto; width: 60%;"></div>
+                <div style="height: 2px; background: linear-gradient(90deg, transparent, #334155, transparent); margin: 12px auto; width: 60%;"></div>
             </div>
             """,
             unsafe_allow_html=True
         )
 
         with st.container(border=True):
-            st.markdown("#### 🔒 Iniciar Sesión en la Plataforma")
+            st.markdown("#### Iniciar Sesión en la Plataforma")
             st.caption("Ingresa tus credenciales autorizadas con control de acceso basado en roles (RBAC).")
 
             with st.form("form_login_enterprise", clear_on_submit=False):

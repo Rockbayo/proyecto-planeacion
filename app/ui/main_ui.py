@@ -22,7 +22,7 @@ from app.ui.styles import (
 st.set_page_config(
     page_title="INGOR Planning | S&OP Platform",
     layout="wide",
-    page_icon="🌸",
+    page_icon=":material/analytics:",
     initial_sidebar_state="expanded"
 )
 
@@ -65,19 +65,19 @@ if not is_authenticated():
     _today = date.today()
     _iso_y, _iso_w, _ = _today.isocalendar()
     with st.sidebar:
-        st.markdown('<div class="sidebar-rail-brand">🌸</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sidebar-rail-brand"><span class="monogram-sop-shellbar" style="width: 28px; height: 28px; font-size: 10px; margin-right: 0;">S&OP</span></div>', unsafe_allow_html=True)
         st.markdown(
             f"""
             <div class="sidebar-expanded-only">
                 <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
-                    <span style="font-size: 1.35rem;">🌸</span>
+                    <span class="monogram-sop-shellbar" style="width: 24px; height: 24px; font-size: 9px; margin-right: 0;">S&OP</span>
                     <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</span>
                 </div>
                 <div style="font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 6px;">Integrated S&OP Platform</div>
-                <div class="fiori-sidebar-week-pill">📅 Semana {_iso_w} • {_iso_y}</div>
+                <div class="fiori-sidebar-week-pill">Semana {_iso_w} • {_iso_y}</div>
                 <hr style="margin: 8px 0; border: none; border-top: 1px solid var(--border-subtle);" />
-                <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 12px; margin-top: 10px; box-shadow: var(--shadow-sm);">
-                    <div style="font-weight: 600; font-size: 0.88rem; color: var(--text-primary); margin-bottom: 4px;">🔒 Acceso Restringido</div>
+                <div style="background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%); border: 1px solid #CBD5E1; border-radius: 6px; padding: 12px; margin-top: 10px; box-shadow: inset 0 1px 0 #FFFFFF, 0 1px 3px rgba(15, 23, 42, 0.05);">
+                    <div style="font-weight: 600; font-size: 0.88rem; color: var(--text-primary); margin-bottom: 4px;">Acceso Restringido</div>
                     <div style="font-size: 0.80rem; color: var(--text-secondary); line-height: 1.4;">
                         Por favor inicia sesión en la pantalla central para desbloquear los módulos y tableros de planeación.
                     </div>

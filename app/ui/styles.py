@@ -355,15 +355,13 @@ def render_fiori_kpi_cards(cards: list, cols_count: int = None, margin: str = "4
         badge = card.get('badge')
         badge_html = ""
         if badge:
-            b_color = card.get('badge_color', '#1E40AF')
-            b_bg = card.get('badge_bg', '#EFF6FF')
-            badge_html = f'<span style="font-size: 0.70rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: {b_bg}; color: {b_color}; border: 1px solid {b_bg}; white-space: nowrap;">{html.escape(str(badge))}</span>'
+            badge_html = f'<span style="background: linear-gradient(180deg, #F8FAFC 0%, #E2E8F0 100%); border: 1px solid #CBD5E1; color: #334155; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 600; white-space: nowrap; box-shadow: inset 0 1px 0 #FFFFFF;">{html.escape(str(badge))}</span>'
 
         subtext = card.get('subtext', '')
-        subtext_html = f'<div style="font-size: 0.74rem; font-weight: 600; color: #475569; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #E2E8F0; padding-top: 2px; line-height: 1.25;">{html.escape(str(subtext))}</div>' if subtext else ''
+        subtext_html = f'<div style="font-size: 0.74rem; font-weight: 600; color: #475569; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #CBD5E1; padding-top: 2px; line-height: 1.25;">{html.escape(str(subtext))}</div>' if subtext else ''
 
         card_item = (
-            f'<div style="flex: 1; min-width: 140px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: var(--radius-md); padding: 8px 12px; min-height: 58px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; box-shadow: var(--shadow-sm);">'
+            f'<div style="flex: 1; min-width: 140px; background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%); border: 1px solid #CBD5E1; border-radius: 6px; padding: 8px 12px; min-height: 58px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(15, 23, 42, 0.06);">'
             f'<div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 2px;">'
             f'<span style="font-size: 0.74rem; font-weight: 700; color: #1E293B; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{title}</span>'
             f'{badge_html}'
