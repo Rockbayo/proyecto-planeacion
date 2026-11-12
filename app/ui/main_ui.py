@@ -19,7 +19,12 @@ from app.ui.styles import (
 )
 
 
-st.set_page_config(page_title="Flores Corporativas S&OP | Planeación Integrada", layout="wide", page_icon="🌸")
+st.set_page_config(
+    page_title="Flores Corporativas S&OP | Planeación Integrada",
+    layout="wide",
+    page_icon="🌸",
+    initial_sidebar_state="expanded"
+)
 
 aplicar_tema_invernadero_industrial()
 
