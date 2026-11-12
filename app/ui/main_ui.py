@@ -65,19 +65,22 @@ if not is_authenticated():
     _today = date.today()
     _iso_y, _iso_w, _ = _today.isocalendar()
     with st.sidebar:
-        st.markdown("### 🌸 Planeación Agrícola")
-        st.caption("Gestión Integral S&OP de Flores")
+        st.markdown('<div class="sidebar-rail-brand">🌸</div>', unsafe_allow_html=True)
         st.markdown(
-            f'<div class="fiori-sidebar-week-pill">📅 Semana {_iso_w} • {_iso_y}</div>',
-            unsafe_allow_html=True
-        )
-        st.divider()
-        st.markdown(
-            """
-            <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 12px; margin-top: 10px; box-shadow: var(--shadow-sm);">
-                <div style="font-weight: 600; font-size: 0.88rem; color: var(--text-primary); margin-bottom: 4px;">🔒 Acceso Restringido</div>
-                <div style="font-size: 0.80rem; color: var(--text-secondary); line-height: 1.4;">
-                    Por favor inicia sesión en la pantalla central para desbloquear los módulos y tableros de planeación.
+            f"""
+            <div class="sidebar-expanded-only">
+                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
+                    <span style="font-size: 1.35rem;">🌸</span>
+                    <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">Planeación Agrícola</span>
+                </div>
+                <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 6px;">Gestión Integral S&OP de Flores</div>
+                <div class="fiori-sidebar-week-pill">📅 Semana {_iso_w} • {_iso_y}</div>
+                <hr style="margin: 8px 0; border: none; border-top: 1px solid var(--border-subtle);" />
+                <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 12px; margin-top: 10px; box-shadow: var(--shadow-sm);">
+                    <div style="font-weight: 600; font-size: 0.88rem; color: var(--text-primary); margin-bottom: 4px;">🔒 Acceso Restringido</div>
+                    <div style="font-size: 0.80rem; color: var(--text-secondary); line-height: 1.4;">
+                        Por favor inicia sesión en la pantalla central para desbloquear los módulos y tableros de planeación.
+                    </div>
                 </div>
             </div>
             """,

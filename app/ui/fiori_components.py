@@ -69,18 +69,27 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
     iso_year, iso_week, _ = today.isocalendar()
 
     with st.sidebar:
-        st.markdown("### 🌸 Planeación Agrícola")
-        st.caption("Gestión de Cultivo, Enraizamiento y Cosecha")
-        st.markdown(
-            f'<div class="fiori-sidebar-week-pill">📅 Semana {iso_week} • {iso_year}</div>',
-            unsafe_allow_html=True
-        )
+        # 1. Ícono de marca exclusivo para modo riel (64px)
+        st.markdown('<div class="sidebar-rail-brand">🌸</div>', unsafe_allow_html=True)
 
-        # Tarjeta de Usuario Corporativo y Logout
+        # 2. Encabezado completo visible únicamente en modo expandido (240px)
+        sidebar_header_html = f"""
+        <div class="sidebar-expanded-only">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
+                <span style="font-size: 1.35rem;">🌸</span>
+                <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">Planeación Agrícola</span>
+            </div>
+            <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 6px;">Gestión S&OP de Cultivo y Cosecha</div>
+            <div class="fiori-sidebar-week-pill">📅 Semana {iso_week} • {iso_year}</div>
+        </div>
+        """
+        st.markdown(sidebar_header_html, unsafe_allow_html=True)
+
+        # Tarjeta de Usuario Corporativo y Logout (Solo en modo expandido)
         if user and user.get("username"):
             st.markdown(
                 f"""
-                <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 10px 12px; margin-top: 10px; margin-bottom: 8px; box-shadow: var(--shadow-sm);">
+                <div class="sidebar-expanded-only" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 10px 12px; margin-top: 8px; margin-bottom: 8px; box-shadow: var(--shadow-sm);">
                     <div style="font-size: 0.86rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">👤 {user.get('nombre', user.get('username'))}</div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
                         <span style="font-size: 0.72rem; padding: 2px 7px; background: var(--accent-primary-subtle); color: var(--accent-primary); border: 1px solid #BFDBFE; border-radius: 4px; font-weight: 600;">{user.get('rol', 'Operador')}</span>
@@ -94,7 +103,7 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
                 logout_user()
                 st.rerun()
 
-        st.divider()
+        st.markdown('<div class="sidebar-expanded-only"><hr style="margin: 8px 0; border: none; border-top: 1px solid var(--border-subtle);" /></div>', unsafe_allow_html=True)
 
         st.session_state["fiori_sidebar_radio_sync"] = active_mod
 

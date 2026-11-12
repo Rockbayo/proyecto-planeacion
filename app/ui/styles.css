@@ -97,11 +97,30 @@ section[data-testid="stSidebar"] {
     background-color: #FFFFFF !important;
     border-right: 1px solid var(--border-subtle) !important;
     box-shadow: 1px 0 4px rgba(0, 0, 0, 0.04) !important;
-    transition: width 0.2s ease, min-width 0.2s ease !important;
+    transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
     z-index: 1000 !important;
 }
 
-/* Estado Expandido: 240px de ancho */
+/* Marca del riel: oculta por defecto en expandido */
+.sidebar-rail-brand {
+    display: none !important;
+}
+
+/* Ocultar círculo nativo de radio en la barra lateral para un menú limpio empresarial */
+section[data-testid="stSidebar"] div[data-testid="stRadio"] [data-baseweb="radio"] input[type="radio"],
+section[data-testid="stSidebar"] div[data-testid="stRadio"] [data-baseweb="radio"] svg,
+section[data-testid="stSidebar"] div[data-testid="stRadio"] [data-baseweb="radio"] > div:not([data-testid="stMarkdownContainer"]) {
+    display: none !important;
+    visibility: hidden !important;
+    width: 0 !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+/* ------------------------------------------------------------------------------
+   A. ESTADO EXPANDIDO (240px)
+   ------------------------------------------------------------------------------ */
 section[data-testid="stSidebar"][aria-expanded="true"],
 section[data-testid="stSidebar"]:not([aria-expanded="false"]) {
     width: 240px !important;
@@ -109,11 +128,43 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) {
     max-width: 240px !important;
 }
 
-section[data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarUserContent"] {
-    padding: 1.25rem 0.85rem !important;
+section[data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarUserContent"],
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) [data-testid="stSidebarUserContent"] {
+    padding: 1rem 0.75rem !important;
 }
 
-/* Estado Minimizado (aria-expanded="false"): Riel fijo de 64px */
+/* En modo expandido: elementos de navegación limpios tipo botón */
+section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] label,
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) div[data-testid="stRadio"] label {
+    display: flex !important;
+    align-items: center !important;
+    padding: 7px 10px !important;
+    border-radius: var(--radius-md) !important;
+    font-size: 0.84rem !important;
+    font-weight: 600 !important;
+    color: var(--text-primary) !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+    margin-bottom: 2px !important;
+    cursor: pointer !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] label:hover,
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) div[data-testid="stRadio"] label:hover {
+    background-color: var(--bg-hover) !important;
+    color: var(--accent-primary) !important;
+}
+
+/* Ítem seleccionado en modo expandido */
+section[data-testid="stSidebar"][aria-expanded="true"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked),
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) {
+    background-color: var(--accent-primary-subtle) !important;
+    border: 1px solid #BFDBFE !important;
+    border-radius: var(--radius-md) !important;
+}
+
+/* ------------------------------------------------------------------------------
+   B. ESTADO COLAPSADO / MINIMIZADO (64px MINI-SIDEBAR RAIL)
+   ------------------------------------------------------------------------------ */
 section[data-testid="stSidebar"][aria-expanded="false"] {
     display: block !important;
     visibility: visible !important;
@@ -126,88 +177,115 @@ section[data-testid="stSidebar"][aria-expanded="false"] {
 }
 
 section[data-testid="stSidebar"][aria-expanded="false"] [data-testid="stSidebarUserContent"] {
-    padding: 0.8rem 0.25rem !important;
+    padding: 0.75rem 0.25rem !important;
     overflow: visible !important;
 }
 
-/* Ocultar elementos largos en modo riel */
+/* Mostrar ícono de flor centrado en el riel colapsado */
+section[data-testid="stSidebar"][aria-expanded="false"] .sidebar-rail-brand {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 1.5rem !important;
+    height: 40px !important;
+    margin-bottom: 8px !important;
+    cursor: default !important;
+}
+
+/* OCULTAR ELEMENTOS SOLO-EXPANDIDO EN MODO RIEL (Cero letras verticales quebradas) */
+section[data-testid="stSidebar"][aria-expanded="false"] .sidebar-expanded-only,
 section[data-testid="stSidebar"][aria-expanded="false"] .fiori-sidebar-week-pill,
 section[data-testid="stSidebar"][aria-expanded="false"] .sidebar-user-card,
-section[data-testid="stSidebar"][aria-expanded="false"] p:not([data-tooltip-text]),
-section[data-testid="stSidebar"][aria-expanded="false"] span.sidebar-caption,
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stSidebarHeader"] h3,
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stButton"],
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stWidgetLabel"],
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] > label,
+section[data-testid="stSidebar"][aria-expanded="false"] h1,
+section[data-testid="stSidebar"][aria-expanded="false"] h2,
+section[data-testid="stSidebar"][aria-expanded="false"] h3,
+section[data-testid="stSidebar"][aria-expanded="false"] [data-testid="stCaptionContainer"],
 section[data-testid="stSidebar"][aria-expanded="false"] hr {
     display: none !important;
-}
-
-/* En modo riel: Iconos centrados y texto recortado a icono */
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label {
-    padding: 10px 0 !important;
-    justify-content: center !important;
-    text-align: center !important;
-    font-size: 1.35rem !important;
-    width: 48px !important;
-    margin: 0 auto 4px auto !important;
-    overflow: visible !important;
-    white-space: nowrap !important;
-    border-radius: var(--radius-md) !important;
-    position: relative !important;
-}
-
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label > div:first-child {
-    display: none !important;
-}
-
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label div[data-testid="stMarkdownContainer"] {
-    width: 32px !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
     overflow: hidden !important;
-    white-space: nowrap !important;
-    margin: 0 auto !important;
 }
 
-/* Tooltip al hacer hover en el riel colapsado */
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label:hover {
+/* BOTONES DE NAVEGACIÓN EN MODO RIEL (64px) */
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"],
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 44px !important;
+    height: 40px !important;
+    margin: 3px auto !important;
+    padding: 0 !important;
+    border-radius: var(--radius-md) !important;
+    cursor: pointer !important;
+    position: relative !important;
     overflow: visible !important;
+    transition: background-color 0.15s ease !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:hover,
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label:hover {
     background-color: var(--bg-hover) !important;
 }
 
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label:hover div[data-testid="stMarkdownContainer"] {
-    position: relative !important;
-    overflow: visible !important;
+/* Indicador de ítem activo en modo riel */
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) {
+    background-color: var(--accent-primary-subtle) !important;
+    border: 1px solid #BFDBFE !important;
 }
 
+/* Recorte preciso para mostrar ÚNICAMENTE el emoji centrado */
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] div[data-testid="stMarkdownContainer"] {
+    width: 32px !important;
+    height: 32px !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] div[data-testid="stMarkdownContainer"] p {
+    font-size: 1.35rem !important;
+    line-height: 1 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 30px !important;
+    text-align: center !important;
+    overflow: hidden !important;
+    white-space: nowrap !important;
+    text-overflow: clip !important;
+    display: block !important;
+    color: var(--text-primary) !important;
+}
+
+/* Tooltip elegante al hacer hover sobre un icono en el riel colapsado */
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:hover div[data-testid="stMarkdownContainer"] p,
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] label:hover div[data-testid="stMarkdownContainer"] p {
     position: absolute !important;
     left: 48px !important;
-    top: -6px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    width: max-content !important;
+    max-width: 280px !important;
     background: #0F172A !important;
     color: #FFFFFF !important;
     padding: 6px 12px !important;
-    border-radius: 4px !important;
-    font-size: 0.80rem !important;
+    border-radius: 6px !important;
+    font-size: 0.82rem !important;
     font-weight: 600 !important;
     white-space: nowrap !important;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2) !important;
-    z-index: 10000 !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25) !important;
+    z-index: 99999 !important;
     pointer-events: none !important;
-    display: block !important;
-    width: auto !important;
-}
-
-/* Estilo para los ítems de navegación en la barra lateral expandida */
-section[data-testid="stSidebar"] div[data-testid="stRadio"] label {
-    padding: 7px 10px !important;
-    border-radius: var(--radius-md) !important;
-    font-size: 0.85rem !important;
-    font-weight: 600 !important;
-    color: var(--text-primary) !important;
-    transition: background-color 0.15s ease, color 0.15s ease !important;
-    margin-bottom: 2px !important;
-}
-
-section[data-testid="stSidebar"] div[data-testid="stRadio"] label:hover {
-    background-color: var(--bg-hover) !important;
-    color: var(--accent-primary) !important;
+    overflow: visible !important;
 }
 
 .fiori-sidebar-week-pill {
