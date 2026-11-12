@@ -145,15 +145,26 @@ def render_fiori_app_header(
     badge_style = badge_styles.get(status_type, badge_styles["info"])
 
     header_html = f"""
-    <div class="fiori-app-header-sticky" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-        <div style="flex: 1; min-width: 260px;">
-            <div style="font-size: 0.72rem; font-weight: 700; color: var(--accent-primary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px;">{breadcrumb}</div>
-            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--text-primary); line-height: 1.25; letter-spacing: -0.015em;">{title}</h2>
-            <div style="font-size: 0.80rem; color: var(--text-secondary); margin-top: 2px; line-height: 1.3;">{subtitle}</div>
+    <div class="fiori-two-tier-header">
+        <!-- TIER 1: BARRA SUPERIOR OSCURA (TOP SHELLBAR) -->
+        <div class="fiori-top-shellbar">
+            <div class="shellbar-left">
+                <span class="shellbar-app-icon">🌸</span>
+                <span class="shellbar-app-name">Planeación S&OP</span>
+                <span class="shellbar-sep">›</span>
+                <span class="shellbar-breadcrumb">{breadcrumb}</span>
+            </div>
+            <div class="shellbar-right">
+                <span class="shellbar-week-badge">{week_str}</span>
+                <span class="shellbar-status-badge" style="{badge_style}">{status_badge}</span>
+            </div>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <span style="background: var(--bg-subtle); color: var(--text-secondary); padding: 4px 10px; border-radius: 6px; font-size: 0.78rem; border: 1px solid var(--border-subtle); font-weight: 500;">{week_str}</span>
-            <span style="{badge_style} padding: 4px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 600;">{status_badge}</span>
+        <!-- TIER 2: SUB-BARRA DE CONTEXTO BLANCA (SUBHEADER) -->
+        <div class="fiori-subheader-bar">
+            <div class="subheader-title-row">
+                <h2 class="subheader-title">{title}</h2>
+            </div>
+            <div class="subheader-subtitle">{subtitle}</div>
         </div>
     </div>
     """
