@@ -161,55 +161,82 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                     cfg_t2 = semanas_futuras[lim1:lim2]
                     cfg_t3 = semanas_futuras[lim2:]
 
+                # Formateo de semanas con prefijo 'S' para garantizar eje categórico continuo sin saltos numéricos
+                semanas_display = [f"S{s}" for s in semanas_futuras]
+                x_t1 = [f"S{s}" for s in cfg_t1]
+                x_t2 = [f"S{s}" for s in cfg_t2]
+                x_t3 = [f"S{s}" for s in cfg_t3]
+
                 fig = go.Figure()
 
-                # Barras por tramo con colores oficiales corporativos
+                # Barras por tramo con colores oficiales corporativos y orden de leyenda estricto
                 if cfg_t1:
                     fig.add_trace(go.Bar(
-                        x=cfg_t1,
+                        x=x_t1,
                         y=[fc_agrupado.get(s, 0.0) for s in cfg_t1],
                         name='1. Inventario en Suelo',
                         marker_color='#059669',
-                        hovertemplate='<b>Semana %{x}</b><br>Inventario Vivo en Suelo: %{y:,.0f} tallos<extra></extra>'
+                        legendrank=1,
+                        hovertemplate='<b>%{x}</b><br>Inventario Vivo en Suelo: %{y:,.0f} tallos<extra></extra>'
                     ))
 
                 if cfg_t2:
                     fig.add_trace(go.Bar(
-                        x=cfg_t2,
+                        x=x_t2,
                         y=[fc_agrupado.get(s, 0.0) for s in cfg_t2],
                         name='2. Enraizamiento',
                         marker_color='#D97706',
-                        hovertemplate='<b>Semana %{x}</b><br>Enraizamiento Ejecutado: %{y:,.0f} tallos<extra></extra>'
+                        legendrank=2,
+                        hovertemplate='<b>%{x}</b><br>Enraizamiento Ejecutado: %{y:,.0f} tallos<extra></extra>'
                     ))
 
                 if cfg_t3:
                     fig.add_trace(go.Bar(
-                        x=cfg_t3,
+                        x=x_t3,
                         y=[fc_agrupado.get(s, 0.0) for s in cfg_t3],
                         name='3. Pedido MVA',
                         marker_color='#2563EB',
-                        hovertemplate='<b>Semana %{x}</b><br>Pedido Consolidado MVA: %{y:,.0f} tallos<extra></extra>'
+                        legendrank=3,
+                        hovertemplate='<b>%{x}</b><br>Pedido Consolidado MVA: %{y:,.0f} tallos<extra></extra>'
                     ))
 
                 # Línea base de Demanda / Plan Maestro Aprobado
                 fig.add_trace(go.Scatter(
-                    x=semanas_futuras,
+                    x=semanas_display,
                     y=y_demanda,
                     mode='lines+markers',
                     name='Plan Maestro (Demanda)',
+                    legendrank=4,
                     line=dict(color='#0F172A', width=2.5),
                     marker=dict(size=5, color='#0F172A'),
-                    hovertemplate='<b>Semana %{x}</b><br>Plan Maestro Aprobado: %{y:,.0f} tallos<extra></extra>'
+                    hovertemplate='<b>%{x}</b><br>Plan Maestro Aprobado: %{y:,.0f} tallos<extra></extra>'
                 ))
 
                 fig.update_layout(
                     barmode='stack',
-                    height=265,
-                    margin=dict(l=25, r=15, t=20, b=25),
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                    height=280,
+                    margin=dict(l=25, r=15, t=20, b=45),
+                    legend=dict(
+                        orientation="h",
+                        yanchor="bottom",
+                        y=1.02,
+                        xanchor="right",
+                        x=1,
+                        traceorder="normal"
+                    ),
                     yaxis=dict(title="Tallos Semanales")
                 )
                 fig = estilizar_figura_plotly(fig)
+                fig.update_xaxes(
+                    type='category',
+                    categoryorder='array',
+                    categoryarray=semanas_display,
+                    tickangle=-45,
+                    gridcolor='#F1F5F9'
+                )
+                fig.update_yaxes(
+                    gridcolor='#F1F5F9'
+                )
                 st.plotly_chart(fig, width='stretch', config={'displayModeBar': False})
 
     with col_side:
@@ -240,7 +267,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                 hovertemplate="<b>%{label}</b><br>%{value:,} camas (%{percent})<extra></extra>"
             )])
             fig_pie.update_layout(
-                height=265,
+                height=280,
                 margin=dict(l=10, r=10, t=10, b=10),
                 showlegend=False
             )
