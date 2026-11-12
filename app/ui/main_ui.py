@@ -120,8 +120,7 @@ if not is_authenticated():
 from app.ui.fiori_components import (
     render_fiori_shellbar_and_navigation,
     render_fiori_app_header,
-    render_sop_pipeline_stepper,
-    render_global_scope_bar
+    render_sop_pipeline_stepper
 )
 
 # Catálogo de secciones con títulos claros y en lenguaje ciudadano
@@ -246,9 +245,6 @@ render_fiori_app_header(
     status_type=meta["badge_type"],
     module_key=modulo.replace(" ", "_").lower()
 )
-
-# Filtro de Ámbito Global
-render_global_scope_bar()
 
 from app.ui.curvas_ui import render_curvas_module
 from app.ui.accuracy_ui import render_accuracy_module

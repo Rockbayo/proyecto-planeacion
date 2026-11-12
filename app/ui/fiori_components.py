@@ -261,36 +261,6 @@ def render_sop_pipeline_stepper(current_module: str):
 
 
 # ==============================================================================
-# 2.2 BARRA DE FILTRO GLOBAL INTELIGENTE (SMART GLOBAL SCOPE BAR)
-# ==============================================================================
-def render_global_scope_bar():
-    """
-    Barra persistente y sutil de ámbito global con Streamlit Pills:
-    Filtro por especie de flor y horizonte temporal S&OP sincronizado en st.session_state.
-    """
-    with st.container(border=True):
-        col_scope1, col_scope2 = st.columns([1.2, 1.8])
-        with col_scope1:
-            sel_flor = st.pills(
-                "Especie / Flor:",
-                options=["Todas", "Cushion", "Daisy", "Novelty"],
-                default=st.session_state.get("global_scope_flor", "Todas"),
-                key="pills_global_flor"
-            )
-            st.session_state["global_scope_flor"] = sel_flor or "Todas"
-
-        with col_scope2:
-            sel_horiz = st.pills(
-                "Horizonte S&OP:",
-                options=["13 Semanas (Cierre)", "24 Semanas (Piedra)", "52 Semanas (Anual)"],
-                default=st.session_state.get("global_scope_horizonte", "24 Semanas (Piedra)"),
-                key="pills_global_horizonte"
-            )
-            st.session_state["global_scope_horizonte"] = sel_horiz or "24 Semanas (Piedra)"
-
-
-
-# ==============================================================================
 # 3. TARJETAS EJECUTIVAS ENRIQUECIDAS DEL CULTIVO (TABLERO GENERAL)
 # ==============================================================================
 def render_dashboard_kpi_cards(engine, db):
