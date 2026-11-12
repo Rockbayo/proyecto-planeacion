@@ -52,7 +52,7 @@ def get_global_css() -> str:
 
 
 def init_ui(
-    page_title: str = "Sistema Integral de Planeación Agrícola (S&OP)",
+    page_title: str = "INGOR Planning | S&OP Platform",
     page_icon: str = "🌸"
 ) -> None:
     """

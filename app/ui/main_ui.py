@@ -20,7 +20,7 @@ from app.ui.styles import (
 
 
 st.set_page_config(
-    page_title="Flores Corporativas S&OP | Planeación Integrada",
+    page_title="INGOR Planning | S&OP Platform",
     layout="wide",
     page_icon="🌸",
     initial_sidebar_state="expanded"
@@ -71,15 +71,23 @@ if not is_authenticated():
             <div class="sidebar-expanded-only">
                 <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
                     <span style="font-size: 1.35rem;">🌸</span>
-                    <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">Planeación Agrícola</span>
+                    <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</span>
                 </div>
-                <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 6px;">Gestión Integral S&OP de Flores</div>
+                <div style="font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 6px;">Integrated S&OP Platform</div>
                 <div class="fiori-sidebar-week-pill">📅 Semana {_iso_w} • {_iso_y}</div>
                 <hr style="margin: 8px 0; border: none; border-top: 1px solid var(--border-subtle);" />
                 <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 12px; margin-top: 10px; box-shadow: var(--shadow-sm);">
                     <div style="font-weight: 600; font-size: 0.88rem; color: var(--text-primary); margin-bottom: 4px;">🔒 Acceso Restringido</div>
                     <div style="font-size: 0.80rem; color: var(--text-secondary); line-height: 1.4;">
                         Por favor inicia sesión en la pantalla central para desbloquear los módulos y tableros de planeación.
+                    </div>
+                </div>
+                <div class="sidebar-credits-card" style="margin-top: 1.5rem;">
+                    <div style="font-weight: 700; font-size: 0.80rem; color: var(--text-primary);">INGOR Planning</div>
+                    <div style="font-size: 0.70rem; color: var(--text-secondary); margin-top: 2px;">Diseño y Desarrollo de Plataforma:</div>
+                    <div style="font-size: 0.78rem; font-weight: 700; color: var(--accent-primary); margin-top: 1px;">Ing. Oscar Robayo</div>
+                    <div style="font-size: 0.67rem; color: var(--text-muted); margin-top: 4px; border-top: 1px solid var(--border-subtle); padding-top: 4px;">
+                        v2.6 Enterprise • © 2026 INGOR
                     </div>
                 </div>
             </div>

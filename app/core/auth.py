@@ -221,8 +221,8 @@ def render_login_screen(db: Session) -> bool:
         st.markdown(
             """
             <div style="text-align: center; margin-top: 2rem; margin-bottom: 1.5rem;">
-                <h1 style="font-size: 2.1rem; margin-bottom: 0.2rem; color: #0F172A; font-weight: 800; letter-spacing: -0.02em;">🌸 FLORES S&OP</h1>
-                <p style="color: #64748B; font-size: 0.92rem; margin-top: 0;">Plataforma Integrada de Planeación Agrícola y Operaciones</p>
+                <h1 style="font-size: 2.1rem; margin-bottom: 0.2rem; color: #0F172A; font-weight: 800; letter-spacing: -0.02em;">🌸 INGOR PLANNING</h1>
+                <p style="color: #64748B; font-size: 0.92rem; margin-top: 0;">Plataforma Integrada de Operaciones y Planeación Agrícola (S&OP)</p>
                 <div style="height: 2px; background: linear-gradient(90deg, transparent, #2563EB, transparent); margin: 12px auto; width: 60%;"></div>
             </div>
             """,
@@ -259,5 +259,16 @@ def render_login_screen(db: Session) -> bool:
                 | **Operador** | `operador` | `campo2026*` | Vista de Finca, Enraizamiento y Corte |
                 """
             )
+
+        st.markdown(
+            """
+            <div style="text-align: center; margin-top: 1.5rem; color: #94A3B8; font-size: 0.75rem;">
+                <div style="font-weight: 600; color: #64748B;">INGOR Planning Suite Enterprise v2.6</div>
+                <div>Diseñado y Desarrollado por: <span style="color: #2563EB; font-weight: 600;">Ing. Oscar Robayo</span></div>
+                <div style="margin-top: 3px;">© 2026 INGOR • Todos los derechos reservados</div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
 
     return is_authenticated()

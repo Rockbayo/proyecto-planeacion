@@ -77,9 +77,9 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
         <div class="sidebar-expanded-only">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
                 <span style="font-size: 1.35rem;">🌸</span>
-                <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">Planeación Agrícola</span>
+                <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</span>
             </div>
-            <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 6px;">Gestión S&OP de Cultivo y Cosecha</div>
+            <div style="font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 6px;">Integrated S&OP Platform</div>
             <div class="fiori-sidebar-week-pill">📅 Semana {iso_week} • {iso_year}</div>
         </div>
         """
@@ -120,6 +120,19 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
             on_change=_on_sidebar_nav
         )
 
+        # Ficha técnica de autoría y créditos empresariales (Solo modo expandido)
+        credits_html = """
+        <div class="sidebar-expanded-only sidebar-credits-card">
+            <div style="font-weight: 700; font-size: 0.80rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</div>
+            <div style="font-size: 0.70rem; color: var(--text-secondary); margin-top: 2px;">Diseño y Desarrollo de Plataforma:</div>
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--accent-primary); margin-top: 1px;">Ing. Oscar Robayo</div>
+            <div style="font-size: 0.67rem; color: var(--text-muted); margin-top: 4px; border-top: 1px solid var(--border-subtle); padding-top: 4px;">
+                v2.6 Enterprise • © 2026 INGOR
+            </div>
+        </div>
+        """
+        st.markdown(credits_html, unsafe_allow_html=True)
+
     return st.session_state["fiori_active_module"]
 
 
@@ -159,7 +172,7 @@ def render_fiori_app_header(
     <div class="fiori-fixed-shellbar">
         <div class="shellbar-left">
             <span class="shellbar-brand-icon">🌸</span>
-            <span class="shellbar-brand-title">Planeación Agrícola S&OP</span>
+            <span class="shellbar-brand-title">INGOR Planning</span>
             <span class="shellbar-sep">/</span>
             <span class="shellbar-module-badge">{title}</span>
         </div>
