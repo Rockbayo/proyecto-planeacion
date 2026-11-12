@@ -195,8 +195,7 @@ render_fiori_app_header(
     module_key=modulo.replace(" ", "_").lower()
 )
 
-# Pipeline Visual del Ciclo Agronómico S&OP + Filtro de Ámbito Global
-render_sop_pipeline_stepper(modulo)
+# Filtro de Ámbito Global
 render_global_scope_bar()
 
 from app.ui.curvas_ui import render_curvas_module
