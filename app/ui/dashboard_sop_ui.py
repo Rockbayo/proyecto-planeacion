@@ -75,8 +75,8 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
     ]
     render_fiori_kpi_cards(cards_home, margin="0 0 6px 0")
 
-    # 3. Gráfica Corporativa: Panorama de Demanda vs Cosecha
-    col_chart, col_side = st.columns([2.4, 1.0])
+    # 3. Gráfica Corporativa: Panorama de Demanda vs Cosecha (Proporción [2, 1])
+    col_chart, col_side = st.columns([2, 1])
 
     with col_chart:
         with st.container(border=True):

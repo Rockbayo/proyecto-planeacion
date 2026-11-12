@@ -309,7 +309,7 @@ def render_accuracy_module(db):
                 "subtext": "En seguimiento de poscosecha"
             },
             {
-                "title": "⏱️ Última Actualización",
+                "title": "Última Actualización",
                 "value": f"Semana S{ult_sem}",
                 "badge": "Vigente",
                 "badge_bg": "#FEF3C7",

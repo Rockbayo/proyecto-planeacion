@@ -166,11 +166,7 @@ def render_curvas_module(db):
             st.warning("Las fechas de inicio de producción en el histórico no son válidas.")
             return
 
-        # 1. CONTENEDOR DE TARJETAS AL INICIO DE LA PESTAÑA
-        tarjetas_placeholder = st.container()
-
-        # 2. FILTROS Y OBJETOS DE INTERACCIÓN DEBAJO DE LAS TARJETAS
-        st.markdown("---")
+        # Nivel 1 (Filtros): Controles principales al inicio
         col_f1, col_f2, col_f3 = st.columns([1.5, 1.5, 2.0], vertical_alignment="bottom")
         with col_f1:
             start_date = st.date_input(
@@ -191,6 +187,10 @@ def render_curvas_module(db):
                 horizontal=True,
                 key="curvas_flt_modo_vista"
             )
+
+        # Nivel 2 (KPIs): Banda horizontal satinada inmediatamente debajo de filtros
+        tarjetas_placeholder = st.container()
+        st.markdown("")
 
         start_ts = pd.to_datetime(start_date)
         end_ts = pd.to_datetime(end_date)
@@ -275,40 +275,7 @@ def render_curvas_module(db):
 
                 df_final = pd.concat([df_base, row_total], ignore_index=True)
 
-                st.markdown("")
-                c_tbl_head, c_tbl_down = st.columns([3, 1], vertical_alignment="bottom")
-                with c_tbl_head:
-                    st.markdown("#### Resumen Consolidado por Tipo de Flor")
-                    st.caption(f"Detalle consolidado para {tot_ciclos} lotes cosechados entre {start_date} y {end_date}.")
-                with c_tbl_down:
-                    csv_export = df_final.to_csv(index=False).encode('utf-8')
-                    st.download_button(
-                        "Descargar Resumen (CSV)",
-                        data=csv_export,
-                        file_name=f"Resumen_Curvas_Por_Flor_{start_date}_{end_date}.csv",
-                        mime="text/csv",
-                        key="btn_descarga_curvas_flor"
-                    )
-
-                df_fiori_flor = df_final.copy()
-                df_fiori_flor['Aprovechamiento'] = df_fiori_flor['Aprovechamiento'] * 100.0
-                render_fiori_table_html(
-                    df_fiori_flor,
-                    cols_order=['Flor', 'Ciclos Evaluados', 'Total Plantas', 'Total Tallos', 'Aprovechamiento', 'Día Inicio (Promedio)', 'Día Pico (Promedio)'],
-                    numeric_cols=['Ciclos Evaluados', 'Total Plantas', 'Total Tallos', 'Día Inicio (Promedio)', 'Día Pico (Promedio)'],
-                    progress_cols=['Aprovechamiento'],
-                    total_row_val="TOTAL / PROMEDIO",
-                    total_row_col="Flor",
-                    format_dict={
-                        'Ciclos Evaluados': '{:,.0f}',
-                        'Total Plantas': '{:,.0f}',
-                        'Total Tallos': '{:,.0f}',
-                        'Día Inicio (Promedio)': '{:.0f} d',
-                        'Día Pico (Promedio)': '{:.0f} d'
-                    },
-                    max_height=None
-                )
-
+                # Nivel 3 (Gráficos Core): Debajo de los KPIs
                 st.markdown("#### Comportamiento Fenológico por Días de Vida")
                 df_plot = pd.DataFrame(records_plot).sort_values(['Serie', 'Día de Vida'])
 
@@ -331,6 +298,39 @@ def render_curvas_module(db):
                 )
                 estilizar_figura_plotly(fig)
                 st.plotly_chart(fig, width='stretch')
+
+                # Nivel 4 (Tablas de Detalle): Al 100% de ancho debajo de la gráfica
+                st.markdown("#### Resumen Consolidado por Tipo de Flor")
+                st.caption(f"Detalle consolidado para {tot_ciclos} lotes cosechados entre {start_date} y {end_date}.")
+
+                df_fiori_flor = df_final.copy()
+                df_fiori_flor['Aprovechamiento'] = df_fiori_flor['Aprovechamiento'] * 100.0
+                render_fiori_table_html(
+                    df_fiori_flor,
+                    cols_order=['Flor', 'Ciclos Evaluados', 'Total Plantas', 'Total Tallos', 'Aprovechamiento', 'Día Inicio (Promedio)', 'Día Pico (Promedio)'],
+                    numeric_cols=['Ciclos Evaluados', 'Total Plantas', 'Total Tallos', 'Día Inicio (Promedio)', 'Día Pico (Promedio)'],
+                    progress_cols=['Aprovechamiento'],
+                    total_row_val="TOTAL / PROMEDIO",
+                    total_row_col="Flor",
+                    format_dict={
+                        'Ciclos Evaluados': '{:,.0f}',
+                        'Total Plantas': '{:,.0f}',
+                        'Total Tallos': '{:,.0f}',
+                        'Día Inicio (Promedio)': '{:.0f} d',
+                        'Día Pico (Promedio)': '{:.0f} d'
+                    },
+                    max_height=None
+                )
+
+                # Nivel 5 (Acciones): Exportación ordenada al cierre
+                csv_export = df_final.to_csv(index=False).encode('utf-8')
+                st.download_button(
+                    "Descargar Resumen (CSV)",
+                    data=csv_export,
+                    file_name=f"Resumen_Curvas_Por_Flor_{start_date}_{end_date}.csv",
+                    mime="text/csv",
+                    key="btn_descarga_curvas_flor"
+                )
 
         # -----------------------------------------------------------------
         # VISTA 2: POR VARIEDAD
@@ -428,20 +428,33 @@ def render_curvas_module(db):
 
                     df_final_v = pd.concat([df_base_v, row_total_v], ignore_index=True)
 
-                    st.markdown("")
-                    c_tbl_head2, c_tbl_down2 = st.columns([3, 1], vertical_alignment="bottom")
-                    with c_tbl_head2:
-                        st.markdown("#### Resumen Comparativo de Variedades")
-                        st.caption(f"Comparativa de {len(vars_selected)} variedades seleccionadas ({tot_ciclos_v} lotes evaluados).")
-                    with c_tbl_down2:
-                        csv_export_v = df_final_v.to_csv(index=False).encode('utf-8')
-                        st.download_button(
-                            "Descargar Resumen (CSV)",
-                            data=csv_export_v,
-                            file_name=f"Resumen_Curvas_Variedades_{start_date}_{end_date}.csv",
-                            mime="text/csv",
-                            key="btn_descarga_curvas_var"
-                        )
+                    # Nivel 3 (Gráficos Core): Debajo de los KPIs
+                    st.markdown("#### Comportamiento Fenológico por Días de Vida")
+                    df_plot_v = pd.DataFrame(records_plot_var).sort_values(['Serie', 'Día de Vida'])
+
+                    fig = px.line(
+                        df_plot_v,
+                        x='Día de Vida',
+                        y='% de Producción',
+                        color='Serie',
+                        color_discrete_sequence=['#1E3A8A', '#3B82F6', '#334155', '#0F766E', '#64748B'],
+                        markers=True,
+                        title=f"Curvas de Variedades por Días de Vida ({start_date} a {end_date})",
+                        labels={'% de Producción': '% de Producción', 'Día de Vida': 'Días de Vida (desde siembra)'},
+                        hover_data={'Corte': True, 'Día de Vida': True, '% de Producción': ':.1f%'}
+                    )
+                    fig.update_layout(
+                        xaxis=dict(title="Días de Vida (Días desde siembra)", tickmode='linear', dtick=2),
+                        yaxis=dict(title="% de Producción Semanal/Corte", ticksuffix="%"),
+                        hovermode="x unified",
+                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+                    )
+                    estilizar_figura_plotly(fig)
+                    st.plotly_chart(fig, width='stretch')
+
+                    # Nivel 4 (Tablas de Detalle): Al 100% de ancho debajo de la gráfica
+                    st.markdown("#### Resumen Comparativo de Variedades")
+                    st.caption(f"Comparativa de {len(vars_selected)} variedades seleccionadas ({tot_ciclos_v} lotes evaluados).")
 
                     df_fiori_var = df_final_v.copy()
                     df_fiori_var['Aprovechamiento'] = df_fiori_var['Aprovechamiento'] * 100.0
@@ -462,27 +475,15 @@ def render_curvas_module(db):
                         max_height="480px"
                     )
 
-                    st.markdown("#### Comportamiento Fenológico por Días de Vida")
-                    df_plot_v = pd.DataFrame(records_plot_var).sort_values(['Serie', 'Día de Vida'])
-
-                    fig = px.line(
-                        df_plot_v,
-                        x='Día de Vida',
-                        y='% de Producción',
-                        color='Serie',
-                        markers=True,
-                        title=f"Curvas de Variedades por Días de Vida ({start_date} a {end_date})",
-                        labels={'% de Producción': '% de Producción', 'Día de Vida': 'Días de Vida (desde siembra)'},
-                        hover_data={'Corte': True, 'Día de Vida': True, '% de Producción': ':.1f%'}
+                    # Nivel 5 (Acciones): Exportación ordenada al cierre
+                    csv_export_v = df_final_v.to_csv(index=False).encode('utf-8')
+                    st.download_button(
+                        "Descargar Resumen (CSV)",
+                        data=csv_export_v,
+                        file_name=f"Resumen_Curvas_Variedades_{start_date}_{end_date}.csv",
+                        mime="text/csv",
+                        key="btn_descarga_curvas_var"
                     )
-                    fig.update_layout(
-                        xaxis=dict(title="Días de Vida (Días desde siembra)", tickmode='linear', dtick=2),
-                        yaxis=dict(title="% de Producción Semanal/Corte", ticksuffix="%"),
-                        hovermode="x unified",
-                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
-                    )
-                    estilizar_figura_plotly(fig)
-                    st.plotly_chart(fig, width='stretch')
 
     # =========================================================================
     # PESTAÑA 2: FICHA TÉCNICA DE VARIEDADES (COMITÉS INV)
@@ -497,12 +498,8 @@ def render_curvas_module(db):
         if df_inv_base.empty:
             st.warning("No se encontraron registros de variedades evaluadas para Comités INV. Verifique la existencia de 'data/datos_variedades_inv.csv'.")
         else:
-            # 1. TARJETAS EJECUTIVAS FIORI HORIZON SIEMPRE AL INICIO DE LA PESTAÑA
-            tarjetas_inv_placeholder = st.container()
-
-            # 2. FILTROS Y CONTROLES DE INTERACCIÓN DEBAJO DE LAS TARJETAS
-            st.markdown("---")
-            c_flt1, c_flt2, c_down = st.columns([1.5, 2.0, 2.5], vertical_alignment="bottom")
+            # Nivel 1 (Filtros): Controles principales al inicio
+            c_flt1, c_flt2 = st.columns([1.5, 2.5], vertical_alignment="bottom")
 
             with c_flt1:
                 flores_disp = ["Todas"] + sorted([str(f) for f in df_inv_base["Flor"].dropna().unique() if str(f).strip().lower() != "total"])
@@ -511,34 +508,16 @@ def render_curvas_module(db):
             with c_flt2:
                 busq_var = st.text_input("Buscar Variedad:", placeholder="Ej. Copper, Lovato...", key="inv_flt_busq_var")
 
+            # Nivel 2 (KPIs): Banda horizontal satinada inmediatamente debajo de filtros
+            tarjetas_inv_placeholder = st.container()
+            st.markdown("")
+
             # Aplicar filtros
             df_filtrado = df_inv_base.copy()
             if flor_sel != "Todas":
                 df_filtrado = df_filtrado[df_filtrado["Flor"] == flor_sel]
             if busq_var.strip():
                 df_filtrado = df_filtrado[df_filtrado["Variedad"].astype(str).str.contains(busq_var.strip(), case=False, na=False)]
-
-            with c_down:
-                col_d1, col_d2 = st.columns(2)
-                with col_d1:
-                    excel_inv_bytes = exportar_excel_comite_inv(df_filtrado)
-                    st.download_button(
-                        "Descargar INV (.xlsx)",
-                        data=excel_inv_bytes,
-                        file_name=f"Ficha_Tecnica_Variedades_INV_{datetime.date.today().strftime('%Y%m%d')}.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        key="btn_descarga_excel_inv",
-                        help="Descargar archivo Excel con formato corporativo Fiori, cabecera azul, columna verde de Aprovechamiento, amarilla de Corte de Luz y fila de totales/promedios."
-                    )
-                with col_d2:
-                    csv_inv_bytes = df_filtrado.to_csv(index=False).encode('utf-8-sig')
-                    st.download_button(
-                        "Descargar CSV",
-                        data=csv_inv_bytes,
-                        file_name=f"Ficha_Tecnica_Variedades_INV_{datetime.date.today().strftime('%Y%m%d')}.csv",
-                        mime="text/csv",
-                        key="btn_descarga_csv_inv"
-                    )
 
             # INYECTAR LAS TARJETAS ARRIBA DE TODO EN tarjetas_inv_placeholder
             tot_vars = len(df_filtrado)
@@ -591,6 +570,28 @@ def render_curvas_module(db):
                 max_height="560px"
             )
 
+            # Nivel 5 (Acciones): Botones de exportación al cierre de la sección
+            col_d1, col_d2 = st.columns(2)
+            with col_d1:
+                excel_inv_bytes = exportar_excel_comite_inv(df_filtrado)
+                st.download_button(
+                    "Descargar INV (.xlsx)",
+                    data=excel_inv_bytes,
+                    file_name=f"Ficha_Tecnica_Variedades_INV_{datetime.date.today().strftime('%Y%m%d')}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key="btn_descarga_excel_inv",
+                    help="Descargar archivo Excel con formato corporativo Fiori, cabecera azul, columna verde de Aprovechamiento, amarilla de Corte de Luz y fila de totales/promedios."
+                )
+            with col_d2:
+                csv_inv_bytes = df_filtrado.to_csv(index=False).encode('utf-8-sig')
+                st.download_button(
+                    "Descargar CSV",
+                    data=csv_inv_bytes,
+                    file_name=f"Ficha_Tecnica_Variedades_INV_{datetime.date.today().strftime('%Y%m%d')}.csv",
+                    mime="text/csv",
+                    key="btn_descarga_csv_inv"
+                )
+
             # 4. EXPANDER: EDICIÓN DEL PARÁMETRO AGRONÓMICO 'CORTE DE LUZ'
             with st.expander("Ajustar Parámetro Agronómico 'Corte de Luz' por Variedad", expanded=False):
                 st.info("**Parámetro Fenológico**: El Corte de Luz determina cuántos días de iluminación artificial vegetativa requiere la variedad antes de suspender la luz para inducir floración. Modifíquelo cuando observe respuestas fenológicas específicas en campo.")
@@ -639,12 +640,12 @@ def render_curvas_module(db):
         sem_actual = int(hoy.isocalendar()[1])
         anio_actual = int(hoy.isocalendar()[0])
 
-        # 1. CONTENEDOR DE TARJETAS AL INICIO DE LA PESTAÑA
-        tarjetas_labores_placeholder = st.container()
-
-        # 2. FILTROS Y CONTROLES DE INTERACCIÓN DEBAJO DE LAS TARJETAS
-        st.markdown("---")
+        # Nivel 1 (Filtros): Controles principales al inicio
         col_sem1, col_sem2, col_sem3 = st.columns([1.5, 1.5, 3.0], vertical_alignment="bottom")
+
+        # Nivel 2 (KPIs): Banda horizontal satinada inmediatamente debajo de filtros
+        tarjetas_labores_placeholder = st.container()
+        st.markdown("")
         with col_sem1:
             semana_sel = st.number_input(
                 "Semana de Programación:",

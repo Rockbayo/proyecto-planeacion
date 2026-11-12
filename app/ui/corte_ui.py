@@ -285,63 +285,63 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
             ]
             render_fiori_kpi_cards(cards_temporadas, margin="4px 0 10px 0")
 
-            col_t_tab, col_t_chart = st.columns([1.6, 1.4])
-            with col_t_tab:
-                cols_season_num = ["Plan de Producción", "Oferta Biológica", "Diferencia", "Cobertura %"]
-                tot_s_row = {
-                    "Temporada": "TOTAL HORIZONTE",
-                    "Semanas": f"{len(semanas_cols)} sems",
-                    "Num Sem": len(semanas_cols),
-                    "Plan de Producción": kpis_t['tot_plan_all'],
-                    "Oferta Biológica": kpis_t['tot_proj_all'],
-                    "Diferencia": kpis_t['tot_dif_all'],
-                    "Cobertura %": kpis_t['tot_cob_all']
-                }
-                df_res_seasons_display = pd.concat([df_res_seasons, pd.DataFrame([tot_s_row])], ignore_index=True)
-                cols_season_order = ["Temporada", "Semanas", "Plan de Producción", "Oferta Biológica", "Diferencia", "Cobertura %"]
-                format_season = {
-                    "Plan de Producción": "{:,.0f}",
-                    "Oferta Biológica": "{:,.0f}",
-                    "Diferencia": "{:+,.0f}",
-                    "Cobertura %": "{:.1f}%"
-                }
+            # Nivel 3: Gráfico Core de Demanda vs. Oferta por Temporada (Ancho Completo)
+            fig_seasons = go.Figure()
+            fig_seasons.add_trace(go.Bar(
+                name="Plan de Producción",
+                x=df_res_seasons["Temporada"],
+                y=df_res_seasons["Plan de Producción"],
+                marker_color="#1E3A8A",
+                hovertemplate="<b>%{x}</b><br>Plan: %{y:,.0f} tallos<extra></extra>"
+            ))
+            fig_seasons.add_trace(go.Bar(
+                name="Oferta Biológica",
+                x=df_res_seasons["Temporada"],
+                y=df_res_seasons["Oferta Biológica"],
+                marker_color="#3B82F6",
+                hovertemplate="<b>%{x}</b><br>Oferta: %{y:,.0f} tallos<extra></extra>"
+            ))
+            fig_seasons.update_layout(
+                title="Demanda Comercial vs. Oferta por Temporada",
+                barmode="group",
+                height=320,
+                margin=dict(l=20, r=20, t=50, b=30),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0)
+            )
+            estilizar_figura_plotly(fig_seasons)
+            st.plotly_chart(fig_seasons, use_container_width=True)
 
-                render_fiori_table_html(
-                    df_res_seasons_display[cols_season_order],
-                    cols_order=cols_season_order,
-                    numeric_cols=cols_season_num,
-                    format_dict=format_season,
-                    total_col="Diferencia",
-                    highlight_dif=True,
-                    highlight_pct=True,
-                    max_height="380px"
-                )
+            # Nivel 4: Matriz de Balance Estacional en Ancho Completo
+            st.markdown("##### Matriz de Balance y Cobertura Estacional")
+            cols_season_num = ["Plan de Producción", "Oferta Biológica", "Diferencia", "Cobertura %"]
+            tot_s_row = {
+                "Temporada": "TOTAL HORIZONTE",
+                "Semanas": f"{len(semanas_cols)} sems",
+                "Num Sem": len(semanas_cols),
+                "Plan de Producción": kpis_t['tot_plan_all'],
+                "Oferta Biológica": kpis_t['tot_proj_all'],
+                "Diferencia": kpis_t['tot_dif_all'],
+                "Cobertura %": kpis_t['tot_cob_all']
+            }
+            df_res_seasons_display = pd.concat([df_res_seasons, pd.DataFrame([tot_s_row])], ignore_index=True)
+            cols_season_order = ["Temporada", "Semanas", "Plan de Producción", "Oferta Biológica", "Diferencia", "Cobertura %"]
+            format_season = {
+                "Plan de Producción": "{:,.0f}",
+                "Oferta Biológica": "{:,.0f}",
+                "Diferencia": "{:+,.0f}",
+                "Cobertura %": "{:.1f}%"
+            }
 
-            with col_t_chart:
-                fig_seasons = go.Figure()
-                fig_seasons.add_trace(go.Bar(
-                    name="Plan de Producción",
-                    x=df_res_seasons["Temporada"],
-                    y=df_res_seasons["Plan de Producción"],
-                    marker_color="#1E3A8A",
-                    hovertemplate="<b>%{x}</b><br>Plan: %{y:,.0f} tallos<extra></extra>"
-                ))
-                fig_seasons.add_trace(go.Bar(
-                    name="Oferta Biológica",
-                    x=df_res_seasons["Temporada"],
-                    y=df_res_seasons["Oferta Biológica"],
-                    marker_color="#3B82F6",
-                    hovertemplate="<b>%{x}</b><br>Oferta: %{y:,.0f} tallos<extra></extra>"
-                ))
-                fig_seasons.update_layout(
-                    title="Demanda Comercial vs. Oferta por Temporada",
-                    barmode="group",
-                    height=380,
-                    margin=dict(l=20, r=20, t=50, b=30),
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0)
-                )
-                estilizar_figura_plotly(fig_seasons)
-                st.plotly_chart(fig_seasons, use_container_width=True)
+            render_fiori_table_html(
+                df_res_seasons_display[cols_season_order],
+                cols_order=cols_season_order,
+                numeric_cols=cols_season_num,
+                format_dict=format_season,
+                total_col="Diferencia",
+                highlight_dif=True,
+                highlight_pct=True,
+                max_height="320px"
+            )
 
             st.caption(
                 f"ℹ️ **Horizonte de Evaluación:** Balance calculado sobre las **{len(semanas_cols)} semanas operativas vigentes** "
