@@ -59,29 +59,36 @@ html, body, .stApp {
     line-height: 1.5 !important;
 }
 
-/* Integración con el marco superior de Streamlit: colapsar header nativo vacío */
-header[data-testid="stHeader"] {
-    background-color: transparent !important;
-    border-bottom: none !important;
+/* Eliminación total del marco nativo superior de Streamlit */
+header[data-testid="stHeader"],
+[data-testid="stHeader"] {
+    display: none !important;
+    visibility: hidden !important;
     height: 0 !important;
-    min-height: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
-    z-index: 100 !important;
-    pointer-events: none !important;
 }
 
-header[data-testid="stHeader"] * {
-    pointer-events: auto !important;
+/* Control flotante para reabrir la barra lateral si el usuario la colapsa */
+[data-testid="stSidebarCollapsedControl"] {
+    display: flex !important;
+    position: fixed !important;
+    top: 0.5rem !important;
+    left: 0.5rem !important;
+    z-index: 101 !important;
+    background: var(--bg-surface) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-md) !important;
+    box-shadow: var(--shadow-sm) !important;
 }
 
-/* Eliminar el espacio vacío superior de Streamlit para que la cabecera llene el marco superior */
+/* El contenido principal inicia inmediatamente en el borde superior de la ventana */
 .main,
 section[data-testid="stMain"],
 div[data-testid="stMainBlockContainer"],
 .main .block-container,
 div[data-testid="stAppViewBlockContainer"] {
-    padding-top: 0.35rem !important;
+    padding-top: 0.5rem !important;
     margin-top: 0 !important;
 }
 
@@ -92,7 +99,7 @@ div[data-testid="stAppViewBlockContainer"] {
 div[data-testid="element-container"]:has(.fiori-app-header-sticky),
 div[data-testid="stVerticalBlock"] > div:has(.fiori-app-header-sticky) {
     position: sticky !important;
-    top: 0.35rem !important;
+    top: 0.5rem !important;
     z-index: 90 !important;
     background: transparent !important;
     margin-top: 0 !important;
@@ -101,7 +108,7 @@ div[data-testid="stVerticalBlock"] > div:has(.fiori-app-header-sticky) {
 
 .fiori-app-header-sticky {
     position: sticky !important;
-    top: 0.35rem !important;
+    top: 0.5rem !important;
     z-index: 90 !important;
     background: rgba(255, 255, 255, 0.98) !important;
     backdrop-filter: blur(12px) !important;
