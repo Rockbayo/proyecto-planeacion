@@ -400,19 +400,21 @@ div[data-testid="stPills"] button[aria-selected="true"] {
     transition: left 0.2s cubic-bezier(0.4, 0, 0.2, 1), width 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
-/* Alineación con la barra lateral colapsada (64px) - CERO SOLAPAMIENTO */
-section[data-testid="stSidebar"][aria-expanded="false"] ~ section[data-testid="stMain"] .fiori-fixed-shellbar,
-section[data-testid="stSidebar"][aria-expanded="false"] ~ .main .fiori-fixed-shellbar {
+/* Alineación dinámica con la barra lateral colapsada (64px) - CERO HUECOS, CERO SOLAPAMIENTO */
+div[data-testid="stAppViewContainer"]:has(section[data-testid="stSidebar"][aria-expanded="false"]) .fiori-fixed-shellbar,
+.stApp:has(section[data-testid="stSidebar"][aria-expanded="false"]) .fiori-fixed-shellbar,
+body:has(section[data-testid="stSidebar"][aria-expanded="false"]) .fiori-fixed-shellbar {
     left: 64px !important;
     width: calc(100% - 64px) !important;
     right: 0 !important;
 }
 
-/* Alineación con la barra lateral expandida (240px) */
-section[data-testid="stSidebar"][aria-expanded="true"] ~ section[data-testid="stMain"] .fiori-fixed-shellbar,
-section[data-testid="stSidebar"]:not([aria-expanded="false"]) ~ section[data-testid="stMain"] .fiori-fixed-shellbar,
-section[data-testid="stSidebar"][aria-expanded="true"] ~ .main .fiori-fixed-shellbar,
-section[data-testid="stSidebar"]:not([aria-expanded="false"]) ~ .main .fiori-fixed-shellbar {
+/* Alineación dinámica con la barra lateral expandida (240px) */
+div[data-testid="stAppViewContainer"]:has(section[data-testid="stSidebar"][aria-expanded="true"]) .fiori-fixed-shellbar,
+.stApp:has(section[data-testid="stSidebar"][aria-expanded="true"]) .fiori-fixed-shellbar,
+body:has(section[data-testid="stSidebar"][aria-expanded="true"]) .fiori-fixed-shellbar,
+div[data-testid="stAppViewContainer"]:has(section[data-testid="stSidebar"]:not([aria-expanded="false"])) .fiori-fixed-shellbar,
+.stApp:has(section[data-testid="stSidebar"]:not([aria-expanded="false"])) .fiori-fixed-shellbar {
     left: 240px !important;
     width: calc(100% - 240px) !important;
     right: 0 !important;
