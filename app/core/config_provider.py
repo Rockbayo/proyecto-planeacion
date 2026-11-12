@@ -156,6 +156,15 @@ class GlobalConfig:
             "cosecha_temporada": float(self.gobernanza.jornada_corte_temporada_h)
         }
 
+    def get_operacion(self) -> OperacionGobernanzaConfig:
+        """Retorna la configuración operativa y de gobernanza."""
+        return self.gobernanza
+
+    @property
+    def semanas_congeladas(self) -> int:
+        """Semanas de la ventana congelada en piedra (S&OP)."""
+        return int(getattr(self.gobernanza, 'semanas_piedra', 24))
+
 
 def init_config_tables():
     """Crea las tablas de parametrización en SQLite si aún no existen."""

@@ -69,7 +69,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
 
     # 2. Fila Ejecutiva Unificada de KPIs Críticos S&OP
     semana_actual = f"{iso_year}{iso_week:02d}"
-    semanas_piedra = int(cfg.get_operacion().semanas_congeladas)
+    semanas_piedra = int(getattr(cfg.gobernanza, 'semanas_piedra', 24))
     sem_fin_piedra = sumar_semanas_iso(semana_actual, max(0, semanas_piedra - 1))
 
     cards_home = [
