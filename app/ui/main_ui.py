@@ -745,18 +745,20 @@ elif modulo == "ForeCast y Exportación":
                         hovertemplate="<b>Semana %{x}</b><br>Pedido Consolidado (MVA): %{y:,.0f} tallos<extra></extra>"
                     ))
 
-                # Líneas verticales sutiles en los puntos de cambio de tramo
-                if cfg_t1 and (cfg_t2 or cfg_t3):
+                # Líneas verticales sutiles en los puntos de cambio de tramo (coordenada de índice en eje categórico)
+                if cfg_t1 and (cfg_t2 or cfg_t3) and cfg_t1[-1] in semanas_futuras:
+                    idx_t1 = semanas_futuras.index(cfg_t1[-1])
                     fig_fc.add_vline(
-                        x=cfg_t1[-1],
+                        x=idx_t1,
                         line_dash='dot',
                         line_color='#94A3B8',
                         opacity=0.5
                     )
 
-                if cfg_t2 and cfg_t3:
+                if cfg_t2 and cfg_t3 and cfg_t2[-1] in semanas_futuras:
+                    idx_t2 = semanas_futuras.index(cfg_t2[-1])
                     fig_fc.add_vline(
-                        x=cfg_t2[-1],
+                        x=idx_t2,
                         line_dash='dot',
                         line_color='#94A3B8',
                         opacity=0.5
