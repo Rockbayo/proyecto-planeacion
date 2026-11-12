@@ -813,26 +813,32 @@ elif modulo == "ForeCast y Exportación":
                   <table class="fiori-table">
                     <thead>
                       <tr>
-                        <th style="padding: 10px 14px; text-align: left; font-weight: 600; white-space: nowrap;">Concepto</th>
+                        <th style="padding: 10px 14px; text-align: left; font-weight: 600; white-space: nowrap; border-top: 3px solid transparent;">Concepto</th>
                 ''')
                 for sem in semanas_futuras:
-                    html_bal.append(f'<th style="padding: 10px 12px; text-align: right; font-weight: 600; white-space: nowrap;">{sem}</th>')
-                html_bal.append('<th class="th-total" style="padding: 10px 14px; text-align: right; font-weight: 700; white-space: nowrap;">TOTAL</th>')
+                    if sem in cfg_t1:
+                        th_border = "border-top: 3px solid #059669;"
+                    elif sem in cfg_t2:
+                        th_border = "border-top: 3px solid #D97706;"
+                    else:
+                        th_border = "border-top: 3px solid #2563EB;"
+                    html_bal.append(f'<th style="padding: 10px 12px; text-align: right; font-weight: 600; white-space: nowrap; {th_border}">{sem}</th>')
+                html_bal.append('<th class="th-total" style="padding: 10px 14px; text-align: right; font-weight: 700; white-space: nowrap; border-top: 3px solid var(--border-medium);">TOTAL</th>')
                 html_bal.append('</tr></thead><tbody>')
 
-                # Fila 1: Oferta de Cosecha
+                # Fila 1: Oferta de Cosecha (Texto neutro oscuro #1E293B para no competir con los semáforos)
                 html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
                                 '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Oferta de Cosecha (Tallos)</td>')
                 for val in fila_oferta:
-                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #059669; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
-                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #059669; font-weight: 700; background-color: var(--bg-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_o:,.0f}</td></tr>')
+                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #1E293B; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
+                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #1E293B; font-weight: 700; background-color: var(--bg-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_o:,.0f}</td></tr>')
 
-                # Fila 2: Plan de Producción
+                # Fila 2: Plan de Producción (Grafito oscuro #0F172A coordinado con la curva de referencia)
                 html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);">'
                                 '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Plan de Producción (Tallos)</td>')
                 for val in fila_demanda:
-                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #2563EB; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
-                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #2563EB; font-weight: 700; background-color: #EFF6FF; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_d:,.0f}</td></tr>')
+                    html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #0F172A; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
+                html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #0F172A; font-weight: 700; background-color: var(--bg-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_d:,.0f}</td></tr>')
 
                 # Fila 3: Diferencia / Brecha
                 html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
