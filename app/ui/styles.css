@@ -118,15 +118,45 @@ section[data-testid="stSidebar"] div[data-testid="stRadio"] label:hover {
     margin-bottom: 8px;
 }
 
-/* Contenedor principal con proporciones óptimas y descansadas */
+/* Contenedor principal con proporciones óptimas y descansadas (Aprovecha el ancho sin márgenes muertos) */
 div[data-testid="stMainBlockContainer"],
 .main .block-container {
-    padding-top: 1.25rem !important;
-    padding-bottom: 3.5rem !important;
-    padding-left: 2rem !important;
-    padding-right: 2rem !important;
-    max-width: 1440px !important;
-    margin: 0 auto !important;
+    padding-top: 0.6rem !important;
+    padding-bottom: 2rem !important;
+    padding-left: 1.25rem !important;
+    padding-right: 1.25rem !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+}
+
+/* Compactación de espaciado vertical entre bloques */
+div[data-testid="stVerticalBlock"] {
+    gap: 0.55rem !important;
+}
+
+div[data-testid="stHorizontalBlock"] {
+    gap: 0.65rem !important;
+}
+
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: var(--bg-surface) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-lg) !important;
+    box-shadow: var(--shadow-card) !important;
+    padding: 0.60rem 0.90rem !important;
+    margin-bottom: 0.40rem !important;
+}
+
+/* Streamlit Pills compactas para filtros */
+div[data-testid="stPills"] {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+div[data-testid="stPills"] button {
+    padding: 3px 11px !important;
+    font-size: 0.80rem !important;
+    min-height: 28px !important;
 }
 
 /* ==============================================================================
@@ -135,10 +165,10 @@ div[data-testid="stMainBlockContainer"],
 .fiori-app-header-card {
     background: #FFFFFF;
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-card);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
     margin-top: 0;
-    margin-bottom: 1.25rem;
+    margin-bottom: 0.50rem;
     overflow: hidden;
     width: 100%;
     box-sizing: border-box;
@@ -147,12 +177,12 @@ div[data-testid="stMainBlockContainer"],
 .header-card-topbar {
     background-color: #0F172A;
     color: #F8FAFC;
-    height: 40px;
-    min-height: 40px;
+    height: 32px;
+    min-height: 32px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 1.25rem;
+    padding: 0 1rem;
     box-sizing: border-box;
     border-bottom: 1px solid #1E293B;
 }
@@ -160,12 +190,12 @@ div[data-testid="stMainBlockContainer"],
 .header-card-brand {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 0.82rem;
+    gap: 6px;
+    font-size: 0.78rem;
 }
 
 .header-brand-icon {
-    font-size: 1rem;
+    font-size: 0.95rem;
 }
 
 .header-brand-title {
@@ -176,13 +206,13 @@ div[data-testid="stMainBlockContainer"],
 
 .header-brand-sep {
     color: #64748B;
-    font-size: 0.85rem;
+    font-size: 0.8rem;
 }
 
 .header-brand-crumb {
     color: #94A3B8;
     font-weight: 500;
-    font-size: 0.76rem;
+    font-size: 0.72rem;
     text-transform: uppercase;
     letter-spacing: 0.03em;
 }
@@ -190,48 +220,48 @@ div[data-testid="stMainBlockContainer"],
 .header-card-pills {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 }
 
 .header-pill-week {
     background-color: #1E293B;
     color: #CBD5E1;
     border: 1px solid #334155;
-    padding: 2px 8px;
+    padding: 1px 7px;
     border-radius: 4px;
-    font-size: 0.72rem;
+    font-size: 0.70rem;
     font-weight: 500;
 }
 
 .header-pill-status {
-    padding: 2px 8px;
+    padding: 1px 7px;
     border-radius: 4px;
-    font-size: 0.72rem;
+    font-size: 0.70rem;
     font-weight: 600;
 }
 
 .header-card-body {
     background-color: #FFFFFF;
-    padding: 12px 1.25rem 14px 1.25rem;
+    padding: 7px 1rem 8px 1rem;
     box-sizing: border-box;
 }
 
 .header-card-title {
     margin: 0 !important;
     padding: 0 !important;
-    font-size: 1.28rem !important;
+    font-size: 1.18rem !important;
     font-weight: 700 !important;
     color: #0F172A !important;
-    letter-spacing: -0.02em !important;
-    line-height: 1.3 !important;
+    letter-spacing: -0.015em !important;
+    line-height: 1.25 !important;
 }
 
 .header-card-subtitle {
-    margin: 3px 0 0 0 !important;
+    margin: 2px 0 0 0 !important;
     padding: 0 !important;
-    font-size: 0.82rem !important;
+    font-size: 0.78rem !important;
     color: #64748B !important;
-    line-height: 1.4 !important;
+    line-height: 1.3 !important;
 }
 
 /* Jerarquía de Títulos con Tipografía Fluida clamp() */
@@ -599,16 +629,22 @@ div[data-testid="stAlert"] {
     padding: 10px 14px !important;
 }
 
-/* Expanders */
+/* Expanders Compactos */
 div[data-testid="stExpander"] {
     background-color: var(--bg-surface) !important;
     border: 1px solid var(--border-subtle) !important;
-    border-radius: var(--radius-lg) !important;
-    box-shadow: var(--shadow-card) !important;
+    border-radius: var(--radius-md) !important;
+    box-shadow: var(--shadow-sm) !important;
+    margin-bottom: 0.35rem !important;
 }
 
 div[data-testid="stExpander"] details summary {
     font-weight: 600 !important;
     color: var(--text-primary) !important;
-    padding: 10px 14px !important;
+    padding: 6px 12px !important;
+    font-size: 0.84rem !important;
+}
+
+div[data-testid="stExpander"] div[data-testid="stExpanderDetails"] {
+    padding: 6px 12px 8px 12px !important;
 }

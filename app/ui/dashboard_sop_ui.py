@@ -73,7 +73,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
             "subtext": "S202647 a S202716"
         }
     ]
-    render_fiori_kpi_cards(cards_home, margin="2px 0 14px 0")
+    render_fiori_kpi_cards(cards_home, margin="0 0 6px 0")
 
     # 3. Gráfica Corporativa: Panorama de Demanda vs Cosecha
     col_chart, col_side = st.columns([2.4, 1.0])
@@ -110,8 +110,8 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
             ))
 
             fig.update_layout(
-                height=320,
-                margin=dict(l=30, r=20, t=25, b=30),
+                height=265,
+                margin=dict(l=25, r=15, t=20, b=25),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
                 yaxis=dict(title="Tallos Semanales")
             )
@@ -137,7 +137,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                 textinfo='label+percent'
             )])
             fig_pie.update_layout(
-                height=320,
+                height=265,
                 margin=dict(l=10, r=10, t=10, b=10),
                 showlegend=False
             )
