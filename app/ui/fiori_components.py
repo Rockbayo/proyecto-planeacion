@@ -7,6 +7,7 @@ Diseñados para ofrecer una interfaz despejada, directa al grano y sin elementos
 """
 
 import os
+import html
 from datetime import date
 import streamlit as st
 import pandas as pd
