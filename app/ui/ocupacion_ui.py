@@ -756,8 +756,8 @@ def render_ocupacion_module(db):
             with c_fdate1:
                 modo_fecha = st.radio(
                     "Filtro por Fecha de Siembra:",
-                    options=["Todas las Fechas", "Última Siembra (Reciente)", "Rango Personalizado"],
-                    index=1,
+                    options=["Última Siembra (Reciente)", "Rango Personalizado"],
+                    index=0,
                     horizontal=False,
                     key="flt_modo_fecha_ced"
                 )
@@ -817,21 +817,17 @@ def render_ocupacion_module(db):
                     unsafe_allow_html=True
                 )
 
-            bloqueo_seguridad = (modo_fecha == "Todas las Fechas" and num_filt > 50)
-            if bloqueo_seguridad:
+            # Control preventivo de volumen de etiquetas en rollo térmico continuo
+            if num_filt > 150:
                 st.warning(
-                    f"⚠️ **Bloqueo Preventivo de Impresión ({num_filt:,d} camas):** "
-                    "El filtro se encuentra en **Todas las Fechas** superando el umbral de seguridad de 50 etiquetas. "
-                    "Para evitar el consumo masivo accidental de rollos térmicos, filtre por **Bloque**, **Nave** o seleccione **Última Siembra (Reciente)** para habilitar la impresión directa."
+                    f"⚠️ **Atención al Rollo Térmico ({num_filt:,d} etiquetas):** "
+                    "Ha seleccionado un lote amplio de camas. Asegúrese de disponer de suficiente rollo continuo "
+                    "en la impresora antes de enviar la orden de impresión directa."
                 )
 
             if num_filt > 0:
                 with c_act2:
-                    render_boton_impresion_directa(
-                        cedulas_filtradas,
-                        disabled=bloqueo_seguridad,
-                        disabled_reason="Bloqueo preventivo: >50 camas seleccionadas con 'Todas las Fechas'"
-                    )
+                    render_boton_impresion_directa(cedulas_filtradas)
 
                 pdf_ced_bytes = generar_pdf_cedulas_rollo(cedulas_filtradas)
                 with c_act3:

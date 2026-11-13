@@ -94,7 +94,7 @@ Con base en la auditoría funcional ([04_Radiografia_Capacidad_Ocupacion.md](fil
 - **Banda de Estado Fiori:** Indicadores consolidados de camas activas, bloques, variedades y especificación técnica de rollo térmico.
 - **Filtros Avanzados:** Bloque, nave, variedad, búsqueda textual y selector de rango de fecha de siembra.
 - **Detección Dinámica de Fechas:** Escaneo dinámico de fechas de siembra mediante `pd.to_datetime(df['F_SIEMBRA'], dayfirst=True)`, detectando registros recientes de Noviembre 2026 (hasta el 10/11/2026).
-- **Protección Anti-Desperdicio de Rollos:** Filtro inicializado por defecto en `"Última Siembra (Reciente)"`. Bloqueo preventivo de seguridad: si el usuario selecciona `"Todas las Fechas"` y la selección supera las 50 camas, el botón de impresión directa se deshabilita (`disabled=True`) y se emite un `st.warning` instructivo.
+- **Protección Anti-Desperdicio de Rollos:** Eliminación definitiva de la opción "Todas las Fechas" por no corresponder a la práctica operativa de la finca. La interfaz opera exclusivamente con opciones acotadas y seguras: `"Última Siembra (Reciente)"` (últimos 7 días con registro) y `"Rango Personalizado"`, previniendo colas accidentales de cientos de etiquetas sobre los rollos térmicos.
 - **Impresión y Descarga Directa:** Generación de PDF vectorial en escala 1:1 (203 DPI) para impresoras térmicas (Zebra/TSC/Honeywell), exportación a Excel y previsualización monocromática fiel con zona de grapa superior de 4.5 mm.
 
 ---
@@ -104,7 +104,7 @@ Con base en la auditoría funcional ([04_Radiografia_Capacidad_Ocupacion.md](fil
 | Identificador | Clasificación | Descripción del Problema | Solución Técnica Implementada |
 |---|---|---|---|
 | **BUG-1.4-01** | Visual (UX) | La leyenda horizontal en la Curva de Ocupación 52w (Pestaña 2) colisionaba en la misma coordenada Y con el título de la gráfica Plotly. | Se eliminó el parámetro `title` en el layout de Plotly (`title=None`), preservando la leyenda superior horizontal en `x=0, y=1.12` con margen superior optimizado (`t=45`). El encabezado queda a cargo de Streamlit (`st.markdown`). |
-| **BUG-1.4-02** | Riesgo Operativo | El radio button de fechas en Pestaña 5 abría en "Todas las Fechas", permitiendo ordenar accidentalmente la impresión de 846 cédulas con riesgo de agotamiento de rollo térmico. | Se cambió el índice por defecto (`index=1`) a `"Última Siembra (Reciente)"`. Se implementó bloqueo de seguridad: si se elige `"Todas las Fechas"` con más de 50 camas, se deshabilita el botón directo de impresión (`render_boton_impresion_directa(..., disabled=True)`) y se muestra un banner de advertencia `st.warning`. |
+| **BUG-1.4-02** | Riesgo Operativo | El radio button de fechas en Pestaña 5 incluía "Todas las Fechas", permitiendo ordenar accidentalmente la impresión de 846 cédulas con riesgo de agotamiento de rollo térmico. | Se eliminó por completo la opción `"Todas las Fechas"`. La interfaz ofrece únicamente `"Última Siembra (Reciente)"` y `"Rango Personalizado"`, evitando órdenes masivas fuera del flujo real de operación agronómica. |
 | **BUG-1.4-03** | Integridad de Datos | La ventana de "Última Siembra" mostraba fechas solo hasta el 29/10/2026, ignorando las siembras de Noviembre 2026 presentes en `Siembra Actual (16).xlsx`. | Se re-sincronizó `siembras_activas` forzando actualización desde el Excel maestro (839 registros hasta 10/11/2026) y se blindó el cálculo dinámico de `min_fs` y `max_fs` escaneando con `pd.to_datetime(..., dayfirst=True)` en `cedula_service.py` y `ocupacion_ui.py`. |
 
 ---
@@ -116,7 +116,7 @@ Con base en la auditoría funcional ([04_Radiografia_Capacidad_Ocupacion.md](fil
 | **Eliminación de Altair** | Cero importaciones o referencias a `altair` / `alt.` en el código del módulo. | ✅ Verificado (0 referencias) |
 | **Gráficos Plotly `sop_mineral`** | Gráficas en Tab 2 y Tab 4 usan la plantilla global y paleta mineral corporativa. | ✅ Verificado |
 | **Leyenda Superior Sin Colisión** | Título interno removido (`title=None`) y leyenda ubicada en `x=0, y=1.12`. | ✅ Verificado |
-| **Seguridad de Impresión Cédulas** | Inicio en "Última Siembra (Reciente)" y bloqueo preventivo para >50 camas en "Todas las Fechas". | ✅ Verificado |
+| **Seguridad de Impresión Cédulas** | Eliminada opción "Todas las Fechas". Operación acotada a "Última Siembra (Reciente)" y "Rango Personalizado". | ✅ Verificado |
 | **Detección Fechas Noviembre** | Rango dinámico hasta 10/11/2026 reconocido en base de datos y visor. | ✅ Verificado |
 | **Toolbar SAP Fiori** | Botones de exportación CSV integrados en la cabecera superior de tablas (`st.columns([4, 1])`). | ✅ Verificado |
 | **Nombres de Pestañas Breves** | 5 pestañas concisas y profesionales sin nombres largos ni redundancias. | ✅ Verificado |
