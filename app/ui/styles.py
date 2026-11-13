@@ -251,7 +251,9 @@ def render_fiori_table_html(
     highlight_pct=False,
     progress_cols=None,
     column_styles=None,
-    empty_msg="No hay datos para mostrar."
+    empty_msg="No hay datos para mostrar.",
+    freeze_first_col=False,
+    freeze_last_col=False
 ):
     """
     Renderiza una tabla ejecutiva de alta estética basada en SAP Fiori Horizon Light:
@@ -260,6 +262,7 @@ def render_fiori_table_html(
     - Bordes horizontales finos (#E2E8F0) sin líneas verticales pesadas.
     - font-variant-numeric: tabular-nums en todas las celdas numéricas.
     - Fila de TOTAL GENERAL fijada con estilo sobrio (#F8FAFC y borde #CBD5E1).
+    - Soporte IBCS de congelación de primera columna (Concepto) y última columna (Total).
     - Responsive 100% con scroll horizontal y vertical suave.
     """
     if df is None or df.empty:
@@ -277,11 +280,11 @@ def render_fiori_table_html(
     html_parts = []
     style_container = f'max-height: {max_height}; overscroll-behavior: contain; padding-top: 0 !important;' if max_height else 'overscroll-behavior: contain; padding-top: 0 !important;'
     html_parts.append(f'<div class="fiori-table-container" style="{style_container}">')
-    html_parts.append('<table class="fiori-table">')
+    html_parts.append('<table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important;">')
 
     # thead sticky
     html_parts.append('<thead><tr>')
-    for c in cols:
+    for c_idx, c in enumerate(cols):
         th_cls = "th-total" if c == total_col else ""
         th_extra = ""
         if column_styles and c in column_styles:
@@ -293,7 +296,13 @@ def render_fiori_table_html(
         else:
             align = "text-align: right;" if c in numeric_cols else "text-align: left;"
 
-        final_style = f"{align} {th_extra}".strip()
+        sticky_th = ""
+        if freeze_first_col and c_idx == 0:
+            sticky_th = "position: sticky; left: 0; top: 0; z-index: 20; background: #F8FAFC !important; box-shadow: 1px 1px 0 #CBD5E1;"
+        elif freeze_last_col and (c == total_col or c_idx == len(cols) - 1):
+            sticky_th = "position: sticky; right: 0; top: 0; z-index: 20; background: #E2E8F0 !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 1px 0 #CBD5E1;"
+
+        final_style = f"{align} {th_extra} {sticky_th}".strip()
         html_parts.append(f'<th class="{th_cls}" style="{final_style}">{c}</th>')
     html_parts.append('</tr></thead><tbody>')
 
@@ -315,7 +324,7 @@ def render_fiori_table_html(
         tr_cls = "tr-total-general" if is_tot_row else ""
         html_parts.append(f'<tr class="{tr_cls}">')
 
-        for c in cols:
+        for c_idx, c in enumerate(cols):
             val = row.get(c, "")
             is_tot_c = (c == total_col)
 
@@ -323,6 +332,14 @@ def render_fiori_table_html(
             if column_styles and c in column_styles:
                 cs = column_styles[c]
                 td_extra = cs.get("td", cs) if isinstance(cs, dict) else cs
+
+            sticky_td = ""
+            if freeze_first_col and c_idx == 0:
+                bg_c0 = "#F8FAFC" if is_tot_row else "#FFFFFF"
+                sticky_td = f"position: sticky; left: 0; z-index: 5; background: {bg_c0} !important; box-shadow: 1px 0 0 #CBD5E1;"
+            elif freeze_last_col and (c == total_col or c_idx == len(cols) - 1):
+                bg_cn = "#EFF6FF" if is_tot_row else "#F8FAFC"
+                sticky_td = f"position: sticky; right: 0; z-index: 5; background: {bg_cn} !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1;"
 
             if progress_cols and c in progress_cols:
                 try:
@@ -349,7 +366,7 @@ def render_fiori_table_html(
                     f'<span style="font-weight: 600; font-size: 0.80rem; min-width: 44px; text-align: right; color: var(--text-primary); font-variant-numeric: tabular-nums;">{pct:.1f}%</span>'
                     f'</div>'
                 )
-                html_parts.append(f'<td style="min-width: 140px; {td_extra}">{bar_html}</td>')
+                html_parts.append(f'<td style="min-width: 140px; {td_extra} {sticky_td}">{bar_html}</td>')
             elif c in numeric_cols:
                 td_cls = "td-total-col" if is_tot_c else "td-num"
 
@@ -389,15 +406,17 @@ def render_fiori_table_html(
                     except Exception:
                         pass
 
-                html_parts.append(f'<td class="{td_cls}" style="{inline_style.strip()}">{val_str}</td>')
+                final_td_style = f"{inline_style.strip()} {sticky_td}".strip()
+                html_parts.append(f'<td class="{td_cls}" style="{final_td_style}">{val_str}</td>')
             else:
                 td_cls = "td-meta"
                 val_disp = str(val) if pd.notna(val) else ""
+                final_meta_style = f"{td_extra} {sticky_td}".strip()
                 if "Prog" in val_disp or "Meta" in val_disp:
                     badge_html = f'<span style="background-color: #EFF6FF; color: #2563EB; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.78rem; border: 1px solid #BFDBFE;">{val_disp}</span>'
-                    html_parts.append(f'<td class="{td_cls}" style="text-align: center; {td_extra}">{badge_html}</td>')
+                    html_parts.append(f'<td class="{td_cls}" style="text-align: center; {final_meta_style}">{badge_html}</td>')
                 else:
-                    html_parts.append(f'<td class="{td_cls}" style="{td_extra}">{val_disp}</td>')
+                    html_parts.append(f'<td class="{td_cls}" style="{final_meta_style}">{val_disp}</td>')
 
         html_parts.append('</tr>')
 

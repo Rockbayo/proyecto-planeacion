@@ -291,7 +291,7 @@ def render_balance_sop_module(db: Session):
             "badge_color": col_cov,
             "subtext": "Alineación Oferta vs Plan de Producción"
         }
-    ], margin="4px 0 12px 0")
+    ], margin="2px 0 6px 0")
 
     # Identificación de tramos
     tramos_meta = getattr(df_forecast, 'attrs', {}).get('tramos', {})
@@ -407,8 +407,8 @@ def render_balance_sop_module(db: Session):
         fig_fc = estilizar_figura_plotly(fig_fc)
         fig_fc.update_layout(
             hovermode="x unified",
-            height=360,
-            margin=dict(l=25, r=20, t=45, b=45),
+            height=285,
+            margin=dict(l=40, r=15, t=35, b=30),
             legend=dict(
                 orientation="h",
                 yanchor="bottom",
@@ -437,9 +437,7 @@ def render_balance_sop_module(db: Session):
         )
         st.plotly_chart(fig_fc, width='stretch', config={'displayModeBar': 'hover', 'displaylogo': False})
 
-        # Matriz de Balance Semanal Transpuesta
-        st.markdown("##### Matriz de Balance Semanal Transpuesta", help="Comparativa semanal en filas con totales consolidados y brechas resaltadas.")
-
+        # Matriz de Balance Semanal Transpuesta con Toolbar Fiori y congelación IBCS
         fila_oferta = [fc_agrupado.get(s, 0) for s in semanas_futuras]
         fila_demanda = [plan_series_cap.get(s, 0) for s in semanas_futuras]
         fila_dif = [o - d for o, d in zip(fila_oferta, fila_demanda)]
@@ -450,66 +448,10 @@ def render_balance_sop_module(db: Session):
         tot_dif = tot_o - tot_d
         tot_c = (tot_o / tot_d * 100) if tot_d > 0 else 100.0
 
-        # Renderizado HTML Fiori con bordes de tramos en paleta oficial
-        html_bal = []
-        html_bal.append('''
-        <div class="fiori-table-container" style="overscroll-behavior: contain; padding-top: 0 !important; margin-bottom: 12px;">
-          <table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important;">
-            <thead>
-              <tr>
-                <th style="padding: 10px 14px; text-align: left; font-weight: 700; white-space: nowrap; border-top: 3px solid transparent; position: sticky; top: 0; z-index: 10; background: #F8FAFC !important; box-shadow: 0 1px 0 #CBD5E1;">Concepto</th>
-        ''')
-        for sem in semanas_futuras:
-            sem_lbl = sem_to_display[sem]
-            if sem in cfg_t1:
-                th_border = "border-top: 3px solid #0F766E;"
-            elif sem in cfg_t2:
-                th_border = "border-top: 3px solid #B45309;"
-            else:
-                th_border = "border-top: 3px solid #1E40AF;"
-            html_bal.append(f'<th style="padding: 10px 12px; text-align: right; font-weight: 700; white-space: nowrap; {th_border} position: sticky; top: 0; z-index: 10; background: #F8FAFC !important; box-shadow: 0 1px 0 #CBD5E1;">{sem_lbl}</th>')
-        html_bal.append('<th class="th-total" style="padding: 10px 14px; text-align: right; font-weight: 800; white-space: nowrap; border-top: 3px solid var(--border-medium); position: sticky; top: 0; z-index: 10; background: #E2E8F0 !important; box-shadow: 0 1px 0 #CBD5E1;">TOTAL</th>')
-        html_bal.append('</tr></thead><tbody>')
-
-        # Fila 1: Oferta
-        html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
-                        '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Oferta de Cosecha (Tallos)</td>')
-        for val in fila_oferta:
-            html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #1E293B; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
-        html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #1E293B; font-weight: 700; background-color: var(--bg-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_o:,.0f}</td></tr>')
-
-        # Fila 2: Plan
-        html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);">'
-                        '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Plan Maestro de Producción (Tallos)</td>')
-        for val in fila_demanda:
-            html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #0F172A; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
-        html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #0F172A; font-weight: 700; background-color: var(--bg-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_d:,.0f}</td></tr>')
-
-        # Fila 3: Diferencia
-        html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
-                        '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Diferencia / Brecha (Tallos)</td>')
-        for val in fila_dif:
-            c_dif = "#DC2626" if val < 0 else ("#047857" if val > 0 else "#64748B")
-            bg_c = "background-color: #FEF2F2;" if val < 0 else ("background-color: #ECFDF5;" if val > 0 else "")
-            html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: {c_dif}; {bg_c} font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:+,.0f}</td>')
-        tot_c_dif = "#DC2626" if tot_dif < 0 else ("#047857" if tot_dif > 0 else "#64748B")
-        tot_bg_dif = "#FEF2F2" if tot_dif < 0 else ("#ECFDF5" if tot_dif > 0 else "var(--bg-subtle)")
-        html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: {tot_c_dif}; background-color: {tot_bg_dif}; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_dif:+,.0f}</td></tr>')
-
-        # Fila 4: % Cumplimiento
-        html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 2px solid var(--border-medium);">'
-                        '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">% Cumplimiento</td>')
-        for val in fila_cumpl:
-            col_p = "#047857" if val >= 95 else ("#D97706" if val >= 85 else "#DC2626")
-            html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: {col_p}; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:.1f}%</td>')
-        tot_col_p = "#047857" if tot_c >= 95 else ("#D97706" if tot_c >= 85 else "#DC2626")
-        html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: {tot_col_p}; font-weight: 700; background-color: #EFF6FF; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_c:.1f}%</td></tr>')
-
-        html_bal.append('</tbody></table></div>')
-        st.markdown("".join(html_bal), unsafe_allow_html=True)
-
-        col_dl_bal, _ = st.columns([1, 2])
-        with col_dl_bal:
+        c_tb1_title, c_tb1_btn = st.columns([4, 1])
+        with c_tb1_title:
+            st.markdown("##### Matriz de Balance Semanal Transpuesta", help="Comparativa semanal en filas con totales consolidados y brechas resaltadas.")
+        with c_tb1_btn:
             df_export_bal = pd.DataFrame({
                 "Semana": [sem_to_display[s] for s in semanas_futuras],
                 "Oferta Biológica (Tallos)": fila_oferta,
@@ -519,17 +461,76 @@ def render_balance_sop_module(db: Session):
             })
             csv_bal = df_export_bal.to_csv(index=False).encode('utf-8-sig')
             st.download_button(
-                label="Descargar Balance Semanal (CSV)",
+                label="Descargar CSV",
                 data=csv_bal,
                 file_name=f"Balance_Semanal_SOP_{vista.replace(' ', '_')}.csv",
                 mime="text/csv",
                 key="dl_balance_semanal_csv"
             )
 
+        # Renderizado HTML Fiori con columnas Concepto y TOTAL congeladas (Estándar IBCS)
+        html_bal = []
+        html_bal.append('''
+        <div class="fiori-table-container" style="overscroll-behavior: contain; padding-top: 0 !important; margin-bottom: 4px;">
+          <table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important;">
+            <thead>
+              <tr>
+                <th style="padding: 7px 12px; text-align: left; font-weight: 700; white-space: nowrap; border-top: 3px solid transparent; position: sticky; left: 0; top: 0; z-index: 20; background: #F8FAFC !important; box-shadow: 1px 1px 0 #CBD5E1;">Concepto</th>
+        ''')
+        for sem in semanas_futuras:
+            sem_lbl = sem_to_display[sem]
+            if sem in cfg_t1:
+                th_border = "border-top: 3px solid #0F766E;"
+            elif sem in cfg_t2:
+                th_border = "border-top: 3px solid #B45309;"
+            else:
+                th_border = "border-top: 3px solid #1E40AF;"
+            html_bal.append(f'<th style="padding: 7px 10px; text-align: right; font-weight: 700; white-space: nowrap; {th_border} position: sticky; top: 0; z-index: 10; background: #F8FAFC !important; box-shadow: 0 1px 0 #CBD5E1;">{sem_lbl}</th>')
+        html_bal.append('<th class="th-total" style="padding: 7px 12px; text-align: right; font-weight: 800; white-space: nowrap; border-top: 3px solid var(--border-medium); position: sticky; right: 0; top: 0; z-index: 20; background: #E2E8F0 !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 1px 0 #CBD5E1;">TOTAL</th>')
+        html_bal.append('</tr></thead><tbody>')
+
+        # Fila 1: Oferta
+        html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
+                        '<td style="position: sticky; left: 0; z-index: 5; background: var(--bg-surface) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Oferta de Cosecha (Tallos)</td>')
+        for val in fila_oferta:
+            html_bal.append(f'<td style="padding: 6px 10px; text-align: right; color: #1E293B; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
+        html_bal.append(f'<td style="position: sticky; right: 0; z-index: 5; background: #F8FAFC !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 12px; text-align: right; color: #1E293B; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_o:,.0f}</td></tr>')
+
+        # Fila 2: Plan
+        html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);">'
+                        '<td style="position: sticky; left: 0; z-index: 5; background: var(--bg-subtle) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Plan Maestro de Producción (Tallos)</td>')
+        for val in fila_demanda:
+            html_bal.append(f'<td style="padding: 6px 10px; text-align: right; color: #0F172A; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
+        html_bal.append(f'<td style="position: sticky; right: 0; z-index: 5; background: #F8FAFC !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 12px; text-align: right; color: #0F172A; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_d:,.0f}</td></tr>')
+
+        # Fila 3: Diferencia
+        html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
+                        '<td style="position: sticky; left: 0; z-index: 5; background: var(--bg-surface) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Diferencia / Brecha (Tallos)</td>')
+        for val in fila_dif:
+            c_dif = "#DC2626" if val < 0 else ("#047857" if val > 0 else "#64748B")
+            bg_c = "background-color: #FEF2F2;" if val < 0 else ("background-color: #ECFDF5;" if val > 0 else "")
+            html_bal.append(f'<td style="padding: 6px 10px; text-align: right; color: {c_dif}; {bg_c} font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:+,.0f}</td>')
+        tot_c_dif = "#DC2626" if tot_dif < 0 else ("#047857" if tot_dif > 0 else "#64748B")
+        tot_bg_dif = "#FEF2F2" if tot_dif < 0 else ("#ECFDF5" if tot_dif > 0 else "var(--bg-subtle)")
+        html_bal.append(f'<td style="position: sticky; right: 0; z-index: 5; background: {tot_bg_dif} !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 12px; text-align: right; color: {tot_c_dif}; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_dif:+,.0f}</td></tr>')
+
+        # Fila 4: % Cumplimiento
+        html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 2px solid var(--border-medium);">'
+                        '<td style="position: sticky; left: 0; z-index: 5; background: var(--bg-subtle) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">% Cumplimiento</td>')
+        for val in fila_cumpl:
+            col_p = "#047857" if val >= 95 else ("#D97706" if val >= 85 else "#DC2626")
+            html_bal.append(f'<td style="padding: 6px 10px; text-align: right; color: {col_p}; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:.1f}%</td>')
+        tot_col_p = "#047857" if tot_c >= 95 else ("#D97706" if tot_c >= 85 else "#DC2626")
+        html_bal.append(f'<td style="position: sticky; right: 0; z-index: 5; background: #EFF6FF !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 12px; text-align: right; color: {tot_col_p}; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_c:.1f}%</td></tr>')
+
+        html_bal.append('</tbody></table></div>')
+        st.markdown("".join(html_bal), unsafe_allow_html=True)
+
     # =========================================================================
     # PESTAÑA 2: MATRIZ POR ESPECIE Y VARIEDAD
     # =========================================================================
     with tab_matriz:
+        is_52 = ("52" in vista or "PER52" in vista)
         st.markdown("##### Resumen Total por Tipo de Flor")
 
         df_fc_matrix = df_forecast.copy()
@@ -554,13 +555,12 @@ def render_balance_sop_module(db: Session):
             total_col="TOTAL",
             total_row_val="TOTAL GENERAL",
             total_row_col="Flor",
-            max_height="220px"
+            max_height="220px",
+            freeze_first_col=is_52,
+            freeze_last_col=is_52
         )
 
         st.markdown("---")
-        st.markdown("##### Matriz ForeCast Detallada por Variedad")
-        st.caption("Proyección de tallos semana a semana para cada variedad activa.")
-
         cols_num = semanas_futuras + ['TOTAL']
         total_row_var = pd.DataFrame(df_fc_matrix[cols_num].sum()).T
         for col in ['Sede', 'Flor', 'Color', 'Variedad']:
@@ -572,6 +572,19 @@ def render_balance_sop_module(db: Session):
         cols_display_num = semanas_display_cols + ['TOTAL']
         cols_order_var = [c for c in ['Flor', 'Color', 'Variedad'] if c in df_fc_display.columns] + cols_display_num
 
+        c_tb2_title, c_tb2_btn = st.columns([4, 1])
+        with c_tb2_title:
+            st.markdown("##### Matriz ForeCast Detallada por Variedad", help="Proyección de tallos semana a semana para cada variedad activa.")
+        with c_tb2_btn:
+            csv_matriz = df_fc_display[cols_order_var].to_csv(index=False).encode('utf-8-sig')
+            st.download_button(
+                label="Descargar CSV",
+                data=csv_matriz,
+                file_name=f"Matriz_ForeCast_{vista.replace(' ', '_')}.csv",
+                mime="text/csv",
+                key="dl_matriz_fc_csv"
+            )
+
         format_dict_var = {col: "{:,.0f}" for col in cols_display_num}
         render_fiori_table_html(
             df_fc_display[cols_order_var],
@@ -581,19 +594,10 @@ def render_balance_sop_module(db: Session):
             total_col="TOTAL",
             total_row_val="TOTAL GENERAL",
             total_row_col="Variedad",
-            max_height="480px"
+            max_height="480px",
+            freeze_first_col=is_52,
+            freeze_last_col=is_52
         )
-
-        col_dl_mat, _ = st.columns([1, 2])
-        with col_dl_mat:
-            csv_matriz = df_fc_display[cols_order_var].to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                label="Descargar Matriz ForeCast Completa (CSV)",
-                data=csv_matriz,
-                file_name=f"Matriz_ForeCast_{vista.replace(' ', '_')}.csv",
-                mime="text/csv",
-                key="dl_matriz_fc_csv"
-            )
 
     # =========================================================================
     # PESTAÑA 3: DIAGNÓSTICO DE BRECHAS (SKU)
@@ -732,6 +736,19 @@ def render_balance_sop_module(db: Session):
             }
         ], margin="4px 0 10px 0")
 
+        c_tb3_title, c_tb3_btn = st.columns([4, 1])
+        with c_tb3_title:
+            st.markdown("##### Matriz de Brechas y Diagnóstico S&OP", help="Auditoría detallada por SKU frente al Plan Maestro de Producción.")
+        with c_tb3_btn:
+            csv_gap = df_gap_sku.to_csv(index=False).encode('utf-8-sig')
+            st.download_button(
+                label="Descargar CSV",
+                data=csv_gap,
+                file_name=f"Diagnostico_Brechas_{sel_sem_gap_lbl.replace(' ', '_')}.csv",
+                mime="text/csv",
+                key="dl_gap_sku_csv"
+            )
+
         render_fiori_table_html(
             df_gap_sku,
             total_col=None,
@@ -746,17 +763,6 @@ def render_balance_sop_module(db: Session):
             },
             max_height="320px"
         )
-
-        col_dl_gap, _ = st.columns([1, 2])
-        with col_dl_gap:
-            csv_gap = df_gap_sku.to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                label="Descargar Diagnóstico de Brechas (CSV)",
-                data=csv_gap,
-                file_name=f"Diagnostico_Brechas_{sel_sem_gap_lbl.replace(' ', '_')}.csv",
-                mime="text/csv",
-                key="dl_gap_sku_csv"
-            )
 
     # =========================================================================
     # PESTAÑA 4: PLANTILLAS OFICIALES (PER13 / PER52)
