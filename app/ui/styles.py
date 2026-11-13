@@ -245,7 +245,7 @@ def render_fiori_table_html(
     total_col="TOTAL",
     total_row_val="TOTAL GENERAL",
     total_row_col="Variedad",
-    max_height="520px",
+    max_height="480px",
     meta_cols=None,
     highlight_dif=False,
     highlight_pct=False,
@@ -263,7 +263,7 @@ def render_fiori_table_html(
     - font-variant-numeric: tabular-nums en todas las celdas numéricas.
     - Fila de TOTAL GENERAL fijada con estilo sobrio (#F8FAFC y borde #CBD5E1).
     - Soporte IBCS de congelación de primera columna (Concepto) y última columna (Total).
-    - Responsive 100% con scroll horizontal y vertical suave.
+    - Responsive 100% con scroll horizontal y vertical suave, overscroll-behavior: contain.
     """
     if df is None or df.empty:
         st.info(empty_msg)
@@ -278,13 +278,38 @@ def render_fiori_table_html(
         meta_cols = [c for c in cols if c not in numeric_cols]
 
     html_parts = []
-    if max_height:
-        style_container = f'max-height: {max_height} !important; overflow-y: auto !important; overflow-x: auto !important; padding-top: 0 !important; margin-top: 0 !important; position: relative !important; overscroll-behavior: contain !important;'
+    is_short = not max_height or str(max_height).strip().lower() in ["none", "auto", "0"]
+    if not is_short:
+        style_container = (
+            f"max-height: {max_height} !important; "
+            f"height: auto !important; "
+            f"min-height: 0 !important; "
+            f"overflow-y: auto !important; "
+            f"overflow-x: auto !important; "
+            f"padding-top: 0 !important; "
+            f"margin-top: 0 !important; "
+            f"position: relative !important; "
+            f"overscroll-behavior: contain !important; "
+            f"margin-bottom: 1rem !important;"
+        )
+        container_cls = "fiori-table-container fiori-table-wrapper"
     else:
-        style_container = 'max-height: none !important; overflow-y: visible !important; overflow-x: auto !important; padding-top: 0 !important; margin-top: 0 !important; position: relative !important; overscroll-behavior: contain !important;'
+        style_container = (
+            "max-height: none !important; "
+            "height: auto !important; "
+            "min-height: 0 !important; "
+            "overflow-y: visible !important; "
+            "overflow-x: auto !important; "
+            "padding-top: 0 !important; "
+            "margin-top: 0 !important; "
+            "position: relative !important; "
+            "overscroll-behavior: contain !important; "
+            "margin-bottom: 1rem !important;"
+        )
+        container_cls = "fiori-table-container fiori-table-wrapper fiori-table-short"
 
-    html_parts.append(f'<div class="fiori-table-container" style="{style_container}">')
-    html_parts.append('<table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important;">')
+    html_parts.append(f'<div class="{container_cls}" style="{style_container}">')
+    html_parts.append('<table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important; height: auto !important; min-height: 0 !important;">')
 
     # thead sticky sellado
     html_parts.append('<thead><tr>')

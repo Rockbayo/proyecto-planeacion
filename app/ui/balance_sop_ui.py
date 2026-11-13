@@ -471,8 +471,8 @@ def render_balance_sop_module(db: Session):
         # Renderizado HTML Fiori con columnas Concepto y TOTAL congeladas (Estándar IBCS)
         html_bal = []
         html_bal.append('''
-        <div class="fiori-table-container" style="max-height: none !important; overflow-y: visible !important; overflow-x: auto !important; padding-top: 0 !important; margin-top: 0 !important; position: relative !important; margin-bottom: 4px;">
-          <table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important;">
+        <div class="fiori-table-container fiori-table-wrapper fiori-table-short" style="max-height: none !important; height: auto !important; min-height: 0 !important; overflow-y: visible !important; overflow-x: auto !important; padding-top: 0 !important; margin-top: 0 !important; position: relative !important; overscroll-behavior: contain !important; margin-bottom: 1rem !important;">
+          <table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important; height: auto !important; min-height: 0 !important;">
             <thead>
               <tr>
                 <th style="padding: 7px 12px; text-align: left; font-weight: 700; white-space: nowrap; border-top: 3px solid transparent; position: sticky; left: 0; top: 0px !important; z-index: 30 !important; background-color: #F8FAFC !important; box-shadow: inset 0 1px 0 #CBD5E1, 1px 2px 0 #CBD5E1 !important;">Concepto</th>
@@ -594,7 +594,7 @@ def render_balance_sop_module(db: Session):
             total_col="TOTAL",
             total_row_val="TOTAL GENERAL",
             total_row_col="Variedad",
-            max_height="460px",
+            max_height="480px",
             freeze_first_col=is_52,
             freeze_last_col=is_52
         )
@@ -749,7 +749,7 @@ def render_balance_sop_module(db: Session):
                 key="dl_gap_sku_csv"
             )
 
-        max_h_gap = "460px" if nivel_gran != "Por Flor (Macro)" else None
+        max_h_gap = "480px" if nivel_gran != "Por Flor (Macro)" else None
         render_fiori_table_html(
             df_gap_sku,
             total_col=None,

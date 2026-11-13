@@ -1022,19 +1022,52 @@ div[data-testid="stDataFrame"] div[role="columnheader"] {
     border-bottom: 2px solid var(--border-subtle) !important;
 }
 
-/* Tablas Ejecutivas HTML (.fiori-table) */
+/* Tablas Ejecutivas HTML (.fiori-table) y DataFrames Nativos */
+.fiori-table-wrapper {
+    height: auto !important;
+    min-height: 0 !important;
+    margin-bottom: 1rem !important;
+}
+
+.fiori-table-wrapper,
+.fiori-table-container,
+[data-testid="stDataFrame"],
+div[data-testid="stDataFrame"],
+[data-testid="stDataEditor"],
+div[data-testid="stDataEditor"],
+.dvn-scroller {
+    max-height: 480px !important; /* Límite para que no sean infinitas */
+    height: auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+    overscroll-behavior: contain !important; /* Clave: Evita que el scroll de la tabla bloquee la página */
+    box-sizing: border-box !important;
+}
+
+/* Excepción: Para tablas cortas explícitas (sin barra vertical, siempre con overscroll-behavior: contain) */
+.fiori-table-container.fiori-table-short,
+.fiori-table-wrapper.fiori-table-short,
+.fiori-table-short {
+    max-height: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow-y: visible !important;
+    overflow-x: auto !important;
+    overscroll-behavior: contain !important;
+    margin-bottom: 1rem !important;
+}
+
 .fiori-table-container,
 .fiori-table-wrapper {
-    overflow-x: auto !important;
     padding-top: 0 !important;
     margin-top: 0 !important;
     position: relative !important;
-    overscroll-behavior: contain !important;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--bg-surface);
     box-shadow: var(--shadow-card);
-    margin-bottom: 12px;
+    margin-bottom: 1rem !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
     scrollbar-width: thin;
