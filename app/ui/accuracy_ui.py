@@ -56,16 +56,23 @@ def render_accuracy_module(db):
             help="Ajusta la ponderación exponencial (α) entre lotes recientes e historia completa y la ventana de ciclos (N) para minimizar el error absoluto ponderado (WAPE) y neutralizar el sesgo sistemático (Bias)."
         )
 
-        def _fmt_wape_badge(info: dict, default_txt: str = "Calibrado") -> str:
+        def _get_wape_badge_attrs(info: dict, default_txt: str = "Calibrado") -> tuple[str, str, str]:
             if not isinstance(info, dict):
-                return default_txt
+                return default_txt, "#EFF6FF", "#1D4ED8"
             w = info.get('wape_%')
             if w is not None:
                 try:
-                    return f"WAPE: {float(w):.1f}%"
+                    w_val = float(w)
+                    txt = f"WAPE: {w_val:.1f}%"
+                    if w_val < 18.0:
+                        return txt, "#ECFDF5", "#047857"  # Verde < 18%
+                    elif w_val <= 25.0:
+                        return txt, "#FEF3C7", "#92400E"  # Ámbar 18% - 25%
+                    else:
+                        return txt, "#FEE2E2", "#B91C1C"  # Rojo > 25%
                 except Exception:
                     pass
-            return default_txt
+            return default_txt, "#F1F5F9", "#475569"
 
         def _fmt_subtext_bias(info: dict, label_sufijo: str = "lotes analizados") -> str:
             n = info.get('num_ciclos', 9) if isinstance(info, dict) else 9
@@ -96,16 +103,16 @@ def render_accuracy_module(db):
             glob_info = info_res.get('global', {})
             red_err = info_res.get('reduccion_error_%')
             if red_err is not None and float(red_err) > 0:
-                badge_glob = f"-{float(red_err):.1f}% error"
+                badge_glob, bg_glob, col_glob = f"-{float(red_err):.1f}% error", "#ECFDF5", "#047857"
             else:
-                badge_glob = _fmt_wape_badge(glob_info, "Calibrado")
+                badge_glob, bg_glob, col_glob = _get_wape_badge_attrs(glob_info, "Calibrado")
         elif params_act.get('fecha_calibracion'):
             por_fl = params_act.get('por_flor', {})
             cush_info = por_fl.get('Cushion', {})
             dais_info = por_fl.get('Daisy', {})
             nov_info = por_fl.get('Novelty', {})
             glob_info = params_act.get('global', {})
-            badge_glob = _fmt_wape_badge(glob_info, "Calibrado")
+            badge_glob, bg_glob, col_glob = _get_wape_badge_attrs(glob_info, "Calibrado")
         else:
             from app.core.config_provider import get_config
             cfg = get_config()
@@ -116,11 +123,11 @@ def render_accuracy_module(db):
             dais_info = {'wape_%': getattr(e_dais, 'wape_pct', 11.1) or 11.1, 'bias_%': getattr(e_dais, 'bias_pct', 0.0) or 0.0, 'ponderacion_%': int(getattr(e_dais, 'alpha_calibrado', 1.0) * 100), 'num_ciclos': getattr(e_dais, 'num_ciclos_calibrado', 9)} if e_dais else {'wape_%': 11.1, 'bias_%': 0.0, 'ponderacion_%': 100, 'num_ciclos': 9}
             nov_info = {'wape_%': getattr(e_nov, 'wape_pct', 21.0) or 21.0, 'bias_%': getattr(e_nov, 'bias_pct', 0.0) or 0.0, 'ponderacion_%': int(getattr(e_nov, 'alpha_calibrado', 1.0) * 100), 'num_ciclos': getattr(e_nov, 'num_ciclos_calibrado', 9)} if e_nov else {'wape_%': 21.0, 'bias_%': 0.0, 'ponderacion_%': 100, 'num_ciclos': 9}
             glob_info = {'wape_%': 16.0, 'bias_%': 0.0, 'ponderacion_%': int(getattr(cfg.gobernanza, 'alpha_global_default', 1.0) * 100), 'num_ciclos': getattr(cfg.gobernanza, 'num_ciclos_global_default', 9)}
-            badge_glob = _fmt_wape_badge(glob_info, "Calibrado")
+            badge_glob, bg_glob, col_glob = _get_wape_badge_attrs(glob_info, "Calibrado")
 
-        badge_cush = _fmt_wape_badge(cush_info, "WAPE: 15.9%")
-        badge_dais = _fmt_wape_badge(dais_info, "WAPE: 11.1%")
-        badge_nov = _fmt_wape_badge(nov_info, "WAPE: 21.0%")
+        badge_cush, bg_cush, col_cush = _get_wape_badge_attrs(cush_info, "WAPE: 15.9%")
+        badge_dais, bg_dais, col_dais = _get_wape_badge_attrs(dais_info, "WAPE: 11.1%")
+        badge_nov, bg_nov, col_nov = _get_wape_badge_attrs(nov_info, "WAPE: 21.0%")
 
         # 1. Tarjetas Fiori Horizon enriquecidas (Valor alpha, Badge WAPE, Subtexto N lotes + Bias)
         render_fiori_kpi_cards([
@@ -129,8 +136,8 @@ def render_accuracy_module(db):
                 "value": f"{cush_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
                 "badge": badge_cush,
-                "badge_bg": "#ECFDF5",
-                "badge_color": "#047857",
+                "badge_bg": bg_cush,
+                "badge_color": col_cush,
                 "subtext": _fmt_subtext_bias(cush_info, "lotes analizados")
             },
             {
@@ -138,8 +145,8 @@ def render_accuracy_module(db):
                 "value": f"{dais_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
                 "badge": badge_dais,
-                "badge_bg": "#ECFDF5",
-                "badge_color": "#047857",
+                "badge_bg": bg_dais,
+                "badge_color": col_dais,
                 "subtext": _fmt_subtext_bias(dais_info, "lotes analizados")
             },
             {
@@ -147,8 +154,8 @@ def render_accuracy_module(db):
                 "value": f"{nov_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
                 "badge": badge_nov,
-                "badge_bg": "#ECFDF5",
-                "badge_color": "#047857",
+                "badge_bg": bg_nov,
+                "badge_color": col_nov,
                 "subtext": _fmt_subtext_bias(nov_info, "lotes analizados")
             },
             {
@@ -156,8 +163,8 @@ def render_accuracy_module(db):
                 "value": f"{glob_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
                 "badge": badge_glob,
-                "badge_bg": "#EFF6FF",
-                "badge_color": "#1D4ED8",
+                "badge_bg": bg_glob,
+                "badge_color": col_glob,
                 "subtext": _fmt_subtext_bias(glob_info, "lotes / General finca")
             }
         ])

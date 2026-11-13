@@ -375,7 +375,16 @@ def render_fiori_table_html(
                 elif highlight_pct and "%" in c:
                     try:
                         n = float(val)
-                        col_c = '#166534' if n >= 95 else ('#92400E' if n >= 85 else '#991B1B')
+                        c_upper = c.upper()
+                        if "VAR" in c_upper or "DIF" in c_upper or "DELTA" in c_upper:
+                            if n > 0.05:
+                                col_c = '#166534'
+                            elif n < -0.05:
+                                col_c = '#991B1B'
+                            else:
+                                col_c = '#475569'
+                        else:
+                            col_c = '#166534' if n >= 95 else ('#92400E' if n >= 85 else '#991B1B')
                         inline_style += f" color: {col_c}; font-weight: 700;"
                     except Exception:
                         pass

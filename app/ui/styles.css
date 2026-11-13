@@ -431,7 +431,7 @@ section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio
 /* 1. OPTIMIZACIÓN TOTAL DE PANTALLA (CERO MÁRGENES MUERTOS) */
 div[data-testid="stMainBlockContainer"],
 .main .block-container {
-    padding-top: 3.5rem !important;
+    padding-top: 4.25rem !important;
     padding-bottom: 1rem !important;
     padding-left: 1.25rem !important;
     padding-right: 1.25rem !important;
@@ -675,10 +675,23 @@ button[data-testid="baseButton-primary"],
 button[data-testid="baseButton-secondary"],
 button[data-testid="stBaseButton-primary"],
 button[data-testid="stBaseButton-secondary"],
+[data-testid="baseButton-primary"],
+[data-testid="baseButton-secondary"],
+[data-testid="stBaseButton-primary"],
+[data-testid="stBaseButton-secondary"],
+div[data-testid="stButton"] button,
 div[data-testid="stButton"] > button,
+div[data-testid="stFormSubmitButton"] button,
 div[data-testid="stFormSubmitButton"] > button,
+div[data-testid="stDownloadButton"] button,
 div[data-testid="stDownloadButton"] > button,
+div[data-testid="stDownloadButton"] a,
 div[data-testid="stDownloadButton"] > a,
+div[data-testid="stFileUploader"] button,
+div[data-testid="stFileUploader"] [data-testid="stBaseButton-secondary"],
+div[data-testid="stFileUploaderDropzone"] button,
+[data-testid="stFileUploader"] button,
+[data-testid="stFileUploaderDropzone"] button,
 a[data-testid="baseButton-secondary"],
 a[data-testid="stBaseButton-secondary"] {
     min-height: 36px !important;
@@ -696,6 +709,7 @@ a[data-testid="stBaseButton-secondary"] {
     box-sizing: border-box !important;
     line-height: 1 !important;
     background: linear-gradient(180deg, #334155 0%, #1E293B 100%) !important;
+    background-color: #1E293B !important;
     color: #FFFFFF !important;
     border: 1px solid #475569 !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1px 2px rgba(15, 23, 42, 0.12) !important;
@@ -703,38 +717,21 @@ a[data-testid="stBaseButton-secondary"] {
 
 /* Regla Maestra de Contraste: Forzar letra blanca #FFFFFF en TODOS los elementos hijos */
 button[data-testid="baseButton-primary"] *,
-button[data-testid="baseButton-primary"] p,
-button[data-testid="baseButton-primary"] span,
-button[data-testid="baseButton-primary"] div,
 button[data-testid="baseButton-secondary"] *,
-button[data-testid="baseButton-secondary"] p,
-button[data-testid="baseButton-secondary"] span,
-button[data-testid="baseButton-secondary"] div,
 button[data-testid="stBaseButton-primary"] *,
-button[data-testid="stBaseButton-primary"] p,
-button[data-testid="stBaseButton-primary"] span,
-button[data-testid="stBaseButton-primary"] div,
 button[data-testid="stBaseButton-secondary"] *,
-button[data-testid="stBaseButton-secondary"] p,
-button[data-testid="stBaseButton-secondary"] span,
-button[data-testid="stBaseButton-secondary"] div,
-div[data-testid="stButton"] button,
+[data-testid="baseButton-primary"] *,
+[data-testid="baseButton-secondary"] *,
+[data-testid="stBaseButton-primary"] *,
+[data-testid="stBaseButton-secondary"] *,
 div[data-testid="stButton"] button *,
-div[data-testid="stButton"] button p,
-div[data-testid="stButton"] button span,
-div[data-testid="stButton"] button div,
-div[data-testid="stFormSubmitButton"] button,
 div[data-testid="stFormSubmitButton"] button *,
-div[data-testid="stFormSubmitButton"] button p,
-div[data-testid="stFormSubmitButton"] button span,
-div[data-testid="stFormSubmitButton"] button div,
-div[data-testid="stDownloadButton"] button,
 div[data-testid="stDownloadButton"] button *,
-div[data-testid="stDownloadButton"] button p,
-div[data-testid="stDownloadButton"] button span,
-div[data-testid="stDownloadButton"] button div,
-div[data-testid="stDownloadButton"] a,
 div[data-testid="stDownloadButton"] a *,
+div[data-testid="stFileUploader"] button *,
+div[data-testid="stFileUploaderDropzone"] button *,
+[data-testid="stFileUploader"] button *,
+[data-testid="stFileUploaderDropzone"] button *,
 a[data-testid="baseButton-secondary"] *,
 a[data-testid="stBaseButton-secondary"] * {
     color: #FFFFFF !important;
@@ -746,13 +743,26 @@ button[data-testid="baseButton-primary"]:hover,
 button[data-testid="baseButton-secondary"]:hover,
 button[data-testid="stBaseButton-primary"]:hover,
 button[data-testid="stBaseButton-secondary"]:hover,
+[data-testid="baseButton-primary"]:hover,
+[data-testid="baseButton-secondary"]:hover,
+[data-testid="stBaseButton-primary"]:hover,
+[data-testid="stBaseButton-secondary"]:hover,
+div[data-testid="stButton"] button:hover,
 div[data-testid="stButton"] > button:hover,
+div[data-testid="stFormSubmitButton"] button:hover,
 div[data-testid="stFormSubmitButton"] > button:hover,
+div[data-testid="stDownloadButton"] button:hover,
 div[data-testid="stDownloadButton"] > button:hover,
+div[data-testid="stDownloadButton"] a:hover,
 div[data-testid="stDownloadButton"] > a:hover,
+div[data-testid="stFileUploader"] button:hover,
+div[data-testid="stFileUploaderDropzone"] button:hover,
+[data-testid="stFileUploader"] button:hover,
+[data-testid="stFileUploaderDropzone"] button:hover,
 a[data-testid="baseButton-secondary"]:hover,
 a[data-testid="stBaseButton-secondary"]:hover {
     background: #0F172A !important;
+    background-color: #0F172A !important;
     border-color: #334155 !important;
     color: #FFFFFF !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 4px rgba(15, 23, 42, 0.2) !important;
@@ -762,10 +772,22 @@ button[data-testid="baseButton-primary"]:hover *,
 button[data-testid="baseButton-secondary"]:hover *,
 button[data-testid="stBaseButton-primary"]:hover *,
 button[data-testid="stBaseButton-secondary"]:hover *,
+[data-testid="baseButton-primary"]:hover *,
+[data-testid="baseButton-secondary"]:hover *,
+[data-testid="stBaseButton-primary"]:hover *,
+[data-testid="stBaseButton-secondary"]:hover *,
+div[data-testid="stButton"] button:hover *,
 div[data-testid="stButton"] > button:hover *,
+div[data-testid="stFormSubmitButton"] button:hover *,
 div[data-testid="stFormSubmitButton"] > button:hover *,
+div[data-testid="stDownloadButton"] button:hover *,
 div[data-testid="stDownloadButton"] > button:hover *,
+div[data-testid="stDownloadButton"] a:hover *,
 div[data-testid="stDownloadButton"] > a:hover *,
+div[data-testid="stFileUploader"] button:hover *,
+div[data-testid="stFileUploaderDropzone"] button:hover *,
+[data-testid="stFileUploader"] button:hover *,
+[data-testid="stFileUploaderDropzone"] button:hover *,
 a[data-testid="baseButton-secondary"]:hover *,
 a[data-testid="stBaseButton-secondary"]:hover * {
     color: #FFFFFF !important;
