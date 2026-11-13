@@ -160,6 +160,7 @@ def render_fiori_app_header(
     Renderiza la Top Bar Ejecutiva Fija (Shellbar 48px) de alta densidad.
     Muestra título de plataforma, módulo activo e indicadores de contexto sin ocupar espacio extra.
     """
+    import html
     user = get_current_user()
     user_role = user.get("rol", "Operador")
     today = date.today()
