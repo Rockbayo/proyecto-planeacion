@@ -278,11 +278,15 @@ def render_fiori_table_html(
         meta_cols = [c for c in cols if c not in numeric_cols]
 
     html_parts = []
-    style_container = f'max-height: {max_height}; overscroll-behavior: contain; padding-top: 0 !important;' if max_height else 'overscroll-behavior: contain; padding-top: 0 !important;'
+    if max_height:
+        style_container = f'max-height: {max_height} !important; overflow-y: auto !important; overflow-x: auto !important; padding-top: 0 !important; margin-top: 0 !important; position: relative !important; overscroll-behavior: contain !important;'
+    else:
+        style_container = 'max-height: none !important; overflow-y: visible !important; overflow-x: auto !important; padding-top: 0 !important; margin-top: 0 !important; position: relative !important; overscroll-behavior: contain !important;'
+
     html_parts.append(f'<div class="fiori-table-container" style="{style_container}">')
     html_parts.append('<table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important;">')
 
-    # thead sticky
+    # thead sticky sellado
     html_parts.append('<thead><tr>')
     for c_idx, c in enumerate(cols):
         th_cls = "th-total" if c == total_col else ""
@@ -296,11 +300,12 @@ def render_fiori_table_html(
         else:
             align = "text-align: right;" if c in numeric_cols else "text-align: left;"
 
-        sticky_th = ""
+        # Sellado de Sticky Header para evitar que los números asomen por encima
+        sticky_th = "position: sticky; top: 0px !important; z-index: 20 !important; background-color: #F8FAFC !important; box-shadow: inset 0 1px 0 #CBD5E1, 0 2px 0 #CBD5E1 !important;"
         if freeze_first_col and c_idx == 0:
-            sticky_th = "position: sticky; left: 0; top: 0; z-index: 20; background: #F8FAFC !important; box-shadow: 1px 1px 0 #CBD5E1;"
+            sticky_th = "position: sticky; left: 0; top: 0px !important; z-index: 30 !important; background-color: #F8FAFC !important; box-shadow: inset 0 1px 0 #CBD5E1, 1px 2px 0 #CBD5E1 !important;"
         elif freeze_last_col and (c == total_col or c_idx == len(cols) - 1):
-            sticky_th = "position: sticky; right: 0; top: 0; z-index: 20; background: #E2E8F0 !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 1px 0 #CBD5E1;"
+            sticky_th = "position: sticky; right: 0; top: 0px !important; z-index: 30 !important; background-color: #E2E8F0 !important; border-left: 2px solid #CBD5E1; box-shadow: inset 0 1px 0 #CBD5E1, -1px 2px 0 #CBD5E1 !important;"
 
         final_style = f"{align} {th_extra} {sticky_th}".strip()
         html_parts.append(f'<th class="{th_cls}" style="{final_style}">{c}</th>')
