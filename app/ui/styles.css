@@ -1097,10 +1097,25 @@ div[data-testid="stDataEditor"],
     background: var(--bg-surface);
     box-shadow: var(--shadow-card);
     margin-bottom: 1rem !important;
+    width: 100% !important;
     max-width: 100% !important;
+    min-width: 0 !important;
     box-sizing: border-box !important;
     scrollbar-width: thin;
     scrollbar-color: #CBD5E1 #F1F5F9;
+}
+
+div[data-testid="stMarkdownContainer"]:has(.fiori-table-wrapper),
+div[data-testid="stMarkdownContainer"]:has(.fiori-table-container),
+div[data-testid="stElementContainer"]:has(.fiori-table-wrapper),
+div[data-testid="stElementContainer"]:has(.fiori-table-container),
+.element-container:has(.fiori-table-wrapper),
+.element-container:has(.fiori-table-container) {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    overflow-x: auto !important;
 }
 
 .fiori-table thead th {
@@ -1154,18 +1169,18 @@ div[data-testid="stDataEditor"],
     position: sticky !important;
     top: 0 !important;
     z-index: 10 !important;
-    padding: 10px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-primary);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    white-space: nowrap;
+    padding: 8px 10px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    color: var(--text-primary) !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.02em !important;
+    white-space: nowrap !important;
     background: #F8FAFC !important;
     background-color: #F8FAFC !important;
     border-top: none !important;
-    border-bottom: 1px solid var(--border-subtle);
-    border-right: none;
+    border-bottom: 1px solid var(--border-subtle) !important;
+    border-right: none !important;
     box-shadow: 0 1px 0 #CBD5E1 !important;
 }
 
@@ -1193,11 +1208,11 @@ div[data-testid="stDataEditor"],
 }
 
 .fiori-table td {
-    padding: 8px 12px;
-    white-space: nowrap;
-    border-right: none;
-    color: var(--text-primary);
-    font-size: 0.85rem;
+    padding: 6px 10px !important;
+    white-space: nowrap !important;
+    border-right: none !important;
+    color: var(--text-primary) !important;
+    font-size: 0.82rem !important;
 }
 
 .fiori-table td.td-num {

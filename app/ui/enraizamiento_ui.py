@@ -502,10 +502,18 @@ def render_enraizamiento_module(db):
 
             if not df_display.empty:
                 df_display['Destino'] = df_display.apply(
-                    lambda r: f"S{str(r.get('Semana_Siembra','')).replace('S','')} -> S{str(r.get('Semana_Cosecha','')).replace('S','')}", axis=1
+                    lambda r: f"S{str(r.get('Semana_Siembra','')).replace('S','')} → S{str(r.get('Semana_Cosecha','')).replace('S','')}", axis=1
                 )
                 df_display['Camas_Enteras'] = df_display['Camas_Campo'].apply(lambda x: int(round(x)) if pd.notnull(x) else 0)
-                df_display['Decisión S&OP'] = df_display['Decision_SOP'].fillna('Calendario Estándar').astype(str).str.replace(r'[\U00010000-\U0010ffff]|[\u2600-\u27bf]', '', regex=True).str.strip() if 'Decision_SOP' in df_display.columns else 'Calendario Estándar'
+                def _fmt_decision_sop(val):
+                    s = str(val or 'Calendario Estándar').strip()
+                    if 'Adelantado' in s or 'Fast-Track' in s:
+                        return 'Fast-Track'
+                    elif 'Pospuesto' in s or 'Buffer' in s:
+                        return 'Buffer Frío (+1W)'
+                    else:
+                        return 'Estándar'
+                df_display['Decisión S&OP'] = df_display['Decision_SOP'].apply(_fmt_decision_sop)
 
                 cols_tabla_8 = [
                     "Dia_Programado", "Flor", "Color", "Variedad",
@@ -526,15 +534,15 @@ def render_enraizamiento_module(db):
                 df_tabla_final = pd.concat([df_display[cols_tabla_8], pd.DataFrame([row_tot])], ignore_index=True)
 
                 df_tabla_ren = df_tabla_final.rename(columns={
-                    "Dia_Programado": "Día Clavado",
+                    "Dia_Programado": "Día",
                     "Flor": "Flor",
                     "Color": "Color",
                     "Variedad": "Variedad",
-                    "Esquejes": "Esquejes a Clavar",
-                    "Bandejas_112": "Bandejas (112)",
-                    "Camas_Enteras": "Camas (5,200)",
-                    "Destino": "Destino Efectivo (Siembra -> Pico)",
-                    "Decisión S&OP": "Decisión S&OP (Nivelación)"
+                    "Esquejes": "Esquejes",
+                    "Bandejas_112": "Bandejas",
+                    "Camas_Enteras": "Camas",
+                    "Destino": "Ruta (Siembra → Pico)",
+                    "Decisión S&OP": "Decisión S&OP"
                 })
                 render_fiori_table_html(df_tabla_ren, max_height="560px")
 
@@ -567,29 +575,51 @@ def render_enraizamiento_module(db):
                     st.caption(f"Descongestiona {tallos_desc:,d} tallos")
 
             # Tabla de Decisiones Autónomas S&OP
-            cols_verif = [
-                'Dia_Programado', 'Flor', 'Variedad',
-                'Esquejes', 'Camas_Campo',
-                'Semana_Siembra_Original', 'Semana_Siembra',
-                'Semana_Cosecha_Original', 'Semana_Cosecha',
-                'Decision_SOP', 'Motivo_SOP',
-                'Cumplimiento_Plan_%', 'Alerta_Doble_Verif'
-            ]
-            cols_verif_disp = [c for c in cols_verif if c in df_detallado.columns]
-            
-            if not df_detallado.empty and cols_verif_disp:
-                df_verif_mostrar = df_detallado[cols_verif_disp].rename(columns={
-                    'Dia_Programado': 'Día Clavado',
-                    'Esquejes': 'Esq. Clavar',
+            if not df_detallado.empty:
+                df_verif = df_detallado.copy()
+                df_verif['Siembra_Fmt'] = df_verif.apply(
+                    lambda r: f"S{str(r.get('Semana_Siembra_Original','')).replace('S','')} → S{str(r.get('Semana_Siembra','')).replace('S','')}"
+                    if str(r.get('Semana_Siembra','')).strip() != str(r.get('Semana_Siembra_Original','')).strip()
+                    else f"S{str(r.get('Semana_Siembra','')).replace('S','')}",
+                    axis=1
+                )
+                df_verif['Pico_Fmt'] = df_verif.apply(
+                    lambda r: f"S{str(r.get('Semana_Cosecha_Original','')).replace('S','')} → S{str(r.get('Semana_Cosecha','')).replace('S','')}"
+                    if str(r.get('Semana_Cosecha','')).strip() != str(r.get('Semana_Cosecha_Original','')).strip()
+                    else f"S{str(r.get('Semana_Cosecha','')).replace('S','')}",
+                    axis=1
+                )
+                def _fmt_dec_verif(val):
+                    s = str(val or 'Calendario Estándar').strip()
+                    if 'Adelantado' in s or 'Fast-Track' in s:
+                        return 'Fast-Track'
+                    elif 'Pospuesto' in s or 'Buffer' in s:
+                        return 'Buffer Frío (+1W)'
+                    else:
+                        return 'Estándar'
+                df_verif['Decision_SOP_Fmt'] = df_verif['Decision_SOP'].apply(_fmt_dec_verif)
+
+                cols_verif = [
+                    'Dia_Programado', 'Flor', 'Variedad',
+                    'Esquejes', 'Camas_Campo',
+                    'Siembra_Fmt', 'Pico_Fmt',
+                    'Decision_SOP_Fmt', 'Motivo_SOP',
+                    'Cumplimiento_Plan_%', 'Alerta_Doble_Verif'
+                ]
+                cols_verif_disp = [c for c in cols_verif if c in df_verif.columns]
+                
+                df_verif_mostrar = df_verif[cols_verif_disp].rename(columns={
+                    'Dia_Programado': 'Día',
+                    'Flor': 'Flor',
+                    'Variedad': 'Variedad',
+                    'Esquejes': 'Esquejes',
                     'Camas_Campo': 'Camas',
-                    'Semana_Siembra_Original': 'Siembra Orig.',
-                    'Semana_Siembra': 'Siembra Efectiva',
-                    'Semana_Cosecha_Original': 'Pico Orig.',
-                    'Semana_Cosecha': 'Pico Efectivo',
-                    'Decision_SOP': 'Decisión S&OP Autónoma',
+                    'Siembra_Fmt': 'Siembra',
+                    'Pico_Fmt': 'Pico Cosecha',
+                    'Decision_SOP_Fmt': 'Decisión S&OP',
                     'Motivo_SOP': 'Motivo Nivelación',
-                    'Cumplimiento_Plan_%': '% Cumpl. Plan',
-                    'Alerta_Doble_Verif': 'Estado S&OP'
+                    'Cumplimiento_Plan_%': '% Plan',
+                    'Alerta_Doble_Verif': 'Estado'
                 })
                 render_fiori_table_html(df_verif_mostrar, max_height="560px")
 
