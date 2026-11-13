@@ -278,32 +278,19 @@ def render_fiori_table_html(
         meta_cols = [c for c in cols if c not in numeric_cols]
 
     html_parts = []
-    is_short = not max_height or str(max_height).strip().lower() in ["none", "auto", "0"]
-    if not is_short:
-        style_container = (
-            f"width: 100% !important; "
-            f"max-width: 100% !important; "
-            f"min-width: 0 !important; "
-            f"box-sizing: border-box !important; "
-            f"height: auto !important; "
-            f"max-height: {max_height} !important; "
-            f"min-height: 0 !important; "
-            f"overflow-y: auto !important; "
-            f"overflow-x: auto !important; "
-            f"padding: 0 !important; "
-            f"margin: 0 0 1rem 0 !important; "
-            f"position: relative !important; "
-            f"overscroll-behavior: contain !important;"
-        )
-        container_cls = "fiori-table-container fiori-table-wrapper"
-    else:
+    # REGLA GLOBAL 1 & 2: Tablas cortas (<= 10 filas) abrazan contenido (max-height: none); tablas masivas confinan scroll (max-height: 480px)
+    num_rows = len(df)
+    is_explicit_short = not max_height or str(max_height).strip().lower() in ["none", "auto", "0"]
+    is_short = (num_rows <= 10) or is_explicit_short
+
+    if is_short:
         style_container = (
             "width: 100% !important; "
             "max-width: 100% !important; "
             "min-width: 0 !important; "
             "box-sizing: border-box !important; "
             "height: auto !important; "
-            "max-height: 580px !important; "
+            "max-height: none !important; "
             "min-height: 0 !important; "
             "overflow-y: visible !important; "
             "overflow-x: auto !important; "
@@ -313,6 +300,24 @@ def render_fiori_table_html(
             "overscroll-behavior: contain !important;"
         )
         container_cls = "fiori-table-container fiori-table-wrapper fiori-table-short"
+    else:
+        lim_height = "480px" if (not max_height or max_height in ["560px", "580px"]) else max_height
+        style_container = (
+            f"width: 100% !important; "
+            f"max-width: 100% !important; "
+            f"min-width: 0 !important; "
+            f"box-sizing: border-box !important; "
+            f"height: auto !important; "
+            f"max-height: {lim_height} !important; "
+            f"min-height: 0 !important; "
+            f"overflow-y: auto !important; "
+            f"overflow-x: auto !important; "
+            f"padding: 0 !important; "
+            f"margin: 0 0 1rem 0 !important; "
+            f"position: relative !important; "
+            f"overscroll-behavior: contain !important;"
+        )
+        container_cls = "fiori-table-container fiori-table-wrapper"
 
     html_parts.append(f'<div class="{container_cls}" style="{style_container}">')
     html_parts.append('<table class="fiori-table" style="width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; border-collapse: separate !important; border-spacing: 0 !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;">')

@@ -139,6 +139,7 @@ button[data-testid="stSidebarCollapseButton"] {
 
 /* 3. BARRA LATERAL COLAPSABLE CON ICONOS POR MÓDULO (MINI-SIDEBAR RAIL) */
 section[data-testid="stSidebar"] {
+    position: relative !important;
     background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
     border-right: 1px solid #CBD5E1 !important;
     box-shadow: inset -1px 0 0 #FFFFFF, 1px 0 4px rgba(15, 23, 42, 0.04) !important;
@@ -205,8 +206,8 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) {
 section[data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarUserContent"],
 section[data-testid="stSidebar"]:not([aria-expanded="false"]) [data-testid="stSidebarUserContent"],
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
-    padding: 1rem 0.75rem 140px 0.75rem !important;
-    padding-bottom: 140px !important;
+    padding: 1rem 0.75rem 120px 0.75rem !important;
+    padding-bottom: 120px !important;
     box-sizing: border-box !important;
     scrollbar-width: none !important;
 }
@@ -426,16 +427,35 @@ section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio
 }
 
 /* Contenedor del footer fijo al fondo del sidebar */
-.sidebar-footer-card {
-    position: fixed !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    width: inherit !important; /* Hereda el ancho dinámico del sidebar */
-    padding: 0.75rem !important;
-    background-color: #F8FAFC !important; /* Mismo fondo del sidebar */
-    border-top: 1px solid #E2E8F0 !important;
-    z-index: 999 !important;
-    box-sizing: border-box !important;
+/* ==============================================================================
+   REGLA GLOBAL 3: AISLAMIENTO DEL PANEL LATERAL (SIDEBAR)
+   ============================================================================== */
+
+/* Limpiar cualquier padding erróneo en la pantalla principal */
+.block-container {
+    padding-bottom: 2rem !important; 
+}
+
+/* Confinar la tarjeta estrictamente al ancho del panel lateral */
+[data-testid="stSidebar"] .sidebar-footer-card {
+    position: absolute; /* absolute en vez de fixed para que respete el contenedor padre */
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    padding: 1rem;
+    background-color: #F8FAFC;
+    border-top: 1px solid #E2E8F0;
+    z-index: 99;
+    box-sizing: border-box;
+}
+
+/* Darle margen solo al contenido del sidebar para que no quede detrás de la tarjeta */
+[data-testid="stSidebarUserContent"] {
+    padding-bottom: 120px !important; 
+}
+[data-testid="stSidebarUserContent"]::-webkit-scrollbar {
+    width: 0px;
+    background: transparent;
 }
 
 .sidebar-credits-card {
@@ -475,7 +495,7 @@ section.main,
 div[data-testid="stMainBlockContainer"],
 .main .block-container {
     padding-top: 4.25rem !important;
-    padding-bottom: 1rem !important;
+    padding-bottom: 2rem !important;
     padding-left: 1.25rem !important;
     padding-right: 1.25rem !important;
     max-width: 100% !important;
@@ -1052,6 +1072,7 @@ div[data-testid="stDataFrame"] div[role="columnheader"] {
     margin-bottom: 1rem !important;
 }
 
+/* REGLA GLOBAL 2: Tablas masivas (>10 filas) con scroll inteligente y confinado (max-height: 480px) */
 .fiori-table-wrapper,
 .fiori-table-container,
 [data-testid="stDataFrame"],
@@ -1059,7 +1080,7 @@ div[data-testid="stDataFrame"],
 [data-testid="stDataEditor"],
 div[data-testid="stDataEditor"],
 .dvn-scroller {
-    max-height: 580px !important; /* Límite ampliado para aprovechar la vista completa de pantalla */
+    max-height: 480px !important;
     height: auto !important;
     min-height: 0 !important;
     overflow-y: auto !important;
@@ -1068,11 +1089,11 @@ div[data-testid="stDataEditor"],
     box-sizing: border-box !important;
 }
 
-/* Excepción: Para tablas cortas explícitas (sin barra vertical, siempre con overscroll-behavior: contain) */
+/* REGLA GLOBAL 1: Tablas cortas (menos de 10 filas) y tarjetas KPI abrazan el contenido (sin espacios en blanco) */
 .fiori-table-container.fiori-table-short,
 .fiori-table-wrapper.fiori-table-short,
 .fiori-table-short {
-    max-height: 580px !important;
+    max-height: none !important;
     height: auto !important;
     min-height: 0 !important;
     overflow-y: visible !important;
