@@ -1,6 +1,6 @@
 import streamlit as st
 import pandas as pd
-import altair as alt
+import plotly.graph_objects as go
 from datetime import date, timedelta
 from app.services.ocupacion_service import (
     inicializar_o_cargar_capacidad,
@@ -18,7 +18,7 @@ from app.services.ocupacion_service import (
     CICLOS_ANUALES_PROMEDIO,
 )
 import io
-from app.ui.styles import render_fiori_table_html, render_fiori_status_band
+from app.ui.styles import render_fiori_table_html, render_fiori_status_band, estilizar_figura_plotly
 from app.services.cedula_service import (
     obtener_cedulas_inventario_vivo,
     generar_pdf_cedulas_rollo,
@@ -113,15 +113,15 @@ def render_ocupacion_module(db):
     # PESTAÑAS DEL MÓDULO (INMEDIATAMENTE DEBAJO DE LAS 4 TARJETAS)
     # =========================================================================
     tab1, tab2, tab3, tab4, tab5 = st.tabs([
-        "Diagnóstico Físico Actual de Bloques",
-        "Curva de Ocupación 52 Semanas (Cruzada con Pedido)",
-        "Balanceo Estacional & Plan de Transición",
-        "Heatmap Espacial de Finca",
-        "Cédulas de Cama (100×55 mm)"
+        "Censo Físico de Bloques",
+        "Curva de Ocupación (52w)",
+        "Balance Estacional y Verano",
+        "Mapa de Calor Finca",
+        "Cédulas de Cama (100x55)"
     ])
 
     # =========================================================================
-    # TAB 1: DIAGNÓSTICO ACTUAL DE BLOQUES (SIN TARJETAS REDUNDANTES)
+    # TAB 1: CENSO FÍSICO DE BLOQUES
     # =========================================================================
     with tab1:
         st.markdown("#### Estado Físico Actual de Bloques en Campo")
@@ -147,12 +147,12 @@ def render_ocupacion_module(db):
         }
         df_display_diag = df_show_blocks[list(col_map_diag.keys())].rename(columns=col_map_diag).copy()
 
-        col_d_csv1, col_d_csv2 = st.columns([3, 1], vertical_alignment="bottom")
-        with col_d_csv1:
+        c_t1, c_b1 = st.columns([4, 1], vertical_alignment="bottom")
+        with c_t1:
             st.markdown("##### Desglose Físico por Bloque (Planos Sección vs. Inventario Vivo)")
-        with col_d_csv2:
+        with c_b1:
             st.download_button(
-                "Descargar Censo Bloques (CSV)",
+                "📥 Exportar CSV",
                 df_display_diag.to_csv(index=False).encode('utf-8'),
                 file_name=f"Estado_Fisico_Bloques_{date.today()}.csv",
                 mime="text/csv",
@@ -218,13 +218,13 @@ def render_ocupacion_module(db):
         b_min = df_comercial.loc[idx_min, 'Bloque'] if pd.notna(idx_min) else "06"
         b_max = df_comercial.loc[idx_max, 'Bloque'] if pd.notna(idx_max) else "03"
 
-        st.info(f"""
-        **Capacidad Física y Disponibilidad Operativa:**
-        1. **Distribución de Ocupación por Bloque:** {b_llenos_str}
-        2. **Camas Multivariedad:** Existen **{camas_compartidas_tot} camas** compartidas que albergan 2 o más variedades sembradas simultáneamente.
-        3. **Variabilidad de Eras:** El área promedio de cama varía entre **{m2_min:.2f} m²** (Bloque {b_min}) y **{m2_max:.2f} m²** (Bloque {b_max}).
-        4. **Disponibilidad Inmediata:** La finca cuenta hoy con **{camas_com_lib:,} camas libres** ({area_com_lib:,.0f} m²) para recepcionar nuevas siembras sin generar sobreocupación.
-        """)
+        with st.expander("ℹ️ Auditoría de Capacidad Física y Disponibilidad Operativa", expanded=False):
+            st.markdown(f"""
+            * **Distribución de Ocupación por Bloque:** {b_llenos_str}
+            * **Camas Multivariedad:** Existen **{camas_compartidas_tot} camas** compartidas que albergan 2 o más variedades sembradas simultáneamente.
+            * **Variabilidad de Eras:** El área promedio de cama varía entre **{m2_min:.2f} m²** (Bloque {b_min}) y **{m2_max:.2f} m²** (Bloque {b_max}).
+            * **Disponibilidad Inmediata:** La finca cuenta hoy con **{camas_com_lib:,} camas libres** ({area_com_lib:,.0f} m²) para recepcionar nuevas siembras sin generar sobreocupación.
+            """)
 
     # =========================================================================
     # TAB 2: CURVA DE OCUPACIÓN 52 SEMANAS (CRUZADA CON PEDIDO)
@@ -294,137 +294,170 @@ def render_ocupacion_module(db):
         if 'Semana_Label' not in df_plot.columns:
             df_plot['Semana_Label'] = df_plot['Semana'].apply(lambda s: f"S{str(s)[2:]}")
 
-        orden_cronologico = list(df_plot['Semana_Label'].unique())
+        x_vals = df_plot['Semana_Label'].tolist()
 
-        # 1. Techo Físico Instalado (Línea Roja Discontinua)
-        df_rule_inst = pd.DataFrame([{'Techo_Instalado': techo_camas}])
-        rule_techo_inst = alt.Chart(df_rule_inst).mark_rule(
-            color='#DC2626',
-            strokeDash=[6, 4],
-            strokeWidth=2.2
-        ).encode(
-            y='Techo_Instalado:Q',
-            tooltip=[alt.Tooltip('Techo_Instalado:Q', title=f'Capacidad Nominal ({int(techo_camas)} Camas)')]
-        )
+        fig_curva = go.Figure()
 
-        # 2. Techo Operativo Programado (Línea Naranja Discontinua)
-        df_rule_red = pd.DataFrame([{'Techo_Reducido': techo_reducido}])
-        rule_techo_red = alt.Chart(df_rule_red).mark_rule(
-            color='#EA580C',
-            strokeDash=[4, 4],
-            strokeWidth=2
-        ).encode(
-            y='Techo_Reducido:Q',
-            tooltip=[alt.Tooltip('Techo_Reducido:Q', title=f'Capacidad Operativa Programada ({techo_reducido:.1f} Camas)')]
-        )
-
-        # 3. Franja Óptima (85% a 95% - Verde Esmeralda)
-        df_band = pd.DataFrame([{
-            'min_opt': techo_camas * 0.85,
-            'max_opt': techo_camas * 0.95
-        }])
-        band_opt = alt.Chart(df_band).mark_rect(opacity=0.15, color='#059669').encode(
-            y='min_opt:Q',
-            y2='max_opt:Q'
-        )
-
-        base_chart = alt.Chart(df_plot).encode(
-            x=alt.X('Semana_Label:N', sort=orden_cronologico, title='Semana Operativa (Cronológica)', axis=alt.Axis(labelAngle=-45))
+        # Franja Óptima (85% a 95% - Verde Esmeralda Suave)
+        y_opt_min = techo_camas * 0.85
+        y_opt_max = techo_camas * 0.95
+        fig_curva.add_hrect(
+            y0=y_opt_min,
+            y1=y_opt_max,
+            fillcolor="rgba(5, 150, 105, 0.10)",
+            line_width=0,
+            layer="below",
+            annotation_text="Rango Óptimo (85%-95%)",
+            annotation_position="top left",
+            annotation_font_size=10,
+            annotation_font_color="#047857"
         )
 
         if modo_vista == "Plan Operativo Vigente":
             mostrar_total = st.checkbox("Mostrar además curva de Ocupación Total en Suelo (Vivo + Siembras)", value=True)
 
-            lineas_a_graficar = ['Camas_Inventario_Vivo', 'Camas_Siembras_Futuras']
-            mapa_nombres = {
-                'Camas_Inventario_Vivo': '1. Inventario Vivo en Suelo (Lotes Actuales)',
-                'Camas_Siembras_Futuras': '2. Siembras Proyectadas (Enraizamiento / Pedido)'
-            }
-            mapa_colores = {
-                '1. Inventario Vivo en Suelo (Lotes Actuales)': '#334155',
-                '2. Siembras Proyectadas (Enraizamiento / Pedido)': '#3B82F6'
-            }
+            # 1. Inventario Vivo en Suelo (Verde Petróleo #0F766E)
+            fig_curva.add_trace(go.Scatter(
+                x=x_vals,
+                y=df_plot['Camas_Inventario_Vivo'],
+                name="1. Inventario Vivo en Suelo",
+                mode="lines+markers",
+                line=dict(color="#0F766E", width=2.4),
+                marker=dict(size=4.5),
+                customdata=df_plot[['Semana', 'Temporada', 'Camas_Siembra', 'Esquejes_Siembra', 'Ocupacion_Nivelada_%']],
+                hovertemplate="<b>%{x}</b> (%{customdata[0]})<br>"
+                              "Inventario Vivo: <b>%{y:.1f} camas</b><br>"
+                              "Temporada: %{customdata[1]}<extra></extra>"
+            ))
 
+            # 2. Siembras Proyectadas (Cobre Tostado #B45309)
+            fig_curva.add_trace(go.Scatter(
+                x=x_vals,
+                y=df_plot['Camas_Siembras_Futuras'],
+                name="2. Siembras Proyectadas",
+                mode="lines+markers",
+                line=dict(color="#B45309", width=2.4),
+                marker=dict(size=4.5),
+                customdata=df_plot[['Semana', 'Temporada', 'Camas_Siembra', 'Esquejes_Siembra', 'Ocupacion_Nivelada_%']],
+                hovertemplate="<b>%{x}</b> (%{customdata[0]})<br>"
+                              "Siembras Proyectadas: <b>%{y:.1f} camas</b><br>"
+                              "Siembra Semanal: %{customdata[2]:.1f} camas (%{customdata[3]:,d} esq)<extra></extra>"
+            ))
+
+            # 3. Ocupación Total en Suelo (Azul Zafiro #1E40AF)
             if mostrar_total:
-                lineas_a_graficar.append('Camas_Niveladas_OpB')
-                mapa_nombres['Camas_Niveladas_OpB'] = '3. Ocupación Total en Suelo (Vivo + Siembras)'
-                mapa_colores['3. Ocupación Total en Suelo (Vivo + Siembras)'] = '#7C3AED'
+                fig_curva.add_trace(go.Scatter(
+                    x=x_vals,
+                    y=df_plot['Camas_Niveladas_OpB'],
+                    name="3. Ocupación Total en Suelo",
+                    mode="lines+markers",
+                    line=dict(color="#1E40AF", width=2.8),
+                    marker=dict(size=5),
+                    customdata=df_plot[['Semana', 'Temporada', 'Ocupacion_Nivelada_%']],
+                    hovertemplate="<b>%{x}</b> (%{customdata[0]})<br>"
+                                  "Ocupación Total: <b>%{y:.1f} camas</b><br>"
+                                  "Nivel de Ocupación: <b>%{customdata[2]:.1f}%</b><extra></extra>"
+                ))
 
-            cols_id = ['Semana', 'Semana_Label', 'Temporada', 'Camas_Siembra', 'Esquejes_Siembra', 'Ocupacion_Nivelada_%']
-            cols_id_limpias = [c for c in cols_id if c in df_plot.columns and c not in lineas_a_graficar]
-
-            df_melt = pd.melt(
-                df_plot,
-                id_vars=cols_id_limpias,
-                value_vars=lineas_a_graficar,
-                var_name='Tipo_Curva',
-                value_name='Camas'
-            )
-            df_melt['Tipo_Curva'] = df_melt['Tipo_Curva'].map(mapa_nombres)
-
-            domain_colores = list(mapa_colores.keys())
-            range_colores = [mapa_colores[k] for k in domain_colores]
-
-            line_chart = alt.Chart(df_melt).mark_line(point=True, strokeWidth=2.6).encode(
-                x=alt.X('Semana_Label:N', sort=orden_cronologico, title='Semana Operativa (Cronológica)', axis=alt.Axis(labelAngle=-45)),
-                y=alt.Y('Camas:Q', title='Camas Ocupadas en Suelo', scale=alt.Scale(domain=[0, techo_camas * 1.15])),
-                color=alt.Color(
-                    'Tipo_Curva:N',
-                    scale=alt.Scale(domain=domain_colores, range=range_colores),
-                    legend=alt.Legend(title='Curvas de Capacidad', orient='top', labelFontSize=12, symbolSize=100)
-                ),
-                tooltip=[
-                    'Semana_Label:N', 'Semana:N', 'Temporada:N', 'Tipo_Curva:N',
-                    alt.Tooltip('Camas:Q', title='Camas en Curva', format='.1f'),
-                    alt.Tooltip('Camas_Siembra:Q', title='Siembras Semanales (Camas)', format='.1f'),
-                    alt.Tooltip('Esquejes_Siembra:Q', title='Siembras Semanales (Esquejes)', format=',d'),
-                    alt.Tooltip('Ocupacion_Nivelada_%:Q', title='Ocupación Total (%)', format='.1f')
-                ]
-            )
             titulo_grafico = f"Curvas de Ocupación: Inventario Vivo vs. Siembras de Enraizamiento [{bloque_subtitulo}]"
-            chart_final = band_opt + line_chart + rule_techo_inst + rule_techo_red
 
         elif modo_vista == "Plan Base (Referencia)":
-            line_chart = base_chart.mark_line(point=True, color='#94A3B8', strokeWidth=2.5).encode(
-                y=alt.Y('Camas_Plan_Original:Q', title='Camas Requeridas (Plan Base)', scale=alt.Scale(domain=[0, techo_camas * 1.15])),
-                tooltip=[
-                    'Semana_Label:N', 'Semana:N', 'Temporada:N',
-                    alt.Tooltip('Camas_Siembra:Q', title='Siembras Semanales (Camas)', format='.1f'),
-                    alt.Tooltip('Esquejes_Siembra:Q', title='Siembras Semanales (Esquejes)', format=',d'),
-                    alt.Tooltip('Camas_Plan_Original:Q', title='Camas Requeridas (Base)', format='.1f'),
-                    alt.Tooltip('Ocupacion_Original_%:Q', title='Ocupación Base (%)', format='.1f'),
-                    'Estado_Capacidad:N'
-                ]
-            )
-            titulo_grafico = f"Curva de Ocupación - Plan Base (Referencia) [{bloque_subtitulo}]"
-            chart_final = band_opt + line_chart + rule_techo_inst + rule_techo_red
+            fig_curva.add_trace(go.Scatter(
+                x=x_vals,
+                y=df_plot['Camas_Plan_Original'],
+                name="Plan Base (Referencia)",
+                mode="lines+markers",
+                line=dict(color="#64748B", width=2.4),
+                marker=dict(size=4.5),
+                customdata=df_plot[['Semana', 'Temporada', 'Camas_Siembra', 'Esquejes_Siembra', 'Ocupacion_Original_%']],
+                hovertemplate="<b>%{x}</b> (%{customdata[0]})<br>"
+                              "Plan Base: <b>%{y:.1f} camas</b><br>"
+                              "Ocupación: %{customdata[4]:.1f}%<br>"
+                              "Siembra: %{customdata[2]:.1f} camas (%{customdata[3]:,d} esq)<extra></extra>"
+            ))
+            titulo_grafico = f"Curva de Ocupación — Plan Base (Referencia) [{bloque_subtitulo}]"
 
         else: # Comparativa de Planes
-            line_orig = base_chart.mark_line(point=False, color='#94A3B8', strokeDash=[4, 3], strokeWidth=2.0).encode(
-                y=alt.Y('Camas_Plan_Original:Q', title='Camas Requeridas', scale=alt.Scale(domain=[0, techo_camas * 1.15])),
-                tooltip=['Semana_Label:N', 'Semana:N', 'Temporada:N', alt.Tooltip('Camas_Plan_Original:Q', title='Plan Base (Camas)', format='.1f')]
+            fig_curva.add_trace(go.Scatter(
+                x=x_vals,
+                y=df_plot['Camas_Plan_Original'],
+                name="Plan Base (Referencia)",
+                mode="lines",
+                line=dict(color="#94A3B8", width=2.0, dash="dash"),
+                customdata=df_plot[['Semana', 'Temporada']],
+                hovertemplate="<b>%{x}</b><br>Plan Base: <b>%{y:.1f} camas</b><extra></extra>"
+            ))
+            fig_curva.add_trace(go.Scatter(
+                x=x_vals,
+                y=df_plot['Camas_Niveladas_OpB'],
+                name="Plan Operativo Vigente",
+                mode="lines+markers",
+                line=dict(color="#1E40AF", width=2.8),
+                marker=dict(size=5),
+                customdata=df_plot[['Semana', 'Temporada', 'Ocupacion_Nivelada_%']],
+                hovertemplate="<b>%{x}</b><br>Plan Vigente: <b>%{y:.1f} camas</b><br>Ocupación: %{customdata[2]:.1f}%<extra></extra>"
+            ))
+            titulo_grafico = f"Comparativa: Plan Base (Gris Pizarra) vs. Plan Vigente (Azul Zafiro) [{bloque_subtitulo}]"
+
+        # Techo Nominal (Línea Grafito Punteada #0F172A)
+        fig_curva.add_trace(go.Scatter(
+            x=x_vals,
+            y=[techo_camas] * len(x_vals),
+            name=f"Capacidad Nominal ({int(techo_camas)} camas)",
+            mode="lines",
+            line=dict(color="#0F172A", width=1.8, dash="dot"),
+            hoverinfo="skip"
+        ))
+
+        # Techo Programado (Línea Ámbar Discontinua #D97706)
+        fig_curva.add_trace(go.Scatter(
+            x=x_vals,
+            y=[techo_reducido] * len(x_vals),
+            name=f"Capacidad Programada ({int(techo_reducido)} camas)",
+            mode="lines",
+            line=dict(color="#D97706", width=1.8, dash="dash"),
+            hoverinfo="skip"
+        ))
+
+        fig_curva = estilizar_figura_plotly(fig_curva)
+        fig_curva.update_layout(
+            height=400,
+            title=dict(
+                text=titulo_grafico,
+                font=dict(size=13, color="#0F172A", family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif")
+            ),
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.12,
+                xanchor="left",
+                x=0.0,
+                font=dict(size=10.5, color="#334155"),
+                bgcolor="rgba(255,255,255,0.85)"
+            ),
+            margin=dict(l=20, r=20, t=65, b=30),
+            yaxis=dict(
+                title=dict(text="Camas Ocupadas en Suelo", font=dict(size=11, color="#334155")),
+                range=[0, techo_camas * 1.15]
+            ),
+            xaxis=dict(
+                title=dict(text="Semana Operativa (Cronológica)", font=dict(size=11, color="#334155")),
+                tickangle=-45
             )
-            line_adj = base_chart.mark_line(point=True, color='#1E3A8A', strokeWidth=2.8).encode(
-                y='Camas_Niveladas_OpB:Q',
-                tooltip=['Semana_Label:N', 'Semana:N', 'Temporada:N', alt.Tooltip('Camas_Niveladas_OpB:Q', title='Plan Vigente (Camas)', format='.1f')]
-            )
-            titulo_grafico = f"Comparativa: Plan Base (Gris Pizarra) vs. Plan Vigente (Azul Ejecutivo) [{bloque_subtitulo}]"
-            chart_final = band_opt + line_orig + line_adj + rule_techo_inst + rule_techo_red
+        )
+        st.plotly_chart(fig_curva, use_container_width=True)
 
-        chart_render = chart_final.properties(height=380, title=titulo_grafico)
-        st.altair_chart(chart_render, width="stretch")
+        st.caption(f"**Línea Grafito Punteada:** Capacidad nominal ({int(techo_camas)} camas). | **Línea Ámbar:** Capacidad operativa programada ({techo_reducido:.0f} camas). | **Franja Verde:** Rango operativo óptimo (85%-95%).")
 
-        st.caption(f"**Línea Roja Discontinua:** Capacidad nominal ({int(techo_camas)} camas). | **Línea Naranja:** Capacidad operativa programada ({techo_reducido:.0f} camas). | **Franja Verde:** Rango operativo óptimo (85%-95%).")
-
-        st.info("""
-        **Distinción Clave entre Inventario Vivo, Siembras de Enraizamiento y Cosecha San Valentín:**
-        * **Línea Grafito (Inventario Vivo en Suelo):** Muestra el decaimiento natural del cultivo actual a medida que se cosechan los lotes en tierra.
-        * **Línea Azul Acero (Siembras Proyectadas de Enraizamiento):** Demuestra cómo el material vegetal ingresa ordenadamente a campo sin saturar las camas.
-        * **Coexistencia y Relevo:** Durante las semanas de siembra de San Valentín (S2643-S2647), las nuevas eradas relevan exactamente las camas liberadas por la flor cortada.
-        """)
+        with st.expander("ℹ️ Criterios de Programación: Inventario Vivo vs. Siembras y San Valentín", expanded=False):
+            st.markdown("""
+            * **Línea Verde Petróleo (Inventario Vivo en Suelo):** Muestra el decaimiento natural del cultivo actual a medida que se cosechan los lotes en tierra.
+            * **Línea Cobre Tostado (Siembras Proyectadas de Enraizamiento):** Demuestra cómo el material vegetal ingresa ordenadamente a campo sin saturar las camas.
+            * **Coexistencia y Relevo:** Durante las semanas de siembra de San Valentín (S2643-S2647), las nuevas eradas relevan exactamente las camas liberadas por la flor cortada.
+            """)
 
         # Tabla Semanal Detallada
-        with st.expander(f"Ver Detalle Semana a Semana (52 Semanas) - {bloque_subtitulo}", expanded=False):
+        with st.expander(f"Ver Detalle Semana a Semana (52 Semanas) — {bloque_subtitulo}", expanded=False):
             df_plot_tbl = df_plot.copy()
             df_plot_tbl['Diferencia_Camas'] = (df_plot_tbl['Camas_Plan_Original'] - df_plot_tbl['Camas_Niveladas_OpB']).round(1)
             df_plot_tbl['Ahorro_Esquejes'] = (df_plot_tbl['Diferencia_Camas'] * 5200).round().astype(int)
@@ -445,12 +478,12 @@ def render_ocupacion_module(db):
             cols_avail = [c for c in col_map_tbl.keys() if c in df_plot_tbl.columns]
             df_tbl_display = df_plot_tbl[cols_avail].rename(columns={c: col_map_tbl[c] for c in cols_avail}).copy()
 
-            col_t_csv1, col_t_csv2 = st.columns([3, 1], vertical_alignment="bottom")
-            with col_t_csv1:
-                st.caption("Detalle cronológico de ocupación temporal, siembras proyectadas y balance de capacidad.")
-            with col_t_csv2:
+            c_t2, c_b2 = st.columns([4, 1], vertical_alignment="bottom")
+            with c_t2:
+                st.markdown("##### Detalle Cronológico de Ocupación y Siembra")
+            with c_b2:
                 st.download_button(
-                    "Descargar Detalle 52 Semanas (CSV)",
+                    "📥 Exportar CSV",
                     df_tbl_display.to_csv(index=False).encode('utf-8'),
                     file_name=f"Ocupacion_52_Semanas_{date.today()}.csv",
                     mime="text/csv",
@@ -540,8 +573,7 @@ def render_ocupacion_module(db):
         st.markdown("")
 
         # Gobernanza S&OP: Cronograma y Ventana Congelada (24 Semanas)
-        with st.container(border=True):
-            st.markdown("##### Gobernanza S&OP: Régimen de Capacidad y Ventana Congelada (24 Semanas)")
+        with st.expander("📋 Gobernanza S&OP: Régimen de Capacidad y Ventana Congelada (24 Semanas)", expanded=False):
             st.markdown(f"""
             * **Régimen de Capacidad Operativa y Transición Física:**
               - **Capacidad Nominal Instalada:** 1,168 camas comerciales (64,878 m²).
@@ -550,34 +582,30 @@ def render_ocupacion_module(db):
             * **Regla Inmutable de Ventana Congelada (24 Semanas):** Los pedidos de material vegetal están contratados y comprometidos en firme hasta la semana actual $+24$, calibrados bajo el régimen de capacidad física y dimensionados por bloque de destino.
             """)
 
-        st.markdown("")
-        st.markdown("##### Simulación de Parada Programada de Bloques en Summer (Ahorro Operativo)")
-        st.caption(
-            "Durante las 17 semanas de Summer, la demanda requiere solo **~750 a 790 camas ocupadas** de las 1,168 disponibles. "
-            "En vez de operar con camas vacías salpicadas en los 6 bloques, la configuración óptima agrupa la producción en bloques continuos:"
-        )
+        with st.expander("☀️ Simulación de Parada Programada de Bloques en Summer (Ahorro Operativo)", expanded=False):
+            st.caption(
+                "Durante las 17 semanas de Summer, la demanda requiere solo **~750 a 790 camas ocupadas** de las 1,168 disponibles. "
+                "En vez de operar con camas vacías salpicadas en los 6 bloques, la configuración óptima agrupa la producción en bloques continuos:"
+            )
 
-        c_s1, c_s2 = st.columns(2)
-        with c_s1:
-            st.success("""
-            **Bloques Activos al 100% en Summer (752 Camas):**
-            * Bloque 01: 240 camas
-            * Bloque 02: 160 camas
-            * Bloque 05: 160 camas
-            * Bloque 06: 192 camas
-            * **Total Activo:** 752 camas (cubre el 95% del plan de verano con máxima eficiencia operativa).
-            """)
-        with c_s2:
-            st.info("""
-            **Bloques en Parada y Mantenimiento Mayor (416 Camas):**
-            * Bloque 03: 184 camas (11,155 m²)
-            * Bloque 04: 232 camas (12,744 m²)
-            * **Total en Descanso:** 416 camas (~23,899 m²).
-            * **Ahorro:** Apagado de iluminación fotoperíodo, ahorro de agua y ventana para solarización profunda de suelos.
-            """)
+            c_s1, c_s2 = st.columns(2)
+            with c_s1:
+                st.success("""
+                **Bloques Activos al 100% en Summer (752 Camas):**
+                * Bloque 01: 240 camas | Bloque 02: 160 camas
+                * Bloque 05: 160 camas | Bloque 06: 192 camas
+                * **Total Activo:** 752 camas (cubre el 95% del plan de verano con máxima eficiencia operativa).
+                """)
+            with c_s2:
+                st.info("""
+                **Bloques en Parada y Mantenimiento Mayor (416 Camas):**
+                * Bloque 03: 184 camas (11,155 m²) | Bloque 04: 232 camas (12,744 m²)
+                * **Total en Descanso:** 416 camas (~23,899 m²).
+                * **Ahorro:** Apagado de iluminación fotoperíodo, ahorro de agua y solarización profunda de suelos.
+                """)
 
     # =========================================================================
-    # TAB 4: HEATMAP ESPACIAL DE FINCA
+    # TAB 4: MAPA DE CALOR FINCA (HEATMAP ESPACIAL)
     # =========================================================================
     with tab4:
         st.markdown("#### Mapa Espacial de Ocupación por Bloque (Matriz Gantt de Finca)")
@@ -591,20 +619,61 @@ def render_ocupacion_module(db):
         df_heat['Capacidad'] = df_heat['Bloque'].map(cap_dict).fillna(1)
         df_heat['Ocupacion_%'] = (df_heat['Camas_Ocupadas'] / df_heat['Capacidad'] * 100.0).round(1)
 
-        heat_chart = alt.Chart(df_heat).mark_rect().encode(
-            x=alt.X('Semana_Label:N', title='Semana Operativa', axis=alt.Axis(labelAngle=-45)),
-            y=alt.Y('Bloque:N', title='Bloque de la Finca', sort=['INV', '01', '02', '03', '04', '05', '06']),
-            color=alt.Color('Ocupacion_%:Q', title='Ocupación (%)', scale=alt.Scale(
-                scheme='greens',
-                domain=[0, 100]
-            )),
-            tooltip=['Bloque:N', 'Semana_Label:N', 'Semana:N', 'Camas_Ocupadas:Q', 'Ocupacion_%:Q']
-        ).properties(
-            height=320,
-            title="Matriz de Ocupación Espacial: Bloques vs. Semanas"
+        bloques_disponibles = ['INV', '06', '05', '04', '03', '02', '01']
+        bloques_presentes = [b for b in bloques_disponibles if b in df_heat['Bloque'].unique()]
+        semanas_ordenadas = list(df_heat['Semana_Label'].unique())
+
+        pivot_occ = df_heat.pivot(index='Bloque', columns='Semana_Label', values='Ocupacion_%').reindex(
+            index=bloques_presentes, columns=semanas_ordenadas
+        ).fillna(0)
+
+        pivot_camas = df_heat.pivot(index='Bloque', columns='Semana_Label', values='Camas_Ocupadas').reindex(
+            index=bloques_presentes, columns=semanas_ordenadas
+        ).fillna(0)
+
+        escalas_verdes = [
+            [0.0, '#F8FAFC'],
+            [0.2, '#DCFCE7'],
+            [0.5, '#86EFAC'],
+            [0.85, '#16A34A'],
+            [1.0, '#14532D']
+        ]
+
+        fig_heat = go.Figure(data=go.Heatmap(
+            z=pivot_occ.values,
+            x=semanas_ordenadas,
+            y=[f"Bloque {b}" if b != "INV" else "INV (Inv.)" for b in bloques_presentes],
+            colorscale=escalas_verdes,
+            zmin=0,
+            zmax=100,
+            colorbar=dict(
+                title=dict(text="Ocupación (%)", font=dict(size=11, color="#334155")),
+                ticksuffix="%",
+                thickness=14,
+                len=0.85
+            ),
+            customdata=pivot_camas.values,
+            hovertemplate="<b>%{y}</b><br>Semana: <b>%{x}</b><br>Ocupación: <b>%{z:.1f}%</b><br>Camas Ocupadas: <b>%{customdata:.1f}</b><extra></extra>"
+        ))
+
+        fig_heat = estilizar_figura_plotly(fig_heat)
+        fig_heat.update_layout(
+            height=340,
+            title=dict(
+                text="Matriz de Ocupación Espacial: Bloques vs. Semanas (52w)",
+                font=dict(size=13, color="#0F172A", family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif")
+            ),
+            xaxis=dict(
+                title=dict(text="Semana Operativa", font=dict(size=11, color="#334155")),
+                tickangle=-45
+            ),
+            yaxis=dict(
+                title=dict(text="Bloque de Finca", font=dict(size=11, color="#334155"))
+            ),
+            margin=dict(l=20, r=20, t=45, b=30)
         )
 
-        st.altair_chart(heat_chart, width="stretch")
+        st.plotly_chart(fig_heat, use_container_width=True)
         st.caption("**Escala de Color:** Verde oscuro = Bloque con alta ocupación (85-100%). Verde claro = Bloque con camas libres disponibles para nuevas siembras.")
 
     # =========================================================================
