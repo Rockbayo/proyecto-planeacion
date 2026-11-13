@@ -465,7 +465,18 @@ def render_fiori_kpi_cards(cards: list, cols_count: int = None, margin: str = "4
         badge = card.get('badge')
         badge_html = ""
         if badge:
-            badge_html = f'<span style="background: linear-gradient(180deg, #F8FAFC 0%, #E2E8F0 100%); border: 1px solid #CBD5E1; color: #334155; border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 600; white-space: nowrap; box-shadow: inset 0 1px 0 #FFFFFF;">{html.escape(str(badge))}</span>'
+            badge_bg = card.get('badge_bg')
+            badge_color = card.get('badge_color')
+            badge_border = card.get('badge_border')
+            if badge_bg or badge_color or badge_border:
+                bg_css = f"background: {badge_bg};" if badge_bg else "background: #F8FAFC;"
+                col_css = f"color: {badge_color};" if badge_color else "color: #334155;"
+                bor_css = f"border: 1px solid {badge_border};" if badge_border else "border: 1px solid #CBD5E1;"
+                custom_style = f"{bg_css} {col_css} {bor_css}"
+            else:
+                custom_style = "background: linear-gradient(180deg, #F8FAFC 0%, #E2E8F0 100%); border: 1px solid #CBD5E1; color: #334155;"
+
+            badge_html = f'<span style="{custom_style} border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 700; white-space: nowrap; box-shadow: inset 0 1px 0 #FFFFFF;">{html.escape(str(badge))}</span>'
 
         subtext = card.get('subtext', '')
         subtext_html = f'<div style="font-size: 0.74rem; font-weight: 600; color: #475569; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #CBD5E1; padding-top: 2px; line-height: 1.25;">{html.escape(str(subtext))}</div>' if subtext else ''
