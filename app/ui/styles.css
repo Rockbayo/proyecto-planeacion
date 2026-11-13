@@ -139,7 +139,6 @@ button[data-testid="stSidebarCollapseButton"] {
 
 /* 3. BARRA LATERAL COLAPSABLE CON ICONOS POR MÓDULO (MINI-SIDEBAR RAIL) */
 section[data-testid="stSidebar"] {
-    position: relative !important;
     background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
     border-right: 1px solid #CBD5E1 !important;
     box-shadow: inset -1px 0 0 #FFFFFF, 1px 0 4px rgba(15, 23, 42, 0.04) !important;
@@ -208,6 +207,7 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) [data-testid="stSi
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
     padding: 1rem 0.75rem 120px 0.75rem !important;
     padding-bottom: 120px !important;
+    overflow-y: auto !important; /* CRÍTICO: Permite hacer scroll con el mouse para ver los módulos de abajo */
     box-sizing: border-box !important;
     scrollbar-width: none !important;
 }
@@ -452,6 +452,7 @@ section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio
 /* Darle margen solo al contenido del sidebar para que no quede detrás de la tarjeta */
 [data-testid="stSidebarUserContent"] {
     padding-bottom: 120px !important; 
+    overflow-y: auto !important; /* CRÍTICO: Permite hacer scroll con el mouse para ver los módulos de abajo */
 }
 [data-testid="stSidebarUserContent"]::-webkit-scrollbar {
     width: 0px;
