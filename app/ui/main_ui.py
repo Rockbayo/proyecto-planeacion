@@ -38,13 +38,25 @@ from app.ui.balance_sop_ui import (
 db = SessionLocal()
 
 # Control de Autenticación y Cierre de Sesión (Triada CIA: Confidencialidad e Integridad)
-from app.core.auth import (
-    is_authenticated,
-    render_login_screen,
-    has_permission,
-    get_current_user,
-    inject_inactivity_autologout
-)
+try:
+    from app.core.auth import (
+        is_authenticated,
+        render_login_screen,
+        has_permission,
+        get_current_user,
+        inject_inactivity_autologout
+    )
+except ImportError:
+    import importlib
+    import app.core.auth
+    importlib.reload(app.core.auth)
+    from app.core.auth import (
+        is_authenticated,
+        render_login_screen,
+        has_permission,
+        get_current_user,
+        inject_inactivity_autologout
+    )
 
 if not is_authenticated():
     # Ocultar completamente barra lateral y botón de control en la pantalla de autenticación
