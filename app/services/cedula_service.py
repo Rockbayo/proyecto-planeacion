@@ -128,10 +128,14 @@ def obtener_cedulas_inventario_vivo(
         term = busqueda_cama.strip().upper()
         df = df[df['concat'].str.upper().str.contains(term) | df['cama'].str.contains(term)]
 
-    # Cálculo dinámico de fecha escaneando columna de siembra (con soporte dayfirst=True)
+    # Cálculo dinámico de fecha escaneando columna de siembra (con prioridad estricta a formato ISO YYYY-MM-DD)
     col_fs = 'fecha_siembra' if 'fecha_siembra' in df.columns else ('F_SIEMBRA' if 'F_SIEMBRA' in df.columns else None)
     if col_fs:
-        df['fecha_siembra_dt'] = pd.to_datetime(df[col_fs], dayfirst=True, errors='coerce')
+        s_dt = pd.to_datetime(df[col_fs], format='%Y-%m-%d', errors='coerce')
+        if s_dt.isna().any():
+            s_fallback = pd.to_datetime(df[col_fs], dayfirst=True, errors='coerce')
+            s_dt = s_dt.fillna(s_fallback)
+        df['fecha_siembra_dt'] = s_dt
     else:
         df['fecha_siembra_dt'] = pd.NaT
 

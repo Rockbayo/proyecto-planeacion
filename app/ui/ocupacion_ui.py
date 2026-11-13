@@ -744,10 +744,8 @@ def render_ocupacion_module(db):
             # Barra de Filtros - Fila 2: Rango de Fechas de Siembra
             fechas_disp = [c['fecha_siembra'] for c in todas_cedulas if c.get('fecha_siembra')]
             if fechas_disp:
-                df_fechas_scan = pd.DataFrame([{"F_SIEMBRA": f} for f in fechas_disp])
-                s_fechas = pd.to_datetime(df_fechas_scan['F_SIEMBRA'], dayfirst=True, errors='coerce').dropna()
-                min_fs = s_fechas.min().date() if not s_fechas.empty else min(fechas_disp)
-                max_fs = s_fechas.max().date() if not s_fechas.empty else max(fechas_disp)
+                min_fs = min(fechas_disp)
+                max_fs = max(fechas_disp)
             else:
                 min_fs = date.today()
                 max_fs = date.today()
