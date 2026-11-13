@@ -125,17 +125,16 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
             on_change=_on_sidebar_nav
         )
 
-        # Espaciador flexible para empujar la ficha técnica de autoría al final del panel lateral
-        st.markdown('<div class="sidebar-spacer"></div>', unsafe_allow_html=True)
-
-        # Ficha técnica de autoría y créditos empresariales (Fijada al final del panel lateral en modo expandido)
+        # Ficha técnica de autoría y créditos empresariales (Fijada estáticamente al fondo del panel lateral)
         credits_html = """
-        <div class="sidebar-expanded-only sidebar-credits-card">
-            <div style="font-weight: 700; font-size: 0.80rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</div>
-            <div style="font-size: 0.70rem; color: var(--text-secondary); margin-top: 2px;">Diseño y Desarrollo de Plataforma:</div>
-            <div style="font-size: 0.78rem; font-weight: 700; color: var(--accent-primary); margin-top: 1px;">Ing. Oscar Robayo</div>
-            <div style="font-size: 0.67rem; color: var(--text-muted); margin-top: 4px; border-top: 1px solid var(--border-subtle); padding-top: 4px;">
-                v2.6 Enterprise • © 2026 INGOR
+        <div class="sidebar-footer-card sidebar-expanded-only">
+            <div class="sidebar-credits-card">
+                <div style="font-weight: 700; font-size: 0.80rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</div>
+                <div style="font-size: 0.70rem; color: var(--text-secondary); margin-top: 2px;">Diseño y Desarrollo de Plataforma:</div>
+                <div style="font-size: 0.78rem; font-weight: 700; color: var(--accent-primary); margin-top: 1px;">Ing. Oscar Robayo</div>
+                <div style="font-size: 0.67rem; color: var(--text-muted); margin-top: 4px; border-top: 1px solid var(--border-subtle); padding-top: 4px;">
+                    v2.6 Enterprise • © 2026 INGOR
+                </div>
             </div>
         </div>
         """
