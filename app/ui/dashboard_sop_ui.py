@@ -356,6 +356,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                 opacity=0.90,
                 text=labels_direct,
                 textposition='outside',
+                cliponaxis=False,
                 textfont=dict(size=10, color='#0F172A'),
                 hovertemplate='<b>%{y} - Oferta Proyectada</b><br>%{x:,.0f} tallos<extra></extra>'
             ))
@@ -369,6 +370,8 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                 opacity=0.75,
                 hovertemplate='<b>%{y} - Plan Maestro</b><br>%{x:,.0f} tallos<extra></extra>'
             ))
+
+            max_valor = max(max(x_fc) if x_fc else 0.0, max(x_plan) if x_plan else 0.0, 1.0)
 
             fig_bar_esp.update_layout(
                 barmode='group',
@@ -390,6 +393,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                 ),
                 xaxis=dict(
                     title='Tallos Totales (Horizonte 24 sem)',
+                    range=[0, max_valor * 1.32],
                     showgrid=True,
                     gridcolor='#E2E8F0',
                     griddash='dot'
