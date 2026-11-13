@@ -468,9 +468,9 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                     if st.button("Comité y Actas S&OP", use_container_width=True):
                         st.session_state["fiori_active_module"] = "Comité y Actas S&OP"
                         st.rerun()
-                elif "Plan de Enraizamiento" in allowed:
-                    if st.button("Plan Enraizamiento", use_container_width=True):
-                        st.session_state["fiori_active_module"] = "Plan de Enraizamiento"
+                elif "Programación de Enraizamiento" in allowed or "Plan de Enraizamiento" in allowed:
+                    if st.button("Programación Enraizamiento", use_container_width=True):
+                        st.session_state["fiori_active_module"] = "Programación de Enraizamiento"
                         st.rerun()
 
             with c_btn2:

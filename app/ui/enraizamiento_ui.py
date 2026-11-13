@@ -29,7 +29,8 @@ from app.services.siembra_service import (
     generar_plano_siembra_semanal,
     generar_pdf_plano_siembra,
 )
-from app.ui.styles import render_fiori_table_html, render_fiori_status_band
+import plotly.graph_objects as go
+from app.ui.styles import render_fiori_table_html, render_fiori_status_band, estilizar_figura_plotly
 
 def render_enraizamiento_module(db):
     # Cargar catálogo de variedades para mapeos y listas desplegables
@@ -266,20 +267,24 @@ def render_enraizamiento_module(db):
                 'Reprogramado_Siguiente_Semana': 'Reprog. (+1w)',
                 'Estado_Disponibilidad': 'Estado'
             })
-            render_fiori_table_html(df_inv_ren, max_height="280px")
 
-            col_exp1, _ = st.columns([1.5, 3.5])
-            with col_exp1:
-                excel_inv_bytes = io.BytesIO()
-                with pd.ExcelWriter(excel_inv_bytes, engine='openpyxl') as wr:
-                    df_inv.to_excel(wr, index=False, sheet_name='Inventario_Recepcion')
+            excel_inv_bytes = io.BytesIO()
+            with pd.ExcelWriter(excel_inv_bytes, engine='openpyxl') as wr:
+                df_inv.to_excel(wr, index=False, sheet_name='Inventario_Recepcion')
+
+            c_t1, c_b1 = st.columns([4, 1], vertical_alignment="bottom")
+            with c_t1:
+                st.markdown("##### Control de Recepción y Cuarto Frío")
+            with c_b1:
                 st.download_button(
-                    label="Exportar Inventario a Excel",
+                    label="📥 Exportar Excel",
                     data=excel_inv_bytes.getvalue(),
                     file_name=f"Inventario_Recepcion_{cod_sem}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     width="stretch"
                 )
+
+            render_fiori_table_html(df_inv_ren, max_height="320px")
 
         # MODO EDICIÓN / CAPTURA ACTIVA (ST.DATA_EDITOR)
         else:
@@ -416,13 +421,16 @@ def render_enraizamiento_module(db):
                 f"Se detectaron **{n_sobrecupo} lotes con sobrecupo (>115%)** y **{n_deficit} lotes bajo plan**."
             )
 
-        sub_plano_det, sub_doble_verif, sub_plano_dia = st.tabs([
-            "Plano Detallado por Variedad",
-            "Doble Verificación S&OP (Pedido vs Plan)",
-            "⏱️ Jornada Diaria y Cuadrilla"
-        ])
+        vista_plano = st.radio(
+            "Seleccionar Vista del Plano Operativo:",
+            options=["Plano Detallado", "Doble Verificación S&OP", "Jornada y Cuadrilla"],
+            index=0,
+            horizontal=True,
+            key=f"rad_vista_plano_{cod_sem}",
+            label_visibility="collapsed"
+        )
 
-        with sub_plano_det:
+        if vista_plano == "Plano Detallado":
             # Barra de Herramientas y Filtros en 1 sola fila nivelada
             c_btn1, c_btn2, c_f1, c_f2 = st.columns([1.2, 1.2, 1.3, 1.3], vertical_alignment="bottom")
 
@@ -530,7 +538,7 @@ def render_enraizamiento_module(db):
                 })
                 render_fiori_table_html(df_tabla_ren, max_height="320px")
 
-        with sub_doble_verif:
+        elif vista_plano == "Doble Verificación S&OP":
             st.markdown("##### Doble Verificación S&OP: Motor Autónomo de Nivelación de Cosechas")
             st.caption("Decisiones autónomas e inteligentes ejecutadas por el sistema para nivelar la oferta comercial: adelanta clavados en recepción ante déficits y corre siembras ante sobrecupos.")
             
@@ -583,32 +591,17 @@ def render_enraizamiento_module(db):
                     'Cumplimiento_Plan_%': '% Cumpl. Plan',
                     'Alerta_Doble_Verif': 'Estado S&OP'
                 })
-                render_fiori_table_html(df_verif_mostrar, max_height="480px")
+                render_fiori_table_html(df_verif_mostrar, max_height="440px")
 
             # Protocolo Autónomo S&OP: Gobernanza Determinística
-            with st.expander("Gobernanza del Motor Autónomo S&OP: Reglas de Nivelación de Cosechas", expanded=False):
-                st.markdown(
-                    r"""
-                    **El sistema no deja el clavado inmediato ni los corrimientos al criterio manual del usuario.**  
-                    El algoritmo evalúa permanentemente la curva de demanda comercial (`Plan_Aprobado.csv`) y ejecuta acciones determinísticas autónomas:
+            with st.expander("ℹ️ Gobernanza del Motor Autónomo S&OP: Reglas de Nivelación", expanded=False):
+                st.markdown(r"""
+                * **Déficit en Cosecha Previa (Fast-Track):** Si la semana de corte previa ($W_{c-1}$) tiene déficit ($\ge 2,500$ tallos), el clavado se adelanta a la semana de recepción ($W_e$), ganando 7 días para suplir picos de madres sin favores a propagación.
+                * **Sobrecupo en Cosecha Actual (+1 sem Buffer Frío):** Si una variedad supera el 115% de la meta comercial, la siembra se posterga 1 semana conservando el material bajo frío técnico para descongestionar poscosecha.
+                * **Cumplimiento en Meta (85% a 115%):** Mantiene la ruta biológica estándar de clavado en banco de 21 días.
+                """)
 
-                    1. **DÉFICIT EN COSECHA PREVIA ($w_{c-1}$) -> ADELANTO AUTOMÁTICO (Fast-Track):**
-                       - Si la semana previa de corte entra en déficit respecto al plan comercial ($\ge 2,500$ tallos), el sistema **adelanta automáticamente el clavado a la semana de recepción** ($w_p$), omitiendo el búfer tradicional de 1 semana en frío.
-                       - **Ganancia:** 7 días de calendario (1 semana fenológica completa).
-                       - **Siembra y Cosecha:** Se adelantan exactamente a $w_s - 1$ y $w_c - 1$, cubriendo la demanda pico (Madres/San Valentín) sin solicitar material extemporáneo ni favores a propagación.
-                       - **Asignación en Banco:** Se programa en **Lunes o Martes** como máxima prioridad.
-
-                    2. **SOBREPRODUCCIÓN EN COSECHA ACTUAL ($w_c$) -> CORRIMIENTO AUTOMÁTICO (+1 sem Buffer Frío):**
-                       - Si por ciclos fenológicos una variedad sobreproduce (>115% de la meta) y la semana siguiente ($w_{c+1}$) tiene déficit o capacidad disponible, el sistema **posterga automáticamente la siembra 1 semana**.
-                       - **Manejo:** El esqueje permanece 1 semana adicional en frío controlado bajo condiciones de conservación técnica.
-                       - **Siembra y Cosecha:** Se desplazan a $w_s + 1$ y $w_c + 1$, evitando cuellos de botella en poscosecha y remates a pérdida.
-
-                    3. **CUMPLIMIENTO EN META (85% a 115%):**
-                       - Mantiene el calendario agronómico estándar asegurando un flujo continuo y predecible.
-                    """
-                )
-
-        with sub_plano_dia:
+        elif vista_plano == "Jornada y Cuadrilla":
             with st.expander("Configuración de Cuadrilla y Rendimientos de Clavado", expanded=False):
                 c_rend1, c_rend2, c_rend3 = st.columns(3)
                 with c_rend1:
@@ -652,16 +645,74 @@ def render_enraizamiento_module(db):
 
             st.caption("Nivelación de jornadas efectivas (46.5h semanales, deduciendo 30 min de almuerzo L-V). Concentra el pico de corte los jueves.")
 
+            # Gráfico Plotly sop_mineral de Carga Diaria de Cuadrilla
             if not df_res_dia.empty:
-                cols_dia_disp = [
-                    "Dia", "Horas_Jornada", "Total_Esquejes", "Bandejas (112)",
-                    "% Semana", "Horas Requeridas", "Operarios Requeridos", "Estado"
-                ]
-                cols_dia_avail = [c for c in cols_dia_disp if c in df_res_dia.columns]
+                col_d_nom = 'Día' if 'Día' in df_res_dia.columns else 'Dia'
+                col_h_req = 'Horas Requeridas' if 'Horas Requeridas' in df_res_dia.columns else 'Horas_Requeridas'
+                col_h_jor = 'Jornada (Horas)' if 'Jornada (Horas)' in df_res_dia.columns else 'Horas_Jornada'
+
+                dias_list = df_res_dia[col_d_nom].tolist()
+                req_list = pd.to_numeric(df_res_dia[col_h_req], errors='coerce').fillna(0.0).tolist()
+                jor_list = pd.to_numeric(df_res_dia[col_h_jor], errors='coerce').fillna(7.5).tolist()
+
+                op_tot = (
+                    int(st.session_state.get("cuadrilla_num_fijos", 4)) +
+                    int(st.session_state.get("cuadrilla_num_refuerzo", 0)) +
+                    int(st.session_state.get("cuadrilla_num_aprendizaje", 0))
+                )
+                disp_list = [round(jh * op_tot, 1) for jh in jor_list]
+                bar_cols = ["#DC2626" if r > d else "#1E40AF" for r, d in zip(req_list, disp_list)]
+
+                fig_cuad = go.Figure()
+                fig_cuad.add_trace(go.Bar(
+                    x=dias_list,
+                    y=req_list,
+                    name="Horas Requeridas",
+                    marker=dict(color=bar_cols, line=dict(color="#FFFFFF", width=1)),
+                    hovertemplate="<b>%{x}</b><br>Horas Requeridas: <b>%{y:.1f}h</b><extra></extra>"
+                ))
+                fig_cuad.add_trace(go.Scatter(
+                    x=dias_list,
+                    y=disp_list,
+                    name=f"Límite Disponible ({op_tot} operarios)",
+                    mode="lines+markers",
+                    line=dict(color="#0F172A", width=2, dash="dot"),
+                    marker=dict(size=7, color="#0F172A"),
+                    hovertemplate="<b>%{x}</b><br>Horas Disponibles: <b>%{y:.1f}h</b><extra></extra>"
+                ))
+                fig_cuad = estilizar_figura_plotly(fig_cuad)
+                fig_cuad.update_layout(
+                    height=290,
+                    title=None,
+                    legend=dict(
+                        orientation="h",
+                        yanchor="bottom",
+                        y=1.04,
+                        xanchor="left",
+                        x=0.0,
+                        font=dict(size=10.5, color="#334155")
+                    ),
+                    margin=dict(l=20, r=20, t=35, b=25),
+                    yaxis=dict(title=dict(text="Horas Laborales Efectivas", font=dict(size=11, color="#334155"))),
+                    xaxis=dict(title=dict(text="Día de la Semana", font=dict(size=11, color="#334155")))
+                )
+                st.plotly_chart(fig_cuad, use_container_width=True)
+                st.caption(
+                    f"**Azul Zafiro:** Carga dentro de capacidad. | "
+                    f"**Rojo Alerta:** Día con sobrecarga laboral ({op_tot} operarios activos). | "
+                    f"**Línea Grafito Punteada:** Límite diario disponible."
+                )
+
+                cols_dia_avail = [c for c in ["Día", "Jornada (Horas)", "Esquejes", "Bandejas (112)", "% Semana", "Horas Requeridas", "Operarios Requeridos", "Estado"] if c in df_res_dia.columns]
+                if not cols_dia_avail:
+                    cols_dia_avail = [c for c in ["Dia", "Horas_Jornada", "Total_Esquejes", "Bandejas (112)", "% Semana", "Horas Requeridas", "Operarios Requeridos", "Estado"] if c in df_res_dia.columns]
+
                 df_dia_ren = df_res_dia[cols_dia_avail].rename(columns={
                     "Dia": "Día",
                     "Horas_Jornada": "Horas Efectivas",
+                    "Jornada (Horas)": "Horas Efectivas",
                     "Total_Esquejes": "Esquejes Día",
+                    "Esquejes": "Esquejes Día",
                     "Bandejas (112)": "Bandejas Día",
                     "% Semana": "% del Total",
                     "Horas Requeridas": "Horas Req.",
@@ -781,6 +832,21 @@ def render_enraizamiento_module(db):
             if semana_aprobada:
                 st.success("**Semana Conciliada:** El clavado real ya fue registrado y descontado del inventario de cuarto frío.")
 
+            c_th3, c_exp3 = st.columns([3.8, 1.2], vertical_alignment="bottom")
+            with c_th3:
+                st.markdown("##### Detalle de Clavado Real por Variedad")
+            with c_exp3:
+                excel_ej_bytes = io.BytesIO()
+                with pd.ExcelWriter(excel_ej_bytes, engine='openpyxl') as wr:
+                    df_ejec.to_excel(wr, index=False, sheet_name='Ejecucion_Real')
+                st.download_button(
+                    label="📥 Exportar Excel",
+                    data=excel_ej_bytes.getvalue(),
+                    file_name=f"Ejecucion_Real_{cod_sem}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    width="stretch"
+                )
+
             df_ejec_ren = df_ejec[cols_ej_avail].rename(columns={
                 'Dia_Clavado': 'Día Clavado',
                 'Flor': 'Flor',
@@ -795,22 +861,25 @@ def render_enraizamiento_module(db):
             })
             render_fiori_table_html(df_ejec_ren, max_height="280px")
 
-            col_ap1, col_ap2 = st.columns([2.0, 1.2])
-            with col_ap1:
-                btn_aprob_label = "Volver a Conciliar y Guardar Aprobación" if semana_aprobada else "Aprobar Semana y Descontar Inventario"
-                btn_aprob_type = "secondary" if semana_aprobada else "primary"
-                btn_aprob_ejec = st.button(btn_aprob_label, type=btn_aprob_type, key="btn_aprob_ejec_locked", width="stretch")
-            with col_ap2:
-                excel_ej_bytes = io.BytesIO()
-                with pd.ExcelWriter(excel_ej_bytes, engine='openpyxl') as wr:
-                    df_ejec.to_excel(wr, index=False, sheet_name='Ejecucion_Real')
-                st.download_button(
-                    label="Exportar Ejecución a Excel",
-                    data=excel_ej_bytes.getvalue(),
-                    file_name=f"Ejecucion_Real_{cod_sem}.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    width="stretch"
+            # Bloqueo de seguridad transaccional si existe descuadre
+            hay_descuadre = (saldo_ejec != 0) and not semana_aprobada
+            if hay_descuadre:
+                st.warning(
+                    f"⚠️ **Descuadre en Clavado Real ({saldo_ejec:+d} esquejes):** "
+                    f"El total clavado ({tot_real_esq:,d} esq.) difiere de la programación del plano ({tot_req_ej:,d} esq.). "
+                    f"Active el 'Modo Edición / Captura' para conciliar las cantidades antes de aprobar el descuento en cuarto frío."
                 )
+
+            btn_aprob_label = "Volver a Conciliar y Guardar Aprobación" if semana_aprobada else "Aprobar Semana y Descontar Inventario"
+            btn_aprob_type = "secondary" if semana_aprobada else "primary"
+            btn_aprob_ejec = st.button(
+                btn_aprob_label,
+                type=btn_aprob_type,
+                disabled=hay_descuadre,
+                key="btn_aprob_ejec_locked",
+                width="stretch",
+                help="Bloqueado mientras exista descuadre entre plano y ejecutado real." if hay_descuadre else None
+            )
 
             if btn_aprob_ejec:
                 df_curr_ejec = df_ejec.copy()
@@ -983,23 +1052,33 @@ def render_enraizamiento_module(db):
                         else:
                             df_curr_ejec.loc[idx_row, 'Estado'] = f"Parcial ({cump:.0f}%)"
 
-                    st.session_state[session_key_ejec] = df_curr_ejec
-                    st.session_state.pop(f"editor_ejec_{cod_sem}", None)
-                    guardar_ejecucion_real(df_curr_ejec, semana_enraizamiento=cod_sem)
-
-                    df_curr_inv = st.session_state.get(session_key_inv, df_inv)
-                    res_aprob = aprobar_ejecucion_y_descontar_inventario(
-                        semana_enraizamiento=cod_sem,
-                        df_ejecucion_semana=df_curr_ejec,
-                        df_inventario_semana=df_curr_inv
-                    )
-                    if res_aprob.get("exito"):
-                        st.session_state["cerrar_edicion_ejec"] = True
-                        st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
-                        st.toast("Semana aprobada y descontada exitosamente.")
-                        st.rerun()
+                    tot_real_edit = int(e_ser.sum())
+                    tot_prog_edit = int(pd.to_numeric(df_curr_ejec['Esquejes_Programados'], errors='coerce').fillna(0).sum())
+                    saldo_edit = tot_real_edit - tot_prog_edit
+                    if saldo_edit != 0 and not semana_aprobada:
+                        st.error(
+                            f"❌ **Bloqueo Transaccional:** Existe un descuadre de {saldo_edit:+d} esquejes "
+                            f"(Clavado: {tot_real_edit:,d} vs Plano: {tot_prog_edit:,d}). "
+                            f"Para proteger la consistencia de inventario en cuarto frío, ajuste las bandejas o use 'Guardar Ejecución Real' antes de aprobar el descuento definitivo."
+                        )
                     else:
-                        st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
+                        st.session_state[session_key_ejec] = df_curr_ejec
+                        st.session_state.pop(f"editor_ejec_{cod_sem}", None)
+                        guardar_ejecucion_real(df_curr_ejec, semana_enraizamiento=cod_sem)
+
+                        df_curr_inv = st.session_state.get(session_key_inv, df_inv)
+                        res_aprob = aprobar_ejecucion_y_descontar_inventario(
+                            semana_enraizamiento=cod_sem,
+                            df_ejecucion_semana=df_curr_ejec,
+                            df_inventario_semana=df_curr_inv
+                        )
+                        if res_aprob.get("exito"):
+                            st.session_state["cerrar_edicion_ejec"] = True
+                            st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
+                            st.toast("Semana aprobada y descontada exitosamente.")
+                            st.rerun()
+                        else:
+                            st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
 
             # -------------------------------------------------------------------------
     # PASO 4: PLANO DE TRASPLANTE Y ENTREGA A CAMPO (W+3)
@@ -1031,7 +1110,7 @@ def render_enraizamiento_module(db):
             ])
 
             # Toolbar de Descargas y Filtros
-            c_sf1, c_sf2, c_sbtn1, c_sbtn2 = st.columns([2.0, 2.0, 1.8, 1.4])
+            c_sf1, c_sf2 = st.columns(2)
             with c_sf1:
                 flores_s = sorted(df_det_s['Flor'].unique()) if 'Flor' in df_det_s.columns else []
                 filtro_fl_s = st.multiselect("Filtrar por tipo de flor:", options=flores_s, default=[], placeholder="Todas las flores", key=f"flt_fl_s_{cod_sem}")
@@ -1040,17 +1119,6 @@ def render_enraizamiento_module(db):
                 filtro_dia_s = st.multiselect("Filtrar por día programado:", options=dias_s, default=[], placeholder="Todos los días", key=f"flt_dia_s_{cod_sem}")
 
             pdf_siem_bytes = generar_pdf_plano_siembra(res_siembra)
-            with c_sbtn1:
-                st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-                st.download_button(
-                    label="Descargar PDF Siembra (1 pág)",
-                    data=pdf_siem_bytes,
-                    file_name=f"Plano_Siembra_{res_siembra['semana_siembra_label']}.pdf",
-                    mime="application/pdf",
-                    help="Descarga el plano oficial de siembra en 1 sola hoja horizontal para entrega a supervisores de campo.",
-                    width="stretch"
-                )
-
             excel_siem_buf = io.BytesIO()
             with pd.ExcelWriter(excel_siem_buf, engine='openpyxl') as wr:
                 df_det_s.to_excel(wr, index=False, sheet_name='Plano_Siembra')
@@ -1058,10 +1126,22 @@ def render_enraizamiento_module(db):
                     df_dia_s.to_excel(wr, index=False, sheet_name='Resumen_Diario')
                 if not df_bloq_s.empty:
                     df_bloq_s.to_excel(wr, index=False, sheet_name='Resumen_Bloques')
-            with c_sbtn2:
-                st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+
+            c_t4, c_sbtn1, c_sbtn2 = st.columns([3.0, 1.2, 1.0], vertical_alignment="bottom")
+            with c_t4:
+                st.markdown("##### Hoja de Ruta de Siembra en Campo")
+            with c_sbtn1:
                 st.download_button(
-                    label="Descargar Excel",
+                    label="📄 Descargar PDF (1 pág)",
+                    data=pdf_siem_bytes,
+                    file_name=f"Plano_Siembra_{res_siembra['semana_siembra_label']}.pdf",
+                    mime="application/pdf",
+                    help="Descarga el plano oficial de siembra en 1 sola hoja horizontal para entrega a supervisores de campo.",
+                    width="stretch"
+                )
+            with c_sbtn2:
+                st.download_button(
+                    label="📥 Descargar Excel",
                     data=excel_siem_buf.getvalue(),
                     file_name=f"Plano_Siembra_{res_siembra['semana_siembra_label']}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1230,21 +1310,20 @@ def render_enraizamiento_module(db):
         if df_hist_raw.empty:
             st.info("ℹ️ No se registran datos históricos en el repositorio seleccionado.")
         else:
-            # Control de Edición / Corrección Retroactiva
-            col_tgl_hist, col_exp_hist = st.columns([2.5, 1.5], vertical_alignment="center")
-            with col_tgl_hist:
+            # Toolbar de Descarga y Modo Corrección
+            c_thist, c_exp_hist = st.columns([3.5, 1.5], vertical_alignment="bottom")
+            with c_thist:
                 toggle_corr_hist = st.toggle(
                     "Habilitar Modo Corrección Retroactiva",
                     key="toggle_corr_hist",
                     help="Permite ajustar o corregir valores de semanas pasadas de forma directa y segura sin duplicar registros."
                 )
-            with col_exp_hist:
-                # Botón de Descarga Excel
+            with c_exp_hist:
                 buf_hist = io.BytesIO()
                 with pd.ExcelWriter(buf_hist, engine='openpyxl') as writer:
                     df_hist_filtered.to_excel(writer, index=False, sheet_name="Historico_Enraizamiento")
                 st.download_button(
-                    label="Descargar Dataset en Excel",
+                    label="📥 Exportar Excel",
                     data=buf_hist.getvalue(),
                     file_name=f"Historico_Enraizamiento_{tipo_clave}_{date.today()}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1254,14 +1333,17 @@ def render_enraizamiento_module(db):
 
             if not toggle_corr_hist:
                 if num_sems_hist > 1:
-                    sub_hist_det, sub_hist_grp = st.tabs([
-                        "Detalle de Registros Históricos",
-                        "Resumen Consolidado por Semana"
-                    ])
-                    with sub_hist_det:
+                    vista_hist = st.radio(
+                        "Seleccionar Vista Histórica:",
+                        options=["Detalle de Registros Históricos", "Resumen Consolidado por Semana"],
+                        horizontal=True,
+                        label_visibility="collapsed",
+                        key=f"vista_hist_radio_{tipo_clave}"
+                    )
+                    if vista_hist == "Detalle de Registros Históricos":
                         df_hist_display = df_hist_filtered.copy()
                         render_fiori_table_html(df_hist_display, max_height="280px")
-                    with sub_hist_grp:
+                    else:
                         st.caption("**Resumen Consolidado por Grupo de Semanas**")
                         agg_dict = {}
                         if 'Esquejes_Reales' in df_hist_filtered.columns:

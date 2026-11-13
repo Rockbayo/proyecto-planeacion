@@ -166,9 +166,17 @@ MODULE_METADATA = {
         "badge": "Capacidad S&OP",
         "badge_type": "info"
     },
+    "Programación de Enraizamiento": {
+        "breadcrumb": "PROPAGACIÓN Y CAMPO > PROGRAMACIÓN DE ENRAIZAMIENTO",
+        "title": "Programación de Enraizamiento",
+        "subtitle": "Gestión de clavado semanal (W+3), balance de cámaras de frío y plano operativo de trasplante a camas de campo.",
+        "floorplan": "Vista: Propagación y Entrega a Campo",
+        "badge": "Semana Activa",
+        "badge_type": "ok"
+    },
     "Plan de Enraizamiento": {
-        "breadcrumb": "PROPAGACIÓN Y CAMPO > PLAN DE ENRAIZAMIENTO",
-        "title": "Plan de Enraizamiento",
+        "breadcrumb": "PROPAGACIÓN Y CAMPO > PROGRAMACIÓN DE ENRAIZAMIENTO",
+        "title": "Programación de Enraizamiento",
         "subtitle": "Gestión de clavado semanal (W+3), balance de cámaras de frío y plano operativo de trasplante a camas de campo.",
         "floorplan": "Vista: Propagación y Entrega a Campo",
         "badge": "Semana Activa",
@@ -655,7 +663,7 @@ elif modulo == "Pedido Material Vegetal":
     from app.ui.pedido_ui import render_pedido_module
     render_pedido_module(db)
 
-elif modulo == "Plan de Enraizamiento":
+elif modulo in ["Programación de Enraizamiento", "Plan de Enraizamiento"]:
     from app.ui.enraizamiento_ui import render_enraizamiento_module
     render_enraizamiento_module(db)
 

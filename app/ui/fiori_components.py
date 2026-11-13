@@ -19,7 +19,7 @@ PAGE_FRIENDLY_LABELS = {
     "Precisión y Calibración S&OP": ":material/tune: Precisión y Calibración S&OP",
     "Balance de Oferta y Demanda S&OP": ":material/trending_up: Balance de Oferta y Demanda S&OP",
     "Capacidad y Ocupación": ":material/grid_view: Capacidad y Ocupación",
-    "Plan de Enraizamiento": ":material/category: Plan de Enraizamiento",
+    "Programación de Enraizamiento": ":material/category: Programación de Enraizamiento",
     "Pedido Material Vegetal": ":material/eco: Pedido Material Vegetal",
     "Curvas e Índices (Campo)": ":material/timeline: Curvas e Índices (Campo)",
     "Comité y Actas S&OP": ":material/inventory_2: Comité y Actas S&OP",
