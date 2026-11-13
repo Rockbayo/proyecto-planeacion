@@ -1,0 +1,794 @@
+# -*- coding: utf-8 -*-
+"""
+Módulo: Balance de Oferta y Demanda S&OP (Arquitectura de 3 Tramos).
+Diseño 100% SAP Fiori Horizon en Lenguaje Ciudadano:
+1. Vista ejecutiva sin scroll parásito organizada en 4 pestañas de primer nivel:
+   - Tab 1: Balance Semanal (3 Tramos)
+   - Tab 2: Matriz por Especie y Variedad
+   - Tab 3: Diagnóstico de Brechas (SKU)
+   - Tab 4: Plantillas Oficiales (PER13 / PER52)
+2. Gráficas 100% nativas en Plotly con plantilla sop_mineral y paleta cromática de tramos S&OP.
+3. Lectura SQLite-First para el Plan Maestro de Producción y plantillas oficiales.
+"""
+
+import os
+import io
+import json
+import datetime
+from datetime import date
+import pandas as pd
+import streamlit as st
+import plotly.graph_objects as go
+from sqlalchemy.orm import Session
+
+from app.ui.styles import (
+    render_fiori_table_html,
+    render_fiori_kpi_cards,
+    estilizar_figura_plotly
+)
+from app.services.forecast_service import isocalendar_to_string
+from app.services.enraizamiento_service import sumar_semanas_iso
+from app.services.calibracion_service import cargar_parametros_calibrados
+from app.services.database_sync_service import obtener_plan_aprobado_df
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def obtener_forecast_3_tramos_cached(alpha=None, num_ciclos=None, params_json=None, horizonte_semanas=52):
+    """Cache inteligente en memoria de alta velocidad (< 5ms) para el ForeCast de 3 Tramos."""
+    from app.core.database import SessionLocal
+    from app.services.mva_service import generar_forecast_3_tramos
+    db_c = SessionLocal()
+    try:
+        params_dict = json.loads(params_json) if params_json else None
+        return generar_forecast_3_tramos(
+            db_c,
+            alpha=alpha,
+            num_ciclos=num_ciclos,
+            params_por_flor=params_dict,
+            horizonte_semanas=horizonte_semanas
+        )
+    finally:
+        db_c.close()
+
+
+def render_balance_sop_module(db: Session):
+    """Renderiza el Módulo de Balance de Oferta y Demanda S&OP."""
+
+    # 1. Selector de Horizonte S&OP
+    semana_actual = isocalendar_to_string(date.today())
+    semanas_disponibles = [sumar_semanas_iso(semana_actual, i) for i in range(53)]
+
+    col_hzt1, col_hzt2 = st.columns([2, 2])
+    with col_hzt1:
+        vista = st.radio(
+            "Selecciona el horizonte de proyección:",
+            ["13 Semanas (PER13)", "52 Semanas (PER52)", "Personalizado"],
+            index=0,
+            horizontal=True,
+            key="fc_vista_horizonte",
+            help="Regla 1 S&OP (13 Semanas / Webflowers PER13): Cierre los Miércoles antes de las 12:00 m. Regla 2 S&OP (52 Semanas / Anual PER52): Carga los 4º Jueves de cada mes."
+        )
+
+    sem_desde = semana_actual
+    if "13" in vista or "PER13" in vista:
+        sem_hasta = sumar_semanas_iso(semana_actual, 13)
+        lim_hz = 14
+    elif "52" in vista or "PER52" in vista:
+        sem_hasta = sumar_semanas_iso(semana_actual, 51)
+        lim_hz = 52
+    else:  # Personalizado
+        with col_hzt2:
+            col_p1, col_p2 = st.columns(2)
+            sem_desde = col_p1.selectbox("Semana Desde:", semanas_disponibles, index=0)
+            opciones_hasta = [s for s in semanas_disponibles if s >= sem_desde]
+            idx_default = min(13, len(opciones_hasta) - 1)
+            sem_hasta = col_p2.selectbox("Semana Hasta:", opciones_hasta, index=idx_default)
+        lim_hz = 52
+
+    # 2. Cargar parámetros biológicos y calcular Forecast de 3 Tramos
+    params_cal = cargar_parametros_calibrados()
+    params_flor_fc = params_cal.get('por_flor') if params_cal.get('fecha_calibracion') else None
+    p_json = json.dumps(params_flor_fc, sort_keys=True) if params_flor_fc else None
+
+    with st.spinner(f"Construyendo balance S&OP en 3 tramos ({vista})..."):
+        df_forecast = obtener_forecast_3_tramos_cached(
+            params_json=p_json,
+            horizonte_semanas=lim_hz
+        )
+
+    if df_forecast.empty:
+        st.warning("No hay datos suficientes para generar el balance de oferta.")
+        return
+
+    # Definir semanas operativas a evaluar en el horizonte
+    semanas_cols = sorted([col for col in df_forecast.columns if str(col).startswith('202')])
+    if "13" in vista or "PER13" in vista:
+        semanas_futuras = [s for s in semanas_cols if s >= semana_actual][:14]
+    elif "52" in vista or "PER52" in vista:
+        semanas_futuras = [s for s in semanas_cols if s >= semana_actual][:52]
+    else:
+        semanas_futuras = [s for s in semanas_cols if sem_desde <= s <= sem_hasta]
+
+    if not semanas_futuras:
+        st.info("No se encontraron semanas proyectadas dentro del rango seleccionado.")
+        return
+
+    # 3. Cargar Plan Maestro de Producción Aprobado (Demanda Comercial) - SQLite First
+    plan_series_cap = pd.Series(0.0, index=semanas_futuras)
+    df_plan_app = pd.DataFrame()
+
+    try:
+        df_plan_app = obtener_plan_aprobado_df(db)
+        if not df_plan_app.empty and 'Semana' in df_plan_app.columns:
+            col_capacidad = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_plan_app.columns else 'Tallos Pedidos (Plan)'
+
+            def clean_semana(val):
+                if pd.isna(val):
+                    return ""
+                try:
+                    return str(int(float(val)))
+                except Exception:
+                    return str(val).strip()
+
+            df_plan_app['Semana'] = df_plan_app['Semana'].apply(clean_semana)
+
+            if col_capacidad in df_plan_app.columns:
+                df_plan_grp_cap = df_plan_app.groupby('Semana')[col_capacidad].sum()
+                for sem_fut in semanas_futuras:
+                    sem_clean = sem_fut.split(" ")[0]
+                    if sem_clean in df_plan_grp_cap.index:
+                        plan_series_cap[sem_fut] = df_plan_grp_cap[sem_clean]
+    except Exception as e:
+        st.warning(f"No se pudo leer el Plan Aprobado desde SQLite: {e}")
+
+    # 4. Totales Consolidados y KPIs
+    fc_agrupado = df_forecast[semanas_futuras].sum()
+    tot_fc = float(fc_agrupado.sum())
+    tot_plan = float(plan_series_cap.sum())
+    brecha_tot = tot_fc - tot_plan
+    cumpl_global = (tot_fc / tot_plan * 100.0) if tot_plan > 0 else 100.0
+
+    bg_dif = "#ECFDF5" if brecha_tot >= 0 else "#FEF2F2"
+    col_dif = "#047857" if brecha_tot >= 0 else "#DC2626"
+    lbl_dif = "Superávit (+)" if brecha_tot >= 0 else "Déficit (-)"
+    txt_foot_dif = "Excedente vs Plan" if brecha_tot >= 0 else "Faltante vs Plan"
+
+    bg_cov = "#ECFDF5" if cumpl_global >= 95 else ("#FFFBEB" if cumpl_global >= 85 else "#FEF2F2")
+    col_cov = "#047857" if cumpl_global >= 95 else ("#D97706" if cumpl_global >= 85 else "#DC2626")
+    lbl_cov = "En Meta" if cumpl_global >= 95 else ("Atención" if cumpl_global >= 85 else "Crítico")
+
+    # Aclaración exacta del badge de semanas en KPI 1
+    if "13" in vista or "PER13" in vista:
+        badge_kpi1 = f"14 Semanas (S{semanas_futuras[0]} a S{semanas_futuras[-1]})"
+    elif "52" in vista or "PER52" in vista:
+        badge_kpi1 = f"52 Semanas (S{semanas_futuras[0]} a S{semanas_futuras[-1]})"
+    else:
+        badge_kpi1 = f"{len(semanas_futuras)} Semanas (S{semanas_futuras[0]} a S{semanas_futuras[-1]})"
+
+    render_fiori_kpi_cards([
+        {
+            "title": "Oferta de Cosecha",
+            "value": f"{tot_fc:,.0f}",
+            "subvalue": "tallos",
+            "badge": badge_kpi1,
+            "badge_bg": "#ECFDF5",
+            "badge_color": "#047857",
+            "subtext": "Proyección biológica en 3 tramos"
+        },
+        {
+            "title": "Plan Maestro de Producción",
+            "value": f"{tot_plan:,.0f}",
+            "subvalue": "tallos",
+            "badge": "Plan Aprobado",
+            "badge_bg": "#EFF6FF",
+            "badge_color": "#1D4ED8",
+            "subtext": "Meta acordada en Plan de Producción"
+        },
+        {
+            "title": "Diferencia Neta",
+            "value": f'<span style="color: {col_dif}; font-weight: 700;">{brecha_tot:+,.0f}</span>',
+            "subvalue": "tallos",
+            "badge": lbl_dif,
+            "badge_bg": bg_dif,
+            "badge_color": col_dif,
+            "subtext": txt_foot_dif
+        },
+        {
+            "title": "Nivel de Cobertura",
+            "value": f'<span style="color: {col_cov}; font-weight: 700;">{cumpl_global:.1f}%</span>',
+            "subvalue": "cobertura",
+            "badge": lbl_cov,
+            "badge_bg": bg_cov,
+            "badge_color": col_cov,
+            "subtext": "Alineación Oferta vs Plan de Producción"
+        }
+    ], margin="4px 0 12px 0")
+
+    # Identificación de tramos
+    tramos_meta = getattr(df_forecast, 'attrs', {}).get('tramos', {})
+    all_t1 = tramos_meta.get('sems_t1', [])
+    all_t2 = tramos_meta.get('sems_t2', [])
+    all_t3 = tramos_meta.get('sems_t3', [])
+
+    cfg_t1 = [s for s in all_t1 if s in semanas_futuras]
+    cfg_t2 = [s for s in all_t2 if s in semanas_futuras]
+    cfg_t3 = [s for s in all_t3 if s in semanas_futuras]
+
+    if not all_t1 and not all_t2 and not all_t3:
+        lim1 = min(10, len(semanas_futuras))
+        cfg_t1 = semanas_futuras[:lim1]
+        lim2 = min(14, len(semanas_futuras)) if len(semanas_futuras) > 10 else lim1
+        cfg_t2 = semanas_futuras[lim1:lim2]
+        cfg_t3 = semanas_futuras[lim2:]
+
+    # Eje X con prefijo 'S' estandarizado
+    semanas_display = [f"S{s}" if not str(s).startswith("S") else str(s) for s in semanas_futuras]
+    sem_to_display = {s: f"S{s}" if not str(s).startswith("S") else str(s) for s in semanas_futuras}
+
+    # 5. ESTRUCTURA EN 4 PESTAÑAS PRINCIPALES DE PRIMER NIVEL
+    tab_balance, tab_matriz, tab_brechas, tab_plantillas = st.tabs([
+        "Balance Semanal (3 Tramos)",
+        "Matriz por Especie y Variedad",
+        "Diagnóstico de Brechas (SKU)",
+        "Plantillas Oficiales (PER13 / PER52)"
+    ])
+
+    # =========================================================================
+    # PESTAÑA 1: BALANCE SEMANAL (3 TRAMOS)
+    # =========================================================================
+    with tab_balance:
+        # Gráfica Plotly en Paleta Mineral sop_mineral con leyenda superior izquierda
+        fig_fc = go.Figure()
+
+        # Referencia: Plan Maestro Aprobado (Grafito Profundo #0F172A)
+        y_plan_vals = [plan_series_cap.get(s, 0.0) for s in semanas_futuras]
+        fig_fc.add_trace(go.Scatter(
+            x=semanas_display,
+            y=y_plan_vals,
+            mode='lines',
+            name="Plan Maestro (Demanda)",
+            legendrank=4,
+            line=dict(color='#0F172A', width=2, dash='dash'),
+            fill='tozeroy',
+            fillcolor='rgba(15, 23, 42, 0.04)',
+            hovertemplate="<b>%{x}</b><br>Plan Maestro Aprobado: %{y:,.0f} tallos<extra></extra>"
+        ))
+
+        # Tramo 1: Inventario Vivo en Suelo (Verde Petróleo #0F766E)
+        if cfg_t1:
+            x_t1_disp = [sem_to_display[s] for s in cfg_t1]
+            y_t1 = [fc_agrupado.get(s, 0) for s in cfg_t1]
+            t1_name = f"1. Suelo ({x_t1_disp[0]} a {x_t1_disp[-1]})"
+            fig_fc.add_trace(go.Scatter(
+                x=x_t1_disp,
+                y=y_t1,
+                mode='lines+markers',
+                name=t1_name,
+                legendrank=1,
+                line=dict(color='#0F766E', width=2.5),
+                marker=dict(size=6, symbol='circle', color='#0F766E', line=dict(width=1, color='#FFFFFF')),
+                hovertemplate="<b>%{x}</b><br>Inventario Vivo en Suelo: %{y:,.0f} tallos<extra></extra>"
+            ))
+
+        # Tramo 2: Enraizamiento Ejecutado (Cobre Tostado #B45309)
+        if cfg_t2:
+            pts_t2 = ([cfg_t1[-1]] if cfg_t1 else []) + cfg_t2
+            x_t2_disp = [sem_to_display[s] for s in pts_t2]
+            y_t2 = [fc_agrupado.get(s, 0) for s in pts_t2]
+            t2_name = f"2. Enraizamiento ({sem_to_display[cfg_t2[0]]} a {sem_to_display[cfg_t2[-1]]})"
+            fig_fc.add_trace(go.Scatter(
+                x=x_t2_disp,
+                y=y_t2,
+                mode='lines+markers',
+                name=t2_name,
+                legendrank=2,
+                line=dict(color='#B45309', width=2.5),
+                marker=dict(size=7, symbol='diamond', color='#B45309', line=dict(width=1, color='#FFFFFF')),
+                hovertemplate="<b>%{x}</b><br>Enraizamiento Ejecutado: %{y:,.0f} tallos<extra></extra>"
+            ))
+
+        # Tramo 3: Pedido Consolidado MVA (Azul Cobalto #1E40AF)
+        if cfg_t3:
+            last_pt = cfg_t2[-1] if cfg_t2 else (cfg_t1[-1] if cfg_t1 else None)
+            pts_t3 = ([last_pt] if last_pt else []) + cfg_t3
+            x_t3_disp = [sem_to_display[s] for s in pts_t3]
+            y_t3 = [fc_agrupado.get(s, 0) for s in pts_t3]
+            t3_name = f"3. Pedido MVA ({sem_to_display[cfg_t3[0]]}+)"
+            fig_fc.add_trace(go.Scatter(
+                x=x_t3_disp,
+                y=y_t3,
+                mode='lines+markers',
+                name=t3_name,
+                legendrank=3,
+                line=dict(color='#1E40AF', width=2.5),
+                marker=dict(size=6, symbol='circle', color='#1E40AF', line=dict(width=1, color='#FFFFFF')),
+                hovertemplate="<b>%{x}</b><br>Pedido Consolidado MVA: %{y:,.0f} tallos<extra></extra>"
+            ))
+
+        # Líneas verticales sutiles en los empalmes
+        if cfg_t1 and (cfg_t2 or cfg_t3) and cfg_t1[-1] in semanas_futuras:
+            idx_t1 = semanas_futuras.index(cfg_t1[-1])
+            fig_fc.add_vline(x=idx_t1, line_dash='dot', line_color='#94A3B8', opacity=0.5)
+
+        if cfg_t2 and cfg_t3 and cfg_t2[-1] in semanas_futuras:
+            idx_t2 = semanas_futuras.index(cfg_t2[-1])
+            fig_fc.add_vline(x=idx_t2, line_dash='dot', line_color='#94A3B8', opacity=0.5)
+
+        # Ubicar la leyenda a la izquierda superior (x=0, y=1.08) para no ser tapada por el modebar
+        fig_fc.update_layout(
+            hovermode="x unified",
+            height=360,
+            margin=dict(l=25, r=20, t=35, b=45),
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.08,
+                xanchor="left",
+                x=0,
+                font=dict(size=10.5, color='#334155')
+            ),
+            xaxis=dict(
+                type='category',
+                categoryorder='array',
+                categoryarray=semanas_display,
+                title="Semana Operativa",
+                tickangle=-45,
+                showgrid=True,
+                gridcolor='#E2E8F0',
+                griddash='dot'
+            ),
+            yaxis=dict(
+                title="Volumen de Tallos Proyectados",
+                showgrid=True,
+                gridcolor='#E2E8F0',
+                griddash='dot'
+            )
+        )
+        fig_fc = estilizar_figura_plotly(fig_fc)
+        st.plotly_chart(fig_fc, width='stretch', config={'displayModeBar': 'hover', 'displaylogo': False})
+
+        # Matriz de Balance Semanal Transpuesta
+        st.markdown("##### Matriz de Balance Semanal Transpuesta", help="Comparativa semanal en filas con totales consolidados y brechas resaltadas.")
+
+        fila_oferta = [fc_agrupado.get(s, 0) for s in semanas_futuras]
+        fila_demanda = [plan_series_cap.get(s, 0) for s in semanas_futuras]
+        fila_dif = [o - d for o, d in zip(fila_oferta, fila_demanda)]
+        fila_cumpl = [(o / d * 100) if d > 0 else (100.0 if o > 0 else 0.0) for o, d in zip(fila_oferta, fila_demanda)]
+
+        tot_o = sum(fila_oferta)
+        tot_d = sum(fila_demanda)
+        tot_dif = tot_o - tot_d
+        tot_c = (tot_o / tot_d * 100) if tot_d > 0 else 100.0
+
+        # Renderizado HTML Fiori con bordes de tramos en paleta oficial
+        html_bal = []
+        html_bal.append('''
+        <div class="fiori-table-container" style="overscroll-behavior: contain; padding-top: 0 !important; margin-bottom: 12px;">
+          <table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important;">
+            <thead>
+              <tr>
+                <th style="padding: 10px 14px; text-align: left; font-weight: 700; white-space: nowrap; border-top: 3px solid transparent; position: sticky; top: 0; z-index: 10; background: #F8FAFC !important; box-shadow: 0 1px 0 #CBD5E1;">Concepto</th>
+        ''')
+        for sem in semanas_futuras:
+            sem_lbl = sem_to_display[sem]
+            if sem in cfg_t1:
+                th_border = "border-top: 3px solid #0F766E;"
+            elif sem in cfg_t2:
+                th_border = "border-top: 3px solid #B45309;"
+            else:
+                th_border = "border-top: 3px solid #1E40AF;"
+            html_bal.append(f'<th style="padding: 10px 12px; text-align: right; font-weight: 700; white-space: nowrap; {th_border} position: sticky; top: 0; z-index: 10; background: #F8FAFC !important; box-shadow: 0 1px 0 #CBD5E1;">{sem_lbl}</th>')
+        html_bal.append('<th class="th-total" style="padding: 10px 14px; text-align: right; font-weight: 800; white-space: nowrap; border-top: 3px solid var(--border-medium); position: sticky; top: 0; z-index: 10; background: #E2E8F0 !important; box-shadow: 0 1px 0 #CBD5E1;">TOTAL</th>')
+        html_bal.append('</tr></thead><tbody>')
+
+        # Fila 1: Oferta
+        html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
+                        '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Oferta de Cosecha (Tallos)</td>')
+        for val in fila_oferta:
+            html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #1E293B; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
+        html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #1E293B; font-weight: 700; background-color: var(--bg-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_o:,.0f}</td></tr>')
+
+        # Fila 2: Plan
+        html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);">'
+                        '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Plan Maestro de Producción (Tallos)</td>')
+        for val in fila_demanda:
+            html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: #0F172A; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
+        html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: #0F172A; font-weight: 700; background-color: var(--bg-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_d:,.0f}</td></tr>')
+
+        # Fila 3: Diferencia
+        html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
+                        '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Diferencia / Brecha (Tallos)</td>')
+        for val in fila_dif:
+            c_dif = "#DC2626" if val < 0 else ("#047857" if val > 0 else "#64748B")
+            bg_c = "background-color: #FEF2F2;" if val < 0 else ("background-color: #ECFDF5;" if val > 0 else "")
+            html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: {c_dif}; {bg_c} font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:+,.0f}</td>')
+        tot_c_dif = "#DC2626" if tot_dif < 0 else ("#047857" if tot_dif > 0 else "#64748B")
+        tot_bg_dif = "#FEF2F2" if tot_dif < 0 else ("#ECFDF5" if tot_dif > 0 else "var(--bg-subtle)")
+        html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: {tot_c_dif}; background-color: {tot_bg_dif}; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_dif:+,.0f}</td></tr>')
+
+        # Fila 4: % Cumplimiento
+        html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 2px solid var(--border-medium);">'
+                        '<td style="padding: 9px 14px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">% Cumplimiento</td>')
+        for val in fila_cumpl:
+            col_p = "#047857" if val >= 95 else ("#D97706" if val >= 85 else "#DC2626")
+            html_bal.append(f'<td style="padding: 9px 12px; text-align: right; color: {col_p}; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:.1f}%</td>')
+        tot_col_p = "#047857" if tot_c >= 95 else ("#D97706" if tot_c >= 85 else "#DC2626")
+        html_bal.append(f'<td style="padding: 9px 14px; text-align: right; color: {tot_col_p}; font-weight: 700; background-color: #EFF6FF; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_c:.1f}%</td></tr>')
+
+        html_bal.append('</tbody></table></div>')
+        st.markdown("".join(html_bal), unsafe_allow_html=True)
+
+        col_dl_bal, _ = st.columns([1, 2])
+        with col_dl_bal:
+            df_export_bal = pd.DataFrame({
+                "Semana": [sem_to_display[s] for s in semanas_futuras],
+                "Oferta Biológica (Tallos)": fila_oferta,
+                "Plan Maestro (Tallos)": fila_demanda,
+                "Diferencia (Tallos)": fila_dif,
+                "% Cumplimiento": fila_cumpl
+            })
+            csv_bal = df_export_bal.to_csv(index=False).encode('utf-8-sig')
+            st.download_button(
+                label="Descargar Balance Semanal (CSV)",
+                data=csv_bal,
+                file_name=f"Balance_Semanal_SOP_{vista.replace(' ', '_')}.csv",
+                mime="text/csv",
+                key="dl_balance_semanal_csv"
+            )
+
+    # =========================================================================
+    # PESTAÑA 2: MATRIZ POR ESPECIE Y VARIEDAD
+    # =========================================================================
+    with tab_matriz:
+        st.markdown("##### Resumen Total por Tipo de Flor")
+
+        df_fc_matrix = df_forecast.copy()
+        df_fc_matrix['TOTAL'] = df_fc_matrix[semanas_futuras].sum(axis=1) if semanas_futuras else 0
+        df_fc_matrix = df_fc_matrix[df_fc_matrix['TOTAL'] > 0]
+
+        # Renombrar columnas con prefijo 'S'
+        col_rename_dict = {s: sem_to_display[s] for s in semanas_futuras}
+        semanas_display_cols = [sem_to_display[s] for s in semanas_futuras]
+
+        resumen_flor = df_fc_matrix.groupby('Flor')[semanas_futuras + ['TOTAL']].sum().reset_index()
+        resumen_flor_display = resumen_flor.rename(columns=col_rename_dict)
+
+        total_row_flor = pd.DataFrame(resumen_flor_display[semanas_display_cols + ['TOTAL']].sum()).T
+        total_row_flor['Flor'] = 'TOTAL GENERAL'
+        resumen_flor_final = pd.concat([resumen_flor_display, total_row_flor], ignore_index=True)
+
+        render_fiori_table_html(
+            resumen_flor_final,
+            cols_order=['Flor'] + semanas_display_cols + ['TOTAL'],
+            numeric_cols=semanas_display_cols + ['TOTAL'],
+            total_col="TOTAL",
+            total_row_val="TOTAL GENERAL",
+            total_row_col="Flor",
+            max_height="220px"
+        )
+
+        st.markdown("---")
+        st.markdown("##### Matriz ForeCast Detallada por Variedad")
+        st.caption("Proyección de tallos semana a semana para cada variedad activa.")
+
+        cols_num = semanas_futuras + ['TOTAL']
+        total_row_var = pd.DataFrame(df_fc_matrix[cols_num].sum()).T
+        for col in ['Sede', 'Flor', 'Color', 'Variedad']:
+            if col in df_fc_matrix.columns:
+                total_row_var[col] = 'TOTAL GENERAL'
+
+        df_fc_display = pd.concat([df_fc_matrix, total_row_var], ignore_index=True)
+        df_fc_display = df_fc_display.rename(columns=col_rename_dict)
+        cols_display_num = semanas_display_cols + ['TOTAL']
+        cols_order_var = [c for c in ['Flor', 'Color', 'Variedad'] if c in df_fc_display.columns] + cols_display_num
+
+        format_dict_var = {col: "{:,.0f}" for col in cols_display_num}
+        render_fiori_table_html(
+            df_fc_display[cols_order_var],
+            cols_order=cols_order_var,
+            numeric_cols=cols_display_num,
+            format_dict=format_dict_var,
+            total_col="TOTAL",
+            total_row_val="TOTAL GENERAL",
+            total_row_col="Variedad",
+            max_height="480px"
+        )
+
+        col_dl_mat, _ = st.columns([1, 2])
+        with col_dl_mat:
+            csv_matriz = df_fc_display[cols_order_var].to_csv(index=False).encode('utf-8-sig')
+            st.download_button(
+                label="Descargar Matriz ForeCast Completa (CSV)",
+                data=csv_matriz,
+                file_name=f"Matriz_ForeCast_{vista.replace(' ', '_')}.csv",
+                mime="text/csv",
+                key="dl_matriz_fc_csv"
+            )
+
+    # =========================================================================
+    # PESTAÑA 3: DIAGNÓSTICO DE BRECHAS (SKU)
+    # =========================================================================
+    with tab_brechas:
+        st.markdown("##### Diagnóstico Detallado de Brechas por SKU", help="Auditoría jerárquica de desviaciones entre la oferta biológica y el Plan de Producción por flor, color y variedad.")
+
+        # Filtros: Semana, Flor y Color
+        col_g1, col_g2, col_g3 = st.columns([1.5, 1.2, 1.2])
+        with col_g1:
+            opc_sem_gap = ["Consolidado Horizonte Completo"] + [sem_to_display[s] for s in semanas_futuras]
+            sel_sem_gap_lbl = st.selectbox("Semana Operativa:", opc_sem_gap, key="sel_sem_gap")
+            sel_sem_gap = sel_sem_gap_lbl.replace("S", "").strip() if sel_sem_gap_lbl != "Consolidado Horizonte Completo" else sel_sem_gap_lbl
+
+        flores_disp_gap = sorted(list(df_forecast['Flor'].dropna().unique()))
+        with col_g2:
+            sel_flores = st.multiselect("Filtrar por Flor (Macro):", flores_disp_gap, default=[], placeholder="Todas las flores", key="sel_flores_gap_multi")
+
+        df_for_colores = df_forecast[df_forecast['Flor'].isin(sel_flores)] if sel_flores else df_forecast
+        colores_disp_gap = sorted(list(df_for_colores['Color'].dropna().unique()))
+        with col_g3:
+            sel_colores = st.multiselect("Filtrar por Color:", colores_disp_gap, default=[], placeholder="Todos los colores", key="sel_colores_gap_multi")
+
+        meta_cols = [c for c in ['Flor', 'Color', 'Variedad'] if c in df_forecast.columns]
+
+        if sel_sem_gap == "Consolidado Horizonte Completo":
+            sems_evaluar = semanas_futuras
+            df_fc_sku = df_forecast.groupby(meta_cols)[sems_evaluar].sum().sum(axis=1).reset_index(name='Oferta Biológica')
+        else:
+            sems_evaluar = [sel_sem_gap]
+            df_fc_sku = df_forecast.groupby(meta_cols)[sel_sem_gap].sum().reset_index(name='Oferta Biológica')
+
+        if not df_plan_app.empty and 'Variedad' in df_plan_app.columns:
+            col_cap = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_plan_app.columns else 'Tallos Pedidos (Plan)'
+            sems_clean_set = set([s.split(' ')[0] for s in sems_evaluar])
+            df_plan_filtrado = df_plan_app[df_plan_app['Semana'].isin(sems_clean_set)].copy()
+            df_plan_sku = df_plan_filtrado.groupby(['Flor', 'Color', 'Variedad'])[col_cap].sum().reset_index(name='Plan Maestro')
+        else:
+            df_plan_sku = pd.DataFrame(columns=['Flor', 'Color', 'Variedad', 'Plan Maestro'])
+
+        df_gap_base = pd.merge(df_fc_sku, df_plan_sku, on=['Flor', 'Color', 'Variedad'], how='outer').fillna(0.0)
+
+        if sel_flores:
+            df_gap_base = df_gap_base[df_gap_base['Flor'].isin(sel_flores)]
+        if sel_colores:
+            df_gap_base = df_gap_base[df_gap_base['Color'].isin(sel_colores)]
+
+        df_gap_base = df_gap_base[(df_gap_base['Oferta Biológica'] > 0) | (df_gap_base['Plan Maestro'] > 0)].copy()
+
+        c_gran1, _ = st.columns([2.2, 1])
+        with c_gran1:
+            nivel_gran = st.radio(
+                "Nivel de Granularidad (Macro -> Micro):",
+                ["Por Flor (Macro)", "Por Flor y Color (Intermedio)", "Por Variedad / SKU (Micro)"],
+                index=0 if (not sel_flores and not sel_colores) else (1 if not sel_colores else 2),
+                horizontal=True,
+                key="radio_gran_gap"
+            )
+
+        if nivel_gran == "Por Flor (Macro)":
+            df_gap_sku = df_gap_base.groupby('Flor')[['Oferta Biológica', 'Plan Maestro']].sum().reset_index()
+        elif nivel_gran == "Por Flor y Color (Intermedio)":
+            df_gap_sku = df_gap_base.groupby(['Flor', 'Color'])[['Oferta Biológica', 'Plan Maestro']].sum().reset_index()
+        else:
+            df_gap_sku = df_gap_base.groupby(['Flor', 'Color', 'Variedad'])[['Oferta Biológica', 'Plan Maestro']].sum().reset_index()
+
+        df_gap_sku['Brecha / Gap (Tallos)'] = df_gap_sku['Oferta Biológica'] - df_gap_sku['Plan Maestro']
+        df_gap_sku['% Cumplimiento'] = df_gap_sku.apply(
+            lambda r: (r['Oferta Biológica'] / r['Plan Maestro'] * 100) if r['Plan Maestro'] > 0 else (100.0 if r['Oferta Biológica'] > 0 else 0.0),
+            axis=1
+        )
+
+        def _diag_sku(r):
+            p = r['Plan Maestro']
+            fc = r['Oferta Biológica']
+            if p == 0:
+                return 'Solo Oferta'
+            if fc == 0:
+                return 'Sin Oferta (Déficit Total)'
+            pct = (fc / p) * 100
+            if pct < 85:
+                return 'Déficit Crítico'
+            elif pct < 95:
+                return 'Déficit Menor'
+            elif pct <= 105:
+                return 'Balanceado'
+            else:
+                return 'Superávit'
+
+        df_gap_sku['Diagnóstico S&OP'] = df_gap_sku.apply(_diag_sku, axis=1)
+        sort_cols = [c for c in ['Brecha / Gap (Tallos)', 'Flor', 'Color', 'Variedad'] if c in df_gap_sku.columns]
+        df_gap_sku = df_gap_sku.sort_values(by=sort_cols, ascending=[True] + [True] * (len(sort_cols) - 1))
+
+        tot_skus = len(df_gap_sku)
+        skus_def = int((df_gap_sku['Brecha / Gap (Tallos)'] < -500).sum())
+        skus_bal = int(((df_gap_sku['Brecha / Gap (Tallos)'] >= -500) & (df_gap_sku['Brecha / Gap (Tallos)'] <= 500)).sum())
+        skus_sup = int((df_gap_sku['Brecha / Gap (Tallos)'] > 500).sum())
+
+        render_fiori_kpi_cards([
+            {
+                "title": "Segmentos Evaluados",
+                "value": f"{tot_skus:,}",
+                "subvalue": "grupos",
+                "badge": nivel_gran.split(' ')[1] if len(nivel_gran.split(' ')) > 1 else nivel_gran,
+                "badge_bg": "#F1F5F9",
+                "badge_color": "#475569",
+                "subtext": "Total agrupaciones analizadas"
+            },
+            {
+                "title": "En Déficit Crítico",
+                "value": f"{skus_def:,}",
+                "subvalue": "grupos",
+                "badge": f"{(skus_def/tot_skus*100 if tot_skus>0 else 0):.1f}%",
+                "badge_bg": "#FEF2F2",
+                "badge_color": "#DC2626",
+                "subtext": "Brecha negativa > 500 tallos"
+            },
+            {
+                "title": "Balanceados / En Meta",
+                "value": f"{skus_bal:,}",
+                "subvalue": "grupos",
+                "badge": f"{(skus_bal/tot_skus*100 if tot_skus>0 else 0):.1f}%",
+                "badge_bg": "#ECFDF5",
+                "badge_color": "#047857",
+                "subtext": "Desviación dentro de ±500 tallos"
+            },
+            {
+                "title": "En Superávit",
+                "value": f"{skus_sup:,}",
+                "subvalue": "grupos",
+                "badge": f"{(skus_sup/tot_skus*100 if tot_skus>0 else 0):.1f}%",
+                "badge_bg": "#EFF6FF",
+                "badge_color": "#1D4ED8",
+                "subtext": "Excedente > 500 tallos"
+            }
+        ], margin="4px 0 10px 0")
+
+        render_fiori_table_html(
+            df_gap_sku,
+            total_col=None,
+            total_row_val=None,
+            highlight_dif=True,
+            highlight_pct=True,
+            format_dict={
+                'Oferta Biológica': '{:,.0f}',
+                'Plan Maestro': '{:,.0f}',
+                'Brecha / Gap (Tallos)': '{:+,.0f}',
+                '% Cumplimiento': '{:.1f}%'
+            },
+            max_height="320px"
+        )
+
+        col_dl_gap, _ = st.columns([1, 2])
+        with col_dl_gap:
+            csv_gap = df_gap_sku.to_csv(index=False).encode('utf-8-sig')
+            st.download_button(
+                label="Descargar Diagnóstico de Brechas (CSV)",
+                data=csv_gap,
+                file_name=f"Diagnostico_Brechas_{sel_sem_gap_lbl.replace(' ', '_')}.csv",
+                mime="text/csv",
+                key="dl_gap_sku_csv"
+            )
+
+    # =========================================================================
+    # PESTAÑA 4: PLANTILLAS OFICIALES (PER13 / PER52)
+    # =========================================================================
+    with tab_plantillas:
+        st.markdown("##### Diligenciamiento Oficial de Plantillas (Webflowers y Anual)")
+        st.caption("Carga y diligenciamiento oficial de plantillas para Webflowers (PER13) y Proyecciones Anuales (PER52).")
+
+        tipo_plantilla = st.radio(
+            "Tipo de Plantilla Oficial a Diligenciar:",
+            ["Webflowers (13 Semanas - PER13)", "Anual (52 Semanas - PER52)"],
+            horizontal=True,
+            key="radio_tipo_plantilla_sop"
+        )
+
+        if "Webflowers" in tipo_plantilla:
+            st.markdown("###### Exportación Webflowers (13 Semanas - PER13)")
+
+            if "ver_uploader_wf_13" not in st.session_state:
+                st.session_state["ver_uploader_wf_13"] = 0
+            if "res_wf13_data" not in st.session_state:
+                st.session_state["res_wf13_data"] = None
+
+            col_up1, col_up2 = st.columns([1.5, 1])
+            with col_up1:
+                uploaded_templates = st.file_uploader(
+                    "Subir Plantillas Webflowers Vacías (Excel)",
+                    type=["xlsx", "xls"],
+                    accept_multiple_files=True,
+                    key=f"uploader_wf_13_{st.session_state['ver_uploader_wf_13']}"
+                )
+            with col_up2:
+                st.caption("Carga los archivos base descargados de Webflowers. El sistema conservará la estructura y formatos originales inyectando los valores calculados.")
+
+            if uploaded_templates:
+                if st.button("Procesar y Llenar Plantillas 13 Semanas", type="primary", key="btn_procesar_wf13"):
+                    with st.spinner("Generando proyecciones e inyectando datos en las plantillas..."):
+                        df_plan = None
+                        try:
+                            df_p_raw = obtener_plan_aprobado_df(db=db)
+                            if not df_p_raw.empty:
+                                col_t = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_p_raw.columns else 'Tallos Pedidos (Plan)'
+                                df_p_raw['Semana'] = df_p_raw['Semana'].apply(lambda v: str(int(float(v))) if pd.notna(v) and str(v).replace('.', '', 1).isdigit() else str(v).strip())
+                                df_plan = df_p_raw.pivot_table(index='Variedad', columns='Semana', values=col_t, aggfunc='sum', fill_value=0)
+                                df_plan.index = df_plan.index.astype(str).str.strip().str.lower()
+                        except Exception:
+                            df_plan = None
+
+                        from scripts.export_plataforma import procesar_plantillas_plataforma
+
+                        templates_dict = {f.name: f.getvalue() for f in uploaded_templates}
+                        resultados = procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan)
+
+                        st.session_state["res_wf13_data"] = resultados
+                        st.session_state["ver_uploader_wf_13"] += 1
+                        st.rerun()
+
+            if st.session_state.get("res_wf13_data"):
+                resultados = st.session_state["res_wf13_data"]
+                st.success(f"Se procesaron {len(resultados)} plantillas exitosamente.")
+
+                c_btn_dl, c_btn_rst = st.columns([3, 1])
+                with c_btn_rst:
+                    if st.button("Nueva Plantilla / Limpiar", key="btn_reset_wf13"):
+                        st.session_state["res_wf13_data"] = None
+                        st.rerun()
+
+                for filename, filebytes in resultados.items():
+                    st.download_button(
+                        label=f"Descargar {filename} (Diligenciada)",
+                        data=filebytes,
+                        file_name=filename,
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key=f"dl_13_{filename}"
+                    )
+
+        else:
+            st.markdown("###### Exportación Anual (52 Semanas - PER52)")
+            st.caption("Cadena Agronómica S&OP: Recepción en Frío (Semana S-4) -> Enclavado en Enraizamiento (Semana S-3, 21 días) -> Trasplante a Suelo (Semana S).")
+
+            if "ver_uploader_wf_52" not in st.session_state:
+                st.session_state["ver_uploader_wf_52"] = 0
+            if "res_wf52_data" not in st.session_state:
+                st.session_state["res_wf52_data"] = None
+
+            uploaded_templates_52 = st.file_uploader(
+                "Cargar Plantilla(s) Vacía(s) 52 Semanas (Excel)",
+                type=["xlsx", "xls"],
+                accept_multiple_files=True,
+                key=f"uploader_wf_52_{st.session_state['ver_uploader_wf_52']}"
+            )
+
+            if uploaded_templates_52:
+                if st.button("Procesar y Llenar Plantilla(s) 52 Semanas", type="primary", key="btn_procesar_wf52"):
+                    with st.spinner("Procesando archivos para proyección 52 semanas..."):
+                        from app.services.mva_service import llenar_plantilla_52_semanas
+                        resultados_52 = {}
+                        for f in uploaded_templates_52:
+                            try:
+                                filled_template_bytes = llenar_plantilla_52_semanas(f.getvalue(), df_forecast)
+                                resultados_52[f.name] = filled_template_bytes
+                            except Exception as e:
+                                st.error(f"Error procesando {f.name}: {e}")
+
+                        st.session_state["res_wf52_data"] = resultados_52
+                        st.session_state["ver_uploader_wf_52"] += 1
+                        st.rerun()
+
+            if st.session_state.get("res_wf52_data"):
+                resultados_52 = st.session_state["res_wf52_data"]
+                st.success(f"Se procesaron {len(resultados_52)} plantillas anuales exitosamente.")
+
+                c_btn_dl52, c_btn_rst52 = st.columns([3, 1])
+                with c_btn_rst52:
+                    if st.button("Nueva Plantilla / Limpiar", key="btn_reset_wf52"):
+                        st.session_state["res_wf52_data"] = None
+                        st.rerun()
+
+                for fname, fbytes in resultados_52.items():
+                    st.download_button(
+                        label=f"Descargar {fname} (Diligenciada)",
+                        data=fbytes,
+                        file_name=fname,
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key=f"dl_52_{fname}"
+                    )

@@ -17,7 +17,7 @@ from app.core.auth import get_current_user, get_allowed_modules, logout_user
 PAGE_FRIENDLY_LABELS = {
     "Inicio / Dashboard S&OP": ":material/dashboard: Inicio / Dashboard S&OP",
     "Precisión y Calibración S&OP": ":material/tune: Precisión y Calibración S&OP",
-    "ForeCast y Exportación": ":material/trending_up: ForeCast y Exportación",
+    "Balance de Oferta y Demanda S&OP": ":material/trending_up: Balance de Oferta y Demanda S&OP",
     "Capacidad y Ocupación": ":material/grid_view: Capacidad y Ocupación",
     "Plan de Enraizamiento": ":material/category: Plan de Enraizamiento",
     "Pedido Material Vegetal": ":material/eco: Pedido Material Vegetal",

@@ -51,8 +51,7 @@ ROLE_PERMISSIONS = {
     RolUsuario.ADMINISTRADOR.value: [
         "Inicio / Dashboard S&OP",
         "Precisión y Calibración S&OP",
-        "Calibración de Curvas",
-        "ForeCast y Exportación",
+        "Balance de Oferta y Demanda S&OP",
         "Capacidad y Ocupación",
         "Plan de Enraizamiento",
         "Pedido Material Vegetal",
@@ -65,8 +64,7 @@ ROLE_PERMISSIONS = {
     RolUsuario.PLANEADOR.value: [
         "Inicio / Dashboard S&OP",
         "Precisión y Calibración S&OP",
-        "Calibración de Curvas",
-        "ForeCast y Exportación",
+        "Balance de Oferta y Demanda S&OP",
         "Capacidad y Ocupación",
         "Pedido Material Vegetal",
         "Plan de Enraizamiento",
