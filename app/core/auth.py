@@ -193,6 +193,68 @@ def logout_user() -> None:
     st.rerun()
 
 
+def inject_inactivity_autologout(timeout_ms: int = 600000) -> None:
+    """
+    Inyecta un listener de JavaScript invisible (0px) que monitorea la actividad
+    del usuario ('mousemove', 'keydown', 'click', 'scroll', 'touchstart') en window.parent.
+    Si transcurren timeout_ms (10 min = 600,000 ms) sin interacción,
+    fuerza una recarga limpia hacia la ruta raíz para destruir la sesión activa en memoria
+    y liberar recursos de WebSocket en el servidor.
+    """
+    import streamlit.components.v1 as components
+    js_code = f"""
+    <script>
+    (function() {{
+        const TIMEOUT_MS = {timeout_ms};
+        let timer = null;
+
+        function resetTimer() {{
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(autoLogout, TIMEOUT_MS);
+        }}
+
+        function autoLogout() {{
+            console.warn("[S&OP Security] Sesión cerrada automáticamente tras " + (TIMEOUT_MS / 60000) + " minutos de inactividad.");
+            try {{
+                if (window.parent && window.parent.sessionStorage) {{
+                    window.parent.sessionStorage.clear();
+                }}
+            }} catch (e) {{}}
+
+            try {{
+                if (window.parent && window.parent.location) {{
+                    window.parent.location.href = window.parent.location.pathname;
+                }} else {{
+                    window.location.href = window.location.pathname;
+                }}
+            }} catch (e) {{
+                try {{
+                    window.parent.location.reload();
+                }} catch (e2) {{
+                    window.location.reload();
+                }}
+            }}
+        }}
+
+        try {{
+            const targetDoc = (window.parent && window.parent.document) ? window.parent.document : document;
+            const targetWin = window.parent || window;
+
+            ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(function(evt) {{
+                targetDoc.addEventListener(evt, resetTimer, {{ passive: true }});
+                targetWin.addEventListener(evt, resetTimer, {{ passive: true }});
+            }});
+
+            resetTimer();
+        }} catch (err) {{
+            console.error("[S&OP Security] Error al inicializar auto-logout:", err);
+        }}
+    }})();
+    </script>
+    """
+    components.html(js_code, height=0, width=0)
+
+
 def validar_credenciales(db: Session, username: str, password: str) -> tuple[bool, str, Usuario | None]:
     """
     Valida las credenciales de un usuario contra la base de datos.

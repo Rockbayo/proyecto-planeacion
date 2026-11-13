@@ -42,7 +42,8 @@ from app.core.auth import (
     is_authenticated,
     render_login_screen,
     has_permission,
-    get_current_user
+    get_current_user,
+    inject_inactivity_autologout
 )
 
 if not is_authenticated():
@@ -99,6 +100,9 @@ if not is_authenticated():
     except Exception:
         pass
     st.stop()
+
+# Política de Seguridad y Optimización de Servidor: Auto-Logout por Inactividad (10 minutos)
+inject_inactivity_autologout(timeout_ms=600000)
 
 
 

@@ -503,6 +503,22 @@ div[data-testid="stMainBlockContainer"],
     overflow-x: hidden !important;
 }
 
+/* Zero-footprint para inyecciones técnicas invisibles (ej. Auto-Logout) */
+div[data-testid="stCustomComponentV1"]:has(iframe[height="0"]),
+div[data-testid="stCustomComponentV1"]:has(iframe[width="0"]),
+div.element-container:has(iframe[height="0"]),
+iframe[height="0"] {
+    position: absolute !important;
+    height: 0px !important;
+    width: 0px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
+}
+
 /* Compactación de espaciado vertical entre bloques */
 div[data-testid="stVerticalBlock"] {
     gap: 0.50rem !important;
