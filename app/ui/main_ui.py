@@ -133,90 +133,90 @@ MODULE_METADATA = {
         "badge": "10 Secciones Activas",
         "badge_type": "ok"
     },
-    "Dashboard General": {
-        "breadcrumb": "INICIO Y RESUMEN > TABLERO GENERAL",
-        "title": "Tablero General de la Finca",
-        "subtitle": "Resumen de plantas sembradas hoy en campo, gráficas por tipo de flor, avisos pendientes y carga de archivos base.",
-        "floorplan": "Vista: Resumen General y Avisos",
+    "Inicio / Dashboard S&OP": {
+        "breadcrumb": "INICIO Y RESUMEN > DASHBOARD S&OP",
+        "title": "Inicio / Dashboard S&OP",
+        "subtitle": "Panorama ejecutivo S&OP, ocupación en suelo, proyección de cosecha consolidada y distribución biológica.",
+        "floorplan": "Vista: Resumen General S&OP",
         "badge": "Sistema al Día",
         "badge_type": "ok"
     },
-    "Curvas e Índices (Campo)": {
-        "breadcrumb": "DATOS DE CAMPO > RENDIMIENTO E HISTÓRICO",
-        "title": "Curvas de Cosecha y Rendimiento en Campo",
-        "subtitle": "Consulta cuántos días tarda en producir cada variedad, cuándo alcanza su pico y cuántos tallos da por planta.",
-        "floorplan": "Vista: Consulta y Detalle por Variedad",
-        "badge": "83 Curvas Validadas",
-        "badge_type": "info"
-    },
     "Calibración de Curvas": {
         "breadcrumb": "DATOS DE CAMPO > AJUSTE Y PRECISIÓN",
-        "title": "Ajuste y Calibración de Cosechas",
-        "subtitle": "Compara la flor que habíamos proyectado contra lo que realmente se cosechó para afinar los próximos cálculos.",
-        "floorplan": "Vista: Comparativo Proyectado vs. Real",
-        "badge": "Cálculo Ajustado",
+        "title": "Calibración de Curvas",
+        "subtitle": "Ajuste de parámetros alfa y ventanas de ciclos mediante Machine Learning frente a recepciones de poscosecha.",
+        "floorplan": "Vista: Calibración y Convergencia ML",
+        "badge": "Cálculo Calibrado",
         "badge_type": "info"
     },
     "ForeCast y Exportación": {
         "breadcrumb": "VENTAS Y COSECHA > PROYECCIÓN Y DESCARGAS",
-        "title": "Proyección de Cosecha y Descarga de Formatos",
-        "subtitle": "Unión clara de lo sembrado en tierra, lo que está en enraizamiento y los pedidos futuros, comparada contra la meta de ventas.",
-        "floorplan": "Vista: Análisis de Cosecha y Tabla Dinámica",
-        "badge": "Cumplimiento 102.7%",
+        "title": "ForeCast y Exportación",
+        "subtitle": "Proyección biológica de cosecha en 3 tramos (Suelo, Enraizamiento, MVA) frente a la meta comercial de producción.",
+        "floorplan": "Vista: Balance S&OP y Exportación",
+        "badge": "Arquitectura 3 Tramos",
         "badge_type": "ok"
     },
-    "Programación Diaria y Temporadas": {
-        "breadcrumb": "VENTAS Y COSECHA > CORTE DIARIO Y TEMPORADAS",
-        "title": "Programación Diaria de Corte y Temporadas Clave",
-        "subtitle": "Reparto de tallos a cortar de lunes a sábado según las horas de trabajo y preparación para San Valentín y Madres.",
-        "floorplan": "Vista: Reparto Diario y Temporadas",
-        "badge": "San Valentín 2027",
-        "badge_type": "warn"
-    },
-    "Plan de Producción (MVA)": {
-        "breadcrumb": "PLANEACIÓN DE PRODUCCIÓN > PLAN MAESTRO",
-        "title": "Plan Maestro de Producción y Acuerdos con Planeación",
-        "subtitle": "Consolidación de acuerdos de producción en tallos frente a la capacidad técnica y agronómica de la finca.",
-        "floorplan": "Vista: Acuerdos y Mezcla de Variedades",
-        "badge": "Plan Aprobado",
-        "badge_type": "ok"
-    },
-    "Ocupación de Área y Capacidad": {
-        "breadcrumb": "CAPACIDAD Y CULTIVO > OCUPACIÓN",
-        "title": "Ocupación de Camas e Invernaderos",
-        "subtitle": "Control del espacio usado y libre en cada bloque para no sobrepasar las 1,120 camas disponibles.",
-        "floorplan": "Vista: Capacidad Física y Ocupación del Cultivo",
-        "badge": "Máximo 1,120 Camas",
+    "Capacidad y Ocupación": {
+        "breadcrumb": "CAPACIDAD Y CULTIVO > OCUPACIÓN FÍSICA",
+        "title": "Capacidad y Ocupación",
+        "subtitle": "Control dinámico de camas activas, densidad por metro cuadrado y límites de saturación por bloque e invernadero.",
+        "floorplan": "Vista: Ocupación y Capacidad de Cultivo",
+        "badge": "Capacidad S&OP",
         "badge_type": "info"
     },
-    "Pedido Material Vegetal": {
-        "breadcrumb": "MATERIAL VEGETAL > PEDIDO DE ESQUEJES",
-        "title": "Solicitud y Seguimiento de Pedido de Esquejes",
-        "subtitle": "Control de órdenes regulares en firme (+24 sem), pedidos extemporáneos reactivos y cancelaciones de excedentes.",
-        "floorplan": "Vista: Control de Pedidos de Material Vegetal",
-        "badge": "Pedido al Día",
-        "badge_type": "ok"
-    },
     "Plan de Enraizamiento": {
-        "breadcrumb": "PROPAGACIÓN Y CAMPO > PLAN DE ENRAIZAMIENTO Y ENTREGA A CAMPO",
-        "title": "Plan de Enraizamiento y Entrega a Campo (W+3)",
-        "subtitle": "Gestión operativa de recepción, inventario en frío, clavado semanal y emisión del plano de trasplante a camas de campo.",
-        "floorplan": "Vista: Enraizamiento y Trasplante a Campo",
+        "breadcrumb": "PROPAGACIÓN Y CAMPO > PLAN DE ENRAIZAMIENTO",
+        "title": "Plan de Enraizamiento",
+        "subtitle": "Gestión de clavado semanal (W+3), balance de cámaras de frío y plano operativo de trasplante a camas de campo.",
+        "floorplan": "Vista: Propagación y Entrega a Campo",
         "badge": "Semana Activa",
         "badge_type": "ok"
     },
-    "Parametrización": {
+    "Pedido Material Vegetal": {
+        "breadcrumb": "MATERIAL VEGETAL > PEDIDO DE ESQUEJES",
+        "title": "Pedido Material Vegetal",
+        "subtitle": "Control de pedidos regulares en firme (+24 sem), extemporáneos reactivos y cancelaciones controladas de excedentes.",
+        "floorplan": "Vista: Control de Pedidos MVA",
+        "badge": "Pedido al Día",
+        "badge_type": "ok"
+    },
+    "Curvas e Índices (Campo)": {
+        "breadcrumb": "DATOS DE CAMPO > RENDIMIENTO E HISTÓRICO",
+        "title": "Curvas e Índices (Campo)",
+        "subtitle": "Comportamiento fenológico por variedad, días al pico, desbotone, curvas acumuladas y aprovechamiento por planta.",
+        "floorplan": "Vista: Curvas Fenológicas en Campo",
+        "badge": "Catálogo Agronómico",
+        "badge_type": "info"
+    },
+    "Comité y Actas S&OP": {
+        "breadcrumb": "GOBERNANZA > COMITÉ Y ACTAS S&OP",
+        "title": "Comité y Actas S&OP",
+        "subtitle": "Acuerdos del Plan Maestro de Producción, matriz de distribución MVA, validación Fast Track y actas de comités.",
+        "floorplan": "Vista: Acuerdos y Distribución S&OP",
+        "badge": "Plan Aprobado",
+        "badge_type": "ok"
+    },
+    "Programación y Corte Diario": {
+        "breadcrumb": "VENTAS Y COSECHA > CORTE DIARIO Y TEMPORADAS",
+        "title": "Programación y Corte Diario",
+        "subtitle": "Reparto de corte semanal de lunes a sábado, balance de cuadrillas y curvas de preparación para temporadas punta.",
+        "floorplan": "Vista: Corte Diario y Temporadas",
+        "badge": "Operación de Cosecha",
+        "badge_type": "warn"
+    },
+    "Parametrización y Gobernanza": {
         "breadcrumb": "SISTEMA Y GOBERNANZA > CONFIGURACIÓN GLOBAL",
-        "title": "Centro de Parametrización y Gobernanza S&OP",
-        "subtitle": "Gestión unificada de identidad corporativa, catálogo dinámico de cultivos, capacidad física, mano de obra y sincronización maestra.",
+        "title": "Parametrización y Gobernanza",
+        "subtitle": "Administración centralizada de identidad, catálogo dinámico de cultivos, capacidad física, mano de obra y sincronización.",
         "floorplan": "Vista: Gobernanza y Configuración Central",
         "badge": "Control Maestro",
         "badge_type": "warn"
     },
     "Gestión de Usuarios": {
         "breadcrumb": "ADMINISTRACIÓN > GESTIÓN DE USUARIOS Y SEGURIDAD",
-        "title": "Gestión de Usuarios y Control de Acceso (RBAC)",
-        "subtitle": "Administración centralizada de cuentas, asignación de roles corporativos y reseteo de contraseñas.",
+        "title": "Gestión de Usuarios",
+        "subtitle": "Administración centralizada de credenciales, roles corporativos (RBAC) y control de acceso seguro.",
         "floorplan": "Vista: Administración y Seguridad",
         "badge": "Módulo Admin",
         "badge_type": "warn"
@@ -259,7 +259,7 @@ from app.ui.accuracy_ui import render_accuracy_module
 from app.ui.actas_ui import render_actas_module
 from app.ui.ocupacion_ui import render_ocupacion_module
 
-if modulo == "Dashboard General":
+if modulo in ["Inicio / Dashboard S&OP", "Dashboard General"]:
     from app.ui.dashboard_sop_ui import render_dashboard_sop_home
     render_dashboard_sop_home(db, engine)
 
@@ -1283,11 +1283,11 @@ elif modulo == "ForeCast y Exportación":
                         )
 
 
-elif modulo == "Programación Diaria y Temporadas":
+elif modulo in ["Programación y Corte Diario", "Programación Diaria y Temporadas"]:
     from app.ui.corte_ui import render_corte_diario_y_temporadas
     render_corte_diario_y_temporadas(db, df_forecast_52=obtener_forecast_3_tramos_cached(horizonte_semanas=52))
 
-elif modulo == "Plan de Producción (MVA)":
+elif modulo in ["Comité y Actas S&OP", "Plan de Producción (MVA)"]:
     tab_plan, tab_actas = st.tabs(["Planificación y Contrapropuesta", "Gestión de Distribución MVA"])
 
     with tab_actas:
@@ -1634,7 +1634,7 @@ elif modulo == "Plan de Producción (MVA)":
                     )
 
 
-elif modulo == "Ocupación de Área y Capacidad":
+elif modulo in ["Capacidad y Ocupación", "Ocupación de Área y Capacidad"]:
     render_ocupacion_module(db)
 
 elif modulo == "Pedido Material Vegetal":
@@ -1645,7 +1645,7 @@ elif modulo == "Plan de Enraizamiento":
     from app.ui.enraizamiento_ui import render_enraizamiento_module
     render_enraizamiento_module(db)
 
-elif modulo == "Parametrización":
+elif modulo in ["Parametrización y Gobernanza", "Parametrización"]:
     from app.ui.parametrizacion_ui import render_parametrizacion_module
     render_parametrizacion_module(db)
 

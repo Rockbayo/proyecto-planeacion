@@ -49,41 +49,46 @@ def validate_password_strength(password: str) -> tuple[bool, str]:
 # Matriz de Permisos por Rol: Principio de Mínimo Privilegio
 ROLE_PERMISSIONS = {
     RolUsuario.ADMINISTRADOR.value: [
-        "Dashboard General",
-        "Parametrización",
-        "Gestión de Usuarios",
-        "Plan de Producción (MVA)",
+        "Inicio / Dashboard S&OP",
+        "Calibración de Curvas",
         "ForeCast y Exportación",
-        "Ocupación de Área y Capacidad",
-        "Pedido Material Vegetal",
+        "Capacidad y Ocupación",
         "Plan de Enraizamiento",
-        "Programación Diaria y Temporadas",
+        "Pedido Material Vegetal",
         "Curvas e Índices (Campo)",
-        "Calibración de Curvas"
+        "Comité y Actas S&OP",
+        "Programación y Corte Diario",
+        "Parametrización y Gobernanza",
+        "Gestión de Usuarios"
     ],
     RolUsuario.PLANEADOR.value: [
-        "Dashboard General",
-        "Plan de Producción (MVA)",
+        "Inicio / Dashboard S&OP",
+        "Calibración de Curvas",
         "ForeCast y Exportación",
-        "Ocupación de Área y Capacidad",
+        "Capacidad y Ocupación",
         "Pedido Material Vegetal",
         "Plan de Enraizamiento",
-        "Programación Diaria y Temporadas",
         "Curvas e Índices (Campo)",
-        "Calibración de Curvas"
+        "Comité y Actas S&OP",
+        "Programación y Corte Diario"
     ],
     RolUsuario.OPERADOR.value: [
-        "Dashboard General",
+        "Inicio / Dashboard S&OP",
         "Plan de Enraizamiento",
-        "Programación Diaria y Temporadas",
+        "Programación y Corte Diario",
         "Curvas e Índices (Campo)"
     ]
 }
 
 
 def get_allowed_modules(role: str) -> list[str]:
-    """Retorna la lista de módulos accesibles según el rol del usuario."""
-    return ROLE_PERMISSIONS.get(role, ROLE_PERMISSIONS[RolUsuario.OPERADOR.value])
+    """Retorna la lista de módulos accesibles según el rol del usuario (insensible a mayúsculas)."""
+    if not role:
+        return ROLE_PERMISSIONS[RolUsuario.OPERADOR.value]
+    for r_key, modules in ROLE_PERMISSIONS.items():
+        if r_key.lower() == str(role).lower().strip():
+            return modules
+    return ROLE_PERMISSIONS[RolUsuario.OPERADOR.value]
 
 
 def has_permission(module_name: str, role: str) -> bool:

@@ -313,9 +313,9 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
             
             c_btn1, c_btn2 = st.columns(2)
             with c_btn1:
-                if "Plan de Producción (MVA)" in allowed:
-                    if st.button("Plan MVA", use_container_width=True):
-                        st.session_state["fiori_active_module"] = "Plan de Producción (MVA)"
+                if "Comité y Actas S&OP" in allowed or "Plan de Producción (MVA)" in allowed:
+                    if st.button("Comité y Actas S&OP", use_container_width=True):
+                        st.session_state["fiori_active_module"] = "Comité y Actas S&OP"
                         st.rerun()
                 elif "Plan de Enraizamiento" in allowed:
                     if st.button("Plan Enraizamiento", use_container_width=True):

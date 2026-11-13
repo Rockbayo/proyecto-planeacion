@@ -14,16 +14,16 @@ from app.core.auth import get_current_user, get_allowed_modules, logout_user
 
 
 PAGE_FRIENDLY_LABELS = {
-    "Dashboard General": ":material/dashboard: Tablero General",
-    "ForeCast y Exportación": ":material/trending_up: Proyección de Cosecha",
-    "Programación Diaria y Temporadas": ":material/event_available: Corte y Temporadas",
-    "Plan de Producción (MVA)": ":material/inventory_2: Plan Maestro de Producción",
-    "Ocupación de Área y Capacidad": ":material/grid_view: Ocupación",
-    "Pedido Material Vegetal": ":material/eco: Pedido de Esquejes",
+    "Inicio / Dashboard S&OP": ":material/dashboard: Inicio / Dashboard S&OP",
+    "Calibración de Curvas": ":material/tune: Calibración de Curvas",
+    "ForeCast y Exportación": ":material/trending_up: ForeCast y Exportación",
+    "Capacidad y Ocupación": ":material/grid_view: Capacidad y Ocupación",
     "Plan de Enraizamiento": ":material/category: Plan de Enraizamiento",
-    "Curvas e Índices (Campo)": ":material/timeline: Rendimiento en Campo",
-    "Calibración de Curvas": ":material/tune: Ajuste y Precisión",
-    "Parametrización": ":material/settings_applications: Parametrización",
+    "Pedido Material Vegetal": ":material/eco: Pedido Material Vegetal",
+    "Curvas e Índices (Campo)": ":material/timeline: Curvas e Índices (Campo)",
+    "Comité y Actas S&OP": ":material/inventory_2: Comité y Actas S&OP",
+    "Programación y Corte Diario": ":material/event_available: Programación y Corte Diario",
+    "Parametrización y Gobernanza": ":material/settings_applications: Parametrización y Gobernanza",
     "Gestión de Usuarios": ":material/admin_panel_settings: Gestión de Usuarios"
 }
 
@@ -34,14 +34,14 @@ def init_fiori_state(allowed_modules=None):
     """Inicializa el módulo activo por defecto según los permisos del usuario."""
     valid_modules = allowed_modules if allowed_modules else ALL_MODULES
     if "fiori_active_module" not in st.session_state or st.session_state["fiori_active_module"] not in valid_modules:
-        st.session_state["fiori_active_module"] = valid_modules[0] if valid_modules else "Dashboard General"
+        st.session_state["fiori_active_module"] = valid_modules[0] if valid_modules else "Inicio / Dashboard S&OP"
 
 
 def navigate_to_module(module_name: str, allowed_modules=None):
     """Cambia a la sección seleccionada respetando RBAC."""
     valid_modules = allowed_modules if allowed_modules else ALL_MODULES
     if module_name not in valid_modules:
-        module_name = valid_modules[0] if valid_modules else "Dashboard General"
+        module_name = valid_modules[0] if valid_modules else "Inicio / Dashboard S&OP"
     st.session_state["fiori_active_module"] = module_name
 
 
@@ -58,7 +58,7 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
     user_role = user.get("rol")
     allowed = get_allowed_modules(user_role)
     if not allowed:
-        allowed = ["Dashboard General"]
+        allowed = ["Inicio / Dashboard S&OP"]
 
     init_fiori_state(allowed)
     active_mod = st.session_state["fiori_active_module"]
@@ -211,7 +211,7 @@ PIPELINE_STAGES = [
     },
     {
         "fase": "3",
-        "modulo": "Ocupación de Área y Capacidad",
+        "modulo": "Capacidad y Ocupación",
         "titulo": "3. Trasplante a Suelo",
         "ventana": "1,120 Camas",
         "icono": "03"
@@ -225,7 +225,7 @@ PIPELINE_STAGES = [
     },
     {
         "fase": "5",
-        "modulo": "Programación Diaria y Temporadas",
+        "modulo": "Programación y Corte Diario",
         "titulo": "5. Corte y Madres",
         "ventana": "San Valentín/Madres",
         "icono": "05"
