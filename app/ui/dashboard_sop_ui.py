@@ -181,9 +181,9 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
             "value": "126 camas",
             "subvalue": "impactadas",
             "badge": "66 Extemp. / 12 Canc.",
-            "badge_bg": "#EFF6FF",
-            "badge_color": "#1E40AF",
-            "badge_border": "#BFDBFE",
+            "badge_bg": "#F1F5F9",
+            "badge_color": "#475569",
+            "badge_border": "#CBD5E1",
             "subtext": f"S{semana_actual} a S{sem_fin_piedra} ({semanas_piedra} sem)"
         }
     ]
@@ -308,24 +308,8 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
         with st.container(border=True):
             st.markdown(
                 "##### Balance y Mix por Especie",
-                help="Participación del cultivo en campo (camas sembradas) y nivel de cumplimiento de oferta proyectada vs Plan Maestro para cada especie."
+                help="Comparativo de Oferta Proyectada vs Demanda (Plan Maestro) para las especies activas, ordenadas por volumen."
             )
-            # Paleta propia y exclusiva de especies para eliminar colisión semántica con los tramos S&OP
-            colores_especies_mix = {
-                "Daisy": "#0D9488",
-                "Novelty": "#475569",
-                "Cushion": "#1E3A8A"
-            }
-
-            if dist_esp_real:
-                sorted_dist = sorted(dist_esp_real, key=lambda x: x[1], reverse=True)
-                labels_pie = [str(r[0]).strip() for r in sorted_dist]
-                values_pie = [int(r[1]) for r in sorted_dist]
-            else:
-                esp_list = cfg.get_especies_list()
-                labels_pie = esp_list
-                tot_c = float(camas_activas) if camas_activas > 0 else 813.0
-                values_pie = [round(tot_c / len(esp_list))] * len(esp_list)
 
             # Oferta y Plan desagregado por especie en el horizonte de semanas
             col_fc_flor = 'Flor' if 'Flor' in df_fc_real.columns else ('flor' if 'flor' in df_fc_real.columns else None)
@@ -334,61 +318,86 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
             col_plan_flor = 'Flor' if 'Flor' in df_plan_clean.columns else ('flor' if 'flor' in df_plan_clean.columns else None)
             plan_by_esp = df_plan_clean[df_plan_clean['Semana_str'].isin(semanas_futuras)].groupby(col_plan_flor)[col_cap].sum().to_dict() if col_plan_flor else {}
 
-            customdata_pie = []
-            colores_pie = []
-            resumen_cumpl_items = []
+            esp_camas_dict = dict(dist_esp_real) if dist_esp_real else {}
+            tot_camas_campo = sum(esp_camas_dict.values()) if esp_camas_dict else camas_activas
 
-            for fl in labels_pie:
-                colores_pie.append(colores_especies_mix.get(fl, "#334155"))
-                fc_esp = float(fc_by_esp.get(fl, 0.0))
-                pl_esp = float(plan_by_esp.get(fl, 0.0))
-                cumpl_esp = (fc_esp / pl_esp * 100.0) if pl_esp > 0 else 100.0
-                dif_esp = fc_esp - pl_esp
+            especies_activas = ["Daisy", "Cushion", "Novelty"]
+            # Orden descendente por volumen de oferta
+            especies_ordenadas = sorted(especies_activas, key=lambda e: fc_by_esp.get(e, 0.0), reverse=True)
 
-                fc_esp_str = f"{fc_esp/1e6:.2f}M" if fc_esp >= 1e6 else f"{fc_esp/1e3:,.0f}k"
-                pl_esp_str = f"{pl_esp/1e6:.2f}M" if pl_esp >= 1e6 else f"{pl_esp/1e3:,.0f}k"
-                dif_esp_str = f"+{dif_esp/1e3:,.0f}k" if dif_esp >= 0 else f"{dif_esp/1e3:,.0f}k"
+            y_esp = []
+            x_fc = []
+            x_plan = []
+            labels_direct = []
 
-                customdata_pie.append([fc_esp_str, pl_esp_str, f"{cumpl_esp:.1f}%", dif_esp_str])
-                resumen_cumpl_items.append(f"**{fl}:** {cumpl_esp:.1f}%")
+            for fl in especies_ordenadas:
+                fc_val = float(fc_by_esp.get(fl, 0.0))
+                pl_val = float(plan_by_esp.get(fl, 0.0))
+                camas_fl = esp_camas_dict.get(fl, 0)
+                pct_share = (camas_fl / tot_camas_campo * 100.0) if tot_camas_campo > 0 else (fc_val / tot_fc * 100.0 if tot_fc > 0 else 0.0)
+                cumpl_fl = (fc_val / pl_val * 100.0) if pl_val > 0 else 100.0
 
-            fig_pie = go.Figure(data=[go.Pie(
-                labels=labels_pie,
-                values=values_pie,
-                hole=0.62,
-                marker=dict(colors=colores_pie, line=dict(color='#FFFFFF', width=2)),
-                textinfo='percent',
-                textposition='inside',
-                textfont=dict(size=11, color='#FFFFFF'),
-                customdata=customdata_pie,
-                hovertemplate="<b>%{label}</b><br>Participación en Suelo: %{percent} (%{value:,} camas)<br>Oferta Proyectada: %{customdata[0]} tallos<br>Plan Maestro: %{customdata[1]} tallos<br>Cumplimiento S&OP: <b>%{customdata[2]}</b> (%{customdata[3]} vs plan)<extra></extra>",
-                sort=False
-            )])
-            fig_pie.update_layout(
-                height=235,
-                margin=dict(l=10, r=10, t=10, b=10),
-                showlegend=True,
+                fc_txt = f"{fc_val/1e6:.2f}M" if fc_val >= 1e6 else f"{fc_val/1e3:,.0f}k"
+                label_txt = f"{fc_txt} ({pct_share:.1f}%) • {cumpl_fl:.0f}% Plan"
+
+                y_esp.append(fl)
+                x_fc.append(fc_val)
+                x_plan.append(pl_val)
+                labels_direct.append(label_txt)
+
+            fig_bar_esp = go.Figure()
+            # Barra principal: Oferta Proyectada en Azul Acero Ejecutivo (#1E3A8A)
+            fig_bar_esp.add_trace(go.Bar(
+                y=y_esp,
+                x=x_fc,
+                orientation='h',
+                name='Oferta Proyectada',
+                marker=dict(color='#1E3A8A', line=dict(width=1, color='#FFFFFF')),
+                opacity=0.90,
+                text=labels_direct,
+                textposition='outside',
+                textfont=dict(size=10, color='#0F172A'),
+                hovertemplate='<b>%{y} - Oferta Proyectada</b><br>%{x:,.0f} tallos<extra></extra>'
+            ))
+            # Referencia comparativa: Plan Maestro en Grafito Profundo (#0F172A)
+            fig_bar_esp.add_trace(go.Bar(
+                y=y_esp,
+                x=x_plan,
+                orientation='h',
+                name='Plan Maestro',
+                marker=dict(color='#0F172A', line=dict(width=1, color='#FFFFFF')),
+                opacity=0.75,
+                hovertemplate='<b>%{y} - Plan Maestro</b><br>%{x:,.0f} tallos<extra></extra>'
+            ))
+
+            fig_bar_esp.update_layout(
+                barmode='group',
+                bargap=0.25,
+                bargroupgap=0.08,
+                height=280,
+                margin=dict(l=60, r=120, t=15, b=45),
                 legend=dict(
-                    orientation="h",
-                    yanchor="bottom",
-                    y=-0.16,
-                    xanchor="center",
-                    x=0.5,
-                    font=dict(size=10.5, color="#334155")
+                    orientation='h',
+                    yanchor='bottom',
+                    y=1.02,
+                    xanchor='right',
+                    x=1.0,
+                    font=dict(size=10.5, color='#334155')
                 ),
-                annotations=[
-                    dict(
-                        text=f"<b>{fc_str}</b><br><span style='font-size:10px; color:#64748B;'>Tallos S&OP</span>",
-                        x=0.5, y=0.5,
-                        font=dict(family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", size=15, color="#0F172A"),
-                        showarrow=False,
-                        align="center"
-                    )
-                ]
+                yaxis=dict(
+                    autorange='reversed',
+                    tickfont=dict(size=11, color='#0F172A')
+                ),
+                xaxis=dict(
+                    title='Tallos Totales (Horizonte 24 sem)',
+                    showgrid=True,
+                    gridcolor='#E2E8F0',
+                    griddash='dot'
+                )
             )
-            fig_pie = estilizar_figura_plotly(fig_pie)
-            st.plotly_chart(fig_pie, width='stretch', config={'displayModeBar': False})
-            st.caption(f"Cumplimiento S&OP: {' • '.join(resumen_cumpl_items)}")
+            fig_bar_esp = estilizar_figura_plotly(fig_bar_esp)
+            fig_bar_esp.update_yaxes(autorange='reversed')
+            st.plotly_chart(fig_bar_esp, width='stretch', config={'displayModeBar': False})
 
     # 4. Secciones de Gobernanza y Alertas S&OP en Expanders
     exp_alertas, exp_horizonte, exp_accesos = st.columns(3)
@@ -408,13 +417,30 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                         st.warning(f"**{titulo}:** {msg}")
                     else:
                         st.caption(f"**{titulo}:** {msg}")
-            if not hay_alerta:
-                if ocupacion_pct < sede_info.ocupacion_min_optima_pct:
-                    st.warning(f"**Atención:** Ocupación en suelo ({ocupacion_pct:.1f}%) por debajo del rango óptimo ({sede_info.ocupacion_min_optima_pct:.0f}%-{sede_info.ocupacion_max_optima_pct:.0f}%) y sobre-cobertura puntual en S202703-S202704.")
-                elif ocupacion_pct > sede_info.ocupacion_max_optima_pct:
-                    st.warning(f"**Atención:** Ocupación en suelo ({ocupacion_pct:.1f}%) por encima del rango óptimo ({sede_info.ocupacion_min_optima_pct:.0f}%-{sede_info.ocupacion_max_optima_pct:.0f}%).")
-                else:
-                    st.success("Todas las variables operativas dentro de los límites S&OP permitidos.")
+
+            # Evaluación dinámica de coherencia con KPIs superiores
+            if ocupacion_pct < sede_info.ocupacion_min_optima_pct:
+                st.markdown(
+                    f"""
+                    <div style="background: #FEF3C7; border: 1px solid #FCD34D; border-radius: 6px; padding: 10px 14px; margin-top: 6px; box-shadow: inset 0 1px 0 #FFFFFF;">
+                        <div style="font-size: 0.82rem; font-weight: 700; color: #92400E; margin-bottom: 2px;">Atención Operativa S&OP</div>
+                        <div style="font-size: 0.77rem; color: #92400E; line-height: 1.35;">
+                            Ocupación en suelo (<b>{ocupacion_pct:.1f}%</b>) por debajo del rango óptimo ({sede_info.ocupacion_min_optima_pct:.0f}%-{sede_info.ocupacion_max_optima_pct:.0f}%) y sobre-cobertura proyectada (<b>+{brecha/1e3:,.0f}k tallos</b>) concentrada en S202703-S202704.
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+            elif not hay_alerta:
+                st.markdown(
+                    """
+                    <div style="background: #DCFCE7; border: 1px solid #86EFAC; border-radius: 6px; padding: 10px 14px; margin-top: 6px; box-shadow: inset 0 1px 0 #FFFFFF;">
+                        <div style="font-size: 0.82rem; font-weight: 700; color: #166534; margin-bottom: 2px;">Sistema en Paridad</div>
+                        <div style="font-size: 0.77rem; color: #166534;">Todas las variables operativas dentro de los límites S&OP permitidos.</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
 
     with exp_horizonte:
         with st.expander("Resumen del Periodo en Piedra", expanded=True):

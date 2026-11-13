@@ -110,6 +110,10 @@ def registrar_template_plotly_sop():
                 font_family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
                 bordercolor="#94A3B8"
             )
+        ),
+        data=dict(
+            bar=[go.Bar(opacity=0.90, marker_line_color="#FFFFFF", marker_line_width=1)],
+            pie=[go.Pie(marker_line_color="#FFFFFF", marker_line_width=2)]
         )
     )
     pio.templates["sop_mineral"] = template_sop
