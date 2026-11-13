@@ -51,6 +51,17 @@ def render_accuracy_module(db):
         st.subheader("Calibración y Ajuste de Curvas de Floración")
         st.caption("Ajusta la ponderación entre lotes recientes e historia para minimizar la diferencia entre la flor proyectada en campo y la recibida en poscosecha.")
 
+        def _fmt_wape_badge(info: dict, default_txt: str = "Calibrado") -> str:
+            if not isinstance(info, dict):
+                return default_txt
+            w = info.get('wape_%')
+            if w is not None:
+                try:
+                    return f"WAPE: {float(w):.1f}%"
+                except Exception:
+                    pass
+            return default_txt
+
         # Determinar parámetros vigentes o recién calculados para las tarjetas
         if 'res_opt' in st.session_state:
             res_opt = st.session_state['res_opt']
@@ -60,26 +71,33 @@ def render_accuracy_module(db):
             dais_info = por_flor_res.get('Daisy', {})
             nov_info = por_flor_res.get('Novelty', {})
             glob_info = info_res.get('global', {})
-            red_err = info_res.get('reduccion_error_%', 0)
-            badge_glob = f"-{red_err:.1f}% error" if red_err > 0 else f"WAPE: {glob_info.get('wape_%', 0):.1f}%"
+            red_err = info_res.get('reduccion_error_%')
+            if red_err is not None and float(red_err) > 0:
+                badge_glob = f"-{float(red_err):.1f}% error"
+            else:
+                badge_glob = _fmt_wape_badge(glob_info, "Calibrado")
         elif params_act.get('fecha_calibracion'):
             por_fl = params_act.get('por_flor', {})
             cush_info = por_fl.get('Cushion', {})
             dais_info = por_fl.get('Daisy', {})
             nov_info = por_fl.get('Novelty', {})
             glob_info = params_act.get('global', {})
-            badge_glob = f"WAPE: {glob_info.get('wape_%', 0):.1f}%"
+            badge_glob = _fmt_wape_badge(glob_info, "Calibrado")
         else:
             from app.core.config_provider import get_config
             cfg = get_config()
             e_cush = cfg.get_especie("Cushion")
             e_dais = cfg.get_especie("Daisy")
             e_nov = cfg.get_especie("Novelty")
-            cush_info = {'wape_%': e_cush.wape_pct or 15.9, 'ponderacion_%': int(e_cush.alpha_calibrado * 100), 'num_ciclos': e_cush.num_ciclos_calibrado} if e_cush else {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
-            dais_info = {'wape_%': e_dais.wape_pct or 11.1, 'ponderacion_%': int(e_dais.alpha_calibrado * 100), 'num_ciclos': e_dais.num_ciclos_calibrado} if e_dais else {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
-            nov_info = {'wape_%': e_nov.wape_pct or 21.0, 'ponderacion_%': int(e_nov.alpha_calibrado * 100), 'num_ciclos': e_nov.num_ciclos_calibrado} if e_nov else {'wape_%': 0, 'ponderacion_%': 100, 'num_ciclos': 9}
-            glob_info = {'wape_%': 16.0, 'ponderacion_%': int(cfg.gobernanza.alpha_global_default * 100), 'num_ciclos': cfg.gobernanza.num_ciclos_global_default}
-            badge_glob = "Calibrado"
+            cush_info = {'wape_%': getattr(e_cush, 'wape_pct', 15.9) or 15.9, 'ponderacion_%': int(getattr(e_cush, 'alpha_calibrado', 1.0) * 100), 'num_ciclos': getattr(e_cush, 'num_ciclos_calibrado', 9)} if e_cush else {'wape_%': 15.9, 'ponderacion_%': 100, 'num_ciclos': 9}
+            dais_info = {'wape_%': getattr(e_dais, 'wape_pct', 11.1) or 11.1, 'ponderacion_%': int(getattr(e_dais, 'alpha_calibrado', 1.0) * 100), 'num_ciclos': getattr(e_dais, 'num_ciclos_calibrado', 9)} if e_dais else {'wape_%': 11.1, 'ponderacion_%': 100, 'num_ciclos': 9}
+            nov_info = {'wape_%': getattr(e_nov, 'wape_pct', 21.0) or 21.0, 'ponderacion_%': int(getattr(e_nov, 'alpha_calibrado', 1.0) * 100), 'num_ciclos': getattr(e_nov, 'num_ciclos_calibrado', 9)} if e_nov else {'wape_%': 21.0, 'ponderacion_%': 100, 'num_ciclos': 9}
+            glob_info = {'wape_%': 16.0, 'ponderacion_%': int(getattr(cfg.gobernanza, 'alpha_global_default', 1.0) * 100), 'num_ciclos': getattr(cfg.gobernanza, 'num_ciclos_global_default', 9)}
+            badge_glob = _fmt_wape_badge(glob_info, "Calibrado")
+
+        badge_cush = _fmt_wape_badge(cush_info, "WAPE: 15.9%")
+        badge_dais = _fmt_wape_badge(dais_info, "WAPE: 11.1%")
+        badge_nov = _fmt_wape_badge(nov_info, "WAPE: 21.0%")
 
         # 1. Tarjetas Fiori Horizon de estado (SE MUESTRAN UNA SOLA VEZ AL INICIO DE TAB 1)
         render_fiori_kpi_cards([
@@ -87,7 +105,7 @@ def render_accuracy_module(db):
                 "title": "Cushion",
                 "value": f"{cush_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
-                "badge": f"WAPE: {cush_info.get('wape_%', 0):.1f}%",
+                "badge": badge_cush,
                 "badge_bg": "#ECFDF5",
                 "badge_color": "#047857",
                 "subtext": f"{cush_info.get('num_ciclos', 9)} lotes analizados"
@@ -96,7 +114,7 @@ def render_accuracy_module(db):
                 "title": "Daisy",
                 "value": f"{dais_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
-                "badge": f"WAPE: {dais_info.get('wape_%', 0):.1f}%",
+                "badge": badge_dais,
                 "badge_bg": "#ECFDF5",
                 "badge_color": "#047857",
                 "subtext": f"{dais_info.get('num_ciclos', 9)} lotes analizados"
@@ -105,7 +123,7 @@ def render_accuracy_module(db):
                 "title": "Novelty",
                 "value": f"{nov_info.get('ponderacion_%', 100)}%",
                 "subvalue": "recientes",
-                "badge": f"WAPE: {nov_info.get('wape_%', 0):.1f}%",
+                "badge": badge_nov,
                 "badge_bg": "#ECFDF5",
                 "badge_color": "#047857",
                 "subtext": f"{nov_info.get('num_ciclos', 9)} lotes analizados"

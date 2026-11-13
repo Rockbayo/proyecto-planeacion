@@ -581,14 +581,22 @@ def cargar_parametros_calibrados():
                 "bias_%": esp_obj.bias_pct
             }
         if por_flor_cfg:
+            wapes_validos = [v['wape_%'] for v in por_flor_cfg.values() if v.get('wape_%') is not None]
+            global_wape = round(sum(wapes_validos) / len(wapes_validos), 2) if wapes_validos else 16.0
             return {
                 "por_flor": por_flor_cfg,
-                "global": {"alpha": cfg.gobernanza.alpha_global_default, "ponderacion_%": int(cfg.gobernanza.alpha_global_default * 100), "num_ciclos": cfg.gobernanza.num_ciclos_global_default, "wape_%": None, "bias_%": None},
+                "global": {
+                    "alpha": cfg.gobernanza.alpha_global_default,
+                    "ponderacion_%": int(cfg.gobernanza.alpha_global_default * 100),
+                    "num_ciclos": cfg.gobernanza.num_ciclos_global_default,
+                    "wape_%": global_wape,
+                    "bias_%": 0.0
+                },
                 "alpha": cfg.gobernanza.alpha_global_default,
                 "ponderacion_%": int(cfg.gobernanza.alpha_global_default * 100),
                 "num_ciclos": cfg.gobernanza.num_ciclos_global_default,
                 "fecha_calibracion": "SSOT SQLite",
-                "wape_%": None,
+                "wape_%": global_wape,
                 "origen": "Parametros SQLite (Gobernanza)"
             }
     except Exception:
