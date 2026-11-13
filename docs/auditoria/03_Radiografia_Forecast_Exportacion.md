@@ -128,19 +128,34 @@ Calculadas sobre el segmento filtrado según el nivel de granularidad selecciona
 
 ---
 
-### 3.3. Fórmulas de Construcción de los 3 Tramos (`mva_service.py` & `forecast_service.py`)
+### 3.3. Modelo Matemático de Interacción de los 3 Tramos y el Plan de Producción
 
-- **Tramo 1 (Inventario en Suelo, Semanas 1 a 10):**
-  $$\text{Tallos}(v, s) = \sum_{\text{lote } \in v} \text{PlantasSembradas}_{\text{lote}} \times c_i^{\text{suavizado}}$$
-  donde $c_i^{\text{suavizado}}$ es el porcentaje del corte diario $i \in [1, 15]$ que cae en la semana ISO $s$, a partir de $\text{FechaSiembra} + \text{DíasInicio}^{\text{suavizado}}$.
+El motor de proyección integra de forma secuencial y sin solapamiento las tres fuentes de oferta:
 
-- **Tramo 2 (Enraizamiento Ejecutado, Semanas 11 a 14):**
-  $$\text{Tallos}(v, s) = \sum_{\text{banco}} \text{EsquejesReales}_{\text{banco}} \times c_i^{\text{suavizado}}$$
-  calculado únicamente para esquejes reales con siembra estimada no registrada aún en suelo ($\text{SemanaSiembra} = \text{SemanaEnraizamiento} + 3\text{ semanas}$).
+$$\text{Oferta}(v, s) = \text{Oferta}_{T1}(v, s) + \text{Oferta}_{T2}(v, s) + \text{Oferta}_{T3}(v, s)$$
 
-- **Tramo 3 (Material Vegetal MVA, Semanas 15 en adelante):**
-  $$\text{Tallos}(v, s) = \sum_{\text{pedido}} \text{EsquejesMVA}_{\text{pedido}} \times c_i^{\text{suavizado}}$$
-  proyectado a partir de las semanas futuras de siembra planificada ($\text{SemanaSiembra} = \text{SemanaPedido} + 4\text{ semanas}$).
+#### A. Tramo 1: Suelo (Lotes Vivos en Campo, Semanas $S_0$ a $S_0 + 9$)
+Calculado a partir de los lotes en estado `EN_PRODUCCION` en SQLite (`siembras`):
+$$\text{Oferta}_{T1}(v, s) = \sum_{\text{lote} \in v} \text{Plantas}_{\text{lote}} \times c_{v, i}^{\text{suavizado}}$$
+donde el día de corte $i \in [1, 15]$ cae dentro de la semana ISO $s$, a partir de $\text{FechaSiembra} + D_v^{\text{suavizado}}$.
+
+#### B. Tramo 2: Propagación (Enraizamiento Real en Plataforma, Semanas $S_0 + 10$ a $S_0 + 13$)
+Calculado a partir de los esquejes reales clavados en bancos (`ejecucion_enraizamiento`):
+$$\text{SemanaSiembraEstimada} = \text{SemanaEnraizamiento} + 3\text{ semanas}$$
+$$\text{Oferta}_{T2}(v, s) = \sum_{\text{banco} \in v} \text{EsquejesReales}_{\text{banco}} \times c_{v, i}^{\text{suavizado}}$$
+*Condición de no solapamiento:* Se incluye **únicamente si la siembra estimada aún no ha sido registrada físicamente en las camas de suelo** ($\text{SemanaSiembraEstimada} \notin \text{SemanasEnSuelo}$).
+
+#### C. Tramo 3: MVA (Material Vegetal Planificado, Semanas $S_0 + 14$ a $S_{52/91}$)
+Calculado a partir del Pedido Consolidado Maestro (`pedidos_consolidados`):
+$$\text{SemanaSiembraPlaneada} = \text{SemanaPedidoMVA} + 4\text{ semanas}$$
+$$\text{Oferta}_{T3}(v, s) = \sum_{\text{pedido} \in v} \text{EsquejesMVA}_{\text{pedido}} \times c_{v, i}^{\text{suavizado}}$$
+*Condición de frontera:* Aplica exclusivamente para semanas de cosecha posteriores a la ventana cubierta por los tramos 1 y 2, garantizando continuidad agronómica perfecta sin baches ni doble conteo.
+
+#### D. Dinámica de Suavización Exponencial Aplicada
+Para cada variedad $v$ perteneciente a una especie $F \in \{\text{Cushion, Daisy, Novelty}\}$:
+$$A_v^{\text{suav}} = \alpha_F \cdot \overline{Y}_{v, N_F} + (1 - \alpha_F) \cdot \overline{Y}_{v, \text{hist}}$$
+$$D_v^{\text{suav}} = \text{round}\left(\alpha_F \cdot D_{v, N_F} + (1 - \alpha_F) \cdot D_{v, \text{hist}}\right)$$
+$$c_{v, i}^{\text{suav}} = \alpha_F \cdot c_{v, i, N_F} + (1 - \alpha_F) \cdot c_{v, i, \text{hist}}, \quad \forall i \in [1, 15]$$
 
 ---
 

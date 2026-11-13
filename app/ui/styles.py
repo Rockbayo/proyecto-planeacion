@@ -275,7 +275,7 @@ def render_fiori_table_html(
         meta_cols = [c for c in cols if c not in numeric_cols]
 
     html_parts = []
-    style_container = f'max-height: {max_height}; overscroll-behavior: contain;' if max_height else 'overscroll-behavior: contain;'
+    style_container = f'max-height: {max_height}; overscroll-behavior: contain; padding-top: 0 !important;' if max_height else 'overscroll-behavior: contain; padding-top: 0 !important;'
     html_parts.append(f'<div class="fiori-table-container" style="{style_container}">')
     html_parts.append('<table class="fiori-table">')
 

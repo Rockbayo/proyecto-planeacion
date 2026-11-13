@@ -794,6 +794,55 @@ a[data-testid="stBaseButton-secondary"]:hover * {
     fill: #FFFFFF !important;
 }
 
+/* Excluir explícitamente los iconos de tooltip / ayuda (?) del estilo de botón cuadrado */
+[data-testid="stTooltipIcon"] button,
+[data-testid="stTooltipHoverTarget"] button,
+.stTooltipIcon button,
+[data-testid="stHelpButton"] button,
+div[data-testid="stTooltipIcon"] button,
+span[data-testid="stTooltipIcon"] button,
+[data-testid="stTooltipIcon"] [data-testid="stBaseButton-secondary"],
+[data-testid="stTooltipHoverTarget"] [data-testid="stBaseButton-secondary"] {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    min-height: auto !important;
+    height: auto !important;
+    line-height: normal !important;
+    color: #64748B !important;
+}
+
+[data-testid="stTooltipIcon"] button *,
+[data-testid="stTooltipHoverTarget"] button *,
+.stTooltipIcon button *,
+[data-testid="stHelpButton"] button *,
+div[data-testid="stTooltipIcon"] button *,
+span[data-testid="stTooltipIcon"] button * {
+    color: #64748B !important;
+    fill: #64748B !important;
+}
+
+[data-testid="stTooltipIcon"] button:hover,
+[data-testid="stTooltipHoverTarget"] button:hover,
+.stTooltipIcon button:hover,
+[data-testid="stHelpButton"] button:hover {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: #1E293B !important;
+}
+
+[data-testid="stTooltipIcon"] button:hover *,
+[data-testid="stTooltipHoverTarget"] button:hover *,
+.stTooltipIcon button:hover *,
+[data-testid="stHelpButton"] button:hover * {
+    color: #1E293B !important;
+    fill: #1E293B !important;
+}
+
 /* Estado Focus / Active */
 button[data-testid="baseButton-primary"]:active,
 button[data-testid="baseButton-secondary"]:active,
@@ -950,8 +999,9 @@ div[data-testid="stDataFrame"] div[role="columnheader"] {
 
 /* Tablas Ejecutivas HTML (.fiori-table) */
 .fiori-table-container {
-    overflow: auto;
-    overscroll-behavior: contain;
+    overflow: auto !important;
+    overscroll-behavior: contain !important;
+    padding-top: 0 !important;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     background: var(--bg-surface);
@@ -961,21 +1011,24 @@ div[data-testid="stDataFrame"] div[role="columnheader"] {
 
 .fiori-table {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
     font-size: 0.84rem;
     color: var(--text-primary);
     background-color: var(--bg-surface);
 }
 
+.fiori-table thead,
 .fiori-table thead tr {
-    background-color: #F8FAFC;
-    border-bottom: 2px solid var(--border-subtle);
-    position: sticky;
-    top: 0;
-    z-index: 10;
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 10 !important;
 }
 
 .fiori-table th {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 10 !important;
     padding: 10px 12px;
     font-size: 12px;
     font-weight: 600;
@@ -983,9 +1036,12 @@ div[data-testid="stDataFrame"] div[role="columnheader"] {
     text-transform: uppercase;
     letter-spacing: 0.03em;
     white-space: nowrap;
+    background: #F8FAFC !important;
+    background-color: #F8FAFC !important;
+    border-top: none !important;
     border-bottom: 1px solid var(--border-subtle);
     border-right: none;
-    background-color: #F8FAFC;
+    box-shadow: 0 1px 0 #CBD5E1 !important;
 }
 
 .fiori-table th.th-total {
