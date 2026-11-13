@@ -472,3 +472,105 @@ def render_parametrizacion_module(db: Session):
                     invalidate_config_cache()
                     st.success("Sincronización completada:\n- " + "\n- ".join(res_sync))
                     st.rerun()
+
+        # Carga Manual de Insumos Maestros (Excel / CSV)
+        st.markdown("---")
+        st.markdown("###### Carga y Actualización de Archivos Maestros")
+        st.caption("Carga nuevas versiones de archivos operativos para actualizar el catálogo de variedades, plano de siembras o pedido consolidado.")
+
+        col_ins1, col_ins2, col_ins3 = st.columns(3)
+        with col_ins1:
+            with st.container(border=True):
+                st.markdown("##### Catálogo de Variedades", help="Maestro oficial de especies, colores y variedades.")
+                from app.models.models import Variedad
+                from app.services.variedad_service import procesar_archivos_variedades
+                total_catalog = db.query(Variedad).count()
+                st.info(f"**Registradas:** {total_catalog:,} variedades")
+
+                if "ver_upload_vars_param" not in st.session_state:
+                    st.session_state["ver_upload_vars_param"] = 0
+
+                uploaded_vars = st.file_uploader(
+                    "Cargar Listado(s) de Variedades",
+                    type=["xlsx", "xls"],
+                    accept_multiple_files=True,
+                    key=f"upload_vars_param_{st.session_state['ver_upload_vars_param']}"
+                )
+                if uploaded_vars:
+                    if st.button("Procesar Catálogo de Variedades", use_container_width=True, key="btn_proc_vars_param"):
+                        with st.spinner("Procesando listados de variedades..."):
+                            res = procesar_archivos_variedades(uploaded_vars, db)
+                            st.session_state["ver_upload_vars_param"] += 1
+                            st.success(f"Catálogo actualizado: {res.get('total_en_db', 0)} variedades.")
+                            st.toast("Catálogo de Variedades actualizado exitosamente.")
+                            st.rerun()
+
+        with col_ins2:
+            with st.container(border=True):
+                st.markdown("##### Plano de Siembra", help="Inventario vivo actual en camas de cultivo.")
+                last_file = "Ninguno"
+                if os.path.exists("last_dataset_name.txt"):
+                    with open("last_dataset_name.txt", "r") as f:
+                        last_file = f.read().strip() or "Ninguno"
+                st.info(f"**Archivo en Uso:** `{last_file}`")
+
+                if "ver_upload_siembras_param" not in st.session_state:
+                    st.session_state["ver_upload_siembras_param"] = 0
+
+                uploaded_file = st.file_uploader(
+                    "Cargar nuevo archivo de Siembras",
+                    type=["xlsx", "xls"],
+                    key=f"upload_siembras_param_{st.session_state['ver_upload_siembras_param']}"
+                )
+                if uploaded_file is not None:
+                    if st.button("Procesar Siembras", use_container_width=True, key="btn_proc_siembras_param"):
+                        with st.spinner("Validando y procesando archivo de siembras..."):
+                            import openpyxl
+                            uploaded_file.seek(0)
+                            wb_chk = openpyxl.load_workbook(uploaded_file, read_only=True)
+                            sheets_chk = wb_chk.sheetnames
+                            wb_chk.close()
+                            if "Export" not in sheets_chk:
+                                st.error(f"El archivo '{uploaded_file.name}' no tiene la hoja 'Export'.")
+                            else:
+                                file_path = "Siembra Actual (16).xlsx"
+                                uploaded_file.seek(0)
+                                with open(file_path, "wb") as f:
+                                    f.write(uploaded_file.getbuffer())
+                                with open("last_dataset_name.txt", "w") as f:
+                                    f.write(uploaded_file.name)
+                                from scripts.ingestar_siembra import ingestar_siembra_actual
+                                ingestar_siembra_actual()
+                                st.session_state["ver_upload_siembras_param"] += 1
+                                st.success(f"Datos de siembra actualizados desde '{uploaded_file.name}'.")
+                                st.toast("Archivo de siembras actualizado exitosamente.")
+                                st.rerun()
+
+        with col_ins3:
+            with st.container(border=True):
+                st.markdown("##### Pedido Consolidado", help="Compromisos de entrega y horizonte MVA.")
+                from app.models.models import PedidoConsolidado
+                has_pedidos = (db.query(PedidoConsolidado).count() > 0) if db else os.path.exists("PedidoConsolidado_master.xlsx")
+                st.info("**Pedido Vigente:** Disponible en plataforma." if has_pedidos else "**Pedido:** No registrado.")
+
+                if "ver_upload_pedido_param" not in st.session_state:
+                    st.session_state["ver_upload_pedido_param"] = 0
+
+                uploaded_pedido = st.file_uploader(
+                    "Cargar nuevo Pedido Consolidado",
+                    type=["xlsx", "xls"],
+                    key=f"upload_pedido_param_{st.session_state['ver_upload_pedido_param']}"
+                )
+                if uploaded_pedido is not None:
+                    if st.button("Procesar y Sincronizar Pedido", type="primary", use_container_width=True, key="btn_proc_pedido_param"):
+                        with st.spinner("Sincronizando pedido consolidado..."):
+                            from app.services.mva_service import sincronizar_pedido_consolidado_master
+                            res_sync = sincronizar_pedido_consolidado_master(uploaded_pedido)
+                            if res_sync.get("status") == "success":
+                                st.cache_data.clear()
+                                st.session_state["ver_upload_pedido_param"] += 1
+                                st.success("Pedido Consolidado sincronizado exitosamente.")
+                                st.toast("Pedido Consolidado sincronizado con éxito.")
+                                st.rerun()
+                            else:
+                                st.error(f"Error procesando pedido: {res_sync.get('message', 'Desconocido')}")

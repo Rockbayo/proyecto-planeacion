@@ -152,7 +152,8 @@ def render_fiori_app_header(
     status_type: str = "ok",
     module_key: str = "default",
     export_df: pd.DataFrame = None,
-    export_filename: str = "Reporte_Planeacion.csv"
+    export_filename: str = "Reporte_Planeacion.csv",
+    status_tooltip: str = ""
 ) -> str:
     """
     Renderiza la Top Bar Ejecutiva Fija (Shellbar 48px) de alta densidad.
@@ -171,6 +172,7 @@ def render_fiori_app_header(
         "err": "background: #FEF2F2; color: #B91C1C; border: 1px solid #FCA5A5; font-weight: 700;"
     }
     badge_style = badge_styles.get(status_type, badge_styles["info"])
+    title_attr = f'title="{html.escape(status_tooltip)}"' if status_tooltip else f'title="{html.escape(status_badge)}"'
 
     shellbar_html = f"""
     <div class="fiori-fixed-shellbar">
@@ -183,7 +185,7 @@ def render_fiori_app_header(
         <div class="shellbar-right">
             <span class="shellbar-pill-week">{week_str}</span>
             <span class="shellbar-pill-role">{user_role}</span>
-            <span class="shellbar-pill-status" style="{badge_style}">{status_badge}</span>
+            <span class="shellbar-pill-status" style="{badge_style}" {title_attr}>{status_badge}</span>
         </div>
     </div>
     """

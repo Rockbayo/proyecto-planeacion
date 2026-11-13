@@ -244,6 +244,23 @@ meta = MODULE_METADATA.get(modulo, {
     "badge_type": "info"
 })
 
+sop_tooltip = ""
+if modulo in ["Inicio / Dashboard S&OP", "Dashboard General"]:
+    ds_name = "Siembra Actual (16).xlsx"
+    if os.path.exists("last_dataset_name.txt"):
+        try:
+            with open("last_dataset_name.txt", "r") as f:
+                c = f.read().strip()
+                if c:
+                    ds_name = c
+        except Exception:
+            pass
+    try:
+        cnt_vars = db.query(Variedad).filter(Variedad.activo == True).count()
+    except Exception:
+        cnt_vars = 515
+    sop_tooltip = f"{cnt_vars:,} variedades registradas | Archivo: {ds_name} | Pedido Vigente"
+
 # Nivel 2: Cabecera Limpia de Sección
 render_fiori_app_header(
     breadcrumb=meta["breadcrumb"],
@@ -251,7 +268,8 @@ render_fiori_app_header(
     subtitle=meta["subtitle"],
     status_badge=meta["badge"],
     status_type=meta["badge_type"],
-    module_key=modulo.replace(" ", "_").lower()
+    module_key=modulo.replace(" ", "_").lower(),
+    status_tooltip=sop_tooltip
 )
 
 from app.ui.curvas_ui import render_curvas_module
@@ -262,196 +280,6 @@ from app.ui.ocupacion_ui import render_ocupacion_module
 if modulo in ["Inicio / Dashboard S&OP", "Dashboard General"]:
     from app.ui.dashboard_sop_ui import render_dashboard_sop_home
     render_dashboard_sop_home(db, engine)
-
-    st.divider()
-    st.subheader("Carga de Insumos Maestros", help="Archivos base y catálogos de sincronización institucional para toda la plataforma.")
-
-    col_ins1, col_ins2, col_ins3 = st.columns(3)
-
-    with col_ins1:
-        with st.container(border=True):
-            st.markdown("#### Catálogo de Variedades", help="Maestro oficial de especies, colores y variedades.")
-
-            total_catalog = db.query(Variedad).count()
-
-            flores_count = pd.read_sql("SELECT flor, count(*) as cant FROM variedades GROUP BY flor", engine)
-
-            flores_str = ", ".join([f"{r['flor']}: {r['cant']}" for _, r in flores_count.iterrows()]) if not flores_count.empty else "Ninguna"
-
-
-            if total_catalog > 0:
-
-                st.info(f"**Registradas:** {total_catalog:,} variedades\n\n*{flores_str}*")
-
-            else:
-
-                st.warning("No hay catálogo de variedades registrado.")
-
-
-            if "ver_upload_vars" not in st.session_state:
-
-                st.session_state["ver_upload_vars"] = 0
-
-            if "flash_vars_success" in st.session_state:
-
-                st.success(st.session_state.pop("flash_vars_success"))
-
-
-            uploaded_vars = st.file_uploader(
-
-                "Cargar Listado(s) de Variedades",
-
-                type=["xlsx", "xls"],
-
-                accept_multiple_files=True,
-
-                key=f"upload_vars_{st.session_state['ver_upload_vars']}"
-
-            )
-
-            if uploaded_vars:
-
-                if st.button("Procesar Catálogo de Variedades", width="stretch", key="btn_proc_vars"):
-
-                    with st.spinner("Procesando listados de variedades..."):
-
-                        from app.services.variedad_service import procesar_archivos_variedades
-
-                        res = procesar_archivos_variedades(uploaded_vars, db)
-
-                        st.session_state["ver_upload_vars"] += 1
-
-                        st.session_state["flash_vars_success"] = f"Catálogo actualizado con éxito: {res.get('total_en_db', 0)} variedades en total ({res.get('insertadas', 0)} nuevas, {res.get('actualizadas', 0)} actualizadas)."
-
-                        st.toast("Catálogo de Variedades actualizado exitosamente.")
-
-                        st.rerun()
-
-
-    with col_ins2:
-        with st.container(border=True):
-            st.markdown("#### Plano de Siembra", help="Inventario vivo actual en camas de cultivo.")
-
-            if os.path.exists("last_dataset_name.txt"):
-
-                with open("last_dataset_name.txt", "r") as f:
-
-                    last_file = f.read().strip()
-
-            else:
-
-                last_file = "Ninguno"
-
-
-            st.info(f"**Archivo en Uso:** {last_file}\n\n*Base oficial de camas sembradas*")
-
-
-            if "ver_upload_siembras" not in st.session_state:
-
-                st.session_state["ver_upload_siembras"] = 0
-
-            if "flash_siembras_success" in st.session_state:
-
-                st.success(st.session_state.pop("flash_siembras_success"))
-
-
-            uploaded_file = st.file_uploader(
-
-                "Cargar nuevo archivo de Siembras",
-
-                type=["xlsx", "xls"],
-
-                key=f"upload_siembras_{st.session_state['ver_upload_siembras']}"
-
-            )
-
-            if uploaded_file is not None:
-                if st.button("Procesar Siembras", width="stretch", key="btn_proc_siembras"):
-                    with st.spinner("Validando y procesando archivo de siembras..."):
-                        sheets_chk = []
-                        try:
-                            import openpyxl
-                            uploaded_file.seek(0)
-                            wb_chk = openpyxl.load_workbook(uploaded_file, read_only=True)
-                            sheets_chk = wb_chk.sheetnames
-                            wb_chk.close()
-                        except Exception:
-                            sheets_chk = []
-
-                        if "Export" not in sheets_chk:
-                            st.error(f"El archivo '{uploaded_file.name}' no corresponde al formato de Siembras en Suelo (falta la hoja 'Export'). Si es un Pedido Consolidado de Esquejes, cárgalo en la tarjeta contigua 'Pedido Consolidado'.")
-                        else:
-                            file_path = "Siembra Actual (16).xlsx"
-                            uploaded_file.seek(0)
-                            with open(file_path, "wb") as f:
-                                f.write(uploaded_file.getbuffer())
-
-                            with open("last_dataset_name.txt", "w") as f:
-                                f.write(uploaded_file.name)
-
-                            from scripts.ingestar_siembra import ingestar_siembra_actual
-                            ingestar_siembra_actual()
-
-                            st.session_state["ver_upload_siembras"] += 1
-                            st.session_state["flash_siembras_success"] = f"Datos de siembra actualizados desde '{uploaded_file.name}'."
-                            st.toast("Archivo de siembras actualizado exitosamente.")
-                            st.rerun()
-
-
-    with col_ins3:
-        with st.container(border=True):
-            st.markdown("#### Pedido Consolidado", help="Compromisos de entrega y horizonte MVA.")
-
-            from app.models.models import PedidoConsolidado
-            has_pedidos = (db.query(PedidoConsolidado).count() > 0) if db else os.path.exists("PedidoConsolidado_master.xlsx")
-            if has_pedidos:
-                st.info("**Pedido Vigente:** Disponible en plataforma.\n\n*Horizonte comercial S&OP*")
-            else:
-                st.warning("No hay Pedido Consolidado cargado.")
-
-
-            if "ver_upload_pedido" not in st.session_state:
-
-                st.session_state["ver_upload_pedido"] = 0
-
-            if "flash_pedido_success" in st.session_state:
-
-                st.success(st.session_state.pop("flash_pedido_success"))
-
-
-            uploaded_pedido = st.file_uploader(
-
-                "Cargar nuevo Pedido Consolidado",
-
-                type=["xlsx", "xls"],
-
-                key=f"upload_pedido_{st.session_state['ver_upload_pedido']}"
-
-            )
-
-            if uploaded_pedido is not None:
-                st.caption(f"ℹ️ **Archivo:** `{uploaded_pedido.name}` (Sincroniza semanas y conserva histórico).")
-                if st.button("Procesar y Sincronizar Pedido", type="primary", width="stretch", key="btn_proc_pedido"):
-                    with st.spinner("Sincronizando pedido y preservando semanas históricas..."):
-                        from app.services.mva_service import sincronizar_pedido_consolidado_master
-                        res_sync = sincronizar_pedido_consolidado_master(uploaded_pedido)
-                        if res_sync.get("status") == "success":
-                            obtener_forecast_3_tramos_cached.clear()
-                            st.cache_data.clear()
-                            n_act = len(res_sync['semanas_actualizadas'])
-                            n_hist = len(res_sync['semanas_historicas_preservadas'])
-                            s_min = res_sync['semana_min']
-                            s_max = res_sync['semana_max']
-                            st.session_state["ver_upload_pedido"] += 1
-                            st.session_state["flash_pedido_success"] = f"Pedido sincronizado: {n_act} semanas actualizadas y {n_hist} semanas históricas conservadas (Total: {s_min} a {s_max}, {res_sync['total_variedades']} variedades)."
-                            st.toast("Pedido Consolidado sincronizado con éxito.")
-                            st.rerun()
-                        else:
-                            st.error(f"Error procesando pedido: {res_sync.get('message', 'Desconocido')}")
-
-
-    st.divider()
-
 
 elif modulo == "Curvas e Índices (Campo)":
 
