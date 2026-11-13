@@ -750,7 +750,7 @@ def render_ocupacion_module(db):
                 min_fs = date.today()
                 max_fs = date.today()
 
-            c_fdate1, c_fdate2, c_fdate3 = st.columns([2.0, 2.8, 2.2])
+            c_fdate1, c_fdate2, c_fdate3 = st.columns([2.0, 2.8, 2.2], vertical_alignment="bottom")
             with c_fdate1:
                 modo_fecha = st.radio(
                     "Filtro por Fecha de Siembra:",
@@ -768,7 +768,6 @@ def render_ocupacion_module(db):
                 f_desde = max_fs - timedelta(days=6)
                 f_hasta = max_fs
                 with c_fdate2:
-                    st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
                     st.info(f"**Ventana Reciente:** {f_desde.strftime('%d/%m/%Y')} al {f_hasta.strftime('%d/%m/%Y')}")
             elif modo_fecha == "Rango Personalizado":
                 with c_fdate2:
@@ -786,7 +785,6 @@ def render_ocupacion_module(db):
                             f_desde, f_hasta = rango_input[0], rango_input[0]
 
             with c_fdate3:
-                st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
                 st.caption(
                     f"**Inventario Vivo en Suelo:**\n"
                     f"Siembras registradas desde **{min_fs.strftime('%d/%m/%Y')}** hasta **{max_fs.strftime('%d/%m/%Y')}**."
@@ -876,8 +874,6 @@ def render_ocupacion_module(db):
                         key="btn_down_ced_excel"
                     )
 
-                st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
-
                 # Layout Dividido: Tabla interactiva a la izquierda, Vista Previa Fiel a la derecha
                 c_tbl, c_prev = st.columns([1.65, 1.15])
 
@@ -896,7 +892,7 @@ def render_ocupacion_module(db):
                         "Temporada": c['temporada']
                     } for c in cedulas_filtradas])
 
-                    render_fiori_table_html(df_tbl_display, max_height="320px")
+                    render_fiori_table_html(df_tbl_display, max_height="520px")
 
                     # Selector de cama para previsualizar
                     opciones_prev = [f"{c['concat']} — {c['variedad']} (Cama {c['cama']}, Bloque {c['bloque']})" for c in cedulas_filtradas]

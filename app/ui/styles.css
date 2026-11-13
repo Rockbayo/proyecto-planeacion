@@ -203,8 +203,22 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) {
 }
 
 section[data-testid="stSidebar"][aria-expanded="true"] [data-testid="stSidebarUserContent"],
-section[data-testid="stSidebar"]:not([aria-expanded="false"]) [data-testid="stSidebarUserContent"] {
-    padding: 1rem 0.75rem !important;
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) [data-testid="stSidebarUserContent"],
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+    padding: 1rem 0.75rem 0.5rem 0.75rem !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 100vh !important;
+    height: 100% !important;
+    box-sizing: border-box !important;
+}
+
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div[data-testid="stVerticalBlock"] {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-height: calc(100vh - 2rem) !important;
+    box-sizing: border-box !important;
 }
 
 /* En modo expandido: elementos de navegación limpios tipo botón en gris acero */
@@ -416,16 +430,31 @@ section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio
     margin-bottom: 6px;
 }
 
-/* Ficha de créditos y autoría en la barra lateral */
+/* Espaciador flexible del panel lateral para anclar créditos al final */
+.sidebar-spacer,
+div:has(> .sidebar-spacer),
+div[data-testid="stElementContainer"]:has(.sidebar-spacer) {
+    flex: 1 1 auto !important;
+    min-height: 1rem !important;
+}
+
+/* Ficha de créditos y autoría en la barra lateral: fijada al fondo */
+div:has(> .sidebar-credits-card),
+div:has(> .sidebar-expanded-only.sidebar-credits-card),
+div[data-testid="stElementContainer"]:has(.sidebar-credits-card) {
+    margin-top: auto !important;
+    padding-top: 0.5rem !important;
+}
+
 .sidebar-credits-card {
-    background-color: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-radius: var(--radius-md);
-    padding: 8px 10px;
-    margin-top: 1.25rem;
-    margin-bottom: 0.5rem;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-    text-align: left;
+    background-color: #F8FAFC !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: var(--radius-md) !important;
+    padding: 8px 10px !important;
+    margin-top: auto !important;
+    margin-bottom: 0.25rem !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    text-align: left !important;
 }
 
 /* 1. OPTIMIZACIÓN TOTAL DE PANTALLA (CERO MÁRGENES MUERTOS Y CERO SCROLL PARÁSITO) */
@@ -1036,7 +1065,7 @@ div[data-testid="stDataFrame"],
 [data-testid="stDataEditor"],
 div[data-testid="stDataEditor"],
 .dvn-scroller {
-    max-height: 480px !important; /* Límite para que no sean infinitas */
+    max-height: 580px !important; /* Límite ampliado para aprovechar la vista completa de pantalla */
     height: auto !important;
     min-height: 0 !important;
     overflow-y: auto !important;
@@ -1049,7 +1078,7 @@ div[data-testid="stDataEditor"],
 .fiori-table-container.fiori-table-short,
 .fiori-table-wrapper.fiori-table-short,
 .fiori-table-short {
-    max-height: 480px !important;
+    max-height: 580px !important;
     height: auto !important;
     min-height: 0 !important;
     overflow-y: visible !important;

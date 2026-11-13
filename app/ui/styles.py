@@ -245,7 +245,7 @@ def render_fiori_table_html(
     total_col="TOTAL",
     total_row_val="TOTAL GENERAL",
     total_row_col="Variedad",
-    max_height="480px",
+    max_height="580px",
     meta_cols=None,
     highlight_dif=False,
     highlight_pct=False,
@@ -295,7 +295,7 @@ def render_fiori_table_html(
     else:
         style_container = (
             "height: auto !important; "
-            "max-height: 480px !important; "
+            "max-height: 580px !important; "
             "min-height: 0 !important; "
             "overflow-y: visible !important; "
             "overflow-x: auto !important; "

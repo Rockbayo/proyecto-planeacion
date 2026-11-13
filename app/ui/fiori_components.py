@@ -125,7 +125,10 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
             on_change=_on_sidebar_nav
         )
 
-        # Ficha técnica de autoría y créditos empresariales (Solo modo expandido)
+        # Espaciador flexible para empujar la ficha técnica de autoría al final del panel lateral
+        st.markdown('<div class="sidebar-spacer"></div>', unsafe_allow_html=True)
+
+        # Ficha técnica de autoría y créditos empresariales (Fijada al final del panel lateral en modo expandido)
         credits_html = """
         <div class="sidebar-expanded-only sidebar-credits-card">
             <div style="font-weight: 700; font-size: 0.80rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</div>
@@ -452,7 +455,7 @@ def render_dashboard_kpi_cards(engine, db):
                     "Área Ocupada (m²)": "{:,.1f} m²",
                     "% del Cultivo": "{:,.1f}%"
                 },
-                max_height="280px"
+                max_height="520px"
             )
         else:
             st.info("No hay datos de siembras registradas en el plano actual.")

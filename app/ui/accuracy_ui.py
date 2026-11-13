@@ -399,7 +399,7 @@ def render_accuracy_module(db):
                         "Tallos Ganados en Exactitud": "{:+,.0f}"
                     },
                     highlight_dif=True,
-                    max_height="280px"
+                    max_height="540px"
                 )
 
     # =========================================================================
@@ -587,7 +587,7 @@ def render_accuracy_module(db):
                         "Flor Real Poscosecha": "{:,.0f}",
                         "Proyección Estimada": "{:,.0f}"
                     },
-                    max_height="280px"
+                    max_height="540px"
                 )
         else:
             c_tblp1, c_tblp2 = st.columns([3, 1], vertical_alignment="bottom")
@@ -617,7 +617,7 @@ def render_accuracy_module(db):
                     "Flor Real Poscosecha": "{:,.0f}",
                     "Proyección Estimada": "{:,.0f}"
                 },
-                max_height="280px"
+                max_height="540px"
             )
 
     # =========================================================================
@@ -712,7 +712,7 @@ def render_accuracy_module(db):
                     meta_cols=["Semana"],
                     format_dict=formato_cols_display,
                     highlight_pct=True,
-                    max_height="280px"
+                    max_height="540px"
                 )
         else:
             st.info("No se encontraron registros de recepciones en el Data Lake para los filtros seleccionados.")

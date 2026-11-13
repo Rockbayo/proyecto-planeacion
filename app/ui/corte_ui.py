@@ -342,7 +342,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 total_col="Diferencia",
                 highlight_dif=True,
                 highlight_pct=True,
-                max_height="320px"
+                max_height="540px"
             )
 
             st.caption(
@@ -395,7 +395,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 "Duración": "{:d} sem"
             },
             total_col=None,
-            max_height="280px"
+            max_height="540px"
         )
 
         col_tog, col_rst = st.columns([2.5, 1.5], vertical_alignment="bottom")

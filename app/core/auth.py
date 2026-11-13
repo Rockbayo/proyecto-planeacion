@@ -54,7 +54,6 @@ ROLE_PERMISSIONS = {
         "Balance de Oferta y Demanda S&OP",
         "Capacidad y Ocupación",
         "Programación de Enraizamiento",
-        "Plan de Enraizamiento",
         "Pedido Material Vegetal",
         "Curvas e Índices (Campo)",
         "Comité y Actas S&OP",
@@ -69,7 +68,6 @@ ROLE_PERMISSIONS = {
         "Capacidad y Ocupación",
         "Pedido Material Vegetal",
         "Programación de Enraizamiento",
-        "Plan de Enraizamiento",
         "Curvas e Índices (Campo)",
         "Comité y Actas S&OP",
         "Programación y Corte Diario"
@@ -77,7 +75,6 @@ ROLE_PERMISSIONS = {
     RolUsuario.OPERADOR.value: [
         "Inicio / Dashboard S&OP",
         "Programación de Enraizamiento",
-        "Plan de Enraizamiento",
         "Programación y Corte Diario",
         "Curvas e Índices (Campo)"
     ]

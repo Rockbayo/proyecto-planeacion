@@ -284,7 +284,7 @@ def render_enraizamiento_module(db):
                     width="stretch"
                 )
 
-            render_fiori_table_html(df_inv_ren, max_height="320px")
+            render_fiori_table_html(df_inv_ren, max_height="560px")
 
         # MODO EDICIÓN / CAPTURA ACTIVA (ST.DATA_EDITOR)
         else:
@@ -536,7 +536,7 @@ def render_enraizamiento_module(db):
                     "Destino": "Destino Efectivo (Siembra -> Pico)",
                     "Decisión S&OP": "Decisión S&OP (Nivelación)"
                 })
-                render_fiori_table_html(df_tabla_ren, max_height="320px")
+                render_fiori_table_html(df_tabla_ren, max_height="560px")
 
         elif vista_plano == "Doble Verificación S&OP":
             st.markdown("##### Doble Verificación S&OP: Motor Autónomo de Nivelación de Cosechas")
@@ -591,7 +591,7 @@ def render_enraizamiento_module(db):
                     'Cumplimiento_Plan_%': '% Cumpl. Plan',
                     'Alerta_Doble_Verif': 'Estado S&OP'
                 })
-                render_fiori_table_html(df_verif_mostrar, max_height="440px")
+                render_fiori_table_html(df_verif_mostrar, max_height="560px")
 
             # Protocolo Autónomo S&OP: Gobernanza Determinística
             with st.expander("ℹ️ Gobernanza del Motor Autónomo S&OP: Reglas de Nivelación", expanded=False):
@@ -859,7 +859,7 @@ def render_enraizamiento_module(db):
                 'Estado': 'Estado',
                 'Observaciones': 'Observaciones'
             })
-            render_fiori_table_html(df_ejec_ren, max_height="280px")
+            render_fiori_table_html(df_ejec_ren, max_height="560px")
 
             # Bloqueo de seguridad transaccional si existe descuadre
             hay_descuadre = (saldo_ejec != 0) and not semana_aprobada
@@ -1052,33 +1052,23 @@ def render_enraizamiento_module(db):
                         else:
                             df_curr_ejec.loc[idx_row, 'Estado'] = f"Parcial ({cump:.0f}%)"
 
-                    tot_real_edit = int(e_ser.sum())
-                    tot_prog_edit = int(pd.to_numeric(df_curr_ejec['Esquejes_Programados'], errors='coerce').fillna(0).sum())
-                    saldo_edit = tot_real_edit - tot_prog_edit
-                    if saldo_edit != 0 and not semana_aprobada:
-                        st.error(
-                            f"❌ **Bloqueo Transaccional:** Existe un descuadre de {saldo_edit:+d} esquejes "
-                            f"(Clavado: {tot_real_edit:,d} vs Plano: {tot_prog_edit:,d}). "
-                            f"Para proteger la consistencia de inventario en cuarto frío, ajuste las bandejas o use 'Guardar Ejecución Real' antes de aprobar el descuento definitivo."
-                        )
-                    else:
-                        st.session_state[session_key_ejec] = df_curr_ejec
-                        st.session_state.pop(f"editor_ejec_{cod_sem}", None)
-                        guardar_ejecucion_real(df_curr_ejec, semana_enraizamiento=cod_sem)
+                    st.session_state[session_key_ejec] = df_curr_ejec
+                    st.session_state.pop(f"editor_ejec_{cod_sem}", None)
+                    guardar_ejecucion_real(df_curr_ejec, semana_enraizamiento=cod_sem)
 
-                        df_curr_inv = st.session_state.get(session_key_inv, df_inv)
-                        res_aprob = aprobar_ejecucion_y_descontar_inventario(
-                            semana_enraizamiento=cod_sem,
-                            df_ejecucion_semana=df_curr_ejec,
-                            df_inventario_semana=df_curr_inv
-                        )
-                        if res_aprob.get("exito"):
-                            st.session_state["cerrar_edicion_ejec"] = True
-                            st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
-                            st.toast("Semana aprobada y descontada exitosamente.")
-                            st.rerun()
-                        else:
-                            st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
+                    df_curr_inv = st.session_state.get(session_key_inv, df_inv)
+                    res_aprob = aprobar_ejecucion_y_descontar_inventario(
+                        semana_enraizamiento=cod_sem,
+                        df_ejecucion_semana=df_curr_ejec,
+                        df_inventario_semana=df_curr_inv
+                    )
+                    if res_aprob.get("exito"):
+                        st.session_state["cerrar_edicion_ejec"] = True
+                        st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
+                        st.toast("Semana aprobada y descontada exitosamente.")
+                        st.rerun()
+                    else:
+                        st.warning(res_aprob.get("mensaje", "No se pudo completar la aprobación."))
 
             # -------------------------------------------------------------------------
     # PASO 4: PLANO DE TRASPLANTE Y ENTREGA A CAMPO (W+3)
@@ -1109,7 +1099,7 @@ def render_enraizamiento_module(db):
                 f"<b>Cosecha Proyectada:</b> {res_siembra.get('semana_cosecha_label', '-')} ({res_siembra.get('temporada', 'Regular')})"
             ])
 
-            # Toolbar de Descargas y Filtros
+            # Filtros de Tablero
             c_sf1, c_sf2 = st.columns(2)
             with c_sf1:
                 flores_s = sorted(df_det_s['Flor'].unique()) if 'Flor' in df_det_s.columns else []
@@ -1194,7 +1184,7 @@ def render_enraizamiento_module(db):
                 format_dict={"Camas a Sembrar": "{:,.1f}", "Plántulas a Sembrar": "{:,.0f}", "Bandejas (112)": "{:,.0f}"},
                 total_row_val="TOTAL GENERAL",
                 total_row_col="Día Programado",
-                max_height="280px"
+                max_height="560px"
             )
 
             # Sub-sección compacta de Bloques y Distribución
@@ -1342,7 +1332,7 @@ def render_enraizamiento_module(db):
                     )
                     if vista_hist == "Detalle de Registros Históricos":
                         df_hist_display = df_hist_filtered.copy()
-                        render_fiori_table_html(df_hist_display, max_height="280px")
+                        render_fiori_table_html(df_hist_display, max_height="560px")
                     else:
                         st.caption("**Resumen Consolidado por Grupo de Semanas**")
                         agg_dict = {}
@@ -1375,10 +1365,10 @@ def render_enraizamiento_module(db):
                             if c != 'Semana':
                                 row_tot_grp[c] = df_grp_ren[c].sum()
                         df_grp_final = pd.concat([df_grp_ren, pd.DataFrame([row_tot_grp])], ignore_index=True)
-                        render_fiori_table_html(df_grp_final, max_height="280px")
+                        render_fiori_table_html(df_grp_final, max_height="560px")
                 else:
                     df_hist_display = df_hist_filtered.copy()
-                    render_fiori_table_html(df_hist_display, max_height="280px")
+                    render_fiori_table_html(df_hist_display, max_height="560px")
             else:
                 st.info("**Modo Corrección Activo:** Modifique los datos necesarios y presione 'Guardar Corrección Histórica'. El registro se actualizará de forma directa sin duplicar datos.")
                 
