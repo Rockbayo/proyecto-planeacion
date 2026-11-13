@@ -470,13 +470,18 @@ def render_balance_sop_module(db: Session):
 
         # Renderizado HTML Fiori con columnas Concepto y TOTAL congeladas (Estándar IBCS)
         html_bal = []
-        html_bal.append('''
-        <div class="fiori-table-container fiori-table-wrapper fiori-table-short" style="max-height: none !important; height: auto !important; min-height: 0 !important; overflow-y: visible !important; overflow-x: auto !important; padding-top: 0 !important; margin-top: 0 !important; position: relative !important; overscroll-behavior: contain !important; margin-bottom: 1rem !important;">
-          <table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important; height: auto !important; min-height: 0 !important;">
-            <thead>
-              <tr>
-                <th style="padding: 7px 12px; text-align: left; font-weight: 700; white-space: nowrap; border-top: 3px solid transparent; position: sticky; left: 0; top: 0px !important; z-index: 30 !important; background-color: #F8FAFC !important; box-shadow: inset 0 1px 0 #CBD5E1, 1px 2px 0 #CBD5E1 !important;">Concepto</th>
-        ''')
+        html_bal.append(
+            '<div class="fiori-table-container fiori-table-wrapper fiori-table-short" '
+            'style="height: auto !important; max-height: 480px !important; min-height: 0 !important; '
+            'overflow-y: visible !important; overflow-x: auto !important; padding: 0 !important; '
+            'margin: 0 0 1rem 0 !important; position: relative !important; overscroll-behavior: contain !important;">'
+            '<table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important; '
+            'height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;">'
+            '<thead><tr>'
+            '<th style="padding: 7px 12px; text-align: left; font-weight: 700; white-space: nowrap; '
+            'border-top: 3px solid transparent; position: sticky; left: 0; top: 0px !important; z-index: 30 !important; '
+            'background-color: #F8FAFC !important; box-shadow: inset 0 1px 0 #CBD5E1, 1px 2px 0 #CBD5E1 !important;">Concepto</th>'
+        )
         for sem in semanas_futuras:
             sem_lbl = sem_to_display[sem]
             if sem in cfg_t1:
@@ -524,7 +529,7 @@ def render_balance_sop_module(db: Session):
         html_bal.append(f'<td style="position: sticky; right: 0; z-index: 5; background: #EFF6FF !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 12px; text-align: right; color: {tot_col_p}; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_c:.1f}%</td></tr>')
 
         html_bal.append('</tbody></table></div>')
-        st.markdown("".join(html_bal), unsafe_allow_html=True)
+        st.html("".join(html_bal))
 
     # =========================================================================
     # PESTAÑA 2: MATRIZ POR ESPECIE Y VARIEDAD

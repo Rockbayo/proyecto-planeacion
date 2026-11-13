@@ -281,35 +281,33 @@ def render_fiori_table_html(
     is_short = not max_height or str(max_height).strip().lower() in ["none", "auto", "0"]
     if not is_short:
         style_container = (
-            f"max-height: {max_height} !important; "
             f"height: auto !important; "
+            f"max-height: {max_height} !important; "
             f"min-height: 0 !important; "
             f"overflow-y: auto !important; "
             f"overflow-x: auto !important; "
-            f"padding-top: 0 !important; "
-            f"margin-top: 0 !important; "
+            f"padding: 0 !important; "
+            f"margin: 0 0 1rem 0 !important; "
             f"position: relative !important; "
-            f"overscroll-behavior: contain !important; "
-            f"margin-bottom: 1rem !important;"
+            f"overscroll-behavior: contain !important;"
         )
         container_cls = "fiori-table-container fiori-table-wrapper"
     else:
         style_container = (
-            "max-height: none !important; "
             "height: auto !important; "
+            "max-height: 480px !important; "
             "min-height: 0 !important; "
             "overflow-y: visible !important; "
             "overflow-x: auto !important; "
-            "padding-top: 0 !important; "
-            "margin-top: 0 !important; "
+            "padding: 0 !important; "
+            "margin: 0 0 1rem 0 !important; "
             "position: relative !important; "
-            "overscroll-behavior: contain !important; "
-            "margin-bottom: 1rem !important;"
+            "overscroll-behavior: contain !important;"
         )
         container_cls = "fiori-table-container fiori-table-wrapper fiori-table-short"
 
     html_parts.append(f'<div class="{container_cls}" style="{style_container}">')
-    html_parts.append('<table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important; height: auto !important; min-height: 0 !important;">')
+    html_parts.append('<table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;">')
 
     # thead sticky sellado
     html_parts.append('<thead><tr>')
@@ -451,7 +449,10 @@ def render_fiori_table_html(
         html_parts.append('</tr>')
 
     html_parts.append('</tbody></table></div>')
-    st.markdown("".join(html_parts), unsafe_allow_html=True)
+    try:
+        st.html("".join(html_parts))
+    except Exception:
+        st.markdown("".join(html_parts), unsafe_allow_html=True)
 
 
 def render_fiori_status_band(items: list, margin: str = "4px 0 10px 0"):

@@ -1049,7 +1049,7 @@ div[data-testid="stDataEditor"],
 .fiori-table-container.fiori-table-short,
 .fiori-table-wrapper.fiori-table-short,
 .fiori-table-short {
-    max-height: none !important;
+    max-height: 480px !important;
     height: auto !important;
     min-height: 0 !important;
     overflow-y: visible !important;
