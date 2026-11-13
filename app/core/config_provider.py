@@ -21,6 +21,42 @@ from app.models.config_models import (
 
 logger = logging.getLogger(__name__)
 
+# =============================================================================
+# DICCIONARIO MAESTRO DE PALETA CROMÁTICA CORPORATIVA S&OP (MINERAL / ANODIZADA)
+# =============================================================================
+COLORES_TRAMOS_SOP = {
+    "inventario": "#0F766E",       # Inventario en Suelo / Real (Verde Petróleo)
+    "enraizamiento": "#B45309",    # Enraizamiento / En Proceso (Cobre Tostado)
+    "pedido": "#1E40AF",           # Pedido MVA / Proyección (Azul Cobalto Acero)
+    "plan_maestro": "#0F172A",     # Plan Maestro / Meta / Capacidad (Grafito Profundo)
+    "1. Inventario en Suelo": "#0F766E",
+    "2. Enraizamiento": "#B45309",
+    "3. Pedido MVA": "#1E40AF",
+    "Plan Maestro (Demanda)": "#0F172A",
+    "Suelo": "#0F766E",
+    "MVA": "#1E40AF",
+    "Capacidad": "#0F172A",
+    "Meta": "#0F172A",
+    "Real": "#0F766E"
+}
+
+PALETA_CATEGORICA_MINERAL = [
+    "#1E3A8A",  # Azul Marino Intenso
+    "#B45309",  # Cobre Tostado
+    "#0D9488",  # Verde Petróleo / Teal
+    "#5B21B6",  # Púrpura Imperial
+    "#475569",  # Acero Pizarra
+    "#9F1239",  # Carmesí Mineral
+    "#0369A1",  # Azul Océano
+    "#78350F"   # Bronce Profundo
+]
+
+COLORES_ESPECIES_DEFAULT = {
+    "Cushion": "#1E3A8A",
+    "Novelty": "#B45309",
+    "Daisy": "#0D9488"
+}
+
 # Cache en memoria singleton
 _CONFIG_CACHE: Optional["GlobalConfig"] = None
 
@@ -114,8 +150,12 @@ class GlobalConfig:
         return self.especies.get(nombre)
 
     def get_paleta_colores(self) -> Dict[str, str]:
-        """Retorna un mapeo flor -> color_hex para gráficos Plotly."""
-        return {esp.nombre: esp.color_hex for esp in self.especies.values()}
+        """Retorna un mapeo flor -> color_hex para gráficos Plotly con paleta mineral armonizada."""
+        paleta = dict(COLORES_ESPECIES_DEFAULT)
+        for esp in self.especies.values():
+            if esp.nombre and esp.color_hex:
+                paleta[esp.nombre] = esp.color_hex
+        return paleta
 
     def get_festivos(self) -> Dict[str, str]:
         """Retorna el diccionario de festivos {'YYYY-MM-DD': 'Nombre Festivo'}."""
@@ -251,7 +291,7 @@ def seed_default_config(db: Session):
         especies_seed = [
             {
                 "nombre": "Cushion",
-                "color_hex": "#1E3A8A", # Azul institucional oscuro
+                "color_hex": "#1E3A8A", # Azul Cobalto Marino
                 "densidad_estandar": 5200.0,
                 "densidad_ponderada_plantas": 4639.0,
                 "densidad_ponderada_esquejes": 4871.0,
@@ -270,7 +310,7 @@ def seed_default_config(db: Session):
             },
             {
                 "nombre": "Daisy",
-                "color_hex": "#0F766E", # Verde azulado sobrio
+                "color_hex": "#0D9488", # Verde Petróleo / Teal
                 "densidad_estandar": 5200.0,
                 "densidad_ponderada_plantas": 4639.0,
                 "densidad_ponderada_esquejes": 4871.0,
@@ -289,7 +329,7 @@ def seed_default_config(db: Session):
             },
             {
                 "nombre": "Novelty",
-                "color_hex": "#D97706", # Ámbar ejecutivo
+                "color_hex": "#B45309", # Cobre Tostado
                 "densidad_estandar": 5200.0,
                 "densidad_ponderada_plantas": 4639.0,
                 "densidad_ponderada_esquejes": 4871.0,
@@ -312,6 +352,11 @@ def seed_default_config(db: Session):
             esp_obj = EspecieCultivoConfig(**esp_dict)
             db.add(esp_obj)
         logger.info("Seeded EspecieCultivoConfig (Cushion, Daisy, Novelty)")
+    else:
+        # Sincronizar paleta mineral en registros existentes
+        for esp_obj in db.query(EspecieCultivoConfig).all():
+            if esp_obj.nombre in COLORES_ESPECIES_DEFAULT and esp_obj.color_hex != COLORES_ESPECIES_DEFAULT[esp_obj.nombre]:
+                esp_obj.color_hex = COLORES_ESPECIES_DEFAULT[esp_obj.nombre]
 
     # 4. Operación y Gobernanza S&OP
     if not db.query(OperacionGobernanzaConfig).first():

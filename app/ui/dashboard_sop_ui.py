@@ -117,17 +117,17 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
 
     if brecha >= 0:
         brecha_str = f"+{brecha/1e3:,.0f}k tallos" if abs(brecha) < 1e6 else f"+{brecha/1e6:,.2f}M tallos"
-        badge_cumpl_bg = "#ECFDF5"
-        badge_cumpl_color = "#059669"
+        badge_cumpl_bg = "#DCFCE7"
+        badge_cumpl_color = "#166534"
     else:
         brecha_str = f"{brecha/1e3:,.0f}k tallos" if abs(brecha) < 1e6 else f"{brecha/1e6:,.2f}M tallos"
-        badge_cumpl_bg = "#FFFBEB"
-        badge_cumpl_color = "#D97706"
+        badge_cumpl_bg = "#FEF3C7"
+        badge_cumpl_color = "#92400E"
 
     # KPI 3: Ocupación en suelo con alerta suave ámbar fuera de rango óptimo
     is_ocup_optima = (sede_info.ocupacion_min_optima_pct <= ocupacion_pct <= sede_info.ocupacion_max_optima_pct)
-    badge_ocup_bg = "#ECFDF5" if is_ocup_optima else "#FFFBEB"
-    badge_ocup_color = "#059669" if is_ocup_optima else "#D97706"
+    badge_ocup_bg = "#DCFCE7" if is_ocup_optima else "#FEF3C7"
+    badge_ocup_color = "#166534" if is_ocup_optima else "#92400E"
     sub_ocup_label = f"Rango óptimo ({sede_info.ocupacion_min_optima_pct:.0f}%-{sede_info.ocupacion_max_optima_pct:.0f}%)"
     if not is_ocup_optima:
         sub_ocup_label += f" • {'Baja' if ocupacion_pct < sede_info.ocupacion_min_optima_pct else 'Alta'}"
@@ -232,7 +232,8 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                         x=x_t1,
                         y=[fc_agrupado.get(s, 0.0) for s in cfg_t1],
                         name='1. Inventario en Suelo',
-                        marker_color='#059669',
+                        marker=dict(color='#0F766E', line=dict(width=1, color='#FFFFFF')),
+                        opacity=0.90,
                         legendrank=1,
                         hovertemplate='<b>%{x}</b><br>Inventario Vivo en Suelo: %{y:,.0f} tallos<extra></extra>'
                     ))
@@ -242,7 +243,8 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                         x=x_t2,
                         y=[fc_agrupado.get(s, 0.0) for s in cfg_t2],
                         name='2. Enraizamiento',
-                        marker_color='#D97706',
+                        marker=dict(color='#B45309', line=dict(width=1, color='#FFFFFF')),
+                        opacity=0.90,
                         legendrank=2,
                         hovertemplate='<b>%{x}</b><br>Enraizamiento Ejecutado: %{y:,.0f} tallos<extra></extra>'
                     ))
@@ -252,7 +254,8 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                         x=x_t3,
                         y=[fc_agrupado.get(s, 0.0) for s in cfg_t3],
                         name='3. Pedido MVA',
-                        marker_color='#2563EB',
+                        marker=dict(color='#1E40AF', line=dict(width=1, color='#FFFFFF')),
+                        opacity=0.90,
                         legendrank=3,
                         hovertemplate='<b>%{x}</b><br>Pedido Consolidado MVA: %{y:,.0f} tallos<extra></extra>'
                     ))
@@ -319,7 +322,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                 labels=labels_pie,
                 values=values_pie,
                 hole=0.55,
-                marker=dict(colors=colores_pie),
+                marker=dict(colors=colores_pie, line=dict(color='#FFFFFF', width=2)),
                 textinfo='label+percent',
                 hovertemplate="<b>%{label}</b><br>%{value:,} camas (%{percent})<extra></extra>"
             )])

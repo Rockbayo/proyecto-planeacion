@@ -13,9 +13,109 @@ import re
 import pandas as pd
 import streamlit as st
 import plotly.graph_objects as go
+import plotly.io as pio
 from app.ui.ui_theme import get_global_css, init_ui, THEME_COLORS, estilizar_plotly_sobrio
 
 CSS_SOP_PROFESIONAL = f"<style>{get_global_css()}</style>"
+
+# =============================================================================
+# 1. DICCIONARIO MAESTRO DE PALETA CROMÁTICA CORPORATIVA S&OP (MINERAL / ANODIZADA)
+# =============================================================================
+COLORES_TRAMOS_SOP = {
+    "inventario": "#0F766E",       # Inventario en Suelo / Real (Verde Petróleo)
+    "enraizamiento": "#B45309",    # Enraizamiento / En Proceso (Cobre Tostado)
+    "pedido": "#1E40AF",           # Pedido MVA / Proyección (Azul Cobalto Acero)
+    "plan_maestro": "#0F172A",     # Plan Maestro / Meta / Capacidad (Grafito Profundo)
+    "1. Inventario en Suelo": "#0F766E",
+    "2. Enraizamiento": "#B45309",
+    "3. Pedido MVA": "#1E40AF",
+    "Plan Maestro (Demanda)": "#0F172A",
+    "Suelo": "#0F766E",
+    "MVA": "#1E40AF",
+    "Capacidad": "#0F172A",
+    "Meta": "#0F172A",
+    "Real": "#0F766E"
+}
+
+PALETA_CATEGORICA_MINERAL = [
+    "#1E3A8A",  # Azul Marino Intenso
+    "#B45309",  # Cobre Tostado
+    "#0D9488",  # Verde Petróleo / Teal
+    "#5B21B6",  # Púrpura Imperial
+    "#475569",  # Acero Pizarra
+    "#9F1239",  # Carmesí Mineral
+    "#0369A1",  # Azul Océano
+    "#78350F"   # Bronce Profundo
+]
+
+COLORES_ESPECIES_DEFAULT = {
+    "Cushion": "#1E3A8A",
+    "Novelty": "#B45309",
+    "Daisy": "#0D9488"
+}
+
+SEMAFORO_SOP = {
+    "ok_bg": "#DCFCE7",
+    "ok_text": "#166534",
+    "ok_border": "#86EFAC",
+    "warn_bg": "#FEF3C7",
+    "warn_text": "#92400E",
+    "warn_border": "#FDE68A",
+    "err_bg": "#FEE2E2",
+    "err_text": "#991B1B",
+    "err_border": "#FCA5A5",
+    "info_bg": "#EFF6FF",
+    "info_text": "#1E40AF",
+    "info_border": "#BFDBFE"
+}
+
+
+def registrar_template_plotly_sop():
+    """Registra y activa el template global 'sop_mineral' en Plotly."""
+    template_sop = go.layout.Template(
+        layout=go.Layout(
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            colorway=PALETA_CATEGORICA_MINERAL,
+            font=dict(
+                family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+                color="#0F172A",
+                size=11.5
+            ),
+            xaxis=dict(
+                showgrid=False,
+                linecolor="#CBD5E1",
+                tickfont=dict(color="#334155", size=10.5)
+            ),
+            yaxis=dict(
+                showgrid=True,
+                gridwidth=1,
+                gridcolor="#E2E8F0",
+                griddash="dot",
+                linecolor="#CBD5E1",
+                tickfont=dict(color="#334155", size=10.5)
+            ),
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="right",
+                x=1.0,
+                font=dict(size=11, color="#334155"),
+                bgcolor="rgba(255,255,255,0.85)"
+            ),
+            hoverlabel=dict(
+                bgcolor="#FFFFFF",
+                font_size=12,
+                font_family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+                bordercolor="#94A3B8"
+            )
+        )
+    )
+    pio.templates["sop_mineral"] = template_sop
+    pio.templates.default = "sop_mineral"
+
+registrar_template_plotly_sop()
 
 
 def aplicar_tema_invernadero_industrial():
@@ -31,7 +131,13 @@ PALETA_SAP = THEME_COLORS
 
 
 def estilizar_figura_plotly(fig: go.Figure) -> go.Figure:
-    """Aplica la paleta sobria y descansada a figuras Plotly."""
+    """Aplica la paleta sobria mineral, plantilla global y acabado satinado a figuras Plotly."""
+    fig.update_layout(
+        template="sop_mineral",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        colorway=PALETA_CATEGORICA_MINERAL
+    )
     return estilizar_plotly_sobrio(fig)
 
 
@@ -91,17 +197,21 @@ def render_sap_page_header(breadcrumb: str, title: str, subtitle: str, actions_h
 
 
 def render_sap_badge(texto: str, tipo: str = "info") -> str:
-    """Genera el HTML para una insignia institucional (.sap-badge) sobria."""
+    """Genera el HTML para una insignia institucional (.sap-badge) sobria con semáforos pastel."""
     t = str(tipo).lower()
     styles_map = {
-        "info": "background: #EFF6FF; color: #2563EB; border: 1px solid #BFDBFE;",
-        "azul": "background: #EFF6FF; color: #2563EB; border: 1px solid #BFDBFE;",
-        "ok": "background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;",
-        "verde": "background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;",
-        "warn": "background: #FFFBEB; color: #D97706; border: 1px solid #FDE68A;",
-        "amarillo": "background: #FFFBEB; color: #D97706; border: 1px solid #FDE68A;",
-        "err": "background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA;",
-        "rojo": "background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA;"
+        "info": "background: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE;",
+        "azul": "background: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE;",
+        "ok": "background: #DCFCE7; color: #166534; border: 1px solid #86EFAC;",
+        "verde": "background: #DCFCE7; color: #166534; border: 1px solid #86EFAC;",
+        "success": "background: #DCFCE7; color: #166534; border: 1px solid #86EFAC;",
+        "warn": "background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;",
+        "ambar": "background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;",
+        "amarillo": "background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;",
+        "warning": "background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A;",
+        "err": "background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5;",
+        "rojo": "background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5;",
+        "error": "background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5;"
     }
     st_val = styles_map.get(t, styles_map["info"])
     return f'<span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px; font-size: 0.74rem; font-weight: 600; {st_val}">{sanitize_html(texto)}</span>'
@@ -251,17 +361,17 @@ def render_fiori_table_html(
                     try:
                         n = float(val)
                         if n < -500:
-                            inline_style += " color: #DC2626; font-weight: 700; background-color: #FEF2F2;"
+                            inline_style += " color: #991B1B; font-weight: 700; background-color: #FEE2E2;"
                         elif n > 500:
-                            inline_style += " color: #059669; font-weight: 700; background-color: #ECFDF5;"
+                            inline_style += " color: #166534; font-weight: 700; background-color: #DCFCE7;"
                         else:
-                            inline_style += " color: #64748B; font-weight: 500;"
+                            inline_style += " color: #475569; font-weight: 500;"
                     except Exception:
                         pass
                 elif highlight_pct and "%" in c:
                     try:
                         n = float(val)
-                        col_c = '#059669' if n >= 95 else ('#D97706' if n >= 85 else '#DC2626')
+                        col_c = '#166534' if n >= 95 else ('#92400E' if n >= 85 else '#991B1B')
                         inline_style += f" color: {col_c}; font-weight: 700;"
                     except Exception:
                         pass

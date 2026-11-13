@@ -291,14 +291,16 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 name="Plan de Producción",
                 x=df_res_seasons["Temporada"],
                 y=df_res_seasons["Plan de Producción"],
-                marker_color="#1E3A8A",
+                marker=dict(color="#0F172A", line=dict(width=1, color="#FFFFFF")),
+                opacity=0.90,
                 hovertemplate="<b>%{x}</b><br>Plan: %{y:,.0f} tallos<extra></extra>"
             ))
             fig_seasons.add_trace(go.Bar(
                 name="Oferta Biológica",
                 x=df_res_seasons["Temporada"],
                 y=df_res_seasons["Oferta Biológica"],
-                marker_color="#3B82F6",
+                marker=dict(color="#0F766E", line=dict(width=1, color="#FFFFFF")),
+                opacity=0.90,
                 hovertemplate="<b>%{x}</b><br>Oferta: %{y:,.0f} tallos<extra></extra>"
             ))
             fig_seasons.update_layout(

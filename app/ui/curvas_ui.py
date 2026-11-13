@@ -19,7 +19,12 @@ from app.services.curvas_service import (
     obtener_historico_curvas_df,
     integrar_lotes_camas_piloto
 )
-from app.ui.styles import estilizar_figura_plotly, render_fiori_table_html, render_fiori_status_band
+from app.ui.styles import (
+    estilizar_figura_plotly,
+    render_fiori_table_html,
+    render_fiori_status_band,
+    PALETA_CATEGORICA_MINERAL
+)
 from app.services.variedades_inv_service import (
     obtener_variedades_base,
     calcular_fila_total,
@@ -284,7 +289,7 @@ def render_curvas_module(db):
                     x='Día de Vida',
                     y='% de Producción',
                     color='Serie',
-                    color_discrete_sequence=['#1E3A8A', '#3B82F6', '#334155', '#0F766E', '#64748B'],
+                    color_discrete_sequence=PALETA_CATEGORICA_MINERAL,
                     markers=True,
                     title=f"Curvas de Cosecha por Días de Vida ({start_date} a {end_date})",
                     labels={'% de Producción': '% de Producción', 'Día de Vida': 'Días de Vida (desde siembra)'},
@@ -437,7 +442,7 @@ def render_curvas_module(db):
                         x='Día de Vida',
                         y='% de Producción',
                         color='Serie',
-                        color_discrete_sequence=['#1E3A8A', '#3B82F6', '#334155', '#0F766E', '#64748B'],
+                        color_discrete_sequence=PALETA_CATEGORICA_MINERAL,
                         markers=True,
                         title=f"Curvas de Variedades por Días de Vida ({start_date} a {end_date})",
                         labels={'% de Producción': '% de Producción', 'Día de Vida': 'Días de Vida (desde siembra)'},

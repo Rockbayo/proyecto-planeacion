@@ -166,10 +166,10 @@ def render_fiori_app_header(
     week_str = f"S{iso_week} • {iso_year}"
 
     badge_styles = {
-        "ok": "background: #ECFDF5; color: #047857; border: 1px solid #6EE7B7; font-weight: 700;",
-        "info": "background: #EFF6FF; color: #1D4ED8; border: 1px solid #93C5FD; font-weight: 700;",
-        "warn": "background: #FFFBEB; color: #B45309; border: 1px solid #FCD34D; font-weight: 700;",
-        "err": "background: #FEF2F2; color: #B91C1C; border: 1px solid #FCA5A5; font-weight: 700;"
+        "ok": "background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; font-weight: 700;",
+        "info": "background: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE; font-weight: 700;",
+        "warn": "background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; font-weight: 700;",
+        "err": "background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-weight: 700;"
     }
     badge_style = badge_styles.get(status_type, badge_styles["info"])
     title_attr = f'title="{html.escape(status_tooltip)}"' if status_tooltip else f'title="{html.escape(status_badge)}"'

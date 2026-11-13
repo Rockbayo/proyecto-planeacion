@@ -29,16 +29,16 @@
     --accent-primary-hover: #1E40AF;
     --accent-primary-subtle: #EFF6FF;
 
-    /* Acentos Semánticos S&OP (Acabado Metálico Satinado) */
-    --accent-success: #0F766E;
-    --accent-success-subtle: #ECFDF5;
-    --accent-warning: #B45309;
-    --accent-warning-subtle: #FFFBEB;
-    --accent-danger: #B91C1C;
-    --accent-danger-subtle: #FEF2F2;
-    --accent-info: #0284C7;
-    --accent-info-subtle: #F0F9FF;
-    --accent-purple: #4338CA;
+    /* Acentos Semánticos S&OP (Tonos Minerales y Semáforos Pastel) */
+    --accent-success: #166534;
+    --accent-success-subtle: #DCFCE7;
+    --accent-warning: #92400E;
+    --accent-warning-subtle: #FEF3C7;
+    --accent-danger: #991B1B;
+    --accent-danger-subtle: #FEE2E2;
+    --accent-info: #1E40AF;
+    --accent-info-subtle: #EFF6FF;
+    --accent-purple: #5B21B6;
     --accent-purple-subtle: #F5F3FF;
 
     /* Sombras Metálicas y Brillo Superior */
