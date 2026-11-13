@@ -422,10 +422,7 @@ def render_ocupacion_module(db):
         fig_curva = estilizar_figura_plotly(fig_curva)
         fig_curva.update_layout(
             height=400,
-            title=dict(
-                text=titulo_grafico,
-                font=dict(size=13, color="#0F172A", family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif")
-            ),
+            title=None,
             legend=dict(
                 orientation="h",
                 yanchor="bottom",
@@ -435,7 +432,7 @@ def render_ocupacion_module(db):
                 font=dict(size=10.5, color="#334155"),
                 bgcolor="rgba(255,255,255,0.85)"
             ),
-            margin=dict(l=20, r=20, t=65, b=30),
+            margin=dict(l=20, r=20, t=45, b=30),
             yaxis=dict(
                 title=dict(text="Camas Ocupadas en Suelo", font=dict(size=11, color="#334155")),
                 range=[0, techo_camas * 1.15]
@@ -745,16 +742,22 @@ def render_ocupacion_module(db):
                 )
 
             # Barra de Filtros - Fila 2: Rango de Fechas de Siembra
-            fechas_disp = sorted([c['fecha_siembra'] for c in todas_cedulas if c.get('fecha_siembra')])
-            min_fs = fechas_disp[0] if fechas_disp else date.today()
-            max_fs = fechas_disp[-1] if fechas_disp else date.today()
+            fechas_disp = [c['fecha_siembra'] for c in todas_cedulas if c.get('fecha_siembra')]
+            if fechas_disp:
+                df_fechas_scan = pd.DataFrame([{"F_SIEMBRA": f} for f in fechas_disp])
+                s_fechas = pd.to_datetime(df_fechas_scan['F_SIEMBRA'], dayfirst=True, errors='coerce').dropna()
+                min_fs = s_fechas.min().date() if not s_fechas.empty else min(fechas_disp)
+                max_fs = s_fechas.max().date() if not s_fechas.empty else max(fechas_disp)
+            else:
+                min_fs = date.today()
+                max_fs = date.today()
 
             c_fdate1, c_fdate2, c_fdate3 = st.columns([2.0, 2.8, 2.2])
             with c_fdate1:
                 modo_fecha = st.radio(
                     "Filtro por Fecha de Siembra:",
                     options=["Todas las Fechas", "Última Siembra (Reciente)", "Rango Personalizado"],
-                    index=0,
+                    index=1,
                     horizontal=False,
                     key="flt_modo_fecha_ced"
                 )
@@ -814,9 +817,21 @@ def render_ocupacion_module(db):
                     unsafe_allow_html=True
                 )
 
+            bloqueo_seguridad = (modo_fecha == "Todas las Fechas" and num_filt > 50)
+            if bloqueo_seguridad:
+                st.warning(
+                    f"⚠️ **Bloqueo Preventivo de Impresión ({num_filt:,d} camas):** "
+                    "El filtro se encuentra en **Todas las Fechas** superando el umbral de seguridad de 50 etiquetas. "
+                    "Para evitar el consumo masivo accidental de rollos térmicos, filtre por **Bloque**, **Nave** o seleccione **Última Siembra (Reciente)** para habilitar la impresión directa."
+                )
+
             if num_filt > 0:
                 with c_act2:
-                    render_boton_impresion_directa(cedulas_filtradas)
+                    render_boton_impresion_directa(
+                        cedulas_filtradas,
+                        disabled=bloqueo_seguridad,
+                        disabled_reason="Bloqueo preventivo: >50 camas seleccionadas con 'Todas las Fechas'"
+                    )
 
                 pdf_ced_bytes = generar_pdf_cedulas_rollo(cedulas_filtradas)
                 with c_act3:

@@ -42,14 +42,31 @@ def formatear_fecha_corta(dt) -> str:
 
 
 def parsear_fecha_segura(val):
-    """Parsea una fecha a objeto datetime.date o None."""
+    """Parsea una fecha a objeto datetime.date o None con soporte dinámico ISO y dayfirst=True."""
     if val is None or pd.isna(val):
         return None
-    if isinstance(val, (datetime, pd.Timestamp)):
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    if isinstance(val, pd.Timestamp):
         return val.date()
     if isinstance(val, str):
         val_clean = str(val).split()[0].strip()
-        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d", "%d-%m-%Y"):
+        # 1. Probar ISO directo YYYY-MM-DD
+        try:
+            return datetime.strptime(val_clean, "%Y-%m-%d").date()
+        except ValueError:
+            pass
+        # 2. Escaneo dinámico con dayfirst=True
+        try:
+            dt = pd.to_datetime(val_clean, dayfirst=True)
+            if pd.notnull(dt):
+                return dt.date()
+        except Exception:
+            pass
+        # 3. Formatos tradicionales
+        for fmt in ("%d/%m/%Y", "%Y/%m/%d", "%d-%m-%Y"):
             try:
                 return datetime.strptime(val_clean, fmt).date()
             except ValueError:
@@ -111,9 +128,20 @@ def obtener_cedulas_inventario_vivo(
         term = busqueda_cama.strip().upper()
         df = df[df['concat'].str.upper().str.contains(term) | df['cama'].str.contains(term)]
 
+    # Cálculo dinámico de fecha escaneando columna de siembra (con soporte dayfirst=True)
+    col_fs = 'fecha_siembra' if 'fecha_siembra' in df.columns else ('F_SIEMBRA' if 'F_SIEMBRA' in df.columns else None)
+    if col_fs:
+        df['fecha_siembra_dt'] = pd.to_datetime(df[col_fs], dayfirst=True, errors='coerce')
+    else:
+        df['fecha_siembra_dt'] = pd.NaT
+
     cedulas = []
     for _, r in df.iterrows():
-        fs_date = parsear_fecha_segura(r['fecha_siembra'])
+        dt_pre = r.get('fecha_siembra_dt')
+        if pd.notnull(dt_pre):
+            fs_date = dt_pre.date()
+        else:
+            fs_date = parsear_fecha_segura(r.get('fecha_siembra'))
         if not fs_date:
             continue
 
@@ -571,12 +599,41 @@ table.grid td {{
 </html>"""
 
 
-def render_boton_impresion_directa(cedulas: list[dict]):
+def render_boton_impresion_directa(cedulas: list[dict], disabled: bool = False, disabled_reason: str = None):
     """
     Renderiza un componente Fiori que ejecuta la apertura e impresión directa del PDF
     vectorial en horizontal (100x55 mm) en el navegador sin descargar archivos al disco.
+    Si disabled=True, bloquea la interacción para evitar impresiones masivas accidentales.
     """
     if not cedulas:
+        return
+
+    n_etiquetas = len(cedulas)
+
+    if disabled:
+        comp_html = f"""
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; width: 100%; margin: 0; padding: 0;">
+            <button id="btnDirectPrint" disabled title="{disabled_reason or 'Impresión bloqueada por seguridad'}" style="
+                width: 100%;
+                height: 38px;
+                background: #F1F5F9;
+                color: #94A3B8;
+                border: 1px solid #CBD5E1;
+                border-radius: 6px;
+                font-size: 0.88rem;
+                font-weight: 700;
+                cursor: not-allowed;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                opacity: 0.85;
+            ">
+                🔒 Impresión Bloqueada ({n_etiquetas} etiquetas)
+            </button>
+        </div>
+        """
+        components.html(comp_html, height=44)
         return
 
     pdf_bytes = generar_pdf_cedulas_rollo(cedulas)
