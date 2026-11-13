@@ -1136,3 +1136,17 @@ div[data-testid="stExpander"] details summary {
 div[data-testid="stExpander"] div[data-testid="stExpanderDetails"] {
     padding: 6px 12px 8px 12px !important;
 }
+
+/* ==============================================================================
+   9. ELIMINACIÓN DE SCROLL HORIZONTAL INNECESARIO EN FILE UPLOADER
+   ============================================================================== */
+[data-testid="stFileUploader"],
+[data-testid="stFileUploaderDropzone"],
+section[data-testid="stFileUploaderDropzone"],
+div[data-testid="stFileUploader"] section,
+div[data-testid="stFileUploader"] ul,
+div[data-testid="stFileUploaderFile"],
+div[data-testid="stFileUploaderPagination"] {
+    overflow-x: hidden !important;
+    max-width: 100% !important;
+}

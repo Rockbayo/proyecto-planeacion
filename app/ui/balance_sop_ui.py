@@ -51,6 +51,95 @@ def obtener_forecast_3_tramos_cached(alpha=None, num_ciclos=None, params_json=No
         db_c.close()
 
 
+def render_descarga_secuencial_js(archivos_dict: dict[str, bytes], key_prefix: str):
+    """
+    Descarga unificada en 1 solo botón principal con retraso escalonado (650 ms)
+    anti-bloqueo de navegador, más expander para descarga individual de respaldo.
+    """
+    import base64
+    import json
+    import streamlit.components.v1 as components
+
+    n_archivos = len(archivos_dict)
+    c_btn_dl, c_btn_rst = st.columns([3, 1])
+
+    with c_btn_rst:
+        if st.button("Nueva Plantilla / Limpiar", key=f"btn_reset_{key_prefix}"):
+            st.session_state[f"res_{key_prefix}_data"] = None
+            st.session_state.pop(f"trigger_dl_{key_prefix}", None)
+            st.rerun()
+
+    with c_btn_dl:
+        if st.button(
+            f"Descargar Todas las Plantillas Diligenciadas ({n_archivos} archivos)",
+            type="primary",
+            key=f"btn_dl_all_{key_prefix}"
+        ):
+            st.session_state[f"trigger_dl_{key_prefix}"] = True
+
+    if st.session_state.get(f"trigger_dl_{key_prefix}"):
+        files_payload = []
+        for fname, fbytes in archivos_dict.items():
+            b64_str = base64.b64encode(fbytes).decode('utf-8')
+            files_payload.append({"name": fname, "base64": b64_str})
+
+        payload_json = json.dumps(files_payload)
+        js_code = f"""
+        <script>
+            (function() {{
+                const files = {payload_json};
+                function b64toBlob(b64Data, contentType) {{
+                    const byteCharacters = atob(b64Data);
+                    const byteArrays = [];
+                    for (let offset = 0; offset < byteCharacters.length; offset += 512) {{
+                        const slice = byteCharacters.slice(offset, offset + 512);
+                        const byteNumbers = new Array(slice.length);
+                        for (let i = 0; i < slice.length; i++) {{
+                            byteNumbers[i] = slice.charCodeAt(i);
+                        }}
+                        byteArrays.push(new Uint8Array(byteNumbers));
+                    }}
+                    return new Blob(byteArrays, {{type: contentType}});
+                }}
+
+                files.forEach((file, index) => {{
+                    setTimeout(() => {{
+                        try {{
+                            const blob = b64toBlob(file.base64, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                            const url = window.URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.style.display = 'none';
+                            a.href = url;
+                            a.download = file.name;
+                            document.body.appendChild(a);
+                            a.click();
+                            setTimeout(() => {{
+                                document.body.removeChild(a);
+                                window.URL.revokeObjectURL(url);
+                            }}, 1500);
+                        }} catch (err) {{
+                            console.error("Error descargando " + file.name, err);
+                        }}
+                    }}, index * 650);
+                }});
+            }})();
+        </script>
+        """
+        components.html(js_code, height=0)
+        st.toast(f"Descargando {n_archivos} archivos secuencialmente (650 ms)...", icon=":material/download:")
+        st.session_state[f"trigger_dl_{key_prefix}"] = False
+
+    with st.expander("Descarga individual por archivo (Respaldo)", expanded=False):
+        for fname, fbytes in archivos_dict.items():
+            st.download_button(
+                label=f"Descargar {fname} (Diligenciada)",
+                data=fbytes,
+                file_name=fname,
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                key=f"dl_ind_{key_prefix}_{fname}"
+            )
+
+
 def render_balance_sop_module(db: Session):
     """Renderiza el Módulo de Balance de Oferta y Demanda S&OP."""
 
@@ -314,17 +403,19 @@ def render_balance_sop_module(db: Session):
             idx_t2 = semanas_futuras.index(cfg_t2[-1])
             fig_fc.add_vline(x=idx_t2, line_dash='dot', line_color='#94A3B8', opacity=0.5)
 
-        # Ubicar la leyenda a la izquierda superior (x=0, y=1.08) para no ser tapada por el modebar
+        # Aplicar plantilla mineral sop_mineral y forzar leyenda arriba a la izquierda
+        fig_fc = estilizar_figura_plotly(fig_fc)
         fig_fc.update_layout(
             hovermode="x unified",
             height=360,
-            margin=dict(l=25, r=20, t=35, b=45),
+            margin=dict(l=25, r=20, t=45, b=45),
             legend=dict(
                 orientation="h",
                 yanchor="bottom",
-                y=1.08,
+                y=1.12,
                 xanchor="left",
                 x=0,
+                bgcolor="rgba(255,255,255,0.85)",
                 font=dict(size=10.5, color='#334155')
             ),
             xaxis=dict(
@@ -344,7 +435,6 @@ def render_balance_sop_module(db: Session):
                 griddash='dot'
             )
         )
-        fig_fc = estilizar_figura_plotly(fig_fc)
         st.plotly_chart(fig_fc, width='stretch', config={'displayModeBar': 'hover', 'displaylogo': False})
 
         # Matriz de Balance Semanal Transpuesta
@@ -580,7 +670,7 @@ def render_balance_sop_module(db: Session):
             p = r['Plan Maestro']
             fc = r['Oferta Biológica']
             if p == 0:
-                return 'Solo Oferta'
+                return 'Solo Oferta (Superávit)'
             if fc == 0:
                 return 'Sin Oferta (Déficit Total)'
             pct = (fc / p) * 100
@@ -597,10 +687,11 @@ def render_balance_sop_module(db: Session):
         sort_cols = [c for c in ['Brecha / Gap (Tallos)', 'Flor', 'Color', 'Variedad'] if c in df_gap_sku.columns]
         df_gap_sku = df_gap_sku.sort_values(by=sort_cols, ascending=[True] + [True] * (len(sort_cols) - 1))
 
+        # Coherencia matemática 100% entre Tarjetas KPI y la columna 'Diagnóstico S&OP'
         tot_skus = len(df_gap_sku)
-        skus_def = int((df_gap_sku['Brecha / Gap (Tallos)'] < -500).sum())
-        skus_bal = int(((df_gap_sku['Brecha / Gap (Tallos)'] >= -500) & (df_gap_sku['Brecha / Gap (Tallos)'] <= 500)).sum())
-        skus_sup = int((df_gap_sku['Brecha / Gap (Tallos)'] > 500).sum())
+        skus_def = int(df_gap_sku['Diagnóstico S&OP'].str.contains('Déficit', na=False).sum())
+        skus_bal = int((df_gap_sku['Diagnóstico S&OP'] == 'Balanceado').sum())
+        skus_sup = int(df_gap_sku['Diagnóstico S&OP'].str.contains('Superávit', na=False).sum())
 
         render_fiori_kpi_cards([
             {
@@ -613,13 +704,13 @@ def render_balance_sop_module(db: Session):
                 "subtext": "Total agrupaciones analizadas"
             },
             {
-                "title": "En Déficit Crítico",
+                "title": "En Déficit",
                 "value": f"{skus_def:,}",
                 "subvalue": "grupos",
                 "badge": f"{(skus_def/tot_skus*100 if tot_skus>0 else 0):.1f}%",
                 "badge_bg": "#FEF2F2",
                 "badge_color": "#DC2626",
-                "subtext": "Brecha negativa > 500 tallos"
+                "subtext": "Cumplimiento < 95% del Plan"
             },
             {
                 "title": "Balanceados / En Meta",
@@ -628,7 +719,7 @@ def render_balance_sop_module(db: Session):
                 "badge": f"{(skus_bal/tot_skus*100 if tot_skus>0 else 0):.1f}%",
                 "badge_bg": "#ECFDF5",
                 "badge_color": "#047857",
-                "subtext": "Desviación dentro de ±500 tallos"
+                "subtext": "Cumplimiento entre 95% y 105%"
             },
             {
                 "title": "En Superávit",
@@ -637,7 +728,7 @@ def render_balance_sop_module(db: Session):
                 "badge": f"{(skus_sup/tot_skus*100 if tot_skus>0 else 0):.1f}%",
                 "badge_bg": "#EFF6FF",
                 "badge_color": "#1D4ED8",
-                "subtext": "Excedente > 500 tallos"
+                "subtext": "Cumplimiento > 105% del Plan"
             }
         ], margin="4px 0 10px 0")
 
@@ -726,21 +817,7 @@ def render_balance_sop_module(db: Session):
             if st.session_state.get("res_wf13_data"):
                 resultados = st.session_state["res_wf13_data"]
                 st.success(f"Se procesaron {len(resultados)} plantillas exitosamente.")
-
-                c_btn_dl, c_btn_rst = st.columns([3, 1])
-                with c_btn_rst:
-                    if st.button("Nueva Plantilla / Limpiar", key="btn_reset_wf13"):
-                        st.session_state["res_wf13_data"] = None
-                        st.rerun()
-
-                for filename, filebytes in resultados.items():
-                    st.download_button(
-                        label=f"Descargar {filename} (Diligenciada)",
-                        data=filebytes,
-                        file_name=filename,
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        key=f"dl_13_{filename}"
-                    )
+                render_descarga_secuencial_js(resultados, "wf13")
 
         else:
             st.markdown("###### Exportación Anual (52 Semanas - PER52)")
@@ -777,18 +854,4 @@ def render_balance_sop_module(db: Session):
             if st.session_state.get("res_wf52_data"):
                 resultados_52 = st.session_state["res_wf52_data"]
                 st.success(f"Se procesaron {len(resultados_52)} plantillas anuales exitosamente.")
-
-                c_btn_dl52, c_btn_rst52 = st.columns([3, 1])
-                with c_btn_rst52:
-                    if st.button("Nueva Plantilla / Limpiar", key="btn_reset_wf52"):
-                        st.session_state["res_wf52_data"] = None
-                        st.rerun()
-
-                for fname, fbytes in resultados_52.items():
-                    st.download_button(
-                        label=f"Descargar {fname} (Diligenciada)",
-                        data=fbytes,
-                        file_name=fname,
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        key=f"dl_52_{fname}"
-                    )
+                render_descarga_secuencial_js(resultados_52, "wf52")
