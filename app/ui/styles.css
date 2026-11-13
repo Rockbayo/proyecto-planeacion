@@ -470,6 +470,8 @@ h1, h2, h3, h4, h5, h6 {
     box-sizing: border-box !important;
 }
 
+section.main,
+.stMain,
 div[data-testid="stMainBlockContainer"],
 .main .block-container {
     padding-top: 4.25rem !important;
@@ -478,6 +480,7 @@ div[data-testid="stMainBlockContainer"],
     padding-right: 1.25rem !important;
     max-width: 100% !important;
     margin: 0 !important;
+    overflow-x: hidden !important;
 }
 
 /* Compactación de espaciado vertical entre bloques */
@@ -1160,8 +1163,8 @@ div[data-testid="stElementContainer"]:has(.fiori-table-container),
     position: sticky !important;
     top: 0 !important;
     z-index: 10 !important;
-    padding: 8px 10px !important;
-    font-size: 11.5px !important;
+    padding: 6px 8px !important;
+    font-size: 11px !important;
     font-weight: 600 !important;
     color: var(--text-primary) !important;
     text-transform: uppercase !important;
@@ -1199,11 +1202,11 @@ div[data-testid="stElementContainer"]:has(.fiori-table-container),
 }
 
 .fiori-table td {
-    padding: 6px 10px !important;
+    padding: 5px 8px !important;
     white-space: nowrap !important;
     border-right: none !important;
     color: var(--text-primary) !important;
-    font-size: 0.82rem !important;
+    font-size: 0.81rem !important;
 }
 
 .fiori-table td.td-num {

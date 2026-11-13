@@ -257,14 +257,14 @@ def render_enraizamiento_module(db):
                 'Flor': 'Flor',
                 'Color': 'Color',
                 'Variedad': 'Variedad',
-                'Esquejes_Requeridos': 'Programado Plano',
-                'Stock_Cuarto_Frio': 'Stock Cuarto Frío',
-                'Esquejes_Recepcion': 'Recibido Lunes',
-                'Bajas_Descartes': 'Pérdidas / Bajas',
-                'Total_Disponible': 'Total Disponible',
-                'Diferencia_Saldo': 'Diferencia vs Plano',
-                'Compensacion_Volumen': 'Compensación (+/-)',
-                'Reprogramado_Siguiente_Semana': 'Reprog. (+1w)',
+                'Esquejes_Requeridos': 'Prog. Plano',
+                'Stock_Cuarto_Frio': 'Stock Frío',
+                'Esquejes_Recepcion': 'Recibido',
+                'Bajas_Descartes': 'Bajas',
+                'Total_Disponible': 'Total Disp.',
+                'Diferencia_Saldo': 'Diferencia',
+                'Compensacion_Volumen': 'Compens.',
+                'Reprogramado_Siguiente_Semana': 'Reprog. +1W',
                 'Estado_Disponibilidad': 'Estado'
             })
 
