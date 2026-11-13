@@ -141,10 +141,18 @@ MODULE_METADATA = {
         "badge": "Sistema al Día",
         "badge_type": "ok"
     },
+    "Precisión y Calibración S&OP": {
+        "breadcrumb": "DATOS DE CAMPO > PRECISIÓN Y CALIBRACIÓN S&OP",
+        "title": "Precisión y Calibración S&OP",
+        "subtitle": "Auditoría de exactitud WAPE/Bias y calibración biológica de curvas fenológicas contra recepciones reales de poscosecha.",
+        "floorplan": "Vista: Calibración y Convergencia ML",
+        "badge": "Cálculo Calibrado",
+        "badge_type": "info"
+    },
     "Calibración de Curvas": {
-        "breadcrumb": "DATOS DE CAMPO > AJUSTE Y PRECISIÓN",
-        "title": "Calibración de Curvas",
-        "subtitle": "Ajuste de parámetros alfa y ventanas de ciclos mediante Machine Learning frente a recepciones de poscosecha.",
+        "breadcrumb": "DATOS DE CAMPO > PRECISIÓN Y CALIBRACIÓN S&OP",
+        "title": "Precisión y Calibración S&OP",
+        "subtitle": "Auditoría de exactitud WAPE/Bias y calibración biológica de curvas fenológicas contra recepciones reales de poscosecha.",
         "floorplan": "Vista: Calibración y Convergencia ML",
         "badge": "Cálculo Calibrado",
         "badge_type": "info"
@@ -286,7 +294,7 @@ elif modulo == "Curvas e Índices (Campo)":
     render_curvas_module(db)
 
 
-elif modulo == "Calibración de Curvas":
+elif modulo in ["Precisión y Calibración S&OP", "Calibración de Curvas"]:
 
     render_accuracy_module(db)
 

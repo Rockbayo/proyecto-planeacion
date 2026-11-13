@@ -721,7 +721,49 @@ def guardar_parametros_calibrados(resultado: dict):
         finally:
             db_cal.close()
     except Exception as e:
-        logger.warning(f"No se pudo sincronizar calibración con SQLite: {e}")
+        print(f"No se pudo sincronizar calibración con SQLite: {e}")
+
+
+def restablecer_parametros_calibrados(db: Session = None) -> bool:
+    """
+    Restablece los parámetros de calibración a los valores estándar de fábrica:
+    alpha = 1.0, num_ciclos = 9, wape_pct = None, bias_pct = None.
+    Elimina parametros_calibrados.json, actualiza SQLite en EspecieCultivoConfig
+    e invalida la caché de configuración.
+    """
+    if os.path.exists(CONFIG_FILE):
+        try:
+            os.remove(CONFIG_FILE)
+        except Exception:
+            pass
+
+    try:
+        from app.core.config_provider import invalidate_config_cache
+        from app.models.config_models import EspecieCultivoConfig
+
+        session_to_use = db
+        close_session = False
+        if session_to_use is None:
+            from app.core.database import SessionLocal
+            session_to_use = SessionLocal()
+            close_session = True
+
+        try:
+            especies = session_to_use.query(EspecieCultivoConfig).all()
+            for esp in especies:
+                esp.alpha_calibrado = 1.0
+                esp.num_ciclos_calibrado = 9
+                esp.wape_pct = None
+                esp.bias_pct = None
+            session_to_use.commit()
+            invalidate_config_cache()
+        finally:
+            if close_session:
+                session_to_use.close()
+        return True
+    except Exception as e:
+        print(f"Error al restablecer parámetros calibrados en SQLite: {e}")
+        return False
 
 
 
