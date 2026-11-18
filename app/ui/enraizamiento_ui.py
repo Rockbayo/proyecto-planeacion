@@ -545,13 +545,23 @@ def render_enraizamiento_module(db):
         tot_esq_plan = kpis.get('total_esquejes_plan', base_req)
         cump_plan_global = round((kpis.get('tallos_esperados', 0) / kpis.get('tallos_plan_meta', 1)) * 100, 1) if kpis.get('tallos_plan_meta', 0) > 0 else 100.0
 
-        if n_adelantados > 0 or n_pospuestos > 0:
+        partes_msg = []
+        if n_adelantados > 0:
+            partes_msg.append(
+                f"**{n_adelantados} decisiones de adelanto (Fast-Track)** rescatando **{tallos_resc:,d} tallos** para cubrir déficits en cosecha previa"
+            )
+        if n_pospuestos > 0:
+            partes_msg.append(
+                f"**{n_pospuestos} decisiones de desplazamiento de siembra (+1 sem buffer)** descongestionando **{tallos_desc:,d} tallos** de sobrecupo"
+            )
+
+        if partes_msg:
+            df_adel = df_detallado[df_detallado['Decision_SOP'].astype(str).str.contains('Fast-Track|Adelantado')] if (not df_detallado.empty and 'Decision_SOP' in df_detallado.columns) else pd.DataFrame()
+            vars_adel = df_adel['Variedad'].tolist() if not df_adel.empty else []
+            vars_txt = f" en variedades: {', '.join(vars_adel[:4])}{' y más' if len(vars_adel) > 4 else ''}" if vars_adel else ""
+            
             st.success(
-                f"**Motor Autónomo S&OP Activo:** "
-                f"Para nivelar cosechas, el sistema ejecutó automáticamente **{n_adelantados} decisiones de adelanto (Fast-Track)** "
-                f"rescatando **{tallos_resc:,d} tallos** para cubrir déficits en cosechas pico (Madres), y "
-                f"**{n_pospuestos} decisiones de desplazamiento de siembra (+1 sem buffer)** "
-                f"descongestionando **{tallos_desc:,d} tallos** de sobrecupo."
+                f"**Motor Autónomo S&OP Activo:** Para nivelar cosechas, el sistema ejecutó automáticamente {' y '.join(partes_msg)}{vars_txt}."
             )
         elif n_sobrecupo > 0 or n_deficit > 0:
             st.info(
@@ -712,7 +722,7 @@ def render_enraizamiento_module(db):
                 with st.container(border=True):
                     st.caption("Adelantos Automáticos (Fast-Track)")
                     st.markdown(f"**{n_adelantados} lotes**")
-                    st.caption(f"Rescata {tallos_resc:,d} tallos para Madres")
+                    st.caption(f"Rescata {tallos_resc:,d} tallos por déficit")
             with col_v4:
                 with st.container(border=True):
                     st.caption("Pospuestos (+1 sem Buffer Frío)")
@@ -773,9 +783,9 @@ def render_enraizamiento_module(db):
                 render_fiori_table_html(df_verif_mostrar, max_height="540px")
 
             # Protocolo Autónomo S&OP: Gobernanza Determinística
-            with st.expander("ℹ️ Gobernanza del Motor Autónomo S&OP: Reglas de Nivelación", expanded=False):
+            with st.expander("Gobernanza del Motor Autónomo S&OP: Reglas de Nivelación", expanded=False):
                 st.markdown(r"""
-                * **Déficit en Cosecha Previa (Fast-Track):** Si la semana de corte previa ($W_{c-1}$) tiene déficit ($\ge 2,500$ tallos), el clavado se adelanta a la semana de recepción ($W_e$), ganando 7 días para suplir picos de madres sin favores a propagación.
+                * **Déficit en Cosecha Previa (Fast-Track):** Si la semana de corte previa ($W_{c-1}$) tiene déficit ($\ge 2,500$ tallos vs plan comercial), el clavado se adelanta a la semana de recepción ($W_e$), ganando 7 días para suplir ventanas pico de demanda sin favores a propagación.
                 * **Sobrecupo en Cosecha Actual (+1 sem Buffer Frío):** Si una variedad supera el 115% de la meta comercial, la siembra se posterga 1 semana conservando el material bajo frío técnico para descongestionar poscosecha.
                 * **Cumplimiento en Meta (85% a 115%):** Mantiene la ruta biológica estándar de clavado en banco de 21 días.
                 """)
