@@ -15,18 +15,18 @@ import os
 import io
 import logging
 from datetime import timedelta
+from typing import Optional, Tuple
 import pandas as pd
 import numpy as np
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
+from sqlalchemy.orm import Session
 
-from app.models.models import Siembra, Ubicacion, Variedad
+from app.core.database import SessionLocal
+from app.models.models import Siembra, Ubicacion, Variedad, VariedadINV
 
 logger = logging.getLogger(__name__)
-
-CSV_VARIEDADES_INV_PATH = os.path.join("data", "datos_variedades_inv.csv")
-EXCEL_ANALITICA_PATH = os.path.join("archive", "Analitica_Planeacion_2.0.xlsm")
 
 COLS_FICHA_INV = [
     "Flor", "Color", "Variedad", "Aprovechamiento", "Dia_Inicio", "Dia_Pico", 
@@ -35,45 +35,42 @@ COLS_FICHA_INV = [
 ]
 
 
-def inicializar_datos_variedades_inv() -> pd.DataFrame:
+def inicializar_datos_variedades_inv(db: Optional[Session] = None) -> pd.DataFrame:
     """
-    Carga el dataset de variedades INV desde el CSV persistente.
-    Si no existe, lo extrae directamente de archive/Analitica_Planeacion_2.0.xlsm.
+    Carga el dataset de variedades INV exclusivamente desde la base de datos relacional SQLite SSOT (tabla variedades_inv).
     """
-    if os.path.exists(CSV_VARIEDADES_INV_PATH):
-        try:
-            df = pd.read_csv(CSV_VARIEDADES_INV_PATH, encoding="utf-8-sig")
-            return _normalizar_dataframe_inv(df)
-        except Exception:
-            pass
-
-    if os.path.exists(EXCEL_ANALITICA_PATH):
-        try:
-            df_raw = pd.read_excel(EXCEL_ANALITICA_PATH, sheet_name="Datos_Variedades", header=2)
-            cols_map = {
-                "Flor": "Flor",
-                "Color": "Color",
-                "Variedad": "Variedad",
-                "Aprov_PP": "Aprovechamiento",
-                "Dia_Inicio": "Dia_Inicio",
-                "Dia_Pico": "Dia_Pico",
-                "Dias_Ciclo": "Dias_Ciclo",
-                "Span_Dias": "Span_Dias",
-                "Dias_Desb": "Dias_Desb",
-                "Desb_Corte": "Desb_Corte",
-                "Corte de Luz": "Corte de Luz",
-                "Dia_Siembra": "Dia_Siembra"
-            }
-            cols_disponibles = [k for k in cols_map.keys() if k in df_raw.columns]
-            df = df_raw[cols_disponibles].rename(columns=cols_map)
-            df = _normalizar_dataframe_inv(df)
-            os.makedirs(os.path.dirname(CSV_VARIEDADES_INV_PATH), exist_ok=True)
-            df.to_csv(CSV_VARIEDADES_INV_PATH, index=False, encoding="utf-8-sig")
-            return df
-        except Exception as e:
-            logger.error(f"Error extrayendo Datos_Variedades: {e}")
-
-    return pd.DataFrame(columns=COLS_FICHA_INV)
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    try:
+        registros = db.query(VariedadINV).order_by(VariedadINV.flor, VariedadINV.color, VariedadINV.variedad).all()
+        if not registros:
+            return pd.DataFrame(columns=COLS_FICHA_INV)
+        data = []
+        for r in registros:
+            data.append({
+                "Flor": r.flor,
+                "Color": r.color,
+                "Variedad": r.variedad,
+                "Aprovechamiento": r.aprovechamiento,
+                "Dia_Inicio": r.dia_inicio,
+                "Dia_Pico": r.dia_pico,
+                "Dias_Ciclo": r.dias_ciclo,
+                "Span_Dias": r.span_dias,
+                "Dias_Desb": r.dias_desb,
+                "Desb_Corte": r.desb_corte,
+                "Corte de Luz": r.corte_luz,
+                "Dia_Siembra": r.dia_siembra
+            })
+        df = pd.DataFrame(data)
+        return _normalizar_dataframe_inv(df)
+    except Exception as e:
+        logger.error(f"Error consultando variedades_inv en SQLite: {e}")
+        return pd.DataFrame(columns=COLS_FICHA_INV)
+    finally:
+        if close_db:
+            db.close()
 
 
 def _normalizar_dataframe_inv(df: pd.DataFrame) -> pd.DataFrame:
@@ -103,9 +100,9 @@ def _normalizar_dataframe_inv(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def obtener_variedades_base() -> pd.DataFrame:
-    """Retorna únicamente las variedades individuales (excluyendo la fila Total/Promedio)."""
-    df = inicializar_datos_variedades_inv()
+def obtener_variedades_base(db: Optional[Session] = None) -> pd.DataFrame:
+    """Retorna únicamente las variedades individuales (excluyendo la fila Total/Promedio) desde SQLite."""
+    df = inicializar_datos_variedades_inv(db=db)
     if df.empty:
         return df
 
@@ -114,7 +111,7 @@ def obtener_variedades_base() -> pd.DataFrame:
 
 
 def calcular_fila_total(df_variedades: pd.DataFrame) -> dict:
-    """Calcula la fila de Total / Promedios ponderados/aritméticos idéntica al archivo maestro."""
+    """Calcula la fila de Total / Promedios ponderados/aritméticos idéntica al estándar Fiori."""
     if df_variedades.empty:
         return {
             "Flor": "Total", "Color": None, "Variedad": None,
@@ -147,30 +144,45 @@ def calcular_fila_total(df_variedades: pd.DataFrame) -> dict:
     }
 
 
-def actualizar_parametro_corte_luz(variedad_nombre: str, nuevo_corte_luz: float) -> tuple[bool, str]:
+def actualizar_parametro_corte_luz(variedad_nombre: str, nuevo_corte_luz: float, db: Optional[Session] = None) -> tuple[bool, str]:
     """
-    Actualiza el parámetro agronómico 'Corte de Luz' para una variedad dada y persiste los cambios.
+    Actualiza el parámetro agronómico 'Corte de Luz' para una variedad dada de forma atómica en SQLite:
+    actualiza tanto variedades_inv.corte_luz como variedades.corte_luz en data/planeacion.db,
+    e invalida la caché de Streamlit para impactar en tiempo real a toda la suite S&OP.
     """
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
     try:
-        df_base = obtener_variedades_base()
-        if df_base.empty:
-            return False, "No se encontraron registros de variedades para actualizar."
+        nombre_clean = variedad_nombre.strip()
+        v_inv = db.query(VariedadINV).filter(VariedadINV.variedad.ilike(nombre_clean)).first()
+        if not v_inv:
+            return False, f"La variedad '{variedad_nombre}' no fue encontrada en la Ficha Técnica INV (variedades_inv)."
 
-        mask = df_base["Variedad"].astype(str).str.strip().str.lower() == variedad_nombre.strip().lower()
-        if not mask.any():
-            return False, f"La variedad '{variedad_nombre}' no fue encontrada en la Ficha Técnica INV."
+        v_inv.corte_luz = float(nuevo_corte_luz)
 
-        df_base.loc[mask, "Corte de Luz"] = float(nuevo_corte_luz)
+        # Sincronizar en catálogo maestro de variedades
+        v_maestro = db.query(Variedad).filter(Variedad.nombre.ilike(nombre_clean)).first()
+        if v_maestro:
+            v_maestro.corte_luz = int(round(nuevo_corte_luz))
 
-        total_dict = calcular_fila_total(df_base)
-        df_total = pd.DataFrame([total_dict])
-        df_completo = pd.concat([df_base, df_total], ignore_index=True)
+        db.commit()
 
-        os.makedirs(os.path.dirname(CSV_VARIEDADES_INV_PATH), exist_ok=True)
-        df_completo.to_csv(CSV_VARIEDADES_INV_PATH, index=False, encoding="utf-8-sig")
-        return True, f"Parámetro 'Corte de Luz' actualizado a {nuevo_corte_luz:.0f} días para la variedad '{variedad_nombre}'."
+        # Invalidar caché en Streamlit si está activo el runtime
+        try:
+            import streamlit as st
+            st.cache_data.clear()
+        except Exception:
+            pass
+
+        return True, f"Parámetro 'Corte de Luz' actualizado a {nuevo_corte_luz:.0f} días para la variedad '{variedad_nombre}' en SQLite SSOT."
     except Exception as e:
-        return False, f"Error al actualizar parámetro fenológico: {str(e)}"
+        db.rollback()
+        return False, f"Error al actualizar parámetro fenológico en SQLite: {str(e)}"
+    finally:
+        if close_db:
+            db.close()
 
 
 def _dia_semana_es(weekday_idx: int) -> str:
@@ -341,6 +353,7 @@ def calcular_fila_total_desbotone(df_desb: pd.DataFrame) -> dict:
         "Lado": "",
         "Variedad": f"{tot_camas} Camas",
         "Día_Desb": "",
+        "CAMAS": tot_camas,
         ".": tot_camas,
         "lunes": "",
         "martes": "",
@@ -368,6 +381,7 @@ def calcular_fila_total_arranques(df_arr: pd.DataFrame) -> dict:
         "Cama": "",
         "Lado": "",
         "Variedad": f"{tot_camas} Camas",
+        "CAMAS": tot_camas,
         ".": tot_camas,
         "Fecha Erradicación": f"Total: {tot_camas} Camas a erradicar",
         # Campos de compatibilidad interna para vistas previas
@@ -456,6 +470,7 @@ def obtener_sabanas_labores_semanales(db, semana_target: int, anio_target: int) 
                 "Lado": l_str,
                 "Variedad": var_name,
                 "Día_Desb": dia_prog.lower(),
+                "CAMAS": 1,
                 ".": 1,
                 "lunes": "",
                 "martes": "",
@@ -482,6 +497,7 @@ def obtener_sabanas_labores_semanales(db, semana_target: int, anio_target: int) 
                 "Cama": c_str,
                 "Lado": l_str,
                 "Variedad": var_name,
+                "CAMAS": 1,
                 ".": 1,
                 "Fecha Erradicación": "",
                 # Metadatos auxiliares para KPIs
@@ -559,7 +575,7 @@ def exportar_excel_sabana_desbotone(df_desb: pd.DataFrame, semana: int, anio: in
         bottom=Side(style="thin", color="000000")
     )
 
-    headers_base = [("A", "Bloque"), ("B", "Cama"), ("C", "Lado"), ("D", "Variedad"), ("E", "Día_Desb"), ("F", ".")]
+    headers_base = [("A", "Bloque"), ("B", "Cama"), ("C", "Lado"), ("D", "Variedad"), ("E", "Día_Desb"), ("F", "CAMAS")]
     for col_letter, text in headers_base:
         ws.merge_cells(f"{col_letter}3:{col_letter}4")
         c3 = ws[f"{col_letter}3"]
@@ -720,7 +736,7 @@ def exportar_excel_sabana_arranques(df_arr: pd.DataFrame, semana: int, anio: int
         bottom=Side(style="thin", color="000000")
     )
 
-    headers = ["Bloque", "Cama", "Lado", "Variedad", ".", "Fecha Erradicación"]
+    headers = ["Bloque", "Cama", "Lado", "Variedad", "CAMAS", "Fecha Erradicación"]
     ws.append(headers)
     ws.row_dimensions[3].height = 22
     for col_idx in range(1, 7):

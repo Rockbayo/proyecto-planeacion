@@ -1,0 +1,78 @@
+Bloque,Cama,Lado,Variedad,Día_Desb,CAMAS,.,lunes,martes,miércoles,jueves,viernes,sábado,Observaciones,Ubicación,Nave,Fecha Siembra,Fecha Proyectada Desbotone,Día Proyectado
+01,061,A,Skylie,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),01-16-A-061,16,2026-09-04,2026-10-31,Sábado
+01,062,A,Skylie,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),01-16-A-062,16,2026-09-04,2026-10-31,Sábado
+01,063,A,Skylie,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),01-16-A-063,16,2026-09-04,2026-10-31,Sábado
+01,064,A,Skylie,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),01-16-A-064,16,2026-09-04,2026-10-31,Sábado
+02,031,A,Champagne Yellow,martes,1,1,,,,,,,,02-08-A-031,08,2026-08-27,2026-10-27,Martes
+02,031,A,Vitamin C,lunes,1,1,,,,,,,,02-08-A-031,08,2026-08-27,2026-10-26,Lunes
+02,032,A,Melrose Dark,viernes,1,1,,,,,,,,02-08-A-032,08,2026-08-26,2026-10-30,Viernes
+02,033,A,Plasma,sábado,1,1,,,,,,,,02-09-A-033,09,2026-08-26,2026-10-31,Sábado
+02,033,A,Melrose Dark,viernes,1,1,,,,,,,,02-09-A-033,09,2026-08-26,2026-10-30,Viernes
+02,037,A,Plasma,sábado,1,1,,,,,,,,02-10-A-037,10,2026-08-26,2026-10-31,Sábado
+02,038,A,Plasma,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),02-10-A-038,10,2026-08-27,2026-10-31,Sábado
+02,044,A,Allstar,lunes,1,1,,,,,,,,02-11-A-044,11,2026-08-28,2026-10-26,Lunes
+02,079,A,Plasma,martes,1,1,,,,,,,,02-20-A-079,20,2026-08-22,2026-10-27,Martes
+02,081,B,Impulse,miércoles,1,1,,,,,,,,02-21-B-081,21,2026-08-26,2026-10-28,Miércoles
+02,082,A,Monza,martes,1,1,,,,,,,,02-21-A-082,21,2026-08-22,2026-10-27,Martes
+02,088,B,Delirock Pink,jueves,1,1,,,,,,,,02-22-B-088,22,2026-08-26,2026-10-29,Jueves
+02,089,B,Lexy,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),02-23-B-089,23,2026-08-24,2026-10-31,Sábado
+02,090,B,Lexy,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),02-23-B-090,23,2026-08-24,2026-10-31,Sábado
+02,091,B,Lexy,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),02-23-B-091,23,2026-08-24,2026-10-31,Sábado
+02,096,A,Hotrod,jueves,1,1,,,,,,,,02-24-A-096,24,2026-08-21,2026-10-29,Jueves
+02,097,A,Hotrod,viernes,1,1,,,,,,,,02-25-A-097,25,2026-08-22,2026-10-30,Viernes
+02,097,B,Lina,lunes,1,1,,,,,,,,02-25-B-097,25,2026-08-25,2026-10-26,Lunes
+02,098,B,Lina,lunes,1,1,,,,,,,,02-25-B-098,25,2026-08-25,2026-10-26,Lunes
+02,099,B,Champagne Yellow,lunes,1,1,,,,,,,,02-25-B-099,25,2026-08-26,2026-10-26,Lunes
+02,099,B,Lina,martes,1,1,,,,,,,,02-25-B-099,25,2026-08-26,2026-10-27,Martes
+02,100,A,Valentino,jueves,1,1,,,,,,,,02-25-A-100,25,2026-08-22,2026-10-29,Jueves
+02,101,A,Valentino,jueves,1,1,,,,,,,,02-26-A-101,26,2026-08-22,2026-10-29,Jueves
+02,102,A,Valentino,sábado,1,1,,,,,,,,02-26-A-102,26,2026-08-24,2026-10-31,Sábado
+02,102,B,Ringer,lunes,1,1,,,,,,,,02-26-B-102,26,2026-08-25,2026-10-26,Lunes
+02,103,B,Ringer,lunes,1,1,,,,,,,,02-26-B-103,26,2026-08-25,2026-10-26,Lunes
+02,104,B,Champagne Yellow,lunes,1,1,,,,,,,,02-26-B-104,26,2026-08-26,2026-10-26,Lunes
+02,104,B,Ringer,martes,1,1,,,,,,,,02-26-B-104,26,2026-08-26,2026-10-27,Martes
+02,105,B,Copper,martes,1,1,,,,,,,,02-27-B-105,27,2026-08-25,2026-10-27,Martes
+02,106,B,Copper,martes,1,1,,,,,,,,02-27-B-106,27,2026-08-25,2026-10-27,Martes
+02,107,B,Copper,miércoles,1,1,,,,,,,,02-27-B-107,27,2026-08-26,2026-10-28,Miércoles
+02,107,B,Champagne Yellow,lunes,1,1,,,,,,,,02-27-B-107,27,2026-08-26,2026-10-26,Lunes
+02,108,B,Delirock Pink,martes,1,1,,,,,,,,02-27-B-108,27,2026-08-24,2026-10-27,Martes
+05,004,B,Skylie,jueves,1,1,,,,,,,,05-01-B-004,01,2026-09-01,2026-10-29,Jueves
+05,005,B,Skylie,miércoles,1,1,,,,,,,,05-02-B-005,02,2026-08-31,2026-10-28,Miércoles
+05,006,B,Skylie,miércoles,1,1,,,,,,,,05-02-B-006,02,2026-08-31,2026-10-28,Miércoles
+05,007,B,Skylie,jueves,1,1,,,,,,,,05-02-B-007,02,2026-09-01,2026-10-29,Jueves
+05,008,A,Top Dollar,viernes,1,1,,,,,,,,05-02-A-008,02,2026-09-01,2026-10-30,Viernes
+05,008,B,Skylie,miércoles,1,1,,,,,,,,05-02-B-008,02,2026-08-31,2026-10-28,Miércoles
+05,009,A,Top Dollar,viernes,1,1,,,,,,,,05-03-A-009,03,2026-09-01,2026-10-30,Viernes
+05,009,B,Skylie,miércoles,1,1,,,,,,,,05-03-B-009,03,2026-08-31,2026-10-28,Miércoles
+05,010,A,Top Dollar,sábado,1,1,,,,,,,,05-03-A-010,03,2026-09-02,2026-10-31,Sábado
+05,010,B,Rio,miércoles,1,1,,,,,,,,05-03-B-010,03,2026-08-31,2026-10-28,Miércoles
+05,011,A,Top Dollar,viernes,1,1,,,,,,,,05-03-A-011,03,2026-09-01,2026-10-30,Viernes
+05,011,B,Rio,miércoles,1,1,,,,,,,,05-03-B-011,03,2026-08-31,2026-10-28,Miércoles
+05,012,B,Rio,miércoles,1,1,,,,,,,,05-03-B-012,03,2026-08-31,2026-10-28,Miércoles
+05,013,B,Stronggold,miércoles,1,1,,,,,,,,05-04-B-013,04,2026-08-29,2026-10-28,Miércoles
+05,014,B,Oyster,miércoles,1,1,,,,,,,,05-04-B-014,04,2026-08-29,2026-10-28,Miércoles
+05,015,B,Chianti,miércoles,1,1,,,,,,,,05-04-B-015,04,2026-08-29,2026-10-28,Miércoles
+05,016,A,Botani,lunes,1,1,,,,,,,,05-04-A-016,04,2026-09-02,2026-10-26,Lunes
+05,016,B,Sherpa,miércoles,1,1,,,,,,,,05-04-B-016,04,2026-08-29,2026-10-28,Miércoles
+05,017,A,Botani,lunes,1,1,,,,,,,,05-05-A-017,05,2026-09-02,2026-10-26,Lunes
+05,017,B,Delirock,jueves,1,1,,,,,,,,05-05-B-017,05,2026-08-29,2026-10-29,Jueves
+05,018,A,Botani,lunes,1,1,,,,,,,,05-05-A-018,05,2026-09-02,2026-10-26,Lunes
+05,019,A,Skylie,viernes,1,1,,,,,,,,05-05-A-019,05,2026-09-02,2026-10-30,Viernes
+05,019,A,Botani,lunes,1,1,,,,,,,,05-05-A-019,05,2026-09-02,2026-10-26,Lunes
+05,019,B,Impulse,sábado,1,1,,,,,,,,05-05-B-019,05,2026-08-29,2026-10-31,Sábado
+05,021,B,Roselle Bronze,viernes,1,1,,,,,,,,05-06-B-021,06,2026-08-28,2026-10-30,Viernes
+05,022,B,Roselle Bronze,viernes,1,1,,,,,,,,05-06-B-022,06,2026-08-28,2026-10-30,Viernes
+05,023,A,Skylie,sábado,1,1,,,,,,,,05-06-A-023,06,2026-09-03,2026-10-31,Sábado
+05,023,B,Roselle Bronze,viernes,1,1,,,,,,,,05-06-B-023,06,2026-08-28,2026-10-30,Viernes
+05,024,B,Roselle Bronze,viernes,1,1,,,,,,,,05-06-B-024,06,2026-08-28,2026-10-30,Viernes
+05,025,A,Alma,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),05-07-A-025,07,2026-09-03,2026-10-31,Sábado
+05,025,B,Delirock,miércoles,1,1,,,,,,,,05-07-B-025,07,2026-08-28,2026-10-28,Miércoles
+05,026,A,Alma,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),05-07-A-026,07,2026-09-03,2026-10-31,Sábado
+05,026,B,Delirock,miércoles,1,1,,,,,,,,05-07-B-026,07,2026-08-28,2026-10-28,Miércoles
+05,027,A,Hertz,martes,1,1,,,,,,,,05-07-A-027,07,2026-09-03,2026-10-27,Martes
+05,029,B,Amor Fancy,sábado,1,1,,,,,,,,05-08-B-029,08,2026-08-27,2026-10-31,Sábado
+05,030,B,Amor Fancy,sábado,1,1,,,,,,,,05-08-B-030,08,2026-08-27,2026-10-31,Sábado
+05,032,A,Celebrate,sábado,1,1,,,,,,,,05-08-A-032,08,2026-09-03,2026-10-31,Sábado
+05,034,A,Theron,sábado,1,1,,,,,,,Alineado a Sábado (domingo no laborable),05-09-A-034,09,2026-09-03,2026-10-31,Sábado
+05,037,A,Veronica,miércoles,1,1,,,,,,,,05-10-A-037,10,2026-09-04,2026-10-28,Miércoles
+05,038,A,Veronica,miércoles,1,1,,,,,,,,05-10-A-038,10,2026-09-04,2026-10-28,Miércoles

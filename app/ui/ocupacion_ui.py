@@ -7,6 +7,7 @@ from app.services.ocupacion_service import (
     obtener_estado_ocupacion_actual,
     calcular_ocupacion_semanal_52w,
     aplicar_nivelacion_quirurgica_picos,
+    calcular_balanceo_estacional,
     SEMANA_CORTE_REDUCCION_AREA,
     AREA_PRODUCTIVA_REDUCIDA_M2,
     CAMAS_COMERCIALES_TOTALES,
@@ -126,7 +127,7 @@ def render_ocupacion_module(db):
     with tab1:
         st.markdown("#### Estado Físico Actual de Bloques en Campo")
         st.caption(
-            "Auditoría física de camas reales, área productiva y nivel de ocupación por bloque frente a planos de sección (`Planos sección.csv`)."
+            "Auditoría física de camas reales, área productiva y nivel de ocupación por bloque frente al Catálogo Maestro de Infraestructura en SQLite (camas_fisicas)."
         )
 
         df_show_blocks = df_estado_actual.copy()
@@ -147,18 +148,6 @@ def render_ocupacion_module(db):
         }
         df_display_diag = df_show_blocks[list(col_map_diag.keys())].rename(columns=col_map_diag).copy()
 
-        c_t1, c_b1 = st.columns([4, 1], vertical_alignment="bottom")
-        with c_t1:
-            st.markdown("##### Desglose Físico por Bloque (Planos Sección vs. Inventario Vivo)")
-        with c_b1:
-            st.download_button(
-                "📥 Exportar CSV",
-                df_display_diag.to_csv(index=False).encode('utf-8'),
-                file_name=f"Estado_Fisico_Bloques_{date.today()}.csv",
-                mime="text/csv",
-                width="stretch"
-            )
-
         # Fila de totales
         tot_diag = {
             'Bloque': 'TOTAL GENERAL',
@@ -177,6 +166,20 @@ def render_ocupacion_module(db):
         tot_diag['Ocupación (%)'] = (tot_diag['Camas Ocupadas'] / tot_cap * 100.0) if tot_cap > 0 else 0.0
 
         df_diag_final = pd.concat([df_display_diag, pd.DataFrame([tot_diag])], ignore_index=True)
+
+        c_t1, c_b1 = st.columns([4, 1], vertical_alignment="bottom")
+        with c_t1:
+            st.markdown("##### Desglose Físico por Bloque (Infraestructura SQLite vs. Inventario Vivo)")
+        with c_b1:
+            csv_diag = df_diag_final.to_csv(index=False).encode('utf-8-sig')
+            st.download_button(
+                label="Descargar Censo (CSV)",
+                data=csv_diag,
+                file_name=f"Censo_Fisico_Bloques_{date.today()}.csv",
+                mime="text/csv",
+                key="dl_censo_bloques_csv",
+                width="stretch"
+            )
 
         cols_diag_order = list(col_map_diag.values())
         cols_diag_num = [
@@ -218,13 +221,47 @@ def render_ocupacion_module(db):
         b_min = df_comercial.loc[idx_min, 'Bloque'] if pd.notna(idx_min) else "06"
         b_max = df_comercial.loc[idx_max, 'Bloque'] if pd.notna(idx_max) else "03"
 
-        with st.expander("ℹ️ Auditoría de Capacidad Física y Disponibilidad Operativa", expanded=False):
-            st.markdown(f"""
-            * **Distribución de Ocupación por Bloque:** {b_llenos_str}
-            * **Camas Multivariedad:** Existen **{camas_compartidas_tot} camas** compartidas que albergan 2 o más variedades sembradas simultáneamente.
-            * **Variabilidad de Eras:** El área promedio de cama varía entre **{m2_min:.2f} m²** (Bloque {b_min}) y **{m2_max:.2f} m²** (Bloque {b_max}).
-            * **Disponibilidad Inmediata:** La finca cuenta hoy con **{camas_com_lib:,} camas libres** ({area_com_lib:,.0f} m²) para recepcionar nuevas siembras sin generar sobreocupación.
-            """)
+        st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
+        col_diag_chart, col_diag_panel = st.columns([1.618, 1])
+
+        with col_diag_chart:
+            fig_occ_bar = go.Figure()
+            fig_occ_bar.add_trace(go.Bar(
+                x=df_comercial['Bloque'].astype(str),
+                y=df_comercial['Camas_Ocupadas_Hoy'],
+                name='Camas Ocupadas',
+                marker=dict(color='#0F766E', line=dict(width=1, color='#FFFFFF')),
+                hovertemplate='<b>Bloque %{x}</b><br>Ocupadas: %{y:,} camas<extra></extra>'
+            ))
+            fig_occ_bar.add_trace(go.Bar(
+                x=df_comercial['Bloque'].astype(str),
+                y=df_comercial['Camas_Libres_Hoy'],
+                name='Camas Libres',
+                marker=dict(color='#94A3B8', line=dict(width=1, color='#FFFFFF')),
+                hovertemplate='<b>Bloque %{x}</b><br>Libres: %{y:,} camas<extra></extra>'
+            ))
+            fig_occ_bar.update_layout(
+                barmode='stack',
+                height=250,
+                margin=dict(l=25, r=15, t=15, b=35),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+                xaxis=dict(title="Bloque", showgrid=False),
+                yaxis=dict(title="Camas Físicas", showgrid=True, gridcolor='#E2E8F0', griddash='dot')
+            )
+            fig_occ_bar = estilizar_figura_plotly(fig_occ_bar)
+            st.plotly_chart(fig_occ_bar, width='stretch', config={'displayModeBar': False})
+
+        with col_diag_panel:
+            with st.container(border=True):
+                st.markdown("##### Auditoría de Capacidad Física y Disponibilidad")
+                st.markdown(f"""
+                <div style="font-size: 0.83rem; line-height: 1.55; color: #334155;">
+                    • <b>Distribución:</b> {b_llenos_str}<br>
+                    • <b>Camas Multivariedad:</b> <b>{camas_compartidas_tot} camas</b> compartidas con 2+ variedades.<br>
+                    • <b>Variabilidad de Eras:</b> Área promedio entre <b>{m2_min:.2f} m²</b> (B{b_min}) y <b>{m2_max:.2f} m²</b> (B{b_max}).<br>
+                    • <b>Disponibilidad Inmediata:</b> <b>{camas_com_lib:,} camas libres</b> ({area_com_lib:,.0f} m²) para nuevas siembras.
+                </div>
+                """, unsafe_allow_html=True)
 
     # =========================================================================
     # TAB 2: CURVA DE OCUPACIÓN 52 SEMANAS (CRUZADA CON PEDIDO)
@@ -421,7 +458,7 @@ def render_ocupacion_module(db):
 
         fig_curva = estilizar_figura_plotly(fig_curva)
         fig_curva.update_layout(
-            height=400,
+            height=410,
             title=None,
             legend=dict(
                 orientation="h",
@@ -446,7 +483,7 @@ def render_ocupacion_module(db):
 
         st.caption(f"**Línea Grafito Punteada:** Capacidad nominal ({int(techo_camas)} camas). | **Línea Ámbar:** Capacidad operativa programada ({techo_reducido:.0f} camas). | **Franja Verde:** Rango operativo óptimo (85%-95%).")
 
-        with st.expander("ℹ️ Criterios de Programación: Inventario Vivo vs. Siembras y San Valentín", expanded=False):
+        with st.expander("Criterios de Programación: Inventario Vivo vs. Siembras y San Valentín", expanded=False):
             st.markdown("""
             * **Línea Verde Petróleo (Inventario Vivo en Suelo):** Muestra el decaimiento natural del cultivo actual a medida que se cosechan los lotes en tierra.
             * **Línea Cobre Tostado (Siembras Proyectadas de Enraizamiento):** Demuestra cómo el material vegetal ingresa ordenadamente a campo sin saturar las camas.
@@ -567,6 +604,110 @@ def render_ocupacion_module(db):
         ]
         render_fiori_kpi_cards(cards_estac, margin="4px 0 10px 0")
 
+        # Proporción Áurea [1.618, 1]: Gráfica Plotly vs. Tabla Fiori por Temporada Comercial
+        res_estac = calcular_balanceo_estacional(df_52w)
+        df_temp_raw = res_estac.get("df_temporadas", pd.DataFrame()).copy()
+
+        if not df_temp_raw.empty:
+            order_temps = [
+                'Siembra San Valentín 2027',
+                'Navidad 2026 (Cosecha)',
+                'San Valentín 2027 (Pico Cosecha)',
+                'Siembra Madres / Pascua',
+                'Madres 2027 (Pico Cosecha)',
+                'Summer 2027 (Valle Baja Demanda)',
+                'Fall / Invierno 2027'
+            ]
+            df_temp_raw['order'] = df_temp_raw['Temporada'].map(lambda x: order_temps.index(x) if x in order_temps else 99)
+            df_temp_sorted = df_temp_raw.sort_values('order').reset_index(drop=True)
+
+            col_aurea_izq, col_aurea_der = st.columns([1.618, 1.0], vertical_alignment="top")
+
+            with col_aurea_izq:
+                fig_estac = go.Figure()
+
+                # Capacidad Programada de Referencia (1,120 camas)
+                fig_estac.add_trace(go.Scatter(
+                    x=df_temp_sorted['Temporada'],
+                    y=[CAMAS_COMERCIALES_REDUCIDAS] * len(df_temp_sorted),
+                    name=f"Capacidad Programada ({CAMAS_COMERCIALES_REDUCIDAS:.0f} camas)",
+                    mode="lines",
+                    line=dict(color="#DC2626", width=2, dash="dash")
+                ))
+
+                # Ocupación Promedio de Camas por Temporada
+                fig_estac.add_trace(go.Bar(
+                    x=df_temp_sorted['Temporada'],
+                    y=df_temp_sorted['Camas_Ocupadas_Prom'],
+                    name="Camas Ocupadas (Promedio)",
+                    marker=dict(
+                        color="#0F766E",
+                        line=dict(color="#0D5A54", width=1)
+                    ),
+                    customdata=df_temp_sorted[['Semanas_Duracion', 'Ocupacion_%', 'Camas_Libres_Prom']],
+                    hovertemplate="<b>%{x}</b><br>"
+                                  "Camas Ocupadas: <b>%{y:.1f}</b><br>"
+                                  "Duración: <b>%{customdata[0]} semanas</b><br>"
+                                  "Utilización: <b>%{customdata[1]:.1f}%</b><br>"
+                                  "Camas Libres: <b>%{customdata[2]:.1f}</b><extra></extra>"
+                ))
+
+                fig_estac = estilizar_figura_plotly(fig_estac)
+                fig_estac.update_layout(
+                    height=360,
+                    margin=dict(l=15, r=15, t=35, b=20),
+                    xaxis=dict(
+                        tickangle=-20,
+                        tickfont=dict(size=9.5)
+                    ),
+                    yaxis=dict(
+                        title=dict(text="Camas", font=dict(size=11, color="#334155")),
+                        range=[0, max(CAMAS_COMERCIALES_TOTALES + 100, df_temp_sorted['Camas_Ocupadas_Prom'].max() + 80)]
+                    ),
+                    legend=dict(
+                        orientation="h",
+                        yanchor="bottom",
+                        y=1.06,
+                        xanchor="left",
+                        x=0,
+                        font=dict(size=10)
+                    )
+                )
+                st.plotly_chart(fig_estac, use_container_width=True)
+
+            with col_aurea_der:
+                df_temp_tbl = df_temp_sorted[['Temporada', 'Semanas_Duracion', 'Camas_Ocupadas_Prom', 'Ocupacion_%', 'Camas_Libres_Prom']].copy()
+                df_temp_tbl.columns = ['Temporada', 'Semanas', 'Camas Prom.', 'Utiliz. (%)', 'Holgura (Camas)']
+
+                c_tt1, c_tb1 = st.columns([2.5, 1.5], vertical_alignment="bottom")
+                with c_tt1:
+                    st.markdown("##### Resumen por Temporada")
+                with c_tb1:
+                    csv_temp = df_temp_tbl.to_csv(index=False).encode('utf-8-sig')
+                    st.download_button(
+                        label="Descargar CSV",
+                        data=csv_temp,
+                        file_name=f"Resumen_Temporadas_Ocupacion_{date.today()}.csv",
+                        mime="text/csv",
+                        key="dl_resumen_temporadas_csv",
+                        width="stretch"
+                    )
+
+                render_fiori_table_html(
+                    df_temp_tbl,
+                    cols_order=['Temporada', 'Semanas', 'Camas Prom.', 'Utiliz. (%)', 'Holgura (Camas)'],
+                    numeric_cols=['Semanas', 'Camas Prom.', 'Utiliz. (%)', 'Holgura (Camas)'],
+                    format_dict={
+                        'Semanas': '{:,.0f}',
+                        'Camas Prom.': '{:,.1f}',
+                        'Utiliz. (%)': '{:.1f}%',
+                        'Holgura (Camas)': '{:,.1f}'
+                    },
+                    progress_cols=['Utiliz. (%)'],
+                    total_col=None,
+                    max_height=None
+                )
+
         st.markdown("")
 
         # Gobernanza S&OP: Cronograma y Ventana Congelada (24 Semanas)
@@ -627,6 +768,21 @@ def render_ocupacion_module(db):
         pivot_camas = df_heat.pivot(index='Bloque', columns='Semana_Label', values='Camas_Ocupadas').reindex(
             index=bloques_presentes, columns=semanas_ordenadas
         ).fillna(0)
+
+        # Toolbar de exportación de la matriz completa (7 bloques x 52 semanas)
+        c_heat1, c_heat2 = st.columns([3.5, 1.3], vertical_alignment="bottom")
+        with c_heat1:
+            st.caption(f"Matriz completa de distribución espacial y ocupación por bloque ({len(bloques_presentes)} bloques × {len(semanas_ordenadas)} semanas).")
+        with c_heat2:
+            csv_matriz_bloques = pivot_camas.to_csv().encode('utf-8-sig')
+            st.download_button(
+                label="Descargar Matriz Bloques (CSV)",
+                data=csv_matriz_bloques,
+                file_name=f"Matriz_Ocupacion_Bloques_52w_{date.today()}.csv",
+                mime="text/csv",
+                key="dl_matriz_bloques_52w_csv",
+                use_container_width=True
+            )
 
         escalas_verdes = [
             [0.0, '#F8FAFC'],
@@ -698,7 +854,7 @@ def render_ocupacion_module(db):
 
             # Banda Fiori de Estado
             render_fiori_status_band([
-                f"<b>Inventario Vivo:</b> {tot_camas} camas activas",
+                f"<b>Inventario Vivo:</b> {camas_com_occ} camas ocupadas",
                 f"<b>Bloques en Suelo:</b> {len(bloques_disponibles)} bloques ({', '.join(bloques_disponibles)})",
                 f"<b>Variedades Sembradas:</b> {len(variedades_disponibles)} variedades",
                 "<b>Formato Etiqueta:</b> Rollo Térmico 100×55 mm (Zona de grapa 4.5 mm)"
@@ -808,7 +964,7 @@ def render_ocupacion_module(db):
                 st.markdown(
                     f"<div style='padding-top: 10px; font-size: 0.88rem; color: var(--sap-text-base);'>"
                     f"Seleccionadas: <b>{num_filt:,d}</b> camas "
-                    f"<span style='color: var(--sap-text-muted); font-size: 0.78rem;'>(de {tot_camas:,d} activas)</span>"
+                    f"<span style='color: var(--sap-text-muted); font-size: 0.78rem;'>(de {camas_com_occ:,d} camas ocupadas)</span>"
                     f"</div>",
                     unsafe_allow_html=True
                 )
@@ -816,7 +972,7 @@ def render_ocupacion_module(db):
             # Control preventivo de volumen de etiquetas en rollo térmico continuo
             if num_filt > 150:
                 st.warning(
-                    f"⚠️ **Atención al Rollo Térmico ({num_filt:,d} etiquetas):** "
+                    f"**Atención al Rollo Térmico ({num_filt:,d} etiquetas):** "
                     "Ha seleccionado un lote amplio de camas. Asegúrese de disponer de suficiente rollo continuo "
                     "en la impresora antes de enviar la orden de impresión directa."
                 )

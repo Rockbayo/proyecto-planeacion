@@ -1,0 +1,5 @@
+id,nombre,color_hex,activa,densidad_estandar,densidad_ponderada_plantas,densidad_ponderada_esquejes,cavidades_por_bandeja,bandejas_por_cama,dias_ciclo,semanas_a_cosecha,dia_pico,dias_desbotone,semanas_enraizamiento,dias_permanencia_banco,alpha_calibrado,num_ciclos_calibrado,wape_pct,bias_pct,updated_at
+1,Cushion,#1E3A8A,1,5200.0,4639.0,4871.0,112,46.0,84,11,70,35,3,21,1.0,8,18.26,-2.71,2026-11-18 15:09:09.587900
+2,Daisy,#0D9488,1,5200.0,4639.0,4871.0,112,46.0,84,11,70,35,3,21,1.0,17,20.89,-2.59,2026-11-18 11:49:45.639276
+3,Novelty,#B45309,1,5200.0,4639.0,4871.0,112,46.0,84,11,70,35,3,21,1.0,2,35.1,5.63,2026-11-18 11:49:45.639787
+4,Prueba,#2563EB,0,5200.0,4639.0,4871.0,112,46.0,84,11,70,35,3,21,1.0,4,,,2026-11-13 14:02:57.783810

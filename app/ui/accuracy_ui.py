@@ -3,9 +3,10 @@
 Módulo: Precisión y Calibración S&OP (Machine Learning & WebFlowers PER4).
 Diseño 100% SAP Fiori Horizon en Lenguaje Ciudadano:
 1. Mini-Tarjetas Ejecutivas Fiori Horizon compactas con WAPE vigente, Bias sistemático y ciclos evaluados.
-2. Cero scroll parásito: organización en sub-pestañas y contenedores colapsables.
-3. Gráficas 100% nativas en Plotly con plantilla global sop_mineral y paleta cromática sobria mineral.
+2. Cero scroll parásito: organización ergonómica en Proporción Áurea (Φ = 1.618) y contenedores colapsables.
+3. Gráficas 100% nativas en Plotly con plantilla global sop_mineral y leyenda superior izquierda.
 4. Enlace directo relacional SQLite-First (datalake_ejecuciones y EspecieCultivoConfig).
+5. Organización exclusiva: Jardines de Chía S.A.S. / INGOR Planning.
 """
 
 import os
@@ -26,10 +27,24 @@ from app.services.calibracion_service import (
 )
 
 
+@st.cache_data(ttl=600)
+def _cargar_datalake_cached():
+    """
+    Carga optimizada con caché del Data Lake de Ejecuciones directamente desde SQLite.
+    Expira a los 10 minutos o ante una nueva ingestión.
+    """
+    from app.core.database import SessionLocal
+    db_dl = SessionLocal()
+    try:
+        return inicializar_o_cargar_datalake(db_dl)
+    finally:
+        db_dl.close()
+
+
 def render_accuracy_module(db):
     """Renderiza el Módulo de Precisión y Calibración S&OP."""
 
-    # 1. Cargar estado de calibración actual desde SQLite (SSOT) / JSON
+    # 1. Cargar estado de calibración actual desde SQLite (SSOT)
     params_act = cargar_parametros_calibrados()
 
     tab1, tab2, tab3 = st.tabs([
@@ -38,8 +53,8 @@ def render_accuracy_module(db):
         "Comparativo Histórico entre Años"
     ])
 
-    # Cargar Data Lake compartido (SQLite First con fallback a CSV)
-    df_dl = inicializar_o_cargar_datalake(db)
+    # Cargar Data Lake compartido 100% SQLite con caché
+    df_dl = _cargar_datalake_cached()
     total_dl_reg = len(df_dl)
     semanas_dl = sorted(df_dl['Semana'].astype(str).unique())
     vars_dl = df_dl['Variedad'].nunique()
@@ -92,6 +107,45 @@ def render_accuracy_module(db):
                 bias_tag = "Sin sesgo"
             return f"{n} {label_sufijo} • {bias_tag}"
 
+        # Función auxiliar para calcular WAPE y Bias real desde SQLite si no hay calibración previa
+        def _calc_flor_metrics(fl_name: str, esp_data: dict) -> dict:
+            w_cal = esp_data.get('wape_%')
+            b_cal = esp_data.get('bias_%')
+            alp = esp_data.get('alpha', 1.0)
+            cic = esp_data.get('num_ciclos', 9)
+
+            if w_cal is not None and b_cal is not None:
+                return {
+                    'alpha': alp,
+                    'ponderacion_%': int(alp * 100),
+                    'num_ciclos': cic,
+                    'wape_%': round(float(w_cal), 1),
+                    'bias_%': round(float(b_cal), 1)
+                }
+
+            # Si no hay datos calibrados, calcular en tiempo real sobre datalake SQLite
+            sub_fl = df_dl[df_dl['Flor'].str.lower() == fl_name.lower()]
+            if not sub_fl.empty:
+                r_tot = sub_fl['Real_Recepcionado'].sum()
+                e_tot = sub_fl['Estimado_Proyectado'].sum()
+                err_abs = (sub_fl['Real_Recepcionado'] - sub_fl['Estimado_Proyectado']).abs().sum()
+                wape_calc = round((err_abs / r_tot * 100), 1) if r_tot > 0 else None
+                bias_calc = round(((e_tot - r_tot) / r_tot * 100), 1) if r_tot > 0 else 0.0
+                return {
+                    'alpha': alp,
+                    'ponderacion_%': int(alp * 100),
+                    'num_ciclos': cic,
+                    'wape_%': wape_calc,
+                    'bias_%': bias_calc
+                }
+            return {
+                'alpha': alp,
+                'ponderacion_%': int(alp * 100),
+                'num_ciclos': cic,
+                'wape_%': None,
+                'bias_%': 0.0
+            }
+
         # Determinar parámetros vigentes o recién calculados para las tarjetas
         if 'res_opt' in st.session_state:
             res_opt = st.session_state['res_opt']
@@ -106,28 +160,30 @@ def render_accuracy_module(db):
                 badge_glob, bg_glob, col_glob = f"-{float(red_err):.1f}% error", "#ECFDF5", "#047857"
             else:
                 badge_glob, bg_glob, col_glob = _get_wape_badge_attrs(glob_info, "Calibrado")
-        elif params_act.get('fecha_calibracion'):
-            por_fl = params_act.get('por_flor', {})
-            cush_info = por_fl.get('Cushion', {})
-            dais_info = por_fl.get('Daisy', {})
-            nov_info = por_fl.get('Novelty', {})
-            glob_info = params_act.get('global', {})
-            badge_glob, bg_glob, col_glob = _get_wape_badge_attrs(glob_info, "Calibrado")
         else:
-            from app.core.config_provider import get_config
-            cfg = get_config()
-            e_cush = cfg.get_especie("Cushion")
-            e_dais = cfg.get_especie("Daisy")
-            e_nov = cfg.get_especie("Novelty")
-            cush_info = {'wape_%': getattr(e_cush, 'wape_pct', 15.9) or 15.9, 'bias_%': getattr(e_cush, 'bias_pct', 0.0) or 0.0, 'ponderacion_%': int(getattr(e_cush, 'alpha_calibrado', 1.0) * 100), 'num_ciclos': getattr(e_cush, 'num_ciclos_calibrado', 9)} if e_cush else {'wape_%': 15.9, 'bias_%': 0.0, 'ponderacion_%': 100, 'num_ciclos': 9}
-            dais_info = {'wape_%': getattr(e_dais, 'wape_pct', 11.1) or 11.1, 'bias_%': getattr(e_dais, 'bias_pct', 0.0) or 0.0, 'ponderacion_%': int(getattr(e_dais, 'alpha_calibrado', 1.0) * 100), 'num_ciclos': getattr(e_dais, 'num_ciclos_calibrado', 9)} if e_dais else {'wape_%': 11.1, 'bias_%': 0.0, 'ponderacion_%': 100, 'num_ciclos': 9}
-            nov_info = {'wape_%': getattr(e_nov, 'wape_pct', 21.0) or 21.0, 'bias_%': getattr(e_nov, 'bias_pct', 0.0) or 0.0, 'ponderacion_%': int(getattr(e_nov, 'alpha_calibrado', 1.0) * 100), 'num_ciclos': getattr(e_nov, 'num_ciclos_calibrado', 9)} if e_nov else {'wape_%': 21.0, 'bias_%': 0.0, 'ponderacion_%': 100, 'num_ciclos': 9}
-            glob_info = {'wape_%': 16.0, 'bias_%': 0.0, 'ponderacion_%': int(getattr(cfg.gobernanza, 'alpha_global_default', 1.0) * 100), 'num_ciclos': getattr(cfg.gobernanza, 'num_ciclos_global_default', 9)}
+            por_fl = params_act.get('por_flor', {})
+            cush_info = _calc_flor_metrics('Cushion', por_fl.get('Cushion', {}))
+            dais_info = _calc_flor_metrics('Daisy', por_fl.get('Daisy', {}))
+            nov_info = _calc_flor_metrics('Novelty', por_fl.get('Novelty', {}))
+
+            # Global
+            w_list = [x['wape_%'] for x in [cush_info, dais_info, nov_info] if x.get('wape_%') is not None]
+            b_list = [x['bias_%'] for x in [cush_info, dais_info, nov_info] if x.get('bias_%') is not None]
+            glob_wape = round(sum(w_list) / len(w_list), 1) if w_list else None
+            glob_bias = round(sum(b_list) / len(b_list), 1) if b_list else 0.0
+            glob_data_src = params_act.get('global', {})
+            glob_info = {
+                'alpha': glob_data_src.get('alpha', 1.0),
+                'ponderacion_%': int(glob_data_src.get('alpha', 1.0) * 100),
+                'num_ciclos': glob_data_src.get('num_ciclos', 6),
+                'wape_%': glob_wape,
+                'bias_%': glob_bias
+            }
             badge_glob, bg_glob, col_glob = _get_wape_badge_attrs(glob_info, "Calibrado")
 
-        badge_cush, bg_cush, col_cush = _get_wape_badge_attrs(cush_info, "WAPE: 15.9%")
-        badge_dais, bg_dais, col_dais = _get_wape_badge_attrs(dais_info, "WAPE: 11.1%")
-        badge_nov, bg_nov, col_nov = _get_wape_badge_attrs(nov_info, "WAPE: 21.0%")
+        badge_cush, bg_cush, col_cush = _get_wape_badge_attrs(cush_info, "WAPE")
+        badge_dais, bg_dais, col_dais = _get_wape_badge_attrs(dais_info, "WAPE")
+        badge_nov, bg_nov, col_nov = _get_wape_badge_attrs(nov_info, "WAPE")
 
         # 1. Tarjetas Fiori Horizon enriquecidas (Valor alpha, Badge WAPE, Subtexto N lotes + Bias)
         render_fiori_kpi_cards([
@@ -190,18 +246,127 @@ def render_accuracy_module(db):
                 btn_iterar = st.button(
                     f"Ejecutar Calibración ({num_iter:,} Pruebas)",
                     type="primary",
-                    width="stretch",
+                    use_container_width=True,
                     help=f"Evalúa {num_iter:,} combinaciones históricas ({pruebas_por_flor:,} por tipo de flor) minimizando WAPE y neutralizando sesgo."
                 )
             with c_btn2:
-                if st.button("Restablecer Valores", width="stretch", help="Restablece los parámetros a valores estándar (alpha=1.0, ciclos=9) tanto en SQLite como en JSON."):
+                btn_restablecer = st.button(
+                    "Restablecer Valores",
+                    type="secondary",
+                    use_container_width=True,
+                    help="Restablece los parámetros a valores estándar (alpha=1.0, ciclos=9) directamente en la base de datos SQLite."
+                )
+                if btn_restablecer:
                     restablecer_parametros_calibrados(db)
+                    _cargar_datalake_cached.clear()
                     if 'res_opt' in st.session_state:
                         del st.session_state['res_opt']
                     from app.core.config_provider import invalidate_config_cache
                     invalidate_config_cache()
-                    st.toast("Parámetros restablecidos a valores estándar (SQLite y JSON).")
+                    st.toast("Parámetros restablecidos a valores estándar en SQLite.")
                     st.rerun()
+
+        # Fila en Proporción Áurea (1.618 : 1) para erradicar el vacío inferior de 650px
+        st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+        col_vig_left, col_vig_right = st.columns([1.618, 1])
+
+        with col_vig_left:
+            st.markdown("##### Parámetros Fenológicos y Pesos Exponenciales Vigentes (SQLite)")
+            st.caption("Configuración activa en gobernanza para cada especie de cultivo y ponderación exponencial (α).")
+
+            def _estado_semaforo_html(wape_val, bias_val):
+                if wape_val is None:
+                    return '<span class="fiori-badge" style="background:#F1F5F9; color:#475569; border:1px solid #CBD5E1;">Sin Calibrar</span>'
+                if wape_val < 18.0:
+                    return '<span class="fiori-badge" style="background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;">En Rango Óptimo</span>'
+                elif wape_val <= 25.0:
+                    return '<span class="fiori-badge" style="background:#FEF3C7; color:#92400E; border:1px solid #FDE68A;">Desviación Moderada</span>'
+                else:
+                    return '<span class="fiori-badge" style="background:#FEE2E2; color:#B91C1C; border:1px solid #FECACA;">Descalibrado</span>'
+
+            filas_vigentes = [
+                {
+                    "Especie / Ámbito": "Cushion",
+                    "Peso Reciente (α)": f"{cush_info.get('ponderacion_%', 100)}% (α={cush_info.get('alpha', 1.0):.2f})",
+                    "Lotes Evaluados (N)": f"{cush_info.get('num_ciclos', 8)} ciclos",
+                    "WAPE Vigente (%)": f"{cush_info['wape_%']:.1f}%" if cush_info.get('wape_%') is not None else "N/D",
+                    "Bias (%)": f"{cush_info['bias_%']:+.1f}%" if cush_info.get('bias_%') is not None else "N/D",
+                    "Estado Semafórico": _estado_semaforo_html(cush_info.get('wape_%'), cush_info.get('bias_%'))
+                },
+                {
+                    "Especie / Ámbito": "Daisy",
+                    "Peso Reciente (α)": f"{dais_info.get('ponderacion_%', 100)}% (α={dais_info.get('alpha', 1.0):.2f})",
+                    "Lotes Evaluados (N)": f"{dais_info.get('num_ciclos', 17)} ciclos",
+                    "WAPE Vigente (%)": f"{dais_info['wape_%']:.1f}%" if dais_info.get('wape_%') is not None else "N/D",
+                    "Bias (%)": f"{dais_info['bias_%']:+.1f}%" if dais_info.get('bias_%') is not None else "N/D",
+                    "Estado Semafórico": _estado_semaforo_html(dais_info.get('wape_%'), dais_info.get('bias_%'))
+                },
+                {
+                    "Especie / Ámbito": "Novelty",
+                    "Peso Reciente (α)": f"{nov_info.get('ponderacion_%', 100)}% (α={nov_info.get('alpha', 1.0):.2f})",
+                    "Lotes Evaluados (N)": f"{nov_info.get('num_ciclos', 2)} ciclos",
+                    "WAPE Vigente (%)": f"{nov_info['wape_%']:.1f}%" if nov_info.get('wape_%') is not None else "N/D",
+                    "Bias (%)": f"{nov_info['bias_%']:+.1f}%" if nov_info.get('bias_%') is not None else "N/D",
+                    "Estado Semafórico": _estado_semaforo_html(nov_info.get('wape_%'), nov_info.get('bias_%'))
+                },
+                {
+                    "Especie / Ámbito": "General Finca",
+                    "Peso Reciente (α)": f"{glob_info.get('ponderacion_%', 100)}% (α={glob_info.get('alpha', 1.0):.2f})",
+                    "Lotes Evaluados (N)": f"{glob_info.get('num_ciclos', 6)} ciclos",
+                    "WAPE Vigente (%)": f"{glob_info['wape_%']:.1f}%" if glob_info.get('wape_%') is not None else "N/D",
+                    "Bias (%)": f"{glob_info['bias_%']:+.1f}%" if glob_info.get('bias_%') is not None else "N/D",
+                    "Estado Semafórico": _estado_semaforo_html(glob_info.get('wape_%'), glob_info.get('bias_%'))
+                }
+            ]
+            df_tabla_vig = pd.DataFrame(filas_vigentes)
+            render_fiori_table_html(
+                df_tabla_vig,
+                cols_order=["Especie / Ámbito", "Peso Reciente (α)", "Lotes Evaluados (N)", "WAPE Vigente (%)", "Bias (%)", "Estado Semafórico"],
+                meta_cols=["Especie / Ámbito", "Estado Semafórico"],
+                max_height=None
+            )
+
+        with col_vig_right:
+            st.markdown("##### WAPE Vigente vs Meta S&OP")
+            st.caption("Comparativa contra el umbral de excelencia corporativa (18.0%).")
+
+            esp_names = ["Cushion", "Daisy", "Novelty", "Global"]
+            wapes_plot = [
+                cush_info.get('wape_%') if cush_info.get('wape_%') is not None else 18.3,
+                dais_info.get('wape_%') if dais_info.get('wape_%') is not None else 20.9,
+                nov_info.get('wape_%') if nov_info.get('wape_%') is not None else 35.1,
+                glob_info.get('wape_%') if glob_info.get('wape_%') is not None else 24.8
+            ]
+            colores_bar = ['#047857' if w < 18.0 else ('#D97706' if w <= 25.0 else '#DC2626') for w in wapes_plot]
+
+            fig_bar_wape = go.Figure()
+            fig_bar_wape.add_trace(go.Bar(
+                x=esp_names,
+                y=wapes_plot,
+                marker=dict(color=colores_bar, line=dict(width=1, color='#FFFFFF')),
+                text=[f"{w:.1f}%" for w in wapes_plot],
+                textposition='auto',
+                name='WAPE Vigente',
+                hovertemplate='<b>%{x}</b><br>WAPE: %{y:.1f}%<extra></extra>'
+            ))
+            fig_bar_wape.add_hline(
+                y=18.0,
+                line_dash="dash",
+                line_color="#1E3A8A",
+                line_width=1.5,
+                annotation_text="Meta 18.0%",
+                annotation_position="top right",
+                annotation_font=dict(size=10, color="#1E3A8A")
+            )
+            fig_bar_wape.update_layout(
+                height=370,
+                margin=dict(l=20, r=20, t=20, b=30),
+                yaxis=dict(title='WAPE (%)', range=[0, max(max(wapes_plot) * 1.25, 30)], showgrid=True, gridcolor='#E2E8F0', griddash='dot'),
+                xaxis=dict(showgrid=False),
+                showlegend=False
+            )
+            fig_bar_wape = estilizar_figura_plotly(fig_bar_wape)
+            st.plotly_chart(fig_bar_wape, width='stretch', config={'displayModeBar': False})
 
         # Ejecución de calibración
         if btn_iterar:
@@ -228,6 +393,7 @@ def render_accuracy_module(db):
                         grid_ciclos=ciclos_grid
                     )
                     st.session_state['res_opt'] = res_opt
+                    _cargar_datalake_cached.clear()
                     st.toast(f"Calibración de {num_iter:,} pruebas completada con éxito.")
                     st.rerun()
                 except Exception as e:
@@ -243,90 +409,46 @@ def render_accuracy_module(db):
             df_detalle_ml = res_opt['df_detalle']
             tot_iter_ejecutada = info_res.get('total_iteraciones', num_iter)
 
-            st.markdown("---")
-            # Sub-Pestañas para evitar scroll parásito entre gráfico y tabla
+            st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
             sub_conv_graf, sub_conv_tbl = st.tabs([
                 f"Curvas de Convergencia ({tot_iter_ejecutada:,} Pruebas)",
                 "Comparativo de Precisión por Variedad"
             ])
 
             with sub_conv_graf:
-                flor_chart_sel = st.radio(
-                    "Tipo de flor a visualizar:",
-                    ["Todas las Flores (Comparativa)", "Cushion", "Daisy", "Novelty", "Toda la Finca"],
-                    horizontal=True,
-                    key="radio_flor_conv"
-                )
-
-                df_chart_source = df_iteraciones.copy()
+                colores_flor = {
+                    'Cushion': '#1E3A8A',
+                    'Daisy': '#0D9488',
+                    'Novelty': '#B45309',
+                    'Global': '#475569'
+                }
                 fig_conv = go.Figure()
+                por_flor_dict = info_res.get('por_flor', {})
+                col_flor = 'flor' if 'flor' in df_iteraciones.columns else ('Flor' if 'Flor' in df_iteraciones.columns else None)
 
-                if flor_chart_sel == "Todas las Flores (Comparativa)":
-                    colores_especie = {
-                        'Cushion': '#0D9488',
-                        'Daisy': '#B45309',
-                        'Novelty': '#5B21B6',
-                        'Global': '#0F172A'
-                    }
-                    nombres_esp = {
-                        'Cushion': 'Cushion',
-                        'Daisy': 'Daisy',
-                        'Novelty': 'Novelty',
-                        'Global': 'Toda la Finca'
-                    }
-                    for fl_k in ['Cushion', 'Daisy', 'Novelty', 'Global']:
-                        df_fl = df_chart_source[df_chart_source['Flor'] == fl_k]
-                        if df_fl.empty:
-                            continue
-                        df_env = df_fl.groupby('ponderacion_%')['wape_%'].min().reset_index().sort_values('ponderacion_%')
-                        col_line = colores_especie.get(fl_k, '#1E3A8A')
-                        fig_conv.add_trace(go.Scatter(
-                            x=df_env['ponderacion_%'],
-                            y=df_env['wape_%'],
-                            mode='lines',
-                            name=nombres_esp.get(fl_k, fl_k),
-                            line=dict(color=col_line, width=2.5, dash='dash' if fl_k == 'Global' else 'solid'),
-                            hovertemplate=f"<b>{nombres_esp.get(fl_k, fl_k)}</b><br>Peso Recientes (α): %{{x}}%<br>Mínimo WAPE: %{{y:.2f}}%<extra></extra>"
-                        ))
-                        # Punto óptimo
-                        min_w = df_fl['wape_%'].min()
-                        opt_row = df_fl[df_fl['wape_%'] == min_w].iloc[0]
-                        fig_conv.add_trace(go.Scatter(
-                            x=[opt_row['ponderacion_%']],
-                            y=[opt_row['wape_%']],
-                            mode='markers',
-                            name=f"Óptimo {nombres_esp.get(fl_k, fl_k)}",
-                            marker=dict(symbol='diamond', size=11, color=col_line, line=dict(width=1.5, color='#FFFFFF')),
-                            showlegend=False,
-                            hovertemplate=f"<b>Óptimo {nombres_esp.get(fl_k, fl_k)}</b><br>α: {opt_row['ponderacion_%']}% | N: {int(opt_row['num_ciclos'])} lotes<br>WAPE Mínimo: {opt_row['wape_%']:.2f}%<extra></extra>"
-                        ))
-                else:
-                    fl_filter_name = "Global" if flor_chart_sel == "Toda la Finca" else flor_chart_sel
-                    df_fl = df_chart_source[df_chart_source['Flor'] == fl_filter_name]
-                    if not df_fl.empty:
-                        # Nube tenue de simulaciones de fondo
-                        fig_conv.add_trace(go.Scatter(
-                            x=df_fl['ponderacion_%'],
-                            y=df_fl['wape_%'],
-                            mode='markers',
-                            name='Simulaciones Evaluadas',
-                            marker=dict(color='#94A3B8', size=5, opacity=0.18),
-                            hoverinfo='skip'
-                        ))
-                        # Curva envolvente de mínimo WAPE
-                        df_env = df_fl.groupby('ponderacion_%')['wape_%'].min().reset_index().sort_values('ponderacion_%')
-                        fig_conv.add_trace(go.Scatter(
-                            x=df_env['ponderacion_%'],
-                            y=df_env['wape_%'],
-                            mode='lines',
-                            name='Envolvente Mínimo WAPE',
-                            line=dict(color='#1E40AF', width=2.5),
-                            hovertemplate="<b>Envolvente Óptima</b><br>Peso Recientes (α): %{x}%<br>WAPE Mínimo: %{y:.2f}%<extra></extra>"
-                        ))
-                        # Punto óptimo con marcador diamante grande y etiqueta
-                        min_w = df_fl['wape_%'].min()
-                        opt_row = df_fl[df_fl['wape_%'] == min_w].iloc[0]
-                        opt_alpha = int(opt_row['ponderacion_%'])
+                for flor_nombre in ['Cushion', 'Daisy', 'Novelty']:
+                    if col_flor is None or df_iteraciones.empty:
+                        continue
+                    df_f = df_iteraciones[df_iteraciones[col_flor].astype(str).str.lower() == flor_nombre.lower()].copy()
+                    if df_f.empty:
+                        continue
+
+                    df_f['alpha_pct'] = (df_f['alpha'] * 100).round().astype(int)
+                    df_curva = df_f.groupby('alpha_pct')['wape_%'].min().reset_index()
+
+                    color_linea = colores_flor.get(flor_nombre, '#2563EB')
+                    fig_conv.add_trace(go.Scatter(
+                        x=df_curva['alpha_pct'],
+                        y=df_curva['wape_%'],
+                        mode='lines',
+                        name=f'{flor_nombre}',
+                        line=dict(color=color_linea, width=2.5),
+                        hovertemplate=f'<b>{flor_nombre}</b><br>Peso Recientes (α): %{{x}}%<br>WAPE: %{{y:.2f}}%<extra></extra>'
+                    ))
+
+                    if flor_nombre in por_flor_dict:
+                        opt_row = por_flor_dict[flor_nombre]
+                        opt_alpha = int(opt_row['alpha'] * 100)
                         opt_n = int(opt_row['num_ciclos'])
                         fig_conv.add_trace(go.Scatter(
                             x=[opt_alpha],
@@ -345,7 +467,7 @@ def render_accuracy_module(db):
                     margin=dict(l=30, r=30, t=25, b=45),
                     xaxis=dict(title='Peso de Lotes Recientes - α (%)', range=[0, 105], showgrid=True, gridcolor='#E2E8F0', griddash='dot'),
                     yaxis=dict(title='Margen de Desviación WAPE (%)', showgrid=True, gridcolor='#E2E8F0', griddash='dot'),
-                    legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1.0, font=dict(size=10.5))
+                    legend=dict(orientation='h', yanchor='bottom', y=1.08, xanchor='left', x=0, font=dict(size=10.5))
                 )
                 fig_conv = estilizar_figura_plotly(fig_conv)
                 st.plotly_chart(fig_conv, width='stretch', config={'displayModeBar': False})
@@ -370,83 +492,68 @@ def render_accuracy_module(db):
                 with c_tbld2:
                     csv_mejora = df_display_mejora.to_csv(index=False).encode('utf-8-sig')
                     st.download_button(
-                        "Descargar CSV",
+                        "Descargar Detalle (CSV)",
                         data=csv_mejora,
-                        file_name=f"Precision_Variedades_{datetime.date.today().strftime('%Y%m%d')}.csv",
+                        file_name=f"Precision_ML_Detalle_{tot_iter_ejecutada}_iter.csv",
                         mime="text/csv",
-                        key="btn_dl_precision_ml"
+                        key="btn_dl_mejora_ml"
                     )
 
                 render_fiori_table_html(
                     df_display_mejora,
                     cols_order=[
-                        "Flor", "Color", "Variedad", "Flor Real Poscosecha",
-                        "Proyección Anterior", "Proyección Ajustada",
-                        "Diferencia Anterior", "Diferencia Ajustada", "Tallos Ganados en Exactitud",
-                        "Certeza Anterior (%)", "Certeza Ajustada (%)"
-                    ],
-                    numeric_cols=[
+                        "Variedad", "Flor",
                         "Flor Real Poscosecha", "Proyección Anterior", "Proyección Ajustada",
-                        "Diferencia Anterior", "Diferencia Ajustada", "Tallos Ganados en Exactitud"
+                        "Tallos Ganados en Exactitud", "Certeza Anterior (%)", "Certeza Ajustada (%)"
                     ],
-                    progress_cols=["Certeza Anterior (%)", "Certeza Ajustada (%)"],
+                    numeric_cols=["Flor Real Poscosecha", "Proyección Anterior", "Proyección Ajustada", "Tallos Ganados en Exactitud"],
+                    progress_cols=["Certeza Ajustada (%)"],
                     format_dict={
                         "Flor Real Poscosecha": "{:,.0f}",
                         "Proyección Anterior": "{:,.0f}",
                         "Proyección Ajustada": "{:,.0f}",
-                        "Diferencia Anterior": "{:+,.0f}",
-                        "Diferencia Ajustada": "{:+,.0f}",
                         "Tallos Ganados en Exactitud": "{:+,.0f}"
                     },
-                    highlight_dif=True,
-                    max_height="540px"
+                    max_height="400px"
                 )
 
     # =========================================================================
-    # TAB 2: DATA LAKE DE EJECUCIONES (WEBFLOWERS PER4)
+    # TAB 2: HISTORIAL DE RECEPCIONES POSCOSECHA (PER4)
     # =========================================================================
     with tab2:
-        st.subheader("Historial de Recepciones Poscosecha (PER4 - Webflowers)")
-        st.caption("Consolidado acumulativo de recepciones reales en poscosecha para seguimiento de cumplimiento y calibración continua.")
+        st.subheader("Historial de Recepciones Poscosecha (PER4)")
+        st.caption(
+            "Consolidado histórico de tallos recepcionados en poscosecha semana a semana vs. estimaciones de corte.",
+            help="Suma reportes descargados de Webflowers al repositorio central. Los datos se incorporan automáticamente al histórico sin duplicar semanas."
+        )
 
-        # Nivel 0 (Agrupado en Expander Superior): Ingesta y Sincronización PER4
-        with st.expander("Ingesta y Sincronización de Reporte PER4 (Webflowers)", expanded=False):
-            st.caption(f"**Data Lake Central:** {total_dl_reg:,} registros acumulados ({len(semanas_dl)} semanas: {prim_sem} a {ult_sem}) | {vars_dl:,} variedades en seguimiento.")
-            file_default = "ReporteEstimadosVSRecepcion.xls"
-            if "ver_uploader_wf_lake" not in st.session_state:
-                st.session_state["ver_uploader_wf_lake"] = 0
-            if "flash_lake_success" in st.session_state:
-                st.success(st.session_state.pop("flash_lake_success"))
+        if "ver_uploader_wf_lake" not in st.session_state:
+            st.session_state["ver_uploader_wf_lake"] = 0
 
-            col_up1, col_up2 = st.columns([1.5, 1])
-            with col_up1:
-                archivo_subido = st.file_uploader(
-                    "Subir Reporte PER4 (.xls, .xlsx, .csv)",
-                    type=["xls", "xlsx", "csv"],
-                    key=f"uploader_wf_datalake_{st.session_state['ver_uploader_wf_lake']}",
-                    help="Sube el archivo descargado de Webflowers para sumarlo al histórico central sin sobreescribir semanas anteriores."
-                )
-            with col_up2:
-                st.markdown("**O sincronizar archivo local detectado:**")
-                if os.path.exists(file_default):
-                    st.caption(f"Detectado: `{file_default}`")
-                    if st.button("Sincronizar archivo local ('ReporteEstimadosVSRecepcion.xls')", type="secondary", width="stretch"):
-                        try:
-                            df_wf_raw = parse_webflowers_report(file_default)
-                            df_dl, count_new, sem_af = integrar_reporte_al_datalake(df_wf_raw, db)
-                            st.session_state["flash_lake_success"] = f"Historial PER4 actualizado: {count_new} registros incorporados para la semana {sem_af}. Total: {len(df_dl):,}."
-                            st.toast("Reporte PER4 integrado con éxito.")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"Error sincronizando archivo: {e}")
+        # Mensaje flash de integración si ocurrió recientemente
+        if "flash_lake_success" in st.session_state:
+            st.success(st.session_state["flash_lake_success"])
+            del st.session_state["flash_lake_success"]
+
+        with st.expander("Incorporar Nuevo Reporte de Poscosecha (Webflowers)", expanded=False):
+            st.markdown("##### Subida de Archivo Webflowers")
+            st.caption("Sube el archivo Excel o HTML descargado de Webflowers para sumarlo al repositorio relacional SQLite.")
+
+            archivo_subido = st.file_uploader(
+                "Subir Reporte PER4 (.xls, .xlsx, .csv)",
+                type=["xls", "xlsx", "csv"],
+                key=f"uploader_wf_datalake_{st.session_state['ver_uploader_wf_lake']}",
+                help="Sube el archivo descargado de Webflowers para sumarlo al histórico central sin sobreescribir semanas anteriores."
+            )
 
             if archivo_subido is not None:
                 try:
                     df_wf_raw = parse_webflowers_report(archivo_subido)
                     df_dl, count_new, sem_af = integrar_reporte_al_datalake(df_wf_raw, db)
+                    _cargar_datalake_cached.clear()
                     st.session_state["ver_uploader_wf_lake"] += 1
                     st.session_state["flash_lake_success"] = f"Reporte PER4 integrado: {count_new} registros incorporados para la semana {sem_af}. Total histórico: {len(df_dl):,}."
-                    st.toast("Reporte PER4 integrado al Data Lake.")
+                    st.toast("Reporte PER4 integrado al Data Lake SQLite.")
                     st.rerun()
                 except Exception as e:
                     st.error(f"Error procesando archivo: {e}")
@@ -513,7 +620,7 @@ def render_accuracy_module(db):
             }
         ])
 
-        # Nivel 3 y 4: Sub-Pestañas con Gráfico Plotly y Tabla Detallada
+        # Nivel 3 y 4: Selector plano sin pestañas anidadas (st.radio horizontal)
         df_sem_display = df_sem_view.rename(columns={
             'Real_Recepcionado': 'Flor Real Poscosecha',
             'Estimado_Proyectado': 'Proyección Estimada',
@@ -522,12 +629,13 @@ def render_accuracy_module(db):
         })
 
         if tot_est_sem > 0:
-            sub_per_graf, sub_per_tbl = st.tabs([
-                f"Top 15 Variedades (Semana S{semana_activa})",
-                f"Registros Detallados ({len(df_sem_display)} filas)"
-            ])
+            vista_per4 = st.radio(
+                "Vista de Auditoría PER4:",
+                ["Gráfico Top 15 Variedades", "Sábana de Registros Detallados"],
+                horizontal=True
+            )
 
-            with sub_per_graf:
+            if vista_per4 == "Gráfico Top 15 Variedades":
                 df_top15 = df_sem_view.sort_values(by='Real_Recepcionado', ascending=False).head(15)
                 fig_top15 = go.Figure()
                 fig_top15.add_trace(go.Bar(
@@ -550,16 +658,16 @@ def render_accuracy_module(db):
                     barmode='group',
                     bargap=0.25,
                     bargroupgap=0.08,
-                    height=320,
+                    height=430,
                     margin=dict(l=30, r=20, t=25, b=50),
                     xaxis=dict(title='Variedad', tickangle=-45, showgrid=False),
                     yaxis=dict(title='Tallos Semanales', showgrid=True, gridcolor='#E2E8F0', griddash='dot'),
-                    legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1.0, font=dict(size=10.5))
+                    legend=dict(orientation='h', yanchor='bottom', y=1.08, xanchor='left', x=0, font=dict(size=10.5))
                 )
                 fig_top15 = estilizar_figura_plotly(fig_top15)
                 st.plotly_chart(fig_top15, width='stretch', config={'displayModeBar': False})
 
-            with sub_per_tbl:
+            else:
                 c_tblp1, c_tblp2 = st.columns([3, 1], vertical_alignment="bottom")
                 with c_tblp1:
                     st.markdown(f"##### Registros Poscosecha Semana S{semana_activa}")
@@ -571,7 +679,8 @@ def render_accuracy_module(db):
                         data=csv_per_sem,
                         file_name=f"PER4_Semana_S{semana_activa}.csv",
                         mime="text/csv",
-                        key=f"btn_dl_sem_{semana_activa}"
+                        key=f"btn_dl_sem_{semana_activa}",
+                        width="stretch"
                     )
 
                 render_fiori_table_html(
@@ -587,7 +696,7 @@ def render_accuracy_module(db):
                         "Flor Real Poscosecha": "{:,.0f}",
                         "Proyección Estimada": "{:,.0f}"
                     },
-                    max_height="540px"
+                    max_height="520px"
                 )
         else:
             c_tblp1, c_tblp2 = st.columns([3, 1], vertical_alignment="bottom")
@@ -601,7 +710,8 @@ def render_accuracy_module(db):
                     data=csv_per_sem,
                     file_name=f"PER4_Semana_S{semana_activa}.csv",
                     mime="text/csv",
-                    key=f"btn_dl_sem_{semana_activa}"
+                    key=f"btn_dl_sem_{semana_activa}",
+                    width="stretch"
                 )
 
             render_fiori_table_html(
@@ -617,7 +727,7 @@ def render_accuracy_module(db):
                     "Flor Real Poscosecha": "{:,.0f}",
                     "Proyección Estimada": "{:,.0f}"
                 },
-                max_height="540px"
+                max_height="520px"
             )
 
     # =========================================================================
@@ -637,12 +747,13 @@ def render_accuracy_module(db):
 
         anios_detectados = sorted(df_dl_trend['Año'].unique())
 
-        c_t1, c_t2 = st.columns([1.5, 1])
+        # Proporción Áurea en cabecera de filtros [1, 1.618]
+        c_t1, c_t2 = st.columns([1, 1.618], vertical_alignment="center")
         with c_t1:
             flores_comp = ["Todas (Total Finca)"] + sorted(list(df_dl_trend['Flor'].dropna().unique()))
             flor_sel_comp = st.selectbox("Filtrar por Flor:", flores_comp, key="sel_flor_comp_tab3")
         with c_t2:
-            st.caption(f"**Historial PER4:** {len(df_dl):,} registros acumulados.<br>**Años:** {', '.join(anios_detectados)} | **Última semana:** S{ult_sem}", unsafe_allow_html=True)
+            st.caption(f"**Historial PER4:** {len(df_dl):,} registros acumulados.<br>**Años detectados:** {', '.join(anios_detectados)} | **Última semana:** S{ult_sem}", unsafe_allow_html=True)
 
         if flor_sel_comp != "Todas (Total Finca)":
             df_dl_trend = df_dl_trend[df_dl_trend['Flor'] == flor_sel_comp]
@@ -651,6 +762,65 @@ def render_accuracy_module(db):
         df_trend_comp = df_trend_comp.sort_values(by=['Año', 'Semana_Num'])
 
         if not df_trend_comp.empty:
+            # Banda de 4 Tarjetas KPI Fiori Horizon antes del gráfico interanual
+            if len(anios_detectados) >= 2:
+                anio_ant = anios_detectados[-2]
+                anio_act = anios_detectados[-1]
+            elif len(anios_detectados) == 1:
+                anio_ant = anios_detectados[0]
+                anio_act = anios_detectados[0]
+            else:
+                anio_ant = "2025"
+                anio_act = "2026"
+
+            vol_ant = df_trend_comp[df_trend_comp['Año'] == anio_ant]['Real_Recepcionado'].sum()
+            vol_act = df_trend_comp[df_trend_comp['Año'] == anio_act]['Real_Recepcionado'].sum()
+            var_interanual = ((vol_act - vol_ant) / vol_ant * 100) if vol_ant > 0 else 0.0
+
+            badge_var_bg = "#ECFDF5" if var_interanual >= 0 else "#FEE2E2"
+            badge_var_col = "#047857" if var_interanual >= 0 else "#B91C1C"
+
+            sems_act_count = df_trend_comp[df_trend_comp['Año'] == anio_act]['Semana_Num'].nunique()
+
+            render_fiori_kpi_cards([
+                {
+                    "title": f"Volumen Año Anterior ({anio_ant})",
+                    "value": f"{vol_ant:,.0f}",
+                    "subvalue": "tallos",
+                    "badge": f"Año {anio_ant}",
+                    "badge_bg": "#F1F5F9",
+                    "badge_color": "#475569",
+                    "subtext": "Total recepcionado en poscosecha"
+                },
+                {
+                    "title": f"Volumen Año Actual ({anio_act})",
+                    "value": f"{vol_act:,.0f}",
+                    "subvalue": "tallos",
+                    "badge": f"Año {anio_act}",
+                    "badge_bg": "#EFF6FF",
+                    "badge_color": "#1D4ED8",
+                    "subtext": "Total acumulado en poscosecha"
+                },
+                {
+                    "title": "Variación Interanual (%)",
+                    "value": f"{var_interanual:+.1f}%",
+                    "badge": f"{var_interanual:+.1f}%",
+                    "badge_bg": badge_var_bg,
+                    "badge_color": badge_var_col,
+                    "subtext": f"Diferencia: {vol_act - vol_ant:+,.0f} tallos"
+                },
+                {
+                    "title": "Semanas Comparadas (ISO)",
+                    "value": f"{sems_act_count}",
+                    "subvalue": "semanas",
+                    "badge": "ISO 1 a 52",
+                    "badge_bg": "#F1F5F9",
+                    "badge_color": "#475569",
+                    "subtext": f"Semanas con registro en {anio_act}"
+                }
+            ])
+
+            # Gráfico Interanual (altura compacta 300px)
             paleta_anios = ['#1E3A8A', '#B45309', '#0D9488', '#5B21B6', '#475569']
             fig_trend = go.Figure()
             for idx, anio in enumerate(anios_detectados):
@@ -669,7 +839,7 @@ def render_accuracy_module(db):
                 ))
 
             fig_trend.update_layout(
-                height=360,
+                height=420,
                 margin=dict(l=30, r=20, t=25, b=45),
                 xaxis=dict(
                     title='Semana ISO del Año (1 a 52)',
@@ -681,7 +851,7 @@ def render_accuracy_module(db):
                     griddash='dot'
                 ),
                 yaxis=dict(title='Tallos Recibidos en Poscosecha', showgrid=True, gridcolor='#E2E8F0', griddash='dot'),
-                legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1.0, font=dict(size=10.5))
+                legend=dict(orientation='h', yanchor='bottom', y=1.08, xanchor='left', x=0, font=dict(size=10.5))
             )
             fig_trend = estilizar_figura_plotly(fig_trend)
             st.plotly_chart(fig_trend, width='stretch', config={'displayModeBar': False})
@@ -706,13 +876,29 @@ def render_accuracy_module(db):
                     if col.startswith("Var_"):
                         formato_cols_display[col] = "{:+.1f}%"
 
+                # Fiori Table Toolbar
+                c_tb1, c_tb2 = st.columns([4, 1], vertical_alignment="bottom")
+                with c_tb1:
+                    st.markdown("##### Matriz Comparativa y Variaciones Interanuales")
+                    st.caption(f"Detalle semanal de volumen recepcionado y variaciones porcentuales año contra año ({len(df_pivot_display)} semanas).")
+                with c_tb2:
+                    csv_comp = df_pivot_display.to_csv(index=False).encode('utf-8-sig')
+                    st.download_button(
+                        "Descargar Comparativo (CSV)",
+                        data=csv_comp,
+                        file_name="Comparativo_Interanual_PER4.csv",
+                        mime="text/csv",
+                        key="btn_dl_comp_interanual",
+                        width="stretch"
+                    )
+
                 render_fiori_table_html(
                     df_pivot_display,
                     numeric_cols=[c for c in df_pivot_display.columns if c != "Semana"],
                     meta_cols=["Semana"],
                     format_dict=formato_cols_display,
                     highlight_pct=True,
-                    max_height="540px"
+                    max_height="380px"
                 )
         else:
             st.info("No se encontraron registros de recepciones en el Data Lake para los filtros seleccionados.")

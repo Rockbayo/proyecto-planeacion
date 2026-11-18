@@ -20,7 +20,7 @@ PAGE_FRIENDLY_LABELS = {
     "Balance de Oferta y Demanda S&OP": ":material/trending_up: Balance de Oferta y Demanda S&OP",
     "Capacidad y Ocupación": ":material/grid_view: Capacidad y Ocupación",
     "Programación de Enraizamiento": ":material/category: Programación de Enraizamiento",
-    "Pedido Material Vegetal": ":material/eco: Pedido Material Vegetal",
+    "Abastecimiento de Esquejes": ":material/eco: Abastecimiento de Esquejes",
     "Curvas e Índices (Campo)": ":material/timeline: Curvas e Índices (Campo)",
     "Comité y Actas S&OP": ":material/inventory_2: Comité y Actas S&OP",
     "Programación y Corte Diario": ":material/event_available: Programación y Corte Diario",
@@ -36,6 +36,73 @@ def init_fiori_state(allowed_modules=None):
     valid_modules = allowed_modules if allowed_modules else ALL_MODULES
     if "fiori_active_module" not in st.session_state or st.session_state["fiori_active_module"] not in valid_modules:
         st.session_state["fiori_active_module"] = valid_modules[0] if valid_modules else "Inicio / Dashboard S&OP"
+
+
+def get_ingor_logo_svg(variant: str = "horizontal", height: int = 26, uid: str = "") -> str:
+    """
+    Retorna el código vectorial SVG inline oficial de la marca INGOR (Ing. Oscar Robayo).
+    Diseño Oficial: 'El Hexágono de Equilibrio Neuronal'.
+    - Hexágono grafito #0F172A con red neuronal de 5 nodos + curvas predictivas de Oferta (#EA580C) y Demanda (#0F172A).
+    - 'horizontal': Hexágono neuronal + wordmark 'INGOR' (fondo 100% transparente).
+    - 'isotipo': Hexágono neuronal autónomo (viewBox="0 0 140 140").
+    Se retorna minificado sin saltos de línea para total compatibilidad con Streamlit.
+    """
+    import re
+    if variant == "isotipo":
+        width = int(height)
+        raw_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="{width}" height="{height}" fill="none" style="vertical-align: middle; display: inline-block;">
+<polygon points="70,10 124,40 124,100 70,130 16,100 16,40" fill="none" stroke="#0F172A" stroke-width="6" stroke-linejoin="round"/>
+<g stroke="#0F172A" stroke-width="3.2" stroke-linecap="round">
+<line x1="38" y1="52" x2="66" y2="34"/>
+<line x1="38" y1="52" x2="38" y2="88"/>
+<line x1="38" y1="52" x2="62" y2="66"/>
+<line x1="38" y1="52" x2="66" y2="106"/>
+<line x1="66" y1="34" x2="62" y2="66"/>
+<line x1="66" y1="34" x2="83" y2="75"/>
+<line x1="38" y1="88" x2="62" y2="66"/>
+<line x1="38" y1="88" x2="66" y2="106"/>
+<line x1="62" y1="66" x2="66" y2="106"/>
+</g>
+<path d="M 58,28 Q 76,72 110,94" fill="none" stroke="#0F172A" stroke-width="4.2" stroke-linecap="round"/>
+<path d="M 48,92 Q 82,84 104,40" fill="none" stroke="#EA580C" stroke-width="5" stroke-linecap="round"/>
+<g fill="#EA580C" stroke="#0F172A" stroke-width="3">
+<circle cx="66" cy="34" r="6.5"/>
+<circle cx="38" cy="52" r="6.5"/>
+<circle cx="62" cy="66" r="6.5"/>
+<circle cx="38" cy="88" r="6.5"/>
+<circle cx="66" cy="106" r="6.5"/>
+</g>
+<circle cx="83" cy="75" r="6.5" fill="#EA580C" stroke="#0F172A" stroke-width="3"/>
+</svg>"""
+    else:
+        width = int(height * (460 / 140))
+        raw_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 140" width="{width}" height="{height}" fill="none" style="vertical-align: middle; display: inline-block;">
+<polygon points="70,10 124,40 124,100 70,130 16,100 16,40" fill="none" stroke="#0F172A" stroke-width="6" stroke-linejoin="round"/>
+<g stroke="#0F172A" stroke-width="3.2" stroke-linecap="round">
+<line x1="38" y1="52" x2="66" y2="34"/>
+<line x1="38" y1="52" x2="38" y2="88"/>
+<line x1="38" y1="52" x2="62" y2="66"/>
+<line x1="38" y1="52" x2="66" y2="106"/>
+<line x1="66" y1="34" x2="62" y2="66"/>
+<line x1="66" y1="34" x2="83" y2="75"/>
+<line x1="38" y1="88" x2="62" y2="66"/>
+<line x1="38" y1="88" x2="66" y2="106"/>
+<line x1="62" y1="66" x2="66" y2="106"/>
+</g>
+<path d="M 58,28 Q 76,72 110,94" fill="none" stroke="#0F172A" stroke-width="4.2" stroke-linecap="round"/>
+<path d="M 48,92 Q 82,84 104,40" fill="none" stroke="#EA580C" stroke-width="5" stroke-linecap="round"/>
+<g fill="#EA580C" stroke="#0F172A" stroke-width="3">
+<circle cx="66" cy="34" r="6.5"/>
+<circle cx="38" cy="52" r="6.5"/>
+<circle cx="62" cy="66" r="6.5"/>
+<circle cx="38" cy="88" r="6.5"/>
+<circle cx="66" cy="106" r="6.5"/>
+</g>
+<circle cx="83" cy="75" r="6.5" fill="#EA580C" stroke="#0F172A" stroke-width="3"/>
+<text x="165" y="94" font-family="'Inter', 'Segoe UI', -apple-system, sans-serif" font-weight="900" font-size="76" letter-spacing="0.08em" fill="#0F172A">INGOR</text>
+<circle cx="438" cy="50" r="7.5" fill="#EA580C"/>
+</svg>"""
+    return re.sub(r'\s+', ' ', raw_svg).strip()
 
 
 def navigate_to_module(module_name: str, allowed_modules=None):
@@ -125,15 +192,43 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
             on_change=_on_sidebar_nav
         )
 
-        # Ficha técnica de autoría y créditos empresariales (Fijada estáticamente al fondo del panel lateral)
-        credits_html = """
+        # Tarjeta Fiori: Estado del Motor S&OP (Fiori Horizon Enterprise)
+        engine_card_html = """
+        <div class="sidebar-expanded-only" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 6px 10px; margin-top: 4px; margin-bottom: 4px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+                <span style="font-size: 0.67rem; font-weight: 800; color: #334155; letter-spacing: 0.03em;">MOTOR S&OP ENTERPRISE</span>
+                <span style="width: 6px; height: 6px; border-radius: 50%; background: #16A34A; display: inline-block;"></span>
+            </div>
+            <div style="font-size: 0.70rem; font-weight: 600; color: #1E293B; margin-bottom: 2px;">
+                Corte Vigente: <span style="color: #1D4ED8;">S202647 (Piedra 24w)</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 0.66rem; color: #64748B;">
+                <span>Infraestructura: <b>1,168 &rarr; 1,120 cam</b></span>
+                <span>Base de Datos: <b>32 tablas SQLite OK</b></span>
+            </div>
+        </div>
+        """
+        st.markdown(engine_card_html, unsafe_allow_html=True)
+
+        # Footer Institucional Ejecutivo al Fondo del Panel Lateral (SAP Fiori Horizon)
+        logo_foot = get_ingor_logo_svg("horizontal", height=18)
+        credits_html = f"""
         <div class="sidebar-footer-card sidebar-expanded-only">
             <div class="sidebar-credits-card">
-                <div style="font-weight: 700; font-size: 0.80rem; color: var(--text-primary); letter-spacing: -0.01em;">INGOR Planning</div>
-                <div style="font-size: 0.70rem; color: var(--text-secondary); margin-top: 2px;">Diseño y Desarrollo de Plataforma:</div>
-                <div style="font-size: 0.78rem; font-weight: 700; color: var(--accent-primary); margin-top: 1px;">Ing. Oscar Robayo</div>
-                <div style="font-size: 0.67rem; color: var(--text-muted); margin-top: 4px; border-top: 1px solid var(--border-subtle); padding-top: 4px;">
-                    v2.6 Enterprise • © 2026 INGOR
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; line-height: 1;">
+                    <div style="display: flex; align-items: center;">
+                        {logo_foot}
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 3px;">
+                        <span style="font-size: 0.62rem; font-weight: 700; color: #1D4ED8; background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 3px; padding: 0px 4px; letter-spacing: 0.02em;">v2.6 Enterprise</span>
+                        <span style="width: 5px; height: 5px; border-radius: 50%; background: #16A34A; display: inline-block;" title="SQLite SSOT"></span>
+                    </div>
+                </div>
+                <div style="font-size: 0.68rem; color: #334155; margin-bottom: 1px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Arquitectura e Ingenier&iacute;a: <b style="color: #0F172A; font-weight: 700;">Ing. Oscar Robayo</b>
+                </div>
+                <div style="font-size: 0.66rem; color: #64748B; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Licencia Corporativa: Jardines de Ch&iacute;a S.A.S.
                 </div>
             </div>
         </div>
@@ -178,9 +273,12 @@ def render_fiori_app_header(
     badge_style = badge_styles.get(status_type, badge_styles["info"])
     title_attr = f'title="{html.escape(status_tooltip)}"' if status_tooltip else f'title="{html.escape(status_badge)}"'
 
+    logo_iso = get_ingor_logo_svg("isotipo", height=24)
+
     shellbar_html = f"""
     <div class="fiori-fixed-shellbar">
-        <div class="shellbar-left">
+        <div class="shellbar-left" style="display: flex; align-items: center; gap: 8px;">
+            {logo_iso}
             <span class="monogram-sop-shellbar">S&OP</span>
             <span class="shellbar-brand-title">INGOR Planning</span>
             <span class="shellbar-sep">/</span>
@@ -203,14 +301,14 @@ def render_fiori_app_header(
 PIPELINE_STAGES = [
     {
         "fase": "1",
-        "modulo": "Pedido Material Vegetal",
+        "modulo": "Abastecimiento de Esquejes",
         "titulo": "1. Pedido en Piedra",
         "ventana": "+24w Congelada",
         "icono": "01"
     },
     {
         "fase": "2",
-        "modulo": "Plan de Enraizamiento",
+        "modulo": "Programación de Enraizamiento",
         "titulo": "2. Enraizamiento",
         "ventana": "W+3 Clavado/Frío",
         "icono": "02"

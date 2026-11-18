@@ -98,9 +98,10 @@ def registrar_template_plotly_sop():
             legend=dict(
                 orientation="h",
                 yanchor="bottom",
-                y=1.02,
-                xanchor="right",
-                x=1.0,
+                y=1.12,
+                xanchor="left",
+                x=0,
+                title_text="",
                 font=dict(size=11, color="#334155"),
                 bgcolor="rgba(255,255,255,0.85)"
             ),
@@ -142,7 +143,20 @@ def estilizar_figura_plotly(fig: go.Figure) -> go.Figure:
         plot_bgcolor="rgba(0,0,0,0)",
         colorway=PALETA_CATEGORICA_MINERAL
     )
-    return estilizar_plotly_sobrio(fig)
+    estilizar_plotly_sobrio(fig)
+    fig.update_layout(
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.12,
+            xanchor="left",
+            x=0,
+            title_text="",
+            font=dict(size=11, color="#334155"),
+            bgcolor="rgba(255,255,255,0.85)"
+        )
+    )
+    return fig
 
 
 def generar_sparkline_svg(valores: list[float], color: str = "#2563EB", height: int = 28, width: int = 95) -> str:
@@ -320,7 +334,7 @@ def render_fiori_table_html(
         container_cls = "fiori-table-container fiori-table-wrapper"
 
     html_parts.append(f'<div class="{container_cls}" style="{style_container}">')
-    html_parts.append('<table class="fiori-table" style="width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; border-collapse: separate !important; border-spacing: 0 !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;">')
+    html_parts.append('<table class="fiori-table" style="width: max-content !important; min-width: 100% !important; box-sizing: border-box !important; border-collapse: separate !important; border-spacing: 0 !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;">')
 
     # thead sticky sellado
     html_parts.append('<thead><tr>')
@@ -343,7 +357,7 @@ def render_fiori_table_html(
         elif freeze_last_col and (c == total_col or c_idx == len(cols) - 1):
             sticky_th = "position: sticky; right: 0; top: 0px !important; z-index: 30 !important; background-color: #E2E8F0 !important; border-left: 2px solid #CBD5E1; box-shadow: inset 0 1px 0 #CBD5E1, -1px 2px 0 #CBD5E1 !important;"
 
-        final_style = f"{align} {th_extra} {sticky_th}".strip()
+        final_style = f"{align} {sticky_th} {th_extra}".strip()
         html_parts.append(f'<th class="{th_cls}" style="{final_style}">{c}</th>')
     html_parts.append('</tr></thead><tbody>')
 
@@ -468,10 +482,12 @@ def render_fiori_table_html(
         st.markdown("".join(html_parts), unsafe_allow_html=True)
 
 
-def render_fiori_status_band(items: list, margin: str = "4px 0 10px 0"):
+def render_fiori_status_band(items, margin: str = "4px 0 10px 0", status: str = None, **kwargs):
     """Renderiza una fila de mini-tarjetas ejecutivas Fiori compactas a partir de strings con formato."""
     if not items:
         return
+    if isinstance(items, str):
+        items = [items]
 
     cards = []
     for item in items:

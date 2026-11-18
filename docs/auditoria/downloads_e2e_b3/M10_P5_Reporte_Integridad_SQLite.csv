@@ -1,0 +1,12 @@
+Entidad S&OP,Tabla SQLite,Registros Activos,Integridad Referencial,Modo de Persistencia,Descripción
+Catálogo Maestro de Variedades,variedades,515,100% Íntegra,Transaccional ACID,"Especies, colores y ciclos fenológicos"
+Infraestructura de Camas Físicas,camas_fisicas,"1,152",100% Íntegra,Transaccional ACID,Distribución de bloques y capacidad de nave
+Inventario Vivo de Siembras,siembras,972,100% Íntegra,Transaccional ACID,Siembras activas georreferenciadas en suelo
+Plan Aprobado S&OP (Meta Global),plan_aprobado,"2,683",100% Íntegra,Transaccional ACID,Metas comerciales aprobadas por comité
+Plan Aprobado Detallado (Suelo),plan_aprobado_detallado,"3,080",100% Íntegra,Transaccional ACID,Asignación física cama a cama por semana
+Pedido Consolidado Master (MVA),pedidos_consolidados,"1,976",100% Íntegra,Transaccional ACID,Compromisos consolidados de exportación
+Pedidos Extemporáneos S&OP,pedidos_extemporaneos_sop,43,100% Íntegra,Transaccional ACID,Pedidos reactivos en ventana congelada
+Cancelaciones Vigentes S&OP,cancelaciones_sop,56,100% Íntegra,Transaccional ACID,Cancelaciones auditadas y compensadas
+Ejecución Semanal Enraizamiento,ejecucion_enraizamiento,487,100% Íntegra,Transaccional ACID,Trazabilidad operativa en propagación
+Histórico de Curvas y Calibración,historico_curvas,"1,032",100% Íntegra,Transaccional ACID,Parámetros Gompertz/Normal calibrados
+Datalake Histórico de Despachos,datalake_ejecuciones,"3,531",100% Íntegra,Transaccional ACID,Series históricas de producción y corte

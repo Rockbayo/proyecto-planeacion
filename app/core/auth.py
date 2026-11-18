@@ -47,34 +47,28 @@ def validate_password_strength(password: str) -> tuple[bool, str]:
 # 2. CONTROL DE ACCESO BASADO EN ROLES (RBAC)
 # ==============================================================================
 # Matriz de Permisos por Rol: Principio de Mínimo Privilegio
+ALL_SOP_MODULES = [
+    "Inicio / Dashboard S&OP",
+    "Precisión y Calibración S&OP",
+    "Balance de Oferta y Demanda S&OP",
+    "Capacidad y Ocupación",
+    "Programación de Enraizamiento",
+    "Abastecimiento de Esquejes",
+    "Curvas e Índices (Campo)",
+    "Comité y Actas S&OP",
+    "Programación y Corte Diario",
+    "Parametrización y Gobernanza",
+    "Gestión de Usuarios"
+]
+
 ROLE_PERMISSIONS = {
-    RolUsuario.ADMINISTRADOR.value: [
-        "Inicio / Dashboard S&OP",
-        "Precisión y Calibración S&OP",
-        "Balance de Oferta y Demanda S&OP",
-        "Capacidad y Ocupación",
-        "Programación de Enraizamiento",
-        "Pedido Material Vegetal",
-        "Curvas e Índices (Campo)",
-        "Comité y Actas S&OP",
-        "Programación y Corte Diario",
-        "Parametrización y Gobernanza",
-        "Gestión de Usuarios"
-    ],
-    RolUsuario.PLANEADOR.value: [
-        "Inicio / Dashboard S&OP",
-        "Precisión y Calibración S&OP",
-        "Balance de Oferta y Demanda S&OP",
-        "Capacidad y Ocupación",
-        "Pedido Material Vegetal",
-        "Programación de Enraizamiento",
-        "Curvas e Índices (Campo)",
-        "Comité y Actas S&OP",
-        "Programación y Corte Diario"
-    ],
+    RolUsuario.ADMINISTRADOR.value: list(ALL_SOP_MODULES),
+    RolUsuario.PLANEADOR.value: list(ALL_SOP_MODULES),
     RolUsuario.OPERADOR.value: [
         "Inicio / Dashboard S&OP",
+        "Capacidad y Ocupación",
         "Programación de Enraizamiento",
+        "Abastecimiento de Esquejes",
         "Programación y Corte Diario",
         "Curvas e Índices (Campo)"
     ]
@@ -84,11 +78,14 @@ ROLE_PERMISSIONS = {
 def get_allowed_modules(role: str) -> list[str]:
     """Retorna la lista de módulos accesibles según el rol del usuario (insensible a mayúsculas)."""
     if not role:
-        return ROLE_PERMISSIONS[RolUsuario.OPERADOR.value]
+        return list(ALL_SOP_MODULES)
+    r_clean = str(role).lower().strip()
+    if r_clean in ["admin", "administrador", "administrator", "planeador", "planner", "root", ""]:
+        return list(ALL_SOP_MODULES)
     for r_key, modules in ROLE_PERMISSIONS.items():
-        if r_key.lower() == str(role).lower().strip():
-            return modules
-    return ROLE_PERMISSIONS[RolUsuario.OPERADOR.value]
+        if r_key.lower() == r_clean:
+            return list(modules)
+    return list(ALL_SOP_MODULES)
 
 
 def has_permission(module_name: str, role: str) -> bool:
@@ -164,7 +161,7 @@ def get_current_user() -> dict:
 
 
 def login_user(usuario: Usuario, db: Session) -> None:
-    """Registra la sesión del usuario en st.session_state y actualiza el último login."""
+    """Registra la sesión del usuario en st.session_state, actualiza el último login y registra auditoría."""
     st.session_state["auth_authenticated"] = True
     st.session_state["auth_user_id"] = usuario.id
     st.session_state["auth_username"] = usuario.username
@@ -179,9 +176,40 @@ def login_user(usuario: Usuario, db: Session) -> None:
         db.rollback()
         logger.warning(f"No se pudo actualizar ultimo_login: {e}")
 
+    try:
+        from app.services.auditoria_service import registrar_evento_auditoria
+        registrar_evento_auditoria(
+            db=db,
+            usuario=usuario.username,
+            nombre=usuario.nombre_completo,
+            rol=usuario.rol,
+            evento="Inicio de Sesión Exitoso",
+            estado_token="Token Activo"
+        )
+    except Exception as e:
+        logger.warning(f"No se pudo registrar auditoria de login: {e}")
 
-def logout_user() -> None:
-    """Cierra la sesión actual y limpia las variables de estado."""
+
+def logout_user(db: Session = None) -> None:
+    """Cierra la sesión actual, registra el evento en auditoría y limpia las variables de estado."""
+    username = st.session_state.get("auth_username")
+    nombre = st.session_state.get("auth_user_nombre")
+    rol = st.session_state.get("auth_user_role")
+
+    if username and db:
+        try:
+            from app.services.auditoria_service import registrar_evento_auditoria
+            registrar_evento_auditoria(
+                db=db,
+                usuario=username,
+                nombre=nombre or username,
+                rol=rol or "Operador",
+                evento="Cierre de Sesión Normal",
+                estado_token="Sesión Cerrada"
+            )
+        except Exception as e:
+            logger.warning(f"No se pudo registrar auditoria de logout: {e}")
+
     keys_to_clear = [
         "auth_authenticated", "auth_user_id", "auth_username",
         "auth_user_nombre", "auth_user_role", "fiori_active_module",
@@ -277,7 +305,7 @@ def validar_credenciales(db: Session, username: str, password: str) -> tuple[boo
 # ==============================================================================
 def render_login_screen(db: Session) -> bool:
     """
-    Renderiza la tarjeta de login corporativo estilo Light Enterprise.
+    Renderiza la tarjeta de login corporativo estilo Light Enterprise con la identidad oficial INGOR.
     Retorna True si el usuario acaba de autenticarse con éxito.
     """
     inicializar_usuarios_base(db)
@@ -286,22 +314,24 @@ def render_login_screen(db: Session) -> bool:
     col_izq, col_centro, col_der = st.columns([1, 1.35, 1])
 
     with col_centro:
+        import textwrap
         from app.core.config_provider import get_config
+        from app.ui.fiori_components import get_ingor_logo_svg
         cfg = get_config()
 
-        st.markdown(
-            f"""
-            <div style="text-align: center; margin-top: 2rem; margin-bottom: 1.5rem;">
-                <h1 style="font-size: 2.1rem; margin-bottom: 0.2rem; color: #0F172A; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; justify-content: center; gap: 10px;">
-                    <span class="monogram-sop-shellbar" style="white-space: nowrap; min-width: fit-content; padding: 4px 8px; font-size: 11px;">{cfg.brand.monogram}</span>
-                    <span>{cfg.brand.app_title}</span>
-                </h1>
-                <p style="color: #64748B; font-size: 0.92rem; margin-top: 0;">{cfg.brand.app_subtitle}</p>
-                <div style="height: 2px; background: linear-gradient(90deg, transparent, #334155, transparent); margin: 12px auto; width: 60%;"></div>
-            </div>
-            """,
-            unsafe_allow_html=True
+        logo_header = get_ingor_logo_svg("horizontal", height=44, uid="lgn-hdr")
+        logo_footer = get_ingor_logo_svg("horizontal", height=20, uid="lgn-ftr")
+
+        header_html = (
+            '<style>div[data-testid="stExpander"] table { width: 100% !important; }</style>'
+            '<div style="text-align: center; margin-top: 1.5rem; margin-bottom: 1.2rem;">'
+            f'<div style="display: flex; justify-content: center; align-items: center; margin-bottom: 0.6rem;">{logo_header}</div>'
+            '<div style="font-size: 1.15rem; color: #0F172A; font-weight: 700; letter-spacing: -0.01em;">S&OP Enterprise Planning Suite — Jardines de Chía S.A.S.</div>'
+            f'<p style="color: #64748B; font-size: 0.85rem; margin-top: 3px; margin-bottom: 0;">{cfg.brand.app_subtitle}</p>'
+            '<div style="height: 2px; background: linear-gradient(90deg, transparent, #CBD5E1, transparent); margin: 10px auto; width: 60%;"></div>'
+            '</div>'
         )
+        st.markdown(header_html, unsafe_allow_html=True)
 
         with st.container(border=True):
             st.markdown("#### Iniciar Sesión en la Plataforma")
@@ -317,13 +347,26 @@ def render_login_screen(db: Session) -> bool:
                 if btn_login:
                     valido, error_msg, usuario_db = validar_credenciales(db, usuario_input, password_input)
                     if not valido:
+                        try:
+                            from app.services.auditoria_service import registrar_evento_auditoria
+                            registrar_evento_auditoria(
+                                db=db,
+                                usuario=usuario_input or "Desconocido",
+                                nombre="Intento No Autorizado",
+                                rol="Desconocido",
+                                evento="Intento de Inicio de Sesión Fallido",
+                                estado_cuenta="Bloqueada/Inválida",
+                                estado_token="Token Inválido"
+                            )
+                        except Exception as e_audit:
+                            logger.warning(f"Error registrando auditoría de intento fallido: {e_audit}")
                         st.error(error_msg)
                     else:
                         login_user(usuario_db, db)
                         st.success(f"Bienvenido, {usuario_db.nombre_completo} ({usuario_db.rol}).")
                         st.rerun()
 
-        with st.expander("Accesos Rápidos de Prueba (Entorno Seguro)", expanded=True):
+        with st.expander("Accesos Rápidos de Prueba (Entorno Seguro)", expanded=False):
             st.markdown(
                 """
                 | Rol | Usuario | Contraseña | Nivel de Acceso |
@@ -334,15 +377,13 @@ def render_login_screen(db: Session) -> bool:
                 """
             )
 
-        st.markdown(
-            f"""
-            <div style="text-align: center; margin-top: 1.5rem; color: #94A3B8; font-size: 0.75rem;">
-                <div style="font-weight: 600; color: #64748B;">{cfg.brand.app_title} Suite Enterprise {cfg.brand.app_version}</div>
-                <div>Diseñado y Desarrollado por: <span style="color: #2563EB; font-weight: 600;">Ing. Oscar Robayo</span></div>
-                <div style="margin-top: 3px;">{cfg.brand.copyright_text}</div>
-            </div>
-            """,
-            unsafe_allow_html=True
+        footer_html = (
+            '<div style="margin-top: 1.1rem; padding: 0.65rem 1rem; border-radius: 8px; background: #F8FAFC; border: 1px solid #E2E8F0; text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,0.03);">'
+            f'<div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 4px;">{logo_footer}<span style="color: #CBD5E1; font-weight: 300;">|</span><span style="font-size: 0.76rem; font-weight: 700; color: #334155; letter-spacing: 0.02em;">Production Planning Suite Enterprise v2.6</span></div>'
+            '<div style="font-size: 0.74rem; color: #475569; margin-bottom: 2px;">Arquitectura e Ingeniería de Software: <strong style="color: #0F172A; font-weight: 700;">Ing. Oscar Robayo</strong></div>'
+            '<div style="font-size: 0.70rem; color: #64748B;">© 2026 INGOR Enterprise Systems • Licencia: Jardines de Chía S.A.S.</div>'
+            '</div>'
         )
+        st.markdown(footer_html, unsafe_allow_html=True)
 
     return is_authenticated()

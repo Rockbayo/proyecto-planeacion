@@ -1,0 +1,48 @@
+id,finca,temporada,flor,color,variedad_nombre,porcentaje
+31,ALL,FALL,Daisy,Red,Valentino,1.0
+32,ALL,FALL,Daisy,Orange,Vitamin C,1.0
+33,ALL,FALL,Daisy,Bronze,Lina,1.0
+34,ALL,FALL,Cushion,Red,Chianti,0.2
+35,ALL,FALL,Cushion,Red,Monza,0.8
+36,ALL,FALL,Cushion,Light Bronze,Avila,1.0
+37,ALL,FALL,Cushion,Bronze,Copper,1.0
+38,ALL,FALL,Cushion,Dark Bronze,Dark Copper,1.0
+39,ALL,FALL,Novelty,Yellow,Ringer,1.0
+40,ALL,FALL,Novelty,Red,Hotrod,0.8
+41,ALL,FALL,Novelty,Red,Cabaret,0.2
+42,ALL,FALL,Novelty,Light Bronze,Oyster,1.0
+43,ALL,FALL,Novelty,Bronze,Roselle Bronze,0.5
+44,ALL,FALL,Novelty,Bronze,Lexy,0.5
+45,ALL,XMASS,Daisy,Red,Valentino,1.0
+46,ALL,XMASS,Novelty,White,Nivea,1.0
+47,ALL,XMASS,Novelty,Red,Hotrod,1.0
+48,CH,EVERYDAY,Cushion,Lavender,Allstar,0.2
+49,CH,EVERYDAY,Cushion,Lavender,Veronica,0.8
+50,CH,EVERYDAY,Cushion,Pink,Yolanda,1.0
+51,CH,EVERYDAY,Cushion,Purple,Impulse,1.0
+52,CH,EVERYDAY,Cushion,White,Sherpa,0.1
+53,CH,EVERYDAY,Cushion,White,Skylie,0.9
+54,CH,EVERYDAY,Cushion,Yellow,Champagne Yellow,0.4
+55,CH,EVERYDAY,Cushion,Yellow,Hertz,0.2
+56,CH,EVERYDAY,Cushion,Yellow,StrongGold,0.4
+57,CH,EVERYDAY,Daisy,DarkPink,Plasma,1.0
+58,CH,EVERYDAY,Daisy,Lavender,Karlo,0.3
+59,CH,EVERYDAY,Daisy,Lavender,Melrose Dark,0.7
+60,CH,EVERYDAY,Daisy,Novelty Purple,Theron,1.0
+61,CH,EVERYDAY,Daisy,Pink,Aquarel Pink,0.5
+62,CH,EVERYDAY,Daisy,Pink,Top Dollar Pink,0.5
+63,CH,EVERYDAY,Daisy,Purple,Amor Fancy,1.0
+64,CH,EVERYDAY,Daisy,White,Alma,0.2
+65,CH,EVERYDAY,Daisy,White,Spartak,0.3
+66,CH,EVERYDAY,Daisy,White,Top Dollar,0.5
+67,CH,EVERYDAY,Daisy,Yellow,Celebrate,0.3
+68,CH,EVERYDAY,Daisy,Yellow,Rio,0.7
+69,CH,EVERYDAY,Novelty,Green,Botani,1.0
+70,CH,EVERYDAY,Novelty,Lavender,Delirock Pink,0.5
+71,CH,EVERYDAY,Novelty,Lavender,Roselle,0.5
+72,CH,EVERYDAY,Novelty,Pink,Tulum,1.0
+73,CH,EVERYDAY,Novelty,Purple,Delirock,0.8
+74,CH,EVERYDAY,Novelty,Purple,Parisa,0.2
+75,CH,EVERYDAY,Novelty,White,Nivea,1.0
+76,CH,EVERYDAY,Novelty,Yellow,Ringer,0.8
+77,CH,EVERYDAY,Novelty,Yellow,Zippo,0.2

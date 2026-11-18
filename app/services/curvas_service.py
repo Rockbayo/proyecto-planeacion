@@ -71,78 +71,105 @@ def _to_str_clean(val: Any) -> Optional[str]:
     return s
 
 
-def obtener_historico_curvas_df(db: Optional[Session] = None, ruta_csv: str = 'Historico_Curvas.csv') -> pd.DataFrame:
+def obtener_historico_curvas_df(db: Optional[Session] = None) -> pd.DataFrame:
     """
     Obtiene el DataFrame estándar de curvas históricas con 38 columnas.
-    Prioriza la base de datos relacional SQLite (historico_curvas). Si está vacía o sin sesión,
-    recurre al archivo espejo Historico_Curvas.csv.
+    Opera 100% sobre la base de datos relacional SQLite (tabla historico_curvas en data/planeacion.db).
     """
-    if db is not None:
-        try:
-            curvas = db.query(HistoricoCurva).all()
-            if curvas:
-                data = []
-                for c in curvas:
-                    data.append({
-                        'Variedad': c.variedad_nombre,
-                        'FechaSiembra': str(c.fecha_siembra) if c.fecha_siembra else None,
-                        'NumeroPlantas': c.numero_plantas,
-                        'FechaDesbotone': str(c.fecha_desbotone) if c.fecha_desbotone else None,
-                        'FechaInicioProduccion': str(c.fecha_inicio_produccion) if c.fecha_inicio_produccion else None,
-                        'Corte 1': c.corte_1, 'Corte 2': c.corte_2, 'Corte 3': c.corte_3,
-                        'Corte 4': c.corte_4, 'Corte 5': c.corte_5, 'Corte 6': c.corte_6,
-                        'Corte 7': c.corte_7, 'Corte 8': c.corte_8, 'Corte 9': c.corte_9,
-                        'Corte 10': c.corte_10, 'Corte 11': c.corte_11, 'Corte 12': c.corte_12,
-                        'Corte 13': c.corte_13, 'Corte 14': c.corte_14, 'Corte 15': c.corte_15,
-                        'Torcidos': c.torcidos, 'Tres Puntos': c.tres_puntos,
-                        'Ramificado': c.ramificado, 'Delgados': c.delgados,
-                        'D. Mecanico': c.d_mecanico, 'Vegetativo': c.vegetativo,
-                        'Corto': c.corto, 'Acaros': c.acaros, 'Trips': c.trips,
-                        'Pseudomonas': c.pseudomonas, 'Flor Centro Amarillo': c.flor_centro_amarillo,
-                        'Mezcla': c.mezcla, 'Flor Abierta': c.flor_abierta,
-                        'Bloque': c.bloque, 'Lado': c.lado, 'Cama': c.cama,
-                        'DensidadSiembra': c.densidad_siembra,
-                        'Estado': c.estado
-                    })
-                df = pd.DataFrame(data)
-                # Asegurar orden exacto de columnas
-                for col in COLUMNAS_HISTORICO_CSV:
-                    if col not in df.columns:
-                        df[col] = None
-                return df[COLUMNAS_HISTORICO_CSV]
-        except Exception as e:
-            logger.warning(f"Error consultando historico_curvas en DB, recurriendo a CSV: {e}")
-
-    # Fallback a CSV
-    if os.path.exists(ruta_csv):
-        return pd.read_csv(ruta_csv)
-    return pd.DataFrame(columns=COLUMNAS_HISTORICO_CSV)
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    try:
+        curvas = db.query(HistoricoCurva).all()
+        if curvas:
+            data = []
+            for c in curvas:
+                data.append({
+                    'Variedad': c.variedad_nombre,
+                    'FechaSiembra': str(c.fecha_siembra) if c.fecha_siembra else None,
+                    'NumeroPlantas': c.numero_plantas,
+                    'FechaDesbotone': str(c.fecha_desbotone) if c.fecha_desbotone else None,
+                    'FechaInicioProduccion': str(c.fecha_inicio_produccion) if c.fecha_inicio_produccion else None,
+                    'Corte 1': c.corte_1, 'Corte 2': c.corte_2, 'Corte 3': c.corte_3,
+                    'Corte 4': c.corte_4, 'Corte 5': c.corte_5, 'Corte 6': c.corte_6,
+                    'Corte 7': c.corte_7, 'Corte 8': c.corte_8, 'Corte 9': c.corte_9,
+                    'Corte 10': c.corte_10, 'Corte 11': c.corte_11, 'Corte 12': c.corte_12,
+                    'Corte 13': c.corte_13, 'Corte 14': c.corte_14, 'Corte 15': c.corte_15,
+                    'Torcidos': c.torcidos, 'Tres Puntos': c.tres_puntos,
+                    'Ramificado': c.ramificado, 'Delgados': c.delgados,
+                    'D. Mecanico': c.d_mecanico, 'Vegetativo': c.vegetativo,
+                    'Corto': c.corto, 'Acaros': c.acaros, 'Trips': c.trips,
+                    'Pseudomonas': c.pseudomonas, 'Flor Centro Amarillo': c.flor_centro_amarillo,
+                    'Mezcla': c.mezcla, 'Flor Abierta': c.flor_abierta,
+                    'Bloque': c.bloque, 'Lado': c.lado, 'Cama': c.cama,
+                    'DensidadSiembra': c.densidad_siembra,
+                    'Estado': c.estado
+                })
+            df = pd.DataFrame(data)
+            for col in COLUMNAS_HISTORICO_CSV:
+                if col not in df.columns:
+                    df[col] = None
+            return df[COLUMNAS_HISTORICO_CSV]
+        return pd.DataFrame(columns=COLUMNAS_HISTORICO_CSV)
+    except Exception as e:
+        logger.error(f"Error consultando historico_curvas en SQLite: {e}")
+        return pd.DataFrame(columns=COLUMNAS_HISTORICO_CSV)
+    finally:
+        if close_db:
+            db.close()
 
 
 def exportar_historico_a_csv_espejo(db: Session, ruta_csv: str = 'Historico_Curvas.csv') -> int:
-    """
-    Sincroniza la tabla historico_curvas de SQLite hacia el archivo espejo Historico_Curvas.csv.
-    Garantiza compatibilidad total con cualquier módulo que aún lea el CSV.
-    """
-    df = obtener_historico_curvas_df(db=db, ruta_csv=ruta_csv)
-    df.to_csv(ruta_csv, index=False)
-    return len(df)
+    """Función deprecada en Fase 2.0: Mantiene compatibilidad de interfaz sin escribir archivos planos."""
+    return db.query(HistoricoCurva).count()
 
 
 def sincronizar_csv_a_db_si_vacia(db: Session, ruta_csv: str = 'Historico_Curvas.csv') -> int:
-    """
-    Sincroniza los registros de Historico_Curvas.csv hacia SQLite si la tabla historico_curvas está vacía.
-    """
-    count = db.query(HistoricoCurva).count()
-    if count > 0:
-        return count
+    """Función deprecada en Fase 2.0: Valida la persistencia SQLite sin recurrir a archivos planos."""
+    return db.query(HistoricoCurva).count()
 
-    if not os.path.exists(ruta_csv):
-        return 0
 
-    df = pd.read_csv(ruta_csv)
-    if df.empty:
-        return 0
+def guardar_curva_calibrada_en_db(
+    db: Session,
+    variedad_nombre: str,
+    pesos_cortes: dict,
+    dia_inicio: int,
+    dia_pico: int,
+    dias_desb: int
+) -> tuple[bool, str]:
+    """
+    Actualiza transaccionalmente en SQLite (tabla variedades) los coeficientes fenológicos calibrados
+    c1..c15, dia_inicio, dia_pico y dias_desb para la variedad especificada.
+    """
+    try:
+        nombre_clean = variedad_nombre.strip()
+        v = db.query(Variedad).filter(Variedad.nombre.ilike(nombre_clean)).first()
+        if not v:
+            return False, f"La variedad '{variedad_nombre}' no existe en la tabla maestra 'variedades'."
+
+        v.dia_inicio = int(dia_inicio)
+        v.dia_pico = int(dia_pico)
+        v.dias_desb = int(dias_desb)
+
+        for i in range(1, 16):
+            attr_c = f"c{i}"
+            if attr_c in pesos_cortes and hasattr(v, attr_c):
+                setattr(v, attr_c, float(pesos_cortes[attr_c]))
+
+        db.commit()
+
+        # Invalidar caché en Streamlit si está en ejecución
+        try:
+            import streamlit as st
+            st.cache_data.clear()
+        except Exception:
+            pass
+
+        return True, f"Curva fenológica calibrada para '{variedad_nombre}' guardada exitosamente en SQLite (c1..c15, Inicio: {dia_inicio}d, Pico: {dia_pico}d)."
+    except Exception as e:
+        db.rollback()
+        return False, f"Error al guardar calibración en SQLite: {str(e)}"
 
     variedades = db.query(Variedad).all()
     var_map = {v.nombre.strip().lower(): (v.id, v.nombre) for v in variedades}
@@ -405,9 +432,6 @@ def integrar_lotes_camas_piloto(
             db.commit()
             resultado["lotes_nuevos"] = len(nuevos_objetos)
             resultado["variedades_actualizadas"] = sorted(list(variedades_afectadas_set))
-
-            # 7. Actualizar archivo espejo CSV de forma atómica
-            exportar_historico_a_csv_espejo(db, ruta_csv=ruta_csv_espejo)
 
         resultado["variedades_desconocidas"] = sorted(list(variedades_desconocidas_set))
 

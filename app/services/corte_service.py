@@ -106,14 +106,17 @@ SPLIT_SABADO_DEFAULT = {
 }
 
 
-def cargar_config_temporadas(filepath: str = "config_temporadas.json") -> List[Dict[str, Any]]:
-    """Carga la configuración oficial de temporadas desde el archivo JSON."""
-    if os.path.exists(filepath):
-        try:
-            with open(filepath, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            logger.warning(f"Error leyendo {filepath}: {e}")
+def cargar_config_temporadas(db: Any = None) -> List[Dict[str, Any]]:
+    """Carga la configuración oficial de temporadas desde la base de datos SQLite (SSOT)."""
+    try:
+        from app.core.config_provider import get_config
+        cfg = get_config(db)
+        temps = cfg.get_temporadas()
+        if temps:
+            return temps
+    except Exception as e:
+        logger.warning(f"Error cargando temporadas desde SQLite: {e}")
+
     return [
         {"Temporada": "Fall", "Semana Inicio": 202632, "Semana Fin": 202646, "Domingo Activo": False},
         {"Temporada": "Navidad", "Semana Inicio": 202648, "Semana Fin": 202650, "Domingo Activo": False},
@@ -123,19 +126,37 @@ def cargar_config_temporadas(filepath: str = "config_temporadas.json") -> List[D
     ]
 
 
-def guardar_config_temporadas(records: List[Dict[str, Any]], filepath: str = "config_temporadas.json") -> bool:
-    """Guarda la configuración de temporadas en el archivo JSON."""
+def guardar_config_temporadas(records: List[Dict[str, Any]], db: Any = None) -> bool:
+    """Guarda la configuración de temporadas directamente en la tabla SQLite operacion_gobernanza_config (SSOT)."""
+    owns_db = False
+    if db is None:
+        from app.core.database import SessionLocal
+        db = SessionLocal()
+        owns_db = True
     try:
-        with open(filepath, "w", encoding="utf-8") as f:
-            json.dump(records, f, indent=4)
+        from app.models.config_models import OperacionGobernanzaConfig
+        from app.core.config_provider import invalidate_config_cache
+        
+        gob_row = db.query(OperacionGobernanzaConfig).first()
+        if not gob_row:
+            gob_row = OperacionGobernanzaConfig(id=1)
+            db.add(gob_row)
+        
+        gob_row.temporadas_json = json.dumps(records, indent=4, ensure_ascii=False)
+        db.commit()
+        invalidate_config_cache()
         return True
     except Exception as e:
-        logger.error(f"Error guardando {filepath}: {e}")
+        db.rollback()
+        logger.error(f"Error guardando temporadas en SQLite: {e}")
         raise e
+    finally:
+        if owns_db:
+            db.close()
 
 
-def restaurar_config_temporadas_estandar(filepath: str = "config_temporadas.json") -> List[Dict[str, Any]]:
-    """Restaura la configuración oficial de temporadas predeterminadas."""
+def restaurar_config_temporadas_estandar(db: Any = None) -> List[Dict[str, Any]]:
+    """Restaura la configuración oficial de temporadas predeterminadas en SQLite (SSOT)."""
     default_seasons = [
         {"Temporada": "Fall", "Semana Inicio": 202632, "Semana Fin": 202646, "Domingo Activo": False},
         {"Temporada": "Navidad", "Semana Inicio": 202648, "Semana Fin": 202650, "Domingo Activo": False},
@@ -143,7 +164,7 @@ def restaurar_config_temporadas_estandar(filepath: str = "config_temporadas.json
         {"Temporada": "Madres", "Semana Inicio": 202715, "Semana Fin": 202717, "Domingo Activo": True, "Distribucion Sabado Previo": SPLIT_SABADO_DEFAULT},
         {"Temporada": "Summer", "Semana Inicio": 202719, "Semana Fin": 202731, "Domingo Activo": False}
     ]
-    guardar_config_temporadas(default_seasons, filepath)
+    guardar_config_temporadas(default_seasons, db)
     return default_seasons
 
 
@@ -248,10 +269,10 @@ def calcular_capacidad_laboral(
         horas = HORAS_BASE_ESTANDAR.copy()
         horas["Domingo"] = 0.0
         horas["Sábado"] = 0.0
-        lbl_jornada = f"Pre-Temporada ({s_pre.get('Temporada', '')}) - Sábado Sin Corte"
+        lbl_jornada = "Pre-Temporada • Sáb 0h"
     elif es_temporada_domingo:
         horas = HORAS_BASE_TEMPORADA.copy()
-        lbl_jornada = "Temporada Pico (Domingo Activo)"
+        lbl_jornada = "Temporada Pico (Dom Activo)"
     else:
         horas = HORAS_BASE_ESTANDAR.copy()
         lbl_jornada = "Jornada Estándar"
@@ -260,7 +281,8 @@ def calcular_capacidad_laboral(
         for d_fest in dias_festivos:
             if d_fest in horas:
                 horas[d_fest] = 0.0
-        lbl_jornada += f" ({len(dias_festivos)} festivo{'s' if len(dias_festivos) > 1 else ''})"
+        if not s_pre and not es_temporada_domingo:
+            lbl_jornada += f" ({len(dias_festivos)} fest)"
 
     total_horas = sum(horas.values())
     return horas, total_horas, lbl_jornada

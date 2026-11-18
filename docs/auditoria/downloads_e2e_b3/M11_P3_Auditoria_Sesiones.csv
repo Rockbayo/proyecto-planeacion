@@ -1,0 +1,7 @@
+id,usuario,nombre,rol,evento,estado_cuenta,fecha_hora,terminal,estado_token,cifrado
+1,admin,Administrador de Sistema S&OP,Administrador,Inicio de Sesión Exitoso,Habilitada,2026-11-18 08:36:37,127.0.0.1 (Localhost),Token Activo,Bcrypt (12 rounds)
+2,admin,Administrador de Sistema S&OP,Administrador,Inicio de Sesión Exitoso,Habilitada,2026-11-18 08:38:23,127.0.0.1 (Localhost),Token Activo,Bcrypt (12 rounds)
+3,admin,Administrador de Sistema S&OP,Administrador,Inicio de Sesión Exitoso,Habilitada,2026-11-18 08:40:01,127.0.0.1 (Localhost),Token Activo,Bcrypt (12 rounds)
+4,admin,Administrador de Sistema S&OP,Administrador,Inicio de Sesión Exitoso,Habilitada,2026-11-18 08:40:50,127.0.0.1 (Localhost),Token Activo,Bcrypt (12 rounds)
+5,admin,Administrador de Sistema S&OP,Administrador,Inicio de Sesión Exitoso,Habilitada,2026-11-18 08:41:37,127.0.0.1 (Localhost),Token Activo,Bcrypt (12 rounds)
+6,admin,Administrador de Sistema S&OP,Administrador,Inicio de Sesión Exitoso,Habilitada,2026-11-18 10:09:47,127.0.0.1 (Localhost),Token Activo,Bcrypt (12 rounds)

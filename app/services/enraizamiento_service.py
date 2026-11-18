@@ -149,14 +149,14 @@ def sumar_semanas_iso(sem_str: str, n_semanas: int = 3) -> str:
     return f"{iso.year}{iso.week:02d}"
 
 def cargar_temporadas_config() -> list[dict]:
-    """Carga las ventanas oficiales de temporada definidas en config_temporadas.json."""
-    seasons_file = "config_temporadas.json"
-    if os.path.exists(seasons_file):
-        try:
-            with open(seasons_file, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
+    """Carga las ventanas oficiales de temporada desde la configuración SQLite SSOT."""
+    try:
+        from app.core.config_provider import get_config
+        cfg = get_config()
+        if cfg and cfg.temporadas:
+            return cfg.temporadas
+    except Exception:
+        pass
     return [
         {"Temporada": "Fall", "Semana Inicio": 202632, "Semana Fin": 202646},
         {"Temporada": "Navidad", "Semana Inicio": 202648, "Semana Fin": 202650},
@@ -562,6 +562,10 @@ def aplicar_nivelacion_autonoma_sop(
     tallos_desc = 0.0
 
     for lote in lotes:
+        # Respetar decisiones previas de Gobernanza S&OP (Freno Inminente o Sobrecupo Negociable)
+        if lote.get('Es_Cancelado_SOP') or any(kw in str(lote.get('Decision_SOP', '')) for kw in ['Inminente', 'Freno', 'Negociable']):
+            continue
+
         v_low = str(lote.get('Variedad', '')).strip().lower()
         sem_c = str(lote.get('Semana_Cosecha', '')).replace('S', '').split('.')[0].strip()
         sem_s = str(lote.get('Semana_Siembra', '')).replace('S', '').split('.')[0].strip()
@@ -645,10 +649,14 @@ def aplicar_nivelacion_autonoma_sop(
         lote['Tallos_Descongestionados'] = 0
         lote['Motivo_SOP'] = "En meta de plan comercial (flujo óptimo)"
 
+    c_inm_sop = sum(1 for l in lotes if 'Inminente' in str(l.get('Decision_SOP', '')) or 'Freno' in str(l.get('Decision_SOP', '')))
+    c_neg_sop = sum(1 for l in lotes if 'Negociable' in str(l.get('Decision_SOP', '')))
     summary = {
         'lotes_adelantados_sop': tot_adel,
         'lotes_pospuestos_sop': tot_posp,
-        'lotes_estandar_sop': len(lotes) - tot_adel - tot_posp,
+        'lotes_freno_inminente_sop': c_inm_sop,
+        'lotes_negociable_sop': c_neg_sop,
+        'lotes_estandar_sop': max(0, len(lotes) - tot_adel - tot_posp - c_inm_sop - c_neg_sop),
         'tallos_rescatados_deficit': int(round(tallos_resc)),
         'tallos_descongestionados': int(round(tallos_desc))
     }
@@ -1095,6 +1103,75 @@ def generar_plano_enraizamiento_semanal(
                         })
                         es_ajustado = True
 
+    # Sincronización con Solicitudes y Cancelaciones S&OP Vigentes (Regla Inminente vs Negociable)
+    cargas_canceladas = 0
+    esquejes_cancelados_total = 0
+    try:
+        import sqlite3
+        conn_canc = sqlite3.connect("data/planeacion.db")
+        df_canc_vig = pd.read_sql(
+            "SELECT variedad as Variedad, semana_clavado as Semana_Clavado, semana_cancelacion as Semana_Cancelacion, "
+            "semana_siembra as Semana_Siembra, esquejes_a_cancelar as Esquejes_a_Cancelar, severidad_sop as Severidad_SOP, "
+            "accion_operativa as Accion_Operativa, motivo_gobernanza as Motivo_Gobernanza, descontar_plano as Descontar_Plano "
+            "FROM cancelaciones_sop WHERE estado = 'VIGENTE'",
+            conn_canc
+        )
+        conn_canc.close()
+        if not df_canc_vig.empty:
+                sem_e_norm = normalizar_codigo_semana(semana_enraizamiento)
+                
+                df_canc_vig['Var_Norm'] = df_canc_vig['Variedad'].astype(str).str.strip().str.lower()
+                df_canc_vig['Sem_Clav_Norm'] = df_canc_vig['Semana_Clavado'].fillna(df_canc_vig.get('Semana_Cancelacion', '')).astype(str).apply(normalizar_codigo_semana)
+                df_canc_vig['Sem_Siem_Norm'] = df_canc_vig['Semana_Siembra'].fillna('').astype(str).apply(normalizar_codigo_semana)
+                
+                for lote in lotes_raw:
+                    v_lote = str(lote.get('Variedad', '')).strip().lower()
+                    sem_s_lote = normalizar_codigo_semana(lote.get('Semana_Siembra', ''))
+                    
+                    match_canc = df_canc_vig[
+                        (df_canc_vig['Var_Norm'] == v_lote) &
+                        ((df_canc_vig['Sem_Clav_Norm'] == sem_e_norm) | (df_canc_vig['Sem_Siem_Norm'] == sem_s_lote))
+                    ]
+                    
+                    if not match_canc.empty:
+                        r_canc = match_canc.iloc[0]
+                        esq_canc = int(pd.to_numeric(r_canc.get('Esquejes_a_Cancelar', 0), errors='coerce') or 0)
+                        descontar = bool(r_canc.get('Descontar_Plano', False)) or ("Inminente" in str(r_canc.get('Severidad_SOP', '')))
+                        motivo_gob = str(r_canc.get('Motivo_Gobernanza', 'Gobernanza S&OP'))
+                        
+                        if descontar and esq_canc > 0:
+                            # Freno de Mano en Plano Operativo: Descontar de inmediato para evitar saturar campo
+                            esq_prev = lote['Esquejes']
+                            esq_a_descontar = min(esq_prev, esq_canc)
+                            nuevo_esq = max(0, esq_prev - esq_a_descontar)
+                            
+                            lote['Esquejes_Originales'] = lote.get('Esquejes_Originales', esq_prev)
+                            lote['Esquejes'] = nuevo_esq
+                            lote['Bandejas_112'] = calcular_bandejas_redondeadas(nuevo_esq)
+                            lote['Esquejes_Bandejas'] = lote['Bandejas_112'] * CAVIDADES_POR_BANDEJA
+                            lote['Camas_Campo'] = round(nuevo_esq / 5200.0, 1)
+                            lote['Tallos_Esperados'] = int(round(nuevo_esq * lote.get('Aprov_PP', 0.82)))
+                            lote['Decision_SOP'] = '🛑 Freno S&OP: Cancelación Inminente'
+                            lote['Tipo_Maniobra'] = 'Freno Inminente'
+                            lote['Motivo_SOP'] = f"Freno Operativo en Plano: -{esq_a_descontar:,} esq descontados. {motivo_gob}"
+                            lote['Alerta_Doble_Verif'] = '🛑 Cancelado en Plano'
+                            lote['Es_Cancelado_SOP'] = True
+                            lote['Esquejes_Cancelados_SOP'] = esq_a_descontar
+                            lote['Observaciones'] = f"Freno S&OP (-{esq_a_descontar:,} esq). {motivo_gob}"
+                            
+                            cargas_canceladas += 1
+                            esquejes_cancelados_total += esq_a_descontar
+                        else:
+                            # Sobrecupo Negociable: Holgura en campo y plan <= 110%. Se mantiene en plano esperando proveedor
+                            lote['Decision_SOP'] = '🟡 Sobrecupo Negociable (Espera Proveedor)'
+                            lote['Tipo_Maniobra'] = 'Negociable'
+                            lote['Motivo_SOP'] = f"Excedente tolerable ({esq_canc:,} esq): Suelo con holgura. Se clava salvo que proveedor confirme cancelación. {motivo_gob}"
+                            lote['Es_Cancelado_SOP'] = False
+                            lote['Esquejes_Cancelados_SOP'] = 0
+                            lote['Observaciones'] = "Sobrecupo negociable (espera confirmación proveedor)"
+    except Exception as e:
+        logger.error(f"Error sincronizando cancelaciones S&OP en plano de enraizamiento: {e}")
+
     # Aplicar Motor Autónomo de Nivelación S&OP (Adelanto Fast-Track por Déficit y Desplazamiento por Sobrecupo)
     lotes_raw, resumen_sop = aplicar_nivelacion_autonoma_sop(lotes_raw, plan_comercial_map, harvest_forecast_map)
 
@@ -1239,6 +1316,9 @@ def generar_plano_enraizamiento_semanal(
             "lotes_clavado_temprano": sum(1 for l in lotes_nivelados if l.get('Prioridad_Clavado_Temprano', False)),
             "lotes_adelantados_sop": resumen_sop.get('lotes_adelantados_sop', 0),
             "lotes_pospuestos_sop": resumen_sop.get('lotes_pospuestos_sop', 0),
+            "lotes_freno_inminente": cargas_canceladas,
+            "esquejes_cancelados_inminente": esquejes_cancelados_total,
+            "lotes_negociable_sop": resumen_sop.get('lotes_negociable_sop', 0),
             "lotes_estandar_sop": resumen_sop.get('lotes_estandar_sop', len(lotes_nivelados)),
             "tallos_rescatados_deficit": resumen_sop.get('tallos_rescatados_deficit', 0),
             "tallos_descongestionados": resumen_sop.get('tallos_descongestionados', 0),
@@ -1574,6 +1654,21 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
         ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
     ]))
     elements.append(t_sig)
+
+    brand_footer = [
+        [
+            Paragraph("<b>Licenciatario Exclusivo: Jardines de Chía S.A.S.</b> • Operación Agronómica S&OP", sig_style),
+            Paragraph("<div style='text-align: right;'><b>INGOR Planning Suite Enterprise v2.6</b> • Arquitectura de Software: <b>Ing. Oscar Robayo</b></div>", sig_style)
+        ]
+    ]
+    t_brand = Table(brand_footer, colWidths=[382, 382])
+    t_brand.setStyle(TableStyle([
+        ('LINEABOVE', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+        ('TOPPADDING', (0, 0), (-1, -1), 3),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 1),
+    ]))
+    elements.append(Spacer(1, 4))
+    elements.append(t_brand)
 
     doc.build(elements)
     return buffer.getvalue()
@@ -2222,6 +2317,12 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
         # Sincronizar automáticamente con Plan_Aprobado_Detallado.csv para mantener alineada la proyección de 52 semanas
         try:
             sincronizar_plan_detallado_con_inventario_ajustado(sem, df_to_save)
+        except Exception:
+            pass
+
+        try:
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
         except Exception:
             pass
 
@@ -3169,6 +3270,11 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
             df_final = df_final.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad', 'Dia_Clavado'], keep='last')
 
         df_final.to_csv(ARCHIVO_EJECUCION_REAL, index=False, encoding='utf-8')
+        try:
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
+        except Exception:
+            pass
         return True
     except Exception as e:
         logger.error(f"Error al guardar ejecucion real: {e}")
@@ -3188,10 +3294,36 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
     sem_s = str(res_plano.get('semana_siembra', sumar_semanas_iso(sem_e, SEMANAS_ENRAIZAMIENTO)))
     today_str = date.today().strftime('%Y-%m-%d')
 
+    # Arrastrar reprogramaciones previas de la semana anterior para conciliar al 100% con inventario
+    sem_ant = restar_semanas_iso(sem_e, 1)
+    reprogramados_previos = {}
+    for arch in [ARCHIVO_INVENTARIO_RECEPCION, ARCHIVO_CIERRE_ENRAIZAMIENTO, ARCHIVO_INVENTARIO_LUNES]:
+        if os.path.exists(arch):
+            try:
+                df_hist = pd.read_csv(arch)
+                df_ant = df_hist[df_hist['Semana_Enraizamiento'].astype(str) == str(sem_ant)]
+                if not df_ant.empty:
+                    for _, r_a in df_ant.iterrows():
+                        v = str(r_a.get('Variedad', '')).strip()
+                        rep = int(pd.to_numeric(r_a.get('Reprogramado_Siguiente_Semana', 0), errors='coerce') or 0)
+                        if rep > 0:
+                            reprogramados_previos[v] = max(reprogramados_previos.get(v, 0), rep)
+                    break
+            except Exception:
+                pass
+
     rows = []
+    reprog_asignadas = set()
     for _, r in df_det.iterrows():
-        b_prog = int(r.get('Bandejas_112', 0))
+        var_name = str(r.get('Variedad', '')).strip()
         e_prog = int(r.get('Esquejes', 0))
+        if var_name in reprogramados_previos and var_name not in reprog_asignadas:
+            extra_rep = reprogramados_previos[var_name]
+            e_prog += extra_rep
+            reprog_asignadas.add(var_name)
+        b_prog = int(r.get('Bandejas_112', 0))
+        if var_name in reprogramados_previos:
+            b_prog = calcular_bandejas_redondeadas(e_prog)
         
         rows.append({
             "Semana_Enraizamiento": sem_e,
@@ -3199,7 +3331,7 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
             "Fecha_Clavado": today_str,
             "Flor": str(r.get('Flor', 'Standard')),
             "Color": str(r.get('Color', 'Mix')),
-            "Variedad": str(r.get('Variedad', '')),
+            "Variedad": var_name,
             "Bloque_Destino": str(r.get('Bloque_Destino', 'Bloque 01')),
             "Bandejas_Programadas": b_prog,
             "Esquejes_Programados": e_prog,
@@ -3208,7 +3340,7 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
             "Camas_Reales": 0.0,
             "Cumplimiento_Pct": 0.0,
             "Semana_Siembra_Proyectada": str(r.get('Semana_Siembra', sem_s)),
-            "Estado": "🔴 Pendiente",
+            "Estado": "Pendiente",
             "Observaciones": ""
         })
     return pd.DataFrame(rows)
@@ -3418,20 +3550,59 @@ def procesar_carga_masiva_ejecucion(df_input: pd.DataFrame, db: Session = None) 
 
 def cargar_historico_enraizamiento(tipo_registro: str = "cierres", db: Session = None) -> pd.DataFrame:
     """
-    Carga el histórico unificado desde SQLite (Fuente Única de Verdad) según el tipo de registro seleccionado.
+    Carga el histórico unificado directamente desde SQLite (Fuente Única de Verdad: tablas
+    'ejecucion_enraizamiento', 'inventario_esquejes' o 'cierre_enraizamiento').
+    100% Relacional SQLite SSOT.
     """
+    try:
+        from app.core.database import SessionLocal
+        from app.models.models import CierreEnraizamiento
+        session = db if db is not None else SessionLocal()
+        close_sess = db is None
+        try:
+            if "ejecuci" in tipo_registro.lower():
+                df_db = cargar_ejecucion_real(semana_enraizamiento=None, db=session)
+                if df_db is not None and not df_db.empty:
+                    return df_db
+            elif "inventario" in tipo_registro.lower() or "recepci" in tipo_registro.lower():
+                df_db = cargar_inventario_recepcion(semana_enraizamiento=None, db=session)
+                if df_db is not None and not df_db.empty:
+                    return df_db
+            else:
+                # Cierres directamente desde la tabla CierreEnraizamiento
+                cierres_db = session.query(CierreEnraizamiento).all()
+                if cierres_db:
+                    rows = []
+                    for c in cierres_db:
+                        rows.append({
+                            "Semana_Enraizamiento": str(c.semana_enraizamiento),
+                            "Fecha_Ingreso": str(c.fecha_ingreso or ''),
+                            "Flor": str(c.flor or ''),
+                            "Color": str(c.color or ''),
+                            "Variedad": str(c.variedad or ''),
+                            "Stock_Cuarto_Frio": int(c.stock_cuarto_frio or 0),
+                            "Esquejes_Recepcion": int(c.esquejes_recepcion or 0),
+                            "Bajas_Descartes": int(c.bajas_descartes or 0),
+                            "Total_Disponible": int(c.total_disponible or 0),
+                            "Esquejes_Requeridos": int(c.esquejes_requeridos or 0),
+                            "Diferencia_Saldo": int(c.diferencia or 0),
+                            "Observaciones": str(c.observaciones or '')
+                        })
+                    df_res = pd.DataFrame(rows)
+                    if not df_res.empty:
+                        return df_res
+        finally:
+            if close_sess:
+                session.close()
+    except Exception as e_sql:
+        logger.warning(f"Error consultando histórico en SQLite: {e_sql}")
+
+    # Fallback downstream si aún no existen registros
     if "ejecuci" in tipo_registro.lower():
-        df_db = cargar_ejecucion_real(semana_enraizamiento=None, db=db)
-        if df_db is not None and not df_db.empty:
-            return df_db
         arch = ARCHIVO_EJECUCION_REAL
     elif "inventario" in tipo_registro.lower() or "recepci" in tipo_registro.lower():
-        df_db = cargar_inventario_recepcion(semana_enraizamiento=None, db=db)
-        if df_db is not None and not df_db.empty:
-            return df_db
         arch = ARCHIVO_INVENTARIO_RECEPCION
     else:
-        # Cierres
         arch = ARCHIVO_CIERRE_ENRAIZAMIENTO
 
     if not os.path.exists(arch):

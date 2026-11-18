@@ -5,6 +5,7 @@ Capa de presentación visual pura (Streamlit / SAP Fiori Horizon).
 Desacoplada 100% de la lógica de negocio, consumiendo `corte_service`.
 """
 
+import io
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
@@ -49,7 +50,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
     if not semanas_disponibles:
         semanas_disponibles = semanas_cols
 
-    saved_seasons = cargar_config_temporadas()
+    saved_seasons = cargar_config_temporadas(db)
 
     tab1, tab2 = st.tabs([
         "Distribución de Corte Diario",
@@ -83,7 +84,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
 
         if festivos_detectados:
             nombres_fest = ", ".join([f"{f[0]} ({f[1]})" for f in festivos_detectados])
-            st.caption(f"ℹ️ **Festivos oficiales detectados en Colombia para esta semana:** {nombres_fest}.")
+            st.caption(f"**Festivos oficiales detectados en Colombia para esta semana:** {nombres_fest}.")
 
         # Invocar la lógica de corte a través del servicio
         info_temp = obtener_info_temporada(semana_target, saved_seasons)
@@ -136,32 +137,30 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 "badge": lbl_jornada,
                 "badge_bg": bg_jornada,
                 "badge_color": col_jornada,
-                "subtext": f"Req. estimado: ~{metricas['operarios_req']:.1f} operarios poscosecha"
+                "subtext": f"Pre-Temporada ({info_temp['s_pre'].get('Temporada', '')}) - Sáb sin corte" if info_temp.get("s_pre") else f"Req. estimado: ~{metricas['operarios_req']:.1f} operarios poscosecha"
             }
         ]
         render_fiori_kpi_cards(cards_diario, margin="4px 0 10px 0")
 
-        # TABLA 1: DISTRIBUCIÓN PORCENTUAL
+        # TABLA 1: DISTRIBUCIÓN PORCENTUAL Y REGLAS DE CAPACIDAD EN EXPANDER
         st.markdown("#### Distribución Porcentual del Corte Diario")
         st.caption("Distribución porcentual por tipo de flor basada en la capacidad horaria reglamentaria efectiva y días hábiles.")
 
-        col_cfg1, col_cfg2 = st.columns([2.2, 1.2])
-        with col_cfg1:
-            dias_cols = DIAS_SEMANA_NOMBRES + ["Total"]
-            cols_cfg_order = ["Flor"] + dias_cols
-            format_config = {d: "{:.0f}%" for d in dias_cols}
-            render_fiori_table_html(
-                df_config,
-                cols_order=cols_cfg_order,
-                numeric_cols=dias_cols,
-                format_dict=format_config,
-                total_col="Total",
-                max_height="220px"
-            )
+        dias_cols = DIAS_SEMANA_NOMBRES + ["Total"]
+        cols_cfg_order = ["Flor"] + dias_cols
+        format_config = {d: "{:.0f}%" for d in dias_cols}
+        render_fiori_table_html(
+            df_config,
+            cols_order=cols_cfg_order,
+            numeric_cols=dias_cols,
+            format_dict=format_config,
+            total_col="Total",
+            max_height=None
+        )
 
-        with col_cfg2:
+        with st.expander("Reglas de Capacidad Laboral Reglamentaria y Pre-Temporada", expanded=False):
             st.markdown(f"""
-            <div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-left: 4px solid #0057D2; border-radius: 8px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); min-height: 140px;">
+            <div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-left: 4px solid #0057D2; border-radius: 8px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
                 <div style="font-weight: 700; color: #1E293B; margin-bottom: 6px; font-size: 0.88rem;">Capacidad Laboral Reglamentaria</div>
                 <div style="color: #475569; font-size: 0.80rem; line-height: 1.5;">
                     • <b>Semana Operativa:</b> Domingo a Sábado (7 días de ciclo).<br/>
@@ -184,11 +183,8 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
 
         st.markdown("---")
 
-        # TABLA 2: MATRIZ DE TALLOS DIARIOS POR VARIEDAD
+        # TABLA 2: MATRIZ DE TALLOS DIARIOS POR VARIEDAD CON FIORI TABLE TOOLBAR
         if not df_diario.empty:
-            st.markdown(f"#### Matriz de Tallos Diarios por Variedad (Semana {semana_target})")
-            st.caption("Asignación entera exacta de tallos por día (sin pérdida ni decimales), totalizando el 100% del volumen semanal.")
-
             cols_diario_num = ["Vol. Semanal"] + DIAS_SEMANA_NOMBRES + ["Total Tallos"]
             tot_diario_row = pd.DataFrame(df_diario[cols_diario_num].sum()).T
             for mc in ["Flor", "Color", "Variedad"]:
@@ -196,6 +192,37 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
             df_diario_display = pd.concat([df_diario, tot_diario_row], ignore_index=True)
             cols_diario_order = ["Flor", "Color", "Variedad"] + cols_diario_num
             format_diario = {c: "{:,.0f}" for c in cols_diario_num}
+
+            # Toolbar con botones de descarga alineados a la derecha del título
+            c_head_mat, c_btn_mat1, c_btn_mat2 = st.columns([3.5, 1, 1], vertical_alignment="bottom")
+            with c_head_mat:
+                st.markdown(f"#### Matriz de Tallos Diarios por Variedad (Semana {semana_target})")
+                st.caption("Asignación entera exacta de tallos por día (sin pérdida ni decimales), totalizando el 100% del volumen semanal.")
+
+            with c_btn_mat1:
+                output_corte_xlsx = io.BytesIO()
+                with pd.ExcelWriter(output_corte_xlsx, engine='xlsxwriter') as writer:
+                    df_diario_display[cols_diario_order].to_excel(writer, index=False, sheet_name='Corte_Diario')
+                output_corte_xlsx.seek(0)
+                st.download_button(
+                    label="Descargar (.xlsx)",
+                    data=output_corte_xlsx.getvalue(),
+                    file_name=f"Corte_Diario_Semana_{semana_target}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True,
+                    key="btn_xlsx_corte_diario"
+                )
+
+            with c_btn_mat2:
+                csv_diario = df_diario_display[cols_diario_order].to_csv(index=False).encode('utf-8')
+                st.download_button(
+                    label="Descargar (CSV)",
+                    data=csv_diario,
+                    file_name=f"Corte_Diario_Semana_{semana_target}.csv",
+                    mime="text/csv",
+                    use_container_width=True,
+                    key="btn_csv_corte_diario"
+                )
 
             render_fiori_table_html(
                 df_diario_display[cols_diario_order],
@@ -207,18 +234,8 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 highlight_pct=False,
                 max_height="480px"
             )
-
-            # Exportar CSV de corte diario
-            csv_diario = df_diario_display[cols_diario_order].to_csv(index=False).encode('utf-8')
-            st.download_button(
-                label=f"Descargar Programación Diaria Semana {semana_target} (CSV)",
-                data=csv_diario,
-                file_name=f"Corte_Diario_Semana_{semana_target}.csv",
-                mime="text/csv",
-                key="btn_csv_corte_diario"
-            )
         else:
-            st.info(f"ℹ️ No se registran tallos proyectados para corte en la semana {semana_target}.")
+            st.info(f"No se registran tallos proyectados para corte en la semana {semana_target}.")
 
     # =========================================================================
     # PESTAÑA 2: SEGUIMIENTO Y BALANCE DE TEMPORADAS
@@ -304,157 +321,184 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 hovertemplate="<b>%{x}</b><br>Oferta: %{y:,.0f} tallos<extra></extra>"
             ))
             fig_seasons.update_layout(
-                title="Demanda Comercial vs. Oferta por Temporada",
                 barmode="group",
                 height=320,
                 margin=dict(l=20, r=20, t=50, b=30),
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0)
+                legend=dict(orientation="h", yanchor="bottom", y=1.14, xanchor="left", x=0, title=dict(text="")),
+                legend_title_text=""
             )
             estilizar_figura_plotly(fig_seasons)
             st.plotly_chart(fig_seasons, use_container_width=True)
 
-            # Nivel 4: Matriz de Balance Estacional en Ancho Completo
-            st.markdown("##### Matriz de Balance y Cobertura Estacional")
-            cols_season_num = ["Plan de Producción", "Oferta Biológica", "Diferencia", "Cobertura %"]
-            tot_s_row = {
-                "Temporada": "TOTAL HORIZONTE",
-                "Semanas": f"{len(semanas_cols)} sems",
-                "Num Sem": len(semanas_cols),
-                "Plan de Producción": kpis_t['tot_plan_all'],
-                "Oferta Biológica": kpis_t['tot_proj_all'],
-                "Diferencia": kpis_t['tot_dif_all'],
-                "Cobertura %": kpis_t['tot_cob_all']
-            }
-            df_res_seasons_display = pd.concat([df_res_seasons, pd.DataFrame([tot_s_row])], ignore_index=True)
-            cols_season_order = ["Temporada", "Semanas", "Plan de Producción", "Oferta Biológica", "Diferencia", "Cobertura %"]
-            format_season = {
-                "Plan de Producción": "{:,.0f}",
-                "Oferta Biológica": "{:,.0f}",
-                "Diferencia": "{:+,.0f}",
-                "Cobertura %": "{:.1f}%"
-            }
+            # Proporción Áurea Φ = 1.618: Balance Estacional (Izquierda) y Parámetros Oficiales (Derecha)
+            c_seas_mat, c_seas_params = st.columns([1.618, 1.0], gap="medium")
 
-            render_fiori_table_html(
-                df_res_seasons_display[cols_season_order],
-                cols_order=cols_season_order,
-                numeric_cols=cols_season_num,
-                format_dict=format_season,
-                total_col="Diferencia",
-                highlight_dif=True,
-                highlight_pct=True,
-                max_height="540px"
-            )
+            with c_seas_mat:
+                cols_season_num = ["Plan de Producción", "Oferta Biológica", "Diferencia", "Cobertura %"]
+                tot_s_row = {
+                    "Temporada": "TOTAL HORIZONTE",
+                    "Semanas": f"{len(semanas_cols)} sems",
+                    "Num Sem": len(semanas_cols),
+                    "Plan de Producción": kpis_t['tot_plan_all'],
+                    "Oferta Biológica": kpis_t['tot_proj_all'],
+                    "Diferencia": kpis_t['tot_dif_all'],
+                    "Cobertura %": kpis_t['tot_cob_all']
+                }
+                df_res_seasons_display = pd.concat([df_res_seasons, pd.DataFrame([tot_s_row])], ignore_index=True)
+                cols_season_order = ["Temporada", "Semanas", "Plan de Producción", "Oferta Biológica", "Diferencia", "Cobertura %"]
+                format_season = {
+                    "Plan de Producción": "{:,.0f}",
+                    "Oferta Biológica": "{:,.0f}",
+                    "Diferencia": "{:+,.0f}",
+                    "Cobertura %": "{:.1f}%"
+                }
 
-            st.caption(
-                f"ℹ️ **Horizonte de Evaluación:** Balance calculado sobre las **{len(semanas_cols)} semanas operativas vigentes** "
-                f"({kpis_t['tot_plan_all']:,.0f} tallos Plan de Producción vs {kpis_t['tot_proj_all']:,.0f} tallos Oferta Biológica, cobertura {kpis_t['tot_cob_all']:.1f}%)."
-            )
-        else:
-            st.info("No hay temporadas configuradas o datos suficientes para consolidar el balance estacional.")
+                # Fiori Table Toolbar para Balance Estacional
+                c_tb_left1, c_tb_left2 = st.columns([2.0, 1.2], vertical_alignment="bottom")
+                with c_tb_left1:
+                    st.markdown("##### Matriz de Balance y Cobertura Estacional")
+                    st.caption("Consolidación oficial a 52 semanas frente a demanda S&OP.")
+                with c_tb_left2:
+                    csv_balance = df_res_seasons_display[cols_season_order].to_csv(index=False).encode('utf-8')
+                    st.download_button(
+                        label="Descargar Balance (CSV)",
+                        data=csv_balance,
+                        file_name="Balance_SOP_Temporadas_52Sem.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                        key="btn_csv_balance_seasons"
+                    )
 
-        st.markdown("")
-        st.markdown("#### Parámetros y Calendario de Temporadas de la Finca")
-        st.caption(
-            "Ventanas operativas oficiales que delimitan cada temporada comercial en la finca. "
-            "Define las semanas de inicio, fin y si aplica régimen especial dominical."
-        )
-
-        df_params_list = []
-        for s in saved_seasons:
-            s_name = s.get("Temporada", "Sin nombre")
-            s_ini = int(float(s.get("Semana Inicio", 0)))
-            s_fin = int(float(s.get("Semana Fin", 0)))
-            dom = bool(s.get("Domingo Activo", False)) or ("valentin" in str(s_name).lower() or "madres" in str(s_name).lower())
-
-            if s_ini > 0 and s_fin >= s_ini:
-                if s_fin // 100 == s_ini // 100:
-                    num_w = (s_fin % 100) - (s_ini % 100) + 1
-                else:
-                    num_w = (52 - (s_ini % 100) + 1) + (s_fin % 100)
-            else:
-                num_w = 0
-
-            regimen = "Temporada Pico (48h • Domingo Activo)" if dom else "Jornada Estándar (44h)"
-            df_params_list.append({
-                "Temporada": s_name,
-                "Semana Inicio": s_ini,
-                "Semana Fin": s_fin,
-                "Duración": num_w,
-                "Régimen Laboral": regimen
-            })
-
-        df_params_fiori = pd.DataFrame(df_params_list)
-
-        render_fiori_table_html(
-            df_params_fiori,
-            cols_order=["Temporada", "Semana Inicio", "Semana Fin", "Duración", "Régimen Laboral"],
-            numeric_cols=["Semana Inicio", "Semana Fin", "Duración"],
-            format_dict={
-                "Semana Inicio": "{:d}",
-                "Semana Fin": "{:d}",
-                "Duración": "{:d} sem"
-            },
-            total_col=None,
-            max_height="540px"
-        )
-
-        col_tog, col_rst = st.columns([2.5, 1.5], vertical_alignment="bottom")
-        with col_tog:
-            habilitar_edicion = st.toggle("Habilitar Ajuste Manual de Parámetros de Temporada", value=False, key="tog_edit_seasons_corte")
-        with col_rst:
-            if st.button("Restaurar Temporadas Estándar", key="btn_reset_seasons_corte"):
-                restaurar_config_temporadas_estandar()
-                st.success("Temporadas estándar restauradas.")
-                st.rerun()
-
-        if habilitar_edicion:
-            st.info("Edita los valores en la tabla inferior y presiona 'Guardar Calendario' para recalcular el balance S&OP de la plataforma:")
-            df_edit_base = pd.DataFrame(saved_seasons)
-            if "Domingo Activo" not in df_edit_base.columns:
-                df_edit_base["Domingo Activo"] = df_edit_base["Temporada"].astype(str).str.lower().apply(
-                    lambda x: "valentin" in x or "madres" in x
+                render_fiori_table_html(
+                    df_res_seasons_display[cols_season_order],
+                    cols_order=cols_season_order,
+                    numeric_cols=cols_season_num,
+                    format_dict=format_season,
+                    total_col="Diferencia",
+                    highlight_dif=True,
+                    highlight_pct=True,
+                    max_height=None
                 )
 
-            cols_edit_order = ["Temporada", "Semana Inicio", "Semana Fin", "Domingo Activo"]
-            for col in cols_edit_order:
-                if col not in df_edit_base.columns:
-                    df_edit_base[col] = False if col == "Domingo Activo" else 0
+                st.caption(
+                    f"**Horizonte de Evaluación:** Balance calculado sobre **{len(semanas_cols)} semanas vigentes** "
+                    f"({kpis_t['tot_plan_all']:,.0f} plan vs {kpis_t['tot_proj_all']:,.0f} oferta, cobertura {kpis_t['tot_cob_all']:.1f}%)."
+                )
 
-            df_seasons_edited = st.data_editor(
-                df_edit_base[cols_edit_order],
-                num_rows="dynamic",
-                width="stretch",
-                column_config={
-                    "Temporada": st.column_config.TextColumn("Nombre Temporada", required=True),
-                    "Semana Inicio": st.column_config.NumberColumn("Semana Inicio (YYYYWW)", format="%d", required=True),
-                    "Semana Fin": st.column_config.NumberColumn("Semana Fin (YYYYWW)", format="%d", required=True),
-                    "Domingo Activo": st.column_config.CheckboxColumn("Domingo Activo (48h)", default=False)
-                },
-                key="editor_temporadas_corte_ui"
-            )
+            with c_seas_params:
+                df_params_list = []
+                for s in saved_seasons:
+                    s_name = s.get("Temporada", "Sin nombre")
+                    s_ini = int(float(s.get("Semana Inicio", 0)))
+                    s_fin = int(float(s.get("Semana Fin", 0)))
+                    dom = bool(s.get("Domingo Activo", False)) or ("valentin" in str(s_name).lower() or "madres" in str(s_name).lower())
 
-            if st.button("Guardar y Aplicar Calendario de Temporadas", key="btn_save_seasons_corte", type="primary"):
-                try:
-                    records_to_save = []
-                    for _, r in df_seasons_edited.iterrows():
-                        if pd.notna(r["Temporada"]) and str(r["Temporada"]).strip():
-                            # Preservar split de sábado previo si ya existía
-                            existing_split = None
-                            for orig in saved_seasons:
-                                if orig.get("Temporada") == str(r["Temporada"]).strip() and "Distribucion Sabado Previo" in orig:
-                                    existing_split = orig["Distribucion Sabado Previo"]
-                                    break
-                            rec = {
-                                "Temporada": str(r["Temporada"]).strip(),
-                                "Semana Inicio": int(r["Semana Inicio"]),
-                                "Semana Fin": int(r["Semana Fin"]),
-                                "Domingo Activo": bool(r.get("Domingo Activo", False))
-                            }
-                            if existing_split:
-                                rec["Distribucion Sabado Previo"] = existing_split
-                            records_to_save.append(rec)
-                    guardar_config_temporadas(records_to_save)
-                    st.success("Calendario de temporadas guardado exitosamente.")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error al guardar temporadas: {e}")
+                    if s_ini > 0 and s_fin >= s_ini:
+                        if s_fin // 100 == s_ini // 100:
+                            num_w = (s_fin % 100) - (s_ini % 100) + 1
+                        else:
+                            num_w = (52 - (s_ini % 100) + 1) + (s_fin % 100)
+                    else:
+                        num_w = 0
+
+                    regimen = "Temporada Pico (46.5h • Domingo Activo)" if dom else "Jornada Estándar (41.5h)"
+                    df_params_list.append({
+                        "Temporada": s_name,
+                        "Semana Inicio": s_ini,
+                        "Semana Fin": s_fin,
+                        "Duración": num_w,
+                        "Régimen Laboral": regimen
+                    })
+
+                df_params_fiori = pd.DataFrame(df_params_list)
+
+                # Fiori Table Toolbar para Parámetros
+                c_tb_r1, c_tb_r2 = st.columns([1.6, 1.4], vertical_alignment="bottom")
+                with c_tb_r1:
+                    st.markdown("##### Calendario y Parámetros")
+                    st.caption("Ventanas oficiales y régimen laboral.")
+                with c_tb_r2:
+                    csv_params = df_params_fiori.to_csv(index=False).encode('utf-8')
+                    st.download_button(
+                        label="Descargar Calendario (CSV)",
+                        data=csv_params,
+                        file_name="Calendario_Temporadas_SOP.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                        key="btn_csv_params_seasons"
+                    )
+
+                render_fiori_table_html(
+                    df_params_fiori,
+                    cols_order=["Temporada", "Semana Inicio", "Semana Fin", "Duración", "Régimen Laboral"],
+                    numeric_cols=["Semana Inicio", "Semana Fin", "Duración"],
+                    format_dict={
+                        "Semana Inicio": "{:d}",
+                        "Semana Fin": "{:d}",
+                        "Duración": "{:d} sem"
+                    },
+                    total_col=None,
+                    max_height=None
+                )
+
+                col_tog, col_rst = st.columns([1.6, 1.4], vertical_alignment="bottom")
+                with col_tog:
+                    habilitar_edicion = st.toggle("Habilitar Ajuste Manual (SQLite)", value=False, key="tog_edit_seasons_corte")
+                with col_rst:
+                    if st.button("Restaurar Predeterminado", key="btn_reset_seasons_corte", use_container_width=True):
+                        restaurar_config_temporadas_estandar(db=db)
+                        st.success("Temporadas estándar restauradas en SQLite.")
+                        st.rerun()
+
+                if habilitar_edicion:
+                    st.info("Edita los valores en la tabla inferior y presiona 'Guardar en SQLite' para recalcular el balance S&OP:")
+                    df_edit_base = pd.DataFrame(saved_seasons)
+                    if "Domingo Activo" not in df_edit_base.columns:
+                        df_edit_base["Domingo Activo"] = df_edit_base["Temporada"].astype(str).str.lower().apply(
+                            lambda x: "valentin" in x or "madres" in x
+                        )
+
+                    cols_edit_order = ["Temporada", "Semana Inicio", "Semana Fin", "Domingo Activo"]
+                    for col in cols_edit_order:
+                        if col not in df_edit_base.columns:
+                            df_edit_base[col] = False if col == "Domingo Activo" else 0
+
+                    df_seasons_edited = st.data_editor(
+                        df_edit_base[cols_edit_order],
+                        num_rows="dynamic",
+                        width="stretch",
+                        column_config={
+                            "Temporada": st.column_config.TextColumn("Nombre Temporada", required=True),
+                            "Semana Inicio": st.column_config.NumberColumn("Inicio (YYYYWW)", format="%d", required=True),
+                            "Semana Fin": st.column_config.NumberColumn("Fin (YYYYWW)", format="%d", required=True),
+                            "Domingo Activo": st.column_config.CheckboxColumn("Dom Activo (46.5h)", default=False)
+                        },
+                        key="editor_temporadas_corte_ui"
+                    )
+
+                    if st.button("Guardar en SQLite", key="btn_save_seasons_corte", type="primary", use_container_width=True):
+                        try:
+                            records_to_save = []
+                            for _, r in df_seasons_edited.iterrows():
+                                if pd.notna(r["Temporada"]) and str(r["Temporada"]).strip():
+                                    existing_split = None
+                                    for orig in saved_seasons:
+                                        if orig.get("Temporada") == str(r["Temporada"]).strip() and "Distribucion Sabado Previo" in orig:
+                                            existing_split = orig["Distribucion Sabado Previo"]
+                                            break
+                                    rec = {
+                                        "Temporada": str(r["Temporada"]).strip(),
+                                        "Semana Inicio": int(r["Semana Inicio"]),
+                                        "Semana Fin": int(r["Semana Fin"]),
+                                        "Domingo Activo": bool(r.get("Domingo Activo", False))
+                                    }
+                                    if existing_split:
+                                        rec["Distribucion Sabado Previo"] = existing_split
+                                    records_to_save.append(rec)
+                            guardar_config_temporadas(records_to_save, db=db)
+                            st.success("Calendario de temporadas guardado exitosamente en SQLite.")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Error al guardar temporadas en SQLite: {e}")
+        else:
+            st.info("No hay temporadas configuradas o datos suficientes para consolidar el balance estacional.")

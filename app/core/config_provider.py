@@ -492,10 +492,16 @@ def get_config(db: Optional[Session] = None) -> GlobalConfig:
 
 
 def invalidate_config_cache():
-    """Limpia el caché en memoria para forzar recarga inmediata de la base de datos."""
+    """Limpia el caché en memoria para forzar recarga inmediata de la base de datos y todas las cachés st.cache_data."""
     global _CONFIG_CACHE
     _CONFIG_CACHE = None
     logger.info("Cache de configuración global invalidado.")
+    try:
+        import streamlit as st
+        st.cache_data.clear()
+        logger.info("st.cache_data.clear() ejecutado desde invalidate_config_cache.")
+    except Exception:
+        pass
 
 
 def clear_config_cache():

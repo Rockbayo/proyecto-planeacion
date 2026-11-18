@@ -47,12 +47,17 @@ def process_plan_produccion(plan_bytes: bytes, db):
     
     df_plan = df_plan[cols_necesarias].copy()
     
-    # 2. Cargar Temporadas desde JSON (Programación Diaria)
-    seasons_file = "config_temporadas.json"
-    if os.path.exists(seasons_file):
-        with open(seasons_file, "r") as f:
-            seasons_config = json.load(f)
-    else:
+    # 2. Cargar Temporadas desde SQLite / Config Provider (100% SSOT)
+    try:
+        from app.core.config_provider import get_config
+        cfg = get_config()
+        seasons_config = [
+            {"Temporada": s.nombre, "Semana Inicio": s.semana_inicio, "Semana Fin": s.semana_fin}
+            for s in cfg.temporadas
+        ]
+        if not seasons_config:
+            raise ValueError("Sin temporadas en config")
+    except Exception:
         seasons_config = [
             {"Temporada": "Fall", "Semana Inicio": 202632, "Semana Fin": 202646},
             {"Temporada": "Navidad", "Semana Inicio": 202647, "Semana Fin": 202650},
@@ -247,8 +252,7 @@ def process_plan_produccion(plan_bytes: bytes, db):
                 week = int(sem_cosecha[4:])
                 fecha_pico = date.fromisocalendar(year, week, 4)
             except Exception as e:
-                with open("debug_error.txt", "a") as f:
-                    f.write(f"Error parsing date for sem_cosecha '{sem_cosecha}': {e}\n")
+                logger.warning(f"Error parsing date for sem_cosecha '{sem_cosecha}': {e}")
                 continue
                 
             fecha_siembra = fecha_pico - timedelta(days=info['dia_pico'])
@@ -274,13 +278,8 @@ def process_plan_produccion(plan_bytes: bytes, db):
             })
         
     df_backwards = pd.DataFrame(final_records)
+    logger.info(f"Final records count: {len(final_records)}, df_records count: {len(df_records)}")
     
-    with open("debug_error.txt", "a") as f:
-        f.write(f"Final records count: {len(final_records)}\n")
-        f.write(f"df_records count: {len(df_records)}\n")
-        if not df_records.empty:
-            f.write(f"Sample df_records: {df_records.head(2).to_dict()}\n")
-            
     if df_backwards.empty:
         return pd.DataFrame(), pd.DataFrame()
     
@@ -409,30 +408,40 @@ def sincronizar_plan_maestro_y_detallado(
 
     canon_cols = ['Semana', 'Flor', 'Color', 'Variedad', 'Tallos Pedidos (Plan)', 'Tallos a Producir (Capacidad)', 'Diferencia']
     
-    # 1. Consolidar Plan_Aprobado.csv
-    if os.path.exists(plan_file_path):
+    # 1. Consolidar Plan Maestro (100% SQLite SSOT)
+    from app.services.database_sync_service import (
+        obtener_plan_aprobado_df, 
+        obtener_plan_aprobado_detallado_df,
+        sincronizar_plan_aprobado, 
+        sincronizar_plan_aprobado_detallado
+    )
+    
+    df_master = pd.DataFrame()
+    if db:
+        df_master = obtener_plan_aprobado_df(db=db)
+    if df_master.empty and os.path.exists(plan_file_path):
         try:
             df_master = pd.read_csv(plan_file_path)
-            # Descartar fila 0 corrupta si existe
-            if 'Semana' in df_master.columns and pd.isna(df_master.iloc[0]['Semana']):
-                df_master = df_master.iloc[1:].copy()
-            df_master['Semana'] = df_master['Semana'].apply(clean_sem)
-            df_master = df_master[df_master['Semana'] != ""].copy()
-            if 'Flower' in df_master.columns and 'Flor' in df_master.columns:
-                df_master['Flor'] = df_master['Flor'].fillna(df_master['Flower'])
-            cols_exist = [c for c in canon_cols if c in df_master.columns]
-            df_master = df_master[cols_exist].copy()
-            df_master = df_master[~df_master['Semana'].isin(nuevas_semanas)]
-            df_consolidado = pd.concat([df_master, df_p[canon_cols]], ignore_index=True)
         except Exception:
-            df_consolidado = df_p[canon_cols].copy()
+            df_master = pd.DataFrame()
+
+    if not df_master.empty:
+        if 'Semana' in df_master.columns and pd.isna(df_master.iloc[0]['Semana']):
+            df_master = df_master.iloc[1:].copy()
+        df_master['Semana'] = df_master['Semana'].apply(clean_sem)
+        df_master = df_master[df_master['Semana'] != ""].copy()
+        if 'Flower' in df_master.columns and 'Flor' in df_master.columns:
+            df_master['Flor'] = df_master['Flor'].fillna(df_master['Flower'])
+        cols_exist = [c for c in canon_cols if c in df_master.columns]
+        df_master = df_master[cols_exist].copy()
+        df_master = df_master[~df_master['Semana'].isin(nuevas_semanas)]
+        df_consolidado = pd.concat([df_master, df_p[canon_cols]], ignore_index=True)
     else:
         df_consolidado = df_p[canon_cols].copy()
 
     df_consolidado = df_consolidado.sort_values(['Semana', 'Flor', 'Color', 'Variedad'])
-    df_consolidado.to_csv(plan_file_path, index=False)
 
-    # 2. Consolidar Plan_Aprobado_Detallado.csv
+    # 2. Consolidar Plan Detallado (100% SQLite SSOT)
     if actualizar_detallado:
         vars_db = {v.nombre.lower().strip(): v for v in db.query(Variedad).all()} if db else {}
         recs_det = []
@@ -498,36 +507,34 @@ def sincronizar_plan_maestro_y_detallado(
                     'Camas': cam
                 })
         df_det_new = pd.DataFrame(recs_det)
-        if os.path.exists(detailed_file_path):
+        df_det_master = pd.DataFrame()
+        if db:
+            df_det_master = obtener_plan_aprobado_detallado_df(db=db)
+        if df_det_master.empty and os.path.exists(detailed_file_path):
             try:
                 df_det_master = pd.read_csv(detailed_file_path)
-                if 'Semana_Cosecha' in df_det_master.columns:
-                    df_det_master['Semana_Cosecha'] = df_det_master['Semana_Cosecha'].apply(clean_sem)
-                    df_det_master = df_det_master[~df_det_master['Semana_Cosecha'].isin(nuevas_semanas)]
-                df_det_consolidado = pd.concat([df_det_master, df_det_new], ignore_index=True)
             except Exception:
-                df_det_consolidado = df_det_new
+                df_det_master = pd.DataFrame()
+
+        if not df_det_master.empty:
+            if 'Semana_Cosecha' in df_det_master.columns:
+                df_det_master['Semana_Cosecha'] = df_det_master['Semana_Cosecha'].apply(clean_sem)
+                df_det_master = df_det_master[~df_det_master['Semana_Cosecha'].isin(nuevas_semanas)]
+            df_det_consolidado = pd.concat([df_det_master, df_det_new], ignore_index=True)
         else:
             df_det_consolidado = df_det_new
+
         det_order = ['Flor', 'Color', 'Variedad', 'Semana_Cosecha', 'Semana_Recepcion', 'Semana_Enraizamiento', 'Semana_Siembra', 'Esquejes', 'Camas']
         det_order = [c for c in det_order if c in df_det_consolidado.columns]
         df_det_consolidado = df_det_consolidado[det_order].sort_values(['Semana_Siembra', 'Flor', 'Color', 'Variedad'])
-        df_det_consolidado.to_csv(detailed_file_path, index=False)
     else:
-        if not os.path.exists(detailed_file_path) and os.path.exists('PedidoConsolidado_master.xlsx'):
-            try:
-                from app.services.mva_service import sincronizar_plan_detallado_desde_pedido_master
-                sincronizar_plan_detallado_desde_pedido_master(db=db)
-            except Exception as e_mva:
-                logger.warning(f"Aviso sync pedido master: {e_mva}")
-        df_det_consolidado = pd.read_csv(detailed_file_path) if os.path.exists(detailed_file_path) else pd.DataFrame()
+        df_det_consolidado = obtener_plan_aprobado_detallado_df(db=db) if db else pd.DataFrame()
 
     # 3. Sincronizar atómicamente SQLite (tablas plan_aprobado y plan_aprobado_detallado)
     try:
-        from app.services.database_sync_service import sincronizar_plan_aprobado, sincronizar_plan_aprobado_detallado
-        sincronizar_plan_aprobado(db=db, forzar=True)
-        if actualizar_detallado and os.path.exists(detailed_file_path):
-            sincronizar_plan_aprobado_detallado(db=db, forzar=True, file_path=detailed_file_path)
+        sincronizar_plan_aprobado(db=db, forzar=True, df=df_consolidado)
+        if actualizar_detallado:
+            sincronizar_plan_aprobado_detallado(db=db, forzar=True, df=df_det_consolidado)
     except Exception as e_sql:
         logger.warning(f"Aviso sync SQLite plan_aprobado: {e_sql}")
 
@@ -542,7 +549,7 @@ def sincronizar_plan_maestro_y_detallado(
 
 def obtener_resumen_plan_vigente(plan_file_path: str = "Plan_Aprobado.csv", db = None) -> dict:
     """
-    Retorna los KPIs y datos consolidados del plan maestro actualmente activo directamente de SQLite.
+    Retorna los KPIs y datos consolidados del plan maestro actualmente activo directamente de SQLite (100% SSOT).
     """
     import os
     from datetime import datetime
@@ -569,8 +576,13 @@ def obtener_resumen_plan_vigente(plan_file_path: str = "Plan_Aprobado.csv", db =
         df['Semana'] = df['Semana'].apply(clean_sem)
         df = df[df['Semana'] != ""].copy()
 
-        mtime = os.path.getmtime(plan_file_path)
-        fecha_act = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M:%S")
+        fecha_act = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if os.path.exists(plan_file_path):
+            try:
+                mtime = os.path.getmtime(plan_file_path)
+                fecha_act = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M:%S")
+            except Exception:
+                pass
 
         tot_ped = float(df['Tallos Pedidos (Plan)'].sum()) if 'Tallos Pedidos (Plan)' in df.columns else 0.0
         tot_cap = float(df['Tallos a Producir (Capacidad)'].sum()) if 'Tallos a Producir (Capacidad)' in df.columns else (float(df['Suma de Tallos'].sum()) if 'Suma de Tallos' in df.columns else 0.0)
@@ -954,8 +966,7 @@ def redistribuir_plan_produccion_con_mva(
                     if res_sync_f.get("status") == "success":
                         n_firmes_actualizados = len(res_sync_f.get('semanas_actualizadas', []))
             except Exception as e_ped:
-                with open("debug_error.txt", "a") as f_err:
-                    f_err.write(f"Warning sincronizando pedido firme en redistribucion: {e_ped}\n")
+                logger.warning(f"Warning sincronizando pedido firme en redistribucion: {e_ped}")
 
         return {
             "status": "success",

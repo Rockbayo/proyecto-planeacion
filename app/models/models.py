@@ -1,6 +1,7 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, Date, ForeignKey, Enum, CheckConstraint, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Float, Boolean, Date, DateTime, ForeignKey, Enum, CheckConstraint, UniqueConstraint
 from sqlalchemy.orm import relationship
 import enum
+from datetime import datetime
 from app.core.database import Base
 
 class EstadoSiembra(enum.Enum):
@@ -485,6 +486,113 @@ class DatalakeEjecucion(Base):
     fecha_registro = Column(String(30), nullable=True)
 
 
+class CancelacionSOP(Base):
+    """
+    Registro transaccional de cancelaciones S&OP validadas frente a buffer del 105%.
+    """
+    __tablename__ = "cancelaciones_sop"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    flor = Column(String(50), nullable=True)
+    color = Column(String(50), nullable=True)
+    variedad = Column(String(100), nullable=False, index=True)
+    semana_cosecha = Column(String(20), nullable=True)
+    semana_siembra = Column(String(20), nullable=True)
+    semana_clavado = Column(String(20), nullable=True)
+    semana_recepcion_frio = Column(String(20), nullable=True)
+    semana_cancelacion = Column(String(20), nullable=True, index=True)
+    ciclo_dias = Column(Integer, default=0)
+    ciclo_max_dias = Column(Integer, default=0)
+    severidad_sop = Column(String(50), default="Estándar")
+    accion_operativa = Column(String(100), nullable=True)
+    motivo_gobernanza = Column(String(255), nullable=True)
+    descontar_plano = Column(Boolean, default=True)
+    camas_libres_campo = Column(Float, default=0.0)
+    cumplimiento_fc_pct = Column(Float, default=0.0)
+    fasttrack_hombro = Column(String(50), default="Estándar")
+    esquejes_confirmados = Column(Integer, default=0)
+    camas_a_cancelar = Column(Integer, default=0)
+    esquejes_a_cancelar = Column(Integer, default=0)
+    esquejes_restantes = Column(Integer, default=0)
+    tallos_plan = Column(Float, default=0.0)
+    plan_piso_95 = Column(Float, default=0.0)
+    plan_con_buffer_105 = Column(Float, default=0.0)
+    tallos_forecast = Column(Float, default=0.0)
+    excedente_color_neto = Column(String(100), nullable=True)
+    excedente_tallos = Column(Float, default=0.0)
+    excedente_bruto = Column(Float, default=0.0)
+    deficit_hombro_protegido = Column(Float, default=0.0)
+    aprovechamiento_pct = Column(Float, default=0.0)
+    finca_cumplimiento_pct = Column(Float, default=0.0)
+    finca_margen_tallos = Column(Float, default=0.0)
+    gobernanza_riesgo = Column(String(50), nullable=True)
+    es_segura = Column(Boolean, default=True)
+    motivo = Column(String(255), nullable=True)
+    estado = Column(String(50), default="VIGENTE")
+
+
+class PedidoExtemporaneoSOP(Base):
+    """
+    Registro transaccional de pedidos extemporáneos reactivos en ventana cerrada (<24w).
+    """
+    __tablename__ = "pedidos_extemporaneos_sop"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    flor = Column(String(50), nullable=True)
+    color = Column(String(50), nullable=True)
+    variedad = Column(String(100), nullable=False, index=True)
+    semana_cosecha = Column(String(20), nullable=True)
+    semana_siembra = Column(String(20), nullable=True)
+    semana_clavado = Column(String(20), nullable=True)
+    semana_recepcion_frio = Column(String(20), nullable=True)
+    semana_pedido = Column(String(20), nullable=True, index=True)
+    ciclo_dias = Column(Integer, default=0)
+    ciclo_max_dias = Column(Integer, default=0)
+    camas_5200 = Column(Integer, default=0)
+    esquejes = Column(Integer, default=0)
+    camas_libres_suelo = Column(Float, default=0.0)
+    camas_ocupadas_suelo = Column(Float, default=0.0)
+    gobernanza_capacidad = Column(String(100), nullable=True)
+    requiere_sustitucion = Column(Boolean, default=False)
+    fasttrack_hombro = Column(String(50), default="Estándar")
+    tallos_plan = Column(Float, default=0.0)
+    plan_piso_95 = Column(Float, default=0.0)
+    tallos_forecast = Column(Float, default=0.0)
+    balance_color_neto = Column(String(100), nullable=True)
+    deficit_tallos = Column(Float, default=0.0)
+    deficit_bruto = Column(Float, default=0.0)
+    excedente_hombro_absorbido = Column(Float, default=0.0)
+    aprovechamiento_pct = Column(Float, default=0.0)
+    plantas_teoricas = Column(Integer, default=0)
+    estandar_cama = Column(String(20), default="5,200")
+    metodo_curva = Column(String(100), nullable=True)
+    motivo = Column(String(255), nullable=True)
+    estado = Column(String(50), default="VIGENTE")
+
+
+class VariedadINV(Base):
+    """
+    Ficha Técnica de Variedades Evaluadas para Comités INV.
+    Persistencia 100% relacional en SQLite SSOT.
+    """
+    __tablename__ = "variedades_inv"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    flor = Column(String(50), nullable=False, index=True)
+    color = Column(String(50), nullable=True, index=True)
+    variedad = Column(String(100), nullable=False, unique=True, index=True)
+    aprovechamiento = Column(Float, default=0.80)
+    dia_inicio = Column(Integer, default=0)
+    dia_pico = Column(Integer, default=0)
+    dias_ciclo = Column(Float, default=0.0)
+    span_dias = Column(Float, nullable=True)
+    dias_desb = Column(Integer, default=0)
+    desb_corte = Column(Float, nullable=True)
+    corte_luz = Column(Float, default=16.0)
+    dia_siembra = Column(String(50), nullable=True)
+    fecha_actualizacion = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class RolUsuario(str, enum.Enum):
     ADMINISTRADOR = "Administrador"
     PLANEADOR = "Planeador"
@@ -506,3 +614,22 @@ class Usuario(Base):
     activo = Column(Boolean, nullable=False, default=True)
     ultimo_login = Column(String(30), nullable=True)
     creado_en = Column(String(30), nullable=True)
+
+
+class AuditoriaEventoSOP(Base):
+    """
+    Bitácora Transaccional e Historial Inmutable de Auditoría S&OP (RBAC y Operaciones Maestras).
+    Persistida al 100% en la tabla relacional 'auditoria_eventos_sop' (SQLite SSOT).
+    """
+    __tablename__ = "auditoria_eventos_sop"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    usuario = Column(String(50), nullable=False, index=True)
+    nombre = Column(String(100), nullable=False)
+    rol = Column(String(50), nullable=False)
+    evento = Column(String(200), nullable=False)
+    estado_cuenta = Column(String(50), default="Habilitada")
+    fecha_hora = Column(String(30), nullable=False, default=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    terminal = Column(String(100), default="127.0.0.1 (Localhost)")
+    estado_token = Column(String(50), default="Token Activo")
+    cifrado = Column(String(50), default="Bcrypt (12 rounds)")

@@ -16,10 +16,6 @@ from app.services.forecast_service import isocalendar_to_string
 
 
 
-CONFIG_FILE = "parametros_calibrados.json"
-
-
-
 def parse_webflowers_report(file_or_path) -> pd.DataFrame:
 
     """
@@ -220,359 +216,144 @@ def parse_webflowers_report(file_or_path) -> pd.DataFrame:
 
 
 
-DATALAKE_EJECUCIONES_FILE = "Datalake_Ejecuciones.csv"
-
-
-
-def inicializar_o_cargar_datalake(db: Session) -> pd.DataFrame:
-
+def inicializar_o_cargar_datalake(db: Session = None) -> pd.DataFrame:
     """
-
-    Gestiona el Data Lake persistente de Ejecuciones Reales (Cumplimientos y Recepciones).
-
-    Si ya existe 'Datalake_Ejecuciones.csv', lo carga.
-
-    Si no existe, lo inicializa consolidando los 3,313 registros históricos (202501 - 202640)
-
-    provenientes de 'Cumplimientos PER 4 y PER 1, Plan de producción, año anterior y Dumps.xlsx'
-
-    y le anexa el reporte de Webflowers ('ReporteEstimadosVSRecepcion.xls').
-
+    Carga el Data Lake persistente de Ejecuciones Reales (Cumplimientos y Recepciones)
+    directamente desde la base de datos relacional SQLite (tabla datalake_ejecuciones).
+    100 por ciento Single Source of Truth (SSOT).
     """
+    from app.models.models import DatalakeEjecucion
+    close_session = False
+    session_to_use = db
+    if session_to_use is None:
+        from app.core.database import SessionLocal
+        session_to_use = SessionLocal()
+        close_session = True
 
-    vars_db = db.query(Variedad).all() if db else []
-    v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db if v.nombre}
-
-    # 1. Priorizar lectura relacional de SQLite (datalake_ejecuciones)
-    if db is not None:
-        try:
-            from app.models.models import DatalakeEjecucion
-            total_db = db.query(DatalakeEjecucion).count()
-            if total_db > 0:
-                archivo_wf = "ReporteEstimadosVSRecepcion.xls"
-                if os.path.exists(archivo_wf) and os.path.exists(DATALAKE_EJECUCIONES_FILE):
-                    if os.path.getmtime(archivo_wf) > os.path.getmtime(DATALAKE_EJECUCIONES_FILE):
-                        df_wf = parse_webflowers_report(archivo_wf)
-                        df_dl, _, _ = integrar_reporte_al_datalake(df_wf, db)
-                        return df_dl
-
-                filas = db.query(DatalakeEjecucion).all()
-                data = [{
-                    'Semana': str(r.semana),
-                    'Flor': r.flor,
-                    'Color': r.color,
-                    'Variedad': r.variedad,
-                    'Real_Recepcionado': float(r.real_recepcionado or 0.0),
-                    'Estimado_Proyectado': float(r.estimado_proyectado or 0.0),
-                    'Balance_%': float(r.balance_pct or 0.0),
-                    'Fuente': r.fuente or 'SQLite',
-                    'Fecha_Registro': str(r.fecha_registro) if r.fecha_registro else None
-                } for r in filas]
-                df_dl = pd.DataFrame(data)
-                df_dl['Semana'] = df_dl['Semana'].astype(str)
-                return df_dl
-        except Exception:
-            pass
-
-    if os.path.exists(DATALAKE_EJECUCIONES_FILE):
-        try:
-            archivo_wf = "ReporteEstimadosVSRecepcion.xls"
-            if os.path.exists(archivo_wf):
-                mtime_wf = os.path.getmtime(archivo_wf)
-                mtime_dl = os.path.getmtime(DATALAKE_EJECUCIONES_FILE)
-                if mtime_wf > mtime_dl:
-                    df_wf = parse_webflowers_report(archivo_wf)
-                    df_dl, _, _ = integrar_reporte_al_datalake(df_wf, db)
-                    return df_dl
-
-            df_dl = pd.read_csv(DATALAKE_EJECUCIONES_FILE)
+    try:
+        filas = session_to_use.query(DatalakeEjecucion).all()
+        if filas:
+            data = [{
+                'Semana': str(r.semana),
+                'Flor': r.flor or 'Desconocida',
+                'Color': r.color or 'Desconocido',
+                'Variedad': r.variedad or '',
+                'Real_Recepcionado': float(r.real_recepcionado or 0.0),
+                'Estimado_Proyectado': float(r.estimado_proyectado or 0.0),
+                'Balance_%': float(r.balance_pct or 0.0),
+                'Fuente': r.fuente or 'SQLite',
+                'Fecha_Registro': str(r.fecha_registro) if r.fecha_registro else None
+            } for r in filas]
+            df_dl = pd.DataFrame(data)
             df_dl['Semana'] = df_dl['Semana'].astype(str)
             return df_dl
-        except Exception:
-            pass
-
-
-
-    records = []
-
-    # 1. Base Histórica PER (92 semanas)
-
-    archivo_base = 'Cumplimientos PER 4 y PER 1, Plan de producción, año anterior y Dumps.xlsx'
-
-    if os.path.exists(archivo_base):
-
-        try:
-
-            df_per = pd.read_excel(archivo_base)
-
-            for _, r in df_per.iterrows():
-
-                v = str(r['Variedad']).strip()
-
-                if not v or v.lower() in ['nan', 'total', '']:
-
-                    continue
-
-                vn = v.lower()
-
-                fl, col = v_map.get(vn, ('Desconocida', 'Desconocido'))
-
-                sem = str(int(float(r['Semana']))) if pd.notna(r['Semana']) else ""
-
-                if not sem:
-
-                    continue
-
-                records.append({
-
-                    'Semana': sem,
-
-                    'Flor': fl,
-
-                    'Color': col,
-
-                    'Variedad': v,
-
-                    'Real_Recepcionado': float(r.get('Exportable', 0.0)),
-
-                    'Estimado_Proyectado': 0.0,
-
-                    'Balance_%': 0.0,
-
-                    'Fuente': 'Historico_PER_Poscosecha',
-
-                    'Fecha_Registro': '2026-10-08'
-
-                })
-
-        except Exception:
-
-            pass
-
-
-
-    # 2. Anexar Reporte Webflowers si existe
-
-    archivo_wf = "ReporteEstimadosVSRecepcion.xls"
-
-    if os.path.exists(archivo_wf):
-
-        try:
-
-            df_wf = parse_webflowers_report(archivo_wf)
-
-            for _, r in df_wf.iterrows():
-
-                v = str(r['Variedad']).strip()
-
-                if not v or v.lower() in ['nan', 'total', '']:
-
-                    continue
-
-                vn = v.lower()
-
-                fl, col = v_map.get(vn, (r.get('Flor', 'Desconocida'), r.get('Color', 'Desconocido')))
-
-                sem = str(r.get('Semana_Estimada', ''))
-
-                real = float(r.get('Tallos_Recepcionados', 0.0))
-
-                est = float(r.get('Tallos_Estimados', 0.0))
-
-                bal = float(r.get('Balance_%', (real/est*100) if est > 0 else 0))
-
-                records.append({
-
-                    'Semana': sem,
-
-                    'Flor': fl,
-
-                    'Color': col,
-
-                    'Variedad': v,
-
-                    'Real_Recepcionado': real,
-
-                    'Estimado_Proyectado': est,
-
-                    'Balance_%': round(bal, 2),
-
-                    'Fuente': 'Webflowers_Report',
-
-                    'Fecha_Registro': '2026-10-13'
-
-                })
-
-        except Exception:
-
-            pass
-
-
-
-    if records:
-
-        df_dl = pd.DataFrame(records)
-
-    else:
-
-        df_dl = pd.DataFrame(columns=[
-
+        else:
+            return pd.DataFrame(columns=[
+                'Semana', 'Flor', 'Color', 'Variedad', 
+                'Real_Recepcionado', 'Estimado_Proyectado', 'Balance_%', 
+                'Fuente', 'Fecha_Registro'
+            ])
+    except Exception as e:
+        print(f"Error cargando Data Lake desde SQLite: {e}")
+        return pd.DataFrame(columns=[
             'Semana', 'Flor', 'Color', 'Variedad', 
-
             'Real_Recepcionado', 'Estimado_Proyectado', 'Balance_%', 
-
             'Fuente', 'Fecha_Registro'
-
         ])
+    finally:
+        if close_session and session_to_use is not None:
+            session_to_use.close()
 
 
-
-    df_dl.to_csv(DATALAKE_EJECUCIONES_FILE, index=False)
-
-    return df_dl
-
-
-
-def integrar_reporte_al_datalake(df_nuevo: pd.DataFrame, db: Session) -> tuple:
-
+def integrar_reporte_al_datalake(df_nuevo: pd.DataFrame, db: Session = None) -> tuple:
     """
-
-    Integra de forma acumulativa un reporte nuevo al Data Lake de Ejecuciones.
-
+    Integra de forma acumulativa un reporte nuevo directamente al Data Lake de Ejecuciones en SQLite.
     Identifica registros nuevos o actualizados basándose en ['Semana', 'Variedad'].
-
+    100 por ciento SQLite SSOT (sin archivos CSV intermedios).
     """
-
-    df_dl = inicializar_o_cargar_datalake(db)
-
-    vars_db = db.query(Variedad).all()
-
-    v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db if v.nombre}
-
-
-
-    nuevos_registros = []
-
-    semanas_afectadas = set()
-
-    today_str = str(date.today())
-
-
-
-    for _, r in df_nuevo.iterrows():
-
-        v = str(r.get('Variedad', '')).strip()
-
-        if not v or v.lower() in ['nan', 'total', 'none']:
-
-            continue
-
-        vn = v.lower()
-
-        fl, col = v_map.get(vn, (r.get('Flor', 'Desconocida'), r.get('Color', 'Desconocido')))
-
-        sem = str(r.get('Semana_Estimada', r.get('Semana', ''))).replace('.0', '').strip()
-
-        if not sem:
-
-            continue
-
-        semanas_afectadas.add(sem)
-
-
-
-        real = float(r.get('Tallos_Recepcionados', r.get('Exportable', r.get('Real_Recepcionado', 0.0))))
-
-        est = float(r.get('Tallos_Estimados', r.get('Estimado_Proyectado', 0.0)))
-
-        bal = float(r.get('Balance_%', (real/est*100) if est > 0 else 0))
-
-
-
-        nuevos_registros.append({
-
-            'Semana': sem,
-
-            'Flor': fl,
-
-            'Color': col,
-
-            'Variedad': v,
-
-            'Real_Recepcionado': real,
-
-            'Estimado_Proyectado': est,
-
-            'Balance_%': round(bal, 2),
-
-            'Fuente': 'Webflowers_Upload',
-
-            'Fecha_Registro': today_str
-
-        })
-
-
-
-    if not nuevos_registros:
-
-        return df_dl, 0, list(semanas_afectadas)
-
-
-
-    df_incoming = pd.DataFrame(nuevos_registros)
-
-
-
-    # Actualizar o anexar por [Semana, Variedad]
-
-    incoming_keys = set(zip(df_incoming['Semana'], df_incoming['Variedad'].str.strip().str.lower()))
-
-    mask_existente = df_dl.apply(
-
-        lambda row: (str(row['Semana']), str(row['Variedad']).strip().lower()) not in incoming_keys, 
-
-        axis=1
-
-    )
-
-    df_conservados = df_dl[mask_existente]
-
-
-
-    df_consolidado = pd.concat([df_conservados, df_incoming], ignore_index=True)
-
-    df_consolidado = df_consolidado.sort_values(by=['Semana', 'Flor', 'Variedad'])
-
-
-
-    df_consolidado.to_csv(DATALAKE_EJECUCIONES_FILE, index=False)
-
-    # Sincronizar inmediatamente en SQLite datalake_ejecuciones
-    if db is not None:
-        try:
-            from app.services.database_sync_service import sincronizar_datalake_ejecuciones
-            sincronizar_datalake_ejecuciones(db=db, forzar=True, file_path=DATALAKE_EJECUCIONES_FILE)
-        except Exception:
-            pass
-
-    nuevos_count = len(df_incoming)
-
-
-
-    return df_consolidado, nuevos_count, sorted(list(semanas_afectadas))
-
+    from app.models.models import DatalakeEjecucion, Variedad
+    close_session = False
+    session_to_use = db
+    if session_to_use is None:
+        from app.core.database import SessionLocal
+        session_to_use = SessionLocal()
+        close_session = True
+
+    try:
+        vars_db = session_to_use.query(Variedad).all()
+        v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db if v.nombre}
+        today_str = str(date.today())
+        nuevos_registros = []
+        semanas_afectadas = set()
+
+        for _, r in df_nuevo.iterrows():
+            v = str(r.get('Variedad', '')).strip()
+            if not v or v.lower() in ['nan', 'total', 'none', '']:
+                continue
+            vn = v.lower()
+            fl, col = v_map.get(vn, (r.get('Flor', 'Desconocida'), r.get('Color', 'Desconocido')))
+            sem = str(r.get('Semana_Estimada', r.get('Semana', ''))).replace('.0', '').strip()
+            if not sem:
+                continue
+            semanas_afectadas.add(sem)
+
+            real = float(r.get('Tallos_Recepcionados', r.get('Exportable', r.get('Real_Recepcionado', 0.0))))
+            est = float(r.get('Tallos_Estimados', r.get('Estimado_Proyectado', 0.0)))
+            bal = float(r.get('Balance_%', (real/est*100) if est > 0 else 0))
+
+            reg = session_to_use.query(DatalakeEjecucion).filter(
+                DatalakeEjecucion.semana == sem,
+                DatalakeEjecucion.variedad.ilike(v)
+            ).first()
+
+            if reg:
+                reg.real_recepcionado = real
+                reg.estimado_proyectado = est
+                reg.balance_pct = round(bal, 2)
+                reg.flor = fl
+                reg.color = col
+                reg.fuente = 'Webflowers_Upload'
+                reg.fecha_registro = today_str
+            else:
+                nuevo = DatalakeEjecucion(
+                    semana=sem,
+                    flor=fl,
+                    color=col,
+                    variedad=v,
+                    real_recepcionado=real,
+                    estimado_proyectado=est,
+                    balance_pct=round(bal, 2),
+                    fuente='Webflowers_Upload',
+                    fecha_registro=today_str
+                )
+                session_to_use.add(nuevo)
+            nuevos_registros.append(v)
+
+        session_to_use.commit()
+        df_consolidado = inicializar_o_cargar_datalake(session_to_use)
+        return df_consolidado, len(nuevos_registros), sorted(list(semanas_afectadas))
+    except Exception as e:
+        session_to_use.rollback()
+        print(f"Error integrando reporte a SQLite: {e}")
+        df_consolidado = inicializar_o_cargar_datalake(session_to_use)
+        return df_consolidado, 0, sorted(list(semanas_afectadas))
+    finally:
+        if close_session and session_to_use is not None:
+            session_to_use.close()
 
 
 def cargar_parametros_calibrados():
     """
-    Carga los parámetros óptimos calculados por la última ejecución de Machine Learning.
-    Lee directamente desde config_provider (SSOT en SQLite) con fallback a JSON.
+    Carga los parámetros óptimos calculados directamente desde SQLite (SSOT).
+    Lee desde config_provider (EspecieCultivoConfig y OperacionGobernanzaConfig).
     """
     try:
         from app.core.config_provider import get_config
         cfg = get_config()
         por_flor_cfg = {}
         for esp_name, esp_obj in cfg.especies.items():
+            if not esp_obj.activa and esp_name == 'Prueba':
+                continue
             por_flor_cfg[esp_name] = {
                 "alpha": esp_obj.alpha_calibrado,
                 "ponderacion_%": int(esp_obj.alpha_calibrado * 100),
@@ -582,7 +363,9 @@ def cargar_parametros_calibrados():
             }
         if por_flor_cfg:
             wapes_validos = [v['wape_%'] for v in por_flor_cfg.values() if v.get('wape_%') is not None]
-            global_wape = round(sum(wapes_validos) / len(wapes_validos), 2) if wapes_validos else 16.0
+            global_wape = round(sum(wapes_validos) / len(wapes_validos), 2) if wapes_validos else None
+            biases_validos = [v['bias_%'] for v in por_flor_cfg.values() if v.get('bias_%') is not None]
+            global_bias = round(sum(biases_validos) / len(biases_validos), 2) if biases_validos else 0.0
             return {
                 "por_flor": por_flor_cfg,
                 "global": {
@@ -590,156 +373,93 @@ def cargar_parametros_calibrados():
                     "ponderacion_%": int(cfg.gobernanza.alpha_global_default * 100),
                     "num_ciclos": cfg.gobernanza.num_ciclos_global_default,
                     "wape_%": global_wape,
-                    "bias_%": 0.0
+                    "bias_%": global_bias
                 },
                 "alpha": cfg.gobernanza.alpha_global_default,
                 "ponderacion_%": int(cfg.gobernanza.alpha_global_default * 100),
                 "num_ciclos": cfg.gobernanza.num_ciclos_global_default,
                 "fecha_calibracion": "SSOT SQLite",
                 "wape_%": global_wape,
+                "bias_%": global_bias,
                 "origen": "Parametros SQLite (Gobernanza)"
             }
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"Error cargando parámetros calibrados desde SQLite: {e}")
 
-    default_resp = {
-
+    return {
         "por_flor": {
-
             "Cushion": {"alpha": 1.0, "ponderacion_%": 100, "num_ciclos": 9, "wape_%": None, "bias_%": None},
-
             "Daisy": {"alpha": 1.0, "ponderacion_%": 100, "num_ciclos": 9, "wape_%": None, "bias_%": None},
-
             "Novelty": {"alpha": 1.0, "ponderacion_%": 100, "num_ciclos": 9, "wape_%": None, "bias_%": None}
-
         },
-
-        "global": {"alpha": 1.0, "ponderacion_%": 100, "num_ciclos": 9, "wape_%": None, "bias_%": None},
-
+        "global": {"alpha": 1.0, "ponderacion_%": 100, "num_ciclos": 9, "wape_%": None, "bias_%": 0.0},
         "alpha": 1.0,
-
         "ponderacion_%": 100,
-
         "num_ciclos": 9,
-
         "fecha_calibracion": None,
-
         "wape_%": None,
-
+        "bias_%": 0.0,
         "origen": "Parametros por Defecto (Manual)"
-
     }
-
-    if os.path.exists(CONFIG_FILE):
-
-        try:
-
-            with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
-
-                data = json.load(f)
-
-            if "por_flor" not in data:
-
-                data["por_flor"] = default_resp["por_flor"]
-
-            if "global" not in data:
-
-                data["global"] = {
-
-                    "alpha": float(data.get("alpha", 1.0)),
-
-                    "ponderacion_%": int(data.get("ponderacion_%", 100)),
-
-                    "num_ciclos": int(data.get("num_ciclos", 9)),
-
-                    "wape_%": float(data["wape_%"]) if data.get("wape_%") is not None else None
-
-                }
-
-            return data
-
-        except Exception:
-
-            pass
-
-    return default_resp
-
 
 
 def guardar_parametros_calibrados(resultado: dict):
-
     """
-
-    Guarda los parámetros óptimos en el archivo de configuración JSON.
-
-    Convierte cualquier tipo numpy a tipos nativos de Python para evitar fallos de serialización.
-
+    Persiste los parámetros óptimos calibrados directamente en la base de datos relacional SQLite
+    (tablas especies_cultivo_config y operacion_gobernanza_config).
+    Invalida atómicamente la caché de configuración para reflejar cambios en toda la plataforma.
+    100 por ciento SSOT sin archivos JSON intermedios.
     """
+    from datetime import datetime
+    from app.core.database import SessionLocal
+    from app.models.config_models import EspecieCultivoConfig, OperacionGobernanzaConfig
+    from app.core.config_provider import invalidate_config_cache
 
-    def sanitize(obj):
-
-        if isinstance(obj, dict):
-
-            return {k: sanitize(v) for k, v in obj.items()}
-
-        elif isinstance(obj, (list, tuple)):
-
-            return [sanitize(v) for v in obj]
-
-        elif hasattr(obj, 'item'):
-
-            return obj.item()
-
-        return obj
-
-
-
-    clean_dict = sanitize(resultado)
-
-    with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
-        json.dump(clean_dict, f, indent=4, ensure_ascii=False)
-
-    # Sincronización atómica con SQLite (SSOT)
+    db_cal = SessionLocal()
     try:
-        from app.core.database import SessionLocal
-        from app.models.config_models import EspecieCultivoConfig
-        from app.core.config_provider import invalidate_config_cache
-        db_cal = SessionLocal()
-        try:
-            por_flor = clean_dict.get("por_flor", {})
-            for fl_name, fl_data in por_flor.items():
-                esp_row = db_cal.query(EspecieCultivoConfig).filter_by(nombre=fl_name).first()
-                if esp_row:
-                    esp_row.alpha_calibrado = float(fl_data.get("alpha", esp_row.alpha_calibrado))
-                    esp_row.num_ciclos_calibrado = int(fl_data.get("num_ciclos", esp_row.num_ciclos_calibrado))
-                    if "wape_%" in fl_data and fl_data["wape_%"] is not None:
-                        esp_row.wape_pct = float(fl_data["wape_%"])
-                    if "bias_%" in fl_data and fl_data["bias_%"] is not None:
-                        esp_row.bias_pct = float(fl_data["bias_%"])
-            db_cal.commit()
-            invalidate_config_cache()
-        finally:
-            db_cal.close()
+        por_flor = resultado.get("por_flor", {})
+        for fl_name, fl_data in por_flor.items():
+            esp_row = db_cal.query(EspecieCultivoConfig).filter_by(nombre=fl_name).first()
+            if esp_row:
+                if "alpha" in fl_data:
+                    esp_row.alpha_calibrado = float(fl_data["alpha"])
+                if "num_ciclos" in fl_data:
+                    esp_row.num_ciclos_calibrado = int(fl_data["num_ciclos"])
+                if "wape_%" in fl_data and fl_data["wape_%"] is not None:
+                    esp_row.wape_pct = round(float(fl_data["wape_%"]), 2)
+                if "bias_%" in fl_data and fl_data["bias_%"] is not None:
+                    esp_row.bias_pct = round(float(fl_data["bias_%"]), 2)
+                esp_row.updated_at = datetime.utcnow()
+
+        glob_data = resultado.get("global", {})
+        if glob_data:
+            gob_row = db_cal.query(OperacionGobernanzaConfig).first()
+            if gob_row:
+                if "alpha" in glob_data:
+                    gob_row.alpha_global_default = float(glob_data["alpha"])
+                if "num_ciclos" in glob_data:
+                    gob_row.num_ciclos_global_default = int(glob_data["num_ciclos"])
+                gob_row.updated_at = datetime.utcnow()
+
+        db_cal.commit()
+        invalidate_config_cache()
     except Exception as e:
-        print(f"No se pudo sincronizar calibración con SQLite: {e}")
+        db_cal.rollback()
+        print(f"Error al guardar parámetros calibrados en SQLite: {e}")
+    finally:
+        db_cal.close()
 
 
 def restablecer_parametros_calibrados(db: Session = None) -> bool:
     """
-    Restablece los parámetros de calibración a los valores estándar de fábrica:
+    Restablece los parámetros de calibración a los valores estándar de fábrica en SQLite:
     alpha = 1.0, num_ciclos = 9, wape_pct = None, bias_pct = None.
-    Elimina parametros_calibrados.json, actualiza SQLite en EspecieCultivoConfig
-    e invalida la caché de configuración.
+    Invalida la caché de configuración. 100 por ciento SSOT.
     """
-    if os.path.exists(CONFIG_FILE):
-        try:
-            os.remove(CONFIG_FILE)
-        except Exception:
-            pass
-
     try:
+        from datetime import datetime
         from app.core.config_provider import invalidate_config_cache
-        from app.models.config_models import EspecieCultivoConfig
+        from app.models.config_models import EspecieCultivoConfig, OperacionGobernanzaConfig
 
         session_to_use = db
         close_session = False
@@ -755,6 +475,12 @@ def restablecer_parametros_calibrados(db: Session = None) -> bool:
                 esp.num_ciclos_calibrado = 9
                 esp.wape_pct = None
                 esp.bias_pct = None
+                esp.updated_at = datetime.utcnow()
+            gob = session_to_use.query(OperacionGobernanzaConfig).first()
+            if gob:
+                gob.alpha_global_default = 1.0
+                gob.num_ciclos_global_default = 9
+                gob.updated_at = datetime.utcnow()
             session_to_use.commit()
             invalidate_config_cache()
         finally:
@@ -764,7 +490,6 @@ def restablecer_parametros_calibrados(db: Session = None) -> bool:
     except Exception as e:
         print(f"Error al restablecer parámetros calibrados en SQLite: {e}")
         return False
-
 
 
 def simular_curvas_en_memoria(df_full: pd.DataFrame, alpha: float, num_ciclos: int) -> dict:
@@ -1058,6 +783,7 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
 
                 iteraciones_todas.append({
                     "Flor": target,
+                    "flor": target,
                     "iteracion": len(iteraciones_todas) + 1,
                     "alpha": round(alpha, 2),
                     "ponderacion_%": int(round(alpha * 100)),

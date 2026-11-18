@@ -12,52 +12,105 @@ import json
 
 logger = logging.getLogger(__name__)
 
-CONFIG_CAPACIDAD_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "config_capacidad.json")
-if not os.path.exists(CONFIG_CAPACIDAD_FILE):
-    CONFIG_CAPACIDAD_FILE = "config_capacidad.json"
-
-def obtener_config_capacidad() -> dict:
-    if os.path.exists(CONFIG_CAPACIDAD_FILE):
-        try:
-            with open(CONFIG_CAPACIDAD_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {
-        "meta_finca": {
-            "tallos_m2_anual": 265.0,
-            "ciclos_anuales_promedio": 3.5,
-            "ancho_cama_m": 1.20,
-            "largo_cama_m": 30.00,
-            "area_neta_cama_m2": 36.0
-        },
-        "capacidad_nominal": {
-            "01": {"naves": 30, "camas": 240, "area_m2": 14070.0, "uso": "Comercial"},
-            "02": {"naves": 27, "camas": 160, "area_m2": 9450.08, "uso": "Comercial"},
-            "03": {"naves": 25, "camas": 184, "area_m2": 11154.856, "uso": "Comercial"},
-            "04": {"naves": 29, "camas": 232, "area_m2": 12744.456, "uso": "Comercial"},
-            "05": {"naves": 20, "camas": 160, "area_m2": 8326.4, "uso": "Comercial"},
-            "06": {"naves": 24, "camas": 192, "area_m2": 9902.016, "uso": "Comercial"},
-            "INV": {"naves": 8, "camas": 48, "area_m2": 2835.024, "uso": "Investigación"}
-        },
-        "transicion_capacidad": {
-            "activo": True,
-            "semana_corte": 202648,
-            "descripcion": "Transición programada: ajuste de camas en Bloques 01, 02 y 03",
-            "bloques_afectados": {
-                "01": {"naves_menos": 2, "camas_menos": 16.0},
-                "02": {"naves_menos": 2, "camas_menos": 16.0},
-                "03": {"naves_menos": 2, "camas_menos": 16.0}
+# app/services/ocupacion_service.py (100% SQLite SSOT)
+def obtener_config_capacidad(db: Session = None) -> dict:
+    """
+    Obtiene la configuración maestra de capacidad física directamente desde SQLite (SedeConfig).
+    SSOT: tabla 'sede_config' en data/planeacion.db.
+    """
+    try:
+        from app.core.config_provider import get_config
+        cfg = get_config(db)
+        sede = cfg.get_sede("CH")
+        cap_nominal = json.loads(sede.capacidad_bloques_json) if sede.capacidad_bloques_json else {}
+        return {
+            "meta_finca": {
+                "tallos_m2_anual": float(sede.meta_tallos_m2_anual),
+                "ciclos_anuales_promedio": float(sede.ciclos_anuales_promedio),
+                "ancho_cama_m": float(sede.ancho_cama_m),
+                "largo_cama_m": float(sede.largo_cama_m),
+                "area_neta_cama_m2": float(sede.area_neta_cama_m2)
             },
-            "total_camas_menos": 48.0,
-            "camas_post_transicion": 1120.0,
-            "area_post_transicion_m2": 62212.0
+            "capacidad_nominal": cap_nominal,
+            "transicion_capacidad": {
+                "activo": True,
+                "semana_corte": int(sede.semana_corte_reduccion),
+                "descripcion": "Transición programada: ajuste de camas en Bloques 01, 02 y 03",
+                "bloques_afectados": {
+                    "01": {"naves_menos": 2, "camas_menos": 16.0},
+                    "02": {"naves_menos": 2, "camas_menos": 16.0},
+                    "03": {"naves_menos": 2, "camas_menos": 16.0}
+                },
+                "total_camas_menos": float(sede.camas_reducidas),
+                "camas_post_transicion": float(sede.camas_comerciales_reducida),
+                "area_post_transicion_m2": float(sede.area_productiva_reducida_m2)
+            }
         }
-    }
+    except Exception as e:
+        logger.warning(f"Fallback memoria config_capacidad desde SQLite: {e}")
+        return {
+            "meta_finca": {
+                "tallos_m2_anual": 265.0,
+                "ciclos_anuales_promedio": 3.5,
+                "ancho_cama_m": 1.20,
+                "largo_cama_m": 30.00,
+                "area_neta_cama_m2": 36.0
+            },
+            "capacidad_nominal": {
+                "01": {"naves": 30, "camas": 240, "area_m2": 14070.0, "uso": "Comercial"},
+                "02": {"naves": 27, "camas": 160, "area_m2": 9450.08, "uso": "Comercial"},
+                "03": {"naves": 25, "camas": 184, "area_m2": 11154.856, "uso": "Comercial"},
+                "04": {"naves": 29, "camas": 232, "area_m2": 12744.456, "uso": "Comercial"},
+                "05": {"naves": 20, "camas": 160, "area_m2": 8326.4, "uso": "Comercial"},
+                "06": {"naves": 24, "camas": 192, "area_m2": 9902.016, "uso": "Comercial"},
+                "INV": {"naves": 8, "camas": 48, "area_m2": 2835.024, "uso": "Investigación"}
+            },
+            "transicion_capacidad": {
+                "activo": True,
+                "semana_corte": 202648,
+                "descripcion": "Transición programada: ajuste de camas en Bloques 01, 02 y 03",
+                "bloques_afectados": {
+                    "01": {"naves_menos": 2, "camas_menos": 16.0},
+                    "02": {"naves_menos": 2, "camas_menos": 16.0},
+                    "03": {"naves_menos": 2, "camas_menos": 16.0}
+                },
+                "total_camas_menos": 48.0,
+                "camas_post_transicion": 1120.0,
+                "area_post_transicion_m2": 62212.0
+            }
+        }
 
-def guardar_config_capacidad(cfg: dict):
-    with open(CONFIG_CAPACIDAD_FILE, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, indent=2, ensure_ascii=False)
+def guardar_config_capacidad(cfg: dict, db: Session = None):
+    """
+    Persiste la configuración de capacidad en SQLite (SedeConfig).
+    """
+    try:
+        from app.models.config_models import SedeConfig
+        from app.core.database import SessionLocal
+        should_close = False
+        if db is None:
+            db = SessionLocal()
+            should_close = True
+        sede = db.query(SedeConfig).filter(SedeConfig.codigo == "CH").first()
+        if sede:
+            meta = cfg.get("meta_finca", {})
+            if "tallos_m2_anual" in meta:
+                sede.meta_tallos_m2_anual = float(meta["tallos_m2_anual"])
+            if "ciclos_anuales_promedio" in meta:
+                sede.ciclos_anuales_promedio = float(meta["ciclos_anuales_promedio"])
+            if "ancho_cama_m" in meta:
+                sede.ancho_cama_m = float(meta["ancho_cama_m"])
+            if "largo_cama_m" in meta:
+                sede.largo_cama_m = float(meta["largo_cama_m"])
+            if "area_neta_cama_m2" in meta:
+                sede.area_neta_cama_m2 = float(meta["area_neta_cama_m2"])
+            if "capacidad_nominal" in cfg:
+                sede.capacidad_bloques_json = json.dumps(cfg["capacidad_nominal"])
+            db.commit()
+        if should_close:
+            db.close()
+    except Exception as e:
+        logger.warning(f"Error guardando config_capacidad en SQLite: {e}")
 
 
 # Constantes Maestras de la Finca y Cronograma de Transición (SSOT: config_provider)
@@ -113,20 +166,12 @@ CAPACIDAD_BLOQUES_REDUCIDA = {
 CAPACIDAD_BLOQUES = CAPACIDAD_BLOQUES_ACTUAL
 FACTOR_AJUSTE_AREA = CAMAS_COMERCIALES_REDUCIDAS / CAMAS_COMERCIALES_TOTALES
 
-def encontrar_archivo_planos_seccion() -> str:
-    """Encuentra el archivo de Planos sección independientemente de la codificación de tildes."""
-    candidatos = glob.glob("Planos secci*.csv") + glob.glob("*plano*secci*.csv")
-    if candidatos:
-        return candidatos[0]
-    if os.path.exists("Planos sección.csv"):
-        return "Planos sección.csv"
-    return "Planos seccion.csv"
-
 def inicializar_o_cargar_capacidad(db: Session) -> pd.DataFrame:
     """
     Inicializa o sincroniza la tabla 'capacidad_bloques' a partir de SQLite (Fuente Única de Verdad).
-    Mantiene el área bruta física de cada bloque según planos y calcula el área productiva normalizada a 61,878 m2
+    Mantiene el área bruta física de cada bloque según infraestructura y calcula el área productiva normalizada a 61,878 m2
     para los bloques comerciales (01 a 06), separando el bloque INV como Investigación (2,835.02 m2).
+    100% Relacional SQLite SSOT.
     """
     # Asegurar que la tabla exista en la base de datos
     Base.metadata.create_all(bind=engine, tables=[CapacidadBloque.__table__])
@@ -147,36 +192,16 @@ def inicializar_o_cargar_capacidad(db: Session) -> pd.DataFrame:
             for cb in registros_db
         ])
 
-    archivo_plano = encontrar_archivo_planos_seccion()
-    if not os.path.exists(archivo_plano):
-        datos_default = [
-            {"bloque": "INV", "naves": 8, "camas": 48, "area_bruta_m2": 2835.024, "es_comercial": False, "obs": "Investigación / I+D"},
-            {"bloque": "01", "naves": 30, "camas": 240, "area_bruta_m2": 14070.0, "es_comercial": True, "obs": "Comercial"},
-            {"bloque": "02", "naves": 27, "camas": 160, "area_bruta_m2": 9450.08, "es_comercial": True, "obs": "Comercial"},
-            {"bloque": "03", "naves": 25, "camas": 184, "area_bruta_m2": 11154.856, "es_comercial": True, "obs": "Comercial"},
-            {"bloque": "04", "naves": 29, "camas": 232, "area_bruta_m2": 12744.456, "es_comercial": True, "obs": "Comercial"},
-            {"bloque": "05", "naves": 20, "camas": 160, "area_bruta_m2": 8326.4, "es_comercial": True, "obs": "Comercial"},
-            {"bloque": "06", "naves": 24, "camas": 192, "area_bruta_m2": 9902.016, "es_comercial": True, "obs": "Comercial"},
-        ]
-        df_raw = pd.DataFrame(datos_default)
-    else:
-        try:
-            df_raw = pd.read_csv(archivo_plano, encoding='latin1')
-        except Exception:
-            df_raw = pd.read_csv(archivo_plano, encoding='utf-8')
-
-        col_map = {}
-        for c in df_raw.columns:
-            clean = str(c).replace('"', '').strip().lower()
-            if 'bloque' in clean:
-                col_map[c] = 'bloque'
-            elif 'nave' in clean:
-                col_map[c] = 'naves'
-            elif 'cama' in clean:
-                col_map[c] = 'camas'
-            elif 'rea' in clean or 'm2' in clean:
-                col_map[c] = 'area_bruta_m2'
-        df_raw = df_raw.rename(columns=col_map)
+    datos_default = [
+        {"bloque": "INV", "naves": 8, "camas": 48, "area_bruta_m2": 2835.024, "es_comercial": False, "obs": "Investigación / I+D"},
+        {"bloque": "01", "naves": 30, "camas": 240, "area_bruta_m2": 14070.0, "es_comercial": True, "obs": "Comercial"},
+        {"bloque": "02", "naves": 27, "camas": 160, "area_bruta_m2": 9450.08, "es_comercial": True, "obs": "Comercial"},
+        {"bloque": "03", "naves": 25, "camas": 184, "area_bruta_m2": 11154.856, "es_comercial": True, "obs": "Comercial"},
+        {"bloque": "04", "naves": 29, "camas": 232, "area_bruta_m2": 12744.456, "es_comercial": True, "obs": "Comercial"},
+        {"bloque": "05", "naves": 20, "camas": 160, "area_bruta_m2": 8326.4, "es_comercial": True, "obs": "Comercial"},
+        {"bloque": "06", "naves": 24, "camas": 192, "area_bruta_m2": 9902.016, "es_comercial": True, "obs": "Comercial"},
+    ]
+    df_raw = pd.DataFrame(datos_default)
 
     # Limpieza numérica y tipado
     df_raw['bloque'] = df_raw['bloque'].astype(str).str.replace('"', '').str.strip()
@@ -238,6 +263,11 @@ def inicializar_o_cargar_capacidad(db: Session) -> pd.DataFrame:
             cb.observaciones = r['observaciones']
 
     db.commit()
+    try:
+        from app.core.cache_manager import invalidate_all_sop_caches
+        invalidate_all_sop_caches()
+    except Exception:
+        pass
     return pd.DataFrame(records_to_db)
 
 def obtener_estado_ocupacion_actual(db: Session) -> pd.DataFrame:
@@ -326,8 +356,8 @@ def obtener_estado_ocupacion_actual(db: Session) -> pd.DataFrame:
 def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tuple:
     """
     Calcula la curva dinámica de ocupación semana a semana para las 52 semanas.
-    Cruza el pedido real de material vegetal (PedidoConsolidado_master.xlsx) contra la capacidad física
-    de 1,168 camas comerciales.
+    Cruza el pedido real de material vegetal (SQLite pedidos_consolidados) contra la capacidad física
+    de 1,168 camas comerciales (1,120 post-S202648).
     
     Compara:
     1. Plan Original (calculado sobre el área previa de 64,878 m2): Puede superar el 100% de capacidad en picos.
@@ -1099,19 +1129,18 @@ def resolver_bloque_tentativo(sem_siembra: str, df_bloques_52w: pd.DataFrame = N
     # Fallback a promedio ponderado de finca
     return "FINCA", dict_dimensiones.get("FINCA", dict_dimensiones.get("01"))
 
-def calcular_cancelaciones_reduccion_area_s2648(archivo_pedido: str = "PedidoConsolidado_master.xlsx", sem_inicio: str = None, sem_fin: str = None) -> pd.DataFrame:
+def calcular_cancelaciones_reduccion_area_s2648(archivo_pedido: str = None, sem_inicio: str = None, sem_fin: str = None, db: Session = None) -> pd.DataFrame:
     """
     Calcula el excedente de material vegetal derivado de la reducción física de 48 camas en 6 naves 
     (2 naves en B01, 2 naves en B02 y 2 naves en B03, pasando de 1,168 a 1,120 camas, -4.11%) 
     a partir de la semana de siembra 202648.
     
+    100% Relacional SQLite SSOT (pedidos_consolidados / plan_aprobado_detallado).
     Identifica para cada orden en la ventana ejecutable (< 24 semanas) los esquejes 
     que no tienen cama disponible y deben ser cancelados para evitar sobrecostos.
     """
     from datetime import date, timedelta
     from app.services.mva_service import generar_plan_mva
-
-    filepath_eval = archivo_pedido if (archivo_pedido and os.path.exists(archivo_pedido)) else None
 
     hoy = date.today()
     if not sem_inicio:
@@ -1124,7 +1153,7 @@ def calcular_cancelaciones_reduccion_area_s2648(archivo_pedido: str = "PedidoCon
     sem_ini_clean = sem_inicio if sem_inicio.startswith("S") else f"S{sem_inicio}"
     sem_fin_clean = sem_fin if sem_fin.startswith("S") else f"S{sem_fin}"
 
-    df_mrp = generar_plan_mva(filepath=filepath_eval, week_is="Pedido")
+    df_mrp = generar_plan_mva(filepath=archivo_pedido, week_is="Pedido", db=db)
     if df_mrp.empty or "Semana_Siembra" not in df_mrp.columns:
         return pd.DataFrame()
 
@@ -1237,17 +1266,16 @@ def calcular_cancelaciones_reduccion_area_s2648(archivo_pedido: str = "PedidoCon
 
 def aplicar_cancelaciones_a_planes_maestros(
     df_canc: pd.DataFrame,
-    detailed_file: str = "Plan_Aprobado_Detallado.csv",
-    pedido_file: str = "PedidoConsolidado_master.xlsx"
+    detailed_file: str = None,
+    pedido_file: str = None,
+    db: Session = None
 ) -> dict:
     """
-    Aplica de manera permanente las cancelaciones aprobadas sobre:
-    1. Plan_Aprobado_Detallado.csv (para que el Plan de Enraizamiento y Siembras descuente esas camas).
-    2. PedidoConsolidado_master.xlsx (para que el archivo maestro de pedidos quede actualizado).
+    Aplica de manera permanente las cancelaciones aprobadas directamente sobre SQLite (Single Source of Truth).
+    Actualiza las tablas 'plan_aprobado_detallado' y 'pedidos_consolidados'.
     
     Retorna un resumen de camas y esquejes descontados y semanas afectadas.
     """
-    import os
     if df_canc.empty:
         return {"status": "warning", "message": "No hay cancelaciones para aplicar.", "camas": 0, "esquejes": 0}
 
@@ -1263,43 +1291,55 @@ def aplicar_cancelaciones_a_planes_maestros(
         from sqlalchemy import func
         from app.services.mva_service import iso_add_weeks
         
-        with SessionLocal() as db_session:
-            for _, row in df_canc.iterrows():
-                v_clean = str(row['Variedad']).strip()
-                sem_canc = str(row.get('Semana_Cancelacion', '')).replace('S', '').strip()
-                sem_s = str(row.get('Semana_Siembra', '')).replace('S', '').strip()
-                if not sem_s or sem_s.lower() == 'nan':
-                    sem_s = iso_add_weeks(sem_canc, 4) if sem_canc else ""
-                esq_canc = int(row['Esquejes_a_Cancelar'])
-                cam_canc = float(row['Camas_a_Cancelar'])
+        should_close = False
+        db_session = db
+        if db_session is None:
+            db_session = SessionLocal()
+            should_close = True
+            
+        for _, row in df_canc.iterrows():
+            v_clean = str(row['Variedad']).strip()
+            sem_canc = str(row.get('Semana_Cancelacion', '')).replace('S', '').strip()
+            sem_s = str(row.get('Semana_Siembra', '')).replace('S', '').strip()
+            if not sem_s or sem_s.lower() == 'nan':
+                sem_s = iso_add_weeks(sem_canc, 4) if sem_canc else ""
+            esq_canc = int(row['Esquejes_a_Cancelar'])
+            cam_canc = float(row['Camas_a_Cancelar'])
 
-                # Descontar en PlanAprobadoDetallado
-                det_rows = db_session.query(PlanAprobadoDetallado).filter(
-                    func.lower(PlanAprobadoDetallado.variedad) == v_clean.lower(),
-                    PlanAprobadoDetallado.semana_siembra == sem_s
-                ).all()
-                for d_row in det_rows:
-                    d_row.esquejes = max(0, int(round((d_row.esquejes or 0) - esq_canc)))
-                    d_row.camas = max(0.0, round((d_row.camas or 0.0) - cam_canc, 1))
-                    afectados_det += 1
+            # Descontar en PlanAprobadoDetallado
+            det_rows = db_session.query(PlanAprobadoDetallado).filter(
+                func.lower(PlanAprobadoDetallado.variedad) == v_clean.lower(),
+                PlanAprobadoDetallado.semana_siembra == sem_s
+            ).all()
+            for d_row in det_rows:
+                d_row.esquejes = max(0, int(round((d_row.esquejes or 0) - esq_canc)))
+                d_row.camas = max(0.0, round((d_row.camas or 0.0) - cam_canc, 1))
+                afectados_det += 1
 
-                # Descontar en PedidoConsolidado
-                sem_p_clean = sem_canc
-                sem_p_s = f"S{sem_canc}"
-                ped_rows = db_session.query(PedidoConsolidado).filter(
-                    func.lower(PedidoConsolidado.variedad) == v_clean.lower(),
-                    (PedidoConsolidado.semana_pedido == sem_p_clean) | (PedidoConsolidado.semana_pedido == sem_p_s)
-                ).all()
-                for p_row in ped_rows:
-                    p_row.esquejes = max(0, int(round((p_row.esquejes or 0) - esq_canc)))
-                    afectados_ped += 1
+            # Descontar en PedidoConsolidado
+            sem_p_clean = sem_canc
+            sem_p_s = f"S{sem_canc}"
+            ped_rows = db_session.query(PedidoConsolidado).filter(
+                func.lower(PedidoConsolidado.variedad) == v_clean.lower(),
+                (PedidoConsolidado.semana_pedido == sem_p_clean) | (PedidoConsolidado.semana_pedido == sem_p_s)
+            ).all()
+            for p_row in ped_rows:
+                p_row.esquejes = max(0, int(round((p_row.esquejes or 0) - esq_canc)))
+                afectados_ped += 1
 
-            db_session.commit()
+        db_session.commit()
+        try:
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
+        except Exception:
+            pass
+        if should_close:
+            db_session.close()
     except Exception as e_sql:
         logger.warning(f"Aviso actualizando SQLite en cancelaciones: {e_sql}")
 
-    # 2. Espejo opcional en Plan_Aprobado_Detallado.csv
-    if os.path.exists(detailed_file):
+    # 2. Espejo opcional en disco SOLO si se especifica y existe físicamente
+    if detailed_file and os.path.exists(detailed_file):
         try:
             df_det = pd.read_csv(detailed_file)
             df_det['Var_Norm'] = df_det['Variedad'].astype(str).str.strip().str.lower()
@@ -1329,8 +1369,8 @@ def aplicar_cancelaciones_a_planes_maestros(
         except Exception:
             pass
 
-    # 3. Espejo opcional en PedidoConsolidado_master.xlsx
-    if os.path.exists(pedido_file):
+    # 3. Espejo opcional en PedidoConsolidado_master.xlsx SOLO si se especifica y existe físicamente
+    if pedido_file and os.path.exists(pedido_file):
         try:
             df_ped = pd.read_excel(pedido_file)
             df_ped['Var_Norm'] = df_ped['Variedad'].astype(str).str.strip().str.lower()

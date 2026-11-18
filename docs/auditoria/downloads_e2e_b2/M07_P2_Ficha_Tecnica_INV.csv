@@ -1,0 +1,83 @@
+Flor,Color,Variedad,Aprovechamiento,Dia_Inicio,Dia_Pico,Dias_Ciclo,Span_Dias,Dias_Desb,Desb_Corte,Corte de Luz,Dia_Siembra
+Cushion,Bronze,Copper,0.8464169764136709,76,76,86.0,10.0,63,13.0,16.0,viernes
+Cushion,Bronze,Grand Prestige,0.7041745780819785,80,81,87.0,7.0,66,14.0,18.0,lunes
+Cushion,Dark Bronze,Dark Copper,0.826990072461763,78,79,90.0,12.0,63,15.0,14.0,martes
+Cushion,Earth Tones,Lovato Apricot,0.8058361391694725,77,78,83.0,6.0,59,18.0,18.0,miércoles
+Cushion,Earth Tones,Lovato Honey,0.6857690466759094,77,79,83.0,6.0,59,18.0,20.0,martes
+Cushion,Green,Maisy Lime,0.8587628003269717,80,82,90.0,10.0,65,15.0,20.0,sábado
+Cushion,Lavender,Allstar,0.7987754387899368,71,72,80.0,9.0,59,12.0,18.0,martes
+Cushion,Lavender,Veronica,0.8791451822046276,68,71,79.0,11.0,54,14.0,6.0,miércoles
+Cushion,Lavender,Whoopi,0.7292291761212558,68,69,74.0,6.0,52,16.0,18.0,viernes
+Cushion,Light Bronze,Avila,0.7379024267145022,78,80,87.0,9.0,66,12.0,19.0,lunes
+Cushion,Light Bronze,Fogata,0.7541907129506643,70,72,80.0,10.0,63,7.0,22.0,martes
+Cushion,Light Bronze,Shortcake Bronze,0.8011120138530957,77,79,88.0,11.0,68,9.0,18.0,martes
+Cushion,Light Bronze,Sunkiss,0.7919201199764097,76,78,85.0,9.0,69,7.0,18.0,miércoles
+Cushion,Peach,Veronica Peach,0.8824906300492309,69,69,77.0,8.0,51,18.0,6.0,viernes
+Cushion,Pink,Virtue,0.7277807876279706,71,74,81.0,10.0,60,11.0,16.0,lunes
+Cushion,Pink,Yolanda,0.7009803717993115,74,75,82.0,8.0,65,9.0,22.0,sábado
+Cushion,Purple,Impulse,0.822640964542334,76,78,86.0,10.0,63,13.0,16.0,miércoles
+Cushion,Purple,Lovato Purple,0.802469135802469,70,74,79.0,9.0,57,13.0,18.0,lunes
+Cushion,Purple,Ocala,0.8227126328657408,77,79,88.0,11.0,62,15.0,18.0,martes
+Cushion,Red,Chianti,0.7868757660185243,77,84,87.0,10.0,60,17.0,16.0,jueves
+Cushion,Red,Monza,0.8008705569334086,79,83,90.0,11.0,66,13.0,20.0,viernes
+Cushion,Red,Red Tornado,0.8262201263504407,80,83,90.0,10.0,71,9.0,16.0,viernes
+Cushion,Red,Sei Rubeus,0.7144025696512496,76,76,85.0,9.0,58,18.0,17.0,viernes
+Cushion,White,Maisy,0.8265720634925652,81,83,90.0,9.0,66,15.0,20.0,viernes
+Cushion,White,Piña Colada,0.8890290037831021,69,73,78.0,9.0,55,14.0,14.0,lunes
+Cushion,White,Sherpa,0.8358976973070703,71,72,83.0,12.0,60,11.0,12.0,martes
+Cushion,White,Skylie,0.8688046521732594,70,71,79.0,9.0,58,12.0,14.0,miércoles
+Cushion,White,Whooper,0.716672315335359,74,75,87.0,13.0,61,13.0,18.0,sábado
+Cushion,Yellow,Champagne Yellow,0.7949095611418348,76,78,87.0,11.0,61,15.0,20.0,miércoles
+Cushion,Yellow,Hertz,0.7216955888033293,77,79,86.0,9.0,54,23.0,18.0,martes
+Cushion,Yellow,StrongGold,0.8084537524114932,73,76,81.0,8.0,60,13.0,14.0,viernes
+Daisy,Bicolor Bronze,Amethyst Yellow,0.8071402489696001,74,78,85.0,11.0,48,26.0,6.0,miércoles
+Daisy,Bronze,Gioia,0.8485151822843612,77,81,86.0,9.0,67,10.0,18.0,lunes
+Daisy,Bronze,Lina,0.8374959867365097,72,72,84.0,12.0,62,10.0,16.0,martes
+Daisy,DarkPink,Funstripe,0.6857545728418899,77,77,84.0,7.0,61,16.0,18.0,jueves
+Daisy,DarkPink,Plasma,0.8258900648466346,76,78,85.0,9.0,66,10.0,20.0,miércoles
+Daisy,Lavender,Karlo,0.7509095009492593,76,77,84.0,8.0,60,16.0,18.0,jueves
+Daisy,Lavender,Melrose,0.877153936259468,75,78,86.0,11.0,66,9.0,22.0,miércoles
+Daisy,Lavender,Melrose Dark,0.8565822075138279,75,79,86.0,11.0,65,10.0,22.0,martes
+Daisy,Light Bronze,Kanata,0.723663730514891,76,79,86.0,10.0,70,6.0,17.0,martes
+Daisy,Light Bronze,Maddox,0.8330712202307987,75,78,85.0,10.0,67,8.0,18.0,miércoles
+Daisy,Novelty Purple,Amethyst Dark,0.8034038018253643,74,79,87.0,13.0,57,17.0,6.0,martes
+Daisy,Novelty Purple,Theron,0.8431522710269963,72,74,81.0,9.0,59,13.0,14.0,lunes
+Daisy,Orange,Vitamin C,0.8188965829289093,71,75,82.0,11.0,60,11.0,16.0,sábado
+Daisy,Pink,Aquarel Pink,0.816661529892136,69,71,80.0,11.0,60,9.0,14.0,miércoles
+Daisy,Purple,Amor Fancy,0.7890082391484032,75,78,86.0,11.0,65,10.0,18.0,miércoles
+Daisy,Purple,Balsas,0.8706135109135302,75,78,83.0,8.0,65,10.0,20.0,miércoles
+Daisy,Purple,Randall,0.7867112079361134,77,78,87.0,10.0,66,11.0,14.0,miércoles
+Daisy,Red,Amor Crimson,0.8129404747493006,78,81,89.0,11.0,66,12.0,12.0,lunes
+Daisy,Red,Phoenix Eagle,0.882854719677189,73,74,83.0,10.0,66,7.0,18.0,lunes
+Daisy,Red,Redbone,0.8053267882666144,78,78,88.0,10.0,71,7.0,16.0,miércoles
+Daisy,Red,Valentino,0.8003035202536936,81,84,89.0,8.0,68,13.0,18.0,jueves
+Daisy,White,Alma,0.8020543645386193,73,76,84.0,11.0,59,14.0,22.0,viernes
+Daisy,White,Doremi,0.6695309833781237,75,76,82.0,7.0,54,21.0,16.0,viernes
+Daisy,White,Spartak,0.8050603969630855,69,71,78.0,9.0,58,11.0,18.0,miércoles
+Daisy,White,Top Dollar,0.8331348400984746,73,78,84.0,11.0,59,14.0,20.0,miércoles
+Daisy,Yellow,Celebrate,0.8530820221788334,68,69,78.0,10.0,58,10.0,12.0,viernes
+Daisy,Yellow,Rio,0.8149595165976872,72,74,82.0,10.0,58,14.0,16.0,lunes
+Daisy,Yellow,Sunny Day,0.8057452423315182,72,76,85.0,13.0,61,11.0,10.0,viernes
+Daisy,Yellow,Yellowstone,0.7461014264757855,70,72,82.0,12.0,53,17.0,14.0,martes
+Novelty,Bronze,Lexy,0.9330595145195378,78,78,88.0,10.0,69,9.0,20.0,miércoles
+Novelty,Bronze,Woody,0.8352514782237159,79,80,90.0,11.0,71,8.0,22.0,lunes
+Novelty,Green,Botani,0.8607199540042981,69,73,80.0,11.0,54,15.0,12.0,lunes
+Novelty,Green,Chikorita,0.8653686144288788,74,75,83.0,9.0,63,11.0,16.0,sábado
+Novelty,Lavender,Delirock Pink,0.7612167564736905,76,79,84.0,8.0,64,12.0,22.0,martes
+Novelty,Lavender,Mystery,0.7900231193262397,68,69,79.0,11.0,56,12.0,5.0,viernes
+Novelty,Lavender,Pinkon,0.8306243395325787,72,73,81.0,9.0,60,12.0,18.0,lunes
+Novelty,Lavender,Roselle,0.8847108411942125,80,81,91.0,11.0,67,13.0,22.0,lunes
+Novelty,Light Bronze,Oyster,0.8052433453740643,72,75,81.0,9.0,60,12.0,16.0,sábado
+Novelty,Light Bronze,Solar Eclipse,0.6436572012362805,78,80,87.0,9.0,67,11.0,20.0,lunes
+Novelty,Pink,Tulum,0.8641414765169898,72,73,81.0,9.0,63,9.0,16.0,lunes
+Novelty,Purple,Aipom,0.7857080451323747,74,76,83.0,9.0,55,19.0,16.0,viernes
+Novelty,Purple,Delirock,0.8766119219916318,75,78,84.0,9.0,61,14.0,18.0,miércoles
+Novelty,Red,Cabaret,0.7871894108209146,76,78,84.0,8.0,66,10.0,20.0,miércoles
+Novelty,Red,Hotrod,0.8527135398350973,76,78,88.0,12.0,69,7.0,22.0,miércoles
+Novelty,White,Eagle,0.9039370160017404,75,77,85.0,10.0,63,12.0,16.0,jueves
+Novelty,White,Laurissa,0.8179104835580492,71,72,81.0,10.0,61,10.0,18.0,martes
+Novelty,White,Nivea,0.838466933791341,66,66,75.0,9.0,55,11.0,18.0,lunes
+Novelty,White,Tiara,0.7928994082840237,73,75,83.0,10.0,68,5.0,18.0,sábado
+Novelty,Yellow,Maverick Sunny,0.8885589514626164,73,77,83.0,10.0,59,14.0,16.0,jueves
+Novelty,Yellow,Ringer,0.8242514467728508,76,77,88.0,12.0,62,14.0,16.0,jueves
+Novelty,Yellow,Zippo,0.7543726937429622,74,75,85.0,11.0,60,14.0,16.0,sábado

@@ -1,202 +1,268 @@
-# Radiografía Funcional: Módulo 6 — Abastecimiento de Esquejes (Pedido Material Vegetal)
-**Fecha de Auditoría:** 13 de Noviembre de 2026  
+# Radiografía Funcional Actualizada: Módulo 6 — Abastecimiento de Esquejes (Pedido Material Vegetal)
+**Fecha de Auditoría:** 17 de Noviembre de 2026  
 **Auditor:** Agente S&OP Enterprise / Antigravity AI  
-**Modo:** 100% SOLO LECTURA (Análisis Estructural y de Negocio)  
-**Archivos Inspeccionados:**
-- [app/ui/pedido_ui.py](file:///c:/Users/oscar.robayo/Proyecto_planeacion/app/ui/pedido_ui.py)
-- [app/services/mva_service.py](file:///c:/Users/oscar.robayo/Proyecto_planeacion/app/services/mva_service.py)
+**Modo:** 100% SOLO LECTURA (Inspección exhaustiva sin modificación de código fuente de la aplicación)  
+**Archivos e Infraestructura Inspeccionados:**
+- [app/ui/pedido_ui.py](file:///c:/Users/oscar.robayo/Proyecto_planeacion/app/ui/pedido_ui.py) (2,020 líneas)
+- [app/services/mva_service.py](file:///c:/Users/oscar.robayo/Proyecto_planeacion/app/services/mva_service.py) (1,030 líneas)
+- [app/services/ocupacion_service.py](file:///c:/Users/oscar.robayo/Proyecto_planeacion/app/services/ocupacion_service.py)
 - [app/services/database_sync_service.py](file:///c:/Users/oscar.robayo/Proyecto_planeacion/app/services/database_sync_service.py)
+- [app/ui/styles.py](file:///c:/Users/oscar.robayo/Proyecto_planeacion/app/ui/styles.py)
+- Base de Datos SQLite: `planeacion.db` (Tablas: `pedidos_consolidados`, `planes_produccion`, `planes_aprobados_detallados`, `variedades`)
 
 ---
 
-## 1. Propósito de Negocio y Evaluación de Nombre Ejecutivo
+## 1. Estado Actual y Cambios Recientes Detectados
 
-### 1.1. Propósito Operativo y Estratégico en el S&OP
-El Módulo 6 constituye el puente neurálgico entre la **Estrategia Comercial de Exportación** (Plan de Producción / MVA consolidado en el Módulo 3) y la **Cadena de Suministro Biológica de Campo**.
+En comparación con una vista tradicional de compras o un simple generador de órdenes estáticas, el Módulo 6 se ha consolidado como un **Motor S&OP Bidireccional de Abastecimiento Fenológico y Blindaje de Capacidad**.
 
-Resuelve cuatro desafíos críticos del proceso S&OP florícola:
-1. **Horizonte Firme Contractual (+24 Semanas / Periodo en Piedra):**  
-   Los proveedores de esquejes (propagadores comerciales e injertadores) exigen un tiempo de preaviso de 24 semanas para garantizar la disponibilidad de variedades exclusivas, programar sus plantas madre y respetar contratos de royalties. El módulo traduce la demanda de tallos de exportación proyectada a 52 semanas en una matriz de pedidos firmes a partir de $W \ge 24$.
-2. **Ventana Congelada Reactiva (< 24 Semanas):**  
-   Dentro de las 24 semanas previas a la siembra, la programación regular en el ERP está cerrada ("en piedra"). Sin embargo, la variabilidad climática, desfases en siembras reales o desviaciones fenológicas generan brechas. El módulo detecta automáticamente estas desviaciones y permite emitir **Pedidos Extemporáneos Reactivos**, evaluando la factibilidad física en suelo (capacidad libre en camas o sustitución quirúrgica).
-3. **Control Anti-Desperdicio y Techo Buffer 105% (Cancelaciones S&OP):**  
-   Evita la sobrecompra de material vegetal. Si la proyección combinada de cosecha (Inventario Vivo en Suelo + Material Pedido) excede el Plan Aprobado en más de un 5% (techo de seguridad 105%), el sistema activa un motor de cancelación idempotente que calcula cuántas camas completas pueden cancelarse sin comprometer el piso comercial del 95%, sujeto a los tiempos contractuales de preaviso del proveedor (2, 4 o 6 semanas).
-4. **Matriz Neta de Impacto (Conciliación Delta S&OP):**  
-   Consolida la ecuación maestra:
-   $$\text{Suministro Neto} = \text{Pedido Base Maestro} + \text{Extemporáneos} - \text{Cancelaciones}$$
-   Blindando el proceso contra órdenes contradictorias (prohibiendo adiciones y cancelaciones simultáneas para la misma variedad y semana de recepción).
+```mermaid
+flowchart TD
+    subgraph PlanMaestro["1. Demanda y Plan Comercial"]
+        PA["Plan Aprobado MVA<br>(SQLite / Plan_Aprobado.csv)"]
+    end
 
-### 1.2. Evaluación de Nombre Ejecutivo
-- **Nombre Actual:** `"Pedido Material Vegetal"`
-- **Diagnóstico:** El término "Material Vegetal" es ambiguo en la jerga de compras corporativas (puede confundirse con insumos de jardinería, sustratos o agroquímicos). Además, "Pedido" connota un simple formulario de compra transaccional, ignorando que el módulo ejecuta planificación biológica inversa, compensaciones de hombros, análisis de suelo y cancelaciones por sobrecupo.
-- **Alternativa Ejecutiva Recomendada:** **`"Abastecimiento de Esquejes"`** o **`"Abastecimiento y Pedido de Esquejes"`**.
-  - Comunica con precisión el objeto del suministro (*esquejes* para enraizamiento y campo).
-  - Eleva el módulo al estándar de *Supply Chain & Procurement S&OP*.
+    subgraph Modulo6["2. Motor S&OP Abastecimiento (Módulo 6)"]
+        H["Ancla Temporal S&OP<br>📌 S202647 (Línea Base)"]
+        T1["Tab 1: Pedido Firme Mensual<br>Horizonte W ≥ 24<br>Estándar 5,200 esq/cama"]
+        T2["Tab 2: Extemporáneos Reactivos<br>Ventana Cerrada W &lt; 24<br>Filtro Grupo Color + Hombros ±1W"]
+        T3["Tab 3: Cancelaciones S&OP<br>Excedentes &gt; 105%<br>Regla Inminente vs Negociable"]
+        T4["Tab 4: Conciliación Neta Delta<br>Blindaje de Proceso Anti-Conflicto"]
+    end
 
----
+    subgraph SalidasERP["3. Auditoría y Salidas al ERP"]
+        MODAL["Previsualizador Modal 24 Semanas<br>(Inmovilizar Paneles + Scroll Fluido)"]
+        XLS["Matriz Estándar ERP (Excel)<br>Descarga Verificada"]
+        SQL["Persistencia SQLite<br>(pedidos_consolidados)"]
+    end
 
-## 2. Inventario Completo de Pestañas, Filtros y Controles Interactivos
+    PA --> H
+    H --> T1
+    H --> T2
+    H --> T3
+    T1 & T2 & T3 --> T4
+    T1 --> XLS
+    T2 & T3 --> MODAL --> XLS
+    T1 --> SQL
+```
 
-### 2.1. Banda de Gobernanza y KPIs Ejecutivos Superiores
-Antes de las pestañas, el módulo renderiza:
-1. **Banda de Gobernanza S&OP:** Indica si la ventana mensual de compras está activa (ej. "1ª Semana de cada mes") y provee botón de descarga de la distribución histórica `Distribucion_Produccion_Flor_Color.xlsx`.
-2. **4 Tarjetas KPI Fiori Horizon (~56px):**
-   - *Ventana Congelada (S&OP):* Semana $W+24$ (Horizonte regular firme).
-   - *Ritmo de Material Vegetal:* Esquejes/semana promedio del plan anual (~400k esq/sem, base anual ~20.8M esq).
-   - *Ritmo de Siembra Semanal:* Camas/semana objetivo (~77 camas/sem, ~1,120 camas instaladas a 3.5 ciclos/año).
-   - *Estándar Fitosanitario:* Constante institucional fija de **5,200 esquejes/cama** (46 bandejas de 112 cavidades).
+### 1.1. Mejoras Estructurales y Lógicas Recientemente Implementadas
 
-### 2.2. Pestaña 1: Pedido Mensual (+24 Semanas)
-- **Propósito:** Generación del plan firme de compras para el horizonte $W \ge 24$.
-- **Filtros y Controles:**
-  - `Semana Inicio (≥ 24 sem)`: Entrada de texto protegida; valida que la semana ingresada sea estrictamente $\ge W+24$.
-  - Botón Primario: `"Calcular Pedido Mensual (+24 Semanas)"`.
-- **Salidas y Acciones:**
-  - Matriz pivot de compras por `Flor`, `Color`, `Variedad` y semanas ISO.
-  - Botón: `"Descargar Pedido Mensual ERP (Excel)"` (formato matricial estándar para carga en SAP/S4HANA).
-  - Botón: `"Descargar Archivo Maestro Acumulado (Histórico Pasado + Firme)"`.
-  - Botón de Acción S&OP: `"💾 Guardar y Sincronizar PedidoConsolidado_master.xlsx"` (persiste en la tabla SQLite `pedidos_consolidados` y actualiza el archivo maestro).
-
-### 2.3. Pestaña 2: Pedidos Extemporáneos (< 24 Semanas)
-- **Propósito:** Gestión de requerimientos reactivos dentro de la ventana congelada ($W_{t+1}$ a $W_{t+23}$).
-- **Selector de Modo (st.radio horizontal):**
-  - **Modo A: Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast):**
-    - Selector: `Filtrar por Flor` (Todas, Cushion, Daisy, Novelty).
-    - Botón Primario: `"Calcular Pedido Extemporáneo Automático (Estándar 5,200)"`.
-    - Lógica de Compensación: Evalúa si el déficit de una variedad puede compensarse con el superávit de otra variedad del mismo Grupo Color (en semanas regulares). En temporada alta (San Valentín, Madres), desactiva la compensación grupal y prioriza la variedad pura.
-    - Compensación de Hombros ($\pm 1$ semana / 7 días): Verifica si semanas adyacentes tienen excedente para cubrir el bache biológico sin comprar esquejes.
-    - Validación de Capacidad de Suelo: Cruza con `calcular_ocupacion_semanal_52w` para determinar si hay camas libres (Vía Directa) o si requiere "Sustitución Quirúrgica".
-    - Botón de Acción: `"Aprobar y Registrar Pedidos Extemporáneos"`.
-  - **Modo B: Solicitud Reactiva Ad-Hoc por Lote/Variedad:**
-    - Formulario estructurado: Flor, Variedad, Color, Semana de Siembra Objetivo, Camas Requeridas, Motivo Operativo.
-    - Calcula automáticamente la Semana de Pedido en Frío ($W-4$) y semanas fenológicas.
-
-### 2.4. Pestaña 3: Cancelación de Material Vegetal (Excedentes > 5% / Techo Buffer 105%)
-- **Propósito:** Neutralizar sobreproducción y evitar sobrecostos cancelando esquejes con preaviso al proveedor.
-- **Selector de Modo (st.radio horizontal):**
-  - **Modo A: Detección Rigurosa de Excedentes S&OP (Proyección vs Plan):**
-    - Selector: `Filtrar por Flor`.
-    - Selector: `⏱️ Preaviso Mínimo Lead Time` (2, 4 o 6 semanas). Protege las semanas inmediatas que ya están en propagación avanzada.
-    - Botón Primario: `"Calcular Cancelación Idempotente (> 5%)"`.
-    - Regla de Piso: La cancelación nunca puede deprimir la cosecha por debajo del 95% del plan.
-    - Regla de Módulo: Solo cancela camas enteras ($\ge 5,200$ esquejes).
-    - Blindaje de Existencia: Solo cancela esquejes que figuren como confirmados en `PedidoConsolidado_master.xlsx` o SQLite.
-    - Botón de Acción: `"Aprobar y Ejecutar Cancelaciones S&OP"`.
-  - **Modo B: Solicitud de Cancelación Directa por Lote / Variedad:**
-    - Formulario de cancelación manual controlada por semana y variedad.
-
-### 2.5. Pestaña 4: Conciliación S&OP (Matriz Neta de Impacto)
-- **Propósito:** Auditoría y verificación de congruencia operativa.
-- **4 Tarjetas KPI de Balance:**
-  - *Extemporáneos Aprobados:* $+X$ esquejes, $+Y$ camas.
-  - *Cancelaciones Validadas:* $-X$ esquejes, $-Y$ camas liberadas.
-  - *Balance Neto en Suelo:* $\Delta$ esquejes y camas netas.
-  - *Paridad S&OP:* "100% Paridad" o "Ajuste Activo".
-- **Auditoría de Conflictos:**
-  - Detecta solicitudes contradictorias (ej. orden extemporánea y cancelación sobre la misma variedad y semana de recepción).
-  - Tabla detallada de movimientos con filtro por Variedad, Semana y Tipo.
+1. **Horizonte Temporal S&OP Estable y Atemporal:**
+   * Se incorporó el control maestro `📌 Semana Base Corte S&OP` (`sel_sem_corte_sop_base`). Permite alternar entre **`S202647 (Línea Base S&OP)`** (fija el horizonte de auditoría sin que ruede con el reloj del sistema) y la **Semana Calendario Siguiente**, garantizando idempotencia en pruebas y auditorías institucionales.
+2. **Regla Decisional S&OP: Cancelaciones Inminentes vs. Negociables:**
+   * **🔴 Inminente (Freno Operativo en Plano):** Se activa si la siembra proyectada satura el suelo (`Camas_Libres < Camas_Canc`) **O** si el pronóstico supera el 110% del plan comercial. Este material se descuenta de inmediato del Plano de Enraizamiento para prevenir cuellos de botella físicos en finca.
+   * **🟡 Negociable (Espera Proveedor):** Si la finca tiene holgura física en suelo y el excedente no supera el 110%, no se frena en plano abruptamente; se mantiene en espera de confirmación del proveedor para no descartar material recibido que puede colocarse sin sobrecupo.
+3. **Flujo Blindado de Descarga con Previsualizador Modal Obligatorio:**
+   * Se retiraron los botones directos de descarga externa (`Descargar ERP`). Ahora la confirmación y descarga ocurren exclusivamente dentro del diálogo `@st.dialog("👁️ Vista Previa: Matriz ERP (24 Semanas)", width="large")`.
+   * **Inmovilización de Paneles (Freeze Panes):** Las columnas `Flor` (0px), `Color` (90px) y `Variedad` (180px) se mantienen fijas a la izquierda con una línea divisoria vertical sombreada (`border-right: 2px solid #CBD5E1`), mientras la fila superior de semanas (`S...`) permanece anclada al tope (`top: 0px`).
+   * **Scroll Horizontal Completo:** Migración del renderizador a DOM HTML5 nativo (`render_fiori_table_html`) con `width: max-content`, eliminando el truncamiento del lienzo virtual de `st.dataframe` que cortaba la vista en la semana 12–13.
+   * **Cierre Automático y Toast:** Al confirmar la descarga, la ventana modal se cierra automáticamente (`st.rerun()`) y emite una confirmación flotante, habilitando además un botón explícito de **Cerrar**.
+4. **Blindaje de Consistencia Anti-Conflicto:**
+   * El sistema mapea activamente cancelaciones y adiciones (`canc_activas_map` y `ext_activos_map`). Si una variedad cuenta con una adición extemporánea activa en una semana de recepción, se bloquea la emisión de una cancelación contradictoria para esa misma semana.
 
 ---
 
-## 3. Radiografía de Tarjetas KPI y Fórmulas Matemáticas Exactas
+## 2. Inventario Exacto de Pestañas, Filtros y Controles Interactivos
 
-### 3.1. Estándar Fitosanitario y Conversión Modular a Camas
-- **Esquejes por Cama Fija:**
-  $$\text{Esquejes por Cama} = 5,200\text{ esquejes}$$
-  Corresponde exactamente a $46.43 \to 46\text{ bandejas de 112 cavidades}$ ($46 \times 112 = 5,152$ esquejes $+ 48$ esquejes de tolerancia/merma).
-- **Conversión de Tallos Requeridos a Esquejes:**
-  Dado un requerimiento de cosecha en tallos ($T_{\text{plan}}$) y el factor de aprovechamiento histórico real de la variedad ($\text{aprov} \in [0.70, 0.95]$):
-  $$\text{Plantas Teóricas} = \frac{T_{\text{plan}}}{\text{aprov}}$$
-  $$\text{Camas Enteras} = \text{round}\left(\frac{\text{Plantas Teóricas}}{5200}\right)$$
-  $$\text{Esquejes a Pedir} = \text{Camas Enteras} \times 5200$$
+### 2.1. Encabezado, Gobernanza y Controles Globales
 
-### 3.2. Cronología Biológica Inversa (Ruta de 4 Semanas de Pre-Siembra)
-A partir de la semana de pico de cosecha ($W_{\text{cosecha}}$) y el ciclo agronómico de la variedad ($\text{ciclo\_dias} \approx 76 \text{ a } 90\text{ días}$):
-1. **Fecha Pico de Cosecha:**
-   $$f_{\text{pico}} = \text{ISO\_to\_date}(W_{\text{cosecha}}, \text{jueves})$$
-2. **Fecha de Siembra en Suelo:**
-   $$f_{\text{siembra}} = f_{\text{pico}} - \text{ciclo\_total}$$
-3. **Fecha de Clavado en Enraizamiento:**
-   $$f_{\text{clavado}} = f_{\text{siembra}} - 21\text{ días (3 semanas en banco bajo nebulización)}$$
-4. **Fecha de Recepción y Pedido en Cuarto Frío:**
-   $$f_{\text{recepcion}} = f_{\text{clavado}} - 7\text{ días (1 semana de aclimatación en frío)}$$
-5. **Lead Time Pre-Siembra Total:**
-   $$W_{\text{pedido}} = W_{\text{siembra}} - 4\text{ semanas exactas}$$
+* **Banda de Gobernanza S&OP:**
+  * Lee `obtener_alertas_sop()` -> evalúa si la ventana de compras está abierta (ej. 1ª semana del mes).
+  * Botón: `Descargar Distribución Flor/Color (Excel)` (`Distribucion_Produccion_Flor_Color.xlsx`).
+* **Carga de Plan Aprobado:**
+  * Lee desde SQLite vía `obtener_plan_aprobado_df(db)` con fallback seguro a `Plan_Aprobado.csv`.
+* **Control de Horizonte Temporal:**
+  * `st.selectbox` (`sel_sem_corte_sop_base`): `["S202647 (Línea Base S&OP)", f"{sem_calc_next} (Semana Calendario)"]`.
+  * Genera dinámicamente `sem_siguiente`, `sem_firme_ant` ($W+23$) y `sem_firme_default` ($W+24$).
+* **Tarjeta de 4 KPIs Fiori Horizon (~56px):**
+  1. *Ventana Congelada (S&OP):* `sem_firme_default` `(+24 sem)`.
+  2. *Ritmo de Material Vegetal:* Esquejes/semana promedio del plan anual (~400,000 esq/sem).
+  3. *Ritmo de Siembra Semanal:* Camas/semana promedio (~77 camas/sem sobre 1,120 comerciales).
+  4. *Estándar Fitosanitario:* Constante fija de `5,200` esq/cama (46 bandejas de 112 cavidades).
 
-### 3.3. Algoritmo de Compensación de Grupo Color con Piso del 95% (Extemporáneos)
-1. **Piso de Cumplimiento por Variedad:**
-   $$\text{Plan}_{95}(v) = \text{Plan}(v) \times 0.95$$
-   $$\text{Raw\_Deficit}(v) = \max\left(0, \text{Plan}_{95}(v) - \text{Forecast}(v)\right)$$
-2. **Balance a Nivel de Grupo Color ($GC = [\text{Flor}, \text{Color}, \text{Semana}]$):**
-   $$\text{GC\_Plan}_{95} = \sum_{v \in GC} \text{Plan}_{95}(v), \quad \text{GC\_FC} = \sum_{v \in GC} \text{Forecast}(v)$$
-   $$\text{GC\_Net\_Deficit} = \max\left(0, \text{GC\_Plan}_{95} - \text{GC\_FC}\right)$$
-3. **Regla de Asignación S&OP:**
-   - **En Alta Temporada (San Valentín, Madres):** No hay compensación grupal. El mercado exige colores y variedades puras:
-     $$\text{Net\_Deficit\_Var}(v) = \text{Raw\_Deficit}(v)$$
-   - **En Semanas Regulares:** El déficit se prorratea solo si el Grupo Color en su conjunto está desabastecido:
+---
+
+### 2.2. Pestaña 1: `Pedido Mensual (+24 Semanas)`
+
+* **Propósito:** Programación firme contractual para proveedores externos a partir de la semana 24.
+* **Filtros y Controles:**
+  * `st.text_input` (`sem_inicio_firme`): Semana de inicio (valida que sea $\ge W+24$).
+  * `st.text_input` (deshabilitado): Muestra el estándar institucional de 5,200 esquejes/cama.
+  * Botón Primario: `Calcular Pedido Mensual (+24 Semanas)` (`btn_gen_pedido_firme`).
+* **KPIs Internos Generados:**
+  * `Total Esquejes Mensual`, `Total Camas Proyectadas`, `Estándar de Abastecimiento` (5,200), `Variedades en Pedido`.
+* **Gráfica Plotly:**
+  * Gráfico de barras apiladas (`fig_mva`, altura 300px) con colores minerales por especie (`Cushion`: `#1E3A8A`, `Daisy`: `#0D9488`, `Novelty`: `#B45309`) y línea punteada de referencia a 420k esq/sem (*Techo Recepción Cuarto Frío*).
+* **Fiori Table Toolbar:**
+  * `📥 Descargar Pedido ERP` (descarga `PedidoMensual_*.xlsx`).
+  * `💾 Guardar y Sincronizar` (persiste en SQLite y actualiza `PedidoConsolidado_master.xlsx`).
+* **Tabla Principal:**
+  * `render_fiori_table_html`: Matriz pivot `Flor`, `Color`, `Variedad` y semanas ISO con fila `TOTAL GENERAL` (`max_height="520px"`).
+* **Expander de Auditoría:**
+  * `render_fiori_table_html`: Detalle fila por fila (`Flor`, `Color`, `Variedad`, `Semana_Cosecha`, `Semana_Siembra`, `Semana_Pedido`, `Aprovechamiento_%`, `Dia_Pico`, `Metodo_Curva`, etc.) y botón `📥 Descargar Archivo Maestro Acumulado`.
+
+---
+
+### 2.3. Pestaña 2: `Extemporáneos Reactivos (< 24w)`
+
+* **Propósito:** Detección de baches de oferta y adiciones de material en la ventana cerrada ($W_{t+1}$ a $W_{t+23}$).
+* **Banda de Estado:** Muestra Ventana en Piedra, Holgura Fenológica (±1W) y Estándar (5,200).
+* **Selector de Modo (`radio_modo_ext`):**
+  * **Modo A: Detección Automática con Compensación de Grupo Color (Plan vs. ForeCast):**
+    * `st.selectbox` (`filtro_flor_ext`): Filtro por flor (`Todas`, `Cushion`, `Daisy`, `Novelty`).
+    * Botón Primario: `Calcular Pedido Extemporáneo Automático (Estándar 5,200)` (`btn_calc_ext`).
+  * **Modo B: Solicitud Reactiva Ad-Hoc por Lote/Variedad:**
+    * Formulario reactivo: Selectores de Flor, Variedad, Color, Semana de Siembra Objetivo, Camas requeridas y Motivo.
+* **KPIs Internos Generados:**
+  * `Esquejes Extemporáneos (Piso 95%)`, `Camas Totales (5,200)`, `Factibilidad Suelo` (*Directas vs. Sustitución*), `Variedades Afectadas`.
+* **Fiori Table Toolbar:**
+  * Botón Primario: `👁️ Previsualizar y Confirmar ERP` (despliega modal con matriz continua de 24 semanas).
+  * Botón Secundario: `Limpiar Vista` (`btn_limpiar_ext`).
+* **Tabla de Requerimientos:**
+  * `render_fiori_table_html` (`max_height="480px"`) con 23 columnas técnicas (Ciclo, Camas 5,200, Camas Libres Suelo, Gobernanza Capacidad, FastTrack Hombro, Motivo, etc.).
+
+---
+
+### 2.4. Pestaña 3: `Cancelaciones S&OP (> 105%)`
+
+* **Propósito:** Identificación de sobreproducción y frenos de compra protegiendo el piso del 95%.
+* **Banda de Estado:** Ventana en Piedra, Techo Buffer (> 105%), Piso Inviolable (95%).
+* **Selector de Modo (`radio_modo_canc`):**
+  * **Modo A: Detección Rigurosa de Excedentes S&OP:**
+    * `st.selectbox` (`filtro_flor_canc`): Filtro por flor.
+    * `st.selectbox` (`sel_preaviso`): `Inmediata desde Semana Siguiente`, `2 Semanas`, `4 Semanas`, `6 Semanas`.
+    * Botón Primario: `Calcular Cancelación Idempotente (> 5%)` (`btn_calc_canc`).
+  * **Modo B: Solicitud de Cancelación Directa por Lote / Variedad:**
+    * Formulario manual de cancelación controlada.
+* **KPIs Internos Generados:**
+  * `Total Excedentes Detectados` (esq y camas), `🔴 Inminente (Freno en Plano)` (cuello de suelo o >110%), `🟡 Negociable (Espera Prov.)` (holgura suelo $\le$110%), `Excedente Neutralizado` (tallos y variedades).
+* **Fiori Table Toolbar:**
+  * Botón Primario: `👁️ Previsualizar y Confirmar ERP` (despliega modal de 24 semanas para cancelaciones).
+  * Botón Secundario: `Limpiar Vista` (`btn_limpiar_canc`).
+* **Tabla de Cancelaciones:**
+  * `render_fiori_table_html` (`max_height="480px"`) con desglose de severidad, acción operativa, motivo de gobernanza, saldo confirmado, saldo a cancelar y saldo remanente.
+
+---
+
+### 2.5. Pestaña 4: `Conciliación Neta`
+
+* **Propósito:** Auditoría matemática de paridad e integridad de la ventana congelada.
+* **4 Tarjetas KPI de Impacto Neto:**
+  1. *Extemporáneos Aprobados:* $+X$ esquejes, $+Y$ camas comerciales.
+  2. *Cancelaciones Validadas:* $-X$ esquejes, $-Y$ camas liberadas.
+  3. *Balance Neto en Suelo:* $\Delta$ esquejes netos y $\Delta$ camas netas a sembrar.
+  4. *Paridad S&OP:* `100% Paridad` (si $\Delta = 0$) o `Ajuste Activo`.
+* **Auditoría de Conflictos Operativos:**
+  * Cruza las llaves `(Variedad, Semana)`. Si detecta solapamiento contradictorio emite alerta roja; de lo contrario confirma `Blindaje de Proceso Verificado (100% Consistencia)`.
+* **Filtros Dinámicos:**
+  * `Filtrar por Variedad o Semana` (`q_var`).
+  * `Filtrar por Tipo` (`tipo_filtro`: `Todos`, `Extemporáneo`, `Cancelación`).
+* **Tabla de Movimientos:**
+  * `render_fiori_table_html` (`max_height="460px"`) con columnas numéricas formateadas (`Esquejes`, `Camas`).
+
+---
+
+## 3. Radiografía de Tarjetas KPI y Lógica Matemática Vigente
+
+### 3.1. Estándar Modular Fitosanitario (5,200 Esquejes / Cama)
+La conversión matemática elimina discrepancias de redondeo y garantiza densidad de campo:
+$$\text{Plantas Teóricas} = \frac{\text{Tallos Proyectados}}{\text{Aprovechamiento Histórico Real (\%)}}$$
+$$\text{Camas Enteras} = \text{round}\left(\frac{\text{Plantas Teóricas}}{5200}\right) \quad (\text{si Camas} = 0 \text{ y Plantas} > 0 \implies \text{Camas} = 1)$$
+$$\text{Esquejes a Pedir} = \text{Camas Enteras} \times 5200$$
+
+### 3.2. Cronología Biológica Inversa (Ruta de 4 Semanas Pre-Siembra)
+Para un pico de cosecha fijado en la semana $W_{\text{cosecha}}$:
+1. **Fecha Pico de Cosecha:** $f_{\text{pico}} = \text{ISO\_to\_date}(W_{\text{cosecha}}, \text{jueves})$.
+2. **Fecha de Siembra en Suelo:** $f_{\text{siembra}} = f_{\text{pico}} - \text{días de ciclo agronómico real}$.
+3. **Fecha de Clavado en Propagación:** $f_{\text{clavado}} = f_{\text{siembra}} - 21\text{ días (3 semanas en nebulización)}$.
+4. **Fecha de Recepción en Frío:** $f_{\text{recepción}} = f_{\text{siembra}} - 28\text{ días (4 semanas exactas pre-siembra)}$.
+5. **Semana de Pedido / Arribo:** $W_{\text{pedido}} = W_{\text{siembra}} - 4\text{ semanas}$.
+
+### 3.3. Lógica de Compensación de Grupo Color con Piso del 95% (Extemporáneos)
+1. **Piso Varietal:** $\text{Plan}_{95}(v) = \text{Plan}(v) \times 0.95$.
+2. **Déficit Bruto:** $\text{Raw\_Deficit}(v) = \max\left(0, \text{Plan}_{95}(v) - \text{Forecast}(v)\right)$.
+3. **Balance de Grupo Color ($GC = [\text{Flor}, \text{Color}, \text{Semana}]$):**
+   $$\text{GC\_Net\_Deficit} = \max\left(0, \sum_{v \in GC} \text{Plan}_{95}(v) - \sum_{v \in GC} \text{Forecast}(v)\right)$$
+4. **Regla Estacional:**
+   * **Temporada Alta (San Valentín, Madres):** Demanda pura por variedad $\implies \text{Net\_Deficit\_Var} = \text{Raw\_Deficit}$.
+   * **Semanas Regulares:** Se prorratea el déficit solo si el grupo color en conjunto está desabastecido:
      $$\text{Net\_Deficit\_Var}(v) = \text{GC\_Net\_Deficit} \times \left(\frac{\text{Raw\_Deficit}(v)}{\sum \text{Raw\_Deficit}}\right)$$
 
 ### 3.4. Compensación Bidireccional de Hombros ($\pm 1$ Semana / 7 Días)
-Si la semana $W$ presenta un déficit o superávit, el sistema examina las semanas adyacentes $W-1$ y $W+1$:
 $$\text{Surplus\_Hombros} = \sum_{\delta \in \{-1, +1\}} \max\left(0, \text{Forecast}(W+\delta) - \text{Plan}_{95}(W+\delta)\right)$$
 $$\text{Déficit Efectivo} = \max\left(0, \text{Net\_Deficit\_Var} - \text{Surplus\_Hombros}\right)$$
-Si el déficit puede ser amortiguado por el adelanto o retraso de 7 días en floración, se descarta el pedido extemporáneo, ahorrando compras innecesarias.
+Si el déficit es absorbido por el hombro contiguo ($\le 50$ tallos), la orden extemporánea se descarta.
 
-### 3.5. Algoritmo de Cancelación con Techo Buffer 105%
-1. **Techo Buffer Máximo Permitido:**
-   $$\text{Techo}_{105} = \text{Plan} \times 1.05$$
-   $$\text{Raw\_Surplus} = \max\left(0, \text{Forecast} - \text{Techo}_{105}\right)$$
-2. **Cálculo de Camas Cancelables:**
-   $$\text{Plantas\_Exc} = \frac{\text{Net\_Surplus\_Efectivo}}{\text{aprov}}$$
-   $$\text{Camas\_Canc} = \left\lfloor \frac{\text{Plantas\_Exc}}{5200} \right\rfloor \quad (\text{condición: } \text{Camas\_Canc} \ge 1)$$
-3. **Piso Inviolable de Seguridad:**
-   La cancelación nunca puede dejar la proyección por debajo de $\text{Plan} \times 0.95$:
-   $$\text{Si } (\text{Forecast} - \text{Camas\_Canc} \times 5200 \times \text{aprov}) < \text{Plan}_{95} \implies \text{Camas\_Canc} = \left\lfloor \frac{\text{Forecast} - \text{Plan}_{95}}{5200 \times \text{aprov}} \right\rfloor$$
-4. **Acotamiento Contractual a Saldo Confirmado:**
-   $$\text{Esquejes a Cancelar} = \min\left(\text{Camas\_Canc} \times 5200, \text{Esquejes Confirmados en Maestro}\right)$$
+### 3.5. Algoritmo de Cancelaciones por Sobrecupo (> 105%) y Piso 95%
+1. **Disparador:** $\text{Raw\_Surplus} = \max\left(0, \text{Forecast} - (\text{Plan} \times 1.05)\right)$.
+2. **Cálculo de Camas:** $\text{Camas\_Canc} = \lfloor (\text{Surplus} / \text{aprov}) / 5200 \rfloor$.
+3. **Piso Inviolable:** Si la cancelación deprime la cosecha por debajo de $\text{Plan} \times 0.95$, se reduce $\text{Camas\_Canc}$ hasta satisfacer exactamente el 95%.
+4. **Acotamiento Contractual:** $\text{Esquejes a Cancelar} = \min(\text{Camas\_Canc} \times 5200, \text{Confirmados en SQLite/Maestro})$.
+5. **Criterio de Severidad:**
+   * `🔴 Inminente:` Si $\text{Camas\_Libres\_Suelo} < \text{Camas\_Canc}$ (cuello de botella) **O** $\text{Cumplimiento} > 110\%$.
+   * `🟡 Negociable:` Si $\text{Camas\_Libres\_Suelo} \ge \text{Camas\_Canc}$ **Y** $\text{Cumplimiento} \le 110\%$.
+
+### 3.6. Persistencia y Single Source of Truth
+* **Lectura:** SQLite (`pedidos_consolidados`, `planes_aprobados_detallados`).
+* **Sincronización:** Función `sincronizar_pedido_consolidado_master` en `mva_service.py` actualiza la tabla SQLite y regenera `PedidoConsolidado_master.xlsx`, preservando intactas las semanas históricas previas mediante validación de cabeceras.
 
 ---
 
 ## 4. Radiografía de Gráficas y Tablas
 
-### 4.1. Diagnóstico de Motores Gráficos
-- **Estado Actual:** El módulo **NO contiene gráficos Plotly ni Altair**. Toda la información se despliega exclusivamente mediante tablas y tarjetas de métricas.
-- **Oportunidad Gráfica S&OP (Valor Agregado):**
-  1. En **Pestaña 1 (Pedido Mensual):** Falta un gráfico Plotly interactivo (`sop_mineral`) que muestre la curva semanal de esquejes solicitados vs. la capacidad máxima de recepción en cuarto frío (~450k esq/sem).
-  2. En **Pestaña 4 (Conciliación):** Falta un gráfico en cascada (Waterfall Chart) o barras agrupadas que visualice: $\text{Base} \to +\text{Extemporáneos} \to -\text{Cancelaciones} \to \text{Neto Final}$.
+### 4.1. Inventario de Gráficas
+| Ubicación | Tipo de Gráfico | Motor | Paleta / Estilo | Estado / Diagnóstico |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pestaña 1 (Pedido Mensual)** | Barras Apiladas por Flor | Plotly (`go.Bar`) | `sop_mineral` (`#1E3A8A`, `#0D9488`, `#B45309`) + Línea Techo 420k | **Activo y estilizado** (`estilizar_figura_plotly`, altura 300px). |
+| **Pestaña 2 (Extemporáneos)** | N/A | — | — | **Pendiente:** Se beneficiaría de un gráfico de camas extemporáneas vs. disponibilidad de suelo. |
+| **Pestaña 3 (Cancelaciones)** | N/A | — | — | **Pendiente:** Oportunidad para gráfico de barras Inminente vs. Negociable por especie. |
+| **Pestaña 4 (Conciliación)** | N/A | — | — | **Pendiente:** Oportunidad para gráfico Cascada (Waterfall) $Base + Ext - Canc = Neto$. |
 
-### 4.2. Estado de Tablas
-1. **Pestaña 1 (Matriz Pivot Pedido Mensual):**  
-   Usa `render_fiori_table_html` con scroll horizontal limpio, columnas numéricas tabulares y freeze de variedad.
-2. **Pestaña 2 (Sugerencia de Extemporáneos):**  
-   Renderiza tabla Fiori con columnas de Flor, Color, Variedad, Semana Cosecha, Semana Recepción Frío, Déficit Tallos, Camas (5,200) y Factibilidad Suelo.
-3. **Pestaña 3 (Cancelaciones Sugeridas):**  
-   Tabla Fiori con desglose de excedentes, camas a cancelar y saldo confirmado remanente.
-4. **Pestaña 4 (Registro Detallado Delta Diff):**  
-   Actualmente usa `st.dataframe` nativo con `column_config`. Debe migrarse a `render_fiori_table_html` para mantener la sobriedad ejecutiva SAP Fiori Horizon.
+### 4.2. Inventario de Tablas
+| Ubicación | Componente | Altura / Scroll | Paneles Inmovilizados | Formato Numérico |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pestaña 1 (Matriz Firme)** | `render_fiori_table_html` | `max_height="520px"` | Encabezados sticky (`top: 0px`) | Tabular nums, total general resaltado. |
+| **Pestaña 1 (Auditoría Expander)** | `render_fiori_table_html` | `max_height="400px"` | Encabezados sticky (`top: 0px`) | Tabular nums con porcentajes y días pico. |
+| **Pestaña 2 (Detalle Extemporáneos)** | `render_fiori_table_html` | `max_height="480px"` | Encabezados sticky (`top: 0px`) | 23 columnas técnicas alineadas. |
+| **Pestaña 2 Modal (Vista Previa ERP)** | `render_fiori_table_html` | `max_height="430px"` | `Flor`, `Color`, `Variedad` sticky izquierda + semanas sticky top | 24 semanas continuas, scroll horizontal completo (`width: max-content`). |
+| **Pestaña 3 (Detalle Cancelaciones)** | `render_fiori_table_html` | `max_height="480px"` | Encabezados sticky (`top: 0px`) | Badges de severidad y justificación agronómica. |
+| **Pestaña 3 Modal (Vista Previa ERP)** | `render_fiori_table_html` | `max_height="430px"` | `Flor`, `Color`, `Variedad` sticky izquierda + semanas sticky top | 24 semanas continuas, scroll horizontal completo (`width: max-content`). |
+| **Pestaña 4 (Conciliación Delta)** | `render_fiori_table_html` | `max_height="460px"` | Encabezados sticky (`top: 0px`) | Tabular nums (`Esquejes`, `Camas`). |
 
----
-
-## 5. Diagnóstico de Ruido Visual, Redundancias o Inconsistencias
-
-### 5.1. Puntos Críticos Detectados
-1. **Ausencia de Visualización Gráfica:**  
-   Al ser un módulo puramente matricial, la toma de decisiones ejecutiva se ralentiza por la falta de un gráfico Plotly que resuma la estacionalidad de las compras frente al techo de la finca.
-2. **Contenedores y Mensajes Informativos Extensos:**  
-   En las Pestañas 2 y 3 hay textos descriptivos largos en `st.info` ("Periodo en Piedra (Ventana Cerrada de 24 Semanas S&OP)..."). Deben compactarse en `render_fiori_status_band` para ganar densidad visual vertical.
-3. **Dispersión de Botones de Descarga:**  
-   En la Pestaña 1, los botones de descarga de Excel ERP y Maestro Acumulado están dentro de un expander o apilados verticalmente, en lugar de integrarse en un Fiori Table Toolbar unificado.
-4. **Persistencia Híbrida (SQLite vs Archivo Excel):**  
-   Aunque el módulo ya lee de SQLite con fallback a `PedidoConsolidado_master.xlsx`, algunos mensajes siguen haciendo referencia exclusiva a archivos Excel. Debe consolidarse el vocabulario hacia "Base de Datos S&OP / ERP".
+> [!NOTE]
+> **100% de Adopción Fiori:** En este momento no queda ninguna tabla en `st.dataframe` ni `st.data_editor` en el Módulo 6. Todas las vistas operan bajo el estándar HTML5 `render_fiori_table_html`.
 
 ---
 
-## 6. Recomendaciones para el Cierre y Estandarización
-1. **Renombrar el módulo** en la navegación y header a **"Abastecimiento de Esquejes"** (o mantener "Pedido Material Vegetal" con subtítulo corporativo claro).
-2. **Incorporar Gráfica Plotly `sop_mineral` en Pestaña 1:** Curva de Pedido Semanal (Barras Azul Acero) con línea punteada de ritmo contractual base.
-3. **Estandarizar Fiori Table Toolbar:** Alinear botones de descarga y filtros en una sola línea horizontal compacta.
-4. **Migrar la tabla de Conciliación en Pestaña 4** de `st.dataframe` a `render_fiori_table_html`.
-5. **Reemplazar bloques `st.info` largos** por `render_fiori_status_band`.
+## 5. Diagnóstico de Pendientes frente al Estándar Corporativo S&OP
+
+### 5.1. Cumplimiento de las 3 Reglas Globales de UI/CSS
+1. **Regla 1 (Zero-Scroll Parásito y Cero Alturas Forzadas):**  
+   * **CUMPLIDO.** Todas las tablas cuentan con confinamiento de altura (`max_height` de 400px a 520px) y `overscroll-behavior: contain`. Los modales tienen ancho adaptativo `95vw` que previene barras de scroll dobles en la ventana principal.
+2. **Regla 2 (Fiori Table Toolbar Unificado):**  
+   * **CUMPLIDO.** Las Pestañas 1, 2 y 3 poseen toolbars con columnas alineadas `vertical_alignment="bottom"` que integran títulos, subtítulos descriptivos y botones de acción primarios.
+3. **Regla 3 (Paleta S&OP Mineral y Consistencia Visual):**  
+   * **CUMPLIDO EN UN 90%.** La gráfica Plotly de la Pestaña 1 y las tablas Fiori aplican estrictamente la paleta zafiro/teal/cobre.
+
+### 5.2. Hallazgos y Pendientes Puntuales por Pulir
+
+1. **Limpieza de Emojis en Toolbars y Mensajes (Regla Corporativa Sin Emojis):**
+   * Persisten emojis decorativos en botones y etiquetas:
+     * `👁️ Previsualizar y Confirmar ERP`
+     * `📥 Descargar Pedido ERP` / `📥 Descargar Archivo Maestro`
+     * `💾 Guardar y Sincronizar`
+     * `📌 Semana Base Corte S&OP`
+     * `⏱️ Inicio de Cancelación S&OP`
+     * Badges de severidad `🔴 Inminente` y `🟡 Negociable` (se sugiere reemplazar por badges Fiori Horizon en HTML/CSS sobrio sin emojis).
+2. **Encapsulamiento de Tarjetas KPI en Pestaña 4 (Conciliación Neta):**
+   * Las 4 tarjetas de impacto neto en la Pestaña 4 están renderizadas con bloques `div style='font-size:1.45rem...'` construidos a mano dentro de `st.markdown`. Deben migrarse a `render_fiori_kpi_cards` para garantizar la misma altura (~56px), tipografía `tabular-nums` y badges nativos de las tarjetas superiores.
+3. **Oportunidad de Gráfica Cascada (Waterfall) en Pestaña 4:**
+   * La conciliación neta es el escenario perfecto para un gráfico Plotly Waterfall que visualice:  
+     $$\text{Pedido Base Firme} \longrightarrow (+\text{Extemporáneos}) \longrightarrow (-\text{Cancelaciones}) \longrightarrow \text{Suministro Neto Final}$$  
+     Aportaría alto valor ejecutivo para reuniones de gerencia y comités de S&OP.
+4. **Consolidación de Nomenclatura del Módulo:**
+   * En el menú lateral se titula `"3. Pedido Material Vegetal"`. Se recomienda evaluar si institucionalmente conviene renombrarlo a **`"Abastecimiento de Esquejes"`** para reflejar con mayor precisión su alcance de suministro agronómico.
 
 ---
-*Fin del Informe de Radiografía Funcional — Módulo 6.*
+*Fin del Informe de Radiografía Funcional — Módulo 6 (17 de Noviembre de 2026).*

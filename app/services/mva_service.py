@@ -644,19 +644,53 @@ def sincronizar_pedido_consolidado_master(
         final_cols = ['Flor', 'Color', 'Variedad'] + all_weeks + ['Total']
         df_consolidado = df_consolidado[final_cols].sort_values(['Flor', 'Color', 'Variedad']).reset_index(drop=True)
 
-        # 4. Guardar archivo maestro atómicamente
-        with pd.ExcelWriter(master_filepath, engine='xlsxwriter') as writer:
-            df_consolidado.to_excel(writer, sheet_name='Hoja1', index=False)
+        # 4. Guardar archivo maestro y persistir en SQLite (SSOT)
+        try:
+            with pd.ExcelWriter(master_filepath, engine='xlsxwriter') as writer:
+                df_consolidado.to_excel(writer, sheet_name='Hoja1', index=False)
+        except Exception:
+            pass
 
-        # 5. Sincronizar automáticamente el Plan Detallado (Siembras y Enraizamiento) y la base SQLite
+        # 5. Persistencia Transaccional Directa en SQLite (tabla pedidos_consolidados)
+        try:
+            from app.core.database import SessionLocal
+            from app.models.models import PedidoConsolidado
+            db_sync = SessionLocal()
+            try:
+                db_sync.query(PedidoConsolidado).delete()
+                objs_pc = []
+                for _, r_c in df_consolidado.iterrows():
+                    fl_c = str(r_c.get('Flor', '')).strip()
+                    col_c = str(r_c.get('Color', '')).strip() if pd.notna(r_c.get('Color')) else ''
+                    var_c = str(r_c.get('Variedad', '')).strip()
+                    for w_c in all_weeks:
+                        val_c = float(pd.to_numeric(r_c.get(w_c, 0), errors='coerce') or 0.0)
+                        if val_c > 0:
+                            sem_clean_c = str(w_c).replace('S', '').replace('s', '').strip()
+                            objs_pc.append(PedidoConsolidado(
+                                semana_pedido=sem_clean_c,
+                                flor=fl_c,
+                                color=col_c,
+                                variedad=var_c,
+                                esquejes=val_c
+                            ))
+                db_sync.bulk_save_objects(objs_pc)
+                db_sync.commit()
+            except Exception:
+                db_sync.rollback()
+            finally:
+                db_sync.close()
+        except Exception:
+            pass
+
+        # 6. Sincronizar automáticamente el Plan Detallado (Siembras y Enraizamiento)
         try:
             sincronizar_plan_detallado_desde_pedido_master(master_filepath=master_filepath)
         except Exception:
             pass
 
         try:
-            from app.services.database_sync_service import sincronizar_pedidos_consolidados, sincronizar_plan_aprobado_detallado
-            sincronizar_pedidos_consolidados(forzar=True)
+            from app.services.database_sync_service import sincronizar_plan_aprobado_detallado
             sincronizar_plan_aprobado_detallado(forzar=True)
         except Exception:
             pass
@@ -712,9 +746,32 @@ def sincronizar_plan_detallado_desde_pedido_master(
         sems_mva_s = sorted([str(s).split('.')[0].strip() for s in df_mva['Semana_Siembra'].unique()])
         sem_min_mva = sems_mva_s[0] if sems_mva_s else '202638'
 
-        # 1. Preservar semanas históricas previas a sem_min_mva si existían en el detallado
+        # 1. Preservar semanas históricas previas a sem_min_mva consultando SQLite SSOT
         df_hist_past = pd.DataFrame()
-        if os.path.exists(detailed_filepath):
+        try:
+            from app.models.models import PlanAprobadoDetallado
+            rows_pad_hist = db.query(PlanAprobadoDetallado).all()
+            if rows_pad_hist:
+                df_old = pd.DataFrame([{
+                    'Flor': r.flor,
+                    'Color': r.color,
+                    'Variedad': r.variedad,
+                    'Semana_Cosecha': r.semana_cosecha,
+                    'Semana_Siembra': str(r.semana_siembra).replace('.0', '').strip(),
+                    'Semana_Enraizamiento': r.semana_enraizamiento,
+                    'Semana_Pedido_MV': r.semana_pedido_mv,
+                    'Esquejes': r.esquejes,
+                    'Camas': r.camas,
+                    'Aprov_PP': r.aprov_pp,
+                    'Tallos_Esperados': r.tallos_esperados,
+                    'Dia_Pico': r.dia_pico,
+                    'Dia_Inicio': r.dia_inicio
+                } for r in rows_pad_hist])
+                df_hist_past = df_old[df_old['Semana_Siembra'] < sem_min_mva].copy()
+        except Exception:
+            df_hist_past = pd.DataFrame()
+
+        if df_hist_past.empty and os.path.exists(detailed_filepath):
             try:
                 df_old = pd.read_csv(detailed_filepath)
                 if 'Semana_Siembra' in df_old.columns:
@@ -803,11 +860,31 @@ def sincronizar_plan_detallado_desde_pedido_master(
         except Exception:
             pass
 
-        # 5. Sincronizar atómicamente la tabla SQLite plan_aprobado_detallado
+        # 5. Sincronizar atómicamente la tabla SQLite plan_aprobado_detallado (SSOT)
         try:
-            from app.services.database_sync_service import sincronizar_plan_aprobado_detallado
-            sincronizar_plan_aprobado_detallado(db=db, forzar=True, file_path=detailed_filepath)
+            from app.models.models import PlanAprobadoDetallado
+            db.query(PlanAprobadoDetallado).delete()
+            objs_pad = [
+                PlanAprobadoDetallado(
+                    flor=str(r.get('Flor', '')),
+                    color=str(r.get('Color', '')),
+                    variedad=str(r.get('Variedad', '')),
+                    semana_cosecha=str(r.get('Semana_Cosecha', '')),
+                    semana_siembra=str(r.get('Semana_Siembra', '')),
+                    semana_enraizamiento=str(r.get('Semana_Enraizamiento', '')),
+                    semana_pedido_mv=str(r.get('Semana_Pedido_MV', '')),
+                    esquejes=float(r.get('Esquejes', 0)),
+                    camas=float(r.get('Camas', 0)),
+                    aprov_pp=float(r.get('Aprov_PP', 0.806)),
+                    tallos_esperados=float(r.get('Tallos_Esperados', 0)),
+                    dia_pico=int(r.get('Dia_Pico', 77)),
+                    dia_inicio=int(r.get('Dia_Inicio', 70))
+                ) for _, r in df_consolidado.iterrows()
+            ]
+            db.bulk_save_objects(objs_pad)
+            db.commit()
         except Exception as e_sdet:
+            db.rollback()
             logger.warning(f"Aviso sync SQLite plan_aprobado_detallado: {e_sdet}")
 
         # 6. Re-aplicar automáticamente ajustes y absorciones de inventario registradas
@@ -987,9 +1064,8 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         df_det['sem_siem_int'] = pd.to_numeric(df_det['Semana_Siembra'], errors='coerce').fillna(0).astype(int)
         df_ped_fut = df_det[df_det['sem_siem_int'] >= sem_siem_umbral].copy()
         df_ped_fut['Esquejes_Para_Siembra (Final)'] = df_ped_fut['Esquejes']
-    elif os.path.exists("PedidoConsolidado_master.xlsx"):
-        archivo_pedido_master = "PedidoConsolidado_master.xlsx"
-        df_mva_ped = generar_plan_mva(archivo_pedido_master, week_is="Pedido")
+    else:
+        df_mva_ped = generar_plan_mva(filepath=None, week_is="Pedido", db=db)
         if not df_mva_ped.empty and 'Semana_Siembra' in df_mva_ped.columns:
             df_mva_ped['sem_siem_int'] = pd.to_numeric(df_mva_ped['Semana_Siembra'], errors='coerce').fillna(0).astype(int)
             df_ped_fut = df_mva_ped[df_mva_ped['sem_siem_int'] >= sem_siem_umbral].copy()
@@ -1071,39 +1147,36 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     # el sábado inmediatamente anterior no se corta. La fracción de flor
     # aguantada en cama se cosecha el domingo de apertura de la temporada alta.
     # Desplazamos ese volumen retenido desde la semana previa a la de inicio.
-    import json
-    seasons_file = "config_temporadas.json"
-    if os.path.exists(seasons_file):
-        try:
-            with open(seasons_file, "r", encoding="utf-8") as f_cfg:
-                saved_seasons_cfg = json.load(f_cfg)
-            
-            tot_h_std = 41.5
-            pct_sab_teorico = 5.0 / tot_h_std
-            split_sab_default = {
-                "Daisy": {"Viernes": 0.50, "Domingo": 0.50},
-                "Cushion": {"Viernes": 0.30, "Domingo": 0.70},
-                "Novelty": {"Viernes": 0.35, "Domingo": 0.65}
-            }
+    try:
+        from app.core.config_provider import get_config
+        saved_seasons_cfg = get_config().get_temporadas()
+        
+        tot_h_std = 41.5
+        pct_sab_teorico = 5.0 / tot_h_std
+        split_sab_default = {
+            "Daisy": {"Viernes": 0.50, "Domingo": 0.50},
+            "Cushion": {"Viernes": 0.30, "Domingo": 0.70},
+            "Novelty": {"Viernes": 0.35, "Domingo": 0.65}
+        }
 
-            for s_cfg in saved_seasons_cfg:
-                if s_cfg.get("Domingo Activo", False):
-                    s_ini_str = str(s_cfg.get("Semana Inicio", "")).split('.')[0].strip()
-                    if s_ini_str:
-                        s_prev_str = sumar_semanas_iso(s_ini_str, -1)
-                        if s_prev_str in df_res.columns and s_ini_str in df_res.columns:
-                            splits_season = s_cfg.get("Distribucion Sabado Previo", split_sab_default)
-                            for idx_r, row_r in df_res.iterrows():
-                                fl_r = row_r.get('Flor', 'Daisy')
-                                sp_r = splits_season.get(fl_r, split_sab_default.get(fl_r, {"Viernes": 0.40, "Domingo": 0.60}))
-                                vol_prev_r = row_r[s_prev_str]
-                                if vol_prev_r > 0:
-                                    t_sab_r = vol_prev_r * pct_sab_teorico
-                                    t_dom_extra_r = t_sab_r * sp_r.get("Domingo", 0.60)
-                                    df_res.at[idx_r, s_prev_str] = max(0.0, df_res.at[idx_r, s_prev_str] - t_dom_extra_r)
-                                    df_res.at[idx_r, s_ini_str] = df_res.at[idx_r, s_ini_str] + t_dom_extra_r
-        except Exception as e_cfg:
-            logger.warning(f"Aviso aplicando aguante de flor de sábado pre-temporada: {e_cfg}")
+        for s_cfg in saved_seasons_cfg:
+            if s_cfg.get("Domingo Activo", False):
+                s_ini_str = str(s_cfg.get("Semana Inicio", "")).split('.')[0].strip()
+                if s_ini_str:
+                    s_prev_str = sumar_semanas_iso(s_ini_str, -1)
+                    if s_prev_str in df_res.columns and s_ini_str in df_res.columns:
+                        splits_season = s_cfg.get("Distribucion Sabado Previo", split_sab_default)
+                        for idx_r, row_r in df_res.iterrows():
+                            fl_r = row_r.get('Flor', 'Daisy')
+                            sp_r = splits_season.get(fl_r, split_sab_default.get(fl_r, {"Viernes": 0.40, "Domingo": 0.60}))
+                            vol_prev_r = row_r[s_prev_str]
+                            if vol_prev_r > 0:
+                                t_sab_r = vol_prev_r * pct_sab_teorico
+                                t_dom_extra_r = t_sab_r * sp_r.get("Domingo", 0.60)
+                                df_res.at[idx_r, s_prev_str] = max(0.0, df_res.at[idx_r, s_prev_str] - t_dom_extra_r)
+                                df_res.at[idx_r, s_ini_str] = df_res.at[idx_r, s_ini_str] + t_dom_extra_r
+    except Exception as e_cfg:
+        logger.warning(f"Aviso aplicando aguante de flor de sábado pre-temporada: {e_cfg}")
 
     df_res.attrs['tramos'] = {
         'sems_t1': sems_t1,

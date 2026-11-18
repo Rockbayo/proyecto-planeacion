@@ -103,9 +103,10 @@ def estilizar_plotly_sobrio(fig: go.Figure) -> go.Figure:
         legend=dict(
             orientation="h",
             yanchor="bottom",
-            y=1.02,
-            xanchor="right",
-            x=1.0,
+            y=1.12,
+            xanchor="left",
+            x=0,
+            title_text="",
             font=dict(size=11, color=THEME_COLORS["text_secondary"]),
             bgcolor="rgba(255,255,255,0.85)"
         )

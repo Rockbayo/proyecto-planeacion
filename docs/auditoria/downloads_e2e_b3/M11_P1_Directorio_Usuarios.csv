@@ -1,0 +1,6 @@
+Username,Nombre,Rol,Activo
+admin,Administrador de Sistema S&OP,Administrador,True
+planeador,Planeador Senior de Demanda,Planeador,True
+operador,Operador de Cultivo y Finca,Operador,True
+auditor_e2e,Auditor E2E S&OP,Operador,True
+auditor_e2e,Auditor E2E S&OP,Planeador,True

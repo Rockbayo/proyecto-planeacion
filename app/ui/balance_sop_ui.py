@@ -407,7 +407,7 @@ def render_balance_sop_module(db: Session):
         fig_fc = estilizar_figura_plotly(fig_fc)
         fig_fc.update_layout(
             hovermode="x unified",
-            height=285,
+            height=415,
             margin=dict(l=40, r=15, t=35, b=30),
             legend=dict(
                 orientation="h",
@@ -474,7 +474,7 @@ def render_balance_sop_module(db: Session):
             '<div class="fiori-table-container fiori-table-wrapper fiori-table-short" '
             'style="height: auto !important; max-height: 480px !important; min-height: 0 !important; '
             'overflow-y: visible !important; overflow-x: auto !important; padding: 0 !important; '
-            'margin: 0 0 1rem 0 !important; position: relative !important; overscroll-behavior: contain !important;">'
+            'margin: 0 0 0.25rem 0 !important; position: relative !important; overscroll-behavior: contain !important;">'
             '<table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important; '
             'height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;">'
             '<thead><tr>'
@@ -536,7 +536,6 @@ def render_balance_sop_module(db: Session):
     # =========================================================================
     with tab_matriz:
         is_52 = ("52" in vista or "PER52" in vista)
-        st.markdown("##### Resumen Total por Tipo de Flor")
 
         df_fc_matrix = df_forecast.copy()
         df_fc_matrix['TOTAL'] = df_fc_matrix[semanas_futuras].sum(axis=1) if semanas_futuras else 0
@@ -553,6 +552,20 @@ def render_balance_sop_module(db: Session):
         total_row_flor['Flor'] = 'TOTAL GENERAL'
         resumen_flor_final = pd.concat([resumen_flor_display, total_row_flor], ignore_index=True)
 
+        c_tb1_title, c_tb1_btn = st.columns([4, 1], vertical_alignment="bottom")
+        with c_tb1_title:
+            st.markdown("##### Resumen Total por Tipo de Flor", help="Consolidado macro de oferta proyectada por especie floral.")
+        with c_tb1_btn:
+            csv_flor = resumen_flor_final.to_csv(index=False).encode('utf-8-sig')
+            st.download_button(
+                label="Descargar Resumen (CSV)",
+                data=csv_flor,
+                file_name=f"Resumen_Flor_SOP_{vista.replace(' ', '_')}.csv",
+                mime="text/csv",
+                key="dl_resumen_flor_csv",
+                width="stretch"
+            )
+
         render_fiori_table_html(
             resumen_flor_final,
             cols_order=['Flor'] + semanas_display_cols + ['TOTAL'],
@@ -565,7 +578,6 @@ def render_balance_sop_module(db: Session):
             freeze_last_col=is_52
         )
 
-        st.markdown("---")
         cols_num = semanas_futuras + ['TOTAL']
         total_row_var = pd.DataFrame(df_fc_matrix[cols_num].sum()).T
         for col in ['Sede', 'Flor', 'Color', 'Variedad']:
@@ -577,7 +589,7 @@ def render_balance_sop_module(db: Session):
         cols_display_num = semanas_display_cols + ['TOTAL']
         cols_order_var = [c for c in ['Flor', 'Color', 'Variedad'] if c in df_fc_display.columns] + cols_display_num
 
-        c_tb2_title, c_tb2_btn = st.columns([4, 1])
+        c_tb2_title, c_tb2_btn = st.columns([4, 1], vertical_alignment="bottom")
         with c_tb2_title:
             st.markdown("##### Matriz ForeCast Detallada por Variedad", help="Proyección de tallos semana a semana para cada variedad activa.")
         with c_tb2_btn:
@@ -587,7 +599,8 @@ def render_balance_sop_module(db: Session):
                 data=csv_matriz,
                 file_name=f"Matriz_ForeCast_{vista.replace(' ', '_')}.csv",
                 mime="text/csv",
-                key="dl_matriz_fc_csv"
+                key="dl_matriz_fc_csv",
+                width="stretch"
             )
 
         format_dict_var = {col: "{:,.0f}" for col in cols_display_num}
@@ -599,7 +612,7 @@ def render_balance_sop_module(db: Session):
             total_col="TOTAL",
             total_row_val="TOTAL GENERAL",
             total_row_col="Variedad",
-            max_height="480px",
+            max_height="580px",
             freeze_first_col=is_52,
             freeze_last_col=is_52
         )
@@ -754,7 +767,7 @@ def render_balance_sop_module(db: Session):
                 key="dl_gap_sku_csv"
             )
 
-        max_h_gap = "480px" if nivel_gran != "Por Flor (Macro)" else None
+        max_h_gap = None if len(df_gap_sku) <= 12 else "580px"
         render_fiori_table_html(
             df_gap_sku,
             total_col=None,
@@ -777,93 +790,119 @@ def render_balance_sop_module(db: Session):
         st.markdown("##### Diligenciamiento Oficial de Plantillas (Webflowers y Anual)")
         st.caption("Carga y diligenciamiento oficial de plantillas para Webflowers (PER13) y Proyecciones Anuales (PER52).")
 
-        tipo_plantilla = st.radio(
-            "Tipo de Plantilla Oficial a Diligenciar:",
-            ["Webflowers (13 Semanas - PER13)", "Anual (52 Semanas - PER52)"],
-            horizontal=True,
-            key="radio_tipo_plantilla_sop"
-        )
+        col_p4_left, col_p4_right = st.columns([1.618, 1])
 
-        if "Webflowers" in tipo_plantilla:
-            st.markdown("###### Exportación Webflowers (13 Semanas - PER13)")
+        with col_p4_left:
+            tipo_plantilla = st.radio(
+                "Tipo de Plantilla Oficial a Diligenciar:",
+                ["Webflowers (13 Semanas - PER13)", "Anual (52 Semanas - PER52)"],
+                horizontal=True,
+                key="radio_tipo_plantilla_sop"
+            )
 
-            if "ver_uploader_wf_13" not in st.session_state:
-                st.session_state["ver_uploader_wf_13"] = 0
-            if "res_wf13_data" not in st.session_state:
-                st.session_state["res_wf13_data"] = None
+            if "Webflowers" in tipo_plantilla:
+                st.markdown("###### Exportación Webflowers (13 Semanas - PER13)")
 
-            col_up1, col_up2 = st.columns([1.5, 1])
-            with col_up1:
+                if "ver_uploader_wf_13" not in st.session_state:
+                    st.session_state["ver_uploader_wf_13"] = 0
+                if "res_wf13_data" not in st.session_state:
+                    st.session_state["res_wf13_data"] = None
+
                 uploaded_templates = st.file_uploader(
                     "Subir Plantillas Webflowers Vacías (Excel)",
                     type=["xlsx", "xls"],
                     accept_multiple_files=True,
-                    key=f"uploader_wf_13_{st.session_state['ver_uploader_wf_13']}"
+                    key=f"uploader_wf_13_{st.session_state['ver_uploader_wf_13']}",
+                    help="Carga los archivos base descargados de Webflowers. El sistema conservará la estructura y formatos originales inyectando los valores calculados."
                 )
-            with col_up2:
-                st.caption("Carga los archivos base descargados de Webflowers. El sistema conservará la estructura y formatos originales inyectando los valores calculados.")
 
-            if uploaded_templates:
-                if st.button("Procesar y Llenar Plantillas 13 Semanas", type="primary", key="btn_procesar_wf13"):
-                    with st.spinner("Generando proyecciones e inyectando datos en las plantillas..."):
-                        df_plan = None
-                        try:
-                            df_p_raw = obtener_plan_aprobado_df(db=db)
-                            if not df_p_raw.empty:
-                                col_t = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_p_raw.columns else 'Tallos Pedidos (Plan)'
-                                df_p_raw['Semana'] = df_p_raw['Semana'].apply(lambda v: str(int(float(v))) if pd.notna(v) and str(v).replace('.', '', 1).isdigit() else str(v).strip())
-                                df_plan = df_p_raw.pivot_table(index='Variedad', columns='Semana', values=col_t, aggfunc='sum', fill_value=0)
-                                df_plan.index = df_plan.index.astype(str).str.strip().str.lower()
-                        except Exception:
+                if uploaded_templates:
+                    if st.button("Procesar y Llenar Plantillas 13 Semanas", type="primary", key="btn_procesar_wf13", width="stretch"):
+                        with st.spinner("Generando proyecciones e inyectando datos en las plantillas..."):
                             df_plan = None
-
-                        from scripts.export_plataforma import procesar_plantillas_plataforma
-
-                        templates_dict = {f.name: f.getvalue() for f in uploaded_templates}
-                        resultados = procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan)
-
-                        st.session_state["res_wf13_data"] = resultados
-                        st.session_state["ver_uploader_wf_13"] += 1
-                        st.rerun()
-
-            if st.session_state.get("res_wf13_data"):
-                resultados = st.session_state["res_wf13_data"]
-                st.success(f"Se procesaron {len(resultados)} plantillas exitosamente.")
-                render_descarga_secuencial_js(resultados, "wf13")
-
-        else:
-            st.markdown("###### Exportación Anual (52 Semanas - PER52)")
-            st.caption("Cadena Agronómica S&OP: Recepción en Frío (Semana S-4) -> Enclavado en Enraizamiento (Semana S-3, 21 días) -> Trasplante a Suelo (Semana S).")
-
-            if "ver_uploader_wf_52" not in st.session_state:
-                st.session_state["ver_uploader_wf_52"] = 0
-            if "res_wf52_data" not in st.session_state:
-                st.session_state["res_wf52_data"] = None
-
-            uploaded_templates_52 = st.file_uploader(
-                "Cargar Plantilla(s) Vacía(s) 52 Semanas (Excel)",
-                type=["xlsx", "xls"],
-                accept_multiple_files=True,
-                key=f"uploader_wf_52_{st.session_state['ver_uploader_wf_52']}"
-            )
-
-            if uploaded_templates_52:
-                if st.button("Procesar y Llenar Plantilla(s) 52 Semanas", type="primary", key="btn_procesar_wf52"):
-                    with st.spinner("Procesando archivos para proyección 52 semanas..."):
-                        from app.services.mva_service import llenar_plantilla_52_semanas
-                        resultados_52 = {}
-                        for f in uploaded_templates_52:
                             try:
-                                filled_template_bytes = llenar_plantilla_52_semanas(f.getvalue(), df_forecast)
-                                resultados_52[f.name] = filled_template_bytes
-                            except Exception as e:
-                                st.error(f"Error procesando {f.name}: {e}")
+                                df_p_raw = obtener_plan_aprobado_df(db=db)
+                                if not df_p_raw.empty:
+                                    col_t = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_p_raw.columns else 'Tallos Pedidos (Plan)'
+                                    df_p_raw['Semana'] = df_p_raw['Semana'].apply(lambda v: str(int(float(v))) if pd.notna(v) and str(v).replace('.', '', 1).isdigit() else str(v).strip())
+                                    df_plan = df_p_raw.pivot_table(index='Variedad', columns='Semana', values=col_t, aggfunc='sum', fill_value=0)
+                                    df_plan.index = df_plan.index.astype(str).str.strip().str.lower()
+                            except Exception:
+                                df_plan = None
 
-                        st.session_state["res_wf52_data"] = resultados_52
-                        st.session_state["ver_uploader_wf_52"] += 1
-                        st.rerun()
+                            from scripts.export_plataforma import procesar_plantillas_plataforma
 
-            if st.session_state.get("res_wf52_data"):
-                resultados_52 = st.session_state["res_wf52_data"]
-                st.success(f"Se procesaron {len(resultados_52)} plantillas anuales exitosamente.")
-                render_descarga_secuencial_js(resultados_52, "wf52")
+                            templates_dict = {f.name: f.getvalue() for f in uploaded_templates}
+                            resultados = procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan)
+
+                            st.session_state["res_wf13_data"] = resultados
+                            st.session_state["ver_uploader_wf_13"] += 1
+                            st.rerun()
+
+                if st.session_state.get("res_wf13_data"):
+                    resultados = st.session_state["res_wf13_data"]
+                    st.success(f"Se procesaron {len(resultados)} plantillas exitosamente.")
+                    render_descarga_secuencial_js(resultados, "wf13")
+
+            else:
+                st.markdown("###### Exportación Anual (52 Semanas - PER52)")
+                st.caption("Cadena Agronómica S&OP: Recepción en Frío (Semana S-4) -> Enclavado en Enraizamiento (Semana S-3, 21 días) -> Trasplante a Suelo (Semana S).")
+
+                if "ver_uploader_wf_52" not in st.session_state:
+                    st.session_state["ver_uploader_wf_52"] = 0
+                if "res_wf52_data" not in st.session_state:
+                    st.session_state["res_wf52_data"] = None
+
+                uploaded_templates_52 = st.file_uploader(
+                    "Cargar Plantilla(s) Vacía(s) 52 Semanas (Excel)",
+                    type=["xlsx", "xls"],
+                    accept_multiple_files=True,
+                    key=f"uploader_wf_52_{st.session_state['ver_uploader_wf_52']}"
+                )
+
+                if uploaded_templates_52:
+                    if st.button("Procesar y Llenar Plantilla(s) 52 Semanas", type="primary", key="btn_procesar_wf52", width="stretch"):
+                        with st.spinner("Procesando archivos para proyección 52 semanas..."):
+                            from app.services.mva_service import llenar_plantilla_52_semanas
+                            resultados_52 = {}
+                            for f in uploaded_templates_52:
+                                try:
+                                    filled_template_bytes = llenar_plantilla_52_semanas(f.getvalue(), df_forecast)
+                                    resultados_52[f.name] = filled_template_bytes
+                                except Exception as e:
+                                    st.error(f"Error procesando {f.name}: {e}")
+
+                            st.session_state["res_wf52_data"] = resultados_52
+                            st.session_state["ver_uploader_wf_52"] += 1
+                            st.rerun()
+
+                if st.session_state.get("res_wf52_data"):
+                    resultados_52 = st.session_state["res_wf52_data"]
+                    st.success(f"Se procesaron {len(resultados_52)} plantillas anuales exitosamente.")
+                    render_descarga_secuencial_js(resultados_52, "wf52")
+
+        with col_p4_right:
+            st.markdown("###### Resumen de Validación S&OP")
+            hz_label = "14 Semanas (Corto Plazo - PER13)" if "Webflowers" in tipo_plantilla else "52 Semanas (Anual - PER52)"
+            rango_label = f"S{semanas_futuras[0]} a S{semanas_futuras[-1]}" if semanas_futuras else "N/D"
+            vars_cnt = df_forecast['Variedad'].nunique() if 'Variedad' in df_forecast.columns else len(df_forecast)
+            
+            st.markdown(
+                f"""
+                <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow-card);">
+                    <div style="font-size: 0.75rem; font-weight: 700; color: var(--accent-primary); text-transform: uppercase; margin-bottom: 8px;">
+                        Gobernanza de Inyección
+                    </div>
+                    <div style="font-size: 0.85rem; color: var(--text-primary); line-height: 1.6;">
+                        • <b>Horizonte S&OP:</b> {hz_label}<br>
+                        • <b>Rango Semanal:</b> {rango_label}<br>
+                        • <b>Tallos Proyectados:</b> {tot_fc:,.0f}<br>
+                        • <b>Variedades Activas:</b> {vars_cnt:,}<br>
+                        • <b>Estado RAM:</b> 100% en memoria (BytesIO)<br>
+                        • <b>Persistencia en Disco:</b> Cero archivos temporales<br>
+                        • <b>Organización:</b> Jardines de Chía S.A.S. (INGOR Planning)
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )

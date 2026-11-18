@@ -1,0 +1,8 @@
+Bloque,Uso,Naves,Camas_Capacidad,Camas_Ocupadas_Hoy,Camas_Libres_Hoy,Ocupacion_%,Lotes_Sembrados,Camas_Compartidas,Area_Planos_m2,m2_Por_Cama_Planos,Area_Productiva_m2,Area_Ocupada_m2,Area_Libre_m2,Densidad_pl_m2
+01,Comercial,30,240,120,120,50.0,130,10,14070.0,58.62,13333.62,6667.2,6666.42,87.2
+02,Comercial,27,160,67,93,41.9,82,15,9450.08,59.06,8955.49,3749.99,5205.5,86.0
+03,Comercial,25,184,168,16,91.3,180,12,11154.856,60.62,10571.04,9651.6,919.44,80.7
+04,Comercial,29,232,232,0,100.0,239,7,12744.456,54.93,12077.45,12077.45,0.0,86.9
+05,Comercial,20,160,159,1,99.4,168,9,8326.4,52.04,7890.62,7841.88,48.74,87.5
+06,Comercial,24,192,168,24,87.5,173,5,9902.016,51.57,9383.77,8210.16,1173.61,87.7
+INV,Investigación,8,48,0,48,0.0,0,0,2835.024,59.06,2835.02,0.0,2835.02,0.0

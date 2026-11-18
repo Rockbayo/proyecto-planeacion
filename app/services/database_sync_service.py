@@ -213,8 +213,8 @@ def sincronizar_ejecucion_siembra(db: Session = None, forzar: bool = False) -> d
         if close_db:
             db.close()
 
-def sincronizar_plan_aprobado(db: Session = None, forzar: bool = False) -> dict:
-    """Migra 'Plan_Aprobado.csv' a 'plan_aprobado'."""
+def sincronizar_plan_aprobado(db: Session = None, forzar: bool = False, df: pd.DataFrame = None) -> dict:
+    """Sincroniza un DataFrame o migra 'Plan_Aprobado.csv' a la tabla 'plan_aprobado'."""
     close_db = False
     if db is None:
         db = SessionLocal()
@@ -222,21 +222,22 @@ def sincronizar_plan_aprobado(db: Session = None, forzar: bool = False) -> dict:
 
     try:
         count = db.query(PlanAprobado).count()
-        if count > 0 and not forzar:
+        if count > 0 and not forzar and df is None:
             return {"status": "skipped", "message": f"Ya existen {count} registros del Plan Aprobado.", "total": count}
 
-        archivo = "Plan_Aprobado.csv"
-        if not os.path.exists(archivo):
-            return {"status": "skipped", "message": "Plan Aprobado no encontrado."}
+        if df is None:
+            archivo = "Plan_Aprobado.csv"
+            if not os.path.exists(archivo):
+                return {"status": "skipped", "message": "Plan Aprobado no encontrado."}
+            df = pd.read_csv(archivo)
 
-        df = pd.read_csv(archivo)
-        if forzar:
+        if forzar or df is not None:
             db.query(PlanAprobado).delete()
 
         registros = []
         for _, r in df.iterrows():
             registros.append(PlanAprobado(
-                semana=int(r['Semana']),
+                semana=int(float(r['Semana'])),
                 flor=str(r.get('Flor', '')).strip(),
                 color=str(r.get('Color', '')).strip(),
                 variedad=str(r.get('Variedad', '')).strip(),
@@ -254,33 +255,34 @@ def sincronizar_plan_aprobado(db: Session = None, forzar: bool = False) -> dict:
         if close_db:
             db.close()
 
-def sincronizar_plan_aprobado_detallado(db: Session = None, forzar: bool = False, file_path: str = "Plan_Aprobado_Detallado.csv") -> dict:
-    """Sincroniza 'Plan_Aprobado_Detallado.csv' en la tabla 'plan_aprobado_detallado'."""
+def sincronizar_plan_aprobado_detallado(db: Session = None, forzar: bool = False, file_path: str = "Plan_Aprobado_Detallado.csv", df: pd.DataFrame = None) -> dict:
+    """Sincroniza un DataFrame o 'Plan_Aprobado_Detallado.csv' en la tabla 'plan_aprobado_detallado'."""
     close_db = False
     if db is None:
         db = SessionLocal()
         close_db = True
     try:
         count = db.query(PlanAprobadoDetallado).count()
-        if count > 0 and not forzar:
+        if count > 0 and not forzar and df is None:
             return {"status": "ok", "message": f"Ya existen {count} registros en SQLite plan_aprobado_detallado.", "total": count}
-        if not os.path.exists(file_path):
-            return {"status": "warning", "message": f"Archivo {file_path} no encontrado."}
-        df = pd.read_csv(file_path)
+        if df is None:
+            if not os.path.exists(file_path):
+                return {"status": "warning", "message": f"Archivo {file_path} no encontrado."}
+            df = pd.read_csv(file_path)
         if df.empty:
-            return {"status": "warning", "message": f"Archivo {file_path} está vacío."}
+            return {"status": "warning", "message": "DataFrame de plan detallado está vacío."}
         db.query(PlanAprobadoDetallado).delete()
         objs = []
         for _, r in df.iterrows():
-            sem_s = str(int(float(r['Semana_Siembra']))) if pd.notna(r.get('Semana_Siembra')) else ''
+            sem_s = str(int(float(r['Semana_Siembra']))) if pd.notna(r.get('Semana_Siembra')) and str(r.get('Semana_Siembra')).strip() != '' else ''
             sem_rec = str(int(float(r['Semana_Recepcion']))) if pd.notna(r.get('Semana_Recepcion')) and str(r.get('Semana_Recepcion')).strip() != '' else (iso_add_weeks(sem_s, -4) if sem_s else '')
             objs.append(PlanAprobadoDetallado(
                 flor=str(r.get('Flor', '')).strip(),
                 color=str(r.get('Color', '')).strip() if pd.notna(r.get('Color')) else '',
                 variedad=str(r.get('Variedad', '')).strip(),
-                semana_cosecha=str(int(float(r['Semana_Cosecha']))) if pd.notna(r.get('Semana_Cosecha')) else '',
+                semana_cosecha=str(int(float(r['Semana_Cosecha']))) if pd.notna(r.get('Semana_Cosecha')) and str(r.get('Semana_Cosecha')).strip() != '' else '',
                 semana_siembra=sem_s,
-                semana_enraizamiento=str(int(float(r['Semana_Enraizamiento']))) if pd.notna(r.get('Semana_Enraizamiento')) else '',
+                semana_enraizamiento=str(int(float(r['Semana_Enraizamiento']))) if pd.notna(r.get('Semana_Enraizamiento')) and str(r.get('Semana_Enraizamiento')).strip() != '' else '',
                 semana_recepcion=sem_rec,
                 esquejes=float(pd.to_numeric(r.get('Esquejes', 0), errors='coerce') or 0.0),
                 camas=float(pd.to_numeric(r.get('Camas', 0), errors='coerce') or 0.0)

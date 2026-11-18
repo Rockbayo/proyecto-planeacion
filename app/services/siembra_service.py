@@ -172,7 +172,10 @@ def generar_plano_siembra_semanal(
             "semana_enraizamiento": sem_enraizamiento
         }
 
-    df_sem_ejec['Bandejas_Reales'] = pd.to_numeric(df_sem_ejec.get('Bandejas_Reales', 0), errors='coerce').fillna(0).astype(int)
+    if 'Bandejas_Reales' in df_sem_ejec.columns:
+        df_sem_ejec['Bandejas_Reales'] = pd.to_numeric(df_sem_ejec['Bandejas_Reales'], errors='coerce').fillna(0).astype(int)
+    else:
+        df_sem_ejec['Bandejas_Reales'] = 0
     tot_band_ejec = int(df_sem_ejec['Bandejas_Reales'].sum())
 
     if tot_band_ejec <= 0:
