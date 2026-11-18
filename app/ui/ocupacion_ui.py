@@ -341,7 +341,7 @@ def render_ocupacion_module(db):
         sem_actual_str = f"{y_now}{w_now:02d}"
         label_actual = f"S{sem_actual_str[2:]}"
 
-        # Banner Ejecutivo de Ocupación en la Semana Actual
+        # 4 Mini-Tarjetas Ejecutivas Fiori Horizon (Semana Actual en Suelo)
         row_act = df_plot[df_plot['Semana'].astype(str) == sem_actual_str]
         tiene_actual = not row_act.empty
         if tiene_actual:
@@ -352,19 +352,46 @@ def render_ocupacion_module(db):
             cap_sem_act = techo_reducido if int(sem_actual_str) >= SEMANA_CORTE_REDUCCION_AREA else techo_camas
             act_lib = max(0.0, cap_sem_act - act_tot)
 
-            st.markdown(f"""
-            <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-left: 4px solid #1D4ED8; border-radius: 6px; padding: 10px 16px; margin: 10px 0 12px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
-                <div>
-                    <span style="font-size: 0.74rem; text-transform: uppercase; font-weight: 700; color: #1E40AF; letter-spacing: 0.05em;">Ocupación Semana Actual en Suelo ({label_actual})</span>
-                    <div style="font-size: 1.15rem; font-weight: 700; color: #0F172A;">{act_tot:,.1f} Camas en Suelo <span style="font-size: 0.88rem; font-weight: 600; color: #166534;">({act_pct:.1f}% Ocupación / {cap_sem_act:,.0f} cap)</span></div>
-                </div>
-                <div style="display: flex; gap: 24px; font-size: 0.84rem; color: #334155;">
-                    <div><b>1. Inventario Vivo:</b> <span style="color: #0F766E; font-weight: 600;">{act_viv:,.1f} camas</span></div>
-                    <div><b>2. Siembras Nuevas:</b> <span style="color: #B45309; font-weight: 600;">{act_fut:,.1f} camas</span></div>
-                    <div><b>Holgura / Camas Libres:</b> <span style="color: #047857; font-weight: 600;">{act_lib:,.1f} camas</span></div>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+            col_badge = "#0057D2" if act_pct < 85 else ("#047857" if act_pct <= 95 else "#D97706")
+            cards_semana_act = [
+                {
+                    "title": f"Ocupación ({label_actual})",
+                    "value": f"{act_tot:,.0f}",
+                    "subvalue": f"/ {cap_sem_act:,.0f} camas",
+                    "badge": f"{act_pct:.1f}% Ocupado",
+                    "badge_bg": "#EFF6FF",
+                    "badge_color": col_badge,
+                    "subtext": "Capacidad programada finca"
+                },
+                {
+                    "title": "1. Inventario Vivo",
+                    "value": f"{act_viv:,.0f}",
+                    "subvalue": "camas",
+                    "badge": "En Suelo",
+                    "badge_bg": "#F0FDF4",
+                    "badge_color": "#166534",
+                    "subtext": "Cultivo en producción"
+                },
+                {
+                    "title": "2. Siembras Nuevas",
+                    "value": f"{act_fut:,.0f}",
+                    "subvalue": "camas",
+                    "badge": "W+3 Enraizamiento",
+                    "badge_bg": "#FEF3C7",
+                    "badge_color": "#B45309",
+                    "subtext": "Nuevas eradas proyectadas"
+                },
+                {
+                    "title": "Holgura Disponible",
+                    "value": f"{act_lib:,.0f}",
+                    "subvalue": "camas libres",
+                    "badge": "Capacidad Libre",
+                    "badge_bg": "#ECFDF5",
+                    "badge_color": "#047857",
+                    "subtext": f"Espacio libre para siembras"
+                }
+            ]
+            render_fiori_kpi_cards(cards_semana_act, margin="6px 0 14px 0")
 
         # Aplicación del Recorte del Horizonte Móvil
         if modo_horizonte == "Desde Semana Actual (52 Semanas a Futuro)":
