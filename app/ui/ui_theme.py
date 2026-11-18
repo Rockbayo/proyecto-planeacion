@@ -51,9 +51,12 @@ def get_global_css() -> str:
     return ""
 
 
+FAVICON_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "assets", "favicon.png"))
+
+
 def init_ui(
     page_title: str = "INGOR Planning | S&OP Platform",
-    page_icon: str = ":material/analytics:"
+    page_icon: str = FAVICON_PATH
 ) -> None:
     """
     Inicializa el entorno visual corporativo S&OP:

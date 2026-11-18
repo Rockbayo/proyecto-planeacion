@@ -19,10 +19,12 @@ from app.ui.styles import (
 )
 
 
+FAVICON_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "assets", "favicon.png"))
+
 st.set_page_config(
     page_title="INGOR Planning | S&OP Platform",
     layout="wide",
-    page_icon=":material/analytics:",
+    page_icon=FAVICON_PATH,
     initial_sidebar_state="expanded"
 )
 
