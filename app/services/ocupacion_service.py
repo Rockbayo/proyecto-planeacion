@@ -939,7 +939,8 @@ def aplicar_nivelacion_quirurgica_picos(db: Session, max_camas: float = CAMAS_CO
         c_niv = round(min(techo_sem_actual, c_orig), 1)
         s_camas = round(float(siembra_camas_map.get(s, 0.0)), 1)
         c_vivas = round(float(vivas_camas_map.get(s, 0.0)), 1)
-        c_fut = round(float(siembras_fut_map.get(s, 0.0)), 1)
+        # En el plan operativo nivelado, las siembras proyectadas en campo no pueden exceder la capacidad total nivelada menos el inventario vivo
+        c_fut = round(max(0.0, c_niv - c_vivas), 1)
         pct_orig = round((c_orig / techo_sem_actual) * 100.0, 1)
         pct_niv = round((c_niv / techo_sem_actual) * 100.0, 1)
         libres_niv = round(max(0.0, techo_sem_actual - c_niv), 1)

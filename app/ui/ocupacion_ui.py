@@ -305,6 +305,8 @@ def render_ocupacion_module(db):
                 sem_ints = df_plot['Semana'].astype(str).str.replace('S', '').apply(lambda x: int(x) if x.isdigit() else 0)
                 techo_sems = sem_ints.apply(lambda s: CAMAS_COMERCIALES_REDUCIDAS if s >= SEMANA_CORTE_REDUCCION_AREA else CAMAS_COMERCIALES_TOTALES)
                 df_plot['Ocupacion_Nivelada_%'] = ((df_plot['Camas_Niveladas_OpB'] / techo_sems) * 100.0).round(1)
+                # En el plan operativo nivelado, las siembras proyectadas en campo son exactamente el remanente de capacidad: Total - Vivo
+                df_plot['Camas_Siembras_Futuras'] = (df_plot['Camas_Niveladas_OpB'] - df_plot['Camas_Inventario_Vivo']).clip(lower=0.0).round(1)
             else:
                 df_plot = df_52w.copy()
                 df_plot['Camas_Niveladas_OpB'] = df_plot['Camas_Ocupadas']
@@ -321,6 +323,8 @@ def render_ocupacion_module(db):
                 bloque_subtitulo = f"Bloque {sel_bloque} (Capacidad: {int(techo_camas)} Camas - Sin Afectación de Transición)"
 
             df_plot = df_bloques_52w[df_bloques_52w['Bloque'] == sel_bloque].copy()
+            if 'Camas_Niveladas_OpB' in df_plot.columns and 'Camas_Inventario_Vivo' in df_plot.columns:
+                df_plot['Camas_Siembras_Futuras'] = (df_plot['Camas_Niveladas_OpB'] - df_plot['Camas_Inventario_Vivo']).clip(lower=0.0).round(1)
 
         if 'Semana_Label' not in df_plot.columns:
             df_plot['Semana_Label'] = df_plot['Semana'].apply(lambda s: f"S{str(s)[2:]}")
