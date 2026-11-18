@@ -353,6 +353,46 @@ def obtener_estado_ocupacion_actual(db: Session) -> pd.DataFrame:
 
     return pd.DataFrame(rows)
 
+def clasificar_temporada_oficial_sop(sem_int: int, saved_seasons: list = None) -> str:
+    """
+    Clasifica la semana operativa según las ventanas oficiales de la Matriz de Balance y Cobertura (M09).
+    Ventanas estacionales oficiales S&OP:
+    - Fall: 202632 a 202646
+    - Navidad: 202648 a 202650
+    - San valentin: 202703 a 202705
+    - Madres: 202715 a 202717
+    - Summer: 202719 a 202731
+    - Every Day (Resto del año): Semanas restantes
+    """
+    if saved_seasons is None:
+        try:
+            from app.services.corte_service import cargar_config_temporadas
+            saved_seasons = cargar_config_temporadas()
+        except Exception:
+            saved_seasons = None
+
+    if saved_seasons:
+        for s in saved_seasons:
+            s_name = s.get("Temporada", "")
+            s_ini = int(float(s.get("Semana Inicio", 0)))
+            s_fin = int(float(s.get("Semana Fin", 0)))
+            if s_ini <= sem_int <= s_fin:
+                return s_name
+
+    # Fallback canónico oficial
+    if 202632 <= sem_int <= 202646:
+        return "Fall"
+    elif 202648 <= sem_int <= 202650:
+        return "Navidad"
+    elif 202703 <= sem_int <= 202705:
+        return "San valentin"
+    elif 202715 <= sem_int <= 202717:
+        return "Madres"
+    elif 202719 <= sem_int <= 202731:
+        return "Summer"
+
+    return "Every Day (Resto del año)"
+
 def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tuple:
     """
     Calcula la curva dinámica de ocupación semana a semana para las 52 semanas.
@@ -488,24 +528,14 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
     res_semanal = []
     bloques_detalle = []
 
+    try:
+        from app.services.corte_service import cargar_config_temporadas
+        saved_seasons_cache = cargar_config_temporadas()
+    except Exception:
+        saved_seasons_cache = None
+
     def clasificar_temporada(sem_int):
-        if 202640 <= sem_int <= 202642:
-            return "Fall 2026 (Cosecha)"
-        elif 202643 <= sem_int <= 202647:
-            return "Siembra San Valentín 2027"
-        elif 202648 <= sem_int <= 202653:
-            return "Navidad 2026 (Cosecha)"
-        elif 202701 <= sem_int <= 202706:
-            return "San Valentín 2027 (Pico Cosecha)"
-        elif 202707 <= sem_int <= 202714:
-            return "Siembra Madres / Pascua"
-        elif 202715 <= sem_int <= 202718:
-            return "Madres 2027 (Pico Cosecha)"
-        elif 202719 <= sem_int <= 202735:
-            return "Summer 2027 (Valle Baja Demanda)"
-        elif sem_int >= 202736:
-            return "Fall / Invierno 2027"
-        return "Regular"
+        return clasificar_temporada_oficial_sop(sem_int, saved_seasons_cache)
 
     for sem in sorted(semanas_lista):
         info = ocupacion_matrix[sem]
@@ -893,24 +923,14 @@ def aplicar_nivelacion_quirurgica_picos(db: Session, max_camas: float = CAMAS_CO
         vivas_camas_map = {}
         siembras_fut_map = {}
 
+    try:
+        from app.services.corte_service import cargar_config_temporadas
+        saved_seasons_cache_niv = cargar_config_temporadas()
+    except Exception:
+        saved_seasons_cache_niv = None
+
     def clasificar_temporada(sem_int):
-        if 202640 <= sem_int <= 202642:
-            return "Fall 2026 (Cosecha)"
-        elif 202643 <= sem_int <= 202647:
-            return "Siembra San Valentín 2027"
-        elif 202648 <= sem_int <= 202653:
-            return "Navidad 2026 (Cosecha)"
-        elif 202701 <= sem_int <= 202706:
-            return "San Valentín 2027 (Pico Cosecha)"
-        elif 202707 <= sem_int <= 202714:
-            return "Siembra Madres / Pascua"
-        elif 202715 <= sem_int <= 202718:
-            return "Madres 2027 (Pico Cosecha)"
-        elif 202719 <= sem_int <= 202735:
-            return "Summer 2027 (Valle Baja Demanda)"
-        elif sem_int >= 202736:
-            return "Fall / Invierno 2027"
-        return "Regular"
+        return clasificar_temporada_oficial_sop(sem_int, saved_seasons_cache_niv)
 
     for s in semanas_52:
         sem_int = int(s) if str(s).isdigit() else 202640

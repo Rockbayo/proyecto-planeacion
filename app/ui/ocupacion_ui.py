@@ -610,15 +610,21 @@ def render_ocupacion_module(db):
 
         if not df_temp_raw.empty:
             order_temps = [
-                'Siembra San Valentín 2027',
-                'Navidad 2026 (Cosecha)',
-                'San Valentín 2027 (Pico Cosecha)',
-                'Siembra Madres / Pascua',
-                'Madres 2027 (Pico Cosecha)',
-                'Summer 2027 (Valle Baja Demanda)',
-                'Fall / Invierno 2027'
+                'fall',
+                'navidad',
+                'san valentin',
+                'madres',
+                'summer',
+                'every day'
             ]
-            df_temp_raw['order'] = df_temp_raw['Temporada'].map(lambda x: order_temps.index(x) if x in order_temps else 99)
+            def get_order(t_name):
+                t_low = str(t_name).lower()
+                for idx, ot in enumerate(order_temps):
+                    if ot in t_low:
+                        return idx
+                return 99
+
+            df_temp_raw['order'] = df_temp_raw['Temporada'].apply(get_order)
             df_temp_sorted = df_temp_raw.sort_values('order').reset_index(drop=True)
 
             col_aurea_izq, col_aurea_der = st.columns([1.618, 1.0], vertical_alignment="top")
