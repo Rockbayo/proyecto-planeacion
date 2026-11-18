@@ -376,7 +376,8 @@ def render_fiori_table_html(
                     is_tot_row = True
                     break
 
-        tr_cls = "tr-total-general" if is_tot_row else ""
+        tr_zebra = "tr-zebra-odd" if (r_idx % 2 == 1) else "tr-zebra-even"
+        tr_cls = "tr-total-general" if is_tot_row else tr_zebra
         html_parts.append(f'<tr class="{tr_cls}">')
 
         for c_idx, c in enumerate(cols):
@@ -389,11 +390,12 @@ def render_fiori_table_html(
                 td_extra = cs.get("td", cs) if isinstance(cs, dict) else cs
 
             sticky_td = ""
+            row_stripe_bg = "#F4F6F9" if (r_idx % 2 == 1) else "#FFFFFF"
             if freeze_first_col and c_idx == 0:
-                bg_c0 = "#F8FAFC" if is_tot_row else "#FFFFFF"
+                bg_c0 = "#F1F5F9" if is_tot_row else row_stripe_bg
                 sticky_td = f"position: sticky; left: 0; z-index: 5; background: {bg_c0} !important; box-shadow: 1px 0 0 #CBD5E1;"
             elif freeze_last_col and (c == total_col or c_idx == len(cols) - 1):
-                bg_cn = "#EFF6FF" if is_tot_row else "#F8FAFC"
+                bg_cn = "#EFF6FF" if is_tot_row else ("#F1F5F9" if (r_idx % 2 == 1) else "#F8FAFC")
                 sticky_td = f"position: sticky; right: 0; z-index: 5; background: {bg_cn} !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1;"
 
             if progress_cols and c in progress_cols:

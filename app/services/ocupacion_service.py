@@ -362,7 +362,7 @@ def clasificar_temporada_oficial_sop(sem_int: int, saved_seasons: list = None) -
     - San valentin: 202703 a 202705
     - Madres: 202715 a 202717
     - Summer: 202719 a 202731
-    - Every Day (Resto del año): Semanas restantes
+    - Every Day: Semanas restantes
     """
     if saved_seasons is None:
         try:
@@ -391,7 +391,7 @@ def clasificar_temporada_oficial_sop(sem_int: int, saved_seasons: list = None) -
     elif 202719 <= sem_int <= 202731:
         return "Summer"
 
-    return "Every Day (Resto del año)"
+    return "Every Day"
 
 def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tuple:
     """

@@ -280,15 +280,9 @@ def render_ocupacion_module(db):
 
         col_c1, col_c2 = st.columns([1.6, 1.4], vertical_alignment="bottom")
         with col_c1:
-            modo_vista = st.radio(
-                "Seleccionar Escenario de Proyección:",
-                [
-                    "Plan Operativo Vigente",
-                    "Plan Base (Referencia)",
-                    "Comparativa de Planes"
-                ],
-                horizontal=True
-            )
+            st.markdown("##### Curvas de Ocupación y Capacidad (Horizonte 52 Semanas)")
+            st.caption("Plan Operativo Vigente: balance biológico entre decaimiento de cultivo vivo e ingreso de siembras proyectadas.")
+            modo_vista = "Plan Operativo Vigente"
 
         with col_c2:
             bloques_disponibles = sorted([b for b in df_bloques_52w['Bloque'].unique() if b != 'INV'])
@@ -398,44 +392,6 @@ def render_ocupacion_module(db):
 
             titulo_grafico = f"Curvas de Ocupación: Inventario Vivo vs. Siembras de Enraizamiento [{bloque_subtitulo}]"
 
-        elif modo_vista == "Plan Base (Referencia)":
-            fig_curva.add_trace(go.Scatter(
-                x=x_vals,
-                y=df_plot['Camas_Plan_Original'],
-                name="Plan Base (Referencia)",
-                mode="lines+markers",
-                line=dict(color="#64748B", width=2.4),
-                marker=dict(size=4.5),
-                customdata=df_plot[['Semana', 'Temporada', 'Camas_Siembra', 'Esquejes_Siembra', 'Ocupacion_Original_%']],
-                hovertemplate="<b>%{x}</b> (%{customdata[0]})<br>"
-                              "Plan Base: <b>%{y:.1f} camas</b><br>"
-                              "Ocupación: %{customdata[4]:.1f}%<br>"
-                              "Siembra: %{customdata[2]:.1f} camas (%{customdata[3]:,d} esq)<extra></extra>"
-            ))
-            titulo_grafico = f"Curva de Ocupación — Plan Base (Referencia) [{bloque_subtitulo}]"
-
-        else: # Comparativa de Planes
-            fig_curva.add_trace(go.Scatter(
-                x=x_vals,
-                y=df_plot['Camas_Plan_Original'],
-                name="Plan Base (Referencia)",
-                mode="lines",
-                line=dict(color="#94A3B8", width=2.0, dash="dash"),
-                customdata=df_plot[['Semana', 'Temporada']],
-                hovertemplate="<b>%{x}</b><br>Plan Base: <b>%{y:.1f} camas</b><extra></extra>"
-            ))
-            fig_curva.add_trace(go.Scatter(
-                x=x_vals,
-                y=df_plot['Camas_Niveladas_OpB'],
-                name="Plan Operativo Vigente",
-                mode="lines+markers",
-                line=dict(color="#1E40AF", width=2.8),
-                marker=dict(size=5),
-                customdata=df_plot[['Semana', 'Temporada', 'Ocupacion_Nivelada_%']],
-                hovertemplate="<b>%{x}</b><br>Plan Vigente: <b>%{y:.1f} camas</b><br>Ocupación: %{customdata[2]:.1f}%<extra></extra>"
-            ))
-            titulo_grafico = f"Comparativa: Plan Base (Gris Pizarra) vs. Plan Vigente (Azul Zafiro) [{bloque_subtitulo}]"
-
         # Techo Nominal (Línea Grafito Punteada #0F172A)
         fig_curva.add_trace(go.Scatter(
             x=x_vals,
@@ -491,10 +447,16 @@ def render_ocupacion_module(db):
             """)
 
         # Tabla Semanal Detallada
-        with st.expander(f"Ver Detalle Semana a Semana (52 Semanas) — {bloque_subtitulo}", expanded=False):
+        with st.expander(f"Ver Detalle Semana a Semana (52 Semanas) — {bloque_subtitulo}", expanded=True):
             df_plot_tbl = df_plot.copy()
-            df_plot_tbl['Diferencia_Camas'] = (df_plot_tbl['Camas_Plan_Original'] - df_plot_tbl['Camas_Niveladas_OpB']).round(1)
-            df_plot_tbl['Ahorro_Esquejes'] = (df_plot_tbl['Diferencia_Camas'] * 5200).round().astype(int)
+            sem_ints = df_plot_tbl['Semana'].astype(str).str.replace('S', '').apply(lambda x: int(x) if x.isdigit() else 0)
+            if es_todos:
+                cap_techo_sems = sem_ints.apply(lambda s: CAMAS_COMERCIALES_REDUCIDAS if s >= SEMANA_CORTE_REDUCCION_AREA else CAMAS_COMERCIALES_TOTALES)
+            else:
+                cap_techo_sems = sem_ints.apply(lambda s: techo_reducido if s >= SEMANA_CORTE_REDUCCION_AREA else techo_camas)
+
+            df_plot_tbl['Capacidad_Finca'] = cap_techo_sems
+            df_plot_tbl['Camas_Libres'] = (df_plot_tbl['Capacidad_Finca'] - df_plot_tbl['Camas_Niveladas_OpB']).clip(lower=0.0).round(1)
 
             col_map_tbl = {
                 "Semana_Label": "Semana Ops",
@@ -504,10 +466,9 @@ def render_ocupacion_module(db):
                 "Camas_Inventario_Vivo": "Camas Vivo en Suelo",
                 "Camas_Siembras_Futuras": "Camas Siembras Proy.",
                 "Camas_Niveladas_OpB": "Camas Total en Suelo",
-                "Ocupacion_Nivelada_%": "Ocup. Vigente (%)",
-                "Camas_Plan_Original": "Camas Plan Base",
-                "Diferencia_Camas": "Diferencia Camas",
-                "Ahorro_Esquejes": "Diferencia Esquejes"
+                "Capacidad_Finca": "Capacidad Finca",
+                "Ocupacion_Nivelada_%": "Ocupación (%)",
+                "Camas_Libres": "Camas Libres"
             }
             cols_avail = [c for c in col_map_tbl.keys() if c in df_plot_tbl.columns]
             df_tbl_display = df_plot_tbl[cols_avail].rename(columns={c: col_map_tbl[c] for c in cols_avail}).copy()
@@ -533,10 +494,9 @@ def render_ocupacion_module(db):
                 "Camas Vivo en Suelo": "{:,.1f}",
                 "Camas Siembras Proy.": "{:,.1f}",
                 "Camas Total en Suelo": "{:,.1f}",
-                "Ocup. Vigente (%)": "{:.1f}%",
-                "Camas Plan Base": "{:,.1f}",
-                "Diferencia Camas": "{:+,.1f}",
-                "Diferencia Esquejes": "{:+,.0f}"
+                "Capacidad Finca": "{:,.0f}",
+                "Ocupación (%)": "{:.1f}%",
+                "Camas Libres": "{:,.1f}"
             }
 
             render_fiori_table_html(
@@ -544,8 +504,8 @@ def render_ocupacion_module(db):
                 cols_order=cols_order_52,
                 numeric_cols=num_cols_52,
                 format_dict=format_52,
-                total_col="Diferencia Camas",
-                highlight_dif=True,
+                total_col=None,
+                highlight_dif=False,
                 max_height="400px"
             )
 

@@ -1324,19 +1324,22 @@ div[data-testid="stElementContainer"]:has(.fiori-table-container),
 
 .fiori-table tbody tr {
     border-bottom: 1px solid var(--border-subtle);
-    transition: background-color 0.1s ease;
+    transition: background-color 0.15s ease;
 }
 
-.fiori-table tbody tr:nth-child(even) {
-    background-color: var(--bg-surface);
+.fiori-table tbody tr:nth-child(even),
+.fiori-table tbody tr.tr-zebra-even {
+    background-color: #FFFFFF !important;
 }
 
-.fiori-table tbody tr:nth-child(odd) {
-    background-color: #FCFDFE;
+.fiori-table tbody tr:nth-child(odd),
+.fiori-table tbody tr.tr-zebra-odd {
+    background-color: #F4F6F9 !important;
 }
 
-.fiori-table tbody tr:hover {
-    background-color: var(--bg-hover) !important;
+.fiori-table tbody tr:hover,
+.fiori-table tbody tr:hover td {
+    background-color: #E2E8F0 !important;
 }
 
 .fiori-table td {

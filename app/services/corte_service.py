@@ -474,7 +474,7 @@ def consolidar_balance_temporadas(
         dif_r = oferta_r - demanda_r
         pct_r = (oferta_r / demanda_r * 100.0) if demanda_r > 0 else (100.0 if oferta_r > 0 else 0.0)
         season_records.append({
-            "Temporada": "Every Day (Resto del año)",
+            "Temporada": "Every Day",
             "Semanas": f"{len(sems_resto)} semanas",
             "Num Sem": len(sems_resto),
             "Plan de Producción": demanda_r,
@@ -492,7 +492,7 @@ def consolidar_balance_temporadas(
     tot_dif_all = tot_proj_all - tot_plan_all
     tot_cob_all = (tot_proj_all / tot_plan_all * 100.0) if tot_plan_all > 0 else 100.0
 
-    df_criticas = df_res_seasons[df_res_seasons["Temporada"] != "Every Day (Resto del año)"]
+    df_criticas = df_res_seasons[df_res_seasons["Temporada"] != "Every Day"]
     if not df_criticas.empty:
         min_row = df_criticas.sort_values(by="Diferencia").iloc[0]
         temp_critica = min_row["Temporada"]
