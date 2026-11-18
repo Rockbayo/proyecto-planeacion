@@ -118,32 +118,60 @@ def render_enraizamiento_module(db):
     # Selector de Semana y Parámetros Operativos (Fiori Horizon Minimalista y Alineado)
     base_capacidad = "std_5200"
 
-    def format_semana(opt):
-        sem_lbl = opt.get('Semana_Enraizamiento_Label', '')
-        temp = opt.get('Temporada', 'Regular')
-        return f"{sem_lbl} — {temp}"
+    tab_activa = st.session_state.get("tabs_modulo_enraizamiento", "1. Recepción e Inventario")
+    es_tab_siembra = (tab_activa == "4. Trasplante a Campo (W+3)")
+
+    if "idx_semana_activa" not in st.session_state:
+        st.session_state["idx_semana_activa"] = default_idx
+    cur_idx = min(max(0, st.session_state["idx_semana_activa"]), len(semanas_disp) - 1)
+
+    if es_tab_siembra:
+        lbl_selector = "Semana de siembra a programar (Campo):"
+        help_selector = "Semana operativa de trasplante a camas en campo definitivo (W+3 respecto a enraizamiento)."
+        widget_key = "sel_semana_siembra_campo"
+        def format_semana(opt):
+            if not opt:
+                return ""
+            return f"{opt.get('Semana_Siembra_Label', '')} — {opt.get('Temporada', 'Regular')}"
+    else:
+        lbl_selector = "Semana de enraizamiento a programar:"
+        help_selector = "Semana canónica de clavado en banco de propagación bajo nebulización."
+        widget_key = "sel_semana_enraizamiento"
+        def format_semana(opt):
+            if not opt:
+                return ""
+            return f"{opt.get('Semana_Enraizamiento_Label', '')} — {opt.get('Temporada', 'Regular')}"
 
     col_sem, col_info = st.columns([1.35, 2.65], vertical_alignment="top")
     with col_sem:
         semana_sel = st.selectbox(
-            "Semana de enraizamiento a programar:",
+            lbl_selector,
             options=semanas_disp,
-            index=default_idx,
+            index=cur_idx,
             format_func=format_semana,
-            help="Semana canónica de clavado en banco de propagación bajo nebulización."
+            help=help_selector,
+            key=widget_key
         )
+        if semana_sel in semanas_disp:
+            st.session_state["idx_semana_activa"] = semanas_disp.index(semana_sel)
     with col_info:
         if semana_sel:
             sem_enr_lbl = semana_sel['Semana_Enraizamiento_Label']
             sem_siem_lbl = semana_sel['Semana_Siembra_Label']
             sem_cos_lbl = semana_sel.get('Semana_Cosecha_Label', '')
+            
+            if es_tab_siembra:
+                ruta_span = f'<span><b>Ruta:</b> Siembra <b>{sem_siem_lbl}</b> (Enraizamiento {sem_enr_lbl}) &rarr; Cosecha {sem_cos_lbl}</span>'
+            else:
+                ruta_span = f'<span><b>Ruta:</b> {sem_enr_lbl} &rarr; Siembra {sem_siem_lbl} &rarr; Cosecha {sem_cos_lbl}</span>'
+
             info_html = (
                 f'<div style="display: flex; flex-direction: column;">'
                 f'<div style="font-size: 14px; font-weight: 500; color: #131E29; line-height: 1.5; min-height: 24px; margin-bottom: 4px; display: flex; align-items: center;">'
                 f'Ruta Biológica y Estándar Técnico:'
                 f'</div>'
                 f'<div style="height: 40px; display: flex; align-items: center; justify-content: space-between; background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 0 14px; font-size: 0.81rem; color: #334155; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); box-sizing: border-box; overflow: hidden; white-space: nowrap;">'
-                f'<span><b>Ruta:</b> {sem_enr_lbl} -> Siembra {sem_siem_lbl} -> Cosecha {sem_cos_lbl}</span>'
+                f'{ruta_span}'
                 f'<span style="color: #CBD5E1; margin: 0 8px;">|</span>'
                 f'<span><b>Estándar Fijo:</b> 5,200 esq/cama (46 band. 112)</span>'
                 f'</div>'
@@ -230,7 +258,7 @@ def render_enraizamiento_module(db):
         "3. Registro de Ejecutado Real",
         "4. Trasplante a Campo (W+3)",
         "5. Histórico y Trazabilidad"
-    ])
+    ], key="tabs_modulo_enraizamiento", on_change="rerun")
 
     # -------------------------------------------------------------------------
     # PASO 1: CONTROL DE RECEPCIÓN E INVENTARIO (LUNES AM)
