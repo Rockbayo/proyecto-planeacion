@@ -284,6 +284,8 @@ def render_enraizamiento_module(db):
         with col_inv_txt:
             st.caption("**Control de Recepción:** Registra existencias en frío, material recibido y bajas sanitarias.")
         with col_inv_tgl:
+            if st.session_state.pop(f"force_close_edit_{cod_sem}", False):
+                st.session_state[f"toggle_edit_inv_{cod_sem}"] = False
             modo_edicion_inv = st.toggle("Habilitar Modo Edición / Registro", value=False, key=f"toggle_edit_inv_{cod_sem}")
 
         session_key_inv = f"df_inv_recepcion_{cod_sem}"
@@ -450,7 +452,7 @@ def render_enraizamiento_module(db):
                     st.session_state[session_key_inv] = df_final
                     exito_save = guardar_inventario_recepcion(df_final, semana_enraizamiento=cod_sem, db=db)
                     if exito_save:
-                        st.session_state[f"toggle_edit_inv_{cod_sem}"] = False
+                        st.session_state[f"force_close_edit_{cod_sem}"] = True
                         st.session_state.pop(f"editor_inv_{cod_sem}", None)
                         if fue_compensado:
                             st.session_state[f"msg_save_inv_{cod_sem}"] = f"Recepción e inventario guardados para la semana {cod_sem}. El sistema verificó la necesidad y compensó automáticamente en módulos de camas completas (5,200 esq.)."
