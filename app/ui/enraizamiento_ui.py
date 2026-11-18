@@ -321,6 +321,9 @@ def render_enraizamiento_module(db):
 
         # MODO PROTEGIDO (TABLA FIORI HORIZON ELEGANTE)
         if not modo_edicion_inv:
+            if f"msg_save_inv_{cod_sem}" in st.session_state:
+                st.success(st.session_state.pop(f"msg_save_inv_{cod_sem}"))
+
             if 'Compensacion_Volumen' in df_inv.columns:
                 tot_comp_vol = int(df_inv['Compensacion_Volumen'].abs().sum() // 2)
                 if tot_comp_vol > 0:
@@ -385,14 +388,14 @@ def render_enraizamiento_module(db):
                     df_inv,
                     key=f"editor_inv_{cod_sem}",
                     column_order=cols_orden_editor_inv,
-                    num_rows="dynamic",
+                    num_rows="fixed",
                     width="stretch",
-                    height=380,
+                    height=580,
                     hide_index=True,
                     column_config={
                         "Flor": st.column_config.TextColumn("Flor", disabled=True),
                         "Color": st.column_config.TextColumn("Color", disabled=True),
-                        "Variedad": st.column_config.SelectboxColumn("Variedad", options=lista_opciones_inv, required=True),
+                        "Variedad": st.column_config.TextColumn("Variedad", disabled=True),
                         "Esquejes_Requeridos": st.column_config.NumberColumn("Programado (Plano)", disabled=True, format="%d"),
                         "Stock_Cuarto_Frio": st.column_config.NumberColumn("Stock Cuarto Frío", min_value=0, step=100, format="%d", help="Existencias en cuarto frío"),
                         "Esquejes_Recepcion": st.column_config.NumberColumn("Recepción Lunes", min_value=0, step=100, format="%d", help="Material recibido de propagación"),
@@ -411,6 +414,7 @@ def render_enraizamiento_module(db):
 
             if btn_reset_inv:
                 st.session_state[session_key_inv] = precargar_inventario_desde_plano(res_plano)
+                st.session_state.pop(f"editor_inv_{cod_sem}", None)
                 st.rerun()
 
             if btn_guardar_inv:
@@ -444,17 +448,18 @@ def render_enraizamiento_module(db):
                         fue_compensado = False
 
                     st.session_state[session_key_inv] = df_final
-                    exito_save = guardar_inventario_recepcion(df_final, semana_enraizamiento=cod_sem)
+                    exito_save = guardar_inventario_recepcion(df_final, semana_enraizamiento=cod_sem, db=db)
                     if exito_save:
+                        st.session_state[f"toggle_edit_inv_{cod_sem}"] = False
+                        st.session_state.pop(f"editor_inv_{cod_sem}", None)
                         if fue_compensado:
-                            st.toast("Inventario guardado y compensación de camas generada automáticamente.")
-                            st.success(f"Recepción e inventario guardados para la semana {cod_sem}. El sistema verificó la necesidad y compensó automáticamente en módulos de camas completas (5,200 esq.).")
+                            st.session_state[f"msg_save_inv_{cod_sem}"] = f"Recepción e inventario guardados para la semana {cod_sem}. El sistema verificó la necesidad y compensó automáticamente en módulos de camas completas (5,200 esq.)."
                         else:
-                            st.toast("Inventario y recepción guardados exitosamente.")
-                            st.success(f"Recepción e inventario guardados para la semana {cod_sem}.")
+                            st.session_state[f"msg_save_inv_{cod_sem}"] = f"Recepción e inventario guardados exitosamente para la semana {cod_sem}."
+                        st.toast("Inventario y recepción guardados exitosamente.")
                         st.rerun()
                     else:
-                        st.error("Error al guardar inventario de recepción.")
+                        st.error("Error al guardar inventario de recepción en la base de datos.")
 
 
     # -------------------------------------------------------------------------

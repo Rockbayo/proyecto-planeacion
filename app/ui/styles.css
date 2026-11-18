@@ -1189,12 +1189,7 @@ div[data-testid="stDataFrame"] div[role="columnheader"] {
 
 /* REGLA GLOBAL 2: Tablas masivas (>10 filas) con scroll inteligente y confinado (max-height: 480px) */
 .fiori-table-wrapper,
-.fiori-table-container,
-[data-testid="stDataFrame"],
-div[data-testid="stDataFrame"],
-[data-testid="stDataEditor"],
-div[data-testid="stDataEditor"],
-.dvn-scroller {
+.fiori-table-container {
     max-height: 480px !important;
     height: auto !important;
     min-height: 0 !important;
