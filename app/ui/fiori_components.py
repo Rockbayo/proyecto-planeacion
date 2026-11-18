@@ -141,14 +141,16 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
     cfg = get_config()
 
     with st.sidebar:
-        # 1. Monograma de marca exclusivo para modo riel (64px)
-        st.markdown(f'<div class="sidebar-rail-brand"><span class="monogram-sop-shellbar" style="width: 28px; height: 28px; font-size: 10px; margin-right: 0;">{cfg.brand.monogram}</span></div>', unsafe_allow_html=True)
+        # 1. Isotipo oficial de marca exclusivo para modo riel (64px)
+        logo_rail = get_ingor_logo_svg("isotipo", height=28, uid="rail")
+        st.markdown(f'<div class="sidebar-rail-brand">{logo_rail}</div>', unsafe_allow_html=True)
 
         # 2. Encabezado completo visible únicamente en modo expandido (240px)
+        logo_sidebar = get_ingor_logo_svg("isotipo", height=24, uid="sidebar")
         sidebar_header_html = f"""
         <div class="sidebar-expanded-only">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
-                <span class="monogram-sop-shellbar" style="width: 24px; height: 24px; font-size: 9px; margin-right: 0;">{cfg.brand.monogram}</span>
+                {logo_sidebar}
                 <span style="font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: -0.01em;">{cfg.brand.app_title}</span>
             </div>
             <div style="font-size: 0.74rem; color: var(--text-secondary); margin-bottom: 6px;">{cfg.brand.app_subtitle}</div>
@@ -279,7 +281,6 @@ def render_fiori_app_header(
     <div class="fiori-fixed-shellbar">
         <div class="shellbar-left" style="display: flex; align-items: center; gap: 8px;">
             {logo_iso}
-            <span class="monogram-sop-shellbar">S&OP</span>
             <span class="shellbar-brand-title">INGOR Planning</span>
             <span class="shellbar-sep">/</span>
             <span class="shellbar-module-badge">{title}</span>
