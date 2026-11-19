@@ -87,12 +87,45 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
             nombres_fest = ", ".join([f"{f[0]} ({f[1]})" for f in festivos_detectados])
             st.caption(f"**Festivos oficiales detectados en Colombia para esta semana:** {nombres_fest}.")
 
+        # Selector de Régimen de Distribución (Laboral vs Biológico)
+        modo_perfil = st.radio(
+            "Criterio de Distribución Diaria:",
+            ["Perfil Laboral Reglamentario (41.5h)", "Perfil Biológico Real (Poscosecha)"],
+            index=0,
+            horizontal=True,
+            key=f"radio_modo_perfil_{semana_target}",
+            help="Selecciona si los tallos diarios se reparten según la capacidad horaria legal (41.5h) o según el comportamiento biológico real aprendido de poscosecha."
+        )
+
+        es_modo_biologico = "Biológico" in modo_perfil
+
         # Invocar la lógica de corte a través del servicio
         info_temp = obtener_info_temporada(semana_target, saved_seasons)
         horas, total_horas, lbl_jornada = calcular_capacidad_laboral(info_temp, dias_festivos)
 
         flores_db = sorted(list(set([v.flor for v in db.query(Variedad).all() if v.flor])))
-        config_diario, df_config = calcular_distribucion_diaria_porcentual(info_temp, horas, total_horas, flores_db)
+
+        if es_modo_biologico:
+            from app.services.recepcion_diaria_service import obtener_perfil_biologico_corte
+            from app.services.corte_service import ajustar_porcentajes_enteros
+            perfiles_bio = obtener_perfil_biologico_corte(db)
+
+            tiene_lunes_festivo = "Lunes" in dias_festivos
+            regimen_clave = "LUNES_FESTIVO_5D" if tiene_lunes_festivo else "NORMAL_6D"
+            pesos_regimen = perfiles_bio.get(regimen_clave, {})
+
+            if not pesos_regimen or sum(pesos_regimen.values()) == 0:
+                st.info("No se han cargado datos históricos suficientes en SQLite para calibrar el perfil biológico. Utilizando perfil laboral reglamentario como respaldo seguro.")
+                config_diario, df_config = calcular_distribucion_diaria_porcentual(info_temp, horas, total_horas, flores_db)
+            else:
+                p_enteros = ajustar_porcentajes_enteros(pesos_regimen)
+                p_enteros["Total"] = sum(p_enteros.values())
+                config_diario = {flor: p_enteros.copy() for flor in flores_db}
+                df_config = pd.DataFrame(config_diario).T.reset_index().rename(columns={"index": "Flor"})
+                cols_order = ["Flor"] + DIAS_SEMANA_NOMBRES + ["Total"]
+                df_config = df_config[cols_order]
+        else:
+            config_diario, df_config = calcular_distribucion_diaria_porcentual(info_temp, horas, total_horas, flores_db)
 
         # Generar matriz de tallos diarios por variedad
         df_diario = generar_matriz_corte_diario(df_forecast_52, semana_target, config_diario)
@@ -145,7 +178,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
 
         # TABLA 1: DISTRIBUCIÓN PORCENTUAL Y REGLAS DE CAPACIDAD EN EXPANDER
         st.markdown("#### Distribución Porcentual del Corte Diario")
-        st.caption("Distribución porcentual por tipo de flor basada en la capacidad horaria reglamentaria efectiva y días hábiles.")
+        st.caption("Distribución porcentual empírica aprendida de recepciones reales en poscosecha (SQLite)." if es_modo_biologico else "Distribución porcentual por tipo de flor basada en la capacidad horaria reglamentaria efectiva y días hábiles.")
 
         dias_cols = DIAS_SEMANA_NOMBRES + ["Total"]
         cols_cfg_order = ["Flor"] + dias_cols

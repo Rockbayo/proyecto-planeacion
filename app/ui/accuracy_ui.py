@@ -565,6 +565,77 @@ def render_accuracy_module(db):
                 except Exception as e:
                     st.error(f"Error procesando archivo: {e}")
 
+        # Ingesta de Recepción Diaria a Poscosecha (.xls / .xlsx) - Fase 3.0
+        with st.expander("Ingesta de Recepción Diaria a Poscosecha (.xls — Semanal W-1 o Histórico)", expanded=False):
+            st.markdown("##### Ingesta Granular Diaria y Snapshot PER4")
+            st.caption(
+                "Carga archivos diarios de recepción por bloque y variedad (.xls / .xlsx). "
+                "Alimenta la calibración biológica de corte diario (M09) y el aprendizaje automático de curvas."
+            )
+
+            if "ver_uploader_recep_diaria" not in st.session_state:
+                st.session_state["ver_uploader_recep_diaria"] = 0
+
+            archivos_recep = st.file_uploader(
+                "Seleccionar archivo(s) de Recepción Diaria (.xls, .xlsx):",
+                type=["xls", "xlsx"],
+                accept_multiple_files=True,
+                key=f"uploader_recep_diaria_{st.session_state['ver_uploader_recep_diaria']}",
+                help="Sube 1 archivo semanal o múltiples reportes históricos. El sistema realiza forward-fill de bloques, extrae columnas de fecha y ejecuta UPSERT idempotente."
+            )
+
+            if archivos_recep:
+                if st.button("Procesar e Integrar Recepción Diaria a SQLite", type="primary", key="btn_proc_recep_diaria", use_container_width=True):
+                    with st.spinner(f"Procesando {len(archivos_recep)} archivo(s) de recepción diaria..."):
+                        from app.services.recepcion_diaria_service import parsear_reporte_recepcion_xls, guardar_recepcion_diaria_sqlite
+                        total_reg_proc = 0
+                        total_tallos_proc = 0
+                        errores_carga = []
+                        for arch in archivos_recep:
+                            try:
+                                df_p = parsear_reporte_recepcion_xls(arch.getvalue(), filename=arch.name, db=db)
+                                if not df_p.empty:
+                                    res_g = guardar_recepcion_diaria_sqlite(df_p, filename=arch.name, db=db)
+                                    if res_g["status"] == "success":
+                                        total_reg_proc += res_g["registros_procesados"]
+                                        total_tallos_proc += res_g.get("tallos_totales", 0)
+                                    else:
+                                        errores_carga.append(f"{arch.name}: {res_g['mensaje']}")
+                                else:
+                                    errores_carga.append(f"{arch.name}: No se detectaron registros válidos.")
+                            except Exception as ex_arch:
+                                errores_carga.append(f"{arch.name}: {str(ex_arch)}")
+
+                        st.session_state["ver_uploader_recep_diaria"] += 1
+                        _cargar_datalake_cached.clear()
+                        if total_reg_proc > 0:
+                            st.session_state["flash_recep_diaria"] = f"Se integraron {total_reg_proc:,} registros diarios ({total_tallos_proc:,} tallos) a SQLite exitosamente."
+                            st.toast(f"Recepción diaria integrada: {total_reg_proc:,} registros.", icon="📥")
+                        if errores_carga:
+                            st.warning(f"Advertencias en procesamiento: {' | '.join(errores_carga[:3])}")
+                        st.rerun()
+
+            if "flash_recep_diaria" in st.session_state:
+                st.success(st.session_state.pop("flash_recep_diaria"))
+
+            # 3 Indicadores compactos del estado en SQLite
+            from app.services.recepcion_diaria_service import obtener_metricas_recepcion_diaria
+            met_diaria = obtener_metricas_recepcion_diaria(db)
+
+            st.markdown("<div style='height: 4px;'></div>", unsafe_allow_html=True)
+            c_ind1, c_ind2, c_ind3 = st.columns(3)
+            with c_ind1:
+                rango_txt = f"{met_diaria['fecha_min']} a {met_diaria['fecha_max']}" if met_diaria['fecha_min'] else "Sin registros cargados"
+                st.metric("Rango de Fechas en SQLite", rango_txt, help="Intervalo temporal con registros granulares diarios.")
+            with c_ind2:
+                reg_txt = f"{met_diaria['total_registros']:,} reg." if met_diaria['total_registros'] > 0 else "0 reg."
+                tall_txt = f"{met_diaria['total_tallos']:,} tallos" if met_diaria['total_tallos'] > 0 else "0 tallos"
+                st.metric("Registros y Tallos Diarios", reg_txt, tall_txt)
+            with c_ind3:
+                snaps_per4 = met_diaria['semanas_congeladas_per4']
+                badge_trans = f"{snaps_per4} / 4 semanas" if snaps_per4 <= 4 else f"{snaps_per4} semanas"
+                st.metric("Transición PER4 (W+4)", badge_trans, "Fotos congeladas M03", help="Progreso de transición hacia exactitud PER4 100% interna.")
+
         # Nivel 1: Filtros de Control en Primer Plano
         c_sel1, c_sel2 = st.columns([1.5, 1])
         with c_sel1:

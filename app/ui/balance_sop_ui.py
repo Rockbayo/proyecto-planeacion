@@ -190,6 +190,28 @@ def render_balance_sop_module(db: Session):
         st.warning("No hay datos suficientes para generar el balance de oferta.")
         return
 
+    if "flash_snap_per4" in st.session_state:
+        st.success(st.session_state.pop("flash_snap_per4"))
+
+    # Barra discreta de herramientas S&OP: Congelar Foto PER4 (W+4)
+    c_tool_left, c_tool_right = st.columns([3.5, 1.5], vertical_alignment="center")
+    with c_tool_right:
+        if st.button(
+            "Congelar Foto PER4 (W+4)",
+            type="secondary",
+            use_container_width=True,
+            key="btn_congelar_foto_per4_m03",
+            help="Congela la foto oficial de la proyección a 4 semanas (W+4) en SQLite para auditoría de exactitud PER4."
+        ):
+            from app.services.recepcion_diaria_service import registrar_snapshot_per4
+            res_snap = registrar_snapshot_per4(semana_corte=semana_actual, df_forecast=df_forecast, origen="M03_BOTON_MANUAL", db=db)
+            if res_snap["status"] == "success":
+                st.session_state["flash_snap_per4"] = res_snap["mensaje"]
+                st.toast(res_snap["mensaje"])
+                st.rerun()
+            else:
+                st.warning(res_snap["mensaje"])
+
     # Definir semanas operativas a evaluar en el horizonte
     semanas_cols = sorted([col for col in df_forecast.columns if str(col).startswith('202')])
     if "13" in vista or "PER13" in vista:
@@ -829,6 +851,13 @@ def render_balance_sop_module(db: Session):
 
                             templates_dict = {f.name: f.getvalue() for f in uploaded_templates}
                             resultados = procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan)
+
+                            # Snapshot silencioso y automático de PER4 (W+4) para gobernanza S&OP
+                            try:
+                                from app.services.recepcion_diaria_service import registrar_snapshot_per4
+                                registrar_snapshot_per4(semana_corte=semana_actual, df_forecast=df_forecast, origen="M03_PER13_AUTO", db=db)
+                            except Exception as ex_snap:
+                                logger.warning(f"No se pudo registrar snapshot silencioso PER4: {ex_snap}")
 
                             st.session_state["res_wf13_data"] = resultados
                             st.session_state["ver_uploader_wf_13"] += 1

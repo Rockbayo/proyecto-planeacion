@@ -633,3 +633,60 @@ class AuditoriaEventoSOP(Base):
     terminal = Column(String(100), default="127.0.0.1 (Localhost)")
     estado_token = Column(String(50), default="Token Activo")
     cifrado = Column(String(50), default="Bcrypt (12 rounds)")
+
+
+# =========================================================================
+# FASE 3.0 — ETAPA 1: RECEPCIÓN DIARIA, SNAPSHOTS PER4 Y CORTE BIOLÓGICO
+# =========================================================================
+
+class RecepcionDiariaPoscosecha(Base):
+    """
+    Registro diario granular de tallos recepcionados en poscosecha por bloque y variedad.
+    Garantiza idempotencia total mediante restricción UNIQUE(fecha, bloque, variedad).
+    """
+    __tablename__ = "recepcion_diaria_poscosecha"
+    __table_args__ = (
+        UniqueConstraint('fecha', 'bloque', 'variedad', name='uq_recep_fecha_bloque_var'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    fecha = Column(String(10), nullable=False, index=True) # YYYY-MM-DD
+    semana_iso = Column(String(10), nullable=False, index=True) # ej. S202646
+    dia_semana = Column(Integer, nullable=False) # 0=Lun .. 6=Dom
+    bloque = Column(String(20), nullable=False) # 01..06
+    variedad = Column(String(100), nullable=False)
+    tallos = Column(Integer, nullable=False)
+    fuente_archivo = Column(String(255), nullable=True)
+    fecha_carga = Column(DateTime, default=datetime.utcnow)
+
+
+class SnapshotProyeccionPER4(Base):
+    """
+    Fotografía congelada de proyecciones S&OP a 4 semanas (W+4) para calibración de exactitud PER4.
+    """
+    __tablename__ = "snapshots_proyeccion_per4"
+    __table_args__ = (
+        UniqueConstraint('semana_corte', 'semana_objetivo', 'variedad', name='uq_snap_per4_corte_obj_var'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    semana_corte = Column(String(10), nullable=False, index=True)
+    semana_objetivo = Column(String(10), nullable=False, index=True)
+    variedad = Column(String(100), nullable=False, index=True)
+    tallos_proyectados = Column(Integer, nullable=False)
+    origen = Column(String(50), default="M03_AUTO")
+    fecha_snapshot = Column(DateTime, default=datetime.utcnow)
+
+
+class PerfilBiologicoCorteDiario(Base):
+    """
+    Distribución biológica porcentual empírica de cosecha diaria para semanas normales (6D)
+    y semanas con Lunes Festivo Ley Emiliani (5D).
+    """
+    __tablename__ = "perfil_biologico_corte_diario"
+
+    regimen = Column(String(30), primary_key=True) # NORMAL_6D, LUNES_FESTIVO_5D
+    dia_semana = Column(Integer, primary_key=True) # 0..6
+    peso_pct = Column(Float, nullable=False)
+    n_semanas = Column(Integer, nullable=False)
+    fecha_actualizacion = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

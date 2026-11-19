@@ -63,3 +63,59 @@ def get_db():
     """Generador de sesión compatible con FastAPI / Streamlit."""
     with unit_of_work() as session:
         yield session
+
+
+def init_phase3_tables():
+    """
+    Garantiza idempotencia absoluta creando las tablas e índices de Fase 3.0 Etapa 1
+    si aún no existen en data/planeacion.db.
+    """
+    from sqlalchemy import text
+    ddl = """
+    CREATE TABLE IF NOT EXISTS recepcion_diaria_poscosecha (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fecha TEXT NOT NULL,
+        semana_iso TEXT NOT NULL,
+        dia_semana INTEGER NOT NULL,
+        bloque TEXT NOT NULL,
+        variedad TEXT NOT NULL,
+        tallos INTEGER NOT NULL,
+        fuente_archivo TEXT,
+        fecha_carga TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(fecha, bloque, variedad)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_recep_sem_var ON recepcion_diaria_poscosecha(semana_iso, variedad);
+    CREATE INDEX IF NOT EXISTS idx_recep_fecha_bloque ON recepcion_diaria_poscosecha(fecha, bloque);
+
+    CREATE TABLE IF NOT EXISTS snapshots_proyeccion_per4 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        semana_corte TEXT NOT NULL,
+        semana_objetivo TEXT NOT NULL,
+        variedad TEXT NOT NULL,
+        tallos_proyectados INTEGER NOT NULL,
+        origen TEXT DEFAULT 'M03_AUTO',
+        fecha_snapshot TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(semana_corte, semana_objetivo, variedad)
+    );
+
+    CREATE TABLE IF NOT EXISTS perfil_biologico_corte_diario (
+        regimen TEXT NOT NULL,
+        dia_semana INTEGER NOT NULL,
+        peso_pct REAL NOT NULL,
+        n_semanas INTEGER NOT NULL,
+        fecha_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (regimen, dia_semana)
+    );
+    """
+    try:
+        with engine.begin() as conn:
+            for stmt in ddl.strip().split(';'):
+                s = stmt.strip()
+                if s:
+                    conn.execute(text(s))
+    except Exception as e:
+        logger.warning(f"Error verificando tablas de Fase 3: {e}")
+
+# Asegurar tablas al iniciar el módulo
+init_phase3_tables()
