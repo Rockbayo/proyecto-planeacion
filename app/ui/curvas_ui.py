@@ -969,8 +969,8 @@ def render_curvas_module(db):
                 if st.button("Procesar e Integrar Camas Piloto a SQLite", type="primary"):
                     with st.spinner("Validando catálogo maestro e integrando lotes a la base de datos relacional..."):
                         try:
-                            from app.services.curvas_service import procesar_y_guardar_camas_piloto
-                            res = procesar_y_guardar_camas_piloto(archivo.getvalue(), db)
+                            from app.services.curvas_service import integrar_lotes_camas_piloto
+                            res = integrar_lotes_camas_piloto(archivo.getvalue(), db)
                             if res["status"] == "error":
                                 st.error(f"{res['mensaje']}")
                             else:

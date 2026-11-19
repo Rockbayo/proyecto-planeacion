@@ -461,3 +461,7 @@ def integrar_lotes_camas_piloto(
         resultado["mensaje"] = f"Error transaccional durante el procesamiento: {str(e)}"
         return resultado
 
+
+# Alias de compatibilidad para interfaz de usuario y scripts externos
+procesar_y_guardar_camas_piloto = integrar_lotes_camas_piloto
+
