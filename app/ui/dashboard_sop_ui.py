@@ -502,14 +502,12 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
         with st.expander("Resumen del Periodo en Piedra", expanded=True):
             st.markdown(
                 f"""
-                <div style="min-height: 148px; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div>
-                        <div style="font-size: 0.85rem; color: #334155; line-height: 1.6;">
-                            • <b>Horizonte S&OP:</b> <code>S{semana_actual}</code> a <code>S{sem_fin_piedra}</code> ({semanas_piedra} semanas)<br>
-                            • <b>Extemporáneos Activos:</b> {num_extemp} pedidos ({camas_extemp} camas / {esq_extemp:,} esquejes)<br>
-                            • <b>Cancelaciones Aprobadas:</b> {num_canc} pedidos ({camas_canc} camas / {esq_canc:,} esquejes)<br>
-                            • <b>Holgura Adyacente:</b> Activa (±1 sem. / Fast-Track)
-                        </div>
+                <div>
+                    <div style="font-size: 0.84rem; color: #334155; line-height: 1.55; margin-bottom: 8px;">
+                        • <b>Horizonte S&OP:</b> <code>S{semana_actual}</code> a <code>S{sem_fin_piedra}</code> ({semanas_piedra} semanas)<br>
+                        • <b>Extemporáneos Activos:</b> {num_extemp} pedidos ({camas_extemp} camas / {esq_extemp:,} esquejes)<br>
+                        • <b>Cancelaciones Aprobadas:</b> {num_canc} pedidos ({camas_canc} camas / {esq_canc:,} esquejes)<br>
+                        • <b>Holgura Adyacente:</b> Activa (±1 sem. / Fast-Track)
                     </div>
                     <div style="font-size: 0.77rem; color: #64748B; border-top: 1px solid #E2E8F0; padding-top: 6px;">
                         Gobernanza de congelamiento a 24 semanas para compras y suelo.

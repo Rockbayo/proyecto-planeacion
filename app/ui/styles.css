@@ -1387,24 +1387,53 @@ div[data-testid="stAlert"] {
     padding: 10px 14px !important;
 }
 
-/* Expanders Compactos */
+/* Expanders Fiori Horizon (Corrección de desborde y unificación de contenedor) */
 div[data-testid="stExpander"] {
     background-color: var(--bg-surface) !important;
     border: 1px solid var(--border-subtle) !important;
     border-radius: var(--radius-md) !important;
     box-shadow: var(--shadow-sm) !important;
-    margin-bottom: 0.35rem !important;
+    margin-bottom: 0.5rem !important;
+    overflow: visible !important;
+    height: auto !important;
+}
+
+div[data-testid="stExpander"] > details {
+    border: none !important;
+    background: transparent !important;
+    border-radius: var(--radius-md) !important;
+    height: auto !important;
+    overflow: visible !important;
 }
 
 div[data-testid="stExpander"] details summary {
     font-weight: 600 !important;
     color: var(--text-primary) !important;
-    padding: 6px 12px !important;
+    padding: 8px 14px !important;
     font-size: 0.84rem !important;
+    background: #F8FAFC !important;
+    border-radius: var(--radius-md) var(--radius-md) 0 0 !important;
+}
+
+div[data-testid="stExpander"] details:not([open]) summary {
+    border-radius: var(--radius-md) !important;
 }
 
 div[data-testid="stExpander"] div[data-testid="stExpanderDetails"] {
-    padding: 6px 12px 8px 12px !important;
+    padding: 10px 14px 16px 14px !important;
+    border-top: 1px solid var(--border-subtle) !important;
+    height: auto !important;
+    overflow: visible !important;
+}
+
+/* Anular margin-bottom negativo de Streamlit (-1rem) para evitar desborde inferior en elementos HTML */
+div[data-testid="stExpander"] [data-testid="stMarkdownContainer"] {
+    margin-bottom: 0 !important;
+}
+
+div[data-testid="stExpander"] div[data-testid="stExpanderDetails"] > div[data-testid="stVerticalBlock"] {
+    gap: 0.5rem !important;
+    padding-bottom: 0 !important;
 }
 
 /* ==============================================================================
