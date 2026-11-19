@@ -751,7 +751,7 @@ def render_accuracy_module(db):
         anios_detectados = sorted(df_dl_trend['Año'].unique())
 
         # Proporción Áurea en cabecera de filtros [1, 1.618]
-        c_t1, c_t2 = st.columns([1, 1.618], vertical_alignment="center")
+        c_t1, c_t2 = st.columns([1, 1.618], vertical_alignment="bottom")
         with c_t1:
             flores_comp = ["Todas (Total Finca)"] + sorted(list(df_dl_trend['Flor'].dropna().unique()))
             flor_sel_comp = st.selectbox("Filtrar por Flor:", flores_comp, key="sel_flor_comp_tab3")
