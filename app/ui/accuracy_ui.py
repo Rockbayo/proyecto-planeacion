@@ -765,69 +765,77 @@ def render_accuracy_module(db):
         df_trend_comp = df_trend_comp.sort_values(by=['Año', 'Semana_Num'])
 
         if not df_trend_comp.empty:
-            # Banda de 4 Tarjetas KPI Fiori Horizon antes del gráfico interanual
             if len(anios_detectados) >= 2:
                 anio_ant = anios_detectados[-2]
                 anio_act = anios_detectados[-1]
+                sems_act = sorted(df_trend_comp[df_trend_comp['Año'] == anio_act]['Semana_Num'].unique())
+                semanas_comparables = sems_act if sems_act else sorted(df_trend_comp['Semana_Num'].unique())
             elif len(anios_detectados) == 1:
                 anio_ant = anios_detectados[0]
                 anio_act = anios_detectados[0]
+                semanas_comparables = sorted(df_trend_comp['Semana_Num'].unique())
             else:
                 anio_ant = "2025"
                 anio_act = "2026"
+                semanas_comparables = sorted(df_trend_comp['Semana_Num'].unique())
 
-            vol_ant = df_trend_comp[df_trend_comp['Año'] == anio_ant]['Real_Recepcionado'].sum()
-            vol_act = df_trend_comp[df_trend_comp['Año'] == anio_act]['Real_Recepcionado'].sum()
+            min_sem_comp = min(semanas_comparables) if semanas_comparables else 1
+            max_sem_comp = max(semanas_comparables) if semanas_comparables else 52
+            sems_act_count = len(semanas_comparables)
+
+            # Filtrar a la misma ventana de semanas cargadas para comparación Like-for-Like
+            df_trend_comp_comparable = df_trend_comp[df_trend_comp['Semana_Num'].isin(semanas_comparables)].copy()
+
+            vol_ant = df_trend_comp_comparable[df_trend_comp_comparable['Año'] == anio_ant]['Real_Recepcionado'].sum()
+            vol_act = df_trend_comp_comparable[df_trend_comp_comparable['Año'] == anio_act]['Real_Recepcionado'].sum()
             var_interanual = ((vol_act - vol_ant) / vol_ant * 100) if vol_ant > 0 else 0.0
 
             badge_var_bg = "#ECFDF5" if var_interanual >= 0 else "#FEE2E2"
             badge_var_col = "#047857" if var_interanual >= 0 else "#B91C1C"
-
-            sems_act_count = df_trend_comp[df_trend_comp['Año'] == anio_act]['Semana_Num'].nunique()
 
             render_fiori_kpi_cards([
                 {
                     "title": f"Volumen Año Anterior ({anio_ant})",
                     "value": f"{vol_ant:,.0f}",
                     "subvalue": "tallos",
-                    "badge": f"Año {anio_ant}",
+                    "badge": f"Sem {min_sem_comp} a {max_sem_comp}",
                     "badge_bg": "#F1F5F9",
                     "badge_color": "#475569",
-                    "subtext": "Total recepcionado en poscosecha"
+                    "subtext": f"Acumulado homólogo ({sems_act_count} semanas)"
                 },
                 {
                     "title": f"Volumen Año Actual ({anio_act})",
                     "value": f"{vol_act:,.0f}",
                     "subvalue": "tallos",
-                    "badge": f"Año {anio_act}",
+                    "badge": f"Sem {min_sem_comp} a {max_sem_comp}",
                     "badge_bg": "#EFF6FF",
                     "badge_color": "#1D4ED8",
-                    "subtext": "Total acumulado en poscosecha"
+                    "subtext": f"Total acumulado en poscosecha ({sems_act_count} semanas)"
                 },
                 {
-                    "title": "Variación Interanual (%)",
+                    "title": "Variación Interanual (Like-for-Like)",
                     "value": f"{var_interanual:+.1f}%",
                     "badge": f"{var_interanual:+.1f}%",
                     "badge_bg": badge_var_bg,
                     "badge_color": badge_var_col,
-                    "subtext": f"Diferencia: {vol_act - vol_ant:+,.0f} tallos"
+                    "subtext": f"Diferencia: {vol_act - vol_ant:+,.0f} tallos (YTD)"
                 },
                 {
                     "title": "Semanas Comparadas (ISO)",
                     "value": f"{sems_act_count}",
                     "subvalue": "semanas",
-                    "badge": "ISO 1 a 52",
+                    "badge": f"ISO {min_sem_comp} a {max_sem_comp}",
                     "badge_bg": "#F1F5F9",
                     "badge_color": "#475569",
-                    "subtext": f"Semanas con registro en {anio_act}"
+                    "subtext": f"Ventana común ejecutada en {anio_act}"
                 }
             ])
 
-            # Gráfico Interanual (altura compacta 300px)
+            # Gráfico Interanual Homólogo (mismo número de semanas cargadas)
             paleta_anios = ['#1E3A8A', '#B45309', '#0D9488', '#5B21B6', '#475569']
             fig_trend = go.Figure()
             for idx, anio in enumerate(anios_detectados):
-                df_a = df_trend_comp[df_trend_comp['Año'] == anio]
+                df_a = df_trend_comp_comparable[df_trend_comp_comparable['Año'] == anio]
                 if df_a.empty:
                     continue
                 color_a = paleta_anios[idx % len(paleta_anios)]
@@ -835,7 +843,7 @@ def render_accuracy_module(db):
                     x=df_a['Semana_Num'],
                     y=df_a['Real_Recepcionado'],
                     mode='lines+markers',
-                    name=f'Año {anio}',
+                    name=f'Año {anio} (Sem {min_sem_comp}-{max_sem_comp})',
                     line=dict(color=color_a, width=2.5),
                     marker=dict(size=4.5, color=color_a),
                     hovertemplate=f'<b>Año {anio} - Semana S%{{x:02d}}</b><br>Tallos en Poscosecha: %{{y:,.0f}}<extra></extra>'
@@ -845,10 +853,10 @@ def render_accuracy_module(db):
                 height=420,
                 margin=dict(l=30, r=20, t=25, b=45),
                 xaxis=dict(
-                    title='Semana ISO del Año (1 a 52)',
+                    title=f'Semana ISO del Año ({min_sem_comp} a {max_sem_comp})',
                     tickmode='linear',
                     dtick=2,
-                    range=[1, 52],
+                    range=[min_sem_comp, max_sem_comp],
                     showgrid=True,
                     gridcolor='#E2E8F0',
                     griddash='dot'
@@ -859,9 +867,9 @@ def render_accuracy_module(db):
             fig_trend = estilizar_figura_plotly(fig_trend)
             st.plotly_chart(fig_trend, width='stretch', config={'displayModeBar': False})
 
-            # Matriz Comparativa Detallada Semana a Semana
+            # Matriz Comparativa Detallada Semana a Semana (Homóloga)
             with st.expander("Ver Matriz Comparativa y Variaciones Interanuales", expanded=False):
-                df_pivot_comp = df_trend_comp.pivot(index='Semana_Num', columns='Año', values='Real_Recepcionado').fillna(0)
+                df_pivot_comp = df_trend_comp_comparable.pivot(index='Semana_Num', columns='Año', values='Real_Recepcionado').fillna(0)
 
                 if len(anios_detectados) >= 2:
                     a_ult = anios_detectados[-1]
@@ -883,7 +891,7 @@ def render_accuracy_module(db):
                 c_tb1, c_tb2 = st.columns([3.8, 1.2], vertical_alignment="bottom")
                 with c_tb1:
                     st.markdown("##### Matriz Comparativa y Variaciones Interanuales")
-                    st.caption(f"Detalle semanal de volumen recepcionado y variaciones porcentuales año contra año ({len(df_pivot_display)} semanas).")
+                    st.caption(f"Detalle semanal de volumen recepcionado y variaciones porcentuales año contra año ({len(df_pivot_display)} semanas comparables, ISO {min_sem_comp} a {max_sem_comp}).")
                 with c_tb2:
                     render_boton_exportar_erp(
                         df=df_pivot_display,
