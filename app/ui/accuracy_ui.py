@@ -271,107 +271,110 @@ def render_accuracy_module(db):
                     st.toast("Parámetros restablecidos a valores estándar en SQLite.")
                     st.rerun()
 
-        # Fila en Proporción Áurea (1.618 : 1) para erradicar el vacío inferior de 650px
+        # Fila Simétrica (1 : 1) en contenedores Fiori de altura uniforme
         st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
-        col_vig_left, col_vig_right = st.columns([1.618, 1])
+        col_vig_left, col_vig_right = st.columns([1, 1])
 
         with col_vig_left:
-            st.markdown("##### Parámetros Fenológicos y Pesos Exponenciales Vigentes (SQLite)")
-            st.caption("Configuración activa en gobernanza para cada tipo de cultivo y ponderación exponencial (α).")
+            with st.container(border=True):
+                st.markdown("##### Parámetros Fenológicos y Pesos Vigentes (SQLite)")
+                st.caption("Configuración activa en gobernanza para cada tipo de cultivo y ponderación exponencial (α).")
 
-            def _estado_semaforo_html(wape_val, bias_val):
-                if wape_val is None:
-                    return '<span class="fiori-badge" style="background:#F1F5F9; color:#475569; border:1px solid #CBD5E1;">Sin Calibrar</span>'
-                if wape_val < 18.0:
-                    return '<span class="fiori-badge" style="background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;">En Rango Óptimo</span>'
-                elif wape_val <= 25.0:
-                    return '<span class="fiori-badge" style="background:#FEF3C7; color:#92400E; border:1px solid #FDE68A;">Desviación Moderada</span>'
-                else:
-                    return '<span class="fiori-badge" style="background:#FEE2E2; color:#B91C1C; border:1px solid #FECACA;">Descalibrado</span>'
+                def _estado_semaforo_html(wape_val, bias_val):
+                    if wape_val is None:
+                        return '<span class="fiori-badge" style="background:#F1F5F9; color:#475569; border:1px solid #CBD5E1;">Sin Calibrar</span>'
+                    if wape_val < 18.0:
+                        return '<span class="fiori-badge" style="background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;">En Rango Óptimo</span>'
+                    elif wape_val <= 25.0:
+                        return '<span class="fiori-badge" style="background:#FEF3C7; color:#92400E; border:1px solid #FDE68A;">Desviación Moderada</span>'
+                    else:
+                        return '<span class="fiori-badge" style="background:#FEE2E2; color:#B91C1C; border:1px solid #FECACA;">Descalibrado</span>'
 
-            filas_vigentes = [
-                {
-                    "Tipo / Ámbito": "Cushion",
-                    "Peso Reciente (α)": f"{cush_info.get('ponderacion_%', 100)}% (α={cush_info.get('alpha', 1.0):.2f})",
-                    "Lotes Evaluados (N)": f"{cush_info.get('num_ciclos', 8)} ciclos",
-                    "WAPE Vigente (%)": f"{cush_info['wape_%']:.1f}%" if cush_info.get('wape_%') is not None else "N/D",
-                    "Bias (%)": f"{cush_info['bias_%']:+.1f}%" if cush_info.get('bias_%') is not None else "N/D",
-                    "Estado Semafórico": _estado_semaforo_html(cush_info.get('wape_%'), cush_info.get('bias_%'))
-                },
-                {
-                    "Tipo / Ámbito": "Daisy",
-                    "Peso Reciente (α)": f"{dais_info.get('ponderacion_%', 100)}% (α={dais_info.get('alpha', 1.0):.2f})",
-                    "Lotes Evaluados (N)": f"{dais_info.get('num_ciclos', 17)} ciclos",
-                    "WAPE Vigente (%)": f"{dais_info['wape_%']:.1f}%" if dais_info.get('wape_%') is not None else "N/D",
-                    "Bias (%)": f"{dais_info['bias_%']:+.1f}%" if dais_info.get('bias_%') is not None else "N/D",
-                    "Estado Semafórico": _estado_semaforo_html(dais_info.get('wape_%'), dais_info.get('bias_%'))
-                },
-                {
-                    "Tipo / Ámbito": "Novelty",
-                    "Peso Reciente (α)": f"{nov_info.get('ponderacion_%', 100)}% (α={nov_info.get('alpha', 1.0):.2f})",
-                    "Lotes Evaluados (N)": f"{nov_info.get('num_ciclos', 2)} ciclos",
-                    "WAPE Vigente (%)": f"{nov_info['wape_%']:.1f}%" if nov_info.get('wape_%') is not None else "N/D",
-                    "Bias (%)": f"{nov_info['bias_%']:+.1f}%" if nov_info.get('bias_%') is not None else "N/D",
-                    "Estado Semafórico": _estado_semaforo_html(nov_info.get('wape_%'), nov_info.get('bias_%'))
-                },
-                {
-                    "Tipo / Ámbito": "General Finca",
-                    "Peso Reciente (α)": f"{glob_info.get('ponderacion_%', 100)}% (α={glob_info.get('alpha', 1.0):.2f})",
-                    "Lotes Evaluados (N)": f"{glob_info.get('num_ciclos', 6)} ciclos",
-                    "WAPE Vigente (%)": f"{glob_info['wape_%']:.1f}%" if glob_info.get('wape_%') is not None else "N/D",
-                    "Bias (%)": f"{glob_info['bias_%']:+.1f}%" if glob_info.get('bias_%') is not None else "N/D",
-                    "Estado Semafórico": _estado_semaforo_html(glob_info.get('wape_%'), glob_info.get('bias_%'))
-                }
-            ]
-            df_tabla_vig = pd.DataFrame(filas_vigentes)
-            render_fiori_table_html(
-                df_tabla_vig,
-                cols_order=["Tipo / Ámbito", "Peso Reciente (α)", "Lotes Evaluados (N)", "WAPE Vigente (%)", "Bias (%)", "Estado Semafórico"],
-                meta_cols=["Tipo / Ámbito", "Estado Semafórico"],
-                max_height=None
-            )
+                filas_vigentes = [
+                    {
+                        "Tipo / Ámbito": "Cushion",
+                        "Peso Reciente (α)": f"{cush_info.get('ponderacion_%', 100)}% (α={cush_info.get('alpha', 1.0):.2f})",
+                        "Lotes Evaluados (N)": f"{cush_info.get('num_ciclos', 8)} ciclos",
+                        "WAPE Vigente (%)": f"{cush_info['wape_%']:.1f}%" if cush_info.get('wape_%') is not None else "N/D",
+                        "Bias (%)": f"{cush_info['bias_%']:+.1f}%" if cush_info.get('bias_%') is not None else "N/D",
+                        "Estado Semafórico": _estado_semaforo_html(cush_info.get('wape_%'), cush_info.get('bias_%'))
+                    },
+                    {
+                        "Tipo / Ámbito": "Daisy",
+                        "Peso Reciente (α)": f"{dais_info.get('ponderacion_%', 100)}% (α={dais_info.get('alpha', 1.0):.2f})",
+                        "Lotes Evaluados (N)": f"{dais_info.get('num_ciclos', 17)} ciclos",
+                        "WAPE Vigente (%)": f"{dais_info['wape_%']:.1f}%" if dais_info.get('wape_%') is not None else "N/D",
+                        "Bias (%)": f"{dais_info['bias_%']:+.1f}%" if dais_info.get('bias_%') is not None else "N/D",
+                        "Estado Semafórico": _estado_semaforo_html(dais_info.get('wape_%'), dais_info.get('bias_%'))
+                    },
+                    {
+                        "Tipo / Ámbito": "Novelty",
+                        "Peso Reciente (α)": f"{nov_info.get('ponderacion_%', 100)}% (α={nov_info.get('alpha', 1.0):.2f})",
+                        "Lotes Evaluados (N)": f"{nov_info.get('num_ciclos', 2)} ciclos",
+                        "WAPE Vigente (%)": f"{nov_info['wape_%']:.1f}%" if nov_info.get('wape_%') is not None else "N/D",
+                        "Bias (%)": f"{nov_info['bias_%']:+.1f}%" if nov_info.get('bias_%') is not None else "N/D",
+                        "Estado Semafórico": _estado_semaforo_html(nov_info.get('wape_%'), nov_info.get('bias_%'))
+                    },
+                    {
+                        "Tipo / Ámbito": "General Finca",
+                        "Peso Reciente (α)": f"{glob_info.get('ponderacion_%', 100)}% (α={glob_info.get('alpha', 1.0):.2f})",
+                        "Lotes Evaluados (N)": f"{glob_info.get('num_ciclos', 6)} ciclos",
+                        "WAPE Vigente (%)": f"{glob_info['wape_%']:.1f}%" if glob_info.get('wape_%') is not None else "N/D",
+                        "Bias (%)": f"{glob_info['bias_%']:+.1f}%" if glob_info.get('bias_%') is not None else "N/D",
+                        "Estado Semafórico": _estado_semaforo_html(glob_info.get('wape_%'), glob_info.get('bias_%'))
+                    }
+                ]
+                df_tabla_vig = pd.DataFrame(filas_vigentes)
+                render_fiori_table_html(
+                    df_tabla_vig,
+                    cols_order=["Tipo / Ámbito", "Peso Reciente (α)", "Lotes Evaluados (N)", "WAPE Vigente (%)", "Bias (%)", "Estado Semafórico"],
+                    meta_cols=["Tipo / Ámbito", "Estado Semafórico"],
+                    max_height=None
+                )
+                st.caption("Umbrales S&OP: **< 18.0%** (Óptimo) &nbsp;|&nbsp; **18.0% - 25.0%** (Desviación Moderada) &nbsp;|&nbsp; **> 25.0%** (Descalibrado).")
 
         with col_vig_right:
-            st.markdown("##### WAPE Vigente vs Meta S&OP")
-            st.caption("Comparativa contra el umbral de excelencia corporativa (18.0%).")
+            with st.container(border=True):
+                st.markdown("##### WAPE Vigente vs Meta S&OP")
+                st.caption("Comparativa contra el umbral de excelencia corporativa (18.0%).")
 
-            esp_names = ["Cushion", "Daisy", "Novelty", "Global"]
-            wapes_plot = [
-                cush_info.get('wape_%') if cush_info.get('wape_%') is not None else 18.3,
-                dais_info.get('wape_%') if dais_info.get('wape_%') is not None else 20.9,
-                nov_info.get('wape_%') if nov_info.get('wape_%') is not None else 35.1,
-                glob_info.get('wape_%') if glob_info.get('wape_%') is not None else 24.8
-            ]
-            colores_bar = ['#047857' if w < 18.0 else ('#D97706' if w <= 25.0 else '#DC2626') for w in wapes_plot]
+                esp_names = ["Cushion", "Daisy", "Novelty", "Global"]
+                wapes_plot = [
+                    cush_info.get('wape_%') if cush_info.get('wape_%') is not None else 18.3,
+                    dais_info.get('wape_%') if dais_info.get('wape_%') is not None else 20.9,
+                    nov_info.get('wape_%') if nov_info.get('wape_%') is not None else 35.1,
+                    glob_info.get('wape_%') if glob_info.get('wape_%') is not None else 24.8
+                ]
+                colores_bar = ['#047857' if w < 18.0 else ('#D97706' if w <= 25.0 else '#DC2626') for w in wapes_plot]
 
-            fig_bar_wape = go.Figure()
-            fig_bar_wape.add_trace(go.Bar(
-                x=esp_names,
-                y=wapes_plot,
-                marker=dict(color=colores_bar, line=dict(width=1, color='#FFFFFF')),
-                text=[f"{w:.1f}%" for w in wapes_plot],
-                textposition='auto',
-                name='WAPE Vigente',
-                hovertemplate='<b>%{x}</b><br>WAPE: %{y:.1f}%<extra></extra>'
-            ))
-            fig_bar_wape.add_hline(
-                y=18.0,
-                line_dash="dash",
-                line_color="#1E3A8A",
-                line_width=1.5,
-                annotation_text="Meta 18.0%",
-                annotation_position="top right",
-                annotation_font=dict(size=10, color="#1E3A8A")
-            )
-            fig_bar_wape.update_layout(
-                height=370,
-                margin=dict(l=20, r=20, t=20, b=30),
-                yaxis=dict(title='WAPE (%)', range=[0, max(max(wapes_plot) * 1.25, 30)], showgrid=True, gridcolor='#E2E8F0', griddash='dot'),
-                xaxis=dict(showgrid=False),
-                showlegend=False
-            )
-            fig_bar_wape = estilizar_figura_plotly(fig_bar_wape)
-            st.plotly_chart(fig_bar_wape, width='stretch', config={'displayModeBar': False})
+                fig_bar_wape = go.Figure()
+                fig_bar_wape.add_trace(go.Bar(
+                    x=esp_names,
+                    y=wapes_plot,
+                    marker=dict(color=colores_bar, line=dict(width=1, color='#FFFFFF')),
+                    text=[f"{w:.1f}%" for w in wapes_plot],
+                    textposition='auto',
+                    name='WAPE Vigente',
+                    hovertemplate='<b>%{x}</b><br>WAPE: %{y:.1f}%<extra></extra>'
+                ))
+                fig_bar_wape.add_hline(
+                    y=18.0,
+                    line_dash="dash",
+                    line_color="#1E3A8A",
+                    line_width=1.5,
+                    annotation_text="Meta 18.0%",
+                    annotation_position="top right",
+                    annotation_font=dict(size=10, color="#1E3A8A")
+                )
+                fig_bar_wape.update_layout(
+                    height=235,
+                    margin=dict(l=20, r=20, t=15, b=25),
+                    yaxis=dict(title='WAPE (%)', range=[0, max(max(wapes_plot) * 1.25, 30)], showgrid=True, gridcolor='#E2E8F0', griddash='dot'),
+                    xaxis=dict(showgrid=False),
+                    showlegend=False
+                )
+                fig_bar_wape = estilizar_figura_plotly(fig_bar_wape)
+                st.plotly_chart(fig_bar_wape, width='stretch', config={'displayModeBar': False})
 
         # Ejecución de calibración
         if btn_iterar:
