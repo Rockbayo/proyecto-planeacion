@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 def _obtener_datos_sop_home_cached(semana_inicio: str, horizonte: int = 24):
     """
     Carga en memoria de alta velocidad (< 10ms en cache) la proyección de cosecha S&OP
-    en 3 tramos, el plan de producción aprobado y la distribución real de camas por especie.
+    en 3 tramos, el plan de producción aprobado y la distribución real de camas por tipo.
     """
     from app.core.database import SessionLocal
     from app.services.mva_service import generar_forecast_3_tramos
@@ -359,11 +359,11 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
     with col_side:
         with st.container(border=True):
             st.markdown(
-                "##### Balance y Mix por Especie",
-                help="Comparativo de Oferta Proyectada vs Demanda (Plan Maestro) para las especies activas, ordenadas por volumen."
+                "##### Balance y Mix por Tipo",
+                help="Comparativo de Oferta Proyectada vs Demanda (Plan Maestro) para los tipos activos, ordenados por volumen."
             )
 
-            # Oferta y Plan desagregado por especie en el horizonte de semanas
+            # Oferta y Plan desagregado por tipo en el horizonte de semanas
             col_fc_flor = 'Flor' if 'Flor' in df_fc_real.columns else ('flor' if 'flor' in df_fc_real.columns else None)
             fc_by_esp = df_fc_real.groupby(col_fc_flor)[semanas_futuras].sum().sum(axis=1).to_dict() if col_fc_flor else {}
 

@@ -425,7 +425,7 @@ def render_dashboard_kpi_cards(engine, db):
     prom_plantas_lote = (total_plantas / total_camas) if total_camas > 0 else 0.0
     densidad_campo = (total_plantas / area_ocupada) if area_ocupada > 0 else 0.0
 
-    # Desglose de flores para pie de tarjeta 1 y barra por especie
+    # Desglose de flores para pie de tarjeta 1 y barra por tipo
     flower_parts = []
     for _, rf in df_flor.iterrows():
         flower_parts.append(f"{rf['Flor']}: {int(rf['Variedades'])}")
@@ -481,7 +481,7 @@ def render_dashboard_kpi_cards(engine, db):
             "title": "Variedades Activas",
             "value": f"{vars_activas:,}",
             "subvalue": "variedades",
-            "badge": f"{len(df_flor)} especies",
+            "badge": f"{len(df_flor)} tipos",
             "badge_bg": "#EBF5ED",
             "badge_color": "#106333",
             "subtext": footer_t1

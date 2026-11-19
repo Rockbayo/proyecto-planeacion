@@ -455,7 +455,7 @@ with sync_playwright() as p:
 
         # P5: Gobernanza S&OP y Monitor Integridad SQLite (.db Backup)
         tablas_maestras = [
-            ("Catálogo Maestro de Variedades", "variedades", "Especies, colores y ciclos fenológicos"),
+            ("Catálogo Maestro de Variedades", "variedades", "Tipos, colores y ciclos fenológicos"),
             ("Infraestructura de Camas Físicas", "camas_fisicas", "Distribución de bloques y capacidad de nave"),
             ("Inventario Vivo de Siembras", "siembras", "Siembras activas georreferenciadas en suelo"),
             ("Plan Aprobado S&OP (Meta Global)", "plan_aprobado", "Metas comerciales aprobadas por comité"),

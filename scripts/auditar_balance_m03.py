@@ -166,9 +166,9 @@ def ejecutar_auditoria_m03():
                 radio_13w.first.click()
                 time.sleep(2.5)
 
-        # 7. Captura 4: Tab 2 — Matriz por Especie y Variedad
-        print("Captura 4: Tab 2 Matriz Especie y Variedad...")
-        tab2 = page.locator('div[data-testid="stTab"]:has-text("Matriz por Especie")')
+        # 7. Captura 4: Tab 2 — Matriz por Tipo y Variedad
+        print("Captura 4: Tab 2 Matriz Tipo y Variedad...")
+        tab2 = page.locator('div[data-testid="stTab"]:has-text("Matriz por Tipo"), div[data-testid="stTab"]:has-text("Matriz por Especie")')
         if tab2.count() > 0:
             tab2.first.click()
             time.sleep(2.5)

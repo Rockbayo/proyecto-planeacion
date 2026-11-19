@@ -479,9 +479,9 @@ def render_mva_management(db: Session, cfg):
     # 4 TARJETAS EJECUTIVAS FIORI HORIZON (CORREGIDAS: CON TITLE, SUBVALUE, SUBTEXT)
     mva_kpis = [
         {
-            "title": "ESPECIES ACTIVAS",
+            "title": "TIPOS ACTIVOS",
             "value": f"{num_flores}",
-            "subvalue": "especies",
+            "subvalue": "tipos",
             "badge": "Catálogo",
             "badge_bg": "#E8F4FD",
             "badge_color": "#0057D2",

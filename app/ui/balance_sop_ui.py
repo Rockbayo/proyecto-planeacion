@@ -4,7 +4,7 @@ Módulo: Balance de Oferta y Demanda S&OP (Arquitectura de 3 Tramos).
 Diseño 100% SAP Fiori Horizon en Lenguaje Ciudadano:
 1. Vista ejecutiva sin scroll parásito organizada en 4 pestañas de primer nivel:
    - Tab 1: Balance Semanal (3 Tramos)
-   - Tab 2: Matriz por Especie y Variedad
+   - Tab 2: Matriz por Tipo y Variedad
    - Tab 3: Diagnóstico de Brechas (SKU)
    - Tab 4: Plantillas Oficiales (PER13 / PER52)
 2. Gráficas 100% nativas en Plotly con plantilla sop_mineral y paleta cromática de tramos S&OP.
@@ -317,7 +317,7 @@ def render_balance_sop_module(db: Session):
     # 5. ESTRUCTURA EN 4 PESTAÑAS PRINCIPALES DE PRIMER NIVEL
     tab_balance, tab_matriz, tab_brechas, tab_plantillas = st.tabs([
         "Balance Semanal (3 Tramos)",
-        "Matriz por Especie y Variedad",
+        "Matriz por Tipo y Variedad",
         "Diagnóstico de Brechas (SKU)",
         "Plantillas Oficiales (PER13 / PER52)"
     ])
@@ -532,7 +532,7 @@ def render_balance_sop_module(db: Session):
         st.html("".join(html_bal))
 
     # =========================================================================
-    # PESTAÑA 2: MATRIZ POR ESPECIE Y VARIEDAD
+    # PESTAÑA 2: MATRIZ POR TIPO Y VARIEDAD
     # =========================================================================
     with tab_matriz:
         is_52 = ("52" in vista or "PER52" in vista)
@@ -554,7 +554,7 @@ def render_balance_sop_module(db: Session):
 
         c_tb1_title, c_tb1_btn = st.columns([4, 1], vertical_alignment="bottom")
         with c_tb1_title:
-            st.markdown("##### Resumen Total por Tipo de Flor", help="Consolidado macro de oferta proyectada por especie floral.")
+            st.markdown("##### Resumen Total por Tipo de Flor", help="Consolidado macro de oferta proyectada por tipo de flor.")
         with c_tb1_btn:
             csv_flor = resumen_flor_final.to_csv(index=False).encode('utf-8-sig')
             st.download_button(

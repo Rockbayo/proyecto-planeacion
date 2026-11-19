@@ -55,7 +55,7 @@ def render_parametrizacion_module(db: Session):
         {
             "title": "Catálogo de Cultivos",
             "value": str(len(especies_activas)),
-            "subvalue": "especies",
+            "subvalue": "tipos",
             "badge": "Dinámico",
             "badge_bg": "#F1F5F9",
             "badge_color": "#334155",
@@ -207,7 +207,7 @@ def render_parametrizacion_module(db: Session):
             for e in especies_all:
                 data_esp.append({
                     "Estado": "Activa" if e.activa else "Inactiva",
-                    "Especie / Flor": e.nombre,
+                    "Tipo / Flor": e.nombre,
                     "Color Plotly": e.color_hex,
                     "Densidad Estándar": f"{e.densidad_estandar:,.0f}",
                     "Densidad Real Plantas": f"{e.densidad_ponderada_plantas:,.0f}",
@@ -224,24 +224,24 @@ def render_parametrizacion_module(db: Session):
 
         c_title_esp, c_btn_esp = st.columns([4, 1], vertical_alignment="bottom")
         with c_title_esp:
-            st.markdown("##### Catálogo Dinámico de Especies y Fenología")
+            st.markdown("##### Catálogo Dinámico de Tipos y Fenología")
             st.caption("Administra las tipologías florales activas, sus densidades agronómicas y sus ciclos biológicos sin modificar código fuente.")
         with c_btn_esp:
             csv_esp = df_esp_ui.to_csv(index=False).encode('utf-8-sig') if not df_esp_ui.empty else b""
             st.download_button(
                 "Descargar Catálogo (CSV)",
                 data=csv_esp,
-                file_name=f"Catalogo_Especies_SOP_{datetime.now().strftime('%Y%m%d')}.csv",
+                file_name=f"Catalogo_Tipos_SOP_{datetime.now().strftime('%Y%m%d')}.csv",
                 mime="text/csv",
                 use_container_width=True,
-                key="btn_dl_catalogo_especies"
+                key="btn_dl_catalogo_tipos"
             )
 
         if not df_esp_ui.empty:
             render_fiori_table_html(
                 df_esp_ui,
                 cols_order=[
-                    "Estado", "Especie / Flor", "Color Plotly", "Densidad Estándar",
+                    "Estado", "Tipo / Flor", "Color Plotly", "Densidad Estándar",
                     "Densidad Real Plantas", "Densidad Real Esquejes", "Días Ciclo",
                     "Sem. Cosecha", "Día Pico", "Días Desbotone", "Alpha Calibrado",
                     "Ciclos Eval.", "WAPE %"
@@ -266,9 +266,9 @@ def render_parametrizacion_module(db: Session):
         with st.form("form_cultivo_dinamico"):
             ec1, ec2, ec3 = st.columns(3)
             with ec1:
-                nuevo_nombre = st.text_input("Nombre de la Especie:", value=esp_sel.nombre if esp_sel else "")
+                nuevo_nombre = st.text_input("Nombre del Tipo:", value=esp_sel.nombre if esp_sel else "")
                 color_hex = st.color_picker("Color en Gráficos:", value=esp_sel.color_hex if esp_sel else "#2563EB")
-                activa = st.checkbox("Especie Activa en Operaciones", value=esp_sel.activa if esp_sel else True)
+                activa = st.checkbox("Tipo Activo en Operaciones", value=esp_sel.activa if esp_sel else True)
 
             with ec2:
                 dens_std = st.number_input("Densidad Estándar (esquejes/cama):", value=float(esp_sel.densidad_estandar if esp_sel else 5200.0), step=100.0)
@@ -536,7 +536,7 @@ def render_parametrizacion_module(db: Session):
         cur_chk = conn_chk.cursor()
 
         tablas_maestras = [
-            ("Catálogo Maestro de Variedades", "variedades", "Especies, colores y ciclos fenológicos"),
+            ("Catálogo Maestro de Variedades", "variedades", "Tipos, colores y ciclos fenológicos"),
             ("Infraestructura de Camas Físicas", "camas_fisicas", "Distribución de bloques y capacidad de nave"),
             ("Inventario Vivo de Siembras", "siembras", "Siembras activas georreferenciadas en suelo"),
             ("Plan Aprobado S&OP (Meta Global)", "plan_aprobado", "Metas comerciales aprobadas por comité"),
@@ -634,7 +634,7 @@ def render_parametrizacion_module(db: Session):
         col_ins1, col_ins2, col_ins3 = st.columns(3)
         with col_ins1:
             with st.container(border=True):
-                st.markdown("##### Catálogo de Variedades", help="Maestro oficial de especies, colores y variedades.")
+                st.markdown("##### Catálogo de Variedades", help="Maestro oficial de tipos, colores y variedades.")
                 from app.models.models import Variedad
                 from app.services.variedad_service import procesar_archivos_variedades
                 total_catalog = db.query(Variedad).count()

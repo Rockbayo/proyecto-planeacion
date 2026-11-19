@@ -56,6 +56,7 @@ COLORES_ESPECIES_DEFAULT = {
     "Novelty": "#B45309",
     "Daisy": "#0D9488"
 }
+COLORES_TIPOS_DEFAULT = COLORES_ESPECIES_DEFAULT
 
 # Cache en memoria singleton
 _CONFIG_CACHE: Optional["GlobalConfig"] = None
@@ -139,15 +140,28 @@ class GlobalConfig:
                 resultado[blk] = float(info)
         return resultado
 
+    @property
+    def tipos(self) -> Dict[str, EspecieCultivoConfig]:
+        """Alias estándar de especies: tipos florales."""
+        return self.especies
+
     def get_especies_list(self, solo_activas: bool = True) -> List[str]:
-        """Retorna la lista de nombres de especies configuradas (ej. ['Cushion', 'Daisy', 'Novelty'])."""
+        """Retorna la lista de nombres de tipos/especies configuradas (ej. ['Cushion', 'Daisy', 'Novelty'])."""
         if solo_activas:
             return [esp.nombre for esp in self.especies.values() if esp.activa]
         return [esp.nombre for esp in self.especies.values()]
 
+    def get_tipos_list(self, solo_activas: bool = True) -> List[str]:
+        """Alias estándar para get_especies_list."""
+        return self.get_especies_list(solo_activas=solo_activas)
+
     def get_especie(self, nombre: str) -> Optional[EspecieCultivoConfig]:
-        """Obtiene la configuración agronómica de una flor por su nombre."""
+        """Obtiene la configuración agronómica de un tipo/flor por su nombre."""
         return self.especies.get(nombre)
+
+    def get_tipo(self, nombre: str) -> Optional[EspecieCultivoConfig]:
+        """Alias estándar para get_especie."""
+        return self.get_especie(nombre)
 
     def get_paleta_colores(self) -> Dict[str, str]:
         """Retorna un mapeo flor -> color_hex para gráficos Plotly con paleta mineral armonizada."""

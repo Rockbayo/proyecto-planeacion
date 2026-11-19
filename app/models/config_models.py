@@ -77,7 +77,7 @@ class SedeConfig(Base):
 
 
 class EspecieCultivoConfig(Base):
-    """Catálogo Dinámico de Especies / Flores y Factores Agronómicos."""
+    """Catálogo Dinámico de Tipos de Flor / Cultivo y Factores Agronómicos."""
     __tablename__ = "especies_cultivo_config"
 
     id = Column(Integer, primary_key=True)
@@ -107,6 +107,10 @@ class EspecieCultivoConfig(Base):
     bias_pct = Column(Float, nullable=True)
 
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# Alias semántico estándar: TipoCultivoConfig
+TipoCultivoConfig = EspecieCultivoConfig
 
 
 class OperacionGobernanzaConfig(Base):

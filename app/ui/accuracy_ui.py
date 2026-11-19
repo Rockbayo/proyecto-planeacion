@@ -272,7 +272,7 @@ def render_accuracy_module(db):
 
         with col_vig_left:
             st.markdown("##### Parámetros Fenológicos y Pesos Exponenciales Vigentes (SQLite)")
-            st.caption("Configuración activa en gobernanza para cada especie de cultivo y ponderación exponencial (α).")
+            st.caption("Configuración activa en gobernanza para cada tipo de cultivo y ponderación exponencial (α).")
 
             def _estado_semaforo_html(wape_val, bias_val):
                 if wape_val is None:
@@ -286,7 +286,7 @@ def render_accuracy_module(db):
 
             filas_vigentes = [
                 {
-                    "Especie / Ámbito": "Cushion",
+                    "Tipo / Ámbito": "Cushion",
                     "Peso Reciente (α)": f"{cush_info.get('ponderacion_%', 100)}% (α={cush_info.get('alpha', 1.0):.2f})",
                     "Lotes Evaluados (N)": f"{cush_info.get('num_ciclos', 8)} ciclos",
                     "WAPE Vigente (%)": f"{cush_info['wape_%']:.1f}%" if cush_info.get('wape_%') is not None else "N/D",
@@ -294,7 +294,7 @@ def render_accuracy_module(db):
                     "Estado Semafórico": _estado_semaforo_html(cush_info.get('wape_%'), cush_info.get('bias_%'))
                 },
                 {
-                    "Especie / Ámbito": "Daisy",
+                    "Tipo / Ámbito": "Daisy",
                     "Peso Reciente (α)": f"{dais_info.get('ponderacion_%', 100)}% (α={dais_info.get('alpha', 1.0):.2f})",
                     "Lotes Evaluados (N)": f"{dais_info.get('num_ciclos', 17)} ciclos",
                     "WAPE Vigente (%)": f"{dais_info['wape_%']:.1f}%" if dais_info.get('wape_%') is not None else "N/D",
@@ -302,7 +302,7 @@ def render_accuracy_module(db):
                     "Estado Semafórico": _estado_semaforo_html(dais_info.get('wape_%'), dais_info.get('bias_%'))
                 },
                 {
-                    "Especie / Ámbito": "Novelty",
+                    "Tipo / Ámbito": "Novelty",
                     "Peso Reciente (α)": f"{nov_info.get('ponderacion_%', 100)}% (α={nov_info.get('alpha', 1.0):.2f})",
                     "Lotes Evaluados (N)": f"{nov_info.get('num_ciclos', 2)} ciclos",
                     "WAPE Vigente (%)": f"{nov_info['wape_%']:.1f}%" if nov_info.get('wape_%') is not None else "N/D",
@@ -310,7 +310,7 @@ def render_accuracy_module(db):
                     "Estado Semafórico": _estado_semaforo_html(nov_info.get('wape_%'), nov_info.get('bias_%'))
                 },
                 {
-                    "Especie / Ámbito": "General Finca",
+                    "Tipo / Ámbito": "General Finca",
                     "Peso Reciente (α)": f"{glob_info.get('ponderacion_%', 100)}% (α={glob_info.get('alpha', 1.0):.2f})",
                     "Lotes Evaluados (N)": f"{glob_info.get('num_ciclos', 6)} ciclos",
                     "WAPE Vigente (%)": f"{glob_info['wape_%']:.1f}%" if glob_info.get('wape_%') is not None else "N/D",
@@ -321,8 +321,8 @@ def render_accuracy_module(db):
             df_tabla_vig = pd.DataFrame(filas_vigentes)
             render_fiori_table_html(
                 df_tabla_vig,
-                cols_order=["Especie / Ámbito", "Peso Reciente (α)", "Lotes Evaluados (N)", "WAPE Vigente (%)", "Bias (%)", "Estado Semafórico"],
-                meta_cols=["Especie / Ámbito", "Estado Semafórico"],
+                cols_order=["Tipo / Ámbito", "Peso Reciente (α)", "Lotes Evaluados (N)", "WAPE Vigente (%)", "Bias (%)", "Estado Semafórico"],
+                meta_cols=["Tipo / Ámbito", "Estado Semafórico"],
                 max_height=None
             )
 
