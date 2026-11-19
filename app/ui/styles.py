@@ -591,3 +591,204 @@ def render_fiori_kpi_cards(cards: list, cols_count: int = None, margin: str = "4
 
     full_html = f'<div style="display: flex; gap: 10px; margin: {margin}; width: 100%; box-sizing: border-box; align-items: stretch; overflow-x: auto;">{"".join(cards_html)}</div>'
     st.markdown(full_html, unsafe_allow_html=True)
+
+
+# =============================================================================
+# 4. COMPONENTE GLOBAL: EXPORTACIÓN ERP (.xls) CON PREVISUALIZACIÓN MODAL
+# =============================================================================
+
+def generar_archivo_erp_xls(df: pd.DataFrame, sheet_name: str = "Hoja1") -> bytes:
+    """
+    Genera un archivo con formato ERP (.xls) 100% compatible con Webflowers, SAP y Excel.
+    Usa el estándar oficial MSO XML/HTML Spreadsheet con codificación UTF-8,
+    reconocido por los importadores y cargadores de ERP florícolas y administrativos.
+    """
+    if df is None or df.empty:
+        return b""
+    df_clean = df.copy()
+    html_parts = [
+        '<html xmlns:o="urn:schemas-microsoft-com:office:office" '
+        'xmlns:x="urn:schemas-microsoft-com:office:excel" '
+        'xmlns="http://www.w3.org/TR/REC-html40">',
+        '<head>',
+        '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">',
+        '<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets>'
+        f'<x:ExcelWorksheet><x:Name>{html.escape(sheet_name)}</x:Name>'
+        '<x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>'
+        '</x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->',
+        '<style>',
+        'table { border-collapse: collapse; font-family: Calibri, Arial, sans-serif; font-size: 11pt; }',
+        'th { background-color: #0F172A; color: #FFFFFF; font-weight: bold; border: 1px solid #CBD5E1; padding: 6px 10px; text-align: center; }',
+        'td { border: 1px solid #CBD5E1; padding: 5px 8px; }',
+        '.num { mso-number-format:"\\#\\,\\#\\#0"; text-align: right; }',
+        '.dec { mso-number-format:"\\#\\,\\#\\#0\\.00"; text-align: right; }',
+        '.txt { mso-number-format:"\\@"; text-align: left; }',
+        '</style>',
+        '</head>',
+        '<body>',
+        '<table border="1">',
+        '<thead><tr>'
+    ]
+    for col in df_clean.columns:
+        html_parts.append(f'<th>{html.escape(str(col))}</th>')
+    html_parts.append('</tr></thead><tbody>')
+    for _, row in df_clean.iterrows():
+        html_parts.append('<tr>')
+        for col in df_clean.columns:
+            val = row[col]
+            if pd.isna(val):
+                html_parts.append('<td class="txt"></td>')
+            elif isinstance(val, (int, float)):
+                if isinstance(val, int) or (isinstance(val, float) and val.is_integer()):
+                    html_parts.append(f'<td class="num">{int(val)}</td>')
+                else:
+                    html_parts.append(f'<td class="dec">{val:.2f}</td>')
+            else:
+                s_val = str(val).strip()
+                html_parts.append(f'<td class="txt">{html.escape(s_val)}</td>')
+        html_parts.append('</tr>')
+    html_parts.append('</tbody></table></body></html>')
+    return '\n'.join(html_parts).encode('utf-8')
+
+
+@st.dialog("Previsualización y Descarga ERP (.xls)", width="large")
+def modal_previsualizacion_erp(
+    df: pd.DataFrame,
+    titulo: str,
+    filename_base: str,
+    sheet_name: str = "Hoja1",
+    numeric_cols: list = None,
+    cols_order: list = None,
+    total_col: str = None,
+    total_row_val: str = None,
+    total_row_col: str = None
+):
+    """
+    Diálogo modal corporativo Fiori Horizon para auditar y confirmar la descarga
+    en formato ERP (.xls) compatible con Webflowers y SAP.
+    """
+    st.markdown("""
+        <style>
+        div[data-testid="stDialog"] div[role="dialog"],
+        div.stDialog div[role="dialog"],
+        [data-testid="stDialog"] > div {
+            width: 95vw !important;
+            max-width: 96vw !important;
+        }
+        div[data-testid="stDialog"] div[role="dialog"] > div:nth-child(2) {
+            padding: 1.2rem 1.6rem !important;
+            overflow-x: hidden !important;
+        }
+        .fiori-table-wrapper {
+            width: 100% !important;
+            overflow-x: auto !important;
+            border: 1px solid #CBD5E1 !important;
+            border-radius: 8px !important;
+            background: #FFFFFF !important;
+        }
+        .fiori-table {
+            width: max-content !important;
+            min-width: 100% !important;
+        }
+        </style>
+    """, unsafe_allow_html=True)
+
+    st.markdown(f"##### {titulo}")
+    st.caption("Verifica las columnas, tipos de datos y registros antes de confirmar la descarga en formato ERP (.xls) para carga directa a los aplicativos.")
+
+    # Generar bytes de ERP .xls
+    xls_bytes = generar_archivo_erp_xls(df, sheet_name=sheet_name)
+    fname = f"{filename_base}.xls" if not filename_base.endswith('.xls') else filename_base
+    csv_bytes = df.to_csv(index=False).encode('utf-8-sig')
+    csv_fname = fname.replace('.xls', '.csv')
+
+    # Columnas numéricas
+    cols = list(cols_order) if cols_order else list(df.columns)
+    if numeric_cols is None:
+        numeric_cols = [c for c in cols if pd.api.types.is_numeric_dtype(df[c]) or str(c).startswith('S202') or str(c).startswith('202')]
+
+    # Mostrar la tabla Fiori
+    render_fiori_table_html(
+        df,
+        cols_order=cols_order,
+        numeric_cols=numeric_cols,
+        total_col=total_col,
+        total_row_val=total_row_val,
+        total_row_col=total_row_col,
+        max_height="420px"
+    )
+
+    st.markdown("<div style='margin-top: 14px; border-top: 1px solid #E2E8F0; padding-top: 12px;'></div>", unsafe_allow_html=True)
+
+    c_dl1, c_dl2, c_dl3, c_dl4 = st.columns([1.8, 1.4, 0.9, 0.6], vertical_alignment="center")
+    with c_dl1:
+        tot_sum = 0
+        if numeric_cols:
+            for nc in numeric_cols:
+                if nc in df.columns:
+                    tot_sum += pd.to_numeric(df[nc], errors='coerce').fillna(0).sum()
+        sum_str = f" &nbsp;|&nbsp; **Suma Total:** `{tot_sum:,.0f}`" if tot_sum > 0 else ""
+        st.markdown(f"**Registros:** `{len(df):,}` &nbsp;|&nbsp; **Columnas:** `{len(df.columns)}`{sum_str}")
+        
+    with c_dl2:
+        st.download_button(
+            label="Confirmar y Descargar ERP (.xls)",
+            data=xls_bytes,
+            file_name=fname,
+            mime="application/vnd.ms-excel",
+            type="primary",
+            use_container_width=True,
+            help="Descarga el archivo oficial en formato ERP (.xls) para carga directa en Webflowers / SAP."
+        )
+    with c_dl3:
+        st.download_button(
+            label="Descargar CSV",
+            data=csv_bytes,
+            file_name=csv_fname,
+            mime="text/csv",
+            use_container_width=True,
+            help="Descarga auxiliar en formato plano CSV."
+        )
+    with c_dl4:
+        if st.button("Cerrar", key=f"btn_close_erp_modal_{filename_base}", use_container_width=True):
+            st.rerun()
+
+
+def render_boton_exportar_erp(
+    df: pd.DataFrame,
+    titulo: str,
+    filename_base: str,
+    key: str,
+    label: str = "Exportar ERP (.xls)",
+    sheet_name: str = "Hoja1",
+    numeric_cols: list = None,
+    cols_order: list = None,
+    total_col: str = None,
+    total_row_val: str = None,
+    total_row_col: str = None,
+    button_type: str = "secondary",
+    help_text: str = "Previsualiza los datos y descarga en formato ERP (.xls) para Webflowers / SAP",
+    width: str = "stretch"
+) -> bool:
+    """
+    Renderiza un botón corporativo Fiori que abre el diálogo modal de previsualización
+    y descarga directa en formato ERP (.xls).
+    """
+    if df is None or df.empty:
+        st.button(label, key=key, disabled=True, help="No hay datos para exportar.", use_container_width=(width == "stretch"))
+        return False
+        
+    if st.button(label, key=key, type=button_type, help=help_text, use_container_width=(width == "stretch")):
+        modal_previsualizacion_erp(
+            df=df,
+            titulo=titulo,
+            filename_base=filename_base,
+            sheet_name=sheet_name,
+            numeric_cols=numeric_cols,
+            cols_order=cols_order,
+            total_col=total_col,
+            total_row_val=total_row_val,
+            total_row_col=total_row_col
+        )
+        return True
+    return False

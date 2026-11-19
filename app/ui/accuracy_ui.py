@@ -14,7 +14,12 @@ import datetime
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
-from app.ui.styles import render_fiori_table_html, render_fiori_kpi_cards, estilizar_figura_plotly
+from app.ui.styles import (
+    render_fiori_table_html,
+    render_fiori_kpi_cards,
+    estilizar_figura_plotly,
+    render_boton_exportar_erp
+)
 from app.services.calibracion_service import (
     parse_webflowers_report,
     cargar_parametros_calibrados,
@@ -485,18 +490,17 @@ def render_accuracy_module(db):
                     'Precision_ML_%': 'Certeza Ajustada (%)'
                 })
 
-                c_tbld1, c_tbld2 = st.columns([3, 1], vertical_alignment="bottom")
+                c_tbld1, c_tbld2 = st.columns([3.8, 1.2], vertical_alignment="bottom")
                 with c_tbld1:
                     st.markdown("##### Comparativo de Precisión por Variedad")
                     st.caption(f"Comparativo de precisión para {len(df_display_mejora)} variedades evaluadas.")
                 with c_tbld2:
-                    csv_mejora = df_display_mejora.to_csv(index=False).encode('utf-8-sig')
-                    st.download_button(
-                        "Descargar Detalle (CSV)",
-                        data=csv_mejora,
-                        file_name=f"Precision_ML_Detalle_{tot_iter_ejecutada}_iter.csv",
-                        mime="text/csv",
-                        key="btn_dl_mejora_ml"
+                    render_boton_exportar_erp(
+                        df=df_display_mejora,
+                        titulo="Comparativo de Precisión por Variedad",
+                        filename_base=f"Precision_ML_Detalle_{tot_iter_ejecutada}_iter",
+                        key="btn_erp_mejora_ml",
+                        sheet_name="Precision_ML"
                     )
 
                 render_fiori_table_html(
@@ -668,19 +672,17 @@ def render_accuracy_module(db):
                 st.plotly_chart(fig_top15, width='stretch', config={'displayModeBar': False})
 
             else:
-                c_tblp1, c_tblp2 = st.columns([3, 1], vertical_alignment="bottom")
+                c_tblp1, c_tblp2 = st.columns([3.8, 1.2], vertical_alignment="bottom")
                 with c_tblp1:
                     st.markdown(f"##### Registros Poscosecha Semana S{semana_activa}")
                     st.caption(f"Mostrando {len(df_sem_display)} registros en poscosecha para la semana seleccionada.")
                 with c_tblp2:
-                    csv_per_sem = df_sem_display.to_csv(index=False).encode('utf-8-sig')
-                    st.download_button(
-                        "Descargar CSV",
-                        data=csv_per_sem,
-                        file_name=f"PER4_Semana_S{semana_activa}.csv",
-                        mime="text/csv",
-                        key=f"btn_dl_sem_{semana_activa}",
-                        width="stretch"
+                    render_boton_exportar_erp(
+                        df=df_sem_display,
+                        titulo=f"Registros Poscosecha (Semana S{semana_activa})",
+                        filename_base=f"PER4_Semana_S{semana_activa}",
+                        key=f"btn_erp_sem_{semana_activa}",
+                        sheet_name="Poscosecha_PER4"
                     )
 
                 render_fiori_table_html(
@@ -699,19 +701,17 @@ def render_accuracy_module(db):
                     max_height="520px"
                 )
         else:
-            c_tblp1, c_tblp2 = st.columns([3, 1], vertical_alignment="bottom")
+            c_tblp1, c_tblp2 = st.columns([3.8, 1.2], vertical_alignment="bottom")
             with c_tblp1:
                 st.markdown(f"##### Registros Poscosecha Semana S{semana_activa}")
                 st.caption(f"Mostrando {len(df_sem_display)} registros en poscosecha para la semana seleccionada.")
             with c_tblp2:
-                csv_per_sem = df_sem_display.to_csv(index=False).encode('utf-8-sig')
-                st.download_button(
-                    "Descargar CSV",
-                    data=csv_per_sem,
-                    file_name=f"PER4_Semana_S{semana_activa}.csv",
-                    mime="text/csv",
-                    key=f"btn_dl_sem_{semana_activa}",
-                    width="stretch"
+                render_boton_exportar_erp(
+                    df=df_sem_display,
+                    titulo=f"Registros Poscosecha (Semana S{semana_activa})",
+                    filename_base=f"PER4_Semana_S{semana_activa}",
+                    key=f"btn_erp_sem_empty_{semana_activa}",
+                    sheet_name="Poscosecha_PER4"
                 )
 
             render_fiori_table_html(
@@ -877,19 +877,17 @@ def render_accuracy_module(db):
                         formato_cols_display[col] = "{:+.1f}%"
 
                 # Fiori Table Toolbar
-                c_tb1, c_tb2 = st.columns([4, 1], vertical_alignment="bottom")
+                c_tb1, c_tb2 = st.columns([3.8, 1.2], vertical_alignment="bottom")
                 with c_tb1:
                     st.markdown("##### Matriz Comparativa y Variaciones Interanuales")
                     st.caption(f"Detalle semanal de volumen recepcionado y variaciones porcentuales año contra año ({len(df_pivot_display)} semanas).")
                 with c_tb2:
-                    csv_comp = df_pivot_display.to_csv(index=False).encode('utf-8-sig')
-                    st.download_button(
-                        "Descargar Comparativo (CSV)",
-                        data=csv_comp,
-                        file_name="Comparativo_Interanual_PER4.csv",
-                        mime="text/csv",
-                        key="btn_dl_comp_interanual",
-                        width="stretch"
+                    render_boton_exportar_erp(
+                        df=df_pivot_display,
+                        titulo="Matriz Comparativa y Variaciones Interanuales",
+                        filename_base="Comparativo_Interanual_PER4",
+                        key="btn_erp_comp_interanual",
+                        sheet_name="Comparativo_PER4"
                     )
 
                 render_fiori_table_html(

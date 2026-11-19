@@ -16,7 +16,8 @@ from app.services.forecast_service import isocalendar_to_string
 from app.ui.styles import (
     render_fiori_kpi_cards,
     render_fiori_table_html,
-    estilizar_figura_plotly
+    estilizar_figura_plotly,
+    render_boton_exportar_erp
 )
 from app.services.corte_service import (
     DIAS_SEMANA_NOMBRES,
@@ -193,35 +194,19 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
             cols_diario_order = ["Flor", "Color", "Variedad"] + cols_diario_num
             format_diario = {c: "{:,.0f}" for c in cols_diario_num}
 
-            # Toolbar con botones de descarga alineados a la derecha del título
-            c_head_mat, c_btn_mat1, c_btn_mat2 = st.columns([3.5, 1, 1], vertical_alignment="bottom")
+            # Toolbar con botón ERP y previsualización modal Fiori
+            c_head_mat, c_btn_mat = st.columns([3.8, 1.2], vertical_alignment="bottom")
             with c_head_mat:
                 st.markdown(f"#### Matriz de Tallos Diarios por Variedad (Semana {semana_target})")
                 st.caption("Asignación entera exacta de tallos por día (sin pérdida ni decimales), totalizando el 100% del volumen semanal.")
 
-            with c_btn_mat1:
-                output_corte_xlsx = io.BytesIO()
-                with pd.ExcelWriter(output_corte_xlsx, engine='xlsxwriter') as writer:
-                    df_diario_display[cols_diario_order].to_excel(writer, index=False, sheet_name='Corte_Diario')
-                output_corte_xlsx.seek(0)
-                st.download_button(
-                    label="Descargar (.xlsx)",
-                    data=output_corte_xlsx.getvalue(),
-                    file_name=f"Corte_Diario_Semana_{semana_target}.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True,
-                    key="btn_xlsx_corte_diario"
-                )
-
-            with c_btn_mat2:
-                csv_diario = df_diario_display[cols_diario_order].to_csv(index=False).encode('utf-8')
-                st.download_button(
-                    label="Descargar (CSV)",
-                    data=csv_diario,
-                    file_name=f"Corte_Diario_Semana_{semana_target}.csv",
-                    mime="text/csv",
-                    use_container_width=True,
-                    key="btn_csv_corte_diario"
+            with c_btn_mat:
+                render_boton_exportar_erp(
+                    df=df_diario_display[cols_diario_order],
+                    titulo=f"Matriz de Tallos Diarios (Semana {semana_target})",
+                    filename_base=f"Corte_Diario_Semana_{semana_target}",
+                    key="btn_erp_corte_diario",
+                    sheet_name="Corte_Diario"
                 )
 
             render_fiori_table_html(
@@ -359,14 +344,12 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                     st.markdown("##### Matriz de Balance y Cobertura Estacional")
                     st.caption("Consolidación oficial a 52 semanas frente a demanda S&OP.")
                 with c_tb_left2:
-                    csv_balance = df_res_seasons_display[cols_season_order].to_csv(index=False).encode('utf-8')
-                    st.download_button(
-                        label="Descargar Balance (CSV)",
-                        data=csv_balance,
-                        file_name="Balance_SOP_Temporadas_52Sem.csv",
-                        mime="text/csv",
-                        use_container_width=True,
-                        key="btn_csv_balance_seasons"
+                    render_boton_exportar_erp(
+                        df=df_res_seasons_display[cols_season_order],
+                        titulo="Matriz de Balance y Cobertura Estacional (52 Semanas)",
+                        filename_base="Balance_SOP_Temporadas_52Sem",
+                        key="btn_erp_balance_seasons",
+                        sheet_name="Balance_Estacional"
                     )
 
                 render_fiori_table_html(
@@ -418,14 +401,12 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                     st.markdown("##### Calendario y Parámetros")
                     st.caption("Ventanas oficiales y régimen laboral.")
                 with c_tb_r2:
-                    csv_params = df_params_fiori.to_csv(index=False).encode('utf-8')
-                    st.download_button(
-                        label="Descargar Calendario (CSV)",
-                        data=csv_params,
-                        file_name="Calendario_Temporadas_SOP.csv",
-                        mime="text/csv",
-                        use_container_width=True,
-                        key="btn_csv_params_seasons"
+                    render_boton_exportar_erp(
+                        df=df_params_fiori,
+                        titulo="Calendario y Parámetros de Temporadas",
+                        filename_base="Calendario_Temporadas_SOP",
+                        key="btn_erp_params_seasons",
+                        sheet_name="Calendario_Temporadas"
                     )
 
                 render_fiori_table_html(

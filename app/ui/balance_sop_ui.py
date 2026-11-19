@@ -24,7 +24,8 @@ from sqlalchemy.orm import Session
 from app.ui.styles import (
     render_fiori_table_html,
     render_fiori_kpi_cards,
-    estilizar_figura_plotly
+    estilizar_figura_plotly,
+    render_boton_exportar_erp
 )
 from app.services.forecast_service import isocalendar_to_string
 from app.services.enraizamiento_service import sumar_semanas_iso
@@ -448,7 +449,7 @@ def render_balance_sop_module(db: Session):
         tot_dif = tot_o - tot_d
         tot_c = (tot_o / tot_d * 100) if tot_d > 0 else 100.0
 
-        c_tb1_title, c_tb1_btn = st.columns([4, 1])
+        c_tb1_title, c_tb1_btn = st.columns([3.8, 1.2])
         with c_tb1_title:
             st.markdown("##### Matriz de Balance Semanal Transpuesta", help="Comparativa semanal en filas con totales consolidados y brechas resaltadas.")
         with c_tb1_btn:
@@ -459,13 +460,12 @@ def render_balance_sop_module(db: Session):
                 "Diferencia (Tallos)": fila_dif,
                 "% Cumplimiento": fila_cumpl
             })
-            csv_bal = df_export_bal.to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                label="Descargar CSV",
-                data=csv_bal,
-                file_name=f"Balance_Semanal_SOP_{vista.replace(' ', '_')}.csv",
-                mime="text/csv",
-                key="dl_balance_semanal_csv"
+            render_boton_exportar_erp(
+                df=df_export_bal,
+                titulo=f"Matriz de Balance Semanal Transpuesta ({vista})",
+                filename_base=f"Balance_Semanal_SOP_{vista.replace(' ', '_')}",
+                key="btn_erp_bal_sem",
+                sheet_name="Balance_SOP"
             )
 
         # Renderizado HTML Fiori con columnas Concepto y TOTAL congeladas (Estándar IBCS)
@@ -552,18 +552,16 @@ def render_balance_sop_module(db: Session):
         total_row_flor['Flor'] = 'TOTAL GENERAL'
         resumen_flor_final = pd.concat([resumen_flor_display, total_row_flor], ignore_index=True)
 
-        c_tb1_title, c_tb1_btn = st.columns([4, 1], vertical_alignment="bottom")
+        c_tb1_title, c_tb1_btn = st.columns([3.8, 1.2], vertical_alignment="bottom")
         with c_tb1_title:
             st.markdown("##### Resumen Total por Tipo de Flor", help="Consolidado macro de oferta proyectada por tipo de flor.")
         with c_tb1_btn:
-            csv_flor = resumen_flor_final.to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                label="Descargar Resumen (CSV)",
-                data=csv_flor,
-                file_name=f"Resumen_Flor_SOP_{vista.replace(' ', '_')}.csv",
-                mime="text/csv",
-                key="dl_resumen_flor_csv",
-                width="stretch"
+            render_boton_exportar_erp(
+                df=resumen_flor_final,
+                titulo=f"Resumen Total por Tipo de Flor ({vista})",
+                filename_base=f"Resumen_Flor_SOP_{vista.replace(' ', '_')}",
+                key="btn_erp_resumen_flor",
+                sheet_name="Resumen_Flor"
             )
 
         render_fiori_table_html(
@@ -589,18 +587,16 @@ def render_balance_sop_module(db: Session):
         cols_display_num = semanas_display_cols + ['TOTAL']
         cols_order_var = [c for c in ['Flor', 'Color', 'Variedad'] if c in df_fc_display.columns] + cols_display_num
 
-        c_tb2_title, c_tb2_btn = st.columns([4, 1], vertical_alignment="bottom")
+        c_tb2_title, c_tb2_btn = st.columns([3.8, 1.2], vertical_alignment="bottom")
         with c_tb2_title:
             st.markdown("##### Matriz ForeCast Detallada por Variedad", help="Proyección de tallos semana a semana para cada variedad activa.")
         with c_tb2_btn:
-            csv_matriz = df_fc_display[cols_order_var].to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                label="Descargar CSV",
-                data=csv_matriz,
-                file_name=f"Matriz_ForeCast_{vista.replace(' ', '_')}.csv",
-                mime="text/csv",
-                key="dl_matriz_fc_csv",
-                width="stretch"
+            render_boton_exportar_erp(
+                df=df_fc_display[cols_order_var],
+                titulo=f"Matriz ForeCast Detallada por Variedad ({vista})",
+                filename_base=f"Matriz_ForeCast_{vista.replace(' ', '_')}",
+                key="btn_erp_matriz_fc",
+                sheet_name="ForeCast_Variedad"
             )
 
         format_dict_var = {col: "{:,.0f}" for col in cols_display_num}
@@ -754,17 +750,16 @@ def render_balance_sop_module(db: Session):
             }
         ], margin="4px 0 10px 0")
 
-        c_tb3_title, c_tb3_btn = st.columns([4, 1])
+        c_tb3_title, c_tb3_btn = st.columns([3.8, 1.2])
         with c_tb3_title:
             st.markdown("##### Matriz de Brechas y Diagnóstico S&OP", help="Auditoría detallada por SKU frente al Plan Maestro de Producción.")
         with c_tb3_btn:
-            csv_gap = df_gap_sku.to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                label="Descargar CSV",
-                data=csv_gap,
-                file_name=f"Diagnostico_Brechas_{sel_sem_gap_lbl.replace(' ', '_')}.csv",
-                mime="text/csv",
-                key="dl_gap_sku_csv"
+            render_boton_exportar_erp(
+                df=df_gap_sku,
+                titulo=f"Matriz de Brechas y Diagnóstico S&OP ({sel_sem_gap_lbl})",
+                filename_base=f"Diagnostico_Brechas_{sel_sem_gap_lbl.replace(' ', '_')}",
+                key="btn_erp_brechas_sku",
+                sheet_name="Brechas_SOP"
             )
 
         max_h_gap = None if len(df_gap_sku) <= 12 else "580px"

@@ -854,6 +854,8 @@ div[data-testid="stButton"] button[kind="primary"],
 div[data-testid="stButton"] button[data-testid="baseButton-primary"],
 div[data-testid="stButton"] button[data-testid="stBaseButton-primary"],
 div[data-testid="stButton"] > button[kind="primary"],
+div[data-testid="stDownloadButton"] button[kind="primary"],
+div[data-testid="stDownloadButton"] button[data-testid="stBaseButton-primary"],
 div[data-testid="stFormSubmitButton"] button {
     background: #0F172A !important;
     background-color: #0F172A !important;
@@ -871,6 +873,8 @@ div[data-testid="stButton"] button[kind="primary"] *,
 div[data-testid="stButton"] button[data-testid="baseButton-primary"] *,
 div[data-testid="stButton"] button[data-testid="stBaseButton-primary"] *,
 div[data-testid="stButton"] > button[kind="primary"] *,
+div[data-testid="stDownloadButton"] button[kind="primary"] *,
+div[data-testid="stDownloadButton"] button[data-testid="stBaseButton-primary"] *,
 div[data-testid="stFormSubmitButton"] button * {
     color: #FFFFFF !important;
     fill: #FFFFFF !important;
@@ -965,9 +969,9 @@ a[data-testid="stBaseButton-secondary"]:hover * {
 }
 
 /* Botones de Descarga y Secundarios Fiori: Borde nítido #CBD5E1 y contraste industrial */
-div[data-testid="stDownloadButton"] button,
-div[data-testid="stDownloadButton"] a,
-[data-testid="stDownloadButton"] button,
+div[data-testid="stDownloadButton"] button:not([kind="primary"]):not([data-testid="baseButton-primary"]):not([data-testid="stBaseButton-primary"]),
+div[data-testid="stDownloadButton"] a:not([kind="primary"]),
+[data-testid="stDownloadButton"] button:not([kind="primary"]):not([data-testid="baseButton-primary"]):not([data-testid="stBaseButton-primary"]),
 [data-testid="stDownloadButton"] [data-testid="stBaseButton-secondary"],
 button[kind="secondary"],
 button[data-testid="baseButton-secondary"],

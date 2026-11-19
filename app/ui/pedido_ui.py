@@ -15,7 +15,8 @@ from app.ui.styles import (
     render_fiori_kpi_cards,
     estilizar_figura_plotly,
     COLORES_ESPECIES_DEFAULT,
-    PALETA_CATEGORICA_MINERAL
+    PALETA_CATEGORICA_MINERAL,
+    render_boton_exportar_erp
 )
 
 def obtener_semanas_temporada_alta() -> dict[str, str]:
@@ -2279,14 +2280,12 @@ def render_pedido_module(db):
                 with c_fil2:
                     tipo_filtro = st.selectbox("Filtrar por Tipo:", ["Todos", "Extemporáneo", "Cancelación"], key="filtro_diff_tipo")
                 with c_fil3:
-                    csv_diff = df_diff.to_csv(index=False).encode('utf-8')
-                    st.download_button(
-                        label="Descargar Conciliación (CSV)",
-                        data=csv_diff,
-                        file_name=f"Conciliacion_Neta_SOP_{date.today()}.csv",
-                        mime="text/csv",
-                        type="secondary",
-                        use_container_width=True
+                    render_boton_exportar_erp(
+                        df=df_diff,
+                        titulo="Conciliación Neta de Modificaciones (Ventana Congelada)",
+                        filename_base=f"Conciliacion_Neta_SOP_{date.today()}",
+                        key="btn_erp_diff_conciliacion",
+                        sheet_name="Conciliacion_Neta"
                     )
 
                 df_show = df_diff.copy()

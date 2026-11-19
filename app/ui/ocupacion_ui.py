@@ -19,7 +19,12 @@ from app.services.ocupacion_service import (
     CICLOS_ANUALES_PROMEDIO,
 )
 import io
-from app.ui.styles import render_fiori_table_html, render_fiori_status_band, estilizar_figura_plotly
+from app.ui.styles import (
+    render_fiori_table_html,
+    render_fiori_status_band,
+    estilizar_figura_plotly,
+    render_boton_exportar_erp
+)
 from app.services.cedula_service import (
     obtener_cedulas_inventario_vivo,
     generar_pdf_cedulas_rollo,
@@ -167,18 +172,16 @@ def render_ocupacion_module(db):
 
         df_diag_final = pd.concat([df_display_diag, pd.DataFrame([tot_diag])], ignore_index=True)
 
-        c_t1, c_b1 = st.columns([4, 1], vertical_alignment="bottom")
+        c_t1, c_b1 = st.columns([3.8, 1.2], vertical_alignment="bottom")
         with c_t1:
             st.markdown("##### Desglose Físico por Bloque (Infraestructura SQLite vs. Inventario Vivo)")
         with c_b1:
-            csv_diag = df_diag_final.to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                label="Descargar Censo (CSV)",
-                data=csv_diag,
-                file_name=f"Censo_Fisico_Bloques_{date.today()}.csv",
-                mime="text/csv",
-                key="dl_censo_bloques_csv",
-                width="stretch"
+            render_boton_exportar_erp(
+                df=df_diag_final,
+                titulo="Censo Físico de Bloques e Infraestructura",
+                filename_base=f"Censo_Fisico_Bloques_{date.today()}",
+                key="btn_erp_censo_bloques",
+                sheet_name="Censo_Bloques"
             )
 
         cols_diag_order = list(col_map_diag.values())
@@ -581,16 +584,16 @@ def render_ocupacion_module(db):
             cols_avail = [c for c in col_map_tbl.keys() if c in df_plot_tbl.columns]
             df_tbl_display = df_plot_tbl[cols_avail].rename(columns={c: col_map_tbl[c] for c in cols_avail}).copy()
 
-            c_t2, c_b2 = st.columns([4, 1], vertical_alignment="bottom")
+            c_t2, c_b2 = st.columns([3.8, 1.2], vertical_alignment="bottom")
             with c_t2:
                 st.markdown("##### Detalle Cronológico de Ocupación y Siembra")
             with c_b2:
-                st.download_button(
-                    "📥 Exportar CSV",
-                    df_tbl_display.to_csv(index=False).encode('utf-8'),
-                    file_name=f"Ocupacion_52_Semanas_{date.today()}.csv",
-                    mime="text/csv",
-                    width="stretch"
+                render_boton_exportar_erp(
+                    df=df_tbl_display,
+                    titulo="Detalle Cronológico de Ocupación y Siembra (52 Semanas)",
+                    filename_base=f"Ocupacion_52_Semanas_{date.today()}",
+                    key="btn_erp_ocupacion_52w",
+                    sheet_name="Ocupacion_52_Semanas"
                 )
 
             cols_order_52 = [col_map_tbl[c] for c in cols_avail]
@@ -757,14 +760,12 @@ def render_ocupacion_module(db):
                 with c_tt1:
                     st.markdown("##### Resumen por Temporada")
                 with c_tb1:
-                    csv_temp = df_temp_tbl.to_csv(index=False).encode('utf-8-sig')
-                    st.download_button(
-                        label="Descargar CSV",
-                        data=csv_temp,
-                        file_name=f"Resumen_Temporadas_Ocupacion_{date.today()}.csv",
-                        mime="text/csv",
-                        key="dl_resumen_temporadas_csv",
-                        width="stretch"
+                    render_boton_exportar_erp(
+                        df=df_temp_tbl,
+                        titulo="Resumen Estacional de Ocupación",
+                        filename_base=f"Resumen_Temporadas_Ocupacion_{date.today()}",
+                        key="btn_erp_resumen_temporadas",
+                        sheet_name="Temporadas_Ocupacion"
                     )
 
                 render_fiori_table_html(
@@ -848,14 +849,13 @@ def render_ocupacion_module(db):
         with c_heat1:
             st.caption(f"Matriz completa de distribución espacial y ocupación por bloque ({len(bloques_presentes)} bloques × {len(semanas_ordenadas)} semanas).")
         with c_heat2:
-            csv_matriz_bloques = pivot_camas.to_csv().encode('utf-8-sig')
-            st.download_button(
-                label="Descargar Matriz Bloques (CSV)",
-                data=csv_matriz_bloques,
-                file_name=f"Matriz_Ocupacion_Bloques_52w_{date.today()}.csv",
-                mime="text/csv",
-                key="dl_matriz_bloques_52w_csv",
-                use_container_width=True
+            df_pivot_bloques = pivot_camas.reset_index()
+            render_boton_exportar_erp(
+                df=df_pivot_bloques,
+                titulo="Matriz de Ocupación por Bloques (52 Semanas)",
+                filename_base=f"Matriz_Ocupacion_Bloques_52w_{date.today()}",
+                key="btn_erp_matriz_bloques",
+                sheet_name="Matriz_Bloques"
             )
 
         escalas_verdes = [

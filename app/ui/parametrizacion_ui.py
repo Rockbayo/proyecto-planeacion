@@ -19,7 +19,7 @@ from app.models.config_models import (
     EspecieCultivoConfig,
     OperacionGobernanzaConfig
 )
-from app.ui.styles import render_fiori_kpi_cards, render_fiori_table_html
+from app.ui.styles import render_fiori_kpi_cards, render_fiori_table_html, render_boton_exportar_erp
 from app.ui.fiori_components import get_ingor_logo_svg
 
 
@@ -222,19 +222,17 @@ def render_parametrizacion_module(db: Session):
                 })
         df_esp_ui = pd.DataFrame(data_esp)
 
-        c_title_esp, c_btn_esp = st.columns([4, 1], vertical_alignment="bottom")
+        c_title_esp, c_btn_esp = st.columns([3.8, 1.2], vertical_alignment="bottom")
         with c_title_esp:
             st.markdown("##### Catálogo Dinámico de Tipos y Fenología")
             st.caption("Administra las tipologías florales activas, sus densidades agronómicas y sus ciclos biológicos sin modificar código fuente.")
         with c_btn_esp:
-            csv_esp = df_esp_ui.to_csv(index=False).encode('utf-8-sig') if not df_esp_ui.empty else b""
-            st.download_button(
-                "Descargar Catálogo (CSV)",
-                data=csv_esp,
-                file_name=f"Catalogo_Tipos_SOP_{datetime.now().strftime('%Y%m%d')}.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key="btn_dl_catalogo_tipos"
+            render_boton_exportar_erp(
+                df=df_esp_ui,
+                titulo="Catálogo Dinámico de Tipos y Fenología",
+                filename_base=f"Catalogo_Tipos_SOP_{datetime.now().strftime('%Y%m%d')}",
+                key="btn_erp_catalogo_tipos",
+                sheet_name="Catalogo_Tipos"
             )
 
         if not df_esp_ui.empty:
@@ -441,14 +439,12 @@ def render_parametrizacion_module(db: Session):
                 st.markdown("###### Calendario Oficial de Días Festivos en Colombia (Ley Emiliani)")
                 st.caption(f"Total de {len(df_fest)} días feriados reconocidos para el cómputo de horas laborales.")
             with c_fbtn:
-                csv_fest = df_fest.to_csv(index=False).encode('utf-8')
-                st.download_button(
-                    label="Descargar Festivos CSV",
-                    data=csv_fest,
-                    file_name="festivos_colombia_emiliani.csv",
-                    mime="text/csv",
-                    use_container_width=True,
-                    key="btn_down_festivos_param"
+                render_boton_exportar_erp(
+                    df=df_fest,
+                    titulo="Calendario Oficial de Días Festivos",
+                    filename_base="festivos_colombia_emiliani",
+                    key="btn_erp_festivos_param",
+                    sheet_name="Festivos_Colombia"
                 )
             render_fiori_table_html(
                 df_fest,
@@ -588,14 +584,12 @@ def render_parametrizacion_module(db: Session):
                 }
                 for r in data_integ
             ])
-            csv_integ = df_integ_clean.to_csv(index=False).encode('utf-8')
-            st.download_button(
-                label="Descargar Reporte de Integridad SQLite (CSV)",
-                data=csv_integ,
-                file_name="reporte_integridad_sqlite_sop.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key="btn_down_integ_sqlite"
+            render_boton_exportar_erp(
+                df=df_integ_clean,
+                titulo="Reporte de Integridad Relacional SQLite",
+                filename_base="reporte_integridad_sqlite_sop",
+                key="btn_erp_integ_sqlite",
+                sheet_name="Integridad_SQLite"
             )
         with c_sync_bak:
             backup_db_bytes = b""

@@ -24,7 +24,8 @@ from app.ui.styles import (
     estilizar_figura_plotly,
     render_fiori_table_html,
     render_fiori_kpi_cards,
-    PALETA_CATEGORICA_MINERAL
+    PALETA_CATEGORICA_MINERAL,
+    render_boton_exportar_erp
 )
 from app.services.variedades_inv_service import (
     obtener_variedades_base,
@@ -659,14 +660,12 @@ def render_curvas_module(db):
                     use_container_width=True
                 )
             with c_btn2:
-                csv_inv_bytes = df_filtrado.to_csv(index=False).encode('utf-8-sig')
-                st.download_button(
-                    "Descargar CSV",
-                    data=csv_inv_bytes,
-                    file_name=f"Ficha_Tecnica_Variedades_INV_{datetime.date.today().strftime('%Y%m%d')}.csv",
-                    mime="text/csv",
-                    key="btn_descarga_csv_inv",
-                    use_container_width=True
+                render_boton_exportar_erp(
+                    df=df_filtrado,
+                    titulo="Ficha Técnica de Variedades Evaluadas (INV)",
+                    filename_base=f"Ficha_Tecnica_Variedades_ERP_{datetime.date.today().strftime('%Y%m%d')}",
+                    key="btn_descarga_erp_inv",
+                    sheet_name="Variedades_INV"
                 )
 
             fila_tot = calcular_fila_total(df_filtrado)
@@ -841,15 +840,12 @@ def render_curvas_module(db):
                         use_container_width=True
                     )
                 with col_b2:
-                    csv_desb_bytes = df_desb_sem.to_csv(index=False).encode('utf-8-sig')
-                    st.download_button(
-                        "Descargar CSV",
-                        data=csv_desb_bytes,
-                        file_name=f"Programa_Desbotone_Semanal_{anio_sel}{int(semana_sel):02d}.csv",
-                        mime="text/csv",
-                        key=f"btn_dl_desb_csv_s{semana_sel}",
-                        disabled=tot_camas_desb == 0,
-                        use_container_width=True
+                    render_boton_exportar_erp(
+                        df=df_desb_sem,
+                        titulo=f"Programa Desbotone Semanal (Semana S{semana_sel})",
+                        filename_base=f"Programa_Desbotone_Semanal_ERP_{anio_sel}{int(semana_sel):02d}",
+                        key=f"btn_dl_desb_erp_s{semana_sel}",
+                        sheet_name="Desbotone_Semanal"
                     )
 
             if tot_camas_desb == 0:
@@ -916,15 +912,12 @@ def render_curvas_module(db):
                         use_container_width=True
                     )
                 with col_ba2:
-                    csv_arr_bytes = df_arr_sem.to_csv(index=False).encode('utf-8-sig')
-                    st.download_button(
-                        "Descargar CSV",
-                        data=csv_arr_bytes,
-                        file_name=f"Programa_Arranques_Semanal_{anio_sel}{int(semana_sel):02d}.csv",
-                        mime="text/csv",
-                        key=f"btn_dl_arr_csv_s{semana_sel}",
-                        disabled=len(df_arr_sem) == 0,
-                        use_container_width=True
+                    render_boton_exportar_erp(
+                        df=df_arr_sem,
+                        titulo=f"Programa Arranques Semanal (Semana S{semana_sel})",
+                        filename_base=f"Programa_Arranques_Semanal_ERP_{anio_sel}{int(semana_sel):02d}",
+                        key=f"btn_dl_arr_erp_s{semana_sel}",
+                        sheet_name="Arranques_Semanal"
                     )
 
             if df_arr_sem.empty:

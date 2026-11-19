@@ -9,7 +9,7 @@ from app.core.auth import (
     validate_password_strength,
     get_current_user
 )
-from app.ui.styles import render_fiori_table_html, render_fiori_kpi_cards
+from app.ui.styles import render_fiori_table_html, render_fiori_kpi_cards, render_boton_exportar_erp
 from app.services.auditoria_service import registrar_evento_auditoria, obtener_historial_auditoria
 
 def render_usuarios_module(db: Session) -> None:
@@ -104,18 +104,17 @@ def render_usuarios_module(db: Session) -> None:
                 })
             df_usuarios = pd.DataFrame(data_tabla)
 
-            c_dir1, c_dir2 = st.columns([4, 1], vertical_alignment="bottom")
+            c_dir1, c_dir2 = st.columns([3.8, 1.2], vertical_alignment="bottom")
             with c_dir1:
                 st.markdown("##### Directorio Oficial de Cuentas y Accesos")
                 st.caption(f"Total de {tot_users} cuentas registradas bajo modelo de seguridad RBAC.")
             with c_dir2:
-                csv_users = df_usuarios.to_csv(index=False).encode('utf-8')
-                st.download_button(
-                    label="Descargar Directorio (CSV)",
-                    data=csv_users,
-                    file_name="directorio_usuarios_sop.csv",
-                    mime="text/csv",
-                    use_container_width=True
+                render_boton_exportar_erp(
+                    df=df_usuarios,
+                    titulo="Directorio Oficial de Cuentas y Accesos",
+                    filename_base="directorio_usuarios_sop",
+                    key="btn_erp_directorio_usuarios",
+                    sheet_name="Usuarios_SOP"
                 )
 
             render_fiori_table_html(df_usuarios, max_height=None)
@@ -158,14 +157,12 @@ def render_usuarios_module(db: Session) -> None:
                         }
                         for r in matriz_data
                     ])
-                    csv_rbac = df_rbac_clean.to_csv(index=False).encode('utf-8')
-                    st.download_button(
-                        label="Descargar Matriz RBAC (CSV)",
-                        data=csv_rbac,
-                        file_name="matriz_rbac_sop_11_modulos.csv",
-                        mime="text/csv",
-                        use_container_width=True,
-                        key="btn_down_rbac_matriz"
+                    render_boton_exportar_erp(
+                        df=df_rbac_clean,
+                        titulo="Matriz Oficial de Control de Acceso por Rol (RBAC)",
+                        filename_base="matriz_rbac_sop_11_modulos",
+                        key="btn_erp_rbac_matriz",
+                        sheet_name="Matriz_RBAC"
                     )
 
                 render_fiori_table_html(
@@ -428,16 +425,14 @@ def render_usuarios_module(db: Session) -> None:
                     }
                     for _, r in df_aud.iterrows()
                 ])
-                csv_aud = df_aud_clean.to_csv(index=False).encode('utf-8')
             else:
-                csv_aud = b"ID,Usuario,Nombre,Rol Asignado,Evento,Estado,Fecha,Terminal,Token,Cifrado\n"
-            st.download_button(
-                label="Descargar Auditoría de Sesiones (CSV)",
-                data=csv_aud,
-                file_name="auditoria_sesiones_rbac.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key="btn_down_aud_sesiones"
+                df_aud_clean = pd.DataFrame(columns=["ID", "Usuario", "Nombre", "Rol Asignado", "Evento", "Estado", "Fecha", "Terminal", "Token", "Cifrado"])
+            render_boton_exportar_erp(
+                df=df_aud_clean,
+                titulo="Auditoría de Sesiones y Trazabilidad RBAC",
+                filename_base="auditoria_sesiones_rbac",
+                key="btn_erp_aud_sesiones",
+                sheet_name="Auditoria_RBAC"
             )
 
         render_fiori_table_html(

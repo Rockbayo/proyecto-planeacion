@@ -19,7 +19,12 @@ from sqlalchemy.orm import Session
 
 from app.models.models import DistribucionMVA, Variedad, FastTrackMVA
 from app.core.config_provider import get_config
-from app.ui.styles import render_fiori_table_html, render_fiori_kpi_cards, estilizar_figura_plotly
+from app.ui.styles import (
+    render_fiori_table_html,
+    render_fiori_kpi_cards,
+    estilizar_figura_plotly,
+    render_boton_exportar_erp
+)
 
 
 def render_actas_sop_module(db: Session, cfg=None):
@@ -211,41 +216,33 @@ def render_actas_sop_module(db: Session, cfg=None):
                     st.markdown("")
                     col_dla, col_dlb = st.columns(2)
                     with col_dla:
-                        csv_bytes_a = None
                         try:
                             from app.services.database_sync_service import obtener_plan_aprobado_df
                             df_pla_sql = obtener_plan_aprobado_df(db=db)
                             if not df_pla_sql.empty:
-                                csv_bytes_a = df_pla_sql.to_csv(index=False).encode('utf-8-sig')
+                                render_boton_exportar_erp(
+                                    df=df_pla_sql,
+                                    titulo="Plan Maestro S&OP Aprobado",
+                                    filename_base="Plan_Maestro_SOP",
+                                    key="btn_erp_plan_maestro",
+                                    sheet_name="Plan_Maestro"
+                                )
                         except Exception:
                             pass
-                        if csv_bytes_a:
-                            st.download_button(
-                                "Descargar Plan Maestro (CSV)",
-                                csv_bytes_a,
-                                file_name="Plan_Maestro_SOP.csv",
-                                mime="text/csv",
-                                use_container_width=True,
-                                key="btn_dl_plan_maestro_csv"
-                            )
                     with col_dlb:
-                        csv_bytes_b = None
                         try:
                             from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
                             df_pld_sql = obtener_plan_aprobado_detallado_df(db=db)
                             if not df_pld_sql.empty:
-                                csv_bytes_b = df_pld_sql.to_csv(index=False).encode('utf-8-sig')
+                                render_boton_exportar_erp(
+                                    df=df_pld_sql,
+                                    titulo="Plan Detallado S&OP Aprobado",
+                                    filename_base="Plan_Detallado_SOP",
+                                    key="btn_erp_plan_detallado",
+                                    sheet_name="Plan_Detallado"
+                                )
                         except Exception:
                             pass
-                        if csv_bytes_b:
-                            st.download_button(
-                                "Descargar Plan Detallado (CSV)",
-                                csv_bytes_b,
-                                file_name="Plan_Detallado_SOP.csv",
-                                mime="text/csv",
-                                use_container_width=True,
-                                key="btn_dl_plan_detallado_csv"
-                            )
 
             with col_plan_der:
                 with st.container(border=True):
@@ -635,14 +632,12 @@ def render_mva_management(db: Session, cfg):
             st.markdown(f"##### Mezcla Varietal por Temporada Comercial ({temp_sel})")
             st.caption(f"{len(df_temp)} variedades participantes en la distribución MVA.")
         with c_mva_tb2:
-            csv_mva = df_temp.drop(columns=["Nuevo Porcentaje (%)"], errors="ignore").to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                "Descargar MVA (CSV)",
-                csv_mva,
-                file_name=f"Matriz_MVA_{temp_sel}.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key=f"btn_dl_mva_{temp_sel}"
+            render_boton_exportar_erp(
+                df=df_temp.drop(columns=["Nuevo Porcentaje (%)"], errors="ignore"),
+                titulo=f"Mezcla Varietal MVA ({temp_sel})",
+                filename_base=f"Matriz_MVA_{temp_sel}",
+                key=f"btn_erp_mva_{temp_sel}",
+                sheet_name="Matriz_MVA"
             )
 
         if modo_edicion:
@@ -691,14 +686,12 @@ def render_mva_management(db: Session, cfg):
             st.markdown("##### Variedades en Fast Track (10 genéticas de breeders)")
             st.caption(f"{len(df_ft_original)} genéticas en evaluación agronómica y seguimiento con obtentores.")
         with c_ft_tb2:
-            csv_ft = df_ft_original.to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                "Descargar Fast Track (CSV)",
-                csv_ft,
-                file_name="Fast_Track_Variedades.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key="btn_dl_fast_track_csv"
+            render_boton_exportar_erp(
+                df=df_ft_original,
+                titulo="Variedades en Fast Track",
+                filename_base="Fast_Track_Variedades",
+                key="btn_erp_fast_track",
+                sheet_name="Fast_Track"
             )
 
         if modo_edicion:
@@ -808,14 +801,12 @@ def render_actas_raci_section(db: Session, cfg):
             st.markdown("##### Matriz de Compromisos y Asignaciones RACI")
             st.caption("Definición de roles: **R** (Responsable), **A** (Aprobador), **C** (Consultado), **I** (Informado).")
         with c_comp_tb2:
-            csv_comp = df_comp_disp.to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                "Descargar RACI (CSV)",
-                csv_comp,
-                file_name="Compromisos_RACI_SOP.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key="btn_dl_raci_csv"
+            render_boton_exportar_erp(
+                df=df_comp_disp,
+                titulo="Matriz de Compromisos y Asignaciones RACI",
+                filename_base="Compromisos_RACI_SOP",
+                key="btn_erp_raci",
+                sheet_name="RACI_SOP"
             )
 
         render_fiori_table_html(
@@ -834,19 +825,17 @@ def render_actas_raci_section(db: Session, cfg):
 
     # 2. Histórico de Actas Formalizadas
     if not df_actas.empty:
-        c_act_tb1, c_act_tb2 = st.columns([4, 1], vertical_alignment="bottom")
+        c_act_tb1, c_act_tb2 = st.columns([3.8, 1.2], vertical_alignment="bottom")
         with c_act_tb1:
             st.markdown("##### Histórico de Actas Oficiales de Cierre S&OP")
             st.caption("Listado de actas mensuales formalizadas y firmadas por la Dirección de Operaciones y Comercial.")
         with c_act_tb2:
-            csv_actas = df_actas.to_csv(index=False).encode('utf-8-sig')
-            st.download_button(
-                "Descargar Actas (CSV)",
-                csv_actas,
-                file_name="Actas_Oficiales_SOP.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key="btn_dl_actas_csv"
+            render_boton_exportar_erp(
+                df=df_actas,
+                titulo="Histórico de Actas Oficiales de Cierre S&OP",
+                filename_base="Actas_Oficiales_SOP",
+                key="btn_erp_actas",
+                sheet_name="Actas_SOP"
             )
 
         render_fiori_table_html(
