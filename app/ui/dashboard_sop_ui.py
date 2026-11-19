@@ -64,11 +64,19 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
     semanas_piedra = int(getattr(cfg.gobernanza, 'semanas_piedra', 24))
     sem_fin_piedra = sumar_semanas_iso(semana_actual, max(0, semanas_piedra - 1))
 
-    # Carga de datos reales S&OP (3 tramos, demanda aprobada y distribución real)
-    df_fc_real, df_plan_real, dist_esp_real, tramos_meta = _obtener_datos_sop_home_cached(semana_actual, horizonte=semanas_piedra)
+    # Inicialización del horizonte de proyección visual para el dashboard (52 semanas por defecto)
+    if "sb_horizonte_dash_chart" not in st.session_state:
+        st.session_state["sb_horizonte_dash_chart"] = "52 Semanas (Año Completo)"
+
+    sel_horizonte = st.session_state.get("sb_horizonte_dash_chart", "52 Semanas (Año Completo)")
+    horizonte_activo = 24 if "24" in str(sel_horizonte) else 52
+
+    # Carga de datos reales S&OP (3 tramos a 52 semanas, demanda aprobada y distribución real)
+    df_fc_real, df_plan_real, dist_esp_real, tramos_meta = _obtener_datos_sop_home_cached(semana_actual, horizonte=52)
 
     semanas_cols = sorted([col for col in df_fc_real.columns if str(col).startswith('202')])
-    semanas_futuras = [s for s in semanas_cols if s >= semana_actual][:semanas_piedra]
+    semanas_52 = [s for s in semanas_cols if s >= semana_actual][:52]
+    semanas_futuras = semanas_52[:horizonte_activo]
 
     # 1. Obtención de Datos Clave (Catálogo y Campo 100% SQLite SSOT)
     try:
@@ -205,7 +213,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
             "badge_bg": "#EFF6FF",
             "badge_color": "#1E40AF",
             "badge_border": "#BFDBFE",
-            "subtext": f"Horizonte {semanas_piedra} sem (3 tramos)",
+            "subtext": f"Horizonte {len(semanas_futuras)} sem ({'Año Completo' if len(semanas_futuras) == 52 else '3 tramos'})",
             "sparkline_svg": spark_fc_svg
         },
         {
@@ -246,10 +254,19 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
 
     with col_chart:
         with st.container(border=True):
-            st.markdown(
-                "##### Proyección S&OP Consolidada",
-                help="Comparativa entre la demanda acordada en el Plan Maestro de Producción y la cosecha viva proyectada en campo en 3 tramos."
-            )
+            c_title, c_sel = st.columns([1.75, 1.25], vertical_alignment="center")
+            with c_title:
+                st.markdown(
+                    "##### Proyección S&OP Consolidada",
+                    help="Comparativa entre la demanda acordada en el Plan Maestro de Producción y la cosecha viva proyectada en campo en 3 tramos."
+                )
+            with c_sel:
+                st.selectbox(
+                    "Horizonte de Proyección:",
+                    options=["52 Semanas (Año Completo)", f"{semanas_piedra} Semanas (Ventana en Piedra)"],
+                    key="sb_horizonte_dash_chart",
+                    label_visibility="collapsed"
+                )
 
             if df_fc_real.empty:
                 st.info("No hay datos disponibles para la proyección S&OP.")
@@ -281,6 +298,13 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                 x_t2 = [f"S{s}" for s in cfg_t2]
                 x_t3 = [f"S{s}" for s in cfg_t3]
 
+                is_52w = len(semanas_futuras) > 30
+                bar_border_w = 0.5 if is_52w else 1.0
+                scatter_marker_size = 3.5 if is_52w else 5.0
+                scatter_line_w = 2.0 if is_52w else 2.5
+                x_tick_size = 8 if is_52w else 10
+                bar_gap = 0.15 if is_52w else 0.25
+
                 fig = go.Figure()
 
                 # Barras por tramo con colores oficiales corporativos y orden de leyenda estricto
@@ -289,7 +313,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                         x=x_t1,
                         y=[fc_agrupado.get(s, 0.0) for s in cfg_t1],
                         name='1. Inventario en Suelo',
-                        marker=dict(color='#0F766E', line=dict(width=1, color='#FFFFFF')),
+                        marker=dict(color='#0F766E', line=dict(width=bar_border_w, color='#FFFFFF')),
                         opacity=0.90,
                         legendrank=1,
                         hovertemplate='<b>%{x}</b><br>Inventario Vivo en Suelo: %{y:,.0f} tallos<extra></extra>'
@@ -300,7 +324,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                         x=x_t2,
                         y=[fc_agrupado.get(s, 0.0) for s in cfg_t2],
                         name='2. Enraizamiento',
-                        marker=dict(color='#B45309', line=dict(width=1, color='#FFFFFF')),
+                        marker=dict(color='#B45309', line=dict(width=bar_border_w, color='#FFFFFF')),
                         opacity=0.90,
                         legendrank=2,
                         hovertemplate='<b>%{x}</b><br>Enraizamiento Ejecutado: %{y:,.0f} tallos<extra></extra>'
@@ -311,7 +335,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                         x=x_t3,
                         y=[fc_agrupado.get(s, 0.0) for s in cfg_t3],
                         name='3. Pedido MVA',
-                        marker=dict(color='#1E40AF', line=dict(width=1, color='#FFFFFF')),
+                        marker=dict(color='#1E40AF', line=dict(width=bar_border_w, color='#FFFFFF')),
                         opacity=0.90,
                         legendrank=3,
                         hovertemplate='<b>%{x}</b><br>Pedido Consolidado MVA: %{y:,.0f} tallos<extra></extra>'
@@ -324,13 +348,14 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                     mode='lines+markers',
                     name='Plan Maestro (Demanda)',
                     legendrank=4,
-                    line=dict(color='#0F172A', width=2.5),
-                    marker=dict(size=5, color='#0F172A'),
+                    line=dict(color='#0F172A', width=scatter_line_w),
+                    marker=dict(size=scatter_marker_size, color='#0F172A'),
                     hovertemplate='<b>%{x}</b><br>Plan Maestro Aprobado: %{y:,.0f} tallos<extra></extra>'
                 ))
 
                 fig.update_layout(
                     barmode='stack',
+                    bargap=bar_gap,
                     height=385,
                     margin=dict(l=25, r=15, t=20, b=45),
                     legend=dict(
@@ -349,6 +374,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                     categoryorder='array',
                     categoryarray=semanas_display,
                     tickangle=-45,
+                    tickfont=dict(size=x_tick_size),
                     gridcolor='#F1F5F9'
                 )
                 fig.update_yaxes(
@@ -444,7 +470,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                     tickfont=dict(size=11, color='#0F172A')
                 ),
                 xaxis=dict(
-                    title='Tallos Totales (Horizonte 24 sem)',
+                    title=f'Tallos Totales (Horizonte {len(semanas_futuras)} sem)',
                     range=[0, max_valor * 1.22],
                     showgrid=True,
                     gridcolor='#E2E8F0',
@@ -481,7 +507,7 @@ def render_dashboard_sop_home(db: Session, engine) -> None:
                     <div style="background: #FEF3C7; border: 1px solid #FCD34D; border-radius: 6px; padding: 10px 14px; margin-top: 6px; box-shadow: inset 0 1px 0 #FFFFFF;">
                         <div style="font-size: 0.82rem; font-weight: 700; color: #92400E; margin-bottom: 2px;">Atención Operativa S&OP</div>
                         <div style="font-size: 0.77rem; color: #92400E; line-height: 1.35;">
-                            Ocupación en suelo (<b>{ocupacion_pct:.1f}%</b>) por debajo del rango óptimo ({sede_info.ocupacion_min_optima_pct:.0f}%-{sede_info.ocupacion_max_optima_pct:.0f}%) y sobre-cobertura proyectada (<b>+{brecha/1e3:,.0f}k tallos</b>) concentrada en S202703-S202704.
+                            Ocupación en suelo (<b>{ocupacion_pct:.1f}%</b>) por debajo del rango óptimo ({sede_info.ocupacion_min_optima_pct:.0f}%-{sede_info.ocupacion_max_optima_pct:.0f}%) y sobre-cobertura proyectada (<b>{brecha_str}</b>) concentrada en S202703-S202704.
                         </div>
                     </div>
                     """,
