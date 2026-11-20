@@ -11,5 +11,7 @@ temp_plan_mva.xlsx
 
 *.db-shm
 *.db-wal
+*.bak
+data/backups/
 scratch/*
 !scratch/.gitkeep
