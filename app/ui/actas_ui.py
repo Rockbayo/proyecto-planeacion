@@ -726,14 +726,9 @@ def render_actas_raci_section(db: Session, cfg):
     st.markdown("#### Gobernanza del Comité S&OP y Matriz RACI")
     st.caption("Registro oficial de actas de comité, acuerdos ejecutivos de cierre mensual y seguimiento de compromisos transaccionales.")
 
-    import sqlite3
-    conn = sqlite3.connect('data/planeacion.db')
+    from app.services.actas_service import obtener_actas_y_compromisos, registrar_nueva_acta
 
-    # Cargar Actas
-    df_actas = pd.read_sql_query("SELECT codigo, fecha, periodo, lider_comite, acuerdos, estado FROM actas_sop ORDER BY id DESC", conn)
-    # Cargar Compromisos
-    df_comp = pd.read_sql_query("SELECT codigo_acta, compromiso, responsable, aprobador, consultado, informado, fecha_limite, estado, avance_pct FROM actas_sop_compromisos ORDER BY id ASC", conn)
-    conn.close()
+    df_actas, df_comp = obtener_actas_y_compromisos(db)
 
     tot_actas = len(df_actas)
     tot_comp = len(df_comp)
@@ -878,29 +873,25 @@ def render_actas_raci_section(db: Session, cfg):
             btn_guardar_acta = st.form_submit_button("Formalizar y Guardar Acta S&OP", type="primary", use_container_width=True)
 
             if btn_guardar_acta:
-                if not cod_acta or not acuerdos_acta.strip():
-                    st.error("El código y los acuerdos principales son obligatorios.")
+                ok, msg = registrar_nueva_acta(
+                    db=db,
+                    codigo=cod_acta,
+                    fecha=str(fecha_acta),
+                    periodo=periodo_acta,
+                    lider_comite=lider_acta,
+                    asistentes=asistentes_acta,
+                    acuerdos=acuerdos_acta,
+                    estado=estado_acta,
+                    compromiso_desc=comp_desc,
+                    compromiso_resp=comp_resp,
+                    compromiso_aprob=comp_aprob,
+                    compromiso_fecha=str(comp_fecha)
+                )
+                if ok:
+                    st.success(msg)
+                    st.rerun()
                 else:
-                    try:
-                        conn_w = sqlite3.connect('data/planeacion.db')
-                        cur_w = conn_w.cursor()
-                        cur_w.execute("""
-                            INSERT INTO actas_sop (codigo, fecha, periodo, lider_comite, asistentes, acuerdos, estado)
-                            VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """, (cod_acta.strip(), str(fecha_acta), periodo_acta.strip(), lider_acta.strip(), asistentes_acta.strip(), acuerdos_acta.strip(), estado_acta))
-
-                        if comp_desc.strip():
-                            cur_w.execute("""
-                                INSERT INTO actas_sop_compromisos (codigo_acta, compromiso, responsable, aprobador, consultado, informado, fecha_limite, estado, avance_pct)
-                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """, (cod_acta.strip(), comp_desc.strip(), comp_resp.strip(), comp_aprob.strip(), "Comité S&OP", "Planeación Central", str(comp_fecha), "Pendiente", 0.0))
-
-                        conn_w.commit()
-                        conn_w.close()
-                        st.success(f"Acta '{cod_acta}' registrada exitosamente.")
-                        st.rerun()
-                    except Exception as err:
-                        st.error(f"Error al registrar acta: {err}")
+                    st.error(msg)
 
 
 def render_actas_module(db: Session):

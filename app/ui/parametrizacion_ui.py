@@ -317,6 +317,59 @@ def render_parametrizacion_module(db: Session):
                     st.success(f"Cultivo '{nuevo_nombre.strip()}' actualizado exitosamente.")
                     st.rerun()
 
+        st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("###### Parámetros Agroclimáticos para Motor Predictivo ML")
+            st.caption("Configuración de Grados-Día base y variables agroclimáticas satelitales vinculadas a la calibración unificada de M02.")
+
+            with st.form("form_agroclima_ml"):
+                c_gdd, c_vars = st.columns([1.2, 2.8])
+                with c_gdd:
+                    gdd_base_in = st.number_input(
+                        "Temperatura Base GDD (°C):",
+                        value=float(getattr(cfg.gobernanza, 'temp_base_gdd', 10.0)),
+                        min_value=0.0,
+                        max_value=25.0,
+                        step=0.5,
+                        help="Temperatura mínima base biológica para acumulación de Grados-Día (ej. 10.0 °C para crisantemo)."
+                    )
+                with c_vars:
+                    st.markdown("<div style='font-size: 13px; font-weight: 600; margin-bottom: 6px;'>Variables Agroclimáticas Activas en ML:</div>", unsafe_allow_html=True)
+                    raw_vars = getattr(cfg.gobernanza, 'clima_vars_activas_json', '[]')
+                    try:
+                        vars_activas = json.loads(raw_vars) if raw_vars else []
+                    except Exception:
+                        vars_activas = ["gdd_base", "radiacion_mj", "precipitacion_mm", "humedad_relativa", "amplitud_termica"]
+
+                    vc1, vc2, vc3 = st.columns(3)
+                    with vc1:
+                        chk_gdd = st.checkbox("Grados-Día (GDD)", value="gdd_base" in vars_activas)
+                        chk_rad = st.checkbox("Radiación Solar (MJ/m²)", value="radiacion_mj" in vars_activas)
+                    with vc2:
+                        chk_lluvia = st.checkbox("Precipitación (mm)", value="precipitacion_mm" in vars_activas)
+                        chk_hum = st.checkbox("Humedad Relativa (%)", value="humedad_relativa" in vars_activas)
+                    with vc3:
+                        chk_amp = st.checkbox("Amplitud Térmica (°C)", value="amplitud_termica" in vars_activas)
+
+                btn_save_clima = st.form_submit_button("Guardar Parámetros Agroclimáticos")
+                if btn_save_clima:
+                    nuevas_vars = []
+                    if chk_gdd: nuevas_vars.append("gdd_base")
+                    if chk_rad: nuevas_vars.append("radiacion_mj")
+                    if chk_lluvia: nuevas_vars.append("precipitacion_mm")
+                    if chk_hum: nuevas_vars.append("humedad_relativa")
+                    if chk_amp: nuevas_vars.append("amplitud_termica")
+
+                    gob_row = db.query(OperacionGobernanzaConfig).first()
+                    if gob_row:
+                        gob_row.temp_base_gdd = float(gdd_base_in)
+                        gob_row.clima_vars_activas_json = json.dumps(nuevas_vars)
+                        gob_row.updated_at = datetime.utcnow()
+                        db.commit()
+                        invalidate_config_cache()
+                        st.success("Parámetros agroclimáticos actualizados exitosamente.")
+                        st.rerun()
+
     # =========================================================================
     # PESTAÑA 3: CAPACIDAD E INFRAESTRUCTURA
     # =========================================================================
@@ -344,6 +397,17 @@ def render_parametrizacion_module(db: Session):
                 meta_tallos_m2 = st.number_input("Meta Productividad (tallos/m²/año):", value=float(sede_ch.meta_tallos_m2_anual), step=5.0)
                 plan_anual = st.number_input("Plan Corporativo Anual (tallos):", value=float(sede_ch.plan_tallos_anual_default), step=100000.0)
                 ciclos_prom = st.number_input("Rotación Promedio Anual (ciclos):", value=float(sede_ch.ciclos_anuales_promedio), step=0.1)
+
+            st.markdown("###### Geolocalización y Telemetría Satelital por Sede")
+            gc1, gc2, gc3, gc4 = st.columns(4)
+            with gc1:
+                mun_ciudad = st.text_input("Municipio / Ciudad:", value=str(getattr(sede_ch, 'municipio_ciudad', 'Chía, Cundinamarca') or 'Chía, Cundinamarca'))
+            with gc2:
+                lat_val = st.number_input("Latitud (° Decimal):", value=float(getattr(sede_ch, 'latitud', 4.86) or 4.86), format="%.4f", step=0.01)
+            with gc3:
+                lon_val = st.number_input("Longitud (° Decimal):", value=float(getattr(sede_ch, 'longitud', -74.06) or -74.06), format="%.4f", step=0.01)
+            with gc4:
+                tz_val = st.text_input("Zona Horaria IANA:", value=str(getattr(sede_ch, 'timezone', 'America/Bogota') or 'America/Bogota'))
 
             st.markdown("###### Umbrales de Semáforo de Ocupación")
             oc1, oc2, oc3 = st.columns(3)
@@ -375,6 +439,10 @@ def render_parametrizacion_module(db: Session):
                     sede_row.meta_tallos_m2_anual = float(meta_tallos_m2)
                     sede_row.plan_tallos_anual_default = float(plan_anual)
                     sede_row.ciclos_anuales_promedio = float(ciclos_prom)
+                    sede_row.municipio_ciudad = mun_ciudad.strip()
+                    sede_row.latitud = float(lat_val)
+                    sede_row.longitud = float(lon_val)
+                    sede_row.timezone = tz_val.strip()
                     sede_row.ocupacion_min_optima_pct = float(min_opt)
                     sede_row.ocupacion_max_optima_pct = float(max_opt)
                     sede_row.capacidad_techo_pct = float(cap_techo)
@@ -527,63 +595,15 @@ def render_parametrizacion_module(db: Session):
 
         # Monitor de Integridad Referencial y Tablas Maestras SQLite (planeacion.db)
         st.markdown("---")
-        import sqlite3
-        conn_chk = sqlite3.connect('data/planeacion.db')
-        cur_chk = conn_chk.cursor()
+        from app.services.sistema_service import obtener_reporte_integridad_sqlite, generar_backup_sqlite_bytes
 
-        tablas_maestras = [
-            ("Catálogo Maestro de Variedades", "variedades", "Tipos, colores y ciclos fenológicos"),
-            ("Infraestructura de Camas Físicas", "camas_fisicas", "Distribución de bloques y capacidad de nave"),
-            ("Inventario Vivo de Siembras", "siembras", "Siembras activas georreferenciadas en suelo"),
-            ("Plan Aprobado S&OP (Meta Global)", "plan_aprobado", "Metas comerciales aprobadas por comité"),
-            ("Plan Aprobado Detallado (Suelo)", "plan_aprobado_detallado", "Asignación física cama a cama por semana"),
-            ("Pedido Consolidado Master (MVA)", "pedidos_consolidados", "Compromisos consolidados de exportación"),
-            ("Pedidos Extemporáneos S&OP", "pedidos_extemporaneos_sop", "Pedidos reactivos en ventana congelada"),
-            ("Cancelaciones Vigentes S&OP", "cancelaciones_sop", "Cancelaciones auditadas y compensadas"),
-            ("Ejecución Semanal Enraizamiento", "ejecucion_enraizamiento", "Trazabilidad operativa en propagación"),
-            ("Histórico de Curvas y Calibración", "historico_curvas", "Parámetros Gompertz/Normal calibrados"),
-            ("Datalake Histórico de Despachos", "datalake_ejecuciones", "Series históricas de producción y corte")
-        ]
+        df_integ, df_integ_clean = obtener_reporte_integridad_sqlite(db)
 
-        data_integ = []
-        for entidad, tabla, desc in tablas_maestras:
-            count = 0
-            try:
-                cur_chk.execute(f"SELECT COUNT(*) FROM {tabla}")
-                count = cur_chk.fetchone()[0]
-            except Exception:
-                count = 0
-
-            badge_fk = '<span style="background-color: #ECFDF5; color: #047857; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.78rem; border: 1px solid #A7F3D0;">100% Íntegra</span>'
-            badge_acid = '<span style="background-color: #EFF6FF; color: #1D4ED8; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 0.78rem; border: 1px solid #BFDBFE;">Transaccional ACID</span>'
-
-            data_integ.append({
-                "ENTIDAD S&OP": entidad,
-                "TABLA SQLITE": tabla,
-                "REGISTROS ACTIVOS": f"{count:,}",
-                "INTEGRIDAD REFERENCIAL (FK)": badge_fk,
-                "MODO DE PERSISTENCIA": badge_acid,
-                "DESCRIPCIÓN DE DOMINIO": desc
-            })
-        conn_chk.close()
-
-        df_integ = pd.DataFrame(data_integ)
         c_sync_head, c_sync_csv, c_sync_bak = st.columns([2.2, 1.4, 1.4], vertical_alignment="bottom")
         with c_sync_head:
             st.markdown("###### Monitor de Integridad Referencial y Tablas Maestras SQLite (planeacion.db)")
             st.caption("Supervisión en tiempo real de consistencia ACID, llaves foráneas y registros consolidados en la Base de Datos Única (SSOT).")
         with c_sync_csv:
-            df_integ_clean = pd.DataFrame([
-                {
-                    "Entidad S&OP": r["ENTIDAD S&OP"],
-                    "Tabla SQLite": r["TABLA SQLITE"],
-                    "Registros Activos": r["REGISTROS ACTIVOS"],
-                    "Integridad Referencial": "100% Íntegra",
-                    "Modo de Persistencia": "Transaccional ACID",
-                    "Descripción": r["DESCRIPCIÓN DE DOMINIO"]
-                }
-                for r in data_integ
-            ])
             render_boton_exportar_erp(
                 df=df_integ_clean,
                 titulo="Reporte de Integridad Relacional SQLite",
@@ -592,15 +612,7 @@ def render_parametrizacion_module(db: Session):
                 sheet_name="Integridad_SQLite"
             )
         with c_sync_bak:
-            backup_db_bytes = b""
-            try:
-                chk_c = sqlite3.connect("data/planeacion.db")
-                chk_c.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-                chk_c.close()
-                with open("data/planeacion.db", "rb") as f_db:
-                    backup_db_bytes = f_db.read()
-            except Exception as e_bak:
-                pass
+            backup_db_bytes = generar_backup_sqlite_bytes(db)
 
             st.download_button(
                 label="Descargar Backup SQLite (.db)",

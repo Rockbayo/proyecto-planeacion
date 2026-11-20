@@ -237,11 +237,12 @@ def render_labores_kpi_cards(tot_camas_desb: int, horas_desb: float, ops_desb: f
 def render_curvas_module(db):
     """Renderiza el Módulo de Rendimiento e Histórico en Campo (Curvas e Índices)."""
 
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
         "Análisis por Flor y Periodo",
         "Ficha Técnica INV",
         "Programación de Labores en Cultivo",
-        "Ingreso y Simulación de Datos"
+        "Ingreso y Simulación de Datos",
+        "Calidad y Pérdidas (Camas Piloto)"
     ])
 
     # =========================================================================
@@ -969,16 +970,19 @@ def render_curvas_module(db):
                 if st.button("Procesar e Integrar Camas Piloto a SQLite", type="primary"):
                     with st.spinner("Validando catálogo maestro e integrando lotes a la base de datos relacional..."):
                         try:
+                            from app.services.piloto_service import parsear_y_guardar_reporte_piloto
                             from app.services.curvas_service import integrar_lotes_camas_piloto
-                            res = integrar_lotes_camas_piloto(archivo.getvalue(), db)
-                            if res["status"] == "error":
-                                st.error(f"{res['mensaje']}")
-                            else:
-                                st.cache_data.clear()
-                                st.session_state['ver_uploader_camas_piloto'] += 1
-                                st.session_state['flash_curvas_success'] = res['mensaje']
-                                st.toast(res['mensaje'])
-                                st.rerun()
+                            from app.core.cache_manager import invalidate_all_sop_caches
+                            
+                            res_piloto = parsear_y_guardar_reporte_piloto(archivo.getvalue(), archivo.name, db=db)
+                            res_hist = integrar_lotes_camas_piloto(archivo.getvalue(), db)
+                            
+                            invalidate_all_sop_caches()
+                            st.session_state['ver_uploader_camas_piloto'] += 1
+                            msg = f"{res_piloto.get('mensaje', '')} | {res_hist.get('mensaje', '')}"
+                            st.session_state['flash_curvas_success'] = msg
+                            st.toast("Camas Piloto integradas con éxito")
+                            st.rerun()
                         except Exception as e:
                             import traceback
                             st.error(f"Error al procesar el archivo: {e}")
@@ -1196,3 +1200,230 @@ def render_curvas_module(db):
                             key="btn_dl_pesos_sim",
                             use_container_width=True
                         )
+
+    # =========================================================================
+    # PESTAÑA 5: CALIDAD Y PÉRDIDAS (CAMAS PILOTO)
+    # Arquitectura Estricta: 0 SQL en UI, delega 100% a app.services.piloto_service
+    # =========================================================================
+    with tab5:
+        st.subheader("Calidad y Pérdidas de Campo (Camas Piloto)")
+        st.caption("Auditoría agronómica de rendimiento comercial, fenología y análisis Pareto de las 13 causales de descarte en ciclos piloto.")
+
+        from app.services.piloto_service import (
+            parsear_y_guardar_reporte_piloto,
+            obtener_resumen_ejecutivo_piloto,
+            obtener_pareto_causales_perdida,
+            obtener_desempeno_por_bloque_y_variedad
+        )
+
+        # 1. Carga de Archivo Excel
+        with st.expander("Ingestar Nuevo Reporte de Camas Piloto (Excel .xlsx)", expanded=False):
+            c_up1, c_up2 = st.columns([3, 1])
+            with c_up1:
+                archivo_piloto = st.file_uploader(
+                    "Seleccione el archivo oficial de Camas Piloto (.xlsx):",
+                    type=["xlsx", "xls"],
+                    key="uploader_piloto_tab5"
+                )
+            with c_up2:
+                st.write("")
+                st.write("")
+                if archivo_piloto is not None:
+                    if st.button("Procesar Reporte", type="primary", use_container_width=True, key="btn_proc_piloto_tab5"):
+                        with st.spinner("Procesando ciclos, cortes y 13 causales de pérdida..."):
+                            res_ing = parsear_y_guardar_reporte_piloto(archivo_piloto.getvalue(), archivo_piloto.name, db=db)
+                            if res_ing.get("status") == "success":
+                                st.success(res_ing.get("mensaje"))
+                                st.toast("Reporte procesado exitosamente")
+                                st.rerun()
+                            else:
+                                st.error(res_ing.get("mensaje", "Error procesando reporte."))
+
+        # 2. Resumen Ejecutivo (4 Fiori KPI Cards)
+        resumen = obtener_resumen_ejecutivo_piloto(db=db)
+        if not resumen.get("tiene_datos", False):
+            st.info("No hay ciclos de camas piloto registrados en SQLite SSOT. Cargue un archivo Excel para habilitar los diagnósticos.")
+        else:
+            rb_val = resumen.get("rendimiento_bruto_pct", 0.0)
+            rn_val = resumen.get("rendimiento_neto_pct", 0.0)
+            mc_val = resumen.get("merma_campo_pct", 0.0)
+            d_desb = resumen.get("dias_promedio_desbotone", 0.0)
+            d_corte = resumen.get("dias_promedio_inicio_corte", 0.0)
+
+            rn_badge = "Óptimo" if rn_val >= 80.0 else "Atención"
+            rn_bg = "#ECFDF5" if rn_val >= 80.0 else "#FEF3C7"
+            rn_color = "#047857" if rn_val >= 80.0 else "#B45309"
+
+            mc_badge = "Bajo Control" if mc_val <= 10.0 else "Crítico"
+            mc_bg = "#ECFDF5" if mc_val <= 10.0 else "#FEE2E2"
+            mc_color = "#047857" if mc_val <= 10.0 else "#DC2626"
+
+            cards_piloto = [
+                {
+                    "title": "RENDIMIENTO BRUTO",
+                    "value": f"{rb_val:.1f}%",
+                    "subvalue": f"{resumen.get('total_brutos', 0):,} tallos",
+                    "badge": f"{resumen.get('total_camas', 0)} Camas",
+                    "subtext": "Producción total biológica en campo"
+                },
+                {
+                    "title": "RENDIMIENTO NETO",
+                    "value": f"{rn_val:.1f}%",
+                    "subvalue": f"{resumen.get('total_comerciales', 0):,} tallos",
+                    "badge": rn_badge,
+                    "badge_bg": rn_bg,
+                    "badge_color": rn_color,
+                    "subtext": "Tallos comerciales aprovechables"
+                },
+                {
+                    "title": "MERMA EN CAMPO",
+                    "value": f"{mc_val:.1f}%",
+                    "subvalue": f"{resumen.get('total_perdidos', 0):,} tallos",
+                    "badge": mc_badge,
+                    "badge_bg": mc_bg,
+                    "badge_color": mc_color,
+                    "subtext": "Descarte fitosanitario y mecánico"
+                },
+                {
+                    "title": "CICLO FENOLÓGICO",
+                    "value": f"{d_desb:.0f} d",
+                    "subvalue": f"1er Corte {d_corte:.0f} d",
+                    "badge": "Días Siembra",
+                    "subtext": f"Ventana a corte: {max(0, d_corte - d_desb):.0f} días"
+                }
+            ]
+            render_fiori_kpi_cards(cards_piloto, margin="6px 0 16px 0")
+
+            # 3. Gráfico de Pareto de las 13 Causales con Filtros
+            st.markdown("#### Análisis de Pérdidas por Causal (Ley de Pareto 80/20)")
+            col_f1, col_f2, col_f3 = st.columns([1.5, 2.5, 2.0])
+            with col_f1:
+                filtro_bloque = st.selectbox("Filtrar por Bloque:", ["Todos", "02", "03", "04", "05", "06"], key="sel_pareto_bloque")
+            with col_f2:
+                desempeno = obtener_desempeno_por_bloque_y_variedad(db=db)
+                df_vars = desempeno.get("por_variedad", pd.DataFrame())
+                lista_vars = ["Todas"] + sorted(df_vars['variedad'].dropna().unique().tolist()) if not df_vars.empty else ["Todas"]
+                filtro_variedad = st.selectbox("Filtrar por Variedad:", lista_vars, key="sel_pareto_var")
+            with col_f3:
+                st.write("")
+                st.caption("Filtros dinámicos procesados en SQLite SSOT.")
+
+            b_arg = None if filtro_bloque == "Todos" else filtro_bloque
+            v_arg = None if filtro_variedad == "Todas" else filtro_variedad
+            df_pareto = obtener_pareto_causales_perdida(bloque=b_arg, variedad=v_arg, db=db)
+
+            if df_pareto.empty or df_pareto['tallos_perdidos'].sum() == 0:
+                st.warning("No hay registros de pérdidas para la combinación de filtros seleccionada.")
+            else:
+                import plotly.graph_objects as go
+                fig_pareto = go.Figure()
+                fig_pareto.add_trace(go.Bar(
+                    x=df_pareto['causal'],
+                    y=df_pareto['tallos_perdidos'],
+                    name="Tallos Perdidos",
+                    marker_color="#DC2626",
+                    yaxis="y1"
+                ))
+                fig_pareto.add_trace(go.Scatter(
+                    x=df_pareto['causal'],
+                    y=df_pareto['pct_acumulado'],
+                    name="% Acumulado (Pareto)",
+                    mode="lines+markers",
+                    line=dict(color="#2563EB", width=2.5),
+                    marker=dict(size=6, color="#1D4ED8"),
+                    yaxis="y2"
+                ))
+                fig_pareto.add_shape(
+                    type="line",
+                    x0=-0.5, x1=len(df_pareto)-0.5,
+                    y0=80, y1=80,
+                    yref="y2",
+                    line=dict(color="#D97706", width=1.5, dash="dash")
+                )
+                fig_pareto.update_layout(
+                    height=380,
+                    margin=dict(l=10, r=10, t=30, b=50),
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                    yaxis=dict(title="Tallos Perdidos", showgrid=True, gridcolor="#E2E8F0"),
+                    yaxis2=dict(
+                        title="% Acumulado",
+                        overlaying="y",
+                        side="right",
+                        range=[0, 105],
+                        ticksuffix="%",
+                        showgrid=False
+                    ),
+                    xaxis=dict(tickangle=-30),
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)"
+                )
+                st.plotly_chart(fig_pareto, use_container_width=True)
+
+            # 4. Desempeño Comparativo: Bruto vs Comercial por Bloque
+            st.markdown("#### Desempeño Agronómico por Bloque y Variedad")
+            df_bloques = desempeno.get("por_bloque", pd.DataFrame())
+            if not df_bloques.empty:
+                col_g1, col_g2 = st.columns([1.5, 1.0])
+                with col_g1:
+                    import plotly.graph_objects as go
+                    fig_b = go.Figure()
+                    fig_b.add_trace(go.Bar(
+                        x=df_bloques['bloque'].astype(str),
+                        y=df_bloques['tallos_brutos'],
+                        name="Tallos Brutos",
+                        marker_color="#93C5FD"
+                    ))
+                    fig_b.add_trace(go.Bar(
+                        x=df_bloques['bloque'].astype(str),
+                        y=df_bloques['tallos_comerciales'],
+                        name="Tallos Comerciales",
+                        marker_color="#10B981"
+                    ))
+                    fig_b.update_layout(
+                        barmode="group",
+                        height=320,
+                        title="Producción Bruta vs Comercial por Bloque",
+                        margin=dict(l=10, r=10, t=35, b=30),
+                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                        yaxis=dict(title="Tallos", showgrid=True, gridcolor="#E2E8F0"),
+                        xaxis=dict(title="Bloque"),
+                        paper_bgcolor="rgba(0,0,0,0)",
+                        plot_bgcolor="rgba(0,0,0,0)"
+                    )
+                    st.plotly_chart(fig_b, use_container_width=True)
+
+                with col_g2:
+                    st.markdown("##### Resumen de Merma por Bloque")
+                    df_b_table = df_bloques[['bloque', 'rendimiento_neto_pct', 'merma_campo_pct', 'alerta_mezcla']].copy()
+                    df_b_table.columns = ['Bloque', 'Neto (%)', 'Merma (%)', 'Pureza']
+                    render_fiori_table_html(
+                        df_b_table,
+                        cols_order=['Bloque', 'Neto (%)', 'Merma (%)', 'Pureza'],
+                        format_dict={'Neto (%)': '{:.1f}%', 'Merma (%)': '{:.1f}%'},
+                        max_height="320px"
+                    )
+
+            # 5. Alertas de Pureza Varietal (Mezcla) y Diagnóstico por Variedad
+            df_vars = desempeno.get("por_variedad", pd.DataFrame())
+            if not df_vars.empty:
+                mezcla_total = df_vars['tallos_mezcla'].sum()
+                if mezcla_total > 0:
+                    vars_mezcla = df_vars[df_vars['tallos_mezcla'] > 0]
+                    st.warning(
+                        f"ALERTA FITOSANITARIA DE PUREZA VARIETAL: Se detectaron {mezcla_total:,} tallos clasificados con la causal 'Mezcla' "
+                        f"en {len(vars_mezcla)} variedades ({', '.join(vars_mezcla['variedad'].tolist()[:5])}). "
+                        f"Verifique la trazabilidad del material vegetal y el saneamiento de camas."
+                    )
+                else:
+                    st.success("Trazabilidad y pureza varietal 100% bajo control: 0 tallos por causal 'Mezcla'.")
+
+                st.markdown("##### Matriz de Rendimiento y Pérdidas por Variedad")
+                df_v_show = df_vars[['variedad', 'camas', 'tallos_comerciales', 'tallos_perdidos', 'rendimiento_neto_pct', 'merma_campo_pct', 'alerta_mezcla']].copy()
+                df_v_show.columns = ['Variedad', 'Camas', 'Comerciales', 'Perdidos', 'Neto (%)', 'Merma (%)', 'Estado Pureza']
+                render_fiori_table_html(
+                    df_v_show,
+                    cols_order=['Variedad', 'Camas', 'Comerciales', 'Perdidos', 'Neto (%)', 'Merma (%)', 'Estado Pureza'],
+                    numeric_cols=['Camas', 'Comerciales', 'Perdidos', 'Neto (%)', 'Merma (%)'],
+                    format_dict={'Comerciales': '{:,.0f}', 'Perdidos': '{:,.0f}', 'Neto (%)': '{:.1f}%', 'Merma (%)': '{:.1f}%'},
+                    max_height="400px"
+                )

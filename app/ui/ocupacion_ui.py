@@ -28,9 +28,9 @@ from app.ui.styles import (
 from app.services.cedula_service import (
     obtener_cedulas_inventario_vivo,
     generar_pdf_cedulas_rollo,
-    generar_cedula_html_card,
-    render_boton_impresion_directa
+    generar_cedula_html_card
 )
+from app.ui.fiori_components import render_boton_impresion_directa
 
 
 def render_ocupacion_module(db):
@@ -118,12 +118,13 @@ def render_ocupacion_module(db):
     # =========================================================================
     # PESTAÑAS DEL MÓDULO (INMEDIATAMENTE DEBAJO DE LAS 4 TARJETAS)
     # =========================================================================
-    tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
         "Censo Físico de Bloques",
         "Curva de Ocupación (52w)",
         "Balance Estacional y Verano",
         "Mapa de Calor Finca",
-        "Cédulas de Cama (100x55)"
+        "Cédulas de Cama (100x55)",
+        "Maestro de Camas (A/B)"
     ])
 
     # =========================================================================
@@ -1147,3 +1148,110 @@ def render_ocupacion_module(db):
                     )
             else:
                 st.warning("No se encontraron camas que coincidan con los filtros seleccionados.")
+
+    # =========================================================================
+    # TAB 6: MAESTRO DE INFRAESTRUCTURA DE CAMAS (BLOQUE -> NAVE -> LADO -> CAMA)
+    # =========================================================================
+    with tab6:
+        from app.services.ocupacion_service import (
+            inicializar_o_generar_maestro_camas,
+            obtener_maestro_camas_df,
+            obtener_resumen_maestro_camas,
+            actualizar_cama_maestro,
+            marcar_nave_baja_maestro,
+        )
+
+        res_maestro = obtener_resumen_maestro_camas(db, semana_corte="S202648")
+        st.markdown("#### Maestro Granular de Infraestructura Física (`maestro_camas_fisicas`)")
+        st.caption(
+            "Catálogo jerárquico Bloque -> Nave -> Lado (A/B) -> Cama (8 camas completas por nave: 4 en Lado A y 4 en Lado B) "
+            f"con transición de {res_maestro['total_activas']:,} camas a {res_maestro['post_transicion']:,} camas desde S202648 "
+            f"({res_maestro['bajas_programadas']} camas / 6 naves en baja programada)."
+        )
+
+        df_res_blq = res_maestro.get("por_bloque", pd.DataFrame())
+        if not df_res_blq.empty:
+            render_fiori_table_html(
+                df_res_blq,
+                cols_order=[
+                    "Bloque", "Naves", "Camas_Activas", "Camas_Lado_A",
+                    "Camas_Lado_B", "Bajas_S202648", "Camas_Post_S202648",
+                    "Area_Estandar_m2", "Area_Total_m2"
+                ],
+                numeric_cols=[
+                    "Naves", "Camas_Activas", "Camas_Lado_A", "Camas_Lado_B",
+                    "Bajas_S202648", "Camas_Post_S202648", "Area_Estandar_m2", "Area_Total_m2"
+                ],
+                format_dict={
+                    "Naves": "{:,.0f}",
+                    "Camas_Activas": "{:,.0f}",
+                    "Camas_Lado_A": "{:,.0f}",
+                    "Camas_Lado_B": "{:,.0f}",
+                    "Bajas_S202648": "{:,.0f}",
+                    "Camas_Post_S202648": "{:,.0f}",
+                    "Area_Estandar_m2": "{:,.3f}",
+                    "Area_Total_m2": "{:,.1f}",
+                },
+                max_height="280px"
+            )
+
+        st.markdown("##### Administración de Bajas por Nave (S202648) y Excepciones Puntuales")
+        c_f1, c_f2, c_f3 = st.columns([1.2, 1.2, 1.6])
+        with c_f1:
+            blq_sel = st.selectbox(
+                "Filtrar Bloque",
+                options=["Todos", "01", "02", "03", "04", "05", "06"],
+                key="maestro_blq_sel"
+            )
+        df_maestro = obtener_maestro_camas_df(db, bloque=blq_sel)
+        naves_disp = ["Todas"] + sorted(df_maestro["Nave"].unique().tolist()) if not df_maestro.empty else ["Todas"]
+        with c_f2:
+            nave_sel = st.selectbox("Filtrar Nave", options=naves_disp, key="maestro_nave_sel")
+        with c_f3:
+            lado_sel = st.selectbox("Filtrar Lado", options=["Todos", "A", "B"], key="maestro_lado_sel")
+
+        df_m_filt = df_maestro.copy()
+        if not df_m_filt.empty:
+            if nave_sel != "Todas":
+                df_m_filt = df_m_filt[df_m_filt["Nave"] == nave_sel]
+            if lado_sel != "Todos":
+                df_m_filt = df_m_filt[df_m_filt["Lado"] == lado_sel]
+            render_fiori_table_html(
+                df_m_filt[["Bloque", "Nave", "Lado", "Cama", "Cama_ID", "Area_m2", "Activa", "Semana_Baja"]].head(120),
+                numeric_cols=["Area_m2", "Activa"],
+                format_dict={"Area_m2": "{:,.3f}", "Activa": "{:.0f}"},
+                max_height="320px"
+            )
+
+        col_adm1, col_adm2 = st.columns(2)
+        with col_adm1:
+            with st.container(border=True):
+                st.markdown("**Programar / Revertir Baja de Nave (8 Camas)**")
+                b_adm = st.selectbox("Bloque Nave", ["01", "02", "03", "04", "05", "06"], key="adm_b_nave")
+                df_b_naves = obtener_maestro_camas_df(db, bloque=b_adm)
+                n_opts = sorted(df_b_naves["Nave"].unique().tolist()) if not df_b_naves.empty else ["01"]
+                n_adm = st.selectbox("Nave", n_opts, key="adm_n_nave")
+                sb_adm = st.text_input("Semana de Baja (vacío para reactivar)", value="S202648", key="adm_sb_nave")
+                if st.button("Aplicar Baja a Nave (8 camas)", key="btn_aplicar_baja_nave"):
+                    res_n = marcar_nave_baja_maestro(db, b_adm, n_adm, semana_baja=sb_adm)
+                    st.success(f"Nave {b_adm}-{n_adm} actualizada ({res_n['actualizadas']} camas).")
+                    st.rerun()
+
+        with col_adm2:
+            with st.container(border=True):
+                st.markdown("**Editar Excepción Puntual por Cama**")
+                if not df_m_filt.empty:
+                    c_opts = {f"B{r['Bloque']} · N{r['Nave']} · {r['Cama_ID']}": r for _, r in df_m_filt.head(80).iterrows()}
+                    c_key = st.selectbox("Cama", list(c_opts.keys()), key="adm_cama_sel")
+                    c_row = c_opts[c_key]
+                    new_area = st.number_input("Área m²", min_value=5.0, max_value=120.0, value=float(c_row["Area_m2"]), step=0.1, key="adm_area_cama")
+                    new_act = st.checkbox("Activa en operación", value=bool(c_row["Activa"] == 1), key="adm_act_cama")
+                    new_sb = st.text_input("Semana Baja Cama", value=str(c_row["Semana_Baja"]), key="adm_sb_cama")
+                    if st.button("Guardar Excepción de Cama", key="btn_guardar_cama_maestro"):
+                        actualizar_cama_maestro(db, c_row["ID"], area_m2=new_area, activa=1 if new_act else 0, semana_baja=new_sb)
+                        st.success(f"Cama {c_row['Cama_ID']} (Bloque {c_row['Bloque']}) actualizada.")
+                        st.rerun()
+                if st.button("Regenerar Malla Estándar (1,168 camas)", key="btn_regen_maestro_camas"):
+                    res_g = inicializar_o_generar_maestro_camas(db, forzar=True)
+                    st.success(f"Malla regenerada: {res_g['total']} camas.")
+                    st.rerun()

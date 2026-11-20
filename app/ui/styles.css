@@ -111,7 +111,8 @@ div[data-testid="stDataFrame"] div,
 /* Ocultar barra de decoración nativa y herramientas de Streamlit para ganar pantalla limpia */
 [data-testid="stDecoration"],
 #MainMenu,
-[data-testid="stToolbar"],
+.stAppDeployButton,
+[data-testid="stAppDeployButton"],
 footer,
 [data-testid="stFooter"] {
     display: none !important;
@@ -119,6 +120,20 @@ footer,
     margin: 0 !important;
     padding: 0 !important;
     visibility: hidden !important;
+}
+
+[data-testid="stToolbar"],
+.stAppToolbar {
+    background: transparent !important;
+    pointer-events: none !important;
+}
+
+[data-testid="stToolbar"] button,
+.stAppToolbar button,
+[data-testid="stExpandSidebarButton"] {
+    pointer-events: auto !important;
+    visibility: visible !important;
+    display: flex !important;
 }
 
 /* Cabecera nativa de Streamlit transparente manteniendo accesible el control de sidebar */
@@ -134,9 +149,12 @@ header[data-testid="stHeader"] {
 header[data-testid="stHeader"] button,
 header[data-testid="stHeader"] [data-testid="stSidebarCollapsedControl"],
 [data-testid="stSidebarCollapsedControl"],
+[data-testid="stSidebarCollapseButton"],
+[data-testid="stSidebarCollapseButton"] button,
 button[data-testid="stSidebarCollapseButton"] {
     pointer-events: auto !important;
     visibility: visible !important;
+    opacity: 1 !important;
     display: flex !important;
     z-index: 1002 !important;
 }
@@ -146,7 +164,9 @@ section[data-testid="stSidebar"] {
     background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
     border-right: 1px solid #CBD5E1 !important;
     box-shadow: inset -1px 0 0 #FFFFFF, 1px 0 4px rgba(15, 23, 42, 0.04) !important;
-    transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    transition: none !important;
+    animation: none !important;
+    overflow-x: hidden !important;
     z-index: 1000 !important;
 }
 
@@ -293,25 +313,40 @@ section[data-testid="stSidebar"][aria-expanded="false"] {
     visibility: visible !important;
     transform: none !important;
     margin-left: 0 !important;
-    width: 64px !important;
-    min-width: 64px !important;
-    max-width: 64px !important;
+    width: 56px !important;
+    min-width: 56px !important;
+    max-width: 56px !important;
     overflow: visible !important;
+    transition: none !important;
+    animation: none !important;
 }
 
 section[data-testid="stSidebar"][aria-expanded="false"] [data-testid="stSidebarUserContent"] {
-    padding: 0.75rem 0.25rem !important;
+    padding: 0 !important;
+    margin-left: -10px !important;
+    width: 56px !important;
+    min-width: 56px !important;
+    max-width: 56px !important;
     overflow: visible !important;
 }
 
 /* Mostrar monograma centrado en el riel colapsado */
 section[data-testid="stSidebar"][aria-expanded="false"] .sidebar-rail-brand {
+    width: 56px !important;
+    padding: 0 !important;
+    margin: 0 auto !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    height: 40px !important;
-    margin-bottom: 8px !important;
+    height: 38px !important;
     cursor: default !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] .sidebar-rail-brand svg {
+    width: 30px !important;
+    height: 30px !important;
+    display: block !important;
+    margin: 0 auto !important;
 }
 
 /* OCULTAR ELEMENTOS SOLO-EXPANDIDO EN MODO RIEL (Cero letras verticales quebradas) */
@@ -334,17 +369,36 @@ section[data-testid="stSidebar"][aria-expanded="false"] hr {
     overflow: hidden !important;
 }
 
-/* BOTONES DE NAVEGACIÓN EN MODO RIEL (64px) */
-section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"] {
+/* BOTONES DE NAVEGACIÓN EN MODO RIEL (56px) */
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"],
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stElementContainer"]:has(div[data-testid="stRadio"]),
+section[data-testid="stSidebar"][aria-expanded="false"] div[role="radiogroup"] {
+    width: 56px !important;
+    max-width: 56px !important;
+    min-width: 56px !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"],
+section[data-testid="stSidebar"][aria-expanded="false"] div[role="radiogroup"] label {
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    width: 48px !important;
-    height: 40px !important;
-    margin: 3px auto !important;
+    width: 44px !important;
+    max-width: 44px !important;
+    min-width: 44px !important;
+    height: 38px !important;
+    margin: 2px auto !important;
     padding: 0 !important;
     border-radius: 6px !important;
     border-left: 3px solid transparent !important;
+    border-right: 3px solid transparent !important;
+    box-sizing: border-box !important;
     cursor: pointer !important;
     position: relative !important;
     overflow: visible !important;
@@ -372,6 +426,7 @@ section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) {
     background: linear-gradient(90deg, #EFF6FF 0%, rgba(239, 246, 255, 0.4) 100%) !important;
     border-left: 3px solid #1D4ED8 !important;
+    border-right: 3px solid transparent !important;
     border-radius: 0 6px 6px 0 !important;
     color: #1D4ED8 !important;
 }
@@ -383,7 +438,7 @@ section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio
 
 /* Recorte preciso para mostrar ÚNICAMENTE el icono centrado en el riel */
 section[data-testid="stSidebar"][aria-expanded="false"] div[data-testid="stRadio"] div[data-testid="stMarkdownContainer"] {
-    width: 32px !important;
+    width: 44px !important;
     height: 32px !important;
     margin: 0 auto !important;
     padding: 0 !important;
@@ -574,8 +629,21 @@ div[data-testid="stVerticalBlock"] {
     gap: 0.50rem !important;
 }
 
+/* Nivelación exacta al píxel de contenedores con borde en stHorizontalBlock (M01 Tab 1) */
 div[data-testid="stHorizontalBlock"] {
     gap: 0.60rem !important;
+    align-items: stretch !important;
+}
+
+div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    display: flex !important;
+    flex-direction: column !important;
+}
+
+div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] > div[data-testid="stVerticalBlock"] {
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
 }
 
 div[data-testid="stVerticalBlockBorderWrapper"] {
@@ -585,6 +653,10 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(15, 23, 42, 0.06) !important;
     padding: 0.55rem 0.85rem !important;
     margin-bottom: 0.35rem !important;
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
 }
 
 /* Streamlit Pills compactas con alto contraste para filtros */
@@ -628,24 +700,25 @@ div[data-testid="stPills"] button[aria-selected="true"] {
     width: calc(100% - 268px) !important;
     right: 0 !important;
     height: 48px !important;
-    background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
-    border-bottom: 1px solid #CBD5E1 !important;
+    background: var(--bg-surface) !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
     z-index: 999 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
     padding: 0 1.25rem !important;
     box-sizing: border-box !important;
-    box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 4px rgba(15, 23, 42, 0.06) !important;
-    transition: left 0.2s cubic-bezier(0.4, 0, 0.2, 1), width 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    box-shadow: var(--card-shadow) !important;
+    transition: none !important;
+    animation: none !important;
 }
 
-/* Alineación dinámica con la barra lateral colapsada (64px) - CERO HUECOS, CERO SOLAPAMIENTO */
+/* Alineación dinámica con la barra lateral colapsada (56px) - CERO HUECOS, CERO SOLAPAMIENTO */
 div[data-testid="stAppViewContainer"]:has(section[data-testid="stSidebar"][aria-expanded="false"]) .fiori-fixed-shellbar,
 .stApp:has(section[data-testid="stSidebar"][aria-expanded="false"]) .fiori-fixed-shellbar,
 body:has(section[data-testid="stSidebar"][aria-expanded="false"]) .fiori-fixed-shellbar {
-    left: 64px !important;
-    width: calc(100% - 64px) !important;
+    left: 56px !important;
+    width: calc(100% - 56px) !important;
     right: 0 !important;
 }
 
@@ -673,12 +746,12 @@ div[data-testid="stAppViewContainer"]:has(section[data-testid="stSidebar"]:not([
 .shellbar-brand-title {
     font-weight: 700 !important;
     font-size: 0.92rem !important;
-    color: #0F172A !important;
+    color: var(--text-primary) !important;
     letter-spacing: -0.01em !important;
 }
 
 .shellbar-sep {
-    color: #94A3B8 !important;
+    color: var(--text-secondary) !important;
     font-size: 0.85rem !important;
 }
 
@@ -686,10 +759,10 @@ div[data-testid="stAppViewContainer"]:has(section[data-testid="stSidebar"]:not([
     font-weight: 600 !important;
     font-size: 0.86rem !important;
     color: #2563EB !important;
-    background: #EFF6FF !important;
+    background: rgba(37, 99, 235, 0.12) !important;
     padding: 2px 8px !important;
     border-radius: 4px !important;
-    border: 1px solid #BFDBFE !important;
+    border: 1px solid var(--border-subtle) !important;
 }
 
 .shellbar-right {
@@ -702,9 +775,9 @@ div[data-testid="stAppViewContainer"]:has(section[data-testid="stSidebar"]:not([
 .shellbar-pill-role {
     font-size: 0.74rem !important;
     font-weight: 600 !important;
-    color: #334155 !important;
-    background: #F1F5F9 !important;
-    border: 1px solid #CBD5E1 !important;
+    color: var(--text-primary) !important;
+    background: var(--bg-surface) !important;
+    border: 1px solid var(--border-subtle) !important;
     padding: 3px 8px !important;
     border-radius: 4px !important;
 }
@@ -1452,4 +1525,16 @@ div[data-testid="stFileUploaderFile"],
 div[data-testid="stFileUploaderPagination"] {
     overflow-x: hidden !important;
     max-width: 100% !important;
+}
+
+/* ==============================================================================
+   10. CAMBIO INSTANTÁNEO DEL PANEL LATERAL (0 ms - CERO DELAY NI DESFASE VISUAL)
+   ============================================================================== */
+section[data-testid="stSidebar"],
+section[data-testid="stSidebar"] *,
+section[data-testid="stMain"],
+[data-testid="stAppViewContainer"],
+.fiori-fixed-shellbar {
+    transition: none !important;
+    animation: none !important;
 }

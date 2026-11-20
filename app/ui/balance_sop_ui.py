@@ -193,8 +193,28 @@ def render_balance_sop_module(db: Session):
     if "flash_snap_per4" in st.session_state:
         st.success(st.session_state.pop("flash_snap_per4"))
 
-    # Barra discreta de herramientas S&OP: Congelar Foto PER4 (W+4)
+    # Barra discreta de herramientas S&OP: Congelar Foto PER4 (W+4) y Gobernanza S&OP
+    from app.services.recepcion_diaria_service import obtener_estado_gobernanza_snapshot
+    gov_snap = obtener_estado_gobernanza_snapshot(semana_corte=semana_actual, db=db)
+    b_txt_m3 = gov_snap.get("badge_texto", "Provisional")
+    b_tipo_m3 = gov_snap.get("badge_tipo", "warning")
+    b_col_m3 = "#166534" if b_tipo_m3 == "success" else "#B45309"
+    b_bg_m3 = "#DCFCE7" if b_tipo_m3 == "success" else "#FEF3C7"
+    b_bor_m3 = "#86EFAC" if b_tipo_m3 == "success" else "#FDE68A"
+
     c_tool_left, c_tool_right = st.columns([3.5, 1.5], vertical_alignment="center")
+    with c_tool_left:
+        st.markdown(
+            f"""
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 0.80rem; font-weight: 600; color: var(--text-primary);">Gobernanza W+4 ({semana_actual}):</span>
+                <span style="font-size: 0.76rem; font-weight: 700; color: {b_col_m3}; background: {b_bg_m3}; border: 1px solid {b_bor_m3}; padding: 2px 7px; border-radius: 4px;">{b_txt_m3}</span>
+                <span style="font-size: 0.72rem; color: var(--text-secondary);">{gov_snap.get('descripcion', '')}</span>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
     with c_tool_right:
         if st.button(
             "Congelar Foto PER4 (W+4)",
@@ -204,13 +224,16 @@ def render_balance_sop_module(db: Session):
             help="Congela la foto oficial de la proyección a 4 semanas (W+4) en SQLite para auditoría de exactitud PER4."
         ):
             from app.services.recepcion_diaria_service import registrar_snapshot_per4
-            res_snap = registrar_snapshot_per4(semana_corte=semana_actual, df_forecast=df_forecast, origen="M03_BOTON_MANUAL", db=db)
-            if res_snap["status"] == "success":
-                st.session_state["flash_snap_per4"] = res_snap["mensaje"]
-                st.toast(res_snap["mensaje"])
-                st.rerun()
-            else:
-                st.warning(res_snap["mensaje"])
+            try:
+                res_snap = registrar_snapshot_per4(semana_corte=semana_actual, df_forecast=df_forecast, origen="M03_BOTON_MANUAL", db=db)
+                if res_snap["status"] == "success":
+                    st.session_state["flash_snap_per4"] = res_snap["mensaje"]
+                    st.toast(res_snap["mensaje"])
+                    st.rerun()
+                else:
+                    st.warning(res_snap["mensaje"])
+            except Exception as e_snap:
+                st.error(f"Bloqueo de Gobernanza: {e_snap}")
 
     # Definir semanas operativas a evaluar en el horizonte
     semanas_cols = sorted([col for col in df_forecast.columns if str(col).startswith('202')])
@@ -225,31 +248,18 @@ def render_balance_sop_module(db: Session):
         st.info("No se encontraron semanas proyectadas dentro del rango seleccionado.")
         return
 
-    # 3. Cargar Plan Maestro de Producción Aprobado (Demanda Comercial) - SQLite First
+    # 3. Cargar Plan Maestro de Producción Aprobado (Demanda Comercial) - SSOT Unificada M01/M03
+    from app.services.balance_service import obtener_serie_plan_maestro_52w
     plan_series_cap = pd.Series(0.0, index=semanas_futuras)
     df_plan_app = pd.DataFrame()
 
     try:
         df_plan_app = obtener_plan_aprobado_df(db)
-        if not df_plan_app.empty and 'Semana' in df_plan_app.columns:
-            col_capacidad = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_plan_app.columns else 'Tallos Pedidos (Plan)'
-
-            def clean_semana(val):
-                if pd.isna(val):
-                    return ""
-                try:
-                    return str(int(float(val)))
-                except Exception:
-                    return str(val).strip()
-
-            df_plan_app['Semana'] = df_plan_app['Semana'].apply(clean_semana)
-
-            if col_capacidad in df_plan_app.columns:
-                df_plan_grp_cap = df_plan_app.groupby('Semana')[col_capacidad].sum()
-                for sem_fut in semanas_futuras:
-                    sem_clean = sem_fut.split(" ")[0]
-                    if sem_clean in df_plan_grp_cap.index:
-                        plan_series_cap[sem_fut] = df_plan_grp_cap[sem_clean]
+        plan_res = obtener_serie_plan_maestro_52w(db, semanas_futuras, df_plan=df_plan_app)
+        plan_series_cap = plan_res["serie_plan"]
+        if not plan_res["df_plan_clean"].empty:
+            df_plan_app = plan_res["df_plan_clean"]
+            df_plan_app["Semana"] = df_plan_app["Semana_str"]
     except Exception as e:
         st.warning(f"No se pudo leer el Plan Aprobado desde SQLite: {e}")
 
@@ -349,6 +359,17 @@ def render_balance_sop_module(db: Session):
     # PESTAÑA 1: BALANCE SEMANAL (3 TRAMOS)
     # =========================================================================
     with tab_balance:
+        c_title_bal, c_chk_ml = st.columns([2.2, 1.8], vertical_alignment="center")
+        with c_title_bal:
+            st.markdown("##### Proyección S&OP Consolidada (3 Tramos)")
+        with c_chk_ml:
+            mostrar_ml_overlay = st.checkbox(
+                "Superponer Proyección Híbrida ML y Banda de Riesgo (P10–P90)",
+                value=False,
+                key="chk_ml_overlay_sop",
+                help="Superpone el pronóstico central ML (P50) y el intervalo de confianza agroclimático P10–P90 sobre las 13 semanas proyectadas."
+            )
+
         # Gráfica Plotly en Paleta Mineral sop_mineral con leyenda superior izquierda
         fig_fc = go.Figure()
 
@@ -357,16 +378,17 @@ def render_balance_sop_module(db: Session):
         fig_fc.add_trace(go.Scatter(
             x=semanas_display,
             y=y_plan_vals,
-            mode='lines',
+            mode='lines+markers',
             name="Plan Maestro (Demanda)",
             legendrank=4,
-            line=dict(color='#0F172A', width=2, dash='dash'),
+            line=dict(color='#0F172A', width=2.5, dash='dash'),
+            marker=dict(size=5, color='#0F172A', symbol='circle'),
             fill='tozeroy',
             fillcolor='rgba(15, 23, 42, 0.04)',
             hovertemplate="<b>%{x}</b><br>Plan Maestro Aprobado: %{y:,.0f} tallos<extra></extra>"
         ))
 
-        # Tramo 1: Inventario Vivo en Suelo (Verde Petróleo #0F766E)
+        # Tramo 1: Inventario Vivo en Suelo (Verde Esmeralda Agronómico #1F7A63)
         if cfg_t1:
             x_t1_disp = [sem_to_display[s] for s in cfg_t1]
             y_t1 = [fc_agrupado.get(s, 0) for s in cfg_t1]
@@ -377,8 +399,8 @@ def render_balance_sop_module(db: Session):
                 mode='lines+markers',
                 name=t1_name,
                 legendrank=1,
-                line=dict(color='#0F766E', width=2.5),
-                marker=dict(size=6, symbol='circle', color='#0F766E', line=dict(width=1, color='#FFFFFF')),
+                line=dict(color='#1F7A63', width=2.5),
+                marker=dict(size=6, symbol='circle', color='#1F7A63', line=dict(width=1, color='#FFFFFF')),
                 hovertemplate="<b>%{x}</b><br>Inventario Vivo en Suelo: %{y:,.0f} tallos<extra></extra>"
             ))
 
@@ -399,7 +421,7 @@ def render_balance_sop_module(db: Session):
                 hovertemplate="<b>%{x}</b><br>Enraizamiento Ejecutado: %{y:,.0f} tallos<extra></extra>"
             ))
 
-        # Tramo 3: Pedido Consolidado MVA (Azul Cobalto #1E40AF)
+        # Tramo 3: Pedido Consolidado MVA (Azul Acero Corporativo #2B5B84)
         if cfg_t3:
             last_pt = cfg_t2[-1] if cfg_t2 else (cfg_t1[-1] if cfg_t1 else None)
             pts_t3 = ([last_pt] if last_pt else []) + cfg_t3
@@ -412,8 +434,8 @@ def render_balance_sop_module(db: Session):
                 mode='lines+markers',
                 name=t3_name,
                 legendrank=3,
-                line=dict(color='#1E40AF', width=2.5),
-                marker=dict(size=6, symbol='circle', color='#1E40AF', line=dict(width=1, color='#FFFFFF')),
+                line=dict(color='#2B5B84', width=2.5),
+                marker=dict(size=6, symbol='circle', color='#2B5B84', line=dict(width=1, color='#FFFFFF')),
                 hovertemplate="<b>%{x}</b><br>Pedido Consolidado MVA: %{y:,.0f} tallos<extra></extra>"
             ))
 
@@ -426,16 +448,82 @@ def render_balance_sop_module(db: Session):
             idx_t2 = semanas_futuras.index(cfg_t2[-1])
             fig_fc.add_vline(x=idx_t2, line_dash='dot', line_color='#94A3B8', opacity=0.5)
 
-        # Aplicar plantilla mineral sop_mineral y forzar leyenda arriba a la izquierda
+        # Superposición de Proyección Híbrida ML y Banda de Riesgo P10-P90 (Fase 3.0 — Etapa 2)
+        if mostrar_ml_overlay:
+            try:
+                from app.services.ml_forecast_service import obtener_predicciones_hibridas_ml
+                df_ml_pred = obtener_predicciones_hibridas_ml(db)
+                if not df_ml_pred.empty:
+                    ml_grp = df_ml_pred.groupby('semana_iso').agg({
+                        'tallos_ml_p50': 'sum',
+                        'tallos_ml_p10': 'sum',
+                        'tallos_ml_p90': 'sum'
+                    }).reset_index()
+
+                    ml_map_p50 = {r['semana_iso']: r['tallos_ml_p50'] for r in ml_grp.to_dict(orient='records')}
+                    ml_map_p10 = {r['semana_iso']: r['tallos_ml_p10'] for r in ml_grp.to_dict(orient='records')}
+                    ml_map_p90 = {r['semana_iso']: r['tallos_ml_p90'] for r in ml_grp.to_dict(orient='records')}
+
+                    sems_ml_target = [s for s in semanas_futuras if (f"S{s}" in ml_map_p50 or str(s) in ml_map_p50)][:13]
+                    if sems_ml_target:
+                        x_ml_disp = [sem_to_display[s] for s in sems_ml_target]
+                        y_p50 = [ml_map_p50.get(f"S{s}", ml_map_p50.get(str(s), 0)) for s in sems_ml_target]
+                        y_p10 = [ml_map_p10.get(f"S{s}", ml_map_p10.get(str(s), 0)) for s in sems_ml_target]
+                        y_p90 = [ml_map_p90.get(f"S{s}", ml_map_p90.get(str(s), 0)) for s in sems_ml_target]
+
+                        # Banda superior P90 (línea invisible de referencia)
+                        fig_fc.add_trace(go.Scatter(
+                            x=x_ml_disp,
+                            y=y_p90,
+                            mode='lines',
+                            line=dict(width=0),
+                            showlegend=False,
+                            hoverinfo='skip'
+                        ))
+                        # Banda inferior P10 sombreada con fill='tonexty'
+                        fig_fc.add_trace(go.Scatter(
+                            x=x_ml_disp,
+                            y=y_p10,
+                            mode='lines',
+                            line=dict(width=0),
+                            fill='tonexty',
+                            fillcolor='rgba(99, 102, 241, 0.15)',
+                            name="Banda de Riesgo ML (P10–P90)",
+                            legendrank=5,
+                            hovertemplate="<b>%{x}</b><br>Banda Riesgo P10–P90: %{y:,.0f} tallos<extra></extra>"
+                        ))
+                        # Línea punteada central P50
+                        fig_fc.add_trace(go.Scatter(
+                            x=x_ml_disp,
+                            y=y_p50,
+                            mode='lines+markers',
+                            name="ML Híbrido (P50)",
+                            legendrank=6,
+                            line=dict(color='#6366F1', width=2.5, dash='dot'),
+                            marker=dict(size=6, symbol='diamond', color='#6366F1', line=dict(width=1, color='#FFFFFF')),
+                            hovertemplate="<b>%{x}</b><br>ML Híbrido Central (P50): %{y:,.0f} tallos<extra></extra>"
+                        ))
+            except Exception as e_ml_plot:
+                logger.warning(f"Error superponiendo ML en gráfico M03: {e_ml_plot}")
+
+        # Aplicar plantilla mineral sop_mineral + estilo IBCS ANTES de fijar márgenes exactos (l=92, r=78)
+        from app.ui.theme_ibcs import (
+            crear_variance_pin_chart,
+            crear_heatmap_cobertura_ibcs,
+            aplicar_estilo_ibcs,
+            get_current_theme
+        )
         fig_fc = estilizar_figura_plotly(fig_fc)
+        fig_fc = aplicar_estilo_ibcs(fig_fc)
+        x_range_m03 = [-0.5, max(0.5, len(semanas_display) - 0.5)]
         fig_fc.update_layout(
             hovermode="x unified",
             height=415,
-            margin=dict(l=40, r=15, t=35, b=30),
+            margin=dict(l=92, r=78, t=42, b=35),
             legend=dict(
                 orientation="h",
                 yanchor="bottom",
-                y=1.12,
+                y=1.10,
                 xanchor="left",
                 x=0,
                 bgcolor="rgba(255,255,255,0.85)",
@@ -445,6 +533,7 @@ def render_balance_sop_module(db: Session):
                 type='category',
                 categoryorder='array',
                 categoryarray=semanas_display,
+                range=x_range_m03,
                 title="Semana Operativa",
                 tickangle=-45,
                 showgrid=True,
@@ -452,7 +541,8 @@ def render_balance_sop_module(db: Session):
                 griddash='dot'
             ),
             yaxis=dict(
-                title="Volumen de Tallos Proyectados",
+                title="Tallos Proyectados",
+                automargin=False,
                 showgrid=True,
                 gridcolor='#E2E8F0',
                 griddash='dot'
@@ -465,6 +555,63 @@ def render_balance_sop_module(db: Session):
         fila_demanda = [plan_series_cap.get(s, 0) for s in semanas_futuras]
         fila_dif = [o - d for o, d in zip(fila_oferta, fila_demanda)]
         fila_cumpl = [(o / d * 100) if d > 0 else (100.0 if o > 0 else 0.0) for o, d in zip(fila_oferta, fila_demanda)]
+
+        # 1. Subgráfico Sincronizado de Alfileres de Varianza (IBCS Variance Pins)
+        fig_pins_m03 = crear_variance_pin_chart(
+            semanas=semanas_display,
+            varianza_tallos=fila_dif,
+            titulo="Brecha Semanal Neta vs. Plan Maestro (IBCS Variance Pins)",
+            height=190,
+            theme=get_current_theme()
+        )
+        fig_pins_m03.update_layout(
+            margin=dict(l=92, r=78, t=35, b=35),
+            xaxis=dict(
+                type='category',
+                categoryorder='array',
+                categoryarray=semanas_display,
+                range=x_range_m03,
+                title="Semana ISO",
+                tickangle=-45,
+            ),
+            yaxis=dict(title="Variación", automargin=False)
+        )
+        st.plotly_chart(fig_pins_m03, width='stretch', config={'displayModeBar': False})
+
+        # Separación limpia entre visuales
+        st.markdown('<div style="margin-top: 12px;"></div>', unsafe_allow_html=True)
+
+        # 2. Heatmap de Riesgo Comercial por Excepción (Semana x Tipo de Flor) — Mismo vector exacto de semanas
+        from app.services.dashboard_service import obtener_matriz_cobertura_y_brecha_ssot
+        sems_eval_heat = semanas_futuras
+        titulo_heat = f"Matriz de Riesgo Comercial — {len(semanas_futuras)} Semanas (S{semanas_futuras[0]}–S{semanas_futuras[-1]}) (% Cobertura × Tipo de Flor)"
+
+        df_heat_data, _ = obtener_matriz_cobertura_y_brecha_ssot(
+            df_fc=df_forecast,
+            df_plan=df_plan_app,
+            semanas=sems_eval_heat,
+            max_semanas=None
+        )
+
+        fig_heat_m03 = crear_heatmap_cobertura_ibcs(
+            df_cobertura=df_heat_data,
+            titulo=titulo_heat,
+            height=240,
+            theme=get_current_theme()
+        )
+        fig_heat_m03.update_layout(
+            margin=dict(l=92, r=78, t=54, b=35),
+            xaxis=dict(
+                type='category',
+                categoryorder='array',
+                categoryarray=semanas_display,
+                range=x_range_m03,
+                tickangle=-45,
+                dtick=1,
+            ),
+            yaxis=dict(autorange="reversed", automargin=False)
+        )
+        st.plotly_chart(fig_heat_m03, width='stretch', config={'displayModeBar': False})
 
         tot_o = sum(fila_oferta)
         tot_d = sum(fila_demanda)
@@ -490,19 +637,21 @@ def render_balance_sop_module(db: Session):
                 sheet_name="Balance_SOP"
             )
 
-        # Renderizado HTML Fiori con columnas Concepto y TOTAL congeladas (Estándar IBCS)
+        # Renderizado HTML Fiori con columnas Concepto (92px) y TOTAL (78px) alineadas a las gráficas
+        tbl_layout = "table-layout: fixed; width: 100%;" if len(semanas_futuras) <= 20 else "width: 100%;"
+        w_col_sem = "box-sizing: border-box;" if len(semanas_futuras) <= 20 else "min-width: 68px; box-sizing: border-box;"
         html_bal = []
         html_bal.append(
             '<div class="fiori-table-container fiori-table-wrapper fiori-table-short" '
             'style="height: auto !important; max-height: 480px !important; min-height: 0 !important; '
             'overflow-y: visible !important; overflow-x: auto !important; padding: 0 !important; '
             'margin: 0 0 0.25rem 0 !important; position: relative !important; overscroll-behavior: contain !important;">'
-            '<table class="fiori-table" style="border-collapse: separate !important; border-spacing: 0 !important; '
+            f'<table class="fiori-table fiori-table-aligned" style="{tbl_layout} border-collapse: separate !important; border-spacing: 0 !important; '
             'height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;">'
             '<thead><tr>'
-            '<th style="padding: 7px 12px; text-align: left; font-weight: 700; white-space: nowrap; '
+            '<th style="width: 92px; min-width: 92px; max-width: 92px; box-sizing: border-box; padding: 7px 6px; text-align: left; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; '
             'border-top: 3px solid transparent; position: sticky; left: 0; top: 0px !important; z-index: 30 !important; '
-            'background-color: #F8FAFC !important; box-shadow: inset 0 1px 0 #CBD5E1, 1px 2px 0 #CBD5E1 !important;">Concepto</th>'
+            'background-color: #F8FAFC !important; box-shadow: inset 0 1px 0 #CBD5E1, 1px 2px 0 #CBD5E1 !important;">CONCEPTO</th>'
         )
         for sem in semanas_futuras:
             sem_lbl = sem_to_display[sem]
@@ -512,43 +661,43 @@ def render_balance_sop_module(db: Session):
                 th_border = "border-top: 3px solid #B45309;"
             else:
                 th_border = "border-top: 3px solid #1E40AF;"
-            html_bal.append(f'<th style="padding: 7px 10px; text-align: right; font-weight: 700; white-space: nowrap; {th_border} position: sticky; top: 0px !important; z-index: 20 !important; background-color: #F8FAFC !important; box-shadow: inset 0 1px 0 #CBD5E1, 0 2px 0 #CBD5E1 !important;">{sem_lbl}</th>')
-        html_bal.append('<th class="th-total" style="padding: 7px 12px; text-align: right; font-weight: 800; white-space: nowrap; border-top: 3px solid var(--border-medium); position: sticky; right: 0; top: 0px !important; z-index: 30 !important; background-color: #E2E8F0 !important; border-left: 2px solid #CBD5E1; box-shadow: inset 0 1px 0 #CBD5E1, -1px 2px 0 #CBD5E1 !important;">TOTAL</th>')
+            html_bal.append(f'<th class="th-sem-aligned" style="{w_col_sem} padding: 7px 4px; text-align: center; font-weight: 700; font-size: 11px; white-space: nowrap; {th_border} position: sticky; top: 0px !important; z-index: 20 !important; background-color: #F8FAFC !important; box-shadow: inset 0 1px 0 #CBD5E1, 0 2px 0 #CBD5E1 !important;">{sem_lbl}</th>')
+        html_bal.append('<th class="th-total" style="width: 78px; min-width: 78px; max-width: 78px; box-sizing: border-box; padding: 7px 6px; text-align: right; font-weight: 800; white-space: nowrap; border-top: 3px solid var(--border-medium); position: sticky; right: 0; top: 0px !important; z-index: 30 !important; background-color: #E2E8F0 !important; border-left: 2px solid #CBD5E1; box-shadow: inset 0 1px 0 #CBD5E1, -1px 2px 0 #CBD5E1 !important;">TOTAL</th>')
         html_bal.append('</tr></thead><tbody>')
 
         # Fila 1: Oferta
         html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
-                        '<td style="position: sticky; left: 0; z-index: 5; background: var(--bg-surface) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Oferta de Cosecha (Tallos)</td>')
+                        '<td title="Oferta de Cosecha (Tallos)" style="width: 92px; min-width: 92px; max-width: 92px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; position: sticky; left: 0; z-index: 5; background: var(--bg-surface) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 6px; font-weight: 600; font-size: 11px; color: var(--text-primary); white-space: nowrap;">Oferta</td>')
         for val in fila_oferta:
-            html_bal.append(f'<td style="padding: 6px 10px; text-align: right; color: #1E293B; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
-        html_bal.append(f'<td style="position: sticky; right: 0; z-index: 5; background: #F8FAFC !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 12px; text-align: right; color: #1E293B; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_o:,.0f}</td></tr>')
+            html_bal.append(f'<td style="{w_col_sem} padding: 6px 4px; text-align: center; font-size: 11px; color: #1E293B; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
+        html_bal.append(f'<td style="width: 78px; min-width: 78px; max-width: 78px; box-sizing: border-box; position: sticky; right: 0; z-index: 5; background: #F8FAFC !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 6px; text-align: right; font-size: 11px; color: #1E293B; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_o:,.0f}</td></tr>')
 
         # Fila 2: Plan
         html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);">'
-                        '<td style="position: sticky; left: 0; z-index: 5; background: var(--bg-subtle) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Plan Maestro de Producción (Tallos)</td>')
+                        '<td title="Plan Maestro de Producción (Tallos)" style="width: 92px; min-width: 92px; max-width: 92px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; position: sticky; left: 0; z-index: 5; background: var(--bg-subtle) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 6px; font-weight: 600; font-size: 11px; color: var(--text-primary); white-space: nowrap;">Plan Maestro</td>')
         for val in fila_demanda:
-            html_bal.append(f'<td style="padding: 6px 10px; text-align: right; color: #0F172A; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
-        html_bal.append(f'<td style="position: sticky; right: 0; z-index: 5; background: #F8FAFC !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 12px; text-align: right; color: #0F172A; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_d:,.0f}</td></tr>')
+            html_bal.append(f'<td style="{w_col_sem} padding: 6px 4px; text-align: center; font-size: 11px; color: #0F172A; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:,.0f}</td>')
+        html_bal.append(f'<td style="width: 78px; min-width: 78px; max-width: 78px; box-sizing: border-box; position: sticky; right: 0; z-index: 5; background: #F8FAFC !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 6px; text-align: right; font-size: 11px; color: #0F172A; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_d:,.0f}</td></tr>')
 
         # Fila 3: Diferencia
         html_bal.append('<tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle);">'
-                        '<td style="position: sticky; left: 0; z-index: 5; background: var(--bg-surface) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">Diferencia / Brecha (Tallos)</td>')
+                        '<td title="Diferencia / Brecha (Tallos)" style="width: 92px; min-width: 92px; max-width: 92px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; position: sticky; left: 0; z-index: 5; background: var(--bg-surface) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 6px; font-weight: 600; font-size: 11px; color: var(--text-primary); white-space: nowrap;">Brecha (Tallos)</td>')
         for val in fila_dif:
             c_dif = "#DC2626" if val < 0 else ("#047857" if val > 0 else "#64748B")
             bg_c = "background-color: #FEF2F2;" if val < 0 else ("background-color: #ECFDF5;" if val > 0 else "")
-            html_bal.append(f'<td style="padding: 6px 10px; text-align: right; color: {c_dif}; {bg_c} font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:+,.0f}</td>')
+            html_bal.append(f'<td style="{w_col_sem} padding: 6px 4px; text-align: center; font-size: 11px; color: {c_dif}; {bg_c} font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:+,.0f}</td>')
         tot_c_dif = "#DC2626" if tot_dif < 0 else ("#047857" if tot_dif > 0 else "#64748B")
         tot_bg_dif = "#FEF2F2" if tot_dif < 0 else ("#ECFDF5" if tot_dif > 0 else "var(--bg-subtle)")
-        html_bal.append(f'<td style="position: sticky; right: 0; z-index: 5; background: {tot_bg_dif} !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 12px; text-align: right; color: {tot_c_dif}; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_dif:+,.0f}</td></tr>')
+        html_bal.append(f'<td style="width: 78px; min-width: 78px; max-width: 78px; box-sizing: border-box; position: sticky; right: 0; z-index: 5; background: {tot_bg_dif} !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 6px; text-align: right; font-size: 11px; color: {tot_c_dif}; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_dif:+,.0f}</td></tr>')
 
         # Fila 4: % Cumplimiento
         html_bal.append('<tr style="background: var(--bg-subtle); border-bottom: 2px solid var(--border-medium);">'
-                        '<td style="position: sticky; left: 0; z-index: 5; background: var(--bg-subtle) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">% Cumplimiento</td>')
+                        '<td title="% Cumplimiento" style="width: 92px; min-width: 92px; max-width: 92px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; position: sticky; left: 0; z-index: 5; background: var(--bg-subtle) !important; box-shadow: 1px 0 0 #CBD5E1; padding: 6px 6px; font-weight: 600; font-size: 11px; color: var(--text-primary); white-space: nowrap;">% Cumpl.</td>')
         for val in fila_cumpl:
             col_p = "#047857" if val >= 95 else ("#D97706" if val >= 85 else "#DC2626")
-            html_bal.append(f'<td style="padding: 6px 10px; text-align: right; color: {col_p}; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:.1f}%</td>')
+            html_bal.append(f'<td style="{w_col_sem} padding: 6px 4px; text-align: center; font-size: 11px; color: {col_p}; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;">{val:.1f}%</td>')
         tot_col_p = "#047857" if tot_c >= 95 else ("#D97706" if tot_c >= 85 else "#DC2626")
-        html_bal.append(f'<td style="position: sticky; right: 0; z-index: 5; background: #EFF6FF !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 12px; text-align: right; color: {tot_col_p}; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_c:.1f}%</td></tr>')
+        html_bal.append(f'<td style="width: 78px; min-width: 78px; max-width: 78px; box-sizing: border-box; position: sticky; right: 0; z-index: 5; background: #EFF6FF !important; border-left: 2px solid #CBD5E1; box-shadow: -1px 0 0 #CBD5E1; padding: 6px 6px; text-align: right; font-size: 11px; color: {tot_col_p}; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">{tot_c:.1f}%</td></tr>')
 
         html_bal.append('</tbody></table></div>')
         st.html("".join(html_bal))

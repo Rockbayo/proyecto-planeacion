@@ -17,16 +17,16 @@ from app.ui.styles import generar_archivo_erp_xls, modal_previsualizacion_erp, r
 
 PAGE_FRIENDLY_LABELS = {
     "Inicio / Dashboard S&OP": ":material/dashboard: Inicio / Dashboard S&OP",
-    "Precisión y Calibración S&OP": ":material/tune: Precisión y Calibración S&OP",
-    "Balance de Oferta y Demanda S&OP": ":material/trending_up: Balance de Oferta y Demanda S&OP",
+    "Precisión y Calibración S&OP": ":material/target: Precisión y Calibración S&OP",
+    "Balance de Oferta y Demanda S&OP": ":material/balance: Balance de Oferta y Demanda S&OP",
     "Capacidad y Ocupación": ":material/grid_view: Capacidad y Ocupación",
-    "Programación de Enraizamiento": ":material/category: Programación de Enraizamiento",
-    "Abastecimiento de Esquejes": ":material/eco: Abastecimiento de Esquejes",
-    "Curvas e Índices (Campo)": ":material/timeline: Curvas e Índices (Campo)",
-    "Comité y Actas S&OP": ":material/inventory_2: Comité y Actas S&OP",
-    "Programación y Corte Diario": ":material/event_available: Programación y Corte Diario",
-    "Parametrización y Gobernanza": ":material/settings_applications: Parametrización y Gobernanza",
-    "Gestión de Usuarios": ":material/admin_panel_settings: Gestión de Usuarios"
+    "Programación de Enraizamiento": ":material/spa: Programación de Enraizamiento",
+    "Abastecimiento de Esquejes": ":material/inventory_2: Abastecimiento de Esquejes",
+    "Curvas e Índices (Campo)": ":material/trending_up: Curvas e Índices (Campo)",
+    "Comité y Actas S&OP": ":material/groups: Comité y Actas S&OP",
+    "Programación y Corte Diario": ":material/content_cut: Programación y Corte Diario",
+    "Parametrización y Gobernanza": ":material/tune: Parametrización y Gobernanza",
+    "Gestión de Usuarios": ":material/shield: Gestión de Usuarios"
 }
 
 ALL_MODULES = list(PAGE_FRIENDLY_LABELS.keys())
@@ -51,7 +51,7 @@ def get_ingor_logo_svg(variant: str = "horizontal", height: int = 26, uid: str =
     import re
     if variant == "isotipo":
         width = int(height)
-        raw_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="{width}" height="{height}" fill="none" style="vertical-align: middle; display: inline-block;">
+        raw_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="{width}" height="{height}" fill="none" style="vertical-align: middle; display: block; margin: 0 auto;">
 <polygon points="70,10 124,40 124,100 70,130 16,100 16,40" fill="none" stroke="#0F172A" stroke-width="6" stroke-linejoin="round"/>
 <g stroke="#0F172A" stroke-width="3.2" stroke-linecap="round">
 <line x1="38" y1="52" x2="66" y2="34"/>
@@ -142,8 +142,8 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
     cfg = get_config()
 
     with st.sidebar:
-        # 1. Isotipo oficial de marca exclusivo para modo riel (64px)
-        logo_rail = get_ingor_logo_svg("isotipo", height=28, uid="rail")
+        # 1. Isotipo oficial de marca exclusivo para modo riel (56px)
+        logo_rail = get_ingor_logo_svg("isotipo", height=30, uid="rail")
         st.markdown(f'<div class="sidebar-rail-brand">{logo_rail}</div>', unsafe_allow_html=True)
 
         # 2. Encabezado completo visible únicamente en modo expandido (240px)
@@ -164,10 +164,10 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
         if user and user.get("username"):
             st.markdown(
                 f"""
-                <div class="sidebar-expanded-only" style="background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%); border: 1px solid #CBD5E1; border-radius: 6px; padding: 10px 12px; margin-top: 8px; margin-bottom: 8px; box-shadow: inset 0 1px 0 #FFFFFF, 0 1px 3px rgba(15, 23, 42, 0.05);">
+                <div class="sidebar-expanded-only" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 10px 12px; margin-top: 8px; margin-bottom: 8px; box-shadow: var(--card-shadow);">
                     <div style="font-size: 0.86rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{user.get('nombre', user.get('username'))}</div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
-                        <span style="font-size: 0.72rem; padding: 2px 7px; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; border-radius: 4px; font-weight: 600;">{user.get('rol', 'Operador')}</span>
+                        <span style="font-size: 0.72rem; padding: 2px 7px; background: rgba(0, 87, 210, 0.12); color: var(--accent-primary, #0057D2); border: 1px solid var(--border-subtle); border-radius: 4px; font-weight: 600;">{user.get('rol', 'Operador')}</span>
                         <span style="font-size: 0.72rem; color: var(--text-secondary);">@{user.get('username')}</span>
                     </div>
                 </div>
@@ -195,19 +195,19 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
             on_change=_on_sidebar_nav
         )
 
-        # Tarjeta Fiori: Estado del Motor S&OP (Fiori Horizon Enterprise)
+        # Tarjeta Fiori: Estado del Motor S&OP (Fiori Horizon Enterprise - 2 Líneas)
         engine_card_html = """
-        <div class="sidebar-expanded-only" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 6px 10px; margin-top: 4px; margin-bottom: 4px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);">
+        <div class="sidebar-expanded-only" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 6px 10px; margin-top: 4px; margin-bottom: 4px; box-shadow: var(--card-shadow);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
-                <span style="font-size: 0.67rem; font-weight: 800; color: #334155; letter-spacing: 0.03em;">MOTOR S&OP ENTERPRISE</span>
+                <span style="font-size: 0.67rem; font-weight: 800; color: var(--text-secondary); letter-spacing: 0.03em;">MOTOR S&OP ENTERPRISE</span>
                 <span style="width: 6px; height: 6px; border-radius: 50%; background: #16A34A; display: inline-block;"></span>
             </div>
-            <div style="font-size: 0.70rem; font-weight: 600; color: #1E293B; margin-bottom: 2px;">
-                Corte Vigente: <span style="color: #1D4ED8;">S202647 (Piedra 24w)</span>
+            <div style="font-size: 0.70rem; color: var(--text-primary); margin-bottom: 1px; display: flex; justify-content: space-between;">
+                <span>Corte: <b>S202647 · Piedra 24w</b></span>
             </div>
-            <div style="display: flex; justify-content: space-between; font-size: 0.66rem; color: #64748B;">
-                <span>Infraestructura: <b>1,168 &rarr; 1,120 cam</b></span>
-                <span>Base de Datos: <b>32 tablas SQLite OK</b></span>
+            <div style="font-size: 0.67rem; color: var(--text-secondary); display: flex; justify-content: space-between;">
+                <span>Capacidad: <b>1,120 camas</b></span>
+                <span style="color: #16A34A; font-weight: 600;">SQLite SSOT</span>
             </div>
         </div>
         """
@@ -217,20 +217,20 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
         logo_foot = get_ingor_logo_svg("horizontal", height=18)
         credits_html = f"""
         <div class="sidebar-footer-card sidebar-expanded-only">
-            <div class="sidebar-credits-card">
+            <div class="sidebar-credits-card" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 6px 10px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; line-height: 1;">
                     <div style="display: flex; align-items: center;">
                         {logo_foot}
                     </div>
                     <div style="display: flex; align-items: center; gap: 3px;">
-                        <span style="font-size: 0.62rem; font-weight: 700; color: #1D4ED8; background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 3px; padding: 0px 4px; letter-spacing: 0.02em;">v2.6 Enterprise</span>
+                        <span style="font-size: 0.62rem; font-weight: 700; color: #2563EB; background: rgba(0, 87, 210, 0.12); border: 1px solid var(--border-subtle); border-radius: 3px; padding: 0px 4px; letter-spacing: 0.02em;">v2.6 Enterprise</span>
                         <span style="width: 5px; height: 5px; border-radius: 50%; background: #16A34A; display: inline-block;" title="SQLite SSOT"></span>
                     </div>
                 </div>
-                <div style="font-size: 0.68rem; color: #334155; margin-bottom: 1px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    Arquitectura e Ingenier&iacute;a: <b style="color: #0F172A; font-weight: 700;">Ing. Oscar Robayo</b>
+                <div style="font-size: 0.68rem; color: var(--text-secondary); margin-bottom: 1px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Arquitectura e Ingenier&iacute;a: <b style="color: var(--text-primary); font-weight: 700;">Ing. Oscar Robayo</b>
                 </div>
-                <div style="font-size: 0.66rem; color: #64748B; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                <div style="font-size: 0.66rem; color: var(--text-secondary); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                     Licencia Corporativa: Jardines de Ch&iacute;a S.A.S.
                 </div>
             </div>
@@ -268,10 +268,10 @@ def render_fiori_app_header(
     week_str = f"S{iso_week} • {iso_year}"
 
     badge_styles = {
-        "ok": "background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; font-weight: 700;",
-        "info": "background: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE; font-weight: 700;",
-        "warn": "background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; font-weight: 700;",
-        "err": "background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-weight: 700;"
+        "ok": "background: rgba(22, 163, 74, 0.15); color: #16A34A; border: 1px solid rgba(22, 163, 74, 0.35); font-weight: 700;",
+        "info": "background: rgba(37, 99, 235, 0.15); color: #2563EB; border: 1px solid rgba(37, 99, 235, 0.35); font-weight: 700;",
+        "warn": "background: rgba(217, 119, 6, 0.15); color: #D97706; border: 1px solid rgba(217, 119, 6, 0.35); font-weight: 700;",
+        "err": "background: rgba(220, 38, 38, 0.15); color: #DC2626; border: 1px solid rgba(220, 38, 38, 0.35); font-weight: 700;"
     }
     badge_style = badge_styles.get(status_type, badge_styles["info"])
     title_attr = f'title="{html.escape(status_tooltip)}"' if status_tooltip else f'title="{html.escape(status_badge)}"'
@@ -282,17 +282,23 @@ def render_fiori_app_header(
     <div class="fiori-fixed-shellbar">
         <div class="shellbar-left" style="display: flex; align-items: center; gap: 8px;">
             {logo_iso}
-            <span class="shellbar-brand-title">INGOR Planning</span>
-            <span class="shellbar-sep">/</span>
-            <span class="shellbar-module-badge">{title}</span>
+            <span class="shellbar-brand-title" style="color: var(--text-primary); font-weight: 700; font-size: 0.95rem;">INGOR Planning</span>
+            <span class="shellbar-sep" style="color: var(--text-secondary);">/</span>
+            <span class="shellbar-module-badge" style="background: rgba(0, 87, 210, 0.12); color: var(--accent-primary, #0057D2); border: 1px solid var(--border-subtle);">{title}</span>
         </div>
         <div class="shellbar-right">
-            <span class="shellbar-pill-week">{week_str}</span>
-            <span class="shellbar-pill-role">{user_role}</span>
+            <span class="shellbar-pill-week" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle);">{week_str}</span>
+            <span class="shellbar-pill-role" style="background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border-subtle);">{user_role}</span>
             <span class="shellbar-pill-status" style="{badge_style}" {title_attr}>{status_badge}</span>
         </div>
     </div>
     """
+
+    if "modo_comite" not in st.session_state:
+        st.session_state["modo_comite"] = False
+    if "executive_focus_mode" not in st.session_state:
+        st.session_state["executive_focus_mode"] = False
+
     st.markdown(shellbar_html, unsafe_allow_html=True)
     return "Default"
 
@@ -382,32 +388,8 @@ def render_dashboard_kpi_cards(engine, db):
     4. Plantas Vivas en Suelo (barra segmentada por flor y densidad plantas/m²).
     Incluye un desplegable discreto con el resumen tabular por tipo de flor.
     """
-    df_metrics = pd.read_sql(
-        """
-        SELECT 
-            count(distinct s.variedad_id) as vars_activas,
-            count(s.id) as camas, 
-            sum(s.plantas_sembradas) as plantas, 
-            sum(s.area_m2) as area_ocupada 
-        FROM siembras s
-        """,
-        engine
-    )
-
-    df_flor = pd.read_sql(
-        """
-        SELECT v.flor as "Flor",
-               count(distinct v.id) as "Variedades",
-               count(s.id) as "Lotes",
-               sum(s.plantas_sembradas) as "Plantas",
-               round(sum(s.area_m2), 1) as "Area_m2"
-        FROM siembras s
-        JOIN variedades v ON s.variedad_id = v.id
-        GROUP BY v.flor
-        ORDER BY "Plantas" DESC
-        """,
-        engine
-    )
+    from app.repositories.siembra_repository import SiembraRepository
+    df_metrics, df_flor = SiembraRepository.obtener_resumen_ocupacion_suelo(engine)
 
     vars_activas = int(df_metrics['vars_activas'].iloc[0]) if not df_metrics.empty and pd.notnull(df_metrics['vars_activas'].iloc[0]) else 0
     total_camas = int(df_metrics['camas'].iloc[0]) if not df_metrics.empty and pd.notnull(df_metrics['camas'].iloc[0]) else 0
@@ -558,6 +540,16 @@ def render_dashboard_kpi_cards(engine, db):
             )
         else:
             st.info("No hay datos de siembras registradas en el plano actual.")
+
+
+def render_boton_impresion_directa(cedulas: list, disabled: bool = False, disabled_reason: str = None) -> None:
+    """Renderiza el botón de impresión directa JS en el navegador vía Streamlit."""
+    import streamlit.components.v1 as components
+    from app.services.cedula_service import generar_html_boton_impresion_directa
+    html_str = generar_html_boton_impresion_directa(cedulas, disabled, disabled_reason)
+    if html_str:
+        components.html(html_str, height=44)
+
 
 
 

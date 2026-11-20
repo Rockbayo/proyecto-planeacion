@@ -25,10 +25,13 @@ st.set_page_config(
     page_title="INGOR Planning | S&OP Platform",
     layout="wide",
     page_icon=FAVICON_PATH,
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed"
 )
 
 aplicar_tema_invernadero_industrial()
+
+from app.ui.theme_ibcs import inject_theme_and_ibcs_css
+inject_theme_and_ibcs_css()
 
 
 # Obtener sesión limpia para el render del script
