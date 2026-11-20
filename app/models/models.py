@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, Date, DateTime, ForeignKey, Enum, CheckConstraint, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Float, Boolean, Date, DateTime, ForeignKey, Enum, CheckConstraint, UniqueConstraint, Index, Text
 from sqlalchemy.orm import relationship
 import enum
 from datetime import datetime
@@ -214,6 +214,31 @@ class CamaFisica(Base):
     cortinas = Column(Float, nullable=False, default=10.0)
     lineas = Column(Float, nullable=True)                               # Conteo físico de líneas
     lineas_cortina = Column(Float, nullable=True)                       # Ratio: Lineas / Cortinas
+
+
+class MaestroCamaFisica(Base):
+    """
+    Catálogo maestro granular de infraestructura física por cama (Bloque -> Nave -> Lado -> Cama).
+    Incluye llave de cruce rápido (bloque, cama_id) con formato '063 B' / '068 A',
+    área estándar por bloque y control de vigencia (activa, semana_baja).
+    """
+    __tablename__ = "maestro_camas_fisicas"
+
+    id = Column(Integer, primary_key=True, index=True)
+    sede = Column(String(10), default="CH", nullable=False)
+    bloque = Column(String(5), index=True, nullable=False)               # '01' a '06'
+    nave = Column(String(5), index=True, nullable=False)                 # '01' a '30'
+    lado = Column(String(2), nullable=False)                             # 'A' o 'B'
+    cama = Column(String(5), nullable=False)                             # '001' a '120'
+    cama_id = Column(String(10), index=True, nullable=False)             # '063 B', '068 A'
+    area_m2 = Column(Float, nullable=False, default=58.625)
+    activa = Column(Integer, nullable=False, default=1)                  # 1 / 0
+    semana_baja = Column(String(10), nullable=True, index=True)          # ej. 'S202648'
+
+    __table_args__ = (
+        UniqueConstraint("sede", "bloque", "nave", "lado", "cama", name="uq_maestro_camas_fisicas_ubicacion"),
+        Index("ix_maestro_camas_bloque_cama_id", "bloque", "cama_id"),
+    )
 
 
 class SiembraActiva(Base):
@@ -660,6 +685,31 @@ class RecepcionDiariaPoscosecha(Base):
     fecha_carga = Column(DateTime, default=datetime.utcnow)
 
 
+class RecepcionDiariaCama(Base):
+    """
+    Registro diario granular por cama física (Bloque + Cama Id A/B + Variedad + Fecha).
+    Cada registro con lado A o B representa 1.0 cama física completa.
+    Garantiza idempotencia estricta mediante UNIQUE(bloque, cama_id, variedad, fecha).
+    """
+    __tablename__ = "recepcion_diaria_cama"
+    __table_args__ = (
+        UniqueConstraint("bloque", "cama_id", "variedad", "fecha", name="uq_recep_cama_bloque_cid_var_fecha"),
+        Index("ix_recep_cama_var_fecha", "variedad", "fecha"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    fecha = Column(String(10), nullable=False, index=True)          # YYYY-MM-DD
+    semana_iso = Column(String(10), nullable=False, index=True)     # SYYYYWW
+    dia_semana = Column(Integer, nullable=False)                    # 0=Lun .. 6=Dom
+    bloque = Column(String(10), nullable=False, index=True)         # '01'..'06'
+    cama_id = Column(String(10), nullable=False, index=True)        # '063 B', '065 A'
+    variedad = Column(String(100), nullable=False, index=True)
+    tallos = Column(Integer, nullable=False)
+    cama_valida_maestro = Column(Integer, nullable=False, default=1)
+    fuente_archivo = Column(String(255), nullable=True)
+    fecha_carga = Column(DateTime, default=datetime.utcnow)
+
+
 class SnapshotProyeccionPER4(Base):
     """
     Fotografía congelada de proyecciones S&OP a 4 semanas (W+4) para calibración de exactitud PER4.
@@ -675,7 +725,9 @@ class SnapshotProyeccionPER4(Base):
     variedad = Column(String(100), nullable=False, index=True)
     tallos_proyectados = Column(Integer, nullable=False)
     origen = Column(String(50), default="M03_AUTO")
+    estado_cierre = Column(String(20), default="PROVISIONAL")
     fecha_snapshot = Column(DateTime, default=datetime.utcnow)
+    ultima_actualizacion = Column(DateTime, default=datetime.utcnow)
 
 
 class PerfilBiologicoCorteDiario(Base):
@@ -690,3 +742,128 @@ class PerfilBiologicoCorteDiario(Base):
     peso_pct = Column(Float, nullable=False)
     n_semanas = Column(Integer, nullable=False)
     fecha_actualizacion = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# =========================================================================
+# FASE 3.0 — ETAPA 2: TELEMETRÍA AGROCLIMÁTICA POR SEDE Y MOTOR HÍBRIDO ML
+# =========================================================================
+
+class ClimaDiarioSede(Base):
+    """
+    Datos agroclimáticos diarios parametrizados por Sede (Open-Meteo API).
+    Incluye grados-día (GDD), radiación solar acumulada, precipitación, humedad y amplitud térmica.
+    """
+    __tablename__ = "clima_diario_sede"
+
+    sede_id = Column(String(20), primary_key=True, default="CH")
+    fecha = Column(String(10), primary_key=True) # YYYY-MM-DD
+    semana_iso = Column(String(10), nullable=False, index=True) # SYYYYWW
+    temp_max = Column(Float, nullable=True)
+    temp_min = Column(Float, nullable=True)
+    temp_media = Column(Float, nullable=True)
+    gdd_base = Column(Float, nullable=True)
+    radiacion_mj = Column(Float, nullable=True)
+    precipitacion_mm = Column(Float, nullable=True)
+    humedad_relativa = Column(Float, nullable=True)
+    amplitud_termica = Column(Float, nullable=True)
+    tipo_dato = Column(String(20), default="HISTORICO") # HISTORICO o PRONOSTICO
+    fecha_sync = Column(DateTime, default=datetime.utcnow)
+
+
+# Alias de compatibilidad
+ClimaDiarioChia = ClimaDiarioSede
+
+
+class MLModeloMetadata(Base):
+    """
+    Metadatos reales y trazabilidad del modelo de Machine Learning híbrido.
+    Almacena el estado ('CALIBRADO' o 'PENDIENTE_INGESTA'), métricas de backtesting,
+    y pesos reales de importancia de variables calculados en SQLite sin hardcoding.
+    """
+    __tablename__ = "ml_modelo_metadata"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    estado = Column(String(50), nullable=False, default="CALIBRADO")
+    sede_id = Column(String(20), default="CH")
+    wape_bio_backtest = Column(Float, nullable=True)
+    wape_ml_backtest = Column(Float, nullable=True)
+    mejora_precision_pct = Column(Float, nullable=True)
+    total_skus_proyectados = Column(Integer, default=0)
+    semanas_evaluadas_backtest = Column(Integer, default=0)
+    drivers_json = Column(Text, nullable=True)
+    semana_clima_referencia = Column(String(10), nullable=True)
+    gdd_semanal_ref = Column(Float, nullable=True)
+    radiacion_semanal_ref = Column(Float, nullable=True)
+    lluvia_semanal_ref = Column(Float, nullable=True)
+    rolling_metrics_json = Column(Text, nullable=True)
+    fecha_entrenamiento = Column(DateTime, default=datetime.utcnow)
+
+
+class MLPrediccionesHibridas(Base):
+    """
+    Pronósticos híbridos fenológico-climáticos generados por Gradient Boosting (Poisson/Quantile).
+    Contiene la proyección central P50 y el intervalo de riesgo biológico (P10 - P90).
+    """
+    __tablename__ = "ml_predicciones_hibridas"
+
+    semana_iso = Column(String(10), primary_key=True)
+    variedad = Column(String(100), primary_key=True)
+    tallos_biologico = Column(Integer, nullable=False)
+    tallos_ml_p50 = Column(Integer, nullable=False)
+    tallos_ml_p10 = Column(Integer, nullable=False)
+    tallos_ml_p90 = Column(Integer, nullable=False)
+    factor_ajuste_ml = Column(Float, nullable=False)
+    wape_bio_backtest = Column(Float, nullable=True)
+    wape_ml_backtest = Column(Float, nullable=True)
+    fecha_entrenamiento = Column(DateTime, default=datetime.utcnow)
+
+
+class CicloPiloto(Base):
+    """
+    Registro maestro de ciclos de camas piloto para validación fenológica,
+    calibración de curvas y auditoría agronómica de pérdidas.
+    """
+    __tablename__ = "ciclos_piloto"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    sede_id = Column(String(10), nullable=False, default="CH", index=True)
+    bloque = Column(String(10), nullable=False, index=True)
+    lado = Column(String(5), nullable=False)
+    cama = Column(Integer, nullable=False)
+    variedad = Column(String(100), nullable=False, index=True)
+    fecha_siembra = Column(String(20), nullable=False)
+    numero_plantas = Column(Integer, nullable=False)
+    densidad_siembra = Column(Float, nullable=True)
+    fecha_desbotone = Column(String(20), nullable=True)
+    fecha_inicio_produccion = Column(String(20), nullable=True)
+    dias_a_desbotone = Column(Integer, nullable=True)
+    dias_a_inicio_corte = Column(Integer, nullable=True)
+    estado = Column(String(50), default="Terminado")
+    origen_captura = Column(String(50), default="EXCEL_PILOTO")
+    fecha_carga = Column(DateTime, default=datetime.utcnow)
+
+    cortes = relationship("CicloPilotoCorte", back_populates="ciclo", cascade="all, delete-orphan")
+    perdidas = relationship("CicloPilotoPerdida", back_populates="ciclo", cascade="all, delete-orphan")
+
+
+class CicloPilotoCorte(Base):
+    """Extracción real de tallos comerciales por corte semanal (Corte 1 a Corte 15)."""
+    __tablename__ = "ciclos_piloto_cortes"
+
+    ciclo_id = Column(Integer, ForeignKey("ciclos_piloto.id", ondelete="CASCADE"), primary_key=True)
+    numero_corte = Column(Integer, primary_key=True)
+    tallos_comerciales = Column(Integer, nullable=False, default=0)
+    fecha_registro = Column(String(20), nullable=True)
+
+    ciclo = relationship("CicloPiloto", back_populates="cortes")
+
+
+class CicloPilotoPerdida(Base):
+    """Pérdidas cualitativas por ciclo en las 13 causales oficiales."""
+    __tablename__ = "ciclos_piloto_perdidas"
+
+    ciclo_id = Column(Integer, ForeignKey("ciclos_piloto.id", ondelete="CASCADE"), primary_key=True)
+    causal = Column(String(100), primary_key=True)
+    tallos_perdidos = Column(Integer, nullable=False, default=0)
+
+    ciclo = relationship("CicloPiloto", back_populates="perdidas")

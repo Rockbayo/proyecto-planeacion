@@ -11,7 +11,6 @@ from datetime import datetime, date, timedelta
 import pandas as pd
 from sqlalchemy.orm import Session
 from sqlalchemy import text
-import streamlit.components.v1 as components
 
 from reportlab.lib.units import inch, mm
 from reportlab.pdfgen import canvas
@@ -603,14 +602,13 @@ table.grid td {{
 </html>"""
 
 
-def render_boton_impresion_directa(cedulas: list[dict], disabled: bool = False, disabled_reason: str = None):
+def generar_html_boton_impresion_directa(cedulas: list[dict], disabled: bool = False, disabled_reason: str = None) -> str:
     """
-    Renderiza un componente Fiori que ejecuta la apertura e impresión directa del PDF
-    vectorial en horizontal (100x55 mm) en el navegador sin descargar archivos al disco.
-    Si disabled=True, bloquea la interacción para evitar impresiones masivas accidentales.
+    Genera el HTML con JavaScript para apertura e impresión directa del PDF
+    vectorial en horizontal (100x55 mm) en el navegador. Función pura de dominio (sin streamlit).
     """
     if not cedulas:
-        return
+        return ""
 
     n_etiquetas = len(cedulas)
 
@@ -637,8 +635,7 @@ def render_boton_impresion_directa(cedulas: list[dict], disabled: bool = False, 
             </button>
         </div>
         """
-        components.html(comp_html, height=44)
-        return
+        return comp_html
 
     pdf_bytes = generar_pdf_cedulas_rollo(cedulas)
     pdf_b64 = base64.b64encode(pdf_bytes).decode('utf-8')
@@ -734,6 +731,6 @@ def render_boton_impresion_directa(cedulas: list[dict], disabled: bool = False, 
     }}
     </script>
     """
-    components.html(comp_html, height=44)
+    return comp_html
 
 

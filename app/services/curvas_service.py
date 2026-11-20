@@ -159,10 +159,10 @@ def guardar_curva_calibrada_en_db(
 
         db.commit()
 
-        # Invalidar caché en Streamlit si está en ejecución
+        # Invalidar cachés S&OP de forma reactiva
         try:
-            import streamlit as st
-            st.cache_data.clear()
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
         except Exception:
             pass
 

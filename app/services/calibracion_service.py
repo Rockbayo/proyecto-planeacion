@@ -1,18 +1,14 @@
 import re
-
 import os
-
 import json
-
-import pandas as pd
-
+import logging
 from datetime import date, datetime
-
+import pandas as pd
 from sqlalchemy.orm import Session
-
 from app.models.models import Variedad
-
 from app.services.forecast_service import isocalendar_to_string
+
+logger = logging.getLogger(__name__)
 
 
 
@@ -348,7 +344,8 @@ def cargar_parametros_calibrados():
     Lee desde config_provider (EspecieCultivoConfig y OperacionGobernanzaConfig).
     """
     try:
-        from app.core.config_provider import get_config
+        from app.core.config_provider import get_config, invalidate_config_cache
+        invalidate_config_cache()
         cfg = get_config()
         por_flor_cfg = {}
         for esp_name, esp_obj in cfg.especies.items():
@@ -894,10 +891,121 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
     # Guardar en disco para adopción global por todos los módulos
     guardar_parametros_calibrados(resultado)
 
+    # Paso 1B: Integrar ciclos cerrados reconstruidos (48,467 reg.) y candados cohorte (<40% = 0%, >=40% = ±10%, <=91d)
+    cohorte_summary = {}
+    try:
+        from app.services.recepcion_diaria_service import (
+            reconstruir_ciclos_cerrados_desde_recepcion,
+            calibrar_cohorte_camas_granulares,
+        )
+        rec_c = reconstruir_ciclos_cerrados_desde_recepcion(db=db)
+        cal_c = calibrar_cohorte_camas_granulares(db=db)
+        cohorte_summary = {
+            "ciclos_cerrados": rec_c.get("ciclos_cerrados", 0),
+            "ciclos_activos": rec_c.get("ciclos_activos", 0),
+            "abiertos_bloqueados_40pct": cal_c.get("abiertos_bloqueados_40pct", 0),
+            "abiertos_ajustados_10pct": cal_c.get("abiertos_ajustados_10pct", 0),
+            "tope_dias_rotacion": 91,
+        }
+    except Exception as e_coh:
+        logger.warning(f"Aviso integrando reconstruccion cohorte en calibracion: {e_coh}")
+        cohorte_summary = {"status": "warning", "error": str(e_coh)}
+
+    # =========================================================================
+    # FASE 3.0 — ETAPA 2: PIPELINE UNIFICADO EN 1 SOLO PASO
+    # =========================================================================
+    # Paso 1: Calibrar Curvas Biológicas (alpha ponderado) -> Ejecutado arriba.
+    # Paso 2: Sincronizar Clima Sede (Open-Meteo incremental + 16 días forecast).
+    clima_summary = {}
+    try:
+        from app.services.clima_service import sincronizar_clima_sede
+        clima_summary = sincronizar_clima_sede(sede_id="CH", db=db)
+    except Exception as e_clima:
+        logger.warning(f"Error sincronizando clima en calibración: {e_clima}")
+        clima_summary = {"status": "offline_cache", "error": str(e_clima)}
+
+    # Paso 3: Entrenar y Proyectar Motor Híbrido ML (P50 Poisson, P10/P90 Cuantiles, Backtest, Permutation Importance)
+    ml_summary = {}
+    try:
+        from app.services.ml_forecast_service import entrenar_y_proyectar_hibrido_ml
+        ml_summary = entrenar_y_proyectar_hibrido_ml(sede_id="CH", db=db)
+    except Exception as e_ml:
+        logger.warning(f"Error entrenando motor híbrido ML en calibración: {e_ml}")
+        ml_summary = {"status": "error", "error": str(e_ml)}
+
+    # Paso 4: Actualizar Perfil Biológico M09 e invalidar cachés S&OP
+    perfil_summary = {}
+    try:
+        from app.services.recepcion_diaria_service import recalcular_perfil_biologico_m09
+        perfil_summary = recalcular_perfil_biologico_m09(db=db)
+    except Exception as e_perfil:
+        logger.warning(f"Error recalculando perfil biológico M09: {e_perfil}")
+
+    # Paso 5: Gobernanza S&OP - Cierre Inmutable del Sábado y Actualización en Caliente W+4
+    snapshot_gov_summary = {}
+    try:
+        from datetime import date
+        from app.services.forecast_service import isocalendar_to_string
+        from app.services.mva_service import generar_forecast_3_tramos
+        from app.services.recepcion_diaria_service import (
+            sellar_snapshots_vencidos, registrar_snapshot_per4, obtener_estado_gobernanza_snapshot
+        )
+        from app.core.cache_manager import invalidate_all_sop_caches
+
+        sem_vigente = f"S{isocalendar_to_string(date.today())}"
+
+        # 1. Sellar fotos históricas anteriores
+        sellados_n = sellar_snapshots_vencidos(semana_vigente=sem_vigente, db=db)
+
+        # 2. Invalidar todos los cachés S&OP de forma reactiva
+        invalidate_all_sop_caches()
+
+        # 3. Recalcular proyección activa en caliente (M01/M03)
+        df_fc_recalculado = generar_forecast_3_tramos(db=db, horizonte_semanas=52)
+
+        # 4. Si la emisión está abierta para la semana vigente, actualizar W+4
+        estado_sem = obtener_estado_gobernanza_snapshot(semana_corte=sem_vigente, db=db)
+        if estado_sem.get("estado_cierre") != "SELLADO_SABADO" and not df_fc_recalculado.empty:
+            res_snap = registrar_snapshot_per4(
+                semana_corte=sem_vigente,
+                df_forecast=df_fc_recalculado,
+                origen="M02_RECALIBRACION_AUTO",
+                db=db
+            )
+            snapshot_gov_summary = res_snap
+        else:
+            snapshot_gov_summary = {
+                "status": "info",
+                "semana_vigente": sem_vigente,
+                "sellados_previos": sellados_n,
+                "estado_cierre": estado_sem.get("estado_cierre"),
+                "mensaje": f"Semana {sem_vigente} inmutable o sin datos para actualizar W+4."
+            }
+    except Exception as e_gov:
+        logger.warning(f"Aviso en gobernanza de snapshots durante calibración: {e_gov}")
+        snapshot_gov_summary = {"status": "warning", "error": str(e_gov)}
+
+    try:
+        from app.core.cache_manager import invalidate_all_sop_caches
+        invalidate_all_sop_caches()
+    except Exception as e_cache:
+        logger.warning(f"Error invalidando cachés S&OP: {e_cache}")
+
+    resultado["clima_summary"] = clima_summary
+    resultado["ml_summary"] = ml_summary
+    resultado["perfil_summary"] = perfil_summary
+    resultado["snapshot_gov_summary"] = snapshot_gov_summary
+    resultado["cohorte_summary"] = cohorte_summary
+
     return {
         "resultado": resultado,
         "df_iteraciones": df_iter_total,
-        "df_detalle": df_detalle
+        "df_detalle": df_detalle,
+        "clima_summary": clima_summary,
+        "ml_summary": ml_summary,
+        "perfil_summary": perfil_summary,
+        "snapshot_gov_summary": snapshot_gov_summary,
+        "cohorte_summary": cohorte_summary
     }
 
 

@@ -561,6 +561,12 @@ def aplicar_nivelacion_autonoma_sop(
     tallos_resc = 0.0
     tallos_desc = 0.0
 
+    try:
+        from app.services.capacidad_finita_service import obtener_semanas_cosecha_protegidas
+        sems_protegidas = obtener_semanas_cosecha_protegidas()
+    except Exception:
+        sems_protegidas = set()
+
     for lote in lotes:
         # Respetar decisiones previas de Gobernanza S&OP (Freno Inminente o Sobrecupo Negociable)
         if lote.get('Es_Cancelado_SOP') or any(kw in str(lote.get('Decision_SOP', '')) for kw in ['Inminente', 'Freno', 'Negociable']):
@@ -607,13 +613,19 @@ def aplicar_nivelacion_autonoma_sop(
             continue
 
         # 2. Evaluar Sobrecupo en semana actual (w_c) -> Desplazamiento Siembra +1 sem
+        # Regla de Blindaje de Temporada:
+        # - Tolerancia estándar: 1.15 (+15%) cuando NO compromete semanas de temporada protegida.
+        # - Tolerancia estricta: 1.00 (0% exceso) cuando la cosecha o su ventana de suelo toca una temporada.
+        es_ventana_protegida = (sem_c in sems_protegidas) or (sem_c_next in sems_protegidas)
+        tol_sobrecupo = 1.00 if es_ventana_protegida else 1.15
+
         meta_curr = plan_comercial_map.get((v_low, sem_c), 0)
         fc_curr = h_map.get((v_low, sem_c), tallos)
-        sobrecupo_curr = fc_curr - (meta_curr * 1.15)
+        sobrecupo_curr = fc_curr - (meta_curr * tol_sobrecupo)
         meta_next = plan_comercial_map.get((v_low, sem_c_next), 0)
         fc_next = h_map.get((v_low, sem_c_next), 0)
 
-        if sobrecupo_curr >= 2500 and (fc_next < (meta_next * 1.15) or meta_next > fc_next):
+        if sobrecupo_curr >= 2500 and (fc_next < (meta_next * tol_sobrecupo) or meta_next > fc_next):
             decision = "⏳ Pospuesto Automático (Buffer Frío +1 sem)"
             tipo = "Pospuesto"
             lote['Semana_Siembra_Original'] = sem_s

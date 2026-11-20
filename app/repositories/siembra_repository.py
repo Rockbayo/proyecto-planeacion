@@ -61,3 +61,38 @@ class SiembraRepository(BaseRepository[Siembra]):
             .all()
         )
 
+    @staticmethod
+    def obtener_resumen_ocupacion_suelo(engine_or_db) -> tuple:
+        """
+        Calcula las métricas consolidadas de ocupación en suelo y desglose por flor
+        para la barra de estado SAP Fiori.
+        """
+        import pandas as pd
+        from sqlalchemy import text
+
+        sql_metrics = text("""
+        SELECT 
+            count(distinct s.variedad_id) as vars_activas,
+            count(s.id) as camas, 
+            sum(s.plantas_sembradas) as plantas, 
+            sum(s.area_m2) as area_ocupada 
+        FROM siembras s;
+        """)
+
+        sql_flor = text("""
+        SELECT v.flor as "Flor",
+               count(distinct v.id) as "Variedades",
+               count(s.id) as "Lotes",
+               sum(s.plantas_sembradas) as "Plantas",
+               round(sum(s.area_m2), 1) as "Area_m2"
+        FROM siembras s
+        JOIN variedades v ON s.variedad_id = v.id
+        GROUP BY v.flor
+        ORDER BY "Plantas" DESC;
+        """)
+
+        bind = getattr(engine_or_db, "bind", engine_or_db)
+        df_metrics = pd.read_sql(sql_metrics, bind)
+        df_flor = pd.read_sql(sql_flor, bind)
+        return df_metrics, df_flor
+

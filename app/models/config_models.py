@@ -73,6 +73,12 @@ class SedeConfig(Base):
     # Distribución Física Detallada por Bloques (JSON serializado)
     capacidad_bloques_json = Column(Text, nullable=True)
 
+    # Geolocalización y Telemetría Satelital por Sede (Open-Meteo)
+    municipio_ciudad = Column(String(150), nullable=False, default="Chía, Cundinamarca")
+    latitud = Column(Float, nullable=False, default=4.86)
+    longitud = Column(Float, nullable=False, default=-74.06)
+    timezone = Column(String(100), nullable=False, default="America/Bogota")
+
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
@@ -153,5 +159,9 @@ class OperacionGobernanzaConfig(Base):
     # Calibración Global de Respaldo
     alpha_global_default = Column(Float, nullable=False, default=1.0)
     num_ciclos_global_default = Column(Integer, nullable=False, default=6)
+
+    # Parámetros Agroclimáticos para Motor Predictivo ML
+    temp_base_gdd = Column(Float, nullable=False, default=10.0)
+    clima_vars_activas_json = Column(Text, nullable=False, default='["gdd_semanal", "radiacion_prom_mj", "lluvia_semanal_mm", "humedad_prom_pct", "amplitud_termica"]')
 
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

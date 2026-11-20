@@ -169,10 +169,10 @@ def actualizar_parametro_corte_luz(variedad_nombre: str, nuevo_corte_luz: float,
 
         db.commit()
 
-        # Invalidar caché en Streamlit si está activo el runtime
+        # Invalidar cachés S&OP de forma reactiva
         try:
-            import streamlit as st
-            st.cache_data.clear()
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
         except Exception:
             pass
 

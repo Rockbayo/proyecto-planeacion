@@ -906,7 +906,7 @@ def sincronizar_plan_detallado_desde_pedido_master(
             db.close()
 
 
-def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=None, horizonte_semanas=None):
+def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=None, horizonte_semanas=None, usar_ajuste_gdd: bool = True):
     """
     Arquitectura Oficial S&OP en 3 Tramos sin baches, solapamientos ni duplicaciones:
     - Tramo 1 (sems_t1, 10 semanas desde semana actual): Inventario Vivo en Suelo (lotes activos en Siembra).
@@ -914,6 +914,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
       (semanas ejecutadas en plataforma que completan su ciclo hacia corte) más la transición de camas de suelo.
     - Tramo 3 (sems_t3, en adelante hasta el horizonte de 52/91 semanas): Pedido Consolidado Maestro / S&OP Aprobado
       para siembras futuras no ejecutadas, garantizando continuidad agronómica perfecta.
+    - usar_ajuste_gdd: Desplazamiento fenológico continuo por acumulación térmica GDD (Fase 4.0 - Etapa 4B).
     """
     import os
     from datetime import timedelta, date
@@ -932,24 +933,72 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     var_dict = {v.nombre.strip().lower(): v for v in variedades_db}
     v_map = {v.nombre.strip().lower(): {'Flor': v.flor.strip(), 'Color': v.color.strip(), 'Variedad': v.nombre.strip()} for v in variedades_db}
 
-    # 1. Base Suelo (Camas físicas activas en suelo)
+    # 1. Base Suelo (Camas físicas activas en suelo con desplazamiento continuo GDD)
     siembras = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
     rec_suelo = []
+
+    gdd_cat = None
+    clima_pack = None
+    if usar_ajuste_gdd:
+        try:
+            from app.services.fenologia_service import (
+                calcular_requerimiento_gdd_variedades,
+                obtener_serie_clima_gdd,
+                calcular_desplazamiento_gdd_lote,
+                proyectar_curva_con_desplazamiento_gdd
+            )
+            gdd_cat = calcular_requerimiento_gdd_variedades(db=db)
+            clima_pack = obtener_serie_clima_gdd(db=db)
+        except Exception as e_gdd:
+            logger.warning(f"Aviso inicializando fenología GDD en mva_service: {e_gdd}")
+            usar_ajuste_gdd = False
+
+    hoy_iso = date.today().isocalendar()
+    fecha_inicio_proyeccion = date.fromisocalendar(hoy_iso[0], hoy_iso[1], 1)
+
     for s in siembras:
         var = s.variedad
         v_dyn = curvas_dinamicas.get(var.nombre, {})
         dia_ini = v_dyn.get('dia_inicio', var.dia_inicio or 0)
         curvas = [v_dyn.get(f'c{i}', 0.0) for i in range(1, 16)]
         f_ini = s.fecha_siembra + timedelta(days=dia_ini)
-        for dia_idx, pct in enumerate(curvas):
-            if pct and pct > 0:
-                f_corte = f_ini + timedelta(days=dia_idx)
-                sem_corte = f'{f_corte.isocalendar()[0]}{f_corte.isocalendar()[1]:02d}'
-                tallos = s.plantas_sembradas * pct
-                rec_suelo.append({
-                    'Flor': var.flor, 'Color': var.color, 'Variedad': var.nombre,
-                    'sem_corte': sem_corte, 'tallos': tallos
-                })
+
+        if usar_ajuste_gdd and gdd_cat and clima_pack:
+            alpha_v = float(v_dyn.get('alpha_usado', alpha if alpha is not None else 1.0))
+            desp = calcular_desplazamiento_gdd_lote(
+                fecha_siembra=s.fecha_siembra,
+                variedad_nombre=var.nombre,
+                flor_tipo=var.flor,
+                fecha_referencia=date.today(),
+                gdd_catalogo=gdd_cat,
+                clima_pack=clima_pack,
+                solo_fase_reproductiva=True,
+                alpha_calibracion=alpha_v
+            )
+            delta_d = desp.get("delta_dias", 0.0)
+            sem_map = proyectar_curva_con_desplazamiento_gdd(
+                plantas=s.plantas_sembradas,
+                curva_15_dias=curvas,
+                fecha_inicio_base=f_ini,
+                delta_dias=delta_d,
+                fecha_inicio_proyeccion=fecha_inicio_proyeccion
+            )
+            for sem_corte, tallos in sem_map.items():
+                if tallos > 0:
+                    rec_suelo.append({
+                        'Flor': var.flor, 'Color': var.color, 'Variedad': var.nombre,
+                        'sem_corte': sem_corte, 'tallos': tallos
+                    })
+        else:
+            for dia_idx, pct in enumerate(curvas):
+                if pct and pct > 0:
+                    f_corte = f_ini + timedelta(days=dia_idx)
+                    sem_corte = f'{f_corte.isocalendar()[0]}{f_corte.isocalendar()[1]:02d}'
+                    tallos = s.plantas_sembradas * pct
+                    rec_suelo.append({
+                        'Flor': var.flor, 'Color': var.color, 'Variedad': var.nombre,
+                        'sem_corte': sem_corte, 'tallos': tallos
+                    })
     df_suelo = pd.DataFrame(rec_suelo)
     df_suelo_piv = pd.DataFrame()
     if not df_suelo.empty:
@@ -1070,6 +1119,33 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
             df_mva_ped['sem_siem_int'] = pd.to_numeric(df_mva_ped['Semana_Siembra'], errors='coerce').fillna(0).astype(int)
             df_ped_fut = df_mva_ped[df_mva_ped['sem_siem_int'] >= sem_siem_umbral].copy()
 
+    # Aplicación de Capacidad Finita (1,168 -> 1,120 camas) e Índice Histórico de Cumplimiento
+    resumen_capacidad_finita = {}
+    if not df_ped_fut.empty:
+        try:
+            from app.services.capacidad_finita_service import (
+                calcular_indice_cumplimiento_siembra,
+                calcular_ocupacion_suelo_y_bancos,
+                aplicar_capacidad_finita_pedido_mva
+            )
+            tasa_cumpl_map = calcular_indice_cumplimiento_siembra(db)
+            camas_occ_base = calcular_ocupacion_suelo_y_bancos(
+                siembras=siembras,
+                df_bancos=df_bancos,
+                var_dict=var_dict,
+                curvas_dinamicas=curvas_dinamicas
+            )
+            df_ped_fut_ejec, resumen_capacidad_finita = aplicar_capacidad_finita_pedido_mva(
+                df_ped_fut=df_ped_fut,
+                camas_ocupadas=camas_occ_base,
+                tasa_cumpl_map=tasa_cumpl_map,
+                var_dict=var_dict,
+                curvas_dinamicas=curvas_dinamicas
+            )
+            df_ped_fut = df_ped_fut_ejec
+        except Exception as e_cap:
+            logger.warning(f"Aviso aplicando capacidad finita a Pedido MVA: {e_cap}")
+
     df_proy_ped = proyectar_cosecha_desde_mva(df_ped_fut, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict) if not df_ped_fut.empty else pd.DataFrame()
 
     # -------------------------------------------------------------
@@ -1183,4 +1259,5 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         'sems_t2': sems_t2,
         'sems_t3': sems_t3
     }
+    df_res.attrs['capacidad_finita'] = resumen_capacidad_finita
     return df_res

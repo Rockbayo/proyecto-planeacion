@@ -96,6 +96,8 @@ def init_phase3_tables():
         tallos_proyectados INTEGER NOT NULL,
         origen TEXT DEFAULT 'M03_AUTO',
         fecha_snapshot TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        estado_cierre TEXT DEFAULT 'PROVISIONAL',
+        ultima_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(semana_corte, semana_objetivo, variedad)
     );
 
@@ -107,6 +109,57 @@ def init_phase3_tables():
         fecha_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (regimen, dia_semana)
     );
+
+    CREATE TABLE IF NOT EXISTS clima_diario_sede (
+        sede_id TEXT NOT NULL,
+        fecha TEXT NOT NULL,
+        semana_iso TEXT NOT NULL,
+        temp_max REAL,
+        temp_min REAL,
+        temp_media REAL,
+        gdd_base REAL,
+        radiacion_mj REAL,
+        precipitacion_mm REAL,
+        humedad_relativa REAL,
+        amplitud_termica REAL,
+        tipo_dato TEXT DEFAULT 'HISTORICO',
+        fecha_sync TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (sede_id, fecha)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_clima_sede_sem ON clima_diario_sede(sede_id, semana_iso);
+
+    CREATE TABLE IF NOT EXISTS ml_modelo_metadata (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        estado TEXT NOT NULL,
+        sede_id TEXT DEFAULT 'CH',
+        wape_bio_backtest REAL,
+        wape_ml_backtest REAL,
+        mejora_precision_pct REAL,
+        total_skus_proyectados INTEGER,
+        semanas_evaluadas_backtest INTEGER,
+        drivers_json TEXT,
+        semana_clima_referencia TEXT,
+        gdd_semanal_ref REAL,
+        radiacion_semanal_ref REAL,
+        lluvia_semanal_ref REAL,
+        rolling_metrics_json TEXT,
+        fecha_entrenamiento TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS ml_predicciones_hibridas (
+        semana_iso TEXT NOT NULL,
+        variedad TEXT NOT NULL,
+        tallos_biologico INTEGER NOT NULL,
+        tallos_ml_p50 INTEGER NOT NULL,
+        tallos_ml_p10 INTEGER NOT NULL,
+        tallos_ml_p90 INTEGER NOT NULL,
+        factor_ajuste_ml REAL NOT NULL,
+        wape_bio_backtest REAL,
+        wape_ml_backtest REAL,
+        fecha_entrenamiento TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (semana_iso, variedad)
+    );
     """
     try:
         with engine.begin() as conn:
@@ -114,8 +167,81 @@ def init_phase3_tables():
                 s = stmt.strip()
                 if s:
                     conn.execute(text(s))
+            # Saneamiento de registros sintéticos de prueba
+            conn.execute(text("DELETE FROM recepcion_diaria_poscosecha WHERE fuente_archivo LIKE '%sintetico%' OR fuente_archivo LIKE '%test%';"))
     except Exception as e:
         logger.warning(f"Error verificando tablas de Fase 3: {e}")
 
+
+def init_phase4_tables():
+    """
+    Garantiza idempotencia creando las tablas relacionales de Fase 4.0 Etapa 1:
+    - ciclos_piloto
+    - ciclos_piloto_cortes
+    - ciclos_piloto_perdidas
+    """
+    from sqlalchemy import text
+    ddl_f4 = """
+    CREATE TABLE IF NOT EXISTS ciclos_piloto (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sede_id TEXT NOT NULL DEFAULT 'CH',
+        bloque TEXT NOT NULL,
+        lado TEXT NOT NULL,
+        cama INTEGER NOT NULL,
+        variedad TEXT NOT NULL,
+        fecha_siembra TEXT NOT NULL,
+        numero_plantas INTEGER NOT NULL,
+        densidad_siembra REAL,
+        fecha_desbotone TEXT,
+        fecha_inicio_produccion TEXT,
+        dias_a_desbotone INTEGER,
+        dias_a_inicio_corte INTEGER,
+        estado TEXT DEFAULT 'Terminado',
+        origen_captura TEXT DEFAULT 'EXCEL_PILOTO',
+        fecha_carga TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(sede_id, bloque, lado, cama, fecha_siembra)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_ciclos_piloto_var ON ciclos_piloto(variedad);
+    CREATE INDEX IF NOT EXISTS idx_ciclos_piloto_bloque ON ciclos_piloto(bloque);
+    CREATE INDEX IF NOT EXISTS idx_ciclos_piloto_sede ON ciclos_piloto(sede_id);
+
+    CREATE TABLE IF NOT EXISTS ciclos_piloto_cortes (
+        ciclo_id INTEGER NOT NULL,
+        numero_corte INTEGER NOT NULL,
+        tallos_comerciales INTEGER NOT NULL DEFAULT 0,
+        fecha_registro TEXT,
+        PRIMARY KEY (ciclo_id, numero_corte),
+        FOREIGN KEY (ciclo_id) REFERENCES ciclos_piloto(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS ciclos_piloto_perdidas (
+        ciclo_id INTEGER NOT NULL,
+        causal TEXT NOT NULL,
+        tallos_perdidos INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (ciclo_id, causal),
+        FOREIGN KEY (ciclo_id) REFERENCES ciclos_piloto(id) ON DELETE CASCADE
+    );
+    """
+    try:
+        with engine.begin() as conn:
+            for stmt in ddl_f4.strip().split(';'):
+                s = stmt.strip()
+                if s:
+                    conn.execute(text(s))
+            # Migración idempotente para snapshots_proyeccion_per4
+            try:
+                res_cols = conn.execute(text("PRAGMA table_info(snapshots_proyeccion_per4);")).fetchall()
+                existing_cols = [r[1] for r in res_cols]
+                if "estado_cierre" not in existing_cols:
+                    conn.execute(text("ALTER TABLE snapshots_proyeccion_per4 ADD COLUMN estado_cierre TEXT DEFAULT 'PROVISIONAL';"))
+                if "ultima_actualizacion" not in existing_cols:
+                    conn.execute(text("ALTER TABLE snapshots_proyeccion_per4 ADD COLUMN ultima_actualizacion TIMESTAMP;"))
+            except Exception as e_mig:
+                logger.warning(f"Aviso migrando snapshots_proyeccion_per4: {e_mig}")
+    except Exception as e:
+        logger.warning(f"Error verificando tablas de Fase 4: {e}")
+
 # Asegurar tablas al iniciar el módulo
 init_phase3_tables()
+init_phase4_tables()

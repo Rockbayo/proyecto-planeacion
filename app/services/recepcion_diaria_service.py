@@ -19,13 +19,42 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.database import SessionLocal, unit_of_work
-from app.models.models import Variedad, RecepcionDiariaPoscosecha, SnapshotProyeccionPER4, PerfilBiologicoCorteDiario
+from app.core.database import SessionLocal, unit_of_work, engine
+from app.models.models import (
+    Variedad,
+    RecepcionDiariaPoscosecha,
+    RecepcionDiariaCama,
+    MaestroCamaFisica,
+    Siembra,
+    Ubicacion,
+    EstadoSiembra,
+    SnapshotProyeccionPER4,
+    PerfilBiologicoCorteDiario,
+)
 from app.services.enraizamiento_service import sumar_semanas_iso
 
 logger = logging.getLogger(__name__)
 
 DIAS_SEMANA_NOMBRES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+
+
+def _normalizar_bloque_recep(val: Any) -> str:
+    s = str(val or "").strip()
+    m = re.search(r"\d+", s)
+    if m:
+        return f"{int(m.group(0)):02d}"
+    return s.upper()
+
+
+def _normalizar_cama_id_recep(val: Any) -> str:
+    """Normaliza cualquier variante ('63B', '063B', '63 B', '063 b') a '063 B'."""
+    s = str(val or "").strip().upper()
+    m = re.search(r"(\d+)\s*([A-Z])", s)
+    if m:
+        num = int(m.group(1))
+        lado = m.group(2)
+        return f"{num:03d} {lado}"
+    return re.sub(r"\s+", " ", s)
 
 
 def parsear_reporte_recepcion_xls(
@@ -35,7 +64,9 @@ def parsear_reporte_recepcion_xls(
 ) -> pd.DataFrame:
     """
     Parsea de forma robusta el archivo .xls / .xlsx de recepción diaria en poscosecha.
-    Formato: OLE2 / tabla dinámica con Bloque, Variedad y columnas de fecha YYYY/MM/DD.
+    Soporta tanto el formato granular por cama ('Bloque', 'Cama Id', 'Variedad', fechas YYYY/MM/DD)
+    como el formato consolidado previo ('Bloque', 'Variedad', fechas YYYY/MM/DD).
+    Incluye validación contra maestro_camas_fisicas y pre-agregación intra-archivo.
     """
     # 1. Obtener bytes limpios
     if hasattr(file_or_bytes, 'read'):
@@ -78,9 +109,10 @@ def parsear_reporte_recepcion_xls(
         logger.error(f"No fue posible leer el archivo {filename}: {' | '.join(errores_lectura)}")
         raise ValueError(f"No se pudo decodificar el archivo {filename}. Verifique el formato.")
 
-    # 3. Localizar dinámicamente la fila de encabezado buscando 'Bloque' y 'Variedad'
+    # 3. Localizar dinámicamente la fila de encabezado buscando 'Bloque', 'Variedad' y opcionalmente 'Cama Id'
     header_idx = None
     idx_bloque = None
+    idx_cama_id = None
     idx_variedad = None
 
     for r_idx in range(min(15, len(df_raw))):
@@ -93,6 +125,8 @@ def parsear_reporte_recepcion_xls(
             for c_idx, val in enumerate(row_vals):
                 if 'bloque' in val and idx_bloque is None:
                     idx_bloque = c_idx
+                elif ('cama id' in val or 'cama_id' in val or val == 'cama') and idx_cama_id is None:
+                    idx_cama_id = c_idx
                 elif ('variedad' in val or 'variety' in val) and idx_variedad is None:
                     idx_variedad = c_idx
             break
@@ -102,6 +136,8 @@ def parsear_reporte_recepcion_xls(
             f"El archivo {filename} no contiene la fila de encabezado obligatoria con las columnas 'Bloque' y 'Variedad'."
         )
 
+    es_granular = idx_cama_id is not None
+
     # 4. Identificar columnas de fecha en la fila de encabezado
     header_row = df_raw.iloc[header_idx]
     date_cols: Dict[int, str] = {}  # col_idx -> 'YYYY-MM-DD'
@@ -109,7 +145,7 @@ def parsear_reporte_recepcion_xls(
     date_regex = re.compile(r'(\d{4})[/-](\d{1,2})[/-](\d{1,2})')
 
     for col_idx in range(len(header_row)):
-        if col_idx in (idx_bloque, idx_variedad):
+        if col_idx in (idx_bloque, idx_cama_id, idx_variedad):
             continue
         cell_val = header_row[col_idx]
         if pd.isna(cell_val):
@@ -143,12 +179,22 @@ def parsear_reporte_recepcion_xls(
     try:
         variedades_db = db.query(Variedad).all()
         catalog_map = {v.nombre.strip().lower(): v.nombre for v in variedades_db}
+        maestro_camas_map = {}
+        if es_granular:
+            try:
+                MaestroCamaFisica.__table__.create(bind=engine, checkfirst=True)
+                for mc in db.query(MaestroCamaFisica).all():
+                    maestro_camas_map[(mc.bloque, mc.cama_id)] = int(mc.activa)
+            except Exception:
+                maestro_camas_map = {}
     finally:
         if close_db_after:
             db.close()
 
     # 6. Recorrer filas de datos haciendo forward-fill del Bloque y filtrando totales
     records = []
+    alertas_maestro = []
+    alertas_seen = set()
     current_bloque = None
 
     for row_idx in range(header_idx + 1, len(df_raw)):
@@ -159,15 +205,38 @@ def parsear_reporte_recepcion_xls(
         if pd.notna(raw_b):
             str_b = str(raw_b).strip()
             if str_b and not any(k in str_b.lower() for k in ('total', 'grand total', 'subtotal')):
-                # Normalizar número de bloque: e.g. "1" -> "01", "Bloque 01" -> "01"
-                m_b = re.search(r'\d+', str_b)
-                if m_b:
-                    current_bloque = f"{int(m_b.group(0)):02d}"
-                else:
-                    current_bloque = str_b.upper()
+                current_bloque = _normalizar_bloque_recep(str_b)
+            elif any(k in str_b.lower() for k in ('total', 'grand total', 'subtotal')):
+                continue
 
         if not current_bloque:
             continue
+
+        # Validar cama_id en formato granular
+        cama_id_norm = None
+        cama_valida = 1
+        if es_granular:
+            raw_cid = row[idx_cama_id]
+            if pd.isna(raw_cid):
+                continue
+            str_cid = str(raw_cid).strip()
+            if not str_cid or any(k in str_cid.lower() for k in ('total', 'grand total', 'subtotal')):
+                continue
+            cama_id_norm = _normalizar_cama_id_recep(str_cid)
+            if maestro_camas_map:
+                est_mc = maestro_camas_map.get((current_bloque, cama_id_norm))
+                if est_mc is None:
+                    cama_valida = 0
+                    a_key = (current_bloque, cama_id_norm, "INEXISTENTE")
+                    if a_key not in alertas_seen:
+                        alertas_seen.add(a_key)
+                        alertas_maestro.append(f"Bloque {current_bloque} Cama {cama_id_norm}: no existe en maestro_camas_fisicas")
+                elif est_mc == 0:
+                    cama_valida = 0
+                    a_key = (current_bloque, cama_id_norm, "INACTIVA")
+                    if a_key not in alertas_seen:
+                        alertas_seen.add(a_key)
+                        alertas_maestro.append(f"Bloque {current_bloque} Cama {cama_id_norm}: marcada inactiva en maestro_camas_fisicas")
 
         # Validar variedad
         raw_var = row[idx_variedad]
@@ -205,7 +274,7 @@ def parsear_reporte_recepcion_xls(
             except Exception:
                 continue
 
-            records.append({
+            rec = {
                 "fecha": fecha_iso,
                 "semana_iso": semana_iso_str,
                 "dia_semana": dia_sem,
@@ -213,12 +282,38 @@ def parsear_reporte_recepcion_xls(
                 "variedad": var_norm,
                 "tallos": tallos_int,
                 "fuente_archivo": filename
-            })
+            }
+            if es_granular:
+                rec["cama_id"] = cama_id_norm
+                rec["cama_valida_maestro"] = cama_valida
+            records.append(rec)
 
     df_out = pd.DataFrame(records)
     if not df_out.empty:
-        # Asegurar orden y tipos de datos
-        df_out = df_out.sort_values(by=["fecha", "bloque", "variedad"]).reset_index(drop=True)
+        # Pre-agregación intra-archivo (suma duplicados de tiquetes dentro del mismo archivo)
+        if es_granular:
+            df_out = (
+                df_out.groupby(
+                    ["fecha", "semana_iso", "dia_semana", "bloque", "cama_id", "variedad", "cama_valida_maestro", "fuente_archivo"],
+                    as_index=False
+                )["tallos"]
+                .sum()
+                .sort_values(by=["fecha", "bloque", "cama_id", "variedad"])
+                .reset_index(drop=True)
+            )
+        else:
+            df_out = (
+                df_out.groupby(
+                    ["fecha", "semana_iso", "dia_semana", "bloque", "variedad", "fuente_archivo"],
+                    as_index=False
+                )["tallos"]
+                .sum()
+                .sort_values(by=["fecha", "bloque", "variedad"])
+                .reset_index(drop=True)
+            )
+
+    df_out.attrs["es_granular"] = es_granular
+    df_out.attrs["alertas_maestro"] = alertas_maestro
     return df_out
 
 
@@ -229,8 +324,14 @@ def guardar_recepcion_diaria_sqlite(
 ) -> Dict[str, Any]:
     """
     Persiste en SQLite la recepción diaria de poscosecha mediante UPSERT idempotente:
-    ON CONFLICT(fecha, bloque, variedad) DO UPDATE SET tallos=excluded.tallos, ...
-    Dispara automáticamente recalcular_perfil_biologico_m09().
+    - Si el archivo es granular por cama (cama_id presente):
+      1) Pre-agrega por (bloque, cama_id, variedad, fecha).
+      2) Ejecuta UPSERT en recepcion_diaria_cama sobre UNIQUE(bloque, cama_id, variedad, fecha).
+      3) Recalcula limpiamente recepcion_diaria_poscosecha desde SUM(tallos) de recepcion_diaria_cama
+         para cada (variedad, fecha) tocada, eliminando registros consolidados antiguos sin cama
+         para esas parejas y evitando doble conteo sin afectar fechas históricas previas.
+    - Si el archivo es consolidado sin cama:
+      UPSERT idempotente ON CONFLICT(fecha, bloque, variedad).
     """
     if df.empty:
         return {
@@ -245,49 +346,146 @@ def guardar_recepcion_diaria_sqlite(
         close_after = True
 
     try:
-        upsert_sql = text("""
-        INSERT INTO recepcion_diaria_poscosecha 
-        (fecha, semana_iso, dia_semana, bloque, variedad, tallos, fuente_archivo, fecha_carga)
-        VALUES (:fecha, :semana_iso, :dia_semana, :bloque, :variedad, :tallos, :fuente_archivo, CURRENT_TIMESTAMP)
-        ON CONFLICT(fecha, bloque, variedad) DO UPDATE SET
-            tallos = excluded.tallos,
-            fuente_archivo = excluded.fuente_archivo,
-            fecha_carga = CURRENT_TIMESTAMP;
-        """)
+        RecepcionDiariaCama.__table__.create(bind=engine, checkfirst=True)
+        es_granular = bool("cama_id" in df.columns and df["cama_id"].notna().any())
+        alertas_maestro = list(getattr(df, "attrs", {}).get("alertas_maestro", []))
 
-        # Ejecución por lotes
-        batch = []
-        for _, r in df.iterrows():
-            batch.append({
-                "fecha": str(r["fecha"]),
-                "semana_iso": str(r["semana_iso"]),
-                "dia_semana": int(r["dia_semana"]),
-                "bloque": str(r["bloque"]),
-                "variedad": str(r["variedad"]),
-                "tallos": int(r["tallos"]),
-                "fuente_archivo": str(filename)
-            })
+        if es_granular:
+            df_work = df.copy()
+            df_work["bloque"] = df_work["bloque"].apply(_normalizar_bloque_recep)
+            df_work["cama_id"] = df_work["cama_id"].apply(_normalizar_cama_id_recep)
+            df_work["variedad"] = df_work["variedad"].astype(str).str.strip()
+            df_work["cama_valida_maestro"] = df_work.get("cama_valida_maestro", 1)
 
-        db.execute(upsert_sql, batch)
-        db.commit()
+            df_agg = (
+                df_work.groupby(
+                    ["fecha", "semana_iso", "dia_semana", "bloque", "cama_id", "variedad"],
+                    as_index=False
+                )
+                .agg({"tallos": "sum", "cama_valida_maestro": "min"})
+            )
+
+            upsert_cama_sql = text("""
+            INSERT INTO recepcion_diaria_cama
+            (fecha, semana_iso, dia_semana, bloque, cama_id, variedad, tallos, cama_valida_maestro, fuente_archivo, fecha_carga)
+            VALUES (:fecha, :semana_iso, :dia_semana, :bloque, :cama_id, :variedad, :tallos, :cama_valida_maestro, :fuente_archivo, CURRENT_TIMESTAMP)
+            ON CONFLICT(bloque, cama_id, variedad, fecha) DO UPDATE SET
+                tallos = excluded.tallos,
+                cama_valida_maestro = excluded.cama_valida_maestro,
+                fuente_archivo = excluded.fuente_archivo,
+                fecha_carga = CURRENT_TIMESTAMP;
+            """)
+
+            batch_cama = [
+                {
+                    "fecha": str(r["fecha"]),
+                    "semana_iso": str(r["semana_iso"]),
+                    "dia_semana": int(r["dia_semana"]),
+                    "bloque": str(r["bloque"]),
+                    "cama_id": str(r["cama_id"]),
+                    "variedad": str(r["variedad"]),
+                    "tallos": int(r["tallos"]),
+                    "cama_valida_maestro": int(r["cama_valida_maestro"]),
+                    "fuente_archivo": str(filename),
+                }
+                for _, r in df_agg.iterrows()
+            ]
+            db.execute(upsert_cama_sql, batch_cama)
+
+            # Recalcular limpio el consolidado para cada (variedad, fecha) presente en el cargue granular
+            pares_vf = sorted({(str(r["variedad"]), str(r["fecha"])) for _, r in df_agg.iterrows()})
+            for var_p, fecha_p in pares_vf:
+                db.execute(
+                    text("DELETE FROM recepcion_diaria_poscosecha WHERE variedad = :v AND fecha = :f"),
+                    {"v": var_p, "f": fecha_p}
+                )
+                rows_sum = db.execute(
+                    text("""
+                    SELECT fecha, semana_iso, dia_semana, bloque, variedad, SUM(tallos) as sum_tallos
+                    FROM recepcion_diaria_cama
+                    WHERE variedad = :v AND fecha = :f
+                    GROUP BY fecha, semana_iso, dia_semana, bloque, variedad
+                    """),
+                    {"v": var_p, "f": fecha_p}
+                ).fetchall()
+                for rs in rows_sum:
+                    db.execute(
+                        text("""
+                        INSERT INTO recepcion_diaria_poscosecha
+                        (fecha, semana_iso, dia_semana, bloque, variedad, tallos, fuente_archivo, fecha_carga)
+                        VALUES (:fecha, :semana_iso, :dia_semana, :bloque, :variedad, :tallos, :fuente_archivo, CURRENT_TIMESTAMP)
+                        """),
+                        {
+                            "fecha": rs[0],
+                            "semana_iso": rs[1],
+                            "dia_semana": int(rs[2]),
+                            "bloque": rs[3],
+                            "variedad": rs[4],
+                            "tallos": int(rs[5]),
+                            "fuente_archivo": str(filename),
+                        }
+                    )
+
+            db.commit()
+            batch_count = len(batch_cama)
+            tallos_tot = int(df_agg["tallos"].sum())
+            camas_unicas = int(df_agg[["bloque", "cama_id"]].drop_duplicates().shape[0])
+            cohorte_res = calibrar_cohorte_camas_granulares(db)
+        else:
+            df_agg = (
+                df.groupby(["fecha", "semana_iso", "dia_semana", "bloque", "variedad"], as_index=False)["tallos"]
+                .sum()
+            )
+            upsert_sql = text("""
+            INSERT INTO recepcion_diaria_poscosecha 
+            (fecha, semana_iso, dia_semana, bloque, variedad, tallos, fuente_archivo, fecha_carga)
+            VALUES (:fecha, :semana_iso, :dia_semana, :bloque, :variedad, :tallos, :fuente_archivo, CURRENT_TIMESTAMP)
+            ON CONFLICT(fecha, bloque, variedad) DO UPDATE SET
+                tallos = excluded.tallos,
+                fuente_archivo = excluded.fuente_archivo,
+                fecha_carga = CURRENT_TIMESTAMP;
+            """)
+
+            batch = [
+                {
+                    "fecha": str(r["fecha"]),
+                    "semana_iso": str(r["semana_iso"]),
+                    "dia_semana": int(r["dia_semana"]),
+                    "bloque": _normalizar_bloque_recep(r["bloque"]),
+                    "variedad": str(r["variedad"]).strip(),
+                    "tallos": int(r["tallos"]),
+                    "fuente_archivo": str(filename)
+                }
+                for _, r in df_agg.iterrows()
+            ]
+            db.execute(upsert_sql, batch)
+            db.commit()
+            batch_count = len(batch)
+            tallos_tot = int(df_agg["tallos"].sum())
+            camas_unicas = 0
+            cohorte_res = {}
 
         # Recalcular automáticamente el perfil biológico de corte diario
         res_perfil = recalcular_perfil_biologico_m09(db)
 
-        # Invalidar cachés S&OP de Streamlit
+        # Invalidar cachés S&OP de forma reactiva
         try:
-            import streamlit as st
-            st.cache_data.clear()
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
         except Exception:
             pass
 
         return {
             "status": "success",
-            "registros_procesados": len(batch),
+            "es_granular": es_granular,
+            "registros_procesados": batch_count,
+            "camas_unicas": camas_unicas,
             "semanas_detectadas": sorted(list(df["semana_iso"].unique())),
-            "tallos_totales": int(df["tallos"].sum()),
+            "tallos_totales": tallos_tot,
+            "alertas_maestro": alertas_maestro,
+            "cohorte_calibracion": cohorte_res,
             "perfil_biologico": res_perfil,
-            "mensaje": f"Se procesaron {len(batch):,} registros diarios ({int(df['tallos'].sum()):,} tallos) exitosamente."
+            "mensaje": f"Se procesaron {batch_count:,} registros diarios ({tallos_tot:,} tallos) exitosamente."
         }
 
     except Exception as e:
@@ -502,9 +700,138 @@ def obtener_perfil_biologico_corte(db: Optional[Session] = None) -> Dict[str, Di
             db.close()
 
 
+def calibrar_cohorte_camas_granulares(
+    db: Optional[Session] = None,
+    registros_cohorte: Optional[List[Dict[str, Any]]] = None
+) -> Dict[str, Any]:
+    """
+    Cruce cohorte (bloque, cama_id, variedad) contra lotes sembrados para calibración M02
+    y liberación real de suelo bajo reglas estrictas anti sobre-ajuste:
+    - Ciclos cerrados (progreso >= 1.0 o estado Terminado): alimenta aprovechamiento real,
+      distribución real de pases y fecha real de desocupación (ultimo_corte + 3 días, máx. 13 sem / 91 días).
+    - Camas activas abiertas:
+      * Progreso < 40% de ventana esperada de cosecha -> PROHIBIDO ajustar (factor = 1.000, 0% cambio).
+      * Progreso >= 40% -> ajuste suavizado acotado estrictamente a ±10% ([0.90, 1.10]).
+    """
+    from sqlalchemy.orm import joinedload
+
+    close_after = False
+    if db is None:
+        db = SessionLocal()
+        close_after = True
+
+    try:
+        RecepcionDiariaCama.__table__.create(bind=engine, checkfirst=True)
+        if registros_cohorte is None:
+            sql_g = text("""
+            SELECT bloque, cama_id, variedad, MIN(fecha) as f_min, MAX(fecha) as f_max, SUM(tallos) as tot_tallos
+            FROM recepcion_diaria_cama
+            GROUP BY bloque, cama_id, variedad
+            """)
+            rows_g = db.execute(sql_g).fetchall()
+        else:
+            rows_g = [
+                (
+                    _normalizar_bloque_recep(r["bloque"]),
+                    _normalizar_cama_id_recep(r["cama_id"]),
+                    str(r["variedad"]).strip(),
+                    str(r["f_min"]),
+                    str(r["f_max"]),
+                    int(r["tot_tallos"]),
+                )
+                for r in registros_cohorte
+            ]
+
+        siembras = (
+            db.query(Siembra)
+            .options(joinedload(Siembra.variedad), joinedload(Siembra.ubicacion))
+            .all()
+        )
+        lote_map = {}
+        for s in siembras:
+            if not s.ubicacion or not s.variedad:
+                continue
+            b_norm = _normalizar_bloque_recep(s.ubicacion.bloque)
+            c_raw = str(s.ubicacion.cama or "").replace(".0", "").strip()
+            c_num = int(c_raw) if c_raw.isdigit() else 0
+            l_norm = str(s.ubicacion.lado or "").strip().upper()
+            cid = f"{c_num:03d} {l_norm}" if c_num > 0 else _normalizar_cama_id_recep(f"{c_raw} {l_norm}")
+            v_low = str(s.variedad.nombre or "").strip().lower()
+            lote_map[(b_norm, cid, v_low)] = s
+
+        evaluados = []
+        cerrados = 0
+        abiertos_bloqueados = 0
+        abiertos_ajustados = 0
+
+        for b_norm, cid, v_nom, f_min_str, f_max_str, tot_tallos in rows_g:
+            lote = lote_map.get((b_norm, cid, str(v_nom).strip().lower()))
+            if not lote or not lote.fecha_siembra:
+                continue
+
+            var = lote.variedad
+            dia_ini = int(var.dia_inicio or 70)
+            dias_ciclo_base = min(91, int(var.dias_ciclo or 88))
+            ventana_cosecha = max(1, dias_ciclo_base - dia_ini)
+
+            f_ini_cosecha = lote.fecha_siembra + timedelta(days=dia_ini)
+            f_max_dt = datetime.strptime(f_max_str, "%Y-%m-%d").date()
+            dias_transcurridos = max(0, (f_max_dt - f_ini_cosecha).days)
+            progreso_ventana = dias_transcurridos / float(ventana_cosecha)
+
+            plantas = max(1, int(lote.plantas_sembradas or 1))
+            aprov_esp = float(getattr(var, "aprovechamiento", None) or getattr(var, "aprovechamiento_base", None) or 0.82)
+            tallos_esp_ciclo = max(1.0, plantas * aprov_esp)
+            tallos_esp_acum = max(1.0, tallos_esp_ciclo * min(1.0, max(0.05, progreso_ventana)))
+
+            es_cerrado = (lote.estado == EstadoSiembra.TERMINADO) or (progreso_ventana >= 1.0)
+            if es_cerrado:
+                cerrados += 1
+                aprov_real = min(1.0, float(tot_tallos) / float(plantas))
+                f_desocup = min(f_max_dt + timedelta(days=3), lote.fecha_siembra + timedelta(days=91))
+                factor_ajuste = max(0.90, min(1.10, aprov_real / max(0.01, aprov_esp)))
+                regla = "CICLO_CERRADO"
+            elif progreso_ventana < 0.40:
+                abiertos_bloqueados += 1
+                aprov_real = None
+                f_desocup = min(lote.fecha_siembra + timedelta(days=dias_ciclo_base + 3), lote.fecha_siembra + timedelta(days=91))
+                factor_ajuste = 1.0
+                regla = "BLOQUEADO_MENOR_40PCT"
+            else:
+                abiertos_ajustados += 1
+                ratio_obs = float(tot_tallos) / tallos_esp_acum
+                factor_suave = 1.0 + 0.5 * (ratio_obs - 1.0)
+                factor_ajuste = max(0.90, min(1.10, round(factor_suave, 4)))
+                aprov_real = round(aprov_esp * factor_ajuste, 4)
+                f_desocup = min(lote.fecha_siembra + timedelta(days=dias_ciclo_base + 3), lote.fecha_siembra + timedelta(days=91))
+                regla = "AJUSTE_SUAVIZADO_10PCT"
+
+            evaluados.append({
+                "bloque": b_norm,
+                "cama_id": cid,
+                "variedad": v_nom,
+                "progreso_ventana": round(progreso_ventana, 4),
+                "factor_ajuste": round(factor_ajuste, 4),
+                "aprovechamiento_real": aprov_real,
+                "fecha_desocupacion": f_desocup.strftime("%Y-%m-%d"),
+                "regla": regla,
+            })
+
+        return {
+            "total_cruzados": len(evaluados),
+            "ciclos_cerrados": cerrados,
+            "abiertos_bloqueados_40pct": abiertos_bloqueados,
+            "abiertos_ajustados_10pct": abiertos_ajustados,
+            "detalle": evaluados,
+        }
+    finally:
+        if close_after:
+            db.close()
+
+
 def obtener_metricas_recepcion_diaria(db: Optional[Session] = None) -> Dict[str, Any]:
     """
-    Retorna indicadores compactos del estado de recepción diaria y snapshots PER4 en SQLite.
+    Retorna indicadores compactos del estado de recepción diaria, granular por cama y snapshots PER4 en SQLite.
     """
     close_after = False
     if db is None:
@@ -512,6 +839,7 @@ def obtener_metricas_recepcion_diaria(db: Optional[Session] = None) -> Dict[str,
         close_after = True
 
     try:
+        RecepcionDiariaCama.__table__.create(bind=engine, checkfirst=True)
         sql = text("""
         SELECT 
             MIN(fecha) as f_min,
@@ -522,6 +850,18 @@ def obtener_metricas_recepcion_diaria(db: Optional[Session] = None) -> Dict[str,
         FROM recepcion_diaria_poscosecha;
         """)
         row = db.execute(sql).fetchone()
+
+        sql_gran = text("""
+        SELECT
+            COUNT(*) as gran_reg,
+            COALESCE(SUM(tallos), 0) as gran_tallos,
+            COUNT(DISTINCT bloque || '-' || cama_id) as gran_camas
+        FROM recepcion_diaria_cama;
+        """)
+        row_gran = db.execute(sql_gran).fetchone()
+
+        sql_term = text("SELECT COUNT(*) FROM siembras WHERE estado = 'TERMINADO';")
+        term_count = db.execute(sql_term).scalar() or 0
 
         sql_snaps = text("SELECT COUNT(DISTINCT semana_corte) FROM snapshots_proyeccion_per4;")
         snaps_count = db.execute(sql_snaps).scalar() or 0
@@ -536,7 +876,175 @@ def obtener_metricas_recepcion_diaria(db: Optional[Session] = None) -> Dict[str,
             "total_tallos": int(row[3]) if row and row[3] else 0,
             "semanas_unicas": int(row[4]) if row and row[4] else 0,
             "semanas_congeladas_per4": int(snaps_count),
-            "perfil_biologico_activo": perfil_activo
+            "perfil_biologico_activo": perfil_activo,
+            "granular_registros": int(row_gran[0]) if row_gran and row_gran[0] else 0,
+            "granular_tallos": int(row_gran[1]) if row_gran and row_gran[1] else 0,
+            "granular_camas_unicas": int(row_gran[2]) if row_gran and row_gran[2] else 0,
+            "siembras_terminado": int(term_count),
+        }
+    finally:
+        if close_after:
+            db.close()
+
+
+def reconstruir_ciclos_cerrados_desde_recepcion(
+    db: Optional[Session] = None,
+    gap_dias: int = 28,
+    dias_cierre_inactivo: int = 14
+) -> Dict[str, Any]:
+    """
+    Reconstruye ciclos históricos cerrados directamente desde `recepcion_diaria_cama`
+    agrupando ráfagas de cosecha por (bloque, cama_id, variedad) separadas por > gap_dias,
+    validando que la última cosecha tenga >= dias_cierre_inactivo respecto a la fecha más
+    reciente de recepción y calculando la distribución empírica y fecha real de liberación
+    (ultimo_corte + 3 días).
+    """
+    close_after = False
+    if db is None:
+        db = SessionLocal()
+        close_after = True
+
+    try:
+        RecepcionDiariaCama.__table__.create(bind=engine, checkfirst=True)
+        rows = db.execute(
+            text("""
+            SELECT bloque, cama_id, variedad, fecha, tallos
+            FROM recepcion_diaria_cama
+            ORDER BY bloque, cama_id, variedad, fecha
+            """)
+        ).fetchall()
+
+        if not rows:
+            return {"total_rafagas": 0, "ciclos_cerrados": 0, "ciclos_activos": 0, "resumen_por_variedad": {}}
+
+        max_fecha_global = max(datetime.strptime(r[3], "%Y-%m-%d").date() for r in rows)
+        clusters = []
+        cur_key = None
+        cur_burst = []
+
+        for b, cid, v, f_str, t in rows:
+            dt = datetime.strptime(f_str, "%Y-%m-%d").date()
+            key = (b, cid, v)
+            if key != cur_key:
+                if cur_burst:
+                    clusters.append((cur_key, cur_burst))
+                cur_key = key
+                cur_burst = [(dt, int(t))]
+            else:
+                if (dt - cur_burst[-1][0]).days > gap_dias:
+                    clusters.append((cur_key, cur_burst))
+                    cur_burst = [(dt, int(t))]
+                else:
+                    cur_burst.append((dt, int(t)))
+        if cur_burst:
+            clusters.append((cur_key, cur_burst))
+
+        cerrados = [c for c in clusters if (max_fecha_global - c[1][-1][0]).days >= dias_cierre_inactivo and len(c[1]) >= 2]
+        activos = [c for c in clusters if (max_fecha_global - c[1][-1][0]).days < dias_cierre_inactivo]
+
+        res_var: Dict[str, Dict[str, Any]] = {}
+        for (b, cid, v), burst in cerrados:
+            st = res_var.setdefault(v, {"ciclos": 0, "tallos": 0, "dur_sum": 0})
+            st["ciclos"] += 1
+            st["tallos"] += sum(x[1] for x in burst)
+            st["dur_sum"] += (burst[-1][0] - burst[0][0]).days + 1
+
+        for v, st in res_var.items():
+            st["duracion_corte_prom_dias"] = round(st["dur_sum"] / max(1, st["ciclos"]), 1)
+
+        return {
+            "total_rafagas": len(clusters),
+            "ciclos_cerrados": len(cerrados),
+            "ciclos_activos": len(activos),
+            "fecha_corte_global": max_fecha_global.strftime("%Y-%m-%d"),
+            "resumen_por_variedad": res_var,
+        }
+    finally:
+        if close_after:
+            db.close()
+
+
+def importar_siembras_historicas_excel(
+    file_or_bytes: Union[bytes, io.BytesIO, str],
+    filename: str = "siembras_historicas.xlsx",
+    db: Optional[Session] = None
+) -> Dict[str, Any]:
+    """
+    Importa historial de siembras cerradas (mismo formato que Siembra Actual)
+    marcándolas con estado=EstadoSiembra.TERMINADO sin modificar los 892 lotes EN_PRODUCCION.
+    """
+    if hasattr(file_or_bytes, "read"):
+        raw_bytes = file_or_bytes.read()
+    elif isinstance(file_or_bytes, (bytes, bytearray)):
+        raw_bytes = bytes(file_or_bytes)
+    else:
+        with open(str(file_or_bytes), "rb") as f:
+            raw_bytes = f.read()
+
+    df = pd.read_excel(io.BytesIO(raw_bytes))
+    if df.empty:
+        return {"status": "warning", "insertadas": 0, "mensaje": f"{filename} está vacío."}
+
+    close_after = False
+    if db is None:
+        db = SessionLocal()
+        close_after = True
+
+    try:
+        var_map = {v.nombre.strip().lower(): v.id for v in db.query(Variedad).all()}
+        ubi_map = {}
+        for u in db.query(Ubicacion).all():
+            b = _normalizar_bloque_recep(u.bloque)
+            c_raw = str(u.cama or "").replace(".0", "").strip()
+            l_norm = str(u.lado or "").strip().upper()
+            cid = f"{int(c_raw):03d} {l_norm}" if c_raw.isdigit() else _normalizar_cama_id_recep(f"{c_raw} {l_norm}")
+            ubi_map[(b, cid)] = u.id
+
+        existentes = {
+            (s.ubicacion_id, s.variedad_id, s.fecha_siembra)
+            for s in db.query(Siembra.ubicacion_id, Siembra.variedad_id, Siembra.fecha_siembra).all()
+        }
+
+        nuevas = []
+        for _, r in df.iterrows():
+            b_norm = _normalizar_bloque_recep(r.get("Bloque"))
+            c_val = str(r.get("Cama", "")).replace(".0", "").strip()
+            l_val = str(r.get("Lado", "")).strip().upper()
+            if not c_val or not l_val:
+                continue
+            cid = f"{int(c_val):03d} {l_val}" if c_val.isdigit() else _normalizar_cama_id_recep(f"{c_val} {l_val}")
+            v_nom = str(r.get("Variedad", "")).strip().lower()
+            u_id = ubi_map.get((b_norm, cid))
+            v_id = var_map.get(v_nom)
+            f_dt = pd.to_datetime(r.get("Fecha de siembra"), errors="coerce")
+            if not u_id or not v_id or pd.isna(f_dt):
+                continue
+            f_date = f_dt.date()
+            if (u_id, v_id, f_date) in existentes:
+                continue
+            plantas = int(float(r.get("Plantas sembradas", 0) or 0))
+            area = float(r.get("Área (m2)", 0.0) or 0.0)
+            nuevas.append(
+                Siembra(
+                    ubicacion_id=u_id,
+                    variedad_id=v_id,
+                    fecha_siembra=f_date,
+                    plantas_sembradas=plantas,
+                    plantas_muertas=0,
+                    estado=EstadoSiembra.TERMINADO,
+                    area_m2=area,
+                )
+            )
+            existentes.add((u_id, v_id, f_date))
+
+        if nuevas:
+            db.bulk_save_objects(nuevas)
+            db.commit()
+
+        return {
+            "status": "success",
+            "insertadas": len(nuevas),
+            "mensaje": f"Se importaron {len(nuevas):,} siembras históricas cerradas (TERMINADO).",
         }
     finally:
         if close_after:
@@ -594,15 +1102,8 @@ def registrar_snapshot_per4(
         close_after = True
 
     try:
-        upsert_sql = text("""
-        INSERT INTO snapshots_proyeccion_per4 
-        (semana_corte, semana_objetivo, variedad, tallos_proyectados, origen, fecha_snapshot)
-        VALUES (:semana_corte, :semana_objetivo, :variedad, :tallos_proyectados, :origen, CURRENT_TIMESTAMP)
-        ON CONFLICT(semana_corte, semana_objetivo, variedad) DO UPDATE SET
-            tallos_proyectados = excluded.tallos_proyectados,
-            origen = excluded.origen,
-            fecha_snapshot = CURRENT_TIMESTAMP;
-        """)
+        from app.repositories.snapshots_repository import SnapshotsRepository, SnapshotInmutableError
+        SnapshotsRepository.init_columns(db)
 
         batch = []
         for _, row in df_obj.iterrows():
@@ -618,27 +1119,72 @@ def registrar_snapshot_per4(
                 "origen": origen
             })
 
-        if batch:
-            db.execute(upsert_sql, batch)
-            db.commit()
-
-        return {
-            "status": "success",
-            "semana_corte": sem_corte_clean,
-            "semana_objetivo": sem_obj_clean,
-            "registros_guardados": len(batch),
-            "tallos_congelados": sum(b["tallos_proyectados"] for b in batch),
-            "mensaje": f"Foto oficial congelada exitosamente: {len(batch)} variedades proyectadas para {sem_obj_clean}."
-        }
+        return SnapshotsRepository.upsert_snapshot_lote(
+            db=db,
+            semana_corte=sem_corte_clean,
+            semana_objetivo=sem_obj_clean,
+            batch=batch,
+            origen=origen
+        )
 
     except Exception as e:
         db.rollback()
+        from app.repositories.snapshots_repository import SnapshotInmutableError
+        if isinstance(e, SnapshotInmutableError):
+            logger.warning(f"Gobernanza S&OP bloqueó actualización: {e}")
+            raise
         logger.error(f"Error al registrar snapshot PER4 en SQLite: {e}", exc_info=True)
         return {
             "status": "error",
             "registros_guardados": 0,
             "mensaje": f"Error registrando snapshot PER4: {str(e)}"
         }
+    finally:
+        if close_after:
+            db.close()
+
+
+def sellar_snapshots_vencidos(
+    semana_vigente: Optional[str] = None,
+    db: Optional[Session] = None
+) -> int:
+    """
+    Función de gobernanza S&OP:
+    Sella con estado 'SELLADO_SABADO' cualquier fotografía PER4 con semana_corte < semana_vigente.
+    """
+    if semana_vigente is None:
+        from app.services.forecast_service import isocalendar_to_string
+        from datetime import date
+        semana_vigente = f"S{isocalendar_to_string(date.today())}"
+
+    close_after = False
+    if db is None:
+        db = SessionLocal()
+        close_after = True
+
+    try:
+        from app.repositories.snapshots_repository import SnapshotsRepository
+        SnapshotsRepository.init_columns(db)
+        return SnapshotsRepository.sellar_snapshots_vencidos(db, semana_vigente=semana_vigente)
+    finally:
+        if close_after:
+            db.close()
+
+
+def obtener_estado_gobernanza_snapshot(
+    semana_corte: str,
+    db: Optional[Session] = None
+) -> Dict[str, Any]:
+    """Retorna el estado de gobernanza del snapshot para la semana de corte indicada."""
+    close_after = False
+    if db is None:
+        db = SessionLocal()
+        close_after = True
+
+    try:
+        from app.repositories.snapshots_repository import SnapshotsRepository
+        SnapshotsRepository.init_columns(db)
+        return SnapshotsRepository.obtener_resumen_gobernanza_semana(db, semana_corte=semana_corte)
     finally:
         if close_after:
             db.close()

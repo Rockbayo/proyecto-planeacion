@@ -1430,5 +1430,209 @@ def aplicar_cancelaciones_a_planes_maestros(
     }
 
 
+# =============================================================================
+# MAESTRO DE INFRAESTRUCTURA FÍSICA DE CAMAS (BLOQUE -> NAVE -> LADO -> CAMA)
+# =============================================================================
+
+AREA_ESTANDAR_POR_BLOQUE = {
+    "01": 58.625,
+    "02": 59.063,
+    "03": 61.156,
+    "04": 54.933,
+    "05": 52.040,
+    "06": 51.573,
+}
+
+MALLA_BLOQUES_COMERCIALES = {
+    "01": (1, 30),   # 30 naves -> 240 camas
+    "02": (8, 27),   # 20 naves -> 160 camas
+    "03": (3, 25),   # 23 naves -> 184 camas
+    "04": (1, 29),   # 29 naves -> 232 camas
+    "05": (1, 20),   # 20 naves -> 160 camas
+    "06": (1, 24),   # 24 naves -> 192 camas
+}
+
+NAVES_BAJA_DEFAULT_S202648 = {
+    "01": {29, 30},  # 2 naves = 16 camas
+    "02": {8, 9},    # 2 naves = 16 camas
+    "03": {3, 4},    # 2 naves = 16 camas
+}
+
+
+def inicializar_o_generar_maestro_camas(db: Session = None, forzar: bool = False) -> dict:
+    """
+    Genera e inicializa en SQLite (WAL) el catálogo granular `maestro_camas_fisicas`
+    con jerarquía Bloque -> Nave -> Lado (A/B) -> Cama (8 camas completas por nave: 4 A y 4 B),
+    validando nave = (num_cama - 1) // 4 + 1 y asignando semana_baja='S202648' a las 48 camas / 6 naves
+    que salen de operación (transición 1,168 -> 1,120 camas).
+    """
+    from app.models.models import MaestroCamaFisica
+    from app.core.database import SessionLocal
+
+    MaestroCamaFisica.__table__.create(bind=engine, checkfirst=True)
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+
+    try:
+        existente = db.query(MaestroCamaFisica).count()
+        if existente > 0 and not forzar:
+            return {"status": "ok", "total": existente, "generadas": 0}
+
+        if forzar and existente > 0:
+            db.query(MaestroCamaFisica).delete()
+            db.commit()
+
+        # Consultar áreas reales promedio o puntuales de Siembra Actual si existen en `camas_fisicas`
+        registros = []
+        for bloque, (nave_ini, nave_fin) in MALLA_BLOQUES_COMERCIALES.items():
+            area_std = AREA_ESTANDAR_POR_BLOQUE[bloque]
+            naves_baja = NAVES_BAJA_DEFAULT_S202648.get(bloque, set())
+            for nave_num in range(nave_ini, nave_fin + 1):
+                nave_str = f"{nave_num:02d}"
+                sem_baja = "S202648" if nave_num in naves_baja else None
+                cama_inicio = (nave_num - 1) * 4 + 1
+                for offset in range(4):
+                    num_cama = cama_inicio + offset
+                    assert (num_cama - 1) // 4 + 1 == nave_num, (
+                        f"Nave inválida para cama {num_cama}: esperada {nave_num}"
+                    )
+                    cama_str = f"{num_cama:03d}"
+                    for lado in ("A", "B"):
+                        registros.append(
+                            MaestroCamaFisica(
+                                sede="CH",
+                                bloque=bloque,
+                                nave=nave_str,
+                                lado=lado,
+                                cama=cama_str,
+                                cama_id=f"{cama_str} {lado}",
+                                area_m2=area_std,
+                                activa=1,
+                                semana_baja=sem_baja,
+                            )
+                        )
+
+        db.bulk_save_objects(registros)
+        db.commit()
+        return {"status": "created", "total": len(registros), "generadas": len(registros)}
+    finally:
+        if close_db:
+            db.close()
+
+
+def obtener_maestro_camas_df(db: Session, bloque: str = None) -> pd.DataFrame:
+    """Retorna el maestro granular de camas físicas desde SQLite."""
+    from app.models.models import MaestroCamaFisica
+    inicializar_o_generar_maestro_camas(db)
+    q = db.query(MaestroCamaFisica)
+    if bloque and bloque != "Todos":
+        q = q.filter(MaestroCamaFisica.bloque == str(bloque).zfill(2))
+    rows = q.order_by(
+        MaestroCamaFisica.bloque,
+        MaestroCamaFisica.nave,
+        MaestroCamaFisica.cama,
+        MaestroCamaFisica.lado,
+    ).all()
+    return pd.DataFrame([
+        {
+            "ID": r.id,
+            "Sede": r.sede,
+            "Bloque": r.bloque,
+            "Nave": r.nave,
+            "Lado": r.lado,
+            "Cama": r.cama,
+            "Cama_ID": r.cama_id,
+            "Area_m2": float(r.area_m2),
+            "Activa": int(r.activa),
+            "Semana_Baja": r.semana_baja or "",
+        }
+        for r in rows
+    ])
+
+
+def obtener_resumen_maestro_camas(db: Session, semana_corte: str = "S202648") -> dict:
+    """Calcula métricas de infraestructura del maestro (1,168 -> 1,120 en S202648) por bloque."""
+    df = obtener_maestro_camas_df(db)
+    if df.empty:
+        return {"total_activas": 0, "bajas_programadas": 0, "post_transicion": 0, "por_bloque": pd.DataFrame()}
+
+    activas = df[df["Activa"] == 1]
+    total_activas = int(len(activas))
+    bajas = activas[activas["Semana_Baja"] == semana_corte]
+    bajas_count = int(len(bajas))
+    post_count = int(len(activas[(activas["Semana_Baja"] == "") | (activas["Semana_Baja"] > semana_corte)]))
+
+    res_bloque = (
+        activas.groupby("Bloque")
+        .agg(
+            Naves=("Nave", "nunique"),
+            Camas_Activas=("Cama_ID", "count"),
+            Camas_Lado_A=("Lado", lambda s: int((s == "A").sum())),
+            Camas_Lado_B=("Lado", lambda s: int((s == "B").sum())),
+            Bajas_S202648=("Semana_Baja", lambda s: int((s == semana_corte).sum())),
+            Area_Estandar_m2=("Area_m2", "mean"),
+            Area_Total_m2=("Area_m2", "sum"),
+        )
+        .reset_index()
+    )
+    res_bloque["Camas_Post_S202648"] = res_bloque["Camas_Activas"] - res_bloque["Bajas_S202648"]
+
+    return {
+        "total_activas": total_activas,
+        "bajas_programadas": bajas_count,
+        "post_transicion": post_count,
+        "por_bloque": res_bloque,
+    }
+
+
+def actualizar_cama_maestro(
+    db: Session,
+    cama_pk: int,
+    area_m2: float = None,
+    activa: int = None,
+    semana_baja: str = None,
+) -> dict:
+    """Actualiza una cama puntual en maestro_camas_fisicas."""
+    from app.models.models import MaestroCamaFisica
+    cama = db.query(MaestroCamaFisica).filter(MaestroCamaFisica.id == int(cama_pk)).first()
+    if not cama:
+        return {"status": "error", "message": "Cama no encontrada."}
+    if area_m2 is not None and float(area_m2) > 0:
+        cama.area_m2 = float(area_m2)
+    if activa is not None:
+        cama.activa = 1 if int(activa) == 1 else 0
+    if semana_baja is not None:
+        sb = str(semana_baja).strip().upper()
+        cama.semana_baja = sb if sb else None
+    db.commit()
+    return {"status": "success", "cama_id": cama.cama_id, "bloque": cama.bloque}
+
+
+def marcar_nave_baja_maestro(
+    db: Session,
+    bloque: str,
+    nave: str,
+    semana_baja: str = "S202648",
+    activa: int = 1,
+) -> dict:
+    """Marca o desmarca las 8 camas (4 A y 4 B) de una nave para baja programada."""
+    from app.models.models import MaestroCamaFisica
+    b_norm = str(bloque).zfill(2)
+    n_norm = str(nave).zfill(2)
+    sb = str(semana_baja).strip().upper() or None
+    camas = (
+        db.query(MaestroCamaFisica)
+        .filter(MaestroCamaFisica.bloque == b_norm, MaestroCamaFisica.nave == n_norm)
+        .all()
+    )
+    for c in camas:
+        c.semana_baja = sb
+        c.activa = 1 if int(activa) == 1 else 0
+    db.commit()
+    return {"status": "success", "actualizadas": len(camas), "bloque": b_norm, "nave": n_norm}
+
+
 
 
