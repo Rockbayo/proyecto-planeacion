@@ -1,0 +1,476 @@
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { SopApiService } from '../../core/services/sop-api.service';
+import { fmtDec1, fmtInt } from '../../core/utils/formatters';
+import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
+import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
+
+@Component({
+  selector: 'app-parametrizacion',
+  standalone: true,
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent],
+  template: `
+    <div class="apex-page-header">
+      <div>
+        <h1>Parametrización y Gobernanza</h1>
+        <p>Identidad corporativa, cultivos y fenología, infraestructura, mano de obra, reglas S&amp;OP y datos maestros</p>
+      </div>
+      <div class="head-tools">
+        @if (msg()) { <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" /> }
+        <app-status-badge label="Control Maestro SSOT" status="sealed" [dot]="true" />
+      </div>
+    </div>
+
+    @if (data(); as d) {
+      <div class="apex-kpi-grid">
+        <app-kpi-card label="Organización Activa" [value]="brand.nombre_comercial || 'Finca'" delta="White-Label" [subtitle]="brand.razon_social" icon="◈" accent="#3b82f6" status="optimal" />
+        <app-kpi-card label="Capacidad Comercial" [value]="fmtInt(sede.camas_comerciales_actual) + ' camas'" [delta]="'Corte S' + sede.semana_corte_reduccion" [subtitle]="'Post-reducción: ' + fmtInt(sede.camas_comerciales_reducida) + ' camas'" icon="▦" accent="#10b981" status="optimal" />
+        <app-kpi-card label="Catálogo de Cultivos" [value]="fmtInt(cultivosActivos()) + ' tipos'" delta="Dinámico" [subtitle]="cultivosActivosNombres()" icon="✿" accent="#a855f7" status="optimal" />
+        <app-kpi-card label="Ventana Congelada" [value]="fmtInt(gob.semanas_piedra) + ' semanas'" delta="Piedra S&OP" [subtitle]="'Techo: ' + fmtInt(gob.buffer_cap_pct) + '% capacidad'" icon="⇄" accent="#f59e0b" status="warning" />
+      </div>
+
+      <div class="subtabs-bar">
+        <button type="button" [class.active]="tab() === 'identidad'" (click)="tab.set('identidad')">1. Identidad y Marca</button>
+        <button type="button" [class.active]="tab() === 'cultivos'" (click)="tab.set('cultivos')">2. Cultivos y Fenología</button>
+        <button type="button" [class.active]="tab() === 'infra'" (click)="tab.set('infra')">3. Capacidad e Infraestructura</button>
+        <button type="button" [class.active]="tab() === 'mano'" (click)="tab.set('mano')">4. Mano de Obra y Calendario</button>
+        <button type="button" [class.active]="tab() === 'gobernanza'" (click)="tab.set('gobernanza')">5. Gobernanza S&amp;OP y Maestros</button>
+      </div>
+
+      @if (tab() === 'identidad') {
+        <div class="param-flex">
+          <div class="apex-card full-card" style="flex: 1.2;">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <div>
+                <h3 class="card-title">Identidad Corporativa y White-Labeling</h3>
+                <p class="card-sub" style="margin-bottom: 0;">Configura razón social, marca, versión y unidades de dominio de la empresa</p>
+              </div>
+              <button type="button" class="apex-btn primary" (click)="guardarIdentidad()">Guardar Identidad y Marca</button>
+            </div>
+            <div class="scroll-body">
+              <div class="form-grid-4">
+                <label class="fld"><span>Razón Social Legal</span><input type="text" [(ngModel)]="brand.razon_social" /></label>
+                <label class="fld"><span>Nombre Comercial / Sede</span><input type="text" [(ngModel)]="brand.nombre_comercial" /></label>
+                <label class="fld"><span>Título Top Bar</span><input type="text" [(ngModel)]="brand.app_title" /></label>
+                <label class="fld"><span>Subtítulo</span><input type="text" [(ngModel)]="brand.app_subtitle" /></label>
+                <label class="fld"><span>Monograma (2-4 car.)</span><input type="text" [(ngModel)]="brand.monogram" /></label>
+                <label class="fld"><span>Versión del Sistema</span><input type="text" [(ngModel)]="brand.app_version" /></label>
+                <label class="fld"><span>Derechos de Autor</span><input type="text" [(ngModel)]="brand.copyright_text" /></label>
+                <label class="fld"><span>Ruta Logotipo (Opcional)</span><input type="text" [(ngModel)]="brand.logo_path" /></label>
+                <label class="fld"><span>Unidad de Área</span><input type="text" [(ngModel)]="brand.unidad_area" /></label>
+                <label class="fld"><span>Unidad Propagación</span><input type="text" [(ngModel)]="brand.unidad_propagacion" /></label>
+                <label class="fld"><span>Unidad Cosecha</span><input type="text" [(ngModel)]="brand.unidad_cosecha" /></label>
+                <label class="fld"><span>Unidad Envase/Empaque</span><input type="text" [(ngModel)]="brand.unidad_envase" /></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2" style="flex: 0.9;">
+            <div class="apex-card full-card">
+              <h3 class="card-title" style="margin-bottom: 8px;">Previsualización Membrete Institucional</h3>
+              <div class="brand-preview">
+                <div class="bp-top">
+                  <div>
+                    <strong>{{ brand.monogram }} · {{ brand.app_title }}</strong>
+                    <div class="apex-meta-cell">{{ brand.app_subtitle }} — {{ brand.razon_social }}</div>
+                  </div>
+                  <app-status-badge [label]="brand.app_version" status="sealed" />
+                </div>
+                <div class="bp-units">
+                  <div><span>Área</span><strong>{{ brand.unidad_area }}</strong></div>
+                  <div><span>Propagación</span><strong>{{ brand.unidad_propagacion }}</strong></div>
+                  <div><span>Cosecha</span><strong>{{ brand.unidad_cosecha }}</strong></div>
+                  <div><span>Empaque</span><strong>{{ brand.unidad_envase }}</strong></div>
+                </div>
+                <div class="apex-meta-cell" style="font-size: 11px;">{{ brand.copyright_text }} · Licenciatario: {{ brand.razon_social }}</div>
+              </div>
+            </div>
+
+            <div class="apex-card full-card">
+              <h3 class="card-title" style="margin-bottom: 6px;">Factores de Conversión de Dominio</h3>
+              <div class="apex-table-wrap scroll-body">
+                <table class="apex-table compact-tbl">
+                  <thead><tr><th>Parámetro de Dominio</th><th>Valor Oficial</th><th>Unidad</th></tr></thead>
+                  <tbody>
+                    <tr><td>Densidad Estándar por Cama</td><td><strong>{{ fmtInt(gob.minimo_compensacion_esquejes) }} esquejes / cama</strong></td><td class="apex-meta-cell">{{ brand.unidad_area }} física</td></tr>
+                    <tr><td>Capacidad Bandeja Propagación</td><td><strong>112 alvéolos / bandeja</strong></td><td class="apex-meta-cell">{{ brand.unidad_envase }} 112</td></tr>
+                    <tr><td>Jornada Ordinaria Semanal</td><td><strong>{{ fmtDec1(gob.jornada_corte_estandar_h) }} h/semana</strong></td><td class="apex-meta-cell">Ley 2101</td></tr>
+                    <tr><td>Ventana Congelada (Piedra)</td><td><strong>{{ fmtInt(gob.semanas_piedra) }} semanas continuas</strong></td><td class="apex-meta-cell">Horizonte S&amp;OP</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      } @else if (tab() === 'cultivos') {
+        <div class="param-flex">
+          <div class="apex-card full-card" style="flex: 0.8;">
+            <div class="cat-head" style="margin-bottom: 6px;">
+              <h3 class="card-title">Catálogo Dinámico de Tipos y Fenología ({{ d.cultivos.length }})</h3>
+            </div>
+            <div class="apex-table-wrap scroll-body">
+              <table class="apex-table compact-tbl">
+                <thead>
+                  <tr>
+                    <th>Estado</th><th>Tipo / Flor</th><th class="num">Dens. Est.</th><th class="num">Dens. Plantas</th>
+                    <th class="num">Dens. Esq.</th><th class="num">Días Ciclo</th><th class="num">Sem. Cos.</th>
+                    <th class="num">Día Pico</th><th class="num">Desb.</th><th class="num">Alpha</th><th class="num">WAPE %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (c of d.cultivos; track c.id) {
+                    <tr class="click-row" [class.sel-row]="cultivoEdit.nombre === c.nombre" (click)="seleccionarCultivo(c)">
+                      <td><app-status-badge [label]="c.activa ? 'Activa' : 'Inactiva'" [status]="c.activa ? 'optimal' : 'warning'" /></td>
+                      <td><strong>{{ c.nombre }}</strong></td>
+                      <td class="num">{{ fmtInt(c.densidad_estandar) }}</td>
+                      <td class="num">{{ fmtInt(c.densidad_ponderada_plantas) }}</td>
+                      <td class="num">{{ fmtInt(c.densidad_ponderada_esquejes) }}</td>
+                      <td class="num">{{ fmtInt(c.dias_ciclo) }}</td>
+                      <td class="num">{{ fmtInt(c.semanas_a_cosecha) }}</td>
+                      <td class="num">{{ fmtInt(c.dia_pico) }}</td>
+                      <td class="num">{{ fmtInt(c.dias_desbotone) }}</td>
+                      <td class="num">{{ (c.alpha_calibrado ?? 1).toFixed(2) }}</td>
+                      <td class="num">{{ c.wape_pct !== null ? fmtDec1(c.wape_pct) + '%' : '-' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="apex-card full-card" style="flex: 1;">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <h3 class="card-title">Edición o Incorporación de Cultivo</h3>
+              <div class="head-tools">
+                <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo Cultivo</button>
+                <button type="button" class="apex-btn primary" (click)="guardarCultivo()">Guardar Parámetros de Cultivo</button>
+              </div>
+            </div>
+            <div class="scroll-body">
+              <div class="form-grid-4">
+                <label class="fld"><span>Nombre del Tipo</span><input type="text" [(ngModel)]="cultivoEdit.nombre" /></label>
+                <label class="fld"><span>Densidad Estándar (esq/cama)</span><input type="number" [(ngModel)]="cultivoEdit.densidad_estandar" /></label>
+                <label class="fld"><span>Densidad Real Plantas</span><input type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_plantas" /></label>
+                <label class="fld"><span>Densidad Real Esquejes</span><input type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_esquejes" /></label>
+                <label class="fld"><span>Cavidades / Bandeja</span><input type="number" [(ngModel)]="cultivoEdit.cavidades_por_bandeja" /></label>
+                <label class="fld"><span>Bandejas / Cama</span><input type="number" [(ngModel)]="cultivoEdit.bandejas_por_cama" /></label>
+                <label class="fld"><span>Días de Ciclo</span><input type="number" [(ngModel)]="cultivoEdit.dias_ciclo" /></label>
+                <label class="fld"><span>Semanas a Cosecha</span><input type="number" [(ngModel)]="cultivoEdit.semanas_a_cosecha" /></label>
+                <label class="fld"><span>Día Pico</span><input type="number" [(ngModel)]="cultivoEdit.dia_pico" /></label>
+                <label class="fld"><span>Días al Desbotone</span><input type="number" [(ngModel)]="cultivoEdit.dias_desbotone" /></label>
+                <label class="fld"><span>Sem. Enraizamiento</span><input type="number" [(ngModel)]="cultivoEdit.semanas_enraizamiento" /></label>
+                <label class="fld"><span>Alpha Calibrado</span><input type="number" step="0.05" [(ngModel)]="cultivoEdit.alpha_calibrado" /></label>
+              </div>
+              <label class="chk-inline"><input type="checkbox" [(ngModel)]="cultivoEdit.activa" /><span>Tipo Activo en Operaciones</span></label>
+            </div>
+          </div>
+        </div>
+      } @else if (tab() === 'infra') {
+        <div class="apex-card full-card">
+          <div class="cat-head" style="margin-bottom: 8px;">
+            <div>
+              <h3 class="card-title">Infraestructura Física, Capacidad Nominal, Geolocalización &amp; Semáforos</h3>
+              <p class="card-sub" style="margin-bottom: 0;">Transición de camas, dimensiones estándar, metas presupuestales y umbrales de ocupación</p>
+            </div>
+            <button type="button" class="apex-btn primary" (click)="guardarInfraestructura()">Guardar Infraestructura y Capacidad</button>
+          </div>
+          <div class="scroll-body">
+            <div class="form-grid-4">
+              <label class="fld"><span>Camas Comerciales Vigentes</span><input type="number" [(ngModel)]="sede.camas_comerciales_actual" /></label>
+              <label class="fld"><span>Camas Post-Reducción</span><input type="number" [(ngModel)]="sede.camas_comerciales_reducida" /></label>
+              <label class="fld"><span>Camas Reservadas I+D</span><input type="number" [(ngModel)]="sede.camas_inv" /></label>
+              <label class="fld"><span>Semana Corte Reducción</span><input type="number" [(ngModel)]="sede.semana_corte_reduccion" /></label>
+              <label class="fld"><span>Camas Dadas de Baja</span><input type="number" [(ngModel)]="sede.camas_reducidas" /></label>
+              <label class="fld"><span>Naves Dadas de Baja</span><input type="number" [(ngModel)]="sede.naves_reducidas" /></label>
+              <label class="fld"><span>Área Productiva Vigente (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_actual_m2" /></label>
+              <label class="fld"><span>Área Post-Reducción (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_reducida_m2" /></label>
+              <label class="fld"><span>Ancho Cama (m)</span><input type="number" step="0.05" [(ngModel)]="sede.ancho_cama_m" /></label>
+              <label class="fld"><span>Largo Cama (m)</span><input type="number" step="0.5" [(ngModel)]="sede.largo_cama_m" /></label>
+              <label class="fld"><span>Meta Productividad (tll/m²/año)</span><input type="number" step="0.5" [(ngModel)]="sede.meta_tallos_m2_anual" /></label>
+              <label class="fld"><span>Plan Corporativo Anual (tallos)</span><input type="number" [(ngModel)]="sede.plan_tallos_anual_default" /></label>
+              <label class="fld"><span>Rotación Promedio (ciclos/año)</span><input type="number" step="0.1" [(ngModel)]="sede.ciclos_anuales_promedio" /></label>
+              <label class="fld"><span>Municipio / Ciudad</span><input type="text" [(ngModel)]="sede.municipio_ciudad" /></label>
+              <label class="fld"><span>Latitud</span><input type="number" step="0.01" [(ngModel)]="sede.latitud" /></label>
+              <label class="fld"><span>Longitud</span><input type="number" step="0.01" [(ngModel)]="sede.longitud" /></label>
+              <label class="fld"><span>Zona Horaria IANA</span><input type="text" [(ngModel)]="sede.timezone" /></label>
+              <label class="fld"><span>Semáforo Mín. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_min_optima_pct" /></label>
+              <label class="fld"><span>Semáforo Máx. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_max_optima_pct" /></label>
+              <label class="fld"><span>Capacidad Techo Buffer (%)</span><input type="number" [(ngModel)]="sede.capacidad_techo_pct" /></label>
+            </div>
+          </div>
+        </div>
+      } @else if (tab() === 'mano') {
+        <div class="param-flex">
+          <div class="apex-card auto-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <h3 class="card-title">Jornadas Laborales Semanales &amp; Rendimientos Nominales</h3>
+              <button type="button" class="apex-btn primary" (click)="guardarManoObra()">Guardar Jornadas y Rendimientos</button>
+            </div>
+            <div class="form-grid-4">
+              <label class="fld"><span>Propagación Estándar (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_prop_estandar_h" /></label>
+              <label class="fld"><span>Propagación Temp. Alta (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_prop_temporada_h" /></label>
+              <label class="fld"><span>Cosecha Estándar (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_corte_estandar_h" /></label>
+              <label class="fld"><span>Cosecha Temp. Alta (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_corte_temporada_h" /></label>
+              <label class="fld"><span>Operario Estándar (esq/h)</span><input type="number" [(ngModel)]="gob.rend_prop_normal" /></label>
+              <label class="fld"><span>Operario Refuerzo (esq/h)</span><input type="number" [(ngModel)]="gob.rend_prop_refuerzo" /></label>
+              <label class="fld"><span>Operario Aprendizaje (esq/h)</span><input type="number" [(ngModel)]="gob.rend_prop_aprendizaje" /></label>
+              <label class="fld"><span>Cuadrilla Siembra Campo</span><input type="number" [(ngModel)]="gob.rend_siembra_campo" /></label>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="apex-card full-card">
+              <h3 class="card-title" style="margin-bottom: 6px;">Calendario Oficial de Festivos ({{ gob.festivos?.length || 0 }})</h3>
+              <div class="apex-table-wrap scroll-body">
+                <table class="apex-table compact-tbl">
+                  <thead><tr><th>Fecha</th><th>Festividad</th></tr></thead>
+                  <tbody>
+                    @for (f of gob.festivos || []; track $index) {
+                      <tr>
+                        <td class="apex-meta-cell">{{ f.fecha || f.date || f }}</td>
+                        <td><strong>{{ f.nombre || f.festividad || f.name || '-' }}</strong></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="apex-card full-card">
+              <h3 class="card-title" style="margin-bottom: 6px;">Distribución de Jornada Ordinaria por Día</h3>
+              <div class="apex-table-wrap scroll-body">
+                <table class="apex-table compact-tbl">
+                  <thead><tr><th>Día</th><th class="num">Horas</th><th>Laborable</th><th>Descripción</th></tr></thead>
+                  <tbody>
+                    @for (j of d.jornadas_laborales || []; track j.dia) {
+                      <tr>
+                        <td><strong>{{ j.dia }}</strong></td>
+                        <td class="num">{{ fmtDec1(j.horas_ordinarias) }} h</td>
+                        <td><app-status-badge [label]="j.es_laborable ? 'Sí' : 'Descanso'" [status]="j.es_laborable ? 'optimal' : 'warning'" /></td>
+                        <td class="apex-meta-cell">{{ j.descripcion }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      } @else {
+        <div class="param-flex">
+          <div class="apex-card auto-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <h3 class="card-title">Reglas de Gobernanza S&amp;OP</h3>
+              <div class="head-tools">
+                <a class="apex-btn" [href]="backupUrl" target="_blank">Descargar Backup SQLite (.db)</a>
+                <button type="button" class="apex-btn primary" (click)="guardarGobernanza()">Guardar Reglas S&amp;OP</button>
+              </div>
+            </div>
+            <div class="form-grid-5">
+              <label class="fld"><span>Corto Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_corto_plazo_semanas" /></label>
+              <label class="fld"><span>Mediano Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_mediano_plazo_semanas" /></label>
+              <label class="fld"><span>Largo Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_largo_plazo_semanas" /></label>
+              <label class="fld"><span>Semanas en Piedra</span><input type="number" [(ngModel)]="gob.semanas_piedra" /></label>
+              <label class="fld"><span>Techo Asignación (%)</span><input type="number" [(ngModel)]="gob.buffer_cap_pct" /></label>
+              <label class="fld"><span>Tolerancia Canc. (%)</span><input type="number" [(ngModel)]="gob.tolerancia_cancelacion_pct" /></label>
+              <label class="fld"><span>Dif. Despreciable (esq)</span><input type="number" [(ngModel)]="gob.umbral_diferencia_despreciable" /></label>
+              <label class="fld"><span>Mín. Cama Completa</span><input type="number" [(ngModel)]="gob.minimo_compensacion_esquejes" /></label>
+              <label class="fld"><span>Alpha Respaldo</span><input type="number" step="0.05" [(ngModel)]="gob.alpha_global_default" /></label>
+              <label class="fld"><span>Iteraciones ML</span><input type="number" [(ngModel)]="gob.iteraciones_calibracion" /></label>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="apex-card full-card">
+              <h3 class="card-title" style="margin-bottom: 6px;">Monitor de Integridad Referencial SQLite</h3>
+              <div class="apex-table-wrap scroll-body">
+                <table class="apex-table compact-tbl">
+                  <thead><tr><th>Entidad S&amp;OP</th><th>Tabla</th><th class="num">Registros</th><th>Descripción</th></tr></thead>
+                  <tbody>
+                    @for (t of d.tablas_ssot || []; track t.tabla) {
+                      <tr>
+                        <td><strong>{{ t.entidad }}</strong></td>
+                        <td class="apex-meta-cell">{{ t.tabla }}</td>
+                        <td class="num"><strong>{{ fmtInt(t.registros) }}</strong></td>
+                        <td class="apex-meta-cell">{{ t.desc }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="apex-card full-card" style="gap: 10px;">
+              <h3 class="card-title" style="margin-bottom: 0;">Carga de Archivos Maestros (.xlsx)</h3>
+              <app-file-dropzone [compact]="true" [title]="'Catálogo de Variedades (' + fmtInt(d.maestros?.total_variedades) + ' reg.)'" subtitle="Actualiza maestro de variedades" (fileSelected)="onUploadVar($event)" />
+              <app-file-dropzone [compact]="true" [title]="'Histórico de Siembras (' + fmtInt(d.maestros?.total_siembras) + ' lotes)'" subtitle="Integra lotes históricos de siembra" (fileSelected)="onUploadHist($event)" />
+              @if (uploadMsg()) { <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" /> }
+            </div>
+          </div>
+        </div>
+      }
+    } @else {
+      <div class="apex-card loading-box">Cargando Parametrización y Gobernanza...</div>
+    }
+  `,
+  styles: [`
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .subtabs-bar {
+      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+      button {
+        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
+        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
+        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
+      }
+    }
+    .param-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+    .auto-card { padding: 12px 16px; flex: 0 0 auto; }
+    .full-card { padding: 12px 16px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .scroll-body {
+      flex: 1; min-height: 0; overflow-y: auto;
+      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
+    }
+    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
+    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .form-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .form-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    .fld {
+      display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--apex-muted-fg);
+      input {
+        height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--apex-border);
+        background: var(--apex-muted); color: var(--apex-fg); font-size: 12.5px; font-weight: 600;
+        -moz-appearance: textfield; appearance: textfield;
+        &::-webkit-outer-spin-button, &::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+      }
+    }
+    .chk-inline { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; cursor: pointer; }
+    .brand-preview {
+      display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px;
+      background: var(--apex-muted); border: 1px solid var(--apex-border);
+    }
+    .bp-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .bp-units {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px 0;
+      border-top: 1px solid var(--apex-border); border-bottom: 1px solid var(--apex-border);
+      span { display: block; font-size: 10.5px; color: var(--apex-muted-fg); }
+      strong { font-size: 12.5px; }
+    }
+    .click-row { cursor: pointer; }
+    .sel-row { background: rgba(59, 130, 246, 0.14); }
+    .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
+    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
+    .card-sub { margin: 2px 0 8px; font-size: 12px; color: var(--apex-muted-fg); }
+    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
+  `]
+})
+export class ParametrizacionComponent implements OnInit {
+  private readonly api = inject(SopApiService);
+  readonly data = signal<any>(null);
+  readonly tab = signal<'identidad' | 'cultivos' | 'infra' | 'mano' | 'gobernanza'>('identidad');
+  readonly msg = signal('');
+  readonly msgErr = signal(false);
+  readonly uploadMsg = signal('');
+  readonly backupUrl = this.api.getBackupUrl();
+
+  brand: any = {};
+  sede: any = {};
+  gob: any = {};
+  cultivoEdit: any = {};
+
+  readonly fmtInt = fmtInt;
+  readonly fmtDec1 = fmtDec1;
+
+  readonly cultivosActivos = computed(() => (this.data()?.cultivos || []).filter((c: any) => c.activa).length);
+  readonly cultivosActivosNombres = computed(() =>
+    (this.data()?.cultivos || []).filter((c: any) => c.activa).map((c: any) => c.nombre).join(', ') || '-'
+  );
+
+  ngOnInit(): void {
+    this.cargar();
+  }
+
+  cargar(): void {
+    this.api.getParametrizacion().subscribe(res => {
+      this.data.set(res);
+      this.brand = { ...(res.brand || {}) };
+      this.sede = { ...(res.sede || {}) };
+      this.gob = { ...(res.gobernanza || {}) };
+      if ((res.cultivos || []).length && !this.cultivoEdit.nombre) {
+        this.seleccionarCultivo(res.cultivos[0]);
+      }
+    });
+  }
+
+  seleccionarCultivo(c: any): void {
+    this.cultivoEdit = { ...c };
+  }
+
+  nuevoCultivo(): void {
+    this.cultivoEdit = {
+      nombre: '', color_hex: '#2563EB', activa: true,
+      densidad_estandar: 5200, densidad_ponderada_plantas: 4639, densidad_ponderada_esquejes: 4871,
+      cavidades_por_bandeja: 112, bandejas_por_cama: 46, dias_ciclo: 84, semanas_a_cosecha: 11,
+      dia_pico: 70, dias_desbotone: 35, semanas_enraizamiento: 3, alpha_calibrado: 1.0,
+    };
+  }
+
+  guardarIdentidad(): void {
+    this.api.guardarIdentidadParam(this.brand).subscribe({
+      next: () => { this.toast('Identidad y marca guardadas'); this.cargar(); },
+      error: () => this.toast('Error guardando identidad', true),
+    });
+  }
+
+  guardarCultivo(): void {
+    this.api.guardarCultivoParam(this.cultivoEdit).subscribe({
+      next: () => { this.toast('Parámetros de cultivo guardados'); this.cargar(); },
+      error: err => this.toast(err?.error?.detail || 'Error guardando cultivo', true),
+    });
+  }
+
+  guardarInfraestructura(): void {
+    this.api.guardarInfraestructuraParam(this.sede).subscribe({
+      next: () => { this.toast('Infraestructura y capacidad guardadas'); this.cargar(); },
+      error: () => this.toast('Error guardando infraestructura', true),
+    });
+  }
+
+  guardarManoObra(): void {
+    this.api.guardarManoObraParam(this.gob).subscribe({
+      next: () => { this.toast('Jornadas y rendimientos guardados'); this.cargar(); },
+      error: () => this.toast('Error guardando mano de obra', true),
+    });
+  }
+
+  guardarGobernanza(): void {
+    this.api.guardarGobernanzaParam(this.gob).subscribe({
+      next: () => { this.toast('Reglas de gobernanza guardadas'); this.cargar(); },
+      error: () => this.toast('Error guardando gobernanza', true),
+    });
+  }
+
+  onUploadVar(file: File): void {
+    this.uploadMsg.set('Procesando ' + file.name + '...');
+    this.api.uploadVariedades(file).subscribe({
+      next: () => { this.uploadMsg.set('Catálogo actualizado: ' + file.name); this.cargar(); },
+      error: () => this.uploadMsg.set('Error procesando catálogo'),
+    });
+  }
+
+  onUploadHist(file: File): void {
+    this.uploadMsg.set('Procesando ' + file.name + '...');
+    this.api.uploadSiembrasHistoricas(file).subscribe({
+      next: () => { this.uploadMsg.set('Histórico integrado: ' + file.name); this.cargar(); },
+      error: () => this.uploadMsg.set('Error procesando histórico'),
+    });
+  }
+
+  private toast(text: string, err = false): void {
+    this.msg.set(text);
+    this.msgErr.set(err);
+    setTimeout(() => this.msg.set(''), 3500);
+  }
+}

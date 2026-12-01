@@ -1,0 +1,385 @@
+import { Component, inject, signal } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { SopApiService } from '../services/sop-api.service';
+import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+
+@Component({
+  selector: 'app-apex-shell',
+  standalone: true,
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, StatusBadgeComponent],
+  template: `
+    <div class="apex-shell" [class.collapsed]="collapsed()">
+      <!-- Sidebar oscuro Apex (260px -> 72px) -->
+      <aside class="apex-sidebar">
+        <div class="brand-row">
+          <div class="brand-mark" title="INGOR · Data Science · Demand Planning">
+            <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">
+              <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="#0B132B" stroke-width="4.2" stroke-linejoin="round" />
+              <line x1="17" y1="24" x2="29" y2="17" stroke="#0B132B" stroke-width="2" />
+              <line x1="17" y1="24" x2="17" y2="39" stroke="#0B132B" stroke-width="2" />
+              <line x1="17" y1="24" x2="28" y2="31" stroke="#0B132B" stroke-width="2" />
+              <line x1="29" y1="17" x2="28" y2="31" stroke="#0B132B" stroke-width="2" />
+              <line x1="29" y1="17" x2="45" y2="44" stroke="#0B132B" stroke-width="2.2" />
+              <line x1="17" y1="39" x2="28" y2="31" stroke="#0B132B" stroke-width="2" />
+              <line x1="17" y1="39" x2="29" y2="47" stroke="#0B132B" stroke-width="2" />
+              <line x1="28" y1="31" x2="29" y2="47" stroke="#0B132B" stroke-width="2" />
+              <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="3.6" stroke-linecap="round" />
+              <circle cx="29" cy="17" r="3.4" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
+              <circle cx="17" cy="24" r="3.2" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
+              <circle cx="28" cy="31" r="3.2" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
+              <circle cx="17" cy="39" r="3.2" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
+              <circle cx="29" cy="47" r="3.4" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
+              <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
+            </svg>
+          </div>
+          @if (!collapsed()) {
+            <div class="brand-text">
+              <span class="brand-name">INGOR</span>
+              <span class="brand-sub">DATA SCIENCE · PLANNING</span>
+            </div>
+          }
+          <button
+            type="button"
+            class="collapse-pill"
+            (click)="collapsed.set(!collapsed())"
+            [title]="collapsed() ? 'Expandir menú' : 'Colapsar menú'">
+            {{ collapsed() ? '›' : '‹' }}
+          </button>
+        </div>
+
+        <nav class="sidebar-nav">
+          @if (!collapsed()) { <div class="nav-group-label">PLANEACIÓN S&amp;OP</div> }
+          <a routerLink="/dashboard-sop" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Resumen Ejecutivo' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Resumen Ejecutivo</span> }
+          </a>
+          <a routerLink="/balance-sop" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Balance Oferta vs Demanda' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M2 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Balance Oferta vs Demanda</span> }
+          </a>
+
+          @if (!collapsed()) { <div class="nav-group-label">OPERACIÓN &amp; PRECISIÓN</div> }
+          <a routerLink="/precision-calibracion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Calibración & Precisión' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Calibración &amp; Precisión</span> }
+          </a>
+          <a routerLink="/capacidad-ocupacion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Capacidad & Ocupación' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M3 15h18"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Capacidad &amp; Ocupación</span> }
+          </a>
+          <a routerLink="/enraizamiento" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Enraizamiento' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8Z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2Z"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Enraizamiento</span> }
+          </a>
+          <a routerLink="/pedido-mva" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Abastecimiento MVA' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Abastecimiento MVA</span> }
+          </a>
+          <a routerLink="/corte-diario" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Cosecha & Corte Diario' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Cosecha &amp; Corte Diario</span> }
+          </a>
+
+          @if (!collapsed()) { <div class="nav-group-label">GOBERNANZA &amp; MAESTROS</div> }
+          <a routerLink="/curvas" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Curvas Fenológicas' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M4 16c3-8 5-11 8-11s4 6 8 9"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Curvas Fenológicas</span> }
+          </a>
+          <a routerLink="/actas" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Plan Maestro & MVA' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Plan Maestro &amp; MVA</span> }
+          </a>
+          <a routerLink="/parametrizacion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Configuración Finca' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Configuración Finca</span> }
+          </a>
+          <a routerLink="/usuarios" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Usuarios & Roles' : ''">
+            <span class="nav-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16.5a4.5 4.5 0 0 1 7 0"/></svg>
+            </span>
+            @if (!collapsed()) { <span>Usuarios &amp; Roles</span> }
+          </a>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="avatar">OR</div>
+          @if (!collapsed()) {
+            <div class="user-meta">
+              <div class="u-name">Planeación S&amp;OP</div>
+              <div class="u-role">Fase 4.0 · Certificada</div>
+            </div>
+          }
+        </div>
+      </aside>
+
+      <!-- Área derecha: Topbar + Canvas -->
+      <div class="apex-main-wrap">
+        <header class="apex-topbar">
+          <div class="topbar-left">
+            <div class="ctx-pill">
+              <span class="ctx-lbl">Sede</span>
+              <strong>Chía ({{ api.sedeId() }})</strong>
+            </div>
+            <div class="ctx-pill">
+              <span class="ctx-lbl">Cultivo</span>
+              <strong>{{ api.cultivo() }}</strong>
+            </div>
+            <app-status-badge label="Lógica Fase 4.0 · SSOT Activo" status="sealed" [dot]="true" />
+          </div>
+
+          <div class="topbar-right">
+            <button type="button" class="icon-btn" (click)="api.toggleTheme()" title="Cambiar tema Claro / Oscuro">
+              {{ api.darkMode() ? '☀' : '☾' }}
+            </button>
+          </div>
+        </header>
+
+        <main class="apex-canvas">
+          <router-outlet></router-outlet>
+        </main>
+      </div>
+    </div>
+  `,
+  styles: [`
+    .apex-shell {
+      display: grid;
+      grid-template-columns: var(--apex-sidebar-width) minmax(0, 1fr);
+      min-height: 100vh;
+      transition: grid-template-columns 0.2s ease;
+
+      &.collapsed {
+        grid-template-columns: var(--apex-sidebar-collapsed-width) minmax(0, 1fr);
+      }
+    }
+
+    .apex-sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      background: var(--apex-sidebar);
+      color: var(--apex-sidebar-fg);
+      border-right: 1px solid var(--apex-sidebar-border);
+      display: flex;
+      flex-direction: column;
+      padding: 16px 12px;
+      z-index: 20;
+    }
+
+    .brand-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 6px 18px;
+      border-bottom: 1px solid var(--apex-sidebar-border);
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: #ffffff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+      .brand-name { font-size: 15px; font-weight: 700; color: #ffffff; }
+      .brand-sub { font-size: 10px; letter-spacing: 0.08em; color: var(--apex-sidebar-muted); font-weight: 600; }
+    }
+
+    .collapse-pill {
+      position: absolute;
+      right: -24px;
+      top: 8px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--apex-card);
+      color: var(--apex-fg);
+      border: 1px solid var(--apex-border);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 14px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-group-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--apex-sidebar-muted);
+      padding: 12px 10px 4px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      color: var(--apex-sidebar-fg);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background-color 0.15s ease, color 0.15s ease;
+
+      .nav-ico {
+        width: 20px;
+        height: 20px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        svg { width: 18px; height: 18px; display: block; }
+      }
+
+      &:hover {
+        background: var(--apex-sidebar-accent);
+        color: #e2e8f0;
+      }
+
+      &.active {
+        background: var(--apex-sidebar-accent);
+        color: #f1f5f9;
+        font-weight: 500;
+        .nav-ico { color: var(--apex-sidebar-primary); }
+      }
+    }
+
+    .apex-shell.collapsed .nav-item {
+      justify-content: center;
+      padding: 10px 0;
+      .nav-ico {
+        width: 24px;
+        height: 24px;
+        svg { width: 22px; height: 22px; }
+      }
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--apex-sidebar-border);
+      padding-top: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--apex-sidebar-primary);
+      color: #052e16;
+      font-weight: 700;
+      font-size: 12px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .user-meta {
+      .u-name { font-size: 12.5px; font-weight: 600; color: #ffffff; }
+      .u-role { font-size: 11px; color: var(--apex-sidebar-muted); }
+    }
+
+    .apex-main-wrap {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    .apex-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      height: var(--apex-topbar-height);
+      background: var(--apex-card);
+      border-bottom: 1px solid var(--apex-border);
+      padding: 0 var(--apex-canvas-padding);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ctx-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: var(--apex-radius-sm);
+      background: var(--apex-muted);
+      border: 1px solid var(--apex-border);
+      font-size: 12.5px;
+      .ctx-lbl { color: var(--apex-muted-fg); }
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--apex-radius-sm);
+      border: 1px solid var(--apex-border);
+      background: var(--apex-card);
+      color: var(--apex-fg);
+      cursor: pointer;
+      font-size: 15px;
+      &:hover { background: var(--apex-muted); }
+    }
+
+    .apex-canvas {
+      padding: var(--apex-canvas-padding);
+      min-width: 0;
+      min-height: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+  `]
+})
+export class ApexShellComponent {
+  readonly api = inject(SopApiService);
+  readonly collapsed = signal(false);
+}

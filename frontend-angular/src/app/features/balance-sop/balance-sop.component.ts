@@ -1,0 +1,663 @@
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import type { EChartsOption } from 'echarts';
+import { NgxEchartsDirective } from 'ngx-echarts';
+import { SopApiService } from '../../core/services/sop-api.service';
+import { fmtInt, fmtPct, fmtSignedInt } from '../../core/utils/formatters';
+import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
+import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
+import { TransposedBalanceTableComponent } from '../../shared/transposed-balance-table/transposed-balance-table.component';
+
+@Component({
+  selector: 'app-balance-sop',
+  standalone: true,
+  imports: [
+    FormsModule,
+    NgxEchartsDirective,
+    KpiCardComponent,
+    StatusBadgeComponent,
+    IbcsChartWrapperComponent,
+    TransposedBalanceTableComponent,
+  ],
+  template: `
+    <div class="apex-page-header">
+      <div>
+        <h1>Balance S&amp;OP (Oferta vs Plan Maestro)</h1>
+        <p>Proyección biológica en 3 tramos, matriz por variedad, diagnóstico de brechas (SKU) y plantillas PER13 / PER52</p>
+      </div>
+      <div class="header-actions">
+        <div class="apex-segmented">
+          <button type="button" [class.active]="modo() === '14'" (click)="setHorizonte(14, '14')">PER13 + Actual (14s)</button>
+          <button type="button" [class.active]="modo() === '52'" (click)="setHorizonte(52, '52')">52 Semanas</button>
+          <button type="button" [class.active]="modo() === 'custom'" (click)="setHorizonte(26, 'custom')">Personalizado</button>
+        </div>
+        @if (modo() === 'custom' && (data()?.semanas_disponibles || []).length) {
+          <label class="rng-lbl">Desde
+            <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="cambiarRango($event, semHasta())">
+              @for (s of data()?.semanas_disponibles || []; track s) { <option [value]="s">S{{ s }}</option> }
+            </select>
+          </label>
+          <label class="rng-lbl">Hasta
+            <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="cambiarRango(semDesde(), $event)">
+              @for (s of data()?.semanas_disponibles || []; track s) { <option [value]="s">S{{ s }}</option> }
+            </select>
+          </label>
+        }
+        <button type="button" class="apex-btn" (click)="exportCsv()">Exportar CSV</button>
+        <button type="button" class="apex-btn apex-btn-primary" (click)="sellar()">Congelar PER4</button>
+      </div>
+    </div>
+
+    @if (data(); as d) {
+      <div class="apex-kpi-grid">
+        <app-kpi-card label="Oferta de Cosecha" [value]="fmtInt(d.kpis.oferta_cosecha)" [subtitle]="d.horizonte + ' semanas'" icon="✿" accent="#10b981" status="optimal" />
+        <app-kpi-card label="Plan Maestro Unificado" [value]="fmtInt(d.kpis.plan_maestro)" subtitle="Meta oficial acordada" icon="⇄" accent="#14b8a6" status="optimal" />
+        <app-kpi-card label="Diferencia Neta" [value]="fmtSignedInt(d.kpis.diferencia_neta)" [delta]="fmtPct(d.kpis.cobertura_pct)" subtitle="cobertura" icon="±" accent="#3b82f6" [status]="d.kpis.diferencia_neta >= 0 ? 'optimal' : 'critical'" />
+        <app-kpi-card label="Gobernanza PER4" [value]="d.gobernanza['sellado'] ? 'Congelado' : 'Abierto'" [delta]="selloMsg() || (d.gobernanza['sellado'] ? 'Inmutable' : 'Editable')" [subtitle]="d.gobernanza['semana_corte'] || 'Semana en curso'" icon="◈" accent="#f59e0b" [status]="d.gobernanza['sellado'] ? 'sealed' : 'warning'" />
+      </div>
+
+      <div class="subtabs-bar">
+        <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">1. Balance Semanal (3 Tramos)</button>
+        <button type="button" [class.active]="tab() === 'matriz'" (click)="tab.set('matriz')">2. Matriz por Tipo y Variedad</button>
+        <button type="button" [class.active]="tab() === 'brechas'" (click)="abrirBrechas()">3. Diagnóstico de Brechas (SKU)</button>
+        <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">4. Plantillas Oficiales (PER13 / PER52)</button>
+      </div>
+
+      @if (tab() === 'balance') {
+        <div class="bal-flex">
+          <app-ibcs-chart-wrapper
+            title="Proyección Biológica 3 Tramos vs Plan Maestro"
+            [subtitle]="'Cian: Semana en Ejecución · Lima: Inventario · Ámbar: Enraizamiento · Índigo: Pedido MVA — Horizonte: ' + d.horizonte + ' semanas'"
+            [options]="tramosAreaChart()"
+            [height]="240" />
+
+          <div class="apex-card ibcs-strip-card">
+            <div class="ibcs-head">
+              <div><h3>Brecha Semanal IBCS (Cobertura y Riesgo Comercial)</h3></div>
+              <div class="legend">
+                <span class="leg-item"><i class="sw" style="background:#ef4444"></i> &lt;90% Déficit</span>
+                <span class="leg-item"><i class="sw" style="background:#f59e0b"></i> 90–94% Ajustado</span>
+                <span class="leg-item"><i class="sw" style="background:#10b981"></i> 95–105% En Meta</span>
+                <span class="leg-item"><i class="sw" style="background:#3b82f6"></i> &gt;105% Superávit</span>
+              </div>
+            </div>
+            <div echarts [options]="ibcsBrechaChart()" [autoResize]="true" class="ibcs-chart"></div>
+          </div>
+
+          <div class="section-gap">
+            <app-transposed-balance-table [series]="d.serie_semanal" />
+          </div>
+        </div>
+      } @else if (tab() === 'matriz') {
+        <div class="bal-flex">
+          <div class="apex-card full-card">
+            <div class="cat-head" style="margin-bottom: 6px;">
+              <div>
+                <h3 class="card-title">Matriz Cruzada Semanal por Tipo de Flor y Variedad ({{ matrizFiltrada().length }} variedades)</h3>
+                <p class="card-sub" style="margin-bottom: 0;">Oferta biológica proyectada (tallos) por semana operativa</p>
+              </div>
+              <div class="header-actions">
+                <label class="rng-lbl" style="cursor:pointer;">
+                  <input type="checkbox" [ngModel]="mostrarInactivas()" (ngModelChange)="mostrarInactivas.set($event)" />
+                  Mostrar en 0 ({{ inactivasCount() }})
+                </label>
+                <input
+                  type="text"
+                  class="apex-select"
+                  placeholder="Buscar variedad o color..."
+                  [ngModel]="queryMat()"
+                  (ngModelChange)="queryMat.set($event)" />
+                <select class="apex-select" [ngModel]="filtroFlorMat()" (ngModelChange)="filtroFlorMat.set($event)">
+                  <option value="">Todas las flores</option>
+                  @for (fl of floresMatriz(); track fl) { <option [value]="fl">{{ fl }}</option> }
+                </select>
+                <button type="button" class="apex-btn" (click)="exportMatrizCsv()">Exportar Excel/CSV</button>
+              </div>
+            </div>
+            <div class="apex-table-wrap scroll-body">
+              <table class="apex-table compact-tbl">
+                <thead>
+                  <tr>
+                    <th>Flor</th><th>Color</th><th>Variedad</th>
+                    @for (s of semColsRaw(); track s) { <th class="num">S{{ s }}</th> }
+                    <th class="num">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of matrizFiltrada(); track $index) {
+                    <tr>
+                      <td>{{ r['Flor'] }}</td>
+                      <td>{{ r['Color'] }}</td>
+                      <td><strong>{{ r['Variedad'] }}</strong></td>
+                      @for (s of semColsRaw(); track s) { <td class="num">{{ fmtInt(r[s]) }}</td> }
+                      <td class="num"><strong>{{ fmtInt(r['Total']) }}</strong></td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                    <td colspan="3"><strong>Total ({{ matrizFiltrada().length }} var.)</strong></td>
+                    @for (s of semColsRaw(); track s) { <td class="num">{{ fmtInt(matrizTotales()[s] || 0) }}</td> }
+                    <td class="num"><strong>{{ fmtInt(matrizTotales()['Total'] || 0) }}</strong></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      } @else if (tab() === 'brechas') {
+        <div class="bal-flex">
+          <div class="apex-card full-card">
+            <div class="cat-head" style="margin-bottom: 6px;">
+              <div>
+                <h3 class="card-title">Diagnóstico de Brechas S&amp;OP ({{ brechasData()?.kpis?.total || 0 }} registros)</h3>
+                <p class="card-sub" style="margin-bottom: 0;">
+                  Déficit: <strong>{{ fmtInt(brechasData()?.kpis?.deficit) }}</strong> · Ajustado: <strong>{{ fmtInt(brechasData()?.kpis?.ajustado) }}</strong> · En Meta: <strong>{{ fmtInt(brechasData()?.kpis?.en_meta) }}</strong> · Superávit: <strong>{{ fmtInt(brechasData()?.kpis?.superavit) }}</strong>
+                </p>
+              </div>
+              <div class="header-actions">
+                <select class="apex-select" [(ngModel)]="gapSem" (ngModelChange)="cargarBrechas()">
+                  <option value="Consolidado">Consolidado Horizonte</option>
+                  @for (s of d.semanas || []; track s) { <option [value]="s">{{ s }}</option> }
+                </select>
+                <select class="apex-select" [(ngModel)]="gapFlor" (ngModelChange)="cargarBrechas()">
+                  <option value="Todas">Todas las flores</option>
+                  @for (fl of brechasData()?.flores || []; track fl) { <option [value]="fl">{{ fl }}</option> }
+                </select>
+                <select class="apex-select" [(ngModel)]="gapColor" (ngModelChange)="cargarBrechas()">
+                  <option value="Todos">Todos los colores</option>
+                  @for (c of brechasData()?.colores || []; track c) { <option [value]="c">{{ c }}</option> }
+                </select>
+                <div class="apex-segmented">
+                  <button type="button" [class.active]="gapGran() === 'flor'" (click)="setGranularidad('flor')">Por Flor</button>
+                  <button type="button" [class.active]="gapGran() === 'flor_color'" (click)="setGranularidad('flor_color')">Flor + Color</button>
+                  <button type="button" [class.active]="gapGran() === 'sku'" (click)="setGranularidad('sku')">Por SKU</button>
+                </div>
+              </div>
+            </div>
+            <div class="apex-table-wrap scroll-body">
+              <table class="apex-table compact-tbl">
+                <thead>
+                  <tr>
+                    <th>Flor</th>
+                    @if (gapGran() !== 'flor') { <th>Color</th> }
+                    @if (gapGran() === 'sku') { <th>Variedad</th> }
+                    <th class="num">Oferta Biológica</th><th class="num">Plan Maestro</th><th class="num">Diferencia</th><th class="num">Cobertura</th><th>Diagnóstico S&amp;OP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of brechasData()?.rows || []; track $index) {
+                    <tr>
+                      <td><strong>{{ r['Flor'] }}</strong></td>
+                      @if (gapGran() !== 'flor') { <td>{{ r['Color'] }}</td> }
+                      @if (gapGran() === 'sku') { <td><strong>{{ r['Variedad'] }}</strong></td> }
+                      <td class="num">{{ fmtInt(r['Oferta']) }}</td>
+                      <td class="num">{{ fmtInt(r['Plan']) }}</td>
+                      <td class="num" [style.color]="r['Diferencia'] >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'"><strong>{{ fmtSignedInt(r['Diferencia']) }}</strong></td>
+                      <td class="num">{{ fmtInt(r['Cobertura_Pct']) }}%</td>
+                      <td><app-status-badge [label]="r['Diagnostico']" [status]="r['Cobertura_Pct'] >= 95 && r['Cobertura_Pct'] <= 105 ? 'optimal' : (r['Cobertura_Pct'] < 90 ? 'critical' : 'warning')" /></td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                    <td><strong>Total</strong></td>
+                    @if (gapGran() !== 'flor') { <td>-</td> }
+                    @if (gapGran() === 'sku') { <td>-</td> }
+                    <td class="num">{{ fmtInt(brechasTotales().oferta) }}</td>
+                    <td class="num">{{ fmtInt(brechasTotales().plan) }}</td>
+                    <td class="num" [style.color]="brechasTotales().diferencia >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
+                      <strong>{{ fmtSignedInt(brechasTotales().diferencia) }}</strong>
+                    </td>
+                    <td class="num">{{ fmtPct(brechasTotales().cobPct) }}</td>
+                    <td>
+                      <app-status-badge
+                        [label]="brechasTotales().cobPct >= 95 && brechasTotales().cobPct <= 105 ? 'En Meta (95-105%)' : (brechasTotales().cobPct < 90 ? 'Déficit (<90%)' : 'Ajustado')"
+                        [status]="brechasTotales().cobPct >= 95 && brechasTotales().cobPct <= 105 ? 'optimal' : (brechasTotales().cobPct < 90 ? 'critical' : 'warning')" />
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      } @else {
+        <div class="bal-flex">
+          <div class="apex-card" style="padding: 16px 20px;">
+            <div class="cat-head" style="margin-bottom: 12px;">
+              <div>
+                <h3 class="card-title">Plantillas Oficiales Webflowers (PER13 / PER52)</h3>
+                <p class="card-sub" style="margin-bottom: 0;">Sube las plantillas Excel vacías para inyectar automáticamente las proyecciones conservando el formato original</p>
+              </div>
+              <div class="apex-segmented">
+                <button type="button" [class.active]="tipoPlantilla() === 'PER13'" (click)="tipoPlantilla.set('PER13')">Webflowers (13 Sem - PER13)</button>
+                <button type="button" [class.active]="tipoPlantilla() === 'PER52'" (click)="tipoPlantilla.set('PER52')">Anual (52 Sem - PER52)</button>
+              </div>
+            </div>
+            <div class="tpl-drop">
+              <label class="apex-btn" style="cursor: pointer;">
+                Seleccionar archivo(s) .xlsx / .xls
+                <input type="file" multiple accept=".xlsx,.xls" (change)="onTemplatesSelected($event)" style="display: none;" />
+              </label>
+              <p class="card-sub" style="margin: 0;">
+                {{ selectedFiles().length ? selectedFiles().length + ' archivo(s) listo(s): ' + selectedFileNames() : 'Ningún archivo seleccionado · Formato ' + tipoPlantilla() }}
+              </p>
+              <div class="header-actions">
+                <button type="button" class="apex-btn apex-btn-primary" [disabled]="!selectedFiles().length || tplLoading()" (click)="procesarPlantillas()">
+                  {{ tplLoading() ? 'Procesando Plantillas...' : 'Procesar y Llenar Plantillas ' + tipoPlantilla() }}
+                </button>
+                <button type="button" class="apex-btn" [disabled]="!selectedFiles().length" (click)="selectedFiles.set([]); tplMsg.set('')">Limpiar</button>
+              </div>
+              @if (tplMsg()) { <app-status-badge [label]="tplMsg()" status="optimal" [dot]="true" /> }
+            </div>
+          </div>
+        </div>
+      }
+    } @else {
+      <div class="apex-card loading-box">Cargando Balance S&amp;OP...</div>
+    }
+  `,
+  styles: [`
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .subtabs-bar {
+      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+      button {
+        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
+        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
+        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
+      }
+    }
+    .ibcs-strip-card { margin-top: 0; padding: 8px 14px; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .ibcs-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; flex-wrap: wrap;
+      h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
+    }
+    .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--apex-muted-fg); }
+    .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+    .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+    .ibcs-chart { width: 100%; flex: 1; min-height: 92px; }
+    .section-gap { margin-top: auto; }
+    .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .scroll-body { flex: 1; min-height: 0; overflow: auto; thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; } }
+    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
+    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
+    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
+    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .apex-select {
+      background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
+      border-radius: 6px; padding: 5px 8px; font-size: 12px;
+    }
+    .rng-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
+    .tpl-drop {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+      border: 1px dashed var(--apex-border); border-radius: 10px; padding: 24px;
+    }
+    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
+  `]
+})
+export class BalanceSopComponent implements OnInit {
+  private readonly api = inject(SopApiService);
+
+  readonly modo = signal<'14' | '52' | 'custom'>('52');
+  readonly tab = signal<'balance' | 'matriz' | 'brechas' | 'plantillas'>('balance');
+  readonly data = signal<any>(null);
+  readonly selloMsg = signal('');
+  readonly semDesde = signal('');
+  readonly semHasta = signal('');
+
+  readonly filtroFlorMat = signal('');
+  readonly queryMat = signal('');
+  readonly mostrarInactivas = signal(false);
+  readonly brechasData = signal<any>(null);
+  gapSem = 'Consolidado';
+  gapFlor = 'Todas';
+  gapColor = 'Todos';
+  readonly gapGran = signal<'flor' | 'flor_color' | 'sku'>('flor');
+
+  readonly tipoPlantilla = signal<'PER13' | 'PER52'>('PER13');
+  readonly selectedFiles = signal<File[]>([]);
+  readonly tplLoading = signal(false);
+  readonly tplMsg = signal('');
+
+  readonly fmtInt = fmtInt;
+  readonly fmtSignedInt = fmtSignedInt;
+  readonly fmtPct = fmtPct;
+
+  readonly semColsRaw = computed(() => (this.data()?.semanas || []).map((s: string) => s.replace('S', '')));
+  readonly floresMatriz = computed(() => {
+    const rows = this.data()?.matriz_variedades || [];
+    return Array.from(new Set(rows.map((r: any) => String(r['Flor'] || '')).filter(Boolean))).sort();
+  });
+  readonly inactivasCount = computed(() => {
+    const rows = this.data()?.matriz_variedades || [];
+    const fl = this.filtroFlorMat();
+    const byFlor = fl ? rows.filter((r: any) => r['Flor'] === fl) : rows;
+    return byFlor.filter((r: any) => Number(r['Total'] ?? 0) === 0).length;
+  });
+  readonly matrizFiltrada = computed(() => {
+    const rows = this.data()?.matriz_variedades || [];
+    const fl = this.filtroFlorMat();
+    const q = this.queryMat().trim().toLowerCase();
+    let res = fl ? rows.filter((r: any) => r['Flor'] === fl) : rows;
+    if (q) {
+      res = res.filter((r: any) =>
+        String(r['Variedad'] || '').toLowerCase().includes(q) ||
+        String(r['Color'] || '').toLowerCase().includes(q)
+      );
+    }
+    return this.mostrarInactivas() ? res : res.filter((r: any) => Number(r['Total'] ?? 0) > 0);
+  });
+  readonly matrizTotales = computed<Record<string, number>>(() => {
+    const rows = this.matrizFiltrada();
+    const cols = this.semColsRaw();
+    const totals: Record<string, number> = { Total: 0 };
+    for (const s of cols) totals[s] = 0;
+    for (const r of rows) {
+      totals['Total'] += Number(r['Total'] ?? 0);
+      for (const s of cols) totals[s] += Number(r[s] ?? 0);
+    }
+    return totals;
+  });
+  readonly brechasTotales = computed(() => {
+    const rows = this.brechasData()?.rows || [];
+    const oferta = rows.reduce((s: number, r: any) => s + Number(r['Oferta'] ?? 0), 0);
+    const plan = rows.reduce((s: number, r: any) => s + Number(r['Plan'] ?? 0), 0);
+    const diferencia = oferta - plan;
+    return { oferta, plan, diferencia, cobPct: plan > 0 ? (oferta / plan) * 100 : 100 };
+  });
+  readonly selectedFileNames = computed(() => this.selectedFiles().map(f => f.name).join(', '));
+
+  private colorByCob(pct: number): string {
+    if (pct < 90) return '#ef4444';
+    if (pct < 95) return '#f59e0b';
+    if (pct <= 105) return '#10b981';
+    return '#3b82f6';
+  }
+
+  readonly tramosAreaChart = computed<EChartsOption>(() => {
+    const d = this.data();
+    const dark = this.api.darkMode();
+    if (!d) return {};
+    const s = d.serie_semanal || [];
+    const axisClr = dark ? '#8b94a3' : '#475569';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    const tipBg = dark ? '#181b20' : '#ffffff';
+    const tipBorder = dark ? '#2b303a' : '#e2e8f0';
+    const tipFg = dark ? '#f8fafc' : '#0f172a';
+
+    const yrIdx = s.findIndex((x: any, i: number) => i > 0 && x.semana_num.slice(0, 4) !== s[i - 1].semana_num.slice(0, 4));
+    const yrMark = yrIdx > 0 ? [{
+      xAxis: yrIdx,
+      label: { formatter: s[yrIdx].semana_num.slice(0, 4), color: axisClr, fontSize: 10.5, fontWeight: 700, position: 'insideEndTop' as const },
+      lineStyle: { color: axisClr, type: 'dashed' as const, width: 1.5 },
+    }] : [];
+
+    let t1End = -1;
+    let t2End = -1;
+    s.forEach((x: any, i: number) => {
+      if (x.tramo_1_campo > 0) t1End = i;
+      if (x.tramo_2_pedidos > 0) t2End = i;
+    });
+    const pieces: any[] = [{ lte: 0, color: '#38bdf8' }];
+    if (t1End >= 1) pieces.push({ gt: 0, lte: t1End, color: '#10b981' });
+    if (t2End > t1End) pieces.push({ gt: Math.max(0, t1End), lte: t2End, color: '#64748b' });
+    const restStart = Math.max(0, t1End, t2End);
+    pieces.push({ gt: restStart, color: '#3b82f6' });
+
+    const peakIndices = new Set<number>();
+    const sortedByVal = s.map((x: any, i: number) => ({ v: Number(x.oferta_total || 0), i })).sort((a: any, b: any) => b.v - a.v);
+    for (const item of sortedByVal) {
+      if (Array.from(peakIndices).every(idx => Math.abs(idx - item.i) >= 6)) {
+        peakIndices.add(item.i);
+        if (peakIndices.size === 3) break;
+      }
+    }
+    const minIdx = s.reduce((best: number, x: any, i: number) => (Number(x.oferta_total || 0) < Number(s[best]?.oferta_total || 0) ? i : best), 0);
+    const maxVal = Math.max(...s.map((x: any) => Math.max(Number(x.oferta_total || 0), Number(x.plan_maestro || 0))), 1);
+    const yMax = Math.ceil((maxVal * 1.15) / 50000) * 50000;
+    const isShort = s.length <= 16;
+
+    return {
+      tooltip: { show: false },
+      legend: { top: 0, left: 0, textStyle: { color: axisClr, fontSize: 11 } },
+      grid: { left: 54, right: 18, top: 34, bottom: 24 },
+      visualMap: { show: false, dimension: 0, seriesIndex: 0, pieces },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        data: s.map((x: any) => 'S' + x.semana_num.slice(4)),
+        axisLabel: { color: axisClr, fontSize: 9, interval: 0, rotate: s.length > 20 ? 35 : 0 },
+        axisLine: { lineStyle: { color: gridClr } },
+      },
+      yAxis: {
+        type: 'value',
+        max: yMax,
+        axisLabel: { color: axisClr, fontSize: 10 },
+        splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
+      },
+      series: [
+        {
+          name: 'Oferta Biológica (3 Tramos)',
+          type: 'line',
+          smooth: 0.32,
+          symbol: 'circle',
+          symbolSize: (_v: any, p: any) => (peakIndices.has(p.dataIndex) || p.dataIndex === minIdx ? 6 : 0),
+          lineStyle: { width: 2.5 },
+          areaStyle: { opacity: 0.16 },
+          label: {
+            show: true,
+            position: 'top',
+            distance: 6,
+            fontSize: 9.5,
+            fontWeight: 600,
+            color: dark ? '#e2e8f0' : '#0f172a',
+            formatter: (p: any) => {
+              const v = Number(p.value || 0);
+              if (peakIndices.has(p.dataIndex)) return `${Math.round(v / 1000)}k`;
+              if (p.dataIndex === minIdx) return `Mín ${Math.round(v / 1000)}k`;
+              return '';
+            },
+          },
+          data: s.map((x: any) => x.oferta_total),
+          markLine: { symbol: 'none', silent: true, data: yrMark },
+        },
+        {
+          name: 'Plan Maestro',
+          type: 'line',
+          smooth: 0.25,
+          symbol: 'none',
+          lineStyle: { color: dark ? '#f8fafc' : '#0f172a', width: 2, type: 'dashed' },
+          data: s.map((x: any) => x.plan_maestro),
+        },
+      ],
+    };
+  });
+
+  readonly ibcsBrechaChart = computed<EChartsOption>(() => {
+    const d = this.data();
+    const dark = this.api.darkMode();
+    if (!d) return {};
+    const s = d.serie_semanal || [];
+    const axisClr = dark ? '#8b94a3' : '#475569';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    const gapLabelIdx = new Set<number>();
+    const byAbsGap = s.map((x: any, i: number) => ({ v: Math.abs(Number(x.brecha || 0)), i })).sort((a: any, b: any) => b.v - a.v);
+    for (const item of byAbsGap) {
+      if (Array.from(gapLabelIdx).every(idx => Math.abs(idx - item.i) >= 4)) {
+        gapLabelIdx.add(item.i);
+        if (gapLabelIdx.size === 4) break;
+      }
+    }
+    const maxPos = Math.max(...s.map((x: any) => Number(x.brecha || 0)), 0);
+    const minNeg = Math.min(...s.map((x: any) => Number(x.brecha || 0)), 0);
+    const yMax = Math.ceil((maxPos * 1.25) / 50000) * 50000 || 50000;
+    const yMin = Math.floor((minNeg * 1.25) / 50000) * 50000 || -50000;
+    return {
+      tooltip: { show: false },
+      grid: { left: 54, right: 18, top: 18, bottom: 20 },
+      xAxis: {
+        type: 'category',
+        data: s.map((x: any) => 'S' + x.semana_num.slice(4)),
+        axisLabel: { color: axisClr, fontSize: 8.5, interval: 0, rotate: s.length > 20 ? 35 : 0 },
+        axisLine: { lineStyle: { color: gridClr } },
+      },
+      yAxis: {
+        type: 'value',
+        min: yMin,
+        max: yMax,
+        splitNumber: 2,
+        axisLabel: { color: axisClr, fontSize: 9 },
+        splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
+      },
+      series: [
+        {
+          name: 'Brecha (Tallos)',
+          type: 'bar',
+          barWidth: 3,
+          data: s.map((x: any) => ({ value: x.brecha, itemStyle: { color: this.colorByCob(x.cobertura_pct) } })),
+          markLine: { symbol: 'none', silent: true, label: { show: false }, lineStyle: { color: axisClr, width: 1.2, type: 'solid' }, data: [{ yAxis: 0 }] },
+        },
+        {
+          name: 'Pin',
+          type: 'scatter',
+          symbolSize: 8,
+          tooltip: { show: false },
+          label: {
+            show: true,
+            fontSize: 9,
+            fontWeight: 700,
+            color: dark ? '#e2e8f0' : '#0f172a',
+            formatter: (p: any) => {
+              if (!gapLabelIdx.has(p.dataIndex)) return '';
+              const v = Number(p.value || 0);
+              const k = Math.round(v / 1000);
+              return k >= 0 ? `+${k}k` : `${k}k`;
+            },
+          },
+          data: s.map((x: any) => ({
+            value: x.brecha,
+            itemStyle: { color: this.colorByCob(x.cobertura_pct) },
+            label: { position: Number(x.brecha || 0) >= 0 ? 'top' : 'bottom', distance: 4 },
+          })),
+        },
+      ],
+    };
+  });
+
+  ngOnInit(): void {
+    this.setHorizonte(52, '52');
+  }
+
+  setHorizonte(h: number, m: '14' | '52' | 'custom'): void {
+    this.modo.set(m);
+    this.api.getM03Balance(h).subscribe(res => {
+      this.data.set(res);
+      const disp = res?.semanas_disponibles || [];
+      if (disp.length && !this.semDesde()) {
+        this.semDesde.set(disp[0]);
+        this.semHasta.set(disp[Math.min(13, disp.length - 1)]);
+      }
+      if (this.tab() === 'brechas') this.cargarBrechas();
+    });
+  }
+
+  cambiarRango(desde: string, hasta: string): void {
+    this.semDesde.set(desde);
+    this.semHasta.set(hasta >= desde ? hasta : desde);
+    this.api.getM03Balance(52, this.semDesde(), this.semHasta()).subscribe(res => {
+      this.data.set(res);
+      if (this.tab() === 'brechas') this.cargarBrechas();
+    });
+  }
+
+  abrirBrechas(): void {
+    this.tab.set('brechas');
+    this.cargarBrechas();
+  }
+
+  setGranularidad(g: 'flor' | 'flor_color' | 'sku'): void {
+    this.gapGran.set(g);
+    this.cargarBrechas();
+  }
+
+  cargarBrechas(): void {
+    const d = this.data();
+    this.api.getM03Brechas({
+      horizonte: d?.horizonte ?? 52,
+      semInicio: this.modo() === 'custom' ? this.semDesde() : undefined,
+      semFin: this.modo() === 'custom' ? this.semHasta() : undefined,
+      semana: this.gapSem,
+      flor: this.gapFlor,
+      color: this.gapColor,
+      granularidad: this.gapGran(),
+    }).subscribe(res => this.brechasData.set(res));
+  }
+
+  sellar(): void {
+    this.api.sellarSnapshotPer4().subscribe({
+      next: () => {
+        this.selloMsg.set('Foto Sellada');
+        this.setHorizonte(this.data()?.horizonte ?? 52, this.modo());
+      },
+      error: () => this.selloMsg.set('Ya sellada'),
+    });
+  }
+
+  onTemplatesSelected(ev: Event): void {
+    const inp = ev.target as HTMLInputElement;
+    this.selectedFiles.set(inp.files ? Array.from(inp.files) : []);
+  }
+
+  procesarPlantillas(): void {
+    const files = this.selectedFiles();
+    if (!files.length) return;
+    this.tplLoading.set(true);
+    this.tplMsg.set('');
+    this.api.procesarPlantillasM03(files).subscribe({
+      next: blob => {
+        this.tplLoading.set(false);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = files.length === 1 ? `Llena_${files[0].name}` : `Plantillas_${this.tipoPlantilla()}_Llenas.zip`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.tplMsg.set('Plantilla(s) procesadas y descargadas');
+      },
+      error: () => { this.tplLoading.set(false); this.tplMsg.set('Error al procesar plantillas'); },
+    });
+  }
+
+  exportCsv(): void {
+    const d = this.data();
+    if (!d) return;
+    const header = 'Semana,Daisy,Cushion,Novelty,Oferta,Plan,Brecha,CoberturaPct\n';
+    const rows = (d.serie_semanal || [])
+      .map((s: any) => `${s.semana},${s.oferta_daisy || 0},${s.oferta_cushion || 0},${s.oferta_novelty || 0},${s.oferta_total},${s.plan_maestro},${s.brecha},${s.cobertura_pct}`)
+      .join('\n');
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `balance_sop_${d.horizonte}w.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  exportMatrizCsv(): void {
+    const rows = this.matrizFiltrada();
+    if (!rows.length) return;
+    const cols = Object.keys(rows[0]);
+    const csv = [cols.join(','), ...rows.map((r: any) => cols.map(c => `"${String(r[c] ?? '')}"`).join(','))].join('\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Matriz_Variedades_SOP.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+}

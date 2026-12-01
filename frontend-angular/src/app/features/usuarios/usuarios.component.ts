@@ -1,0 +1,468 @@
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { SopApiService } from '../../core/services/sop-api.service';
+import { fmtInt } from '../../core/utils/formatters';
+import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
+import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+
+@Component({
+  selector: 'app-usuarios',
+  standalone: true,
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent],
+  template: `
+    <div class="apex-page-header">
+      <div>
+        <h1>Gestión de Usuarios &amp; Roles RBAC</h1>
+        <p>Directorio de cuentas, asignación de credenciales, matriz de permisos por módulo y bitácora SSOT</p>
+      </div>
+      <div class="head-tools">
+        @if (msg()) { <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" /> }
+        <app-status-badge label="Control RBAC Activo" status="sealed" [dot]="true" />
+      </div>
+    </div>
+
+    @if (data(); as d) {
+      <div class="apex-kpi-grid">
+        <app-kpi-card label="Total de Cuentas" [value]="fmtInt(d.usuarios.length)" delta="Sistema" subtitle="Usuarios registrados en SQLite" icon="◉" accent="#3b82f6" status="optimal" />
+        <app-kpi-card label="Cuentas Activas" [value]="fmtInt(cuentasActivas()) + ' / ' + fmtInt(d.usuarios.length)" delta="100% operativas" subtitle="Con acceso habilitado" icon="✓" accent="#10b981" status="optimal" />
+        <app-kpi-card label="Administradores" [value]="fmtInt(adminsCount())" delta="Seguridad" subtitle="Privilegio de control total" icon="◈" accent="#f59e0b" status="optimal" />
+        <app-kpi-card label="Roles RBAC" [value]="fmtInt(d.roles.length)" delta="Perfiles" subtitle="Configurados en SQLite" icon="▦" accent="#8b5cf6" status="optimal" />
+      </div>
+
+      <div class="subtabs-bar">
+        <button type="button" [class.active]="tab() === 'directorio'" (click)="tab.set('directorio')">1. Directorio &amp; Auditoría</button>
+        <button type="button" [class.active]="tab() === 'crear'" (click)="tab.set('crear')">2. Registrar Nuevo Usuario</button>
+        <button type="button" [class.active]="tab() === 'editar'" (click)="tab.set('editar')">3. Modificar Rol y Credenciales</button>
+        <button type="button" [class.active]="tab() === 'roles'" (click)="tab.set('roles')">4. Roles y Permisos RBAC</button>
+      </div>
+
+      @if (tab() === 'directorio') {
+        <div class="grid-2">
+          <div class="apex-card full-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <h3 class="card-title">Directorio de Usuarios ({{ d.usuarios.length }})</h3>
+            </div>
+            <div class="apex-table-wrap scroll-body">
+              <table class="apex-table compact-tbl">
+                <thead><tr><th>Usuario</th><th>Nombre</th><th>Email</th><th>Rol</th><th>Estado</th></tr></thead>
+                <tbody>
+                  @for (u of d.usuarios; track u.id) {
+                    <tr>
+                      <td><strong>{{ u.username }}</strong></td>
+                      <td>{{ u.nombre }}</td>
+                      <td class="apex-meta-cell">{{ u.email || '-' }}</td>
+                      <td class="apex-meta-cell">{{ u.rol }}</td>
+                      <td><app-status-badge [label]="u.activo ? 'Activo' : 'Inactivo'" [status]="u.activo ? 'optimal' : 'critical'" /></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="apex-card full-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <h3 class="card-title">Bitácora de Auditoría ({{ auditoriaFiltrada().length }})</h3>
+              <div class="head-tools">
+                <input type="text" class="apex-filter-inp" placeholder="Filtrar usuario, evento..." [ngModel]="audQuery()" (ngModelChange)="audQuery.set($event)" />
+                <button type="button" class="apex-btn" (click)="exportAuditoriaCsv()">Exportar CSV</button>
+              </div>
+            </div>
+            <div class="apex-table-wrap scroll-body">
+              <table class="apex-table compact-tbl">
+                <thead><tr><th>Fecha y Hora</th><th>Usuario</th><th>Rol</th><th>Evento</th><th>Origen</th></tr></thead>
+                <tbody>
+                  @for (a of auditoriaFiltrada(); track a.id || $index) {
+                    <tr>
+                      <td class="apex-meta-cell">{{ a.fecha_hora }}</td>
+                      <td><strong>{{ a.usuario }}</strong></td>
+                      <td class="apex-meta-cell">{{ a.rol }}</td>
+                      <td>{{ a.evento }}</td>
+                      <td class="apex-meta-cell">{{ a.origen }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      } @else if (tab() === 'crear') {
+        <div class="apex-card full-card">
+          <h3 class="card-title">Registrar Nuevo Usuario</h3>
+          <p class="card-sub">Crea una cuenta nueva con hash bcrypt y rol asignado en SQLite SSOT</p>
+          <div class="form-grid-3">
+            <label class="fld">
+              <span>Usuario (login)</span>
+              <input type="text" placeholder="ej. planeador2" [(ngModel)]="nuUsername" />
+            </label>
+            <label class="fld">
+              <span>Nombre Completo</span>
+              <input type="text" placeholder="Nombre y apellido" [(ngModel)]="nuNombre" />
+            </label>
+            <label class="fld">
+              <span>Correo Electrónico</span>
+              <input type="text" placeholder="usuario@empresa.com" [(ngModel)]="nuEmail" />
+            </label>
+            <label class="fld">
+              <span>Rol RBAC</span>
+              <select class="apex-select" [(ngModel)]="nuRol">
+                @for (r of d.roles; track r.id) { <option [value]="r.nombre">{{ r.nombre }}</option> }
+              </select>
+            </label>
+            <label class="fld">
+              <span>Contraseña (mín. 4 caracteres)</span>
+              <input type="password" placeholder="••••••••" [(ngModel)]="nuPassword" />
+            </label>
+          </div>
+          <div style="margin-top: 14px;">
+            <button type="button" class="apex-btn primary" (click)="crearUsuario()">Crear Usuario</button>
+          </div>
+        </div>
+      } @else if (tab() === 'editar') {
+        <div class="apex-card full-card">
+          <div class="cat-head" style="margin-bottom: 8px;">
+            <div>
+              <h3 class="card-title">Modificar Rol, Estado y Credenciales</h3>
+              <p class="card-sub" style="margin-bottom: 0;">Cambia el rol asignado, activa/desactiva cuentas o restablece contraseñas</p>
+            </div>
+          </div>
+          <div class="apex-table-wrap scroll-body">
+            <table class="apex-table compact-tbl">
+              <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol Asignado</th><th>Estado</th><th>Nueva Contraseña</th></tr></thead>
+              <tbody>
+                @for (u of d.usuarios; track u.id) {
+                  <tr>
+                    <td><strong>{{ u.username }}</strong></td>
+                    <td>{{ u.nombre }}</td>
+                    <td>
+                      <select class="apex-select" [ngModel]="u.rol" (ngModelChange)="actualizarUsuario(u.id, { rol: $event })">
+                        @for (r of d.roles; track r.id) { <option [value]="r.nombre">{{ r.nombre }}</option> }
+                      </select>
+                    </td>
+                    <td>
+                      <button type="button" class="mini-toggle" (click)="actualizarUsuario(u.id, { activo: !u.activo })">
+                        <app-status-badge [label]="u.activo ? 'Activo' : 'Inactivo'" [status]="u.activo ? 'optimal' : 'critical'" />
+                      </button>
+                    </td>
+                    <td>
+                      @if (resetUserId() === u.id) {
+                        <div class="head-tools">
+                          <input type="password" class="apex-filter-inp" style="width: 120px;" placeholder="Nueva clave" [(ngModel)]="resetPassword" />
+                          <button type="button" class="mini-btn" (click)="guardarClave(u.id)">Guardar</button>
+                          <button type="button" class="mini-btn" (click)="resetUserId.set(null)">×</button>
+                        </div>
+                      } @else {
+                        <button type="button" class="mini-btn" (click)="resetUserId.set(u.id); resetPassword = ''">Resetear Clave</button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      } @else {
+        <div class="grid-roles">
+          <div class="apex-card full-card">
+            <h3 class="card-title">Crear Nuevo Rol</h3>
+            <p class="card-sub">Define un perfil personalizado y los módulos que puede abrir</p>
+            <div class="fld" style="margin-bottom: 10px;">
+              <span>Nombre del Rol</span>
+              <input type="text" placeholder="ej. Supervisor Poscosecha" [(ngModel)]="newRoleName" />
+            </div>
+            <div class="fld" style="margin-bottom: 10px;">
+              <span>Descripción breve</span>
+              <input type="text" placeholder="ej. Consulta de corte diario y curvas" [(ngModel)]="newRoleDesc" />
+            </div>
+            <div class="fld" style="flex: 1; min-height: 0;">
+              <span>Módulos Permitidos ({{ newRoleModules().length }})</span>
+              <div class="mod-grid">
+                @for (m of d.modulos_disponibles; track m) {
+                  <label class="mod-chk">
+                    <input type="checkbox" [checked]="newRoleModules().includes(m)" (change)="toggleNewMod(m)" />
+                    <span>{{ m }}</span>
+                  </label>
+                }
+              </div>
+            </div>
+            <div style="margin-top: 12px;">
+              <button type="button" class="apex-btn primary" (click)="crearRol()">Crear Rol RBAC</button>
+            </div>
+          </div>
+
+          <div class="apex-card full-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <div>
+                <h3 class="card-title">Modificar Accesos de Rol Existente</h3>
+                <p class="card-sub" style="margin-bottom: 0;">Selecciona un rol y ajusta sus permisos por módulo</p>
+              </div>
+              <select class="apex-select" [ngModel]="editRoleName()" (ngModelChange)="seleccionarRol($event)">
+                @for (r of d.roles; track r.id) { <option [value]="r.nombre">{{ r.nombre }}</option> }
+              </select>
+            </div>
+            <div class="fld" style="margin-bottom: 10px;">
+              <span>Descripción del Rol</span>
+              <input type="text" [(ngModel)]="editRoleDesc" />
+            </div>
+            <div class="fld" style="flex: 1; min-height: 0;">
+              <span>Módulos Habilitados ({{ editRoleModules().length }} de {{ d.modulos_disponibles.length }})</span>
+              <div class="mod-grid">
+                @for (m of d.modulos_disponibles; track m) {
+                  <label class="mod-chk">
+                    <input type="checkbox" [checked]="editRoleModules().includes(m)" (change)="toggleEditMod(m)" />
+                    <span>{{ m }}</span>
+                  </label>
+                }
+              </div>
+            </div>
+            <div class="head-tools" style="margin-top: 12px; justify-content: space-between;">
+              <button type="button" class="apex-btn primary" (click)="guardarPermisosRol()">Guardar Permisos del Rol</button>
+              @if (!editRoleIsSystem()) {
+                <button type="button" class="apex-btn" (click)="eliminarRol()">Eliminar Rol</button>
+              } @else {
+                <span class="apex-meta-cell">Rol base del sistema (protegido contra eliminación)</span>
+              }
+            </div>
+          </div>
+        </div>
+      }
+    } @else {
+      <div class="apex-card loading-box">Cargando Gestión de Usuarios...</div>
+    }
+  `,
+  styles: [`
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .subtabs-bar {
+      display: flex; gap: 20px; border-bottom: 1px solid var(--apex-border); margin-bottom: 12px; flex-wrap: wrap;
+      button {
+        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
+        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
+        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
+      }
+    }
+    .full-card { padding: 12px 16px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .scroll-body {
+      flex: 1; min-height: 0; overflow-y: auto;
+      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
+    }
+    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1.2fr; gap: 12px; flex: 1; min-height: 0; }
+    .grid-roles { display: grid; grid-template-columns: 0.9fr 1.2fr; gap: 12px; flex: 1; min-height: 0; }
+    .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .fld {
+      display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--apex-muted-fg);
+      input, select {
+        height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--apex-border);
+        background: var(--apex-muted); color: var(--apex-fg); font-size: 13px;
+      }
+    }
+    .mod-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+      overflow-y: auto; padding: 8px; border-radius: 8px; background: var(--apex-muted); border: 1px solid var(--apex-border);
+    }
+    .mod-chk {
+      display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--apex-fg); cursor: pointer;
+      padding: 4px 6px; border-radius: 6px;
+      &:hover { background: rgba(255,255,255,0.04); }
+    }
+    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .apex-select {
+      background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
+      border-radius: 6px; padding: 4px 8px; font-size: 12px;
+    }
+    .mini-toggle { background: transparent; border: 0; padding: 0; cursor: pointer; }
+    .mini-btn {
+      padding: 3px 8px; font-size: 11px; font-weight: 600; border-radius: 6px;
+      border: 1px solid var(--apex-border); background: var(--apex-muted); color: var(--apex-fg); cursor: pointer;
+    }
+    .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
+    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
+    .card-sub { margin: 2px 0 10px; font-size: 12px; color: var(--apex-muted-fg); }
+    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
+  `]
+})
+export class UsuariosComponent implements OnInit {
+  private readonly api = inject(SopApiService);
+  readonly data = signal<any>(null);
+  readonly tab = signal<'directorio' | 'crear' | 'editar' | 'roles'>('directorio');
+  readonly msg = signal('');
+  readonly msgErr = signal(false);
+  readonly audQuery = signal('');
+  readonly resetUserId = signal<number | null>(null);
+
+  nuUsername = '';
+  nuNombre = '';
+  nuEmail = '';
+  nuRol = 'Operador';
+  nuPassword = '';
+  resetPassword = '';
+
+  newRoleName = '';
+  newRoleDesc = '';
+  readonly newRoleModules = signal<string[]>(['Inicio / Dashboard S&OP']);
+
+  readonly editRoleName = signal('');
+  editRoleDesc = '';
+  readonly editRoleModules = signal<string[]>([]);
+  readonly editRoleIsSystem = signal(true);
+
+  readonly fmtInt = fmtInt;
+
+  readonly cuentasActivas = computed(() => (this.data()?.usuarios || []).filter((u: any) => u.activo).length);
+  readonly adminsCount = computed(() => (this.data()?.usuarios || []).filter((u: any) => String(u.rol || '').toLowerCase().includes('admin')).length);
+
+  readonly auditoriaFiltrada = computed(() => {
+    const rows = this.data()?.auditoria || [];
+    const q = this.audQuery().trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((a: any) =>
+      String(a.usuario || '').toLowerCase().includes(q) ||
+      String(a.evento || '').toLowerCase().includes(q) ||
+      String(a.rol || '').toLowerCase().includes(q)
+    );
+  });
+
+  ngOnInit(): void {
+    this.cargar();
+  }
+
+  cargar(): void {
+    this.api.getUsuariosRbac().subscribe(res => {
+      this.data.set(res);
+      const roles = res?.roles || [];
+      if (roles.length && (!this.editRoleName() || !roles.some((r: any) => r.nombre === this.editRoleName()))) {
+        this.seleccionarRol(roles[0].nombre);
+      } else if (this.editRoleName()) {
+        this.seleccionarRol(this.editRoleName());
+      }
+    });
+  }
+
+  seleccionarRol(nombre: string): void {
+    this.editRoleName.set(nombre);
+    const found = (this.data()?.roles || []).find((r: any) => r.nombre === nombre);
+    if (found) {
+      this.editRoleDesc = found.descripcion || '';
+      this.editRoleModules.set([...(found.modulos || [])]);
+      this.editRoleIsSystem.set(!!found.es_sistema);
+    }
+  }
+
+  toggleNewMod(m: string): void {
+    const cur = this.newRoleModules();
+    this.newRoleModules.set(cur.includes(m) ? cur.filter(x => x !== m) : [...cur, m]);
+  }
+
+  toggleEditMod(m: string): void {
+    const cur = this.editRoleModules();
+    this.editRoleModules.set(cur.includes(m) ? cur.filter(x => x !== m) : [...cur, m]);
+  }
+
+  crearUsuario(): void {
+    if (!this.nuUsername.trim() || !this.nuPassword.trim()) {
+      this.toast('Usuario y contraseña requeridos', true);
+      return;
+    }
+    this.api.crearUsuarioParametrizacion({
+      username: this.nuUsername.trim(),
+      nombre_completo: this.nuNombre.trim() || this.nuUsername.trim(),
+      email: this.nuEmail.trim(),
+      rol: this.nuRol,
+      password: this.nuPassword.trim(),
+    }).subscribe({
+      next: () => {
+        this.nuUsername = '';
+        this.nuNombre = '';
+        this.nuEmail = '';
+        this.nuPassword = '';
+        this.toast('Usuario creado correctamente');
+        this.cargar();
+      },
+      error: err => this.toast(err?.error?.detail || 'Error creando usuario', true),
+    });
+  }
+
+  actualizarUsuario(userId: number, patch: { rol?: string; activo?: boolean; password?: string }): void {
+    this.api.actualizarUsuarioParametrizacion(userId, patch).subscribe({
+      next: () => {
+        this.resetUserId.set(null);
+        this.resetPassword = '';
+        this.toast('Usuario actualizado');
+        this.cargar();
+      },
+      error: () => this.toast('Error actualizando usuario', true),
+    });
+  }
+
+  guardarClave(userId: number): void {
+    if (this.resetPassword.trim().length < 4) {
+      this.toast('Mínimo 4 caracteres', true);
+      return;
+    }
+    this.actualizarUsuario(userId, { password: this.resetPassword.trim() });
+  }
+
+  crearRol(): void {
+    this.api.guardarRolRbac({
+      nombre: this.newRoleName.trim(),
+      descripcion: this.newRoleDesc.trim(),
+      modulos: this.newRoleModules(),
+      es_nuevo: true,
+    }).subscribe({
+      next: res => {
+        this.newRoleName = '';
+        this.newRoleDesc = '';
+        this.toast(res?.mensaje || 'Rol creado');
+        this.cargar();
+      },
+      error: err => this.toast(err?.error?.detail || 'Error creando rol', true),
+    });
+  }
+
+  guardarPermisosRol(): void {
+    this.api.guardarRolRbac({
+      nombre: this.editRoleName(),
+      descripcion: this.editRoleDesc.trim(),
+      modulos: this.editRoleModules(),
+      es_nuevo: false,
+    }).subscribe({
+      next: res => {
+        this.toast(res?.mensaje || 'Permisos guardados');
+        this.cargar();
+      },
+      error: err => this.toast(err?.error?.detail || 'Error guardando permisos', true),
+    });
+  }
+
+  eliminarRol(): void {
+    this.api.eliminarRolRbac(this.editRoleName()).subscribe({
+      next: res => {
+        this.editRoleName.set('');
+        this.toast(res?.mensaje || 'Rol eliminado');
+        this.cargar();
+      },
+      error: err => this.toast(err?.error?.detail || 'Error eliminando rol', true),
+    });
+  }
+
+  exportAuditoriaCsv(): void {
+    const rows = this.auditoriaFiltrada();
+    if (!rows.length) return;
+    const hdr = 'Fecha_Hora,Usuario,Rol,Evento,Origen\n';
+    const body = rows.map((a: any) => `"${a.fecha_hora}","${a.usuario}","${a.rol}","${String(a.evento || '').replace(/"/g, '""')}","${a.origen}"`).join('\n');
+    const blob = new Blob(['\ufeff' + hdr + body], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'bitacora_auditoria_sop.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private toast(text: string, err = false): void {
+    this.msg.set(text);
+    this.msgErr.set(err);
+    setTimeout(() => this.msg.set(''), 3500);
+  }
+}

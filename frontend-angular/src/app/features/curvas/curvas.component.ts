@@ -1,0 +1,750 @@
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import type { EChartsOption } from 'echarts';
+import { SopApiService } from '../../core/services/sop-api.service';
+import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
+import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
+
+@Component({
+  selector: 'app-curvas',
+  standalone: true,
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  template: `
+    <div class="apex-page-header">
+      <div>
+        <h1>Curvas Fenológicas &amp; Catálogo de Variedades</h1>
+        <p>Curvas calibradas, ficha fenológica y auditoría piloto</p>
+      </div>
+      @if (data(); as d) {
+        <div class="head-actions">
+          <app-status-badge [label]="fmtInt(d.total_variedades) + ' analizadas · ' + fmtInt(d.total_catalogo || 510) + ' catálogo'" status="sealed" [dot]="true" />
+        </div>
+      }
+    </div>
+
+    @if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin: 0 0 12px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn primary" (click)="cargar()">Reintentar</button>
+      </div>
+    } @else {
+      @if (data(); as d) {
+        <div class="apex-kpi-grid">
+          @if (tab() === 'analisis') {
+            <app-kpi-card label="Ciclos Totales" [value]="fmtInt(analisisKpis().ciclos) + ' lotes'" [delta]="analisisKpis().scope" subtitle="Lotes cosechados evaluados" icon="▦" accent="#64748b" status="optimal" />
+            <app-kpi-card label="Plantas Sembradas" [value]="fmtInt(analisisKpis().plantas)" [delta]="analisisKpis().scope" subtitle="Total plantas en suelo" icon="✿" accent="#3b82f6" status="optimal" />
+            <app-kpi-card label="Tallos Cosechados" [value]="fmtInt(analisisKpis().tallos)" [delta]="analisisKpis().scope" subtitle="Producción comercial efectiva" icon="◈" accent="#10b981" status="optimal" />
+            <app-kpi-card label="Aprovechamiento &amp; Ciclo" [value]="fmtDec1(analisisKpis().aprov_pct) + '%'" [delta]="'Inicio ' + analisisKpis().dia_inicio + 'd · Pico ' + analisisKpis().dia_pico + 'd'" [subtitle]="analisisKpis().nota" icon="⇄" accent="#10b981" status="optimal" />
+          } @else if (tab() === 'labores') {
+            <app-kpi-card label="Semana Operativa" [value]="d.labores?.semana || '-'" delta="Campo Activo" subtitle="Programación semanal de labores" icon="▦" accent="#3b82f6" status="optimal" />
+            <app-kpi-card label="Camas Desbotone" [value]="fmtInt(d.labores?.desbotone?.length || 0)" delta="Programadas" subtitle="Sábana de desbotone semanal" icon="✿" accent="#10b981" status="optimal" />
+            <app-kpi-card label="Camas Arranque" [value]="fmtInt(d.labores?.arranques?.length || 0)" delta="Erradicación" subtitle="Camas en cierre de ciclo" icon="⇄" accent="#f59e0b" status="warning" />
+            <app-kpi-card label="Plantas en Arranque" [value]="fmtInt(plantasArranque())" delta="Población" subtitle="Plantas a erradicar esta semana" icon="◈" accent="#10b981" status="optimal" />
+          } @else if (tab() === 'perdidas') {
+            <app-kpi-card label="Pérdidas Totales" [value]="fmtInt(d.perdidas?.total_perdidas) + ' tll'" [delta]="fmtDec1(d.perdidas?.pct_sobre_plantas) + '% sobre plantas'" subtitle="Descartes registrados en piloto" icon="◈" accent="#ef4444" status="warning" />
+            <app-kpi-card label="Causa Principal" [value]="d.perdidas?.causas?.[0]?.causa || '-'" [delta]="fmtInt(d.perdidas?.causas?.[0]?.tallos || 0) + ' tll'" [subtitle]="fmtDec1(d.perdidas?.causas?.[0]?.pct_perdida || 0) + '% de las pérdidas'" icon="✿" accent="#f59e0b" status="warning" />
+            <app-kpi-card label="Lotes Auditados" [value]="fmtInt(d.analisis?.kpis?.ciclos)" delta="Camas Piloto" subtitle="Registros con trazabilidad" icon="▦" accent="#3b82f6" status="optimal" />
+            <app-kpi-card label="Aprovechamiento Neto" [value]="fmtDec1(d.analisis?.kpis?.aprov_pct) + '%'" delta="Tallos / Planta" subtitle="Rendimiento comercial neto" icon="⇄" accent="#10b981" status="optimal" />
+          } @else {
+            <app-kpi-card label="Variedades Filtradas" [value]="fmtInt(catalogoFiltrado().length)" [delta]="'de ' + fmtInt(d.total_variedades) + ' analizadas'" [subtitle]="'Catálogo maestro: ' + fmtInt(d.total_catalogo || 510)" icon="✿" accent="#10b981" status="optimal" />
+            <app-kpi-card label="Ciclo Promedio" [value]="fmtDec1(promedios().ciclo) + ' d'" delta="Días de vida" [subtitle]="'Corte luz prom: ' + fmtDec1(promedios().corte) + ' d'" icon="▦" accent="#3b82f6" status="optimal" />
+            <app-kpi-card label="Inicio / Pico Prom." [value]="fmtDec1(promedios().inicio) + 'd / ' + fmtDec1(promedios().pico) + 'd'" delta="Ventana floral" [subtitle]="'Desbotone prom: ' + fmtDec1(promedios().desb) + ' d'" icon="◈" accent="#a855f7" status="optimal" />
+            <app-kpi-card label="Aprovechamiento Prom." [value]="fmtDec1(promedios().aprov) + '%'" delta="Calibrado SQLite" subtitle="Promedio del subconjunto activo" icon="⇄" accent="#10b981" status="optimal" />
+          }
+        </div>
+
+        <div class="subtabs-bar">
+          <button type="button" [class.active]="tab() === 'analisis'" (click)="tab.set('analisis')">1. Análisis por Flor y Periodo</button>
+          <button type="button" [class.active]="tab() === 'catalogo'" (click)="tab.set('catalogo')">2. Catálogo Analizado &amp; Curvas</button>
+          <button type="button" [class.active]="tab() === 'labores'" (click)="tab.set('labores')">3. Labores en Cultivo</button>
+          <button type="button" [class.active]="tab() === 'perdidas'" (click)="tab.set('perdidas')">4. Calidad &amp; Pérdidas (Piloto)</button>
+        </div>
+
+        @if (tab() === 'analisis') {
+          <div class="curvas-flex">
+            <div class="apex-card toolbar-card">
+              <div class="tools" style="justify-content: space-between; width: 100%;">
+                <div class="tools">
+                  <label class="fld-inline">
+                    <span>Desde</span>
+                    <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="semDesde.set($event); cargar()">
+                      @for (s of d.analisis?.semanas_disponibles || []; track s) {
+                        <option [value]="s">S{{ s }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="fld-inline">
+                    <span>Hasta</span>
+                    <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="semHasta.set($event); cargar()">
+                      @for (s of d.analisis?.semanas_disponibles || []; track s) {
+                        <option [value]="s">S{{ s }}</option>
+                      }
+                    </select>
+                  </label>
+                  <button type="button" class="apex-btn" (click)="verUltimoMes()">Último Mes</button>
+                  <button type="button" class="apex-btn" (click)="verTodoHistorico()">Todo</button>
+                  @if (vistaAnalisis() === 'variedad') {
+                    <select class="apex-select" [ngModel]="selected()?.nombre || ''" (ngModelChange)="seleccionarPorNombre($event)">
+                      @for (v of d.catalogo; track v.id) {
+                        <option [value]="v.nombre">{{ v.nombre }} ({{ v.flor }})</option>
+                      }
+                    </select>
+                  }
+                </div>
+                <div class="apex-segmented">
+                  <button type="button" [class.active]="vistaAnalisis() === 'flor'" (click)="vistaAnalisis.set('flor')">Por Tipo de Flor</button>
+                  <button type="button" [class.active]="vistaAnalisis() === 'variedad'" (click)="vistaAnalisis.set('variedad')">Por Variedad</button>
+                </div>
+              </div>
+            </div>
+
+            <app-ibcs-chart-wrapper
+              class="fill-chart"
+              [title]="vistaAnalisis() === 'flor' ? 'Comportamiento Fenológico por Días de Vida (Curvas Calibradas)' : ('Curva Calibrada — ' + (selected()?.nombre || '') + ' (' + (selected()?.flor || '') + ')')"
+              [subtitle]="vistaAnalisis() === 'flor' ? ('α vigente por flor · S' + (d.analisis?.sem_desde || '') + ' → S' + (d.analisis?.sem_hasta || '')) : ('Inicio: día ' + (selected()?.dia_inicio || 0) + ' · Pico: día ' + (selected()?.dia_pico || 0) + ' · Ciclos: ' + (selected()?.ciclos_analizados || 0) + ' · α=' + (selected()?.alpha_usado || 1))"
+              [options]="analisisChart()"
+              [height]="0" />
+
+            <div class="apex-card auto-card">
+              <div class="cat-head" style="margin-bottom: 6px;">
+                <h3 class="card-title">Resumen Consolidado por Tipo de Flor (S{{ d.analisis?.sem_desde }} → S{{ d.analisis?.sem_hasta }})</h3>
+              </div>
+              <div class="apex-table-wrap scroll-body">
+                <table class="apex-table compact-tbl">
+                  <thead>
+                    <tr>
+                      <th>Flor</th><th class="num">Ciclos Evaluados</th><th class="num">Total Plantas</th>
+                      <th class="num">Total Tallos</th><th style="min-width: 170px;">Aprovechamiento</th>
+                      <th class="num">Día Inicio (Prom.)</th><th class="num">Día Pico (Prom.)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of d.analisis?.resumen_flor || []; track r.flor) {
+                      <tr class="click-row" [class.sel-row]="florAnalisis() === r.flor" (click)="toggleFlorAnalisis(r.flor)">
+                        <td><strong>{{ r.flor }}</strong></td>
+                        <td class="num">{{ fmtInt(r.ciclos) }}</td>
+                        <td class="num">{{ fmtInt(r.plantas) }}</td>
+                        <td class="num">{{ fmtInt(r.tallos) }}</td>
+                        <td>
+                          <div class="aprov-bar-wrap">
+                            <div class="aprov-track"><div class="aprov-fill" [style.width.%]="Math.min(100, r.aprov_pct)"></div></div>
+                            <strong>{{ fmtDec1(r.aprov_pct) }}%</strong>
+                          </div>
+                        </td>
+                        <td class="num">{{ fmtInt(r.dia_inicio) }} d</td>
+                        <td class="num"><strong>{{ fmtInt(r.dia_pico) }} d</strong></td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr class="tot-row click-row" (click)="florAnalisis.set('')">
+                      <td><strong>TOTAL / PROMEDIO</strong></td>
+                      <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.ciclos) }}</strong></td>
+                      <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.plantas) }}</strong></td>
+                      <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.tallos) }}</strong></td>
+                      <td>
+                        <div class="aprov-bar-wrap">
+                          <div class="aprov-track"><div class="aprov-fill" [style.width.%]="Math.min(100, d.analisis?.kpis?.aprov_pct || 0)"></div></div>
+                          <strong>{{ fmtDec1(d.analisis?.kpis?.aprov_pct) }}%</strong>
+                        </div>
+                      </td>
+                      <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.dia_inicio) }} d</strong></td>
+                      <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.dia_pico) }} d</strong></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+        } @else if (tab() === 'catalogo') {
+          <div class="curvas-flex">
+            <div class="apex-card full-card">
+              <div class="cat-head">
+                <h3 class="card-title">Variedades Analizadas ({{ fmtInt(catalogoFiltrado().length) }} de {{ fmtInt(d.total_variedades) }})</h3>
+                <div class="tools">
+                  <input
+                    type="text"
+                    class="apex-filter-inp"
+                    placeholder="Buscar variedad o color..."
+                    [value]="query()"
+                    (input)="onSearch($event)" />
+                  <select class="apex-select" [ngModel]="colorFiltro()" (ngModelChange)="colorFiltro.set($event)">
+                    <option value="">Todos los colores</option>
+                    @for (c of coloresDisponibles(); track c) { <option [value]="c">{{ c }}</option> }
+                  </select>
+                  <div class="apex-segmented">
+                    <button type="button" [class.active]="florFiltro() === ''" (click)="setFlor('')">Todas</button>
+                    <button type="button" [class.active]="florFiltro() === 'Daisy'" (click)="setFlor('Daisy')">Daisy</button>
+                    <button type="button" [class.active]="florFiltro() === 'Cushion'" (click)="setFlor('Cushion')">Cushion</button>
+                    <button type="button" [class.active]="florFiltro() === 'Novelty'" (click)="setFlor('Novelty')">Novelty</button>
+                  </div>
+                  @if (saveMsg()) { <app-status-badge [label]="saveMsg()" status="optimal" [dot]="true" /> }
+                  <button type="button" class="apex-btn" [class.primary]="catEditMode()" (click)="catEditMode.set(!catEditMode())">
+                    {{ catEditMode() ? 'Bloquear Edición' : 'Habilitar Edición' }}
+                  </button>
+                  @if (catEditMode()) {
+                    <button type="button" class="apex-btn primary" [disabled]="savingCorte()" (click)="guardarCorteLuz()">
+                      {{ savingCorte() ? 'Guardando...' : 'Guardar Corte Luz' }}
+                    </button>
+                  }
+                  <button type="button" class="apex-btn" (click)="exportCatalogoCsv()">Exportar CSV</button>
+                </div>
+              </div>
+
+              <div class="apex-table-wrap scroll-body">
+                <table class="apex-table compact-tbl">
+                  <thead>
+                    <tr>
+                      <th>Variedad</th><th>Flor</th><th>Color</th><th class="num">Ciclos</th>
+                      <th class="num">Inicio</th><th class="num">Pico</th><th class="num">Desb.</th>
+                      <th class="num">Corte Luz</th><th class="num">Ciclo (d)</th><th class="num">Aprov. %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (v of catalogoFiltrado(); track v.id) {
+                      <tr class="click-row" [class.sel-row]="selected()?.id === v.id" (click)="selected.set(v)">
+                        <td><strong>{{ v.nombre }}</strong></td>
+                        <td class="apex-meta-cell">{{ v.flor }}</td>
+                        <td class="apex-meta-cell">{{ v.color }}</td>
+                        <td class="num apex-meta-cell">{{ fmtInt(v.ciclos_analizados) }}</td>
+                        <td class="num" [class.apex-zero]="!v.dia_inicio">{{ fmtInt(v.dia_inicio) }}</td>
+                        <td class="num" [class.apex-zero]="!v.dia_pico">{{ fmtInt(v.dia_pico) }}</td>
+                        <td class="num" [class.apex-zero]="!v.dias_desb">{{ fmtInt(v.dias_desb) }}</td>
+                        @if (catEditMode()) {
+                          <td class="num" (click)="$event.stopPropagation()">
+                            <input type="number" class="apex-cell-input num-inp" [class.apex-zero]="!v.corte_luz" [(ngModel)]="v.corte_luz" (ngModelChange)="markDirty(v.nombre, $event)" />
+                          </td>
+                        } @else {
+                          <td class="num" [class.apex-zero]="!v.corte_luz">{{ fmtInt(v.corte_luz) }}</td>
+                        }
+                        <td class="num"><strong>{{ fmtInt(v.dias_ciclo) }}</strong></td>
+                        <td class="num">{{ fmtDec1(v.aprov_pp_pct) }}%</td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="10" style="text-align: center; padding: 28px; color: var(--apex-muted-fg);">
+                          Sin variedades que coincidan con el filtro actual.
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                  @if (catalogoFiltrado().length) {
+                    <tfoot>
+                      <tr class="tot-row">
+                        <td colspan="4"><strong>Promedio ({{ fmtInt(catalogoFiltrado().length) }} var.)</strong></td>
+                        <td class="num"><strong>{{ fmtDec1(promedios().inicio) }}</strong></td>
+                        <td class="num"><strong>{{ fmtDec1(promedios().pico) }}</strong></td>
+                        <td class="num"><strong>{{ fmtDec1(promedios().desb) }}</strong></td>
+                        <td class="num"><strong>{{ fmtDec1(promedios().corte) }}</strong></td>
+                        <td class="num"><strong>{{ fmtDec1(promedios().ciclo) }}</strong></td>
+                        <td class="num"><strong>{{ fmtDec1(promedios().aprov) }}%</strong></td>
+                      </tr>
+                    </tfoot>
+                  }
+                </table>
+              </div>
+            </div>
+          </div>
+        } @else if (tab() === 'labores') {
+          <div class="curvas-flex">
+            <div class="apex-card full-card">
+              <div class="cat-head">
+                <div class="apex-segmented">
+                  <button type="button" [class.active]="laborTab() === 'desbotone'" (click)="laborTab.set('desbotone')">Desbotone ({{ fmtInt(d.labores?.desbotone?.length || 0) }})</button>
+                  <button type="button" [class.active]="laborTab() === 'arranques'" (click)="laborTab.set('arranques')">Arranques &amp; Liberación ({{ fmtInt(d.labores?.arranques?.length || 0) }})</button>
+                </div>
+                <div class="tools">
+                  <input type="text" class="apex-filter-inp" placeholder="Buscar bloque / variedad..." [ngModel]="laborQuery()" (ngModelChange)="laborQuery.set($event)" />
+                  <button type="button" class="apex-btn" (click)="exportLaboresCsv()">Exportar CSV</button>
+                </div>
+              </div>
+
+              <div class="apex-table-wrap scroll-body">
+                @if (laborTab() === 'desbotone') {
+                  <table class="apex-table compact-tbl">
+                    <thead>
+                      <tr><th>Bloque</th><th>Nave</th><th>Cama</th><th>Lado</th><th>Variedad</th><th>Fecha Siembra</th><th>Día Desb.</th><th>Fecha Proy.</th><th>Día</th></tr>
+                    </thead>
+                    <tbody>
+                      @for (r of desbFiltrado(); track $index) {
+                        <tr>
+                          <td><strong>{{ r.bloque }}</strong></td>
+                          <td class="apex-meta-cell">{{ r.nave }}</td>
+                          <td>{{ r.cama }}</td>
+                          <td class="apex-meta-cell">{{ r.lado }}</td>
+                          <td><strong>{{ r.variedad }}</strong></td>
+                          <td class="apex-meta-cell">{{ r.fecha_siembra }}</td>
+                          <td>{{ r.dia_desb }}</td>
+                          <td>{{ r.fecha_proy }}</td>
+                          <td><app-status-badge [label]="r.dia_proy" status="optimal" /></td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                } @else {
+                  <table class="apex-table compact-tbl">
+                    <thead>
+                      <tr><th>Bloque</th><th>Nave</th><th>Cama</th><th>Lado</th><th>Variedad</th><th>Fecha Siembra</th><th>Erradicación</th><th class="num">Plantas</th><th>Estado</th></tr>
+                    </thead>
+                    <tbody>
+                      @for (r of arrFiltrado(); track $index) {
+                        <tr>
+                          <td><strong>{{ r.bloque }}</strong></td>
+                          <td class="apex-meta-cell">{{ r.nave }}</td>
+                          <td>{{ r.cama }}</td>
+                          <td class="apex-meta-cell">{{ r.lado }}</td>
+                          <td><strong>{{ r.variedad }}</strong></td>
+                          <td class="apex-meta-cell">{{ r.fecha_siembra }}</td>
+                          <td>{{ r.fecha_errad }}</td>
+                          <td class="num">{{ fmtInt(r.plantas) }}</td>
+                          <td><app-status-badge [label]="r.libera_sem ? 'Libera Sem.' : 'En Cosecha'" [status]="r.libera_sem ? 'optimal' : 'warning'" /></td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              </div>
+            </div>
+          </div>
+        } @else {
+          <div class="curvas-flex">
+            <div class="grid-perdidas">
+              <div class="apex-card full-card">
+                <div class="cat-head" style="margin-bottom: 6px;">
+                  <h3 class="card-title">Causas de Pérdida Agronómica ({{ fmtInt(d.perdidas?.total_perdidas) }} tallos)</h3>
+                </div>
+                <div class="apex-table-wrap scroll-body">
+                  <table class="apex-table compact-tbl">
+                    <thead>
+                      <tr><th>Causa</th><th class="num">Tallos</th><th style="min-width: 120px;">% Pérdida</th><th class="num">% Plantas</th></tr>
+                    </thead>
+                    <tbody>
+                      @for (c of d.perdidas?.causas || []; track c.causa) {
+                        <tr>
+                          <td><strong>{{ c.causa }}</strong></td>
+                          <td class="num">{{ fmtInt(c.tallos) }}</td>
+                          <td>
+                            <div class="aprov-bar-wrap">
+                              <div class="aprov-track"><div class="aprov-fill warn" [style.width.%]="Math.min(100, c.pct_perdida)"></div></div>
+                              <span>{{ fmtDec1(c.pct_perdida) }}%</span>
+                            </div>
+                          </td>
+                          <td class="num apex-meta-cell">{{ fmtDec1(c.pct_plantas) }}%</td>
+                        </tr>
+                      }
+                    </tbody>
+                    <tfoot>
+                      <tr class="tot-row">
+                        <td><strong>Total Causas</strong></td>
+                        <td class="num"><strong>{{ fmtInt(d.perdidas?.total_perdidas) }}</strong></td>
+                        <td><strong>100,0%</strong></td>
+                        <td class="num"><strong>{{ fmtDec1(d.perdidas?.pct_sobre_plantas) }}%</strong></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+
+              <div class="apex-card full-card">
+                <div class="cat-head" style="margin-bottom: 6px;">
+                  <h3 class="card-title">Auditoría Reciente de Camas Piloto ({{ lotesFiltrados().length }})</h3>
+                  <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / bloque..." [ngModel]="perdQuery()" (ngModelChange)="perdQuery.set($event)" />
+                </div>
+                <div class="apex-table-wrap scroll-body">
+                  <table class="apex-table compact-tbl">
+                    <thead>
+                      <tr><th>Fecha</th><th>Flor</th><th>Variedad</th><th>Bloque/Cama</th><th class="num">Plantas</th><th class="num">Tallos</th><th class="num">Pérd.</th><th class="num">Aprov.</th></tr>
+                    </thead>
+                    <tbody>
+                      @for (l of lotesFiltrados(); track $index) {
+                        <tr>
+                          <td class="apex-meta-cell">{{ l.fecha_cosecha }}</td>
+                          <td class="apex-meta-cell">{{ l.flor }}</td>
+                          <td><strong>{{ l.variedad }}</strong></td>
+                          <td class="apex-meta-cell">B{{ l.bloque }} · {{ l.cama }}</td>
+                          <td class="num">{{ fmtInt(l.plantas) }}</td>
+                          <td class="num">{{ fmtInt(l.tallos) }}</td>
+                          <td class="num" [class.apex-zero]="!l.perdidas">{{ fmtInt(l.perdidas) }}</td>
+                          <td class="num"><strong>{{ fmtDec1(l.aprov_pct) }}%</strong></td>
+                        </tr>
+                      }
+                    </tbody>
+                    <tfoot>
+                      <tr class="tot-row">
+                        <td colspan="4"><strong>Total ({{ lotesFiltrados().length }} lotes)</strong></td>
+                        <td class="num"><strong>{{ fmtInt(lotesTotales().plantas) }}</strong></td>
+                        <td class="num"><strong>{{ fmtInt(lotesTotales().tallos) }}</strong></td>
+                        <td class="num"><strong>{{ fmtInt(lotesTotales().perdidas) }}</strong></td>
+                        <td class="num"><strong>{{ fmtDec1(lotesTotales().aprov) }}%</strong></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+      } @else {
+        <div class="apex-card loading-box">Cargando Curvas y Variedades...</div>
+      }
+    }
+  `,
+  styles: [`
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .head-actions { display: flex; align-items: center; gap: 10px; }
+    .subtabs-bar {
+      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+      button {
+        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
+        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
+        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
+      }
+    }
+    .curvas-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+    .toolbar-card { padding: 8px 14px; }
+    .fld-inline {
+      display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
+    }
+    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .auto-card { padding: 10px 14px; flex: 0 0 auto; }
+    .scroll-body {
+      flex: 1; min-height: 0; overflow-y: auto;
+      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
+      tfoot tr.tot-row td { position: sticky; bottom: 0; background: var(--apex-muted); z-index: 2; border-top: 2px solid var(--apex-border); }
+    }
+    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
+    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+    .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .apex-select {
+      background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
+      border-radius: 6px; padding: 5px 8px; font-size: 12px;
+    }
+    .click-row { cursor: pointer; }
+    .num-inp { width: 64px; text-align: right; }
+    .sel-row { background: rgba(59, 130, 246, 0.14); }
+    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
+    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
+    .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
+    .aprov-bar-wrap { display: flex; align-items: center; gap: 8px; }
+    .aprov-track { flex: 1; height: 7px; border-radius: 999px; background: var(--apex-muted); overflow: hidden; }
+    .aprov-fill { height: 100%; background: var(--ibcs-optimal); border-radius: 999px; }
+    .aprov-fill.warn { background: #f59e0b; }
+    .grid-perdidas { display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 12px; flex: 1; min-height: 0; }
+  `]
+})
+export class CurvasComponent implements OnInit {
+  private readonly api = inject(SopApiService);
+  readonly Math = Math;
+  readonly data = signal<any>(null);
+  readonly tab = signal<'analisis' | 'catalogo' | 'labores' | 'perdidas'>('analisis');
+  readonly vistaAnalisis = signal<'flor' | 'variedad'>('flor');
+  readonly laborTab = signal<'desbotone' | 'arranques'>('desbotone');
+  readonly selected = signal<any>(null);
+  readonly florFiltro = signal('');
+  readonly colorFiltro = signal('');
+  readonly query = signal('');
+  readonly laborQuery = signal('');
+  readonly perdQuery = signal('');
+  readonly florAnalisis = signal('');
+  readonly semDesde = signal('');
+  readonly semHasta = signal('');
+  readonly errorMsg = signal('');
+  readonly catEditMode = signal(false);
+  readonly savingCorte = signal(false);
+  readonly saveMsg = signal('');
+  private readonly dirtyCorte = new Map<string, number>();
+  private searchTimer: any = null;
+
+  readonly fmtInt = fmtInt;
+  readonly fmtDec1 = fmtDec1;
+  readonly fmtPct = fmtPct;
+
+  readonly plantasArranque = computed(() =>
+    (this.data()?.labores?.arranques || []).reduce((s: number, r: any) => s + Number(r.plantas || 0), 0)
+  );
+
+  readonly analisisKpis = computed(() => {
+    const d = this.data();
+    const k = d?.analisis?.kpis || { ciclos: 0, plantas: 0, tallos: 0, aprov_pct: 0, dia_inicio: 0, dia_pico: 0 };
+    if (this.vistaAnalisis() === 'variedad') {
+      const sel = this.selected();
+      if (sel) {
+        const rv = d?.analisis?.resumen_variedad?.[sel.nombre];
+        if (rv) {
+          return { ...rv, scope: sel.nombre, nota: 'Rendimiento en periodo seleccionado' };
+        }
+        return {
+          ciclos: 0,
+          plantas: 0,
+          tallos: 0,
+          aprov_pct: Number(sel.aprov_pp_pct || 0),
+          dia_inicio: Number(sel.dia_inicio || 0),
+          dia_pico: Number(sel.dia_pico || 0),
+          scope: sel.nombre,
+          nota: 'Sin cosecha en periodo · Curva calibrada',
+        };
+      }
+    }
+    const fa = this.florAnalisis();
+    if (fa) {
+      const rf = (d?.analisis?.resumen_flor || []).find((r: any) => r.flor === fa);
+      if (rf) {
+        return { ...rf, scope: fa, nota: 'Filtro por tipo de flor' };
+      }
+    }
+    return {
+      ciclos: Number(k.ciclos || 0),
+      plantas: Number(k.plantas || 0),
+      tallos: Number(k.tallos || 0),
+      aprov_pct: Number(k.aprov_pct || 0),
+      dia_inicio: Number(k.dia_inicio || 0),
+      dia_pico: Number(k.dia_pico || 0),
+      scope: `S${d?.analisis?.sem_desde || ''} → S${d?.analisis?.sem_hasta || ''}`,
+      nota: 'Rendimiento agronómico ponderado',
+    };
+  });
+
+  readonly lotesFiltrados = computed(() => {
+    const rows = this.data()?.perdidas?.lotes || [];
+    const q = this.perdQuery().trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((l: any) =>
+      String(l.variedad || '').toLowerCase().includes(q) ||
+      String(l.flor || '').toLowerCase().includes(q) ||
+      String(l.bloque || '').toLowerCase().includes(q)
+    );
+  });
+
+  readonly lotesTotales = computed(() => {
+    let plantas = 0, tallos = 0, perdidas = 0;
+    for (const l of this.lotesFiltrados()) {
+      plantas += Number(l.plantas || 0);
+      tallos += Number(l.tallos || 0);
+      perdidas += Number(l.perdidas || 0);
+    }
+    return { plantas, tallos, perdidas, aprov: plantas > 0 ? (tallos / plantas) * 100 : 0 };
+  });
+
+  toggleFlorAnalisis(fl: string): void {
+    this.florAnalisis.set(this.florAnalisis() === fl ? '' : fl);
+  }
+
+  readonly coloresDisponibles = computed(() => {
+    const rows = this.data()?.catalogo || [];
+    return Array.from(new Set(rows.map((v: any) => v.color).filter(Boolean))).sort() as string[];
+  });
+
+  readonly catalogoFiltrado = computed(() => {
+    const rows = this.data()?.catalogo || [];
+    const c = this.colorFiltro();
+    if (!c) return rows;
+    return rows.filter((v: any) => v.color === c);
+  });
+
+  readonly promedios = computed(() => {
+    const rows = this.catalogoFiltrado();
+    const n = rows.length || 1;
+    let inicio = 0, pico = 0, desb = 0, corte = 0, ciclo = 0, aprov = 0;
+    for (const v of rows) {
+      inicio += Number(v.dia_inicio || 0);
+      pico += Number(v.dia_pico || 0);
+      desb += Number(v.dias_desb || 0);
+      corte += Number(v.corte_luz || 0);
+      ciclo += Number(v.dias_ciclo || 0);
+      aprov += Number(v.aprov_pp_pct || 0);
+    }
+    return { inicio: inicio / n, pico: pico / n, desb: desb / n, corte: corte / n, ciclo: ciclo / n, aprov: aprov / n };
+  });
+
+  readonly desbFiltrado = computed(() => {
+    const rows = this.data()?.labores?.desbotone || [];
+    const q = this.laborQuery().trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r: any) =>
+      String(r.variedad || '').toLowerCase().includes(q) ||
+      String(r.bloque || '').toLowerCase().includes(q)
+    );
+  });
+
+  readonly arrFiltrado = computed(() => {
+    const rows = this.data()?.labores?.arranques || [];
+    const q = this.laborQuery().trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r: any) =>
+      String(r.variedad || '').toLowerCase().includes(q) ||
+      String(r.bloque || '').toLowerCase().includes(q)
+    );
+  });
+
+  readonly analisisChart = computed<EChartsOption>(() => {
+    const d = this.data();
+    const dark = this.api.darkMode();
+    const axisClr = dark ? '#8b94a3' : '#475569';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+
+    if (this.vistaAnalisis() === 'variedad') {
+      const sel = this.selected();
+      if (!sel?.curva) return {};
+      const d0 = Number(sel.dia_inicio || 73);
+      return {
+        tooltip: { show: false },
+        grid: { left: 48, right: 16, top: 24, bottom: 24 },
+        xAxis: { type: 'category', data: Array.from({ length: 15 }, (_, i) => `Día ${d0 + i}`), axisLabel: { color: axisClr } },
+        yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+        series: [{ name: sel.nombre, type: 'line', smooth: 0.25, symbolSize: 6, itemStyle: { color: '#f97316' }, lineStyle: { width: 2.5 }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => Number(p.value || 0) > 0 ? `${p.value}%` : '' }, data: sel.curva }],
+      };
+    }
+
+    const dias: number[] = d?.analisis?.dias_eje || [];
+    const cf: Record<string, number[]> = d?.analisis?.curvas_flor || {};
+    if (!dias.length) return {};
+    const palette: Record<string, string> = { Cushion: dark ? '#60a5fa' : '#1c2541', Daisy: '#f59e0b', Novelty: '#f97316' };
+    return {
+      tooltip: { show: false },
+      legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
+      grid: { left: 48, right: 16, top: 28, bottom: 34 },
+      xAxis: { type: 'category', data: dias.map(dv => `${dv}`), name: 'Días de Vida (desde siembra)', nameLocation: 'middle', nameGap: 20, nameTextStyle: { color: axisClr, fontSize: 10.5 }, axisLabel: { color: axisClr } },
+      yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+      series: Object.keys(cf)
+        .filter(fl => !this.florAnalisis() || fl === this.florAnalisis())
+        .map(fl => ({
+          name: fl,
+          type: 'line',
+          smooth: false,
+          connectNulls: false,
+          symbol: 'circle',
+          symbolSize: 6,
+          lineStyle: { width: 2, color: palette[fl] || '#8b5cf6' },
+          itemStyle: { color: palette[fl] || '#8b5cf6' },
+          data: cf[fl],
+        })),
+    };
+  });
+
+  readonly curvaChart = computed<EChartsOption>(() => {
+    const sel = this.selected();
+    const dark = this.api.darkMode();
+    if (!sel?.curva) return {};
+    const axisClr = dark ? '#8b94a3' : '#475569';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    return {
+      tooltip: { show: false },
+      grid: { left: 48, right: 16, top: 22, bottom: 24 },
+      xAxis: { type: 'category', data: Array.from({ length: 15 }, (_, i) => `Día ${i + 1}`), axisLabel: { color: axisClr } },
+      yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+      series: [{ name: '% Cosecha', type: 'bar', itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => Number(p.value || 0) > 0 ? `${p.value}%` : '' }, data: sel.curva }],
+    };
+  });
+
+  ngOnInit(): void {
+    this.cargar();
+  }
+
+  cargar(): void {
+    this.errorMsg.set('');
+    this.api.getCurvas(
+      this.florFiltro() || undefined,
+      this.query() || undefined,
+      this.semDesde() || undefined,
+      this.semHasta() || undefined,
+    ).subscribe({
+      next: res => {
+        this.data.set(res);
+        if (!this.semDesde() && res?.analisis?.sem_desde) this.semDesde.set(res.analisis.sem_desde);
+        if (!this.semHasta() && res?.analisis?.sem_hasta) this.semHasta.set(res.analisis.sem_hasta);
+        if (res.catalogo?.length && (!this.selected() || !res.catalogo.some((v: any) => v.id === this.selected()?.id))) {
+          this.selected.set(res.catalogo[0]);
+        }
+      },
+      error: () => {
+        this.errorMsg.set('No se pudo cargar el módulo de curvas. Verifica que el backend FastAPI esté activo.');
+      },
+    });
+  }
+
+  verUltimoMes(): void {
+    this.semDesde.set('');
+    this.semHasta.set('');
+    this.cargar();
+  }
+
+  verTodoHistorico(): void {
+    const sems: string[] = this.data()?.analisis?.semanas_disponibles || [];
+    if (!sems.length) return;
+    this.semDesde.set(sems[0]);
+    this.semHasta.set(sems[sems.length - 1]);
+    this.cargar();
+  }
+
+  seleccionarPorNombre(nombre: string): void {
+    const found = (this.data()?.catalogo || []).find((v: any) => v.nombre === nombre);
+    if (found) this.selected.set(found);
+  }
+
+  setFlor(f: string): void {
+    this.florFiltro.set(f);
+    this.colorFiltro.set('');
+    this.cargar();
+  }
+
+  onSearch(ev: Event): void {
+    this.query.set((ev.target as HTMLInputElement).value);
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.cargar(), 250);
+  }
+
+  markDirty(nombre: string, val: any): void {
+    this.dirtyCorte.set(nombre, Number(val) || 0);
+  }
+
+  guardarCorteLuz(): void {
+    const cambios = Array.from(this.dirtyCorte.entries()).map(([nombre, corte_luz]) => ({ nombre, corte_luz }));
+    if (!cambios.length) {
+      this.catEditMode.set(false);
+      return;
+    }
+    this.savingCorte.set(true);
+    this.api.guardarCorteLuzCurvas(cambios).subscribe({
+      next: res => {
+        this.savingCorte.set(false);
+        this.dirtyCorte.clear();
+        this.catEditMode.set(false);
+        this.saveMsg.set(`Corte luz actualizado (${res?.actualizados || cambios.length})`);
+        setTimeout(() => this.saveMsg.set(''), 3000);
+        this.cargar();
+      },
+      error: () => {
+        this.savingCorte.set(false);
+        this.saveMsg.set('Error al guardar');
+      },
+    });
+  }
+
+  exportCatalogoCsv(): void {
+    const rows = this.catalogoFiltrado();
+    if (!rows.length) return;
+    const hdr = 'Nombre,Flor,Color,Ciclos,Dia_Inicio,Dia_Pico,Dias_Desb,Corte_Luz,Dias_Ciclo,Aprov_Pct\n';
+    const body = rows.map((v: any) => `${v.nombre},${v.flor},${v.color},${v.ciclos_analizados},${v.dia_inicio},${v.dia_pico},${v.dias_desb},${v.corte_luz},${v.dias_ciclo},${v.aprov_pp_pct}`).join('\n');
+    this.downloadCsv(hdr + body, 'variedades_analizadas_calibracion.csv');
+  }
+
+  exportLaboresCsv(): void {
+    const rows = this.laborTab() === 'desbotone' ? this.desbFiltrado() : this.arrFiltrado();
+    if (!rows.length) return;
+    const cols = Object.keys(rows[0]);
+    const csv = [cols.join(','), ...rows.map((r: any) => cols.map(c => `"${String(r[c] ?? '')}"`).join(','))].join('\n');
+    this.downloadCsv(csv, `labores_${this.laborTab()}.csv`);
+  }
+
+  private downloadCsv(content: string, filename: string): void {
+    const blob = new Blob(['\ufeff' + content], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+}

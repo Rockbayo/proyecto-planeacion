@@ -1,0 +1,89 @@
+/* ==========================================================================
+   INGOR Planning S&OP — Design Tokens (Apex Dashboard Dark Edition + IBCS)
+   ========================================================================== */
+
+:root {
+  /* Shell & Geometría Apex */
+  --apex-sidebar-width: 260px;
+  --apex-sidebar-collapsed-width: 72px;
+  --apex-topbar-height: 52px;
+  --apex-canvas-padding: 16px 20px;
+  --apex-grid-gap: 12px;
+  --apex-radius: 12px;
+  --apex-radius-sm: 8px;
+  --apex-radius-pill: 9999px;
+
+  /* Tipografía Apex */
+  --apex-font-sans: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* Superficies Estudio Azul Marino INGOR (Dark Edition) */
+  --apex-bg: #070d1d;
+  --apex-card: #0f1932;
+  --apex-muted: #162240;
+  --apex-border: #243456;
+  --apex-input: #30446b;
+
+  /* Texto */
+  --apex-fg: #f1f5f9;
+  --apex-muted-fg: #94a3b8;
+
+  /* Sidebar Azul Marino Profundo (#0B132B / #1C2541) */
+  --apex-sidebar: #060b18;
+  --apex-sidebar-fg: #cbd5e1;
+  --apex-sidebar-muted: #64748b;
+  --apex-sidebar-accent: #1c2541;
+  --apex-sidebar-border: #1e2c4a;
+  --apex-sidebar-primary: #f97316;
+
+  /* Marca Primaria INGOR (Naranja / Azafrán) */
+  --apex-primary: #f97316;
+  --apex-primary-fg: #ffffff;
+
+  /* Semáforos IBCS */
+  --ibcs-optimal: #10b981;
+  --ibcs-optimal-bg: rgba(16, 185, 129, 0.14);
+  --ibcs-optimal-border: rgba(16, 185, 129, 0.35);
+
+  --ibcs-warning: #f59e0b;
+  --ibcs-warning-bg: rgba(245, 158, 11, 0.14);
+  --ibcs-warning-border: rgba(245, 158, 11, 0.35);
+
+  --ibcs-critical: #ef4444;
+  --ibcs-critical-bg: rgba(239, 68, 68, 0.14);
+  --ibcs-critical-border: rgba(239, 68, 68, 0.35);
+
+  --ibcs-sealed: #94a3b8;
+  --ibcs-sealed-bg: rgba(148, 163, 184, 0.14);
+  --ibcs-sealed-border: rgba(148, 163, 184, 0.3);
+}
+
+[data-theme='light'] {
+  --apex-bg: #f4f7fb;
+  --apex-card: #ffffff;
+  --apex-muted: #eef2f7;
+  --apex-border: #dbe3ee;
+  --apex-input: #cbd5e1;
+  --apex-fg: #0b132b;
+  --apex-muted-fg: #475569;
+  --apex-sidebar: #0b132b;
+  --apex-sidebar-fg: #cbd5e1;
+  --apex-sidebar-muted: #64748b;
+  --apex-sidebar-accent: #1c2541;
+  --apex-sidebar-border: #1e2c4a;
+  --apex-sidebar-primary: #f97316;
+  --apex-primary: #ea580c;
+  --apex-primary-fg: #ffffff;
+
+  --ibcs-optimal: #16a34a;
+  --ibcs-optimal-bg: #f0fdf4;
+  --ibcs-optimal-border: #bbf7d0;
+  --ibcs-warning: #d97706;
+  --ibcs-warning-bg: #fffbeb;
+  --ibcs-warning-border: #fde68a;
+  --ibcs-critical: #dc2626;
+  --ibcs-critical-bg: #fef2f2;
+  --ibcs-critical-border: #fecaca;
+  --ibcs-sealed: #475569;
+  --ibcs-sealed-bg: #f1f5f9;
+  --ibcs-sealed-border: #cbd5e1;
+}

@@ -1,0 +1,137 @@
+export type IbcsStatus = 'optimal' | 'warning' | 'critical' | 'sealed' | 'neutral';
+
+export interface SerieSemanalItem {
+  semana: string;
+  semana_num: string;
+  tramo_1_campo: number;
+  tramo_2_pedidos: number;
+  tramo_3_plan: number;
+  oferta_daisy?: number;
+  oferta_cushion?: number;
+  oferta_novelty?: number;
+  oferta_total: number;
+  plan_maestro: number;
+  brecha: number;
+  cobertura_pct: number;
+}
+
+export interface MixFlorItem {
+  tipo_flor: string;
+  tallos: number;
+  plan_tallos?: number;
+  participacion_pct: number;
+  cumplimiento_pct?: number;
+}
+
+export interface Cobertura4wItem {
+  tipo_flor: string;
+  oferta_tallos?: number;
+  plan_tallos?: number;
+  cobertura_pct: number;
+  brecha_tallos: number;
+}
+
+export interface OcupacionFisica {
+  camas_fisicas_ocupadas: number;
+  total_lotes: number;
+  camas_compartidas: number;
+  capacidad_camas: number;
+  ocupacion_pct: number;
+}
+
+export interface ClimaActual {
+  tiene_datos: boolean;
+  sede_id: string;
+  municipio_ciudad: string;
+  semana_iso: string;
+  gdd_semanal: number;
+  radiacion_prom_mj: number;
+  lluvia_semanal_mm: number;
+  humedad_prom_pct: number;
+  amplitud_termica: number;
+  temp_max_c?: number;
+  temp_min_c?: number;
+}
+
+export interface M01DashboardResponse {
+  sede_id: string;
+  horizonte: number;
+  kpis: {
+    oferta_total: number;
+    plan_maestro_total: number;
+    brecha_neta: number;
+    cobertura_pct: number;
+    ocupacion_camas: OcupacionFisica;
+    spark_ocupacion?: number[];
+    spark_enraizamiento?: number[];
+    enraizamiento_3w: {
+      esquejes: number;
+      camas: number;
+      semanas: string[];
+    };
+  };
+  signos_vitales: Record<string, any>;
+  clima: ClimaActual;
+  serie_semanal: SerieSemanalItem[];
+  mix_flores: MixFlorItem[];
+  cobertura_4w: Cobertura4wItem[];
+  matriz_riesgo: Record<string, any>;
+  alertas: any[];
+}
+
+export interface M02PrecisionResponse {
+  calibracion: {
+    por_flor: Record<string, { alpha: number; 'ponderacion_%': number; num_ciclos: number; 'wape_%': number; 'bias_%': number }>;
+    global: { alpha: number; 'ponderacion_%': number; num_ciclos: number; 'wape_%': number; 'bias_%': number };
+    origen: string;
+  };
+  recepcion_diaria: Record<string, any>;
+  clima: ClimaActual;
+  signos_vitales: Record<string, any>;
+  pulso_termico: any;
+  auditoria_consistencia?: any;
+  comparativo_yoy?: any;
+  meta_wape_pct: number;
+}
+
+export interface M03BalanceResponse {
+  horizonte: number;
+  semanas: string[];
+  semanas_disponibles?: string[];
+  kpis: {
+    oferta_cosecha: number;
+    plan_maestro: number;
+    diferencia_neta: number;
+    cobertura_pct: number;
+  };
+  gobernanza: Record<string, any>;
+  temporadas: Record<string, { plan: number; oferta?: number }>;
+  serie_semanal: SerieSemanalItem[];
+  matriz_riesgo: Record<string, any>;
+  matriz_variedades?: any[];
+}
+
+export interface CapacidadOcupacionResponse {
+  ocupacion_fisica: OcupacionFisica;
+  resumen_maestro: {
+    total_activas: number;
+    bajas_programadas: number;
+    post_transicion: number;
+    por_bloque: any[];
+  };
+  area_resumen?: {
+    area_total_m2: number;
+    area_ocupada_m2: number;
+    area_libre_m2: number;
+    area_uso_pct: number;
+    camas_libres_hoy: number;
+  };
+  rotacion?: {
+    ciclos_anuales: number;
+    meta_tallos_m2: number;
+  };
+  censo_bloques: any[];
+  ocupacion_52w: any[];
+  catalogo_camas: any[];
+  total_catalogo: number;
+}

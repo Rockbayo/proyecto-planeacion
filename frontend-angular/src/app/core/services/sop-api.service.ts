@@ -1,0 +1,376 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable } from 'rxjs';
+import {
+  CapacidadOcupacionResponse,
+  M01DashboardResponse,
+  M02PrecisionResponse,
+  M03BalanceResponse,
+} from '../models/sop.model';
+
+@Injectable({ providedIn: 'root' })
+export class SopApiService {
+  private readonly http = inject(HttpClient);
+  private readonly baseUrl = 'http://127.0.0.1:8000/api';
+
+  // Estado global de presentación (Signals)
+  readonly sedeId = signal<string>('CH');
+  readonly cultivo = signal<string>('Crisantemo');
+  readonly darkMode = signal<boolean>(true);
+
+  toggleTheme(): void {
+    const next = !this.darkMode();
+    this.darkMode.set(next);
+    document.documentElement.setAttribute('data-theme', next ? 'dark' : 'light');
+  }
+
+  getM01Dashboard(horizonte = 52): Observable<M01DashboardResponse> {
+    return this.http.get<M01DashboardResponse>(
+      `${this.baseUrl}/m01/dashboard?horizonte=${horizonte}&sede_id=${this.sedeId()}`
+    );
+  }
+
+  getM02Precision(flor?: string): Observable<M02PrecisionResponse> {
+    const fl = flor ? `&flor=${encodeURIComponent(flor)}` : '';
+    return this.http.get<M02PrecisionResponse>(
+      `${this.baseUrl}/m02/precision?sede_id=${this.sedeId()}${fl}`
+    );
+  }
+
+  uploadRecepcionDiaria(file: File): Observable<{ ok: boolean; archivo: string; resumen: any }> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<{ ok: boolean; archivo: string; resumen: any }>(
+      `${this.baseUrl}/m02/recepcion/upload`,
+      form
+    );
+  }
+
+  uploadPer4Cumplimiento(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/m02/per4/upload`, form);
+  }
+
+  uploadCamasPiloto(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/m02/piloto/upload`, form);
+  }
+
+  getM03Balance(horizonte = 52, semInicio?: string, semFin?: string): Observable<M03BalanceResponse> {
+    const params = new URLSearchParams({ horizonte: String(horizonte) });
+    if (semInicio) params.set('sem_inicio', semInicio);
+    if (semFin) params.set('sem_fin', semFin);
+    return this.http.get<M03BalanceResponse>(`${this.baseUrl}/m03/balance?${params.toString()}`);
+  }
+
+  getM03Brechas(opts: { horizonte: number; semInicio?: string; semFin?: string; semana?: string; flor?: string; color?: string; granularidad: string }): Observable<any> {
+    const params = new URLSearchParams({ horizonte: String(opts.horizonte), granularidad: opts.granularidad });
+    if (opts.semInicio) params.set('sem_inicio', opts.semInicio);
+    if (opts.semFin) params.set('sem_fin', opts.semFin);
+    if (opts.semana) params.set('semana', opts.semana);
+    if (opts.flor) params.set('flor', opts.flor);
+    if (opts.color) params.set('color', opts.color);
+    return this.http.get<any>(`${this.baseUrl}/m03/brechas?${params.toString()}`);
+  }
+
+  procesarPlantillasM03(files: File[]): Observable<Blob> {
+    const form = new FormData();
+    for (const f of files) form.append('files', f);
+    return this.http.post(`${this.baseUrl}/m03/plantillas/procesar`, form, { responseType: 'blob' });
+  }
+
+  sellarSnapshotPer4(): Observable<{ ok: boolean; resultado: any }> {
+    return this.http.post<{ ok: boolean; resultado: any }>(
+      `${this.baseUrl}/m03/snapshot/sellar`,
+      {}
+    );
+  }
+
+  getCapacidadOcupacion(bloque?: string): Observable<CapacidadOcupacionResponse> {
+    const qs = bloque ? `?bloque=${encodeURIComponent(bloque)}` : '';
+    return this.http.get<CapacidadOcupacionResponse>(
+      `${this.baseUrl}/capacidad/ocupacion${qs}`
+    );
+  }
+
+  actualizarEstadoCama(cama_id: string, activa: boolean, semana_baja = ''): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/capacidad/cama/estado`, { cama_id, activa, semana_baja });
+  }
+
+  marcarNaveBaja(bloque: string, nave: string, semana_baja = 'S202648'): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/capacidad/nave/baja`, { bloque, nave, semana_baja });
+  }
+
+  uploadSiembraActual(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/capacidad/siembra/upload`, form);
+  }
+
+  getCedulasInventario(bloque?: string, variedad?: string, q?: string, fechaDesde?: string, fechaHasta?: string): Observable<any> {
+    const params = new URLSearchParams();
+    if (bloque) params.set('bloque', bloque);
+    if (variedad) params.set('variedad', variedad);
+    if (q) params.set('q', q);
+    if (fechaDesde) params.set('fecha_desde', fechaDesde);
+    if (fechaHasta) params.set('fecha_hasta', fechaHasta);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return this.http.get<any>(`${this.baseUrl}/capacidad/cedulas${qs}`);
+  }
+
+  descargarCedulasPdf(bloque?: string, variedad?: string, q?: string, fechaDesde?: string, fechaHasta?: string): Observable<Blob> {
+    return this.http.post(
+      `${this.baseUrl}/capacidad/cedulas/pdf`,
+      { bloque, variedad, q, fecha_desde: fechaDesde, fecha_hasta: fechaHasta },
+      { responseType: 'blob' },
+    );
+  }
+
+  getEnraizamiento(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/enraizamiento`);
+  }
+
+  uploadEnraizamientoEjecucion(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/enraizamiento/upload`, form);
+  }
+
+  getEnraizamientoPlano(semana?: string, opts?: Record<string, string | number | boolean>): Observable<any> {
+    const params = new URLSearchParams();
+    if (semana) params.set('semana', semana);
+    if (opts) {
+      for (const [k, v] of Object.entries(opts)) {
+        if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
+      }
+    }
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return this.http.get<any>(`${this.baseUrl}/enraizamiento/plano${qs}`);
+  }
+
+  getEnraizamientoHistorico(tipoRegistro: string): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/enraizamiento/historico?tipo_registro=${encodeURIComponent(tipoRegistro)}`);
+  }
+
+  corregirHistoricoEnraizamiento(tipoRegistro: string, semana: string, rows: any[]): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/enraizamiento/historico/corregir`, {
+      tipo_registro: tipoRegistro,
+      semana,
+      rows,
+    });
+  }
+
+  guardarInventarioEnraizamiento(semana: string, rows: any[]): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/enraizamiento/inventario/guardar`, { semana, rows });
+  }
+
+  compensarInventarioEnraizamiento(semana: string, rows: any[]): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/enraizamiento/inventario/compensar`, { semana, rows });
+  }
+
+  guardarEjecucionEnraizamiento(semana: string, rows: any[]): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/enraizamiento/ejecucion/guardar`, { semana, rows });
+  }
+
+  aprobarEjecucionEnraizamiento(semana: string, rows: any[]): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/enraizamiento/ejecucion/aprobar`, { semana, rows });
+  }
+
+  getEnraizamientoTrasplante(semana?: string): Observable<any> {
+    const qs = semana ? `?semana=${encodeURIComponent(semana)}` : '';
+    return this.http.get<any>(`${this.baseUrl}/enraizamiento/trasplante${qs}`);
+  }
+
+  descargarPlanoEnraizamientoPdf(semana: string): Observable<Blob> {
+    return this.http.post(`${this.baseUrl}/enraizamiento/plano/pdf`, { semana }, { responseType: 'blob' });
+  }
+
+  descargarPlanoSiembraPdf(semana: string): Observable<Blob> {
+    return this.http.post(`${this.baseUrl}/enraizamiento/siembra/pdf`, { semana }, { responseType: 'blob' });
+  }
+
+  calibrarMl(iteraciones = 400): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/m02/calibrar`, { iteraciones });
+  }
+
+  restablecerMl(): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/m02/restablecer`, {});
+  }
+
+  conciliarSemanaRecepcion(semanaIso: string): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/m02/conciliar`, { semana_iso: semanaIso });
+  }
+
+  getPedidoMva(corteBase = ''): Observable<any> {
+    const qs = corteBase ? `?corte_base=${encodeURIComponent(corteBase)}` : '';
+    return this.http.get<any>(`${this.baseUrl}/pedido-mva${qs}`);
+  }
+
+  calcularPedidoMensual(corteBase: string, semInicioFirme?: string): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/pedido-mva/mensual`, {
+      corte_base: corteBase,
+      sem_inicio_firme: semInicioFirme || undefined,
+    });
+  }
+
+  calcularPedidoExtemporaneo(corteBase: string, filtroFlor = 'Todas'): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/pedido-mva/extemporaneo`, {
+      corte_base: corteBase,
+      filtro_flor: filtroFlor,
+    });
+  }
+
+  calcularCancelaciones(corteBase: string, filtroFlor = 'Todas', preavisoSemanas = 4): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/pedido-mva/cancelacion`, {
+      corte_base: corteBase,
+      filtro_flor: filtroFlor,
+      preaviso_semanas: preavisoSemanas,
+    });
+  }
+
+  getPedidoErpPreview(tipo: 'extemporaneo' | 'cancelacion', corteBase = ''): Observable<any> {
+    const params = new URLSearchParams({ tipo });
+    if (corteBase) params.set('corte_base', corteBase);
+    return this.http.get<any>(`${this.baseUrl}/pedido-mva/erp-preview?${params.toString()}`);
+  }
+
+  exportarPedidoExcel(tipo: 'mensual' | 'extemporaneo' | 'cancelacion' | 'conciliacion', corteBase = '', semInicioFirme?: string): Observable<Blob> {
+    const params = new URLSearchParams({ tipo });
+    if (corteBase) params.set('corte_base', corteBase);
+    if (semInicioFirme) params.set('sem_inicio_firme', semInicioFirme);
+    return this.http.get(`${this.baseUrl}/pedido-mva/export?${params.toString()}`, { responseType: 'blob' });
+  }
+
+  getCorteDiario(semana?: string, modo = 'biologico'): Observable<any> {
+    const params = new URLSearchParams();
+    if (semana) params.set('semana', semana);
+    if (modo) params.set('modo', modo);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return this.http.get<any>(`${this.baseUrl}/corte-diario${qs}`);
+  }
+
+  guardarTemporadasCorte(temporadas: any[]): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/corte-diario/temporadas`, { temporadas });
+  }
+
+  restaurarTemporadasCorte(): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/corte-diario/temporadas/restaurar`, {});
+  }
+
+  getCurvas(flor?: string, q?: string, semDesde?: string, semHasta?: string): Observable<any> {
+    const params = new URLSearchParams();
+    if (flor) params.set('flor', flor);
+    if (q) params.set('q', q);
+    if (semDesde) params.set('sem_desde', semDesde);
+    if (semHasta) params.set('sem_hasta', semHasta);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return this.http.get<any>(`${this.baseUrl}/curvas${qs}`);
+  }
+
+  guardarCorteLuzCurvas(cambios: Array<{ nombre: string; corte_luz: number }>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/curvas/corte-luz`, { cambios });
+  }
+
+  getActas(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/actas`);
+  }
+
+  redistribuirPlanMva(): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/actas/redistribuir`, {});
+  }
+
+  uploadActasPlan(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/actas/plan/upload`, form);
+  }
+
+  exportarContrapropuestaExcel(): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/actas/plan/contrapropuesta/export`, { responseType: 'blob' });
+  }
+
+  guardarActasContrapropuesta(aplicarMetaProductividad = false, pctExtra = 0.10): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/actas/plan/guardar`, {
+      aplicar_meta_productividad: aplicarMetaProductividad,
+      pct_extra: pctExtra,
+    });
+  }
+
+  guardarMvaDistribucion(rows: any[]): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/actas/mva/guardar`, { rows });
+  }
+
+  crearVariedadActas(nombre: string, flor: string, color: string): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/actas/variedad/crear`, { nombre, flor, color });
+  }
+
+  crearTemporadaActas(nueva: string, base: string): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/actas/temporada/crear`, { nueva, base });
+  }
+
+  getParametrizacion(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/parametrizacion`);
+  }
+
+  guardarConfigCapacidad(metaFinca: Record<string, number>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/capacidad`, metaFinca);
+  }
+
+  guardarIdentidadParam(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/identidad`, payload);
+  }
+
+  guardarCultivoParam(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/cultivo`, payload);
+  }
+
+  guardarInfraestructuraParam(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/infraestructura`, payload);
+  }
+
+  guardarManoObraParam(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/mano-obra`, payload);
+  }
+
+  guardarGobernanzaParam(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/gobernanza`, payload);
+  }
+
+  getBackupUrl(): string {
+    return `${this.baseUrl}/parametrizacion/backup`;
+  }
+
+  getUsuariosRbac(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/usuarios`);
+  }
+
+  guardarRolRbac(payload: { nombre: string; descripcion: string; modulos: string[]; es_nuevo: boolean }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/usuarios/rol`, payload);
+  }
+
+  eliminarRolRbac(nombre: string): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/usuarios/rol/${encodeURIComponent(nombre)}`);
+  }
+
+  crearUsuarioParametrizacion(payload: { username: string; nombre_completo: string; email: string; rol: string; password: string }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/usuarios`, payload);
+  }
+
+  actualizarUsuarioParametrizacion(userId: number, payload: { rol?: string; activo?: boolean; password?: string }): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/parametrizacion/usuarios/${userId}`, payload);
+  }
+
+  uploadVariedades(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/variedades/upload`, form);
+  }
+
+  uploadSiembrasHistoricas(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/siembras-historicas/upload`, form);
+  }
+}

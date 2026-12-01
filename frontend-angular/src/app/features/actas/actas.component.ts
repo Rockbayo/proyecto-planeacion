@@ -1,0 +1,773 @@
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { NgxEchartsDirective } from 'ngx-echarts';
+import type { EChartsOption } from 'echarts';
+import { SopApiService } from '../../core/services/sop-api.service';
+import { fmtInt, fmtPct, fmtSignedInt } from '../../core/utils/formatters';
+import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
+import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
+
+@Component({
+  selector: 'app-actas',
+  standalone: true,
+  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent],
+  template: `
+    <div class="apex-page-header">
+      <div>
+        <h1>Actas &amp; Plan Maestro Aprobado</h1>
+        <p>Gobernanza de Plan Maestro y mezclas varietales (MVA)</p>
+      </div>
+      <div class="head-tools">
+        @if (msg()) { <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" /> }
+        @if (data(); as d) {
+          <app-status-badge [label]="'Actualizado: ' + (d.kpis.fecha_actualizacion || '-')" status="sealed" [dot]="true" />
+        }
+      </div>
+    </div>
+
+    @if (data(); as d) {
+      @if (tab() === 'plan') {
+        @if (kpisPlanActivos(); as kp) {
+          <div class="apex-kpi-grid">
+            <app-kpi-card label="Semanas en Plan" [value]="fmtInt(kp.num_semanas)" [delta]="grafHorizonte() === 'actual' ? 'Desde S' + d.sem_actual_num + '+' : 'Histórico'" [subtitle]="'Rango: S' + kp.semana_min + ' a S' + kp.semana_max" icon="▦" accent="#3b82f6" status="optimal" />
+            <app-kpi-card label="Demanda Pedidos" [value]="fmtInt(kp.total_pedidos)" delta="Solicitado" subtitle="Requerimiento comercial" icon="✿" accent="#64748b" status="optimal" />
+            <app-kpi-card label="Capacidad Aprobada" [value]="fmtInt(kp.total_capacidad)" delta="Finca Viable" [subtitle]="'San Valentín: ' + fmtInt(kp.sv_capacidad) + ' tallos'" icon="⇄" accent="#10b981" status="optimal" />
+            <app-kpi-card label="Variación vs Pedido" [value]="fmtSignedInt(kp.variacion)" [delta]="kp.variacion >= 0 ? 'Superávit (+)' : 'Déficit (-)'" [subtitle]="'Alineación: ' + fmtPct(kp.cumplimiento_pct)" icon="◈" [accent]="kp.variacion >= 0 ? '#10b981' : '#ef4444'" [status]="kp.variacion >= 0 ? 'optimal' : 'critical'" />
+          </div>
+        }
+      } @else {
+        <div class="apex-kpi-grid">
+          <app-kpi-card label="Temporada Activa" [value]="tempSel()" [delta]="fmtInt(d.mva.kpis.temporadas_count) + ' temporadas'" subtitle="EVERYDAY, FALL, XMASS" icon="◈" accent="#8b5cf6" status="optimal" />
+          <app-kpi-card label="Variedades en Temporada" [value]="fmtInt(mvaTempRows().length)" [delta]="mvaResumenFlores().length + ' flores'" subtitle="Mezclas comerciales activas" icon="▦" accent="#10b981" status="optimal" />
+          <app-kpi-card label="Integridad de Mezclas" [value]="mvaDesbalancesCount() === 0 ? '100% Equilibrado' : fmtInt(mvaDesbalancesCount()) + ' desbalances'" [delta]="mvaDesbalancesCount() === 0 ? 'OK' : 'Revisar'" subtitle="Sumas por Flor/Color = 100%" icon="⇄" [accent]="mvaDesbalancesCount() === 0 ? '#10b981' : '#f59e0b'" [status]="mvaDesbalancesCount() === 0 ? 'optimal' : 'warning'" />
+          <app-kpi-card label="Grupos Flor · Color" [value]="fmtInt(mvaResumenColores().length)" delta="Validados" subtitle="Combinaciones en temporada" icon="✿" accent="#3b82f6" status="optimal" />
+        </div>
+      }
+
+      <div class="subtabs-bar">
+        <button type="button" [class.active]="tab() === 'plan'" (click)="tab.set('plan')">1. Plan Maestro y Contrapropuesta</button>
+        <button type="button" [class.active]="tab() === 'mva'" (click)="tab.set('mva')">2. Distribución MVA</button>
+      </div>
+
+      @if (tab() === 'plan') {
+        <div class="act-flex">
+          <div class="action-strip">
+            <div class="apex-card strip-card">
+              <div style="flex: 1;">
+                <app-file-dropzone [compact]="true" title="Cargar Nuevo Plan Semanal (.xlsx / .xls)" subtitle="Genera contrapropuesta comercial y actualiza Plan Aprobado" (fileSelected)="onUploadPlan($event)" />
+              </div>
+              @if (contraData()) {
+                <button type="button" class="apex-btn primary" (click)="contraModal.set(true)">Ver Contrapropuesta</button>
+              }
+            </div>
+          </div>
+
+          <div class="plan-top-grid">
+            <div class="apex-card chart-box">
+              <div class="cat-head" style="margin-bottom: 6px;">
+                <h3 class="card-title">Demanda Pedidos vs Capacidad Aprobada</h3>
+                <div class="apex-segmented">
+                  <button type="button" [class.active]="grafHorizonte() === 'actual'" (click)="grafHorizonte.set('actual')">Desde S{{ d.sem_actual_num }}+</button>
+                  <button type="button" [class.active]="grafHorizonte() === 'todo'" (click)="grafHorizonte.set('todo')">Histórico Completo</button>
+                </div>
+              </div>
+              <div echarts [options]="chartOpt()" [autoResize]="true" class="chart-fill"></div>
+            </div>
+
+            <div class="apex-card full-card">
+              <div class="cat-head" style="margin-bottom: 6px;">
+                <h3 class="card-title">Plan Aprobado Vigente ({{ planFiltrado().length }} líneas)</h3>
+                <div class="head-tools">
+                  <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / color..." [ngModel]="planQuery()" (ngModelChange)="planQuery.set($event)" />
+                  <select class="apex-select" [ngModel]="fltSem()" (ngModelChange)="fltSem.set($event)">
+                    <option value="">{{ grafHorizonte() === 'actual' ? 'Desde S' + d.sem_actual_num + '+' : 'Todas las semanas' }}</option>
+                    @for (s of semanasVisibles(); track s) { <option [value]="s">S{{ s }}</option> }
+                  </select>
+                  <select class="apex-select" [ngModel]="fltFlor()" (ngModelChange)="fltFlor.set($event)">
+                    <option value="">Todas las flores</option>
+                    @for (fl of d.flores || []; track fl) { <option [value]="fl">{{ fl }}</option> }
+                  </select>
+                  <button type="button" class="apex-btn" (click)="exportCsv(planFiltrado(), 'Plan_Aprobado_Vigente')">Exportar CSV</button>
+                </div>
+              </div>
+              <div class="apex-table-wrap scroll-body">
+                <table class="apex-table compact-tbl">
+                  <thead>
+                    <tr><th>Semana</th><th>Flor</th><th>Color</th><th>Variedad</th><th class="num">Pedidos</th><th class="num">Aprobado</th><th class="num">Dif.</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (r of planFiltrado(); track $index) {
+                      <tr>
+                        <td><strong>S{{ r['Semana'] }}</strong></td>
+                        <td class="apex-meta-cell">{{ r['Flor'] }}</td>
+                        <td class="apex-meta-cell">{{ r['Color'] }}</td>
+                        <td><strong>{{ r['Variedad'] }}</strong></td>
+                        <td class="num" [class.apex-zero]="!(r['Tallos Pedidos (Plan)'])">{{ fmtInt(r['Tallos Pedidos (Plan)']) }}</td>
+                        <td class="num" [class.apex-zero]="!(r['Tallos a Producir (Capacidad)'])"><strong>{{ fmtInt(r['Tallos a Producir (Capacidad)']) }}</strong></td>
+                        <td class="num" [class.apex-zero]="!(r['Tallos a Producir (Capacidad)'] - r['Tallos Pedidos (Plan)'])" [style.color]="(r['Tallos a Producir (Capacidad)'] - r['Tallos Pedidos (Plan)']) >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
+                          {{ fmtSignedInt((r['Tallos a Producir (Capacidad)'] || 0) - (r['Tallos Pedidos (Plan)'] || 0)) }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr class="tot-row">
+                      <td colspan="4"><strong>Total ({{ planFiltrado().length }} líneas)</strong></td>
+                      <td class="num"><strong>{{ fmtInt(kpisPlanActivos().total_pedidos) }}</strong></td>
+                      <td class="num"><strong>{{ fmtInt(kpisPlanActivos().total_capacidad) }}</strong></td>
+                      <td class="num" [style.color]="kpisPlanActivos().variacion >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
+                        <strong>{{ fmtSignedInt(kpisPlanActivos().variacion) }}</strong>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      } @else {
+        <div class="act-flex">
+          <div class="apex-card" style="padding: 8px 14px;">
+            <div class="cat-head">
+              <div class="head-tools">
+                <div class="apex-segmented">
+                  @for (t of d.mva.temporadas || []; track t) {
+                    <button type="button" [class.active]="tempSel() === t" (click)="tempSel.set(t)">{{ t }}</button>
+                  }
+                </div>
+                <button type="button" class="apex-btn" [class.primary]="modoEdicion()" (click)="modoEdicion.set(!modoEdicion())">
+                  {{ modoEdicion() ? 'Salir Modo Edición' : 'Habilitar Modo Edición' }}
+                </button>
+                @if (modoEdicion()) {
+                  <button type="button" class="apex-btn primary" [disabled]="busy()" (click)="guardarMva()">Guardar Matriz MVA</button>
+                }
+              </div>
+              @if (modoEdicion()) {
+                <div class="head-tools">
+                  <button type="button" class="apex-btn" (click)="showAddMva.set(!showAddMva())">+ Agregar Variedad a MVA</button>
+                  <button type="button" class="apex-btn" (click)="showNewVar.set(!showNewVar())">+ Nueva Variedad</button>
+                  <button type="button" class="apex-btn" (click)="showNewTemp.set(!showNewTemp())">+ Nueva Temporada</button>
+                </div>
+              }
+            </div>
+            @if (modoEdicion() && showAddMva()) {
+              <div class="cfg-strip">
+                <select class="apex-select" [ngModel]="addMvaVar" (ngModelChange)="onSelectAddMvaVar($event)">
+                  <option value="">Seleccionar variedad del catálogo...</option>
+                  @for (v of d.mva.catalogo_variedades || []; track v['nombre']) {
+                    <option [value]="v['nombre']">{{ v['nombre'] }} ({{ v['flor'] }} · {{ v['color'] }})</option>
+                  }
+                </select>
+                <input type="text" class="txt-inp" [(ngModel)]="addMvaFlor" placeholder="Flor" />
+                <input type="text" class="txt-inp" [(ngModel)]="addMvaColor" placeholder="Color" />
+                <input type="number" step="0.1" class="num-inp" [(ngModel)]="addMvaPct" placeholder="%" />
+                <button type="button" class="apex-btn primary" (click)="agregarFilaMva()">Añadir a {{ tempSel() }}</button>
+              </div>
+            }
+            @if (modoEdicion() && showNewVar()) {
+              <div class="cfg-strip">
+                <input type="text" class="txt-inp" [(ngModel)]="nvNombre" placeholder="Nombre Variedad" />
+                <input type="text" class="txt-inp" [(ngModel)]="nvFlor" placeholder="Flor (Cushion/Daisy)" />
+                <input type="text" class="txt-inp" [(ngModel)]="nvColor" placeholder="Color" />
+                <button type="button" class="apex-btn primary" (click)="crearVariedad()">Guardar Variedad</button>
+              </div>
+            }
+            @if (modoEdicion() && showNewTemp()) {
+              <div class="cfg-strip">
+                <input type="text" class="txt-inp" [(ngModel)]="ntNombre" placeholder="Nueva Temporada (ej. MADRES)" />
+                <select class="apex-select" [(ngModel)]="ntBase">
+                  @for (t of d.mva.temporadas || []; track t) { <option [value]="t">Copiar desde {{ t }}</option> }
+                </select>
+                <button type="button" class="apex-btn primary" (click)="crearTemporada()">Crear Temporada MVA</button>
+              </div>
+            }
+          </div>
+
+          <div class="mva-grid">
+            <div class="apex-card full-card">
+              <div class="cat-head" style="margin-bottom: 6px;">
+                <div>
+                  <h3 class="card-title">Mezcla Varietal MVA — {{ tempSel() }} ({{ mvaRowsFiltradas().length }} variedades)</h3>
+                  @if (mvaGrupoSel(); as mg) {
+                    <p class="card-sub" style="margin: 2px 0 0;">
+                      Filtrado: <strong>{{ mg.flor }} · {{ mg.color }}</strong>
+                      <button type="button" class="mini-clear" (click)="mvaGrupoSel.set(null)">× Quitar</button>
+                    </p>
+                  }
+                </div>
+                <div class="head-tools">
+                  <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / color..." [ngModel]="mvaQuery()" (ngModelChange)="mvaQuery.set($event)" />
+                  <button type="button" class="apex-btn" (click)="exportCsv(mvaRowsFiltradas(), 'Matriz_MVA_' + tempSel())">Exportar CSV</button>
+                </div>
+              </div>
+              <div class="apex-table-wrap scroll-body">
+                <table class="apex-table compact-tbl">
+                  <thead>
+                    <tr><th>Flor</th><th>Color</th><th>Variedad</th><th class="num">Participación %</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (r of mvaRowsFiltradas(); track $index) {
+                      <tr>
+                        <td class="apex-meta-cell">{{ r['flor'] }}</td>
+                        <td class="apex-meta-cell">{{ r['color'] }}</td>
+                        <td><strong>{{ r['variedad'] }}</strong></td>
+                        <td class="num">
+                          @if (modoEdicion()) {
+                            <input type="number" step="0.1" class="apex-cell-input num-inp mva-pct-inp" [(ngModel)]="r['participacion_pct']" (ngModelChange)="mvaTick.set(mvaTick() + 1)" (keydown.enter)="focusNextInput($event)" />
+                          } @else {
+                            {{ r['participacion_pct'] }}%
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr class="tot-row">
+                      <td colspan="3"><strong>Total ({{ mvaRowsFiltradas().length }} var.)</strong></td>
+                      <td class="num"><strong>{{ mvaGrupoSel() ? mvaSumaFiltrada().toFixed(1) + '%' : '100% / grupo' }}</strong></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            <div class="apex-card full-card">
+              <div class="cat-head" style="margin-bottom: 6px;">
+                <div>
+                  <h3 class="card-title">Validador de Mezclas — {{ tempSel() }}</h3>
+                  <p class="card-sub" style="margin: 2px 0 0;">
+                    @for (f of mvaResumenFlores(); track f.flor; let last = $last) {
+                      <span><strong>{{ f.flor }}:</strong> {{ f.count }} var.{{ last ? '' : ' · ' }}</span>
+                    }
+                  </p>
+                </div>
+                <app-status-badge
+                  [label]="mvaDesbalancesCount() === 0 ? '100% Equilibrado' : mvaDesbalancesCount() + ' desbalance(s)'"
+                  [status]="mvaDesbalancesCount() === 0 ? 'optimal' : 'critical'"
+                  [dot]="true" />
+              </div>
+              <div class="apex-table-wrap scroll-body">
+                <table class="apex-table compact-tbl">
+                  <thead>
+                    <tr><th>Flor</th><th>Color</th><th class="num">Var.</th><th class="num">Suma %</th><th>Estado</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (g of mvaResumenColores(); track g.key) {
+                      <tr class="click-row" [class.sel-row]="mvaGrupoSel()?.flor === g.flor && mvaGrupoSel()?.color === g.color" (click)="toggleMvaGrupo(g.flor, g.color)">
+                        <td class="apex-meta-cell">{{ g.flor }}</td>
+                        <td><strong>{{ g.color }}</strong></td>
+                        <td class="num">{{ g.vars }}</td>
+                        <td class="num"><strong>{{ g.suma.toFixed(1) }}%</strong></td>
+                        <td>
+                          <app-status-badge
+                            [label]="g.ok ? 'OK 100%' : (g.suma < 100 ? 'Falta ' + (100 - g.suma).toFixed(1) + '%' : 'Sobra ' + (g.suma - 100).toFixed(1) + '%')"
+                            [status]="g.ok ? 'optimal' : 'critical'" />
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr class="tot-row click-row" (click)="mvaGrupoSel.set(null)">
+                      <td colspan="2"><strong>Total ({{ mvaResumenColores().length }} grupos)</strong></td>
+                      <td class="num"><strong>{{ mvaTempRows().length }}</strong></td>
+                      <td class="num"></td>
+                      <td><strong>{{ mvaDesbalancesCount() === 0 ? 'Todos OK' : mvaDesbalancesCount() + ' por ajustar' }}</strong></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (contraModal() && contraData(); as cd) {
+        <div class="modal-backdrop" (click)="contraModal.set(false)">
+          <div class="modal-box" (click)="$event.stopPropagation()">
+            <div class="modal-head">
+              <div>
+                <h3 class="card-title">Contrapropuesta Generada — {{ cd.archivo }}</h3>
+                <p class="card-sub" style="margin: 0;">
+                  {{ fmtInt(cd.registros_produccion) }} registros · Solicitado: {{ fmtInt(cd.tallos_solicitados) }} · Contrapropuesta: {{ fmtInt(cd.tallos_contrapropuesta) }} tallos
+                </p>
+                <label class="meta-chk">
+                  <input type="checkbox" [(ngModel)]="aplicarMetaProd" />
+                  <span>Aplicar <strong>+10% Productividad Finca</strong> (Meta 265 tallos/m² · tope 1.120 camas) al guardar Plan Aprobado para pedidos MVA</span>
+                </label>
+              </div>
+              <div class="head-tools">
+                <button type="button" class="apex-btn" [disabled]="busy()" (click)="descargarContrapropuestaExcel()">
+                  Descargar Contrapropuesta (.xlsx)
+                </button>
+                <button type="button" class="apex-btn primary" [disabled]="busy()" (click)="guardarContrapropuesta()">
+                  {{ busy() ? 'Guardando...' : 'Guardar Plan Aprobado' }}
+                </button>
+                <button type="button" class="apex-btn" (click)="contraModal.set(false)">Cerrar</button>
+              </div>
+            </div>
+            <div class="apex-table-wrap scroll-body" style="padding: 10px 14px;">
+              <table class="apex-table compact-tbl">
+                <thead>
+                  <tr>@for (c of cd.columnas || []; track c) { <th>{{ c }}</th> }</tr>
+                </thead>
+                <tbody>
+                  @for (row of cd.contrapropuesta || []; track $index) {
+                    <tr>
+                      @for (c of cd.columnas || []; track c) {
+                        <td [class.num]="isNum(row[c])" [class.apex-zero]="row[c] === 0 || row[c] === '0'">
+                          {{ isNum(row[c]) ? fmtInt(row[c]) : row[c] }}
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      }
+    } @else {
+      <div class="apex-card loading-box">Cargando Actas y Plan Aprobado...</div>
+    }
+  `,
+  styles: [`
+    .subtabs-bar {
+      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+      button {
+        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
+        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
+        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
+      }
+    }
+    .act-flex { display: flex; flex-direction: column; gap: 10px; height: calc(100vh - 310px); min-height: 450px; }
+    .plan-top-grid { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+    .mva-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 10px; flex: 1; min-height: 0; }
+    .chart-box { padding: 10px 14px; display: flex; flex-direction: column; flex-shrink: 0; }
+    .chart-fill { height: 175px; width: 100%; }
+    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .scroll-body {
+      flex: 1; min-height: 0; overflow: auto;
+      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
+      tfoot tr.tot-row td { position: sticky; bottom: 0; background: var(--apex-muted); z-index: 2; border-top: 2px solid var(--apex-border); }
+    }
+    .click-row { cursor: pointer; }
+    .sel-row { background: rgba(59, 130, 246, 0.14); }
+    .mini-clear {
+      margin-left: 8px; border: 1px solid var(--apex-border); background: var(--apex-muted);
+      color: var(--apex-fg); border-radius: 4px; padding: 1px 6px; font-size: 11px; cursor: pointer;
+    }
+    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
+    .action-strip { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .strip-card { padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .cfg-strip {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px;
+      border-top: 1px solid var(--apex-border);
+    }
+    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
+    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
+    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .apex-select, .txt-inp, .num-inp {
+      background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
+      border-radius: 6px; padding: 5px 8px; font-size: 12px;
+    }
+    .num-inp {
+      width: 78px; text-align: right; -moz-appearance: textfield; appearance: textfield;
+      &::-webkit-outer-spin-button, &::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    }
+    .txt-inp { width: 145px; }
+    .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
+    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); z-index: 1000;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-box {
+      width: min(1160px, 94vw); height: 84vh; background: var(--apex-card); border: 1px solid var(--apex-border);
+      border-radius: 12px; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-head {
+      padding: 12px 16px; border-bottom: 1px solid var(--apex-border);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .meta-chk {
+      display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
+      font-size: 11.5px; color: var(--apex-muted-fg); cursor: pointer;
+    }
+  `]
+})
+export class ActasComponent implements OnInit {
+  private readonly api = inject(SopApiService);
+  readonly data = signal<any>(null);
+  readonly tab = signal<'plan' | 'mva'>('plan');
+  readonly grafHorizonte = signal<'actual' | 'todo'>('actual');
+  readonly fltSem = signal('');
+  readonly fltFlor = signal('');
+  readonly tempSel = signal('EVERYDAY');
+  readonly modoEdicion = signal(false);
+  readonly showAddMva = signal(false);
+  readonly showNewVar = signal(false);
+  readonly showNewTemp = signal(false);
+  readonly busy = signal(false);
+  readonly msg = signal('');
+  readonly msgErr = signal(false);
+
+  readonly mvaEdit = signal<any[]>([]);
+  readonly mvaTick = signal(0);
+  readonly planQuery = signal('');
+  readonly mvaQuery = signal('');
+  readonly mvaGrupoSel = signal<{ flor: string; color: string } | null>(null);
+  readonly contraData = signal<any>(null);
+  readonly contraModal = signal(false);
+
+  addMvaVar = '';
+  addMvaFlor = '';
+  addMvaColor = '';
+  addMvaPct = 0;
+  aplicarMetaProd = true;
+  nvNombre = '';
+  nvFlor = '';
+  nvColor = '';
+  ntNombre = '';
+  ntBase = 'EVERYDAY';
+
+  readonly fmtInt = fmtInt;
+  readonly fmtPct = fmtPct;
+  readonly fmtSignedInt = fmtSignedInt;
+
+  readonly semanasVisibles = computed(() => {
+    const d = this.data();
+    const sems: string[] = d?.semanas || [];
+    if (this.grafHorizonte() === 'actual' && d?.sem_actual_num) {
+      const fut = sems.filter(s => s >= d.sem_actual_num);
+      return fut.length ? fut : sems;
+    }
+    return sems;
+  });
+
+  readonly planFiltrado = computed(() => {
+    const d = this.data();
+    const rows = d?.muestra_plan || [];
+    const s = this.fltSem();
+    const fl = this.fltFlor();
+    const q = this.planQuery().trim().toLowerCase();
+    const soloActual = !s && this.grafHorizonte() === 'actual' && d?.sem_actual_num;
+    return rows.filter((r: any) =>
+      (s ? String(r['Semana']) === s : (!soloActual || String(r['Semana']) >= d.sem_actual_num))
+      && (!fl || r['Flor'] === fl)
+      && (!q || String(r['Variedad'] || '').toLowerCase().includes(q) || String(r['Color'] || '').toLowerCase().includes(q))
+    );
+  });
+
+  readonly kpisPlanActivos = computed(() => {
+    const d = this.data();
+    const rows = this.planFiltrado();
+    const sems = Array.from(new Set(rows.map((r: any) => String(r['Semana'] || '')).filter(Boolean))).sort();
+    let totPed = 0;
+    let totCap = 0;
+    let svCap = 0;
+    const svSems = new Set(['202703', '202704', '202705']);
+    for (const r of rows) {
+      const p = Number(r['Tallos Pedidos (Plan)'] || 0);
+      const c = Number(r['Tallos a Producir (Capacidad)'] || 0);
+      totPed += p;
+      totCap += c;
+      if (svSems.has(String(r['Semana'] || ''))) svCap += c;
+    }
+    const variacion = totCap - totPed;
+    const cumpl = totPed > 0 ? (totCap / totPed) * 100 : 100;
+    return {
+      num_semanas: sems.length,
+      semana_min: sems[0] || d?.kpis?.semana_min || '-',
+      semana_max: sems[sems.length - 1] || d?.kpis?.semana_max || '-',
+      total_pedidos: Math.round(totPed),
+      total_capacidad: Math.round(totCap),
+      variacion: Math.round(variacion),
+      cumplimiento_pct: cumpl,
+      sv_capacidad: Math.round(svCap),
+    };
+  });
+
+  readonly mvaTempRows = computed(() => {
+    const t = this.tempSel();
+    return this.mvaEdit()
+      .filter((r: any) => r['temporada'] === t)
+      .sort((a: any, b: any) =>
+        String(a['flor'] || '').localeCompare(String(b['flor'] || ''))
+        || String(a['color'] || '').localeCompare(String(b['color'] || ''))
+        || String(a['variedad'] || '').localeCompare(String(b['variedad'] || ''))
+      );
+  });
+
+  readonly mvaRowsFiltradas = computed(() => {
+    const rows = this.mvaTempRows();
+    const grp = this.mvaGrupoSel();
+    const q = this.mvaQuery().trim().toLowerCase();
+    return rows.filter((r: any) =>
+      (!grp || (r['flor'] === grp.flor && r['color'] === grp.color))
+      && (!q || String(r['variedad'] || '').toLowerCase().includes(q) || String(r['color'] || '').toLowerCase().includes(q))
+    );
+  });
+
+  readonly mvaSumaFiltrada = computed(() => {
+    this.mvaTick();
+    return this.mvaRowsFiltradas().reduce((s: number, r: any) => s + Number(r['participacion_pct'] || 0), 0);
+  });
+
+  toggleMvaGrupo(flor: string, color: string): void {
+    const cur = this.mvaGrupoSel();
+    if (cur && cur.flor === flor && cur.color === color) {
+      this.mvaGrupoSel.set(null);
+    } else {
+      this.mvaGrupoSel.set({ flor, color });
+    }
+  }
+
+  isNum(v: unknown): boolean {
+    return typeof v === 'number' && Number.isFinite(v);
+  }
+
+  readonly mvaResumenColores = computed(() => {
+    this.mvaTick();
+    const map = new Map<string, { key: string; flor: string; color: string; vars: number; suma: number; ok: boolean }>();
+    for (const r of this.mvaTempRows()) {
+      const fl = String(r['flor'] || '').trim();
+      const cl = String(r['color'] || '').trim();
+      const pct = Number(r['participacion_pct'] || 0);
+      const key = `${fl.toUpperCase()}|${cl.toUpperCase()}`;
+      const cur = map.get(key) || { key, flor: fl, color: cl, vars: 0, suma: 0, ok: false };
+      if (pct > 0) cur.vars += 1;
+      cur.suma = Math.round((cur.suma + pct) * 100) / 100;
+      cur.ok = Math.abs(cur.suma - 100) <= 0.1;
+      map.set(key, cur);
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      Number(a.ok) - Number(b.ok) || a.flor.localeCompare(b.flor) || a.color.localeCompare(b.color)
+    );
+  });
+
+  readonly mvaDesbalancesCount = computed(() =>
+    this.mvaResumenColores().filter(g => !g.ok).length
+  );
+
+  readonly mvaResumenFlores = computed(() => {
+    this.mvaTick();
+    const map = new Map<string, number>();
+    for (const r of this.mvaTempRows()) {
+      if (Number(r['participacion_pct'] || 0) <= 0) continue;
+      const fl = String(r['flor'] || '').trim();
+      map.set(fl, (map.get(fl) || 0) + 1);
+    }
+    return Array.from(map.entries())
+      .map(([flor, count]) => ({ flor, count }))
+      .sort((a, b) => a.flor.localeCompare(b.flor));
+  });
+
+  readonly chartOpt = computed<EChartsOption>(() => {
+    const d = this.data();
+    const dark = this.api.darkMode();
+    if (!d) return {};
+    let rows = d.grafica || [];
+    if (this.grafHorizonte() === 'actual' && d.sem_actual_num) {
+      const filt = rows.filter((x: any) => x.semana >= d.sem_actual_num);
+      if (filt.length) rows = filt;
+    }
+    const axisClr = dark ? '#8b94a3' : '#475569';
+    return {
+      tooltip: { show: false },
+      legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
+      grid: { left: 56, right: 16, top: 26, bottom: 26 },
+      xAxis: { type: 'category', data: rows.map((x: any) => 'S' + String(x.semana).slice(-4)), axisLabel: { color: axisClr, fontSize: 9.5, rotate: 30 } },
+      yAxis: { type: 'value', axisLabel: { color: axisClr, fontSize: 10 } },
+      series: [
+        { name: 'Demanda Pedidos', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: dark ? '#94a3b8' : '#3a506b', width: 2, type: 'dashed' }, data: rows.map((x: any) => x.pedidos) },
+        { name: 'Capacidad Aprobada', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: '#f97316', width: 2.5 }, areaStyle: { opacity: 0.14, color: '#f97316' }, data: rows.map((x: any) => x.capacidad) },
+      ],
+    };
+  });
+
+  ngOnInit(): void {
+    this.cargar();
+  }
+
+  cargar(): void {
+    this.api.getActas().subscribe(res => {
+      this.data.set(res);
+      const temps = res?.mva?.temporadas || [];
+      if (temps.length && !temps.includes(this.tempSel())) this.tempSel.set(temps[0]);
+      this.ntBase = this.tempSel();
+      this.mvaEdit.set((res?.mva?.distribucion || []).map((r: any) => ({ ...r })));
+    });
+  }
+
+  focusNextInput(ev: Event): void {
+    ev.preventDefault();
+    const target = ev.target as HTMLInputElement;
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input.mva-pct-inp'));
+    const idx = inputs.indexOf(target);
+    if (idx >= 0 && idx + 1 < inputs.length) {
+      inputs[idx + 1].focus();
+      inputs[idx + 1].select();
+    }
+  }
+
+  private setStatus(text: string, isError = false): void {
+    this.msgErr.set(isError);
+    this.msg.set(text);
+  }
+
+  onUploadPlan(file: File): void {
+    this.busy.set(true);
+    this.setStatus('Procesando ' + file.name + '...');
+    this.api.uploadActasPlan(file).subscribe({
+      next: res => {
+        this.busy.set(false);
+        this.contraData.set(res);
+        this.contraModal.set(true);
+        this.setStatus('Contrapropuesta generada');
+      },
+      error: (err) => { this.busy.set(false); this.setStatus(err?.error?.detail || 'Error procesando archivo', true); },
+    });
+  }
+
+  descargarContrapropuestaExcel(): void {
+    this.api.exportarContrapropuestaExcel().subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Contrapropuesta_Plan_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (err) => this.setStatus(err?.error?.detail || 'Error exportando contrapropuesta', true),
+    });
+  }
+
+  guardarContrapropuesta(): void {
+    this.busy.set(true);
+    this.api.guardarActasContrapropuesta(this.aplicarMetaProd, 0.10).subscribe({
+      next: (res) => {
+        this.busy.set(false);
+        this.contraModal.set(false);
+        this.contraData.set(null);
+        const rm = res?.resumen_meta;
+        if (rm?.aplicado) {
+          this.setStatus(`Plan guardado con Meta (${fmtInt(rm.tallos_final)} tallos · ${rm.tallos_m2} t/m² · pico ${rm.pico_camas} camas)`);
+        } else {
+          this.setStatus('Contrapropuesta guardada como Plan Aprobado');
+        }
+        this.cargar();
+      },
+      error: (err) => { this.busy.set(false); this.setStatus(err?.error?.detail || 'Error guardando contrapropuesta', true); },
+    });
+  }
+
+  guardarMva(): void {
+    const rows = this.mvaTempRows();
+    const sumas = new Map<string, { label: string; tot: number }>();
+    for (const r of rows) {
+      const fl = String(r['flor'] || '').trim();
+      const cl = String(r['color'] || '').trim();
+      const k = `${fl.toUpperCase()}|${cl.toUpperCase()}`;
+      const cur = sumas.get(k) || { label: `${fl} · ${cl}`, tot: 0 };
+      cur.tot += Number(r['participacion_pct'] || 0);
+      sumas.set(k, cur);
+    }
+    const desb = Array.from(sumas.values())
+      .filter((v) => Math.abs(v.tot - 100) > 0.1)
+      .map((v) => `${v.label}: ${v.tot.toFixed(1)}%`);
+    if (desb.length) {
+      this.setStatus(`No se puede guardar: cada Flor/Color debe sumar 100% (${desb.slice(0, 3).join(', ')})`, true);
+      return;
+    }
+    this.busy.set(true);
+    this.api.guardarMvaDistribucion(rows).subscribe({
+      next: () => { this.busy.set(false); this.setStatus('Matriz MVA guardada'); this.cargar(); },
+      error: (err) => { this.busy.set(false); this.setStatus(err?.error?.detail || 'Error guardando MVA', true); },
+    });
+  }
+
+  onSelectAddMvaVar(nombre: string): void {
+    this.addMvaVar = nombre;
+    const cat = this.data()?.mva?.catalogo_variedades || [];
+    const found = cat.find((v: any) => v.nombre === nombre);
+    if (found) {
+      this.addMvaFlor = found.flor || '';
+      this.addMvaColor = found.color || '';
+    }
+  }
+
+  agregarFilaMva(): void {
+    if (!this.addMvaVar || !this.addMvaFlor || !this.addMvaColor) return;
+    const temp = this.tempSel();
+    const list = [...this.mvaEdit()];
+    // Si ya existe en esta temporada un color con el mismo nombre (ej. Dark Bronze vs Dark bronze), usar su etiqueta canónica
+    const sameColorRow = list.find(
+      (r: any) => r.temporada === temp
+        && String(r.flor || '').trim().toLowerCase() === this.addMvaFlor.trim().toLowerCase()
+        && String(r.color || '').trim().toLowerCase() === this.addMvaColor.trim().toLowerCase()
+    );
+    const colorCanon = sameColorRow ? String(sameColorRow.color).trim() : this.addMvaColor.trim();
+    const florCanon = sameColorRow ? String(sameColorRow.flor).trim() : this.addMvaFlor.trim();
+    const idx = list.findIndex(
+      (r: any) => r.temporada === temp && r.variedad?.toLowerCase() === this.addMvaVar.toLowerCase() && r.color?.toLowerCase() === colorCanon.toLowerCase()
+    );
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], participacion_pct: Number(this.addMvaPct || 0) };
+    } else {
+      list.unshift({
+        id: null,
+        temporada: temp,
+        flor: florCanon,
+        color: colorCanon,
+        variedad: this.addMvaVar.trim(),
+        participacion_pct: Number(this.addMvaPct || 0),
+      });
+    }
+    this.mvaEdit.set(list);
+    this.addMvaVar = ''; this.addMvaFlor = ''; this.addMvaColor = ''; this.addMvaPct = 0;
+    this.showAddMva.set(false);
+    this.setStatus(`Variedad agregada a ${temp} (recuerda presionar Guardar Matriz MVA)`);
+  }
+
+  crearVariedad(): void {
+    if (!this.nvNombre || !this.nvFlor || !this.nvColor) return;
+    this.api.crearVariedadActas(this.nvNombre, this.nvFlor, this.nvColor).subscribe({
+      next: () => {
+        this.setStatus(`Variedad '${this.nvNombre}' creada`);
+        this.nvNombre = ''; this.nvFlor = ''; this.nvColor = '';
+        this.showNewVar.set(false);
+        this.cargar();
+      },
+      error: (err) => this.setStatus(err?.error?.detail || 'Error al crear variedad', true),
+    });
+  }
+
+  crearTemporada(): void {
+    if (!this.ntNombre) return;
+    this.api.crearTemporadaActas(this.ntNombre, this.ntBase).subscribe({
+      next: () => {
+        this.setStatus(`Temporada '${this.ntNombre.toUpperCase()}' creada`);
+        this.ntNombre = '';
+        this.showNewTemp.set(false);
+        this.cargar();
+      },
+      error: (err) => this.setStatus(err?.error?.detail || 'Error al crear temporada', true),
+    });
+  }
+
+  exportCsv(rows: any[], baseName: string): void {
+    if (!rows || !rows.length) return;
+    const cols = Object.keys(rows[0]);
+    const csv = [cols.join(','), ...rows.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${baseName}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+}

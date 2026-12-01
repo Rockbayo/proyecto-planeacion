@@ -1,0 +1,249 @@
+@use './styles/tokens-apex-ibcs';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: var(--apex-font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  background-color: var(--apex-bg);
+  color: var(--apex-fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.apex-card {
+  background-color: var(--apex-card);
+  border: 1px solid var(--apex-border);
+  border-radius: var(--apex-radius);
+  padding: 20px;
+}
+
+.apex-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    color: var(--apex-fg);
+  }
+
+  p {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: var(--apex-muted-fg);
+  }
+}
+
+.apex-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--apex-grid-gap);
+  margin-bottom: 12px;
+
+  @media (max-width: 1200px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @media (max-width: 640px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.apex-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--apex-grid-gap);
+
+  @media (max-width: 1100px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.apex-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--apex-radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--apex-border);
+  background: var(--apex-card);
+  color: var(--apex-fg);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    background: var(--apex-muted);
+  }
+
+  &.apex-btn-primary {
+    background: var(--apex-primary);
+    color: var(--apex-primary-fg);
+    border-color: var(--apex-primary);
+
+    &:hover {
+      filter: brightness(0.95);
+    }
+  }
+}
+
+.apex-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--apex-radius-sm);
+  background: var(--apex-muted);
+  border: 1px solid var(--apex-border);
+  gap: 2px;
+
+  button {
+    border: 0;
+    background: transparent;
+    color: var(--apex-muted-fg);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &.active {
+      background: var(--apex-card);
+      color: var(--apex-fg);
+      border: 1px solid var(--apex-border);
+    }
+  }
+}
+
+.apex-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.apex-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--apex-border);
+    white-space: nowrap;
+  }
+
+  th {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--apex-muted-fg);
+    background: var(--apex-muted);
+  }
+
+  tbody tr:hover {
+    background: var(--apex-muted);
+  }
+
+  .num {
+    text-align: right;
+  }
+
+  strong, b {
+    font-weight: 500;
+    color: var(--apex-fg);
+  }
+}
+
+h1, h2, h3, .card-title {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.apex-zero {
+  opacity: 0.34;
+  color: var(--apex-muted-fg);
+}
+
+.apex-meta-cell {
+  color: var(--apex-muted-fg);
+  font-size: 11.5px;
+}
+
+.apex-cell-input {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--apex-fg);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--apex-border);
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  &:focus {
+    outline: none;
+    border-color: var(--apex-primary);
+    background: var(--apex-muted);
+  }
+
+  &::placeholder {
+    color: var(--apex-muted-fg);
+    opacity: 0.45;
+  }
+}
+
+.apex-table input[type="number"],
+input[type="number"].apex-cell-input,
+.cfg-strip input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+.apex-filter-inp {
+  background: var(--apex-muted);
+  border: 1px solid var(--apex-border);
+  color: var(--apex-fg);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  width: 170px;
+
+  &::placeholder {
+    color: var(--apex-muted-fg);
+    opacity: 0.65;
+  }
+}
