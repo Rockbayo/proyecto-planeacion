@@ -1915,9 +1915,9 @@ def post_actas_mva_guardar(payload: dict = Body(...), db: Session = Depends(get_
     from app.core.config_provider import get_config
     from app.models.models import DistribucionMVA
 
-    rows = payload.get("rows", [])
-    if not rows:
-        raise HTTPException(status_code=400, detail="No se recibieron filas de matriz MVA para guardar.")
+    rows = payload.get("rows")
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=400, detail="No se recibieron filas válidas de matriz MVA para guardar.")
 
     # Regla de negocio V1: cada grupo (Temporada, Flor, Color) activo debe sumar exactamente 100% (±0.1%)
     sumas_grupo: dict[tuple[str, str, str], dict] = {}
@@ -2202,6 +2202,16 @@ def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depe
     return _clean_val({"ok": True})
 
 
+def _parse_num(val: Any, field: str, as_int: bool = False) -> Any:
+    try:
+        num = int(val) if as_int else float(val)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=f"Valor numérico inválido para '{field}': {val!r}")
+    if math.isnan(num) or math.isinf(num):
+        raise HTTPException(status_code=400, detail=f"Valor no finito para '{field}'")
+    return num
+
+
 @app.post("/api/parametrizacion/cultivo")
 def post_parametrizacion_cultivo(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.models.config_models import EspecieCultivoConfig
@@ -2223,10 +2233,10 @@ def post_parametrizacion_cultivo(payload: dict = Body(...), db: Session = Depend
     if "activa" in payload: c.activa = bool(payload["activa"])
     for fk in ("densidad_estandar", "densidad_ponderada_plantas", "densidad_ponderada_esquejes", "bandejas_por_cama", "alpha_calibrado"):
         if fk in payload and payload[fk] is not None:
-            setattr(c, fk, float(payload[fk]))
+            setattr(c, fk, _parse_num(payload[fk], fk))
     for ik in ("cavidades_por_bandeja", "dias_ciclo", "semanas_a_cosecha", "dia_pico", "dias_desbotone", "semanas_enraizamiento"):
         if ik in payload and payload[ik] is not None:
-            setattr(c, ik, int(payload[ik]))
+            setattr(c, ik, _parse_num(payload[ik], ik, as_int=True))
     db.commit()
     invalidate_config_cache()
     registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", f"Actualización cultivo '{c.nombre}'")
@@ -2249,10 +2259,10 @@ def post_parametrizacion_infraestructura(payload: dict = Body(...), db: Session 
         "ocupacion_min_optima_pct", "ocupacion_max_optima_pct", "capacidad_techo_pct", "latitud", "longitud",
     ):
         if fk in payload and payload[fk] is not None:
-            setattr(s, fk, float(payload[fk]))
+            setattr(s, fk, _parse_num(payload[fk], fk))
     for ik in ("semana_corte_reduccion", "naves_reducidas"):
         if ik in payload and payload[ik] is not None:
-            setattr(s, ik, int(payload[ik]))
+            setattr(s, ik, _parse_num(payload[ik], ik, as_int=True))
     for sk in ("municipio_ciudad", "timezone"):
         if sk in payload and payload[sk] is not None:
             setattr(s, sk, str(payload[sk]))
@@ -2276,7 +2286,7 @@ def post_parametrizacion_mano_obra(payload: dict = Body(...), db: Session = Depe
         "rend_prop_normal", "rend_prop_refuerzo", "rend_prop_aprendizaje", "rend_siembra_campo",
     ):
         if fk in payload and payload[fk] is not None:
-            setattr(g, fk, float(payload[fk]))
+            setattr(g, fk, _parse_num(payload[fk], fk))
     db.commit()
     invalidate_config_cache()
     registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", "Actualización Jornadas y Rendimientos")
@@ -2294,10 +2304,10 @@ def post_parametrizacion_gobernanza(payload: dict = Body(...), db: Session = Dep
         raise HTTPException(status_code=404, detail="Gobernanza no encontrada")
     for ik in ("horizonte_corto_plazo_semanas", "horizonte_mediano_plazo_semanas", "horizonte_largo_plazo_semanas", "semanas_piedra", "iteraciones_calibracion"):
         if ik in payload and payload[ik] is not None:
-            setattr(g, ik, int(payload[ik]))
+            setattr(g, ik, _parse_num(payload[ik], ik, as_int=True))
     for fk in ("buffer_cap_pct", "tolerancia_cancelacion_pct", "umbral_diferencia_despreciable", "minimo_compensacion_esquejes", "alpha_global_default"):
         if fk in payload and payload[fk] is not None:
-            setattr(g, fk, float(payload[fk]))
+            setattr(g, fk, _parse_num(payload[fk], fk))
     db.commit()
     invalidate_config_cache()
     registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", "Actualización Reglas de Gobernanza S&OP")

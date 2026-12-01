@@ -4,6 +4,7 @@ from typing import Generator
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.pool import NullPool
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +18,7 @@ engine = create_engine(
         "check_same_thread": False,
         "timeout": 45
     },
-    pool_pre_ping=True
+    poolclass=NullPool,
 )
 
 @event.listens_for(engine, "connect")

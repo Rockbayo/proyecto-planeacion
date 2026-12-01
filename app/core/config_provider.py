@@ -7,6 +7,7 @@ desde SQLite ('data/planeacion.db').
 import json
 import os
 import logging
+import threading
 from dataclasses import dataclass
 from typing import Dict, List, Any, Optional
 from sqlalchemy.orm import Session
@@ -70,8 +71,29 @@ class GlobalConfig:
     gobernanza: OperacionGobernanzaConfig
 
     def get_sede(self, codigo: str = "CH") -> SedeConfig:
-        """Obtiene la configuración de una sede por código, fallback a la primera."""
-        return self.sedes.get(codigo) or next(iter(self.sedes.values()))
+        """Obtiene la configuración de una sede por código, fallback a la primera o default."""
+        sede = self.sedes.get(codigo) or next(iter(self.sedes.values()), None)
+        if sede is None:
+            logger.warning("Tabla sedes_config vacía; usando SedeConfig por defecto para '%s'", codigo)
+            return SedeConfig(
+                codigo=codigo or "CH",
+                nombre="Sede Principal",
+                camas_comerciales_actual=1168.0,
+                camas_comerciales_reducida=1120.0,
+                camas_inv=32.0,
+                semana_corte_reduccion=202705,
+                ancho_cama_m=1.2,
+                largo_cama_m=32.0,
+                area_neta_cama_m2=30.0,
+                meta_tallos_m2_anual=220.0,
+                plan_tallos_anual_default=15800000.0,
+                ciclos_anuales_promedio=3.5,
+                ocupacion_min_optima_pct=85.0,
+                ocupacion_max_optima_pct=95.0,
+                capacidad_techo_pct=105.0,
+                capacidad_bloques_json="{}",
+            )
+        return sede
 
     def get_capacidad_camas(self, semana: Optional[Any] = None, codigo_sede: str = "CH") -> float:
         """
@@ -461,6 +483,9 @@ def seed_default_config(db: Session):
     db.commit()
 
 
+_CONFIG_LOCK = threading.RLock()
+
+
 def get_config(db: Optional[Session] = None) -> GlobalConfig:
     """
     Retorna el objeto GlobalConfig cacheado en memoria de alta velocidad (< 1ms).
@@ -468,47 +493,55 @@ def get_config(db: Optional[Session] = None) -> GlobalConfig:
     """
     global _CONFIG_CACHE
 
-    if _CONFIG_CACHE is not None:
-        return _CONFIG_CACHE
+    with _CONFIG_LOCK:
+        if _CONFIG_CACHE is not None:
+            return _CONFIG_CACHE
 
-    init_config_tables()
+        init_config_tables()
 
-    owns_db = False
-    if db is None:
-        db = SessionLocal()
-        owns_db = True
+        owns_db = False
+        if db is None:
+            db = SessionLocal()
+            owns_db = True
 
-    try:
-        # Verificar si se necesita poblar con datos por defecto
-        brand_row = db.query(TenantBrandConfig).first()
-        if not brand_row:
-            seed_default_config(db)
+        try:
+            # Verificar si se necesita poblar con datos por defecto
             brand_row = db.query(TenantBrandConfig).first()
+            if not brand_row:
+                seed_default_config(db)
+                brand_row = db.query(TenantBrandConfig).first()
 
-        sedes_rows = db.query(SedeConfig).all()
-        sedes_dict = {s.codigo: s for s in sedes_rows}
+            sedes_rows = db.query(SedeConfig).all()
+            sedes_dict = {s.codigo: s for s in sedes_rows}
 
-        especies_rows = db.query(EspecieCultivoConfig).all()
-        especies_dict = {e.nombre: e for e in especies_rows}
+            especies_rows = db.query(EspecieCultivoConfig).all()
+            especies_dict = {e.nombre: e for e in especies_rows}
 
-        gob_row = db.query(OperacionGobernanzaConfig).first()
+            gob_row = db.query(OperacionGobernanzaConfig).first()
 
-        _CONFIG_CACHE = GlobalConfig(
-            brand=brand_row,
-            sedes=sedes_dict,
-            especies=especies_dict,
-            gobernanza=gob_row
-        )
-        return _CONFIG_CACHE
-    finally:
-        if owns_db:
-            db.close()
+            # Desacoplar instancias con atributos ya materializados para evitar DetachedInstanceError en hilos
+            for obj in [brand_row, gob_row, *sedes_rows, *especies_rows]:
+                if obj is not None:
+                    _ = obj.__dict__
+            db.expunge_all()
+
+            _CONFIG_CACHE = GlobalConfig(
+                brand=brand_row,
+                sedes=sedes_dict,
+                especies=especies_dict,
+                gobernanza=gob_row
+            )
+            return _CONFIG_CACHE
+        finally:
+            if owns_db:
+                db.close()
 
 
 def invalidate_config_cache():
     """Limpia el caché en memoria para forzar recarga inmediata de la base de datos y todas las cachés st.cache_data."""
     global _CONFIG_CACHE
-    _CONFIG_CACHE = None
+    with _CONFIG_LOCK:
+        _CONFIG_CACHE = None
     logger.info("Cache de configuración global invalidado.")
     try:
         import streamlit as st
