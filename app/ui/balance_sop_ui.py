@@ -14,8 +14,11 @@ Diseño 100% SAP Fiori Horizon en Lenguaje Ciudadano:
 import os
 import io
 import json
+import logging
 import datetime
 from datetime import date
+
+logger = logging.getLogger(__name__)
 import pandas as pd
 import streamlit as st
 import plotly.graph_objects as go
@@ -359,16 +362,7 @@ def render_balance_sop_module(db: Session):
     # PESTAÑA 1: BALANCE SEMANAL (3 TRAMOS)
     # =========================================================================
     with tab_balance:
-        c_title_bal, c_chk_ml = st.columns([2.2, 1.8], vertical_alignment="center")
-        with c_title_bal:
-            st.markdown("##### Proyección S&OP Consolidada (3 Tramos)")
-        with c_chk_ml:
-            mostrar_ml_overlay = st.checkbox(
-                "Superponer Proyección Híbrida ML y Banda de Riesgo (P10–P90)",
-                value=False,
-                key="chk_ml_overlay_sop",
-                help="Superpone el pronóstico central ML (P50) y el intervalo de confianza agroclimático P10–P90 sobre las 13 semanas proyectadas."
-            )
+        st.markdown("##### Proyección S&OP Consolidada (3 Tramos)")
 
         # Gráfica Plotly en Paleta Mineral sop_mineral con leyenda superior izquierda
         fig_fc = go.Figure()
@@ -447,64 +441,6 @@ def render_balance_sop_module(db: Session):
         if cfg_t2 and cfg_t3 and cfg_t2[-1] in semanas_futuras:
             idx_t2 = semanas_futuras.index(cfg_t2[-1])
             fig_fc.add_vline(x=idx_t2, line_dash='dot', line_color='#94A3B8', opacity=0.5)
-
-        # Superposición de Proyección Híbrida ML y Banda de Riesgo P10-P90 (Fase 3.0 — Etapa 2)
-        if mostrar_ml_overlay:
-            try:
-                from app.services.ml_forecast_service import obtener_predicciones_hibridas_ml
-                df_ml_pred = obtener_predicciones_hibridas_ml(db)
-                if not df_ml_pred.empty:
-                    ml_grp = df_ml_pred.groupby('semana_iso').agg({
-                        'tallos_ml_p50': 'sum',
-                        'tallos_ml_p10': 'sum',
-                        'tallos_ml_p90': 'sum'
-                    }).reset_index()
-
-                    ml_map_p50 = {r['semana_iso']: r['tallos_ml_p50'] for r in ml_grp.to_dict(orient='records')}
-                    ml_map_p10 = {r['semana_iso']: r['tallos_ml_p10'] for r in ml_grp.to_dict(orient='records')}
-                    ml_map_p90 = {r['semana_iso']: r['tallos_ml_p90'] for r in ml_grp.to_dict(orient='records')}
-
-                    sems_ml_target = [s for s in semanas_futuras if (f"S{s}" in ml_map_p50 or str(s) in ml_map_p50)][:13]
-                    if sems_ml_target:
-                        x_ml_disp = [sem_to_display[s] for s in sems_ml_target]
-                        y_p50 = [ml_map_p50.get(f"S{s}", ml_map_p50.get(str(s), 0)) for s in sems_ml_target]
-                        y_p10 = [ml_map_p10.get(f"S{s}", ml_map_p10.get(str(s), 0)) for s in sems_ml_target]
-                        y_p90 = [ml_map_p90.get(f"S{s}", ml_map_p90.get(str(s), 0)) for s in sems_ml_target]
-
-                        # Banda superior P90 (línea invisible de referencia)
-                        fig_fc.add_trace(go.Scatter(
-                            x=x_ml_disp,
-                            y=y_p90,
-                            mode='lines',
-                            line=dict(width=0),
-                            showlegend=False,
-                            hoverinfo='skip'
-                        ))
-                        # Banda inferior P10 sombreada con fill='tonexty'
-                        fig_fc.add_trace(go.Scatter(
-                            x=x_ml_disp,
-                            y=y_p10,
-                            mode='lines',
-                            line=dict(width=0),
-                            fill='tonexty',
-                            fillcolor='rgba(99, 102, 241, 0.15)',
-                            name="Banda de Riesgo ML (P10–P90)",
-                            legendrank=5,
-                            hovertemplate="<b>%{x}</b><br>Banda Riesgo P10–P90: %{y:,.0f} tallos<extra></extra>"
-                        ))
-                        # Línea punteada central P50
-                        fig_fc.add_trace(go.Scatter(
-                            x=x_ml_disp,
-                            y=y_p50,
-                            mode='lines+markers',
-                            name="ML Híbrido (P50)",
-                            legendrank=6,
-                            line=dict(color='#6366F1', width=2.5, dash='dot'),
-                            marker=dict(size=6, symbol='diamond', color='#6366F1', line=dict(width=1, color='#FFFFFF')),
-                            hovertemplate="<b>%{x}</b><br>ML Híbrido Central (P50): %{y:,.0f} tallos<extra></extra>"
-                        ))
-            except Exception as e_ml_plot:
-                logger.warning(f"Error superponiendo ML en gráfico M03: {e_ml_plot}")
 
         # Aplicar plantilla mineral sop_mineral + estilo IBCS ANTES de fijar márgenes exactos (l=92, r=78)
         from app.ui.theme_ibcs import (

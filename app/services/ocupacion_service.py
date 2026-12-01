@@ -107,10 +107,12 @@ def guardar_config_capacidad(cfg: dict, db: Session = None):
             if "capacidad_nominal" in cfg:
                 sede.capacidad_bloques_json = json.dumps(cfg["capacidad_nominal"])
             db.commit()
+    except Exception as e:
+        db.rollback()
+        logger.warning(f"Error guardando config_capacidad en SQLite: {e}")
+    finally:
         if should_close:
             db.close()
-    except Exception as e:
-        logger.warning(f"Error guardando config_capacidad en SQLite: {e}")
 
 
 # Constantes Maestras de la Finca y Cronograma de Transición (SSOT: config_provider)
@@ -424,6 +426,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
             'camas_pedido_original': 0.0,
             'camas_pedido_ajustado': 0.0,
             'siembra_camas': 0.0,
+            'camas_frenadas': 0.0,
             'por_bloque_vivas': {b: 0.0 for b in ['01', '02', '03', '04', '05', '06', 'INV']}
         } for s in semanas_lista
     }
@@ -445,29 +448,39 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
             return s_upper
         return '01'
 
+    from app.models.models import Variedad
+    from app.services.forecast_service import calcular_curvas_dinamicas
+    from app.services.capacidad_finita_service import (
+        DIAS_PREPARACION_CAMA,
+        obtener_duracion_corte_real,
+        semanas_ocupadas_por_ciclo,
+    )
+
+    try:
+        curvas_dyn = calcular_curvas_dinamicas(db=db) or {}
+    except Exception:
+        curvas_dyn = {}
+    curvas_dyn_lower = {str(k).strip().lower(): v for k, v in curvas_dyn.items()}
+    var_map = {str(v.nombre).strip().lower(): v for v in db.query(Variedad).all() if v.nombre}
+
     for siembra in siembras_vivas:
         if isocalendar_to_string(siembra.fecha_siembra) > sem_corte_bd:
             continue
         var = siembra.variedad
         ubi = siembra.ubicacion
-        dia_ini = var.dia_inicio if (var and var.dia_inicio and var.dia_inicio > 0) else 84
-        
-        # Duración: días a inicio + 14 días de cosecha + 7 días (1 semana) de rotación/descanso de suelo
-        dias_permanencia = dia_ini + 21
-        f_siem = siembra.fecha_siembra
-        f_fin_rotacion = f_siem + timedelta(days=dias_permanencia)
+        v_key = str(var.nombre).strip().lower() if (var and var.nombre) else ""
+        v_dyn = curvas_dyn_lower.get(v_key)
+        dia_ini = int((v_dyn or {}).get("dia_inicio") or (var.dia_inicio if (var and var.dia_inicio and var.dia_inicio > 0) else 70))
+        dur_corte = obtener_duracion_corte_real(v_dyn, var)
 
         b_norm = normalizar_bloque(ubi.bloque if ubi else None)
         bed_id = (b_norm, ubi.nave if ubi else 0, ubi.lado if ubi else '', ubi.cama if ubi else 0)
 
-        # Marcar semanas ocupadas
-        f_check = f_siem
-        while f_check <= f_fin_rotacion:
-            sem_str = isocalendar_to_string(f_check)
+        # Marcar semanas ocupadas según ciclo real de variedad + 3 días de preparación
+        for sem_str in semanas_ocupadas_por_ciclo(siembra.fecha_siembra, dia_ini, dur_corte, DIAS_PREPARACION_CAMA):
             if sem_str in ocupacion_matrix:
                 camas_vivas_por_sem[sem_str].add(bed_id)
                 camas_vivas_por_sem_por_bloque[sem_str][b_norm].add(bed_id)
-            f_check += timedelta(days=7)
 
     for s in semanas_lista:
         ocupacion_matrix[s]['camas_vivas'] = min(int(CAMAS_COMERCIALES_TOTALES), len(camas_vivas_por_sem[s]))
@@ -475,35 +488,39 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
             cap_b = CAPACIDAD_BLOQUES.get(b, 240.0)
             ocupacion_matrix[s]['por_bloque_vivas'][b] = min(cap_b, float(len(camas_vivas_por_sem_por_bloque[s][b])))
 
-    # 3. Cruzar con el Plan Detallado Aprobado (SQLite plan_aprobado_detallado con latencia < 5ms)
-    siembras_por_sem = {}
+    # 3. Cruzar con el Plan Detallado Aprobado (SQLite plan_aprobado_detallado por semana y variedad)
+    siembras_var_sem = []
     try:
         from sqlalchemy import text
         from app.core.database import engine
         with engine.connect() as conn:
-            rows_det = conn.execute(text("SELECT semana_siembra, sum(camas) FROM plan_aprobado_detallado GROUP BY semana_siembra")).fetchall()
+            rows_det = conn.execute(text("SELECT semana_siembra, variedad, sum(camas) FROM plan_aprobado_detallado GROUP BY semana_siembra, variedad")).fetchall()
             if rows_det:
-                siembras_por_sem = {str(r[0]): float(r[1]) for r in rows_det}
+                siembras_var_sem = [(str(r[0]), str(r[1] or ""), float(r[2] or 0.0)) for r in rows_det]
     except Exception:
         pass
 
-    if not siembras_por_sem:
+    if not siembras_var_sem:
         from app.services.mva_service import generar_plan_mva
         try:
             df_mrp = generar_plan_mva(filepath=None, week_is="Pedido")
             if not df_mrp.empty and 'Semana_Siembra' in df_mrp.columns:
                 df_mrp['Camas_Req'] = df_mrp['Esquejes_Para_Siembra (Final)'] / 5200.0
-                siembras_por_sem = df_mrp.groupby('Semana_Siembra')['Camas_Req'].sum().to_dict()
+                col_v = 'Variedad' if 'Variedad' in df_mrp.columns else None
+                if col_v:
+                    g = df_mrp.groupby(['Semana_Siembra', col_v])['Camas_Req'].sum().reset_index()
+                    siembras_var_sem = [(str(r['Semana_Siembra']), str(r[col_v] or ""), float(r['Camas_Req'])) for _, r in g.iterrows()]
+                else:
+                    g = df_mrp.groupby('Semana_Siembra')['Camas_Req'].sum().reset_index()
+                    siembras_var_sem = [(str(r['Semana_Siembra']), "", float(r['Camas_Req'])) for _, r in g.iterrows()]
         except Exception:
             pass
 
-    if siembras_por_sem:
-        for sem_s, camas_req in siembras_por_sem.items():
-            s_str = str(sem_s)
-            if s_str in ocupacion_matrix:
-                ocupacion_matrix[s_str]['siembra_camas'] += camas_req
-
+    if siembras_var_sem:
+        for s_str, var_name, camas_req in sorted(siembras_var_sem, key=lambda x: (x[0], x[1])):
             if s_str <= sem_corte_bd or len(s_str) < 6:
+                if s_str in ocupacion_matrix:
+                    ocupacion_matrix[s_str]['siembra_camas'] += camas_req
                 continue
 
             try:
@@ -511,16 +528,40 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
                 w = int(s_str[4:])
                 dt_s = date.fromisocalendar(y, w, 1)
 
-                for sem_offset in range(14):
-                    dt_occ = dt_s + timedelta(weeks=sem_offset)
-                    s_occ = isocalendar_to_string(dt_occ)
-                    if s_occ in ocupacion_matrix:
-                        ocupacion_matrix[s_occ]['camas_pedido_original'] += camas_req
-                        s_int = int(s_occ) if str(s_occ).isdigit() else 202640
-                        if s_int >= SEMANA_CORTE_REDUCCION_AREA:
-                            ocupacion_matrix[s_occ]['camas_pedido_ajustado'] += (camas_req * FACTOR_AJUSTE_AREA)
-                        else:
-                            ocupacion_matrix[s_occ]['camas_pedido_ajustado'] += camas_req
+                v_key = var_name.strip().lower()
+                v_dyn = curvas_dyn_lower.get(v_key)
+                var_obj = var_map.get(v_key)
+                dia_ini = int((v_dyn or {}).get("dia_inicio") or (var_obj.dia_inicio if (var_obj and var_obj.dia_inicio and var_obj.dia_inicio > 0) else 70))
+                dur_corte = obtener_duracion_corte_real(v_dyn, var_obj)
+
+                footprint_weeks = [
+                    s_occ for s_occ in semanas_ocupadas_por_ciclo(dt_s, dia_ini, dur_corte, DIAS_PREPARACION_CAMA)
+                    if s_occ in ocupacion_matrix
+                ]
+                for s_occ in footprint_weeks:
+                    ocupacion_matrix[s_occ]['camas_pedido_original'] += camas_req
+
+                # Freno Físico de Enraizamiento/Siembra: nunca sembrar más camas que las libres reales del ciclo
+                if footprint_weeks:
+                    cap_disp = min(
+                        max(
+                            0.0,
+                            (CAMAS_COMERCIALES_REDUCIDAS if (int(s_occ) if str(s_occ).isdigit() else 202640) >= SEMANA_CORTE_REDUCCION_AREA else CAMAS_COMERCIALES_TOTALES)
+                            - (ocupacion_matrix[s_occ]['camas_vivas'] + ocupacion_matrix[s_occ]['camas_pedido_ajustado'])
+                        )
+                        for s_occ in footprint_weeks
+                    )
+                    camas_ejec = min(float(camas_req), cap_disp)
+                    camas_fren = max(0.0, float(camas_req) - camas_ejec)
+                    for s_occ in footprint_weeks:
+                        ocupacion_matrix[s_occ]['camas_pedido_ajustado'] += camas_ejec
+                else:
+                    camas_ejec = float(camas_req)
+                    camas_fren = 0.0
+
+                if s_str in ocupacion_matrix:
+                    ocupacion_matrix[s_str]['siembra_camas'] += camas_ejec
+                    ocupacion_matrix[s_str]['camas_frenadas'] += camas_fren
             except Exception:
                 pass
 
@@ -564,16 +605,16 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         # Métricas del Plan Original (Base 64,878 m2 / 1,168 camas)
         pct_orig = round((camas_tot_orig / CAMAS_COMERCIALES_TOTALES) * 100.0, 1)
 
-        # Métricas del Plan Ajustado al régimen vigente de la semana
-        c_adj_clamped = min(camas_cap_sem, round(camas_tot_adj, 1))
-        pct_adj = round((c_adj_clamped / camas_cap_sem) * 100.0, 1)
-        libres_adj = max(0.0, camas_cap_sem - c_adj_clamped)
+        # Métricas del Plan Ajustado al régimen vigente de la semana (sin ocultar sobrecupo)
+        c_adj_real = round(camas_tot_adj, 1)
+        pct_adj = round((c_adj_real / camas_cap_sem) * 100.0, 1)
+        libres_adj = max(0.0, round(camas_cap_sem - c_adj_real, 1))
 
-        area_occ_adj = round(c_adj_clamped * m2_cama_sem, 1)
+        area_occ_adj = round(c_adj_real * m2_cama_sem, 1)
         area_lib_adj = round(max(0.0, area_cap_sem - area_occ_adj), 1)
 
-        # Diagnóstico de estado
-        if pct_orig > 100.0:
+        # Diagnóstico de estado alineado 100% con pct_adj
+        if pct_adj > 100.0:
             estado = "🔴 PICO DE CAPACIDAD (>100%)"
         elif pct_adj >= 95.0:
             estado = "🟠 ALTA DEMANDA (95%-100%)"
@@ -582,7 +623,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         else:
             estado = "🟡 VALLE / SUBOCUPADO"
 
-        dif_camas = round(max(0.0, camas_tot_orig - c_adj_clamped), 1)
+        dif_camas = round(max(0.0, camas_tot_orig - min(camas_cap_sem, c_adj_real)), 1)
         ahorro_esquejes = int(round(dif_camas * 5200))
         s_camas = round(info['siembra_camas'], 1)
 
@@ -594,10 +635,11 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
             "Regimen_Area": regimen_area,
             "Area_Capacidad_m2": area_cap_sem,
             "Camas_Siembra": s_camas,
+            "Camas_Frenadas": round(float(info.get('camas_frenadas', 0.0)), 1),
             "Esquejes_Siembra": int(round(s_camas * 5200)),
             "Camas_Inventario_Vivo": round(float(c_vivas), 1),
             "Camas_Siembras_Futuras": round(float(c_ped_adj), 1),
-            "Camas_Ocupadas": round(c_adj_clamped, 1),
+            "Camas_Ocupadas": c_adj_real,
             "Camas_Libres": round(libres_adj, 1),
             "Ocupacion_%": pct_adj,
             "Camas_Plan_Original": round(camas_tot_orig, 1),
@@ -915,13 +957,16 @@ def aplicar_nivelacion_quirurgica_picos(db: Session, max_camas: float = CAMAS_CO
         siembra_camas_map = dict(zip(df_52w['Semana'], df_52w['Camas_Siembra'])) if 'Camas_Siembra' in df_52w.columns else {}
         vivas_camas_map = dict(zip(df_52w['Semana'], df_52w['Camas_Inventario_Vivo'])) if 'Camas_Inventario_Vivo' in df_52w.columns else {}
         siembras_fut_map = dict(zip(df_52w['Semana'], df_52w['Camas_Siembras_Futuras'])) if 'Camas_Siembras_Futuras' in df_52w.columns else {}
+        frenadas_camas_map = dict(zip(df_52w['Semana'], df_52w['Camas_Frenadas'])) if 'Camas_Frenadas' in df_52w.columns else {}
     else:
         semanas_todas = sorted(list(set(list(occ_orig.keys()) + list(occ_nivelada.keys()))))
-        semanas_52 = [s for s in semanas_todas if '202640' <= s <= '202740']
+        sem_act_dyn = isocalendar_to_string(date.today())
+        semanas_52 = [s for s in semanas_todas if s >= sem_act_dyn][:52] or semanas_todas[:52]
         orig_camas_map = {}
         siembra_camas_map = {}
         vivas_camas_map = {}
         siembras_fut_map = {}
+        frenadas_camas_map = {}
 
     try:
         from app.services.corte_service import cargar_config_temporadas
@@ -941,8 +986,8 @@ def aplicar_nivelacion_quirurgica_picos(db: Session, max_camas: float = CAMAS_CO
         c_vivas = round(float(vivas_camas_map.get(s, 0.0)), 1)
         # En el plan operativo nivelado, las siembras proyectadas en campo no pueden exceder la capacidad total nivelada menos el inventario vivo
         c_fut = round(max(0.0, c_niv - c_vivas), 1)
-        pct_orig = round((c_orig / techo_sem_actual) * 100.0, 1)
-        pct_niv = round((c_niv / techo_sem_actual) * 100.0, 1)
+        pct_orig = round((c_orig / techo_sem_actual) * 100.0, 1) if techo_sem_actual > 0 else 0.0
+        pct_niv = round((c_niv / techo_sem_actual) * 100.0, 1) if techo_sem_actual > 0 else 0.0
         libres_niv = round(max(0.0, techo_sem_actual - c_niv), 1)
         dif_c = round(max(0.0, c_orig - c_niv), 1)
         dif_esq = int(round(dif_c * 5200))
@@ -964,6 +1009,7 @@ def aplicar_nivelacion_quirurgica_picos(db: Session, max_camas: float = CAMAS_CO
             "Semana_Label": f"S{s[2:]}",
             "Temporada": temp,
             "Camas_Siembra": s_camas,
+            "Camas_Frenadas": round(float(frenadas_camas_map.get(s, 0.0)), 1),
             "Esquejes_Siembra": int(round(s_camas * 5200)),
             "Camas_Inventario_Vivo": c_vivas,
             "Camas_Siembras_Futuras": c_fut,
@@ -1359,67 +1405,6 @@ def aplicar_cancelaciones_a_planes_maestros(
     except Exception as e_sql:
         logger.warning(f"Aviso actualizando SQLite en cancelaciones: {e_sql}")
 
-    # 2. Espejo opcional en disco SOLO si se especifica y existe físicamente
-    if detailed_file and os.path.exists(detailed_file):
-        try:
-            df_det = pd.read_csv(detailed_file)
-            df_det['Var_Norm'] = df_det['Variedad'].astype(str).str.strip().str.lower()
-            df_det['Sem_Siem_Clean'] = df_det['Semana_Siembra'].astype(str).str.replace('S', '').str.strip()
-
-            from app.services.mva_service import iso_add_weeks
-            for _, row in df_canc.iterrows():
-                v_norm = str(row['Variedad']).strip().lower()
-                sem_s = str(row.get('Semana_Siembra', '')).replace('S', '').strip()
-                if not sem_s or sem_s.lower() == 'nan':
-                    sem_canc = str(row.get('Semana_Cancelacion', '')).replace('S', '').strip()
-                    sem_s = iso_add_weeks(sem_canc, 4) if sem_canc else ""
-                esq_canc = int(row['Esquejes_a_Cancelar'])
-                cam_canc = float(row['Camas_a_Cancelar'])
-
-                mask = (df_det['Var_Norm'] == v_norm) & (df_det['Sem_Siem_Clean'] == sem_s)
-                if mask.any():
-                    idx = df_det[mask].index[0]
-                    esq_act = int(df_det.at[idx, 'Esquejes'])
-                    cam_act = float(df_det.at[idx, 'Camas'])
-                    
-                    df_det.at[idx, 'Esquejes'] = max(0, esq_act - esq_canc)
-                    df_det.at[idx, 'Camas'] = max(0.0, round(cam_act - cam_canc, 1))
-
-            df_det = df_det.drop(columns=['Var_Norm', 'Sem_Siem_Clean'], errors='ignore')
-            df_det.to_csv(detailed_file, index=False)
-        except Exception:
-            pass
-
-    # 3. Espejo opcional en PedidoConsolidado_master.xlsx SOLO si se especifica y existe físicamente
-    if pedido_file and os.path.exists(pedido_file):
-        try:
-            df_ped = pd.read_excel(pedido_file)
-            df_ped['Var_Norm'] = df_ped['Variedad'].astype(str).str.strip().str.lower()
-
-            for _, row in df_canc.iterrows():
-                v_norm = str(row['Variedad']).strip().lower()
-                sem_ped = str(row.get('Semana_Cancelacion', '')).strip()
-                if not sem_ped.startswith('S'):
-                    sem_ped = f"S{sem_ped}"
-                esq_canc = int(row['Esquejes_a_Cancelar'])
-
-                if sem_ped in df_ped.columns:
-                    mask = df_ped['Var_Norm'] == v_norm
-                    if mask.any():
-                        idx = df_ped[mask].index[0]
-                        val_act = pd.to_numeric(df_ped.at[idx, sem_ped], errors='coerce') or 0
-                        df_ped.at[idx, sem_ped] = max(0, int(round(val_act - esq_canc)))
-
-            df_ped = df_ped.drop(columns=['Var_Norm'], errors='ignore')
-            cols_sem = [c for c in df_ped.columns if str(c).startswith('S202')]
-            if 'Total' in df_ped.columns and cols_sem:
-                df_ped['Total'] = df_ped[cols_sem].sum(axis=1)
-
-            with pd.ExcelWriter(pedido_file, engine='xlsxwriter') as writer:
-                df_ped.to_excel(writer, sheet_name='Hoja1', index=False)
-        except Exception:
-            pass
-
     return {
         "status": "success",
         "message": f"Se aplicaron con éxito las cancelaciones de {tot_cam_canc} camas ({tot_esq_canc:,} esquejes).",
@@ -1614,14 +1599,17 @@ def marcar_nave_baja_maestro(
     db: Session,
     bloque: str,
     nave: str,
-    semana_baja: str = "S202648",
+    semana_baja: str = None,
     activa: int = 1,
 ) -> dict:
     """Marca o desmarca las 8 camas (4 A y 4 B) de una nave para baja programada."""
     from app.models.models import MaestroCamaFisica
     b_norm = str(bloque).zfill(2)
     n_norm = str(nave).zfill(2)
-    sb = str(semana_baja).strip().upper() or None
+    if semana_baja is None and int(activa) == 0:
+        sb = f"S{isocalendar_to_string(date.today())}"
+    else:
+        sb = str(semana_baja).strip().upper() or None if semana_baja else None
     camas = (
         db.query(MaestroCamaFisica)
         .filter(MaestroCamaFisica.bloque == b_norm, MaestroCamaFisica.nave == n_norm)

@@ -34,14 +34,7 @@ def limpiar_cache_curvas_dinamicas():
 def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: Session = None, params_por_flor: dict = None):
     # Retorna un diccionario con las variedades y sus valores suavizados
     # { 'VariedadA': { 'aprov': 0.85, 'dia_inicio': 60, 'c1': ..., 'c15': ..., 'flor': 'Cushion' }, ... }
-    global _CACHE_HISTORICO_MTIME
-    # Verificar timestamp del archivo para auto-invalidar si el usuario cargó nuevas curvas
-    mtime_actual = os.path.getmtime('Historico_Curvas.csv') if os.path.exists('Historico_Curvas.csv') else 0
-    if mtime_actual != _CACHE_HISTORICO_MTIME:
-        _CACHE_CURVAS_DINAMICAS.clear()
-        _CACHE_HISTORICO_MTIME = mtime_actual
-
-    # Clave de cache (serializada de forma segura como JSON hashable)
+    # Clave de cache (serializada de forma segura como JSON hashable, invalidada por invalidate_all_sop_caches)
     import json
     try:
         params_key = json.dumps(params_por_flor, sort_keys=True) if params_por_flor else None
@@ -504,11 +497,9 @@ def generar_forecast_ml_live(db: Session, start_date: date = None, semanas_a_pro
     def restar_semanas(semana_str, n_semanas):
         year = int(semana_str[:4])
         week = int(semana_str[4:])
-        week -= n_semanas
-        while week <= 0:
-            year -= 1
-            week += 52
-        return f"{year}{week:02d}"
+        ref_date = date.fromisocalendar(year, week, 1) - timedelta(weeks=int(n_semanas))
+        iso = ref_date.isocalendar()
+        return f"{iso[0]}{iso[1]:02d}"
         
     # Todas las variedades activas
     todas_variedades = db.query(Variedad).filter(Variedad.activo == True).all()

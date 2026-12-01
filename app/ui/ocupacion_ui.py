@@ -131,9 +131,48 @@ def render_ocupacion_module(db):
     # TAB 1: CENSO FÍSICO DE BLOQUES
     # =========================================================================
     with tab1:
+        with st.expander("Actualizar Plano de Siembra Actual (.xlsx — Inventario Vivo en Suelo)", expanded=False):
+            st.caption("Carga el reporte actualizado de Siembra Actual (hoja `Export`) para refrescar las camas sembradas en SQLite y recalcular la ocupación y el frente de siembra.")
+            if "ver_upload_siembras_ocup" not in st.session_state:
+                st.session_state["ver_upload_siembras_ocup"] = 0
+            if "flash_siembra_ocup" in st.session_state:
+                st.success(st.session_state.pop("flash_siembra_ocup"))
+
+            c_up_s1, c_up_s2 = st.columns([1.618, 1.0], vertical_alignment="bottom")
+            with c_up_s1:
+                uploaded_siembra_ocup = st.file_uploader(
+                    "Seleccionar archivo de Siembra Actual (.xlsx, .xls):",
+                    type=["xlsx", "xls"],
+                    key=f"upload_siembras_ocup_{st.session_state['ver_upload_siembras_ocup']}"
+                )
+            with c_up_s2:
+                if uploaded_siembra_ocup is not None:
+                    if st.button("Procesar e Integrar Siembra Actual", type="primary", use_container_width=True, key="btn_proc_siembras_ocup"):
+                        with st.spinner("Validando hoja 'Export' y actualizando camas en suelo..."):
+                            import openpyxl
+                            uploaded_siembra_ocup.seek(0)
+                            wb_chk = openpyxl.load_workbook(uploaded_siembra_ocup, read_only=True)
+                            sheets_chk = wb_chk.sheetnames
+                            wb_chk.close()
+                            if "Export" not in sheets_chk:
+                                st.error(f"El archivo '{uploaded_siembra_ocup.name}' no tiene la hoja 'Export'.")
+                            else:
+                                file_path = "Siembra Actual (16).xlsx"
+                                uploaded_siembra_ocup.seek(0)
+                                with open(file_path, "wb") as f:
+                                    f.write(uploaded_siembra_ocup.getbuffer())
+                                from scripts.ingestar_siembra import ingestar_siembra_actual
+                                from app.core.cache_manager import invalidate_all_sop_caches
+                                ingestar_siembra_actual()
+                                invalidate_all_sop_caches()
+                                st.session_state["ver_upload_siembras_ocup"] += 1
+                                st.session_state["flash_siembra_ocup"] = f"Plano de Siembra actualizado desde '{uploaded_siembra_ocup.name}'."
+                                st.toast("Plano de Siembra actualizado exitosamente.")
+                                st.rerun()
+
         st.markdown("#### Estado Físico Actual de Bloques en Campo")
         st.caption(
-            "Auditoría física de camas reales, área productiva y nivel de ocupación por bloque frente al Catálogo Maestro de Infraestructura en SQLite (camas_fisicas)."
+            "Auditoría física de camas reales, área productiva y nivel de ocupación por bloque frente al Catálogo Maestro de Infraestructura en SQLite (`maestro_camas_fisicas`)."
         )
 
         df_show_blocks = df_estado_actual.copy()
@@ -919,8 +958,8 @@ def render_ocupacion_module(db):
         if not todas_cedulas:
             st.info(
                 "**No hay camas registradas en el Inventario Vivo:**\n\n"
-                "Para emitir cédulas de identificación física, cargue el plano de siembras en el Dashboard "
-                "o verifique la tabla `siembras_activas` en la base de datos."
+                "Para emitir cédulas de identificación física, cargue el Plano de Siembra Actual "
+                "en la pestaña **Censo Físico de Bloques**."
             )
         else:
             tot_camas = len(todas_cedulas)

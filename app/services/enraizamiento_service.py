@@ -35,11 +35,7 @@ def asegurar_sincronizacion_pedido_y_plan_detallado(db: Session = None, archivo_
         count_det = db.query(PlanAprobadoDetallado).count()
         count_ped = db.query(PedidoConsolidado).count()
         if count_det == 0 and count_ped > 0:
-            sincronizar_plan_detallado_desde_pedido_master(
-                master_filepath=archivo_pedido if (archivo_pedido and os.path.exists(archivo_pedido)) else None,
-                detailed_filepath="Plan_Aprobado_Detallado.csv",
-                db=db
-            )
+            sincronizar_plan_detallado_desde_pedido_master(db=db)
     except Exception:
         pass
     finally:
@@ -70,11 +66,6 @@ except Exception:
     TOTAL_HORAS_SEMANA_ESTANDAR = 42.0
     TOTAL_HORAS_SEMANA_TEMPORADA = 47.0
 
-ARCHIVO_INVENTARIO_RECEPCION = "Recepcion_Inventario_Esquejes.csv"
-ARCHIVO_INVENTARIO_LUNES = "Inventario_Esquejes_Lunes.csv"
-ARCHIVO_EJECUCION_REAL = "Ejecucion_Real_Enraizamiento.csv"
-ARCHIVO_CIERRE_ENRAIZAMIENTO = "Cierre_Semanal_Enraizamiento.csv"
-
 def calcular_bandejas_redondeadas(esquejes: float) -> int:
     """
     Calcula el número de bandejas de 112 cavidades redondeando al entero más cercano (round).
@@ -95,7 +86,6 @@ HORAS_JORNADA = {
     "Sábado": 5.0,      # 6:00 am - 11:00 am (5.0h sin almuerzo = 5.0h)
     "Domingo": 0.0      # 0h estándar (descanso protegido)
 }
-TOTAL_HORAS_SEMANA_ESTANDAR = sum(HORAS_JORNADA.values()) # 42.0 horas efectivas
 
 # Jornada en Temporada Pico (Domingo activo)
 HORAS_JORNADA_TEMPORADA = {
@@ -107,12 +97,6 @@ HORAS_JORNADA_TEMPORADA = {
     "Sábado": 5.0,
     "Domingo": 5.0      # 5.0h activas en temporadas pico (San Valentín / Madres)
 }
-TOTAL_HORAS_SEMANA_TEMPORADA = sum(HORAS_JORNADA_TEMPORADA.values()) # 47.0 horas efectivas
-
-# Rendimientos Estándar de Mano de Obra (Esquejes / Hora)
-RENDIMIENTO_NORMAL = 2016.0         # 18 bandejas/hora (1 cada 3.33 min)
-RENDIMIENTO_REFUERZO = 1700.0       # 15.2 bandejas/hora (1 cada 3.95 min)
-RENDIMIENTO_APRENDIZAJE = 1000.0    # 8.9 bandejas/hora (1 cada 6.72 min)
 
 def normalizar_codigo_semana(val) -> str:
     """Normaliza cualquier representación de semana (ej. 202640.0, 'S202640', 202640, '2640', 'S2640') al estándar canónico YYYYWW."""
@@ -286,12 +270,6 @@ def obtener_semanas_enraizamiento_disponibles(
         except Exception:
             df_det = pd.DataFrame()
 
-        if df_det.empty and os.path.exists("Plan_Aprobado_Detallado.csv"):
-            try:
-                df_det = pd.read_csv("Plan_Aprobado_Detallado.csv")
-            except Exception:
-                df_det = pd.DataFrame()
-
         if not df_det.empty:
             try:
                 if correr_variedades:
@@ -379,8 +357,7 @@ def obtener_semanas_enraizamiento_disponibles(
 
     # Modo plataforma base o fallback consultando SQLite directamente
     try:
-        ped_src = archivo_pedido if (archivo_pedido and os.path.exists(archivo_pedido)) else None
-        df_mrp = generar_plan_mva(filepath=ped_src, week_is="Pedido")
+        df_mrp = generar_plan_mva(filepath=None, week_is="Pedido")
         if df_mrp.empty or 'Semana_Siembra' not in df_mrp.columns:
             return []
 
@@ -795,12 +772,6 @@ def generar_plano_enraizamiento_semanal(
         except Exception:
             df_all = pd.DataFrame()
 
-        if df_all.empty and os.path.exists("Plan_Aprobado_Detallado.csv"):
-            try:
-                df_all = pd.read_csv("Plan_Aprobado_Detallado.csv")
-            except Exception:
-                df_all = pd.DataFrame()
-
         if not df_all.empty:
             try:
                 for c_sem in ['Semana_Siembra', 'Semana_Enraizamiento', 'Semana_Cosecha']:
@@ -820,7 +791,8 @@ def generar_plano_enraizamiento_semanal(
                     if not df_sem.empty:
                         df_sem['Esquejes_Para_Siembra (Final)'] = (df_sem['Esquejes'] * factor_expansion).round().astype(int)
                 else:
-                    sem_s_int = int(float(sem_siembra)) if str(sem_siembra).isdigit() else 202640
+                    _iso_fb = date.today().isocalendar()
+                    sem_s_int = int(float(sem_siembra)) if str(sem_siembra).isdigit() else int(f"{_iso_fb[0]}{_iso_fb[1]:02d}")
                     df_sem = df_all[df_all['Semana_Siembra'].astype(str) == str(sem_s_int)].copy()
                     if not df_sem.empty:
                         df_sem['Esquejes_Para_Siembra (Final)'] = (df_sem['Esquejes'] * factor_expansion).round().astype(int)
@@ -828,8 +800,7 @@ def generar_plano_enraizamiento_semanal(
                 pass
 
     if df_sem.empty:
-        ped_src = archivo_pedido if (archivo_pedido and os.path.exists(archivo_pedido)) else None
-        df_mrp = generar_plan_mva(filepath=ped_src, week_is="Pedido")
+        df_mrp = generar_plan_mva(filepath=None, week_is="Pedido")
         if df_mrp.empty or 'Semana_Siembra' not in df_mrp.columns:
             return {"error": "El pedido consolidado no contiene órdenes de siembra válidas en SQLite."}
 
@@ -1121,14 +1092,16 @@ def generar_plano_enraizamiento_semanal(
     try:
         import sqlite3
         conn_canc = sqlite3.connect("data/planeacion.db")
-        df_canc_vig = pd.read_sql(
-            "SELECT variedad as Variedad, semana_clavado as Semana_Clavado, semana_cancelacion as Semana_Cancelacion, "
-            "semana_siembra as Semana_Siembra, esquejes_a_cancelar as Esquejes_a_Cancelar, severidad_sop as Severidad_SOP, "
-            "accion_operativa as Accion_Operativa, motivo_gobernanza as Motivo_Gobernanza, descontar_plano as Descontar_Plano "
-            "FROM cancelaciones_sop WHERE estado = 'VIGENTE'",
-            conn_canc
-        )
-        conn_canc.close()
+        try:
+            df_canc_vig = pd.read_sql(
+                "SELECT variedad as Variedad, semana_clavado as Semana_Clavado, semana_cancelacion as Semana_Cancelacion, "
+                "semana_siembra as Semana_Siembra, esquejes_a_cancelar as Esquejes_a_Cancelar, severidad_sop as Severidad_SOP, "
+                "accion_operativa as Accion_Operativa, motivo_gobernanza as Motivo_Gobernanza, descontar_plano as Descontar_Plano "
+                "FROM cancelaciones_sop WHERE estado = 'VIGENTE'",
+                conn_canc
+            )
+        finally:
+            conn_canc.close()
         if not df_canc_vig.empty:
                 sem_e_norm = normalizar_codigo_semana(semana_enraizamiento)
                 
@@ -1473,10 +1446,12 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
 
     elements = []
 
-    sem_e = res_plano.get("semana_enraizamiento_label", "S2643")
-    sem_s = res_plano.get("semana_siembra_label", "S2646")
-    sem_c = res_plano.get("semana_cosecha_label", "S2704")
-    temp = res_plano.get("temporada", "San Valentín")
+    _iso_now = date.today().isocalendar()
+    _sem_now = f"{_iso_now[0]}{_iso_now[1]:02d}"
+    sem_e = res_plano.get("semana_enraizamiento_label", f"S{_sem_now[2:]}")
+    sem_s = res_plano.get("semana_siembra_label", f"S{sumar_semanas_iso(_sem_now, SEMANAS_ENRAIZAMIENTO)[2:]}")
+    sem_c = res_plano.get("semana_cosecha_label", f"S{sumar_semanas_iso(_sem_now, 15)[2:]}")
+    temp = res_plano.get("temporada", "Regular")
     kpis = res_plano.get("kpis", {})
     mano = res_plano.get("resumen_mano_obra", {})
     tot_esq = kpis.get("total_esquejes", 0)
@@ -1570,8 +1545,8 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
                 else:
                     ejec_box = Paragraph("<font color='#2e7d32'><b>COMPENSADO</b></font>", tc_center)
             else:
-                # Recuadro claro para anotar con esfero
-                ejec_box = Paragraph("<font color='#555555'>[ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; ]</font>", tc_box_input)
+                # Espacio limpio en blanco para anotar con esfero sin corchetes
+                ejec_box = Paragraph("", tc_box_input)
 
             var_txt = str(r['Variedad']).strip()
             obs_cell = Paragraph("", tc_style)
@@ -1720,12 +1695,6 @@ def obtener_datos_comparativos_enraizamiento_y_camas(
     except Exception:
         df_det = pd.DataFrame()
 
-    if df_det.empty and os.path.exists("Plan_Aprobado_Detallado.csv"):
-        try:
-            df_det = pd.read_csv("Plan_Aprobado_Detallado.csv")
-        except Exception:
-            df_det = pd.DataFrame()
-
     if not df_det.empty:
         try:
             if correr_variedades:
@@ -1871,36 +1840,24 @@ def obtener_datos_comparativos_enraizamiento_y_camas(
                     df_enr_act['Semana_Siembra'] = df_enr_act.apply(_res_siem, axis=1)
                     df_enr_act = df_enr_act[df_enr_act['Semana_Siembra'].str.len() >= 6]
             if not df_enr_act.empty and max_sem_ej > 0:
-                archivo_ped_master = "PedidoConsolidado_master.xlsx"
-                if os.path.exists(archivo_ped_master):
-                    from app.services.mva_service import iso_add_weeks
-                    df_mva_ped = generar_plan_mva(archivo_ped_master, week_is="Pedido")
-                    df_mva_ped['Semana_Enraizamiento'] = df_mva_ped['Semana_Siembra'].apply(lambda s: iso_add_weeks(str(s).split('.')[0], -3))
-                    df_mva_ped['Sem_Enr_Int'] = pd.to_numeric(df_mva_ped['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
-                    df_fut = df_mva_ped[df_mva_ped['Sem_Enr_Int'] > max_sem_ej].copy()
-                    df_fut['Esquejes_Para_Siembra (Final)'] = df_fut['Esquejes_Para_Siembra (Final)']
-                else:
-                    df_det_raw['Sem_Enr_Int'] = pd.to_numeric(df_det_raw['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
-                    df_fut = df_det_raw[df_det_raw['Sem_Enr_Int'] > max_sem_ej].copy() if 'Semana_Enraizamiento' in df_det_raw.columns else df_det_raw.copy()
-                    df_fut['Esquejes_Para_Siembra (Final)'] = df_fut['Esquejes']
+                df_det_raw['Sem_Enr_Int'] = pd.to_numeric(df_det_raw['Semana_Enraizamiento'], errors='coerce').fillna(0).astype(int)
+                df_fut = df_det_raw[df_det_raw['Sem_Enr_Int'] > max_sem_ej].copy() if 'Semana_Enraizamiento' in df_det_raw.columns else df_det_raw.copy()
+                df_fut['Esquejes_Para_Siembra (Final)'] = df_fut['Esquejes']
                 cols_u = ['Flor', 'Color', 'Variedad', 'Semana_Siembra', 'Esquejes_Para_Siembra (Final)']
                 b_proj = [df_enr_act[[c for c in cols_u if c in df_enr_act.columns]],
                           df_fut[[c for c in cols_u if c in df_fut.columns]]]
                 df_det_all = pd.concat(b_proj, ignore_index=True)
             else:
-                archivo_ped_master = "PedidoConsolidado_master.xlsx"
-                if os.path.exists(archivo_ped_master):
-                    df_det_all = generar_plan_mva(archivo_ped_master, week_is="Pedido")
-                else:
-                    df_det_all = df_det_raw.copy()
-                    df_det_all['Esquejes_Para_Siembra (Final)'] = df_det_all['Esquejes']
+                df_det_all = df_det_raw.copy()
+                df_det_all['Esquejes_Para_Siembra (Final)'] = df_det_all['Esquejes']
             df_proj_all = proyectar_cosecha_desde_mva(df_det_all, db)
             cols_sem_c = sorted([c for c in df_proj_all.columns if str(c).startswith('202')])
             tot_cosecha_sem = df_proj_all[cols_sem_c].sum()
 
             plan_prod_dict = {}
-            if os.path.exists("Plan_Aprobado.csv"):
-                df_pa = pd.read_csv("Plan_Aprobado.csv")
+            from app.services.database_sync_service import obtener_plan_aprobado_df
+            df_pa = obtener_plan_aprobado_df(db=db)
+            if not df_pa.empty:
                 col_cap = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_pa.columns else 'Suma de Tallos'
                 if 'Semana' in df_pa.columns:
                     for s_raw, val in df_pa.groupby('Semana')[col_cap].sum().items():
@@ -2127,17 +2084,16 @@ def cargar_inventario_recepcion(semana_enraizamiento: str = None, db: Session = 
         "Bandejas_112_Disponibles", "Esquejes_Clavados_Reales", "Remanente_Final"
     ]
 
-    archivo_fuente = ARCHIVO_INVENTARIO_RECEPCION if os.path.exists(ARCHIVO_INVENTARIO_RECEPCION) else ARCHIVO_INVENTARIO_LUNES
+    try:
+        from app.services.database_sync_service import obtener_inventario_esquejes_df
+        df = obtener_inventario_esquejes_df()
+        if df is not None and not df.empty:
+            df['Semana_Enraizamiento'] = df['Semana_Enraizamiento'].astype(str).apply(normalizar_codigo_semana)
+            if semana_enraizamiento:
+                sem_target = normalizar_codigo_semana(semana_enraizamiento)
+                df = df[df['Semana_Enraizamiento'] == sem_target].copy()
 
-    if os.path.exists(archivo_fuente):
-        try:
-            df = pd.read_csv(archivo_fuente)
-            if df is not None and not df.empty:
-                df['Semana_Enraizamiento'] = df['Semana_Enraizamiento'].astype(str)
-                if semana_enraizamiento:
-                    df = df[df['Semana_Enraizamiento'] == str(semana_enraizamiento)].copy()
-
-                if not df.empty:
+            if not df.empty:
                     # Sincronización de nombres Recepción / Recibidos
                     if 'Esquejes_Recepcion' not in df.columns and 'Esquejes_Recibidos' in df.columns:
                         df['Esquejes_Recepcion'] = df['Esquejes_Recibidos']
@@ -2190,8 +2146,8 @@ def cargar_inventario_recepcion(semana_enraizamiento: str = None, db: Session = 
                     ]
                     cols_final = [c for c in cols_order if c in df.columns]
                     return df[cols_final]
-        except Exception:
-            pass
+    except Exception:
+        pass
 
     return pd.DataFrame(columns=[
         "Semana_Enraizamiento", "Fecha_Ingreso", "Flor", "Color", "Variedad",
@@ -2310,25 +2266,9 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
         if 'Variedad' in df_to_save.columns:
             df_to_save = df_to_save.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
 
-        for arch in [ARCHIVO_INVENTARIO_RECEPCION, ARCHIVO_INVENTARIO_LUNES]:
-            if os.path.exists(arch):
-                try:
-                    df_existente = pd.read_csv(arch)
-                    if 'Semana_Enraizamiento' in df_existente.columns:
-                        df_existente['Semana_Enraizamiento'] = df_existente['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
-                    df_otras = df_existente[df_existente['Semana_Enraizamiento'] != sem]
-                    df_final = pd.concat([df_otras, df_to_save], ignore_index=True)
-                    if 'Variedad' in df_final.columns:
-                        df_final = df_final.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
-                except Exception:
-                    df_final = df_to_save
-            else:
-                df_final = df_to_save
-            df_final.to_csv(arch, index=False, encoding='utf-8')
-
-        # Sincronizar automáticamente con Plan_Aprobado_Detallado.csv para mantener alineada la proyección de 52 semanas
+        # Sincronizar automáticamente con plan_aprobado_detallado en SQLite
         try:
-            sincronizar_plan_detallado_con_inventario_ajustado(sem, df_to_save)
+            sincronizar_plan_detallado_con_inventario_ajustado(sem, df_to_save, db=db)
         except Exception:
             pass
 
@@ -2358,7 +2298,8 @@ def precargar_inventario_desde_plano(res_plano: dict) -> pd.DataFrame:
     if df_det.empty:
         return pd.DataFrame()
     
-    sem_e = str(res_plano.get('semana_enraizamiento', '202643'))
+    _iso_now = date.today().isocalendar()
+    sem_e = str(res_plano.get('semana_enraizamiento') or f"{_iso_now[0]}{_iso_now[1]:02d}")
     today_str = date.today().strftime('%Y-%m-%d')
 
     grp = df_det.groupby(['Flor', 'Color', 'Variedad']).agg(
@@ -2368,15 +2309,16 @@ def precargar_inventario_desde_plano(res_plano: dict) -> pd.DataFrame:
     grp['Semana_Enraizamiento'] = sem_e
     grp['Fecha_Ingreso'] = today_str
 
-    # Arrastrar remanente de la semana previa automáticamente
-    sem_ant = restar_semanas_iso(sem_e, 1)
+    # Arrastrar remanente de la semana previa automáticamente desde SQLite (SSOT)
+    sem_ant = normalizar_codigo_semana(restar_semanas_iso(sem_e, 1))
     remanentes_previos = {}
     reprogramados_previos = {}
-    for arch in [ARCHIVO_INVENTARIO_RECEPCION, ARCHIVO_CIERRE_ENRAIZAMIENTO, ARCHIVO_INVENTARIO_LUNES]:
-        if os.path.exists(arch):
-            try:
-                df_hist = pd.read_csv(arch)
-                df_ant = df_hist[df_hist['Semana_Enraizamiento'].astype(str) == str(sem_ant)]
+    try:
+        from app.services.database_sync_service import obtener_inventario_esquejes_df, obtener_cierre_enraizamiento_df
+        for df_hist in [obtener_inventario_esquejes_df(), obtener_cierre_enraizamiento_df()]:
+            if df_hist is not None and not df_hist.empty and 'Semana_Enraizamiento' in df_hist.columns:
+                df_hist['Semana_Enraizamiento'] = df_hist['Semana_Enraizamiento'].astype(str).apply(normalizar_codigo_semana)
+                df_ant = df_hist[df_hist['Semana_Enraizamiento'] == str(sem_ant)]
                 if not df_ant.empty:
                     for _, r_a in df_ant.iterrows():
                         v = str(r_a.get('Variedad', '')).strip()
@@ -2387,8 +2329,8 @@ def precargar_inventario_desde_plano(res_plano: dict) -> pd.DataFrame:
                         if rep > 0:
                             reprogramados_previos[v] = max(reprogramados_previos.get(v, 0), rep)
                     break
-            except Exception:
-                pass
+    except Exception:
+        pass
 
     grp['Stock_Cuarto_Frio'] = grp['Variedad'].apply(lambda v: remanentes_previos.get(str(v).strip(), 0))
     # Incorporar reprogramaciones de la semana anterior a la demanda
@@ -2538,7 +2480,7 @@ def sincronizar_plan_detallado_con_inventario_ajustado(
     Asegura que los módulos de Siembras, ForeCast a 52 semanas y Ocupación operen
     con la información 100% viva y unificada.
     """
-    if df_inventario is None or df_inventario.empty or not os.path.exists(detailed_file):
+    if df_inventario is None or df_inventario.empty:
         return False
     try:
         def clean_sem_str(val):
@@ -2550,8 +2492,9 @@ def sincronizar_plan_detallado_con_inventario_ajustado(
                 return str(val).strip().replace('S', '')
 
         sem_e = clean_sem_str(semana_enraizamiento)
-        df_det = pd.read_csv(detailed_file)
-        if 'Variedad' not in df_det.columns:
+        from app.services.database_sync_service import obtener_plan_aprobado_detallado_df, sincronizar_plan_aprobado_detallado
+        df_det = obtener_plan_aprobado_detallado_df(db=db)
+        if df_det.empty or 'Variedad' not in df_det.columns:
             return False
 
         if 'Semana_Enraizamiento' not in df_det.columns:
@@ -2610,15 +2553,10 @@ def sincronizar_plan_detallado_con_inventario_ajustado(
             df_det = pd.concat([df_det, df_new], ignore_index=True)
 
         df_det = df_det.drop(columns=['Sem_Enr_Clean', 'Var_Norm'], errors='ignore')
-        try:
-            df_det.to_csv(detailed_file, index=False)
-        except Exception:
-            pass
 
-        # Sincronizar atómicamente SQLite plan_aprobado_detallado
+        # Sincronizar atómicamente SQLite plan_aprobado_detallado (SSOT)
         try:
-            from app.services.database_sync_service import sincronizar_plan_aprobado_detallado
-            sincronizar_plan_aprobado_detallado(db=db, forzar=True, file_path=detailed_file)
+            sincronizar_plan_aprobado_detallado(db=db, forzar=True, df=df_det)
         except Exception as e_sql:
             logger.warning(f"Aviso sync SQLite plan_aprobado_detallado tras inventario: {e_sql}")
 
@@ -2975,31 +2913,15 @@ def aprobar_ejecucion_y_descontar_inventario(
             df_inv.loc[idx, 'Remanente_Final'] = rem_final
             df_inv.loc[idx, 'Estado_Aprobacion'] = "✅ Aprobado y Descontado"
 
-        # 3. Guardar en archivo de inventario y cierre
+        # 3. Guardar en inventario SQLite
         guardar_inventario_recepcion(df_inv, semana_enraizamiento=sem)
-        
-        # Guardar en Cierre_Semanal_Enraizamiento.csv con idempotencia estricta
+
         sem_norm = normalizar_codigo_semana(sem)
         df_inv['Semana_Enraizamiento'] = sem_norm
         if 'Variedad' in df_inv.columns:
             df_inv = df_inv.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
 
-        if os.path.exists(ARCHIVO_CIERRE_ENRAIZAMIENTO):
-            try:
-                df_cierre = pd.read_csv(ARCHIVO_CIERRE_ENRAIZAMIENTO)
-                if 'Semana_Enraizamiento' in df_cierre.columns:
-                    df_cierre['Semana_Enraizamiento'] = df_cierre['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
-                df_otras = df_cierre[df_cierre['Semana_Enraizamiento'] != sem_norm]
-                df_cierre_final = pd.concat([df_otras, df_inv], ignore_index=True)
-                if 'Variedad' in df_cierre_final.columns:
-                    df_cierre_final = df_cierre_final.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
-            except Exception:
-                df_cierre_final = df_inv
-        else:
-            df_cierre_final = df_inv
-        df_cierre_final.to_csv(ARCHIVO_CIERRE_ENRAIZAMIENTO, index=False, encoding='utf-8')
-
-        # Persistencia en SQLite tabla cierre_enraizamiento
+        # Persistencia en SQLite tabla cierre_enraizamiento + rollover a siguiente semana en inventario_esquejes
         try:
             from app.models.models import CierreEnraizamiento
             session = SessionLocal()
@@ -3022,6 +2944,19 @@ def aprobar_ejecucion_y_descontar_inventario(
                         observaciones=str(r_cierre.get('Observaciones', ''))
                     )
                     session.add(c_obj)
+
+                # Rollover a la siguiente semana en inventario_esquejes (SQLite)
+                sem_sig_norm = normalizar_codigo_semana(sem_sig)
+                remanentes_dict = df_inv.set_index('Variedad')['Remanente_Final'].to_dict() if 'Variedad' in df_inv.columns else {}
+                inv_sig = session.query(InventarioEsquejes).filter(
+                    InventarioEsquejes.semana_enraizamiento == str(sem_sig_norm)
+                ).all()
+                for item_sig in inv_sig:
+                    v_s = str(item_sig.variedad or "").strip()
+                    if v_s in remanentes_dict:
+                        item_sig.stock_cuarto_frio = int(remanentes_dict[v_s])
+                        item_sig.total_disponible = int(item_sig.stock_cuarto_frio) + int(item_sig.esquejes_recepcion or 0) - int(item_sig.bajas_descartes or 0)
+
                 session.commit()
             except Exception as e_sqlcierre:
                 session.rollback()
@@ -3030,23 +2965,6 @@ def aprobar_ejecucion_y_descontar_inventario(
                 session.close()
         except Exception:
             pass
-
-        # Rollover a la siguiente semana: Si ya existe en Recepcion_Inventario_Esquejes.csv, actualizar Stock_Cuarto_Frio
-        if os.path.exists(ARCHIVO_INVENTARIO_RECEPCION):
-            try:
-                df_rec = pd.read_csv(ARCHIVO_INVENTARIO_RECEPCION)
-                df_rec['Semana_Enraizamiento'] = df_rec['Semana_Enraizamiento'].astype(str)
-                mask_sig = df_rec['Semana_Enraizamiento'] == str(sem_sig)
-                if mask_sig.any():
-                    remanentes_dict = df_inv.set_index('Variedad')['Remanente_Final'].to_dict()
-                    for idx_r in df_rec[mask_sig].index:
-                        v = str(df_rec.loc[idx_r, 'Variedad']).strip()
-                        if v in remanentes_dict:
-                            df_rec.loc[idx_r, 'Stock_Cuarto_Frio'] = remanentes_dict[v]
-                            df_rec.loc[idx_r, 'Total_Disponible'] = df_rec.loc[idx_r, 'Stock_Cuarto_Frio'] + df_rec.loc[idx_r, 'Esquejes_Recepcion'] - df_rec.loc[idx_r, 'Bajas_Descartes']
-                    df_rec.to_csv(ARCHIVO_INVENTARIO_RECEPCION, index=False, encoding='utf-8')
-            except Exception:
-                pass
 
         tot_clav = int(df_inv['Esquejes_Clavados_Reales'].sum())
         tot_rem = int(df_inv['Remanente_Final'].sum())
@@ -3110,37 +3028,6 @@ def cargar_ejecucion_real(semana_enraizamiento: str = None, db: Session = None) 
                 session.close()
     except Exception:
         pass
-    cols_str = ["Semana_Enraizamiento", "Dia_Clavado", "Fecha_Clavado", "Flor", "Color", "Variedad", "Bloque_Destino", "Semana_Siembra_Proyectada", "Estado", "Observaciones"]
-    cols_int = ["Bandejas_Programadas", "Esquejes_Programados", "Bandejas_Reales", "Esquejes_Reales"]
-    cols_float = ["Camas_Reales", "Cumplimiento_Pct"]
-
-    if os.path.exists(ARCHIVO_EJECUCION_REAL):
-        try:
-            df = pd.read_csv(ARCHIVO_EJECUCION_REAL)
-            if df is not None and not df.empty:
-                if 'Semana_Enraizamiento' in df.columns:
-                    df['Semana_Enraizamiento'] = df['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
-                if 'Semana_Siembra_Proyectada' in df.columns:
-                    df['Semana_Siembra_Proyectada'] = df['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
-                
-                # Descartar filas residuales sin semana válida
-                df = df[df['Semana_Enraizamiento'].str.len() >= 6]
-
-                if semana_enraizamiento:
-                    sem_busqueda = normalizar_codigo_semana(semana_enraizamiento)
-                    df = df[df['Semana_Enraizamiento'] == sem_busqueda].copy()
-                for c in cols_str:
-                    if c in df.columns:
-                        df[c] = df[c].fillna("").astype(str)
-                for c in cols_int:
-                    if c in df.columns:
-                        df[c] = pd.to_numeric(df[c], errors='coerce').fillna(0).astype(int)
-                for c in cols_float:
-                    if c in df.columns:
-                        df[c] = pd.to_numeric(df[c], errors='coerce').fillna(0.0).astype(float)
-                return df
-        except Exception:
-            pass
     return pd.DataFrame(columns=[
         "Semana_Enraizamiento", "Dia_Clavado", "Fecha_Clavado", "Flor", "Color",
         "Variedad", "Bloque_Destino", "Bandejas_Programadas", "Esquejes_Programados",
@@ -3258,30 +3145,6 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
         except Exception as e_sqlej:
             logger.warning(f"Aviso SQLite ejecucion_enraizamiento: {e_sqlej}")
 
-        # 3. Sincronización Downstream en CSV (Ejecucion_Real_Enraizamiento.csv)
-        if os.path.exists(ARCHIVO_EJECUCION_REAL):
-            try:
-                df_existente = pd.read_csv(ARCHIVO_EJECUCION_REAL)
-                if not df_existente.empty and 'Semana_Enraizamiento' in df_existente.columns:
-                    df_existente['Semana_Enraizamiento'] = df_existente['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
-                    if 'Semana_Siembra_Proyectada' in df_existente.columns:
-                        df_existente['Semana_Siembra_Proyectada'] = df_existente['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
-                    # REEMPLAZAR: Excluir estrictamente la semana que se está guardando
-                    df_otras = df_existente[df_existente['Semana_Enraizamiento'] != sem].copy()
-                    df_otras = df_otras[df_otras['Semana_Enraizamiento'].str.len() >= 6]
-                    df_final = pd.concat([df_otras, df_copy], ignore_index=True)
-                else:
-                    df_final = df_copy
-            except Exception:
-                df_final = df_copy
-        else:
-            df_final = df_copy
-
-        # Idempotencia: deduplicar por (Semana_Enraizamiento, Variedad, Dia_Clavado)
-        if 'Variedad' in df_final.columns and 'Dia_Clavado' in df_final.columns:
-            df_final = df_final.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad', 'Dia_Clavado'], keep='last')
-
-        df_final.to_csv(ARCHIVO_EJECUCION_REAL, index=False, encoding='utf-8')
         try:
             from app.core.cache_manager import invalidate_all_sop_caches
             invalidate_all_sop_caches()
@@ -3302,18 +3165,20 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
     if df_det.empty:
         return pd.DataFrame()
 
-    sem_e = str(res_plano.get('semana_enraizamiento', '202643'))
+    _iso_now = date.today().isocalendar()
+    sem_e = str(res_plano.get('semana_enraizamiento') or f"{_iso_now[0]}{_iso_now[1]:02d}")
     sem_s = str(res_plano.get('semana_siembra', sumar_semanas_iso(sem_e, SEMANAS_ENRAIZAMIENTO)))
     today_str = date.today().strftime('%Y-%m-%d')
 
-    # Arrastrar reprogramaciones previas de la semana anterior para conciliar al 100% con inventario
-    sem_ant = restar_semanas_iso(sem_e, 1)
+    # Arrastrar reprogramaciones previas de la semana anterior desde SQLite (SSOT)
+    sem_ant = normalizar_codigo_semana(restar_semanas_iso(sem_e, 1))
     reprogramados_previos = {}
-    for arch in [ARCHIVO_INVENTARIO_RECEPCION, ARCHIVO_CIERRE_ENRAIZAMIENTO, ARCHIVO_INVENTARIO_LUNES]:
-        if os.path.exists(arch):
-            try:
-                df_hist = pd.read_csv(arch)
-                df_ant = df_hist[df_hist['Semana_Enraizamiento'].astype(str) == str(sem_ant)]
+    try:
+        from app.services.database_sync_service import obtener_inventario_esquejes_df, obtener_cierre_enraizamiento_df
+        for df_hist in [obtener_inventario_esquejes_df(), obtener_cierre_enraizamiento_df()]:
+            if df_hist is not None and not df_hist.empty and 'Semana_Enraizamiento' in df_hist.columns:
+                df_hist['Semana_Enraizamiento'] = df_hist['Semana_Enraizamiento'].astype(str).apply(normalizar_codigo_semana)
+                df_ant = df_hist[df_hist['Semana_Enraizamiento'] == str(sem_ant)]
                 if not df_ant.empty:
                     for _, r_a in df_ant.iterrows():
                         v = str(r_a.get('Variedad', '')).strip()
@@ -3321,8 +3186,8 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
                         if rep > 0:
                             reprogramados_previos[v] = max(reprogramados_previos.get(v, 0), rep)
                     break
-            except Exception:
-                pass
+    except Exception:
+        pass
 
     rows = []
     reprog_asignadas = set()
@@ -3546,9 +3411,6 @@ def procesar_carga_masiva_ejecucion(df_input: pd.DataFrame, db: Session = None) 
             total_esq_guardados += int(df_sem_consolidado['Esquejes_Reales'].sum())
             total_ban_guardadas += int(df_sem_consolidado['Bandejas_Reales'].sum())
 
-        if close_sess:
-            session.close()
-
         return {
             "exito": True,
             "semanas": semanas_cargadas,
@@ -3558,6 +3420,9 @@ def procesar_carga_masiva_ejecucion(df_input: pd.DataFrame, db: Session = None) 
         }
     except Exception as e:
         return {"exito": False, "mensaje": str(e)}
+    finally:
+        if close_sess:
+            session.close()
 
 
 def cargar_historico_enraizamiento(tipo_registro: str = "cierres", db: Session = None) -> pd.DataFrame:
@@ -3581,23 +3446,65 @@ def cargar_historico_enraizamiento(tipo_registro: str = "cierres", db: Session =
                 if df_db is not None and not df_db.empty:
                     return df_db
             else:
-                # Cierres directamente desde la tabla CierreEnraizamiento
+                # Cierres consolidados: cruzar CierreEnraizamiento (inventario) con EjecucionEnraizamiento (programado vs real)
                 cierres_db = session.query(CierreEnraizamiento).all()
+                df_ej_all = cargar_ejecucion_real(semana_enraizamiento=None, db=session)
+
+                ej_agg = {}
+                if df_ej_all is not None and not df_ej_all.empty:
+                    df_ej_tmp = df_ej_all.copy()
+                    df_ej_tmp['Semana_Enraizamiento'] = df_ej_tmp['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
+                    df_ej_tmp['var_key'] = df_ej_tmp['Variedad'].astype(str).str.strip().str.lower()
+                    for col_n in ['Bandejas_Programadas', 'Esquejes_Programados', 'Bandejas_Reales', 'Esquejes_Reales']:
+                        if col_n not in df_ej_tmp.columns:
+                            df_ej_tmp[col_n] = 0
+                        df_ej_tmp[col_n] = pd.to_numeric(df_ej_tmp[col_n], errors='coerce').fillna(0).astype(int)
+                    grp_ej = df_ej_tmp.groupby(['Semana_Enraizamiento', 'var_key'], as_index=False).agg({
+                        'Bandejas_Programadas': 'sum',
+                        'Esquejes_Programados': 'sum',
+                        'Bandejas_Reales': 'sum',
+                        'Esquejes_Reales': 'sum'
+                    })
+                    for _, re in grp_ej.iterrows():
+                        ej_agg[(str(re['Semana_Enraizamiento']), str(re['var_key']))] = {
+                            'Bandejas_Programadas': int(re['Bandejas_Programadas']),
+                            'Esquejes_Programados': int(re['Esquejes_Programados']),
+                            'Bandejas_Reales': int(re['Bandejas_Reales']),
+                            'Esquejes_Reales': int(re['Esquejes_Reales']),
+                        }
+
                 if cierres_db:
                     rows = []
                     for c in cierres_db:
+                        sem_k = normalizar_codigo_semana(c.semana_enraizamiento)
+                        var_s = str(c.variedad or '').strip()
+                        ej_info = ej_agg.get((sem_k, var_s.lower()), {})
+                        esq_prog = ej_info.get('Esquejes_Programados', int(c.esquejes_requeridos or 0))
+                        ban_prog = ej_info.get('Bandejas_Programadas', calcular_bandejas_redondeadas(esq_prog))
+                        esq_real = ej_info.get('Esquejes_Reales', 0)
+                        ban_real = ej_info.get('Bandejas_Reales', calcular_bandejas_redondeadas(esq_real))
+                        tot_disp = int(c.total_disponible or 0)
+                        dif_ej = esq_real - esq_prog
+                        cump_pct = round((esq_real / esq_prog) * 100.0, 1) if esq_prog > 0 else (100.0 if esq_real > 0 else 0.0)
                         rows.append({
-                            "Semana_Enraizamiento": str(c.semana_enraizamiento),
+                            "Semana_Enraizamiento": sem_k,
                             "Fecha_Ingreso": str(c.fecha_ingreso or ''),
                             "Flor": str(c.flor or ''),
                             "Color": str(c.color or ''),
-                            "Variedad": str(c.variedad or ''),
+                            "Variedad": var_s,
+                            "Bandejas_Programadas": ban_prog,
+                            "Esquejes_Programados": esq_prog,
+                            "Bandejas_Reales": ban_real,
+                            "Esquejes_Reales": esq_real,
+                            "Diferencia_Ejecucion": dif_ej,
+                            "Cumplimiento_Pct": cump_pct,
                             "Stock_Cuarto_Frio": int(c.stock_cuarto_frio or 0),
                             "Esquejes_Recepcion": int(c.esquejes_recepcion or 0),
                             "Bajas_Descartes": int(c.bajas_descartes or 0),
-                            "Total_Disponible": int(c.total_disponible or 0),
+                            "Total_Disponible": tot_disp,
                             "Esquejes_Requeridos": int(c.esquejes_requeridos or 0),
                             "Diferencia_Saldo": int(c.diferencia or 0),
+                            "Remanente_Final": max(0, tot_disp - esq_real),
                             "Observaciones": str(c.observaciones or '')
                         })
                     df_res = pd.DataFrame(rows)
@@ -3610,76 +3517,156 @@ def cargar_historico_enraizamiento(tipo_registro: str = "cierres", db: Session =
         logger.warning(f"Error consultando histórico en SQLite: {e_sql}")
 
     # Fallback downstream si aún no existen registros
-    if "ejecuci" in tipo_registro.lower():
-        arch = ARCHIVO_EJECUCION_REAL
-    elif "inventario" in tipo_registro.lower() or "recepci" in tipo_registro.lower():
-        arch = ARCHIVO_INVENTARIO_RECEPCION
-    else:
-        arch = ARCHIVO_CIERRE_ENRAIZAMIENTO
-
-    if not os.path.exists(arch):
-        return pd.DataFrame()
     try:
-        df = pd.read_csv(arch)
-        if 'Semana_Enraizamiento' in df.columns:
+        from app.services.database_sync_service import (
+            obtener_ejecucion_enraizamiento_df,
+            obtener_inventario_esquejes_df,
+            obtener_cierre_enraizamiento_df,
+        )
+        if "ejecuci" in tipo_registro.lower():
+            df = obtener_ejecucion_enraizamiento_df()
+        elif "inventario" in tipo_registro.lower() or "recepci" in tipo_registro.lower():
+            df = obtener_inventario_esquejes_df()
+        else:
+            df = obtener_cierre_enraizamiento_df()
+        if df is not None and not df.empty and 'Semana_Enraizamiento' in df.columns:
             df['Semana_Enraizamiento'] = df['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
-        return df
+        return df if df is not None else pd.DataFrame()
     except Exception as e:
-        logger.error(f"Error al cargar historico ({arch}): {e}")
+        logger.error(f"Error al cargar historico ({tipo_registro}): {e}")
         return pd.DataFrame()
 
 
 def guardar_correccion_historica(tipo_registro: str, df_corregido: pd.DataFrame, semana: str = None) -> bool:
     """
-    Guarda o actualiza registros históricos aplicando idempotencia estricta (Upsert).
-    Garantiza que la modificación o reingreso no duplique registros para la misma semana y variedad.
+    Guarda o actualiza registros históricos directamente en SQLite (SSOT) aplicando idempotencia estricta.
     """
     if df_corregido is None or df_corregido.empty:
         return False
     try:
-        if "cierre" in tipo_registro.lower():
-            arch = ARCHIVO_CIERRE_ENRAIZAMIENTO
-            sub_keys = ['Semana_Enraizamiento', 'Variedad']
-        elif "ejecuci" in tipo_registro.lower():
-            arch = ARCHIVO_EJECUCION_REAL
-            sub_keys = ['Semana_Enraizamiento', 'Variedad', 'Dia_Clavado'] if 'Dia_Clavado' in df_corregido.columns else ['Semana_Enraizamiento', 'Variedad']
-        else:
-            arch = ARCHIVO_INVENTARIO_RECEPCION
-            sub_keys = ['Semana_Enraizamiento', 'Variedad']
-
         df_copy = df_corregido.copy()
         if 'Semana_Enraizamiento' in df_copy.columns:
             df_copy['Semana_Enraizamiento'] = df_copy['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
-        
-        valid_keys = [k for k in sub_keys if k in df_copy.columns]
-        if valid_keys:
-            df_copy = df_copy.drop_duplicates(subset=valid_keys, keep='last')
 
-        sems_en_copy = set(df_copy['Semana_Enraizamiento'].dropna().unique())
-        if semana and str(semana).strip() not in ['(Todas las Semanas)', '']:
-            sems_en_copy.add(normalizar_codigo_semana(semana))
+        sems_target = [normalizar_codigo_semana(s) for s in df_copy['Semana_Enraizamiento'].dropna().unique()] if 'Semana_Enraizamiento' in df_copy.columns else []
+        if not sems_target and semana and str(semana).strip() not in ['(Todas las Semanas)', '']:
+            sems_target = [normalizar_codigo_semana(semana)]
 
-        if os.path.exists(arch):
-            try:
-                df_exist = pd.read_csv(arch)
-                if 'Semana_Enraizamiento' in df_exist.columns:
-                    df_exist['Semana_Enraizamiento'] = df_exist['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
-                df_otras = df_exist[~df_exist['Semana_Enraizamiento'].isin(sems_en_copy)].copy()
-                df_final = pd.concat([df_otras, df_copy], ignore_index=True)
-            except Exception:
-                df_final = df_copy
+        if "ejecuci" in tipo_registro.lower():
+            for s in sems_target:
+                sub = df_copy[df_copy['Semana_Enraizamiento'] == s] if 'Semana_Enraizamiento' in df_copy.columns else df_copy
+                guardar_ejecucion_real(sub, semana_enraizamiento=s)
+        elif "inventario" in tipo_registro.lower() or "recepci" in tipo_registro.lower():
+            for s in sems_target:
+                sub = df_copy[df_copy['Semana_Enraizamiento'] == s] if 'Semana_Enraizamiento' in df_copy.columns else df_copy
+                guardar_inventario_recepcion(sub, semana_enraizamiento=s)
         else:
-            df_final = df_copy
-
-        if valid_keys and all(k in df_final.columns for k in valid_keys):
-            df_final = df_final.drop_duplicates(subset=valid_keys, keep='last')
-
-        df_final.to_csv(arch, index=False, encoding='utf-8')
-
-        if ('inventario' in tipo_registro.lower() or 'recepci' in tipo_registro.lower()) and os.path.exists(ARCHIVO_INVENTARIO_LUNES):
-            df_final.to_csv(ARCHIVO_INVENTARIO_LUNES, index=False, encoding='utf-8')
-
+            from app.models.models import CierreEnraizamiento
+            session = SessionLocal()
+            try:
+                for s in sems_target:
+                    if not str(s).strip().isdigit():
+                        continue
+                    sub = df_copy[df_copy['Semana_Enraizamiento'] == s] if 'Semana_Enraizamiento' in df_copy.columns else df_copy
+                    session.query(CierreEnraizamiento).filter(CierreEnraizamiento.semana_enraizamiento == int(s)).delete(synchronize_session=False)
+                    for _, r_c in sub.iterrows():
+                        session.add(CierreEnraizamiento(
+                            semana_enraizamiento=int(s),
+                            fecha_ingreso=str(r_c.get('Fecha_Ingreso', date.today().strftime('%Y-%m-%d'))),
+                            flor=str(r_c.get('Flor', '')),
+                            color=str(r_c.get('Color', '')),
+                            variedad=str(r_c.get('Variedad', '')),
+                            stock_cuarto_frio=int(pd.to_numeric(r_c.get('Stock_Cuarto_Frio', 0), errors='coerce') or 0),
+                            esquejes_recepcion=int(pd.to_numeric(r_c.get('Esquejes_Recepcion', 0), errors='coerce') or 0),
+                            bajas_descartes=int(pd.to_numeric(r_c.get('Bajas_Descartes', 0), errors='coerce') or 0),
+                            total_disponible=int(pd.to_numeric(r_c.get('Total_Disponible', 0), errors='coerce') or 0),
+                            esquejes_requeridos=int(pd.to_numeric(r_c.get('Esquejes_Requeridos', 0), errors='coerce') or 0),
+                            diferencia=int(pd.to_numeric(r_c.get('Diferencia_Saldo', 0), errors='coerce') or 0),
+                            observaciones=str(r_c.get('Observaciones', ''))
+                        ))
+                session.commit()
+            except Exception:
+                session.rollback()
+                raise
+            finally:
+                session.close()
         return True
     except Exception as e:
         logger.error(f"Error en guardar_correccion_historica: {e}")
         return False
+
+
+def obtener_catalogo_variedades_enraizamiento(db: Session = None) -> tuple[list[str], dict[str, tuple[str, str]]]:
+    """
+    Retorna (lista_nombres_ordenados, mapa_variedad_lower) desde SQLite (tabla variedades).
+    Cada entrada en mapa_variedad_lower mapea nombre.lower() -> (flor, color).
+    """
+    close_sess = db is None
+    session = db if db is not None else SessionLocal()
+    mapa_variedad: dict[str, tuple[str, str]] = {}
+    nombres: set[str] = set()
+    try:
+        filas = session.query(Variedad).order_by(Variedad.nombre).all()
+        for v in filas:
+            if v.nombre and str(v.nombre).strip():
+                nom = str(v.nombre).strip()
+                nombres.add(nom)
+                mapa_variedad[nom.lower()] = (
+                    str(v.flor).strip() if v.flor else "Estándar",
+                    str(v.color).strip() if v.color else "Mix"
+                )
+        return sorted(nombres), mapa_variedad
+    except Exception as e:
+        logger.error(f"Error consultando catálogo de variedades: {e}")
+        return [], {}
+    finally:
+        if close_sess:
+            session.close()
+
+
+def normalizar_ejecucion_real_df(
+    df_editado: pd.DataFrame,
+    mapa_variedad: dict[str, tuple[str, str]] = None
+) -> pd.DataFrame:
+    """
+    Sincroniza bandejas de 112 cavidades con esquejes reales, recalcula Cumplimiento_Pct,
+    asigna Flor/Color desde el catálogo y determina el Estado operativo por fila.
+    """
+    df_norm = df_editado.copy()
+    b_ser = pd.to_numeric(df_norm['Bandejas_Reales'], errors='coerce').fillna(0).astype(int)
+    e_ser = pd.to_numeric(df_norm['Esquejes_Reales'], errors='coerce').fillna(0).astype(int)
+
+    mask_e_only = (e_ser > 0) & (b_ser == 0)
+    b_ser[mask_e_only] = (e_ser[mask_e_only] / float(CAVIDADES_POR_BANDEJA)).round().astype(int).clip(lower=1)
+
+    mask_b_only = (b_ser > 0) & (e_ser == 0)
+    e_ser[mask_b_only] = b_ser[mask_b_only] * CAVIDADES_POR_BANDEJA
+
+    df_norm['Bandejas_Reales'] = b_ser
+    df_norm['Esquejes_Reales'] = e_ser
+
+    def _calc_cump(r):
+        p = int(pd.to_numeric(r.get('Esquejes_Programados', 0), errors='coerce') or 0)
+        re = int(pd.to_numeric(r.get('Esquejes_Reales', 0), errors='coerce') or 0)
+        if p > 0:
+            return round(re / p * 100.0, 1)
+        return 100.0 if re > 0 else 0.0
+
+    df_norm['Cumplimiento_Pct'] = df_norm.apply(_calc_cump, axis=1)
+    mapa = mapa_variedad or {}
+
+    for idx_row in df_norm.index:
+        var_name = str(df_norm.loc[idx_row, 'Variedad']).strip().lower()
+        if var_name in mapa:
+            df_norm.loc[idx_row, 'Flor'] = mapa[var_name][0]
+            df_norm.loc[idx_row, 'Color'] = mapa[var_name][1]
+        cump = df_norm.loc[idx_row, 'Cumplimiento_Pct']
+        e_r = df_norm.loc[idx_row, 'Esquejes_Reales']
+        if e_r == 0:
+            df_norm.loc[idx_row, 'Estado'] = "Pendiente"
+        elif cump >= 99.0:
+            df_norm.loc[idx_row, 'Estado'] = "Completo"
+        else:
+            df_norm.loc[idx_row, 'Estado'] = f"Parcial ({cump:.0f}%)"
+
+    return df_norm

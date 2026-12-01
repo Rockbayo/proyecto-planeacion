@@ -4,10 +4,15 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 from app.models.models import Usuario, RolUsuario
 from app.core.auth import (
+    ALL_SOP_MODULES,
     hash_password,
     validate_username,
     validate_password_strength,
-    get_current_user
+    get_current_user,
+    asegurar_roles_base,
+    listar_roles_rbac,
+    guardar_rol_rbac,
+    eliminar_rol_rbac,
 )
 from app.ui.styles import render_fiori_table_html, render_fiori_kpi_cards, render_boton_exportar_erp
 from app.services.auditoria_service import registrar_evento_auditoria, obtener_historial_auditoria
@@ -24,13 +29,16 @@ def render_usuarios_module(db: Session) -> None:
         return
 
     # 1. Métricas Principales de Seguridad
+    asegurar_roles_base(db)
+    roles_rbac = listar_roles_rbac(db)
+    nombres_roles = [r["nombre"] for r in roles_rbac]
+
     usuarios_db = db.query(Usuario).order_by(Usuario.id.asc()).all()
     tot_users = len(usuarios_db)
     activos_users = sum(1 for u in usuarios_db if u.activo)
     inactivos_users = tot_users - activos_users
     admins = sum(1 for u in usuarios_db if u.rol == RolUsuario.ADMINISTRADOR.value)
-    planeadores = sum(1 for u in usuarios_db if u.rol == RolUsuario.PLANEADOR.value)
-    operadores = sum(1 for u in usuarios_db if u.rol == RolUsuario.OPERADOR.value)
+    roles_custom = sum(1 for r in roles_rbac if not r.get("es_sistema", False))
 
     kpis = [
         {
@@ -64,23 +72,24 @@ def render_usuarios_module(db: Session) -> None:
             "subtext": "Privilegio de control total"
         },
         {
-            "title": "ROLES OPERATIVOS",
-            "value": f"{planeadores} / {operadores}",
-            "subvalue": "perfiles",
-            "badge": "S&OP",
+            "title": "ROLES RBAC",
+            "value": f"{len(roles_rbac)}",
+            "subvalue": "roles",
+            "badge": f"{roles_custom} pers." if roles_custom > 0 else "Base",
             "badge_bg": "#F8FAFC",
             "badge_color": "#475569",
             "status": "neutral",
-            "subtext": "Planeadores / Operadores"
+            "subtext": "Perfiles configurados en SQLite"
         }
     ]
     render_fiori_kpi_cards(kpis, margin="0 0 16px 0")
 
     # 2. Pestañas de Gestión
-    tab_dir, tab_crear, tab_editar = st.tabs([
+    tab_dir, tab_crear, tab_editar, tab_roles = st.tabs([
         "Directorio de Usuarios",
         "Registrar Nuevo Usuario",
-        "Modificar Rol y Credenciales"
+        "Modificar Rol y Credenciales",
+        "Roles y Permisos RBAC"
     ])
 
     # -------------------------------------------------------------------------
@@ -104,7 +113,7 @@ def render_usuarios_module(db: Session) -> None:
                 })
             df_usuarios = pd.DataFrame(data_tabla)
 
-            c_dir1, c_dir2 = st.columns([3.8, 1.2], vertical_alignment="bottom")
+            c_dir1, c_dir2 = st.columns([2.618, 1.0], vertical_alignment="bottom")
             with c_dir1:
                 st.markdown("##### Directorio Oficial de Cuentas y Accesos")
                 st.caption(f"Total de {tot_users} cuentas registradas bajo modelo de seguridad RBAC.")
@@ -123,51 +132,41 @@ def render_usuarios_module(db: Session) -> None:
             st.markdown("---")
             c_rbac_left, c_rbac_right = st.columns([1.618, 1.0])
             with c_rbac_left:
-                badge_total = '<span style="background-color: #ECFDF5; color: #047857; padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 0.75rem; border: 1px solid #A7F3D0;">Control Total</span>'
-                badge_op = '<span style="background-color: #EFF6FF; color: #1D4ED8; padding: 2px 7px; border-radius: 4px; font-weight: 600; font-size: 0.75rem; border: 1px solid #BFDBFE;">Lectura y Operación</span>'
-                badge_ro = '<span style="background-color: #F8FAFC; color: #475569; padding: 2px 7px; border-radius: 4px; font-weight: 600; font-size: 0.75rem; border: 1px solid #CBD5E1;">Solo Lectura</span>'
+                badge_ok = '<span style="background-color: #ECFDF5; color: #047857; padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 0.75rem; border: 1px solid #A7F3D0;">Acceso</span>'
                 badge_na = '<span style="background-color: #FEF2F2; color: #B91C1C; padding: 2px 7px; border-radius: 4px; font-weight: 600; font-size: 0.75rem; border: 1px solid #FECACA;">Sin Acceso</span>'
 
-                matriz_data = [
-                    {"Módulo S&OP": "1. Balance de Oferta y Demanda S&OP", "Administrador": badge_total, "Planeador": badge_total, "Operador": badge_ro},
-                    {"Módulo S&OP": "2. Programación de Enraizamiento", "Administrador": badge_total, "Planeador": badge_total, "Operador": badge_op},
-                    {"Módulo S&OP": "3. Abastecimiento de Esquejes", "Administrador": badge_total, "Planeador": badge_total, "Operador": badge_op},
-                    {"Módulo S&OP": "4. Programación y Corte Diario", "Administrador": badge_total, "Planeador": badge_total, "Operador": badge_op},
-                    {"Módulo S&OP": "5. Forecast Accuracy y WAPE", "Administrador": badge_total, "Planeador": badge_op, "Operador": badge_ro},
-                    {"Módulo S&OP": "6. Optimización de Capacidad (Camas)", "Administrador": badge_total, "Planeador": badge_total, "Operador": badge_ro},
-                    {"Módulo S&OP": "7. Curvas e Índices - Campo", "Administrador": badge_total, "Planeador": badge_total, "Operador": badge_ro},
-                    {"Módulo S&OP": "8. Comité y Actas S&OP", "Administrador": badge_total, "Planeador": badge_op, "Operador": badge_ro},
-                    {"Módulo S&OP": "9. Dashboard Ejecutivo S&OP", "Administrador": badge_total, "Planeador": badge_op, "Operador": badge_ro},
-                    {"Módulo S&OP": "10. Parametrización y Gobernanza", "Administrador": badge_total, "Planeador": badge_ro, "Operador": badge_na},
-                    {"Módulo S&OP": "11. Gestión de Usuarios", "Administrador": badge_total, "Planeador": badge_na, "Operador": badge_na}
-                ]
-                df_rbac = pd.DataFrame(matriz_data)
+                matriz_data = []
+                matriz_clean = []
+                for idx_m, mod_name in enumerate(ALL_SOP_MODULES, start=1):
+                    row_html = {"Módulo S&OP": f"{idx_m}. {mod_name}"}
+                    row_xls = {"Módulo S&OP": f"{idx_m}. {mod_name}"}
+                    for r_info in roles_rbac:
+                        r_nom = r_info["nombre"]
+                        tiene = mod_name in r_info["modulos"]
+                        row_html[r_nom] = badge_ok if tiene else badge_na
+                        row_xls[r_nom] = "Acceso" if tiene else "Sin Acceso"
+                    matriz_data.append(row_html)
+                    matriz_clean.append(row_xls)
 
-                c_rm1, c_rm2 = st.columns([3, 1.5], vertical_alignment="bottom")
+                df_rbac = pd.DataFrame(matriz_data)
+                df_rbac_clean = pd.DataFrame(matriz_clean)
+
+                c_rm1, c_rm2 = st.columns([1.618, 1.0], vertical_alignment="bottom")
                 with c_rm1:
-                    st.markdown("###### Matriz Oficial de Control de Acceso por Rol (RBAC — 11 Módulos S&OP)")
-                    st.caption("Políticas granulares de acceso y privilegios según el perfil de seguridad asignado.")
+                    st.markdown(f"###### Matriz Oficial de Control de Acceso por Rol (RBAC — {len(ALL_SOP_MODULES)} Módulos)")
+                    st.caption("Permisos activos por módulo leídos en tiempo real desde SQLite.")
                 with c_rm2:
-                    df_rbac_clean = pd.DataFrame([
-                        {
-                            "Módulo S&OP": r["Módulo S&OP"],
-                            "Administrador": "Control Total",
-                            "Planeador": "Control Total" if "Control Total" in r["Planeador"] else ("Lectura y Operación" if "Lectura" in r["Planeador"] else ("Solo Lectura" if "Solo" in r["Planeador"] else "Sin Acceso")),
-                            "Operador": "Lectura y Operación" if "Lectura y Operación" in r["Operador"] else ("Solo Lectura" if "Solo Lectura" in r["Operador"] else "Sin Acceso")
-                        }
-                        for r in matriz_data
-                    ])
                     render_boton_exportar_erp(
                         df=df_rbac_clean,
                         titulo="Matriz Oficial de Control de Acceso por Rol (RBAC)",
-                        filename_base="matriz_rbac_sop_11_modulos",
+                        filename_base="matriz_rbac_sop_modulos",
                         key="btn_erp_rbac_matriz",
                         sheet_name="Matriz_RBAC"
                     )
 
                 render_fiori_table_html(
                     df_rbac,
-                    cols_order=["Módulo S&OP", "Administrador", "Planeador", "Operador"],
+                    cols_order=["Módulo S&OP"] + nombres_roles,
                     numeric_cols=[],
                     format_dict={},
                     total_col=None,
@@ -217,7 +216,7 @@ def render_usuarios_module(db: Session) -> None:
                 with c_nu2:
                     new_rol = st.selectbox(
                         "Rol Asignado (Privilegio RBAC):",
-                        [RolUsuario.OPERADOR.value, RolUsuario.PLANEADOR.value, RolUsuario.ADMINISTRADOR.value]
+                        nombres_roles
                     )
                     new_pass = st.text_input("Contraseña Temporal:", type="password", placeholder="Mínimo 6 caracteres").strip()
                     new_pass_conf = st.text_input("Confirmar Contraseña:", type="password").strip()
@@ -268,37 +267,25 @@ def render_usuarios_module(db: Session) -> None:
 
         with c_crear_scope:
             st.markdown("###### Alcance de Privilegios por Perfil RBAC")
-            scope_card_html = """
-            <div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);">
-                <div style="margin-bottom: 10px; border-bottom: 1px solid #E2E8F0; padding-bottom: 8px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                        <span style="font-size: 0.78rem; font-weight: 700; color: #047857; background: #ECFDF5; border: 1px solid #A7F3D0; padding: 2px 7px; border-radius: 4px;">ADMINISTRADOR</span>
-                        <span style="font-size: 0.68rem; color: #64748B;">Acceso Universal</span>
-                    </div>
-                    <div style="font-size: 0.72rem; color: #334155; line-height: 1.35;">
-                        Control absoluto sobre los 11 módulos S&OP, gestión de usuarios, calibración de curvas, cambio de infraestructura física y firma de actas de comité.
-                    </div>
-                </div>
-                <div style="margin-bottom: 10px; border-bottom: 1px solid #E2E8F0; padding-bottom: 8px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                        <span style="font-size: 0.78rem; font-weight: 700; color: #1D4ED8; background: #EFF6FF; border: 1px solid #BFDBFE; padding: 2px 7px; border-radius: 4px;">PLANEADOR</span>
-                        <span style="font-size: 0.68rem; color: #64748B;">Operación Táctica</span>
-                    </div>
-                    <div style="font-size: 0.72rem; color: #334155; line-height: 1.35;">
-                        Balance S&OP, optimización de camas, abastecimiento de esquejes, programación de enraizamiento y corte. Lectura en actas y gobernanza.
-                    </div>
-                </div>
-                <div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                        <span style="font-size: 0.78rem; font-weight: 700; color: #475569; background: #F8FAFC; border: 1px solid #CBD5E1; padding: 2px 7px; border-radius: 4px;">OPERADOR</span>
-                        <span style="font-size: 0.68rem; color: #64748B;">Captura en Campo</span>
-                    </div>
-                    <div style="font-size: 0.72rem; color: #334155; line-height: 1.35;">
-                        Registro diario de corte de tallos, avance operativo de enraizamiento y visualización solo lectura de balances ejecutivos. Sin acceso a gobernanza.
-                    </div>
-                </div>
-            </div>
-            """
+            bloques_roles = []
+            for r_info in roles_rbac:
+                r_nom = r_info["nombre"]
+                r_desc = r_info.get("descripcion") or "Perfil configurado en matriz RBAC."
+                n_mods = len(r_info.get("modulos", []))
+                bloques_roles.append(
+                    f'<div style="margin-bottom: 10px; border-bottom: 1px solid #E2E8F0; padding-bottom: 8px;">'
+                    f'<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">'
+                    f'<span style="font-size: 0.78rem; font-weight: 700; color: #1E40AF; background: #EFF6FF; border: 1px solid #BFDBFE; padding: 2px 7px; border-radius: 4px;">{r_nom.upper()}</span>'
+                    f'<span style="font-size: 0.68rem; color: #64748B;">{n_mods} / {len(ALL_SOP_MODULES)} módulos</span>'
+                    f'</div>'
+                    f'<div style="font-size: 0.72rem; color: #334155; line-height: 1.35;">{r_desc}</div>'
+                    f'</div>'
+                )
+            scope_card_html = (
+                '<div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);">'
+                + "".join(bloques_roles)
+                + '</div>'
+            )
             st.markdown(scope_card_html, unsafe_allow_html=True)
 
         st.markdown("---")
@@ -341,10 +328,11 @@ def render_usuarios_module(db: Session) -> None:
             st.markdown(f"**Nombre:** {u_sel.nombre_completo}")
             st.markdown(f"**Último Acceso:** {u_sel.ultimo_login or 'Sin registro'}")
 
+            idx_rol_actual = nombres_roles.index(u_sel.rol) if u_sel.rol in nombres_roles else 0
             nuevo_rol_sel = st.selectbox(
                 "Modificar Rol:",
-                [RolUsuario.OPERADOR.value, RolUsuario.PLANEADOR.value, RolUsuario.ADMINISTRADOR.value],
-                index=[RolUsuario.OPERADOR.value, RolUsuario.PLANEADOR.value, RolUsuario.ADMINISTRADOR.value].index(u_sel.rol)
+                nombres_roles,
+                index=idx_rol_actual
             )
 
             estado_activo = st.toggle("Cuenta Activa / Habilitada", value=bool(u_sel.activo), key=f"tog_act_{u_sel.id}")
@@ -401,7 +389,7 @@ def render_usuarios_module(db: Session) -> None:
 
         st.markdown("---")
         # Auditoría de Últimos Accesos y Estado de Sesiones RBAC
-        c_aud_head, c_aud_btn = st.columns([3.5, 1.5], vertical_alignment="bottom")
+        c_aud_head, c_aud_btn = st.columns([2.618, 1.0], vertical_alignment="bottom")
         with c_aud_head:
             st.markdown("###### Auditoría de Últimos Accesos y Estado de Sesiones RBAC")
             st.caption("Registro histórico de trazabilidad de inicios de sesión y estado criptográfico de tokens de usuario.")
@@ -443,3 +431,99 @@ def render_usuarios_module(db: Session) -> None:
             total_col=None,
             max_height=None
         )
+
+    # -------------------------------------------------------------------------
+    # TAB 4: ROLES Y PERMISOS RBAC
+    # -------------------------------------------------------------------------
+    with tab_roles:
+        st.markdown("##### Administración de Roles y Permisos por Módulo")
+        st.caption("Crea roles personalizados, define exactamente qué módulos puede abrir cada rol o ajusta los permisos de roles existentes.")
+
+        c_rol_new, c_rol_edit = st.columns([1.0, 1.618], vertical_alignment="top")
+
+        with c_rol_new:
+            with st.container(border=True):
+                st.markdown("###### Crear Nuevo Rol")
+                with st.form("form_crear_rol_rbac", clear_on_submit=True):
+                    rol_nuevo_nombre = st.text_input("Nombre del Rol:", placeholder="ej: Supervisor Poscosecha")
+                    rol_nuevo_desc = st.text_input("Descripción breve:", placeholder="ej: Consulta de corte diario y curvas")
+                    rol_nuevo_mods = st.multiselect(
+                        "Módulos Permitidos:",
+                        options=ALL_SOP_MODULES,
+                        default=["Inicio / Dashboard S&OP"]
+                    )
+                    if st.form_submit_button("Crear Rol RBAC", type="primary", use_container_width=True):
+                        ok_r, msg_r = guardar_rol_rbac(
+                            db=db,
+                            nombre=rol_nuevo_nombre,
+                            modulos=rol_nuevo_mods,
+                            descripcion=rol_nuevo_desc,
+                            es_nuevo=True
+                        )
+                        if ok_r:
+                            registrar_evento_auditoria(
+                                db=db,
+                                usuario=user_actual.get("username", "admin"),
+                                nombre=user_actual.get("nombre", "Administrador"),
+                                rol=user_actual.get("rol", "Administrador"),
+                                evento=f"Creación de Rol RBAC: {rol_nuevo_nombre.strip()} ({len(rol_nuevo_mods)} módulos)"
+                            )
+                            st.success(msg_r)
+                            st.rerun()
+                        else:
+                            st.error(msg_r)
+
+        with c_rol_edit:
+            with st.container(border=True):
+                st.markdown("###### Modificar Accesos de Rol Existente")
+                rol_edit_sel = st.selectbox("Seleccionar Rol a Configurar:", options=nombres_roles, key="sel_rol_edit_rbac")
+                info_rol_sel = next((r for r in roles_rbac if r["nombre"] == rol_edit_sel), {"descripcion": "", "modulos": [], "es_sistema": True})
+
+                desc_edit = st.text_input("Descripción del Rol:", value=info_rol_sel.get("descripcion", ""), key=f"desc_rol_{rol_edit_sel}")
+                mods_edit = st.multiselect(
+                    "Módulos Habilitados para este Rol:",
+                    options=ALL_SOP_MODULES,
+                    default=info_rol_sel.get("modulos", []),
+                    key=f"mods_rol_{rol_edit_sel}"
+                )
+
+                c_btn_r1, c_btn_r2 = st.columns([1.618, 1.0])
+                with c_btn_r1:
+                    if st.button("Guardar Permisos del Rol", type="primary", use_container_width=True, key="btn_save_rol_rbac"):
+                        ok_upd, msg_upd = guardar_rol_rbac(
+                            db=db,
+                            nombre=rol_edit_sel,
+                            modulos=mods_edit,
+                            descripcion=desc_edit,
+                            es_nuevo=False
+                        )
+                        if ok_upd:
+                            registrar_evento_auditoria(
+                                db=db,
+                                usuario=user_actual.get("username", "admin"),
+                                nombre=user_actual.get("nombre", "Administrador"),
+                                rol=user_actual.get("rol", "Administrador"),
+                                evento=f"Actualización Permisos Rol RBAC: {rol_edit_sel} ({len(mods_edit)} módulos)"
+                            )
+                            st.success(msg_upd)
+                            st.rerun()
+                        else:
+                            st.error(msg_upd)
+                with c_btn_r2:
+                    if not info_rol_sel.get("es_sistema", True):
+                        if st.button("Eliminar Rol", type="secondary", use_container_width=True, key="btn_del_rol_rbac"):
+                            ok_del, msg_del = eliminar_rol_rbac(db, rol_edit_sel)
+                            if ok_del:
+                                registrar_evento_auditoria(
+                                    db=db,
+                                    usuario=user_actual.get("username", "admin"),
+                                    nombre=user_actual.get("nombre", "Administrador"),
+                                    rol=user_actual.get("rol", "Administrador"),
+                                    evento=f"Eliminación Rol RBAC: {rol_edit_sel}"
+                                )
+                                st.success(msg_del)
+                                st.rerun()
+                            else:
+                                st.error(msg_del)
+                    else:
+                        st.caption("Rol base del sistema (protegido contra eliminación).")

@@ -194,7 +194,7 @@ def parse_webflowers_report(file_or_path) -> pd.DataFrame:
 
     elif 'Tallos_Recepcionados' in df.columns and 'Tallos_Estimados' in df.columns:
 
-        df['Balance_%'] = (df['Tallos_Recepcionados'] / df['Tallos_Estimados'] * 100).fillna(0).round(2)
+        df['Balance_%'] = (df['Tallos_Recepcionados'] / df['Tallos_Estimados'].replace(0, np.nan) * 100).replace([np.inf, -np.inf], 0).fillna(0).round(2)
 
 
 

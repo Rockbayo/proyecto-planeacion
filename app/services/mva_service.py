@@ -561,7 +561,7 @@ def sincronizar_pedido_consolidado_master(
                 df_nuevo[col_id] = "Desconocido"
             df_nuevo[col_id] = df_nuevo[col_id].astype(str).str.strip()
 
-        # 2. Preservar histórico consultando primero SQLite (o el archivo maestro si existe)
+        # 2. Preservar histórico consultando exclusivamente SQLite (tabla pedidos_consolidados)
         semanas_hist = []
         df_master = pd.DataFrame()
         try:
@@ -579,12 +579,6 @@ def sincronizar_pedido_consolidado_master(
                 df_master.columns.name = None
         except Exception:
             df_master = pd.DataFrame()
-
-        if df_master.empty and os.path.exists(master_filepath):
-            try:
-                df_master = pd.read_excel(master_filepath)
-            except Exception:
-                df_master = pd.DataFrame()
 
         if not df_master.empty:
             try:
@@ -644,14 +638,7 @@ def sincronizar_pedido_consolidado_master(
         final_cols = ['Flor', 'Color', 'Variedad'] + all_weeks + ['Total']
         df_consolidado = df_consolidado[final_cols].sort_values(['Flor', 'Color', 'Variedad']).reset_index(drop=True)
 
-        # 4. Guardar archivo maestro y persistir en SQLite (SSOT)
-        try:
-            with pd.ExcelWriter(master_filepath, engine='xlsxwriter') as writer:
-                df_consolidado.to_excel(writer, sheet_name='Hoja1', index=False)
-        except Exception:
-            pass
-
-        # 5. Persistencia Transaccional Directa en SQLite (tabla pedidos_consolidados)
+        # 4. Persistencia Transaccional Directa en SQLite (tabla pedidos_consolidados - 100% SSOT)
         try:
             from app.core.database import SessionLocal
             from app.models.models import PedidoConsolidado
@@ -683,15 +670,9 @@ def sincronizar_pedido_consolidado_master(
         except Exception:
             pass
 
-        # 6. Sincronizar automáticamente el Plan Detallado (Siembras y Enraizamiento)
+        # 6. Sincronizar automáticamente el Plan Detallado (Siembras y Enraizamiento) desde SQLite
         try:
-            sincronizar_plan_detallado_desde_pedido_master(master_filepath=master_filepath)
-        except Exception:
-            pass
-
-        try:
-            from app.services.database_sync_service import sincronizar_plan_aprobado_detallado
-            sincronizar_plan_aprobado_detallado(forzar=True)
+            sincronizar_plan_detallado_desde_pedido_master()
         except Exception:
             pass
 
@@ -734,8 +715,7 @@ def sincronizar_plan_detallado_desde_pedido_master(
         close_db = True
 
     try:
-        master_src = master_filepath if (master_filepath and os.path.exists(master_filepath)) else None
-        df_mva = generar_plan_mva(filepath=master_src, week_is="Pedido")
+        df_mva = generar_plan_mva(filepath=None, week_is="Pedido")
 
         if df_mva.empty or 'Semana_Siembra' not in df_mva.columns:
             return pd.DataFrame()
@@ -770,22 +750,6 @@ def sincronizar_plan_detallado_desde_pedido_master(
                 df_hist_past = df_old[df_old['Semana_Siembra'] < sem_min_mva].copy()
         except Exception:
             df_hist_past = pd.DataFrame()
-
-        if df_hist_past.empty and os.path.exists(detailed_filepath):
-            try:
-                df_old = pd.read_csv(detailed_filepath)
-                if 'Semana_Siembra' in df_old.columns:
-                    df_old['Semana_Siembra'] = df_old['Semana_Siembra'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-                    df_hist_past = df_old[df_old['Semana_Siembra'] < sem_min_mva].copy()
-                    if not df_hist_past.empty:
-                        if 'Semana_Enraizamiento' not in df_hist_past.columns or df_hist_past['Semana_Enraizamiento'].isna().any():
-                            df_hist_past['Semana_Enraizamiento'] = df_hist_past['Semana_Siembra'].apply(lambda s: iso_add_weeks(s, -3))
-                        if 'Semana_Cosecha' not in df_hist_past.columns or df_hist_past['Semana_Cosecha'].isna().any():
-                            df_hist_past['Semana_Cosecha'] = df_hist_past['Semana_Siembra'].apply(lambda s: iso_add_weeks(s, 11))
-                        if 'Semana_Pedido_MV' not in df_hist_past.columns or df_hist_past['Semana_Pedido_MV'].isna().any():
-                            df_hist_past['Semana_Pedido_MV'] = df_hist_past['Semana_Siembra'].apply(lambda s: iso_add_weeks(s, -4))
-            except Exception:
-                df_hist_past = pd.DataFrame()
 
         # 2. Convertir cada orden del maestro a formato detallado enriquecido con fenología
         records_mva = []
@@ -855,10 +819,6 @@ def sincronizar_plan_detallado_desde_pedido_master(
             if c_sem in df_consolidado.columns:
                 df_consolidado[c_sem] = df_consolidado[c_sem].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
         df_consolidado = df_consolidado[det_cols].sort_values(['Semana_Siembra', 'Flor', 'Color', 'Variedad']).reset_index(drop=True)
-        try:
-            df_consolidado.to_csv(detailed_filepath, index=False)
-        except Exception:
-            pass
 
         # 5. Sincronizar atómicamente la tabla SQLite plan_aprobado_detallado (SSOT)
         try:
@@ -887,16 +847,16 @@ def sincronizar_plan_detallado_desde_pedido_master(
             db.rollback()
             logger.warning(f"Aviso sync SQLite plan_aprobado_detallado: {e_sdet}")
 
-        # 6. Re-aplicar automáticamente ajustes y absorciones de inventario registradas
+        # 6. Re-aplicar automáticamente ajustes y absorciones de inventario registradas desde SQLite (SSOT)
         try:
-            from app.services.enraizamiento_service import ARCHIVO_INVENTARIO_RECEPCION, sincronizar_plan_detallado_con_inventario_ajustado
-            if os.path.exists(ARCHIVO_INVENTARIO_RECEPCION):
-                df_inv_exist = pd.read_csv(ARCHIVO_INVENTARIO_RECEPCION)
-                if 'Semana_Enraizamiento' in df_inv_exist.columns:
-                    for sem_inv in df_inv_exist['Semana_Enraizamiento'].dropna().unique():
-                        df_sem_inv = df_inv_exist[df_inv_exist['Semana_Enraizamiento'] == sem_inv]
-                        sincronizar_plan_detallado_con_inventario_ajustado(str(sem_inv), df_sem_inv, detailed_file=detailed_filepath, db=db)
-                df_consolidado = pd.read_csv(detailed_filepath)
+            from app.services.database_sync_service import obtener_inventario_esquejes_df, obtener_plan_aprobado_detallado_df
+            from app.services.enraizamiento_service import sincronizar_plan_detallado_con_inventario_ajustado
+            df_inv_exist = obtener_inventario_esquejes_df(db=db)
+            if not df_inv_exist.empty and 'Semana_Enraizamiento' in df_inv_exist.columns:
+                for sem_inv in df_inv_exist['Semana_Enraizamiento'].dropna().unique():
+                    df_sem_inv = df_inv_exist[df_inv_exist['Semana_Enraizamiento'] == sem_inv]
+                    sincronizar_plan_detallado_con_inventario_ajustado(str(sem_inv), df_sem_inv, db=db)
+                df_consolidado = obtener_plan_aprobado_detallado_df(db=db)
         except Exception as e_reinv:
             logger.warning(f"Aviso re-aplicando inventario en plan detallado: {e_reinv}")
 
@@ -934,7 +894,8 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     v_map = {v.nombre.strip().lower(): {'Flor': v.flor.strip(), 'Color': v.color.strip(), 'Variedad': v.nombre.strip()} for v in variedades_db}
 
     # 1. Base Suelo (Camas físicas activas en suelo con desplazamiento continuo GDD)
-    siembras = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
+    from sqlalchemy.orm import joinedload
+    siembras = db.query(Siembra).options(joinedload(Siembra.variedad)).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
     rec_suelo = []
 
     gdd_cat = None
@@ -958,6 +919,8 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
 
     for s in siembras:
         var = s.variedad
+        if not var or not s.fecha_siembra:
+            continue
         v_dyn = curvas_dinamicas.get(var.nombre, {})
         dia_ini = v_dyn.get('dia_inicio', var.dia_inicio or 0)
         curvas = [v_dyn.get(f'c{i}', 0.0) for i in range(1, 16)]
@@ -1034,7 +997,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
                     'sem_siembra': isocalendar_to_string(s.fecha_siembra),
                     'plantas': s.plantas_sembradas
                 }
-                for s in siembras if s.fecha_siembra
+                for s in siembras if s.fecha_siembra and s.variedad
             ])
 
             # Identificar semanas de siembra efectivamente cerradas (las estrictamente anteriores a la semana actual)
@@ -1211,8 +1174,10 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         recs = {**m, **g_comb.loc[vn].to_dict()}
         records.append(recs)
         
-    df_res = pd.DataFrame(records)
     semanas_totales_ord = sems_t1 + sems_t2 + sems_t3
+    if not records:
+        return pd.DataFrame(columns=meta_cols + semanas_totales_ord)
+    df_res = pd.DataFrame(records)
     cols_order = meta_cols + [c for c in semanas_totales_ord if c in df_res.columns]
     df_res = df_res[cols_order].fillna(0.0).drop_duplicates(subset=['Variedad'])
 

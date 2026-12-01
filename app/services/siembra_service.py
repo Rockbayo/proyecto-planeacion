@@ -8,7 +8,7 @@ efectivamente enraizadas (ejecución real en propagación) y emite el plano ofic
 import os
 import io
 import pandas as pd
-from datetime import date
+from datetime import date, timedelta
 from sqlalchemy.orm import Session
 from app.models.models import Variedad, EjecucionEnraizamiento
 from app.services.enraizamiento_service import (
@@ -16,7 +16,6 @@ from app.services.enraizamiento_service import (
     CAVIDADES_POR_BANDEJA,
     HORAS_JORNADA,
     TOTAL_HORAS_SEMANA_ESTANDAR,
-    ARCHIVO_EJECUCION_REAL,
     sumar_semanas_iso,
     restar_semanas_iso,
     clasificar_temporada_semana,
@@ -135,12 +134,6 @@ def generar_plano_siembra_semanal(
         except Exception:
             df_ejec_all = pd.DataFrame()
 
-    if df_ejec_all.empty and os.path.exists(ARCHIVO_EJECUCION_REAL):
-        try:
-            df_ejec_all = pd.read_csv(ARCHIVO_EJECUCION_REAL)
-        except Exception:
-            df_ejec_all = pd.DataFrame()
-
     if df_ejec_all.empty or 'Semana_Enraizamiento' not in df_ejec_all.columns:
         return {
             "error": "sin_ejecucion_real",
@@ -152,12 +145,8 @@ def generar_plano_siembra_semanal(
         }
 
     df_ejec_all['Semana_Enraizamiento'] = df_ejec_all['Semana_Enraizamiento'].astype(str)
-    if 'Semana_Siembra_Proyectada' in df_ejec_all.columns and df_ejec_all['Semana_Siembra_Proyectada'].notna().any():
-        df_sem_ejec = df_ejec_all[df_ejec_all['Semana_Siembra_Proyectada'].astype(str) == str(sem_siembra)].copy()
-        if df_sem_ejec.empty:
-            df_sem_ejec = df_ejec_all[df_ejec_all['Semana_Enraizamiento'] == str(sem_enraizamiento)].copy()
-    else:
-        df_sem_ejec = df_ejec_all[df_ejec_all['Semana_Enraizamiento'] == str(sem_enraizamiento)].copy()
+    # Regla agronómica estricta: 3 semanas exactas de enraizamiento (sem_enraizamiento = sem_siembra - 3)
+    df_sem_ejec = df_ejec_all[df_ejec_all['Semana_Enraizamiento'] == str(sem_enraizamiento)].copy()
 
     if df_sem_ejec.empty:
         return {
@@ -199,6 +188,8 @@ def generar_plano_siembra_semanal(
     dict_dimensiones = obtener_dimensiones_camas_bloques(db)
 
     # 3. Construir lotes de siembra EXCLUSIVAMENTE a partir de los registros ejecutados reales (> 0)
+    # Sin consolidar variedades: si existen lotes pendientes/rezagados o de otra semana de enraizamiento,
+    # se conservan con su día y cantidad y se etiquetan claramente en Observaciones.
     lotes_raw = []
     df_ejec_positivas = df_sem_ejec[df_sem_ejec['Bandejas_Reales'] > 0].copy()
 
@@ -221,12 +212,10 @@ def generar_plano_siembra_semanal(
         di = int(v_obj.dia_inicio if (v_obj and v_obj.dia_inicio) else 70)
         aprov = float(v_obj.aprov_pp if (v_obj and v_obj.aprov_pp) else 0.806)
 
-        # Bloque de campo destino
+        # Bloque de campo destino (fallback inicial)
         bloque_dest_orig = str(r.get('Bloque_Destino', '')).strip()
         if not bloque_dest_orig or bloque_dest_orig.lower() in ['nan', 'none', '']:
-            bloque_dest_res = resolver_bloque_tentativo(sem_siembra, dict_dimensiones=dict_dimensiones)
-            b_code = str(bloque_dest_res[0] if isinstance(bloque_dest_res, tuple) else bloque_dest_res)
-            bloque_dest_orig = f"Bloque {b_code}" if not b_code.startswith("Bloque") else b_code
+            bloque_dest_orig = "Bloque 01"
 
         # Día de la semana asignado
         dia_clav = str(r.get('Dia_Clavado', 'Lunes')).strip()
@@ -235,6 +224,16 @@ def generar_plano_siembra_semanal(
 
         sem_c_var = sumar_semanas_iso(sem_siembra, int(round(dp / 7.0)))
         temp_var = clasificar_temporada_semana(int(sem_c_var) if sem_c_var.isdigit() else 202704)
+
+        sem_enr_lote = str(r.get('Semana_Enraizamiento', sem_enraizamiento)).strip()
+        obs_notas = []
+        if sem_enr_lote and sem_enr_lote != sem_enraizamiento:
+            sem_siem_ant = restar_semanas_iso(sem_siembra, 1)
+            sem_siem_ant_lbl = f"S{sem_siem_ant[2:]}" if len(sem_siem_ant) >= 6 else sem_siem_ant
+            obs_notas.append(f"Pendiente siembra {sem_siem_ant_lbl}")
+        es_extemp = bool(str(r.get('Observaciones', '')).lower().find('extemp') >= 0)
+        if es_extemp:
+            obs_notas.append("Extemporáneo")
 
         lotes_raw.append({
             "Flor": flor,
@@ -253,11 +252,11 @@ def generar_plano_siembra_semanal(
             "Aprov_PP": aprov,
             "Tallos_Esperados": int(round(esq_real * aprov)),
             "Semana_Siembra": sem_siembra,
-            "Semana_Enraizamiento": sem_enraizamiento,
+            "Semana_Enraizamiento": sem_enr_lote,
             "Semana_Cosecha": sem_c_var,
             "Temporada": temp_var,
-            "Es_Extemporaneo": bool(str(r.get('Observaciones', '')).lower().find('extemp') >= 0),
-            "Observaciones": "",
+            "Es_Extemporaneo": es_extemp,
+            "Observaciones": " · ".join(obs_notas),
             "Ejecutado_Real": ""
         })
 
@@ -312,44 +311,108 @@ def generar_plano_siembra_semanal(
         })
     df_resumen_diario = pd.DataFrame(res_diario)
 
-    # 6. Asignación Dinámica de Bloques Receptores basada en Ocupación y Camas Libres
+    # 6. Asignación Secuencial Real de Camas Físicas (Bloque -> Nave -> Cama -> Lado A/B)
+    # Continúa el orden físico del frente de siembra actual usando maestro_camas_fisicas + siembras activas
     camas_libres_finca = 0.0
-    bloques_disp = []
     try:
-        from app.services.ocupacion_service import calcular_ocupacion_semanal_52w
-        df_sem_occ, df_blq_occ = calcular_ocupacion_semanal_52w(db)
-        if not df_sem_occ.empty:
-            s_match = df_sem_occ[df_sem_occ['Semana'].astype(str) == sem_siembra]
-            if not s_match.empty and 'Camas_Libres' in s_match.columns:
-                camas_libres_finca = float(s_match.iloc[0]['Camas_Libres'])
-        if not df_blq_occ.empty:
-            sub_blq = df_blq_occ[(df_blq_occ['Semana'].astype(str) == sem_siembra) & (df_blq_occ['Bloque'] != 'INV')].copy()
-            sub_blq = sub_blq.sort_values(by='Camas_Libres', ascending=False)
-            for _, r in sub_blq.iterrows():
-                lib = float(r['Camas_Libres'])
-                if lib > 0.1:
-                    bloques_disp.append({
-                        "bloque": f"Bloque {r['Bloque']}",
-                        "libres": lib
-                    })
-    except Exception:
-        pass
+        from app.models.models import MaestroCamaFisica, Siembra, EstadoSiembra
+        from app.services.capacidad_finita_service import lunes_de_semana_iso
+        from sqlalchemy.orm import joinedload
+        import math
 
-    # Reasignar cada lote al bloque que realmente cuenta con camas libres
-    if bloques_disp:
+        f_sem_lunes = lunes_de_semana_iso(sem_siembra)
+        f_sem_sabado = f_sem_lunes + timedelta(days=5)
+        sem_tag_baja = f"S{sem_siembra}" if not str(sem_siembra).startswith("S") else str(sem_siembra)
+
+        # Camas activas según maestro_camas_fisicas (excluyendo bajas <= sem_siembra)
+        maestro_camas = db.query(MaestroCamaFisica).filter(MaestroCamaFisica.activa == 1).all()
+        camas_activas_set = {}
+        for mc in maestro_camas:
+            if mc.semana_baja and str(mc.semana_baja).strip() <= sem_tag_baja:
+                continue
+            key = (mc.bloque, mc.cama_id)
+            camas_activas_set[key] = (int(mc.bloque), int(mc.nave), int(mc.cama), mc.lado, mc.cama_id)
+
+        # Camas ocupadas por siembras activas cuya liberación (ciclo + 3d prep, máx 91d) > sábado de sem_siembra
+        siembras_act = (
+            db.query(Siembra)
+            .options(joinedload(Siembra.ubicacion), joinedload(Siembra.variedad))
+            .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+            .all()
+        )
+        ocupadas_keys = set()
+        frente_bloques = []
+        for s in siembras_act:
+            if not s.ubicacion or not s.fecha_siembra:
+                continue
+            b_raw = str(s.ubicacion.bloque or "").replace(".0", "").strip()
+            b_norm = b_raw.zfill(2) if b_raw.isdigit() else b_raw.upper()
+            c_raw = str(s.ubicacion.cama or "").replace(".0", "").strip()
+            l_norm = str(s.ubicacion.lado or "").strip().upper()
+            cid = f"{int(c_raw):03d} {l_norm}" if c_raw.isdigit() else f"{c_raw} {l_norm}"
+            ciclo_d = min(88, int(s.variedad.dias_ciclo or 84)) if s.variedad else 84
+            f_lib = s.fecha_siembra + timedelta(days=min(91, ciclo_d + 3))
+            if f_lib > f_sem_sabado:
+                ocupadas_keys.add((b_norm, cid))
+            frente_bloques.append((s.fecha_siembra, int(b_norm) if b_norm.isdigit() else 99, int(float(s.ubicacion.nave or 1)), int(c_raw) if c_raw.isdigit() else 1))
+
+        # Frente actual de siembra (bloque/nave más reciente)
+        bloque_inicio = 1
+        nave_inicio = 1
+        if frente_bloques:
+            frente_bloques.sort(reverse=True)
+            bloque_inicio = frente_bloques[0][1]
+            # Buscar la mayor nave de ese último día en ese bloque
+            ult_fecha = frente_bloques[0][0]
+            naves_ult = [x[2] for x in frente_bloques if x[0] == ult_fecha and x[1] == bloque_inicio]
+            nave_inicio = max(naves_ult) if naves_ult else frente_bloques[0][2]
+
+        # Ordenar camas libres en recorrido secuencial continuo desde bloque_inicio -> nave_inicio
+        libres_list = [v for k, v in camas_activas_set.items() if k not in ocupadas_keys]
+        camas_libres_finca = float(len(libres_list))
+
+        def _orden_frente(item):
+            b_i, n_i, c_i, l_s, _ = item
+            b_dist = (b_i - bloque_inicio) % 10
+            if b_i == bloque_inicio and n_i < nave_inicio:
+                # Naves anteriores del bloque actual pasan después de completar las naves siguientes
+                b_dist = 10
+            return (b_dist, b_i, n_i, c_i, 0 if l_s == "A" else 1)
+
+        libres_ordenadas = sorted(libres_list, key=_orden_frente)
+
+        # Descontar camas ya comprometidas por semanas de siembra previas aún no cargadas a campo [sem_actual .. sem_siembra)
+        hoy_ref = date.today()
+        sem_actual_iso = f"{hoy_ref.isocalendar().year}{hoy_ref.isocalendar().week:02d}"
+        ptr = 0
+        if sem_siembra > sem_actual_iso and not df_ejec_all.empty:
+            w_cursor = sem_actual_iso
+            guard = 0
+            while w_cursor < sem_siembra and guard < 12:
+                sem_enr_w = restar_semanas_iso(w_cursor, SEMANAS_ENRAIZAMIENTO)
+                df_w = df_ejec_all[df_ejec_all['Semana_Enraizamiento'] == str(sem_enr_w)]
+                if not df_w.empty and 'Bandejas_Reales' in df_w.columns:
+                    ban_w = pd.to_numeric(df_w['Bandejas_Reales'], errors='coerce').fillna(0)
+                    esq_w = pd.to_numeric(df_w.get('Esquejes_Reales', ban_w * CAVIDADES_POR_BANDEJA), errors='coerce').fillna(0)
+                    for b_val, e_val in zip(ban_w, esq_w):
+                        if b_val > 0:
+                            e_eff = e_val if e_val > 0 else b_val * CAVIDADES_POR_BANDEJA
+                            c_w = round(float(e_eff) / 5200.0, 1)
+                            ptr += max(1, int(round(c_w))) if c_w >= 0.6 else 1
+                w_cursor = sumar_semanas_iso(w_cursor, 1)
+                guard += 1
+
+        # Asignar camas contiguas respetando el orden de siembra día por día
         for idx_l in df_plano_detallado.index:
             c_req = float(df_plano_detallado.at[idx_l, 'Camas_Campo'])
-            b_elegido = None
-            for b in bloques_disp:
-                if b['libres'] >= c_req:
-                    b_elegido = b
-                    break
-            if not b_elegido and bloques_disp:
-                bloques_disp.sort(key=lambda x: x['libres'], reverse=True)
-                b_elegido = bloques_disp[0]
-            if b_elegido:
-                df_plano_detallado.at[idx_l, 'Bloque_Destino'] = b_elegido['bloque']
-                b_elegido['libres'] -= c_req
+            n_cam = max(1, int(round(c_req))) if c_req >= 0.6 else 1
+            if ptr < len(libres_ordenadas):
+                chunk = libres_ordenadas[ptr: min(ptr + n_cam, len(libres_ordenadas))]
+                ptr += len(chunk)
+                b0 = chunk[0][0]
+                df_plano_detallado.at[idx_l, 'Bloque_Destino'] = f"Bloque {b0:02d}"
+    except Exception:
+        pass
 
     # 7. Resumen por Bloque de Campo
     grp_b = df_plano_detallado.groupby('Bloque_Destino').agg(
@@ -616,7 +679,7 @@ def generar_pdf_plano_siembra(res_siembra: dict) -> bytes:
                 Paragraph(str(r.get('Bloque_Destino', 'Bloque 01')), tc_center),
                 Paragraph(f"S{str(r['Semana_Cosecha'])[2:]}", tc_center),
                 Paragraph("", tc_center),  # Casilla limpia para anotación manual de camas reales
-                Paragraph("", tc_style),   # Observaciones limpias para novedades físicas de campo
+                Paragraph(str(r.get('Observaciones', '') or ''), tc_style),
             ])
 
         # Fila de Totales

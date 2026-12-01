@@ -24,6 +24,175 @@ def get_iso_week_string(dt: date) -> str:
     y, w, _ = dt.isocalendar()
     return f"{y}{w:02d}"
 
+
+def _iso_week_index(sem_str: str):
+    """Convierte una semana ISO 'YYYYWW' a un índice entero consecutivo de semanas calendario."""
+    s = str(sem_str).strip().replace("S", "").split(".")[0]
+    if len(s) < 6 or not s.isdigit():
+        return None
+    try:
+        dt = date.fromisocalendar(int(s[:4]), int(s[4:6]), 1)
+        return (dt - date(2020, 1, 6)).days // 7
+    except Exception:
+        return None
+
+
+def _resolver_parametros_curva_plan(variedad: str, var_dict: dict, vars_obj_map: dict):
+    """Resuelve (suma_curva, dia_pico) desde las últimas curvas dinámicas o el catálogo SQLite."""
+    var_norm = str(variedad).strip().lower()
+    var_db = var_dict.get(var_norm)
+    var_cat = vars_obj_map.get(var_norm)
+
+    suma_curva = 0.85
+    dia_pico = 77
+    if var_db:
+        sc = sum(var_db.get(f'c{i}', 0) for i in range(1, 16))
+        if sc > 0:
+            suma_curva = float(sc)
+        elif var_db.get('aprov', 0) > 0:
+            suma_curva = float(var_db['aprov'])
+        if 'dia_pico' in var_db and var_db['dia_pico'] > 0:
+            dia_pico = int(var_db['dia_pico'])
+    elif var_cat is not None:
+        sc_cat = sum(float(getattr(var_cat, f'c{i}', 0) or 0) for i in range(1, 16))
+        if var_cat.aprov_pp and float(var_cat.aprov_pp) > 0:
+            suma_curva = float(var_cat.aprov_pp)
+        elif sc_cat > 0:
+            suma_curva = float(sc_cat)
+        if var_cat.dia_pico and int(var_cat.dia_pico) > 0:
+            dia_pico = int(var_cat.dia_pico)
+
+    return suma_curva, dia_pico
+
+
+def _asignar_camas_acumuladas_por_variedad(
+    df_grouped: pd.DataFrame,
+    var_dict: dict,
+    vars_obj_map: dict,
+    densidad_plantas_cama: float,
+    ventana_semanas: int = 3,
+    umbral_min_cama: float = 0.5,
+) -> list:
+    """
+    Lotificación por cubeta acumuladora rodante de hasta `ventana_semanas` (3 semanas) por variedad:
+    - Saca camas enteras cuando el acumulado alcanza >= 1.0 cama.
+    - Los saldos < 1.0 cama se acumulan hasta completar 1.0 cama o cumplir máximo 3 semanas calendario.
+    - Al cerrarse la ventana de 3 semanas (o fin de horizonte), aprueba 1 cama completa solo si el
+      saldo acumulado es >= `umbral_min_cama` (0.5 cama); si es menor a media cama, no se siembra (0).
+    - Opción A: la cama acumulada se ancla en la primera semana del bloque acumulado.
+    """
+    final_records = []
+    if df_grouped.empty:
+        return final_records
+
+    df_ord = df_grouped.sort_values(['Flor', 'Color', 'Variedad', 'Semana_Cosecha'])
+
+    for (flor, color, variedad), grp in df_ord.groupby(['Flor', 'Color', 'Variedad'], sort=False):
+        suma_curva, dia_pico = _resolver_parametros_curva_plan(variedad, var_dict, vars_obj_map)
+        tallos_por_cama = float(densidad_plantas_cama) * float(suma_curva)
+        if tallos_por_cama <= 0:
+            continue
+
+        q = []  # Lista FIFO de [sem_str, sem_idx, frac_camas]
+        camas_emitidas = {}
+        tallos_req_map = {}
+
+        def _sum_q() -> float:
+            return sum(it[2] for it in q)
+
+        for _, row in grp.iterrows():
+            sem_cosecha = str(row['Semana_Cosecha']).strip()
+            tallos = float(row['Tallos'] or 0.0)
+            if tallos <= 0:
+                continue
+            sem_idx = _iso_week_index(sem_cosecha)
+            if sem_idx is None:
+                continue
+
+            tallos_req_map[sem_cosecha] = tallos_req_map.get(sem_cosecha, 0.0) + tallos
+            c_req = tallos / tallos_por_cama
+
+            # 1. Cerrar ventanas anteriores que ya superaron las 3 semanas calendario respecto a sem_idx
+            while q and (sem_idx - q[0][1]) >= ventana_semanas:
+                if _sum_q() >= (umbral_min_cama - 1e-9):
+                    sem_ancla = q[0][0]
+                    camas_emitidas[sem_ancla] = camas_emitidas.get(sem_ancla, 0) + 1
+                    q.clear()
+                else:
+                    q.pop(0)
+
+            # 2. Si hay saldo previo en bolsa y sumado con c_req completa >= 1.0 cama, emitir en la semana ancla
+            while q and (_sum_q() + c_req) >= (1.0 - 1e-9):
+                faltante = max(0.0, 1.0 - _sum_q())
+                sem_ancla = q[0][0]
+                camas_emitidas[sem_ancla] = camas_emitidas.get(sem_ancla, 0) + 1
+                q.clear()
+                c_req = max(0.0, c_req - faltante)
+
+            # 3. Extraer camas enteras inmediatas de la propia semana actual
+            enteras = int((c_req + 1e-9) // 1.0)
+            if enteras > 0:
+                camas_emitidas[sem_cosecha] = camas_emitidas.get(sem_cosecha, 0) + enteras
+                c_req = max(0.0, c_req - enteras)
+
+            # 4. Guardar remanente fraccionario (< 1.0 cama) en la bolsa
+            if c_req > 1e-9:
+                q.append([sem_cosecha, sem_idx, c_req])
+
+            # 5. Si la bolsa cumplió su 3ra semana calendario (span == 2), evaluar umbral de 0.5 cama
+            while q and (sem_idx - q[0][1]) >= (ventana_semanas - 1):
+                if _sum_q() >= (umbral_min_cama - 1e-9):
+                    sem_ancla = q[0][0]
+                    camas_emitidas[sem_ancla] = camas_emitidas.get(sem_ancla, 0) + 1
+                    q.clear()
+                else:
+                    q.pop(0)
+
+        # 6. Cierre al finalizar el horizonte de la variedad
+        while q:
+            if _sum_q() >= (umbral_min_cama - 1e-9):
+                sem_ancla = q[0][0]
+                camas_emitidas[sem_ancla] = camas_emitidas.get(sem_ancla, 0) + 1
+                q.clear()
+            else:
+                q.pop(0)
+
+        # 7. Construir registros de backward scheduling para las semanas donde se aprobaron camas completas
+        for sem_cosecha in sorted(camas_emitidas.keys()):
+            n_camas = int(camas_emitidas[sem_cosecha])
+            if n_camas <= 0:
+                continue
+            plantas_siembra = int(round(n_camas * float(densidad_plantas_cama)))
+            try:
+                year = int(sem_cosecha[:4])
+                week = int(sem_cosecha[4:])
+                fecha_pico = date.fromisocalendar(year, week, 4)
+            except Exception as e:
+                logger.warning(f"Error parsing date for sem_cosecha '{sem_cosecha}': {e}")
+                continue
+
+            fecha_siembra = fecha_pico - timedelta(days=dia_pico)
+            sem_siembra = get_iso_week_string(fecha_siembra)
+            fecha_enraizamiento = fecha_siembra - timedelta(days=21)
+            sem_enraizamiento = get_iso_week_string(fecha_enraizamiento)
+            fecha_recepcion = fecha_siembra - timedelta(days=28)
+            sem_recepcion = get_iso_week_string(fecha_recepcion)
+
+            final_records.append({
+                "Flor": flor,
+                "Color": color,
+                "Variedad": variedad,
+                "Semana_Cosecha": sem_cosecha,
+                "Tallos_Requeridos": round(tallos_req_map.get(sem_cosecha, 0.0), 2),
+                "Plantas_Siembra": plantas_siembra,
+                "Semana_Recepcion": sem_recepcion,
+                "Semana_Enraizamiento": sem_enraizamiento,
+                "Semana_Siembra": sem_siembra,
+                "Suma_Curva": suma_curva,
+            })
+
+    return final_records
+
 def process_plan_produccion(plan_bytes: bytes, db):
     """
     Procesa el archivo del plan de producción, aplica MVA si no hay variedad,
@@ -50,11 +219,8 @@ def process_plan_produccion(plan_bytes: bytes, db):
     # 2. Cargar Temporadas desde SQLite / Config Provider (100% SSOT)
     try:
         from app.core.config_provider import get_config
-        cfg = get_config()
-        seasons_config = [
-            {"Temporada": s.nombre, "Semana Inicio": s.semana_inicio, "Semana Fin": s.semana_fin}
-            for s in cfg.temporadas
-        ]
+        cfg = get_config(db)
+        seasons_config = cfg.get_temporadas()
         if not seasons_config:
             raise ValueError("Sin temporadas en config")
     except Exception:
@@ -70,7 +236,7 @@ def process_plan_produccion(plan_bytes: bytes, db):
         try:
             sem_num = int(float(semana))
             week_target = sem_num % 100
-        except:
+        except Exception:
             return "EVERYDAY"
             
         for s in seasons_config:
@@ -89,8 +255,10 @@ def process_plan_produccion(plan_bytes: bytes, db):
                 
             if in_season:
                 name = str(s.get("Temporada", "")).strip().upper()
-                if name == "NAVIDAD": return "XMASS"
-                if name == "SAN VALENTIN": return "VALENTINE'S DAY"
+                if name == "NAVIDAD":
+                    return "XMASS"
+                if name in ("SAN VALENTIN", "SAN VALENTÍN"):
+                    return "VALENTINE'S DAY"
                 return name
         return "EVERYDAY"
         
@@ -112,9 +280,13 @@ def process_plan_produccion(plan_bytes: bytes, db):
         if r.porcentaje and r.porcentaje > 0:
             mva_dict[k].append((str(r.variedad_nombre).strip(), float(r.porcentaje)))
 
-    # Cargar mapeo maestro de variedades para garantizar flor y color canónicos
+    # Cargar mapeo maestro de variedades para garantizar flor, color y respaldo biológico canónicos
     vars_db = db.query(Variedad).all()
-    v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db}
+    v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db if v.nombre and v.flor and v.color}
+    vars_obj_map = {v.nombre.strip().lower(): v for v in vars_db if v.nombre}
+
+    # Marcadores que representan "sin variedad específica" en plantillas comerciales (ej. '-')
+    _PLACEHOLDERS_SIN_VARIEDAD = {"", "-", "--", "n/a", "na", "nan", "none", "null", "sin variedad"}
 
     # 3. Aplicar MVA y agrupar por Variedad y Semana
     records = []
@@ -125,7 +297,7 @@ def process_plan_produccion(plan_bytes: bytes, db):
         try:
             # Handle float representation safely (e.g. 202640.0 -> "202640")
             semana_str = str(int(float(semana_raw)))
-        except:
+        except Exception:
             semana_str = str(semana_raw).strip()
             
         temporada = get_temporada(semana_str)
@@ -138,8 +310,9 @@ def process_plan_produccion(plan_bytes: bytes, db):
             
         flor_key = flor.upper()
         color_key = color.upper()
+        var_raw_str = "" if pd.isna(variedad) else str(variedad).strip()
             
-        if pd.isna(variedad) or str(variedad).strip() == "":
+        if var_raw_str.lower() in _PLACEHOLDERS_SIN_VARIEDAD:
             # Aplicar MVA
             k_temporada = (temporada, flor_key, color_key)
             k_everyday = ("EVERYDAY", flor_key, color_key)
@@ -161,7 +334,7 @@ def process_plan_produccion(plan_bytes: bytes, db):
                         "Semana_Cosecha": semana_str, "Tallos": tallos * pct
                     })
         else:
-            var_clean = str(variedad).strip()
+            var_clean = var_raw_str
             fl_can, col_can = v_map.get(var_clean.lower(), (flor, color))
             records.append({
                 "Flor": fl_can, "Color": col_can, "Variedad": var_clean,
@@ -170,7 +343,7 @@ def process_plan_produccion(plan_bytes: bytes, db):
             
     df_records = pd.DataFrame(records)
     if df_records.empty:
-        return pd.DataFrame(), pd.DataFrame()
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
         
     # Agrupar por Flor, Color, Variedad y Semana_Cosecha
     df_grouped = df_records.groupby(['Flor', 'Color', 'Variedad', 'Semana_Cosecha'], as_index=False)['Tallos'].sum()
@@ -178,122 +351,41 @@ def process_plan_produccion(plan_bytes: bytes, db):
     # Ordenar por Variedad y Semana
     df_grouped = df_grouped.sort_values(['Variedad', 'Semana_Cosecha'])
     
-    # 4. Calcular Plantas a Sembrar (sin regla de camas completas) y Backward Scheduling
-    final_records = []
-    
-    # Generar curvas de distribución mediante el modelo determinístico dinámico
+    # 4. Calcular Plantas a Sembrar (acumulador rodante de 3 semanas con mínimo 0.5 cama) y Backward Scheduling
     from app.services.forecast_service import calcular_curvas_dinamicas
-    dyn_curves = calcular_curvas_dinamicas()
+    dyn_curves = calcular_curvas_dinamicas(db=db)
     var_dict = {k.strip().lower(): v for k, v in dyn_curves.items()}
-    
-    # Agrupar por Flor, Color, Semana para distribuir camas sin acumular errores
-    df_grouped_fc = df_grouped.groupby(['Flor', 'Color', 'Semana_Cosecha'])
-    
-    for (flor, color, sem_cosecha), group in df_grouped_fc:
-        variedades_info = []
-        total_plantas_teoricas = 0.0
-        
-        for _, row in group.iterrows():
-            variedad = row['Variedad']
-            tallos = row['Tallos']
-            
-            var_norm = str(variedad).strip().lower()
-            var_db = var_dict.get(var_norm)
-            
-            suma_curva = 1.0
-            dia_pico = 70
-            if var_db:
-                sc = sum(var_db.get(f'c{i}', 0) for i in range(1, 16))
-                if sc > 0:
-                    suma_curva = sc
-                if 'dia_pico' in var_db and var_db['dia_pico'] > 0:
-                    dia_pico = var_db['dia_pico']
-                    
-            plantas_t = tallos / suma_curva
-            total_plantas_teoricas += plantas_t
-            
-            variedades_info.append({
-                'variedad': variedad,
-                'tallos': tallos,
-                'plantas_teoricas': plantas_t,
-                'suma_curva': suma_curva,
-                'dia_pico': dia_pico
-            })
-            
-        # Calcular total de camas para este Flor-Color-Semana con densidad ponderada real de finca
-        camas_objetivo = round(total_plantas_teoricas / DENSIDAD_PONDERADA_FINCA_PLANTAS)
-        if camas_objetivo == 0 and total_plantas_teoricas > 0:
-            camas_objetivo = 1
-            
-        # Asignación inicial (pisos)
-        camas_asignadas = 0
-        for info in variedades_info:
-            info['camas'] = int(info['plantas_teoricas'] // DENSIDAD_PONDERADA_FINCA_PLANTAS)
-            info['fraccion'] = info['plantas_teoricas'] / DENSIDAD_PONDERADA_FINCA_PLANTAS - info['camas']
-            camas_asignadas += info['camas']
-            
-        # Asignar camas restantes a los que tengan mayor fracción
-        camas_faltantes = camas_objetivo - camas_asignadas
-        if camas_faltantes > 0:
-            # Ordenar por fracción descendente
-            variedades_info.sort(key=lambda x: x['fraccion'], reverse=True)
-            for i in range(camas_faltantes):
-                variedades_info[i % len(variedades_info)]['camas'] += 1
-                
-        # Ahora que ya tienen las camas exactas, generamos los records
-        for info in variedades_info:
-            if info['camas'] == 0:
-                continue # No se planta esta variedad porque el volumen fue muy pequeño y perdió en el reparto
-                
-            plantas_siembra = int(info['camas'] * DENSIDAD_PONDERADA_FINCA_PLANTAS)
-            
-            try:
-                year = int(sem_cosecha[:4])
-                week = int(sem_cosecha[4:])
-                fecha_pico = date.fromisocalendar(year, week, 4)
-            except Exception as e:
-                logger.warning(f"Error parsing date for sem_cosecha '{sem_cosecha}': {e}")
-                continue
-                
-            fecha_siembra = fecha_pico - timedelta(days=info['dia_pico'])
-            sem_siembra = get_iso_week_string(fecha_siembra)
-            
-            fecha_enraizamiento = fecha_siembra - timedelta(days=21)
-            sem_enraizamiento = get_iso_week_string(fecha_enraizamiento)
 
-            fecha_recepcion = fecha_siembra - timedelta(days=28)
-            sem_recepcion = get_iso_week_string(fecha_recepcion)
-            
-            final_records.append({
-                "Flor": flor,
-                "Color": color,
-                "Variedad": info['variedad'],
-                "Semana_Cosecha": sem_cosecha,
-                "Tallos_Requeridos": round(info['tallos'], 2),
-                "Plantas_Siembra": plantas_siembra,
-                "Semana_Recepcion": sem_recepcion,
-                "Semana_Enraizamiento": sem_enraizamiento,
-                "Semana_Siembra": sem_siembra,
-                "Suma_Curva": info['suma_curva']
-            })
-        
+    final_records = _asignar_camas_acumuladas_por_variedad(
+        df_grouped=df_grouped,
+        var_dict=var_dict,
+        vars_obj_map=vars_obj_map,
+        densidad_plantas_cama=DENSIDAD_PONDERADA_FINCA_PLANTAS,
+        ventana_semanas=3,
+        umbral_min_cama=0.5,
+    )
+
     df_backwards = pd.DataFrame(final_records)
     logger.info(f"Final records count: {len(final_records)}, df_records count: {len(df_records)}")
     
     if df_backwards.empty:
-        return pd.DataFrame(), pd.DataFrame()
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
     
-    # 6. Generar Contrapropuesta (Capacidad Real, asignación directa sin curva biológica)
+    # 6. Generar Contrapropuesta (Capacidad Real, cruce insensible a mayúsculas/minúsculas en Flower/Color)
     df_cp_base = df_backwards.copy()
     df_cp_base['Suma de Tallos'] = (df_cp_base['Plantas_Siembra'] * df_cp_base['Suma_Curva']).round(0)
+    df_cp_base['_fl_key'] = df_cp_base['Flor'].astype(str).str.strip().str.upper()
+    df_cp_base['_cl_key'] = df_cp_base['Color'].astype(str).str.strip().str.upper()
     
-    # Agrupar df_cp_base por Flor, Color, Semana_Cosecha
-    df_cp_grp = df_cp_base.groupby(['Flor', 'Color', 'Semana_Cosecha'], as_index=False)['Suma de Tallos'].sum()
-    df_cp_grp.rename(columns={'Flor': 'Flower', 'Semana_Cosecha': 'Semana'}, inplace=True)
+    # Agrupar df_cp_base por clave normalizada (_fl_key, _cl_key, Semana_Cosecha)
+    df_cp_grp = df_cp_base.groupby(['_fl_key', '_cl_key', 'Semana_Cosecha'], as_index=False)['Suma de Tallos'].sum()
+    df_cp_grp.rename(columns={'Semana_Cosecha': 'Semana'}, inplace=True)
     df_cp_grp['Semana'] = df_cp_grp['Semana'].astype(str)
     
     # Preparar df_plan_original (agrupar para tener 1 fila por Flower, Color, Semana con sus metadatos)
     df_plan_copy = df_plan_original.copy()
+    df_plan_copy['Flower'] = df_plan_copy['Flower'].astype(str).str.strip()
+    df_plan_copy['Color'] = df_plan_copy['Color'].astype(str).str.strip()
     
     # Sanitizar la columna Semana para evitar diferencias en el cruce (ej. '202644.0' vs '202644')
     def clean_semana(val):
@@ -301,24 +393,27 @@ def process_plan_produccion(plan_bytes: bytes, db):
             return ""
         try:
             return str(int(float(val)))
-        except:
+        except Exception:
             return str(val).strip()
             
     df_plan_copy['Semana'] = df_plan_copy['Semana'].apply(clean_semana)
+    df_plan_copy['_fl_key'] = df_plan_copy['Flower'].str.upper()
+    df_plan_copy['_cl_key'] = df_plan_copy['Color'].str.upper()
     
-    # Queremos mantener todas las columnas de df_plan_copy excepto Variedad, Suma de Tallos, Flower, Color, Semana
-    group_cols = [c for c in df_plan_copy.columns if c not in ['Variedad', 'Suma de Tallos', 'Flower', 'Color', 'Semana']]
+    # Queremos mantener todas las columnas de df_plan_copy excepto Variedad, Suma de Tallos, _fl_key, _cl_key, Semana
+    group_cols = [c for c in df_plan_copy.columns if c not in ['Variedad', 'Suma de Tallos', '_fl_key', '_cl_key', 'Semana']]
     
-    # Agrupar df_plan_copy por Flower, Color, Semana y coger el first() de las estáticas, y sum() de 'Suma de Tallos'
+    # Agrupar df_plan_copy por clave normalizada (_fl_key, _cl_key, Semana) conservando etiquetas originales Flower y Color
     agg_dict = {'Suma de Tallos': 'sum'}
     for c in group_cols:
         agg_dict[c] = 'first'
         
-    df_req_grp = df_plan_copy.groupby(['Flower', 'Color', 'Semana'], as_index=False, dropna=False).agg(agg_dict)
+    df_req_grp = df_plan_copy.groupby(['_fl_key', '_cl_key', 'Semana'], as_index=False, dropna=False).agg(agg_dict)
     df_req_grp.rename(columns={'Suma de Tallos': 'Tallos Solicitados (Plan)'}, inplace=True)
     
-    # Unir df_req_grp (izquierda) con df_cp_grp (derecha) para no agregar semanas que no estaban en el plan
-    df_contrapropuesta = pd.merge(df_req_grp, df_cp_grp, on=['Flower', 'Color', 'Semana'], how='left')
+    # Unir df_req_grp (izquierda) con df_cp_grp (derecha) sin perder coincidencias por capitalización (ej. 'Dark Bronze' vs 'Dark bronze')
+    df_contrapropuesta = pd.merge(df_req_grp, df_cp_grp, on=['_fl_key', '_cl_key', 'Semana'], how='left')
+    df_contrapropuesta.drop(columns=['_fl_key', '_cl_key'], inplace=True, errors='ignore')
     
     df_contrapropuesta['Suma de Tallos'] = df_contrapropuesta['Suma de Tallos'].fillna(0)
     df_contrapropuesta['Tallos Solicitados (Plan)'] = df_contrapropuesta['Tallos Solicitados (Plan)'].fillna(0)
@@ -373,6 +468,148 @@ def process_plan_produccion(plan_bytes: bytes, db):
     return df_detailed, df_contrapropuesta, df_backwards
 
 
+def generar_contrapropuesta_formato_plan(df_contrapropuesta: pd.DataFrame) -> pd.DataFrame:
+    """
+    Convierte `df_contrapropuesta` al formato exacto de entrada comercial (sin columnas agregadas),
+    con `Plan Type = 'Plan'`, `Variedad = '-'` (si existe la columna) y `Suma de Tallos` entera,
+    totalizado por Flor, Color y Semana.
+    """
+    if df_contrapropuesta is None or df_contrapropuesta.empty:
+        return pd.DataFrame()
+
+    df_out = df_contrapropuesta.drop(
+        columns=["Tallos Solicitados (Plan)", "Variacion"],
+        errors="ignore",
+    ).copy()
+
+    if "Plan Type" in df_out.columns:
+        df_out["Plan Type"] = "Plan"
+    if "Variedad" in df_out.columns:
+        df_out["Variedad"] = "-"
+    elif "Color" in df_out.columns:
+        # Insertar Variedad='-' si el template original la traía y fue omitida en la vista comparativa
+        cols_meta_ref = [
+            "Flower", "UC/UP", "Ciclo planeación", "Plan Type", "Color",
+            "Tinturado", "UP", "Variedad", "Semana", "Grado", "Cliente", "Suma de Tallos"
+        ]
+        if all(c in df_out.columns or c == "Variedad" for c in cols_meta_ref):
+            df_out["Variedad"] = "-"
+            df_out = df_out[cols_meta_ref]
+
+    if "Suma de Tallos" in df_out.columns:
+        df_out["Suma de Tallos"] = pd.to_numeric(df_out["Suma de Tallos"], errors="coerce").fillna(0).round(0).astype(int)
+
+    return df_out
+
+
+def aplicar_meta_productividad_plan(
+    df_prod: pd.DataFrame,
+    df_backwards: pd.DataFrame,
+    db,
+    pct_extra_max: float = 0.10,
+) -> tuple:
+    """
+    Aplica la meta de productividad interna (+10% en semanas con holgura física, tope estricto
+    de camas comerciales vigentes) sobre `df_prod` y `df_backwards` sin alterar la contrapropuesta
+    comercial descargable, manteniendo 100% alineado el Plan Aprobado para Pedido MVA y Enraizamiento.
+    """
+    from app.core.config_provider import get_config
+    from app.models.models import Variedad
+    from app.services.capacidad_finita_service import (
+        lunes_de_semana_iso,
+        obtener_duracion_corte_real,
+        semanas_ocupadas_por_ciclo,
+    )
+    from app.services.forecast_service import calcular_curvas_dinamicas
+
+    if df_prod is None or df_prod.empty or df_backwards is None or df_backwards.empty:
+        return df_prod, df_backwards, {"aplicado": False}
+
+    sede = get_config(db).get_sede()
+    techo_camas = float(getattr(sede, "camas_comerciales_reducida", 1120.0) or 1120.0)
+    area_m2 = float(getattr(sede, "area_productiva_reducida_m2", 62212.0) or 62212.0)
+    meta_t_m2 = float(getattr(sede, "meta_tallos_m2_anual", 265.0) or 265.0)
+
+    dc = calcular_curvas_dinamicas(db=db)
+    vars_all = {v.nombre.strip().lower(): v for v in db.query(Variedad).all() if v.nombre}
+
+    df_bw = df_backwards.copy().reset_index(drop=True)
+    occ: dict[str, float] = {}
+    ciclos_cache: dict[int, list[str]] = {}
+
+    for idx, r in df_bw.iterrows():
+        ss = str(r["Semana_Siembra"]).strip()
+        c46 = float(r["Plantas_Siembra"] or 0.0) / DENSIDAD_PONDERADA_FINCA_PLANTAS
+        vn = str(r["Variedad"]).strip()
+        vo = vars_all.get(vn.lower())
+        vd = dc.get(vn, {})
+        di = int(vd.get("dia_inicio", vo.dia_inicio if (vo and vo.dia_inicio) else 70))
+        dur = obtener_duracion_corte_real(vd, vo)
+        sems_blk = semanas_ocupadas_por_ciclo(lunes_de_semana_iso(ss), di, dur, 3)
+        ciclos_cache[idx] = sems_blk
+        for so in sems_blk:
+            occ[so] = occ.get(so, 0.0) + c46
+
+    tallos_base = float((df_bw["Plantas_Siembra"] * df_bw["Suma_Curva"]).round(0).sum())
+    extra_tallos = 0.0
+    extra_camas = 0
+
+    for sc in sorted(df_bw["Semana_Cosecha"].astype(str).unique()):
+        idxs_sc = df_bw[df_bw["Semana_Cosecha"].astype(str) == sc].sort_values(
+            "Plantas_Siembra", ascending=False
+        ).index.tolist()
+        if not idxs_sc:
+            continue
+        tot_t_sc = float((df_bw.loc[idxs_sc, "Plantas_Siembra"] * df_bw.loc[idxs_sc, "Suma_Curva"]).sum())
+        target_extra_sc = tot_t_sc * float(pct_extra_max)
+        added_sc = 0.0
+
+        # Repartir camas adicionales en rondas sobre las variedades activas de la semana con holgura
+        progreso = True
+        while added_sc < target_extra_sc and progreso:
+            progreso = False
+            for idx in idxs_sc:
+                if added_sc >= target_extra_sc:
+                    break
+                sems_blk = ciclos_cache.get(idx, [])
+                if not sems_blk:
+                    continue
+                if max(occ.get(s, 0.0) for s in sems_blk) + 1.0 <= techo_camas:
+                    for s in sems_blk:
+                        occ[s] = occ.get(s, 0.0) + 1.0
+                    df_bw.at[idx, "Plantas_Siembra"] = int(df_bw.at[idx, "Plantas_Siembra"]) + int(round(DENSIDAD_PONDERADA_FINCA_PLANTAS))
+                    t_cama = DENSIDAD_PONDERADA_FINCA_PLANTAS * float(df_bw.at[idx, "Suma_Curva"])
+                    added_sc += t_cama
+                    extra_tallos += t_cama
+                    extra_camas += 1
+                    progreso = True
+
+    df_bw["Tallos a Producir (Capacidad)"] = (df_bw["Plantas_Siembra"] * df_bw["Suma_Curva"]).round(0)
+
+    df_p = df_prod.copy()
+    bw_key = df_bw[["Flor", "Color", "Variedad", "Semana_Cosecha", "Tallos a Producir (Capacidad)"]].rename(
+        columns={"Semana_Cosecha": "Semana", "Tallos a Producir (Capacidad)": "_Cap_New"}
+    )
+    df_p = pd.merge(df_p, bw_key, on=["Flor", "Color", "Variedad", "Semana"], how="left")
+    df_p["Tallos a Producir (Capacidad)"] = df_p["_Cap_New"].fillna(df_p["Tallos a Producir (Capacidad)"]).round(0)
+    df_p.drop(columns=["_Cap_New"], inplace=True)
+    df_p["Diferencia"] = df_p["Tallos a Producir (Capacidad)"] - df_p["Tallos Pedidos (Plan)"]
+
+    tallos_final = float(df_p["Tallos a Producir (Capacidad)"].sum())
+    resumen = {
+        "aplicado": True,
+        "tallos_base": round(tallos_base, 0),
+        "tallos_final": round(tallos_final, 0),
+        "tallos_extra": round(tallos_final - tallos_base, 0),
+        "camas_extra": extra_camas,
+        "tallos_m2": round(tallos_final / area_m2, 1) if area_m2 > 0 else 0.0,
+        "meta_tallos_m2": meta_t_m2,
+        "techo_camas": int(round(techo_camas)),
+        "pico_camas": round(max(occ.values()), 1) if occ else 0.0,
+    }
+    return df_p, df_bw, resumen
+
+
 def sincronizar_plan_maestro_y_detallado(
     df_produccion: pd.DataFrame, 
     df_backwards: pd.DataFrame = None, 
@@ -419,11 +656,6 @@ def sincronizar_plan_maestro_y_detallado(
     df_master = pd.DataFrame()
     if db:
         df_master = obtener_plan_aprobado_df(db=db)
-    if df_master.empty and os.path.exists(plan_file_path):
-        try:
-            df_master = pd.read_csv(plan_file_path)
-        except Exception:
-            df_master = pd.DataFrame()
 
     if not df_master.empty:
         if 'Semana' in df_master.columns and pd.isna(df_master.iloc[0]['Semana']):
@@ -510,11 +742,6 @@ def sincronizar_plan_maestro_y_detallado(
         df_det_master = pd.DataFrame()
         if db:
             df_det_master = obtener_plan_aprobado_detallado_df(db=db)
-        if df_det_master.empty and os.path.exists(detailed_file_path):
-            try:
-                df_det_master = pd.read_csv(detailed_file_path)
-            except Exception:
-                df_det_master = pd.DataFrame()
 
         if not df_det_master.empty:
             if 'Semana_Cosecha' in df_det_master.columns:
@@ -557,8 +784,6 @@ def obtener_resumen_plan_vigente(plan_file_path: str = "Plan_Aprobado.csv", db =
 
     try:
         df = obtener_plan_aprobado_df(db=db)
-        if df.empty and os.path.exists(plan_file_path):
-            df = pd.read_csv(plan_file_path)
         if df.empty:
             return {"activo": False}
 
@@ -658,12 +883,6 @@ def redistribuir_plan_produccion_con_mva(
     except Exception:
         df_master = pd.DataFrame()
 
-    if df_master.empty and os.path.exists(plan_file_path):
-        try:
-            df_master = pd.read_csv(plan_file_path)
-        except Exception:
-            df_master = pd.DataFrame()
-
     if df_master.empty:
         return {"status": "error", "message": "El Plan Aprobado actual está vacío."}
 
@@ -680,13 +899,13 @@ def redistribuir_plan_produccion_con_mva(
         sem_firme_clean = isocalendar_to_string(hoy + timedelta(weeks=24)).replace("S", "").replace("s", "")
         sem_hoy_clean = isocalendar_to_string(hoy).replace("S", "").replace("s", "")
 
+        rows_hist = []
         if modo_corte == "pedido_firme_24w":
             # Proteger estrictamente el 'Pedido en Piedra' (< 24 semanas de pedido al proveedor)
             from app.ui.pedido_ui import resolver_curva_variedad, obtener_stats_jerarquicos
             v_map_p, dyn_p, fc_stats, f_stats, global_stats = obtener_stats_jerarquicos(db)
             dyn_lower_p = {k.lower(): v for k, v in dyn_p.items()}
 
-            rows_hist = []
             rows_fut = []
 
             for _, r in df_master.iterrows():
@@ -741,9 +960,10 @@ def redistribuir_plan_produccion_con_mva(
                 mva_dict[k].append((str(r.variedad_nombre).strip(), float(r.porcentaje)))
 
         vars_db = db.query(Variedad).all()
-        v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db}
+        v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db if v.nombre and v.flor and v.color}
+        vars_obj_map = {v.nombre.strip().lower(): v for v in vars_db if v.nombre}
 
-        dyn_curves = calcular_curvas_dinamicas()
+        dyn_curves = calcular_curvas_dinamicas(db=db)
         var_dict = {k.strip().lower(): v for k, v in dyn_curves.items()}
 
         def get_temp(sem_str):
@@ -807,72 +1027,15 @@ def redistribuir_plan_produccion_con_mva(
 
         df_grouped = df_recs.groupby(['Flor', 'Color', 'Variedad', 'Semana_Cosecha'], as_index=False)['Tallos'].sum()
 
-        # 3. Asignación de camas y Backward Scheduling
-        final_records = []
-        df_grouped_fc = df_grouped.groupby(['Flor', 'Color', 'Semana_Cosecha'])
-
-        for (fl_g, col_g, sem_cos), group in df_grouped_fc:
-            variedades_info = []
-            total_plantas_teoricas = 0.0
-
-            for _, r_g in group.iterrows():
-                var_nom = r_g['Variedad']
-                tll = r_g['Tallos']
-                var_norm = str(var_nom).strip().lower()
-                var_data = var_dict.get(var_norm)
-
-                suma_curva = 1.0
-                dia_pico = 70
-                if var_data:
-                    sc = sum(var_data.get(f'c{i}', 0) for i in range(1, 16))
-                    if sc > 0: suma_curva = sc
-                    if 'dia_pico' in var_data and var_data['dia_pico'] > 0:
-                        dia_pico = var_data['dia_pico']
-
-                pt = tll / suma_curva
-                total_plantas_teoricas += pt
-                variedades_info.append({
-                    'variedad': var_nom, 'tallos': tll, 'plantas_teoricas': pt,
-                    'suma_curva': suma_curva, 'dia_pico': dia_pico
-                })
-
-            camas_objetivo = round(total_plantas_teoricas / 4800)
-            if camas_objetivo == 0 and total_plantas_teoricas > 0:
-                camas_objetivo = 1
-
-            camas_asignadas = 0
-            for info in variedades_info:
-                info['camas'] = int(info['plantas_teoricas'] // 4800)
-                info['fraccion'] = info['plantas_teoricas'] / 4800 - info['camas']
-                camas_asignadas += info['camas']
-
-            camas_faltantes = camas_objetivo - camas_asignadas
-            if camas_faltantes > 0:
-                variedades_info.sort(key=lambda x: x['fraccion'], reverse=True)
-                for i in range(camas_faltantes):
-                    variedades_info[i % len(variedades_info)]['camas'] += 1
-
-            for info in variedades_info:
-                if info['camas'] == 0: continue
-                plantas_siembra = info['camas'] * 4800
-                try:
-                    y_c = int(sem_cos[:4])
-                    w_c = int(sem_cos[4:])
-                    fp = date.fromisocalendar(y_c, w_c, 4)
-                except Exception:
-                    continue
-
-                fs = fp - timedelta(days=info['dia_pico'])
-                sem_s = get_iso_week_string(fs)
-                fe = fs - timedelta(days=21)
-                sem_e = get_iso_week_string(fe)
-
-                final_records.append({
-                    "Flor": fl_g, "Color": col_g, "Variedad": info['variedad'],
-                    "Semana_Cosecha": sem_cos, "Tallos_Requeridos": round(info['tallos'], 2),
-                    "Plantas_Siembra": plantas_siembra, "Semana_Siembra": sem_s,
-                    "Semana_Enraizamiento": sem_e, "Suma_Curva": info['suma_curva']
-                })
+        # 3. Asignación de camas (acumulador rodante de 3 semanas con mínimo 0.5 cama) y Backward Scheduling
+        final_records = _asignar_camas_acumuladas_por_variedad(
+            df_grouped=df_grouped,
+            var_dict=var_dict,
+            vars_obj_map=vars_obj_map,
+            densidad_plantas_cama=DENSIDAD_PONDERADA_FINCA_PLANTAS,
+            ventana_semanas=3,
+            umbral_min_cama=0.5,
+        )
 
         df_bw = pd.DataFrame(final_records)
         if df_bw.empty:
@@ -895,9 +1058,22 @@ def redistribuir_plan_produccion_con_mva(
         canon_cols = ['Semana', 'Flor', 'Color', 'Variedad', 'Tallos Pedidos (Plan)', 'Tallos a Producir (Capacidad)', 'Diferencia']
         df_detailed_fut = df_detailed_fut[canon_cols]
 
+        # Preservar filas de 'Pedido en Piedra' en semanas de cosecha divididas por distinto dia_pico
+        df_para_sync = df_detailed_fut.copy()
+        if rows_hist:
+            df_hist_all = pd.DataFrame(rows_hist)
+            df_hist_all['Semana'] = df_hist_all['Semana'].apply(clean_s)
+            sems_en_fut = set(df_detailed_fut['Semana'].unique())
+            df_hist_split = df_hist_all[df_hist_all['Semana'].isin(sems_en_fut)].copy()
+            if not df_hist_split.empty:
+                for col_c in canon_cols:
+                    if col_c not in df_hist_split.columns:
+                        df_hist_split[col_c] = 0
+                df_para_sync = pd.concat([df_hist_split[canon_cols], df_detailed_fut[canon_cols]], ignore_index=True)
+
         # 4. Sincronizar atómicamente con Plan Maestro y Detallado
         sincronizar_plan_maestro_y_detallado(
-            df_detailed_fut, 
+            df_para_sync, 
             df_backwards=df_bw, 
             db=db, 
             plan_file_path=plan_file_path, 
@@ -905,7 +1081,7 @@ def redistribuir_plan_produccion_con_mva(
         )
 
         sems_actualizadas = sorted(df_detailed_fut['Semana'].unique().tolist())
-        total_camas_nuevas = int(df_bw['Plantas_Siembra'].sum() / 4800.0)
+        total_camas_nuevas = int(round(df_bw['Plantas_Siembra'].sum() / DENSIDAD_PONDERADA_FINCA_PLANTAS))
         total_esquejes_firme = 0
         n_firmes_actualizados = 0
 

@@ -10,7 +10,7 @@ from app.repositories.sistema_repository import SistemaRepository
 
 TABLAS_MAESTRAS_DEFAULT: List[Tuple[str, str, str]] = [
     ("Catálogo Maestro de Variedades", "variedades", "Tipos, colores y ciclos fenológicos"),
-    ("Infraestructura de Camas Físicas", "camas_fisicas", "Distribución de bloques y capacidad de nave"),
+    ("Infraestructura de Camas Físicas", "maestro_camas_fisicas", "Distribución de bloques y capacidad de nave"),
     ("Inventario Vivo de Siembras", "siembras", "Siembras activas georreferenciadas en suelo"),
     ("Plan Aprobado S&OP (Meta Global)", "plan_aprobado", "Metas comerciales aprobadas por comité"),
     ("Plan Aprobado Detallado (Suelo)", "plan_aprobado_detallado", "Asignación física cama a cama por semana"),
@@ -48,3 +48,18 @@ def generar_backup_sqlite_bytes(db: Session, ruta_db: str = "data/planeacion.db"
     """Fuerza checkpoint WAL y retorna los bytes íntegros del archivo SQLite."""
     SistemaRepository.ejecutar_wal_checkpoint(db)
     return SistemaRepository.leer_archivo_db(ruta_db)
+
+
+def obtener_conteos_maestros_param(db: Session) -> dict:
+    """Retorna conteos de entidades maestras en SQLite para el panel de Parametrización."""
+    from app.models.models import Variedad, Siembra, EstadoSiembra, PedidoConsolidado
+    if db is None:
+        return {"variedades": 0, "siembras_terminadas": 0, "pedidos_consolidados": 0}
+    try:
+        return {
+            "variedades": db.query(Variedad).count(),
+            "siembras_terminadas": db.query(Siembra).filter(Siembra.estado == EstadoSiembra.TERMINADO).count(),
+            "pedidos_consolidados": db.query(PedidoConsolidado).count(),
+        }
+    except Exception:
+        return {"variedades": 0, "siembras_terminadas": 0, "pedidos_consolidados": 0}

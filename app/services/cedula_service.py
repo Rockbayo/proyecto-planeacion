@@ -83,26 +83,38 @@ def obtener_cedulas_inventario_vivo(
     busqueda_cama: str = None
 ) -> list[dict]:
     """
-    Consulta las camas del Inventario Vivo (siembras_activas), las geolocaliza con camas_fisicas
-    y calcula todos los hitos fenológicos cruzando con la tabla variedades.
+    Consulta las camas del Inventario Vivo oficial (`siembras` con estado `EN_PRODUCCION`),
+    las geolocaliza con `ubicaciones` / `maestro_camas_fisicas` y calcula todos los hitos
+    fenológicos cruzando con la tabla `variedades`.
     """
     sql = text("""
-        SELECT 
-            s.id, s.concat, s.sede, s.bloque, 
-            COALESCE(s.nave, c.nave, 0) as nave, 
-            s.lado, s.cama, s.flor, s.color, s.variedad, 
-            s.fecha_siembra, s.plantas, 
-            COALESCE(c.area_m2, 0.0) as area_m2,
-            COALESCE(v.dia_inicio, 72) as dia_inicio,
-            COALESCE(v.dia_pico, 76) as dia_pico,
-            COALESCE(v.dias_desb, 60) as dias_desb,
-            COALESCE(v.corte_luz, 16) as corte_luz,
-            COALESCE(v.dias_ciclo, 84) as dias_ciclo
-        FROM siembras_activas s
-        LEFT JOIN camas_fisicas c ON s.concat = c.concat
-        LEFT JOIN variedades v ON LOWER(TRIM(s.variedad)) = LOWER(TRIM(v.nombre))
-        WHERE s.estado = 'Ocupada'
-        ORDER BY s.bloque, nave, s.lado, s.cama
+        SELECT
+            s.id,
+            COALESCE(u.sede, 'CH') AS sede,
+            COALESCE(u.bloque, '') AS bloque,
+            COALESCE(u.nave, mc.nave, 0) AS nave,
+            COALESCE(u.lado, '') AS lado,
+            COALESCE(u.cama, '') AS cama,
+            COALESCE(v.flor, '') AS flor,
+            COALESCE(v.color, '') AS color,
+            COALESCE(v.nombre, '') AS variedad,
+            s.fecha_siembra,
+            COALESCE(s.plantas_sembradas, 0) AS plantas,
+            COALESCE(NULLIF(s.area_m2, 0), NULLIF(u.area_m2, 0), mc.area_m2, 0.0) AS area_m2,
+            COALESCE(v.dia_inicio, 72) AS dia_inicio,
+            COALESCE(v.dia_pico, 76) AS dia_pico,
+            COALESCE(v.dias_desb, 60) AS dias_desb,
+            COALESCE(v.corte_luz, 16) AS corte_luz,
+            COALESCE(v.dias_ciclo, 84) AS dias_ciclo
+        FROM siembras s
+        JOIN ubicaciones u ON s.ubicacion_id = u.id
+        JOIN variedades v ON s.variedad_id = v.id
+        LEFT JOIN maestro_camas_fisicas mc
+          ON mc.bloque = PRINTF('%02d', CAST(REPLACE(u.bloque, '.0', '') AS INTEGER))
+         AND mc.cama = CAST(REPLACE(u.cama, '.0', '') AS INTEGER)
+         AND UPPER(TRIM(mc.lado)) = UPPER(TRIM(u.lado))
+        WHERE s.estado = 'EN_PRODUCCION'
+        ORDER BY u.bloque, nave, u.lado, u.cama
     """)
 
     df = pd.read_sql_query(sql, db.bind)
@@ -110,11 +122,12 @@ def obtener_cedulas_inventario_vivo(
         return []
 
     # Normalizar columnas
-    df['bloque'] = df['bloque'].astype(str).str.zfill(2)
+    df['bloque'] = df['bloque'].astype(str).str.replace('.0', '', regex=False).str.strip().str.zfill(2)
     df['nave'] = pd.to_numeric(df['nave'], errors='coerce').fillna(0).astype(int)
     df['lado'] = df['lado'].astype(str).str.strip().str.upper()
-    df['cama'] = df['cama'].astype(str).str.zfill(3)
+    df['cama'] = df['cama'].astype(str).str.replace('.0', '', regex=False).str.strip().str.zfill(3)
     df['variedad'] = df['variedad'].astype(str).str.strip()
+    df['concat'] = df['sede'].astype(str).str.strip() + '-' + df['bloque'] + '-' + df['lado'] + '-' + df['cama']
 
     # Filtros opcionales
     if bloque and bloque != "Todos":

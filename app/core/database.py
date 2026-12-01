@@ -32,7 +32,7 @@ def set_sqlite_pragma(dbapi_connection, connection_record):
     cursor.execute("PRAGMA foreign_keys = ON;")
     cursor.execute("PRAGMA journal_mode = WAL;")
     cursor.execute("PRAGMA synchronous = NORMAL;")
-    cursor.execute("PRAGMA busy_timeout = 10000;")
+    cursor.execute("PRAGMA busy_timeout = 45000;")
     cursor.execute("PRAGMA temp_store = MEMORY;")
     cursor.execute("PRAGMA cache_size = -64000;")
     cursor.close()
@@ -239,6 +239,14 @@ def init_phase4_tables():
                     conn.execute(text("ALTER TABLE snapshots_proyeccion_per4 ADD COLUMN ultima_actualizacion TIMESTAMP;"))
             except Exception as e_mig:
                 logger.warning(f"Aviso migrando snapshots_proyeccion_per4: {e_mig}")
+            # Migración idempotente para iteraciones_calibracion en operacion_gobernanza_config
+            try:
+                res_gob = conn.execute(text("PRAGMA table_info(operacion_gobernanza_config);")).fetchall()
+                gob_cols = [r[1] for r in res_gob]
+                if gob_cols and "iteraciones_calibracion" not in gob_cols:
+                    conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN iteraciones_calibracion INTEGER DEFAULT 4000;"))
+            except Exception as e_gob:
+                logger.warning(f"Aviso migrando operacion_gobernanza_config: {e_gob}")
     except Exception as e:
         logger.warning(f"Error verificando tablas de Fase 4: {e}")
 

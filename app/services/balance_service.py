@@ -50,6 +50,11 @@ def obtener_serie_plan_maestro_52w(
     )
 
     df_clean = df_raw.copy()
+    if col_cap not in df_clean.columns:
+        return {
+            "serie_plan": serie_plan,
+            "total_plan": float(serie_plan.sum()),
+        }
     df_clean["Semana_str"] = df_clean["Semana"].apply(_normalizar_semana_plan)
     grp = df_clean.groupby("Semana_str")[col_cap].sum()
 

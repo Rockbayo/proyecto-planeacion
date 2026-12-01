@@ -267,10 +267,12 @@ class PilotoRepository:
 
         df = pd.read_sql(sql, db.bind, params={"sede": sede_id})
         if not df.empty:
-            df['rendimiento_neto_pct'] = (df['tallos_comerciales'] / df['plantas'].replace(0, 1) * 100.0).round(1)
-            df['rendimiento_bruto_pct'] = (df['tallos_brutos'] / df['plantas'].replace(0, 1) * 100.0).round(1)
-            df['merma_campo_pct'] = (df['tallos_perdidos'] / df['tallos_brutos'].replace(0, 1) * 100.0).round(1)
-            df['alerta_mezcla'] = df['tallos_mezcla'].apply(lambda x: f"Alerta Mezcla ({int(x):,} tll)" if x > 0 else "OK")
+            plantas_safe = df['plantas'].fillna(1).replace(0, 1)
+            brutos_safe = df['tallos_brutos'].fillna(1).replace(0, 1)
+            df['rendimiento_neto_pct'] = (df['tallos_comerciales'].fillna(0) / plantas_safe * 100.0).round(1)
+            df['rendimiento_bruto_pct'] = (df['tallos_brutos'].fillna(0) / plantas_safe * 100.0).round(1)
+            df['merma_campo_pct'] = (df['tallos_perdidos'].fillna(0) / brutos_safe * 100.0).round(1)
+            df['alerta_mezcla'] = df['tallos_mezcla'].fillna(0).apply(lambda x: f"Alerta Mezcla ({int(x):,} tll)" if x > 0 else "OK")
         return df
 
     @staticmethod
@@ -310,10 +312,12 @@ class PilotoRepository:
 
         df = pd.read_sql(sql, db.bind, params={"sede": sede_id})
         if not df.empty:
-            df['rendimiento_neto_pct'] = (df['tallos_comerciales'] / df['plantas'].replace(0, 1) * 100.0).round(1)
-            df['rendimiento_bruto_pct'] = (df['tallos_brutos'] / df['plantas'].replace(0, 1) * 100.0).round(1)
-            df['merma_campo_pct'] = (df['tallos_perdidos'] / df['tallos_brutos'].replace(0, 1) * 100.0).round(1)
-            df['alerta_mezcla'] = df['tallos_mezcla'].apply(lambda x: f"Riesgo ({x:,} tallos)" if x > 0 else "Limpio")
+            plantas_safe = df['plantas'].fillna(1).replace(0, 1)
+            brutos_safe = df['tallos_brutos'].fillna(1).replace(0, 1)
+            df['rendimiento_neto_pct'] = (df['tallos_comerciales'].fillna(0) / plantas_safe * 100.0).round(1)
+            df['rendimiento_bruto_pct'] = (df['tallos_brutos'].fillna(0) / plantas_safe * 100.0).round(1)
+            df['merma_campo_pct'] = (df['tallos_perdidos'].fillna(0) / brutos_safe * 100.0).round(1)
+            df['alerta_mezcla'] = df['tallos_mezcla'].fillna(0).apply(lambda x: f"Riesgo ({int(x):,} tallos)" if x > 0 else "Limpio")
         return df
 
     @staticmethod

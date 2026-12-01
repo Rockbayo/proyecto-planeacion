@@ -208,11 +208,11 @@ MODULE_METADATA = {
         "badge": "Catálogo Agronómico",
         "badge_type": "info"
     },
-    "Comité y Actas S&OP": {
-        "breadcrumb": "GOBERNANZA > COMITÉ Y ACTAS S&OP",
-        "title": "Comité y Actas S&OP",
-        "subtitle": "Acuerdos del Plan Maestro de Producción, matriz de distribución MVA, validación Fast Track y actas de comités.",
-        "floorplan": "Vista: Acuerdos y Distribución S&OP",
+    "Plan Maestro y Distribución MVA": {
+        "breadcrumb": "PLANEACIÓN > PLAN MAESTRO Y DISTRIBUCIÓN MVA",
+        "title": "Plan Maestro y Distribución MVA",
+        "subtitle": "Plan Maestro de Producción, contrapropuesta comercial, matriz de distribución MVA y validación Fast Track.",
+        "floorplan": "Vista: Plan Maestro y Mezcla MVA",
         "badge": "Plan Aprobado",
         "badge_type": "ok"
     },
@@ -284,7 +284,6 @@ render_fiori_app_header(
 
 from app.ui.curvas_ui import render_curvas_module
 from app.ui.accuracy_ui import render_accuracy_module
-from app.ui.actas_ui import render_actas_module
 from app.ui.ocupacion_ui import render_ocupacion_module
 
 if modulo in ["Inicio / Dashboard S&OP", "Dashboard General"]:
@@ -310,7 +309,7 @@ elif modulo in ["Programación y Corte Diario", "Programación Diaria y Temporad
     from app.ui.corte_ui import render_corte_diario_y_temporadas
     render_corte_diario_y_temporadas(db, df_forecast_52=obtener_forecast_3_tramos_cached(horizonte_semanas=52))
 
-elif modulo in ["Comité y Actas S&OP", "Plan de Producción (MVA)"]:
+elif modulo in ["Plan Maestro y Distribución MVA", "Comité y Actas S&OP", "Plan de Producción (MVA)"]:
     from app.ui.actas_ui import render_actas_sop_module
     from app.core.config_provider import get_config
     cfg = get_config(db)

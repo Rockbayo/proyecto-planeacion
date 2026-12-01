@@ -42,13 +42,11 @@ def render_barra_signos_vitales(vitals: dict) -> None:
     c_ml = "#D97706" if ml_alert else "var(--text-secondary)"
     w_ml = "700" if ml_alert else "500"
     tooltip_ml = (
-        f"Mide el error desagregado por variedad y semana a horizonte de 4 semanas "
-        f"({wape + mejora:.1f}% -> {wape:.1f}%), mientras que el 18.6% de M02 mide el error "
-        f"agregado por tipo de flor y total finca."
+        f"Error semanal por variedad y semana a horizonte de 4 semanas del modelo calibrado."
     )
     item_ml = (
         f'<span title="{tooltip_ml}" style="color: {c_ml}; font-weight: {w_ml}; cursor: help; border-bottom: 1px dotted {c_ml};">'
-        f'ML WAPE Variedad (4 sem): <b>{wape:.1f}% (+{mejora:.1f} pts)</b></span>'
+        f'Precisión WAPE (4 sem): <b>{wape:.1f}%</b></span>'
     )
 
     # 3. Calidad Campo (M07)

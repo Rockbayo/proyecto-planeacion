@@ -23,7 +23,7 @@ PAGE_FRIENDLY_LABELS = {
     "Programación de Enraizamiento": ":material/spa: Programación de Enraizamiento",
     "Abastecimiento de Esquejes": ":material/inventory_2: Abastecimiento de Esquejes",
     "Curvas e Índices (Campo)": ":material/trending_up: Curvas e Índices (Campo)",
-    "Comité y Actas S&OP": ":material/groups: Comité y Actas S&OP",
+    "Plan Maestro y Distribución MVA": ":material/assignment: Plan Maestro y Distribución MVA",
     "Programación y Corte Diario": ":material/content_cut: Programación y Corte Diario",
     "Parametrización y Gobernanza": ":material/tune: Parametrización y Gobernanza",
     "Gestión de Usuarios": ":material/shield: Gestión de Usuarios"
@@ -196,14 +196,17 @@ def render_fiori_shellbar_and_navigation(db, engine, alertas_sop: dict = None) -
         )
 
         # Tarjeta Fiori: Estado del Motor S&OP (Fiori Horizon Enterprise - 2 Líneas)
-        engine_card_html = """
+        from datetime import date as _date
+        _iso = _date.today().isocalendar()
+        _sem_actual_hdr = f"S{_iso.year}{_iso.week:02d}"
+        engine_card_html = f"""
         <div class="sidebar-expanded-only" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 6px 10px; margin-top: 4px; margin-bottom: 4px; box-shadow: var(--card-shadow);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
                 <span style="font-size: 0.67rem; font-weight: 800; color: var(--text-secondary); letter-spacing: 0.03em;">MOTOR S&OP ENTERPRISE</span>
                 <span style="width: 6px; height: 6px; border-radius: 50%; background: #16A34A; display: inline-block;"></span>
             </div>
             <div style="font-size: 0.70rem; color: var(--text-primary); margin-bottom: 1px; display: flex; justify-content: space-between;">
-                <span>Corte: <b>S202647 · Piedra 24w</b></span>
+                <span>Corte: <b>{_sem_actual_hdr} · Piedra 24w</b></span>
             </div>
             <div style="font-size: 0.67rem; color: var(--text-secondary); display: flex; justify-content: space-between;">
                 <span>Capacidad: <b>1,120 camas</b></span>
@@ -423,8 +426,6 @@ def render_dashboard_kpi_cards(engine, db):
         from app.services.database_sync_service import obtener_ejecucion_enraizamiento_df
         from app.services.enraizamiento_service import normalizar_codigo_semana
         df_ej = obtener_ejecucion_enraizamiento_df(db)
-        if df_ej.empty and os.path.exists("Ejecucion_Real_Enraizamiento.csv"):
-            df_ej = pd.read_csv("Ejecucion_Real_Enraizamiento.csv", encoding="utf-8")
         if not df_ej.empty and "Esquejes_Reales" in df_ej.columns:
             df_ej["Semana_Enraizamiento"] = df_ej["Semana_Enraizamiento"].astype(str).apply(normalizar_codigo_semana)
             df_ej = df_ej[df_ej["Semana_Enraizamiento"].str.len() >= 6]

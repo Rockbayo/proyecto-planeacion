@@ -6,8 +6,10 @@ from datetime import date
 
 logger = logging.getLogger(__name__)
 
-from app.models.models import Variedad
 from app.services.enraizamiento_service import (
+    SEMANAS_ENRAIZAMIENTO,
+    obtener_catalogo_variedades_enraizamiento,
+    normalizar_ejecucion_real_df,
     obtener_semanas_enraizamiento_disponibles,
     generar_plano_enraizamiento_semanal,
     generar_pdf_plano_enraizamiento,
@@ -71,23 +73,7 @@ def modal_preview_pdf_plano(pdf_bytes: bytes, titulo: str, filename: str):
 
 def render_enraizamiento_module(db):
     # Cargar catálogo de variedades para mapeos y listas desplegables
-    catalogo_vars_db = []
-    mapa_variedad_db = {}
-    lista_nombres_db = []
-    if db is not None:
-        try:
-            catalogo_vars_db = db.query(Variedad).order_by(Variedad.nombre).all()
-            for v in catalogo_vars_db:
-                if v.nombre and str(v.nombre).strip():
-                    nom = str(v.nombre).strip()
-                    lista_nombres_db.append(nom)
-                    mapa_variedad_db[nom.lower()] = (
-                        str(v.flor).strip() if v.flor else "Estándar",
-                        str(v.color).strip() if v.color else "Mix"
-                    )
-            lista_nombres_db = sorted(list(set(lista_nombres_db)))
-        except Exception as e:
-            logger.error(f"Error al consultar catálogo de variedades: {e}")
+    lista_nombres_db, mapa_variedad_db = obtener_catalogo_variedades_enraizamiento(db=db)
 
     # 1. Semanas disponibles en el Pedido Aprobado
     modo_plan = "aprobado"
@@ -102,7 +88,7 @@ def render_enraizamiento_module(db):
     )
 
     if not semanas_disp:
-        st.warning("No se encontraron órdenes de siembra en el archivo de pedidos consolidado maestro.")
+        st.warning("No se encontraron órdenes de siembra en la base de datos de pedidos consolidados.")
         return
 
     # Resolución atemporal y dinámica de la semana por defecto
@@ -115,17 +101,23 @@ def render_enraizamiento_module(db):
             default_idx = idx
             break
 
+    default_idx_siembra = 0
+    for idx, s in enumerate(semanas_disp):
+        s_siem = str(s.get("Semana_Siembra", "")).replace("S", "").replace("s", "").strip()
+        if s_siem >= sem_actual_iso:
+            default_idx_siembra = idx
+            break
+
     # Selector de Semana y Parámetros Operativos (Fiori Horizon Minimalista y Alineado)
     base_capacidad = "std_5200"
 
     tab_activa = st.session_state.get("tabs_modulo_enraizamiento", "1. Recepción e Inventario")
     es_tab_siembra = (tab_activa == "4. Trasplante a Campo (W+3)")
 
-    if "idx_semana_activa" not in st.session_state:
-        st.session_state["idx_semana_activa"] = default_idx
-    cur_idx = min(max(0, st.session_state["idx_semana_activa"]), len(semanas_disp) - 1)
-
     if es_tab_siembra:
+        if "idx_siembra_activa" not in st.session_state:
+            st.session_state["idx_siembra_activa"] = default_idx_siembra
+        cur_idx = min(max(0, st.session_state["idx_siembra_activa"]), len(semanas_disp) - 1)
         lbl_selector = "Semana de siembra a programar (Campo):"
         help_selector = "Semana operativa de trasplante a camas en campo definitivo (W+3 respecto a enraizamiento)."
         widget_key = "sel_semana_siembra_campo"
@@ -134,6 +126,9 @@ def render_enraizamiento_module(db):
                 return ""
             return f"{opt.get('Semana_Siembra_Label', '')} — {opt.get('Temporada', 'Regular')}"
     else:
+        if "idx_semana_activa" not in st.session_state:
+            st.session_state["idx_semana_activa"] = default_idx
+        cur_idx = min(max(0, st.session_state["idx_semana_activa"]), len(semanas_disp) - 1)
         lbl_selector = "Semana de enraizamiento a programar:"
         help_selector = "Semana canónica de clavado en banco de propagación bajo nebulización."
         widget_key = "sel_semana_enraizamiento"
@@ -153,7 +148,10 @@ def render_enraizamiento_module(db):
             key=widget_key
         )
         if semana_sel in semanas_disp:
-            st.session_state["idx_semana_activa"] = semanas_disp.index(semana_sel)
+            if es_tab_siembra:
+                st.session_state["idx_siembra_activa"] = semanas_disp.index(semana_sel)
+            else:
+                st.session_state["idx_semana_activa"] = semanas_disp.index(semana_sel)
     with col_info:
         if semana_sel:
             sem_enr_lbl = semana_sel['Semana_Enraizamiento_Label']
@@ -308,7 +306,7 @@ def render_enraizamiento_module(db):
             }
         ], margin="4px 0 10px 0")
 
-        col_inv_txt, col_inv_tgl = st.columns([3.5, 1.5], vertical_alignment="center")
+        col_inv_txt, col_inv_tgl = st.columns([1.618, 1.0], vertical_alignment="center")
         with col_inv_txt:
             st.caption("**Control de Recepción:** Registra existencias en frío, material recibido y bajas sanitarias.")
         with col_inv_tgl:
@@ -378,7 +376,7 @@ def render_enraizamiento_module(db):
             with pd.ExcelWriter(excel_inv_bytes, engine='openpyxl') as wr:
                 df_inv.to_excel(wr, index=False, sheet_name='Inventario_Recepcion')
 
-            c_t1, c_b1 = st.columns([4, 1], vertical_alignment="bottom")
+            c_t1, c_b1 = st.columns([2.618, 1.0], vertical_alignment="bottom")
             with c_t1:
                 st.markdown("##### Control de Recepción y Cuarto Frío")
             with c_b1:
@@ -397,7 +395,7 @@ def render_enraizamiento_module(db):
             st.caption("**Modo Edición Activo:** Modifica directamente el Stock en Cuarto Frío, Recepción y Bajas. Al terminar, pulsa **Guardar Recepción**.")
 
             # Barra de herramientas superior
-            c_inv_top1, c_inv_top2 = st.columns([1.5, 3.5])
+            c_inv_top1, c_inv_top2 = st.columns([1.0, 1.618])
             with c_inv_top1:
                 btn_reset_inv = st.button("Recargar Valores del Plano", key="btn_reset_inv", width="stretch", help="Restaura la planilla teórica del plano semanal.")
 
@@ -1057,7 +1055,7 @@ def render_enraizamiento_module(db):
         ]
         render_fiori_kpi_cards(cards_ejec, margin="4px 0 10px 0")
 
-        col_ej_txt, col_ej_tgl = st.columns([3.5, 1.5], vertical_alignment="center")
+        col_ej_txt, col_ej_tgl = st.columns([1.618, 1.0], vertical_alignment="center")
         with col_ej_txt:
             st.caption("**Registro de Clavado Real:** Digita las bandejas clavadas efectivamente en propagación.")
         with col_ej_tgl:
@@ -1075,7 +1073,7 @@ def render_enraizamiento_module(db):
             if semana_aprobada:
                 st.success("**Semana Conciliada:** El clavado real ya fue registrado y descontado del inventario de cuarto frío.")
 
-            c_th3, c_exp3 = st.columns([3.8, 1.2], vertical_alignment="bottom")
+            c_th3, c_exp3 = st.columns([2.618, 1.0], vertical_alignment="bottom")
             with c_th3:
                 st.markdown("##### Detalle de Clavado Real por Variedad")
             with c_exp3:
@@ -1104,13 +1102,13 @@ def render_enraizamiento_module(db):
             })
             render_fiori_table_html(df_ejec_ren, max_height="540px")
 
-            # Bloqueo de seguridad transaccional si existe descuadre
+            # Alerta informativa si existe descuadre frente al plano teórico (no bloquea el descuento real en cuarto frío)
             hay_descuadre = (saldo_ejec != 0) and not semana_aprobada
             if hay_descuadre:
                 st.warning(
-                    f"**Descuadre en Clavado Real ({saldo_ejec:+d} esquejes):** "
+                    f"**Diferencia en Clavado Real ({saldo_ejec:+d} esquejes):** "
                     f"El total clavado ({tot_real_esq:,d} esq.) difiere de la programación del plano ({tot_req_ej:,d} esq.). "
-                    f"Active el 'Modo Edición / Captura' para conciliar las cantidades antes de aprobar el descuento en cuarto frío."
+                    f"Al aprobar, se descontarán exactamente los **{tot_real_esq:,d} esquejes reales** del inventario en cuarto frío."
                 )
 
             btn_aprob_label = "Volver a Conciliar y Guardar Aprobación" if semana_aprobada else "Aprobar Semana y Descontar Inventario"
@@ -1118,10 +1116,9 @@ def render_enraizamiento_module(db):
             btn_aprob_ejec = st.button(
                 btn_aprob_label,
                 type=btn_aprob_type,
-                disabled=hay_descuadre,
                 key="btn_aprob_ejec_locked",
                 width="stretch",
-                help="Bloqueado mientras exista descuadre entre plano y ejecutado real." if hay_descuadre else None
+                help="Descuenta del cuarto frío los esquejes realmente clavados y transfiere el remanente real a la semana siguiente."
             )
 
             if btn_aprob_ejec:
@@ -1135,6 +1132,8 @@ def render_enraizamiento_module(db):
                     df_inventario_semana=df_curr_inv
                 )
                 if res_aprob.get("exito"):
+                    st.session_state.pop(session_key_inv, None)
+                    st.session_state.pop(session_key_ejec, None)
                     st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
                     st.toast("Semana aprobada y descontada.")
                     st.rerun()
@@ -1158,7 +1157,7 @@ def render_enraizamiento_module(db):
                             st.rerun()
 
             # Herramientas superiores
-            col_ej_top1, col_ej_top2 = st.columns([1.8, 3.2], vertical_alignment="center")
+            col_ej_top1, col_ej_top2 = st.columns([1.0, 1.618], vertical_alignment="center")
             with col_ej_top1:
                 btn_reload_ejec = st.button(
                     "Recargar desde Plano",
@@ -1175,13 +1174,13 @@ def render_enraizamiento_module(db):
                     nuevo_dia_sel = st.selectbox("Día de Clavado:", options=["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"], key=f"sel_extra_dia_{cod_sem}")
                     nuevas_ban_val = st.number_input("Bandejas Clavadas:", min_value=1, max_value=5000, value=10, step=1, key=f"num_extra_ban_{cod_sem}")
                     if st.button("Agregar a la Planilla", type="primary", use_container_width=True, key=f"btn_add_extra_{cod_sem}"):
-                        info_meta = mapa_variedad_db.get(nueva_var_sel, {})
+                        flor_ext, color_ext = mapa_variedad_db.get(str(nueva_var_sel).strip().lower(), ("Standard", "Mix"))
                         nueva_fila = {
                             "Semana_Enraizamiento": cod_sem,
                             "Dia_Clavado": nuevo_dia_sel,
                             "Fecha_Clavado": date.today().strftime('%Y-%m-%d'),
-                            "Flor": info_meta.get("flor", "Standard"),
-                            "Color": info_meta.get("color", "Mix"),
+                            "Flor": flor_ext,
+                            "Color": color_ext,
                             "Variedad": nueva_var_sel,
                             "Bloque_Destino": "Bloque 01",
                             "Bandejas_Programadas": 0,
@@ -1237,7 +1236,7 @@ def render_enraizamiento_module(db):
                 )
 
                 st.caption("*Ingresa todas las bandejas clavadas con total fluidez. La página se actualizará y guardará una sola vez al confirmar:*")
-                col_ej_btn1, col_ej_btn2 = st.columns([1.5, 2.0])
+                col_ej_btn1, col_ej_btn2 = st.columns([1.0, 1.618])
                 with col_ej_btn1:
                     btn_guardar_ejec = st.form_submit_button("Guardar Ejecución Real", type="primary", width="stretch")
                 with col_ej_btn2:
@@ -1249,41 +1248,7 @@ def render_enraizamiento_module(db):
 
             if btn_guardar_ejec:
                 if df_ejec_editado is not None and not df_ejec_editado.empty:
-                    df_to_save_ej = df_ejec_editado.copy()
-                    b_ser = pd.to_numeric(df_to_save_ej['Bandejas_Reales'], errors='coerce').fillna(0).astype(int)
-                    e_ser = pd.to_numeric(df_to_save_ej['Esquejes_Reales'], errors='coerce').fillna(0).astype(int)
-
-                    mask_e_only = (e_ser > 0) & (b_ser == 0)
-                    b_ser[mask_e_only] = (e_ser[mask_e_only] / 112.0).round().astype(int).clip(lower=1)
-
-                    mask_b_only = (b_ser > 0) & (e_ser == 0)
-                    e_ser[mask_b_only] = b_ser[mask_b_only] * 112
-
-                    df_to_save_ej['Bandejas_Reales'] = b_ser
-                    df_to_save_ej['Esquejes_Reales'] = e_ser
-
-                    def _calc_cump_save(r):
-                        p = int(pd.to_numeric(r.get('Esquejes_Programados', 0), errors='coerce') or 0)
-                        re = int(pd.to_numeric(r.get('Esquejes_Reales', 0), errors='coerce') or 0)
-                        if p > 0:
-                            return round(re / p * 100.0, 1)
-                        return 100.0 if re > 0 else 0.0
-
-                    df_to_save_ej['Cumplimiento_Pct'] = df_to_save_ej.apply(_calc_cump_save, axis=1)
-
-                    for idx_row in df_to_save_ej.index:
-                        var_name = str(df_to_save_ej.loc[idx_row, 'Variedad']).strip().lower()
-                        if var_name in mapa_variedad_db:
-                            df_to_save_ej.loc[idx_row, 'Flor'] = mapa_variedad_db[var_name][0]
-                            df_to_save_ej.loc[idx_row, 'Color'] = mapa_variedad_db[var_name][1]
-                        cump = df_to_save_ej.loc[idx_row, 'Cumplimiento_Pct']
-                        e_r = df_to_save_ej.loc[idx_row, 'Esquejes_Reales']
-                        if e_r == 0:
-                            df_to_save_ej.loc[idx_row, 'Estado'] = "Pendiente"
-                        elif cump >= 99.0:
-                            df_to_save_ej.loc[idx_row, 'Estado'] = "Completo"
-                        else:
-                            df_to_save_ej.loc[idx_row, 'Estado'] = f"Parcial ({cump:.0f}%)"
+                    df_to_save_ej = normalizar_ejecucion_real_df(df_ejec_editado, mapa_variedad_db)
 
                     st.session_state[session_key_ejec] = df_to_save_ej
                     st.session_state.pop(f"editor_ejec_{cod_sem}", None)
@@ -1297,41 +1262,7 @@ def render_enraizamiento_module(db):
 
             if btn_aprob_ejec_edit:
                 if df_ejec_editado is not None and not df_ejec_editado.empty:
-                    df_curr_ejec = df_ejec_editado.copy()
-                    b_ser = pd.to_numeric(df_curr_ejec['Bandejas_Reales'], errors='coerce').fillna(0).astype(int)
-                    e_ser = pd.to_numeric(df_curr_ejec['Esquejes_Reales'], errors='coerce').fillna(0).astype(int)
-
-                    mask_e_only = (e_ser > 0) & (b_ser == 0)
-                    b_ser[mask_e_only] = (e_ser[mask_e_only] / 112.0).round().astype(int).clip(lower=1)
-
-                    mask_b_only = (b_ser > 0) & (e_ser == 0)
-                    e_ser[mask_b_only] = b_ser[mask_b_only] * 112
-
-                    df_curr_ejec['Bandejas_Reales'] = b_ser
-                    df_curr_ejec['Esquejes_Reales'] = e_ser
-
-                    def _calc_cump_aprob(r):
-                        p = int(pd.to_numeric(r.get('Esquejes_Programados', 0), errors='coerce') or 0)
-                        re = int(pd.to_numeric(r.get('Esquejes_Reales', 0), errors='coerce') or 0)
-                        if p > 0:
-                            return round(re / p * 100.0, 1)
-                        return 100.0 if re > 0 else 0.0
-
-                    df_curr_ejec['Cumplimiento_Pct'] = df_curr_ejec.apply(_calc_cump_aprob, axis=1)
-
-                    for idx_row in df_curr_ejec.index:
-                        var_name = str(df_curr_ejec.loc[idx_row, 'Variedad']).strip().lower()
-                        if var_name in mapa_variedad_db:
-                            df_curr_ejec.loc[idx_row, 'Flor'] = mapa_variedad_db[var_name][0]
-                            df_curr_ejec.loc[idx_row, 'Color'] = mapa_variedad_db[var_name][1]
-                        cump = df_curr_ejec.loc[idx_row, 'Cumplimiento_Pct']
-                        e_r = df_curr_ejec.loc[idx_row, 'Esquejes_Reales']
-                        if e_r == 0:
-                            df_curr_ejec.loc[idx_row, 'Estado'] = "Pendiente"
-                        elif cump >= 99.0:
-                            df_curr_ejec.loc[idx_row, 'Estado'] = "Completo"
-                        else:
-                            df_curr_ejec.loc[idx_row, 'Estado'] = f"Parcial ({cump:.0f}%)"
+                    df_curr_ejec = normalizar_ejecucion_real_df(df_ejec_editado, mapa_variedad_db)
 
                     st.session_state[session_key_ejec] = df_curr_ejec
                     st.session_state.pop(f"editor_ejec_{cod_sem}", None)
@@ -1344,6 +1275,8 @@ def render_enraizamiento_module(db):
                         df_inventario_semana=df_curr_inv
                     )
                     if res_aprob.get("exito"):
+                        st.session_state.pop(session_key_inv, None)
+                        st.session_state.pop(session_key_ejec, None)
                         st.session_state["cerrar_edicion_ejec"] = True
                         st.success(res_aprob.get("mensaje", "Semana aprobada y descontada de cuarto frío exitosamente."))
                         st.toast("Semana aprobada y descontada exitosamente.")
@@ -1573,10 +1506,15 @@ def render_enraizamiento_module(db):
         num_reg_hist = len(df_hist_filtered)
 
         cump_avg = 100.0
-        if not df_hist_filtered.empty and 'Cumplimiento_Pct' in df_hist_filtered.columns:
-            cump_series = pd.to_numeric(df_hist_filtered['Cumplimiento_Pct'], errors='coerce').dropna()
-            if not cump_series.empty:
-                cump_avg = round(float(cump_series.mean()), 1)
+        if not df_hist_filtered.empty:
+            if 'Esquejes_Programados' in df_hist_filtered.columns and 'Esquejes_Reales' in df_hist_filtered.columns:
+                tot_p_h = float(pd.to_numeric(df_hist_filtered['Esquejes_Programados'], errors='coerce').fillna(0).sum())
+                tot_r_h = float(pd.to_numeric(df_hist_filtered['Esquejes_Reales'], errors='coerce').fillna(0).sum())
+                cump_avg = round((tot_r_h / tot_p_h) * 100.0, 1) if tot_p_h > 0 else (100.0 if tot_r_h > 0 else 0.0)
+            elif 'Cumplimiento_Pct' in df_hist_filtered.columns:
+                cump_series = pd.to_numeric(df_hist_filtered['Cumplimiento_Pct'], errors='coerce').dropna()
+                if not cump_series.empty:
+                    cump_avg = round(float(cump_series.mean()), 1)
 
         # Tarjetas Fiori Horizon Ejecutivas
         col_cump = "#047857" if cump_avg >= 98 else ("#D97706" if cump_avg >= 90 else "#DC2626")
@@ -1657,7 +1595,7 @@ def render_enraizamiento_module(db):
             st.info("No se registran datos históricos en el repositorio seleccionado.")
         else:
             # Toolbar de Descarga y Modo Corrección
-            c_thist, c_exp_hist = st.columns([3.5, 1.5], vertical_alignment="bottom")
+            c_thist, c_exp_hist = st.columns([1.618, 1.0], vertical_alignment="bottom")
             with c_thist:
                 toggle_corr_hist = st.toggle(
                     "Habilitar Modo Corrección Retroactiva",
@@ -1686,10 +1624,53 @@ def render_enraizamiento_module(db):
                 )
                 if vista_hist == "Detalle de Registros Históricos":
                     df_hist_display = df_hist_filtered.copy()
+                    if 'Semana_Enraizamiento' in df_hist_display.columns:
+                        df_hist_display = df_hist_display.sort_values(by='Semana_Enraizamiento', ascending=False, kind='mergesort')
+                    if tipo_clave == "cierres":
+                        cols_cierre_show = [
+                            c for c in [
+                                'Semana_Enraizamiento', 'Flor', 'Color', 'Variedad',
+                                'Bandejas_Programadas', 'Esquejes_Programados',
+                                'Bandejas_Reales', 'Esquejes_Reales',
+                                'Diferencia_Ejecucion', 'Cumplimiento_Pct',
+                                'Total_Disponible', 'Remanente_Final', 'Observaciones'
+                            ] if c in df_hist_display.columns
+                        ]
+                        df_hist_display = df_hist_display[cols_cierre_show].rename(columns={
+                            'Semana_Enraizamiento': 'Semana',
+                            'Bandejas_Programadas': 'Band. Prog.',
+                            'Esquejes_Programados': 'Esq. Programados',
+                            'Bandejas_Reales': 'Band. Ejec.',
+                            'Esquejes_Reales': 'Esq. Ejecutados',
+                            'Diferencia_Ejecucion': 'Diferencia',
+                            'Cumplimiento_Pct': 'Cumplimiento %',
+                            'Total_Disponible': 'Disp. Recepción',
+                            'Remanente_Final': 'Remanente Frío'
+                        })
+                    elif tipo_clave == "ejecucion":
+                        cols_ej_h = [
+                            c for c in [
+                                'Semana_Enraizamiento', 'Dia_Clavado', 'Flor', 'Color', 'Variedad',
+                                'Bandejas_Programadas', 'Esquejes_Programados',
+                                'Bandejas_Reales', 'Esquejes_Reales',
+                                'Cumplimiento_Pct', 'Estado', 'Observaciones'
+                            ] if c in df_hist_display.columns
+                        ]
+                        df_hist_display = df_hist_display[cols_ej_h].rename(columns={
+                            'Semana_Enraizamiento': 'Semana',
+                            'Dia_Clavado': 'Día',
+                            'Bandejas_Programadas': 'Band. Prog.',
+                            'Esquejes_Programados': 'Esq. Programados',
+                            'Bandejas_Reales': 'Band. Ejec.',
+                            'Esquejes_Reales': 'Esq. Ejecutados',
+                            'Cumplimiento_Pct': 'Cumplimiento %'
+                        })
                     render_fiori_table_html(df_hist_display, max_height="540px")
                 else:
                     st.caption("**Resumen Consolidado por Grupo de Semanas**")
                     agg_dict = {}
+                    if 'Esquejes_Programados' in df_hist_filtered.columns:
+                        agg_dict['Esquejes_Programados'] = ('Esquejes_Programados', 'sum')
                     if 'Esquejes_Reales' in df_hist_filtered.columns:
                         agg_dict['Esquejes_Reales'] = ('Esquejes_Reales', 'sum')
                     elif 'Total_Disponible' in df_hist_filtered.columns:
@@ -1699,24 +1680,44 @@ def render_enraizamiento_module(db):
 
                     if 'Bandejas_Reales' in df_hist_filtered.columns:
                         agg_dict['Bandejas_Reales'] = ('Bandejas_Reales', 'sum')
-                    
+                    if 'Total_Disponible' in df_hist_filtered.columns and 'Esquejes_Reales' in df_hist_filtered.columns:
+                        agg_dict['Total_Disponible'] = ('Total_Disponible', 'sum')
+
                     agg_dict['Variedades'] = ('Variedad', 'nunique')
-                    
+
                     df_grp_sem = df_hist_filtered.groupby('Semana_Enraizamiento').agg(**agg_dict).reset_index()
-                    
+                    df_grp_sem = df_grp_sem.sort_values(by='Semana_Enraizamiento', ascending=False, kind='mergesort')
+
+                    if 'Esquejes_Programados' in df_grp_sem.columns and 'Esquejes_Reales' in df_grp_sem.columns:
+                        df_grp_sem['Diferencia'] = df_grp_sem['Esquejes_Reales'] - df_grp_sem['Esquejes_Programados']
+                        df_grp_sem['Cumplimiento_Pct'] = df_grp_sem.apply(
+                            lambda r: round((r['Esquejes_Reales'] / r['Esquejes_Programados']) * 100.0, 1)
+                            if r['Esquejes_Programados'] > 0 else (100.0 if r['Esquejes_Reales'] > 0 else 0.0),
+                            axis=1
+                        )
+
                     ren_map = {
                         'Semana_Enraizamiento': 'Semana',
-                        'Esquejes_Reales': 'Esquejes Reales',
-                        'Total_Disponible': 'Esquejes Disponibles',
+                        'Esquejes_Programados': 'Esq. Programados',
+                        'Esquejes_Reales': 'Esq. Ejecutados',
+                        'Diferencia': 'Diferencia',
+                        'Cumplimiento_Pct': 'Cumplimiento %',
+                        'Total_Disponible': 'Disp. Recepción',
                         'Esquejes_Recepcion': 'Esquejes Recepción',
                         'Bandejas_Reales': 'Bandejas (112)',
                         'Variedades': 'N° Variedades'
                     }
                     df_grp_ren = df_grp_sem.rename(columns=ren_map)
-                    
+
                     row_tot_grp = {'Semana': 'TOTAL GRUPO'}
                     for c in df_grp_ren.columns:
-                        if c != 'Semana':
+                        if c == 'Semana':
+                            continue
+                        elif c == 'Cumplimiento %' and 'Esq. Programados' in df_grp_ren.columns and 'Esq. Ejecutados' in df_grp_ren.columns:
+                            tp = float(df_grp_ren['Esq. Programados'].sum())
+                            te = float(df_grp_ren['Esq. Ejecutados'].sum())
+                            row_tot_grp[c] = round((te / tp) * 100.0, 1) if tp > 0 else 0.0
+                        else:
                             row_tot_grp[c] = df_grp_ren[c].sum()
                     df_grp_final = pd.concat([df_grp_ren, pd.DataFrame([row_tot_grp])], ignore_index=True)
                     render_fiori_table_html(df_grp_final, max_height="540px")
@@ -1742,7 +1743,7 @@ def render_enraizamiento_module(db):
                         hide_index=True
                     )
 
-                    col_save_corr, col_cancel_corr = st.columns([1.5, 3.5])
+                    col_save_corr, col_cancel_corr = st.columns([1.0, 1.618])
                     with col_save_corr:
                         btn_save_corr_hist = st.form_submit_button(f"Guardar Corrección Histórica (Semana {sem_target})", type="primary", width='stretch')
 

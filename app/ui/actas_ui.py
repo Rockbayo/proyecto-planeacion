@@ -1,14 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-Módulo Ejecutivo: Comité y Actas S&OP
-=====================================
-Gobernanza directiva del cierre mensual S&OP:
-- Tab 1: Planificación y Contrapropuesta (Visor del Plan Maestro Vigente, Contrapropuestas y Redistribución MVA).
-- Tab 2: Gestión de Distribución MVA (Matrices comerciales por temporada y variedades Fast Track).
-- Tab 3: Actas y Compromisos RACI (Histórico de actas oficiales, formalización mensual y matriz RACI).
+Módulo Ejecutivo: Plan Maestro y Distribución MVA
+=================================================
+Gobernanza del Plan Maestro de Producción S&OP:
+- Tab 1: Plan Maestro y Contrapropuesta (Visor del Plan Maestro Vigente, Redistribución MVA y Carga de Nuevo Plan).
+- Tab 2: Distribución MVA y Fast Track (Matrices comerciales por temporada y variedades Fast Track).
 """
 
-import os
 import io
 import datetime
 from datetime import date
@@ -28,19 +26,14 @@ from app.ui.styles import (
 
 
 def render_actas_sop_module(db: Session, cfg=None):
-    """Punto de entrada principal para el Módulo 8: Comité y Actas S&OP."""
+    """Punto de entrada principal para el Módulo 8: Plan Maestro y Distribución MVA."""
     if cfg is None:
         cfg = get_config(db)
 
-    # -------------------------------------------------------------------------
-    # 3 PESTAÑAS PRINCIPALES DE NIVEL ÚNICO
-    # -------------------------------------------------------------------------
-    tab_plan, tab_mva, tab_raci = st.tabs([
-        "Planificación y Contrapropuesta",
-        "Gestión de Distribución MVA",
-        "Actas y Compromisos RACI"
+    tab_plan, tab_mva = st.tabs([
+        "Plan Maestro y Contrapropuesta",
+        "Distribución MVA y Fast Track"
     ])
-
     # =========================================================================
     # PESTAÑA 1: PLANIFICACIÓN Y CONTRAPROPUESTA
     # =========================================================================
@@ -107,144 +100,161 @@ def render_actas_sop_module(db: Session, cfg=None):
             render_fiori_kpi_cards(cards_plan, margin="4px 0 10px 0")
 
             # Estructura en Proporción Áurea (Phi = 1.618)
-            col_plan_izq, col_plan_der = st.columns([1.618, 1.0])
+            # 1. Gráfica Plotly comparativa (por defecto desde la semana actual en adelante)
+            hoy_actas = date.today()
+            sem_actual_iso = f"{hoy_actas.isocalendar().year}{hoy_actas.isocalendar().week:02d}"
+            ver_horizonte = st.radio(
+                "Horizonte de visualización:",
+                options=[f"Desde semana actual (S{sem_actual_iso}+)", "Histórico completo"],
+                index=0,
+                horizontal=True,
+                key="actas_horizonte_plan_grafica"
+            )
 
-            with col_plan_izq:
-                # 1. Gráfica Plotly comparativa de las 90 semanas
-                df_vig_plan = resumen_vigente['df_plan'].copy()
-                df_grp_sem = df_vig_plan.groupby('Semana', as_index=False).agg({
-                    'Tallos Pedidos (Plan)': 'sum',
-                    'Tallos a Producir (Capacidad)': 'sum'
-                }).sort_values('Semana')
+            df_vig_plan = resumen_vigente['df_plan'].copy()
+            df_vig_plan['Semana'] = df_vig_plan['Semana'].astype(str).str.split('.').str[0].str.strip()
+            if ver_horizonte.startswith("Desde semana actual"):
+                df_vig_graf = df_vig_plan[df_vig_plan['Semana'] >= sem_actual_iso].copy()
+                if df_vig_graf.empty:
+                    df_vig_graf = df_vig_plan.copy()
+            else:
+                df_vig_graf = df_vig_plan.copy()
 
-                # Formatear semanas como categoría discreta para evitar prefijos SI ('k') y eliminar el hueco numérico entre años
-                df_grp_sem['Semana_Label'] = df_grp_sem['Semana'].astype(str).apply(lambda s: f"S{s}" if not str(s).startswith('S') else str(s))
+            df_grp_sem = df_vig_graf.groupby('Semana', as_index=False).agg({
+                'Tallos Pedidos (Plan)': 'sum',
+                'Tallos a Producir (Capacidad)': 'sum'
+            }).sort_values('Semana')
 
-                fig_plan = go.Figure()
-                fig_plan.add_trace(go.Scatter(
-                    x=df_grp_sem['Semana_Label'],
-                    y=df_grp_sem['Tallos Pedidos (Plan)'],
-                    name='Demanda Pedidos (Comercial)',
-                    line=dict(color='#0057D2', width=2.0, dash='dot'),
-                    hovertemplate='<b>%{x}</b><br>Demanda Pedidos: %{y:,.0f} tallos<extra></extra>'
-                ))
-                fig_plan.add_trace(go.Scatter(
-                    x=df_grp_sem['Semana_Label'],
-                    y=df_grp_sem['Tallos a Producir (Capacidad)'],
-                    name='Capacidad Aprobada (Producción)',
-                    line=dict(color='#0D9488', width=2.5),
-                    hovertemplate='<b>%{x}</b><br>Capacidad Aprobada: %{y:,.0f} tallos<extra></extra>'
-                ))
-                fig_plan.update_layout(
-                    height=385,
-                    margin=dict(l=20, r=20, t=25, b=25),
-                    xaxis=dict(
-                        title="Semana de Cosecha",
-                        type="category",
-                        showgrid=True,
-                        gridcolor="#E2E8F0",
-                        griddash="dot",
-                        tickmode="auto",
-                        nticks=18
-                    ),
-                    yaxis=dict(
-                        title="Volumen (Tallos)",
-                        showgrid=True,
-                        gridcolor="#E2E8F0",
-                        griddash="dot",
-                        rangemode="tozero"
-                    ),
-                    legend=dict(
-                        orientation="h",
-                        yanchor="bottom",
-                        y=1.02,
-                        xanchor="left",
-                        x=0,
-                        font=dict(size=11, family="var(--font-sans)")
-                    )
+            # Formatear semanas como categoría discreta para evitar prefijos SI ('k') y eliminar el hueco numérico entre años
+            df_grp_sem['Semana_Label'] = df_grp_sem['Semana'].astype(str).apply(lambda s: f"S{s}" if not str(s).startswith('S') else str(s))
+
+            fig_plan = go.Figure()
+            fig_plan.add_trace(go.Scatter(
+                x=df_grp_sem['Semana_Label'],
+                y=df_grp_sem['Tallos Pedidos (Plan)'],
+                name='Demanda Pedidos (Comercial)',
+                line=dict(color='#0057D2', width=2.0, dash='dot'),
+                hovertemplate='<b>%{x}</b><br>Demanda Pedidos: %{y:,.0f} tallos<extra></extra>'
+            ))
+            fig_plan.add_trace(go.Scatter(
+                x=df_grp_sem['Semana_Label'],
+                y=df_grp_sem['Tallos a Producir (Capacidad)'],
+                name='Capacidad Aprobada (Producción)',
+                line=dict(color='#0D9488', width=2.5),
+                hovertemplate='<b>%{x}</b><br>Capacidad Aprobada: %{y:,.0f} tallos<extra></extra>'
+            ))
+            fig_plan.update_layout(
+                height=385,
+                margin=dict(l=20, r=20, t=25, b=25),
+                xaxis=dict(
+                    title="Semana de Cosecha",
+                    type="category",
+                    showgrid=True,
+                    gridcolor="#E2E8F0",
+                    griddash="dot",
+                    tickmode="auto",
+                    nticks=18
+                ),
+                yaxis=dict(
+                    title="Volumen (Tallos)",
+                    showgrid=True,
+                    gridcolor="#E2E8F0",
+                    griddash="dot",
+                    rangemode="tozero"
+                ),
+                legend=dict(
+                    orientation="h",
+                    yanchor="bottom",
+                    y=1.02,
+                    xanchor="left",
+                    x=0,
+                    font=dict(size=11, family="var(--font-sans)")
                 )
-                fig_plan = estilizar_figura_plotly(fig_plan)
-                st.plotly_chart(fig_plan, use_container_width=True, config={'displayModeBar': False})
+            )
+            fig_plan = estilizar_figura_plotly(fig_plan)
+            st.plotly_chart(fig_plan, use_container_width=True, config={'displayModeBar': False})
 
-                # Expander: Explorar Plan Maestro Vigente por Semana y Variedad
-                with st.expander("Explorar Plan Maestro Vigente por Semana y Variedad", expanded=True):
-                    df_vig_disp = resumen_vigente['df_plan'].copy()
-                    sems_disp = ["Todas las Semanas"] + resumen_vigente['semanas']
+            # Expander: Explorar Plan Maestro Vigente por Semana y Variedad
+            with st.expander("Explorar Plan Maestro Vigente por Semana y Variedad", expanded=True):
+                df_vig_disp = resumen_vigente['df_plan'].copy()
+                sems_disp = ["Todas las Semanas"] + resumen_vigente['semanas']
 
-                    col_f1, col_f2 = st.columns([1.5, 2.5], vertical_alignment="bottom")
-                    with col_f1:
-                        sem_filter = st.selectbox("Semana de Cosecha:", sems_disp, index=0, key="actas_flt_sem_vig")
-                    with col_f2:
-                        flores_disp = ["Todas las Flores"] + sorted(df_vig_disp['Flor'].dropna().unique().tolist()) if 'Flor' in df_vig_disp.columns else []
-                        flor_filter = st.selectbox("Tipo de Flor:", flores_disp, index=0, key="actas_flt_flor_vig")
+                col_f1, col_f2 = st.columns([1.0, 1.618], vertical_alignment="bottom")
+                with col_f1:
+                    sem_filter = st.selectbox("Semana de Cosecha:", sems_disp, index=0, key="actas_flt_sem_vig")
+                with col_f2:
+                    flores_disp = ["Todas las Flores"] + sorted(df_vig_disp['Flor'].dropna().unique().tolist()) if 'Flor' in df_vig_disp.columns else []
+                    flor_filter = st.selectbox("Tipo de Flor:", flores_disp, index=0, key="actas_flt_flor_vig")
 
-                    df_filt = df_vig_disp.copy()
-                    if sem_filter != "Todas las Semanas":
-                        df_filt = df_filt[df_filt['Semana'] == sem_filter]
-                    if flor_filter != "Todas las Flores":
-                        df_filt = df_filt[df_filt['Flor'] == flor_filter]
+                df_filt = df_vig_disp.copy()
+                if sem_filter != "Todas las Semanas":
+                    df_filt = df_filt[df_filt['Semana'] == sem_filter]
+                if flor_filter != "Todas las Flores":
+                    df_filt = df_filt[df_filt['Flor'] == flor_filter]
 
-                    cols_plan_order = ["Semana", "Flor", "Color", "Variedad", "Tallos Pedidos (Plan)", "Tallos a Producir (Capacidad)", "Diferencia"]
-                    cols_plan_order = [c for c in cols_plan_order if c in df_filt.columns]
-                    cols_num_plan = ["Tallos Pedidos (Plan)", "Tallos a Producir (Capacidad)", "Diferencia"]
-                    cols_num_plan = [c for c in cols_num_plan if c in df_filt.columns]
+                cols_plan_order = ["Semana", "Flor", "Color", "Variedad", "Tallos Pedidos (Plan)", "Tallos a Producir (Capacidad)", "Diferencia"]
+                cols_plan_order = [c for c in cols_plan_order if c in df_filt.columns]
+                cols_num_plan = ["Tallos Pedidos (Plan)", "Tallos a Producir (Capacidad)", "Diferencia"]
+                cols_num_plan = [c for c in cols_num_plan if c in df_filt.columns]
 
-                    if not df_filt.empty:
-                        tot_dict = {c: df_filt[c].sum() for c in cols_num_plan}
-                        tot_dict["Semana"] = "-"
-                        tot_dict["Flor"] = "TOTAL GENERAL"
-                        tot_dict["Color"] = "-"
-                        tot_dict["Variedad"] = "-"
-                        df_filt_display = pd.concat([df_filt, pd.DataFrame([tot_dict])], ignore_index=True)
+                if not df_filt.empty:
+                    tot_dict = {c: df_filt[c].sum() for c in cols_num_plan}
+                    tot_dict["Semana"] = "-"
+                    tot_dict["Flor"] = "TOTAL GENERAL"
+                    tot_dict["Color"] = "-"
+                    tot_dict["Variedad"] = "-"
+                    df_filt_display = pd.concat([df_filt, pd.DataFrame([tot_dict])], ignore_index=True)
 
-                        render_fiori_table_html(
-                            df_filt_display[cols_plan_order],
-                            cols_order=cols_plan_order,
-                            numeric_cols=cols_num_plan,
-                            format_dict={
-                                "Tallos Pedidos (Plan)": "{:,.0f}",
-                                "Tallos a Producir (Capacidad)": "{:,.0f}",
-                                "Diferencia": "{:+,.0f}"
-                            },
-                            total_col="Diferencia",
-                            highlight_dif=True,
-                            max_height="380px"
-                        )
-                    else:
-                        st.info("No se encontraron registros para los filtros seleccionados.")
+                    render_fiori_table_html(
+                        df_filt_display[cols_plan_order],
+                        cols_order=cols_plan_order,
+                        numeric_cols=cols_num_plan,
+                        format_dict={
+                            "Tallos Pedidos (Plan)": "{:,.0f}",
+                            "Tallos a Producir (Capacidad)": "{:,.0f}",
+                            "Diferencia": "{:+,.0f}"
+                        },
+                        total_col="Diferencia",
+                        highlight_dif=True,
+                        max_height="380px"
+                    )
+                else:
+                    st.info("No se encontraron registros para los filtros seleccionados.")
 
-                    st.markdown("")
-                    col_dla, col_dlb = st.columns(2)
-                    with col_dla:
-                        try:
-                            from app.services.database_sync_service import obtener_plan_aprobado_df
-                            df_pla_sql = obtener_plan_aprobado_df(db=db)
-                            if not df_pla_sql.empty:
-                                render_boton_exportar_erp(
-                                    df=df_pla_sql,
-                                    titulo="Plan Maestro S&OP Aprobado",
-                                    filename_base="Plan_Maestro_SOP",
-                                    key="btn_erp_plan_maestro",
-                                    sheet_name="Plan_Maestro"
-                                )
-                        except Exception:
-                            pass
-                    with col_dlb:
-                        try:
-                            from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
-                            df_pld_sql = obtener_plan_aprobado_detallado_df(db=db)
-                            if not df_pld_sql.empty:
-                                render_boton_exportar_erp(
-                                    df=df_pld_sql,
-                                    titulo="Plan Detallado S&OP Aprobado",
-                                    filename_base="Plan_Detallado_SOP",
-                                    key="btn_erp_plan_detallado",
-                                    sheet_name="Plan_Detallado"
-                                )
-                        except Exception:
-                            pass
+                st.markdown("")
+                col_dla, col_dlb = st.columns(2)
+                with col_dla:
+                    try:
+                        from app.services.database_sync_service import obtener_plan_aprobado_df
+                        df_pla_sql = obtener_plan_aprobado_df(db=db)
+                        if not df_pla_sql.empty:
+                            render_boton_exportar_erp(
+                                df=df_pla_sql,
+                                titulo="Plan Maestro S&OP Aprobado",
+                                filename_base="Plan_Maestro_SOP",
+                                key="btn_erp_plan_maestro",
+                                sheet_name="Plan_Maestro"
+                            )
+                    except Exception:
+                        pass
+                with col_dlb:
+                    try:
+                        from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
+                        df_pld_sql = obtener_plan_aprobado_detallado_df(db=db)
+                        if not df_pld_sql.empty:
+                            render_boton_exportar_erp(
+                                df=df_pld_sql,
+                                titulo="Plan Detallado S&OP Aprobado",
+                                filename_base="Plan_Detallado_SOP",
+                                key="btn_erp_plan_detallado",
+                                sheet_name="Plan_Detallado"
+                            )
+                    except Exception:
+                        pass
 
-            with col_plan_der:
+            st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+            col_act_red, col_act_up = st.columns([1.0, 1.618], vertical_alignment="top")
+            with col_act_red:
                 with st.container(border=True):
                     st.markdown("##### Redistribución Directa con Matriz MVA Vigente")
                     st.caption("Protege intacta la ventana de 24 semanas del **Pedido en Piedra** (mantiene el MVA anterior) y redistribuye la nueva mezcla varietal únicamente a los **Pedidos en Firme futuros** (>= 24 semanas) sin requerir un nuevo archivo de demanda.")
@@ -263,7 +273,7 @@ def render_actas_sop_module(db: Session, cfg=None):
                             else:
                                 st.error(f"Error redistribuyendo plan: {res_red_mva.get('message', 'Desconocido')}")
 
-                st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
+            with col_act_up:
                 with st.container(border=True):
                     st.markdown("##### Cargar o Consolidar Nuevo Archivo de Plan Semanal")
                     st.caption(
@@ -358,7 +368,7 @@ def render_actas_sop_module(db: Session, cfg=None):
                 )
 
                 st.divider()
-                col_save, col_dl1, col_dl2 = st.columns([2, 1, 1])
+                col_save, col_dl1, col_dl2 = st.columns([1.618, 1.0, 1.0])
                 with col_save:
                     if st.button("Guardar Contrapropuesta como Plan Aprobado", type="primary", use_container_width=True, key="btn_guardar_contra_oficial"):
                         with st.spinner("Consolidando y sincronizando plan maestro y detallado..."):
@@ -423,11 +433,6 @@ def render_actas_sop_module(db: Session, cfg=None):
     with tab_mva:
         render_mva_management(db, cfg)
 
-    # =========================================================================
-    # PESTAÑA 3: ACTAS Y COMPROMISOS RACI
-    # =========================================================================
-    with tab_raci:
-        render_actas_raci_section(db, cfg)
 
 
 def render_mva_management(db: Session, cfg):
@@ -514,10 +519,14 @@ def render_mva_management(db: Session, cfg):
     ]
     render_fiori_kpi_cards(mva_kpis, margin="4px 0 10px 0")
 
-    col_bar1, col_bar2 = st.columns([3, 1.2], vertical_alignment="bottom")
+    col_bar1, col_bar2 = st.columns([2.618, 1.0], vertical_alignment="bottom")
     with col_bar1:
-        st.markdown("##### Mezcla Varietal por Temporada Comercial")
-        st.caption("Distribución porcentual por Flor y Color (cada combinación suma 100.0%).")
+        temp_sel = st.radio(
+            "Seleccione Temporada Comercial MVA:",
+            temporadas,
+            horizontal=True,
+            key="radio_mva_temporada_sel"
+        )
     with col_bar2:
         modo_edicion = st.toggle("Habilitar Modo Edición", key="modo_edicion_toggle")
 
@@ -555,7 +564,7 @@ def render_mva_management(db: Session, cfg):
 
         with st.expander("Crear Nueva Temporada Comercial MVA", expanded=False):
             with st.form("form_nueva_temporada", clear_on_submit=True):
-                c_t1, c_t2 = st.columns([2, 1])
+                c_t1, c_t2 = st.columns([1.618, 1.0])
                 nueva_temp = c_t1.text_input("Nombre de la Nueva Temporada (ej. MADRES, VALENTINE'S DAY, SUMMER)")
                 temp_base = c_t2.selectbox("Copiar estructura base desde:", options=temporadas)
                 if st.form_submit_button("Crear Temporada MVA", type="primary"):
@@ -604,13 +613,6 @@ def render_mva_management(db: Session, cfg):
 
     # COLUMNA IZQUIERDA (1.618): Mezcla Varietal por Temporada Comercial
     with col_mva_izq:
-        temp_sel = st.radio(
-            "Seleccione Temporada Comercial MVA:",
-            temporadas,
-            horizontal=True,
-            key="radio_mva_temporada_sel"
-        )
-
         temp_records = [r for r in dist_records if r.temporada == temp_sel]
         df_temp = pd.DataFrame([{
             "Flor": str(r.flor).strip() if r.flor else "",
@@ -627,7 +629,7 @@ def render_mva_management(db: Session, cfg):
             df_temp = pd.DataFrame(columns=["Flor", "Color", "Variedad", "Participación (%)", "Nuevo Porcentaje (%)"])
 
         # Fiori Table Toolbar
-        c_mva_tb1, c_mva_tb2 = st.columns([2.5, 1.5], vertical_alignment="bottom")
+        c_mva_tb1, c_mva_tb2 = st.columns([1.618, 1.0], vertical_alignment="bottom")
         with c_mva_tb1:
             st.markdown(f"##### Mezcla Varietal por Temporada Comercial ({temp_sel})")
             st.caption(f"{len(df_temp)} variedades participantes en la distribución MVA.")
@@ -681,10 +683,10 @@ def render_mva_management(db: Session, cfg):
         } for r in ft_records])
 
         # Fiori Table Toolbar
-        c_ft_tb1, c_ft_tb2 = st.columns([2.5, 1.5], vertical_alignment="bottom")
+        c_ft_tb1, c_ft_tb2 = st.columns([1.618, 1.0], vertical_alignment="bottom")
         with c_ft_tb1:
-            st.markdown("##### Variedades en Fast Track (10 genéticas de breeders)")
-            st.caption(f"{len(df_ft_original)} genéticas en evaluación agronómica y seguimiento con obtentores.")
+            st.markdown(f"##### Variedades en Fast Track ({len(df_ft_original)})")
+            st.caption("Genéticas en evaluación agronómica y seguimiento con obtentores.")
         with c_ft_tb2:
             render_boton_exportar_erp(
                 df=df_ft_original,
@@ -720,180 +722,3 @@ def render_mva_management(db: Session, cfg):
                 max_height="520px"
             )
 
-
-def render_actas_raci_section(db: Session, cfg):
-    """Submódulo de Gobernanza de Actas Oficiales y Matriz RACI."""
-    st.markdown("#### Gobernanza del Comité S&OP y Matriz RACI")
-    st.caption("Registro oficial de actas de comité, acuerdos ejecutivos de cierre mensual y seguimiento de compromisos transaccionales.")
-
-    from app.services.actas_service import obtener_actas_y_compromisos, registrar_nueva_acta
-
-    df_actas, df_comp = obtener_actas_y_compromisos(db)
-
-    tot_actas = len(df_actas)
-    tot_comp = len(df_comp)
-    pend_comp = len(df_comp[df_comp["estado"] != "Completado"]) if tot_comp > 0 else 0
-    comp_100 = len(df_comp[df_comp["avance_pct"] >= 100.0]) if tot_comp > 0 else 0
-    avance_medio = float(df_comp["avance_pct"].mean()) if (tot_comp > 0 and "avance_pct" in df_comp.columns) else 0.0
-
-    kpis_raci = [
-        {
-            "title": "ACTAS REGISTRADAS",
-            "value": f"{tot_actas}",
-            "subvalue": "comités",
-            "badge": "Oficial S&OP",
-            "badge_bg": "#E8F4FD",
-            "badge_color": "#0057D2",
-            "subtext": "Sesiones ejecutivas formalizadas"
-        },
-        {
-            "title": "COMPROMISOS TOTALES",
-            "value": f"{tot_comp}",
-            "subvalue": "acciones",
-            "badge": "Matriz RACI",
-            "badge_bg": "#F1F5F9",
-            "badge_color": "#475569",
-            "subtext": "Asignaciones inter-áreas"
-        },
-        {
-            "title": "PENDIENTES / EN CURSO",
-            "value": f"{pend_comp}",
-            "subvalue": f"de {tot_comp}",
-            "badge": "En Seguimiento",
-            "badge_bg": "#FEF3C7" if pend_comp > 0 else "#ECFDF5",
-            "badge_color": "#B45309" if pend_comp > 0 else "#047857",
-            "subtext": "Tareas activas por completar"
-        },
-        {
-            "title": "CUMPLIMIENTO RACI",
-            "value": f"{avance_medio:.1f}%",
-            "subvalue": "avance medio",
-            "badge": "En Progreso" if avance_medio < 100 else "Completado",
-            "badge_bg": "#FFFBEB" if avance_medio < 100 else "#ECFDF5",
-            "badge_color": "#D97706" if avance_medio < 100 else "#047857",
-            "subtext": f"{comp_100} de {tot_comp} completados al 100%"
-        }
-    ]
-    render_fiori_kpi_cards(kpis_raci, margin="4px 0 10px 0")
-
-    # 1. Tabla de Compromisos RACI
-    if not df_comp.empty:
-        df_comp_disp = df_comp.rename(columns={
-            "codigo_acta": "Acta",
-            "compromiso": "Compromiso S&OP",
-            "responsable": "Responsable (R)",
-            "aprobador": "Aprobador (A)",
-            "consultado": "Consultado (C)",
-            "informado": "Informado (I)",
-            "fecha_limite": "Fecha Límite",
-            "estado": "Estado",
-            "avance_pct": "Avance %"
-        })
-
-        # Fiori Table Toolbar
-        c_comp_tb1, c_comp_tb2 = st.columns([4, 1], vertical_alignment="bottom")
-        with c_comp_tb1:
-            st.markdown("##### Matriz de Compromisos y Asignaciones RACI")
-            st.caption("Definición de roles: **R** (Responsable), **A** (Aprobador), **C** (Consultado), **I** (Informado).")
-        with c_comp_tb2:
-            render_boton_exportar_erp(
-                df=df_comp_disp,
-                titulo="Matriz de Compromisos y Asignaciones RACI",
-                filename_base="Compromisos_RACI_SOP",
-                key="btn_erp_raci",
-                sheet_name="RACI_SOP"
-            )
-
-        render_fiori_table_html(
-            df_comp_disp,
-            cols_order=["Acta", "Compromiso S&OP", "Responsable (R)", "Aprobador (A)", "Consultado (C)", "Informado (I)", "Fecha Límite", "Estado", "Avance %"],
-            numeric_cols=["Avance %"],
-            progress_cols=["Avance %"],
-            format_dict={"Avance %": "{:.1f}%"},
-            total_col=None,
-            max_height="440px"
-        )
-    else:
-        st.info("No se registran compromisos RACI pendientes en el sistema.")
-
-    st.markdown("---")
-
-    # 2. Histórico de Actas Formalizadas
-    if not df_actas.empty:
-        c_act_tb1, c_act_tb2 = st.columns([3.8, 1.2], vertical_alignment="bottom")
-        with c_act_tb1:
-            st.markdown("##### Histórico de Actas Oficiales de Cierre S&OP")
-            st.caption("Listado de actas mensuales formalizadas y firmadas por la Dirección de Operaciones y Comercial.")
-        with c_act_tb2:
-            render_boton_exportar_erp(
-                df=df_actas,
-                titulo="Histórico de Actas Oficiales de Cierre S&OP",
-                filename_base="Actas_Oficiales_SOP",
-                key="btn_erp_actas",
-                sheet_name="Actas_SOP"
-            )
-
-        render_fiori_table_html(
-            df_actas,
-            cols_order=["codigo", "fecha", "periodo", "lider_comite", "estado", "acuerdos"],
-            numeric_cols=[],
-            format_dict={},
-            total_col=None,
-            max_height="380px"
-        )
-    else:
-        st.info("No hay actas históricas registradas.")
-
-    # 3. Formulario para Formalizar Nueva Acta
-    with st.expander("Formalizar / Registrar Nueva Acta Ejecutiva S&OP", expanded=True):
-        with st.form("form_nueva_acta_sop", clear_on_submit=True):
-            col_a1, col_a2 = st.columns(2)
-            with col_a1:
-                cod_acta = st.text_input("Código Oficial del Acta:", value=f"ACTA-SOP-{datetime.date.today().strftime('%Y-%m')}")
-                fecha_acta = st.date_input("Fecha del Comité:", value=datetime.date.today())
-                periodo_acta = st.text_input("Período Evaluado:", placeholder="Ej: Noviembre 2026 / Cierre Semana 47")
-            with col_a2:
-                lider_acta = st.text_input("Líder del Comité:", value="Gerencia de Operaciones y Planeación")
-                asistentes_acta = st.text_input("Asistentes / Áreas Representadas:", value="Gerencia General, Operaciones, Ventas, Finanzas, Agronomía")
-                estado_acta = st.selectbox("Estado del Acta:", ["Aprobada", "Borrador en Revisión", "Firmada"])
-
-            acuerdos_acta = st.text_area("Acuerdos Principales y Decisiones de Congelamiento:")
-
-            st.markdown("###### Primer Compromiso RACI Derivado del Acta")
-            cr1, cr2, cr3, cr4 = st.columns(4)
-            with cr1:
-                comp_desc = st.text_input("Compromiso / Acción:", placeholder="Ej: Ajustar calibración desbotone")
-            with cr2:
-                comp_resp = st.text_input("Responsable (R):", placeholder="Líder Agronómico")
-            with cr3:
-                comp_aprob = st.text_input("Aprobador (A):", placeholder="Gerente Técnico")
-            with cr4:
-                comp_fecha = st.date_input("Fecha Límite:", value=datetime.date.today() + datetime.timedelta(days=14))
-
-            btn_guardar_acta = st.form_submit_button("Formalizar y Guardar Acta S&OP", type="primary", use_container_width=True)
-
-            if btn_guardar_acta:
-                ok, msg = registrar_nueva_acta(
-                    db=db,
-                    codigo=cod_acta,
-                    fecha=str(fecha_acta),
-                    periodo=periodo_acta,
-                    lider_comite=lider_acta,
-                    asistentes=asistentes_acta,
-                    acuerdos=acuerdos_acta,
-                    estado=estado_acta,
-                    compromiso_desc=comp_desc,
-                    compromiso_resp=comp_resp,
-                    compromiso_aprob=comp_aprob,
-                    compromiso_fecha=str(comp_fecha)
-                )
-                if ok:
-                    st.success(msg)
-                    st.rerun()
-                else:
-                    st.error(msg)
-
-
-def render_actas_module(db: Session):
-    """Alias retrocompatible para invocaciones legacy."""
-    render_actas_sop_module(db)

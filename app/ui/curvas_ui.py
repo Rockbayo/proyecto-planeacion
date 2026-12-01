@@ -9,16 +9,13 @@ Diseño 100% SAP Fiori Horizon en Lenguaje Ciudadano:
 5. Pestaña de Ingreso de Datos y Motor de Suavización Estadística de Curvas.
 """
 
-import os
 import datetime
 import streamlit as st
 import pandas as pd
-import numpy as np
 import plotly.express as px
-from app.models.models import Variedad
 from app.services.curvas_service import (
     obtener_historico_curvas_df,
-    integrar_lotes_camas_piloto
+    obtener_mapeo_variedades_curvas,
 )
 from app.ui.styles import (
     estilizar_figura_plotly,
@@ -82,13 +79,7 @@ def obtener_historico_curvas_normalizado(db) -> pd.DataFrame:
 
 def obtener_mapeo_variedades(db) -> tuple[dict, dict]:
     """Retorna diccionarios de Variedad -> Flor y Variedad -> Color de la base de datos."""
-    try:
-        variedades_db = db.query(Variedad).all()
-        var_to_flor = {v.nombre.strip().lower(): v.flor.strip() for v in variedades_db if v.nombre and v.flor}
-        var_to_color = {v.nombre.strip().lower(): v.color.strip() for v in variedades_db if v.nombre and v.color}
-        return var_to_flor, var_to_color
-    except Exception:
-        return {}, {}
+    return obtener_mapeo_variedades_curvas(db)
 
 
 def render_curvas_kpi_cards(tot_ciclos: int, tot_plantas: float, tot_tallos: float,
@@ -237,11 +228,10 @@ def render_labores_kpi_cards(tot_camas_desb: int, horas_desb: float, ops_desb: f
 def render_curvas_module(db):
     """Renderiza el Módulo de Rendimiento e Histórico en Campo (Curvas e Índices)."""
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    tab1, tab2, tab3, tab4 = st.tabs([
         "Análisis por Flor y Periodo",
         "Ficha Técnica INV",
         "Programación de Labores en Cultivo",
-        "Ingreso y Simulación de Datos",
         "Calidad y Pérdidas (Camas Piloto)"
     ])
 
@@ -256,7 +246,7 @@ def render_curvas_module(db):
         df_hist = obtener_historico_curvas_normalizado(db).copy()
 
         if df_hist.empty:
-            st.warning("No hay datos históricos disponibles en la base de datos relacional (`historico_curvas`). Por favor, cargue un reporte en la pestaña de Ingreso de Datos.")
+            st.warning("No hay datos históricos disponibles en la base de datos relacional (`historico_curvas`). Por favor, cargue un reporte de Camas Piloto desde **Precisión y Calibración S&OP**.")
             return
 
         # Cargar información de Flor y Color de la BD maestra
@@ -443,7 +433,7 @@ def render_curvas_module(db):
         # -----------------------------------------------------------------
         else:
             flores_disponibles = sorted([f for f in df_filtered['Flor'].unique() if f and f != 'Desconocida'])
-            col_var1, col_var2 = st.columns([1.2, 2.8], vertical_alignment="bottom")
+            col_var1, col_var2 = st.columns([1.0, 1.618], vertical_alignment="bottom")
             with col_var1:
                 flor_sel = st.selectbox(
                     "Filtrar por Flor:",
@@ -564,7 +554,7 @@ def render_curvas_module(db):
                     st.plotly_chart(fig, width='stretch')
 
                     # Nivel 4 (Tablas de Detalle): Fiori Table Toolbar en cabecera
-                    c_tit_v, c_btn_v = st.columns([4, 1], vertical_alignment="bottom")
+                    c_tit_v, c_btn_v = st.columns([2.618, 1.0], vertical_alignment="bottom")
                     with c_tit_v:
                         st.markdown("#### Resumen Comparativo de Variedades")
                         st.caption(f"Comparativa de {len(vars_selected)} variedades seleccionadas ({tot_ciclos_v} lotes evaluados).")
@@ -612,7 +602,7 @@ def render_curvas_module(db):
             st.warning("No se encontraron registros de variedades evaluadas para Comités INV en la base de datos relacional (tabla 'variedades_inv').")
         else:
             # Nivel 1 (Filtros): Controles principales al inicio
-            c_flt1, c_flt2 = st.columns([1.5, 2.5], vertical_alignment="bottom")
+            c_flt1, c_flt2 = st.columns([1.0, 1.618], vertical_alignment="bottom")
 
             with c_flt1:
                 flores_disp = ["Todas"] + sorted([str(f) for f in df_inv_base["Flor"].dropna().unique() if str(f).strip().lower() != "total"])
@@ -814,7 +804,7 @@ def render_curvas_module(db):
         # SECCIÓN 1: PROGRAMA DESBOTONE SEMANAL JARDINES DE CHÍA
         # -------------------------------------------------------------
         if sub_labor.startswith("Sábana de Desbotone"):
-            c_head_d, c_btn_d = st.columns([3.0, 2.0], vertical_alignment="bottom")
+            c_head_d, c_btn_d = st.columns([1.618, 1.0], vertical_alignment="bottom")
 
             with c_head_d:
                 st.markdown(f'''
@@ -887,7 +877,7 @@ def render_curvas_module(db):
         # SECCIÓN 2: PROGRAMA ARRANQUES SEMANAL JARDINES DE CHÍA
         # -------------------------------------------------------------
         else:
-            c_head_a, c_btn_a = st.columns([3.0, 2.0], vertical_alignment="bottom")
+            c_head_a, c_btn_a = st.columns([1.618, 1.0], vertical_alignment="bottom")
             with c_head_a:
                 st.markdown(f'''
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
@@ -948,301 +938,24 @@ def render_curvas_module(db):
                 )
 
     # =========================================================================
-    # PESTAÑA 4: INGRESO DE DATOS Y MOTOR DE SUAVIZACIÓN
+    # PESTAÑA 4: CALIDAD Y PÉRDIDAS (CAMAS PILOTO)
+    # Arquitectura Estricta: 0 SQL en UI, delega 100% a app.services.piloto_service
+    # La carga oficial de Camas Piloto se realiza en Precisión y Calibración S&OP
     # =========================================================================
     with tab4:
-        st.subheader("Ingreso de Datos y Motor de Suavización de Curvas")
-        st.caption("Cargue el Reporte de Camas Piloto (Excel) para integrar lotes a SQLite, o use el simulador interactivo para calibrar curvas fenológicas en vivo.")
-
-        if "ver_uploader_camas_piloto" not in st.session_state:
-            st.session_state["ver_uploader_camas_piloto"] = 0
-
-        if "flash_curvas_success" in st.session_state:
-            st.success(st.session_state.pop("flash_curvas_success"))
-
-        with st.expander("Integrar Nuevas Camas Piloto (Carga de Archivo Excel)", expanded=False):
-            archivo = st.file_uploader(
-                "Seleccionar archivo de Camas Piloto (.xlsx, .xls):",
-                type=["xlsx", "xls"],
-                key=f"uploader_camas_piloto_{st.session_state['ver_uploader_camas_piloto']}"
-            )
-            if archivo is not None:
-                if st.button("Procesar e Integrar Camas Piloto a SQLite", type="primary"):
-                    with st.spinner("Validando catálogo maestro e integrando lotes a la base de datos relacional..."):
-                        try:
-                            from app.services.piloto_service import parsear_y_guardar_reporte_piloto
-                            from app.services.curvas_service import integrar_lotes_camas_piloto
-                            from app.core.cache_manager import invalidate_all_sop_caches
-                            
-                            res_piloto = parsear_y_guardar_reporte_piloto(archivo.getvalue(), archivo.name, db=db)
-                            res_hist = integrar_lotes_camas_piloto(archivo.getvalue(), db)
-                            
-                            invalidate_all_sop_caches()
-                            st.session_state['ver_uploader_camas_piloto'] += 1
-                            msg = f"{res_piloto.get('mensaje', '')} | {res_hist.get('mensaje', '')}"
-                            st.session_state['flash_curvas_success'] = msg
-                            st.toast("Camas Piloto integradas con éxito")
-                            st.rerun()
-                        except Exception as e:
-                            import traceback
-                            st.error(f"Error al procesar el archivo: {e}")
-                            st.text(traceback.format_exc())
-
-        st.markdown("#### Simulador Interactivo de Suavización de Curvas Fenológicas")
-        st.caption("Pondere los últimos K ciclos cosechados de la tabla SQLite `historico_curvas` para proyectar curvas suavizadas y calibrar el catálogo maestro.")
-
-        df_hist_sim = obtener_historico_curvas_df(db)
-        if df_hist_sim.empty:
-            st.warning("No hay registros en la tabla 'historico_curvas' de SQLite para simular.")
-        else:
-            cortes_cols = [f'Corte {i}' for i in range(1, 16)]
-            for c in cortes_cols:
-                if c not in df_hist_sim.columns:
-                    df_hist_sim[c] = 0.0
-                else:
-                    df_hist_sim[c] = pd.to_numeric(df_hist_sim[c], errors='coerce').fillna(0.0)
-
-            for f in ['FechaSiembra', 'FechaDesbotone', 'FechaInicioProduccion']:
-                if f in df_hist_sim.columns:
-                    df_hist_sim[f] = pd.to_datetime(df_hist_sim[f], errors='coerce')
-
-            vars_disponibles = sorted([str(v) for v in df_hist_sim['Variedad'].dropna().unique() if str(v).strip()])
-            if not vars_disponibles:
-                st.info("No se encontraron variedades en los registros históricos.")
-            else:
-                col_sim_izq, col_sim_der = st.columns([1.618, 1.0])
-
-                with col_sim_izq:
-                    c_sel1, c_sel2, c_sel3 = st.columns([2.0, 1.3, 1.3])
-                    with c_sel1:
-                        def_var_idx = 0
-                        if "Celebrate" in vars_disponibles:
-                            def_var_idx = vars_disponibles.index("Celebrate")
-                        elif "Alma" in vars_disponibles:
-                            def_var_idx = vars_disponibles.index("Alma")
-                        var_seleccionada = st.selectbox(
-                            "Variedad a Calibrar:",
-                            vars_disponibles,
-                            index=def_var_idx,
-                            key="sim_sel_var_izq"
-                        )
-                    with c_sel2:
-                        k_ciclos = st.slider(
-                            "Ciclos Recientes (K):",
-                            min_value=3,
-                            max_value=15,
-                            value=9,
-                            step=1,
-                            key="sim_k_ciclos_slider",
-                            help="Toma los últimos K lotes cosechados de la variedad."
-                        )
-                    with c_sel3:
-                        alpha_suav = st.slider(
-                            "Factor Suavizado:",
-                            min_value=0.50,
-                            max_value=1.00,
-                            value=0.85,
-                            step=0.05,
-                            key="sim_alpha_slider",
-                            help="Peso asignado a los K ciclos recientes vs. histórico completo."
-                        )
-
-                    # Cálculo de curvas para var_seleccionada
-                    df_var_all = df_hist_sim[df_hist_sim['Variedad'] == var_seleccionada].copy()
-                    if 'FechaSiembra' in df_var_all.columns:
-                        df_var_all = df_var_all.sort_values('FechaSiembra')
-
-                    n_lotes_total = len(df_var_all)
-                    df_var_k = df_var_all.tail(k_ciclos)
-                    n_lotes_k = len(df_var_k)
-
-                    sum_cortes_all = df_var_all[cortes_cols].sum()
-                    tot_all = sum_cortes_all.sum()
-                    sum_cortes_k = df_var_k[cortes_cols].sum()
-                    tot_k = sum_cortes_k.sum()
-
-                    # Fenología
-                    dias_desb_series = (df_var_k['FechaDesbotone'] - df_var_k['FechaSiembra']).dt.days.dropna()
-                    dias_inicio_series = (df_var_k['FechaInicioProduccion'] - df_var_k['FechaSiembra']).dt.days.dropna()
-                    dia_inicio_calc = int(round(dias_inicio_series.mean())) if not dias_inicio_series.empty else 74
-                    dias_desb_calc = int(round(dias_desb_series.mean())) if not dias_desb_series.empty else 61
-
-                    pesos_real_k = []
-                    pesos_suav = []
-                    pesos_dict_save = {}
-
-                    for i in range(1, 16):
-                        c_col = f'Corte {i}'
-                        p_k = (sum_cortes_k[c_col] / tot_k) if tot_k > 0 else (1.0 / 15.0)
-                        p_all = (sum_cortes_all[c_col] / tot_all) if tot_all > 0 else (1.0 / 15.0)
-                        p_prop = (p_k * alpha_suav) + (p_all * (1.0 - alpha_suav))
-                        pesos_real_k.append(p_k)
-                        pesos_suav.append(p_prop)
-
-                    # Normalizar propuesta a 1.0000 (100.0%)
-                    sum_suav = sum(pesos_suav)
-                    if sum_suav > 0:
-                        pesos_suav = [p / sum_suav for p in pesos_suav]
-
-                    # Día pico propuesto
-                    corte_pico_idx = int(np.argmax(pesos_suav)) + 1
-                    dia_pico_calc = dia_inicio_calc + (corte_pico_idx - 1)
-
-                    for i in range(1, 16):
-                        pesos_dict_save[f'c{i}'] = pesos_suav[i-1]
-
-                    # Gráfica Plotly comparativa
-                    plot_data = []
-                    for i in range(1, 16):
-                        c_nom = f"Corte {i}"
-                        plot_data.append({
-                            "Corte": c_nom,
-                            "Semana": i,
-                            "% Producción": pesos_real_k[i-1] * 100.0,
-                            "Curva": f"Curva Real Promedio (K={n_lotes_k})"
-                        })
-                        plot_data.append({
-                            "Corte": c_nom,
-                            "Semana": i,
-                            "% Producción": pesos_suav[i-1] * 100.0,
-                            "Curva": "Curva Suavizada Propuesta"
-                        })
-
-                    df_plot_sim = pd.DataFrame(plot_data)
-                    fig_sim = px.line(
-                        df_plot_sim,
-                        x="Semana",
-                        y="% Producción",
-                        color="Curva",
-                        color_discrete_map={
-                            f"Curva Real Promedio (K={n_lotes_k})": "#0057D2",
-                            "Curva Suavizada Propuesta": "#059669"
-                        },
-                        markers=True,
-                        hover_data={"Corte": True, "% Producción": ":.2f%"}
-                    )
-                    fig_sim.update_layout(
-                        height=340,
-                        margin=dict(l=10, r=10, t=25, b=10),
-                        xaxis=dict(title="Semana de Corte (C1 a C15)", dtick=1),
-                        yaxis=dict(title="% de Producción Semanal", ticksuffix="%"),
-                        legend=dict(orientation="h", yanchor="bottom", y=1.05, xanchor="left", x=0, title=dict(text="")),
-                        hovermode="x unified"
-                    )
-                    estilizar_figura_plotly(fig_sim)
-                    st.plotly_chart(fig_sim, use_container_width=True)
-
-                    st.markdown(f"""
-                    <div style="background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 6px; padding: 6px 12px; font-size: 0.82rem; color: #334155; margin-top: -10px;">
-                        <strong>Métricas Calibradas:</strong> Inicio: <strong>{dia_inicio_calc} días</strong> | Pico: <strong>Corte {corte_pico_idx} ({dia_pico_calc} días)</strong> | Desbotone: <strong>{dias_desb_calc} días</strong> | Lotes Analizados: <strong>{n_lotes_k} de {n_lotes_total}</strong>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-                with col_sim_der:
-                    st.markdown(f"**Pesos por Semana de Corte — {var_seleccionada}**")
-                    filas_tabla = []
-                    for i in range(1, 16):
-                        filas_tabla.append({
-                            "Corte": f"Corte {i}",
-                            "Real_K": round(pesos_real_k[i-1] * 100.0, 2),
-                            "Suavizada": round(pesos_suav[i-1] * 100.0, 2)
-                        })
-                    filas_tabla.append({
-                        "Corte": "TOTAL",
-                        "Real_K": 100.00,
-                        "Suavizada": 100.00
-                    })
-                    df_pesos_fiori = pd.DataFrame(filas_tabla)
-
-                    render_fiori_table_html(
-                        df_pesos_fiori,
-                        cols_order=["Corte", "Real_K", "Suavizada"],
-                        numeric_cols=["Real_K", "Suavizada"],
-                        total_row_val="TOTAL",
-                        total_row_col="Corte",
-                        format_dict={
-                            "Real_K": "{:.2f}%",
-                            "Suavizada": "{:.2f}%"
-                        },
-                        column_styles={
-                            "Corte": {"th": "text-align: left; width: 85px;", "td": "text-align: left; font-weight: 600; width: 85px;"},
-                            "Real_K": {"th": "text-align: right; width: 100px;", "td": "text-align: right; width: 100px; color: #0057D2;"},
-                            "Suavizada": {"th": "text-align: right; width: 110px;", "td": "text-align: right; font-weight: 700; width: 110px; color: #059669;"}
-                        },
-                        max_height="380px"
-                    )
-
-                    c_btn_save, c_btn_csv = st.columns([1.3, 1.0])
-                    with c_btn_save:
-                        if st.button("Guardar Curva Calibrada en SQLite", type="primary", key="btn_save_curva_calibrada", use_container_width=True):
-                            from app.services.curvas_service import guardar_curva_calibrada_en_db
-                            ok_s, msg_s = guardar_curva_calibrada_en_db(
-                                db,
-                                variedad_nombre=var_seleccionada,
-                                pesos_cortes=pesos_dict_save,
-                                dia_inicio=dia_inicio_calc,
-                                dia_pico=dia_pico_calc,
-                                dias_desb=dias_desb_calc
-                            )
-                            if ok_s:
-                                st.success(msg_s)
-                                st.toast(msg_s)
-                            else:
-                                st.error(msg_s)
-
-                    with c_btn_csv:
-                        csv_pesos = df_pesos_fiori.to_csv(index=False).encode('utf-8')
-                        st.download_button(
-                            "Descargar Pesos (CSV)",
-                            data=csv_pesos,
-                            file_name=f"Pesos_Curva_{var_seleccionada}_K{k_ciclos}.csv",
-                            mime="text/csv",
-                            key="btn_dl_pesos_sim",
-                            use_container_width=True
-                        )
-
-    # =========================================================================
-    # PESTAÑA 5: CALIDAD Y PÉRDIDAS (CAMAS PILOTO)
-    # Arquitectura Estricta: 0 SQL en UI, delega 100% a app.services.piloto_service
-    # =========================================================================
-    with tab5:
         st.subheader("Calidad y Pérdidas de Campo (Camas Piloto)")
         st.caption("Auditoría agronómica de rendimiento comercial, fenología y análisis Pareto de las 13 causales de descarte en ciclos piloto.")
 
         from app.services.piloto_service import (
-            parsear_y_guardar_reporte_piloto,
             obtener_resumen_ejecutivo_piloto,
             obtener_pareto_causales_perdida,
             obtener_desempeno_por_bloque_y_variedad
         )
 
-        # 1. Carga de Archivo Excel
-        with st.expander("Ingestar Nuevo Reporte de Camas Piloto (Excel .xlsx)", expanded=False):
-            c_up1, c_up2 = st.columns([3, 1])
-            with c_up1:
-                archivo_piloto = st.file_uploader(
-                    "Seleccione el archivo oficial de Camas Piloto (.xlsx):",
-                    type=["xlsx", "xls"],
-                    key="uploader_piloto_tab5"
-                )
-            with c_up2:
-                st.write("")
-                st.write("")
-                if archivo_piloto is not None:
-                    if st.button("Procesar Reporte", type="primary", use_container_width=True, key="btn_proc_piloto_tab5"):
-                        with st.spinner("Procesando ciclos, cortes y 13 causales de pérdida..."):
-                            res_ing = parsear_y_guardar_reporte_piloto(archivo_piloto.getvalue(), archivo_piloto.name, db=db)
-                            if res_ing.get("status") == "success":
-                                st.success(res_ing.get("mensaje"))
-                                st.toast("Reporte procesado exitosamente")
-                                st.rerun()
-                            else:
-                                st.error(res_ing.get("mensaje", "Error procesando reporte."))
-
-        # 2. Resumen Ejecutivo (4 Fiori KPI Cards)
+        # Resumen Ejecutivo (4 Fiori KPI Cards)
         resumen = obtener_resumen_ejecutivo_piloto(db=db)
         if not resumen.get("tiene_datos", False):
-            st.info("No hay ciclos de camas piloto registrados en SQLite SSOT. Cargue un archivo Excel para habilitar los diagnósticos.")
+            st.info("No hay ciclos de camas piloto registrados en la base de datos. Cargue el reporte oficial desde **Precisión y Calibración S&OP** para habilitar los diagnósticos.")
         else:
             rb_val = resumen.get("rendimiento_bruto_pct", 0.0)
             rn_val = resumen.get("rendimiento_neto_pct", 0.0)

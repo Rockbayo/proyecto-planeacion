@@ -4,9 +4,7 @@ Permite la administración integral de identidad corporativa, catálogo dinámic
 capacidad física de finca, mano de obra, calendarios y gobierno S&OP.
 """
 
-import os
 import json
-import base64
 from datetime import datetime
 import pandas as pd
 import streamlit as st
@@ -222,7 +220,7 @@ def render_parametrizacion_module(db: Session):
                 })
         df_esp_ui = pd.DataFrame(data_esp)
 
-        c_title_esp, c_btn_esp = st.columns([3.8, 1.2], vertical_alignment="bottom")
+        c_title_esp, c_btn_esp = st.columns([2.618, 1.0], vertical_alignment="bottom")
         with c_title_esp:
             st.markdown("##### Catálogo Dinámico de Tipos y Fenología")
             st.caption("Administra las tipologías florales activas, sus densidades agronómicas y sus ciclos biológicos sin modificar código fuente.")
@@ -323,7 +321,7 @@ def render_parametrizacion_module(db: Session):
             st.caption("Configuración de Grados-Día base y variables agroclimáticas satelitales vinculadas a la calibración unificada de M02.")
 
             with st.form("form_agroclima_ml"):
-                c_gdd, c_vars = st.columns([1.2, 2.8])
+                c_gdd, c_vars = st.columns([1.0, 1.618])
                 with c_gdd:
                     gdd_base_in = st.number_input(
                         "Temperatura Base GDD (°C):",
@@ -502,7 +500,7 @@ def render_parametrizacion_module(db: Session):
         with c_lab_left:
             festivos_dict = cfg.get_festivos()
             df_fest = pd.DataFrame([{"Fecha": k, "Festividad": v} for k, v in sorted(festivos_dict.items())]) if festivos_dict else pd.DataFrame(columns=["Fecha", "Festividad"])
-            c_fhead, c_fbtn = st.columns([3, 1.5], vertical_alignment="bottom")
+            c_fhead, c_fbtn = st.columns([1.618, 1.0], vertical_alignment="bottom")
             with c_fhead:
                 st.markdown("###### Calendario Oficial de Días Festivos en Colombia (Ley Emiliani)")
                 st.caption(f"Total de {len(df_fest)} días feriados reconocidos para el cómputo de horas laborales.")
@@ -550,7 +548,7 @@ def render_parametrizacion_module(db: Session):
     # =========================================================================
     with tab_gob:
         st.markdown("##### Reglas de Gobernanza S&OP y Sincronización Maestra")
-        st.caption("Configura ventanas de congelamiento, horizontes de planeación y sincroniza los archivos maestros con SQLite.")
+        st.caption("Configura ventanas de congelamiento, horizontes de planeación y administra las tablas maestras en SQLite.")
 
         with st.form("form_sop_governance"):
             gc1, gc2, gc3 = st.columns(3)
@@ -567,10 +565,18 @@ def render_parametrizacion_module(db: Session):
                 tol_canc = st.number_input("Tolerancia de Cancelación (%):", value=float(cfg.gobernanza.tolerancia_cancelacion_pct), step=1.0)
 
             with gc3:
-                st.markdown("###### Umbrales de Compensación")
+                st.markdown("###### Umbrales de Compensación y Calibración")
                 umb_desp = st.number_input("Diferencia Despreciable (esquejes):", value=float(cfg.gobernanza.umbral_diferencia_despreciable), step=50.0)
                 min_comp = st.number_input("Mínimo Cama Completa (esquejes):", value=float(cfg.gobernanza.minimo_compensacion_esquejes), step=100.0)
                 alpha_glob = st.number_input("Alpha Global de Respaldo:", value=float(cfg.gobernanza.alpha_global_default), min_value=0.01, max_value=1.0, step=0.05)
+                iter_cal = st.number_input(
+                    "Iteraciones Calibración Automática:",
+                    value=int(getattr(cfg.gobernanza, "iteraciones_calibracion", 4000) or 4000),
+                    min_value=2000,
+                    max_value=10000,
+                    step=500,
+                    help="Número estándar de simulaciones por calibración (4,000 recomendado = pasos de 2.5% en α)."
+                )
 
             btn_save_gob = st.form_submit_button("Guardar Reglas de Gobernanza S&OP")
 
@@ -586,6 +592,7 @@ def render_parametrizacion_module(db: Session):
                     gob_row.umbral_diferencia_despreciable = float(umb_desp)
                     gob_row.minimo_compensacion_esquejes = float(min_comp)
                     gob_row.alpha_global_default = float(alpha_glob)
+                    gob_row.iteraciones_calibracion = int(iter_cal)
                     gob_row.updated_at = datetime.utcnow()
 
                     db.commit()
@@ -595,11 +602,15 @@ def render_parametrizacion_module(db: Session):
 
         # Monitor de Integridad Referencial y Tablas Maestras SQLite (planeacion.db)
         st.markdown("---")
-        from app.services.sistema_service import obtener_reporte_integridad_sqlite, generar_backup_sqlite_bytes
+        from app.services.sistema_service import (
+            obtener_reporte_integridad_sqlite,
+            generar_backup_sqlite_bytes,
+            obtener_conteos_maestros_param,
+        )
 
         df_integ, df_integ_clean = obtener_reporte_integridad_sqlite(db)
 
-        c_sync_head, c_sync_csv, c_sync_bak = st.columns([2.2, 1.4, 1.4], vertical_alignment="bottom")
+        c_sync_head, c_sync_csv, c_sync_bak = st.columns([2.618, 1.0, 1.0], vertical_alignment="bottom")
         with c_sync_head:
             st.markdown("###### Monitor de Integridad Referencial y Tablas Maestras SQLite (planeacion.db)")
             st.caption("Supervisión en tiempo real de consistencia ACID, llaves foráneas y registros consolidados en la Base de Datos Única (SSOT).")
@@ -635,15 +646,15 @@ def render_parametrizacion_module(db: Session):
         # Carga Manual de Insumos Maestros (Excel / CSV)
         st.markdown("---")
         st.markdown("###### Carga y Actualización de Archivos Maestros")
-        st.caption("Carga nuevas versiones de archivos operativos para actualizar el catálogo de variedades, plano de siembras o pedido consolidado.")
+        st.caption("Carga el catálogo maestro de variedades, el histórico de siembras cerradas (TERMINADO) o el pedido consolidado (el Plano de Siembra Actual se carga en Capacidad y Ocupación).")
 
+        conteos_maestros = obtener_conteos_maestros_param(db)
         col_ins1, col_ins2, col_ins3 = st.columns(3)
         with col_ins1:
             with st.container(border=True):
                 st.markdown("##### Catálogo de Variedades", help="Maestro oficial de tipos, colores y variedades.")
-                from app.models.models import Variedad
                 from app.services.variedad_service import procesar_archivos_variedades
-                total_catalog = db.query(Variedad).count()
+                total_catalog = conteos_maestros["variedades"]
                 st.info(f"**Registradas:** {total_catalog:,} variedades")
 
                 if "ver_upload_vars_param" not in st.session_state:
@@ -666,46 +677,32 @@ def render_parametrizacion_module(db: Session):
 
         with col_ins2:
             with st.container(border=True):
-                st.markdown("##### Plano de Siembra", help="Inventario vivo actual en camas de cultivo.")
-                from app.models.models import Siembra
-                total_siembras = db.query(Siembra).count() if db else 0
-                st.info(f"**Registradas:** {total_siembras:,} camas en suelo")
+                st.markdown("##### Histórico de Siembras", help="Carga inicial/histórica de siembras ya cerradas (estado TERMINADO) sin alterar camas activas.")
+                total_term = conteos_maestros["siembras_terminadas"]
+                st.info(f"**Históricas (TERMINADO):** {total_term:,} camas")
 
-                if "ver_upload_siembras_param" not in st.session_state:
-                    st.session_state["ver_upload_siembras_param"] = 0
+                if "ver_upload_siem_hist_param" not in st.session_state:
+                    st.session_state["ver_upload_siem_hist_param"] = 0
 
-                uploaded_file = st.file_uploader(
-                    "Cargar nuevo archivo de Siembras",
+                arch_siem_hist_p = st.file_uploader(
+                    "Cargar Siembras Cerradas (TERMINADO)",
                     type=["xlsx", "xls"],
-                    key=f"upload_siembras_param_{st.session_state['ver_upload_siembras_param']}"
+                    key=f"upload_siem_hist_param_{st.session_state['ver_upload_siem_hist_param']}"
                 )
-                if uploaded_file is not None:
-                    if st.button("Procesar Siembras", use_container_width=True, key="btn_proc_siembras_param"):
-                        with st.spinner("Validando y procesando archivo de siembras..."):
-                            import openpyxl
-                            uploaded_file.seek(0)
-                            wb_chk = openpyxl.load_workbook(uploaded_file, read_only=True)
-                            sheets_chk = wb_chk.sheetnames
-                            wb_chk.close()
-                            if "Export" not in sheets_chk:
-                                st.error(f"El archivo '{uploaded_file.name}' no tiene la hoja 'Export'.")
-                            else:
-                                file_path = "Siembra Actual (16).xlsx"
-                                uploaded_file.seek(0)
-                                with open(file_path, "wb") as f:
-                                    f.write(uploaded_file.getbuffer())
-                                from scripts.ingestar_siembra import ingestar_siembra_actual
-                                ingestar_siembra_actual()
-                                st.session_state["ver_upload_siembras_param"] += 1
-                                st.success(f"Datos de siembra actualizados desde '{uploaded_file.name}'.")
-                                st.toast("Archivo de siembras actualizado exitosamente.")
-                                st.rerun()
+                if arch_siem_hist_p is not None:
+                    if st.button("Integrar Histórico de Siembras", use_container_width=True, key="btn_int_siem_hist_param"):
+                        with st.spinner("Integrando siembras históricas cerradas..."):
+                            from app.services.recepcion_diaria_service import importar_siembras_historicas_excel
+                            res_sh = importar_siembras_historicas_excel(arch_siem_hist_p.getvalue(), filename=arch_siem_hist_p.name, db=db)
+                            st.session_state["ver_upload_siem_hist_param"] += 1
+                            st.success(res_sh.get("mensaje", "Histórico integrado."))
+                            st.toast("Histórico de siembras integrado.")
+                            st.rerun()
 
         with col_ins3:
             with st.container(border=True):
                 st.markdown("##### Pedido Consolidado", help="Compromisos de entrega y horizonte MVA.")
-                from app.models.models import PedidoConsolidado
-                total_pedidos = db.query(PedidoConsolidado).count() if db else 0
+                total_pedidos = conteos_maestros["pedidos_consolidados"]
                 st.info(f"**Registrados:** {total_pedidos:,} registros de pedido")
 
                 if "ver_upload_pedido_param" not in st.session_state:

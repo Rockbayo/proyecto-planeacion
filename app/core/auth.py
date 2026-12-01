@@ -1,10 +1,11 @@
 import re
+import json
 import logging
 from datetime import datetime
 import bcrypt
 import streamlit as st
 from sqlalchemy.orm import Session
-from app.models.models import Usuario, RolUsuario
+from app.models.models import Usuario, RolUsuario, RolPermiso
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,7 @@ ALL_SOP_MODULES = [
     "Programación de Enraizamiento",
     "Abastecimiento de Esquejes",
     "Curvas e Índices (Campo)",
-    "Comité y Actas S&OP",
+    "Plan Maestro y Distribución MVA",
     "Programación y Corte Diario",
     "Parametrización y Gobernanza",
     "Gestión de Usuarios"
@@ -75,22 +76,184 @@ ROLE_PERMISSIONS = {
 }
 
 
-def get_allowed_modules(role: str) -> list[str]:
-    """Retorna la lista de módulos accesibles según el rol del usuario (insensible a mayúsculas)."""
+DEFAULT_ROLE_DESCRIPTIONS = {
+    RolUsuario.ADMINISTRADOR.value: "Control absoluto sobre los módulos S&OP, usuarios, roles y gobernanza.",
+    RolUsuario.PLANEADOR.value: "Planeación táctica S&OP, balances, abastecimiento, programación y curvas.",
+    RolUsuario.OPERADOR.value: "Captura operativa en campo, enraizamiento, abastecimiento y corte diario.",
+}
+
+
+def _ensure_roles_table(db: Session) -> None:
+    """Crea la tabla roles_permisos si aún no existe y siembra los roles base."""
+    try:
+        bind = db.get_bind()
+        if bind is not None:
+            RolPermiso.__table__.create(bind=bind, checkfirst=True)
+    except Exception as e:
+        logger.debug(f"Check roles_permisos table: {e}")
+
+
+def asegurar_roles_base(db: Session = None) -> None:
+    """Siembra los 3 roles base en SQLite si roles_permisos está vacía."""
+    from app.core.database import SessionLocal
+    close_sess = db is None
+    session = db if db is not None else SessionLocal()
+    try:
+        _ensure_roles_table(session)
+        if session.query(RolPermiso).count() == 0:
+            ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            for rol_name, modulos in ROLE_PERMISSIONS.items():
+                session.add(RolPermiso(
+                    nombre=rol_name,
+                    descripcion=DEFAULT_ROLE_DESCRIPTIONS.get(rol_name, ""),
+                    modulos_json=json.dumps(modulos, ensure_ascii=False),
+                    es_sistema=True,
+                    creado_en=ahora,
+                ))
+            session.commit()
+    except Exception as e:
+        session.rollback()
+        logger.error(f"Error sembrando roles base RBAC: {e}")
+    finally:
+        if close_sess:
+            session.close()
+
+
+def listar_roles_rbac(db: Session = None) -> list[dict]:
+    """Retorna todos los roles RBAC registrados en SQLite ordenados por id."""
+    from app.core.database import SessionLocal
+    close_sess = db is None
+    session = db if db is not None else SessionLocal()
+    try:
+        asegurar_roles_base(session)
+        filas = session.query(RolPermiso).order_by(RolPermiso.id.asc()).all()
+        res = []
+        for r in filas:
+            try:
+                mods = json.loads(r.modulos_json or "[]")
+            except Exception:
+                mods = []
+            mods_validos = [m for m in mods if m in ALL_SOP_MODULES]
+            res.append({
+                "id": r.id,
+                "nombre": r.nombre,
+                "descripcion": r.descripcion or "",
+                "modulos": mods_validos,
+                "es_sistema": bool(r.es_sistema),
+                "creado_en": r.creado_en or "",
+            })
+        return res
+    except Exception as e:
+        logger.error(f"Error listando roles RBAC: {e}")
+        return [
+            {"id": i + 1, "nombre": k, "descripcion": DEFAULT_ROLE_DESCRIPTIONS.get(k, ""), "modulos": list(v), "es_sistema": True, "creado_en": ""}
+            for i, (k, v) in enumerate(ROLE_PERMISSIONS.items())
+        ]
+    finally:
+        if close_sess:
+            session.close()
+
+
+def guardar_rol_rbac(db: Session, nombre: str, modulos: list[str], descripcion: str = "", es_nuevo: bool = False) -> tuple[bool, str]:
+    """Crea o actualiza un rol RBAC y sus módulos permitidos en SQLite."""
+    nombre_clean = str(nombre or "").strip()
+    if len(nombre_clean) < 3 or len(nombre_clean) > 40:
+        return False, "El nombre del rol debe tener entre 3 y 40 caracteres."
+
+    mods_clean = [m for m in ALL_SOP_MODULES if m in set(modulos or [])]
+    if not mods_clean:
+        return False, "Debes asignar al menos un módulo permitido para el rol."
+
+    if nombre_clean.lower() == RolUsuario.ADMINISTRADOR.value.lower():
+        if "Gestión de Usuarios" not in mods_clean:
+            mods_clean.append("Gestión de Usuarios")
+        if "Parametrización y Gobernanza" not in mods_clean:
+            mods_clean.append("Parametrización y Gobernanza")
+
+    try:
+        asegurar_roles_base(db)
+        existente = db.query(RolPermiso).filter(RolPermiso.nombre.ilike(nombre_clean)).first()
+        if es_nuevo and existente is not None:
+            return False, f"Ya existe un rol llamado '{existente.nombre}'."
+
+        if existente is not None:
+            existente.modulos_json = json.dumps(mods_clean, ensure_ascii=False)
+            if descripcion is not None and str(descripcion).strip():
+                existente.descripcion = str(descripcion).strip()
+            db.commit()
+            return True, f"Permisos del rol '{existente.nombre}' actualizados ({len(mods_clean)} módulos)."
+        else:
+            nuevo = RolPermiso(
+                nombre=nombre_clean,
+                descripcion=str(descripcion or "").strip() or "Rol personalizado S&OP",
+                modulos_json=json.dumps(mods_clean, ensure_ascii=False),
+                es_sistema=False,
+                creado_en=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            )
+            db.add(nuevo)
+            db.commit()
+            return True, f"Rol '{nombre_clean}' creado exitosamente con {len(mods_clean)} módulos."
+    except Exception as e:
+        db.rollback()
+        return False, f"Error guardando rol RBAC: {e}"
+
+
+def eliminar_rol_rbac(db: Session, nombre: str) -> tuple[bool, str]:
+    """Elimina un rol personalizado si no es de sistema ni tiene usuarios asignados."""
+    nombre_clean = str(nombre or "").strip()
+    try:
+        rol_obj = db.query(RolPermiso).filter(RolPermiso.nombre == nombre_clean).first()
+        if not rol_obj:
+            return False, "Rol no encontrado."
+        if rol_obj.es_sistema:
+            return False, "Los roles base del sistema no pueden eliminarse."
+        en_uso = db.query(Usuario).filter(Usuario.rol == rol_obj.nombre).count()
+        if en_uso > 0:
+            return False, f"No se puede eliminar '{rol_obj.nombre}' porque tiene {en_uso} usuario(s) asignado(s)."
+        db.delete(rol_obj)
+        db.commit()
+        return True, f"Rol '{nombre_clean}' eliminado correctamente."
+    except Exception as e:
+        db.rollback()
+        return False, f"Error eliminando rol: {e}"
+
+
+def get_allowed_modules(role: str, db: Session = None) -> list[str]:
+    """Retorna la lista de módulos accesibles según el rol del usuario leyendo desde SQLite RBAC."""
     if not role:
-        return list(ALL_SOP_MODULES)
+        return []
     r_clean = str(role).lower().strip()
-    if r_clean in ["admin", "administrador", "administrator", "planeador", "planner", "root", ""]:
+    if not r_clean:
+        return []
+    if r_clean in ["admin", "administrador", "administrator", "root"]:
         return list(ALL_SOP_MODULES)
+
+    from app.core.database import SessionLocal
+    close_sess = db is None
+    session = db if db is not None else SessionLocal()
+    try:
+        asegurar_roles_base(session)
+        rol_row = session.query(RolPermiso).filter(RolPermiso.nombre.ilike(str(role).strip())).first()
+        if rol_row:
+            mods = json.loads(rol_row.modulos_json or "[]")
+            mods_validos = [m for m in ALL_SOP_MODULES if m in set(mods)]
+            if mods_validos:
+                return mods_validos
+    except Exception:
+        pass
+    finally:
+        if close_sess:
+            session.close()
+
     for r_key, modules in ROLE_PERMISSIONS.items():
         if r_key.lower() == r_clean:
             return list(modules)
-    return list(ALL_SOP_MODULES)
+    return ["Inicio / Dashboard S&OP"]
 
 
-def has_permission(module_name: str, role: str) -> bool:
+def has_permission(module_name: str, role: str, db: Session = None) -> bool:
     """Verifica si el rol actual tiene permiso para acceder a un módulo específico."""
-    allowed = get_allowed_modules(role)
+    allowed = get_allowed_modules(role, db=db)
     return module_name in allowed
 
 

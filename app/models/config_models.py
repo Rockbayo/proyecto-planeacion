@@ -159,6 +159,7 @@ class OperacionGobernanzaConfig(Base):
     # Calibración Global de Respaldo
     alpha_global_default = Column(Float, nullable=False, default=1.0)
     num_ciclos_global_default = Column(Integer, nullable=False, default=6)
+    iteraciones_calibracion = Column(Integer, nullable=False, default=4000)
 
     # Parámetros Agroclimáticos para Motor Predictivo ML
     temp_base_gdd = Column(Float, nullable=False, default=10.0)

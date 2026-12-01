@@ -495,9 +495,9 @@ def consolidar_balance_temporadas(
     df_criticas = df_res_seasons[df_res_seasons["Temporada"] != "Every Day"]
     if not df_criticas.empty:
         min_row = df_criticas.sort_values(by="Diferencia").iloc[0]
-        temp_critica = min_row["Temporada"]
-        dif_critica = min_row["Diferencia"]
-        pct_critica = min_row["Cobertura %"]
+        temp_critica = str(min_row["Temporada"])
+        dif_critica = float(min_row["Diferencia"])
+        pct_critica = float(min_row["Cobertura %"])
     else:
         temp_critica = "Ninguna"
         dif_critica = 0.0
@@ -514,3 +514,20 @@ def consolidar_balance_temporadas(
     }
 
     return df_res_seasons, kpis
+
+
+def obtener_flores_activas_corte(db: Any = None) -> List[str]:
+    """Retorna la lista ordenada de tipos de flor activos en SQLite (tabla variedades)."""
+    from app.core.database import SessionLocal
+    from app.models.models import Variedad
+    close_sess = db is None
+    session = db if db is not None else SessionLocal()
+    try:
+        filas = session.query(Variedad.flor).distinct().all()
+        return sorted({str(f[0]).strip() for f in filas if f and f[0] and str(f[0]).strip()})
+    except Exception as e:
+        logger.error(f"Error consultando tipos de flor para corte diario: {e}")
+        return []
+    finally:
+        if close_sess:
+            session.close()

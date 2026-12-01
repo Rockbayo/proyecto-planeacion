@@ -5,13 +5,11 @@ Capa de presentación visual pura (Streamlit / SAP Fiori Horizon).
 Desacoplada 100% de la lógica de negocio, consumiendo `corte_service`.
 """
 
-import io
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
 from datetime import date
 
-from app.models.models import Variedad
 from app.services.forecast_service import isocalendar_to_string
 from app.ui.styles import (
     render_fiori_kpi_cards,
@@ -32,7 +30,8 @@ from app.services.corte_service import (
     calcular_distribucion_diaria_porcentual,
     generar_matriz_corte_diario,
     calcular_metricas_corte_diario,
-    consolidar_balance_temporadas
+    consolidar_balance_temporadas,
+    obtener_flores_activas_corte,
 )
 
 
@@ -62,7 +61,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
     # PESTAÑA 1: DISTRIBUCIÓN DE CORTE DIARIO
     # =========================================================================
     with tab1:
-        col_sel1, col_sel2 = st.columns([1.4, 2.6], vertical_alignment="bottom")
+        col_sel1, col_sel2 = st.columns([1.0, 1.618], vertical_alignment="bottom")
         with col_sel1:
             def_idx = semanas_disponibles.index(semana_actual) if semana_actual in semanas_disponibles else 0
             semana_target = st.selectbox(
@@ -90,11 +89,11 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
         # Selector de Régimen de Distribución (Laboral vs Biológico)
         modo_perfil = st.radio(
             "Criterio de Distribución Diaria:",
-            ["Perfil Laboral Reglamentario (41.5h)", "Perfil Biológico Real (Poscosecha)"],
+            [f"Perfil Laboral Reglamentario ({TOTAL_HORAS_SEMANA_ESTANDAR:.1f}h)", "Perfil Biológico Real (Poscosecha)"],
             index=0,
             horizontal=True,
             key=f"radio_modo_perfil_{semana_target}",
-            help="Selecciona si los tallos diarios se reparten según la capacidad horaria legal (41.5h) o según el comportamiento biológico real aprendido de poscosecha."
+            help=f"Selecciona si los tallos diarios se reparten según la capacidad horaria legal ({TOTAL_HORAS_SEMANA_ESTANDAR:.1f}h) o según el comportamiento biológico real aprendido de poscosecha."
         )
 
         es_modo_biologico = "Biológico" in modo_perfil
@@ -103,7 +102,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
         info_temp = obtener_info_temporada(semana_target, saved_seasons)
         horas, total_horas, lbl_jornada = calcular_capacidad_laboral(info_temp, dias_festivos)
 
-        flores_db = sorted(list(set([v.flor for v in db.query(Variedad).all() if v.flor])))
+        flores_db = obtener_flores_activas_corte(db)
 
         if es_modo_biologico:
             from app.services.recepcion_diaria_service import obtener_perfil_biologico_corte
@@ -228,7 +227,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
             format_diario = {c: "{:,.0f}" for c in cols_diario_num}
 
             # Toolbar con botón ERP y previsualización modal Fiori
-            c_head_mat, c_btn_mat = st.columns([3.8, 1.2], vertical_alignment="bottom")
+            c_head_mat, c_btn_mat = st.columns([2.618, 1.0], vertical_alignment="bottom")
             with c_head_mat:
                 st.markdown(f"#### Matriz de Tallos Diarios por Variedad (Semana {semana_target})")
                 st.caption("Asignación entera exacta de tallos por día (sin pérdida ni decimales), totalizando el 100% del volumen semanal.")
@@ -372,7 +371,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 }
 
                 # Fiori Table Toolbar para Balance Estacional
-                c_tb_left1, c_tb_left2 = st.columns([2.0, 1.2], vertical_alignment="bottom")
+                c_tb_left1, c_tb_left2 = st.columns([1.618, 1.0], vertical_alignment="bottom")
                 with c_tb_left1:
                     st.markdown("##### Matriz de Balance y Cobertura Estacional")
                     st.caption("Consolidación oficial a 52 semanas frente a demanda S&OP.")
@@ -417,7 +416,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                     else:
                         num_w = 0
 
-                    regimen = "Temporada Pico (46.5h • Domingo Activo)" if dom else "Jornada Estándar (41.5h)"
+                    regimen = f"Temporada Pico ({TOTAL_HORAS_SEMANA_TEMPORADA:.1f}h • Domingo Activo)" if dom else f"Jornada Estándar ({TOTAL_HORAS_SEMANA_ESTANDAR:.1f}h)"
                     df_params_list.append({
                         "Temporada": s_name,
                         "Semana Inicio": s_ini,
@@ -429,7 +428,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                 df_params_fiori = pd.DataFrame(df_params_list)
 
                 # Fiori Table Toolbar para Parámetros
-                c_tb_r1, c_tb_r2 = st.columns([1.6, 1.4], vertical_alignment="bottom")
+                c_tb_r1, c_tb_r2 = st.columns([1.618, 1.0], vertical_alignment="bottom")
                 with c_tb_r1:
                     st.markdown("##### Calendario y Parámetros")
                     st.caption("Ventanas oficiales y régimen laboral.")
@@ -455,7 +454,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                     max_height=None
                 )
 
-                col_tog, col_rst = st.columns([1.6, 1.4], vertical_alignment="bottom")
+                col_tog, col_rst = st.columns([1.618, 1.0], vertical_alignment="bottom")
                 with col_tog:
                     habilitar_edicion = st.toggle("Habilitar Ajuste Manual (SQLite)", value=False, key="tog_edit_seasons_corte")
                 with col_rst:
@@ -485,7 +484,7 @@ def render_corte_diario_y_temporadas(db, df_forecast_52: pd.DataFrame = None):
                             "Temporada": st.column_config.TextColumn("Nombre Temporada", required=True),
                             "Semana Inicio": st.column_config.NumberColumn("Inicio (YYYYWW)", format="%d", required=True),
                             "Semana Fin": st.column_config.NumberColumn("Fin (YYYYWW)", format="%d", required=True),
-                            "Domingo Activo": st.column_config.CheckboxColumn("Dom Activo (46.5h)", default=False)
+                            "Domingo Activo": st.column_config.CheckboxColumn(f"Dom Activo ({TOTAL_HORAS_SEMANA_TEMPORADA:.1f}h)", default=False)
                         },
                         key="editor_temporadas_corte_ui"
                     )

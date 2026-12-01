@@ -356,7 +356,7 @@ def inject_theme_and_ibcs_css():
     section[data-testid="stSidebar"][aria-expanded="false"] div[role="radiogroup"] > div:nth-child(7) label:hover::after,
     section[data-testid="stSidebar"][aria-expanded="false"] div[role="radiogroup"] label:nth-of-type(7):hover::after {{ content: "M07 · Curvas e Índices (Campo)"; }}
     section[data-testid="stSidebar"][aria-expanded="false"] div[role="radiogroup"] > div:nth-child(8) label:hover::after,
-    section[data-testid="stSidebar"][aria-expanded="false"] div[role="radiogroup"] label:nth-of-type(8):hover::after {{ content: "M08 · Comité y Actas S&OP"; }}
+    section[data-testid="stSidebar"][aria-expanded="false"] div[role="radiogroup"] label:nth-of-type(8):hover::after {{ content: "M08 · Plan Maestro y Distribución MVA"; }}
     section[data-testid="stSidebar"][aria-expanded="false"] div[role="radiogroup"] > div:nth-child(9) label:hover::after,
     section[data-testid="stSidebar"][aria-expanded="false"] div[role="radiogroup"] label:nth-of-type(9):hover::after {{ content: "M09 · Programación y Corte Diario"; }}
     section[data-testid="stSidebar"][aria-expanded="false"] div[role="radiogroup"] > div:nth-child(10) label:hover::after,

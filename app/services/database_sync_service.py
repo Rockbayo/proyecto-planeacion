@@ -14,8 +14,6 @@ from sqlalchemy.orm import Session
 from app.core.database import engine, Base, SessionLocal
 from app.services.mva_service import iso_add_weeks
 from app.models.models import (
-    CamaFisica,
-    SiembraActiva,
     EjecucionSiembraDetalle,
     PlanAprobado,
     PlanAprobadoDetallado,
@@ -27,135 +25,6 @@ from app.models.models import (
 def inicializar_y_crear_tablas():
     """Crea todas las tablas del modelo relacional en SQLite si no existen."""
     Base.metadata.create_all(bind=engine)
-
-def sincronizar_camas_fisicas(db: Session = None, forzar: bool = False) -> dict:
-    """Migra 'informacion_camas.csv' a la tabla 'camas_fisicas'."""
-    close_db = False
-    if db is None:
-        db = SessionLocal()
-        close_db = True
-
-    try:
-        count = db.query(CamaFisica).count()
-        if count > 0 and not forzar:
-            return {"status": "skipped", "message": f"Ya existen {count} camas físicas en la base de datos.", "total": count}
-
-        archivo_csv = "data/informacion_camas.csv"
-        if not os.path.exists(archivo_csv):
-            archivo_csv = "informacion_camas.csv"
-
-        if not os.path.exists(archivo_csv):
-            return {"status": "error", "message": "No se encontró el archivo de camas físicas para sincronizar."}
-
-        df = pd.read_csv(archivo_csv)
-        if forzar:
-            db.query(CamaFisica).delete()
-
-        registros = []
-        for _, r in df.iterrows():
-            b_str = f"{int(float(r['Bloque'])):02d}" if pd.notnull(r.get('Bloque')) and str(r['Bloque']).replace('.','').isdigit() else str(r['Bloque']).zfill(2)
-            l_str = str(r['Lado']).strip().upper()
-            c_str = f"{int(float(r['Cama'])):03d}" if pd.notnull(r.get('Cama')) and str(r['Cama']).replace('.','').isdigit() else str(r['Cama']).zfill(3)
-            concat_val = f"{b_str}{l_str}{c_str}"
-
-            cort_val = float(r['Cortinas']) if pd.notnull(r.get('Cortinas')) and str(r['Cortinas']).replace('.','').isdigit() else 10.0
-            lin_val = float(r['Lineas']) if pd.notnull(r.get('Lineas')) and str(r['Lineas']).replace('.','').isdigit() else None
-            lin_cort_val = float(r['Lineas_Cortina']) if pd.notnull(r.get('Lineas_Cortina')) and str(r['Lineas_Cortina']).replace('.','').isdigit() else (round(lin_val / cort_val, 2) if lin_val and cort_val > 0 else None)
-            nave_val = int(float(r['Nave'])) if pd.notnull(r.get('Nave')) and str(r['Nave']).replace('.','').isdigit() else ((int(c_str) + 3) // 4)
-
-            registros.append(CamaFisica(
-                concat=concat_val,
-                sede=str(r.get('Sede', 'CH')).strip(),
-                bloque=b_str,
-                nave=nave_val,
-                lado=l_str,
-                cama=c_str,
-                area_m2=float(r.get('Area', 58.625)) if pd.notnull(r.get('Area')) else 58.625,
-                cortinas=cort_val,
-                lineas=lin_val,
-                lineas_cortina=lin_cort_val
-            ))
-
-        db.bulk_save_objects(registros)
-        db.commit()
-        return {"status": "success", "message": f"Se sincronizaron exitosamente {len(registros)} camas físicas en SQLite.", "total": len(registros)}
-    except Exception as e:
-        db.rollback()
-        return {"status": "error", "message": f"Error al sincronizar camas físicas: {str(e)}"}
-    finally:
-        if close_db:
-            db.close()
-
-def sincronizar_siembras_activas(db: Session = None, forzar: bool = False) -> dict:
-    """Migra 'Siembra Actual (16).xlsx' a la tabla 'siembras_activas'."""
-    close_db = False
-    if db is None:
-        db = SessionLocal()
-        close_db = True
-
-    try:
-        count = db.query(SiembraActiva).count()
-        if count > 0 and not forzar:
-            return {"status": "skipped", "message": f"Ya existen {count} siembras activas en la base de datos.", "total": count}
-
-        candidatos = glob.glob("Siembra Actual*.xlsx") + glob.glob("data/Siembra Actual*.xlsx")
-        if not candidatos:
-            return {"status": "error", "message": "No se encontró el archivo de Siembra Actual para sincronizar."}
-
-        df_act = pd.read_excel(candidatos[0])
-        if forzar:
-            db.query(SiembraActiva).delete()
-
-        col_b = next((c for c in df_act.columns if 'bloque' in str(c).lower()), None)
-        col_l = next((c for c in df_act.columns if 'lado' in str(c).lower()), None)
-        col_c = next((c for c in df_act.columns if 'cama' in str(c).lower()), None)
-        col_v = next((c for c in df_act.columns if 'variedad' in str(c).lower()), None)
-        col_f = next((c for c in df_act.columns if 'fecha' in str(c).lower() and 'siembra' in str(c).lower()), None)
-        col_fl = next((c for c in df_act.columns if 'flor' in str(c).lower()), None)
-        col_col = next((c for c in df_act.columns if 'color' in str(c).lower()), None)
-        col_pl = next((c for c in df_act.columns if 'planta' in str(c).lower()), None)
-
-        registros = []
-        for _, r in df_act.iterrows():
-            if not col_v or pd.isna(r[col_v]) or str(r[col_v]).strip() in ['', 'nan', 'NaT', 'Total', 'TOTAL']:
-                continue
-            if not col_c or pd.isna(r[col_c]) or str(r[col_c]).strip().lower() in ['', 'nan', 'nat', 'total']:
-                continue
-            b_val = str(r[col_b]).replace('.0', '').strip().zfill(2) if col_b and pd.notnull(r[col_b]) else '01'
-            l_val = str(r[col_l]).strip().upper() if col_l and pd.notnull(r[col_l]) else 'A'
-            c_val = f"{int(float(r[col_c])):03d}" if col_c and pd.notnull(r[col_c]) and str(r[col_c]).replace('.','').isdigit() else str(r[col_c]).zfill(3)
-            concat_val = f"{b_val}{l_val}{c_val}"
-
-            f_str = ""
-            if col_f and pd.notnull(r[col_f]):
-                f_raw = r[col_f]
-                f_str = f_raw.strftime('%Y-%m-%d') if hasattr(f_raw, 'strftime') else str(f_raw)[:10]
-
-            pl_val = int(float(r[col_pl])) if col_pl and pd.notnull(r[col_pl]) and str(r[col_pl]).replace('.','').isdigit() else 0
-
-            registros.append(SiembraActiva(
-                concat=concat_val,
-                sede="CH",
-                bloque=b_val,
-                lado=l_val,
-                cama=c_val,
-                variedad=str(r[col_v]).strip() if col_v and pd.notnull(r[col_v]) else "Desconocida",
-                flor=str(r[col_fl]).strip() if col_fl and pd.notnull(r[col_fl]) else None,
-                color=str(r[col_col]).strip() if col_col and pd.notnull(r[col_col]) else None,
-                fecha_siembra=f_str,
-                plantas=pl_val,
-                estado="Ocupada"
-            ))
-
-        db.bulk_save_objects(registros)
-        db.commit()
-        return {"status": "success", "message": f"Se sincronizaron exitosamente {len(registros)} siembras activas en SQLite.", "total": len(registros)}
-    except Exception as e:
-        db.rollback()
-        return {"status": "error", "message": f"Error al sincronizar siembras activas: {str(e)}"}
-    finally:
-        if close_db:
-            db.close()
 
 def sincronizar_ejecucion_siembra(db: Session = None, forzar: bool = False) -> dict:
     """Migra 'Ejecucion_Real_Siembra_Detalle.csv' a 'ejecucion_siembra_detalle'."""
@@ -438,8 +307,6 @@ def sincronizar_toda_la_base_de_datos(db: Session = None, forzar: bool = False) 
         close_db = True
 
     res = {
-        "camas_fisicas": sincronizar_camas_fisicas(db, forzar),
-        "siembras_activas": sincronizar_siembras_activas(db, forzar),
         "ejecucion_siembra": sincronizar_ejecucion_siembra(db, forzar),
         "plan_aprobado": sincronizar_plan_aprobado(db, forzar),
         "plan_aprobado_detallado": sincronizar_plan_aprobado_detallado(db, forzar),
@@ -467,41 +334,49 @@ def obtener_disponibilidad_camas_desde_db(db: Session = None) -> tuple[pd.DataFr
         close_db = True
 
     try:
-        # Asegurar que existan datos en la base
-        if db.query(CamaFisica).count() == 0:
-            sincronizar_camas_fisicas(db)
-        if db.query(SiembraActiva).count() == 0:
-            sincronizar_siembras_activas(db)
+        from app.models.models import MaestroCamaFisica, Siembra, EstadoSiembra
+        from sqlalchemy.orm import joinedload
 
-        # 1. Leer camas físicas
-        camas_db = db.query(CamaFisica).all()
+        # 1. Leer camas físicas activas del catálogo maestro oficial
+        camas_db = db.query(MaestroCamaFisica).filter(MaestroCamaFisica.activa == 1).all()
         df_camas = pd.DataFrame([{
-            'Concat': c.concat,
+            'Concat': f"{c.sede}-{c.bloque}-{c.lado}-{int(c.cama):03d}",
             'Sede': c.sede,
             'Bloque': c.bloque,
             'Lado': c.lado,
             'Nave': c.nave,
-            'Cama': c.cama,
+            'Cama': f"{int(c.cama):03d}",
             'Area': c.area_m2,
-            'Cortinas': c.cortinas,
-            'Lineas': c.lineas,
-            'Lineas_Cortina': c.lineas_cortina,
+            'Cortinas': 0,
+            'Lineas': 0,
+            'Lineas_Cortina': 0,
             'b_str': c.bloque,
             'l_str': c.lado,
-            'c_str': c.cama
+            'c_str': f"{int(c.cama):03d}"
         } for c in camas_db])
 
-        # 2. Leer mapa de ocupadas
-        siembras_db = db.query(SiembraActiva).filter(SiembraActiva.estado == 'Ocupada').all()
-        dict_ocupadas = {
-            s.concat: {
-                'variedad': s.variedad,
-                'flor': s.flor or 'Estándar',
-                'fecha_siembra': s.fecha_siembra or '',
-                'plantas': s.plantas
+        # 2. Leer mapa de ocupadas desde la tabla oficial `siembras` (EN_PRODUCCION)
+        siembras_db = (
+            db.query(Siembra)
+            .options(joinedload(Siembra.ubicacion), joinedload(Siembra.variedad))
+            .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+            .all()
+        )
+        dict_ocupadas = {}
+        for s in siembras_db:
+            if not s.ubicacion:
+                continue
+            b_s = str(s.ubicacion.bloque or '').replace('.0', '').strip().zfill(2)
+            l_s = str(s.ubicacion.lado or '').strip().upper()
+            c_raw = str(s.ubicacion.cama or '').replace('.0', '').strip()
+            c_s = f"{int(c_raw):03d}" if c_raw.isdigit() else c_raw.zfill(3)
+            concat_k = f"{s.ubicacion.sede or 'CH'}-{b_s}-{l_s}-{c_s}"
+            dict_ocupadas[concat_k] = {
+                'variedad': s.variedad.nombre if s.variedad else '',
+                'flor': s.variedad.flor if (s.variedad and s.variedad.flor) else 'Estándar',
+                'fecha_siembra': str(s.fecha_siembra) if s.fecha_siembra else '',
+                'plantas': int(s.plantas_sembradas or 0)
             }
-            for s in siembras_db
-        }
 
         # 3. Cruzar estado en milisegundos
         df_camas['Estado_Campo'] = df_camas['Concat'].apply(lambda x: 'Ocupada' if x in dict_ocupadas else 'Libre')
@@ -595,9 +470,6 @@ def obtener_ejecucion_enraizamiento_df(db: Session = None) -> pd.DataFrame:
         from app.models.models import EjecucionEnraizamiento
         recs = db.query(EjecucionEnraizamiento).all()
         if not recs:
-            # Fallback si aún no se ha migrado
-            if os.path.exists("Ejecucion_Real_Enraizamiento.csv"):
-                return pd.read_csv("Ejecucion_Real_Enraizamiento.csv")
             return pd.DataFrame()
         return pd.DataFrame([{
             'Semana_Enraizamiento': r.semana_enraizamiento,
@@ -635,6 +507,74 @@ def obtener_pedidos_consolidados_df(db: Session = None) -> pd.DataFrame:
             'Color': r.color,
             'Variedad': r.variedad,
             'Esquejes': float(r.esquejes or 0.0)
+        } for r in recs])
+    finally:
+        if close_db:
+            db.close()
+
+
+def obtener_inventario_esquejes_df(db: Session = None) -> pd.DataFrame:
+    """Obtiene el inventario de esquejes en cuarto frío directamente de SQLite (SSOT)."""
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    try:
+        from app.models.models import InventarioEsquejes
+        recs = db.query(InventarioEsquejes).all()
+        if not recs:
+            return pd.DataFrame()
+        return pd.DataFrame([{
+            'Semana_Enraizamiento': str(r.semana_enraizamiento).strip(),
+            'Fecha_Ingreso': str(r.fecha_ingreso or ''),
+            'Flor': r.flor or '',
+            'Color': r.color or '',
+            'Variedad': r.variedad or '',
+            'Stock_Cuarto_Frio': int(r.stock_cuarto_frio or 0),
+            'Esquejes_Recepcion': int(r.esquejes_recepcion or 0),
+            'Bajas_Descartes': int(r.bajas_descartes or 0),
+            'Total_Disponible': int(r.total_disponible or 0),
+            'Esquejes_Requeridos': int(r.esquejes_requeridos or 0),
+            'Diferencia_Recepcion': int(r.diferencia_recepcion or 0),
+            'Compensacion_Volumen': int(r.compensacion_volumen or 0),
+            'Reprogramado_Siguiente_Semana': int(r.reprogramado_siguiente_semana or 0),
+            'Esquejes_Efectivos_Clavar': int(r.esquejes_efectivos_clavar or 0),
+            'Diferencia_Saldo': int(r.diferencia_saldo or 0),
+            'Bandejas_112_Disponibles': int(r.bandejas_112_disponibles or 0),
+            'Esquejes_Clavados_Reales': int(r.esquejes_clavados_reales or 0),
+            'Remanente_Final': int(r.remanente_final or 0),
+            'Estado_Disponibilidad': r.estado_disponibilidad or '',
+            'Estado_Aprobacion': r.estado_aprobacion or 'Pendiente Aprobación',
+            'Observaciones': r.observaciones or '',
+        } for r in recs])
+    finally:
+        if close_db:
+            db.close()
+
+
+def obtener_cierre_enraizamiento_df(db: Session = None) -> pd.DataFrame:
+    """Obtiene los cierres semanales consolidados de enraizamiento directamente de SQLite (SSOT)."""
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    try:
+        recs = db.query(CierreEnraizamiento).all()
+        if not recs:
+            return pd.DataFrame()
+        return pd.DataFrame([{
+            'Semana_Enraizamiento': str(r.semana_enraizamiento).strip(),
+            'Fecha_Ingreso': str(r.fecha_ingreso or ''),
+            'Flor': r.flor or '',
+            'Color': r.color or '',
+            'Variedad': r.variedad or '',
+            'Stock_Cuarto_Frio': int(r.stock_cuarto_frio or 0),
+            'Esquejes_Recepcion': int(r.esquejes_recepcion or 0),
+            'Bajas_Descartes': int(r.bajas_descartes or 0),
+            'Total_Disponible': int(r.total_disponible or 0),
+            'Esquejes_Requeridos': int(r.esquejes_requeridos or 0),
+            'Diferencia_Saldo': int(r.diferencia or 0),
+            'Observaciones': r.observaciones or '',
         } for r in recs])
     finally:
         if close_db:

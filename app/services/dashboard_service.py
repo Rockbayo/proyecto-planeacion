@@ -256,7 +256,7 @@ def obtener_matriz_cobertura_y_brecha_ssot(
 
     df_p = df_plan.copy() if isinstance(df_plan, pd.DataFrame) else pd.DataFrame()
     if not df_p.empty and 'Semana' in df_p.columns and 'Semana_str' not in df_p.columns:
-        df_p['Semana_str'] = df_p['Semana'].astype(str).str.replace('.0', '').str.strip()
+        df_p['Semana_str'] = df_p['Semana'].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
 
     # Cálculo exacto por tipo y semana para la matriz completa
     for fl in tipos:

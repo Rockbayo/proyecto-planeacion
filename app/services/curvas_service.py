@@ -78,6 +78,7 @@ def obtener_historico_curvas_df(db: Optional[Session] = None) -> pd.DataFrame:
     """
     close_db = False
     if db is None:
+        from app.core.database import SessionLocal
         db = SessionLocal()
         close_db = True
     try:
@@ -170,65 +171,6 @@ def guardar_curva_calibrada_en_db(
     except Exception as e:
         db.rollback()
         return False, f"Error al guardar calibración en SQLite: {str(e)}"
-
-    variedades = db.query(Variedad).all()
-    var_map = {v.nombre.strip().lower(): (v.id, v.nombre) for v in variedades}
-
-    nuevos = []
-    for _, row in df.iterrows():
-        raw_var = str(row.get('Variedad', '')).strip()
-        v_info = var_map.get(raw_var.lower())
-        if not v_info:
-            continue
-
-        v_id, can_name = v_info
-        hc = HistoricoCurva(
-            variedad_id=v_id,
-            variedad_nombre=can_name,
-            fecha_siembra=_parse_date(row.get('FechaSiembra')),
-            numero_plantas=_to_int(row.get('NumeroPlantas')),
-            fecha_desbotone=_parse_date(row.get('FechaDesbotone')),
-            fecha_inicio_produccion=_parse_date(row.get('FechaInicioProduccion')),
-            corte_1=_to_float(row.get('Corte 1')),
-            corte_2=_to_float(row.get('Corte 2')),
-            corte_3=_to_float(row.get('Corte 3')),
-            corte_4=_to_float(row.get('Corte 4')),
-            corte_5=_to_float(row.get('Corte 5')),
-            corte_6=_to_float(row.get('Corte 6')),
-            corte_7=_to_float(row.get('Corte 7')),
-            corte_8=_to_float(row.get('Corte 8')),
-            corte_9=_to_float(row.get('Corte 9')),
-            corte_10=_to_float(row.get('Corte 10')),
-            corte_11=_to_float(row.get('Corte 11')),
-            corte_12=_to_float(row.get('Corte 12')),
-            corte_13=_to_float(row.get('Corte 13')),
-            corte_14=_to_float(row.get('Corte 14')),
-            corte_15=_to_float(row.get('Corte 15')),
-            torcidos=_to_float(row.get('Torcidos')),
-            tres_puntos=_to_float(row.get('Tres Puntos')),
-            ramificado=_to_float(row.get('Ramificado')),
-            delgados=_to_float(row.get('Delgados')),
-            d_mecanico=_to_float(row.get('D. Mecanico')),
-            vegetativo=_to_float(row.get('Vegetativo')),
-            corto=_to_float(row.get('Corto')),
-            acaros=_to_float(row.get('Acaros')),
-            trips=_to_float(row.get('Trips')),
-            pseudomonas=_to_float(row.get('Pseudomonas')),
-            flor_centro_amarillo=_to_float(row.get('Flor Centro Amarillo')),
-            mezcla=_to_float(row.get('Mezcla')),
-            flor_abierta=_to_float(row.get('Flor Abierta')),
-            bloque=_to_str_clean(row.get('Bloque')),
-            lado=_to_str_clean(row.get('Lado')),
-            cama=_to_str_clean(row.get('Cama')),
-            densidad_siembra=_to_float(row.get('DensidadSiembra')),
-            estado=str(row.get('Estado')).strip() if pd.notna(row.get('Estado')) else "Cosechado"
-        )
-        nuevos.append(hc)
-
-    if nuevos:
-        db.bulk_save_objects(nuevos)
-        db.commit()
-    return len(nuevos)
 
 
 def integrar_lotes_camas_piloto(
@@ -465,3 +407,20 @@ def integrar_lotes_camas_piloto(
 # Alias de compatibilidad para interfaz de usuario y scripts externos
 procesar_y_guardar_camas_piloto = integrar_lotes_camas_piloto
 
+
+
+def obtener_mapeo_variedades_curvas(db: Optional[Session] = None) -> tuple[dict, dict]:
+    """Retorna diccionarios (var_to_flor, var_to_color) en minúsculas desde SQLite (tabla variedades)."""
+    from app.core.database import SessionLocal
+    close_sess = db is None
+    session = db if db is not None else SessionLocal()
+    try:
+        variedades_db = session.query(Variedad).all()
+        var_to_flor = {v.nombre.strip().lower(): v.flor.strip() for v in variedades_db if v.nombre and v.flor}
+        var_to_color = {v.nombre.strip().lower(): v.color.strip() for v in variedades_db if v.nombre and v.color}
+        return var_to_flor, var_to_color
+    except Exception:
+        return {}, {}
+    finally:
+        if close_sess:
+            session.close()

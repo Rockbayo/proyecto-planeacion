@@ -1188,3 +1188,169 @@ def obtener_estado_gobernanza_snapshot(
     finally:
         if close_after:
             db.close()
+
+
+def auditar_consistencia_recepcion_vs_per4(
+    db: Optional[Session] = None,
+    ultimas_semanas: int = 8
+) -> Dict[str, Any]:
+    """
+    Compara automáticamente los totales semanales de Recepción Diaria (fuente real por cama)
+    contra el Data Lake PER 4 de Webflowers (datalake_ejecuciones) para detectar omisiones o
+    descuadres de plataforma entre ambos reportes.
+    """
+    close_after = False
+    if db is None:
+        db = SessionLocal()
+        close_after = True
+
+    try:
+        rows_diaria = db.execute(text(
+            "SELECT semana_iso, SUM(tallos) AS tallos FROM recepcion_diaria_poscosecha "
+            "GROUP BY semana_iso ORDER BY semana_iso DESC LIMIT :lim"
+        ), {"lim": int(ultimas_semanas)}).fetchall()
+
+        if not rows_diaria:
+            rows_diaria = db.execute(text(
+                "SELECT semana_iso, SUM(tallos) AS tallos FROM recepcion_diaria_cama "
+                "GROUP BY semana_iso ORDER BY semana_iso DESC LIMIT :lim"
+            ), {"lim": int(ultimas_semanas)}).fetchall()
+
+        map_diaria = {}
+        for sem_raw, t_raw in rows_diaria:
+            s_clean = str(sem_raw or "").upper().replace("S", "").strip()
+            if s_clean:
+                map_diaria[s_clean] = int(round(float(t_raw or 0)))
+
+        if not map_diaria:
+            return {"tiene_inconsistencia": False, "comparativo": [], "inconsistencias": []}
+
+        sems_target = sorted(map_diaria.keys())
+        rows_per4 = db.execute(text(
+            "SELECT semana, SUM(real_recepcionado) AS tallos FROM datalake_ejecuciones "
+            "GROUP BY semana"
+        )).fetchall()
+        map_per4 = {}
+        for sem_raw, t_raw in rows_per4:
+            s_clean = str(sem_raw or "").upper().replace("S", "").split(".")[0].strip()
+            if s_clean:
+                map_per4[s_clean] = int(round(float(t_raw or 0)))
+
+        comparativo = []
+        inconsistencias = []
+        for s in sorted(sems_target, reverse=True):
+            t_dia = map_diaria.get(s, 0)
+            t_p4 = map_per4.get(s, 0)
+            diff = t_p4 - t_dia
+            diff_pct = (diff / t_dia * 100.0) if t_dia > 0 else 0.0
+            estado = "✅ Cuadrado" if abs(diff) <= 50 else ("⚠️ PER 4 Incompleto" if diff < 0 else "⚠️ Diferencia")
+            reg = {
+                "Semana": f"S{s}",
+                "Recepción Diaria (Real)": t_dia,
+                "PER 4 (Webflowers)": t_p4,
+                "Diferencia (PER4 - Diaria)": diff,
+                "Desviación %": round(diff_pct, 1),
+                "Estado": estado,
+            }
+            comparativo.append(reg)
+            if t_p4 > 0 and abs(diff) > 50:
+                inconsistencias.append(reg)
+
+        return {
+            "tiene_inconsistencia": len(inconsistencias) > 0,
+            "semana_puntual": inconsistencias[0] if inconsistencias else (comparativo[0] if comparativo else None),
+            "comparativo": comparativo,
+            "inconsistencias": inconsistencias,
+        }
+    finally:
+        if close_after:
+            db.close()
+
+
+def conciliar_per4_con_recepcion_diaria(
+    semana_iso: str,
+    db: Optional[Session] = None
+) -> Dict[str, Any]:
+    """
+    Concilia `datalake_ejecuciones` (PER 4) para la semana indicada usando como fuente
+    única de verdad los tallos reales de `recepcion_diaria_poscosecha`, preservando
+    `estimado_proyectado` existente para el cálculo de WAPE/Bias al calibrar.
+    """
+    close_after = False
+    if db is None:
+        db = SessionLocal()
+        close_after = True
+
+    try:
+        sem_clean = str(semana_iso or "").upper().replace("S", "").split(".")[0].strip()
+        sem_tag = f"S{sem_clean}"
+
+        rows_real = db.execute(text(
+            "SELECT TRIM(variedad) AS var_nom, SUM(tallos) AS tallos "
+            "FROM recepcion_diaria_poscosecha "
+            "WHERE UPPER(REPLACE(semana_iso, 'S', '')) = :sem "
+            "GROUP BY LOWER(TRIM(variedad))"
+        ), {"sem": sem_clean}).fetchall()
+
+        if not rows_real:
+            return {"status": "warning", "mensaje": f"No hay registros de Recepción Diaria para {sem_tag}."}
+
+        # Catálogo maestro de variedades para enriquecer Flor/Color si falta en Data Lake
+        from app.models.models import Variedad
+        vars_cat = {
+            v.nombre.strip().lower(): (v.nombre.strip(), v.flor or "Estándar", v.color or "Mix")
+            for v in db.query(Variedad).all() if v.nombre
+        }
+
+        actualizados = 0
+        insertados = 0
+        total_reales = 0
+        ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        for var_nom, t_raw in rows_real:
+            if not var_nom:
+                continue
+            t_val = float(int(round(float(t_raw or 0))))
+            total_reales += int(t_val)
+            v_low = str(var_nom).strip().lower()
+
+            existing = db.execute(text(
+                "SELECT id, estimado_proyectado FROM datalake_ejecuciones "
+                "WHERE REPLACE(UPPER(semana), 'S', '') = :sem AND LOWER(TRIM(variedad)) = :var "
+                "LIMIT 1"
+            ), {"sem": sem_clean, "var": v_low}).fetchone()
+
+            if existing:
+                row_id, est_val = existing
+                est_f = float(est_val or 0.0)
+                bal_pct = round((t_val / est_f * 100.0), 2) if est_f > 0 else 100.0
+                db.execute(text(
+                    "UPDATE datalake_ejecuciones "
+                    "SET real_recepcionado = :real, balance_pct = :bal, fuente = 'CONCILIADO_RECEPCION_DIARIA', fecha_registro = :fec "
+                    "WHERE id = :rid"
+                ), {"real": t_val, "bal": bal_pct, "fec": ahora_str, "rid": row_id})
+                actualizados += 1
+            else:
+                v_can, fl_can, col_can = vars_cat.get(v_low, (str(var_nom).strip(), "Estándar", "Mix"))
+                db.execute(text(
+                    "INSERT INTO datalake_ejecuciones "
+                    "(semana, flor, color, variedad, real_recepcionado, estimado_proyectado, balance_pct, fuente, fecha_registro) "
+                    "VALUES (:sem, :fl, :col, :var, :real, 0.0, 100.0, 'CONCILIADO_RECEPCION_DIARIA', :fec)"
+                ), {"sem": sem_clean, "fl": fl_can, "col": col_can, "var": v_can, "real": t_val, "fec": ahora_str})
+                insertados += 1
+
+        db.commit()
+        return {
+            "status": "success",
+            "semana": sem_tag,
+            "total_tallos_reales": total_reales,
+            "actualizados": actualizados,
+            "insertados": insertados,
+            "mensaje": f"Semana {sem_tag} conciliada con Recepción Diaria ({total_reales:,} tallos reales | {actualizados} actualizados, {insertados} incorporados)."
+        }
+    except Exception as e:
+        db.rollback()
+        return {"status": "error", "mensaje": f"Error conciliando {semana_iso}: {e}"}
+    finally:
+        if close_after:
+            db.close()

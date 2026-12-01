@@ -54,7 +54,7 @@ def render_accuracy_module(db):
 
     tab1, tab2, tab3 = st.tabs([
         "Calibración y Ajuste de Curvas",
-        "Historial de Recepciones Poscosecha (PER4)",
+        "Cargas Reales e Historial (Campo y Poscosecha)",
         "Comparativo Histórico entre Años"
     ])
 
@@ -69,6 +69,9 @@ def render_accuracy_module(db):
     # =========================================================================
     # TAB 1: CALIBRACIÓN Y AJUSTE DE CURVAS
     # =========================================================================
+    from app.services.recepcion_diaria_service import auditar_consistencia_recepcion_vs_per4, conciliar_per4_con_recepcion_diaria
+    audit_cons = auditar_consistencia_recepcion_vs_per4(db=db, ultimas_semanas=8)
+
     with tab1:
         st.subheader("Precisión y Calibración S&OP")
         st.caption(
@@ -231,24 +234,15 @@ def render_accuracy_module(db):
         ])
 
         with st.container(border=True):
-            st.markdown("##### Parámetros de Calibración")
-            col_iter1, col_iter2 = st.columns([2, 1.2])
-            with col_iter1:
-                num_iter = st.slider(
-                    "Pruebas automáticas a evaluar:",
-                    min_value=2000,
-                    max_value=6000,
-                    value=2000,
-                    step=500,
-                    help="Mínimo 2,000 pruebas. En múltiplos de 500 analiza mayor profundidad histórica y granularidad en la tasa alpha (0.05 a 1.00)."
-                )
-            with col_iter2:
-                pruebas_por_flor = num_iter // 4
-                st.caption(f"**Total pruebas:** {num_iter:,}<br>**Por tipo de flor:** {pruebas_por_flor:,}", unsafe_allow_html=True)
-
+            from app.core.config_provider import get_config
             from app.services.recepcion_diaria_service import obtener_estado_gobernanza_snapshot
             from app.services.forecast_service import isocalendar_to_string
             from datetime import date
+
+            cfg_gob = get_config(db)
+            num_iter = int(getattr(cfg_gob.gobernanza, "iteraciones_calibracion", 4000) or 4000)
+            pruebas_por_flor = num_iter // 4
+
             sem_vig_m02 = f"S{isocalendar_to_string(date.today())}"
             gov_m02 = obtener_estado_gobernanza_snapshot(semana_corte=sem_vig_m02, db=db)
             b_txt_m2 = gov_m02.get("badge_texto", "Provisional")
@@ -257,47 +251,56 @@ def render_accuracy_module(db):
             b_bg_m2 = "#DCFCE7" if b_tipo_m2 == "success" else "#FEF3C7"
             b_bor_m2 = "#86EFAC" if b_tipo_m2 == "success" else "#FDE68A"
 
-            st.markdown(
-                f"""
-                <div style="display: flex; align-items: center; justify-content: space-between; background: rgba(0,0,0,0.02); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 6px 12px; margin-bottom: 8px;">
-                    <span style="font-size: 0.80rem; font-weight: 600; color: var(--text-primary);">Gobernanza de Proyección W+4 ({sem_vig_m02}):</span>
-                    <span style="font-size: 0.76rem; font-weight: 700; color: {b_col_m2}; background: {b_bg_m2}; border: 1px solid {b_bor_m2}; padding: 2px 8px; border-radius: 4px;">{b_txt_m2}</span>
-                </div>
-                """,
-                unsafe_allow_html=True
+            st.markdown("##### Calibración Automática S&OP")
+            st.caption(
+                f"Estándar gobernado en *Parametrización y Gobernanza*: **{num_iter:,} pruebas** "
+                f"(**{pruebas_por_flor:,}** por segmento: Cushion, Daisy, Novelty y Global)."
             )
 
-            c_btn1, c_btn2 = st.columns([2.5, 1])
-            with c_btn1:
-                btn_iterar = st.button(
-                    f"Ejecutar Calibración ({num_iter:,} Pruebas)",
-                    type="primary",
-                    use_container_width=True,
-                    help=f"Evalúa {num_iter:,} combinaciones históricas ({pruebas_por_flor:,} por tipo de flor) minimizando WAPE y neutralizando sesgo."
+            col_cal_izq, col_cal_der = st.columns([1.618, 1.0], vertical_alignment="center")
+            with col_cal_izq:
+                st.markdown(
+                    f"""
+                    <div style="display: flex; align-items: center; justify-content: space-between; height: 38px; box-sizing: border-box; background: rgba(0,0,0,0.02); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 0 12px; margin: 0;">
+                        <span style="font-size: 0.80rem; font-weight: 600; color: var(--text-primary);">Gobernanza de Proyección W+4 ({sem_vig_m02}):</span>
+                        <span style="font-size: 0.76rem; font-weight: 700; color: {b_col_m2}; background: {b_bg_m2}; border: 1px solid {b_bor_m2}; padding: 2px 8px; border-radius: 4px;">{b_txt_m2}</span>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
                 )
-            with c_btn2:
-                btn_restablecer = st.button(
-                    "Restablecer Valores",
-                    type="secondary",
-                    use_container_width=True,
-                    help="Restablece los parámetros a valores estándar (alpha=1.0, ciclos=9) directamente en la base de datos SQLite."
-                )
-                if btn_restablecer:
-                    restablecer_parametros_calibrados(db)
-                    _cargar_datalake_cached.clear()
-                    if 'res_opt' in st.session_state:
-                        del st.session_state['res_opt']
-                    from app.core.config_provider import invalidate_config_cache
-                    invalidate_config_cache()
-                    st.toast("Parámetros restablecidos a valores estándar en SQLite.")
-                    st.rerun()
+
+            with col_cal_der:
+                c_btn1, c_btn2 = st.columns([1.618, 1.0])
+                with c_btn1:
+                    btn_iterar = st.button(
+                        f"Calibrar ({num_iter:,})",
+                        type="primary",
+                        use_container_width=True,
+                        help=f"Evalúa {num_iter:,} combinaciones históricas ({pruebas_por_flor:,} por tipo de flor) minimizando WAPE y neutralizando sesgo."
+                    )
+                with c_btn2:
+                    btn_restablecer = st.button(
+                        "Restablecer",
+                        type="secondary",
+                        use_container_width=True,
+                        help="Restablece los parámetros a valores estándar (alpha=1.0, ciclos=9) directamente en la base de datos SQLite."
+                    )
+                    if btn_restablecer:
+                        restablecer_parametros_calibrados(db)
+                        _cargar_datalake_cached.clear()
+                        if 'res_opt' in st.session_state:
+                            del st.session_state['res_opt']
+                        from app.core.config_provider import invalidate_config_cache
+                        invalidate_config_cache()
+                        st.toast("Parámetros restablecidos a valores estándar en SQLite.")
+                        st.rerun()
 
         # Fila Simétrica (1 : 1) en contenedores Fiori de altura uniforme
         st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
         col_vig_left, col_vig_right = st.columns([1, 1])
 
         with col_vig_left:
-            with st.container(border=True):
+            with st.container(border=True, height=330):
                 st.markdown("##### Parámetros Fenológicos y Pesos Vigentes (SQLite)")
                 st.caption("Configuración activa en gobernanza para cada tipo de cultivo y ponderación exponencial (α).")
 
@@ -355,7 +358,7 @@ def render_accuracy_module(db):
                 st.caption("Umbrales S&OP: **< 18.0%** (Óptimo) &nbsp;|&nbsp; **18.0% - 25.0%** (Desviación Moderada) &nbsp;|&nbsp; **> 25.0%** (Descalibrado).")
 
         with col_vig_right:
-            with st.container(border=True):
+            with st.container(border=True, height=330):
                 st.markdown("##### WAPE Vigente vs Meta S&OP")
                 st.caption("Comparativa contra el umbral de excelencia corporativa (18.0%).")
 
@@ -389,7 +392,7 @@ def render_accuracy_module(db):
                     annotation_font=dict(size=10, color="#1E3A8A")
                 )
                 fig_bar_wape.update_layout(
-                    height=155,
+                    height=180,
                     margin=dict(l=20, r=20, t=18, b=20),
                     yaxis=dict(title='WAPE (%)', range=[0, 28], showgrid=True, gridcolor='#E2E8F0', griddash='dot'),
                     xaxis=dict(showgrid=False),
@@ -402,267 +405,78 @@ def render_accuracy_module(db):
         # =========================================================================
         # FASE 3.0 — ETAPA 2: TARJETA CAPA HÍBRIDA ML & TELEMETRÍA AGROCLIMÁTICA
         # =========================================================================
+        # Resumen ejecutivo simple: Clima en finca, ritmo de lotes y precisión del modelo único
         st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
-        with st.container(border=True):
-            from app.services.clima_service import obtener_metricas_semana_actual_clima
-            from app.services.ml_forecast_service import obtener_resumen_ml_metricas
+        from app.services.clima_service import obtener_metricas_semana_actual_clima
+        from app.services.fenologia_service import obtener_pulso_termico_lotes
 
-            met_clima = obtener_metricas_semana_actual_clima(sede_id="CH", db=db)
-            mun_txt = met_clima.get('municipio_ciudad') or "Chía, Cundinamarca"
-            coords_txt = met_clima.get('coordenadas', '4.86° N, -74.06° W')
-            rango_sync = f"{met_clima.get('fecha_min', 'N/D')} al {met_clima.get('fecha_max', 'N/D')}"
-            gdd_ult = met_clima.get('gdd_semanal', 0.0)
-            rad_ult = met_clima.get('radiacion_prom_mj', 0.0)
-            lluvia_ult = met_clima.get('lluvia_semanal_mm', 0.0)
-            sem_clima_ref = met_clima.get('semana_iso', 'N/D')
+        met_clima = obtener_metricas_semana_actual_clima(sede_id="CH", db=db)
+        pulso_term = obtener_pulso_termico_lotes(db=db)
 
-            res_ml = obtener_resumen_ml_metricas(sede_id="CH", db=db)
-            estado_ml = res_ml.get('estado', 'PENDIENTE_INGESTA')
-            tiene_ml = res_ml.get('tiene_datos', False)
+        mun_txt = met_clima.get('municipio_ciudad') or "Chía, Cundinamarca"
+        gdd_ult = met_clima.get('gdd_semanal', 0.0)
+        lluvia_ult = met_clima.get('lluvia_semanal_mm', 0.0)
 
-            c_head_ml, c_badge_ml = st.columns([3.2, 1.8], vertical_alignment="center")
-            with c_head_ml:
-                st.markdown(f"##### Capa Híbrida ML & Telemetría Agroclimática — {mun_txt}")
-                st.caption(f"Fusión agroclimática satelital ({coords_txt}) con ensamble HistGradientBoosting (P50 Poisson + Cuantiles P10/P90).")
-            with c_badge_ml:
-                st.markdown(
-                    '<div style="text-align: right;">'
-                    '<span class="fiori-badge" style="background:#ECFDF5; color:#047857; border:1px solid #A7F3D0; font-size:11px; padding:4px 8px;">'
-                    'Open-Meteo API: En Línea &nbsp;|&nbsp; WAL SSOT'
-                    '</span>'
-                    '</div>',
-                    unsafe_allow_html=True
-                )
+        delta_avg = pulso_term.get("delta_dias_promedio", 0.0)
+        pct_adel = pulso_term.get("pct_adelantados", 0.0)
+        pct_norm = pulso_term.get("pct_normales", 100.0)
+        pct_atra = pulso_term.get("pct_atrasados", 0.0)
+        signo_d = "+" if delta_avg > 0 else ""
+        estado_ritmo = "Adelantada" if delta_avg < -0.5 else ("Atrasada" if delta_avg > 0.5 else "En Tiempo")
+        badge_bg_r = "#EFF6FF" if delta_avg < -0.5 else ("#FEF2F2" if delta_avg > 0.5 else "#ECFDF5")
+        badge_col_r = "#1D4ED8" if delta_avg < -0.5 else ("#DC2626" if delta_avg > 0.5 else "#047857")
 
-            st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
-            col_c1, col_c2, col_c3 = st.columns([1.0, 1.1, 1.5], gap="medium")
+        wape_glob = glob_info.get('wape_%') if isinstance(glob_info, dict) else None
+        bias_glob = glob_info.get('bias_%') if isinstance(glob_info, dict) else None
+        if wape_glob is not None:
+            val_prec = f"{float(wape_glob):.1f}%"
+            b_g = float(bias_glob or 0.0)
+            badge_prec = badge_glob
+            sub_prec = f"Sesgo global: {'+' if b_g > 0 else ''}{b_g:.1f}% | α={glob_info.get('ponderacion_%', 100)}%"
+        else:
+            val_prec = "Pendiente"
+            badge_prec = "Sin calibrar"
+            sub_prec = "Ejecuta la calibración para medir WAPE"
 
-            with col_c1:
-                st.markdown(f"**Telemetría Climática ({mun_txt})**")
-                if met_clima.get('tiene_datos', False):
-                    st.markdown(
-                        f"""
-                        <div style="font-size: 12px; line-height: 1.8; color: #334155; background: #F8FAFC; padding: 10px; border-radius: 6px; border: 1px solid #E2E8F0;">
-                            <div><b>Coordenadas:</b> {coords_txt}</div>
-                            <div><b>Rango Sync:</b> {rango_sync}</div>
-                            <div><b>Semana Ref:</b> {sem_clima_ref} ({met_clima.get('total_dias', 0)} días)</div>
-                            <div><b>GDD Semanal (Base GDD):</b> <span style="color:#047857; font-weight:700;">{gdd_ult:.1f} GDD</span></div>
-                            <div><b>Radiación Solar:</b> {rad_ult:.1f} MJ/m²</div>
-                            <div><b>Precipitación Semanal:</b> {lluvia_ult:.1f} mm</div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
-                else:
-                    st.info("Sin registros climáticos sincronizados para esta sede.")
-
-            with col_c2:
-                st.markdown("**Backtesting Rolling-Origin (H=4w)**")
-                if not tiene_ml or estado_ml == "PENDIENTE_INGESTA":
-                    st.warning(res_ml.get('mensaje', "Carga al menos 4 semanas de recepción diaria en la Pestaña 2 y pulsa 'Ejecutar Calibración' para entrenar el modelo híbrido ML."))
-                else:
-                    w_bio = res_ml.get('wape_bio', 58.3)
-                    w_ml = res_ml.get('wape_ml', 51.4)
-                    d_mejora = res_ml.get('mejora_pct', 6.9)
-                    b_ml = res_ml.get('bias_ml', 5.1)
-                    tot_pred = res_ml.get('total_pred', 0)
-                    st.markdown(
-                        f"""
-                        <div style="font-size: 12px; line-height: 1.75; color: #334155; background: #F8FAFC; padding: 9px 10px; border-radius: 6px; border: 1px solid #E2E8F0;">
-                            <div><b>WAPE Bio Base (H=4w):</b> <span style="font-weight:600;">{w_bio:.1f}%</span></div>
-                            <div><b>WAPE Híbrido ML (P50):</b> <span style="color:#2B5B84; font-weight:700;">{w_ml:.1f}%</span></div>
-                            <div><b>Ganancia de Precisión:</b> <span style="color:#1F7A63; font-weight:700; background:#ECFDF5; padding:2px 6px; border-radius:4px; border:1px solid #A7F3D0;">+{d_mejora:.1f}% WAPE</span></div>
-                            <div><b>Bias Residual ML:</b> <span style="font-weight:600;">{'+' if b_ml > 0 else ''}{b_ml:.1f}%</span> (Equilibrado)</div>
-                            <div><b>Predicciones a 13 Semanas:</b> {tot_pred:,} SKUs</div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
-
-            with col_c3:
-                st.markdown("**Top 6 Drivers (Importancia Normalizada)**")
-                top_drivers_list = res_ml.get('top_drivers', []) if tiene_ml else []
-                if top_drivers_list:
-                    top_drivers_sorted = sorted(top_drivers_list[:6], key=lambda x: x.get('pct_influencia', 0.0))
-                    labels_d = [d.get('label', d.get('feature', '')) for d in top_drivers_sorted]
-                    vals_d = [d.get('pct_influencia', 0.0) for d in top_drivers_sorted]
-
-                    fig_drv = go.Figure(go.Bar(
-                        x=vals_d,
-                        y=labels_d,
-                        orientation='h',
-                        marker=dict(
-                            color='#1F7A63',
-                            line=dict(width=1, color='#FFFFFF')
-                        ),
-                        text=[f"{v:.1f}%" for v in vals_d],
-                        textposition='auto',
-                        hovertemplate='<b>%{y}</b><br>Influencia: %{x:.1f}%<extra></extra>'
-                    ))
-                    max_x = max(max(vals_d) * 1.25, 30) if vals_d else 50
-                    fig_drv.update_layout(
-                        height=128,
-                        margin=dict(l=10, r=15, t=4, b=10),
-                        xaxis=dict(showgrid=True, gridcolor='#E2E8F0', griddash='dot', title='% Influencia', range=[0, max_x]),
-                        yaxis=dict(showgrid=False, tickfont=dict(size=10)),
-                        showlegend=False
-                    )
-                    fig_drv = estilizar_figura_plotly(fig_drv)
-                    st.plotly_chart(fig_drv, width='stretch', config={'displayModeBar': False})
-                else:
-                    if estado_ml == "PENDIENTE_INGESTA":
-                        st.info("Ranking de variables disponible tras ejecutar calibración con datos de poscosecha.")
-                    else:
-                        st.info("Sin drivers de permutación calculados.")
-
-        # =========================================================================
-        # FASE 4.0 — ETAPA 4B: MOTOR FENOLÓGICO GDD & VALIDACIÓN ROLLING-ORIGIN
-        # =========================================================================
-        st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
-        with st.container(border=True):
-            from app.services.fenologia_service import obtener_pulso_termico_lotes
-
-            pulso_term = obtener_pulso_termico_lotes(db=db)
-            rolling_pack = res_ml.get("rolling_origin", {}) if isinstance(res_ml, dict) else {}
-            h4_data = rolling_pack.get("h4_per4", {})
-            h13_data = rolling_pack.get("h13_trimestral", {})
-
-            c_tit_ro, c_tag_ro = st.columns([3.2, 1.8], vertical_alignment="center")
-            with c_tit_ro:
-                st.markdown("##### Motor Fenológico GDD & Validación Rolling-Origin (Walk-Forward)")
-                st.caption("Desplazamiento térmico continuo con conservación de masa y evaluación multiventana (6 cortes sucesivos sin data leakage).")
-            with c_tag_ro:
-                st.markdown(
-                    '<div style="text-align: right;">'
-                    '<span class="fiori-badge" style="background:#F1F5F9; color:#0F172A; border:1px solid #CBD5E1; font-size:11px; padding:4px 8px;">'
-                    '6 Cortes: T-24 a T-4 &nbsp;|&nbsp; Zero Leakage'
-                    '</span>'
-                    '</div>',
-                    unsafe_allow_html=True
-                )
-
-            # A. Franja de Pulso Térmico de Lotes Activos en Suelo
-            st.markdown("<div style='height: 4px;'></div>", unsafe_allow_html=True)
-            tot_l = pulso_term.get("total_lotes", 0)
-            pct_adel = pulso_term.get("pct_adelantados", 0.0)
-            pct_norm = pulso_term.get("pct_normales", 100.0)
-            pct_atra = pulso_term.get("pct_atrasados", 0.0)
-            delta_avg = pulso_term.get("delta_dias_promedio", 0.0)
-
-            c_p1, c_p2, c_p3, c_p4 = st.columns(4)
-            with c_p1:
-                st.markdown(
-                    f'<div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:6px; padding:8px 12px;">'
-                    f'<div style="font-size:11px; color:#64748B; font-weight:600;">Lotes Adelantados (&lt; -1.5d)</div>'
-                    f'<div style="font-size:18px; font-weight:700; color:#2B5B84;">{pct_adel:.1f}% '
-                    f'<span style="font-size:11px; color:#64748B; font-weight:400;">({pulso_term.get("adelantados", 0)} lotes)</span></div>'
-                    f'</div>',
-                    unsafe_allow_html=True
-                )
-            with c_p2:
-                st.markdown(
-                    f'<div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:6px; padding:8px 12px;">'
-                    f'<div style="font-size:11px; color:#64748B; font-weight:600;">Lotes en Tiempo (±1.5d)</div>'
-                    f'<div style="font-size:18px; font-weight:700; color:#1F7A63;">{pct_norm:.1f}% '
-                    f'<span style="font-size:11px; color:#64748B; font-weight:400;">({pulso_term.get("normales", 0)} lotes)</span></div>'
-                    f'</div>',
-                    unsafe_allow_html=True
-                )
-            with c_p3:
-                st.markdown(
-                    f'<div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:6px; padding:8px 12px;">'
-                    f'<div style="font-size:11px; color:#64748B; font-weight:600;">Lotes Atrasados (&gt; +1.5d)</div>'
-                    f'<div style="font-size:18px; font-weight:700; color:#B83B3B;">{pct_atra:.1f}% '
-                    f'<span style="font-size:11px; color:#64748B; font-weight:400;">({pulso_term.get("atrasados", 0)} lotes)</span></div>'
-                    f'</div>',
-                    unsafe_allow_html=True
-                )
-            with c_p4:
-                signo = "+" if delta_avg > 0 else ""
-                color_d = "#2B5B84" if delta_avg < -0.5 else ("#B83B3B" if delta_avg > 0.5 else "#1F7A63")
-                st.markdown(
-                    f'<div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:6px; padding:8px 12px;">'
-                    f'<div style="font-size:11px; color:#64748B; font-weight:600;">Desplazamiento Térmico Finca</div>'
-                    f'<div style="font-size:18px; font-weight:700; color:{color_d};">{signo}{delta_avg:.1f} días '
-                    f'<span style="font-size:11px; color:#64748B; font-weight:400;">(Chía Base 10°)</span></div>'
-                    f'</div>',
-                    unsafe_allow_html=True
-                )
-
-            st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
-            col_ro_left, col_ro_right = st.columns([1.3, 1.0], gap="medium")
-
-            with col_ro_left:
-                st.markdown("**Comparativa de Precisión Multiventana (Rolling-Origin 6 Cortes)**")
-                # Mini-tabla comparativa
-                df_ro_tbl = pd.DataFrame([
-                    {
-                        "Modelo Predictivo": "1. Biológico Calendario (Base Fija)",
-                        "WAPE H=4w (PER4)": f"{h4_data.get('wape_bio', 58.3):.1f}%",
-                        "BIAS H=4w": f"{'+' if h4_data.get('bias_bio', 17.0) > 0 else ''}{h4_data.get('bias_bio', 17.0):.1f}%",
-                        "WAPE H=13w (Trimestral)": f"{h13_data.get('wape_bio', 60.6):.1f}%",
-                        "BIAS H=13w": f"{'+' if h13_data.get('bias_bio', 17.3) > 0 else ''}{h13_data.get('bias_bio', 17.3):.1f}%"
-                    },
-                    {
-                        "Modelo Predictivo": "2. Biológico + Desplazamiento GDD",
-                        "WAPE H=4w (PER4)": f"{h4_data.get('wape_gdd', 64.2):.1f}%",
-                        "BIAS H=4w": f"{'+' if h4_data.get('bias_gdd', 28.2) > 0 else ''}{h4_data.get('bias_gdd', 28.2):.1f}%",
-                        "WAPE H=13w (Trimestral)": f"{h13_data.get('wape_gdd', 66.2):.1f}%",
-                        "BIAS H=13w": f"{'+' if h13_data.get('bias_gdd', 28.4) > 0 else ''}{h13_data.get('bias_gdd', 28.4):.1f}%"
-                    },
-                    {
-                        "Modelo Predictivo": "3. Híbrido ML (Residuales GDD)",
-                        "WAPE H=4w (PER4)": f"{h4_data.get('wape_ml', 51.4):.1f}%",
-                        "BIAS H=4w": f"{'+' if h4_data.get('bias_ml', 5.1) > 0 else ''}{h4_data.get('bias_ml', 5.1):.1f}%",
-                        "WAPE H=13w (Trimestral)": f"{h13_data.get('wape_ml', 54.6):.1f}%",
-                        "BIAS H=13w": f"{'+' if h13_data.get('bias_ml', 5.9) > 0 else ''}{h13_data.get('bias_ml', 5.9):.1f}%"
-                    }
-                ])
-                render_fiori_table_html(
-                    df_ro_tbl,
-                    cols_order=["Modelo Predictivo", "WAPE H=4w (PER4)", "BIAS H=4w", "WAPE H=13w (Trimestral)", "BIAS H=13w"],
-                    meta_cols=["Modelo Predictivo"],
-                    max_height=None
-                )
-                mejora_h4 = h4_data.get('mejora_ml_vs_bio', 6.9)
-                mejora_h13 = h13_data.get('mejora_ml_vs_bio', 6.0)
-                st.caption(f"Validación Walk-Forward: El ensamble Híbrido ML reduce el WAPE en **+{mejora_h4:.1f}%** en PER4 y **+{mejora_h13:.1f}%** a 13 semanas neutralizando el sesgo a sólo +5.1%.")
-
-            with col_ro_right:
-                st.markdown("**Desempeño WAPE por Horizonte (IBCS)**")
-                modelos_labels = ["Bio Calendario", "Bio + GDD", "Híbrido ML"]
-                w_h4 = [h4_data.get('wape_bio', 58.3), h4_data.get('wape_gdd', 64.2), h4_data.get('wape_ml', 51.4)]
-                w_h13 = [h13_data.get('wape_bio', 60.6), h13_data.get('wape_gdd', 66.2), h13_data.get('wape_ml', 54.6)]
-
-                fig_ro = go.Figure()
-                fig_ro.add_trace(go.Bar(
-                    name="H=4w (PER4)",
-                    x=modelos_labels,
-                    y=w_h4,
-                    marker=dict(color="#2B5B84", line=dict(width=1, color="#FFFFFF")),
-                    text=[f"{v:.1f}%" for v in w_h4],
-                    textposition="auto",
-                    hovertemplate="<b>%{x}</b> (H=4w)<br>WAPE: %{y:.1f}%<extra></extra>"
-                ))
-                fig_ro.add_trace(go.Bar(
-                    name="H=13w (Trimestral)",
-                    x=modelos_labels,
-                    y=w_h13,
-                    marker=dict(color="#0F172A", line=dict(width=1, color="#FFFFFF")),
-                    text=[f"{v:.1f}%" for v in w_h13],
-                    textposition="auto",
-                    hovertemplate="<b>%{x}</b> (H=13w)<br>WAPE: %{y:.1f}%<extra></extra>"
-                ))
-                fig_ro.update_layout(
-                    height=155,
-                    barmode="group",
-                    margin=dict(l=15, r=15, t=6, b=10),
-                    yaxis=dict(title="WAPE (%)", range=[0, 80], showgrid=True, gridcolor="#E2E8F0", griddash="dot"),
-                    xaxis=dict(showgrid=False),
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, font=dict(size=10))
-                )
-                fig_ro = estilizar_figura_plotly(fig_ro)
-                st.plotly_chart(fig_ro, width="stretch", config={"displayModeBar": False})
+        st.markdown(f"##### Pulso Climático y Precisión del Modelo Único — {mun_txt}")
+        render_fiori_kpi_cards([
+            {
+                "title": "RITMO POR CLIMA",
+                "value": f"{signo_d}{delta_avg:.1f} días",
+                "subvalue": "",
+                "badge": estado_ritmo,
+                "badge_bg": badge_bg_r,
+                "badge_color": badge_col_r,
+                "subtext": f"Clima semana: {gdd_ult:.1f} GDD | {lluvia_ult:.1f} mm lluvia"
+            },
+            {
+                "title": "LOTES ADELANTADOS",
+                "value": f"{pct_adel:.1f}%",
+                "subvalue": "",
+                "badge": f"{pulso_term.get('adelantados', 0)} lotes",
+                "badge_bg": "#EFF6FF",
+                "badge_color": "#1D4ED8",
+                "subtext": "Abren más de 1.5 días antes"
+            },
+            {
+                "title": "LOTES EN TIEMPO",
+                "value": f"{pct_norm:.1f}%",
+                "subvalue": "",
+                "badge": f"{pulso_term.get('normales', 0)} lotes",
+                "badge_bg": "#ECFDF5",
+                "badge_color": "#047857",
+                "subtext": f"Atrasados: {pct_atra:.1f}% ({pulso_term.get('atrasados', 0)} lotes)"
+            },
+            {
+                "title": "PRECISIÓN MODELO OFICIAL",
+                "value": val_prec,
+                "subvalue": "WAPE",
+                "badge": badge_prec,
+                "badge_bg": bg_glob,
+                "badge_color": col_glob,
+                "subtext": sub_prec
+            }
+        ], margin="4px 0 10px 0")
 
         # Ejecución de calibración
         if btn_iterar:
@@ -813,11 +627,88 @@ def render_accuracy_module(db):
     # TAB 2: HISTORIAL DE RECEPCIONES POSCOSECHA (PER4)
     # =========================================================================
     with tab2:
-        st.subheader("Historial de Recepciones Poscosecha (PER4)")
+        st.subheader("Cargas Reales e Historial (Campo y Poscosecha)")
         st.caption(
-            "Consolidado histórico de tallos recepcionados en poscosecha semana a semana vs. estimaciones de corte.",
-            help="Suma reportes descargados de Webflowers al repositorio central. Los datos se incorporan automáticamente al histórico sin duplicar semanas."
+            "Punto único de ingesta semanal: Camas Piloto (curvas) y Recepción Poscosecha (PER4 / diaria por cama).",
+            help="Todos los reportes se integran de forma idempotente en SQLite sin duplicar semanas ni registros."
         )
+
+        if audit_cons.get("comparativo"):
+            sem_p = audit_cons.get("semana_puntual")
+            tiene_inc_puntual = bool(sem_p and abs(sem_p.get("Diferencia (PER4 - Diaria)", 0)) > 50 and sem_p.get("PER 4 (Webflowers)", 0) > 0)
+            with st.expander(
+                f"⚠️ Auditoría Semanal ({sem_p['Semana']}): Recepción Diaria vs. PER 4"
+                if tiene_inc_puntual
+                else "Auditoría Automática: Recepción Diaria (Real) vs. PER 4 (Webflowers)",
+                expanded=tiene_inc_puntual
+            ):
+                if tiene_inc_puntual:
+                    st.warning(
+                        f"**Inconsistencia en {sem_p['Semana']}:** Recepción Diaria reporta **{sem_p['Recepción Diaria (Real)']:,} tallos reales** "
+                        f"vs. **{sem_p['PER 4 (Webflowers)']:,}** en PER 4 (`{sem_p['Diferencia (PER4 - Diaria)']:+,}` tallos / `{sem_p['Desviación %']:+.1f}%`)."
+                    )
+                df_comp_aud = pd.DataFrame(audit_cons["comparativo"])
+                render_fiori_table_html(
+                    df_comp_aud,
+                    cols_order=["Semana", "Recepción Diaria (Real)", "PER 4 (Webflowers)", "Diferencia (PER4 - Diaria)", "Desviación %", "Estado"],
+                    numeric_cols=["Recepción Diaria (Real)", "PER 4 (Webflowers)", "Diferencia (PER4 - Diaria)", "Desviación %"],
+                    meta_cols=["Semana", "Estado"],
+                    format_dict={
+                        "Recepción Diaria (Real)": "{:,.0f}",
+                        "PER 4 (Webflowers)": "{:,.0f}",
+                        "Diferencia (PER4 - Diaria)": "{:+,.0f}",
+                        "Desviación %": "{:+.1f}%"
+                    },
+                    max_height="240px"
+                )
+                sems_inc = [r["Semana"] for r in audit_cons.get("inconsistencias", [])]
+                if sems_inc:
+                    c_conc1, c_conc2 = st.columns([1.0, 1.618], vertical_alignment="bottom")
+                    with c_conc1:
+                        sem_a_conciliar = st.selectbox("Semana a conciliar con dato real:", sems_inc, index=0, key="sel_sem_conciliar_per4")
+                    with c_conc2:
+                        if st.button(f"Conciliar {sem_a_conciliar} con Recepción Diaria (Real)", type="primary", key="btn_conciliar_per4_real", use_container_width=True):
+                            from app.core.cache_manager import invalidate_all_sop_caches
+                            res_conc = conciliar_per4_con_recepcion_diaria(sem_a_conciliar, db=db)
+                            if res_conc.get("status") == "success":
+                                invalidate_all_sop_caches()
+                                _cargar_datalake_cached.clear()
+                                st.session_state["flash_piloto_m02"] = res_conc["mensaje"]
+                                st.toast("Semana conciliada con Recepción Diaria Real.")
+                                st.rerun()
+                            else:
+                                st.error(res_conc.get("mensaje", "No se pudo conciliar la semana."))
+
+        if "ver_uploader_camas_piloto_m02" not in st.session_state:
+            st.session_state["ver_uploader_camas_piloto_m02"] = 0
+        if "flash_piloto_m02" in st.session_state:
+            st.success(st.session_state.pop("flash_piloto_m02"))
+
+        with st.expander("1. Cargar Camas Piloto (Actualización Automática de Curvas Fenológicas)", expanded=False):
+            st.caption("Integra los lotes de Camas Piloto a SQLite para recalibrar automáticamente las curvas fenológicas sin ajustes manuales.")
+            arch_piloto_m02 = st.file_uploader(
+                "Seleccionar archivo de Camas Piloto (.xlsx, .xls):",
+                type=["xlsx", "xls"],
+                key=f"uploader_camas_piloto_m02_{st.session_state['ver_uploader_camas_piloto_m02']}"
+            )
+            if arch_piloto_m02 is not None:
+                if st.button("Procesar e Integrar Camas Piloto a SQLite", type="primary", key="btn_proc_piloto_m02", use_container_width=True):
+                    with st.spinner("Integrando Camas Piloto a SQLite..."):
+                        try:
+                            from app.services.piloto_service import parsear_y_guardar_reporte_piloto
+                            from app.services.curvas_service import integrar_lotes_camas_piloto
+                            from app.core.cache_manager import invalidate_all_sop_caches
+
+                            res_pil = parsear_y_guardar_reporte_piloto(arch_piloto_m02.getvalue(), arch_piloto_m02.name, db=db)
+                            res_his = integrar_lotes_camas_piloto(arch_piloto_m02.getvalue(), db)
+                            invalidate_all_sop_caches()
+                            _cargar_datalake_cached.clear()
+                            st.session_state["ver_uploader_camas_piloto_m02"] += 1
+                            st.session_state["flash_piloto_m02"] = f"{res_pil.get('mensaje', '')} | {res_his.get('mensaje', '')}"
+                            st.toast("Camas Piloto integradas a SQLite.")
+                            st.rerun()
+                        except Exception as e_pil:
+                            st.error(f"Error procesando Camas Piloto: {e_pil}")
 
         if "ver_uploader_wf_lake" not in st.session_state:
             st.session_state["ver_uploader_wf_lake"] = 0
@@ -934,25 +825,13 @@ def render_accuracy_module(db):
                 badge_trans = f"{snaps_per4} / 4 semanas" if snaps_per4 <= 4 else f"{snaps_per4} semanas"
                 st.metric("Transición PER4 (W+4)", badge_trans, "Fotos congeladas M03", help="Progreso de transición hacia exactitud PER4 100% interna.")
 
-            from app.services.recepcion_diaria_service import (
-                reconstruir_ciclos_cerrados_desde_recepcion,
-                importar_siembras_historicas_excel,
-            )
+            from app.services.recepcion_diaria_service import reconstruir_ciclos_cerrados_desde_recepcion
             rec_ciclos = reconstruir_ciclos_cerrados_desde_recepcion(db)
             st.caption(
                 f"Reconstrucción cohorte desde recepción por cama: **{rec_ciclos['ciclos_cerrados']:,} ciclos cerrados** "
                 f"y **{rec_ciclos['ciclos_activos']:,} ciclos activos recientes** "
                 f"(siembras TERMINADO registradas: {met_diaria.get('siembras_terminado', 0):,})."
             )
-            arch_siem_hist = st.file_uploader(
-                "Opcional — Importar Historial de Siembras Cerradas (formato Siembra Actual, estado TERMINADO):",
-                type=["xlsx", "xls"],
-                key="uploader_siembras_hist_m02",
-            )
-            if arch_siem_hist and st.button("Integrar Siembras Cerradas (TERMINADO)", key="btn_int_siem_hist_m02"):
-                res_sh = importar_siembras_historicas_excel(arch_siem_hist.getvalue(), filename=arch_siem_hist.name, db=db)
-                st.success(res_sh["mensaje"])
-                st.rerun()
 
         # Nivel 1: Filtros de Control en Primer Plano
         c_sel1, c_sel2 = st.columns([1.5, 1])

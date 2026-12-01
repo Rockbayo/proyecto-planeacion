@@ -196,26 +196,6 @@ class FastTrackMVA(Base):
 # MODELOS DE LA BASE DE DATOS UNIFICADA (SINGLE SOURCE OF TRUTH)
 # =============================================================================
 
-class CamaFisica(Base):
-    """
-    Catálogo físico y dimensional maestro de todas las camas de la finca (1,152 camas).
-    Almacena las cortinas estándar, líneas exactas y el ratio de líneas/cortina calibrado.
-    """
-    __tablename__ = "camas_fisicas"
-
-    id = Column(Integer, primary_key=True, index=True)
-    concat = Column(String(10), unique=True, index=True, nullable=False) # '01A001', '06B002'
-    sede = Column(String(10), default="CH", nullable=False)
-    bloque = Column(String(5), index=True, nullable=False)               # '01', '02', '03', '04', '05', '06'
-    nave = Column(Integer, nullable=False)                               # 1 a 26
-    lado = Column(String(2), nullable=False)                             # 'A', 'B'
-    cama = Column(String(5), index=True, nullable=False)                # '001' a '105'
-    area_m2 = Column(Float, nullable=False, default=58.625)
-    cortinas = Column(Float, nullable=False, default=10.0)
-    lineas = Column(Float, nullable=True)                               # Conteo físico de líneas
-    lineas_cortina = Column(Float, nullable=True)                       # Ratio: Lineas / Cortinas
-
-
 class MaestroCamaFisica(Base):
     """
     Catálogo maestro granular de infraestructura física por cama (Bloque -> Nave -> Lado -> Cama).
@@ -239,29 +219,6 @@ class MaestroCamaFisica(Base):
         UniqueConstraint("sede", "bloque", "nave", "lado", "cama", name="uq_maestro_camas_fisicas_ubicacion"),
         Index("ix_maestro_camas_bloque_cama_id", "bloque", "cama_id"),
     )
-
-
-class SiembraActiva(Base):
-    """
-    Foto oficial y estado de ocupación actual de las camas en campo ('Siembra Actual').
-    Permite determinar al instante si una cama está libre u ocupada sin abrir archivos Excel.
-    """
-    __tablename__ = "siembras_activas"
-
-    id = Column(Integer, primary_key=True, index=True)
-    concat = Column(String(10), index=True, nullable=False)             # '01A101', '06B002'
-    sede = Column(String(10), default="CH", nullable=False)
-    bloque = Column(String(5), index=True, nullable=False)
-    nave = Column(Integer, nullable=True)
-    lado = Column(String(2), nullable=False)
-    cama = Column(String(5), nullable=False)
-    flor = Column(String(50), nullable=True)                            # 'Cushion', 'Daisy', etc.
-    color = Column(String(50), nullable=True)
-    variedad = Column(String(100), index=True, nullable=False)          # 'Sherpa', 'Alma', etc.
-    semana_siembra = Column(String(10), index=True, nullable=True)      # '202636'
-    fecha_siembra = Column(String(15), index=True, nullable=True)       # 'YYYY-MM-DD'
-    plantas = Column(Integer, default=0)
-    estado = Column(String(20), default="Ocupada", nullable=False)       # 'Ocupada', 'Libre', 'Cosechada'
 
 
 class EjecucionSiembraDetalle(Base):
@@ -867,3 +824,17 @@ class CicloPilotoPerdida(Base):
     tallos_perdidos = Column(Integer, nullable=False, default=0)
 
     ciclo = relationship("CicloPiloto", back_populates="perdidas")
+
+
+class RolPermiso(Base):
+    """
+    Catálogo dinámico de Roles RBAC y sus módulos permitidos (SSOT en SQLite).
+    """
+    __tablename__ = "roles_permisos"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    nombre = Column(String(50), unique=True, nullable=False, index=True)
+    descripcion = Column(String(200), nullable=True)
+    modulos_json = Column(Text, nullable=False, default="[]")
+    es_sistema = Column(Boolean, nullable=False, default=False)
+    creado_en = Column(String(30), nullable=True)

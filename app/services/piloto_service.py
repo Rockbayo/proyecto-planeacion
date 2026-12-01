@@ -53,6 +53,16 @@ def _format_bloque(b_val: Any) -> str:
     return b_str.upper()
 
 
+def _safe_int(val, default: int = 0) -> int:
+    num = pd.to_numeric(val, errors="coerce")
+    return int(round(float(num))) if pd.notna(num) else default
+
+
+def _safe_float(val, default: float = 0.0) -> float:
+    num = pd.to_numeric(val, errors="coerce")
+    return float(num) if pd.notna(num) else default
+
+
 def parsear_y_guardar_reporte_piloto(
     archivo_o_bytes: Union[bytes, io.BytesIO, pd.DataFrame, str],
     filename: str = "Reporte_Camas_Piloto.xlsx",
@@ -142,9 +152,9 @@ def parsear_y_guardar_reporte_piloto(
             if lado_str not in ("A", "B"):
                 lado_str = "A"
 
-            cama_num = int(pd.to_numeric(row.get(col_cama), errors="coerce") or 1)
-            n_plantas = int(pd.to_numeric(row.get("NumeroPlantas", row.get("Numero Plantas", 1000)), errors="coerce") or 1000)
-            densidad = float(pd.to_numeric(row.get("DensidadSiembra", row.get("Densidad", 0.0)), errors="coerce") or 0.0)
+            cama_num = _safe_int(row.get(col_cama), 1)
+            n_plantas = _safe_int(row.get("NumeroPlantas", row.get("Numero Plantas", 1000)), 1000)
+            densidad = _safe_float(row.get("DensidadSiembra", row.get("Densidad", 0.0)), 0.0)
 
             f_desb_str = _parse_date_str(row.get("FechaDesbotone", row.get("Fecha Desbotone")))
             f_prod_str = _parse_date_str(row.get("FechaInicioProduccion", row.get("Fecha Inicio Produccion")))
@@ -192,9 +202,7 @@ def parsear_y_guardar_reporte_piloto(
             for i in range(1, 16):
                 # Buscar variantes de nombres de corte
                 col_c = next((c for c in df_ciclos.columns if c.lower() in (f"corte {i}", f"corte{i}", f"c{i}")), None)
-                val_c = 0
-                if col_c:
-                    val_c = int(pd.to_numeric(row.get(col_c), errors="coerce") or 0)
+                val_c = _safe_int(row.get(col_c), 0) if col_c else 0
                 cortes_dict[i] = max(0, val_c)
 
             # Pérdidas (13 causales)
@@ -202,9 +210,7 @@ def parsear_y_guardar_reporte_piloto(
             for causal in CAUSALES_OFICIALES:
                 # Buscar columna con nombre exacto o normalizado
                 col_p = next((c for c in df_ciclos.columns if c.lower() == causal.lower()), None)
-                val_p = 0
-                if col_p:
-                    val_p = int(pd.to_numeric(row.get(col_p), errors="coerce") or 0)
+                val_p = _safe_int(row.get(col_p), 0) if col_p else 0
                 perdidas_dict[causal] = max(0, val_p)
 
             # Persistir ciclo en SQLite SSOT
