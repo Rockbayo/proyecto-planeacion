@@ -3,7 +3,6 @@ import json
 import logging
 from datetime import datetime
 import bcrypt
-import streamlit as st
 from sqlalchemy.orm import Session
 from app.models.models import Usuario, RolUsuario, RolPermiso
 
@@ -308,6 +307,7 @@ def inicializar_usuarios_base(db: Session) -> None:
 # ==============================================================================
 def is_authenticated() -> bool:
     """Verifica si hay una sesión activa y válida en Streamlit."""
+    import streamlit as st
     return st.session_state.get("auth_authenticated", False)
 
 
@@ -315,6 +315,7 @@ def get_current_user() -> dict:
     """Obtiene los datos del usuario en sesión activa."""
     if not is_authenticated():
         return {}
+    import streamlit as st
     return {
         "id": st.session_state.get("auth_user_id"),
         "username": st.session_state.get("auth_username", "anon"),
@@ -325,6 +326,7 @@ def get_current_user() -> dict:
 
 def login_user(usuario: Usuario, db: Session) -> None:
     """Registra la sesión del usuario en st.session_state, actualiza el último login y registra auditoría."""
+    import streamlit as st
     st.session_state["auth_authenticated"] = True
     st.session_state["auth_user_id"] = usuario.id
     st.session_state["auth_username"] = usuario.username
@@ -355,6 +357,7 @@ def login_user(usuario: Usuario, db: Session) -> None:
 
 def logout_user(db: Session = None) -> None:
     """Cierra la sesión actual, registra el evento en auditoría y limpia las variables de estado."""
+    import streamlit as st
     username = st.session_state.get("auth_username")
     nombre = st.session_state.get("auth_user_nombre")
     rol = st.session_state.get("auth_user_role")
@@ -473,6 +476,7 @@ def render_login_screen(db: Session) -> bool:
     """
     inicializar_usuarios_base(db)
 
+    import streamlit as st
     # Contenedor centrado y sobrio
     col_izq, col_centro, col_der = st.columns([1, 1.35, 1])
 

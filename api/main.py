@@ -940,7 +940,7 @@ def get_pedido_mva_erp_preview(
     db: Session = Depends(get_db),
 ):
     from api.pedido_mva_service import _load_plan_context, _read_cancelacion_sql, _read_extemporaneo_sql
-    from app.ui.pedido_ui import exportar_matriz_estandar_erp
+    from app.services.pedido_domain import exportar_matriz_estandar_erp
 
     ctx = _load_plan_context(db, corte_base=corte_base or "")
     if tipo == "cancelacion":

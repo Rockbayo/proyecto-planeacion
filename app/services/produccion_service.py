@@ -902,7 +902,7 @@ def redistribuir_plan_produccion_con_mva(
         rows_hist = []
         if modo_corte == "pedido_firme_24w":
             # Proteger estrictamente el 'Pedido en Piedra' (< 24 semanas de pedido al proveedor)
-            from app.ui.pedido_ui import resolver_curva_variedad, obtener_stats_jerarquicos
+            from app.services.pedido_domain import resolver_curva_variedad, obtener_stats_jerarquicos
             v_map_p, dyn_p, fc_stats, f_stats, global_stats = obtener_stats_jerarquicos(db)
             dyn_lower_p = {k.lower(): v for k, v in dyn_p.items()}
 
@@ -1088,7 +1088,7 @@ def redistribuir_plan_produccion_con_mva(
         # 5. Sincronizar Pedidos en Firme automáticos si aplica
         if sincronizar_pedidos:
             try:
-                from app.ui.pedido_ui import resolver_curva_variedad, obtener_stats_jerarquicos
+                from app.services.pedido_domain import resolver_curva_variedad, obtener_stats_jerarquicos
                 v_map_p, dyn_p, fc_stats, f_stats, global_stats = obtener_stats_jerarquicos(db)
                 dyn_lower_p = {k.lower(): v for k, v in dyn_p.items()}
                 dict_dims = obtener_dimensiones_camas_bloques(db, base_area="productiva", pct_buffer=5.0)

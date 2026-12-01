@@ -19,158 +19,16 @@ from app.ui.styles import (
     render_boton_exportar_erp
 )
 
-def obtener_semanas_temporada_alta() -> dict[str, str]:
-    """
-    Obtiene dinámicamente las semanas de alta temporada desde config_provider (100% SQLite SSOT).
-    Permite operar en cualquier año de forma atemporal y configurable.
-    Retorna un diccionario { '202715': 'Madres', '202703': 'San Valentín', ... }
-    """
-    mapa_temporadas = {}
-    try:
-        from app.core.config_provider import get_config
-        temps = get_config().get_temporadas()
-        for t in temps:
-            nombre = t.get("Temporada", "").strip()
-            domingo = t.get("Domingo Activo", False)
-            if domingo or any(p in nombre.lower() for p in ["madre", "valentin", "navidad", "fall"]):
-                s_ini = int(str(t.get("Semana Inicio")).replace('.0', ''))
-                s_fin = int(str(t.get("Semana Fin")).replace('.0', ''))
-                for s_val in range(s_ini, s_fin + 1):
-                    mapa_temporadas[str(s_val)] = nombre
-    except Exception:
-        pass
-    return mapa_temporadas
-
-def cargar_parametros_capacidad_general() -> dict:
-    """Carga parámetros de capacidad desde config_provider (100% SQLite SSOT)."""
-    try:
-        from app.core.config_provider import get_config
-        cfg = get_config()
-        sede = cfg.get_sede()
-        if sede and getattr(sede, 'capacidad_bloques_json', None):
-            return json.loads(sede.capacidad_bloques_json)
-    except Exception:
-        pass
-    return {}
-
-def get_iso_week_string(dt: date) -> str:
-    y, w, _ = dt.isocalendar()
-    return f"S{y}{w:02d}"
-
-def sumar_semanas_iso(sem_str: str, n_semanas: int = 4) -> str:
-    """Suma n semanas a un código ISO (ej. 'S202640' -> 'S202644' o '202640' -> '202644')."""
-    s = str(sem_str).replace('S', '').replace('s', '').strip()
-    try:
-        y = int(s[:4])
-        w = int(s[4:])
-        dt = date.fromisocalendar(y, w, 1) + timedelta(weeks=n_semanas)
-        iso = dt.isocalendar()
-        prefix = 'S' if str(sem_str).strip().startswith(('S', 's')) else ''
-        return f"{prefix}{iso.year}{iso.week:02d}"
-    except Exception:
-        return str(sem_str)
-
-def generar_rango_semanas_iso(sem_desde: str, sem_hasta: str) -> list:
-    """Genera lista de semanas ISO consecutivas 'SYYYYWW' desde sem_desde hasta sem_hasta inclusive."""
-    s_d = str(sem_desde).replace('S', '').replace('s', '').strip()
-    s_h = str(sem_hasta).replace('S', '').replace('s', '').strip()
-    try:
-        y_d, w_d = int(s_d[:4]), int(s_d[4:])
-        y_h, w_h = int(s_h[:4]), int(s_h[4:])
-        dt_cur = date.fromisocalendar(y_d, w_d, 4)
-        dt_end = date.fromisocalendar(y_h, w_h, 4)
-        if dt_cur > dt_end:
-            dt_cur, dt_end = dt_end, dt_cur
-    except Exception:
-        return [f"S{s_d}"]
-
-    res = []
-    while dt_cur <= dt_end:
-        y, w, _ = dt_cur.isocalendar()
-        res.append(f"S{y}{w:02d}")
-        dt_cur += timedelta(weeks=1)
-    return res
-
-def obtener_stats_jerarquicos(db, alpha: float = None, num_ciclos: int = None):
-    """
-    Construye las estadísticas jerárquicas biológicas para el pedido de esquejes:
-    1. Curva específica de la variedad (desde Historico_Curvas.csv con suavización calibrada por flor)
-    2. Promedio ponderado por [Flor, Color]
-    3. Promedio por [Flor]
-    4. Promedio Global de la Finca
-    """
-    dyn_curves = calcular_curvas_dinamicas(alpha=alpha, num_ciclos=num_ciclos, db=db)
-    vars_db = db.query(Variedad).all()
-    v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in vars_db}
-    
-    curve_records = []
-    for var_name, stats in dyn_curves.items():
-        sc = sum(stats.get(f'c{i}', 0) for i in range(1, 16))
-        if sc <= 0:
-            sc = stats.get('aprov', 0)
-        dia_pico = stats.get('dia_pico', 90)
-        flor, color = v_map.get(var_name.strip().lower(), ('Unknown', 'Unknown'))
-        
-        curve_records.append({
-            'var_norm': var_name.strip().lower(),
-            'flor': flor,
-            'flor_norm': flor.strip().lower(),
-            'color': color,
-            'color_norm': color.strip().lower(),
-            'aprov': sc,
-            'dia_pico': dia_pico
-        })
-        
-    df_c = pd.DataFrame(curve_records)
-    
-    fc_stats = {}
-    if not df_c.empty and 'flor_norm' in df_c.columns:
-        fc_stats = df_c.groupby(['flor_norm', 'color_norm']).agg(
-            aprov=('aprov', 'mean'),
-            dia_pico=('dia_pico', lambda x: int(round(x.mean())))
-        ).to_dict('index')
-        
-    f_stats = {}
-    if not df_c.empty and 'flor_norm' in df_c.columns:
-        f_stats = df_c.groupby('flor_norm').agg(
-            aprov=('aprov', 'mean'),
-            dia_pico=('dia_pico', lambda x: int(round(x.mean())))
-        ).to_dict('index')
-        
-    global_aprov = df_c['aprov'].mean() if not df_c.empty else 0.808
-    global_dia_pico = int(round(df_c['dia_pico'].mean())) if not df_c.empty else 93
-    global_stats = {
-        'aprov': global_aprov,
-        'dia_pico': global_dia_pico
-    }
-    
-    dyn_lower = {k.strip().lower(): v for k, v in dyn_curves.items()}
-    
-    return dyn_curves, dyn_lower, fc_stats, f_stats, global_stats
-
-def resolver_curva_variedad(variedad: str, flor: str, color: str, dyn_lower: dict, fc_stats: dict, f_stats: dict, global_stats: dict):
-    v_norm = str(variedad).strip().lower()
-    fl_norm = str(flor).strip().lower()
-    col_norm = str(color).strip().lower()
-    
-    if v_norm in dyn_lower:
-        v_data = dyn_lower[v_norm]
-        sc = sum(v_data.get(f'c{i}', 0) for i in range(1, 16))
-        if sc <= 0:
-            sc = v_data.get('aprov', 0)
-        if sc > 0:
-            dp = v_data.get('dia_pico', 90)
-            return sc, dp, 'Curva Histórica Real'
-            
-    if (fl_norm, col_norm) in fc_stats:
-        s = fc_stats[(fl_norm, col_norm)]
-        return s['aprov'], s['dia_pico'], f'Promedio Flor-Color ({flor} - {color})'
-        
-    if fl_norm in f_stats:
-        s = f_stats[fl_norm]
-        return s['aprov'], s['dia_pico'], f'Promedio Tipo de Flor ({flor})'
-        
-    return global_stats['aprov'], global_stats['dia_pico'], 'Promedio Global Finca'
+from app.services.pedido_domain import (
+    cargar_parametros_capacidad_general,
+    exportar_matriz_estandar_erp,
+    generar_rango_semanas_iso,
+    get_iso_week_string,
+    obtener_semanas_temporada_alta,
+    obtener_stats_jerarquicos,
+    resolver_curva_variedad,
+    sumar_semanas_iso,
+)
 
 @st.cache_data(ttl=180, show_spinner=False)
 def _calcular_forecast_52w_cached(db_version: int, alpha_cal: float, ciclos_cal: int):

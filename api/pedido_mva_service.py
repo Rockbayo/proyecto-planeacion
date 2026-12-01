@@ -19,7 +19,7 @@ def _load_plan_context(db: Session, corte_base: str = ""):
     from app.services.calibracion_service import cargar_parametros_calibrados
     from app.services.database_sync_service import obtener_plan_aprobado_df
     from app.services.ocupacion_service import calcular_ocupacion_semanal_52w
-    from app.ui.pedido_ui import (
+    from app.services.pedido_domain import (
         cargar_parametros_capacidad_general,
         get_iso_week_string,
         obtener_stats_jerarquicos,
@@ -353,7 +353,7 @@ def calcular_pedido_mensual(
     sem_inicio_firme: Optional[str] = None,
 ) -> dict:
     from app.services.forecast_service import isocalendar_to_string
-    from app.ui.pedido_ui import get_iso_week_string, resolver_curva_variedad
+    from app.services.pedido_domain import get_iso_week_string, resolver_curva_variedad
 
     ctx = _load_plan_context(db, corte_base=corte_base)
     df_plan = ctx["df_plan"]
@@ -442,7 +442,7 @@ def calcular_pedido_mensual(
 
 def calcular_pedido_extemporaneo(db: Session, corte_base: str = "", filtro_flor: str = "Todas") -> dict:
     from app.models.models import PedidoExtemporaneoSOP
-    from app.ui.pedido_ui import (
+    from app.services.pedido_domain import (
         get_iso_week_string,
         obtener_forecast_52w_completo,
         obtener_semanas_temporada_alta,
@@ -614,7 +614,7 @@ def calcular_cancelaciones(
 ) -> dict:
     from app.models.models import CancelacionSOP
     from app.services.database_sync_service import obtener_pedidos_consolidados_df
-    from app.ui.pedido_ui import (
+    from app.services.pedido_domain import (
         get_iso_week_string,
         obtener_forecast_52w_completo,
         resolver_curva_variedad,
@@ -815,7 +815,7 @@ def calcular_cancelaciones(
 
 
 def exportar_pedido_excel(db: Session, tipo: str, corte_base: str = "", sem_inicio_firme: Optional[str] = None) -> tuple[bytes, str]:
-    from app.ui.pedido_ui import exportar_matriz_estandar_erp
+    from app.services.pedido_domain import exportar_matriz_estandar_erp
 
     ctx = _load_plan_context(db, corte_base=corte_base)
     if tipo == "extemporaneo":
