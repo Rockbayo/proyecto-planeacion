@@ -45,7 +45,6 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
           </label>
         }
         <button type="button" class="apex-btn" (click)="exportCsv()">Exportar CSV</button>
-        <button type="button" class="apex-btn apex-btn-primary" (click)="sellar()">Congelar PER4</button>
       </div>
     </div>
 
@@ -54,7 +53,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
         <app-kpi-card label="Oferta de Cosecha" [value]="fmtInt(d.kpis.oferta_cosecha)" [subtitle]="d.horizonte + ' semanas'" icon="✿" accent="#10b981" status="optimal" />
         <app-kpi-card label="Plan Maestro Unificado" [value]="fmtInt(d.kpis.plan_maestro)" subtitle="Meta oficial acordada" icon="⇄" accent="#14b8a6" status="optimal" />
         <app-kpi-card label="Diferencia Neta" [value]="fmtSignedInt(d.kpis.diferencia_neta)" [delta]="fmtPct(d.kpis.cobertura_pct)" subtitle="cobertura" icon="±" accent="#3b82f6" [status]="d.kpis.diferencia_neta >= 0 ? 'optimal' : 'critical'" />
-        <app-kpi-card label="Gobernanza PER4" [value]="d.gobernanza['sellado'] ? 'Congelado' : 'Abierto'" [delta]="selloMsg() || (d.gobernanza['sellado'] ? 'Inmutable' : 'Editable')" [subtitle]="d.gobernanza['semana_corte'] || 'Semana en curso'" icon="◈" accent="#f59e0b" [status]="d.gobernanza['sellado'] ? 'sealed' : 'warning'" />
+        <app-kpi-card label="Gobernanza PER4" [value]="d.gobernanza['sellado'] ? 'Congelado' : 'Abierto'" [delta]="d.gobernanza['sellado'] ? 'Inmutable · Auto WF' : 'Se congela al generar WF'" [subtitle]="d.gobernanza['semana_corte'] || 'Semana en curso'" icon="◈" accent="#f59e0b" [status]="d.gobernanza['sellado'] ? 'sealed' : 'warning'" />
       </div>
 
       <div class="subtabs-bar">
@@ -608,16 +607,6 @@ export class BalanceSopComponent implements OnInit {
     }).subscribe(res => this.brechasData.set(res));
   }
 
-  sellar(): void {
-    this.api.sellarSnapshotPer4().subscribe({
-      next: () => {
-        this.selloMsg.set('Foto Sellada');
-        this.setHorizonte(this.data()?.horizonte ?? 52, this.modo());
-      },
-      error: () => this.selloMsg.set('Ya sellada'),
-    });
-  }
-
   onTemplatesSelected(ev: Event): void {
     const inp = ev.target as HTMLInputElement;
     this.selectedFiles.set(inp.files ? Array.from(inp.files) : []);
@@ -657,7 +646,8 @@ export class BalanceSopComponent implements OnInit {
         });
         this.readyTemplates.set(list);
         this.descargarPlantillasEscalonadas();
-        this.tplMsg.set(`${list.length} plantilla(s) llenas y descargadas con su nombre original`);
+        this.setHorizonte(this.data()?.horizonte ?? 52, this.modo());
+        this.tplMsg.set(`${list.length} plantilla(s) descargadas · PER4 congelado automáticamente`);
       },
       error: () => { this.tplLoading.set(false); this.tplMsg.set('Error al procesar plantillas'); },
     });

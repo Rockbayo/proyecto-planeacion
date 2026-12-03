@@ -864,10 +864,22 @@ async def post_m03_plantillas_procesar(
     if not resultados:
         raise HTTPException(status_code=400, detail="No se pudieron procesar las plantillas enviadas.")
 
+    # Congelación automática PER4 al generar archivos de carga a Webflowers
+    iso_hoy = date.today().isocalendar()
+    sem_iso_per4 = f"S{iso_hoy[0]}{iso_hoy[1]:02d}"
+    per4_congelado = False
+    try:
+        registrar_snapshot_per4(sem_iso_per4, db=db)
+        per4_congelado = True
+    except Exception as exc_per4:
+        logger.info("Snapshot PER4 %s ya existente o no modificado: %s", sem_iso_per4, exc_per4)
+
     if formato == "json":
         import base64
         return {
             "ok": True,
+            "per4_congelado": per4_congelado,
+            "per4_semana": sem_iso_per4,
             "files": [
                 {
                     "filename": os.path.basename(fname),
