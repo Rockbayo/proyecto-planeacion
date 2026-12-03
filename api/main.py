@@ -677,7 +677,7 @@ def get_m03_balance(
 
     tallos_w4_proj = float(df_fc[sem_w4_num].sum()) if sem_w4_num in df_fc.columns else 0.0
     gobernanza["semana_objetivo"] = sem_w4_lbl
-    gobernanza["tallos_per4"] = int(round(gobernanza.get("total_tallos") or 0)) if gobernanza.get("sellado") else int(round(tallos_w4_proj))
+    gobernanza["tallos_per4"] = int(round(tallos_w4_proj))
 
     cols_ok = [c for c in sems_h if c in df_fc.columns]
     plan_map = dict(zip(sems_h, plan_serie.get("serie_plan", []))) if plan_serie else {}
@@ -873,18 +873,42 @@ async def post_m03_plantillas_procesar(
     if not resultados:
         raise HTTPException(status_code=400, detail="No se pudieron procesar las plantillas enviadas.")
 
-    # Congelación automática PER4 al generar archivos de carga a Webflowers
+    # Congelación automática PER4 al generar archivos de carga a Webflowers (con la proyección exacta de hoy)
     iso_hoy = date.today().isocalendar()
     sem_iso_per4 = f"S{iso_hoy[0]}{iso_hoy[1]:02d}"
+    iso_w4 = (date.today() + timedelta(weeks=4)).isocalendar()
+    sem_w4_col = f"{iso_w4[0]}{iso_w4[1]:02d}"
+    sem_w4_lbl = f"S{sem_w4_col}"
     per4_congelado = False
     try:
-        registrar_snapshot_per4(sem_iso_per4, db=db)
         from sqlalchemy import text as _sqlt_p4
-        db.execute(_sqlt_p4("UPDATE snapshots_proyeccion_per4 SET estado_cierre = 'SELLADO_SABADO', ultima_actualizacion = CURRENT_TIMESTAMP WHERE semana_corte = :sem"), {"sem": sem_iso_per4})
-        db.commit()
-        per4_congelado = True
+        if sem_w4_col in df_fc.columns and "Variedad" in df_fc.columns:
+            batch_p4 = [
+                {
+                    "semana_corte": sem_iso_per4,
+                    "semana_objetivo": sem_w4_lbl,
+                    "variedad": str(r["Variedad"]).strip(),
+                    "tallos_proyectados": int(round(float(r[sem_w4_col] or 0))),
+                    "origen": "M03_WF_EXPORT",
+                }
+                for _, r in df_fc[["Variedad", sem_w4_col]].iterrows()
+                if str(r["Variedad"]).strip()
+            ]
+            if batch_p4:
+                db.execute(_sqlt_p4("""
+                    INSERT INTO snapshots_proyeccion_per4
+                    (semana_corte, semana_objetivo, variedad, tallos_proyectados, origen, estado_cierre, fecha_snapshot, ultima_actualizacion)
+                    VALUES (:semana_corte, :semana_objetivo, :variedad, :tallos_proyectados, :origen, 'SELLADO_SABADO', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    ON CONFLICT(semana_corte, semana_objetivo, variedad) DO UPDATE SET
+                        tallos_proyectados = excluded.tallos_proyectados,
+                        origen = excluded.origen,
+                        estado_cierre = 'SELLADO_SABADO',
+                        ultima_actualizacion = CURRENT_TIMESTAMP
+                """), batch_p4)
+                db.commit()
+                per4_congelado = True
     except Exception as exc_per4:
-        logger.info("Snapshot PER4 %s ya existente o no modificado: %s", sem_iso_per4, exc_per4)
+        logger.warning("No se pudo congelar PER4 %s: %s", sem_iso_per4, exc_per4)
 
     if formato == "json":
         import base64
