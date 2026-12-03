@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { SopApiService } from '../services/sop-api.service';
 import { AuthService } from '../services/auth.service';
+import { ApiCacheService } from '../services/api-cache.service';
 
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Proyección consolidada en 3 tramos, ocupación y cobertura corto plazo' },
@@ -219,6 +220,12 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
         </header>
 
         <main class="apex-canvas">
+          @if (apiCache.globalError(); as gErr) {
+            <div class="global-err-banner" role="alert">
+              <span>{{ gErr }}</span>
+              <button type="button" (click)="apiCache.clearError()" title="Cerrar">×</button>
+            </div>
+          }
           <router-outlet></router-outlet>
         </main>
       </div>
@@ -466,6 +473,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 export class ApexShellComponent implements OnInit, OnDestroy {
   readonly api = inject(SopApiService);
   readonly auth = inject(AuthService);
+  readonly apiCache = inject(ApiCacheService);
   private readonly router = inject(Router);
   readonly collapsed = signal(false);
   readonly currentPath = signal(this.extractPath(this.router.url));

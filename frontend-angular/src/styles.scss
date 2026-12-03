@@ -257,3 +257,67 @@ input[type="number"].apex-cell-input,
 }
 .ingor-credit.collapsed { justify-content: center; padding: 7px 6px; }
 .ingor-credit strong { color: #e2e8f0; font-weight: 700; }
+
+/* Clases utilitarias compartidas entre módulos S&OP */
+.subtabs-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--apex-border);
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.subtabs-bar {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  button {
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    padding: 4px 2px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--apex-muted-fg);
+    cursor: pointer;
+    &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
+  }
+}
+.tab-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+}
+.scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
+  tfoot tr.tot-row td { position: sticky; bottom: 0; background: var(--apex-muted); z-index: 2; border-top: 2px solid var(--apex-border); font-weight: 700; }
+}
+.compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
+.apex-select {
+  background: var(--apex-muted);
+  border: 1px solid var(--apex-border);
+  color: var(--apex-fg);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.apex-btn.primary {
+  background: var(--apex-primary);
+  color: #fff;
+  border-color: var(--apex-primary);
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+.loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
+.global-err-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 14px; margin-bottom: 10px; border-radius: 8px;
+  background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fca5a5; font-size: 12.5px; font-weight: 600;
+  button { background: transparent; border: 0; color: inherit; font-size: 16px; cursor: pointer; line-height: 1; }
+}

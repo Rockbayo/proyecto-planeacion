@@ -17,6 +17,7 @@ logger = logging.getLogger("ingor.api")
 from contextvars import ContextVar
 from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 import numpy as np
 import pandas as pd
@@ -73,6 +74,8 @@ app = FastAPI(
     version="4.0.0",
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:4200", "http://127.0.0.1:4200"],
@@ -80,6 +83,22 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+def _warmup_forecast_cache():
+    import threading
+
+    def _run():
+        try:
+            from app.core.database import SessionLocal
+            with SessionLocal() as db:
+                generar_forecast_3_tramos(db, horizonte_semanas=52)
+            logger.info("[WARMUP] Forecast 3 tramos precalentado en memoria.")
+        except Exception as exc:
+            logger.warning("[WARMUP] No se pudo precalentar forecast: %s", exc)
+
+    threading.Thread(target=_run, daemon=True).start()
 
 _CURRENT_ACTOR: ContextVar[dict] = ContextVar(
     "current_actor",

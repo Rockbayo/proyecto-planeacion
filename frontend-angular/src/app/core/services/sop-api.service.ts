@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
+import { ApiCacheService } from './api-cache.service';
 import {
   CapacidadOcupacionResponse,
   M01DashboardResponse,
@@ -11,7 +12,12 @@ import {
 @Injectable({ providedIn: 'root' })
 export class SopApiService {
   private readonly http = inject(HttpClient);
+  private readonly cache = inject(ApiCacheService);
   private readonly baseUrl = '/api';
+
+  private cachedGet<T>(url: string): Observable<T> {
+    return this.cache.getOrSet(url, () => this.http.get<T>(url));
+  }
 
   // Estado global de presentación (Signals)
   readonly sedeId = signal<string>('CH');
@@ -33,14 +39,14 @@ export class SopApiService {
   }
 
   getM01Dashboard(horizonte = 52): Observable<M01DashboardResponse> {
-    return this.http.get<M01DashboardResponse>(
+    return this.cachedGet<M01DashboardResponse>(
       `${this.baseUrl}/m01/dashboard?horizonte=${horizonte}&sede_id=${this.sedeId()}`
     );
   }
 
   getM02Precision(flor?: string): Observable<M02PrecisionResponse> {
     const fl = flor ? `&flor=${encodeURIComponent(flor)}` : '';
-    return this.http.get<M02PrecisionResponse>(
+    return this.cachedGet<M02PrecisionResponse>(
       `${this.baseUrl}/m02/precision?sede_id=${this.sedeId()}${fl}`
     );
   }
@@ -82,7 +88,7 @@ export class SopApiService {
     const params = new URLSearchParams({ horizonte: String(horizonte) });
     if (semInicio) params.set('sem_inicio', semInicio);
     if (semFin) params.set('sem_fin', semFin);
-    return this.http.get<M03BalanceResponse>(`${this.baseUrl}/m03/balance?${params.toString()}`);
+    return this.cachedGet<M03BalanceResponse>(`${this.baseUrl}/m03/balance?${params.toString()}`);
   }
 
   getM03Brechas(opts: { horizonte: number; semInicio?: string; semFin?: string; semana?: string; flor?: string; color?: string; granularidad: string }): Observable<any> {
@@ -92,7 +98,7 @@ export class SopApiService {
     if (opts.semana) params.set('semana', opts.semana);
     if (opts.flor) params.set('flor', opts.flor);
     if (opts.color) params.set('color', opts.color);
-    return this.http.get<any>(`${this.baseUrl}/m03/brechas?${params.toString()}`);
+    return this.cachedGet<any>(`${this.baseUrl}/m03/brechas?${params.toString()}`);
   }
 
   procesarPlantillasM03(files: File[]): Observable<{ ok: boolean; files: { filename: string; content_b64: string }[] }> {
@@ -113,7 +119,7 @@ export class SopApiService {
 
   getCapacidadOcupacion(bloque?: string): Observable<CapacidadOcupacionResponse> {
     const qs = bloque ? `?bloque=${encodeURIComponent(bloque)}` : '';
-    return this.http.get<CapacidadOcupacionResponse>(
+    return this.cachedGet<CapacidadOcupacionResponse>(
       `${this.baseUrl}/capacidad/ocupacion${qs}`
     );
   }
@@ -141,7 +147,7 @@ export class SopApiService {
     if (fechaHasta) params.set('fecha_hasta', fechaHasta);
     if (recienteDefault) params.set('reciente_default', 'true');
     const qs = params.toString() ? `?${params.toString()}` : '';
-    return this.http.get<any>(`${this.baseUrl}/capacidad/cedulas${qs}`);
+    return this.cachedGet<any>(`${this.baseUrl}/capacidad/cedulas${qs}`);
   }
 
   descargarCedulasPdf(bloque?: string, variedad?: string, q?: string, fechaDesde?: string, fechaHasta?: string): Observable<Blob> {
@@ -153,7 +159,7 @@ export class SopApiService {
   }
 
   getEnraizamiento(): Observable<any> {
-    return this.http.get<any>(`${this.baseUrl}/enraizamiento`);
+    return this.cachedGet<any>(`${this.baseUrl}/enraizamiento`);
   }
 
   uploadEnraizamientoEjecucion(file: File): Observable<any> {
@@ -171,11 +177,15 @@ export class SopApiService {
       }
     }
     const qs = params.toString() ? `?${params.toString()}` : '';
-    return this.http.get<any>(`${this.baseUrl}/enraizamiento/plano${qs}`);
+    const url = `${this.baseUrl}/enraizamiento/plano${qs}`;
+    if (opts?.['recargar_inv'] || opts?.['recargar_ejec']) {
+      return this.http.get<any>(url);
+    }
+    return this.cachedGet<any>(url);
   }
 
   getEnraizamientoHistorico(tipoRegistro: string): Observable<any> {
-    return this.http.get<any>(`${this.baseUrl}/enraizamiento/historico?tipo_registro=${encodeURIComponent(tipoRegistro)}`);
+    return this.cachedGet<any>(`${this.baseUrl}/enraizamiento/historico?tipo_registro=${encodeURIComponent(tipoRegistro)}`);
   }
 
   corregirHistoricoEnraizamiento(tipoRegistro: string, semana: string, rows: any[]): Observable<any> {
@@ -204,7 +214,7 @@ export class SopApiService {
 
   getEnraizamientoTrasplante(semana?: string): Observable<any> {
     const qs = semana ? `?semana=${encodeURIComponent(semana)}` : '';
-    return this.http.get<any>(`${this.baseUrl}/enraizamiento/trasplante${qs}`);
+    return this.cachedGet<any>(`${this.baseUrl}/enraizamiento/trasplante${qs}`);
   }
 
   descargarPlanoEnraizamientoPdf(semana: string): Observable<Blob> {
@@ -221,7 +231,7 @@ export class SopApiService {
 
   getPedidoMva(corteBase = ''): Observable<any> {
     const qs = corteBase ? `?corte_base=${encodeURIComponent(corteBase)}` : '';
-    return this.http.get<any>(`${this.baseUrl}/pedido-mva${qs}`);
+    return this.cachedGet<any>(`${this.baseUrl}/pedido-mva${qs}`);
   }
 
   calcularPedidoMensual(corteBase: string, semInicioFirme?: string): Observable<any> {
@@ -265,7 +275,7 @@ export class SopApiService {
     if (modo) params.set('modo', modo);
     if (festivos !== undefined) params.set('festivos', festivos);
     const qs = params.toString() ? `?${params.toString()}` : '';
-    return this.http.get<any>(`${this.baseUrl}/corte-diario${qs}`);
+    return this.cachedGet<any>(`${this.baseUrl}/corte-diario${qs}`);
   }
 
   guardarTemporadasCorte(temporadas: any[]): Observable<any> {
@@ -283,7 +293,7 @@ export class SopApiService {
     if (semDesde) params.set('sem_desde', semDesde);
     if (semHasta) params.set('sem_hasta', semHasta);
     const qs = params.toString() ? `?${params.toString()}` : '';
-    return this.http.get<any>(`${this.baseUrl}/curvas${qs}`);
+    return this.cachedGet<any>(`${this.baseUrl}/curvas${qs}`);
   }
 
   guardarCorteLuzCurvas(cambios: Array<{ nombre: string; corte_luz: number }>): Observable<any> {
@@ -291,7 +301,7 @@ export class SopApiService {
   }
 
   getActas(): Observable<any> {
-    return this.http.get<any>(`${this.baseUrl}/actas`);
+    return this.cachedGet<any>(`${this.baseUrl}/actas`);
   }
 
   redistribuirPlanMva(): Observable<any> {
@@ -328,7 +338,7 @@ export class SopApiService {
   }
 
   getParametrizacion(): Observable<any> {
-    return this.http.get<any>(`${this.baseUrl}/parametrizacion`);
+    return this.cachedGet<any>(`${this.baseUrl}/parametrizacion`);
   }
 
   guardarConfigCapacidad(metaFinca: Record<string, number>): Observable<any> {
@@ -375,7 +385,7 @@ export class SopApiService {
   }
 
   getUsuariosRbac(): Observable<any> {
-    return this.http.get<any>(`${this.baseUrl}/usuarios`);
+    return this.cachedGet<any>(`${this.baseUrl}/usuarios`);
   }
 
   guardarRolRbac(payload: { nombre: string; descripcion: string; modulos: string[]; es_nuevo: boolean }): Observable<any> {
