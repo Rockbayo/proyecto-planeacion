@@ -160,6 +160,7 @@ class OperacionGobernanzaConfig(Base):
     alpha_global_default = Column(Float, nullable=False, default=1.0)
     num_ciclos_global_default = Column(Integer, nullable=False, default=6)
     iteraciones_calibracion = Column(Integer, nullable=False, default=4000)
+    meta_wape_pct = Column(Float, nullable=False, default=18.0)
 
     # Parámetros Agroclimáticos para Motor Predictivo ML
     temp_base_gdd = Column(Float, nullable=False, default=10.0)

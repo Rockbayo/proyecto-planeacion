@@ -102,8 +102,8 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
         </div>
 
         <app-ibcs-chart-wrapper
-          title="WAPE Vigente vs Meta S&amp;OP (18,0%)"
-          subtitle="Comparativa contra el umbral de excelencia corporativa (18,0%)"
+          [title]="'WAPE Vigente vs Meta S&OP (' + fmtDec1(d.meta_wape_pct) + '%)'"
+          [subtitle]="'Comparativa contra el umbral parametrizado (' + fmtDec1(d.meta_wape_pct) + '%)'"
           [options]="wapeChart()"
           [height]="225" />
       </div>
@@ -170,7 +170,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <h3 class="card-title">Plano de Camas Piloto (Bloques &ge; 90% Sembrados)</h3>
               <p class="card-sub" style="margin-bottom: 0;">
                 @if (planoPiloto(); as pl) {
-                  <span>{{ pl.semana_iso }} · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (muestra &times;1/var., &times;2 en Summer) · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s) [{{ (pl.bloques_aptos || []).join(', ') }}]</span>
+                  <span>{{ pl.semana_iso }} · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (&times;2 Top 5 WAPE, &times;1 resto) · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s) [{{ (pl.bloques_aptos || []).join(', ') }}]</span>
                 } @else {
                   <span>Selecciona aleatoriamente camas piloto en bloques &ge; 90% sembrados</span>
                 }
@@ -306,7 +306,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <p>
                 {{ pl.bloque_filtro ? ('Bloque ' + pl.bloque_filtro) : ('Bloques ' + (pl.bloques_aptos || []).join(', ')) }}
                 · <strong>{{ pl.total_camas }} camas</strong>
-                · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (muestra &times;{{ pl.camas_por_variedad }}/var.)
+                · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (&times;2 Top 5 WAPE, &times;1 resto)
               </p>
             </div>
             <div class="yoy-tools">

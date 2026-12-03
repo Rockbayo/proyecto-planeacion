@@ -458,9 +458,21 @@ def get_m01_dashboard(
     })
 
 
+def _get_meta_wape_pct(db: Session) -> float:
+    try:
+        from app.models.config_models import OperacionGobernanzaConfig
+        g = db.query(OperacionGobernanzaConfig).first()
+        val = float(getattr(g, "meta_wape_pct", 18.0) or 18.0)
+        return val if val > 0 else 18.0
+    except Exception:
+        return 18.0
+
+
 def _calcular_foco_piloto_variedades(db: Session) -> list[dict]:
     from app.services.calibracion_service import inicializar_o_cargar_datalake
 
+    meta_wape = _get_meta_wape_pct(db)
+    umbral_vig = min(12.0, round(meta_wape * 0.67, 1))
     foco_piloto: list[dict] = []
     try:
         df_fp = inicializar_o_cargar_datalake(db=db)
@@ -479,9 +491,9 @@ def _calcular_foco_piloto_variedades(db: Session) -> list[dict]:
                     ult_real = float(ult["Real_Recepcionado"])
                     ult_est = float(ult["Estimado_Proyectado"])
                     ult_desv = round(((ult_real - ult_est) / ult_est * 100.0) if ult_est > 0 else 0.0, 1)
-                    if wape_v > 18.0 or n_sems < 4 or abs(ult_desv) > 15.0:
+                    if wape_v > meta_wape or n_sems < 4 or abs(ult_desv) > 15.0:
                         nivel, accion = "PRIORITARIA", "Tomar cama piloto (alta dispersión)"
-                    elif wape_v > 12.0:
+                    elif wape_v > umbral_vig:
                         nivel, accion = "VIGILANCIA", "Alternar ciclo"
                     else:
                         nivel, accion = "ESTABLE", "Omitible este ciclo"
@@ -530,8 +542,14 @@ def _generar_plano_camas_piloto(
     tot_finca_camas = sum(int(r[1] or 0) for r in occ_rows)
     tot_finca_semb = sum(int(r[2] or 0) for r in occ_rows)
     ocupacion_finca_pct = round((tot_finca_semb / tot_finca_camas * 100.0) if tot_finca_camas > 0 else 0.0, 1)
-    es_summer_actual = "summer" in str(clasificar_temporada_oficial_sop(int(isocalendar_to_string(date.today())), saved_seasons)).lower()
-    camas_objetivo = 2 if (es_summer_actual and ocupacion_finca_pct < 75.0) else 1
+    top5_wape_vars = {
+        str(r["variedad"]).strip().lower()
+        for r in sorted(
+            [x for x in foco_list if x.get("wape_pct") is not None],
+            key=lambda x: -float(x["wape_pct"]),
+        )[:5]
+    }
+    camas_objetivo = 2 if top5_wape_vars else 1
 
     bloques_occ: dict[str, float] = {}
     bloques_aptos: set[str] = set()
@@ -612,6 +630,18 @@ def _generar_plano_camas_piloto(
             "camas_disponibles": 0,
         })
 
+    # Top 5 de mayor WAPE entre las variedades realmente presentes en los bloques aptos
+    top5_wape_vars = {
+        v_low for v_low, _ in sorted(
+            [
+                (vc.lower(), foco_map[vc.lower()]["wape_pct"])
+                for vc in por_var_blq.keys()
+                if vc.lower() in foco_map and foco_map[vc.lower()].get("wape_pct") is not None
+            ],
+            key=lambda x: -float(x[1]),
+        )[:5]
+    }
+
     # Regla de no-cruce (< 21 días entre bloques): concentrar ventanas simultáneas en 1 bloque por ventana
     # manteniendo cobertura de todas las variedades
     seleccion: list[dict] = []
@@ -658,7 +688,7 @@ def _generar_plano_camas_piloto(
             if not pool:
                 continue
 
-            k = min(2 if ("summer" in str(pool[0].get("temporada_corte", "")).lower()) else 1, len(pool))
+            k = min(2 if (var_clean.lower() in top5_wape_vars) else 1, len(pool))
             for cand in rng.sample(pool, k):
                 elegida = dict(cand)
                 elegida["camas_disponibles"] = len(candidatos)
@@ -756,7 +786,7 @@ def get_m02_precision(
         "auditoria_consistencia": audit_cons,
         "comparativo_yoy": comparativo_yoy,
         "foco_piloto_variedades": foco_piloto,
-        "meta_wape_pct": 18.0,
+        "meta_wape_pct": _get_meta_wape_pct(db),
     })
 
 
@@ -2653,6 +2683,7 @@ def get_parametrizacion(db: Session = Depends(get_db)):
         "minimo_compensacion_esquejes": float(g.minimo_compensacion_esquejes or 5200),
         "alpha_global_default": float(g.alpha_global_default or 0.5),
         "iteraciones_calibracion": int(g.iteraciones_calibracion or 4000),
+        "meta_wape_pct": float(getattr(g, "meta_wape_pct", 18.0) or 18.0),
         "festivos": festivos_list,
     }
 
@@ -2827,7 +2858,7 @@ def post_parametrizacion_gobernanza(payload: dict = Body(...), db: Session = Dep
     for ik in ("horizonte_corto_plazo_semanas", "horizonte_mediano_plazo_semanas", "horizonte_largo_plazo_semanas", "semanas_piedra", "iteraciones_calibracion"):
         if ik in payload and payload[ik] is not None:
             setattr(g, ik, _parse_num(payload[ik], ik, as_int=True))
-    for fk in ("buffer_cap_pct", "tolerancia_cancelacion_pct", "umbral_diferencia_despreciable", "minimo_compensacion_esquejes", "alpha_global_default"):
+    for fk in ("buffer_cap_pct", "tolerancia_cancelacion_pct", "umbral_diferencia_despreciable", "minimo_compensacion_esquejes", "alpha_global_default", "meta_wape_pct"):
         if fk in payload and payload[fk] is not None:
             setattr(g, fk, _parse_num(payload[fk], fk))
     db.commit()

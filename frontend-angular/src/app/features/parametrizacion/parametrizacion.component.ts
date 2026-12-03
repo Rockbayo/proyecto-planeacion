@@ -278,6 +278,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <label class="fld"><span>Mín. Cama Completa</span><input type="number" [(ngModel)]="gob.minimo_compensacion_esquejes" /></label>
               <label class="fld"><span>Alpha Respaldo</span><input type="number" step="0.05" [(ngModel)]="gob.alpha_global_default" /></label>
               <label class="fld"><span>Iteraciones ML</span><input type="number" [(ngModel)]="gob.iteraciones_calibracion" /></label>
+              <label class="fld"><span>Meta WAPE (%)</span><input type="number" step="0.5" [(ngModel)]="gob.meta_wape_pct" /></label>
             </div>
           </div>
 
