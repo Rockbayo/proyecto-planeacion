@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Subject, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { fmtInt } from '../../core/utils/formatters';
@@ -331,6 +333,8 @@ export class UsuariosComponent implements OnInit {
   editRoleDesc = '';
   readonly editRoleModules = signal<string[]>([]);
   readonly editRoleIsSystem = signal(true);
+  readonly saving = signal(false);
+  private readonly load$ = new Subject<void>();
 
   readonly fmtInt = fmtInt;
 
@@ -352,20 +356,29 @@ export class UsuariosComponent implements OnInit {
     );
   });
 
+  constructor() {
+    this.load$
+      .pipe(
+        switchMap(() => this.api.getUsuariosRbac()),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        this.data.set(res);
+        const roles = res?.roles || [];
+        if (roles.length && (!this.editRoleName() || !roles.some((r: any) => r.nombre === this.editRoleName()))) {
+          this.seleccionarRol(roles[0].nombre);
+        } else if (this.editRoleName()) {
+          this.seleccionarRol(this.editRoleName());
+        }
+      });
+  }
+
   ngOnInit(): void {
     this.cargar();
   }
 
   cargar(): void {
-    this.api.getUsuariosRbac().subscribe(res => {
-      this.data.set(res);
-      const roles = res?.roles || [];
-      if (roles.length && (!this.editRoleName() || !roles.some((r: any) => r.nombre === this.editRoleName()))) {
-        this.seleccionarRol(roles[0].nombre);
-      } else if (this.editRoleName()) {
-        this.seleccionarRol(this.editRoleName());
-      }
-    });
+    this.load$.next();
   }
 
   seleccionarRol(nombre: string): void {
@@ -393,6 +406,8 @@ export class UsuariosComponent implements OnInit {
       this.toast('Usuario y contraseña requeridos', true);
       return;
     }
+    if (this.saving()) return;
+    this.saving.set(true);
     this.api.crearUsuarioParametrizacion({
       username: this.nuUsername.trim(),
       nombre_completo: this.nuNombre.trim() || this.nuUsername.trim(),
@@ -402,6 +417,7 @@ export class UsuariosComponent implements OnInit {
       password: this.nuPassword.trim(),
     }).subscribe({
       next: () => {
+        this.saving.set(false);
         this.nuUsername = '';
         this.nuNombre = '';
         this.nuEmail = '';
@@ -409,19 +425,22 @@ export class UsuariosComponent implements OnInit {
         this.toast('Usuario creado correctamente');
         this.cargar();
       },
-      error: err => this.toast(err?.error?.detail || 'Error creando usuario', true),
+      error: err => { this.saving.set(false); this.toast(err?.error?.detail || 'Error creando usuario', true); },
     });
   }
 
   actualizarUsuario(userId: number, patch: { rol?: string; sede_codigo?: string; activo?: boolean; password?: string }): void {
+    if (this.saving()) return;
+    this.saving.set(true);
     this.api.actualizarUsuarioParametrizacion(userId, patch).subscribe({
       next: () => {
+        this.saving.set(false);
         this.resetUserId.set(null);
         this.resetPassword = '';
         this.toast('Usuario actualizado');
         this.cargar();
       },
-      error: () => this.toast('Error actualizando usuario', true),
+      error: () => { this.saving.set(false); this.toast('Error actualizando usuario', true); },
     });
   }
 
@@ -434,6 +453,8 @@ export class UsuariosComponent implements OnInit {
   }
 
   crearRol(): void {
+    if (!this.newRoleName.trim() || this.saving()) return;
+    this.saving.set(true);
     this.api.guardarRolRbac({
       nombre: this.newRoleName.trim(),
       descripcion: this.newRoleDesc.trim(),
@@ -441,16 +462,19 @@ export class UsuariosComponent implements OnInit {
       es_nuevo: true,
     }).subscribe({
       next: res => {
+        this.saving.set(false);
         this.newRoleName = '';
         this.newRoleDesc = '';
         this.toast(res?.mensaje || 'Rol creado');
         this.cargar();
       },
-      error: err => this.toast(err?.error?.detail || 'Error creando rol', true),
+      error: err => { this.saving.set(false); this.toast(err?.error?.detail || 'Error creando rol', true); },
     });
   }
 
   guardarPermisosRol(): void {
+    if (this.saving()) return;
+    this.saving.set(true);
     this.api.guardarRolRbac({
       nombre: this.editRoleName(),
       descripcion: this.editRoleDesc.trim(),
@@ -458,21 +482,26 @@ export class UsuariosComponent implements OnInit {
       es_nuevo: false,
     }).subscribe({
       next: res => {
+        this.saving.set(false);
         this.toast(res?.mensaje || 'Permisos guardados');
         this.cargar();
       },
-      error: err => this.toast(err?.error?.detail || 'Error guardando permisos', true),
+      error: err => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando permisos', true); },
     });
   }
 
   eliminarRol(): void {
-    this.api.eliminarRolRbac(this.editRoleName()).subscribe({
+    const rol = this.editRoleName();
+    if (!rol || this.saving() || !window.confirm(`¿Eliminar definitivamente el rol "${rol}"?`)) return;
+    this.saving.set(true);
+    this.api.eliminarRolRbac(rol).subscribe({
       next: res => {
+        this.saving.set(false);
         this.editRoleName.set('');
         this.toast(res?.mensaje || 'Rol eliminado');
         this.cargar();
       },
-      error: err => this.toast(err?.error?.detail || 'Error eliminando rol', true),
+      error: err => { this.saving.set(false); this.toast(err?.error?.detail || 'Error eliminando rol', true); },
     });
   }
 

@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Subject, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
@@ -414,7 +416,9 @@ export class ParametrizacionComponent implements OnInit {
   readonly tab = signal<'identidad' | 'cultivos' | 'infra' | 'mano' | 'gobernanza'>('identidad');
   readonly msg = signal('');
   readonly msgErr = signal(false);
+  readonly saving = signal(false);
   readonly confirmarEliminarCultivo = signal(false);
+  private readonly load$ = new Subject<void>();
   readonly logoVer = signal(Date.now());
   readonly logoPreviewUrl = () => `/api/parametrizacion/logo?v=${this.logoVer()}`;
   readonly uploadMsg = signal('');
@@ -433,20 +437,29 @@ export class ParametrizacionComponent implements OnInit {
     (this.data()?.cultivos || []).filter((c: any) => c.activa).map((c: any) => c.nombre).join(', ') || '-'
   );
 
+  constructor() {
+    this.load$
+      .pipe(
+        switchMap(() => this.api.getParametrizacion()),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        this.data.set(res);
+        this.brand = { ...(res.brand || {}) };
+        this.sede = { ...(res.sede || {}) };
+        this.gob = { ...(res.gobernanza || {}) };
+        if ((res.cultivos || []).length && !this.cultivoEdit.nombre) {
+          this.seleccionarCultivo(res.cultivos[0]);
+        }
+      });
+  }
+
   ngOnInit(): void {
     this.cargar();
   }
 
   cargar(): void {
-    this.api.getParametrizacion().subscribe(res => {
-      this.data.set(res);
-      this.brand = { ...(res.brand || {}) };
-      this.sede = { ...(res.sede || {}) };
-      this.gob = { ...(res.gobernanza || {}) };
-      if ((res.cultivos || []).length && !this.cultivoEdit.nombre) {
-        this.seleccionarCultivo(res.cultivos[0]);
-      }
-    });
+    this.load$.next();
   }
 
   seleccionarCultivo(c: any): void {
@@ -463,9 +476,11 @@ export class ParametrizacionComponent implements OnInit {
   }
 
   guardarIdentidad(): void {
+    if (this.saving()) return;
+    this.saving.set(true);
     this.api.guardarIdentidadParam(this.brand).subscribe({
-      next: () => { this.toast('Identidad y marca guardadas'); this.api.loadBrand(); this.cargar(); },
-      error: () => this.toast('Error guardando identidad', true),
+      next: () => { this.saving.set(false); this.toast('Identidad y marca guardadas'); this.api.loadBrand(); this.cargar(); },
+      error: () => { this.saving.set(false); this.toast('Error guardando identidad', true); },
     });
   }
 
@@ -486,44 +501,54 @@ export class ParametrizacionComponent implements OnInit {
   }
 
   guardarCultivo(): void {
+    if (this.saving()) return;
+    this.saving.set(true);
     this.api.guardarCultivoParam(this.cultivoEdit).subscribe({
-      next: () => { this.toast('Parámetros de cultivo guardados'); this.cargar(); },
-      error: err => this.toast(err?.error?.detail || 'Error guardando cultivo', true),
+      next: () => { this.saving.set(false); this.toast('Parámetros de cultivo guardados'); this.cargar(); },
+      error: err => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando cultivo', true); },
     });
   }
 
   eliminarCultivo(): void {
     const cid = Number(this.cultivoEdit?.id);
     this.confirmarEliminarCultivo.set(false);
-    if (!cid) return;
+    if (!cid || this.saving()) return;
+    this.saving.set(true);
     this.api.eliminarCultivoParam(cid).subscribe({
       next: () => {
+        this.saving.set(false);
         this.toast(`Cultivo '${this.cultivoEdit.nombre}' eliminado`);
         this.cultivoEdit = {};
         this.cargar();
       },
-      error: err => this.toast(err?.error?.detail || 'No se pudo eliminar el cultivo', true),
+      error: err => { this.saving.set(false); this.toast(err?.error?.detail || 'No se pudo eliminar el cultivo', true); },
     });
   }
 
   guardarInfraestructura(): void {
+    if (this.saving()) return;
+    this.saving.set(true);
     this.api.guardarInfraestructuraParam(this.sede).subscribe({
-      next: () => { this.toast('Infraestructura y capacidad guardadas'); this.cargar(); },
-      error: () => this.toast('Error guardando infraestructura', true),
+      next: () => { this.saving.set(false); this.toast('Infraestructura y capacidad guardadas'); this.cargar(); },
+      error: () => { this.saving.set(false); this.toast('Error guardando infraestructura', true); },
     });
   }
 
   guardarManoObra(): void {
+    if (this.saving()) return;
+    this.saving.set(true);
     this.api.guardarManoObraParam(this.gob).subscribe({
-      next: () => { this.toast('Jornadas y rendimientos guardados'); this.cargar(); },
-      error: () => this.toast('Error guardando mano de obra', true),
+      next: () => { this.saving.set(false); this.toast('Jornadas y rendimientos guardados'); this.cargar(); },
+      error: () => { this.saving.set(false); this.toast('Error guardando mano de obra', true); },
     });
   }
 
   guardarGobernanza(): void {
+    if (this.saving()) return;
+    this.saving.set(true);
     this.api.guardarGobernanzaParam(this.gob).subscribe({
-      next: () => { this.toast('Reglas de gobernanza guardadas'); this.cargar(); },
-      error: () => this.toast('Error guardando gobernanza', true),
+      next: () => { this.saving.set(false); this.toast('Reglas de gobernanza guardadas'); this.cargar(); },
+      error: () => { this.saving.set(false); this.toast('Error guardando gobernanza', true); },
     });
   }
 
