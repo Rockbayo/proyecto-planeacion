@@ -154,6 +154,53 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           <div echarts [options]="yoyChart()" [autoResize]="true" class="yoy-echarts"></div>
         </div>
       }
+
+      @if (focoPiloto().length > 0) {
+        <div class="apex-card section-gap">
+          <div class="yoy-head">
+            <div>
+              <h3 class="card-title">Foco de Camas Piloto por Variedad (WAPE últimas 12 sem.)</h3>
+              <p class="card-sub" style="margin-bottom: 0;">
+                Prioriza la captura en variedades de alta dispersión y libera mano de obra en variedades estables
+              </p>
+            </div>
+            <div class="yoy-tools">
+              <app-status-badge [label]="focoResumen().prioritarias + ' prioritarias'" status="warning" [dot]="true" />
+              <app-status-badge [label]="focoResumen().estables + ' estables omitibles'" status="optimal" [dot]="true" />
+            </div>
+          </div>
+          <div class="apex-table-wrap foco-scroll">
+            <table class="apex-table">
+              <thead>
+                <tr>
+                  <th>Variedad</th>
+                  <th>Flor</th>
+                  <th class="num">Sem.</th>
+                  <th class="num">WAPE %</th>
+                  <th class="num">Últ. Desvío</th>
+                  <th>Acción Piloto</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of focoPiloto(); track row.variedad) {
+                  <tr>
+                    <td><strong>{{ row.variedad }}</strong></td>
+                    <td>{{ row.flor }}</td>
+                    <td class="num">{{ row.semanas }}</td>
+                    <td class="num"><strong>{{ fmtPct(row.wape_pct) }}</strong></td>
+                    <td class="num">{{ (row.ultima_desv_pct >= 0 ? '+' : '') + fmtDec1(row.ultima_desv_pct) }}%</td>
+                    <td>
+                      <app-status-badge
+                        [label]="row.accion"
+                        [status]="row.nivel === 'PRIORITARIA' ? 'warning' : (row.nivel === 'ESTABLE' ? 'optimal' : 'neutral')" />
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
     } @else {
       <div class="apex-card loading-box">Cargando telemetría de precisión y calibración...</div>
     }
@@ -212,6 +259,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     .yoy-echarts { flex: 1; min-height: 140px; width: 100%; }
     .yoy-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
     .yoy-tools { display: flex; align-items: center; gap: 8px; }
+    .foco-scroll { max-height: 240px; overflow-y: auto; margin-top: 8px; }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
@@ -230,6 +278,19 @@ export class PrecisionCalibracionComponent implements OnInit {
     const d: any = this.data();
     const y = d?.comparativo_yoy;
     return y?.semanas?.length ? y : null;
+  });
+
+  readonly focoPiloto = computed<any[]>(() => {
+    const d: any = this.data();
+    return d?.foco_piloto_variedades || [];
+  });
+
+  readonly focoResumen = computed(() => {
+    const rows = this.focoPiloto();
+    return {
+      prioritarias: rows.filter(r => r.nivel === 'PRIORITARIA').length,
+      estables: rows.filter(r => r.nivel === 'ESTABLE').length,
+    };
   });
 
   readonly yoyChart = computed<EChartsOption>(() => {

@@ -720,6 +720,40 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
 
     # 3. Datos de evaluación de la semana objetivo desde Webflowers
     semana_objetivo = str(df_wf['Semana_Estimada'].iloc[0])
+    cal_vigente = cargar_parametros_calibrados()
+
+    def _evaluar_punto(alpha_v: float, n_v: int, items, tot_r_eval: float, tot_r_hold: float, tot_r_train: float, has_hold: bool):
+        fc_sim = {}
+        err_abs = 0.0
+        err_hold = 0.0
+        err_train = 0.0
+        tot_fc = 0.0
+        for vn, est_val, real_val, is_h in items:
+            if vn in hist_cache and n_v in hist_cache[vn]['by_n']:
+                c_info = hist_cache[vn]
+                aprov_h = c_info['aprov_hist']
+                aprov_n = c_info['by_n'][n_v]['aprov_n']
+                aprov_suav = (aprov_n * alpha_v) + (aprov_h * (1.0 - alpha_v))
+                factor = (aprov_suav / aprov_h) if aprov_h > 0 else 1.0
+                factor = max(0.5, min(1.5, factor))
+                f_val = est_val * factor
+            else:
+                f_val = est_val
+            fc_sim[vn] = f_val
+            ae = abs(real_val - f_val)
+            err_abs += ae
+            if is_h:
+                err_hold += ae
+            else:
+                err_train += ae
+            tot_fc += f_val
+        wape_v = (err_abs / tot_r_eval * 100.0) if tot_r_eval > 0 else 999.0
+        if has_hold and tot_r_hold > 0 and tot_r_train > 0:
+            score_v = 0.70 * (err_hold / tot_r_hold * 100.0) + 0.30 * (err_train / tot_r_train * 100.0)
+        else:
+            score_v = wape_v
+        bias_v = ((tot_fc - tot_r_eval) / tot_r_eval * 100.0) if tot_r_eval > 0 else 999.0
+        return score_v, wape_v, bias_v, err_abs, fc_sim
 
     flores_a_evaluar = ['Cushion', 'Daisy', 'Novelty', 'Global']
     res_por_flor = {}
@@ -750,80 +784,109 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
         tot_real_hold = sum(rv for _, _, rv, is_h in sub_items if is_h)
         tot_real_train = sum(rv for _, _, rv, is_h in sub_items if not is_h)
 
-        mejor_score = float('inf')
-        mejor_wape = float('inf')
-        mejor_params = (0.5, 9)
-        mejor_bias = 0.0
-        mejor_fc_map = {}
-        mejor_err_tallos = 0.0
+        # Presupuesto dinámico según WAPE vigente del segmento (A+B+C)
+        seg_vig = cal_vigente.get('global', {}) if target == 'Global' else cal_vigente.get('por_flor', {}).get(target, {})
+        wape_vig_prev = float(seg_vig.get('wape_%') or 99.0)
+        alpha_vig = float(seg_vig.get('alpha') or 0.5)
+        n_vig = max(3, min(20, int(seg_vig.get('num_ciclos') or 9)))
 
-        for alpha in grid_alphas:
-            for N in grid_ciclos:
-                total_simulaciones_count += 1
-                fc_sim = {}
-                err_abs = 0.0
-                err_hold = 0.0
-                err_train = 0.0
-                tot_fc = 0.0
+        if wape_vig_prev <= 12.0:
+            estrategia = "Ligero"
+            coarse_alphas = [0.10, 0.25, 0.40, 0.55, 0.70, 0.85]
+            coarse_ciclos = [3, 6, 9, 12, 16, 20]
+            top_k = 2
+        elif wape_vig_prev <= 18.0:
+            estrategia = "Estándar"
+            coarse_alphas = [round(0.05 + i * 0.80 / 9, 3) for i in range(10)]
+            coarse_ciclos = [3, 5, 7, 9, 12, 15, 18, 20]
+            top_k = 2
+        else:
+            estrategia = "Profundo"
+            coarse_alphas = [round(0.05 + i * 0.80 / 14, 3) for i in range(15)]
+            coarse_ciclos = [3, 5, 7, 9, 11, 13, 15, 17, 20]
+            top_k = 3
 
-                for vn, est_val, real_val, is_h in sub_items:
-                    if vn in hist_cache and N in hist_cache[vn]['by_n']:
-                        c_info = hist_cache[vn]
-                        aprov_h = c_info['aprov_hist']
-                        aprov_n = c_info['by_n'][N]['aprov_n']
-                        aprov_suav = (aprov_n * alpha) + (aprov_h * (1.0 - alpha))
-                        factor = (aprov_suav / aprov_h) if aprov_h > 0 else 1.0
-                        factor = max(0.5, min(1.5, factor))
-                        f_val = est_val * factor
-                    else:
-                        f_val = est_val
+        evaluados = {}
 
-                    fc_sim[vn] = f_val
-                    ae = abs(real_val - f_val)
-                    err_abs += ae
-                    if is_h:
-                        err_hold += ae
-                    else:
-                        err_train += ae
-                    tot_fc += f_val
+        def _reg(a_v: float, n_v: int):
+            nonlocal total_simulaciones_count
+            key = (round(a_v, 3), int(n_v))
+            if key in evaluados:
+                return evaluados[key]
+            total_simulaciones_count += 1
+            sc, wp, bs, ea, fc = _evaluar_punto(
+                key[0], key[1], sub_items, tot_real_eval, tot_real_hold, tot_real_train, bool(sem_holdout)
+            )
+            evaluados[key] = (sc, wp, bs, ea, fc)
+            iteraciones_todas.append({
+                "Flor": target,
+                "flor": target,
+                "iteracion": len(iteraciones_todas) + 1,
+                "alpha": round(key[0], 2),
+                "ponderacion_%": int(round(key[0] * 100)),
+                "num_ciclos": key[1],
+                "wape_%": round(wp, 2),
+                "bias_%": round(bs, 2),
+                "error_tallos": int(round(ea))
+            })
+            return evaluados[key]
 
-                wape = (err_abs / tot_real_eval * 100.0) if tot_real_eval > 0 else 999.0
-                if sem_holdout and tot_real_hold > 0 and tot_real_train > 0:
-                    wape_hold = err_hold / tot_real_hold * 100.0
-                    wape_train = err_train / tot_real_train * 100.0
-                    score_eval = 0.70 * wape_hold + 0.30 * wape_train
-                else:
-                    score_eval = wape
-                bias = ((tot_fc - tot_real_eval) / tot_real_eval * 100.0) if tot_real_eval > 0 else 999.0
+        # Asegurar evaluación exacta del parámetro vigente como línea base
+        sc_vig, wp_vig, bs_vig, ea_vig, fc_vig = _reg(alpha_vig, n_vig)
 
-                iteraciones_todas.append({
-                    "Flor": target,
-                    "flor": target,
-                    "iteracion": len(iteraciones_todas) + 1,
-                    "alpha": round(alpha, 2),
-                    "ponderacion_%": int(round(alpha * 100)),
-                    "num_ciclos": int(N),
-                    "wape_%": round(wape, 2),
-                    "bias_%": round(bias, 2),
-                    "error_tallos": int(round(err_abs))
-                })
+        # Fase 1: Exploración gruesa
+        for a in coarse_alphas:
+            for n in coarse_ciclos:
+                if n in grid_ciclos:
+                    _reg(a, n)
 
-                if score_eval < mejor_score:
-                    mejor_score = score_eval
-                    mejor_wape = wape
-                    mejor_params = (alpha, N)
-                    mejor_bias = bias
-                    mejor_fc_map = fc_sim
-                    mejor_err_tallos = err_abs
+        # Fase 2: Refinamiento local alrededor de los top_k candidatos + Early Stopping
+        top_cands = sorted(evaluados.items(), key=lambda kv: kv[1][0])[:top_k]
+        best_so_far = top_cands[0][1][0]
+        for (a0, n0), _ in top_cands:
+            prev_best = best_so_far
+            for da in (-0.06, -0.04, -0.02, 0.0, 0.02, 0.04, 0.06):
+                a_c = round(max(0.05, min(0.85, a0 + da)), 3)
+                for dn in (-2, -1, 0, 1, 2):
+                    n_c = max(3, min(20, n0 + dn))
+                    if n_c in grid_ciclos:
+                        sc_c = _reg(a_c, n_c)[0]
+                        if sc_c < best_so_far:
+                            best_so_far = sc_c
+            if (prev_best - best_so_far) < 0.10 and len(evaluados) >= 40:
+                break
+
+        # Filtro de estabilidad vecinal (C) + Histéresis mínima de 0.30 pp frente al vigente
+        mejor_key = (round(alpha_vig, 3), int(n_vig))
+        mejor_vec_score = float('inf')
+        for (a_k, n_k), (sc_k, _, _, _, _) in evaluados.items():
+            vecinos = [
+                v[0] for (ak2, nk2), v in evaluados.items()
+                if abs(ak2 - a_k) <= 0.045 and abs(nk2 - n_k) <= 1
+            ]
+            vec_score = sum(vecinos) / len(vecinos) if vecinos else sc_k
+            if vec_score < mejor_vec_score:
+                mejor_vec_score = vec_score
+                mejor_key = (a_k, n_k)
+
+        sc_new, wp_new, bs_new, ea_new, fc_new = evaluados[mejor_key]
+        conservado = False
+        if (sc_vig - sc_new) < 0.30:
+            mejor_key = (round(alpha_vig, 3), int(n_vig))
+            sc_new, wp_new, bs_new, ea_new, fc_new = sc_vig, wp_vig, bs_vig, ea_vig, fc_vig
+            conservado = True
 
         res_por_flor[target] = {
-            'alpha': float(round(mejor_params[0], 2)),
-            'ponderacion_%': int(round(mejor_params[0] * 100)),
-            'num_ciclos': int(mejor_params[1]),
-            'wape_%': float(round(mejor_wape, 2)),
-            'bias_%': float(round(mejor_bias, 2)),
-            'error_tallos': float(round(mejor_err_tallos, 1)),
-            'mejor_fc_map': mejor_fc_map
+            'alpha': float(round(mejor_key[0], 2)),
+            'ponderacion_%': int(round(mejor_key[0] * 100)),
+            'num_ciclos': int(mejor_key[1]),
+            'wape_%': float(round(wp_new, 2)),
+            'bias_%': float(round(bs_new, 2)),
+            'error_tallos': float(round(ea_new, 1)),
+            'estrategia': estrategia,
+            'iteraciones_eval': len(evaluados),
+            'parametro_conservado': conservado,
+            'mejor_fc_map': fc_new
         }
 
     df_iter_total = pd.DataFrame(iteraciones_todas)

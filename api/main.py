@@ -510,6 +510,45 @@ def get_m02_precision(
     except Exception:
         pass
 
+    foco_piloto = []
+    try:
+        df_fp = inicializar_o_cargar_datalake(db=db)
+        if isinstance(df_fp, pd.DataFrame) and not df_fp.empty:
+            df_fp = df_fp[(df_fp["Estimado_Proyectado"] > 0) & (df_fp["Real_Recepcionado"] > 0)].copy()
+            if not df_fp.empty:
+                df_fp["_sem_ord"] = df_fp["Semana"].astype(str).str.replace("S", "", regex=False)
+                sems_top = sorted(df_fp["_sem_ord"].unique())[-12:]
+                df_fp = df_fp[df_fp["_sem_ord"].isin(sems_top)]
+                df_fp["_err_abs"] = (df_fp["Real_Recepcionado"] - df_fp["Estimado_Proyectado"]).abs()
+                for (var_n, fl_n), grp_v in df_fp.groupby(["Variedad", "Flor"]):
+                    grp_v = grp_v.sort_values("_sem_ord")
+                    real_sum = float(grp_v["Real_Recepcionado"].sum())
+                    err_sum = float(grp_v["_err_abs"].sum())
+                    n_sems = int(grp_v["_sem_ord"].nunique())
+                    wape_v = round((err_sum / real_sum * 100.0) if real_sum > 0 else 0.0, 1)
+                    ult = grp_v.iloc[-1]
+                    ult_real = float(ult["Real_Recepcionado"])
+                    ult_est = float(ult["Estimado_Proyectado"])
+                    ult_desv = round(((ult_real - ult_est) / ult_est * 100.0) if ult_est > 0 else 0.0, 1)
+                    if wape_v > 18.0 or n_sems < 4 or abs(ult_desv) > 15.0:
+                        nivel, accion = "PRIORITARIA", "Tomar cama piloto (alta dispersión)"
+                    elif wape_v > 12.0:
+                        nivel, accion = "VIGILANCIA", "Alternar ciclo"
+                    else:
+                        nivel, accion = "ESTABLE", "Omitible este ciclo"
+                    foco_piloto.append({
+                        "variedad": str(var_n),
+                        "flor": str(fl_n),
+                        "semanas": n_sems,
+                        "wape_pct": wape_v,
+                        "ultima_desv_pct": ult_desv,
+                        "nivel": nivel,
+                        "accion": accion,
+                    })
+                foco_piloto.sort(key=lambda x: (-{"PRIORITARIA": 2, "VIGILANCIA": 1, "ESTABLE": 0}[x["nivel"]], -x["wape_pct"]))
+    except Exception:
+        pass
+
     return _clean_val({
         "calibracion": cal,
         "recepcion_diaria": recep,
@@ -518,6 +557,7 @@ def get_m02_precision(
         "pulso_termico": pulso_rows,
         "auditoria_consistencia": audit_cons,
         "comparativo_yoy": comparativo_yoy,
+        "foco_piloto_variedades": foco_piloto,
         "meta_wape_pct": 18.0,
     })
 
