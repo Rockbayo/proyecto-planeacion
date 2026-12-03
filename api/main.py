@@ -1006,8 +1006,6 @@ def get_m03_balance(
     else:
         sems_h = _extraer_semanas_horizonte(df_fc, horizonte, sem_inicio)
     plan_serie = obtener_serie_plan_maestro_52w(db, sems_h)
-    matriz = obtener_matriz_cobertura_y_brecha_ssot(db, df_fc, sems_h)
-    temporadas = obtener_resumen_temporadas_plan_maestro(db, df_fc)
 
     iso = date.today().isocalendar()
     sem_iso = f"S{iso[0]}{iso[1]:02d}"
@@ -1034,14 +1032,19 @@ def get_m03_balance(
         sems_t1 = set(cols_ok[:10])
         sems_t2 = set(cols_ok[10:14])
     col_flor_m03 = next((c for c in ["Flor", "Tipo_Flor", "Tipo", "tipo_flor"] if c in df_fc.columns), None)
+    by_flor_cols: dict[str, dict[str, float]] = {}
+    if col_flor_m03 and cols_ok:
+        df_tmp_f = df_fc[[col_flor_m03] + cols_ok].copy()
+        df_tmp_f["_flor_norm"] = df_tmp_f[col_flor_m03].astype(str).str.strip().str.lower()
+        by_flor_cols = df_tmp_f.groupby("_flor_norm")[cols_ok].sum().to_dict()
     serie_semanal = []
     for sem in cols_ok:
         oferta_tot = float(df_fc[sem].sum())
         if col_flor_m03:
-            by_f = df_fc.groupby(col_flor_m03)[sem].sum().to_dict()
-            of_daisy = float(by_f.get("Daisy", 0.0))
-            of_cushion = float(by_f.get("Cushion", 0.0))
-            of_novelty = float(by_f.get("Novelty", 0.0))
+            by_f = by_flor_cols.get(sem, {})
+            of_daisy = float(by_f.get("daisy", 0.0))
+            of_cushion = float(by_f.get("cushion", 0.0))
+            of_novelty = float(by_f.get("novelty", 0.0))
         else:
             of_daisy = of_cushion = of_novelty = 0.0
         if sem in sems_t1:
@@ -1088,9 +1091,7 @@ def get_m03_balance(
             "cobertura_pct": round((total_oferta * 100.0 / total_plan) if total_plan > 0 else 100.0, 1),
         },
         "gobernanza": gobernanza,
-        "temporadas": temporadas,
         "serie_semanal": serie_semanal,
-        "matriz_riesgo": matriz,
         "matriz_variedades": df_mat_var,
     })
 

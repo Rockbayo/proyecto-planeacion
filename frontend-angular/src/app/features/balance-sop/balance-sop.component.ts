@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -21,29 +23,6 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     TransposedBalanceTableComponent,
   ],
   template: `
-    <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:10px;">
-      <div class="header-actions">
-        <div class="apex-segmented">
-          <button type="button" [class.active]="modo() === '14'" (click)="setHorizonte(14, '14')">PER13 + Actual (14s)</button>
-          <button type="button" [class.active]="modo() === '52'" (click)="setHorizonte(52, '52')">52 Semanas</button>
-          <button type="button" [class.active]="modo() === 'custom'" (click)="setHorizonte(26, 'custom')">Personalizado</button>
-        </div>
-        @if (modo() === 'custom' && (data()?.semanas_disponibles || []).length) {
-          <label class="rng-lbl">Desde
-            <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="cambiarRango($event, semHasta())">
-              @for (s of data()?.semanas_disponibles || []; track s) { <option [value]="s">S{{ s }}</option> }
-            </select>
-          </label>
-          <label class="rng-lbl">Hasta
-            <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="cambiarRango(semDesde(), $event)">
-              @for (s of data()?.semanas_disponibles || []; track s) { <option [value]="s">S{{ s }}</option> }
-            </select>
-          </label>
-        }
-        <button type="button" class="apex-btn" (click)="exportCsv()">Exportar CSV</button>
-      </div>
-    </div>
-
     @if (data(); as d) {
       <div class="apex-kpi-grid">
         <app-kpi-card label="Oferta de Cosecha" [value]="fmtInt(d.kpis.oferta_cosecha)" [subtitle]="d.horizonte + ' semanas'" icon="✿" accent="#10b981" status="optimal" />
@@ -52,11 +31,33 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
         <app-kpi-card [label]="'PER4 · ' + (d.gobernanza['semana_objetivo'] || 'W+4')" [value]="fmtInt(d.gobernanza['tallos_per4'] || d.gobernanza['total_tallos'] || 0)" [delta]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'Congelado · Auto WF' : 'Por congelar al generar WF'" [subtitle]="'corte ' + (d.gobernanza['semana_corte'] || 'actual')" icon="◈" accent="#f59e0b" [status]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'sealed' : 'warning'" />
       </div>
 
-      <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">Balance Semanal (3 Tramos)</button>
-        <button type="button" [class.active]="tab() === 'matriz'" (click)="tab.set('matriz')">Matriz por Tipo y Variedad</button>
-        <button type="button" [class.active]="tab() === 'brechas'" (click)="abrirBrechas()">Diagnóstico de Brechas (SKU)</button>
-        <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">Plantillas Oficiales (PER13 / PER52)</button>
+      <div class="subtabs-wrap">
+        <div class="subtabs-bar">
+          <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">Balance Semanal (3 Tramos)</button>
+          <button type="button" [class.active]="tab() === 'matriz'" (click)="tab.set('matriz')">Matriz por Tipo y Variedad</button>
+          <button type="button" [class.active]="tab() === 'brechas'" (click)="abrirBrechas()">Diagnóstico de Brechas (SKU)</button>
+          <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">Plantillas Oficiales (PER13 / PER52)</button>
+        </div>
+        <div class="header-actions">
+          <div class="apex-segmented">
+            <button type="button" [class.active]="modo() === '14'" (click)="setHorizonte(14, '14')">PER13 + Actual (14s)</button>
+            <button type="button" [class.active]="modo() === '52'" (click)="setHorizonte(52, '52')">52 Semanas</button>
+            <button type="button" [class.active]="modo() === 'custom'" (click)="setHorizonte(26, 'custom')">Personalizado</button>
+          </div>
+          @if (modo() === 'custom' && (d.semanas_disponibles || []).length) {
+            <label class="rng-lbl">Desde
+              <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="cambiarRango($event, semHasta())">
+                @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">S{{ s }}</option> }
+              </select>
+            </label>
+            <label class="rng-lbl">Hasta
+              <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="cambiarRango(semDesde(), $event)">
+                @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">S{{ s }}</option> }
+              </select>
+            </label>
+          }
+          <button type="button" class="apex-btn" (click)="exportCsv()">Exportar CSV</button>
+        </div>
       </div>
 
       @if (tab() === 'balance') {
@@ -257,10 +258,14 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .subtabs-wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+    }
     .subtabs-bar {
-      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+      display: flex; gap: 18px; flex-wrap: wrap;
       button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
+        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 6px 2px 8px;
         font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
@@ -293,17 +298,18 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .ref-col-head { background: rgba(249, 115, 22, 0.16) !important; color: #fb923c !important; border-right: 2px solid rgba(249, 115, 22, 0.55) !important; }
-    .ref-tag { font-size: 8.5px; font-weight: 700; padding: 1px 4px; border-radius: 3px; background: rgba(249, 115, 22, 0.22); color: #fdba74; margin-left: 4px; }
     .ref-col { background: rgba(249, 115, 22, 0.08) !important; border-right: 2px solid rgba(249, 115, 22, 0.55) !important; }
   `]
 })
 export class BalanceSopComponent implements OnInit {
   private readonly api = inject(SopApiService);
+  private readonly loadBalance$ = new Subject<{ key: string; horizonte: number; semInicio?: string; semFin?: string }>();
+  private readonly loadBrechas$ = new Subject<void>();
+  private readonly balanceCache = new Map<string, any>();
 
   readonly modo = signal<'14' | '52' | 'custom'>('52');
   readonly tab = signal<'balance' | 'matriz' | 'brechas' | 'plantillas'>('balance');
   readonly data = signal<any>(null);
-  readonly selloMsg = signal('');
   readonly semDesde = signal('');
   readonly semHasta = signal('');
 
@@ -383,9 +389,6 @@ export class BalanceSopComponent implements OnInit {
     const s = d.serie_semanal || [];
     const axisClr = dark ? '#8b94a3' : '#475569';
     const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
-    const tipBg = dark ? '#181b20' : '#ffffff';
-    const tipBorder = dark ? '#2b303a' : '#e2e8f0';
-    const tipFg = dark ? '#f8fafc' : '#0f172a';
 
     const yrIdx = s.findIndex((x: any, i: number) => i > 0 && x.semana_num.slice(0, 4) !== s[i - 1].semana_num.slice(0, 4));
     const yrMark = yrIdx > 0 ? [{
@@ -417,7 +420,6 @@ export class BalanceSopComponent implements OnInit {
     const minIdx = s.reduce((best: number, x: any, i: number) => (Number(x.oferta_total || 0) < Number(s[best]?.oferta_total || 0) ? i : best), 0);
     const maxVal = Math.max(...s.map((x: any) => Math.max(Number(x.oferta_total || 0), Number(x.plan_maestro || 0))), 1);
     const yMax = Math.ceil((maxVal * 1.15) / 50000) * 50000;
-    const isShort = s.length <= 16;
 
     return {
       tooltip: { show: false },
@@ -547,30 +549,61 @@ export class BalanceSopComponent implements OnInit {
     };
   });
 
+  constructor() {
+    this.loadBalance$
+      .pipe(
+        switchMap(({ key, horizonte, semInicio, semFin }) => {
+          const cached = this.balanceCache.get(key);
+          if (cached) return of(cached);
+          return this.api.getM03Balance(horizonte, semInicio, semFin).pipe(
+            tap((res) => this.balanceCache.set(key, res)),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        this.data.set(res);
+        const disp = res?.semanas_disponibles || [];
+        if (disp.length && !this.semDesde()) {
+          this.semDesde.set(disp[0]);
+          this.semHasta.set(disp[Math.min(13, disp.length - 1)]);
+        }
+        if (this.tab() === 'brechas') this.cargarBrechas();
+      });
+
+    this.loadBrechas$
+      .pipe(
+        switchMap(() => {
+          const d = this.data();
+          return this.api.getM03Brechas({
+            horizonte: d?.horizonte ?? 52,
+            semInicio: this.modo() === 'custom' ? this.semDesde() : undefined,
+            semFin: this.modo() === 'custom' ? this.semHasta() : undefined,
+            semana: this.gapSem,
+            flor: this.gapFlor,
+            color: this.gapColor,
+            granularidad: this.gapGran(),
+          });
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => this.brechasData.set(res));
+  }
+
   ngOnInit(): void {
     this.setHorizonte(52, '52');
   }
 
   setHorizonte(h: number, m: '14' | '52' | 'custom'): void {
     this.modo.set(m);
-    this.api.getM03Balance(h).subscribe(res => {
-      this.data.set(res);
-      const disp = res?.semanas_disponibles || [];
-      if (disp.length && !this.semDesde()) {
-        this.semDesde.set(disp[0]);
-        this.semHasta.set(disp[Math.min(13, disp.length - 1)]);
-      }
-      if (this.tab() === 'brechas') this.cargarBrechas();
-    });
+    this.loadBalance$.next({ key: `h:${h}`, horizonte: h });
   }
 
   cambiarRango(desde: string, hasta: string): void {
     this.semDesde.set(desde);
-    this.semHasta.set(hasta >= desde ? hasta : desde);
-    this.api.getM03Balance(52, this.semDesde(), this.semHasta()).subscribe(res => {
-      this.data.set(res);
-      if (this.tab() === 'brechas') this.cargarBrechas();
-    });
+    const h = hasta >= desde ? hasta : desde;
+    this.semHasta.set(h);
+    this.loadBalance$.next({ key: `r:${desde}:${h}`, horizonte: 52, semInicio: desde, semFin: h });
   }
 
   abrirBrechas(): void {
@@ -584,24 +617,13 @@ export class BalanceSopComponent implements OnInit {
   }
 
   cargarBrechas(): void {
-    const d = this.data();
-    this.api.getM03Brechas({
-      horizonte: d?.horizonte ?? 52,
-      semInicio: this.modo() === 'custom' ? this.semDesde() : undefined,
-      semFin: this.modo() === 'custom' ? this.semHasta() : undefined,
-      semana: this.gapSem,
-      flor: this.gapFlor,
-      color: this.gapColor,
-      granularidad: this.gapGran(),
-    }).subscribe(res => this.brechasData.set(res));
+    this.loadBrechas$.next();
   }
 
   onTemplatesSelected(ev: Event): void {
     const inp = ev.target as HTMLInputElement;
     this.selectedFiles.set(inp.files ? Array.from(inp.files) : []);
   }
-
-  readonly readyTemplates = signal<{ filename: string; blob: Blob }[]>([]);
 
   isActualWeek(sem: string): boolean {
     const now = new Date();
@@ -644,6 +666,7 @@ export class BalanceSopComponent implements OnInit {
         });
         this.selectedFiles.set([]);
         if (fileInput) fileInput.value = '';
+        this.balanceCache.clear();
         this.setHorizonte(this.data()?.horizonte ?? 52, this.modo());
         this.tplMsg.set(`${list.length} plantilla(s) descargadas · PER4 congelado automáticamente`);
       },
@@ -670,7 +693,7 @@ export class BalanceSopComponent implements OnInit {
   exportMatrizCsv(): void {
     const rows = this.matrizFiltrada();
     if (!rows.length) return;
-    const cols = Object.keys(rows[0]);
+    const cols = ['Flor', 'Color', 'Variedad', ...this.semColsRaw(), 'Total'];
     const csv = [cols.join(','), ...rows.map((r: any) => cols.map(c => `"${String(r[c] ?? '')}"`).join(','))].join('\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
