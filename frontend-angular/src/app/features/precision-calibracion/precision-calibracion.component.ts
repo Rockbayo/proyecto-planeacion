@@ -1,4 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -579,8 +581,6 @@ export class PrecisionCalibracionComponent implements OnInit {
     const fg = dark ? '#f8fafc' : '#0f172a';
     const axisClr = dark ? '#8b94a3' : '#475569';
     const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
-    const tipBg = dark ? '#181b20' : '#ffffff';
-    const tipBorder = dark ? '#2b303a' : '#e2e8f0';
     return {
       tooltip: { show: false },
       grid: { left: 46, right: 20, top: 24, bottom: 24 },
@@ -607,14 +607,46 @@ export class PrecisionCalibracionComponent implements OnInit {
     };
   });
 
+  private readonly load$ = new Subject<string>();
+  private readonly loadPlano$ = new Subject<void>();
+  private readonly precisionCache = new Map<string, any>();
+
+  constructor() {
+    this.load$
+      .pipe(
+        switchMap((flor) => {
+          const key = flor || '__all__';
+          const cached = this.precisionCache.get(key);
+          if (cached) return of(cached);
+          return this.api.getM02Precision(flor || undefined).pipe(
+            tap((res) => this.precisionCache.set(key, res)),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res: any) => this.data.set(res));
+
+    this.loadPlano$
+      .pipe(
+        switchMap(() =>
+          this.api.getM02PlanoPiloto({
+            incluirVigilancia: this.planoVig(),
+            incluirEstables: this.planoEst(),
+            seedOffset: this.planoSeed(),
+            bloque: this.planoBloque() || undefined,
+          }),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => this.planoPiloto.set(res));
+  }
+
   ngOnInit(): void {
     this.cargar();
   }
 
   cargar(): void {
-    this.api.getM02Precision(this.florYoy() || undefined).subscribe((res: any) => {
-      this.data.set(res);
-    });
+    this.load$.next(this.florYoy());
   }
 
   filtrarYoy(flor: string): void {
@@ -630,12 +662,7 @@ export class PrecisionCalibracionComponent implements OnInit {
   }
 
   cargarPlano(): void {
-    this.api.getM02PlanoPiloto({
-      incluirVigilancia: this.planoVig(),
-      incluirEstables: this.planoEst(),
-      seedOffset: this.planoSeed(),
-      bloque: this.planoBloque() || undefined,
-    }).subscribe(res => this.planoPiloto.set(res));
+    this.loadPlano$.next();
   }
 
   setPlanoBloque(ev: Event): void {
@@ -698,7 +725,8 @@ export class PrecisionCalibracionComponent implements OnInit {
       next: res => {
         const base = res.mensaje || `Camas Piloto integradas: ${res.archivo}`;
         this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
-        this.api.getM02Precision().subscribe(r => this.data.set(r));
+        this.precisionCache.clear();
+        this.cargar();
       },
       error: () => this.uploadMsg.set('Error al procesar Camas Piloto'),
     });
@@ -711,7 +739,8 @@ export class PrecisionCalibracionComponent implements OnInit {
         const concOk = Array.isArray(res.conciliacion_per4) && res.conciliacion_per4.some((c: any) => c?.status === 'success');
         const base = concOk ? `Ingesta completada: ${res.archivo} · PER4 conciliado` : `Ingesta completada: ${res.archivo}`;
         this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
-        this.api.getM02Precision().subscribe(r => this.data.set(r));
+        this.precisionCache.clear();
+        this.cargar();
       },
       error: () => this.uploadMsg.set('Error al procesar archivo Excel'),
     });
@@ -724,7 +753,8 @@ export class PrecisionCalibracionComponent implements OnInit {
       next: () => {
         this.calLoading.set(false);
         this.uploadMsg.set('Calibración ML guardada en SQLite');
-        this.api.getM02Precision().subscribe(r => this.data.set(r));
+        this.precisionCache.clear();
+        this.cargar();
       },
       error: () => {
         this.calLoading.set(false);
@@ -739,7 +769,8 @@ export class PrecisionCalibracionComponent implements OnInit {
       next: () => {
         this.calLoading.set(false);
         this.uploadMsg.set('Parámetros estándar restablecidos');
-        this.api.getM02Precision().subscribe(r => this.data.set(r));
+        this.precisionCache.clear();
+        this.cargar();
       },
       error: () => this.calLoading.set(false),
     });

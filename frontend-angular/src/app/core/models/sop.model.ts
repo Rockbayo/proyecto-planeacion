@@ -90,9 +90,7 @@ export interface M02PrecisionResponse {
   };
   recepcion_diaria: Record<string, any>;
   clima: ClimaActual;
-  signos_vitales: Record<string, any>;
   pulso_termico: any;
-  auditoria_consistencia?: any;
   comparativo_yoy?: any;
   meta_wape_pct: number;
 }

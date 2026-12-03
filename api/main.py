@@ -738,12 +738,16 @@ def get_m02_precision(
     cal = cargar_parametros_calibrados()
     recep = obtener_metricas_recepcion_diaria(db=db)
     clima = _enriquecer_clima_semana_actual(obtener_metricas_semana_actual_clima(sede_id=sede_id, db=db), sede_id, db)
-    signos = obtener_signos_vitales_plataforma(sede_id=sede_id, db=db)
     try:
         pulso = obtener_pulso_termico_lotes(db=db)
-        pulso_rows = pulso.head(30) if isinstance(pulso, pd.DataFrame) else pulso
+        if isinstance(pulso, dict):
+            pulso_rows = {k: v for k, v in pulso.items() if k != "lotes_detalle"}
+        elif isinstance(pulso, pd.DataFrame):
+            pulso_rows = pulso.head(30)
+        else:
+            pulso_rows = pulso
     except Exception:
-        pulso_rows = []
+        pulso_rows = {}
 
     comparativo_yoy = {"anio_prev": None, "anio_curr": None, "vol_prev": 0, "vol_curr": 0, "delta_pct": 0.0, "semanas": [], "serie_prev": [], "serie_curr": []}
     try:
@@ -781,7 +785,6 @@ def get_m02_precision(
         "calibracion": cal,
         "recepcion_diaria": recep,
         "clima": clima,
-        "signos_vitales": signos,
         "pulso_termico": pulso_rows,
         "comparativo_yoy": comparativo_yoy,
         "foco_piloto_variedades": foco_piloto,
