@@ -64,6 +64,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
       </div>
 
       @if (tab() === 'calibracion') {
+      <div class="cal-tab-wrap">
       <div class="m02-mid-grid">
         <div class="apex-card">
           <h3 class="card-title">Parámetros Fenológicos y Pesos Vigentes (SQLite)</h3>
@@ -160,8 +161,10 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           <div echarts [options]="yoyChart()" [autoResize]="true" class="yoy-echarts"></div>
         </div>
       }
+      </div>
       } @else {
-        <div class="apex-card">
+        <div class="foco-grid">
+        <div class="apex-card foco-card">
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Plano de Camas Piloto (Últimas Siembras · Sorteo Aleatorio)</h3>
@@ -236,7 +239,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           }
         </div>
 
-        <div class="apex-card section-gap">
+        <div class="apex-card foco-card">
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Foco de Camas Piloto por Variedad (WAPE últimas 12 sem.)</h3>
@@ -284,13 +287,30 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
             <div class="loading-box">Sin datos suficientes de PER4 vs Recepción Diaria para calcular foco por variedad.</div>
           }
         </div>
+        </div>
       }
     } @else {
       <div class="apex-card loading-box">Cargando telemetría de precisión y calibración...</div>
     }
   `,
   styles: [`
-    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; overflow: hidden; }
+    .cal-tab-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+    .foco-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 12px;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      @media (max-width: 1150px) { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+    }
+    .foco-card {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
     .subtabs-bar {
       display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin: 8px 0 10px; flex-wrap: wrap;
       button {
@@ -351,7 +371,13 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     .yoy-echarts { flex: 1; min-height: 140px; width: 100%; }
     .yoy-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
     .yoy-tools { display: flex; align-items: center; gap: 8px; }
-    .foco-scroll { max-height: 380px; overflow-y: auto; margin-top: 8px; }
+    .foco-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      margin-top: 8px;
+      thead th { position: sticky; top: 0; z-index: 1; background: var(--apex-card); }
+    }
     .plano-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--apex-fg); cursor: pointer; }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
