@@ -361,18 +361,3 @@ def obtener_resumen_clima_sede(sede_id: str = "CH", db: Optional[Session] = None
     finally:
         if close_after:
             db.close()
-
-
-# =========================================================================
-# ALIASES DE COMPATIBILIDAD CON V2.6 / FASE 3.0 ETAPA 1
-# =========================================================================
-def sincronizar_clima_chia(db: Optional[Session] = None) -> Dict[str, Any]:
-    return sincronizar_clima_sede(sede_id="CH", db=db)
-
-
-def obtener_clima_semanal_chia(db: Optional[Session] = None) -> pd.DataFrame:
-    return obtener_clima_semanal_sede(sede_id="CH", db=db)
-
-
-def obtener_resumen_clima_chia(db: Optional[Session] = None) -> Dict[str, Any]:
-    return obtener_resumen_clima_sede(sede_id="CH", db=db)
