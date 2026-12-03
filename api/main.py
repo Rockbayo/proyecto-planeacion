@@ -278,7 +278,6 @@ def get_m01_dashboard(
     sede_id: str = Query("CH"),
     db: Session = Depends(get_db),
 ):
-    signos = obtener_signos_vitales_plataforma(sede_id=sede_id, db=db)
     ocupacion = _aplicar_capacidad_operativa(obtener_ocupacion_fisica_actual(db=db), db=db)
     clima = obtener_metricas_semana_actual_clima(sede_id=sede_id, db=db)
 
@@ -286,12 +285,6 @@ def get_m01_dashboard(
     sems_h = _extraer_semanas_horizonte(df_fc, horizonte)
 
     plan_unif = obtener_plan_maestro_unificado_52w(db, sems_h)
-    matriz = obtener_matriz_cobertura_y_brecha_ssot(db, df_fc, sems_h)
-
-    try:
-        alertas = obtener_alertas_sop(db)
-    except Exception:
-        alertas = []
 
     # Mix por tipo de flor en el horizonte (Oferta vs Plan Maestro)
     mix_flores = []
@@ -300,8 +293,8 @@ def get_m01_dashboard(
     df_plan_raw = obtener_plan_aprobado_df(db)
     cols_ok = [c for c in sems_h if c in df_fc.columns]
 
-    plan_by_flor = {}
-    plan_4w_by_flor = {}
+    plan_by_flor: dict[str, float] = {}
+    plan_4w_by_flor: dict[str, float] = {}
     if isinstance(df_plan_raw, pd.DataFrame) and not df_plan_raw.empty:
         col_pf = next((c for c in ["Flor", "flor", "Tipo_Flor"] if c in df_plan_raw.columns), None)
         col_sem = next((c for c in ["Semana_str", "Semana", "semana"] if c in df_plan_raw.columns), None)
@@ -309,16 +302,18 @@ def get_m01_dashboard(
         if col_pf and col_sem and col_val:
             df_p = df_plan_raw.copy()
             df_p["_sem"] = df_p[col_sem].astype(str).str.replace("S", "", regex=False).str.strip()
-            plan_by_flor = df_p[df_p["_sem"].isin(cols_ok)].groupby(col_pf)[col_val].sum().to_dict()
-            plan_4w_by_flor = df_p[df_p["_sem"].isin(cols_ok[:4])].groupby(col_pf)[col_val].sum().to_dict()
+            df_p["_flor_norm"] = df_p[col_pf].astype(str).str.strip().str.lower()
+            plan_by_flor = df_p[df_p["_sem"].isin(cols_ok)].groupby("_flor_norm")[col_val].sum().to_dict()
+            plan_4w_by_flor = df_p[df_p["_sem"].isin(cols_ok[:4])].groupby("_flor_norm")[col_val].sum().to_dict()
 
     if not df_fc.empty and col_flor and cols_ok:
         grp = df_fc.groupby(col_flor)[cols_ok].sum().sum(axis=1)
         total_mix = float(grp.sum()) or 1.0
         for flor, val in grp.sort_values(ascending=False).items():
-            f_name = str(flor)
+            f_name = str(flor).strip()
+            f_key = f_name.lower()
             of_val = float(val)
-            pl_val = float(plan_by_flor.get(f_name, 0.0))
+            pl_val = float(plan_by_flor.get(f_key, 0.0))
             cumpl = (of_val * 100.0 / pl_val) if pl_val > 0 else 100.0
             mix_flores.append({
                 "tipo_flor": f_name,
@@ -332,9 +327,10 @@ def get_m01_dashboard(
         sems_4w = cols_ok[:4]
         grp_4w = df_fc.groupby(col_flor)[sems_4w].sum().sum(axis=1) if sems_4w else pd.Series(dtype=float)
         for flor, val4 in grp_4w.sort_values(ascending=False).items():
-            f_name = str(flor)
+            f_name = str(flor).strip()
+            f_key = f_name.lower()
             of4 = float(val4)
-            pl4 = float(plan_4w_by_flor.get(f_name, 0.0))
+            pl4 = float(plan_4w_by_flor.get(f_key, 0.0))
             cob4 = (of4 * 100.0 / pl4) if pl4 > 0 else 100.0
             cobertura_4w.append({
                 "tipo_flor": f_name,
@@ -384,29 +380,34 @@ def get_m01_dashboard(
     brecha_total = total_oferta - total_plan
     cob_global = (total_oferta * 100.0 / total_plan) if total_plan > 0 else 100.0
 
-    # Esquejes en enraizamiento últimas 3 semanas (aún no sembrados)
-    enr_rows = db.query(EjecucionEnraizamiento).all()
-    sems_enr = sorted(set(str(r.semana_enraizamiento) for r in enr_rows if r.semana_enraizamiento))
-    last3_enr = set(sems_enr[-3:])
-    esq_3w = sum(int(r.esquejes_reales or r.esquejes_programados or 0) for r in enr_rows if str(r.semana_enraizamiento) in last3_enr)
-    cam_3w = sum(float(r.camas_reales or 0) for r in enr_rows if str(r.semana_enraizamiento) in last3_enr)
-
-    # Sparkline real de enraizamiento (últimas 10 semanas)
-    enr_by_sem = {}
-    for r in enr_rows:
-        s = str(r.semana_enraizamiento or "")
-        if s:
-            enr_by_sem[s] = enr_by_sem.get(s, 0) + int(r.esquejes_reales or r.esquejes_programados or 0)
-    spark_enr = [enr_by_sem[s] for s in sorted(enr_by_sem.keys())[-10:]]
-
-    # Sparkline real de ocupación semanal (próximas 16 semanas)
-    try:
-        oc_52 = calcular_ocupacion_semanal_52w(db=db)
-        df_oc = oc_52[0] if isinstance(oc_52, tuple) else oc_52
-        col_oc = next((c for c in ["Ocupacion_Pct", "ocupacion_pct", "Pct_Ocupacion"] if isinstance(df_oc, pd.DataFrame) and c in df_oc.columns), None)
-        spark_oc = [round(float(v), 1) for v in df_oc[col_oc].head(16).tolist()] if col_oc else []
-    except Exception:
-        spark_oc = []
+    # Esquejes en enraizamiento últimas 3 semanas (agregación directa en SQL)
+    from sqlalchemy import func as _sqlfunc
+    sems_enr_rows = (
+        db.query(EjecucionEnraizamiento.semana_enraizamiento)
+        .filter(EjecucionEnraizamiento.semana_enraizamiento.isnot(None))
+        .distinct()
+        .order_by(EjecucionEnraizamiento.semana_enraizamiento.desc())
+        .limit(3)
+        .all()
+    )
+    last3_enr = sorted(str(r[0]) for r in sems_enr_rows if r[0])
+    esq_3w = 0
+    cam_3w = 0.0
+    if last3_enr:
+        agg_enr = (
+            db.query(
+                _sqlfunc.coalesce(
+                    _sqlfunc.sum(_sqlfunc.coalesce(EjecucionEnraizamiento.esquejes_reales, EjecucionEnraizamiento.esquejes_programados, 0)),
+                    0,
+                ),
+                _sqlfunc.coalesce(_sqlfunc.sum(_sqlfunc.coalesce(EjecucionEnraizamiento.camas_reales, 0.0)), 0.0),
+            )
+            .filter(EjecucionEnraizamiento.semana_enraizamiento.in_(last3_enr))
+            .first()
+        )
+        if agg_enr:
+            esq_3w = int(agg_enr[0] or 0)
+            cam_3w = float(agg_enr[1] or 0.0)
 
     # Clima semanal priorizando semana ISO actual
     _enriquecer_clima_semana_actual(clima, sede_id, db)
@@ -444,22 +445,17 @@ def get_m01_dashboard(
             "brecha_neta": round(brecha_total, 0),
             "cobertura_pct": round(cob_global, 1),
             "ocupacion_camas": ocupacion,
-            "spark_ocupacion": spark_oc,
-            "spark_enraizamiento": spark_enr,
             "enraizamiento_3w": {
                 "esquejes": esq_3w,
                 "camas": round(cam_3w, 1),
-                "semanas": [f"S{s}" for s in sorted(last3_enr)],
+                "semanas": [f"S{s}" for s in last3_enr],
             },
         },
-        "signos_vitales": signos,
         "clima": clima,
         "per4_actual": per4_actual,
         "serie_semanal": serie_semanal,
         "mix_flores": mix_flores,
         "cobertura_4w": cobertura_4w,
-        "matriz_riesgo": matriz,
-        "alertas": alertas[:12] if isinstance(alertas, list) else [],
     })
 
 

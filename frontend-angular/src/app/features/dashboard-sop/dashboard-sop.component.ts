@@ -1,11 +1,12 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M01DashboardResponse } from '../../core/models/sop.model';
 import { fmtDec1, fmtInt, fmtPct, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
-import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
 @Component({
   selector: 'app-dashboard-sop',
@@ -13,7 +14,6 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
   imports: [
     NgxEchartsDirective,
     KpiCardComponent,
-    StatusBadgeComponent,
   ],
   template: `
     @if (data(); as d) {
@@ -349,19 +349,29 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
     .neg { color: var(--ibcs-critical); font-weight: 600; }
     .pos { color: var(--ibcs-optimal); font-weight: 600; }
 
-    .matrix-bottom { margin-top: 12px; }
-    .tab2-stack { display: flex; flex-direction: column; gap: 12px; }
-    .card-title { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
-    .empty-msg { font-size: 13px; color: var(--apex-muted-fg); }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
 export class DashboardSopComponent implements OnInit {
   private readonly api = inject(SopApiService);
+  private readonly load$ = new Subject<number>();
+  private readonly cache = new Map<number, M01DashboardResponse>();
 
   readonly horizonte = signal(52);
   readonly data = signal<M01DashboardResponse | null>(null);
-  readonly donutColors = ['#10b981', '#a855f7', '#3b82f6', '#f59e0b'];
+
+  constructor() {
+    this.load$
+      .pipe(
+        switchMap((h) => {
+          const cached = this.cache.get(h);
+          if (cached) return of(cached);
+          return this.api.getM01Dashboard(h).pipe(tap((res) => this.cache.set(h, res)));
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => this.data.set(res));
+  }
 
   colorFlor(flor: string): string {
     const f = flor.toLowerCase();
@@ -385,16 +395,6 @@ export class DashboardSopComponent implements OnInit {
   barPct(val: number, maxVal: number): number {
     return Math.min(100, Math.max(2, (val * 100) / (maxVal || 1)));
   }
-
-  readonly sparkOferta = computed(() => {
-    const d = this.data();
-    return d ? d.serie_semanal.slice(0, 16).map(x => x.oferta_total) : [];
-  });
-
-  readonly sparkCobertura = computed(() => {
-    const d = this.data();
-    return d ? d.serie_semanal.slice(0, 16).map(x => x.cobertura_pct) : [];
-  });
 
   readonly promedioSemanal = computed(() => {
     const d = this.data();
@@ -423,18 +423,6 @@ export class DashboardSopComponent implements OnInit {
     return `${ok} / ${d.serie_semanal.length}`;
   });
 
-  readonly resumenEjecutivo = computed(() => {
-    const d = this.data();
-    if (!d) return '';
-    const ofTxt = fmtInt(d.kpis.oferta_total);
-    const plTxt = fmtInt(d.kpis.plan_maestro_total);
-    const cobTxt = fmtPct(d.kpis.cobertura_pct);
-    const ocTxt = fmtPct(d.kpis.ocupacion_camas.ocupacion_pct);
-    const enrTxt = fmtInt(d.kpis.enraizamiento_3w.esquejes);
-    const c4 = d.cobertura_4w.map(r => `${r.tipo_flor} (${fmtPct(r.cobertura_pct)})`).join(', ');
-    return `La proyección de ${d.horizonte} semanas alcanza ${ofTxt} tallos frente a ${plTxt} del Plan Maestro (${cobTxt} de cobertura). La ocupación física en suelo es de ${ocTxt} con ${enrTxt} esquejes en enraizamiento sin sembrar. En corto plazo (W+1 a W+4): ${c4}.`;
-  });
-
   readonly tramosChart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
@@ -442,9 +430,6 @@ export class DashboardSopComponent implements OnInit {
     const s = d.serie_semanal;
     const axisClr = dark ? '#8b94a3' : '#475569';
     const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
-    const tipBg = dark ? '#181b20' : '#ffffff';
-    const tipBorder = dark ? '#2b303a' : '#e2e8f0';
-    const tipFg = dark ? '#f8fafc' : '#0f172a';
     const yrIdx = s.findIndex((x, i) => i > 0 && x.semana_num.slice(0, 4) !== s[i - 1].semana_num.slice(0, 4));
     const yrMark = yrIdx > 0 ? [{
       xAxis: yrIdx,
@@ -462,7 +447,6 @@ export class DashboardSopComponent implements OnInit {
     const minIdx = s.reduce((best, x, i) => (x.oferta_total < s[best].oferta_total ? i : best), 0);
     const maxVal = Math.max(...s.map(x => Math.max(x.oferta_total || 0, x.plan_maestro || 0)), 1);
     const yMax = Math.ceil((maxVal * 1.15) / 50000) * 50000;
-    const isShort = s.length <= 16;
     return {
       tooltip: { show: false },
       legend: { top: 0, left: 0, data: ['0. En Ejecución', '1. Inventario en Suelo', '2. Enraizamiento', '3. Pedido MVA', 'Plan Maestro'], textStyle: { color: axisClr, fontSize: 11 } },
@@ -574,6 +558,6 @@ export class DashboardSopComponent implements OnInit {
 
   cargar(h: number): void {
     this.horizonte.set(h);
-    this.api.getM01Dashboard(h).subscribe(res => this.data.set(res));
+    this.load$.next(h);
   }
 }

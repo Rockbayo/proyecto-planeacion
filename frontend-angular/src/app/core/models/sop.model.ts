@@ -62,21 +62,16 @@ export interface M01DashboardResponse {
     brecha_neta: number;
     cobertura_pct: number;
     ocupacion_camas: OcupacionFisica;
-    spark_ocupacion?: number[];
-    spark_enraizamiento?: number[];
     enraizamiento_3w: {
       esquejes: number;
       camas: number;
       semanas: string[];
     };
   };
-  signos_vitales: Record<string, any>;
   clima: ClimaActual;
   serie_semanal: SerieSemanalItem[];
   mix_flores: MixFlorItem[];
   cobertura_4w: Cobertura4wItem[];
-  matriz_riesgo: Record<string, any>;
-  alertas: any[];
   per4_actual?: {
     semana_objetivo: string;
     semana_corte: string | null;
