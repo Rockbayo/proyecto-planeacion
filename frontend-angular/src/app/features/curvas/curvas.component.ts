@@ -171,12 +171,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <option value="">Todos los colores</option>
                     @for (c of coloresDisponibles(); track c) { <option [value]="c">{{ c }}</option> }
                   </select>
-                  <div class="apex-segmented">
-                    <button type="button" [class.active]="florFiltro() === ''" (click)="setFlor('')">Todas</button>
-                    <button type="button" [class.active]="florFiltro() === 'Daisy'" (click)="setFlor('Daisy')">Daisy</button>
-                    <button type="button" [class.active]="florFiltro() === 'Cushion'" (click)="setFlor('Cushion')">Cushion</button>
-                    <button type="button" [class.active]="florFiltro() === 'Novelty'" (click)="setFlor('Novelty')">Novelty</button>
-                  </div>
                   @if (saveMsg()) { <app-status-badge [label]="saveMsg()" status="optimal" [dot]="true" /> }
                   <button type="button" class="apex-btn" [class.primary]="catEditMode()" (click)="catEditMode.set(!catEditMode())">
                     {{ catEditMode() ? 'Bloquear Edición' : 'Habilitar Edición' }}
