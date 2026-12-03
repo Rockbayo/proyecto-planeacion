@@ -207,6 +207,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                     <th>Variedad</th>
                     <th>Flor</th>
                     <th>F. Siembra</th>
+                    <th>Corte Est.</th>
                     <th class="num">Plantas</th>
                     <th class="num">WAPE %</th>
                     <th class="num">Cand.</th>
@@ -223,6 +224,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                       <td><strong>{{ row.variedad }}</strong></td>
                       <td>{{ row.flor }}</td>
                       <td>{{ row.fecha_siembra }}</td>
+                      <td>{{ row.fecha_corte_est }}</td>
                       <td class="num">{{ fmtInt(row.plantas) }}</td>
                       <td class="num">{{ row.wape_pct !== null && row.wape_pct !== undefined ? fmtPct(row.wape_pct) : 'N/A' }}</td>
                       <td class="num">{{ row.camas_disponibles }}</td>
@@ -324,6 +326,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                   <th>Variedad</th>
                   <th>Flor</th>
                   <th>F. Siembra</th>
+                  <th>Corte Est.</th>
                   <th class="num">Plantas</th>
                   <th class="num">WAPE %</th>
                   <th>Nivel Foco</th>
@@ -339,6 +342,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                     <td><strong>{{ row.variedad }}</strong></td>
                     <td>{{ row.flor }}</td>
                     <td>{{ row.fecha_siembra }}</td>
+                    <td>{{ row.fecha_corte_est }}</td>
                     <td class="num">{{ fmtInt(row.plantas) }}</td>
                     <td class="num">{{ row.wape_pct !== null && row.wape_pct !== undefined ? fmtPct(row.wape_pct) : 'N/A' }}</td>
                     <td>{{ row.nivel }}</td>

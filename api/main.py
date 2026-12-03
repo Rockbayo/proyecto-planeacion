@@ -562,7 +562,8 @@ def _generar_plano_camas_piloto(
           AND u.bloque IS NOT NULL AND LOWER(TRIM(u.bloque)) NOT IN ('', 'nan', 'none')
     """)).fetchall()
 
-    grupos: dict[tuple[str, str], list[dict]] = {}
+    # Agrupar por variedad -> bloque para evitar cruces de corte simultáneos entre bloques (< 21 días)
+    por_var_blq: dict[str, dict[str, list[dict]]] = {}
     for b_str, nave, lado, cama_raw, var_nom, fl_nom, f_siem, plantas in rows:
         b_clean = str(b_str or "").strip()
         if b_clean not in bloques_aptos:
@@ -580,9 +581,15 @@ def _generar_plano_camas_piloto(
         if nivel == "ESTABLE" and not incluir_estables:
             continue
 
+        f_siem_str = str(f_siem or "")[:10]
+        try:
+            f_corte_est = (date.fromisoformat(f_siem_str) + timedelta(days=75)).isoformat()
+        except Exception:
+            f_corte_est = ""
+
         n_str = str(nave or "").replace(".0", "").strip()
         c_str = str(cama_raw or "").replace(".0", "").strip()
-        grupos.setdefault((b_clean, var_clean), []).append({
+        por_var_blq.setdefault(var_clean, {}).setdefault(b_clean, []).append({
             "bloque": b_clean,
             "bloque_ocupacion_pct": bloques_occ.get(b_clean, 100.0),
             "nave": n_str,
@@ -590,7 +597,8 @@ def _generar_plano_camas_piloto(
             "cama": c_str,
             "variedad": var_clean,
             "flor": str(fl_nom or "").strip(),
-            "fecha_siembra": str(f_siem or "")[:10],
+            "fecha_siembra": f_siem_str,
+            "fecha_corte_est": f_corte_est,
             "plantas": int(plantas or 0),
             "wape_pct": wape_pct,
             "nivel": nivel,
@@ -598,14 +606,61 @@ def _generar_plano_camas_piloto(
             "camas_disponibles": 0,
         })
 
+    # Regla de no-cruce (< 21 días entre bloques): concentrar ventanas simultáneas en 1 bloque por ventana
+    # manteniendo cobertura de todas las variedades
     seleccion: list[dict] = []
-    for (b_clean, var_clean), candidatos in grupos.items():
-        rng = random.Random(f"{sem_iso}:{seed_offset}:{b_clean}:{var_clean.lower()}")
-        k = min(camas_objetivo, len(candidatos))
-        for cand in rng.sample(candidatos, k):
-            elegida = dict(cand)
-            elegida["camas_disponibles"] = len(candidatos)
-            seleccion.append(elegida)
+    fechas_activas_por_bloque: dict[str, list[date]] = {}
+
+    def _parse_dt(s: str) -> Optional[date]:
+        try:
+            return date.fromisoformat(s)
+        except Exception:
+            return None
+
+    for var_clean in sorted(por_var_blq.keys()):
+        blqs_map = por_var_blq[var_clean]
+        # Ordenar bloques por cantidad de candidatos desc para maximizar estabilidad de muestra
+        blq_orden = sorted(blqs_map.keys(), key=lambda b: (-len(blqs_map[b]), b))
+        ventanas_tomadas: list[tuple[str, date]] = []
+
+        for b_clean in blq_orden:
+            candidatos = blqs_map[b_clean]
+            rng = random.Random(f"{sem_iso}:{seed_offset}:{b_clean}:{var_clean.lower()}")
+
+            # Filtrar candidatos que no se crucen (< 21 días) con otro bloque ya asignado para esta variedad
+            # o con otro bloque que ya tenga pilotos en esa misma ventana (±14 días)
+            cands_sin_cruce = []
+            for c in candidatos:
+                dt_c = _parse_dt(c["fecha_siembra"])
+                if not dt_c:
+                    cands_sin_cruce.append(c)
+                    continue
+                cruza_var = any(
+                    b_prev != b_clean and abs((dt_c - dt_prev).days) < 21
+                    for b_prev, dt_prev in ventanas_tomadas
+                )
+                cruza_otro_bloque = any(
+                    b_otro != b_clean and any(abs((dt_c - dt_o).days) < 14 for dt_o in dts_o)
+                    for b_otro, dts_o in fechas_activas_por_bloque.items()
+                )
+                if not cruza_var and not cruza_otro_bloque:
+                    cands_sin_cruce.append(c)
+
+            # Si es el primer bloque de esta variedad y todos los candidatos chocan con otro bloque,
+            # aun así tomamos 1 muestra para no dejar de tomar datos de la variedad
+            pool = cands_sin_cruce if cands_sin_cruce else ([] if ventanas_tomadas else candidatos)
+            if not pool:
+                continue
+
+            k = min(camas_objetivo, len(pool))
+            for cand in rng.sample(pool, k):
+                elegida = dict(cand)
+                elegida["camas_disponibles"] = len(candidatos)
+                seleccion.append(elegida)
+                dt_e = _parse_dt(elegida["fecha_siembra"])
+                if dt_e:
+                    ventanas_tomadas.append((b_clean, dt_e))
+                    fechas_activas_por_bloque.setdefault(b_clean, []).append(dt_e)
 
     def _num_key(val: str) -> tuple[int, str]:
         try:
@@ -743,6 +798,7 @@ def export_m02_plano_piloto(
             "Variedad": r["variedad"],
             "Flor": r["flor"],
             "Fecha Siembra": r["fecha_siembra"],
+            "Corte Est.": r.get("fecha_corte_est", ""),
             "Plantas": r["plantas"],
             "WAPE %": r["wape_pct"] if r["wape_pct"] is not None else "N/A",
             "Nivel Foco": r["nivel"],
