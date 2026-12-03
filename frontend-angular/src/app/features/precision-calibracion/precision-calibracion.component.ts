@@ -58,6 +58,12 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           [status]="(d.calibracion.global['wape_%'] || 0) <= d.meta_wape_pct ? 'optimal' : 'warning'" />
       </div>
 
+      <div class="subtabs-bar">
+        <button type="button" [class.active]="tab() === 'calibracion'" (click)="tab.set('calibracion')">1. Calibración ML y Telemetría</button>
+        <button type="button" [class.active]="tab() === 'foco'" (click)="tab.set('foco')">2. Foco de Camas Piloto (WAPE)</button>
+      </div>
+
+      @if (tab() === 'calibracion') {
       <div class="m02-mid-grid">
         <div class="apex-card">
           <h3 class="card-title">Parámetros Fenológicos y Pesos Vigentes (SQLite)</h3>
@@ -154,9 +160,8 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           <div echarts [options]="yoyChart()" [autoResize]="true" class="yoy-echarts"></div>
         </div>
       }
-
-      @if (focoPiloto().length > 0) {
-        <div class="apex-card section-gap">
+      } @else {
+        <div class="apex-card">
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Foco de Camas Piloto por Variedad (WAPE últimas 12 sem.)</h3>
@@ -169,36 +174,40 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <app-status-badge [label]="focoResumen().estables + ' estables omitibles'" status="optimal" [dot]="true" />
             </div>
           </div>
-          <div class="apex-table-wrap foco-scroll">
-            <table class="apex-table">
-              <thead>
-                <tr>
-                  <th>Variedad</th>
-                  <th>Flor</th>
-                  <th class="num">Sem.</th>
-                  <th class="num">WAPE %</th>
-                  <th class="num">Últ. Desvío</th>
-                  <th>Acción Piloto</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of focoPiloto(); track row.variedad) {
+          @if (focoPiloto().length > 0) {
+            <div class="apex-table-wrap foco-scroll">
+              <table class="apex-table">
+                <thead>
                   <tr>
-                    <td><strong>{{ row.variedad }}</strong></td>
-                    <td>{{ row.flor }}</td>
-                    <td class="num">{{ row.semanas }}</td>
-                    <td class="num"><strong>{{ fmtPct(row.wape_pct) }}</strong></td>
-                    <td class="num">{{ (row.ultima_desv_pct >= 0 ? '+' : '') + fmtDec1(row.ultima_desv_pct) }}%</td>
-                    <td>
-                      <app-status-badge
-                        [label]="row.accion"
-                        [status]="row.nivel === 'PRIORITARIA' ? 'warning' : (row.nivel === 'ESTABLE' ? 'optimal' : 'neutral')" />
-                    </td>
+                    <th>Variedad</th>
+                    <th>Flor</th>
+                    <th class="num">Sem.</th>
+                    <th class="num">WAPE %</th>
+                    <th class="num">Últ. Desvío</th>
+                    <th>Acción Piloto</th>
                   </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  @for (row of focoPiloto(); track row.variedad) {
+                    <tr>
+                      <td><strong>{{ row.variedad }}</strong></td>
+                      <td>{{ row.flor }}</td>
+                      <td class="num">{{ row.semanas }}</td>
+                      <td class="num"><strong>{{ fmtPct(row.wape_pct) }}</strong></td>
+                      <td class="num">{{ (row.ultima_desv_pct >= 0 ? '+' : '') + fmtDec1(row.ultima_desv_pct) }}%</td>
+                      <td>
+                        <app-status-badge
+                          [label]="row.accion"
+                          [status]="row.nivel === 'PRIORITARIA' ? 'warning' : (row.nivel === 'ESTABLE' ? 'optimal' : 'neutral')" />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="loading-box">Sin datos suficientes de PER4 vs Recepción Diaria para calcular foco por variedad.</div>
+          }
         </div>
       }
     } @else {
@@ -207,6 +216,14 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .subtabs-bar {
+      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin: 8px 0 10px; flex-wrap: wrap;
+      button {
+        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
+        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
+        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
+      }
+    }
     .m02-mid-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -259,7 +276,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     .yoy-echarts { flex: 1; min-height: 140px; width: 100%; }
     .yoy-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
     .yoy-tools { display: flex; align-items: center; gap: 8px; }
-    .foco-scroll { max-height: 240px; overflow-y: auto; margin-top: 8px; }
+    .foco-scroll { max-height: 520px; overflow-y: auto; margin-top: 8px; }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
@@ -269,6 +286,7 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly uploadMsg = signal('');
   readonly calLoading = signal(false);
   readonly florYoy = signal('');
+  readonly tab = signal<'calibracion' | 'foco'>('calibracion');
 
   readonly fmtInt = fmtInt;
   readonly fmtPct = fmtPct;
