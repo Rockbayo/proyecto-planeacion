@@ -520,16 +520,34 @@ export class DashboardSopComponent implements OnInit {
       series: [
         {
           type: 'pie',
-          radius: ['62%', '86%'],
-          avoidLabelOverlap: false,
+          radius: ['0%', '50%'],
+          silent: true,
+          itemStyle: { color: 'transparent' },
           label: {
             show: true,
             position: 'center',
             formatter: `{val|${totalM}}\n{sub|Tallos}`,
             rich: {
-              val: { fontSize: 16, fontWeight: 700, color: fg, lineHeight: 20 },
+              val: { fontSize: 15, fontWeight: 700, color: fg, lineHeight: 19 },
               sub: { fontSize: 10.5, color: subClr },
             },
+          },
+          data: [{ value: 1 }],
+        },
+        {
+          type: 'pie',
+          radius: ['52%', '90%'],
+          padAngle: 2,
+          avoidLabelOverlap: true,
+          label: {
+            show: true,
+            position: 'inside',
+            fontSize: 10,
+            fontWeight: 700,
+            color: '#ffffff',
+            textBorderColor: 'rgba(11, 19, 43, 0.65)',
+            textBorderWidth: 2,
+            formatter: (p: any) => `${Number(p.percent || 0).toFixed(1).replace('.', ',')}%`,
           },
           labelLine: { show: false },
           data: d.mix_flores.map((m) => ({
