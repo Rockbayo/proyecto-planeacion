@@ -1,12 +1,51 @@
-import re
+import base64
+import hashlib
+import hmac
 import json
 import logging
+import os
+import re
+import time
 from datetime import datetime
 import bcrypt
 from sqlalchemy.orm import Session
 from app.models.models import Usuario, RolUsuario, RolPermiso
 
 logger = logging.getLogger(__name__)
+_TOKEN_SECRET = os.environ.get("INGOR_AUTH_SECRET", "ingor-sop-v2-enterprise-secret-2026").encode("utf-8")
+
+
+def create_access_token(user_info: dict, ttl_seconds: int = 43200) -> str:
+    """Genera un token firmado HMAC-SHA256 para la sesión REST V2."""
+    payload = {
+        "id": user_info.get("id"),
+        "sub": str(user_info.get("username") or ""),
+        "nombre": str(user_info.get("nombre") or ""),
+        "rol": str(user_info.get("rol") or "Operador"),
+        "exp": int(time.time()) + int(ttl_seconds),
+    }
+    raw = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii").rstrip("=")
+    sig = base64.urlsafe_b64encode(hmac.new(_TOKEN_SECRET, raw.encode("ascii"), hashlib.sha256).digest()).decode("ascii").rstrip("=")
+    return f"{raw}.{sig}"
+
+
+def decode_access_token(token: str) -> dict | None:
+    """Valida firma y expiración del token REST V2."""
+    try:
+        parts = str(token or "").strip().split(".")
+        if len(parts) != 2:
+            return None
+        raw, sig = parts
+        expected = base64.urlsafe_b64encode(hmac.new(_TOKEN_SECRET, raw.encode("ascii"), hashlib.sha256).digest()).decode("ascii").rstrip("=")
+        if not hmac.compare_digest(sig, expected):
+            return None
+        padded = raw + "=" * (-len(raw) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+        if int(data.get("exp", 0)) < int(time.time()):
+            return None
+        return data
+    except Exception:
+        return None
 
 # ==============================================================================
 # 1. HASHING Y VERIFICACIÓN CRIPTOGRÁFICA (BCRYPT)

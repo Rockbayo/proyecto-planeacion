@@ -154,6 +154,8 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                   </button>
                 }
               </div>
+              <input class="apex-input" style="width: 78px;" placeholder="Nave (ej. 1)" [(ngModel)]="naveBajaInput" />
+              <button type="button" class="apex-btn" [disabled]="!bloqueFiltro() || !naveBajaInput.trim()" (click)="darBajaNave()">Baja Nave</button>
               <button type="button" class="apex-btn" (click)="exportCsv()">Exportar CSV</button>
             </div>
           </div>
@@ -608,6 +610,24 @@ export class CapacidadOcupacionComponent implements OnInit {
   filtrarBloque(b: string): void {
     this.bloqueFiltro.set(b);
     this.api.getCapacidadOcupacion(b || undefined).subscribe(res => this.data.set(res));
+  }
+
+  naveBajaInput = '';
+
+  darBajaNave(): void {
+    const b = this.bloqueFiltro();
+    const n = this.naveBajaInput.trim();
+    if (!b || !n) return;
+    const d = new Date();
+    const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    tmp.setUTCDate(tmp.getUTCDate() + 4 - (tmp.getUTCDay() || 7));
+    const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((tmp.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+    const semBaja = `S${tmp.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
+    this.api.marcarNaveBaja(b, n, semBaja).subscribe(() => {
+      this.naveBajaInput = '';
+      this.filtrarBloque(b);
+    });
   }
 
   toggleCama(c: any): void {

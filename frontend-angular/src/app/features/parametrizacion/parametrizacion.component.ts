@@ -305,6 +305,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <h3 class="card-title" style="margin-bottom: 0;">Carga de Archivos Maestros (.xlsx)</h3>
               <app-file-dropzone [compact]="true" [title]="'Catálogo de Variedades (' + fmtInt(d.maestros?.total_variedades) + ' reg.)'" subtitle="Actualiza maestro de variedades" (fileSelected)="onUploadVar($event)" />
               <app-file-dropzone [compact]="true" [title]="'Histórico de Siembras (' + fmtInt(d.maestros?.total_siembras) + ' lotes)'" subtitle="Integra lotes históricos de siembra" (fileSelected)="onUploadHist($event)" />
+              <app-file-dropzone [compact]="true" [title]="'Pedido Consolidado (' + fmtInt(d.maestros?.total_pedidos) + ' reg.)'" subtitle="Sincroniza pedidos consolidados MVA" (fileSelected)="onUploadPedido($event)" />
               @if (uploadMsg()) { <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" /> }
             </div>
           </div>
@@ -465,6 +466,14 @@ export class ParametrizacionComponent implements OnInit {
     this.api.uploadSiembrasHistoricas(file).subscribe({
       next: () => { this.uploadMsg.set('Histórico integrado: ' + file.name); this.cargar(); },
       error: () => this.uploadMsg.set('Error procesando histórico'),
+    });
+  }
+
+  onUploadPedido(file: File): void {
+    this.uploadMsg.set('Sincronizando ' + file.name + '...');
+    this.api.uploadPedidoMaster(file).subscribe({
+      next: () => { this.uploadMsg.set('Pedido consolidado sincronizado: ' + file.name); this.cargar(); },
+      error: () => this.uploadMsg.set('Error procesando pedido consolidado'),
     });
   }
 

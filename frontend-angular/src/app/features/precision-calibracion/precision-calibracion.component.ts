@@ -455,8 +455,8 @@ export class PrecisionCalibracionComponent implements OnInit {
 
   calibrar(): void {
     this.calLoading.set(true);
-    this.uploadMsg.set('Ejecutando calibración ML...');
-    this.api.calibrarMl(400).subscribe({
+    this.uploadMsg.set('Ejecutando calibración ML (2,000 iteraciones Walk-Forward)...');
+    this.api.calibrarMl(2000).subscribe({
       next: () => {
         this.calLoading.set(false);
         this.uploadMsg.set('Calibración ML guardada en SQLite');

@@ -120,7 +120,11 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                 <thead>
                   <tr>
                     <th>Flor</th><th>Color</th><th>Variedad</th>
-                    @for (s of semColsRaw(); track s) { <th class="num">S{{ s }}</th> }
+                    @for (s of semColsRaw(); track s) {
+                      <th class="num" [class.ref-col-head]="isActualWeek('S' + s)">
+                        S{{ s }}@if (isActualWeek('S' + s)) { <span class="ref-tag">REF</span> }
+                      </th>
+                    }
                     <th class="num">Total</th>
                   </tr>
                 </thead>
@@ -130,7 +134,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                       <td>{{ r['Flor'] }}</td>
                       <td>{{ r['Color'] }}</td>
                       <td><strong>{{ r['Variedad'] }}</strong></td>
-                      @for (s of semColsRaw(); track s) { <td class="num">{{ fmtInt(r[s]) }}</td> }
+                      @for (s of semColsRaw(); track s) { <td class="num" [class.ref-col]="isActualWeek('S' + s)">{{ fmtInt(r[s]) }}</td> }
                       <td class="num"><strong>{{ fmtInt(r['Total']) }}</strong></td>
                     </tr>
                   }
@@ -138,7 +142,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                 <tfoot>
                   <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
                     <td colspan="3"><strong>Total ({{ matrizFiltrada().length }} var.)</strong></td>
-                    @for (s of semColsRaw(); track s) { <td class="num">{{ fmtInt(matrizTotales()[s] || 0) }}</td> }
+                    @for (s of semColsRaw(); track s) { <td class="num" [class.ref-col]="isActualWeek('S' + s)">{{ fmtInt(matrizTotales()[s] || 0) }}</td> }
                     <td class="num"><strong>{{ fmtInt(matrizTotales()['Total'] || 0) }}</strong></td>
                   </tr>
                 </tfoot>
@@ -245,9 +249,14 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
               </p>
               <div class="header-actions">
                 <button type="button" class="apex-btn apex-btn-primary" [disabled]="!selectedFiles().length || tplLoading()" (click)="procesarPlantillas()">
-                  {{ tplLoading() ? 'Procesando Plantillas...' : 'Procesar y Llenar Plantillas ' + tipoPlantilla() }}
+                  {{ tplLoading() ? 'Procesando Plantillas...' : 'Procesar y Descargar Plantillas ' + tipoPlantilla() }}
                 </button>
-                <button type="button" class="apex-btn" [disabled]="!selectedFiles().length" (click)="selectedFiles.set([]); tplMsg.set('')">Limpiar</button>
+                @if (readyTemplates().length) {
+                  <button type="button" class="apex-btn" (click)="descargarPlantillasEscalonadas()">
+                    Volver a descargar ({{ readyTemplates().length }})
+                  </button>
+                }
+                <button type="button" class="apex-btn" [disabled]="!selectedFiles().length" (click)="selectedFiles.set([]); readyTemplates.set([]); tplMsg.set('')">Limpiar</button>
               </div>
               @if (tplMsg()) { <app-status-badge [label]="tplMsg()" status="optimal" [dot]="true" /> }
             </div>
@@ -296,6 +305,9 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       border: 1px dashed var(--apex-border); border-radius: 10px; padding: 24px;
     }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
+    .ref-col-head { background: rgba(249, 115, 22, 0.16) !important; color: #fb923c !important; border-right: 2px solid rgba(249, 115, 22, 0.55) !important; }
+    .ref-tag { font-size: 8.5px; font-weight: 700; padding: 1px 4px; border-radius: 3px; background: rgba(249, 115, 22, 0.22); color: #fdba74; margin-left: 4px; }
+    .ref-col { background: rgba(249, 115, 22, 0.08) !important; border-right: 2px solid rgba(249, 115, 22, 0.55) !important; }
   `]
 })
 export class BalanceSopComponent implements OnInit {
@@ -611,23 +623,57 @@ export class BalanceSopComponent implements OnInit {
     this.selectedFiles.set(inp.files ? Array.from(inp.files) : []);
   }
 
+  readonly readyTemplates = signal<{ filename: string; blob: Blob }[]>([]);
+
+  isActualWeek(sem: string): boolean {
+    const now = new Date();
+    const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+    const target = `S${d.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
+    const norm = String(sem || '').trim();
+    return norm === target || `S${norm}` === target;
+  }
+
   procesarPlantillas(): void {
     const files = this.selectedFiles();
     if (!files.length) return;
     this.tplLoading.set(true);
     this.tplMsg.set('');
+    this.readyTemplates.set([]);
     this.api.procesarPlantillasM03(files).subscribe({
-      next: blob => {
+      next: res => {
         this.tplLoading.set(false);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = files.length === 1 ? `Llena_${files[0].name}` : `Plantillas_${this.tipoPlantilla()}_Llenas.zip`;
-        a.click();
-        URL.revokeObjectURL(url);
-        this.tplMsg.set('Plantilla(s) procesadas y descargadas');
+        const list = (res.files || []).map(f => {
+          const bin = atob(f.content_b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return {
+            filename: f.filename,
+            blob: new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+          };
+        });
+        this.readyTemplates.set(list);
+        this.descargarPlantillasEscalonadas();
+        this.tplMsg.set(`${list.length} plantilla(s) llenas y descargadas con su nombre original`);
       },
       error: () => { this.tplLoading.set(false); this.tplMsg.set('Error al procesar plantillas'); },
+    });
+  }
+
+  descargarPlantillasEscalonadas(): void {
+    const list = this.readyTemplates();
+    list.forEach((item, idx) => {
+      setTimeout(() => {
+        const url = URL.createObjectURL(item.blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = item.filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, idx * 500);
     });
   }
 

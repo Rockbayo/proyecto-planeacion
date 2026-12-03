@@ -1,6 +1,7 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { SopApiService } from '../services/sop-api.service';
+import { AuthService } from '../services/auth.service';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
 @Component({
@@ -49,85 +50,108 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 
         <nav class="sidebar-nav">
           @if (!collapsed()) { <div class="nav-group-label">PLANEACIÓN S&amp;OP</div> }
-          <a routerLink="/dashboard-sop" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Resumen Ejecutivo' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Resumen Ejecutivo</span> }
-          </a>
-          <a routerLink="/balance-sop" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Balance Oferta vs Demanda' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M2 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Balance Oferta vs Demanda</span> }
-          </a>
+          @if (auth.hasModule('Inicio / Dashboard S&OP')) {
+            <a routerLink="/dashboard-sop" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Resumen Ejecutivo' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Resumen Ejecutivo</span> }
+            </a>
+          }
+          @if (auth.hasModule('Balance de Oferta y Demanda S&OP')) {
+            <a routerLink="/balance-sop" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Balance Oferta vs Demanda' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M2 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Balance Oferta vs Demanda</span> }
+            </a>
+          }
 
           @if (!collapsed()) { <div class="nav-group-label">OPERACIÓN &amp; PRECISIÓN</div> }
-          <a routerLink="/precision-calibracion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Calibración & Precisión' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Calibración &amp; Precisión</span> }
-          </a>
-          <a routerLink="/capacidad-ocupacion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Capacidad & Ocupación' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M3 15h18"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Capacidad &amp; Ocupación</span> }
-          </a>
-          <a routerLink="/enraizamiento" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Enraizamiento' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8Z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2Z"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Enraizamiento</span> }
-          </a>
-          <a routerLink="/pedido-mva" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Abastecimiento MVA' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Abastecimiento MVA</span> }
-          </a>
-          <a routerLink="/corte-diario" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Cosecha & Corte Diario' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Cosecha &amp; Corte Diario</span> }
-          </a>
+          @if (auth.hasModule('Precisión y Calibración S&OP')) {
+            <a routerLink="/precision-calibracion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Calibración & Precisión' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Calibración &amp; Precisión</span> }
+            </a>
+          }
+          @if (auth.hasModule('Capacidad y Ocupación')) {
+            <a routerLink="/capacidad-ocupacion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Capacidad & Ocupación' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M3 15h18"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Capacidad &amp; Ocupación</span> }
+            </a>
+          }
+          @if (auth.hasModule('Programación de Enraizamiento')) {
+            <a routerLink="/enraizamiento" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Enraizamiento' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8Z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2Z"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Enraizamiento</span> }
+            </a>
+          }
+          @if (auth.hasModule('Abastecimiento de Esquejes')) {
+            <a routerLink="/pedido-mva" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Abastecimiento MVA' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Abastecimiento MVA</span> }
+            </a>
+          }
+          @if (auth.hasModule('Programación y Corte Diario')) {
+            <a routerLink="/corte-diario" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Cosecha & Corte Diario' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Cosecha &amp; Corte Diario</span> }
+            </a>
+          }
 
           @if (!collapsed()) { <div class="nav-group-label">GOBERNANZA &amp; MAESTROS</div> }
-          <a routerLink="/curvas" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Curvas Fenológicas' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M4 16c3-8 5-11 8-11s4 6 8 9"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Curvas Fenológicas</span> }
-          </a>
-          <a routerLink="/actas" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Plan Maestro & MVA' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Plan Maestro &amp; MVA</span> }
-          </a>
-          <a routerLink="/parametrizacion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Configuración Finca' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Configuración Finca</span> }
-          </a>
-          <a routerLink="/usuarios" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Usuarios & Roles' : ''">
-            <span class="nav-ico">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16.5a4.5 4.5 0 0 1 7 0"/></svg>
-            </span>
-            @if (!collapsed()) { <span>Usuarios &amp; Roles</span> }
-          </a>
+          @if (auth.hasModule('Curvas e Índices (Campo)')) {
+            <a routerLink="/curvas" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Curvas Fenológicas' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M4 16c3-8 5-11 8-11s4 6 8 9"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Curvas Fenológicas</span> }
+            </a>
+          }
+          @if (auth.hasModule('Plan Maestro y Distribución MVA')) {
+            <a routerLink="/actas" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Plan Maestro & MVA' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Plan Maestro &amp; MVA</span> }
+            </a>
+          }
+          @if (auth.hasModule('Parametrización y Gobernanza')) {
+            <a routerLink="/parametrizacion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Configuración Finca' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Configuración Finca</span> }
+            </a>
+          }
+          @if (auth.hasModule('Gestión de Usuarios')) {
+            <a routerLink="/usuarios" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Usuarios & Roles' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16.5a4.5 4.5 0 0 1 7 0"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Usuarios &amp; Roles</span> }
+            </a>
+          }
         </nav>
 
         <div class="sidebar-footer">
-          <div class="avatar">OR</div>
+          <div class="avatar">{{ auth.initials() }}</div>
           @if (!collapsed()) {
-            <div class="user-meta">
-              <div class="u-name">Planeación S&amp;OP</div>
-              <div class="u-role">Fase 4.0 · Certificada</div>
+            <div class="user-meta" style="flex:1; min-width:0;">
+              <div class="u-name" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ auth.user()?.nombre || 'Planeación S&OP' }}</div>
+              <div class="u-role">{{ auth.user()?.rol || 'Sesión Activa' }}</div>
             </div>
+            <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">⏻</button>
           }
         </div>
       </aside>
@@ -377,9 +401,34 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       display: flex;
       flex-direction: column;
     }
+    .logout-btn {
+      background: transparent; border: 1px solid var(--apex-sidebar-border); color: var(--apex-sidebar-muted);
+      border-radius: 6px; width: 28px; height: 28px; cursor: pointer; display: grid; place-items: center; flex-shrink: 0;
+      &:hover { color: #fff; border-color: var(--apex-primary); }
+    }
   `]
 })
-export class ApexShellComponent {
+export class ApexShellComponent implements OnInit, OnDestroy {
   readonly api = inject(SopApiService);
+  readonly auth = inject(AuthService);
   readonly collapsed = signal(false);
+  private idleTimer: any = null;
+  private readonly resetIdle = () => {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => this.auth.logout(), 600_000);
+  };
+
+  ngOnInit(): void {
+    this.resetIdle();
+    for (const ev of ['mousemove', 'keydown', 'click', 'scroll']) {
+      window.addEventListener(ev, this.resetIdle, { passive: true });
+    }
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.idleTimer);
+    for (const ev of ['mousemove', 'keydown', 'click', 'scroll']) {
+      window.removeEventListener(ev, this.resetIdle);
+    }
+  }
 }

@@ -75,6 +75,20 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           <span class="cl-lbl">Temp. Máx / Mín</span>
           <strong class="tabular-nums">{{ fmtDec1(d.clima.temp_max_c ?? 22.8) }} °C / {{ fmtDec1(d.clima.temp_min_c ?? 7.8) }} °C</strong>
         </div>
+        @if (d.per4_actual; as p4) {
+          <div class="cl-item cl-per4">
+            <span class="cl-lbl">PER4 Sem. Actual ({{ p4.semana_objetivo }})</span>
+            <strong class="tabular-nums">
+              @if (p4.tallos !== null && p4.tallos !== undefined) {
+                {{ fmtInt(p4.tallos) }} tallos <small style="color: var(--apex-muted-fg); font-weight: 400;">(corte {{ p4.semana_corte }})</small>
+              } @else if (p4.ultimo_tallos) {
+                Sin corte {{ p4.semana_objetivo }} · Últ. {{ p4.ultimo_objetivo }}: {{ fmtInt(p4.ultimo_tallos) }}
+              } @else {
+                Sin snapshot PER4
+              }
+            </strong>
+          </div>
+        }
       </div>
 
         <!-- Grid asimétrico -->

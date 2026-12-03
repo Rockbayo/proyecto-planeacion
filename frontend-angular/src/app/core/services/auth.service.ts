@@ -1,0 +1,79 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { Observable, tap } from 'rxjs';
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  nombre: string;
+  rol: string;
+  modulos: string[];
+}
+
+const TOKEN_KEY = 'ingor_sop_token';
+const USER_KEY = 'ingor_sop_user';
+
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+
+  readonly token = signal<string | null>(this.readToken());
+  readonly user = signal<AuthUser | null>(this.readUser());
+  readonly isAuthenticated = computed(() => !!this.token() && !!this.user());
+  readonly initials = computed(() => {
+    const n = (this.user()?.nombre || this.user()?.username || 'OR').trim();
+    const parts = n.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return n.slice(0, 2).toUpperCase();
+  });
+
+  private readToken(): string | null {
+    try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+  }
+
+  private readUser(): AuthUser | null {
+    try {
+      const raw = localStorage.getItem(USER_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  hasModule(moduleName: string): boolean {
+    const u = this.user();
+    if (!u) return false;
+    const rol = (u.rol || '').toLowerCase().trim();
+    if (['admin', 'administrador', 'administrator', 'root'].includes(rol)) return true;
+    return (u.modulos || []).includes(moduleName);
+  }
+
+  login(username: string, password: string): Observable<{ access_token: string; user: AuthUser }> {
+    return this.http.post<{ access_token: string; user: AuthUser }>('/api/auth/login', { username, password }).pipe(
+      tap(res => {
+        this.token.set(res.access_token);
+        this.user.set(res.user);
+        try {
+          localStorage.setItem(TOKEN_KEY, res.access_token);
+          localStorage.setItem(USER_KEY, JSON.stringify(res.user));
+        } catch {}
+      })
+    );
+  }
+
+  logout(callApi = true): void {
+    const tok = this.token();
+    if (callApi && tok) {
+      this.http.post('/api/auth/logout', {}).subscribe({ error: () => {} });
+    }
+    this.token.set(null);
+    this.user.set(null);
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+    } catch {}
+    this.router.navigateByUrl('/login');
+  }
+}

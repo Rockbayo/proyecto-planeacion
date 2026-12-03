@@ -644,14 +644,13 @@ def generar_forecast_simulado_semana(siembras_data: list, curvas_dict: dict, sem
 
 def generar_grilla_calibracion(total_iteraciones: int = 2000):
     """
-    Genera las combinaciones de búsqueda en múltiplos de 500 iteraciones (mínimo 2,000).
-    Distribuye las pruebas de manera uniforme entre los 4 segmentos:
-    Cushion, Daisy, Novelty y Toda la Finca.
+    Genera combinaciones anti-sobreajuste en múltiplos de 500 iteraciones (por defecto 2,000 = 500/segmento).
+    Acota N in [3..20] ciclos y alpha in [0.05..0.85] para evitar memorizar un único lote atípico.
     """
     iter_por_flor = max(500, total_iteraciones // 4)
-    ciclos = list(range(1, 26))
-    n_alphas = max(20, iter_por_flor // len(ciclos))
-    alphas = [round((i + 1) / n_alphas, 2) for i in range(n_alphas)]
+    ciclos = list(range(3, 21))
+    n_alphas = max(25, iter_por_flor // len(ciclos))
+    alphas = [round(0.05 + (i * 0.80 / max(1, n_alphas - 1)), 3) for i in range(n_alphas)]
     return alphas, ciclos
 
 def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, grid_alphas=None, grid_ciclos=None) -> dict:
@@ -737,17 +736,23 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
             continue
 
         tot_real_eval = float(sub_wf['Tallos_Recepcionados'].sum())
+        sems_disp = sorted(sub_wf['Semana_Estimada'].astype(str).unique()) if 'Semana_Estimada' in sub_wf.columns else []
+        sem_holdout = sems_disp[-1] if len(sems_disp) >= 2 else None
         sub_items = [
             (
                 r['Variedad'].strip().lower(),
                 float(r['Tallos_Estimados']),
-                float(r['Tallos_Recepcionados'])
+                float(r['Tallos_Recepcionados']),
+                str(r.get('Semana_Estimada', '')) == sem_holdout if sem_holdout else False,
             )
             for _, r in sub_wf.iterrows()
         ]
+        tot_real_hold = sum(rv for _, _, rv, is_h in sub_items if is_h)
+        tot_real_train = sum(rv for _, _, rv, is_h in sub_items if not is_h)
 
+        mejor_score = float('inf')
         mejor_wape = float('inf')
-        mejor_params = (1.0, 9)
+        mejor_params = (0.5, 9)
         mejor_bias = 0.0
         mejor_fc_map = {}
         mejor_err_tallos = 0.0
@@ -757,9 +762,11 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
                 total_simulaciones_count += 1
                 fc_sim = {}
                 err_abs = 0.0
+                err_hold = 0.0
+                err_train = 0.0
                 tot_fc = 0.0
 
-                for vn, est_val, real_val in sub_items:
+                for vn, est_val, real_val, is_h in sub_items:
                     if vn in hist_cache and N in hist_cache[vn]['by_n']:
                         c_info = hist_cache[vn]
                         aprov_h = c_info['aprov_hist']
@@ -772,10 +779,21 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
                         f_val = est_val
 
                     fc_sim[vn] = f_val
-                    err_abs += abs(real_val - f_val)
+                    ae = abs(real_val - f_val)
+                    err_abs += ae
+                    if is_h:
+                        err_hold += ae
+                    else:
+                        err_train += ae
                     tot_fc += f_val
 
                 wape = (err_abs / tot_real_eval * 100.0) if tot_real_eval > 0 else 999.0
+                if sem_holdout and tot_real_hold > 0 and tot_real_train > 0:
+                    wape_hold = err_hold / tot_real_hold * 100.0
+                    wape_train = err_train / tot_real_train * 100.0
+                    score_eval = 0.70 * wape_hold + 0.30 * wape_train
+                else:
+                    score_eval = wape
                 bias = ((tot_fc - tot_real_eval) / tot_real_eval * 100.0) if tot_real_eval > 0 else 999.0
 
                 iteraciones_todas.append({
@@ -790,7 +808,8 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
                     "error_tallos": int(round(err_abs))
                 })
 
-                if wape < mejor_wape:
+                if score_eval < mejor_score:
+                    mejor_score = score_eval
                     mejor_wape = wape
                     mejor_params = (alpha, N)
                     mejor_bias = bias

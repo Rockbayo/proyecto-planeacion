@@ -1,54 +1,83 @@
 import { Routes } from '@angular/router';
 import { ApexShellComponent } from './core/layout/apex-shell.component';
+import { authGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   {
+    path: 'login',
+    loadComponent: () => import('./features/login/login.component').then(m => m.LoginComponent),
+  },
+  {
     path: '',
     component: ApexShellComponent,
+    canActivate: [authGuard],
     children: [
       { path: '', redirectTo: 'dashboard-sop', pathMatch: 'full' },
       {
         path: 'dashboard-sop',
+        canActivate: [authGuard],
+        data: { module: 'Inicio / Dashboard S&OP' },
         loadComponent: () => import('./features/dashboard-sop/dashboard-sop.component').then(m => m.DashboardSopComponent),
       },
       {
         path: 'balance-sop',
+        canActivate: [authGuard],
+        data: { module: 'Balance de Oferta y Demanda S&OP' },
         loadComponent: () => import('./features/balance-sop/balance-sop.component').then(m => m.BalanceSopComponent),
       },
       {
         path: 'precision-calibracion',
+        canActivate: [authGuard],
+        data: { module: 'Precisión y Calibración S&OP' },
         loadComponent: () => import('./features/precision-calibracion/precision-calibracion.component').then(m => m.PrecisionCalibracionComponent),
       },
+      { path: 'precision', redirectTo: 'precision-calibracion', pathMatch: 'full' },
       {
         path: 'capacidad-ocupacion',
+        canActivate: [authGuard],
+        data: { module: 'Capacidad y Ocupación' },
         loadComponent: () => import('./features/capacidad-ocupacion/capacidad-ocupacion.component').then(m => m.CapacidadOcupacionComponent),
       },
       {
         path: 'enraizamiento',
+        canActivate: [authGuard],
+        data: { module: 'Programación de Enraizamiento' },
         loadComponent: () => import('./features/enraizamiento/enraizamiento.component').then(m => m.EnraizamientoComponent),
       },
       {
         path: 'pedido-mva',
+        canActivate: [authGuard],
+        data: { module: 'Abastecimiento de Esquejes' },
         loadComponent: () => import('./features/pedido-mva/pedido-mva.component').then(m => m.PedidoMvaComponent),
       },
       {
         path: 'corte-diario',
+        canActivate: [authGuard],
+        data: { module: 'Programación y Corte Diario' },
         loadComponent: () => import('./features/corte-diario/corte-diario.component').then(m => m.CorteDiarioComponent),
       },
       {
         path: 'curvas',
+        canActivate: [authGuard],
+        data: { module: 'Curvas e Índices (Campo)' },
         loadComponent: () => import('./features/curvas/curvas.component').then(m => m.CurvasComponent),
       },
       {
         path: 'actas',
+        canActivate: [authGuard],
+        data: { module: 'Plan Maestro y Distribución MVA' },
         loadComponent: () => import('./features/actas/actas.component').then(m => m.ActasComponent),
       },
       {
         path: 'parametrizacion',
+        canActivate: [authGuard],
+        data: { module: 'Parametrización y Gobernanza' },
         loadComponent: () => import('./features/parametrizacion/parametrizacion.component').then(m => m.ParametrizacionComponent),
       },
       {
         path: 'usuarios',
+        canActivate: [authGuard],
+        data: { module: 'Gestión de Usuarios' },
         loadComponent: () => import('./features/usuarios/usuarios.component').then(m => m.UsuariosComponent),
       },
     ],

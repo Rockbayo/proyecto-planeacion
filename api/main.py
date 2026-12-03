@@ -13,8 +13,10 @@ from typing import Any, Optional
 
 logger = logging.getLogger("ingor.api")
 
-from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
+from contextvars import ContextVar
+from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
@@ -77,6 +79,98 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_CURRENT_ACTOR: ContextVar[dict] = ContextVar(
+    "current_actor",
+    default={"username": "admin", "nombre": "Administrador S&OP", "rol": "Administrador"},
+)
+
+
+def _current_actor() -> tuple[str, str, str]:
+    u = _CURRENT_ACTOR.get()
+    return (
+        str(u.get("username") or "admin"),
+        str(u.get("nombre") or "Administrador S&OP"),
+        str(u.get("rol") or "Administrador"),
+    )
+
+
+@app.middleware("http")
+async def auth_rbac_middleware(request: Request, call_next):
+    path = request.url.path
+    if request.method == "OPTIONS" or not path.startswith("/api") or path in ("/api/health", "/api/auth/login"):
+        return await call_next(request)
+
+    from app.core.auth import decode_access_token
+    auth_hdr = request.headers.get("Authorization", "")
+    token = auth_hdr[7:].strip() if auth_hdr.startswith("Bearer ") else (request.query_params.get("token") or "")
+    claims = decode_access_token(token)
+    if not claims:
+        return JSONResponse(status_code=401, content={"detail": "Sesión no autenticada o expirada"})
+
+    rol = str(claims.get("rol") or "")
+    is_admin = rol.lower().strip() in ("admin", "administrador", "administrator", "root")
+    if (path.startswith("/api/usuarios") or path.startswith("/api/parametrizacion/usuarios") or path == "/api/parametrizacion/backup") and not is_admin:
+        return JSONResponse(status_code=403, content={"detail": "Acceso restringido a rol Administrador"})
+
+    tok_ctx = _CURRENT_ACTOR.set({"username": claims.get("sub"), "nombre": claims.get("nombre"), "rol": rol})
+    try:
+        return await call_next(request)
+    finally:
+        _CURRENT_ACTOR.reset(tok_ctx)
+
+
+@app.post("/api/auth/login")
+def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.auth import create_access_token, get_allowed_modules, inicializar_usuarios_base, validar_credenciales
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    inicializar_usuarios_base(db)
+    username = str(payload.get("username") or "").strip().lower()
+    password = str(payload.get("password") or "").strip()
+    ok, msg, user_obj = validar_credenciales(db, username, password)
+    if not ok or user_obj is None:
+        raise HTTPException(status_code=401, detail=msg)
+
+    modulos = get_allowed_modules(user_obj.rol, db=db)
+    user_info = {
+        "id": user_obj.id,
+        "username": user_obj.username,
+        "nombre": user_obj.nombre_completo or user_obj.username,
+        "rol": user_obj.rol,
+        "modulos": modulos,
+    }
+    token = create_access_token(user_info)
+    try:
+        user_obj.ultimo_login = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        db.commit()
+        registrar_evento_auditoria(db, user_info["username"], user_info["nombre"], user_info["rol"], "Inicio de Sesión V2", origen="Angular V2")
+    except Exception:
+        pass
+    return {"access_token": token, "token_type": "bearer", "user": user_info}
+
+
+@app.get("/api/auth/me")
+def get_auth_me(db: Session = Depends(get_db)):
+    from app.core.auth import get_allowed_modules
+    u = _CURRENT_ACTOR.get()
+    return {
+        "username": u.get("username"),
+        "nombre": u.get("nombre"),
+        "rol": u.get("rol"),
+        "modulos": get_allowed_modules(str(u.get("rol") or ""), db=db),
+    }
+
+
+@app.post("/api/auth/logout")
+def post_auth_logout(db: Session = Depends(get_db)):
+    from app.services.auditoria_service import registrar_evento_auditoria
+    un, nom, rol = _current_actor()
+    try:
+        registrar_evento_auditoria(db, un, nom, rol, "Cierre de Sesión V2", estado_token="Sesión Cerrada", origen="Angular V2")
+    except Exception:
+        pass
+    return {"ok": True}
 
 
 def _clean_val(v: Any) -> Any:
@@ -311,6 +405,30 @@ def get_m01_dashboard(
     # Clima semanal priorizando semana ISO actual
     _enriquecer_clima_semana_actual(clima, sede_id, db)
 
+    # PER4 de la semana en curso (lo congelado hace 4 semanas para esta semana)
+    from sqlalchemy import text as _sqlt
+    sem_actual_lbl = f"S{cols_ok[0]}" if cols_ok else isocalendar_to_string(date.today())
+    if not sem_actual_lbl.startswith("S"):
+        sem_actual_lbl = f"S{sem_actual_lbl}"
+    per4_actual = {"semana_objetivo": sem_actual_lbl, "semana_corte": None, "tallos": None, "ultimo_corte": None, "ultimo_objetivo": None, "ultimo_tallos": None}
+    try:
+        r_p4 = db.execute(
+            _sqlt("SELECT semana_corte, SUM(tallos_proyectados) FROM snapshots_proyeccion_per4 WHERE semana_objetivo = :sem GROUP BY semana_corte ORDER BY semana_corte DESC LIMIT 1"),
+            {"sem": sem_actual_lbl},
+        ).fetchone()
+        if r_p4:
+            per4_actual["semana_corte"] = r_p4[0]
+            per4_actual["tallos"] = int(r_p4[1] or 0)
+        r_ult = db.execute(
+            _sqlt("SELECT semana_corte, semana_objetivo, SUM(tallos_proyectados) FROM snapshots_proyeccion_per4 GROUP BY semana_corte, semana_objetivo ORDER BY semana_corte DESC, semana_objetivo ASC LIMIT 1")
+        ).fetchone()
+        if r_ult:
+            per4_actual["ultimo_corte"] = r_ult[0]
+            per4_actual["ultimo_objetivo"] = r_ult[1]
+            per4_actual["ultimo_tallos"] = int(r_ult[2] or 0)
+    except Exception as exc:
+        logger.warning("No se pudo consultar PER4 semana actual: %s", exc)
+
     return _clean_val({
         "sede_id": sede_id,
         "horizonte": horizonte,
@@ -330,6 +448,7 @@ def get_m01_dashboard(
         },
         "signos_vitales": signos,
         "clima": clima,
+        "per4_actual": per4_actual,
         "serie_semanal": serie_semanal,
         "mix_flores": mix_flores,
         "cobertura_4w": cobertura_4w,
@@ -474,9 +593,10 @@ def post_m02_calibrar(payload: dict = Body(default={}), db: Session = Depends(ge
         guardar_parametros_calibrados,
         inicializar_o_cargar_datalake,
     )
-    from app.core.config_provider import invalidate_config_cache
+    from app.core.config_provider import get_config, invalidate_config_cache
 
-    num_iter = int(payload.get("iteraciones") or 400)
+    gob_iter = int(getattr(get_config(db).gobernanza, "iteraciones_calibracion", 2000) or 2000)
+    num_iter = int(payload.get("iteraciones") or max(2000, gob_iter))
     try:
         df_wf = inicializar_o_cargar_datalake(db=db)
         df_target = df_wf[df_wf["Estimado_Proyectado"] > 0]
@@ -717,6 +837,7 @@ def get_m03_brechas(
 @app.post("/api/m03/plantillas/procesar")
 async def post_m03_plantillas_procesar(
     files: list[UploadFile] = File(...),
+    formato: str = Query("zip"),
     db: Session = Depends(get_db),
 ):
     import zipfile
@@ -743,12 +864,25 @@ async def post_m03_plantillas_procesar(
     if not resultados:
         raise HTTPException(status_code=400, detail="No se pudieron procesar las plantillas enviadas.")
 
+    if formato == "json":
+        import base64
+        return {
+            "ok": True,
+            "files": [
+                {
+                    "filename": os.path.basename(fname),
+                    "content_b64": base64.b64encode(data_bytes).decode("ascii"),
+                }
+                for fname, data_bytes in resultados.items()
+            ],
+        }
+
     if len(resultados) == 1:
         fname, data_bytes = next(iter(resultados.items()))
         return Response(
             content=data_bytes,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f"attachment; filename=Llena_{fname}"},
+            headers={"Content-Disposition": f'attachment; filename="{os.path.basename(fname)}"'},
         )
 
     zbuf = io.BytesIO()
@@ -2198,7 +2332,7 @@ def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depe
             setattr(b, k, str(payload[k]))
     db.commit()
     invalidate_config_cache()
-    registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", f"Actualización Identidad y Marca ({b.nombre_comercial})")
+    registrar_evento_auditoria(db, *_current_actor(), f"Actualización Identidad y Marca ({b.nombre_comercial})")
     return _clean_val({"ok": True})
 
 
@@ -2239,7 +2373,7 @@ def post_parametrizacion_cultivo(payload: dict = Body(...), db: Session = Depend
             setattr(c, ik, _parse_num(payload[ik], ik, as_int=True))
     db.commit()
     invalidate_config_cache()
-    registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", f"Actualización cultivo '{c.nombre}'")
+    registrar_evento_auditoria(db, *_current_actor(), f"Actualización cultivo '{c.nombre}'")
     return _clean_val({"ok": True, "id": c.id})
 
 
@@ -2268,7 +2402,7 @@ def post_parametrizacion_infraestructura(payload: dict = Body(...), db: Session 
             setattr(s, sk, str(payload[sk]))
     db.commit()
     invalidate_config_cache()
-    registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", f"Actualización Infraestructura sede {s.codigo}")
+    registrar_evento_auditoria(db, *_current_actor(), f"Actualización Infraestructura sede {s.codigo}")
     return _clean_val({"ok": True})
 
 
@@ -2289,7 +2423,7 @@ def post_parametrizacion_mano_obra(payload: dict = Body(...), db: Session = Depe
             setattr(g, fk, _parse_num(payload[fk], fk))
     db.commit()
     invalidate_config_cache()
-    registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", "Actualización Jornadas y Rendimientos")
+    registrar_evento_auditoria(db, *_current_actor(), "Actualización Jornadas y Rendimientos")
     return _clean_val({"ok": True})
 
 
@@ -2310,7 +2444,7 @@ def post_parametrizacion_gobernanza(payload: dict = Body(...), db: Session = Dep
             setattr(g, fk, _parse_num(payload[fk], fk))
     db.commit()
     invalidate_config_cache()
-    registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", "Actualización Reglas de Gobernanza S&OP")
+    registrar_evento_auditoria(db, *_current_actor(), "Actualización Reglas de Gobernanza S&OP")
     return _clean_val({"ok": True})
 
 
@@ -2383,7 +2517,7 @@ def post_usuarios_rol(payload: dict = Body(...), db: Session = Depends(get_db)):
     ok, msg = guardar_rol_rbac(db, nombre=nombre, modulos=modulos, descripcion=descripcion, es_nuevo=es_nuevo)
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
-    registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", f"Permisos RBAC guardados para rol '{nombre}'")
+    registrar_evento_auditoria(db, *_current_actor(), f"Permisos RBAC guardados para rol '{nombre}'")
     return _clean_val({"ok": True, "mensaje": msg})
 
 
@@ -2395,7 +2529,7 @@ def delete_usuarios_rol(nombre: str, db: Session = Depends(get_db)):
     ok, msg = eliminar_rol_rbac(db, nombre)
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
-    registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", f"Rol RBAC eliminado: '{nombre}'")
+    registrar_evento_auditoria(db, *_current_actor(), f"Rol RBAC eliminado: '{nombre}'")
     return _clean_val({"ok": True, "mensaje": msg})
 
 
@@ -2430,7 +2564,7 @@ def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depend
     db.add(u)
     db.commit()
     db.refresh(u)
-    registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", f"Creación de usuario '{u.username}' ({u.rol})")
+    registrar_evento_auditoria(db, *_current_actor(), f"Creación de usuario '{u.username}' ({u.rol})")
     return _clean_val({"ok": True, "id": u.id, "username": u.username})
 
 
@@ -2460,7 +2594,7 @@ def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: S
         changes.append("clave restablecida")
     db.commit()
     if changes:
-        registrar_evento_auditoria(db, "admin", "Administrador S&OP", "Administrador", f"Actualización usuario '{u.username}': {', '.join(changes)}")
+        registrar_evento_auditoria(db, *_current_actor(), f"Actualización usuario '{u.username}': {', '.join(changes)}")
     return _clean_val({"ok": True, "id": u.id, "rol": u.rol, "activo": bool(u.activo)})
 
 
@@ -2649,7 +2783,7 @@ def post_parametrizacion_capacidad(payload: dict = Body(...), db: Session = Depe
     cfg["meta_finca"] = meta
     guardar_config_capacidad(cfg, db=db)
     registrar_evento_auditoria(
-        db, "admin", "Administrador S&OP", "Administrador",
+        db, *_current_actor(),
         f"Actualización parámetros finca: {meta.get('tallos_m2_anual')} t/m², cama {meta.get('area_neta_cama_m2')} m²",
     )
     return _clean_val({"ok": True, "config_capacidad": obtener_config_capacidad(db=db)})
@@ -2677,3 +2811,33 @@ async def post_parametrizacion_siembras_hist(file: UploadFile = File(...), db: S
         return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/parametrizacion/pedido/upload")
+async def post_parametrizacion_pedido_upload(file: UploadFile = File(...)):
+    from app.services.mva_service import sincronizar_pedido_consolidado_master
+    from app.core.cache_manager import invalidate_all_sop_caches
+
+    content = await file.read()
+    buf = io.BytesIO(content)
+    buf.name = file.filename or "PedidoConsolidado.xlsx"
+    res = sincronizar_pedido_consolidado_master(buf)
+    if res.get("status") != "success":
+        raise HTTPException(status_code=400, detail=res.get("message", "Error procesando Pedido Consolidado"))
+    invalidate_all_sop_caches()
+    return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
+
+
+# Servir frontend Angular compilado en producción (si existe dist/)
+_ANGULAR_DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend-angular", "dist", "frontend-angular", "browser")
+if os.path.isdir(_ANGULAR_DIST):
+    from fastapi.responses import FileResponse as _SpaFileResponse
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_angular_spa(full_path: str):
+        if full_path.startswith("api"):
+            raise HTTPException(status_code=404, detail="Endpoint no encontrado")
+        candidate = os.path.join(_ANGULAR_DIST, full_path)
+        if full_path and os.path.isfile(candidate):
+            return _SpaFileResponse(candidate)
+        return _SpaFileResponse(os.path.join(_ANGULAR_DIST, "index.html"))

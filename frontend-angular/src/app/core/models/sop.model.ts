@@ -77,6 +77,14 @@ export interface M01DashboardResponse {
   cobertura_4w: Cobertura4wItem[];
   matriz_riesgo: Record<string, any>;
   alertas: any[];
+  per4_actual?: {
+    semana_objetivo: string;
+    semana_corte: string | null;
+    tallos: number | null;
+    ultimo_corte?: string | null;
+    ultimo_objetivo?: string | null;
+    ultimo_tallos?: number | null;
+  };
 }
 
 export interface M02PrecisionResponse {

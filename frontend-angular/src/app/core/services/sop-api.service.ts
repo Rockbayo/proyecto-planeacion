@@ -11,7 +11,7 @@ import {
 @Injectable({ providedIn: 'root' })
 export class SopApiService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = 'http://127.0.0.1:8000/api';
+  private readonly baseUrl = '/api';
 
   // Estado global de presentación (Signals)
   readonly sedeId = signal<string>('CH');
@@ -75,10 +75,13 @@ export class SopApiService {
     return this.http.get<any>(`${this.baseUrl}/m03/brechas?${params.toString()}`);
   }
 
-  procesarPlantillasM03(files: File[]): Observable<Blob> {
+  procesarPlantillasM03(files: File[]): Observable<{ ok: boolean; files: { filename: string; content_b64: string }[] }> {
     const form = new FormData();
     for (const f of files) form.append('files', f);
-    return this.http.post(`${this.baseUrl}/m03/plantillas/procesar`, form, { responseType: 'blob' });
+    return this.http.post<{ ok: boolean; files: { filename: string; content_b64: string }[] }>(
+      `${this.baseUrl}/m03/plantillas/procesar?formato=json`,
+      form
+    );
   }
 
   sellarSnapshotPer4(): Observable<{ ok: boolean; resultado: any }> {
@@ -339,7 +342,8 @@ export class SopApiService {
   }
 
   getBackupUrl(): string {
-    return `${this.baseUrl}/parametrizacion/backup`;
+    const tok = (() => { try { return localStorage.getItem('ingor_sop_token') || ''; } catch { return ''; } })();
+    return tok ? `${this.baseUrl}/parametrizacion/backup?token=${encodeURIComponent(tok)}` : `${this.baseUrl}/parametrizacion/backup`;
   }
 
   getUsuariosRbac(): Observable<any> {
@@ -372,5 +376,11 @@ export class SopApiService {
     const form = new FormData();
     form.append('file', file);
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/siembras-historicas/upload`, form);
+  }
+
+  uploadPedidoMaster(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/pedido/upload`, form);
   }
 }
