@@ -1,6 +1,8 @@
 import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
+import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
@@ -13,17 +15,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   standalone: true,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
-    @if (planoData(); as pd) {
-      <div class="head-tools" style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:10px;">
-        <select class="apex-select" [ngModel]="semSel()" (ngModelChange)="cambiarSemana($event)">
-          @for (s of pd.semanas_disponibles || []; track s['Semana_Enraizamiento']) {
-            <option [value]="s['Semana_Enraizamiento']">{{ s['Semana_Enraizamiento_Label'] }}</option>
-          }
-        </select>
-        <app-status-badge [label]="'Siembra ' + pd.semana_siembra + ' · Cosecha ' + pd.semana_cosecha" status="sealed" [dot]="true" />
-      </div>
-    }
-
     @if (data(); as d) {
       <div class="apex-kpi-grid">
         @if (tab() === 'inventario' && planoData()?.['kpis_tab1']) {
@@ -54,12 +45,24 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         }
       </div>
 
-      <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'inventario'" (click)="tab.set('inventario')">Recepción e Inventario</button>
-        <button type="button" [class.active]="tab() === 'plano'" (click)="tab.set('plano')">Plano Operativo Semanal</button>
-        <button type="button" [class.active]="tab() === 'ejecutado'" (click)="tab.set('ejecutado')">Ejecutado Real</button>
-        <button type="button" [class.active]="tab() === 'trasplante'" (click)="abrirTrasplante()">Trasplante a Campo (W+3)</button>
-        <button type="button" [class.active]="tab() === 'historico'" (click)="tab.set('historico')">Histórico y Trazabilidad</button>
+      <div class="subtabs-wrap">
+        <div class="subtabs-bar">
+          <button type="button" [class.active]="tab() === 'inventario'" (click)="tab.set('inventario')">Recepción e Inventario</button>
+          <button type="button" [class.active]="tab() === 'plano'" (click)="tab.set('plano')">Plano Operativo Semanal</button>
+          <button type="button" [class.active]="tab() === 'ejecutado'" (click)="tab.set('ejecutado')">Ejecutado Real</button>
+          <button type="button" [class.active]="tab() === 'trasplante'" (click)="abrirTrasplante()">Trasplante a Campo (W+3)</button>
+          <button type="button" [class.active]="tab() === 'historico'" (click)="abrirHistorico()">Histórico y Trazabilidad</button>
+        </div>
+        @if (planoData(); as pd) {
+          <div class="tab-tools">
+            <select class="apex-select" [ngModel]="semSel()" (ngModelChange)="cambiarSemana($event)">
+              @for (s of pd.semanas_disponibles || []; track s['Semana_Enraizamiento']) {
+                <option [value]="s['Semana_Enraizamiento']">{{ s['Semana_Enraizamiento_Label'] }}</option>
+              }
+            </select>
+            <app-status-badge [label]="'Siembra ' + pd.semana_siembra + ' · Cosecha ' + pd.semana_cosecha" status="sealed" [dot]="true" />
+          </div>
+        }
       </div>
 
       @if (tab() === 'inventario') {
@@ -514,14 +517,19 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
   `,
   styles: [`
+    .subtabs-wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+    }
     .subtabs-bar {
-      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+      display: flex; gap: 18px; flex-wrap: wrap;
       button {
         background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
         font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
+    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .enr-card-flex {
       display: flex; flex-direction: column; gap: 10px;
@@ -772,57 +780,106 @@ export class EnraizamientoComponent implements OnInit {
     };
   });
 
+  private readonly loadPlano$ = new Subject<{ sem?: string; recargarInv: boolean; recargarEjec: boolean }>();
+  private readonly loadTrasplante$ = new Subject<string | undefined>();
+  private readonly loadHist$ = new Subject<string>();
+  private readonly planoCache = new Map<string, any>();
+
+  constructor() {
+    this.loadPlano$
+      .pipe(
+        switchMap(({ sem, recargarInv, recargarEjec }) => {
+          const cacheKey = sem || '__default__';
+          if (!recargarInv && !recargarEjec) {
+            const cached = this.planoCache.get(cacheKey);
+            if (cached) return of({ res: cached, recargarInv, recargarEjec });
+          }
+          const opts: Record<string, string | number | boolean> = {
+            op_fijos: this.opFijos,
+            op_refuerzo: this.opRefuerzo,
+            op_aprendizaje: this.opAprendizaje,
+            rend_fijo: this.rendFijo,
+            modo_plan: this.modoPlan,
+            base_capacidad: this.baseCapacidad,
+          };
+          if (recargarInv) opts['recargar_inv'] = true;
+          if (recargarEjec) opts['recargar_ejec'] = true;
+          return this.api.getEnraizamientoPlano(sem || undefined, opts).pipe(
+            tap((res) => {
+              if (!recargarInv && !recargarEjec && res?.semana) {
+                this.planoCache.set(String(res.semana), res);
+                if (!sem) this.planoCache.set('__default__', res);
+              }
+            }),
+            switchMap((res) => of({ res, recargarInv, recargarEjec })),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe(({ res, recargarInv, recargarEjec }) => {
+        this.planoData.set(res);
+        if (res?.semana) this.semSel.set(res.semana);
+        if (res?.config_cuadrilla) {
+          this.opFijos = res.config_cuadrilla.operarios_fijos ?? this.opFijos;
+          this.rendFijo = res.config_cuadrilla.rendimiento_fijo ?? this.rendFijo;
+        }
+        if (!this.extraVar && (res?.catalogo_variedades || []).length) {
+          this.extraVar = res.catalogo_variedades[0]['Variedad'] || '';
+        }
+        if (!recargarEjec) {
+          this.invEdit.set((res?.inventario || []).map((r: any) => ({
+            ...r,
+            Observaciones: r['Observaciones'] === 'Ingreso lote estándar' ? '' : (r['Observaciones'] || ''),
+          })));
+        }
+        if (!recargarInv) {
+          this.ejecEdit.set((res?.ejecucion || []).map((r: any) => ({ ...r })));
+        }
+        if (recargarInv) this.msg.set('Inventario restaurado desde plano teórico');
+        if (recargarEjec) this.msg.set('Planilla restaurada desde plano semanal');
+      });
+
+    this.loadTrasplante$
+      .pipe(
+        switchMap((sem) => this.api.getEnraizamientoTrasplante(sem)),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => this.trasplanteData.set(res));
+
+    this.loadHist$
+      .pipe(
+        switchMap((tipo) => this.api.getEnraizamientoHistorico(tipo)),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => this.histData.set(res));
+  }
+
   ngOnInit(): void {
     this.api.getEnraizamiento().subscribe(res => this.data.set(res));
     this.cargarPlano();
-    this.cargarHistorico();
   }
 
   cambiarSemana(sem: string): void {
     this.semSel.set(sem);
     this.cargarPlano(sem);
     if (this.tab() === 'trasplante') {
-      this.api.getEnraizamientoTrasplante(sem).subscribe(res => this.trasplanteData.set(res));
+      this.loadTrasplante$.next(sem);
     }
   }
 
   cargarPlano(sem?: string, recargarInv = false, recargarEjec = false): void {
-    const opts: Record<string, string | number | boolean> = {
-      op_fijos: this.opFijos,
-      op_refuerzo: this.opRefuerzo,
-      op_aprendizaje: this.opAprendizaje,
-      rend_fijo: this.rendFijo,
-      modo_plan: this.modoPlan,
-      base_capacidad: this.baseCapacidad,
-    };
-    if (recargarInv) opts['recargar_inv'] = true;
-    if (recargarEjec) opts['recargar_ejec'] = true;
-    this.api.getEnraizamientoPlano(sem || undefined, opts).subscribe(res => {
-      this.planoData.set(res);
-      if (res?.semana) this.semSel.set(res.semana);
-      if (res?.config_cuadrilla) {
-        this.opFijos = res.config_cuadrilla.operarios_fijos ?? this.opFijos;
-        this.rendFijo = res.config_cuadrilla.rendimiento_fijo ?? this.rendFijo;
-      }
-      if (!this.extraVar && (res?.catalogo_variedades || []).length) {
-        this.extraVar = res.catalogo_variedades[0]['Variedad'] || '';
-      }
-      if (!recargarEjec) {
-        this.invEdit.set((res?.inventario || []).map((r: any) => ({
-          ...r,
-          Observaciones: r['Observaciones'] === 'Ingreso lote estándar' ? '' : (r['Observaciones'] || ''),
-        })));
-      }
-      if (!recargarInv) {
-        this.ejecEdit.set((res?.ejecucion || []).map((r: any) => ({ ...r })));
-      }
-      if (recargarInv) this.msg.set('Inventario restaurado desde plano teórico');
-      if (recargarEjec) this.msg.set('Planilla restaurada desde plano semanal');
-    });
+    this.loadPlano$.next({ sem, recargarInv, recargarEjec });
   }
 
   cargarHistorico(): void {
-    this.api.getEnraizamientoHistorico(this.histTipo()).subscribe(res => this.histData.set(res));
+    this.loadHist$.next(this.histTipo());
+  }
+
+  abrirHistorico(): void {
+    this.tab.set('historico');
+    if (!this.histData()) {
+      this.cargarHistorico();
+    }
   }
 
   cambiarTipoHist(tipo: string): void {
@@ -894,39 +951,7 @@ export class EnraizamientoComponent implements OnInit {
 
   abrirTrasplante(): void {
     this.tab.set('trasplante');
-    this.api.getEnraizamientoTrasplante(this.semSel() || undefined).subscribe(res => this.trasplanteData.set(res));
-  }
-
-  compensarInventario(): void {
-    this.saving.set(true);
-    this.api.compensarInventarioEnraizamiento(this.semSel(), this.invEdit()).subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.msg.set('Compensación ejecutada y guardada');
-        this.cargarPlano(this.semSel());
-      },
-      error: () => { this.saving.set(false); this.msg.set('Error al compensar inventario'); },
-    });
-  }
-
-  descargarPlanoSiembraPdf(): void {
-    this.pdfLoading.set(true);
-    const semSiembra = this.trasplanteData()?.semana_siembra || this.semSel();
-    this.api.descargarPlanoSiembraPdf(semSiembra).subscribe({
-      next: blob => {
-        this.pdfLoading.set(false);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Plano_Siembra_${semSiembra}.pdf`;
-        a.click();
-        URL.revokeObjectURL(url);
-      },
-      error: () => {
-        this.pdfLoading.set(false);
-        this.msg.set('Error al descargar el PDF de siembra');
-      },
-    });
+    this.loadTrasplante$.next(this.semSel() || undefined);
   }
 
   guardarInventario(): void {
@@ -935,6 +960,7 @@ export class EnraizamientoComponent implements OnInit {
       next: () => {
         this.saving.set(false);
         this.msg.set('Inventario guardado en SQLite');
+        this.planoCache.clear();
         this.cargarPlano(this.semSel());
       },
       error: () => { this.saving.set(false); this.msg.set('Error al guardar inventario'); },
@@ -947,6 +973,7 @@ export class EnraizamientoComponent implements OnInit {
       next: () => {
         this.saving.set(false);
         this.msg.set('Ejecución guardada en SQLite');
+        this.planoCache.clear();
         this.cargarPlano(this.semSel());
         this.api.getEnraizamiento().subscribe(res => this.data.set(res));
       },
@@ -960,6 +987,7 @@ export class EnraizamientoComponent implements OnInit {
       next: () => {
         this.saving.set(false);
         this.msg.set('Semana aprobada e inventario descontado');
+        this.planoCache.clear();
         this.cargarPlano(this.semSel());
         this.api.getEnraizamiento().subscribe(res => this.data.set(res));
       },
