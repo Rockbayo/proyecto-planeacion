@@ -67,7 +67,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
         <div class="bal-flex">
           <app-ibcs-chart-wrapper
             title="Proyección Biológica 3 Tramos vs Plan Maestro"
-            [subtitle]="'Cian: Semana en Ejecución · Lima: Inventario · Ámbar: Enraizamiento · Índigo: Pedido MVA — Horizonte: ' + d.horizonte + ' semanas'"
+            [subtitle]="'Cian: Semana en Ejecución · Verde: Inventario · Gris: Enraizamiento · Azul: Pedido MVA — Horizonte: ' + d.horizonte + ' semanas'"
             [options]="tramosAreaChart()"
             [height]="240" />
 
@@ -478,6 +478,7 @@ export class BalanceSopComponent implements OnInit {
           type: 'line',
           smooth: 0.25,
           symbol: 'none',
+          itemStyle: { color: dark ? '#f8fafc' : '#0f172a' },
           lineStyle: { color: dark ? '#f8fafc' : '#0f172a', width: 2, type: 'dashed' },
           data: s.map((x: any) => x.plan_maestro),
         },
