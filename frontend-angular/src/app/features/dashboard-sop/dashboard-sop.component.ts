@@ -285,31 +285,40 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 
     .donut-wrap {
       flex: 1;
-      display: grid;
-      grid-template-columns: 205px 1fr;
-      align-items: center;
-      gap: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 6px;
     }
-    .donut-chart { width: 205px; height: 164px; }
-    .donut-legend { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .donut-chart { width: 100%; height: 152px; }
+    .donut-legend {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--apex-border);
+    }
     .leg-row {
       display: flex;
       flex-direction: column;
+      align-items: center;
+      text-align: center;
       gap: 2px;
-      font-size: 13px;
+      font-size: 12px;
     }
     .leg-top {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      justify-content: center;
+      gap: 6px;
     }
     .leg-sub {
       display: flex;
       align-items: center;
-      gap: 5px;
-      padding-left: 17px;
-      font-size: 11px;
+      justify-content: center;
+      gap: 4px;
+      font-size: 10.5px;
       color: var(--apex-muted-fg);
       white-space: nowrap;
     }
@@ -519,7 +528,7 @@ export class DashboardSopComponent implements OnInit {
       series: [
         {
           type: 'pie',
-          radius: ['0%', '42%'],
+          radius: ['0%', '44%'],
           silent: true,
           itemStyle: { color: 'transparent' },
           label: {
@@ -527,7 +536,7 @@ export class DashboardSopComponent implements OnInit {
             position: 'center',
             formatter: `{val|${totalM}}\n{sub|Tallos}`,
             rich: {
-              val: { fontSize: 13.5, fontWeight: 700, color: fg, lineHeight: 17 },
+              val: { fontSize: 14.5, fontWeight: 700, color: fg, lineHeight: 18 },
               sub: { fontSize: 10, color: subClr },
             },
           },
@@ -535,18 +544,18 @@ export class DashboardSopComponent implements OnInit {
         },
         {
           type: 'pie',
-          radius: ['44%', '64%'],
+          radius: ['46%', '72%'],
           padAngle: 2,
           avoidLabelOverlap: true,
           label: {
             show: true,
             position: 'outside',
-            fontSize: 10.5,
+            fontSize: 11,
             fontWeight: 700,
             color: fg,
             formatter: (p: any) => `${Number(p.percent || 0).toFixed(1).replace('.', ',')}%`,
           },
-          labelLine: { show: true, length: 9, length2: 7 },
+          labelLine: { show: true, length: 12, length2: 10 },
           data: d.mix_flores.map((m) => ({
             name: m.tipo_flor,
             value: m.tallos,
