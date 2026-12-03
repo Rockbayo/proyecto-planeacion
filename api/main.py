@@ -509,8 +509,11 @@ def _generar_plano_camas_piloto(
 ) -> dict:
     from sqlalchemy import text as sa_text
     from app.services.forecast_service import isocalendar_to_string
+    from app.services.corte_service import cargar_config_temporadas
+    from app.services.ocupacion_service import clasificar_temporada_oficial_sop
 
     sem_iso = f"S{isocalendar_to_string(date.today())}"
+    saved_seasons = cargar_config_temporadas(db)
     foco_list = _calcular_foco_piloto_variedades(db)
     foco_map = {str(r["variedad"]).strip().lower(): r for r in foco_list}
 
@@ -527,7 +530,8 @@ def _generar_plano_camas_piloto(
     tot_finca_camas = sum(int(r[1] or 0) for r in occ_rows)
     tot_finca_semb = sum(int(r[2] or 0) for r in occ_rows)
     ocupacion_finca_pct = round((tot_finca_semb / tot_finca_camas * 100.0) if tot_finca_camas > 0 else 0.0, 1)
-    camas_objetivo = 2 if ocupacion_finca_pct < 75.0 else 1
+    es_summer_actual = "summer" in str(clasificar_temporada_oficial_sop(int(isocalendar_to_string(date.today())), saved_seasons)).lower()
+    camas_objetivo = 2 if (es_summer_actual and ocupacion_finca_pct < 75.0) else 1
 
     bloques_occ: dict[str, float] = {}
     bloques_aptos: set[str] = set()
@@ -580,8 +584,11 @@ def _generar_plano_camas_piloto(
             continue
 
         f_siem_str = str(f_siem or "")[:10]
+        temporada_corte = "Every Day"
         try:
-            f_corte_est = (date.fromisoformat(f_siem_str) + timedelta(days=75)).isoformat()
+            dt_corte_est = date.fromisoformat(f_siem_str) + timedelta(days=75)
+            f_corte_est = dt_corte_est.isoformat()
+            temporada_corte = str(clasificar_temporada_oficial_sop(int(isocalendar_to_string(dt_corte_est)), saved_seasons))
         except Exception:
             f_corte_est = ""
 
@@ -597,6 +604,7 @@ def _generar_plano_camas_piloto(
             "flor": str(fl_nom or "").strip(),
             "fecha_siembra": f_siem_str,
             "fecha_corte_est": f_corte_est,
+            "temporada_corte": temporada_corte,
             "plantas": int(plantas or 0),
             "wape_pct": wape_pct,
             "nivel": nivel,
@@ -650,7 +658,7 @@ def _generar_plano_camas_piloto(
             if not pool:
                 continue
 
-            k = min(camas_objetivo, len(pool))
+            k = min(2 if ("summer" in str(pool[0].get("temporada_corte", "")).lower()) else 1, len(pool))
             for cand in rng.sample(pool, k):
                 elegida = dict(cand)
                 elegida["camas_disponibles"] = len(candidatos)
