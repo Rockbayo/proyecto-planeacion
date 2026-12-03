@@ -46,8 +46,8 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
       }
 
       <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'plan'" (click)="tab.set('plan')">1. Plan Maestro y Contrapropuesta</button>
-        <button type="button" [class.active]="tab() === 'mva'" (click)="tab.set('mva')">2. Distribución MVA</button>
+        <button type="button" [class.active]="tab() === 'plan'" (click)="tab.set('plan')">Plan Maestro y Contrapropuesta</button>
+        <button type="button" [class.active]="tab() === 'mva'" (click)="tab.set('mva')">Distribución MVA</button>
       </div>
 
       @if (tab() === 'plan') {

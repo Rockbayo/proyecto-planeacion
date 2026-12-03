@@ -30,10 +30,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       </div>
 
       <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'directorio'" (click)="tab.set('directorio')">1. Directorio &amp; Auditoría</button>
-        <button type="button" [class.active]="tab() === 'crear'" (click)="tab.set('crear')">2. Registrar Nuevo Usuario</button>
-        <button type="button" [class.active]="tab() === 'editar'" (click)="tab.set('editar')">3. Modificar Rol y Credenciales</button>
-        <button type="button" [class.active]="tab() === 'roles'" (click)="tab.set('roles')">4. Roles y Permisos RBAC</button>
+        <button type="button" [class.active]="tab() === 'directorio'" (click)="tab.set('directorio')">Directorio &amp; Auditoría</button>
+        <button type="button" [class.active]="tab() === 'crear'" (click)="tab.set('crear')">Registrar Nuevo Usuario</button>
+        <button type="button" [class.active]="tab() === 'editar'" (click)="tab.set('editar')">Modificar Rol y Credenciales</button>
+        <button type="button" [class.active]="tab() === 'roles'" (click)="tab.set('roles')">Roles y Permisos RBAC</button>
       </div>
 
       @if (tab() === 'directorio') {

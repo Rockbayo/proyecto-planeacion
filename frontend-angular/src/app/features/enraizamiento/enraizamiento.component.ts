@@ -61,11 +61,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       </div>
 
       <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'inventario'" (click)="tab.set('inventario')">1. Recepción e Inventario</button>
-        <button type="button" [class.active]="tab() === 'plano'" (click)="tab.set('plano')">2. Plano Operativo Semanal</button>
-        <button type="button" [class.active]="tab() === 'ejecutado'" (click)="tab.set('ejecutado')">3. Ejecutado Real</button>
-        <button type="button" [class.active]="tab() === 'trasplante'" (click)="abrirTrasplante()">4. Trasplante a Campo (W+3)</button>
-        <button type="button" [class.active]="tab() === 'historico'" (click)="tab.set('historico')">5. Histórico y Trazabilidad</button>
+        <button type="button" [class.active]="tab() === 'inventario'" (click)="tab.set('inventario')">Recepción e Inventario</button>
+        <button type="button" [class.active]="tab() === 'plano'" (click)="tab.set('plano')">Plano Operativo Semanal</button>
+        <button type="button" [class.active]="tab() === 'ejecutado'" (click)="tab.set('ejecutado')">Ejecutado Real</button>
+        <button type="button" [class.active]="tab() === 'trasplante'" (click)="abrirTrasplante()">Trasplante a Campo (W+3)</button>
+        <button type="button" [class.active]="tab() === 'historico'" (click)="tab.set('historico')">Histórico y Trazabilidad</button>
       </div>
 
       @if (tab() === 'inventario') {

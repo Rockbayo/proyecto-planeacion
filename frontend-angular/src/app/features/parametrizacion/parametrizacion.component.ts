@@ -31,11 +31,11 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
       </div>
 
       <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'identidad'" (click)="tab.set('identidad')">1. Identidad y Marca</button>
-        <button type="button" [class.active]="tab() === 'cultivos'" (click)="tab.set('cultivos')">2. Cultivos y Fenología</button>
-        <button type="button" [class.active]="tab() === 'infra'" (click)="tab.set('infra')">3. Capacidad e Infraestructura</button>
-        <button type="button" [class.active]="tab() === 'mano'" (click)="tab.set('mano')">4. Mano de Obra y Calendario</button>
-        <button type="button" [class.active]="tab() === 'gobernanza'" (click)="tab.set('gobernanza')">5. Gobernanza S&amp;OP y Maestros</button>
+        <button type="button" [class.active]="tab() === 'identidad'" (click)="tab.set('identidad')">Identidad y Marca</button>
+        <button type="button" [class.active]="tab() === 'cultivos'" (click)="tab.set('cultivos')">Cultivos y Fenología</button>
+        <button type="button" [class.active]="tab() === 'infra'" (click)="tab.set('infra')">Capacidad e Infraestructura</button>
+        <button type="button" [class.active]="tab() === 'mano'" (click)="tab.set('mano')">Mano de Obra y Calendario</button>
+        <button type="button" [class.active]="tab() === 'gobernanza'" (click)="tab.set('gobernanza')">Gobernanza S&amp;OP y Maestros</button>
       </div>
 
       @if (tab() === 'identidad') {

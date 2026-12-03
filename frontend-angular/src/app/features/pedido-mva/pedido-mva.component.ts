@@ -38,10 +38,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       </div>
 
       <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'mensual'" (click)="selectTab('mensual')">1. Pedido Mensual (+24 Semanas)</button>
-        <button type="button" [class.active]="tab() === 'extemporaneo'" (click)="selectTab('extemporaneo')">2. Extemporáneos Reactivos (&lt; 24w)</button>
-        <button type="button" [class.active]="tab() === 'cancelacion'" (click)="selectTab('cancelacion')">3. Cancelaciones S&amp;OP (&gt; 105%)</button>
-        <button type="button" [class.active]="tab() === 'conciliacion'" (click)="selectTab('conciliacion')">4. Conciliación Neta</button>
+        <button type="button" [class.active]="tab() === 'mensual'" (click)="selectTab('mensual')">Pedido Mensual (+24 Semanas)</button>
+        <button type="button" [class.active]="tab() === 'extemporaneo'" (click)="selectTab('extemporaneo')">Extemporáneos Reactivos (&lt; 24w)</button>
+        <button type="button" [class.active]="tab() === 'cancelacion'" (click)="selectTab('cancelacion')">Cancelaciones S&amp;OP (&gt; 105%)</button>
+        <button type="button" [class.active]="tab() === 'conciliacion'" (click)="selectTab('conciliacion')">Conciliación Neta</button>
       </div>
 
       @if (tab() === 'mensual') {

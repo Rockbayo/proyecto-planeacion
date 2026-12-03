@@ -57,10 +57,10 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       </div>
 
       <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">1. Balance Semanal (3 Tramos)</button>
-        <button type="button" [class.active]="tab() === 'matriz'" (click)="tab.set('matriz')">2. Matriz por Tipo y Variedad</button>
-        <button type="button" [class.active]="tab() === 'brechas'" (click)="abrirBrechas()">3. Diagnóstico de Brechas (SKU)</button>
-        <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">4. Plantillas Oficiales (PER13 / PER52)</button>
+        <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">Balance Semanal (3 Tramos)</button>
+        <button type="button" [class.active]="tab() === 'matriz'" (click)="tab.set('matriz')">Matriz por Tipo y Variedad</button>
+        <button type="button" [class.active]="tab() === 'brechas'" (click)="abrirBrechas()">Diagnóstico de Brechas (SKU)</button>
+        <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">Plantillas Oficiales (PER13 / PER52)</button>
       </div>
 
       @if (tab() === 'balance') {
