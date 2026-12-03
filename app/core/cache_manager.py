@@ -30,3 +30,11 @@ def invalidate_all_sop_caches() -> None:
         logger.info("[CACHE_BUS] invalidate_config_cache() ejecutado con éxito.")
     except Exception as e:
         logger.warning(f"[CACHE_BUS] Advertencia al invalidar config_cache: {e}")
+
+    try:
+        from app.services.forecast_service import limpiar_cache_curvas_dinamicas
+        from app.services.mva_service import limpiar_cache_forecast_3_tramos
+        limpiar_cache_curvas_dinamicas()
+        limpiar_cache_forecast_3_tramos()
+    except Exception as e:
+        logger.warning(f"[CACHE_BUS] Advertencia al limpiar cachés de forecast: {e}")

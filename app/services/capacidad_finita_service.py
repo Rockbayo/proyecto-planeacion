@@ -304,28 +304,43 @@ def calcular_ocupacion_suelo_y_bancos(
     """
     camas_ocupadas: Dict[str, float] = {}
     fracciones_cama = calcular_fraccion_cama_lotes(siembras)
+    sems_cache: Dict[Tuple[date, int, int], List[str]] = {}
+    dur_cache: Dict[str, int] = {}
+    lunes_cache: Dict[str, date] = {}
+
+    def _sems_cached(f_siem: date, d_ini: int, d_corte: int) -> List[str]:
+        k = (f_siem, d_ini, d_corte)
+        res = sems_cache.get(k)
+        if res is None:
+            res = semanas_ocupadas_por_ciclo(
+                fecha_siembra=f_siem,
+                dia_inicio=d_ini,
+                duracion_corte=d_corte,
+                dias_prep=DIAS_PREPARACION_CAMA,
+            )
+            sems_cache[k] = res
+        return res
 
     # 1. Tramo 1: Siembras en producción (ponderadas por fracción física de cama)
     for s in siembras:
         var = s.variedad
         if not var or not s.fecha_siembra:
             continue
-        v_dyn = curvas_dinamicas.get(var.nombre, {})
+        v_nom = var.nombre
+        v_dyn = curvas_dinamicas.get(v_nom, {})
         dia_ini = int(v_dyn.get("dia_inicio", var.dia_inicio or 70))
-        dur_corte = obtener_duracion_corte_real(v_dyn, var)
-        sems_occ = semanas_ocupadas_por_ciclo(
-            fecha_siembra=s.fecha_siembra,
-            dia_inicio=dia_ini,
-            duracion_corte=dur_corte,
-            dias_prep=DIAS_PREPARACION_CAMA
-        )
+        dur_corte = dur_cache.get(v_nom)
+        if dur_corte is None:
+            dur_corte = obtener_duracion_corte_real(v_dyn, var)
+            dur_cache[v_nom] = dur_corte
+        sems_occ = _sems_cached(s.fecha_siembra, dia_ini, dur_corte)
         frac_cama = fracciones_cama.get(id(s), 1.0)
         for sem in sems_occ:
             camas_ocupadas[sem] = camas_ocupadas.get(sem, 0.0) + frac_cama
 
     # 2. Tramo 2: Enraizamiento Ejecutado en bancos (df_bancos)
     if df_bancos is not None and not df_bancos.empty:
-        for _, r in df_bancos.iterrows():
+        for r in df_bancos.to_dict("records"):
             v_nom = str(r.get("Variedad", "")).strip()
             v_low = v_nom.lower()
             sem_siem = str(r.get("Semana_Siembra", "")).strip()
@@ -336,18 +351,18 @@ def calcular_ocupacion_suelo_y_bancos(
             var_obj = var_dict.get(v_low)
             v_dyn = curvas_dinamicas.get(v_nom, {})
             dia_ini = int(v_dyn.get("dia_inicio", var_obj.dia_inicio if var_obj else 70))
-            dur_corte = obtener_duracion_corte_real(v_dyn, var_obj)
+            dur_corte = dur_cache.get(v_nom)
+            if dur_corte is None:
+                dur_corte = obtener_duracion_corte_real(v_dyn, var_obj)
+                dur_cache[v_nom] = dur_corte
 
-            f_siem = lunes_de_semana_iso(sem_siem)
+            f_siem = lunes_cache.get(sem_siem)
+            if f_siem is None:
+                f_siem = lunes_de_semana_iso(sem_siem)
+                lunes_cache[sem_siem] = f_siem
             camas_b = esq / plantas_por_cama
 
-            sems_occ = semanas_ocupadas_por_ciclo(
-                fecha_siembra=f_siem,
-                dia_inicio=dia_ini,
-                duracion_corte=dur_corte,
-                dias_prep=DIAS_PREPARACION_CAMA
-            )
-            for sem in sems_occ:
+            for sem in _sems_cached(f_siem, dia_ini, dur_corte):
                 camas_ocupadas[sem] = camas_ocupadas.get(sem, 0.0) + camas_b
 
     return camas_ocupadas
@@ -384,6 +399,29 @@ def aplicar_capacidad_finita_pedido_mva(
     if sems_cosecha_protegidas is None:
         sems_cosecha_protegidas = obtener_semanas_cosecha_protegidas()
 
+    # Pre-cargar parámetros de techo una sola vez (evita N+1 queries a SQLite dentro del bucle)
+    camas_base, camas_post, sem_corte_dyn = _obtener_parametros_techo_dinamico()
+    techo_cache: Dict[str, int] = {}
+
+    def _techo_semana(semana_iso: str) -> int:
+        val = techo_cache.get(semana_iso)
+        if val is not None:
+            return val
+        s_clean = str(semana_iso).upper().replace("S", "").strip()
+        if "." in s_clean:
+            s_clean = s_clean.split(".")[0]
+        try:
+            s_int = int(s_clean)
+        except Exception:
+            s_int = sem_corte_dyn
+        val = camas_base if s_int < sem_corte_dyn else camas_post
+        techo_cache[semana_iso] = val
+        return val
+
+    lunes_cache: Dict[str, date] = {}
+    dur_cache: Dict[str, int] = {}
+    sems_cache: Dict[Tuple[date, int, int], List[str]] = {}
+
     df_in = df_ped_fut.copy()
     col_esq = "Esquejes_Para_Siembra (Final)" if "Esquejes_Para_Siembra (Final)" in df_in.columns else "Esquejes"
     df_in["sem_str"] = df_in["Semana_Siembra"].astype(str).str.replace(r"\.0$", "", regex=True).str.strip()
@@ -393,7 +431,7 @@ def aplicar_capacidad_finita_pedido_mva(
     items_por_sem: Dict[str, List[Dict[str, Any]]] = {}
     tasas_aplicadas = []
 
-    for _, row in df_in.iterrows():
+    for row in df_in.to_dict("records"):
         sem_w = str(row["sem_str"])
         v_nom = str(row.get("Variedad", "")).strip()
         v_low = v_nom.lower()
@@ -417,21 +455,32 @@ def aplicar_capacidad_finita_pedido_mva(
         v_dyn = curvas_dinamicas.get(v_nom, {})
         aprov_v = float(v_dyn.get("aprov", var_obj.aprov_pp if var_obj and getattr(var_obj, "aprov_pp", None) else 0.85))
         dia_ini = int(v_dyn.get("dia_inicio", var_obj.dia_inicio if var_obj else 70))
-        dur_corte = obtener_duracion_corte_real(v_dyn, var_obj)
+        dur_corte = dur_cache.get(v_nom)
+        if dur_corte is None:
+            dur_corte = obtener_duracion_corte_real(v_dyn, var_obj)
+            dur_cache[v_nom] = dur_corte
 
-        f_siem_w = lunes_de_semana_iso(sem_w)
+        f_siem_w = lunes_cache.get(sem_w)
+        if f_siem_w is None:
+            f_siem_w = lunes_de_semana_iso(sem_w)
+            lunes_cache[sem_w] = f_siem_w
+
         sem_cos_col = str(row.get("Semana_Cosecha", "")).replace("S", "").split(".")[0].strip()
         if not sem_cos_col or not sem_cos_col.isdigit():
             f_cos = f_siem_w + timedelta(days=dia_ini)
             sem_cos_col = f"{f_cos.isocalendar()[0]}{f_cos.isocalendar()[1]:02d}"
 
         es_temp = sem_cos_col in sems_cosecha_protegidas
-        sems_bloqueo = semanas_ocupadas_por_ciclo(
-            fecha_siembra=f_siem_w,
-            dia_inicio=dia_ini,
-            duracion_corte=dur_corte,
-            dias_prep=DIAS_PREPARACION_CAMA
-        )
+        k_blk = (f_siem_w, dia_ini, dur_corte)
+        sems_bloqueo = sems_cache.get(k_blk)
+        if sems_bloqueo is None:
+            sems_bloqueo = semanas_ocupadas_por_ciclo(
+                fecha_siembra=f_siem_w,
+                dia_inicio=dia_ini,
+                duracion_corte=dur_corte,
+                dias_prep=DIAS_PREPARACION_CAMA
+            )
+            sems_cache[k_blk] = sems_bloqueo
 
         if sem_w not in items_por_sem:
             items_por_sem[sem_w] = []
@@ -461,7 +510,7 @@ def aplicar_capacidad_finita_pedido_mva(
             continue
         req_tot = sum(it["camas_req"] for it in temp_items)
         min_holgura = min(
-            max(0.0, float(obtener_techo_camas_semana(sb)) - occ_sim.get(sb, 0.0))
+            max(0.0, float(_techo_semana(sb)) - occ_sim.get(sb, 0.0))
             for it in temp_items for sb in it["sems_bloqueo"]
         ) if temp_items else 0.0
         factor = 1.0 if req_tot <= min_holgura else (min_holgura / req_tot if req_tot > 0 else 0.0)
@@ -482,7 +531,7 @@ def aplicar_capacidad_finita_pedido_mva(
         req_tot = sum(it["camas_req"] for it in norm_items)
         # Mínima holgura disponible en cualquiera de las semanas que bloqueará la siembra normal
         min_holgura = min(
-            max(0.0, float(obtener_techo_camas_semana(sb)) - occ_sim.get(sb, 0.0))
+            max(0.0, float(_techo_semana(sb)) - occ_sim.get(sb, 0.0))
             for it in norm_items for sb in it["sems_bloqueo"]
         ) if norm_items else 0.0
         factor = 1.0 if req_tot <= min_holgura else (min_holgura / req_tot if req_tot > 0 else 0.0)
@@ -505,7 +554,7 @@ def aplicar_capacidad_finita_pedido_mva(
 
     for sem_w in semanas_ord:
         items_w = items_por_sem[sem_w]
-        techo_w = obtener_techo_camas_semana(sem_w)
+        techo_w = _techo_semana(sem_w)
         req_w = sum(it["camas_req"] for it in items_w)
         asig_w = sum(it["camas_asig"] for it in items_w)
         falt_w = max(0.0, req_w - asig_w)
@@ -513,7 +562,7 @@ def aplicar_capacidad_finita_pedido_mva(
         tallos_sin_w = sum(it["tallos_sin_cap"] for it in items_w)
 
         for it in items_w:
-            new_row = it["row"].copy()
+            new_row = it["row"]
             new_row["Esquejes_Para_Siembra (Final)"] = it["esq_ejec"]
             new_row["Esquejes"] = it["esq_ejec"]
             rows_ejecutables.append(new_row)
@@ -538,14 +587,12 @@ def aplicar_capacidad_finita_pedido_mva(
     df_ejec = pd.DataFrame(rows_ejecutables) if rows_ejecutables else pd.DataFrame(columns=df_in.columns)
     tasa_prom = sum(tasas_aplicadas) / len(tasas_aplicadas) if tasas_aplicadas else tasa_cumpl_map.get("__global__", 0.95)
 
-    _, techo_post_dyn, sem_corte_dyn = _obtener_parametros_techo_dinamico()
-
     resumen = {
         "tiene_brecha": tot_camas_faltantes > 0.5,
         "tallos_sin_capacidad": int(round(tot_tallos_sin_cap)),
         "camas_faltantes": round(tot_camas_faltantes, 1),
         "camas_faltantes_temporada": round(tot_camas_faltantes_temp, 1),
-        "techo_vigente": techo_post_dyn,
+        "techo_vigente": camas_post,
         "semana_corte_techo": f"S{sem_corte_dyn}",
         "semanas_saturadas": semanas_saturadas,
         "tasa_cumplimiento_promedio": round(tasa_prom, 4),

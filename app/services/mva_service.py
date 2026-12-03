@@ -5,6 +5,13 @@ from datetime import date, timedelta
 
 logger = logging.getLogger(__name__)
 
+_CACHE_FORECAST_3_TRAMOS: dict = {}
+
+
+def limpiar_cache_forecast_3_tramos() -> None:
+    """Invalida la caché en memoria del forecast de 3 tramos."""
+    _CACHE_FORECAST_3_TRAMOS.clear()
+
 def iso_add_weeks(iso_str: str, weeks: int) -> str:
     """
     Suma o resta semanas a un string ISO como '202639' (o 'S202639').
@@ -876,15 +883,27 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
       para siembras futuras no ejecutadas, garantizando continuidad agronómica perfecta.
     - usar_ajuste_gdd: Desplazamiento fenológico continuo por acumulación térmica GDD (Fase 4.0 - Etapa 4B).
     """
-    import os
+    import json
     from datetime import timedelta, date
     from app.services.forecast_service import isocalendar_to_string, calcular_curvas_dinamicas
     from app.services.enraizamiento_service import sumar_semanas_iso
     from app.models.models import Variedad, Siembra, EstadoSiembra
     from app.services.database_sync_service import obtener_ejecucion_enraizamiento_df
 
-    semana_actual = isocalendar_to_string(date.today())
+    hoy = date.today()
     total_sems = horizonte_semanas if horizonte_semanas else 52
+    try:
+        params_key = json.dumps(params_por_flor, sort_keys=True) if params_por_flor else None
+    except Exception:
+        params_key = str(params_por_flor)
+    cache_key = (alpha, num_ciclos, params_key, total_sems, bool(usar_ajuste_gdd), hoy.isoformat())
+    cached_df = _CACHE_FORECAST_3_TRAMOS.get(cache_key)
+    if cached_df is not None:
+        df_copy = cached_df.copy(deep=True)
+        df_copy.attrs = dict(cached_df.attrs)
+        return df_copy
+
+    semana_actual = isocalendar_to_string(hoy)
     semanas_futuras = [sumar_semanas_iso(semana_actual, i) for i in range(total_sems)]
     meta_cols = ['Flor', 'Color', 'Variedad']
     
@@ -1225,4 +1244,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         'sems_t3': sems_t3
     }
     df_res.attrs['capacidad_finita'] = resumen_capacidad_finita
+    df_stored = df_res.copy(deep=True)
+    df_stored.attrs = dict(df_res.attrs)
+    _CACHE_FORECAST_3_TRAMOS[cache_key] = df_stored
     return df_res

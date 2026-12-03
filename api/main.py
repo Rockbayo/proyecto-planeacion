@@ -284,13 +284,13 @@ def get_m01_dashboard(
     df_fc = generar_forecast_3_tramos(db, horizonte_semanas=max(horizonte, 52))
     sems_h = _extraer_semanas_horizonte(df_fc, horizonte)
 
-    plan_unif = obtener_plan_maestro_unificado_52w(db, sems_h)
+    df_plan_raw = obtener_plan_aprobado_df(db)
+    plan_unif = obtener_plan_maestro_unificado_52w(db, sems_h, df_plan=df_plan_raw)
 
     # Mix por tipo de flor en el horizonte (Oferta vs Plan Maestro)
     mix_flores = []
     cobertura_4w = []
     col_flor = next((c for c in ["Flor", "Tipo_Flor", "Tipo", "tipo_flor"] if c in df_fc.columns), None)
-    df_plan_raw = obtener_plan_aprobado_df(db)
     cols_ok = [c for c in sems_h if c in df_fc.columns]
 
     plan_by_flor: dict[str, float] = {}
