@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
@@ -12,20 +14,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   standalone: true,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
-    @if (data(); as d) {
-      <div class="head-tools" style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:10px;">
-        <select class="apex-select" [ngModel]="semanaSel()" (ngModelChange)="cambiarSemana($event)">
-          @for (s of d.semanas; track s) {
-            <option [value]="s">S{{ s }}</option>
-          }
-        </select>
-        <app-status-badge
-          [label]="'Semana ' + d.semana_target + ' · ' + d.kpis.lbl_jornada"
-          status="optimal"
-          [dot]="true" />
-      </div>
-    }
-
     @if (data(); as d) {
       <div class="apex-kpi-grid">
         <app-kpi-card
@@ -62,9 +50,22 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           status="optimal" />
       </div>
 
-      <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'matrices'" (click)="tab.set('matrices')">Matrices de Distribución Diaria</button>
-        <button type="button" [class.active]="tab() === 'temporadas'" (click)="tab.set('temporadas')">Producción por Temporadas &amp; Config</button>
+      <div class="subtabs-wrap">
+        <div class="subtabs-bar">
+          <button type="button" [class.active]="tab() === 'matrices'" (click)="tab.set('matrices')">Matrices de Distribución Diaria</button>
+          <button type="button" [class.active]="tab() === 'temporadas'" (click)="tab.set('temporadas')">Producción por Temporadas &amp; Config</button>
+        </div>
+        <div class="tab-tools">
+          <select class="apex-select" [ngModel]="semanaSel()" (ngModelChange)="cambiarSemana($event)">
+            @for (s of d.semanas; track s) {
+              <option [value]="s">S{{ s }}</option>
+            }
+          </select>
+          <app-status-badge
+            [label]="'Semana ' + d.semana_target + ' · ' + d.kpis.lbl_jornada"
+            status="optimal"
+            [dot]="true" />
+        </div>
       </div>
 
       @if (tab() === 'matrices') {
@@ -258,14 +259,19 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .subtabs-wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+    }
     .subtabs-bar {
-      display: flex; gap: 20px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px;
+      display: flex; gap: 20px; flex-wrap: wrap;
       button {
         background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
         font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
+    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     .corte-flex, .temp-flex {
       display: flex; flex-direction: column; gap: 10px;
       flex: 1; min-height: 0;
@@ -381,22 +387,46 @@ export class CorteDiarioComponent implements OnInit {
     };
   });
 
+  private readonly load$ = new Subject<{ sem?: string; festivos?: string }>();
+  private readonly cache = new Map<string, any>();
+
+  constructor() {
+    this.load$
+      .pipe(
+        switchMap(({ sem, festivos }) => {
+          const key = `${sem || '__def__'}|${festivos ?? '__def__'}`;
+          const cached = this.cache.get(key);
+          if (cached) return of(cached);
+          return this.api.getCorteDiario(sem, this.modo(), festivos).pipe(
+            tap((res) => {
+              this.cache.set(key, res);
+              if (res?.semana_target && !sem) {
+                this.cache.set(`${res.semana_target}|${festivos ?? '__def__'}`, res);
+              }
+            }),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        this.data.set(res);
+        if (res?.semana_target && !this.semanaSel()) {
+          this.semanaSel.set(res.semana_target);
+        }
+        if (this.festivosSel() === null && Array.isArray(res?.dias_festivos)) {
+          this.festivosSel.set([...res.dias_festivos]);
+        }
+        this.temporadasEdit.set((res?.temporadas || []).map((t: any) => ({ ...t })));
+      });
+  }
+
   ngOnInit(): void {
     this.cargar();
   }
 
   cargar(): void {
     const fParam = this.festivosSel() !== null ? this.festivosSel()!.join(',') : undefined;
-    this.api.getCorteDiario(this.semanaSel() || undefined, this.modo(), fParam).subscribe(res => {
-      this.data.set(res);
-      if (res?.semana_target && !this.semanaSel()) {
-        this.semanaSel.set(res.semana_target);
-      }
-      if (this.festivosSel() === null && Array.isArray(res?.dias_festivos)) {
-        this.festivosSel.set([...res.dias_festivos]);
-      }
-      this.temporadasEdit.set((res?.temporadas || []).map((t: any) => ({ ...t })));
-    });
+    this.load$.next({ sem: this.semanaSel() || undefined, festivos: fParam });
   }
 
   cambiarSemana(sem: string): void {
@@ -427,6 +457,7 @@ export class CorteDiarioComponent implements OnInit {
     this.api.guardarTemporadasCorte(this.temporadasEdit()).subscribe({
       next: () => {
         this.msg.set('Temporadas guardadas');
+        this.cache.clear();
         this.cargar();
       },
       error: () => this.msg.set('Error al guardar'),
@@ -438,6 +469,7 @@ export class CorteDiarioComponent implements OnInit {
     this.api.restaurarTemporadasCorte().subscribe({
       next: () => {
         this.msg.set('Restauradas');
+        this.cache.clear();
         this.cargar();
       },
       error: () => this.msg.set('Error al restaurar'),
@@ -446,12 +478,14 @@ export class CorteDiarioComponent implements OnInit {
 
   exportCsv(): void {
     const d = this.data();
-    if (!d?.matriz_diaria?.length) return;
+    const rows = this.matrizFiltrada();
+    if (!d || !rows.length) return;
     const dias = d.dias_nombres || [];
     const cols = ['Flor', 'Color', 'Variedad', 'Vol. Semanal', ...dias, 'Total Tallos'];
+    const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const hdr = cols.join(',') + '\n';
-    const body = d.matriz_diaria.map((r: any) => cols.map(c => r[c] ?? '').join(',')).join('\n');
-    const blob = new Blob([hdr + body], { type: 'text/csv;charset=utf-8;' });
+    const body = rows.map((r: any) => cols.map(c => esc(r[c])).join(',')).join('\n');
+    const blob = new Blob(['\ufeff' + hdr + body], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
