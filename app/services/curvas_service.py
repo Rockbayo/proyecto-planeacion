@@ -121,58 +121,6 @@ def obtener_historico_curvas_df(db: Optional[Session] = None) -> pd.DataFrame:
             db.close()
 
 
-def exportar_historico_a_csv_espejo(db: Session, ruta_csv: str = 'Historico_Curvas.csv') -> int:
-    """Función deprecada en Fase 2.0: Mantiene compatibilidad de interfaz sin escribir archivos planos."""
-    return db.query(HistoricoCurva).count()
-
-
-def sincronizar_csv_a_db_si_vacia(db: Session, ruta_csv: str = 'Historico_Curvas.csv') -> int:
-    """Función deprecada en Fase 2.0: Valida la persistencia SQLite sin recurrir a archivos planos."""
-    return db.query(HistoricoCurva).count()
-
-
-def guardar_curva_calibrada_en_db(
-    db: Session,
-    variedad_nombre: str,
-    pesos_cortes: dict,
-    dia_inicio: int,
-    dia_pico: int,
-    dias_desb: int
-) -> tuple[bool, str]:
-    """
-    Actualiza transaccionalmente en SQLite (tabla variedades) los coeficientes fenológicos calibrados
-    c1..c15, dia_inicio, dia_pico y dias_desb para la variedad especificada.
-    """
-    try:
-        nombre_clean = variedad_nombre.strip()
-        v = db.query(Variedad).filter(Variedad.nombre.ilike(nombre_clean)).first()
-        if not v:
-            return False, f"La variedad '{variedad_nombre}' no existe en la tabla maestra 'variedades'."
-
-        v.dia_inicio = int(dia_inicio)
-        v.dia_pico = int(dia_pico)
-        v.dias_desb = int(dias_desb)
-
-        for i in range(1, 16):
-            attr_c = f"c{i}"
-            if attr_c in pesos_cortes and hasattr(v, attr_c):
-                setattr(v, attr_c, float(pesos_cortes[attr_c]))
-
-        db.commit()
-
-        # Invalidar cachés S&OP de forma reactiva
-        try:
-            from app.core.cache_manager import invalidate_all_sop_caches
-            invalidate_all_sop_caches()
-        except Exception:
-            pass
-
-        return True, f"Curva fenológica calibrada para '{variedad_nombre}' guardada exitosamente en SQLite (c1..c15, Inicio: {dia_inicio}d, Pico: {dia_pico}d)."
-    except Exception as e:
-        db.rollback()
-        return False, f"Error al guardar calibración en SQLite: {str(e)}"
-
-
 def integrar_lotes_camas_piloto(
     archivo_o_bytes: Union[bytes, io.BytesIO, pd.DataFrame, str],
     db: Session,

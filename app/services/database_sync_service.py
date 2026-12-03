@@ -1,4 +1,3 @@
-from app.services.curvas_service import sincronizar_csv_a_db_si_vacia
 # -*- coding: utf-8 -*-
 """
 Servicio Maestro de Unificación y Sincronización de Base de Datos (Single Source of Truth).
@@ -313,7 +312,7 @@ def sincronizar_toda_la_base_de_datos(db: Session = None, forzar: bool = False) 
         "pedidos_consolidados": sincronizar_pedidos_consolidados(db, forzar),
         "datalake_ejecuciones": sincronizar_datalake_ejecuciones(db, forzar),
         "cierre_enraizamiento": sincronizar_cierre_enraizamiento_historico(db, forzar),
-        "historico_curvas": sincronizar_csv_a_db_si_vacia(db),
+        "historico_curvas": db.query(HistoricoCurva).count(),
     }
     if close_db:
         db.close()
