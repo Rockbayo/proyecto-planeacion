@@ -667,8 +667,9 @@ def get_m03_balance(
     sem_iso = f"S{iso[0]}{iso[1]:02d}"
     try:
         gobernanza = obtener_estado_gobernanza_snapshot(sem_iso, db=db)
+        gobernanza["sellado"] = bool(gobernanza.get("es_sellado") or gobernanza.get("sellado"))
     except Exception:
-        gobernanza = {"semana_corte": sem_iso, "sellado": False}
+        gobernanza = {"semana_corte": sem_iso, "sellado": False, "es_sellado": False}
 
     cols_ok = [c for c in sems_h if c in df_fc.columns]
     plan_map = dict(zip(sems_h, plan_serie.get("serie_plan", []))) if plan_serie else {}
@@ -870,6 +871,9 @@ async def post_m03_plantillas_procesar(
     per4_congelado = False
     try:
         registrar_snapshot_per4(sem_iso_per4, db=db)
+        from sqlalchemy import text as _sqlt_p4
+        db.execute(_sqlt_p4("UPDATE snapshots_proyeccion_per4 SET estado_cierre = 'SELLADO_SABADO', ultima_actualizacion = CURRENT_TIMESTAMP WHERE semana_corte = :sem"), {"sem": sem_iso_per4})
+        db.commit()
         per4_congelado = True
     except Exception as exc_per4:
         logger.info("Snapshot PER4 %s ya existente o no modificado: %s", sem_iso_per4, exc_per4)
