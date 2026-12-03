@@ -58,18 +58,16 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/m02/piloto/upload`, form);
   }
 
-  getM02PlanoPiloto(opts: { semanasSiembra?: number; incluirVigilancia?: boolean; incluirEstables?: boolean; seedOffset?: number } = {}): Observable<any> {
+  getM02PlanoPiloto(opts: { incluirVigilancia?: boolean; incluirEstables?: boolean; seedOffset?: number } = {}): Observable<any> {
     const p = new URLSearchParams();
-    p.set('semanas_siembra', String(opts.semanasSiembra ?? 1));
     p.set('incluir_vigilancia', String(opts.incluirVigilancia ?? true));
     p.set('incluir_estables', String(opts.incluirEstables ?? false));
     p.set('seed_offset', String(opts.seedOffset ?? 0));
     return this.http.get<any>(`${this.baseUrl}/m02/plano-piloto?${p.toString()}`);
   }
 
-  exportM02PlanoPiloto(opts: { semanasSiembra?: number; incluirVigilancia?: boolean; incluirEstables?: boolean; seedOffset?: number } = {}): Observable<Blob> {
+  exportM02PlanoPiloto(opts: { incluirVigilancia?: boolean; incluirEstables?: boolean; seedOffset?: number } = {}): Observable<Blob> {
     const p = new URLSearchParams();
-    p.set('semanas_siembra', String(opts.semanasSiembra ?? 1));
     p.set('incluir_vigilancia', String(opts.incluirVigilancia ?? true));
     p.set('incluir_estables', String(opts.incluirEstables ?? false));
     p.set('seed_offset', String(opts.seedOffset ?? 0));

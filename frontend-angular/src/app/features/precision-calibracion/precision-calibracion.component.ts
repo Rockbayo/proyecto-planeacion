@@ -167,20 +167,16 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
         <div class="apex-card foco-card">
           <div class="yoy-head">
             <div>
-              <h3 class="card-title">Plano de Camas Piloto (Últimas Siembras · Sorteo Aleatorio)</h3>
+              <h3 class="card-title">Plano de Camas Piloto (Bloques &ge; 90% Sembrados)</h3>
               <p class="card-sub" style="margin-bottom: 0;">
                 @if (planoPiloto(); as pl) {
-                  <span>{{ pl.semana_iso }} · Siembras desde {{ pl.fecha_desde }} hasta {{ pl.fecha_max }} · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s)</span>
+                  <span>{{ pl.semana_iso }} · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (muestra &times;{{ pl.camas_por_variedad }}/var.) · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s) [{{ (pl.bloques_aptos || []).join(', ') }}]</span>
                 } @else {
-                  <span>Genera 1 cama aleatoria por bloque y variedad sobre las últimas siembras</span>
+                  <span>Selecciona aleatoriamente camas piloto en bloques &ge; 90% sembrados</span>
                 }
               </p>
             </div>
             <div class="yoy-tools" style="flex-wrap: wrap;">
-              <div class="apex-segmented">
-                <button type="button" [class.active]="planoSemanas() === 1" (click)="setPlanoSemanas(1)">Última sem.</button>
-                <button type="button" [class.active]="planoSemanas() === 2" (click)="setPlanoSemanas(2)">Últimas 2 sem.</button>
-              </div>
               <label class="plano-chk">
                 <input type="checkbox" [checked]="planoVig()" (change)="togglePlanoVig($event)" />
                 <span>Incluir Vigilancia</span>
@@ -390,7 +386,6 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly florYoy = signal('');
   readonly tab = signal<'calibracion' | 'foco'>('calibracion');
   readonly planoPiloto = signal<any>(null);
-  readonly planoSemanas = signal(1);
   readonly planoVig = signal(true);
   readonly planoEst = signal(false);
   readonly planoSeed = signal(0);
@@ -552,16 +547,10 @@ export class PrecisionCalibracionComponent implements OnInit {
 
   cargarPlano(): void {
     this.api.getM02PlanoPiloto({
-      semanasSiembra: this.planoSemanas(),
       incluirVigilancia: this.planoVig(),
       incluirEstables: this.planoEst(),
       seedOffset: this.planoSeed(),
     }).subscribe(res => this.planoPiloto.set(res));
-  }
-
-  setPlanoSemanas(n: number): void {
-    this.planoSemanas.set(n);
-    this.cargarPlano();
   }
 
   togglePlanoVig(ev: Event): void {
@@ -581,7 +570,6 @@ export class PrecisionCalibracionComponent implements OnInit {
 
   descargarPlano(): void {
     this.api.exportM02PlanoPiloto({
-      semanasSiembra: this.planoSemanas(),
       incluirVigilancia: this.planoVig(),
       incluirEstables: this.planoEst(),
       seedOffset: this.planoSeed(),

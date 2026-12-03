@@ -504,7 +504,6 @@ def _calcular_foco_piloto_variedades(db: Session) -> list[dict]:
 
 def _generar_plano_camas_piloto(
     db: Session,
-    semanas_siembra: int = 1,
     incluir_vigilancia: bool = True,
     incluir_estables: bool = False,
     seed_offset: int = 0,
@@ -513,33 +512,60 @@ def _generar_plano_camas_piloto(
     from app.services.forecast_service import isocalendar_to_string
 
     sem_iso = f"S{isocalendar_to_string(date.today())}"
-    semanas_siembra = max(1, min(4, int(semanas_siembra or 1)))
     foco_list = _calcular_foco_piloto_variedades(db)
     foco_map = {str(r["variedad"]).strip().lower(): r for r in foco_list}
 
-    max_row = db.execute(sa_text(
-        "SELECT MAX(fecha_siembra) FROM siembras WHERE estado IS NULL OR estado != 'ERRADICADA'"
-    )).fetchone()
-    fecha_max_raw = str(max_row[0])[:10] if max_row and max_row[0] else None
-    if not fecha_max_raw:
-        return {"ok": True, "semana_iso": sem_iso, "fecha_max": None, "fecha_desde": None, "total_camas": 0, "bloques": 0, "items": []}
+    occ_rows = db.execute(sa_text("""
+        SELECT REPLACE(TRIM(u.bloque), '.0', '') AS blq,
+               COUNT(DISTINCT u.id) AS total_camas,
+               COUNT(DISTINCT CASE WHEN s.id IS NOT NULL AND (s.estado IS NULL OR s.estado != 'ERRADICADA') THEN u.id END) AS sembradas
+        FROM ubicaciones u
+        LEFT JOIN siembras s ON s.ubicacion_id = u.id
+        WHERE u.bloque IS NOT NULL AND LOWER(TRIM(u.bloque)) NOT IN ('', 'nan', 'none')
+        GROUP BY REPLACE(TRIM(u.bloque), '.0', '')
+    """)).fetchall()
 
-    fecha_max_dt = date.fromisoformat(fecha_max_raw)
-    fecha_desde_dt = fecha_max_dt - timedelta(days=7 * semanas_siembra - 1)
-    fecha_desde_str = fecha_desde_dt.isoformat()
+    tot_finca_camas = sum(int(r[1] or 0) for r in occ_rows)
+    tot_finca_semb = sum(int(r[2] or 0) for r in occ_rows)
+    ocupacion_finca_pct = round((tot_finca_semb / tot_finca_camas * 100.0) if tot_finca_camas > 0 else 0.0, 1)
+    camas_objetivo = 2 if ocupacion_finca_pct < 75.0 else 1
+
+    bloques_occ: dict[str, float] = {}
+    bloques_aptos: set[str] = set()
+    for blq, tot_c, semb_c in occ_rows:
+        b_str = str(blq or "").strip()
+        pct = round((int(semb_c or 0) / int(tot_c or 1) * 100.0) if tot_c else 0.0, 1)
+        bloques_occ[b_str] = pct
+        if pct >= 90.0:
+            bloques_aptos.add(b_str)
+
+    if not bloques_aptos:
+        return {
+            "ok": True,
+            "semana_iso": sem_iso,
+            "ocupacion_finca_pct": ocupacion_finca_pct,
+            "camas_por_variedad": camas_objetivo,
+            "bloques_aptos": [],
+            "total_camas": 0,
+            "bloques": 0,
+            "items": [],
+        }
 
     rows = db.execute(sa_text("""
-        SELECT u.bloque, COALESCE(u.nave, ''), COALESCE(u.lado, ''), u.cama,
+        SELECT REPLACE(TRIM(u.bloque), '.0', ''), COALESCE(u.nave, ''), COALESCE(u.lado, ''), u.cama,
                v.nombre, COALESCE(v.flor, ''), s.fecha_siembra, COALESCE(s.plantas_sembradas, 0)
         FROM siembras s
         JOIN ubicaciones u ON u.id = s.ubicacion_id
         JOIN variedades v ON v.id = s.variedad_id
         WHERE (s.estado IS NULL OR s.estado != 'ERRADICADA')
-          AND substr(s.fecha_siembra, 1, 10) >= :fdesde
-    """), {"fdesde": fecha_desde_str}).fetchall()
+          AND u.bloque IS NOT NULL AND LOWER(TRIM(u.bloque)) NOT IN ('', 'nan', 'none')
+    """)).fetchall()
 
     grupos: dict[tuple[str, str], list[dict]] = {}
-    for b_raw, nave, lado, cama_raw, var_nom, fl_nom, f_siem, plantas in rows:
+    for b_str, nave, lado, cama_raw, var_nom, fl_nom, f_siem, plantas in rows:
+        b_clean = str(b_str or "").strip()
+        if b_clean not in bloques_aptos:
+            continue
         var_clean = str(var_nom or "").strip()
         if not var_clean:
             continue
@@ -553,11 +579,11 @@ def _generar_plano_camas_piloto(
         if nivel == "ESTABLE" and not incluir_estables:
             continue
 
-        b_str = str(b_raw or "").replace(".0", "").strip()
         n_str = str(nave or "").replace(".0", "").strip()
         c_str = str(cama_raw or "").replace(".0", "").strip()
-        grupos.setdefault((b_str, var_clean), []).append({
-            "bloque": b_str,
+        grupos.setdefault((b_clean, var_clean), []).append({
+            "bloque": b_clean,
+            "bloque_ocupacion_pct": bloques_occ.get(b_clean, 100.0),
             "nave": n_str,
             "lado": str(lado or "").strip(),
             "cama": c_str,
@@ -572,11 +598,13 @@ def _generar_plano_camas_piloto(
         })
 
     seleccion: list[dict] = []
-    for (b_str, var_clean), candidatos in grupos.items():
-        rng = random.Random(f"{sem_iso}:{seed_offset}:{b_str}:{var_clean.lower()}")
-        elegida = dict(rng.choice(candidatos))
-        elegida["camas_disponibles"] = len(candidatos)
-        seleccion.append(elegida)
+    for (b_clean, var_clean), candidatos in grupos.items():
+        rng = random.Random(f"{sem_iso}:{seed_offset}:{b_clean}:{var_clean.lower()}")
+        k = min(camas_objetivo, len(candidatos))
+        for cand in rng.sample(candidatos, k):
+            elegida = dict(cand)
+            elegida["camas_disponibles"] = len(candidatos)
+            seleccion.append(elegida)
 
     def _num_key(val: str) -> tuple[int, str]:
         try:
@@ -589,8 +617,9 @@ def _generar_plano_camas_piloto(
     return {
         "ok": True,
         "semana_iso": sem_iso,
-        "fecha_max": fecha_max_raw,
-        "fecha_desde": fecha_desde_str,
+        "ocupacion_finca_pct": ocupacion_finca_pct,
+        "camas_por_variedad": camas_objetivo,
+        "bloques_aptos": sorted(bloques_aptos, key=_num_key),
         "total_camas": len(seleccion),
         "bloques": bloques_unicos,
         "items": seleccion,
@@ -667,7 +696,6 @@ def get_m02_precision(
 
 @app.get("/api/m02/plano-piloto")
 def get_m02_plano_piloto(
-    semanas_siembra: int = Query(1, ge=1, le=4),
     incluir_vigilancia: bool = Query(True),
     incluir_estables: bool = Query(False),
     seed_offset: int = Query(0, ge=0),
@@ -675,7 +703,6 @@ def get_m02_plano_piloto(
 ):
     return _clean_val(_generar_plano_camas_piloto(
         db,
-        semanas_siembra=semanas_siembra,
         incluir_vigilancia=incluir_vigilancia,
         incluir_estables=incluir_estables,
         seed_offset=seed_offset,
@@ -684,7 +711,6 @@ def get_m02_plano_piloto(
 
 @app.get("/api/m02/plano-piloto/export")
 def export_m02_plano_piloto(
-    semanas_siembra: int = Query(1, ge=1, le=4),
     incluir_vigilancia: bool = Query(True),
     incluir_estables: bool = Query(False),
     seed_offset: int = Query(0, ge=0),
@@ -694,7 +720,6 @@ def export_m02_plano_piloto(
 
     res = _generar_plano_camas_piloto(
         db,
-        semanas_siembra=semanas_siembra,
         incluir_vigilancia=incluir_vigilancia,
         incluir_estables=incluir_estables,
         seed_offset=seed_offset,
