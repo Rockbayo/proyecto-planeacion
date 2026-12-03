@@ -57,7 +57,15 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                 <label class="fld"><span>Monograma (2-4 car.)</span><input type="text" [(ngModel)]="brand.monogram" /></label>
                 <label class="fld"><span>Versión del Sistema</span><input type="text" [(ngModel)]="brand.app_version" /></label>
                 <label class="fld"><span>Derechos de Autor</span><input type="text" [(ngModel)]="brand.copyright_text" /></label>
-                <label class="fld"><span>Ruta Logotipo (Opcional)</span><input type="text" [(ngModel)]="brand.logo_path" /></label>
+                <label class="fld"><span>Logotipo Corporativo</span>
+                  <div class="logo-up-row">
+                    <label class="apex-btn logo-btn">
+                      Subir archivo
+                      <input type="file" accept=".png,.jpg,.jpeg,.webp,.svg" (change)="onUploadLogo($event)" hidden />
+                    </label>
+                    <span class="apex-meta-cell">{{ brand.logo_disponible ? 'Guardado en servidor' : 'Sin logotipo' }}</span>
+                  </div>
+                </label>
                 <label class="fld"><span>Unidad de Área</span><input type="text" [(ngModel)]="brand.unidad_area" /></label>
                 <label class="fld"><span>Unidad Propagación</span><input type="text" [(ngModel)]="brand.unidad_propagacion" /></label>
                 <label class="fld"><span>Unidad Cosecha</span><input type="text" [(ngModel)]="brand.unidad_cosecha" /></label>
@@ -71,9 +79,14 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <h3 class="card-title" style="margin-bottom: 8px;">Previsualización Membrete Institucional</h3>
               <div class="brand-preview">
                 <div class="bp-top">
-                  <div>
-                    <strong>{{ brand.monogram }} · {{ brand.app_title }}</strong>
-                    <div class="apex-meta-cell">{{ brand.app_subtitle }} — {{ brand.razon_social }}</div>
+                  <div class="bp-brand-left">
+                    @if (brand.logo_disponible) {
+                      <img [src]="logoPreviewUrl()" alt="Logo" class="bp-logo-img" />
+                    }
+                    <div>
+                      <strong>{{ brand.monogram }} · {{ brand.app_title }}</strong>
+                      <div class="apex-meta-cell">{{ brand.app_subtitle }} — {{ brand.razon_social }}</div>
+                    </div>
                   </div>
                   <app-status-badge [label]="brand.app_version" status="sealed" />
                 </div>
@@ -363,6 +376,10 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     .click-row { cursor: pointer; }
     .sel-row { background: rgba(59, 130, 246, 0.14); }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
+    .logo-up-row { display: flex; align-items: center; gap: 8px; }
+    .logo-btn { cursor: pointer; display: inline-flex; align-items: center; font-size: 12px; padding: 5px 10px; }
+    .bp-brand-left { display: flex; align-items: center; gap: 10px; }
+    .bp-logo-img { height: 34px; width: auto; max-width: 96px; object-fit: contain; border-radius: 6px; background: rgba(255,255,255,0.06); padding: 2px; }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 12px; color: var(--apex-muted-fg); }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
@@ -374,6 +391,8 @@ export class ParametrizacionComponent implements OnInit {
   readonly tab = signal<'identidad' | 'cultivos' | 'infra' | 'mano' | 'gobernanza'>('identidad');
   readonly msg = signal('');
   readonly msgErr = signal(false);
+  readonly logoVer = signal(Date.now());
+  readonly logoPreviewUrl = () => `/api/parametrizacion/logo?v=${this.logoVer()}`;
   readonly uploadMsg = signal('');
   readonly backupUrl = this.api.getBackupUrl();
 
@@ -424,6 +443,21 @@ export class ParametrizacionComponent implements OnInit {
       next: () => { this.toast('Identidad y marca guardadas'); this.cargar(); },
       error: () => this.toast('Error guardando identidad', true),
     });
+  }
+
+  onUploadLogo(ev: Event): void {
+    const inp = ev.target as HTMLInputElement;
+    const file = inp.files?.[0];
+    if (!file) return;
+    this.api.uploadLogoParam(file).subscribe({
+      next: () => {
+        this.logoVer.set(Date.now());
+        this.toast(`Logotipo cargado: ${file.name}`);
+        this.cargar();
+      },
+      error: () => this.toast('Error al subir logotipo (use PNG/JPG/SVG ≤ 2 MB)', true),
+    });
+    inp.value = '';
   }
 
   guardarCultivo(): void {

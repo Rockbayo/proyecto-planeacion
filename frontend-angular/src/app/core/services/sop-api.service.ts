@@ -334,6 +334,12 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/identidad`, payload);
   }
 
+  uploadLogoParam(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/logo`, form);
+  }
+
   guardarCultivoParam(payload: Record<string, any>): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/cultivo`, payload);
   }

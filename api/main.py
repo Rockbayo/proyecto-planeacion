@@ -99,7 +99,7 @@ def _current_actor() -> tuple[str, str, str]:
 @app.middleware("http")
 async def auth_rbac_middleware(request: Request, call_next):
     path = request.url.path
-    if request.method == "OPTIONS" or not path.startswith("/api") or path in ("/api/health", "/api/auth/login"):
+    if request.method == "OPTIONS" or not path.startswith("/api") or path in ("/api/health", "/api/auth/login") or (request.method == "GET" and path == "/api/parametrizacion/logo"):
         return await call_next(request)
 
     from app.core.auth import decode_access_token
@@ -2589,6 +2589,7 @@ def get_parametrizacion(db: Session = Depends(get_db)):
         "app_version": b.app_version,
         "monogram": b.monogram,
         "logo_path": b.logo_path or "",
+        "logo_disponible": bool(b.logo_path and os.path.exists(b.logo_path)),
         "copyright_text": b.copyright_text,
         "unidad_area": b.unidad_area,
         "unidad_propagacion": b.unidad_propagacion,
@@ -2737,6 +2738,57 @@ def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depe
     invalidate_config_cache()
     registrar_evento_auditoria(db, *_current_actor(), f"Actualización Identidad y Marca ({b.nombre_comercial})")
     return _clean_val({"ok": True})
+
+
+@app.get("/api/parametrizacion/logo")
+def get_parametrizacion_logo(db: Session = Depends(get_db)):
+    from fastapi.responses import FileResponse
+    from app.models.config_models import TenantBrandConfig
+
+    b = db.query(TenantBrandConfig).first()
+    if not b or not b.logo_path or not os.path.exists(b.logo_path):
+        raise HTTPException(status_code=404, detail="Logotipo no configurado")
+    return FileResponse(b.logo_path)
+
+
+@app.post("/api/parametrizacion/logo")
+async def post_parametrizacion_logo(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    from app.models.config_models import TenantBrandConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    fname = (file.filename or "logo.png").lower()
+    ext = os.path.splitext(fname)[1]
+    if ext not in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+        raise HTTPException(status_code=400, detail="Formato no soportado. Use .png, .jpg, .webp o .svg")
+    content = await file.read()
+    if not content or len(content) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Archivo vacío o supera 2 MB")
+
+    os.makedirs("data", exist_ok=True)
+    for old_ext in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+        old_p = os.path.join("data", f"brand_logo{old_ext}")
+        if os.path.exists(old_p):
+            try:
+                os.remove(old_p)
+            except Exception:
+                pass
+
+    dest_path = os.path.join("data", f"brand_logo{ext}")
+    with open(dest_path, "wb") as fh:
+        fh.write(content)
+
+    b = db.query(TenantBrandConfig).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Configuración de marca no encontrada")
+    b.logo_path = dest_path.replace("\\", "/")
+    db.commit()
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), f"Carga Logotipo Corporativo ({file.filename})")
+    return _clean_val({"ok": True, "logo_path": b.logo_path, "logo_disponible": True})
 
 
 def _parse_num(val: Any, field: str, as_int: bool = False) -> Any:
