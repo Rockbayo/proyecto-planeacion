@@ -8,6 +8,7 @@ export interface AuthUser {
   username: string;
   nombre: string;
   rol: string;
+  sede_codigo?: string;
   modulos: string[];
 }
 
@@ -22,6 +23,9 @@ export class AuthService {
   readonly token = signal<string | null>(this.readToken());
   readonly user = signal<AuthUser | null>(this.readUser());
   readonly isAuthenticated = computed(() => !!this.token() && !!this.user());
+  readonly isSuperAdmin = computed(() =>
+    ['super admin', 'superadmin', 'super administrador'].includes((this.user()?.rol || '').toLowerCase().trim())
+  );
   readonly initials = computed(() => {
     const n = (this.user()?.nombre || this.user()?.username || 'OR').trim();
     const parts = n.split(/\s+/).filter(Boolean);
@@ -46,7 +50,7 @@ export class AuthService {
     const u = this.user();
     if (!u) return false;
     const rol = (u.rol || '').toLowerCase().trim();
-    if (['admin', 'administrador', 'administrator', 'root'].includes(rol)) return true;
+    if (['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'administrator', 'root'].includes(rol)) return true;
     return (u.modulos || []).includes(moduleName);
   }
 

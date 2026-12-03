@@ -143,6 +143,7 @@ def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
         "username": user_obj.username,
         "nombre": user_obj.nombre_completo or user_obj.username,
         "rol": user_obj.rol,
+        "sede_codigo": str(getattr(user_obj, "sede_codigo", "ALL") or "ALL"),
         "modulos": modulos,
     }
     token = create_access_token(user_info)
@@ -2697,16 +2698,31 @@ def get_parametrizacion(db: Session = Depends(get_db)):
     roles_db = [r.nombre for r in db.query(RolPermiso).all()] or ["Administrador", "Planeador", "Operador"]
     from app.models.config_models import SedeConfig
 
+    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
+    actor_rol = str(getattr(actor_u, "rol", "") or "").lower().strip()
+    actor_is_super = actor_rol in ("super admin", "superadmin", "super administrador")
+    actor_sede = str(getattr(actor_u, "sede_codigo", "ALL") or "ALL").upper()
+
     sedes = [{"codigo": s.codigo, "nombre": s.nombre} for s in db.query(SedeConfig).order_by(SedeConfig.id.asc()).all()]
-    usuarios = [{
-        "id": u.id,
-        "username": u.username,
-        "nombre": getattr(u, "nombre_completo", None) or u.username,
-        "email": getattr(u, "email", "") or "",
-        "rol": str(getattr(u, "rol", "Operador")),
-        "sede_codigo": str(getattr(u, "sede_codigo", "ALL") or "ALL"),
-        "activo": bool(getattr(u, "activo", True)),
-    } for u in db.query(Usuario).order_by(Usuario.id.asc()).all()]
+    q_users = db.query(Usuario).order_by(Usuario.id.asc()).all()
+    usuarios = []
+    for u in q_users:
+        u_rol = str(getattr(u, "rol", "Operador"))
+        u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").upper()
+        if not actor_is_super:
+            if "super" in u_rol.lower():
+                continue
+            if actor_sede != "ALL" and u_sede not in (actor_sede, "ALL"):
+                continue
+        usuarios.append({
+            "id": u.id,
+            "username": u.username,
+            "nombre": getattr(u, "nombre_completo", None) or u.username,
+            "email": getattr(u, "email", "") or "",
+            "rol": u_rol,
+            "sede_codigo": u_sede,
+            "activo": bool(getattr(u, "activo", True)),
+        })
 
     return _clean_val({
         "brand": brand_dict,
@@ -2979,16 +2995,31 @@ def get_usuarios_rbac(db: Session = Depends(get_db)):
 
     from app.models.config_models import SedeConfig
 
+    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
+    actor_rol = str(getattr(actor_u, "rol", "") or "").lower().strip()
+    actor_is_super = actor_rol in ("super admin", "superadmin", "super administrador")
+    actor_sede = str(getattr(actor_u, "sede_codigo", "ALL") or "ALL").upper()
+
     sedes = [{"codigo": s.codigo, "nombre": s.nombre} for s in db.query(SedeConfig).order_by(SedeConfig.id.asc()).all()]
-    usuarios = [{
-        "id": u.id,
-        "username": u.username,
-        "nombre": getattr(u, "nombre_completo", None) or u.username,
-        "email": getattr(u, "email", "") or "",
-        "rol": str(getattr(u, "rol", "Operador")),
-        "sede_codigo": str(getattr(u, "sede_codigo", "ALL") or "ALL"),
-        "activo": bool(getattr(u, "activo", True)),
-    } for u in db.query(Usuario).order_by(Usuario.id.asc()).all()]
+    q_users = db.query(Usuario).order_by(Usuario.id.asc()).all()
+    usuarios = []
+    for u in q_users:
+        u_rol = str(getattr(u, "rol", "Operador"))
+        u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").upper()
+        if not actor_is_super:
+            if "super" in u_rol.lower():
+                continue
+            if actor_sede != "ALL" and u_sede not in (actor_sede, "ALL"):
+                continue
+        usuarios.append({
+            "id": u.id,
+            "username": u.username,
+            "nombre": getattr(u, "nombre_completo", None) or u.username,
+            "email": getattr(u, "email", "") or "",
+            "rol": u_rol,
+            "sede_codigo": u_sede,
+            "activo": bool(getattr(u, "activo", True)),
+        })
     roles = []
     for r in db.query(RolPermiso).order_by(RolPermiso.id.asc()).all():
         try:
@@ -3062,7 +3093,15 @@ def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depend
     nombre = str(payload.get("nombre_completo") or username).strip()
     email = str(payload.get("email") or "").strip()
     rol = str(payload.get("rol") or "Operador").strip()
-    sede_codigo = "ALL" if "super" in rol.lower() else str(payload.get("sede_codigo") or "ALL").strip().upper()
+    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
+    actor_is_super = str(getattr(actor_u, "rol", "") or "").lower().strip() in ("super admin", "superadmin", "super administrador")
+    if not actor_is_super:
+        if "super" in rol.lower():
+            raise HTTPException(status_code=403, detail="Solo Super Admin puede asignar el rol Super Admin")
+        actor_sede = str(getattr(actor_u, "sede_codigo", "ALL") or "ALL").upper()
+        sede_codigo = actor_sede if actor_sede != "ALL" else str(payload.get("sede_codigo") or "ALL").strip().upper()
+    else:
+        sede_codigo = "ALL" if "super" in rol.lower() else str(payload.get("sede_codigo") or "ALL").strip().upper()
     password = str(payload.get("password") or "").strip()
     ok_u, msg_u = validate_username(username)
     if not ok_u:
@@ -3098,13 +3137,22 @@ def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: S
     u = db.query(Usuario).filter(Usuario.id == user_id).first()
     if not u:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
+    actor_is_super = str(getattr(actor_u, "rol", "") or "").lower().strip() in ("super admin", "superadmin", "super administrador")
+    if not actor_is_super and "super" in str(u.rol or "").lower():
+        raise HTTPException(status_code=403, detail="Solo Super Admin puede modificar una cuenta Super Admin")
     changes = []
     if "rol" in payload and payload["rol"]:
-        u.rol = str(payload["rol"]).strip()
+        new_rol = str(payload["rol"]).strip()
+        if not actor_is_super and "super" in new_rol.lower():
+            raise HTTPException(status_code=403, detail="Solo Super Admin puede asignar el rol Super Admin")
+        u.rol = new_rol
         if "super" in u.rol.lower():
             u.sede_codigo = "ALL"
         changes.append(f"rol={u.rol}")
     if "sede_codigo" in payload and payload["sede_codigo"] is not None:
+        if not actor_is_super:
+            raise HTTPException(status_code=403, detail="Solo Super Admin puede reasignar fincas")
         u.sede_codigo = "ALL" if "super" in str(u.rol).lower() else str(payload["sede_codigo"]).strip().upper()
         changes.append(f"finca={u.sede_codigo}")
     if "activo" in payload and payload["activo"] is not None:

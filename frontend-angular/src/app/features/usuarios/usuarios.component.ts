@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { SopApiService } from '../../core/services/sop-api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -106,18 +107,20 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
             <label class="fld">
               <span>Rol RBAC</span>
               <select class="apex-select" [(ngModel)]="nuRol">
-                @for (r of d.roles; track r.id) { <option [value]="r.nombre">{{ r.nombre }}</option> }
+                @for (r of rolesAsignables(); track r.id) { <option [value]="r.nombre">{{ r.nombre }}</option> }
               </select>
             </label>
-            <label class="fld">
-              <span>Finca / Sede</span>
-              <select class="apex-select" [(ngModel)]="nuSede" [disabled]="nuRol.toLowerCase().includes('super')">
-                <option value="ALL">Todas las fincas (Global)</option>
-                @for (s of d.sedes || []; track s.codigo) {
-                  <option [value]="s.codigo">{{ s.codigo }} — {{ s.nombre }}</option>
-                }
-              </select>
-            </label>
+            @if (auth.isSuperAdmin()) {
+              <label class="fld">
+                <span>Finca / Sede</span>
+                <select class="apex-select" [(ngModel)]="nuSede" [disabled]="nuRol.toLowerCase().includes('super')">
+                  <option value="ALL">Todas las fincas (Global)</option>
+                  @for (s of d.sedes || []; track s.codigo) {
+                    <option [value]="s.codigo">{{ s.codigo }} — {{ s.nombre }}</option>
+                  }
+                </select>
+              </label>
+            }
             <label class="fld">
               <span>Contraseña (mín. 4 caracteres)</span>
               <input type="password" placeholder="••••••••" [(ngModel)]="nuPassword" />
@@ -137,7 +140,13 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           </div>
           <div class="apex-table-wrap scroll-body">
             <table class="apex-table compact-tbl">
-              <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol Asignado</th><th>Finca / Sede</th><th>Estado</th><th>Nueva Contraseña</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Usuario</th><th>Nombre</th><th>Rol Asignado</th>
+                  @if (auth.isSuperAdmin()) { <th>Finca / Sede</th> }
+                  <th>Estado</th><th>Nueva Contraseña</th>
+                </tr>
+              </thead>
               <tbody>
                 @for (u of d.usuarios; track u.id) {
                   <tr>
@@ -145,17 +154,19 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                     <td>{{ u.nombre }}</td>
                     <td>
                       <select class="apex-select" [ngModel]="u.rol" (ngModelChange)="actualizarUsuario(u.id, { rol: $event })">
-                        @for (r of d.roles; track r.id) { <option [value]="r.nombre">{{ r.nombre }}</option> }
+                        @for (r of rolesAsignables(); track r.id) { <option [value]="r.nombre">{{ r.nombre }}</option> }
                       </select>
                     </td>
-                    <td>
-                      <select class="apex-select" [ngModel]="u.sede_codigo || 'ALL'" [disabled]="(u.rol || '').toLowerCase().includes('super')" (ngModelChange)="actualizarUsuario(u.id, { sede_codigo: $event })">
-                        <option value="ALL">ALL (Global)</option>
-                        @for (s of d.sedes || []; track s.codigo) {
-                          <option [value]="s.codigo">{{ s.codigo }} — {{ s.nombre }}</option>
-                        }
-                      </select>
-                    </td>
+                    @if (auth.isSuperAdmin()) {
+                      <td>
+                        <select class="apex-select" [ngModel]="u.sede_codigo || 'ALL'" [disabled]="(u.rol || '').toLowerCase().includes('super')" (ngModelChange)="actualizarUsuario(u.id, { sede_codigo: $event })">
+                          <option value="ALL">ALL (Global)</option>
+                          @for (s of d.sedes || []; track s.codigo) {
+                            <option [value]="s.codigo">{{ s.codigo }} — {{ s.nombre }}</option>
+                          }
+                        </select>
+                      </td>
+                    }
                     <td>
                       <button type="button" class="mini-toggle" (click)="actualizarUsuario(u.id, { activo: !u.activo })">
                         <app-status-badge [label]="u.activo ? 'Activo' : 'Inactivo'" [status]="u.activo ? 'optimal' : 'critical'" />
@@ -301,6 +312,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 })
 export class UsuariosComponent implements OnInit {
   private readonly api = inject(SopApiService);
+  readonly auth = inject(AuthService);
   readonly data = signal<any>(null);
   readonly tab = signal<'directorio' | 'crear' | 'editar' | 'roles'>('directorio');
   readonly msg = signal('');
@@ -329,6 +341,10 @@ export class UsuariosComponent implements OnInit {
 
   readonly cuentasActivas = computed(() => (this.data()?.usuarios || []).filter((u: any) => u.activo).length);
   readonly adminsCount = computed(() => (this.data()?.usuarios || []).filter((u: any) => String(u.rol || '').toLowerCase().includes('admin')).length);
+  readonly rolesAsignables = computed(() => {
+    const roles = this.data()?.roles || [];
+    return this.auth.isSuperAdmin() ? roles : roles.filter((r: any) => !String(r.nombre || '').toLowerCase().includes('super'));
+  });
 
   readonly auditoriaFiltrada = computed(() => {
     const rows = this.data()?.auditoria || [];
