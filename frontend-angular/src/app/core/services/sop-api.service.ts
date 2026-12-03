@@ -46,12 +46,6 @@ export class SopApiService {
     );
   }
 
-  uploadPer4Cumplimiento(file: File): Observable<any> {
-    const form = new FormData();
-    form.append('file', file);
-    return this.http.post<any>(`${this.baseUrl}/m02/per4/upload`, form);
-  }
-
   uploadCamasPiloto(file: File): Observable<any> {
     const form = new FormData();
     form.append('file', file);
@@ -218,10 +212,6 @@ export class SopApiService {
 
   restablecerMl(): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/m02/restablecer`, {});
-  }
-
-  conciliarSemanaRecepcion(semanaIso: string): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/m02/conciliar`, { semana_iso: semanaIso });
   }
 
   getPedidoMva(corteBase = ''): Observable<any> {

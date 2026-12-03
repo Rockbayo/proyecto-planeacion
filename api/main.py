@@ -521,11 +521,8 @@ def _generar_plano_camas_piloto(
 ) -> dict:
     from sqlalchemy import text as sa_text
     from app.services.forecast_service import isocalendar_to_string
-    from app.services.corte_service import cargar_config_temporadas
-    from app.services.ocupacion_service import clasificar_temporada_oficial_sop
 
     sem_iso = f"S{isocalendar_to_string(date.today())}"
-    saved_seasons = cargar_config_temporadas(db)
     foco_list = _calcular_foco_piloto_variedades(db)
     foco_map = {str(r["variedad"]).strip().lower(): r for r in foco_list}
 
@@ -542,14 +539,6 @@ def _generar_plano_camas_piloto(
     tot_finca_camas = sum(int(r[1] or 0) for r in occ_rows)
     tot_finca_semb = sum(int(r[2] or 0) for r in occ_rows)
     ocupacion_finca_pct = round((tot_finca_semb / tot_finca_camas * 100.0) if tot_finca_camas > 0 else 0.0, 1)
-    top5_wape_vars = {
-        str(r["variedad"]).strip().lower()
-        for r in sorted(
-            [x for x in foco_list if x.get("wape_pct") is not None],
-            key=lambda x: -float(x["wape_pct"]),
-        )[:5]
-    }
-    camas_objetivo = 2 if top5_wape_vars else 1
 
     bloques_occ: dict[str, float] = {}
     bloques_aptos: set[str] = set()
@@ -565,7 +554,6 @@ def _generar_plano_camas_piloto(
             "ok": True,
             "semana_iso": sem_iso,
             "ocupacion_finca_pct": ocupacion_finca_pct,
-            "camas_por_variedad": camas_objetivo,
             "bloques_aptos": [],
             "total_camas": 0,
             "bloques": 0,
@@ -602,11 +590,8 @@ def _generar_plano_camas_piloto(
             continue
 
         f_siem_str = str(f_siem or "")[:10]
-        temporada_corte = "Every Day"
         try:
-            dt_corte_est = date.fromisoformat(f_siem_str) + timedelta(days=75)
-            f_corte_est = dt_corte_est.isoformat()
-            temporada_corte = str(clasificar_temporada_oficial_sop(int(isocalendar_to_string(dt_corte_est)), saved_seasons))
+            f_corte_est = (date.fromisoformat(f_siem_str) + timedelta(days=75)).isoformat()
         except Exception:
             f_corte_est = ""
 
@@ -622,7 +607,6 @@ def _generar_plano_camas_piloto(
             "flor": str(fl_nom or "").strip(),
             "fecha_siembra": f_siem_str,
             "fecha_corte_est": f_corte_est,
-            "temporada_corte": temporada_corte,
             "plantas": int(plantas or 0),
             "wape_pct": wape_pct,
             "nivel": nivel,
@@ -713,7 +697,6 @@ def _generar_plano_camas_piloto(
         "ok": True,
         "semana_iso": sem_iso,
         "ocupacion_finca_pct": ocupacion_finca_pct,
-        "camas_por_variedad": camas_objetivo,
         "bloques_aptos": sorted(bloques_aptos, key=_num_key),
         "bloque_filtro": bloque_fil or None,
         "total_camas": len(seleccion),
@@ -729,7 +712,6 @@ def get_m02_precision(
     db: Session = Depends(get_db),
 ):
     from app.services.calibracion_service import inicializar_o_cargar_datalake
-    from app.services.recepcion_diaria_service import auditar_consistencia_recepcion_vs_per4
 
     cal = cargar_parametros_calibrados()
     recep = obtener_metricas_recepcion_diaria(db=db)
@@ -740,10 +722,6 @@ def get_m02_precision(
         pulso_rows = pulso.head(30) if isinstance(pulso, pd.DataFrame) else pulso
     except Exception:
         pulso_rows = []
-    try:
-        audit_cons = auditar_consistencia_recepcion_vs_per4(db=db)
-    except Exception:
-        audit_cons = {"inconsistencias": [], "comparativo": []}
 
     comparativo_yoy = {"anio_prev": None, "anio_curr": None, "vol_prev": 0, "vol_curr": 0, "delta_pct": 0.0, "semanas": [], "serie_prev": [], "serie_curr": []}
     try:
@@ -783,7 +761,6 @@ def get_m02_precision(
         "clima": clima,
         "signos_vitales": signos,
         "pulso_termico": pulso_rows,
-        "auditoria_consistencia": audit_cons,
         "comparativo_yoy": comparativo_yoy,
         "foco_piloto_variedades": foco_piloto,
         "meta_wape_pct": _get_meta_wape_pct(db),
@@ -946,30 +923,6 @@ async def post_m02_recepcion_upload(
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@app.post("/api/m02/per4/upload")
-async def post_m02_per4_upload(
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-):
-    from app.services.calibracion_service import integrar_reporte_al_datalake, parse_webflowers_report
-
-    content = await file.read()
-    buf = io.BytesIO(content)
-    buf.name = file.filename or "per4.xlsx"
-    try:
-        df_wf_raw = parse_webflowers_report(buf)
-        df_dl, count_new, sem_af = integrar_reporte_al_datalake(df_wf_raw, db)
-        return _clean_val({
-            "ok": True,
-            "archivo": file.filename,
-            "nuevos": int(count_new),
-            "semana": str(sem_af),
-            "total_historico": len(df_dl),
-        })
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-
 @app.post("/api/m02/piloto/upload")
 async def post_m02_piloto_upload(
     file: UploadFile = File(...),
@@ -1011,20 +964,6 @@ def post_m02_restablecer(db: Session = Depends(get_db)):
     restablecer_parametros_calibrados(db)
     invalidate_config_cache()
     return _clean_val({"ok": True, "calibracion": cargar_parametros_calibrados()})
-
-
-@app.post("/api/m02/conciliar")
-def post_m02_conciliar(payload: dict = Body(...), db: Session = Depends(get_db)):
-    from app.services.recepcion_diaria_service import conciliar_per4_con_recepcion_diaria
-
-    sem = str(payload.get("semana_iso") or "").strip()
-    if not sem:
-        raise HTTPException(status_code=400, detail="Debe especificar semana_iso (ej. 202648).")
-    try:
-        res = conciliar_per4_con_recepcion_diaria(sem, db=db)
-        return _clean_val({"ok": True, "semana_iso": sem, "resultado": res})
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.get("/api/m03/balance")
