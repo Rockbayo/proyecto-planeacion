@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtInt } from '../../core/utils/formatters';
@@ -13,17 +15,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
     @if (data(); as d) {
-      <div class="head-tools" style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:10px;">
-        <select class="apex-select" [ngModel]="corteBase()" (ngModelChange)="cambiarCorte($event)">
-          @for (c of d.cortes_disponibles || []; track c) {
-            <option [value]="c.split(' ')[0]">{{ c }}</option>
-          }
-        </select>
-        <app-status-badge [label]="'Ventana ' + d.kpis.ventana_congelada" status="sealed" [dot]="true" />
-      </div>
-    }
-
-    @if (data(); as d) {
       <div class="apex-kpi-grid">
         <app-kpi-card label="Ventana Congelada (S&OP)" [value]="d.kpis.ventana_congelada" delta="+24 sem · Zona Firme" [subtitle]="'Horizonte regular: ' + d.kpis.ventana_congelada + ' en adelante'" icon="▦" accent="#3b82f6" status="optimal" />
         <app-kpi-card label="Ritmo Material Vegetal" [value]="fmtInt(d.kpis.ritmo_esq_sem) + ' esq/sem'" delta="Semanal S&OP" [subtitle]="'Base anual: ~' + fmtInt(d.kpis.ritmo_anual_m) + 'M esq/año'" icon="✿" accent="#10b981" status="optimal" />
@@ -31,11 +22,21 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <app-kpi-card label="Estándar Fitosanitario" [value]="fmtInt(d.kpis.estandar_cama) + ' esq/cama'" delta="46 band. 112" subtitle="Cubre mermas fito, descarte y faltantes" icon="◈" accent="#10b981" status="optimal" />
       </div>
 
-      <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'mensual'" (click)="selectTab('mensual')">Pedido Mensual (+24 Semanas)</button>
-        <button type="button" [class.active]="tab() === 'extemporaneo'" (click)="selectTab('extemporaneo')">Extemporáneos Reactivos (&lt; 24w)</button>
-        <button type="button" [class.active]="tab() === 'cancelacion'" (click)="selectTab('cancelacion')">Cancelaciones S&amp;OP (&gt; 105%)</button>
-        <button type="button" [class.active]="tab() === 'conciliacion'" (click)="selectTab('conciliacion')">Conciliación Neta</button>
+      <div class="subtabs-wrap">
+        <div class="subtabs-bar">
+          <button type="button" [class.active]="tab() === 'mensual'" (click)="selectTab('mensual')">Pedido Mensual (+24 Semanas)</button>
+          <button type="button" [class.active]="tab() === 'extemporaneo'" (click)="selectTab('extemporaneo')">Extemporáneos Reactivos (&lt; 24w)</button>
+          <button type="button" [class.active]="tab() === 'cancelacion'" (click)="selectTab('cancelacion')">Cancelaciones S&amp;OP (&gt; 105%)</button>
+          <button type="button" [class.active]="tab() === 'conciliacion'" (click)="selectTab('conciliacion')">Conciliación Neta</button>
+        </div>
+        <div class="tab-tools">
+          <select class="apex-select" [ngModel]="corteBase()" (ngModelChange)="cambiarCorte($event)">
+            @for (c of d.cortes_disponibles || []; track c) {
+              <option [value]="c.split(' ')[0]">{{ c }}</option>
+            }
+          </select>
+          <app-status-badge [label]="'Ventana ' + d.kpis.ventana_congelada" status="sealed" [dot]="true" />
+        </div>
       </div>
 
       @if (tab() === 'mensual') {
@@ -323,14 +324,19 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .subtabs-wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+    }
     .subtabs-bar {
-      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+      display: flex; gap: 18px; flex-wrap: wrap;
       button {
         background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
         font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
+    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     .mva-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .scroll-body {
@@ -511,6 +517,78 @@ export class PedidoMvaComponent implements OnInit {
     };
   });
 
+  private readonly loadTodo$ = new Subject<string>();
+  private readonly loadMensual$ = new Subject<void>();
+  private readonly loadExt$ = new Subject<void>();
+  private readonly loadCanc$ = new Subject<void>();
+
+  constructor() {
+    this.loadTodo$
+      .pipe(
+        switchMap((corte) => this.api.getPedidoMva(corte)),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        this.data.set(res);
+        if (!this.corteBase() && res?.kpis?.sem_siguiente) {
+          this.corteBase.set(res.kpis.sem_siguiente);
+        }
+        this.mensualData.set(res?.mensual ?? null);
+        this.extData.set(null);
+        this.cancData.set(null);
+        this.concData.set(res.conciliacion);
+        this.semInicioFirme = res?.kpis?.ventana_congelada || '';
+        if (!res?.mensual) {
+          this.recalcularMensual();
+        }
+      });
+
+    this.loadMensual$
+      .pipe(
+        switchMap(() => {
+          this.loading.set(true);
+          return this.api.calcularPedidoMensual(this.corteBase(), this.semInicioFirme).pipe(catchError(() => of(null)));
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        this.loading.set(false);
+        if (res) this.mensualData.set(res);
+      });
+
+    this.loadExt$
+      .pipe(
+        switchMap(() => {
+          this.loading.set(true);
+          return this.api.calcularPedidoExtemporaneo(this.corteBase(), this.filtroFlorExt).pipe(catchError(() => of(null)));
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        this.loading.set(false);
+        if (res) {
+          this.extData.set({ rows: res.rows, kpis: res.kpis });
+          if (res.conciliacion) this.concData.set(res.conciliacion);
+        }
+      });
+
+    this.loadCanc$
+      .pipe(
+        switchMap(() => {
+          this.loading.set(true);
+          return this.api.calcularCancelaciones(this.corteBase(), this.filtroFlorCanc, this.preavisoSemanas).pipe(catchError(() => of(null)));
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        this.loading.set(false);
+        if (res) {
+          this.cancData.set({ rows: res.rows, kpis: res.kpis });
+          if (res.conciliacion) this.concData.set(res.conciliacion);
+        }
+      });
+  }
+
   ngOnInit(): void {
     this.cargarTodo();
   }
@@ -530,55 +608,19 @@ export class PedidoMvaComponent implements OnInit {
   }
 
   cargarTodo(): void {
-    this.api.getPedidoMva(this.corteBase()).subscribe(res => {
-      this.data.set(res);
-      if (!this.corteBase() && res?.kpis?.sem_siguiente) {
-        this.corteBase.set(res.kpis.sem_siguiente);
-      }
-      this.mensualData.set(null);
-      this.extData.set(null);
-      this.cancData.set(null);
-      this.concData.set(res.conciliacion);
-      this.semInicioFirme = res?.kpis?.ventana_congelada || '';
-      this.recalcularMensual();
-    });
+    this.loadTodo$.next(this.corteBase());
   }
 
   recalcularMensual(): void {
-    this.loading.set(true);
-    this.api.calcularPedidoMensual(this.corteBase(), this.semInicioFirme).subscribe({
-      next: res => { this.loading.set(false); this.mensualData.set(res); },
-      error: () => this.loading.set(false),
-    });
+    this.loadMensual$.next();
   }
 
   calcularExtemporaneo(): void {
-    this.loading.set(true);
-    this.api.calcularPedidoExtemporaneo(this.corteBase(), this.filtroFlorExt).subscribe({
-      next: res => {
-        this.loading.set(false);
-        this.extData.set({ rows: res.rows, kpis: res.kpis });
-        if (res.conciliacion) this.concData.set(res.conciliacion);
-      },
-      error: () => this.loading.set(false),
-    });
+    this.loadExt$.next();
   }
 
   calcularCancelaciones(): void {
-    this.loading.set(true);
-    this.api.calcularCancelaciones(this.corteBase(), this.filtroFlorCanc, this.preavisoSemanas).subscribe({
-      next: res => {
-        this.loading.set(false);
-        this.cancData.set({ rows: res.rows, kpis: res.kpis });
-        if (res.conciliacion) this.concData.set(res.conciliacion);
-      },
-      error: () => this.loading.set(false),
-    });
-  }
-
-  limpiarVista(tipo: 'extemporaneo' | 'cancelacion'): void {
-    if (tipo === 'extemporaneo') this.extData.set({ rows: [], kpis: { total_esquejes: 0, total_camas: 0, camas_directas: 0, camas_sustitucion: 0, lotes: 0 } });
-    else this.cancData.set({ rows: [], kpis: { total_esquejes: 0, total_camas: 0, inminentes: 0, negociables: 0, lotes: 0 } });
+    this.loadCanc$.next();
   }
 
   abrirErpPreview(tipo: 'extemporaneo' | 'cancelacion'): void {

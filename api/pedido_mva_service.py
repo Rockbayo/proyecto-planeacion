@@ -273,19 +273,10 @@ def build_conciliacion(ext_rows: list[dict], canc_rows: list[dict]) -> dict:
 
 
 def get_pedido_mva_resumen(db: Session, corte_base: str = "") -> dict:
-    from app.services.database_sync_service import obtener_pedidos_consolidados_df
-
     ctx = _load_plan_context(db, corte_base=corte_base)
     ext_rows = _read_extemporaneo_sql(db)
     canc_rows = _read_cancelacion_sql(db)
     conciliacion = build_conciliacion(ext_rows, canc_rows)
-
-    df_cons = obtener_pedidos_consolidados_df(db)
-    por_sem = []
-    if isinstance(df_cons, pd.DataFrame) and not df_cons.empty:
-        g = df_cons.groupby("Semana_Pedido")["Esquejes"].sum().reset_index().sort_values("Semana_Pedido")
-        por_sem = [{"semana": f"S{r['Semana_Pedido']}", "esquejes": round(float(r["Esquejes"]), 0)} for _, r in g.iterrows()]
-
     mensual = calcular_pedido_mensual(db, corte_base=corte_base)
 
     return {
@@ -305,16 +296,7 @@ def get_pedido_mva_resumen(db: Session, corte_base: str = "") -> dict:
             f"{ctx['sem_calc_next']} (Semana Siguiente)",
         ])),
         "flores_disponibles": ctx["flores_disp"],
-        "por_semana": por_sem,
         "mensual": mensual,
-        "extemporaneo": {
-            "rows": ext_rows,
-            "kpis": _kpis_ext(ext_rows),
-        },
-        "cancelacion": {
-            "rows": canc_rows,
-            "kpis": _kpis_canc(canc_rows),
-        },
         "conciliacion": conciliacion,
     }
 
