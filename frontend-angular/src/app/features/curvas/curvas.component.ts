@@ -56,10 +56,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         </div>
 
         <div class="subtabs-bar">
-          <button type="button" [class.active]="tab() === 'analisis'" (click)="tab.set('analisis')">1. Análisis por Flor y Periodo</button>
-          <button type="button" [class.active]="tab() === 'catalogo'" (click)="tab.set('catalogo')">2. Catálogo Analizado &amp; Curvas</button>
-          <button type="button" [class.active]="tab() === 'labores'" (click)="tab.set('labores')">3. Labores en Cultivo</button>
-          <button type="button" [class.active]="tab() === 'perdidas'" (click)="tab.set('perdidas')">4. Calidad &amp; Pérdidas (Piloto)</button>
+          <button type="button" [class.active]="tab() === 'analisis'" (click)="tab.set('analisis')">Análisis por Flor y Periodo</button>
+          <button type="button" [class.active]="tab() === 'catalogo'" (click)="tab.set('catalogo')">Catálogo Analizado &amp; Curvas</button>
+          <button type="button" [class.active]="tab() === 'labores'" (click)="tab.set('labores')">Labores en Cultivo</button>
+          <button type="button" [class.active]="tab() === 'perdidas'" (click)="tab.set('perdidas')">Calidad &amp; Pérdidas (Piloto)</button>
         </div>
 
         @if (tab() === 'analisis') {
