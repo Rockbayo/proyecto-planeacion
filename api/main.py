@@ -468,11 +468,9 @@ def _calcular_foco_piloto_variedades(db: Session) -> list[dict]:
             df_fp = df_fp[(df_fp["Estimado_Proyectado"] > 0) & (df_fp["Real_Recepcionado"] > 0)].copy()
             if not df_fp.empty:
                 df_fp["_sem_ord"] = df_fp["Semana"].astype(str).str.replace("S", "", regex=False)
-                sems_top = sorted(df_fp["_sem_ord"].unique())[-12:]
-                df_fp = df_fp[df_fp["_sem_ord"].isin(sems_top)]
                 df_fp["_err_abs"] = (df_fp["Real_Recepcionado"] - df_fp["Estimado_Proyectado"]).abs()
                 for (var_n, fl_n), grp_v in df_fp.groupby(["Variedad", "Flor"]):
-                    grp_v = grp_v.sort_values("_sem_ord")
+                    grp_v = grp_v.sort_values("_sem_ord").tail(12)
                     real_sum = float(grp_v["Real_Recepcionado"].sum())
                     err_sum = float(grp_v["_err_abs"].sum())
                     n_sems = int(grp_v["_sem_ord"].nunique())
