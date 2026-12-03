@@ -158,7 +158,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <div class="head-tools">
                 <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo Cultivo</button>
                 @if (cultivoEdit.id) {
-                  <button type="button" class="apex-btn danger" (click)="eliminarCultivo()">Eliminar</button>
+                  <button type="button" class="apex-btn danger" (click)="confirmarEliminarCultivo.set(true)">Eliminar</button>
                 }
                 <button type="button" class="apex-btn primary" (click)="guardarCultivo()">Guardar Parámetros de Cultivo</button>
               </div>
@@ -331,6 +331,19 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     } @else {
       <div class="apex-card loading-box">Cargando Parametrización y Gobernanza...</div>
     }
+
+    @if (confirmarEliminarCultivo()) {
+      <div class="confirm-backdrop" (click)="confirmarEliminarCultivo.set(false)">
+        <div class="confirm-modal" (click)="$event.stopPropagation()">
+          <h3>Confirmar eliminación</h3>
+          <p>¿Realmente deseas eliminar el cultivo <strong>{{ cultivoEdit.nombre }}</strong>? Esta acción no se puede deshacer.</p>
+          <div class="confirm-actions">
+            <button type="button" class="apex-btn" (click)="confirmarEliminarCultivo.set(false)">Cancelar</button>
+            <button type="button" class="apex-btn danger" (click)="eliminarCultivo()">Sí, eliminar</button>
+          </div>
+        </div>
+      </div>
+    }
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -380,6 +393,17 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     .sel-row { background: rgba(59, 130, 246, 0.14); }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .apex-btn.danger { background: rgba(239, 68, 68, 0.14); color: #ef4444; border-color: rgba(239, 68, 68, 0.45); }
+    .confirm-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 1200;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .confirm-modal {
+      background: var(--apex-card); border: 1px solid var(--apex-border); border-radius: 12px;
+      width: min(440px, 94vw); padding: 18px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      h3 { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+      p { margin: 0 0 16px; font-size: 13px; color: var(--apex-muted-fg); line-height: 1.45; }
+    }
+    .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
     .logo-up-row { display: flex; align-items: center; gap: 8px; }
     .logo-btn { cursor: pointer; display: inline-flex; align-items: center; font-size: 12px; padding: 5px 10px; }
     .bp-brand-left { display: flex; align-items: center; gap: 10px; }
@@ -395,6 +419,7 @@ export class ParametrizacionComponent implements OnInit {
   readonly tab = signal<'identidad' | 'cultivos' | 'infra' | 'mano' | 'gobernanza'>('identidad');
   readonly msg = signal('');
   readonly msgErr = signal(false);
+  readonly confirmarEliminarCultivo = signal(false);
   readonly logoVer = signal(Date.now());
   readonly logoPreviewUrl = () => `/api/parametrizacion/logo?v=${this.logoVer()}`;
   readonly uploadMsg = signal('');
@@ -473,6 +498,7 @@ export class ParametrizacionComponent implements OnInit {
 
   eliminarCultivo(): void {
     const cid = Number(this.cultivoEdit?.id);
+    this.confirmarEliminarCultivo.set(false);
     if (!cid) return;
     this.api.eliminarCultivoParam(cid).subscribe({
       next: () => {
