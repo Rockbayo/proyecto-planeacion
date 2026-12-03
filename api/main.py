@@ -507,6 +507,7 @@ def _generar_plano_camas_piloto(
     incluir_vigilancia: bool = True,
     incluir_estables: bool = False,
     seed_offset: int = 0,
+    bloque: Optional[str] = None,
 ) -> dict:
     from sqlalchemy import text as sa_text
     from app.services.forecast_service import isocalendar_to_string
@@ -613,6 +614,9 @@ def _generar_plano_camas_piloto(
             return (1, val)
 
     seleccion.sort(key=lambda x: (_num_key(x["bloque"]), x["nave"], x["lado"], _num_key(x["cama"]), x["variedad"]))
+    bloque_fil = str(bloque or "").replace(".0", "").strip()
+    if bloque_fil:
+        seleccion = [x for x in seleccion if x["bloque"] == bloque_fil]
     bloques_unicos = len({x["bloque"] for x in seleccion})
     return {
         "ok": True,
@@ -620,6 +624,7 @@ def _generar_plano_camas_piloto(
         "ocupacion_finca_pct": ocupacion_finca_pct,
         "camas_por_variedad": camas_objetivo,
         "bloques_aptos": sorted(bloques_aptos, key=_num_key),
+        "bloque_filtro": bloque_fil or None,
         "total_camas": len(seleccion),
         "bloques": bloques_unicos,
         "items": seleccion,
@@ -699,6 +704,7 @@ def get_m02_plano_piloto(
     incluir_vigilancia: bool = Query(True),
     incluir_estables: bool = Query(False),
     seed_offset: int = Query(0, ge=0),
+    bloque: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
     return _clean_val(_generar_plano_camas_piloto(
@@ -706,6 +712,7 @@ def get_m02_plano_piloto(
         incluir_vigilancia=incluir_vigilancia,
         incluir_estables=incluir_estables,
         seed_offset=seed_offset,
+        bloque=bloque,
     ))
 
 
@@ -714,6 +721,7 @@ def export_m02_plano_piloto(
     incluir_vigilancia: bool = Query(True),
     incluir_estables: bool = Query(False),
     seed_offset: int = Query(0, ge=0),
+    bloque: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
     from fastapi.responses import StreamingResponse
@@ -723,6 +731,7 @@ def export_m02_plano_piloto(
         incluir_vigilancia=incluir_vigilancia,
         incluir_estables=incluir_estables,
         seed_offset=seed_offset,
+        bloque=bloque,
     )
     rows = res.get("items", [])
     df_out = pd.DataFrame([
@@ -745,7 +754,8 @@ def export_m02_plano_piloto(
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
         df_out.to_excel(writer, index=False, sheet_name="Plano_Camas_Piloto")
     buf.seek(0)
-    fname = f"Plano_Camas_Piloto_{res.get('semana_iso', 'S')}.xlsx"
+    b_suf = f"_B{res['bloque_filtro']}" if res.get("bloque_filtro") else ""
+    fname = f"Plano_Camas_Piloto_{res.get('semana_iso', 'S')}{b_suf}.xlsx"
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

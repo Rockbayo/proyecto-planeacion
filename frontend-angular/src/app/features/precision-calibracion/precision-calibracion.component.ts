@@ -177,6 +177,12 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               </p>
             </div>
             <div class="yoy-tools" style="flex-wrap: wrap;">
+              <select class="apex-select" [value]="planoBloque()" (change)="setPlanoBloque($event)">
+                <option value="">Todos los bloques (&ge;90%)</option>
+                @for (b of (planoPiloto()?.bloques_aptos || []); track b) {
+                  <option [value]="b">Bloque {{ b }}</option>
+                }
+              </select>
               <label class="plano-chk">
                 <input type="checkbox" [checked]="planoVig()" (change)="togglePlanoVig($event)" />
                 <span>Incluir Vigilancia</span>
@@ -186,7 +192,8 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                 <span>Incluir Estables</span>
               </label>
               <button type="button" class="apex-btn" (click)="resortearPlano()">Re-sortear</button>
-              <button type="button" class="apex-btn primary" (click)="descargarPlano()">Descargar Excel</button>
+              <button type="button" class="apex-btn" [disabled]="!planoPiloto()?.items?.length" (click)="planoPreview.set(true)">Previsualizar</button>
+              <button type="button" class="apex-btn primary" [disabled]="!planoPiloto()?.items?.length" (click)="descargarPlano()">Descargar Excel</button>
             </div>
           </div>
           @if (planoPiloto()?.items?.length) {
@@ -288,6 +295,62 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     } @else {
       <div class="apex-card loading-box">Cargando telemetría de precisión y calibración...</div>
     }
+
+    @if (planoPreview() && planoPiloto(); as pl) {
+      <div class="plano-modal-backdrop" (click)="planoPreview.set(false)">
+        <div class="plano-modal" (click)="$event.stopPropagation()">
+          <div class="plano-modal-head">
+            <div>
+              <h3>Previsualización — Plano de Camas Piloto ({{ pl.semana_iso }})</h3>
+              <p>
+                {{ pl.bloque_filtro ? ('Bloque ' + pl.bloque_filtro) : ('Bloques ' + (pl.bloques_aptos || []).join(', ')) }}
+                · <strong>{{ pl.total_camas }} camas</strong>
+                · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (muestra &times;{{ pl.camas_por_variedad }}/var.)
+              </p>
+            </div>
+            <div class="yoy-tools">
+              <button type="button" class="apex-btn" (click)="imprimirPlano()">Imprimir</button>
+              <button type="button" class="apex-btn primary" (click)="descargarPlano()">Descargar Excel</button>
+              <button type="button" class="apex-btn" (click)="planoPreview.set(false)">Cerrar</button>
+            </div>
+          </div>
+          <div class="plano-modal-body">
+            <table class="apex-table">
+              <thead>
+                <tr>
+                  <th>Bloque</th>
+                  <th>Nave</th>
+                  <th>Lado</th>
+                  <th>Cama</th>
+                  <th>Variedad</th>
+                  <th>Flor</th>
+                  <th>F. Siembra</th>
+                  <th class="num">Plantas</th>
+                  <th class="num">WAPE %</th>
+                  <th>Nivel Foco</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of pl.items; track row.bloque + '-' + row.cama + '-' + row.variedad) {
+                  <tr>
+                    <td><strong>{{ row.bloque }}</strong></td>
+                    <td>{{ row.nave }}</td>
+                    <td>{{ row.lado }}</td>
+                    <td><strong>{{ row.cama }}</strong></td>
+                    <td><strong>{{ row.variedad }}</strong></td>
+                    <td>{{ row.flor }}</td>
+                    <td>{{ row.fecha_siembra }}</td>
+                    <td class="num">{{ fmtInt(row.plantas) }}</td>
+                    <td class="num">{{ row.wape_pct !== null && row.wape_pct !== undefined ? fmtPct(row.wape_pct) : 'N/A' }}</td>
+                    <td>{{ row.nivel }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    }
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; overflow: hidden; }
@@ -375,6 +438,29 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
       thead th { position: sticky; top: 0; z-index: 1; background: var(--apex-card); }
     }
     .plano-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--apex-fg); cursor: pointer; }
+    .apex-select {
+      background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
+      border-radius: 7px; padding: 5px 8px; font-size: 12px;
+    }
+    .plano-modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 1200;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .plano-modal {
+      background: var(--apex-card); border: 1px solid var(--apex-border); border-radius: 12px;
+      width: min(1050px, 96vw); max-height: 86vh; display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .plano-modal-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding: 14px 18px; border-bottom: 1px solid var(--apex-border);
+      h3 { margin: 0; font-size: 15px; font-weight: 700; }
+      p { margin: 3px 0 0; font-size: 12px; color: var(--apex-muted-fg); }
+    }
+    .plano-modal-body {
+      flex: 1; min-height: 0; overflow-y: auto; padding: 12px 18px 18px;
+      thead th { position: sticky; top: 0; z-index: 1; background: var(--apex-card); }
+    }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
@@ -389,6 +475,8 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly planoVig = signal(true);
   readonly planoEst = signal(false);
   readonly planoSeed = signal(0);
+  readonly planoBloque = signal('');
+  readonly planoPreview = signal(false);
 
   readonly fmtInt = fmtInt;
   readonly fmtPct = fmtPct;
@@ -550,7 +638,17 @@ export class PrecisionCalibracionComponent implements OnInit {
       incluirVigilancia: this.planoVig(),
       incluirEstables: this.planoEst(),
       seedOffset: this.planoSeed(),
+      bloque: this.planoBloque() || undefined,
     }).subscribe(res => this.planoPiloto.set(res));
+  }
+
+  setPlanoBloque(ev: Event): void {
+    this.planoBloque.set((ev.target as HTMLSelectElement).value);
+    this.cargarPlano();
+  }
+
+  imprimirPlano(): void {
+    window.print();
   }
 
   togglePlanoVig(ev: Event): void {
@@ -569,15 +667,17 @@ export class PrecisionCalibracionComponent implements OnInit {
   }
 
   descargarPlano(): void {
+    const b = this.planoBloque();
     this.api.exportM02PlanoPiloto({
       incluirVigilancia: this.planoVig(),
       incluirEstables: this.planoEst(),
       seedOffset: this.planoSeed(),
+      bloque: b || undefined,
     }).subscribe(blob => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Plano_Camas_Piloto_${this.planoPiloto()?.semana_iso || 'S'}.xlsx`;
+      a.download = `Plano_Camas_Piloto_${this.planoPiloto()?.semana_iso || 'S'}${b ? '_B' + b : ''}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
     });

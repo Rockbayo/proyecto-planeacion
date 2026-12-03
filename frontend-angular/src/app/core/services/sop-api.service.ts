@@ -58,19 +58,21 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/m02/piloto/upload`, form);
   }
 
-  getM02PlanoPiloto(opts: { incluirVigilancia?: boolean; incluirEstables?: boolean; seedOffset?: number } = {}): Observable<any> {
+  getM02PlanoPiloto(opts: { incluirVigilancia?: boolean; incluirEstables?: boolean; seedOffset?: number; bloque?: string } = {}): Observable<any> {
     const p = new URLSearchParams();
     p.set('incluir_vigilancia', String(opts.incluirVigilancia ?? true));
     p.set('incluir_estables', String(opts.incluirEstables ?? false));
     p.set('seed_offset', String(opts.seedOffset ?? 0));
+    if (opts.bloque) p.set('bloque', opts.bloque);
     return this.http.get<any>(`${this.baseUrl}/m02/plano-piloto?${p.toString()}`);
   }
 
-  exportM02PlanoPiloto(opts: { incluirVigilancia?: boolean; incluirEstables?: boolean; seedOffset?: number } = {}): Observable<Blob> {
+  exportM02PlanoPiloto(opts: { incluirVigilancia?: boolean; incluirEstables?: boolean; seedOffset?: number; bloque?: string } = {}): Observable<Blob> {
     const p = new URLSearchParams();
     p.set('incluir_vigilancia', String(opts.incluirVigilancia ?? true));
     p.set('incluir_estables', String(opts.incluirEstables ?? false));
     p.set('seed_offset', String(opts.seedOffset ?? 0));
+    if (opts.bloque) p.set('bloque', opts.bloque);
     return this.http.get(`${this.baseUrl}/m02/plano-piloto/export?${p.toString()}`, { responseType: 'blob' });
   }
 
