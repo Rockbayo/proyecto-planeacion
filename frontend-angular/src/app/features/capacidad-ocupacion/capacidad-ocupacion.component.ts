@@ -63,7 +63,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="tab-tools">
             @if (cedulasData(); as cd) {
               <span class="tab-meta" [title]="'Archivo: ' + (cd.ultima_carga_archivo || '-')">
-                Últ. carga: <strong>{{ cd.ultima_carga_fecha || '-' }}</strong> · Siembra: <strong>{{ cd.ultima_fecha_siembra || '-' }}</strong> · <strong>{{ fmtInt(cd.total_inventario || 0) }}</strong> lotes
+                Últ. carga: <strong>{{ cd.ultima_carga_fecha || '-' }}</strong>
               </span>
             }
             @if (uploadMsg()) {
