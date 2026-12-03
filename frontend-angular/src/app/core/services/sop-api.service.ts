@@ -17,6 +17,14 @@ export class SopApiService {
   readonly sedeId = signal<string>('CH');
   readonly cultivo = signal<string>('Crisantemo');
   readonly darkMode = signal<boolean>(true);
+  readonly brand = signal<any>(null);
+
+  loadBrand(): void {
+    this.http.get<any>(`${this.baseUrl}/brand`).subscribe({
+      next: b => this.brand.set(b),
+      error: () => {},
+    });
+  }
 
   toggleTheme(): void {
     const next = !this.darkMode();

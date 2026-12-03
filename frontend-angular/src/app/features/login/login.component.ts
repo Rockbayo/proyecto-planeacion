@@ -1,7 +1,8 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { SopApiService } from '../../core/services/sop-api.service';
 
 @Component({
   selector: 'app-login',
@@ -11,22 +12,24 @@ import { AuthService } from '../../core/services/auth.service';
     <div class="login-wrap">
       <div class="login-card">
         <div class="login-brand">
-          <div class="hex-box">
-            <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-              <polygon points="18,2 32,10 32,26 18,34 4,26 4,10" stroke="#0b132b" stroke-width="2.4" fill="#ffffff"/>
-              <path d="M10 23C14 23 18 19 25 11" stroke="#f97316" stroke-width="2.4" stroke-linecap="round"/>
-              <line x1="12" y1="12" x2="12" y2="23" stroke="#0b132b" stroke-width="1.6"/>
-              <line x1="12" y1="12" x2="19" y2="9" stroke="#0b132b" stroke-width="1.6"/>
-              <line x1="12" y1="18" x2="19" y2="16" stroke="#0b132b" stroke-width="1.6"/>
-              <circle cx="12" cy="12" r="2.2" fill="#f97316" stroke="#0b132b" stroke-width="1.2"/>
-              <circle cx="12" cy="23" r="2.2" fill="#f97316" stroke="#0b132b" stroke-width="1.2"/>
-              <circle cx="19" cy="9" r="2.2" fill="#f97316" stroke="#0b132b" stroke-width="1.2"/>
-              <circle cx="20" cy="17" r="2.2" fill="#f97316" stroke="#0b132b" stroke-width="1.2"/>
-            </svg>
-          </div>
+          @if (api.brand()?.logo_disponible) {
+            <div class="hex-box" style="background:#fff; border-radius:10px; padding:4px; overflow:hidden;">
+              <img [src]="api.brand()!.logo_url" alt="Logo Empresa" style="width:36px; height:36px; object-fit:contain; display:block;" />
+            </div>
+          } @else {
+            <div class="hex-box">
+              <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+                <polygon points="18,2 32,10 32,26 18,34 4,26 4,10" stroke="#0b132b" stroke-width="2.4" fill="#ffffff"/>
+                <path d="M10 23C14 23 18 19 25 11" stroke="#f97316" stroke-width="2.4" stroke-linecap="round"/>
+                <circle cx="12" cy="12" r="2.2" fill="#f97316" stroke="#0b132b" stroke-width="1.2"/>
+                <circle cx="12" cy="23" r="2.2" fill="#f97316" stroke="#0b132b" stroke-width="1.2"/>
+                <circle cx="20" cy="17" r="2.2" fill="#f97316" stroke="#0b132b" stroke-width="1.2"/>
+              </svg>
+            </div>
+          }
           <div>
-            <h1>INGOR Planning S&amp;OP</h1>
-            <p>Data Science · Demand Planning · Enterprise</p>
+            <h1>{{ api.brand()?.nombre_comercial || 'INGOR Planning S&OP' }}</h1>
+            <p>{{ api.brand()?.app_title || 'Data Science · Demand Planning' }}</p>
           </div>
         </div>
 
@@ -47,6 +50,7 @@ import { AuthService } from '../../core/services/auth.service';
           <button type="submit" class="apex-btn apex-btn-primary login-btn" [disabled]="loading()">
             {{ loading() ? 'Validando acceso...' : 'Ingresar al Sistema S&OP' }}
           </button>
+          <div class="login-credit">Powered by <strong>INGOR</strong> · Data Science &amp; Demand Planning</div>
         </form>
       </div>
     </div>
@@ -94,11 +98,17 @@ import { AuthService } from '../../core/services/auth.service';
       background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5;
     }
     .login-btn { width: 100%; padding: 10px; font-size: 13.5px; margin-top: 4px; justify-content: center; }
+    .login-credit { text-align: center; font-size: 11px; color: #94a3b8; margin-top: 8px; strong { color: #e2e8f0; } }
   `]
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  readonly api = inject(SopApiService);
+
+  ngOnInit(): void {
+    this.api.loadBrand();
+  }
 
   username = '';
   password = '';

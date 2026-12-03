@@ -469,7 +469,7 @@ export class ParametrizacionComponent implements OnInit {
 
   guardarIdentidad(): void {
     this.api.guardarIdentidadParam(this.brand).subscribe({
-      next: () => { this.toast('Identidad y marca guardadas'); this.cargar(); },
+      next: () => { this.toast('Identidad y marca guardadas'); this.api.loadBrand(); this.cargar(); },
       error: () => this.toast('Error guardando identidad', true),
     });
   }
@@ -482,6 +482,7 @@ export class ParametrizacionComponent implements OnInit {
       next: () => {
         this.logoVer.set(Date.now());
         this.toast(`Logotipo cargado: ${file.name}`);
+        this.api.loadBrand();
         this.cargar();
       },
       error: () => this.toast('Error al subir logotipo (use PNG/JPG/SVG ≤ 2 MB)', true),

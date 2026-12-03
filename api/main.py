@@ -99,7 +99,7 @@ def _current_actor() -> tuple[str, str, str]:
 @app.middleware("http")
 async def auth_rbac_middleware(request: Request, call_next):
     path = request.url.path
-    if request.method == "OPTIONS" or not path.startswith("/api") or path in ("/api/health", "/api/auth/login") or (request.method == "GET" and path == "/api/parametrizacion/logo"):
+    if request.method == "OPTIONS" or not path.startswith("/api") or path in ("/api/health", "/api/auth/login", "/api/brand") or (request.method == "GET" and path == "/api/parametrizacion/logo"):
         return await call_next(request)
 
     from app.core.auth import decode_access_token
@@ -2762,6 +2762,26 @@ def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depe
     invalidate_config_cache()
     registrar_evento_auditoria(db, *_current_actor(), f"Actualización Identidad y Marca ({b.nombre_comercial})")
     return _clean_val({"ok": True})
+
+
+@app.get("/api/brand")
+def get_public_brand(db: Session = Depends(get_db)):
+    from app.models.config_models import TenantBrandConfig
+
+    b = db.query(TenantBrandConfig).first()
+    if not b:
+        return {"razon_social": "Empresa", "nombre_comercial": "Sede Principal", "app_title": "Planning S&OP", "app_subtitle": "Enterprise", "monogram": "SP", "logo_disponible": False, "logo_url": ""}
+    has_logo = bool(b.logo_path and os.path.exists(b.logo_path))
+    ver = int(os.path.getmtime(b.logo_path)) if has_logo else 0
+    return _clean_val({
+        "razon_social": b.razon_social,
+        "nombre_comercial": b.nombre_comercial,
+        "app_title": b.app_title,
+        "app_subtitle": b.app_subtitle,
+        "monogram": b.monogram,
+        "logo_disponible": has_logo,
+        "logo_url": f"/api/parametrizacion/logo?v={ver}" if has_logo else "",
+    })
 
 
 @app.get("/api/parametrizacion/logo")
