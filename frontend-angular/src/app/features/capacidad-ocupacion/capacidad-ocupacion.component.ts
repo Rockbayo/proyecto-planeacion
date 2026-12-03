@@ -1,6 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { Subject, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
@@ -124,7 +126,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           <div class="cat-head">
             <div>
               <h3 class="card-title">Catálogo Maestro de Naves y Camas (A/B)</h3>
-              <p class="card-sub">Mostrando {{ d.catalogo_camas.length }} de {{ fmtInt(d.total_catalogo) }} registros certificados</p>
+              <p class="card-sub">Mostrando {{ catalogoFiltrado().length }} de {{ fmtInt(d.total_catalogo) }} registros certificados</p>
             </div>
             <div class="head-tools">
               <div class="apex-segmented">
@@ -147,7 +149,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                 <tr><th>Bloque</th><th>Nave</th><th>Cama</th><th>Lado</th><th class="num">Área m²</th><th>Semana Baja</th><th>Estado</th><th>Acción</th></tr>
               </thead>
               <tbody>
-                @for (c of d.catalogo_camas; track c['ID']) {
+                @for (c of catalogoFiltrado(); track c['ID']) {
                   <tr>
                     <td>{{ c['Bloque'] }}</td>
                     <td>{{ c['Nave'] }}</td>
@@ -584,13 +586,57 @@ export class CapacidadOcupacionComponent implements OnInit {
     };
   });
 
+  private readonly loadOcupacion$ = new Subject<void>();
+  private readonly loadCedulas$ = new Subject<boolean>();
+
+  readonly catalogoFiltrado = computed(() => {
+    const rows = this.data()?.catalogo_camas || [];
+    const b = this.bloqueFiltro();
+    return b ? rows.filter((c: any) => String(c['Bloque']) === b) : rows;
+  });
+
+  constructor() {
+    this.loadOcupacion$
+      .pipe(
+        switchMap(() => this.api.getCapacidadOcupacion()),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => this.data.set(res));
+
+    this.loadCedulas$
+      .pipe(
+        switchMap((isInit) =>
+          this.api.getCedulasInventario(
+            this.cedBloque() || undefined,
+            this.cedVariedad() || undefined,
+            this.cedQ() || undefined,
+            this.cedFechaDesde() || undefined,
+            this.cedFechaHasta() || undefined,
+            isInit,
+          ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        if (!this.cedInitDefault() && res?.reciente_desde && res?.reciente_hasta) {
+          this.cedInitDefault.set(true);
+          this.cedFechaDesde.set(res.reciente_desde);
+          this.cedFechaHasta.set(res.reciente_hasta);
+        }
+        this.cedulasData.set(res);
+      });
+  }
+
   ngOnInit(): void {
-    this.filtrarBloque('');
+    this.cargarOcupacion();
+  }
+
+  cargarOcupacion(): void {
+    this.loadOcupacion$.next();
   }
 
   filtrarBloque(b: string): void {
     this.bloqueFiltro.set(b);
-    this.api.getCapacidadOcupacion(b || undefined).subscribe(res => this.data.set(res));
   }
 
   naveBajaInput = '';
@@ -607,7 +653,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     const semBaja = `S${tmp.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
     this.api.marcarNaveBaja(b, n, semBaja).subscribe(() => {
       this.naveBajaInput = '';
-      this.filtrarBloque(b);
+      this.cargarOcupacion();
     });
   }
 
@@ -623,7 +669,7 @@ export class CapacidadOcupacionComponent implements OnInit {
       semBaja = `S${tmp.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
     }
     this.api.actualizarEstadoCama(c['Cama_ID'], nextActiva, semBaja).subscribe(() => {
-      this.filtrarBloque(this.bloqueFiltro());
+      this.cargarOcupacion();
     });
   }
 
@@ -632,7 +678,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     this.api.uploadSiembraActual(file).subscribe({
       next: res => {
         this.uploadMsg.set(`Siembra integrada: ${res.archivo}`);
-        this.filtrarBloque(this.bloqueFiltro());
+        this.cargarOcupacion();
         this.cargarCedulas();
       },
       error: () => this.uploadMsg.set('Error al procesar archivo de siembra'),
@@ -642,27 +688,12 @@ export class CapacidadOcupacionComponent implements OnInit {
   abrirTabSiembra(): void {
     this.tab.set('siembra');
     if (!this.cedulasData()) {
-      this.cargarCedulas();
+      this.loadCedulas$.next(!this.cedInitDefault());
     }
   }
 
   cargarCedulas(): void {
-    this.api.getCedulasInventario(
-      this.cedBloque() || undefined,
-      this.cedVariedad() || undefined,
-      this.cedQ() || undefined,
-      this.cedFechaDesde() || undefined,
-      this.cedFechaHasta() || undefined,
-    ).subscribe(res => {
-      if (!this.cedInitDefault() && res?.reciente_desde && res?.reciente_hasta) {
-        this.cedInitDefault.set(true);
-        this.cedFechaDesde.set(res.reciente_desde);
-        this.cedFechaHasta.set(res.reciente_hasta);
-        this.cargarCedulas();
-        return;
-      }
-      this.cedulasData.set(res);
-    });
+    this.loadCedulas$.next(false);
   }
 
   readonly cedulasTotales = computed(() => {
@@ -783,10 +814,10 @@ export class CapacidadOcupacionComponent implements OnInit {
   }
 
   exportCsv(): void {
-    const d = this.data();
-    if (!d) return;
+    const rows = this.catalogoFiltrado();
+    if (!rows.length) return;
     const hdr = 'Bloque,Nave,Cama_ID,Lado,Area_m2,Activa,Semana_Baja\n';
-    const body = d.catalogo_camas.map(c => `${c['Bloque']},${c['Nave']},${c['Cama_ID']},${c['Lado']},${c['Area_m2']},${c['Activa']},${c['Semana_Baja'] || ''}`).join('\n');
+    const body = rows.map(c => `${c['Bloque']},${c['Nave']},${c['Cama_ID']},${c['Lado']},${c['Area_m2']},${c['Activa']},${c['Semana_Baja'] || ''}`).join('\n');
     const blob = new Blob([hdr + body], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

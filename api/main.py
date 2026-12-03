@@ -3268,6 +3268,7 @@ def get_capacidad_cedulas(
     q: Optional[str] = Query(None),
     fecha_desde: Optional[str] = Query(None),
     fecha_hasta: Optional[str] = Query(None),
+    reciente_default: bool = Query(False),
     db: Session = Depends(get_db),
 ):
     from datetime import timedelta
@@ -3284,10 +3285,33 @@ def get_capacidad_cedulas(
         except Exception:
             reciente_desde = fecha_max
 
-    filtradas = _filtrar_cedulas(
-        db, bloque=bloque, variedad=variedad, q=q,
-        fecha_desde=fecha_desde, fecha_hasta=fecha_hasta,
-    )
+    if reciente_default and not fecha_desde and not fecha_hasta and not bloque and not variedad and not q:
+        fecha_desde = reciente_desde
+        fecha_hasta = fecha_max
+
+    filtradas = todas
+    if bloque and bloque.lower() not in ("todos", "todas"):
+        filtradas = [c for c in filtradas if str(c.get("bloque", "")).strip() == str(bloque).strip()]
+    if variedad and variedad.lower() not in ("todos", "todas"):
+        filtradas = [c for c in filtradas if str(c.get("variedad", "")).strip().lower() == str(variedad).strip().lower()]
+    if q and q.strip():
+        qn = q.strip().lower()
+        filtradas = [
+            c for c in filtradas
+            if qn in str(c.get("concat", "")).lower()
+            or qn in str(c.get("variedad", "")).lower()
+            or qn in str(c.get("flor", "")).lower()
+            or qn in str(c.get("color", "")).lower()
+        ]
+    if fecha_desde:
+        fd = _fecha_iso(fecha_desde)
+        if fd:
+            filtradas = [c for c in filtradas if _fecha_iso(c.get("fecha_siembra")) >= fd]
+    if fecha_hasta:
+        fh = _fecha_iso(fecha_hasta)
+        if fh:
+            filtradas = [c for c in filtradas if _fecha_iso(c.get("fecha_siembra")) <= fh]
+
     bloques = sorted({str(c["bloque"]) for c in todas if c.get("bloque")})
     variedades = sorted({str(c["variedad"]) for c in todas if c.get("variedad")})
     meta_s = _obtener_meta_siembra()

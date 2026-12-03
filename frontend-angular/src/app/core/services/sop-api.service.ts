@@ -132,13 +132,14 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/capacidad/siembra/upload`, form);
   }
 
-  getCedulasInventario(bloque?: string, variedad?: string, q?: string, fechaDesde?: string, fechaHasta?: string): Observable<any> {
+  getCedulasInventario(bloque?: string, variedad?: string, q?: string, fechaDesde?: string, fechaHasta?: string, recienteDefault = false): Observable<any> {
     const params = new URLSearchParams();
     if (bloque) params.set('bloque', bloque);
     if (variedad) params.set('variedad', variedad);
     if (q) params.set('q', q);
     if (fechaDesde) params.set('fecha_desde', fechaDesde);
     if (fechaHasta) params.set('fecha_hasta', fechaHasta);
+    if (recienteDefault) params.set('reciente_default', 'true');
     const qs = params.toString() ? `?${params.toString()}` : '';
     return this.http.get<any>(`${this.baseUrl}/capacidad/cedulas${qs}`);
   }
