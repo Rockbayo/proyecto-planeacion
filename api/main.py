@@ -1842,7 +1842,15 @@ def get_corte_diario(
     if modo == "biologico" and not es_regla_temporada:
         perfiles_bio = obtener_perfil_biologico_corte(db=db)
         regimen_clave = "LUNES_FESTIVO_5D" if "Lunes" in dias_festivos else "NORMAL_6D"
-        pesos_reg = perfiles_bio.get(regimen_clave, {}) if isinstance(perfiles_bio, dict) else {}
+        pesos_raw = dict(perfiles_bio.get(regimen_clave, {})) if isinstance(perfiles_bio, dict) else {}
+        if pesos_raw:
+            for df_dia in dias_festivos:
+                if df_dia in pesos_raw:
+                    pesos_raw[df_dia] = 0.0
+            tot_p = sum(float(v or 0.0) for v in pesos_raw.values())
+            pesos_reg = {k: (float(v or 0.0) / tot_p * 100.0) for k, v in pesos_raw.items()} if tot_p > 0 else {}
+        else:
+            pesos_reg = {}
         if pesos_reg and sum(pesos_reg.values()) > 0:
             p_ent = ajustar_porcentajes_enteros(pesos_reg)
             p_ent["Total"] = sum(p_ent.values())
@@ -1879,6 +1887,7 @@ def get_corte_diario(
         "modo": modo,
         "dias_nombres": DIAS_SEMANA_NOMBRES,
         "festivos_detectados": [f"{f[0]} ({f[1]})" for f in festivos_det],
+        "festivos_detalle": [{"dia": f[0], "nombre": f[1]} for f in festivos_det],
         "dias_festivos": dias_festivos,
         "kpis": {**metricas, "total_horas": round(float(total_horas), 1), "lbl_jornada": str(lbl_jornada)},
         "distribucion_pct": df_config,

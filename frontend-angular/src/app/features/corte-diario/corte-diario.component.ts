@@ -81,8 +81,16 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 <h3 class="card-title">Distribución Porcentual del Corte Diario</h3>
                 <p class="card-sub">
                   Perfil biológico empírico aprendido de poscosecha (SQLite)
-                  @if (d.festivos_detectados?.length) {
-                    · Festivos: <strong>{{ d.festivos_detectados.join(', ') }}</strong>
+                  @if (d.festivos_detalle?.length) {
+                    <span class="fest-ctrl">
+                      · Festivos (marcar si NO hay corte):
+                      @for (f of d.festivos_detalle; track f.dia) {
+                        <label class="fest-pill">
+                          <input type="checkbox" [checked]="esFestivoSinCorte(f.dia)" (change)="toggleFestivo(f.dia, $event)" />
+                          <span>{{ f.dia }} ({{ f.nombre }})</span>
+                        </label>
+                      }
+                    </span>
                   }
                 </p>
               </div>
@@ -289,6 +297,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       border-radius: 6px; padding: 5px 8px; font-size: 12px;
     }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
+    .fest-ctrl { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: 4px; }
+    .fest-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4);
+      color: var(--apex-fg); font-size: 11.5px; cursor: pointer;
+    }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
@@ -298,6 +312,7 @@ export class CorteDiarioComponent implements OnInit {
   readonly tab = signal<'matrices' | 'temporadas'>('matrices');
   readonly semanaSel = signal('');
   readonly modo = signal<'biologico'>('biologico');
+  readonly festivosSel = signal<string[] | null>(null);
   readonly temporadasEdit = signal<any[]>([]);
   readonly msg = signal('');
   readonly matQuery = signal('');
@@ -377,10 +392,14 @@ export class CorteDiarioComponent implements OnInit {
   }
 
   cargar(): void {
-    this.api.getCorteDiario(this.semanaSel() || undefined, this.modo()).subscribe(res => {
+    const fParam = this.festivosSel() !== null ? this.festivosSel()!.join(',') : undefined;
+    this.api.getCorteDiario(this.semanaSel() || undefined, this.modo(), fParam).subscribe(res => {
       this.data.set(res);
       if (res?.semana_target && !this.semanaSel()) {
         this.semanaSel.set(res.semana_target);
+      }
+      if (this.festivosSel() === null && Array.isArray(res?.dias_festivos)) {
+        this.festivosSel.set([...res.dias_festivos]);
       }
       this.temporadasEdit.set((res?.temporadas || []).map((t: any) => ({ ...t })));
     });
@@ -388,6 +407,24 @@ export class CorteDiarioComponent implements OnInit {
 
   cambiarSemana(sem: string): void {
     this.semanaSel.set(sem);
+    this.festivosSel.set(null);
+    this.cargar();
+  }
+
+  esFestivoSinCorte(dia: string): boolean {
+    const sel = this.festivosSel();
+    return sel ? sel.includes(dia) : (this.data()?.dias_festivos || []).includes(dia);
+  }
+
+  toggleFestivo(dia: string, ev: Event): void {
+    const checked = (ev.target as HTMLInputElement).checked;
+    const curr = new Set<string>(this.festivosSel() ?? ((this.data()?.dias_festivos as string[]) || []));
+    if (checked) {
+      curr.add(dia);
+    } else {
+      curr.delete(dia);
+    }
+    this.festivosSel.set(Array.from(curr));
     this.cargar();
   }
 

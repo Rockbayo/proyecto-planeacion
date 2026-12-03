@@ -254,10 +254,11 @@ export class SopApiService {
     return this.http.get(`${this.baseUrl}/pedido-mva/export?${params.toString()}`, { responseType: 'blob' });
   }
 
-  getCorteDiario(semana?: string, modo = 'biologico'): Observable<any> {
+  getCorteDiario(semana?: string, modo = 'biologico', festivos?: string): Observable<any> {
     const params = new URLSearchParams();
     if (semana) params.set('semana', semana);
     if (modo) params.set('modo', modo);
+    if (festivos !== undefined) params.set('festivos', festivos);
     const qs = params.toString() ? `?${params.toString()}` : '';
     return this.http.get<any>(`${this.baseUrl}/corte-diario${qs}`);
   }
