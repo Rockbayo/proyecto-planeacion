@@ -3,7 +3,7 @@ Capa delgada REST API (FastAPI) para el frontend Angular INGOR Planning S&OP.
 REGLA INVIOLABLE: 0 logica de negocio duplicada, 0 SQL directo.
 Cada endpoint delega 100% a app/services/* y serializa los resultados a JSON.
 """
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import io
 import json
 import logging
@@ -665,11 +665,19 @@ def get_m03_balance(
 
     iso = date.today().isocalendar()
     sem_iso = f"S{iso[0]}{iso[1]:02d}"
+    sem_w4_dt = date.today() + timedelta(weeks=4)
+    iso_w4 = sem_w4_dt.isocalendar()
+    sem_w4_num = f"{iso_w4[0]}{iso_w4[1]:02d}"
+    sem_w4_lbl = f"S{sem_w4_num}"
     try:
         gobernanza = obtener_estado_gobernanza_snapshot(sem_iso, db=db)
         gobernanza["sellado"] = bool(gobernanza.get("es_sellado") or gobernanza.get("sellado"))
     except Exception:
         gobernanza = {"semana_corte": sem_iso, "sellado": False, "es_sellado": False}
+
+    tallos_w4_proj = float(df_fc[sem_w4_num].sum()) if sem_w4_num in df_fc.columns else 0.0
+    gobernanza["semana_objetivo"] = sem_w4_lbl
+    gobernanza["tallos_per4"] = int(round(gobernanza.get("total_tallos") or 0)) if gobernanza.get("sellado") else int(round(tallos_w4_proj))
 
     cols_ok = [c for c in sems_h if c in df_fc.columns]
     plan_map = dict(zip(sems_h, plan_serie.get("serie_plan", []))) if plan_serie else {}
