@@ -9,6 +9,7 @@ import json
 import logging
 import math
 import os
+import random
 from typing import Any, Optional
 
 logger = logging.getLogger("ingor.api")
@@ -457,6 +458,145 @@ def get_m01_dashboard(
     })
 
 
+def _calcular_foco_piloto_variedades(db: Session) -> list[dict]:
+    from app.services.calibracion_service import inicializar_o_cargar_datalake
+
+    foco_piloto: list[dict] = []
+    try:
+        df_fp = inicializar_o_cargar_datalake(db=db)
+        if isinstance(df_fp, pd.DataFrame) and not df_fp.empty:
+            df_fp = df_fp[(df_fp["Estimado_Proyectado"] > 0) & (df_fp["Real_Recepcionado"] > 0)].copy()
+            if not df_fp.empty:
+                df_fp["_sem_ord"] = df_fp["Semana"].astype(str).str.replace("S", "", regex=False)
+                sems_top = sorted(df_fp["_sem_ord"].unique())[-12:]
+                df_fp = df_fp[df_fp["_sem_ord"].isin(sems_top)]
+                df_fp["_err_abs"] = (df_fp["Real_Recepcionado"] - df_fp["Estimado_Proyectado"]).abs()
+                for (var_n, fl_n), grp_v in df_fp.groupby(["Variedad", "Flor"]):
+                    grp_v = grp_v.sort_values("_sem_ord")
+                    real_sum = float(grp_v["Real_Recepcionado"].sum())
+                    err_sum = float(grp_v["_err_abs"].sum())
+                    n_sems = int(grp_v["_sem_ord"].nunique())
+                    wape_v = round((err_sum / real_sum * 100.0) if real_sum > 0 else 0.0, 1)
+                    ult = grp_v.iloc[-1]
+                    ult_real = float(ult["Real_Recepcionado"])
+                    ult_est = float(ult["Estimado_Proyectado"])
+                    ult_desv = round(((ult_real - ult_est) / ult_est * 100.0) if ult_est > 0 else 0.0, 1)
+                    if wape_v > 18.0 or n_sems < 4 or abs(ult_desv) > 15.0:
+                        nivel, accion = "PRIORITARIA", "Tomar cama piloto (alta dispersión)"
+                    elif wape_v > 12.0:
+                        nivel, accion = "VIGILANCIA", "Alternar ciclo"
+                    else:
+                        nivel, accion = "ESTABLE", "Omitible este ciclo"
+                    foco_piloto.append({
+                        "variedad": str(var_n),
+                        "flor": str(fl_n),
+                        "semanas": n_sems,
+                        "wape_pct": wape_v,
+                        "ultima_desv_pct": ult_desv,
+                        "nivel": nivel,
+                        "accion": accion,
+                    })
+                foco_piloto.sort(key=lambda x: (-{"PRIORITARIA": 2, "VIGILANCIA": 1, "ESTABLE": 0}[x["nivel"]], -x["wape_pct"]))
+    except Exception:
+        pass
+    return foco_piloto
+
+
+def _generar_plano_camas_piloto(
+    db: Session,
+    semanas_siembra: int = 1,
+    incluir_vigilancia: bool = True,
+    incluir_estables: bool = False,
+    seed_offset: int = 0,
+) -> dict:
+    from sqlalchemy import text as sa_text
+    from app.services.forecast_service import isocalendar_to_string
+
+    sem_iso = f"S{isocalendar_to_string(date.today())}"
+    semanas_siembra = max(1, min(4, int(semanas_siembra or 1)))
+    foco_list = _calcular_foco_piloto_variedades(db)
+    foco_map = {str(r["variedad"]).strip().lower(): r for r in foco_list}
+
+    max_row = db.execute(sa_text(
+        "SELECT MAX(fecha_siembra) FROM siembras WHERE estado IS NULL OR estado != 'ERRADICADA'"
+    )).fetchone()
+    fecha_max_raw = str(max_row[0])[:10] if max_row and max_row[0] else None
+    if not fecha_max_raw:
+        return {"ok": True, "semana_iso": sem_iso, "fecha_max": None, "fecha_desde": None, "total_camas": 0, "bloques": 0, "items": []}
+
+    fecha_max_dt = date.fromisoformat(fecha_max_raw)
+    fecha_desde_dt = fecha_max_dt - timedelta(days=7 * semanas_siembra - 1)
+    fecha_desde_str = fecha_desde_dt.isoformat()
+
+    rows = db.execute(sa_text("""
+        SELECT u.bloque, COALESCE(u.nave, ''), COALESCE(u.lado, ''), u.cama,
+               v.nombre, COALESCE(v.flor, ''), s.fecha_siembra, COALESCE(s.plantas_sembradas, 0)
+        FROM siembras s
+        JOIN ubicaciones u ON u.id = s.ubicacion_id
+        JOIN variedades v ON v.id = s.variedad_id
+        WHERE (s.estado IS NULL OR s.estado != 'ERRADICADA')
+          AND substr(s.fecha_siembra, 1, 10) >= :fdesde
+    """), {"fdesde": fecha_desde_str}).fetchall()
+
+    grupos: dict[tuple[str, str], list[dict]] = {}
+    for b_raw, nave, lado, cama_raw, var_nom, fl_nom, f_siem, plantas in rows:
+        var_clean = str(var_nom or "").strip()
+        if not var_clean:
+            continue
+        f_info = foco_map.get(var_clean.lower())
+        nivel = f_info["nivel"] if f_info else "PRIORITARIA"
+        wape_pct = f_info["wape_pct"] if f_info else None
+        accion = f_info["accion"] if f_info else "Sin historia WAPE — priorizar"
+
+        if nivel == "VIGILANCIA" and not incluir_vigilancia:
+            continue
+        if nivel == "ESTABLE" and not incluir_estables:
+            continue
+
+        b_str = str(b_raw or "").replace(".0", "").strip()
+        n_str = str(nave or "").replace(".0", "").strip()
+        c_str = str(cama_raw or "").replace(".0", "").strip()
+        grupos.setdefault((b_str, var_clean), []).append({
+            "bloque": b_str,
+            "nave": n_str,
+            "lado": str(lado or "").strip(),
+            "cama": c_str,
+            "variedad": var_clean,
+            "flor": str(fl_nom or "").strip(),
+            "fecha_siembra": str(f_siem or "")[:10],
+            "plantas": int(plantas or 0),
+            "wape_pct": wape_pct,
+            "nivel": nivel,
+            "accion": accion,
+            "camas_disponibles": 0,
+        })
+
+    seleccion: list[dict] = []
+    for (b_str, var_clean), candidatos in grupos.items():
+        rng = random.Random(f"{sem_iso}:{seed_offset}:{b_str}:{var_clean.lower()}")
+        elegida = dict(rng.choice(candidatos))
+        elegida["camas_disponibles"] = len(candidatos)
+        seleccion.append(elegida)
+
+    def _num_key(val: str) -> tuple[int, str]:
+        try:
+            return (0, f"{int(float(val)):06d}")
+        except Exception:
+            return (1, val)
+
+    seleccion.sort(key=lambda x: (_num_key(x["bloque"]), x["nave"], x["lado"], _num_key(x["cama"]), x["variedad"]))
+    bloques_unicos = len({x["bloque"] for x in seleccion})
+    return {
+        "ok": True,
+        "semana_iso": sem_iso,
+        "fecha_max": fecha_max_raw,
+        "fecha_desde": fecha_desde_str,
+        "total_camas": len(seleccion),
+        "bloques": bloques_unicos,
+        "items": seleccion,
+    }
+
+
 @app.get("/api/m02/precision")
 def get_m02_precision(
     sede_id: str = Query("CH"),
@@ -510,44 +650,7 @@ def get_m02_precision(
     except Exception:
         pass
 
-    foco_piloto = []
-    try:
-        df_fp = inicializar_o_cargar_datalake(db=db)
-        if isinstance(df_fp, pd.DataFrame) and not df_fp.empty:
-            df_fp = df_fp[(df_fp["Estimado_Proyectado"] > 0) & (df_fp["Real_Recepcionado"] > 0)].copy()
-            if not df_fp.empty:
-                df_fp["_sem_ord"] = df_fp["Semana"].astype(str).str.replace("S", "", regex=False)
-                sems_top = sorted(df_fp["_sem_ord"].unique())[-12:]
-                df_fp = df_fp[df_fp["_sem_ord"].isin(sems_top)]
-                df_fp["_err_abs"] = (df_fp["Real_Recepcionado"] - df_fp["Estimado_Proyectado"]).abs()
-                for (var_n, fl_n), grp_v in df_fp.groupby(["Variedad", "Flor"]):
-                    grp_v = grp_v.sort_values("_sem_ord")
-                    real_sum = float(grp_v["Real_Recepcionado"].sum())
-                    err_sum = float(grp_v["_err_abs"].sum())
-                    n_sems = int(grp_v["_sem_ord"].nunique())
-                    wape_v = round((err_sum / real_sum * 100.0) if real_sum > 0 else 0.0, 1)
-                    ult = grp_v.iloc[-1]
-                    ult_real = float(ult["Real_Recepcionado"])
-                    ult_est = float(ult["Estimado_Proyectado"])
-                    ult_desv = round(((ult_real - ult_est) / ult_est * 100.0) if ult_est > 0 else 0.0, 1)
-                    if wape_v > 18.0 or n_sems < 4 or abs(ult_desv) > 15.0:
-                        nivel, accion = "PRIORITARIA", "Tomar cama piloto (alta dispersión)"
-                    elif wape_v > 12.0:
-                        nivel, accion = "VIGILANCIA", "Alternar ciclo"
-                    else:
-                        nivel, accion = "ESTABLE", "Omitible este ciclo"
-                    foco_piloto.append({
-                        "variedad": str(var_n),
-                        "flor": str(fl_n),
-                        "semanas": n_sems,
-                        "wape_pct": wape_v,
-                        "ultima_desv_pct": ult_desv,
-                        "nivel": nivel,
-                        "accion": accion,
-                    })
-                foco_piloto.sort(key=lambda x: (-{"PRIORITARIA": 2, "VIGILANCIA": 1, "ESTABLE": 0}[x["nivel"]], -x["wape_pct"]))
-    except Exception:
-        pass
+    foco_piloto = _calcular_foco_piloto_variedades(db)
 
     return _clean_val({
         "calibracion": cal,
@@ -560,6 +663,69 @@ def get_m02_precision(
         "foco_piloto_variedades": foco_piloto,
         "meta_wape_pct": 18.0,
     })
+
+
+@app.get("/api/m02/plano-piloto")
+def get_m02_plano_piloto(
+    semanas_siembra: int = Query(1, ge=1, le=4),
+    incluir_vigilancia: bool = Query(True),
+    incluir_estables: bool = Query(False),
+    seed_offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    return _clean_val(_generar_plano_camas_piloto(
+        db,
+        semanas_siembra=semanas_siembra,
+        incluir_vigilancia=incluir_vigilancia,
+        incluir_estables=incluir_estables,
+        seed_offset=seed_offset,
+    ))
+
+
+@app.get("/api/m02/plano-piloto/export")
+def export_m02_plano_piloto(
+    semanas_siembra: int = Query(1, ge=1, le=4),
+    incluir_vigilancia: bool = Query(True),
+    incluir_estables: bool = Query(False),
+    seed_offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import StreamingResponse
+
+    res = _generar_plano_camas_piloto(
+        db,
+        semanas_siembra=semanas_siembra,
+        incluir_vigilancia=incluir_vigilancia,
+        incluir_estables=incluir_estables,
+        seed_offset=seed_offset,
+    )
+    rows = res.get("items", [])
+    df_out = pd.DataFrame([
+        {
+            "Bloque": r["bloque"],
+            "Nave": r["nave"],
+            "Lado": r["lado"],
+            "Cama": r["cama"],
+            "Variedad": r["variedad"],
+            "Flor": r["flor"],
+            "Fecha Siembra": r["fecha_siembra"],
+            "Plantas": r["plantas"],
+            "WAPE %": r["wape_pct"] if r["wape_pct"] is not None else "N/A",
+            "Nivel Foco": r["nivel"],
+            "Camas Candidatas": r["camas_disponibles"],
+        }
+        for r in rows
+    ])
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df_out.to_excel(writer, index=False, sheet_name="Plano_Camas_Piloto")
+    buf.seek(0)
+    fname = f"Plano_Camas_Piloto_{res.get('semana_iso', 'S')}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
 
 
 _M02_AUTO_CAL_PENDING = {"piloto": False, "recepcion": False}

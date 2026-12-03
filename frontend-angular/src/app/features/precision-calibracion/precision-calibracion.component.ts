@@ -60,7 +60,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
 
       <div class="subtabs-bar">
         <button type="button" [class.active]="tab() === 'calibracion'" (click)="tab.set('calibracion')">1. Calibración ML y Telemetría</button>
-        <button type="button" [class.active]="tab() === 'foco'" (click)="tab.set('foco')">2. Foco de Camas Piloto (WAPE)</button>
+        <button type="button" [class.active]="tab() === 'foco'" (click)="abrirFoco()">2. Foco de Camas Piloto (WAPE)</button>
       </div>
 
       @if (tab() === 'calibracion') {
@@ -162,6 +162,81 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
       }
       } @else {
         <div class="apex-card">
+          <div class="yoy-head">
+            <div>
+              <h3 class="card-title">Plano de Camas Piloto (Últimas Siembras · Sorteo Aleatorio)</h3>
+              <p class="card-sub" style="margin-bottom: 0;">
+                @if (planoPiloto(); as pl) {
+                  <span>{{ pl.semana_iso }} · Siembras desde {{ pl.fecha_desde }} hasta {{ pl.fecha_max }} · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s)</span>
+                } @else {
+                  <span>Genera 1 cama aleatoria por bloque y variedad sobre las últimas siembras</span>
+                }
+              </p>
+            </div>
+            <div class="yoy-tools" style="flex-wrap: wrap;">
+              <div class="apex-segmented">
+                <button type="button" [class.active]="planoSemanas() === 1" (click)="setPlanoSemanas(1)">Última sem.</button>
+                <button type="button" [class.active]="planoSemanas() === 2" (click)="setPlanoSemanas(2)">Últimas 2 sem.</button>
+              </div>
+              <label class="plano-chk">
+                <input type="checkbox" [checked]="planoVig()" (change)="togglePlanoVig($event)" />
+                <span>Incluir Vigilancia</span>
+              </label>
+              <label class="plano-chk">
+                <input type="checkbox" [checked]="planoEst()" (change)="togglePlanoEst($event)" />
+                <span>Incluir Estables</span>
+              </label>
+              <button type="button" class="apex-btn" (click)="resortearPlano()">Re-sortear</button>
+              <button type="button" class="apex-btn primary" (click)="descargarPlano()">Descargar Excel</button>
+            </div>
+          </div>
+          @if (planoPiloto()?.items?.length) {
+            <div class="apex-table-wrap foco-scroll">
+              <table class="apex-table">
+                <thead>
+                  <tr>
+                    <th>Bloque</th>
+                    <th>Nave</th>
+                    <th>Lado</th>
+                    <th>Cama</th>
+                    <th>Variedad</th>
+                    <th>Flor</th>
+                    <th>F. Siembra</th>
+                    <th class="num">Plantas</th>
+                    <th class="num">WAPE %</th>
+                    <th class="num">Cand.</th>
+                    <th>Prioridad</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of planoPiloto()!.items; track row.bloque + '-' + row.cama + '-' + row.variedad) {
+                    <tr>
+                      <td><strong>{{ row.bloque }}</strong></td>
+                      <td>{{ row.nave }}</td>
+                      <td>{{ row.lado }}</td>
+                      <td><strong>{{ row.cama }}</strong></td>
+                      <td><strong>{{ row.variedad }}</strong></td>
+                      <td>{{ row.flor }}</td>
+                      <td>{{ row.fecha_siembra }}</td>
+                      <td class="num">{{ fmtInt(row.plantas) }}</td>
+                      <td class="num">{{ row.wape_pct !== null && row.wape_pct !== undefined ? fmtPct(row.wape_pct) : 'N/A' }}</td>
+                      <td class="num">{{ row.camas_disponibles }}</td>
+                      <td>
+                        <app-status-badge
+                          [label]="row.nivel"
+                          [status]="row.nivel === 'PRIORITARIA' ? 'warning' : (row.nivel === 'ESTABLE' ? 'optimal' : 'neutral')" />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="loading-box">No hay siembras recientes que cumplan los filtros seleccionados.</div>
+          }
+        </div>
+
+        <div class="apex-card section-gap">
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Foco de Camas Piloto por Variedad (WAPE últimas 12 sem.)</h3>
@@ -276,7 +351,8 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     .yoy-echarts { flex: 1; min-height: 140px; width: 100%; }
     .yoy-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
     .yoy-tools { display: flex; align-items: center; gap: 8px; }
-    .foco-scroll { max-height: 520px; overflow-y: auto; margin-top: 8px; }
+    .foco-scroll { max-height: 380px; overflow-y: auto; margin-top: 8px; }
+    .plano-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--apex-fg); cursor: pointer; }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
@@ -287,6 +363,11 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly calLoading = signal(false);
   readonly florYoy = signal('');
   readonly tab = signal<'calibracion' | 'foco'>('calibracion');
+  readonly planoPiloto = signal<any>(null);
+  readonly planoSemanas = signal(1);
+  readonly planoVig = signal(true);
+  readonly planoEst = signal(false);
+  readonly planoSeed = signal(0);
 
   readonly fmtInt = fmtInt;
   readonly fmtPct = fmtPct;
@@ -434,6 +515,58 @@ export class PrecisionCalibracionComponent implements OnInit {
   filtrarYoy(flor: string): void {
     this.florYoy.set(flor);
     this.cargar();
+  }
+
+  abrirFoco(): void {
+    this.tab.set('foco');
+    if (!this.planoPiloto()) {
+      this.cargarPlano();
+    }
+  }
+
+  cargarPlano(): void {
+    this.api.getM02PlanoPiloto({
+      semanasSiembra: this.planoSemanas(),
+      incluirVigilancia: this.planoVig(),
+      incluirEstables: this.planoEst(),
+      seedOffset: this.planoSeed(),
+    }).subscribe(res => this.planoPiloto.set(res));
+  }
+
+  setPlanoSemanas(n: number): void {
+    this.planoSemanas.set(n);
+    this.cargarPlano();
+  }
+
+  togglePlanoVig(ev: Event): void {
+    this.planoVig.set((ev.target as HTMLInputElement).checked);
+    this.cargarPlano();
+  }
+
+  togglePlanoEst(ev: Event): void {
+    this.planoEst.set((ev.target as HTMLInputElement).checked);
+    this.cargarPlano();
+  }
+
+  resortearPlano(): void {
+    this.planoSeed.update(v => v + 1);
+    this.cargarPlano();
+  }
+
+  descargarPlano(): void {
+    this.api.exportM02PlanoPiloto({
+      semanasSiembra: this.planoSemanas(),
+      incluirVigilancia: this.planoVig(),
+      incluirEstables: this.planoEst(),
+      seedOffset: this.planoSeed(),
+    }).subscribe(blob => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Plano_Camas_Piloto_${this.planoPiloto()?.semana_iso || 'S'}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
   }
 
   private formatCalAutoMsg(base: string, cal: any): string {
