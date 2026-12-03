@@ -10,12 +10,11 @@ import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
-import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
 
 @Component({
   selector: 'app-capacidad-ocupacion',
   standalone: true,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, FileDropzoneComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
 
     @if (data(); as d) {
@@ -54,10 +53,28 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           status="optimal" />
       </div>
 
-      <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'resumen'" (click)="tab.set('resumen')">Ocupación 52 Semanas &amp; Bloques</button>
-        <button type="button" [class.active]="tab() === 'catalogo'" (click)="tab.set('catalogo')">Catálogo Maestro (A/B)</button>
-        <button type="button" [class.active]="tab() === 'siembra'" (click)="abrirTabSiembra()">Siembra Actual &amp; Cédulas</button>
+      <div class="subtabs-wrap">
+        <div class="subtabs-bar">
+          <button type="button" [class.active]="tab() === 'resumen'" (click)="tab.set('resumen')">Ocupación 52 Semanas &amp; Bloques</button>
+          <button type="button" [class.active]="tab() === 'catalogo'" (click)="tab.set('catalogo')">Catálogo Maestro (A/B)</button>
+          <button type="button" [class.active]="tab() === 'siembra'" (click)="abrirTabSiembra()">Siembra Actual &amp; Cédulas</button>
+        </div>
+        @if (tab() === 'siembra') {
+          <div class="tab-tools">
+            @if (cedulasData(); as cd) {
+              <span class="tab-meta" [title]="'Archivo: ' + (cd.ultima_carga_archivo || '-')">
+                Últ. carga: <strong>{{ cd.ultima_carga_fecha || '-' }}</strong> · Siembra: <strong>{{ cd.ultima_fecha_siembra || '-' }}</strong> · <strong>{{ fmtInt(cd.total_inventario || 0) }}</strong> lotes
+              </span>
+            }
+            @if (uploadMsg()) {
+              <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
+            }
+            <label class="apex-btn" style="cursor:pointer;" title="Cargar archivo Excel (.xlsx / .xls) de Siembra Actual">
+              ↑ Cargar Siembra Actual
+              <input type="file" accept=".xlsx,.xls" (change)="onSiembraFile($event)" hidden />
+            </label>
+          </div>
+        }
       </div>
 
       @if (tab() === 'resumen') {
@@ -175,46 +192,6 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
         </div>
       } @else {
         <div class="siembra-stack">
-          <div class="siembra-top-grid">
-            <div class="apex-card" style="padding: 12px 16px;">
-              <div class="cat-head" style="margin-bottom: 8px;">
-                <div>
-                  <h3 class="card-title">Procesar e Integrar Siembra Actual (.xlsx)</h3>
-                  <p class="card-sub" style="margin-bottom: 0;">Actualiza el censo en SQLite SSOT mediante el servicio oficial</p>
-                </div>
-                @if (uploadMsg()) {
-                  <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
-                }
-              </div>
-              <app-file-dropzone [compact]="true" title="Cargar archivo Siembra Actual" subtitle="Archivo Excel (.xlsx / .xls) con inventario vivo por cama" (fileSelected)="onUploadSiembra($event)" />
-            </div>
-
-            <div class="apex-card siembra-info-card">
-              <div class="cat-head" style="margin-bottom: 8px;">
-                <h3 class="card-title">Estado del Plano de Siembra</h3>
-                <app-status-badge label="SSOT Activo" status="optimal" [dot]="true" />
-              </div>
-              <div class="info-rows">
-                <div class="info-row">
-                  <span>Última carga de archivo</span>
-                  <strong>{{ cedulasData()?.ultima_carga_fecha || '-' }}</strong>
-                </div>
-                <div class="info-row">
-                  <span>Archivo origen</span>
-                  <strong>{{ cedulasData()?.ultima_carga_archivo || '-' }}</strong>
-                </div>
-                <div class="info-row">
-                  <span>Última fecha de siembra</span>
-                  <strong class="accent-ok">{{ cedulasData()?.ultima_fecha_siembra || '-' }}</strong>
-                </div>
-                <div class="info-row">
-                  <span>Registros en inventario vivo</span>
-                  <strong>{{ fmtInt(cedulasData()?.total_inventario || 0) }} lotes</strong>
-                </div>
-              </div>
-            </div>
-          </div>
-
           <div class="apex-card cedulas-card">
             <div class="cat-head" style="margin-bottom: 8px;">
               <div>
@@ -338,14 +315,20 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .subtabs-wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--apex-border); margin-bottom: 12px; flex-wrap: wrap;
+    }
     .subtabs-bar {
-      display: flex; gap: 20px; border-bottom: 1px solid var(--apex-border); margin-bottom: 14px;
+      display: flex; gap: 20px; flex-wrap: wrap;
       button {
         background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
         font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
+    .tab-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 4px; }
+    .tab-meta { font-size: 11.5px; color: var(--apex-muted-fg); strong { color: var(--apex-fg); } }
     .card-title { margin: 0; font-size: 14.5px; font-weight: 600; }
     .card-sub { margin: 2px 0 12px; font-size: 12px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -387,20 +370,6 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
       }
     }
     .siembra-stack { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
-    .siembra-top-grid {
-      display: grid;
-      grid-template-columns: 0.85fr 1.15fr;
-      gap: 12px;
-      align-items: stretch;
-    }
-    .siembra-info-card { padding: 12px 16px; display: flex; flex-direction: column; justify-content: space-between; }
-    .info-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
-    .info-row {
-      display: flex; flex-direction: column; gap: 2px;
-      span { font-size: 11px; color: var(--apex-muted-fg); }
-      strong { font-size: 12.5px; color: var(--apex-fg); }
-      strong.accent-ok { color: var(--ibcs-optimal); }
-    }
     .cedulas-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .cedulas-scroll {
       flex: 1;
@@ -671,6 +640,14 @@ export class CapacidadOcupacionComponent implements OnInit {
     this.api.actualizarEstadoCama(c['Cama_ID'], nextActiva, semBaja).subscribe(() => {
       this.cargarOcupacion();
     });
+  }
+
+  onSiembraFile(ev: Event): void {
+    const inp = ev.target as HTMLInputElement;
+    const file = inp.files?.[0];
+    if (!file) return;
+    this.onUploadSiembra(file);
+    inp.value = '';
   }
 
   onUploadSiembra(file: File): void {
