@@ -344,6 +344,14 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/cultivo`, payload);
   }
 
+  eliminarCultivoParam(cultivoId: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/parametrizacion/cultivo/${cultivoId}`);
+  }
+
+  crearSedeParam(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/sedes`, payload);
+  }
+
   guardarInfraestructuraParam(payload: Record<string, any>): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/infraestructura`, payload);
   }
@@ -373,11 +381,11 @@ export class SopApiService {
     return this.http.delete<any>(`${this.baseUrl}/usuarios/rol/${encodeURIComponent(nombre)}`);
   }
 
-  crearUsuarioParametrizacion(payload: { username: string; nombre_completo: string; email: string; rol: string; password: string }): Observable<any> {
+  crearUsuarioParametrizacion(payload: { username: string; nombre_completo: string; email: string; rol: string; sede_codigo?: string; password: string }): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/usuarios`, payload);
   }
 
-  actualizarUsuarioParametrizacion(userId: number, payload: { rol?: string; activo?: boolean; password?: string }): Observable<any> {
+  actualizarUsuarioParametrizacion(userId: number, payload: { rol?: string; sede_codigo?: string; activo?: boolean; password?: string }): Observable<any> {
     return this.http.patch<any>(`${this.baseUrl}/parametrizacion/usuarios/${userId}`, payload);
   }
 

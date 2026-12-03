@@ -157,6 +157,9 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <h3 class="card-title">Edición o Incorporación de Cultivo</h3>
               <div class="head-tools">
                 <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo Cultivo</button>
+                @if (cultivoEdit.id) {
+                  <button type="button" class="apex-btn danger" (click)="eliminarCultivo()">Eliminar</button>
+                }
                 <button type="button" class="apex-btn primary" (click)="guardarCultivo()">Guardar Parámetros de Cultivo</button>
               </div>
             </div>
@@ -376,6 +379,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     .click-row { cursor: pointer; }
     .sel-row { background: rgba(59, 130, 246, 0.14); }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
+    .apex-btn.danger { background: rgba(239, 68, 68, 0.14); color: #ef4444; border-color: rgba(239, 68, 68, 0.45); }
     .logo-up-row { display: flex; align-items: center; gap: 8px; }
     .logo-btn { cursor: pointer; display: inline-flex; align-items: center; font-size: 12px; padding: 5px 10px; }
     .bp-brand-left { display: flex; align-items: center; gap: 10px; }
@@ -464,6 +468,19 @@ export class ParametrizacionComponent implements OnInit {
     this.api.guardarCultivoParam(this.cultivoEdit).subscribe({
       next: () => { this.toast('Parámetros de cultivo guardados'); this.cargar(); },
       error: err => this.toast(err?.error?.detail || 'Error guardando cultivo', true),
+    });
+  }
+
+  eliminarCultivo(): void {
+    const cid = Number(this.cultivoEdit?.id);
+    if (!cid) return;
+    this.api.eliminarCultivoParam(cid).subscribe({
+      next: () => {
+        this.toast(`Cultivo '${this.cultivoEdit.nombre}' eliminado`);
+        this.cultivoEdit = {};
+        this.cargar();
+      },
+      error: err => this.toast(err?.error?.detail || 'No se pudo eliminar el cultivo', true),
     });
   }
 

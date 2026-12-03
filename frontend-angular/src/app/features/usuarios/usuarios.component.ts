@@ -51,7 +51,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                       <td><strong>{{ u.username }}</strong></td>
                       <td>{{ u.nombre }}</td>
                       <td class="apex-meta-cell">{{ u.email || '-' }}</td>
-                      <td class="apex-meta-cell">{{ u.rol }}</td>
+                      <td class="apex-meta-cell">{{ u.rol }} · {{ u.sede_codigo === 'ALL' ? 'Global' : u.sede_codigo }}</td>
                       <td><app-status-badge [label]="u.activo ? 'Activo' : 'Inactivo'" [status]="u.activo ? 'optimal' : 'critical'" /></td>
                     </tr>
                   }
@@ -110,6 +110,15 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               </select>
             </label>
             <label class="fld">
+              <span>Finca / Sede</span>
+              <select class="apex-select" [(ngModel)]="nuSede" [disabled]="nuRol.toLowerCase().includes('super')">
+                <option value="ALL">Todas las fincas (Global)</option>
+                @for (s of d.sedes || []; track s.codigo) {
+                  <option [value]="s.codigo">{{ s.codigo }} — {{ s.nombre }}</option>
+                }
+              </select>
+            </label>
+            <label class="fld">
               <span>Contraseña (mín. 4 caracteres)</span>
               <input type="password" placeholder="••••••••" [(ngModel)]="nuPassword" />
             </label>
@@ -128,7 +137,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           </div>
           <div class="apex-table-wrap scroll-body">
             <table class="apex-table compact-tbl">
-              <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol Asignado</th><th>Estado</th><th>Nueva Contraseña</th></tr></thead>
+              <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol Asignado</th><th>Finca / Sede</th><th>Estado</th><th>Nueva Contraseña</th></tr></thead>
               <tbody>
                 @for (u of d.usuarios; track u.id) {
                   <tr>
@@ -137,6 +146,14 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                     <td>
                       <select class="apex-select" [ngModel]="u.rol" (ngModelChange)="actualizarUsuario(u.id, { rol: $event })">
                         @for (r of d.roles; track r.id) { <option [value]="r.nombre">{{ r.nombre }}</option> }
+                      </select>
+                    </td>
+                    <td>
+                      <select class="apex-select" [ngModel]="u.sede_codigo || 'ALL'" [disabled]="(u.rol || '').toLowerCase().includes('super')" (ngModelChange)="actualizarUsuario(u.id, { sede_codigo: $event })">
+                        <option value="ALL">ALL (Global)</option>
+                        @for (s of d.sedes || []; track s.codigo) {
+                          <option [value]="s.codigo">{{ s.codigo }} — {{ s.nombre }}</option>
+                        }
                       </select>
                     </td>
                     <td>
@@ -295,6 +312,7 @@ export class UsuariosComponent implements OnInit {
   nuNombre = '';
   nuEmail = '';
   nuRol = 'Operador';
+  nuSede = 'CH';
   nuPassword = '';
   resetPassword = '';
 
@@ -369,6 +387,7 @@ export class UsuariosComponent implements OnInit {
       nombre_completo: this.nuNombre.trim() || this.nuUsername.trim(),
       email: this.nuEmail.trim(),
       rol: this.nuRol,
+      sede_codigo: this.nuRol.toLowerCase().includes('super') ? 'ALL' : this.nuSede,
       password: this.nuPassword.trim(),
     }).subscribe({
       next: () => {
@@ -383,7 +402,7 @@ export class UsuariosComponent implements OnInit {
     });
   }
 
-  actualizarUsuario(userId: number, patch: { rol?: string; activo?: boolean; password?: string }): void {
+  actualizarUsuario(userId: number, patch: { rol?: string; sede_codigo?: string; activo?: boolean; password?: string }): void {
     this.api.actualizarUsuarioParametrizacion(userId, patch).subscribe({
       next: () => {
         this.resetUserId.set(null);

@@ -110,9 +110,13 @@ async def auth_rbac_middleware(request: Request, call_next):
         return JSONResponse(status_code=401, content={"detail": "Sesión no autenticada o expirada"})
 
     rol = str(claims.get("rol") or "")
-    is_admin = rol.lower().strip() in ("admin", "administrador", "administrator", "root")
+    rol_low = rol.lower().strip()
+    is_super_admin = rol_low in ("super admin", "superadmin", "super administrador")
+    is_admin = is_super_admin or rol_low in ("admin", "administrador", "administrator", "root")
     if (path.startswith("/api/usuarios") or path.startswith("/api/parametrizacion/usuarios") or path == "/api/parametrizacion/backup") and not is_admin:
         return JSONResponse(status_code=403, content={"detail": "Acceso restringido a rol Administrador"})
+    if path == "/api/parametrizacion/sedes" and not is_super_admin:
+        return JSONResponse(status_code=403, content={"detail": "Solo Super Admin puede crear/administrar fincas globales"})
 
     tok_ctx = _CURRENT_ACTOR.set({"username": claims.get("sub"), "nombre": claims.get("nombre"), "rol": rol})
     try:
@@ -2691,12 +2695,16 @@ def get_parametrizacion(db: Session = Depends(get_db)):
     ]
 
     roles_db = [r.nombre for r in db.query(RolPermiso).all()] or ["Administrador", "Planeador", "Operador"]
+    from app.models.config_models import SedeConfig
+
+    sedes = [{"codigo": s.codigo, "nombre": s.nombre} for s in db.query(SedeConfig).order_by(SedeConfig.id.asc()).all()]
     usuarios = [{
         "id": u.id,
         "username": u.username,
         "nombre": getattr(u, "nombre_completo", None) or u.username,
         "email": getattr(u, "email", "") or "",
         "rol": str(getattr(u, "rol", "Operador")),
+        "sede_codigo": str(getattr(u, "sede_codigo", "ALL") or "ALL"),
         "activo": bool(getattr(u, "activo", True)),
     } for u in db.query(Usuario).order_by(Usuario.id.asc()).all()]
 
@@ -2832,6 +2840,58 @@ def post_parametrizacion_cultivo(payload: dict = Body(...), db: Session = Depend
     return _clean_val({"ok": True, "id": c.id})
 
 
+@app.delete("/api/parametrizacion/cultivo/{cultivo_id}")
+def delete_parametrizacion_cultivo(cultivo_id: int, db: Session = Depends(get_db)):
+    from app.models.config_models import EspecieCultivoConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    c = db.query(EspecieCultivoConfig).filter(EspecieCultivoConfig.id == cultivo_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Cultivo no encontrado")
+    cnt_vars = db.query(Variedad).filter(Variedad.flor.ilike(c.nombre)).count()
+    if cnt_vars > 0:
+        raise HTTPException(status_code=400, detail=f"No se puede eliminar '{c.nombre}': tiene {cnt_vars} variedad(es) asociada(s)")
+    nombre = c.nombre
+    db.delete(c)
+    db.commit()
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), f"Eliminación cultivo '{nombre}'")
+    return _clean_val({"ok": True, "nombre": nombre})
+
+
+@app.post("/api/parametrizacion/sedes")
+def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.models.config_models import SedeConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    codigo = str(payload.get("codigo") or "").strip().upper()
+    nombre = str(payload.get("nombre") or "").strip()
+    if not codigo or not nombre:
+        raise HTTPException(status_code=400, detail="Código y nombre de finca son requeridos")
+    if db.query(SedeConfig).filter(SedeConfig.codigo == codigo).first():
+        raise HTTPException(status_code=400, detail=f"Ya existe una finca con código '{codigo}'")
+
+    base_s = db.query(SedeConfig).first()
+    s = SedeConfig(
+        codigo=codigo,
+        nombre=nombre,
+        municipio_ciudad=str(payload.get("municipio_ciudad") or (base_s.municipio_ciudad if base_s else "Chía, Cundinamarca")),
+        timezone=str(payload.get("timezone") or (base_s.timezone if base_s else "America/Bogota")),
+        camas_comerciales_actual=_parse_num(payload.get("camas_comerciales_actual", 0), "camas_comerciales_actual"),
+        area_productiva_actual_m2=_parse_num(payload.get("area_productiva_actual_m2", 0), "area_productiva_actual_m2"),
+        latitud=_parse_num(payload.get("latitud", base_s.latitud if base_s else 4.86), "latitud"),
+        longitud=_parse_num(payload.get("longitud", base_s.longitud if base_s else -74.06), "longitud"),
+    )
+    db.add(s)
+    db.commit()
+    db.refresh(s)
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), f"Creación finca '{s.codigo} - {s.nombre}'")
+    return _clean_val({"ok": True, "id": s.id, "codigo": s.codigo, "nombre": s.nombre})
+
+
 @app.post("/api/parametrizacion/infraestructura")
 def post_parametrizacion_infraestructura(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.models.config_models import SedeConfig
@@ -2917,12 +2977,16 @@ def get_usuarios_rbac(db: Session = Depends(get_db)):
     from app.models.models import RolPermiso
     from app.core.auth import ALL_SOP_MODULES
 
+    from app.models.config_models import SedeConfig
+
+    sedes = [{"codigo": s.codigo, "nombre": s.nombre} for s in db.query(SedeConfig).order_by(SedeConfig.id.asc()).all()]
     usuarios = [{
         "id": u.id,
         "username": u.username,
         "nombre": getattr(u, "nombre_completo", None) or u.username,
         "email": getattr(u, "email", "") or "",
         "rol": str(getattr(u, "rol", "Operador")),
+        "sede_codigo": str(getattr(u, "sede_codigo", "ALL") or "ALL"),
         "activo": bool(getattr(u, "activo", True)),
     } for u in db.query(Usuario).order_by(Usuario.id.asc()).all()]
     roles = []
@@ -2955,6 +3019,7 @@ def get_usuarios_rbac(db: Session = Depends(get_db)):
     return _clean_val({
         "usuarios": usuarios,
         "roles": roles,
+        "sedes": sedes,
         "modulos_disponibles": list(ALL_SOP_MODULES),
         "auditoria": auditoria,
     })
@@ -2997,6 +3062,7 @@ def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depend
     nombre = str(payload.get("nombre_completo") or username).strip()
     email = str(payload.get("email") or "").strip()
     rol = str(payload.get("rol") or "Operador").strip()
+    sede_codigo = "ALL" if "super" in rol.lower() else str(payload.get("sede_codigo") or "ALL").strip().upper()
     password = str(payload.get("password") or "").strip()
     ok_u, msg_u = validate_username(username)
     if not ok_u:
@@ -3013,6 +3079,7 @@ def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depend
         email=email or f"{username}@flores.com",
         password_hash=hash_password(password),
         rol=rol,
+        sede_codigo=sede_codigo,
         activo=True,
         creado_en=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     )
@@ -3034,7 +3101,12 @@ def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: S
     changes = []
     if "rol" in payload and payload["rol"]:
         u.rol = str(payload["rol"]).strip()
+        if "super" in u.rol.lower():
+            u.sede_codigo = "ALL"
         changes.append(f"rol={u.rol}")
+    if "sede_codigo" in payload and payload["sede_codigo"] is not None:
+        u.sede_codigo = "ALL" if "super" in str(u.rol).lower() else str(payload["sede_codigo"]).strip().upper()
+        changes.append(f"finca={u.sede_codigo}")
     if "activo" in payload and payload["activo"] is not None:
         u.activo = bool(payload["activo"])
         changes.append(f"activo={u.activo}")

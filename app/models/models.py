@@ -593,6 +593,7 @@ class Usuario(Base):
     email = Column(String(100), nullable=True)
     password_hash = Column(String(255), nullable=False)
     rol = Column(String(50), nullable=False, default="Operador")
+    sede_codigo = Column(String(30), nullable=False, default="ALL")
     activo = Column(Boolean, nullable=False, default=True)
     ultimo_login = Column(String(30), nullable=True)
     creado_en = Column(String(30), nullable=True)
