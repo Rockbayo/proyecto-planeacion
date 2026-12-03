@@ -856,9 +856,12 @@ def export_m02_plano_piloto(
 
 
 _M02_AUTO_CAL_PENDING = {"piloto": False, "recepcion": False}
+_M02_LAST_CAL_FINGERPRINT: Optional[tuple] = None
 
 
-def _ejecutar_calibracion_ml(db: Session, iteraciones: Optional[int] = None) -> dict:
+def _ejecutar_calibracion_ml(db: Session, iteraciones: Optional[int] = None, forzar: bool = False) -> dict:
+    global _M02_LAST_CAL_FINGERPRINT
+    from sqlalchemy import text as sa_text
     from app.services.calibracion_service import (
         ejecutar_iteraciones_segmentadas_por_flor,
         generar_grilla_calibracion,
@@ -873,6 +876,17 @@ def _ejecutar_calibracion_ml(db: Session, iteraciones: Optional[int] = None) -> 
     df_target = df_wf[df_wf["Estimado_Proyectado"] > 0]
     if df_target.empty:
         df_target = df_wf
+
+    hist_cnt = int(db.execute(sa_text("SELECT COUNT(*) FROM historico_curvas")).scalar() or 0)
+    fp = (
+        len(df_target),
+        round(float(df_target["Real_Recepcionado"].sum()), 1),
+        round(float(df_target["Estimado_Proyectado"].sum()), 1),
+        hist_cnt,
+    )
+    if not forzar and _M02_LAST_CAL_FINGERPRINT == fp:
+        return {"ok": True, "idempotente": True, "iteraciones": 0, "calibracion": cargar_parametros_calibrados()}
+
     df_opt_input = df_target.rename(columns={
         "Real_Recepcionado": "Tallos_Recepcionados",
         "Estimado_Proyectado": "Tallos_Estimados",
@@ -884,7 +898,8 @@ def _ejecutar_calibracion_ml(db: Session, iteraciones: Optional[int] = None) -> 
     )
     guardar_parametros_calibrados(res_opt.get("resultado", res_opt))
     invalidate_config_cache()
-    return {"ok": True, "iteraciones": num_iter, "calibracion": cargar_parametros_calibrados()}
+    _M02_LAST_CAL_FINGERPRINT = fp
+    return {"ok": True, "idempotente": False, "iteraciones": num_iter, "calibracion": cargar_parametros_calibrados()}
 
 
 def _registrar_carga_y_autocalibrar(tipo: str, db: Session) -> dict:

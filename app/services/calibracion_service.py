@@ -1045,9 +1045,10 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
         # 3. Recalcular proyección activa en caliente (M01/M03)
         df_fc_recalculado = generar_forecast_3_tramos(db=db, horizonte_semanas=52)
 
-        # 4. Si la emisión está abierta para la semana vigente, actualizar W+4
+        # 4. Idempotencia: solo actualizar snapshot W+4 si la semana está abierta Y algún parámetro cambió
+        alguno_cambio = any(not v.get("parametro_conservado", False) for v in res_por_flor.values())
         estado_sem = obtener_estado_gobernanza_snapshot(semana_corte=sem_vigente, db=db)
-        if estado_sem.get("estado_cierre") != "SELLADO_SABADO" and not df_fc_recalculado.empty:
+        if estado_sem.get("estado_cierre") != "SELLADO_SABADO" and not df_fc_recalculado.empty and alguno_cambio:
             res_snap = registrar_snapshot_per4(
                 semana_corte=sem_vigente,
                 df_forecast=df_fc_recalculado,
@@ -1061,7 +1062,7 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
                 "semana_vigente": sem_vigente,
                 "sellados_previos": sellados_n,
                 "estado_cierre": estado_sem.get("estado_cierre"),
-                "mensaje": f"Semana {sem_vigente} inmutable o sin datos para actualizar W+4."
+                "mensaje": f"Semana {sem_vigente} inmutable o parámetros conservados (idempotente)."
             }
     except Exception as e_gov:
         logger.warning(f"Aviso en gobernanza de snapshots durante calibración: {e_gov}")
