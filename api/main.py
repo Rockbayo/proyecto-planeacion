@@ -570,6 +570,25 @@ def _generar_plano_camas_piloto(
           AND u.bloque IS NOT NULL AND LOWER(TRIM(u.bloque)) NOT IN ('', 'nan', 'none')
     """)).fetchall()
 
+    # Días reales de inicio de producción por variedad desde historico_curvas (fallback: especies_cultivo_config)
+    dias_inicio_var = {
+        str(r[0]).strip().lower(): int(round(float(r[1])))
+        for r in db.execute(sa_text("""
+            SELECT LOWER(TRIM(variedad_nombre)), AVG(julianday(fecha_inicio_produccion) - julianday(fecha_siembra))
+            FROM historico_curvas
+            WHERE fecha_inicio_produccion IS NOT NULL AND fecha_siembra IS NOT NULL
+            GROUP BY LOWER(TRIM(variedad_nombre))
+        """)).fetchall()
+        if r[0] and r[1]
+    }
+    dias_inicio_flor = {
+        str(r[0]).strip().lower(): int(r[1]) * 7
+        for r in db.execute(sa_text(
+            "SELECT LOWER(TRIM(nombre)), COALESCE(semanas_a_cosecha, 11) FROM especies_cultivo_config"
+        )).fetchall()
+        if r[0] and r[1]
+    }
+
     # Agrupar por variedad -> bloque para evitar cruces de corte simultáneos entre bloques (< 21 días)
     por_var_blq: dict[str, dict[str, list[dict]]] = {}
     for b_str, nave, lado, cama_raw, var_nom, fl_nom, f_siem, plantas in rows:
@@ -590,8 +609,10 @@ def _generar_plano_camas_piloto(
             continue
 
         f_siem_str = str(f_siem or "")[:10]
+        fl_clean = str(fl_nom or "").strip()
+        dias_corte = dias_inicio_var.get(var_clean.lower()) or dias_inicio_flor.get(fl_clean.lower(), 77)
         try:
-            f_corte_est = (date.fromisoformat(f_siem_str) + timedelta(days=75)).isoformat()
+            f_corte_est = (date.fromisoformat(f_siem_str) + timedelta(days=dias_corte)).isoformat()
         except Exception:
             f_corte_est = ""
 

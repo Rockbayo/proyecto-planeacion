@@ -117,13 +117,16 @@ def cargar_config_temporadas(db: Any = None) -> List[Dict[str, Any]]:
     except Exception as e:
         logger.warning(f"Error cargando temporadas desde SQLite: {e}")
 
-    return [
-        {"Temporada": "Fall", "Semana Inicio": 202632, "Semana Fin": 202646, "Domingo Activo": False},
-        {"Temporada": "Navidad", "Semana Inicio": 202648, "Semana Fin": 202650, "Domingo Activo": False},
-        {"Temporada": "San valentin", "Semana Inicio": 202703, "Semana Fin": 202705, "Domingo Activo": True, "Distribucion Sabado Previo": SPLIT_SABADO_DEFAULT},
-        {"Temporada": "Madres", "Semana Inicio": 202715, "Semana Fin": 202717, "Domingo Activo": True, "Distribucion Sabado Previo": SPLIT_SABADO_DEFAULT},
-        {"Temporada": "Summer", "Semana Inicio": 202719, "Semana Fin": 202731, "Domingo Activo": False}
-    ]
+    return [dict(item) for item in DEFAULT_TEMPORADAS]
+
+
+DEFAULT_TEMPORADAS: List[Dict[str, Any]] = [
+    {"Temporada": "Fall", "Semana Inicio": 202632, "Semana Fin": 202646, "Domingo Activo": False},
+    {"Temporada": "Navidad", "Semana Inicio": 202648, "Semana Fin": 202650, "Domingo Activo": False},
+    {"Temporada": "San valentin", "Semana Inicio": 202703, "Semana Fin": 202705, "Domingo Activo": True, "Distribucion Sabado Previo": SPLIT_SABADO_DEFAULT},
+    {"Temporada": "Madres", "Semana Inicio": 202715, "Semana Fin": 202717, "Domingo Activo": True, "Distribucion Sabado Previo": SPLIT_SABADO_DEFAULT},
+    {"Temporada": "Summer", "Semana Inicio": 202719, "Semana Fin": 202731, "Domingo Activo": False},
+]
 
 
 def guardar_config_temporadas(records: List[Dict[str, Any]], db: Any = None) -> bool:
@@ -157,13 +160,7 @@ def guardar_config_temporadas(records: List[Dict[str, Any]], db: Any = None) -> 
 
 def restaurar_config_temporadas_estandar(db: Any = None) -> List[Dict[str, Any]]:
     """Restaura la configuración oficial de temporadas predeterminadas en SQLite (SSOT)."""
-    default_seasons = [
-        {"Temporada": "Fall", "Semana Inicio": 202632, "Semana Fin": 202646, "Domingo Activo": False},
-        {"Temporada": "Navidad", "Semana Inicio": 202648, "Semana Fin": 202650, "Domingo Activo": False},
-        {"Temporada": "San valentin", "Semana Inicio": 202703, "Semana Fin": 202705, "Domingo Activo": True, "Distribucion Sabado Previo": SPLIT_SABADO_DEFAULT},
-        {"Temporada": "Madres", "Semana Inicio": 202715, "Semana Fin": 202717, "Domingo Activo": True, "Distribucion Sabado Previo": SPLIT_SABADO_DEFAULT},
-        {"Temporada": "Summer", "Semana Inicio": 202719, "Semana Fin": 202731, "Domingo Activo": False}
-    ]
+    default_seasons = [dict(item) for item in DEFAULT_TEMPORADAS]
     guardar_config_temporadas(default_seasons, db)
     return default_seasons
 
