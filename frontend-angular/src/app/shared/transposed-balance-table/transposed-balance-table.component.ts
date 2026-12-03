@@ -9,7 +9,7 @@ import { fmtInt, fmtSignedInt } from '../../core/utils/formatters';
     <div class="apex-card table-card">
       <div class="table-head">
         <h3>Balance Transpuesto de Oferta por Tipo de Flor vs Plan ({{ series.length }} semanas)</h3>
-        <span class="hint">Tallos enteros · Columna <strong class="ref-legend">REF</strong> = Semana actual (ya jugada en PER1)</span>
+        <span class="hint">Tallos enteros · Columna resaltada = Semana actual (referencia PER1)</span>
       </div>
       <div class="matrix-scroll">
         <div class="matrix-grid" [style.grid-template-columns]="'140px 90px repeat(' + series.length + ', minmax(66px, 1fr))'">
@@ -18,7 +18,6 @@ import { fmtInt, fmtSignedInt } from '../../core/utils/formatters';
           @for (item of series; track item.semana) {
             <div class="col-header header-cell tabular-nums" [class.ref-col-head]="isActualWeek(item.semana)" [title]="isActualWeek(item.semana) ? 'Semana actual (Referencia PER1 — no cargar como semana futura a WF)' : ''">
               {{ item.semana }}
-              @if (isActualWeek(item.semana)) { <span class="ref-tag">REF</span> }
             </div>
           }
 

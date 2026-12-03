@@ -120,9 +120,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                   <tr>
                     <th>Flor</th><th>Color</th><th>Variedad</th>
                     @for (s of semColsRaw(); track s) {
-                      <th class="num" [class.ref-col-head]="isActualWeek('S' + s)">
-                        S{{ s }}@if (isActualWeek('S' + s)) { <span class="ref-tag">REF</span> }
-                      </th>
+                      <th class="num" [class.ref-col-head]="isActualWeek('S' + s)" [title]="isActualWeek('S' + s) ? 'Semana actual (Referencia PER1)' : ''">S{{ s }}</th>
                     }
                     <th class="num">Total</th>
                   </tr>
