@@ -1,17 +1,18 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NgxEchartsDirective } from 'ngx-echarts';
+import { Subject, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtInt, fmtPct, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
-import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
 
 @Component({
   selector: 'app-actas',
   standalone: true,
-  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent],
+  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent],
   template: `
     @if (msg()) {
       <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
@@ -38,24 +39,26 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
         </div>
       }
 
-      <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'plan'" (click)="tab.set('plan')">Plan Maestro y Contrapropuesta</button>
-        <button type="button" [class.active]="tab() === 'mva'" (click)="tab.set('mva')">Distribución MVA</button>
+      <div class="subtabs-wrap">
+        <div class="subtabs-bar">
+          <button type="button" [class.active]="tab() === 'plan'" (click)="tab.set('plan')">Plan Maestro y Contrapropuesta</button>
+          <button type="button" [class.active]="tab() === 'mva'" (click)="tab.set('mva')">Distribución MVA</button>
+        </div>
+        @if (tab() === 'plan') {
+          <div class="tab-tools">
+            @if (contraData()) {
+              <button type="button" class="apex-btn primary" (click)="contraModal.set(true)">Ver Contrapropuesta</button>
+            }
+            <label class="apex-btn" style="cursor:pointer;" title="Cargar Nuevo Plan Semanal (.xlsx / .xls)">
+              ↑ Cargar Plan Semanal
+              <input type="file" accept=".xlsx,.xls" (change)="onPlanFile($event)" hidden />
+            </label>
+          </div>
+        }
       </div>
 
       @if (tab() === 'plan') {
         <div class="act-flex">
-          <div class="action-strip">
-            <div class="apex-card strip-card">
-              <div style="flex: 1;">
-                <app-file-dropzone [compact]="true" title="Cargar Nuevo Plan Semanal (.xlsx / .xls)" subtitle="Genera contrapropuesta comercial y actualiza Plan Aprobado" (fileSelected)="onUploadPlan($event)" />
-              </div>
-              @if (contraData()) {
-                <button type="button" class="apex-btn primary" (click)="contraModal.set(true)">Ver Contrapropuesta</button>
-              }
-            </div>
-          </div>
-
           <div class="plan-top-grid">
             <div class="apex-card chart-box">
               <div class="cat-head" style="margin-bottom: 6px;">
@@ -325,15 +328,20 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     }
   `,
   styles: [`
+    .subtabs-wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+    }
     .subtabs-bar {
-      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+      display: flex; gap: 18px; flex-wrap: wrap;
       button {
         background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
         font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
-    .act-flex { display: flex; flex-direction: column; gap: 10px; height: calc(100vh - 310px); min-height: 450px; }
+    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
+    .act-flex { display: flex; flex-direction: column; gap: 10px; height: calc(100vh - 260px); min-height: 450px; }
     .plan-top-grid { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .mva-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 10px; flex: 1; min-height: 0; }
     .chart-box { padding: 10px 14px; display: flex; flex-direction: column; flex-shrink: 0; }
@@ -351,8 +359,6 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
       color: var(--apex-fg); border-radius: 4px; padding: 1px 6px; font-size: 11px; cursor: pointer;
     }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
-    .action-strip { display: grid; grid-template-columns: 1fr; gap: 10px; }
-    .strip-card { padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .cfg-strip {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px;
       border-top: 1px solid var(--apex-border);
@@ -580,18 +586,37 @@ export class ActasComponent implements OnInit {
     };
   });
 
+  private readonly load$ = new Subject<void>();
+
+  constructor() {
+    this.load$
+      .pipe(
+        switchMap(() => this.api.getActas()),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        this.data.set(res);
+        const temps = res?.mva?.temporadas || [];
+        if (temps.length && !temps.includes(this.tempSel())) this.tempSel.set(temps[0]);
+        this.ntBase = this.tempSel();
+        this.mvaEdit.set((res?.mva?.distribucion || []).map((r: any) => ({ ...r })));
+      });
+  }
+
   ngOnInit(): void {
     this.cargar();
   }
 
   cargar(): void {
-    this.api.getActas().subscribe(res => {
-      this.data.set(res);
-      const temps = res?.mva?.temporadas || [];
-      if (temps.length && !temps.includes(this.tempSel())) this.tempSel.set(temps[0]);
-      this.ntBase = this.tempSel();
-      this.mvaEdit.set((res?.mva?.distribucion || []).map((r: any) => ({ ...r })));
-    });
+    this.load$.next();
+  }
+
+  onPlanFile(ev: Event): void {
+    const inp = ev.target as HTMLInputElement;
+    const file = inp.files?.[0];
+    if (!file) return;
+    this.onUploadPlan(file);
+    inp.value = '';
   }
 
   focusNextInput(ev: Event): void {
@@ -726,28 +751,32 @@ export class ActasComponent implements OnInit {
   }
 
   crearVariedad(): void {
-    if (!this.nvNombre || !this.nvFlor || !this.nvColor) return;
+    if (!this.nvNombre || !this.nvFlor || !this.nvColor || this.busy()) return;
+    this.busy.set(true);
     this.api.crearVariedadActas(this.nvNombre, this.nvFlor, this.nvColor).subscribe({
       next: () => {
+        this.busy.set(false);
         this.setStatus(`Variedad '${this.nvNombre}' creada`);
         this.nvNombre = ''; this.nvFlor = ''; this.nvColor = '';
         this.showNewVar.set(false);
         this.cargar();
       },
-      error: (err) => this.setStatus(err?.error?.detail || 'Error al crear variedad', true),
+      error: (err) => { this.busy.set(false); this.setStatus(err?.error?.detail || 'Error al crear variedad', true); },
     });
   }
 
   crearTemporada(): void {
-    if (!this.ntNombre) return;
+    if (!this.ntNombre || this.busy()) return;
+    this.busy.set(true);
     this.api.crearTemporadaActas(this.ntNombre, this.ntBase).subscribe({
       next: () => {
+        this.busy.set(false);
         this.setStatus(`Temporada '${this.ntNombre.toUpperCase()}' creada`);
         this.ntNombre = '';
         this.showNewTemp.set(false);
         this.cargar();
       },
-      error: (err) => this.setStatus(err?.error?.detail || 'Error al crear temporada', true),
+      error: (err) => { this.busy.set(false); this.setStatus(err?.error?.detail || 'Error al crear temporada', true); },
     });
   }
 

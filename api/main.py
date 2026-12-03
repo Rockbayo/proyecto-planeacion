@@ -2256,12 +2256,7 @@ def get_actas(db: Session = Depends(get_db)):
         df_plan = obtener_plan_aprobado_df(db)
 
     iso = date.today().isocalendar()
-    sem_iso = f"S{iso[0]}{iso[1]:02d}"
     sem_actual_num = f"{iso[0]}{iso[1]:02d}"
-    try:
-        gov = obtener_estado_gobernanza_snapshot(sem_iso, db=db)
-    except Exception:
-        gov = {"semana_corte": sem_iso, "sellado": False}
 
     grafica = []
     sems_disp, flores_disp, muestra = [], [], []
@@ -2336,7 +2331,6 @@ def get_actas(db: Session = Depends(get_db)):
             "sv_capacidad": round(float(resumen.get("sv_capacidad", 0) or 0), 0),
             "cumplimiento_pct": cumpl,
         },
-        "gobernanza": gov,
         "grafica": grafica,
         "semanas": sems_disp,
         "flores": flores_disp,
