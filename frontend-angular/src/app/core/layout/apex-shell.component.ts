@@ -13,19 +13,45 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       <!-- Sidebar oscuro Apex (260px -> 72px) -->
       <aside class="apex-sidebar">
         <div class="brand-row">
-          @if (api.brand()?.logo_disponible) {
-            <div class="brand-mark brand-logo-box" [title]="api.brand()?.razon_social || 'Empresa'">
-              <img [src]="api.brand()!.logo_url" alt="Logo Empresa" class="brand-logo-img" />
+          @if (auth.isSuperAdmin() || !api.brand()?.logo_disponible) {
+            <div class="brand-mark" [title]="auth.isSuperAdmin() ? 'INGOR · Data Science · Demand Planning' : (api.brand()?.razon_social || 'Empresa')">
+              @if (auth.isSuperAdmin()) {
+                <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">
+                  <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="#0B132B" stroke-width="4.2" stroke-linejoin="round" />
+                  <line x1="17" y1="24" x2="29" y2="17" stroke="#0B132B" stroke-width="2" />
+                  <line x1="17" y1="24" x2="17" y2="39" stroke="#0B132B" stroke-width="2" />
+                  <line x1="17" y1="24" x2="28" y2="31" stroke="#0B132B" stroke-width="2" />
+                  <line x1="29" y1="17" x2="28" y2="31" stroke="#0B132B" stroke-width="2" />
+                  <line x1="29" y1="17" x2="45" y2="44" stroke="#0B132B" stroke-width="2.2" />
+                  <line x1="17" y1="39" x2="28" y2="31" stroke="#0B132B" stroke-width="2" />
+                  <line x1="17" y1="39" x2="29" y2="47" stroke="#0B132B" stroke-width="2" />
+                  <line x1="28" y1="31" x2="29" y2="47" stroke="#0B132B" stroke-width="2" />
+                  <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="3.6" stroke-linecap="round" />
+                  <circle cx="29" cy="17" r="3.4" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
+                  <circle cx="17" cy="24" r="3.2" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
+                  <circle cx="28" cy="31" r="3.2" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
+                  <circle cx="17" cy="39" r="3.2" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
+                  <circle cx="29" cy="47" r="3.4" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
+                  <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
+                </svg>
+              } @else {
+                <span class="brand-mono">{{ api.brand()?.monogram || 'SP' }}</span>
+              }
             </div>
           } @else {
-            <div class="brand-mark" [title]="api.brand()?.razon_social || 'Empresa'">
-              <span class="brand-mono">{{ api.brand()?.monogram || 'SP' }}</span>
+            <div class="brand-mark brand-logo-box" [title]="api.brand()?.razon_social || 'Empresa'">
+              <img [src]="api.brand()!.logo_url" alt="Logo Empresa" class="brand-logo-img" />
             </div>
           }
           @if (!collapsed()) {
             <div class="brand-text">
-              <span class="brand-name">{{ api.brand()?.nombre_comercial || 'Jardines de Chía' }}</span>
-              <span class="brand-sub">{{ api.brand()?.app_title || 'Planning S&OP' }}</span>
+              @if (auth.isSuperAdmin()) {
+                <span class="brand-name">INGOR</span>
+                <span class="brand-sub">DATA SCIENCE · GLOBAL</span>
+              } @else {
+                <span class="brand-name">{{ api.brand()?.nombre_comercial || 'Jardines de Chía' }}</span>
+                <span class="brand-sub">{{ api.brand()?.app_title || 'Planning S&OP' }}</span>
+              }
             </div>
           }
           <button
@@ -133,18 +159,20 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           }
         </nav>
 
-        <div class="ingor-credit" [class.collapsed]="collapsed()" title="Motor S&OP desarrollado por INGOR · Data Science & Demand Planning">
-          <svg viewBox="0 0 64 64" width="18" height="18" aria-hidden="true" style="flex-shrink:0;">
-            <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="#94a3b8" stroke-width="4.2" stroke-linejoin="round" />
-            <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="4" stroke-linecap="round" />
-            <circle cx="29" cy="17" r="3.4" fill="#EA580C" />
-            <circle cx="17" cy="39" r="3.2" fill="#EA580C" />
-            <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
-          </svg>
-          @if (!collapsed()) {
-            <span>Powered by <strong>INGOR</strong> · Data Science</span>
-          }
-        </div>
+        @if (!auth.isSuperAdmin()) {
+          <div class="ingor-credit" [class.collapsed]="collapsed()" title="Motor S&OP desarrollado por INGOR · Data Science & Demand Planning">
+            <svg viewBox="0 0 64 64" width="18" height="18" aria-hidden="true" style="flex-shrink:0;">
+              <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="#94a3b8" stroke-width="4.2" stroke-linejoin="round" />
+              <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="4" stroke-linecap="round" />
+              <circle cx="29" cy="17" r="3.4" fill="#EA580C" />
+              <circle cx="17" cy="39" r="3.2" fill="#EA580C" />
+              <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
+            </svg>
+            @if (!collapsed()) {
+              <span>Powered by <strong>INGOR</strong> · Data Science</span>
+            }
+          </div>
+        }
 
         <div class="sidebar-footer">
           <div class="avatar">{{ auth.initials() }}</div>
