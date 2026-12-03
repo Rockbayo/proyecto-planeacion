@@ -192,8 +192,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                 <span>Incluir Estables</span>
               </label>
               <button type="button" class="apex-btn" (click)="resortearPlano()">Re-sortear</button>
-              <button type="button" class="apex-btn" [disabled]="!planoPiloto()?.items?.length" (click)="planoPreview.set(true)">Previsualizar</button>
-              <button type="button" class="apex-btn primary" [disabled]="!planoPiloto()?.items?.length" (click)="descargarPlano()">Descargar Excel</button>
+              <button type="button" class="apex-btn primary" [disabled]="!planoPiloto()?.items?.length" (click)="planoPreview.set(true)">Previsualizar</button>
             </div>
           </div>
           @if (planoPiloto()?.items?.length) {
