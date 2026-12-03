@@ -12,17 +12,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   standalone: true,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
-    <div class="apex-page-header">
-      <div>
-        <h1>Curvas Fenológicas &amp; Catálogo de Variedades</h1>
-        <p>Curvas calibradas, ficha fenológica y auditoría piloto</p>
-      </div>
-      @if (data(); as d) {
-        <div class="head-actions">
-          <app-status-badge [label]="fmtInt(d.total_variedades) + ' analizadas · ' + fmtInt(d.total_catalogo || 510) + ' catálogo'" status="sealed" [dot]="true" />
-        </div>
-      }
-    </div>
 
     @if (errorMsg()) {
       <div class="apex-card loading-box">

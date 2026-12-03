@@ -13,18 +13,11 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
   standalone: true,
   imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent],
   template: `
-    <div class="apex-page-header">
-      <div>
-        <h1>Actas &amp; Plan Maestro Aprobado</h1>
-        <p>Gobernanza de Plan Maestro y mezclas varietales (MVA)</p>
+    @if (msg()) {
+      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+        <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
       </div>
-      <div class="head-tools">
-        @if (msg()) { <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" /> }
-        @if (data(); as d) {
-          <app-status-badge [label]="'Actualizado: ' + (d.kpis.fecha_actualizacion || '-')" status="sealed" [dot]="true" />
-        }
-      </div>
-    </div>
+    }
 
     @if (data(); as d) {
       @if (tab() === 'plan') {

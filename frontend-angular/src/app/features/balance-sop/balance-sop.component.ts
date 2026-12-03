@@ -21,11 +21,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     TransposedBalanceTableComponent,
   ],
   template: `
-    <div class="apex-page-header">
-      <div>
-        <h1>Balance S&amp;OP (Oferta vs Plan Maestro)</h1>
-        <p>Proyección biológica en 3 tramos, matriz por variedad, diagnóstico de brechas (SKU) y plantillas PER13 / PER52</p>
-      </div>
+    <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:10px;">
       <div class="header-actions">
         <div class="apex-segmented">
           <button type="button" [class.active]="modo() === '14'" (click)="setHorizonte(14, '14')">PER13 + Actual (14s)</button>

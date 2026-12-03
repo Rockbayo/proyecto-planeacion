@@ -15,25 +15,6 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
   standalone: true,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, FileDropzoneComponent],
   template: `
-    <div class="apex-page-header">
-      <div>
-        <h1>Capacidad &amp; Ocupación Física de Camas</h1>
-        <p>Censo por bloque, proyección semanal 52w, catálogo maestro de camas (A/B) e integración de Siembra Actual</p>
-      </div>
-      @if (data(); as d) {
-        @if (d.resumen_maestro.bajas_programadas > 0) {
-          <app-status-badge
-            [label]="'Capacidad vigente: ' + fmtInt(d.resumen_maestro.post_transicion) + ' (-' + fmtInt(d.resumen_maestro.bajas_programadas) + ' S2648)'"
-            status="optimal"
-            [dot]="true" />
-        } @else {
-          <app-status-badge
-            [label]="'Capacidad Operativa: ' + fmtInt(d.ocupacion_fisica.capacidad_camas) + ' camas'"
-            status="optimal"
-            [dot]="true" />
-        }
-      }
-    </div>
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">

@@ -11,16 +11,11 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
   standalone: true,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent],
   template: `
-    <div class="apex-page-header">
-      <div>
-        <h1>Parametrización y Gobernanza</h1>
-        <p>Identidad corporativa, cultivos y fenología, infraestructura, mano de obra, reglas S&amp;OP y datos maestros</p>
+    @if (msg()) {
+      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+        <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
       </div>
-      <div class="head-tools">
-        @if (msg()) { <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" /> }
-        <app-status-badge label="Control Maestro SSOT" status="sealed" [dot]="true" />
-      </div>
-    </div>
+    }
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">

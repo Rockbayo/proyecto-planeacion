@@ -1,13 +1,28 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { SopApiService } from '../services/sop-api.service';
 import { AuthService } from '../services/auth.service';
-import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+
+const MODULE_META: Record<string, { title: string; subtitle: string }> = {
+  'dashboard-sop': { title: 'Resumen Ejecutivo S&OP', subtitle: 'Proyección consolidada en 3 tramos, ocupación y cobertura corto plazo' },
+  'balance-sop': { title: 'Balance S&OP (Oferta vs Plan Maestro)', subtitle: 'Proyección biológica en 3 tramos, matriz por variedad, brechas (SKU) y plantillas PER13 / PER52' },
+  'precision-calibracion': { title: 'Precisión & Calibración ML', subtitle: 'WAPE vigente por tipo de flor (meta IBCS ≤ 18,0%), telemetría GDD e ingesta por cama' },
+  'capacidad-ocupacion': { title: 'Capacidad & Ocupación Física de Camas', subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual' },
+  'enraizamiento': { title: 'Enraizamiento & Propagación', subtitle: 'Control semanal de recepción, plano operativo, clavado real y trasplante' },
+  'pedido-mva': { title: 'Pedido Mensual (MVA) & Abastecimiento', subtitle: 'Gestión de pedidos firmes (+24 sem), ajustes reactivos y conciliación S&OP' },
+  'corte-diario': { title: 'Corte Diario & Distribución por Temporadas', subtitle: 'Programación diaria de cosecha y balance estacional (52 semanas)' },
+  'curvas': { title: 'Curvas Fenológicas & Catálogo de Variedades', subtitle: 'Curvas calibradas, ficha fenológica y auditoría piloto' },
+  'actas': { title: 'Actas & Plan Maestro Aprobado', subtitle: 'Gobernanza de Plan Maestro y mezclas varietales (MVA)' },
+  'parametrizacion': { title: 'Parametrización y Gobernanza', subtitle: 'Identidad corporativa, cultivos y fenología, infraestructura, mano de obra y reglas S&OP' },
+  'usuarios': { title: 'Gestión de Usuarios & Roles RBAC', subtitle: 'Directorio de cuentas, asignación de credenciales, matriz de permisos y bitácora SSOT' },
+};
 
 @Component({
   selector: 'app-apex-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, StatusBadgeComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive],
   template: `
     <div class="apex-shell" [class.collapsed]="collapsed()">
       <!-- Sidebar oscuro Apex (260px -> 72px) -->
@@ -186,19 +201,14 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
         </div>
       </aside>
 
-      <!-- Área derecha: Topbar + Canvas -->
+      <!-- Área derecha: Topbar (título del módulo) + Canvas -->
       <div class="apex-main-wrap">
         <header class="apex-topbar">
           <div class="topbar-left">
-            <div class="ctx-pill">
-              <span class="ctx-lbl">Sede</span>
-              <strong>Chía ({{ api.sedeId() }})</strong>
+            <div class="topbar-title-wrap">
+              <h1 class="topbar-title">{{ activeMeta().title }}</h1>
+              <p class="topbar-sub">{{ activeMeta().subtitle }}</p>
             </div>
-            <div class="ctx-pill">
-              <span class="ctx-lbl">Cultivo</span>
-              <strong>{{ api.cultivo() }}</strong>
-            </div>
-            <app-status-badge label="Lógica Fase 4.0 · SSOT Activo" status="sealed" [dot]="true" />
           </div>
 
           <div class="topbar-right">
@@ -383,10 +393,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       position: sticky;
       top: 0;
       z-index: 10;
-      height: var(--apex-topbar-height);
+      min-height: 50px;
       background: var(--apex-card);
       border-bottom: 1px solid var(--apex-border);
-      padding: 0 var(--apex-canvas-padding);
+      padding: 6px var(--apex-canvas-padding);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -397,18 +407,33 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       display: flex;
       align-items: center;
       gap: 10px;
+      min-width: 0;
     }
 
-    .ctx-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 10px;
-      border-radius: var(--apex-radius-sm);
-      background: var(--apex-muted);
-      border: 1px solid var(--apex-border);
-      font-size: 12.5px;
-      .ctx-lbl { color: var(--apex-muted-fg); }
+    .topbar-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+    .topbar-title {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: var(--apex-fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .topbar-sub {
+      margin: 0;
+      font-size: 11.5px;
+      line-height: 1.25;
+      color: var(--apex-muted-fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .icon-btn {
@@ -441,12 +466,25 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 export class ApexShellComponent implements OnInit, OnDestroy {
   readonly api = inject(SopApiService);
   readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   readonly collapsed = signal(false);
+  readonly currentPath = signal(this.extractPath(this.router.url));
+  readonly activeMeta = computed(() => MODULE_META[this.currentPath()] ?? { title: 'Planeación S&OP', subtitle: '' });
   private idleTimer: any = null;
   private readonly resetIdle = () => {
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => this.auth.logout(), 600_000);
   };
+
+  constructor() {
+    this.router.events
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), takeUntilDestroyed())
+      .subscribe((e) => this.currentPath.set(this.extractPath(e.urlAfterRedirects)));
+  }
+
+  private extractPath(url: string): string {
+    return (url || '').split('?')[0].split('/').filter(Boolean)[0] || 'dashboard-sop';
+  }
 
   ngOnInit(): void {
     this.api.loadBrand();

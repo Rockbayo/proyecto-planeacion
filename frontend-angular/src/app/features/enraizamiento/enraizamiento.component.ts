@@ -13,22 +13,16 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   standalone: true,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
-    <div class="apex-page-header">
-      <div>
-        <h1>Enraizamiento &amp; Propagación</h1>
-        <p>Control semanal de recepción, plano operativo, clavado real y trasplante</p>
+    @if (planoData(); as pd) {
+      <div class="head-tools" style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:10px;">
+        <select class="apex-select" [ngModel]="semSel()" (ngModelChange)="cambiarSemana($event)">
+          @for (s of pd.semanas_disponibles || []; track s['Semana_Enraizamiento']) {
+            <option [value]="s['Semana_Enraizamiento']">{{ s['Semana_Enraizamiento_Label'] }}</option>
+          }
+        </select>
+        <app-status-badge [label]="'Siembra ' + pd.semana_siembra + ' · Cosecha ' + pd.semana_cosecha" status="sealed" [dot]="true" />
       </div>
-      <div class="head-tools">
-        @if (planoData(); as pd) {
-          <select class="apex-select" [ngModel]="semSel()" (ngModelChange)="cambiarSemana($event)">
-            @for (s of pd.semanas_disponibles || []; track s['Semana_Enraizamiento']) {
-              <option [value]="s['Semana_Enraizamiento']">{{ s['Semana_Enraizamiento_Label'] }}</option>
-            }
-          </select>
-          <app-status-badge [label]="'Siembra ' + pd.semana_siembra + ' · Cosecha ' + pd.semana_cosecha" status="sealed" [dot]="true" />
-        }
-      </div>
-    </div>
+    }
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">

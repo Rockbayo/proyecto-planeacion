@@ -12,25 +12,19 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   standalone: true,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
-    <div class="apex-page-header">
-      <div>
-        <h1>Corte Diario &amp; Distribución por Temporadas</h1>
-        <p>Programación diaria de cosecha y balance estacional (52 semanas)</p>
+    @if (data(); as d) {
+      <div class="head-tools" style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:10px;">
+        <select class="apex-select" [ngModel]="semanaSel()" (ngModelChange)="cambiarSemana($event)">
+          @for (s of d.semanas; track s) {
+            <option [value]="s">S{{ s }}</option>
+          }
+        </select>
+        <app-status-badge
+          [label]="'Semana ' + d.semana_target + ' · ' + d.kpis.lbl_jornada"
+          status="optimal"
+          [dot]="true" />
       </div>
-      @if (data(); as d) {
-        <div class="head-tools">
-          <select class="apex-select" [ngModel]="semanaSel()" (ngModelChange)="cambiarSemana($event)">
-            @for (s of d.semanas; track s) {
-              <option [value]="s">S{{ s }}</option>
-            }
-          </select>
-          <app-status-badge
-            [label]="'Semana ' + d.semana_target + ' · ' + d.kpis.lbl_jornada"
-            status="optimal"
-            [dot]="true" />
-        </div>
-      }
-    </div>
+    }
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">

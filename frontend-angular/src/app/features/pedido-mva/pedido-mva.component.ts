@@ -12,22 +12,16 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   standalone: true,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
-    <div class="apex-page-header">
-      <div>
-        <h1>Pedido Mensual (MVA) &amp; Abastecimiento</h1>
-        <p>Gestión de pedidos firmes (+24 sem), ajustes reactivos y conciliación S&amp;OP</p>
+    @if (data(); as d) {
+      <div class="head-tools" style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-bottom:10px;">
+        <select class="apex-select" [ngModel]="corteBase()" (ngModelChange)="cambiarCorte($event)">
+          @for (c of d.cortes_disponibles || []; track c) {
+            <option [value]="c.split(' ')[0]">{{ c }}</option>
+          }
+        </select>
+        <app-status-badge [label]="'Ventana ' + d.kpis.ventana_congelada" status="sealed" [dot]="true" />
       </div>
-      <div class="head-tools">
-        @if (data(); as d) {
-          <select class="apex-select" [ngModel]="corteBase()" (ngModelChange)="cambiarCorte($event)">
-            @for (c of d.cortes_disponibles || []; track c) {
-              <option [value]="c.split(' ')[0]">{{ c }}</option>
-            }
-          </select>
-          <app-status-badge [label]="'Ventana ' + d.kpis.ventana_congelada" status="sealed" [dot]="true" />
-        }
-      </div>
-    </div>
+    }
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">

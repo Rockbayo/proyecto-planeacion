@@ -14,13 +14,6 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
   standalone: true,
   imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, FileDropzoneComponent],
   template: `
-    <div class="apex-page-header">
-      <div>
-        <h1>Precisión &amp; Calibración ML</h1>
-        <p>WAPE vigente por tipo de flor (meta IBCS &le; 18,0%), telemetría GDD, gobernanza Fase 4.0 e ingesta por cama (A/B)</p>
-      </div>
-      <app-status-badge label="Gobernanza SQLite SSOT · 2.000 pruebas" status="sealed" [dot]="true" />
-    </div>
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">
