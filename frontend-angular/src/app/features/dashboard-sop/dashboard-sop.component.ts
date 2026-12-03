@@ -285,13 +285,13 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 
     .donut-wrap {
       flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      justify-content: space-between;
       gap: 6px;
     }
-    .donut-chart { width: 100%; height: 152px; }
+    .donut-chart { width: 100%; flex: 1; min-height: 185px; }
     .donut-legend {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -528,7 +528,8 @@ export class DashboardSopComponent implements OnInit {
       series: [
         {
           type: 'pie',
-          radius: ['0%', '44%'],
+          radius: ['0%', '46%'],
+          center: ['50%', '50%'],
           silent: true,
           itemStyle: { color: 'transparent' },
           label: {
@@ -536,26 +537,27 @@ export class DashboardSopComponent implements OnInit {
             position: 'center',
             formatter: `{val|${totalM}}\n{sub|Tallos}`,
             rich: {
-              val: { fontSize: 14.5, fontWeight: 700, color: fg, lineHeight: 18 },
-              sub: { fontSize: 10, color: subClr },
+              val: { fontSize: 16, fontWeight: 700, color: fg, lineHeight: 20 },
+              sub: { fontSize: 10.5, color: subClr },
             },
           },
           data: [{ value: 1 }],
         },
         {
           type: 'pie',
-          radius: ['46%', '72%'],
+          radius: ['48%', '76%'],
+          center: ['50%', '50%'],
           padAngle: 2,
           avoidLabelOverlap: true,
           label: {
             show: true,
             position: 'outside',
-            fontSize: 11,
+            fontSize: 11.5,
             fontWeight: 700,
             color: fg,
             formatter: (p: any) => `${Number(p.percent || 0).toFixed(1).replace('.', ',')}%`,
           },
-          labelLine: { show: true, length: 12, length2: 10 },
+          labelLine: { show: true, length: 14, length2: 12 },
           data: d.mix_flores.map((m) => ({
             name: m.tipo_flor,
             value: m.tallos,
