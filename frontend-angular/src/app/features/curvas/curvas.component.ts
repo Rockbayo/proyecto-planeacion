@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Subject, catchError, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
@@ -522,14 +524,21 @@ export class CurvasComponent implements OnInit {
 
   readonly coloresDisponibles = computed(() => {
     const rows = this.data()?.catalogo || [];
-    return Array.from(new Set(rows.map((v: any) => v.color).filter(Boolean))).sort() as string[];
+    const fl = this.florFiltro();
+    const byFlor = fl ? rows.filter((v: any) => v.flor === fl) : rows;
+    return Array.from(new Set(byFlor.map((v: any) => v.color).filter(Boolean))).sort() as string[];
   });
 
   readonly catalogoFiltrado = computed(() => {
     const rows = this.data()?.catalogo || [];
+    const fl = this.florFiltro();
     const c = this.colorFiltro();
-    if (!c) return rows;
-    return rows.filter((v: any) => v.color === c);
+    const q = this.query().trim().toLowerCase();
+    return rows.filter((v: any) =>
+      (!fl || v.flor === fl) &&
+      (!c || v.color === c) &&
+      (!q || String(v.nombre || '').toLowerCase().includes(q) || String(v.color || '').toLowerCase().includes(q))
+    );
   });
 
   readonly promedios = computed(() => {
@@ -627,30 +636,49 @@ export class CurvasComponent implements OnInit {
     };
   });
 
-  ngOnInit(): void {
-    this.cargar();
-  }
+  private readonly load$ = new Subject<{ desde: string; hasta: string }>();
+  private readonly cache = new Map<string, any>();
 
-  cargar(): void {
-    this.errorMsg.set('');
-    this.api.getCurvas(
-      this.florFiltro() || undefined,
-      this.query() || undefined,
-      this.semDesde() || undefined,
-      this.semHasta() || undefined,
-    ).subscribe({
-      next: res => {
+  constructor() {
+    this.load$
+      .pipe(
+        switchMap(({ desde, hasta }) => {
+          const key = `${desde}|${hasta}`;
+          const cached = this.cache.get(key);
+          if (cached) return of(cached);
+          return this.api.getCurvas(undefined, undefined, desde || undefined, hasta || undefined).pipe(
+            tap((res) => {
+              this.cache.set(key, res);
+              if (!desde && !hasta && res?.analisis?.sem_desde && res?.analisis?.sem_hasta) {
+                this.cache.set(`${res.analisis.sem_desde}|${res.analisis.sem_hasta}`, res);
+              }
+            }),
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar el módulo de curvas. Verifica que el backend FastAPI esté activo.');
+              return of(null);
+            }),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((res) => {
+        if (!res) return;
         this.data.set(res);
         if (!this.semDesde() && res?.analisis?.sem_desde) this.semDesde.set(res.analisis.sem_desde);
         if (!this.semHasta() && res?.analisis?.sem_hasta) this.semHasta.set(res.analisis.sem_hasta);
         if (res.catalogo?.length && (!this.selected() || !res.catalogo.some((v: any) => v.id === this.selected()?.id))) {
           this.selected.set(res.catalogo[0]);
         }
-      },
-      error: () => {
-        this.errorMsg.set('No se pudo cargar el módulo de curvas. Verifica que el backend FastAPI esté activo.');
-      },
-    });
+      });
+  }
+
+  ngOnInit(): void {
+    this.cargar();
+  }
+
+  cargar(): void {
+    this.errorMsg.set('');
+    this.load$.next({ desde: this.semDesde(), hasta: this.semHasta() });
   }
 
   verUltimoMes(): void {
@@ -675,13 +703,10 @@ export class CurvasComponent implements OnInit {
   setFlor(f: string): void {
     this.florFiltro.set(f);
     this.colorFiltro.set('');
-    this.cargar();
   }
 
   onSearch(ev: Event): void {
     this.query.set((ev.target as HTMLInputElement).value);
-    if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.cargar(), 250);
   }
 
   markDirty(nombre: string, val: any): void {
@@ -702,6 +727,7 @@ export class CurvasComponent implements OnInit {
         this.catEditMode.set(false);
         this.saveMsg.set(`Corte luz actualizado (${res?.actualizados || cambios.length})`);
         setTimeout(() => this.saveMsg.set(''), 3000);
+        this.cache.clear();
         this.cargar();
       },
       error: () => {
