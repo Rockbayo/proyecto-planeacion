@@ -143,7 +143,6 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                           <i class="leg-dot" [style.background]="colorFlor(m.tipo_flor)"></i>
                           {{ m.tipo_flor }}
                         </span>
-                        <strong class="tabular-nums">{{ fmtPct(m.participacion_pct) }}</strong>
                       </div>
                       <div class="leg-sub tabular-nums">
                         <span>{{ (m.tallos / 1e6).toFixed(2) }}M</span>
@@ -287,11 +286,11 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
     .donut-wrap {
       flex: 1;
       display: grid;
-      grid-template-columns: 148px 1fr;
+      grid-template-columns: 205px 1fr;
       align-items: center;
-      gap: 14px;
+      gap: 10px;
     }
-    .donut-chart { width: 148px; height: 148px; }
+    .donut-chart { width: 205px; height: 164px; }
     .donut-legend { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
     .leg-row {
       display: flex;
@@ -520,7 +519,7 @@ export class DashboardSopComponent implements OnInit {
       series: [
         {
           type: 'pie',
-          radius: ['0%', '50%'],
+          radius: ['0%', '42%'],
           silent: true,
           itemStyle: { color: 'transparent' },
           label: {
@@ -528,28 +527,26 @@ export class DashboardSopComponent implements OnInit {
             position: 'center',
             formatter: `{val|${totalM}}\n{sub|Tallos}`,
             rich: {
-              val: { fontSize: 15, fontWeight: 700, color: fg, lineHeight: 19 },
-              sub: { fontSize: 10.5, color: subClr },
+              val: { fontSize: 13.5, fontWeight: 700, color: fg, lineHeight: 17 },
+              sub: { fontSize: 10, color: subClr },
             },
           },
           data: [{ value: 1 }],
         },
         {
           type: 'pie',
-          radius: ['52%', '90%'],
+          radius: ['44%', '64%'],
           padAngle: 2,
           avoidLabelOverlap: true,
           label: {
             show: true,
-            position: 'inside',
-            fontSize: 10,
+            position: 'outside',
+            fontSize: 10.5,
             fontWeight: 700,
-            color: '#ffffff',
-            textBorderColor: 'rgba(11, 19, 43, 0.65)',
-            textBorderWidth: 2,
+            color: fg,
             formatter: (p: any) => `${Number(p.percent || 0).toFixed(1).replace('.', ',')}%`,
           },
-          labelLine: { show: false },
+          labelLine: { show: true, length: 9, length2: 7 },
           data: d.mix_flores.map((m) => ({
             name: m.tipo_flor,
             value: m.tallos,
