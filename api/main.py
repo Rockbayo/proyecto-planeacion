@@ -522,6 +522,52 @@ def get_m02_precision(
     })
 
 
+_M02_AUTO_CAL_PENDING = {"piloto": False, "recepcion": False}
+
+
+def _ejecutar_calibracion_ml(db: Session, iteraciones: Optional[int] = None) -> dict:
+    from app.services.calibracion_service import (
+        ejecutar_iteraciones_segmentadas_por_flor,
+        generar_grilla_calibracion,
+        guardar_parametros_calibrados,
+        inicializar_o_cargar_datalake,
+    )
+    from app.core.config_provider import get_config, invalidate_config_cache
+
+    gob_iter = int(getattr(get_config(db).gobernanza, "iteraciones_calibracion", 2000) or 2000)
+    num_iter = int(iteraciones or max(2000, gob_iter))
+    df_wf = inicializar_o_cargar_datalake(db=db)
+    df_target = df_wf[df_wf["Estimado_Proyectado"] > 0]
+    if df_target.empty:
+        df_target = df_wf
+    df_opt_input = df_target.rename(columns={
+        "Real_Recepcionado": "Tallos_Recepcionados",
+        "Estimado_Proyectado": "Tallos_Estimados",
+        "Semana": "Semana_Estimada",
+    })
+    alphas_grid, ciclos_grid = generar_grilla_calibracion(num_iter)
+    res_opt = ejecutar_iteraciones_segmentadas_por_flor(
+        db, df_opt_input, grid_alphas=alphas_grid, grid_ciclos=ciclos_grid
+    )
+    guardar_parametros_calibrados(res_opt.get("resultado", res_opt))
+    invalidate_config_cache()
+    return {"ok": True, "iteraciones": num_iter, "calibracion": cargar_parametros_calibrados()}
+
+
+def _registrar_carga_y_autocalibrar(tipo: str, db: Session) -> dict:
+    _M02_AUTO_CAL_PENDING[tipo] = True
+    if _M02_AUTO_CAL_PENDING["piloto"] and _M02_AUTO_CAL_PENDING["recepcion"]:
+        _M02_AUTO_CAL_PENDING["piloto"] = False
+        _M02_AUTO_CAL_PENDING["recepcion"] = False
+        try:
+            cal_res = _ejecutar_calibracion_ml(db)
+            return {"ejecutada": True, "iteraciones": cal_res["iteraciones"]}
+        except Exception as exc:
+            return {"ejecutada": False, "error": str(exc)}
+    faltante = "recepcion" if not _M02_AUTO_CAL_PENDING["recepcion"] else "piloto"
+    return {"ejecutada": False, "pendiente": faltante}
+
+
 @app.post("/api/m02/recepcion/upload")
 async def post_m02_recepcion_upload(
     file: UploadFile = File(...),
@@ -540,7 +586,14 @@ async def post_m02_recepcion_upload(
                 conciliaciones.append(conciliar_per4_con_recepcion_diaria(str(sem), db=db))
         except Exception as exc_c:
             conciliaciones = [{"status": "warning", "mensaje": str(exc_c)}]
-        return _clean_val({"ok": True, "archivo": file.filename, "resumen": res, "conciliacion_per4": conciliaciones})
+        cal_auto = _registrar_carga_y_autocalibrar("recepcion", db)
+        return _clean_val({
+            "ok": True,
+            "archivo": file.filename,
+            "resumen": res,
+            "conciliacion_per4": conciliaciones,
+            "calibracion_auto": cal_auto,
+        })
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -583,10 +636,12 @@ async def post_m02_piloto_upload(
         res_pil = parsear_y_guardar_reporte_piloto(content, file.filename or "piloto.xlsx", db=db)
         res_his = integrar_lotes_camas_piloto(content, db)
         invalidate_all_sop_caches()
+        cal_auto = _registrar_carga_y_autocalibrar("piloto", db)
         return _clean_val({
             "ok": True,
             "archivo": file.filename,
             "mensaje": f"{res_pil.get('mensaje', '')} | {res_his.get('mensaje', '')}".strip(" |"),
+            "calibracion_auto": cal_auto,
         })
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -594,33 +649,8 @@ async def post_m02_piloto_upload(
 
 @app.post("/api/m02/calibrar")
 def post_m02_calibrar(payload: dict = Body(default={}), db: Session = Depends(get_db)):
-    from app.services.calibracion_service import (
-        ejecutar_iteraciones_segmentadas_por_flor,
-        generar_grilla_calibracion,
-        guardar_parametros_calibrados,
-        inicializar_o_cargar_datalake,
-    )
-    from app.core.config_provider import get_config, invalidate_config_cache
-
-    gob_iter = int(getattr(get_config(db).gobernanza, "iteraciones_calibracion", 2000) or 2000)
-    num_iter = int(payload.get("iteraciones") or max(2000, gob_iter))
     try:
-        df_wf = inicializar_o_cargar_datalake(db=db)
-        df_target = df_wf[df_wf["Estimado_Proyectado"] > 0]
-        if df_target.empty:
-            df_target = df_wf
-        df_opt_input = df_target.rename(columns={
-            "Real_Recepcionado": "Tallos_Recepcionados",
-            "Estimado_Proyectado": "Tallos_Estimados",
-            "Semana": "Semana_Estimada",
-        })
-        alphas_grid, ciclos_grid = generar_grilla_calibracion(num_iter)
-        res_opt = ejecutar_iteraciones_segmentadas_por_flor(
-            db, df_opt_input, grid_alphas=alphas_grid, grid_ciclos=ciclos_grid
-        )
-        guardar_parametros_calibrados(res_opt.get("resultado", res_opt))
-        invalidate_config_cache()
-        return _clean_val({"ok": True, "iteraciones": num_iter, "calibracion": cargar_parametros_calibrados()})
+        return _clean_val(_ejecutar_calibracion_ml(db, payload.get("iteraciones")))
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

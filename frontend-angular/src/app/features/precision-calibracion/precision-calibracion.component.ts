@@ -124,7 +124,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
         </div>
         <div class="strip-actions">
           <button type="button" class="apex-btn primary" [disabled]="calLoading()" (click)="calibrar()">
-            {{ calLoading() ? 'Calibrando...' : 'Calibrar ML (400 iter.)' }}
+            {{ calLoading() ? 'Calibrando...' : 'Calibrar ML (2.000 iter.)' }}
           </button>
           <button type="button" class="apex-btn" [disabled]="calLoading()" (click)="restablecer()">Restablecer</button>
         </div>
@@ -357,11 +357,25 @@ export class PrecisionCalibracionComponent implements OnInit {
     this.cargar();
   }
 
+  private formatCalAutoMsg(base: string, cal: any): string {
+    if (cal?.ejecutada) {
+      return `${base} · Calibración ML automática ejecutada (${fmtInt(cal.iteraciones || 2000)} iter.)`;
+    }
+    if (cal?.pendiente === 'recepcion') {
+      return `${base} · Falta Recepción Diaria para calibrar automáticamente`;
+    }
+    if (cal?.pendiente === 'piloto') {
+      return `${base} · Falta Camas Piloto para calibrar automáticamente`;
+    }
+    return base;
+  }
+
   onUploadPiloto(file: File): void {
     this.uploadMsg.set('Integrando Camas Piloto ' + file.name + '...');
     this.api.uploadCamasPiloto(file).subscribe({
       next: res => {
-        this.uploadMsg.set(res.mensaje || `Camas Piloto integradas: ${res.archivo}`);
+        const base = res.mensaje || `Camas Piloto integradas: ${res.archivo}`;
+        this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
         this.api.getM02Precision().subscribe(r => this.data.set(r));
       },
       error: () => this.uploadMsg.set('Error al procesar Camas Piloto'),
@@ -373,7 +387,8 @@ export class PrecisionCalibracionComponent implements OnInit {
     this.api.uploadRecepcionDiaria(file).subscribe({
       next: res => {
         const concOk = Array.isArray(res.conciliacion_per4) && res.conciliacion_per4.some((c: any) => c?.status === 'success');
-        this.uploadMsg.set(concOk ? `Ingesta completada: ${res.archivo} · PER4 conciliado automáticamente` : `Ingesta completada: ${res.archivo}`);
+        const base = concOk ? `Ingesta completada: ${res.archivo} · PER4 conciliado` : `Ingesta completada: ${res.archivo}`;
+        this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
         this.api.getM02Precision().subscribe(r => this.data.set(r));
       },
       error: () => this.uploadMsg.set('Error al procesar archivo Excel'),

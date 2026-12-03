@@ -37,10 +37,10 @@ export class SopApiService {
     );
   }
 
-  uploadRecepcionDiaria(file: File): Observable<{ ok: boolean; archivo: string; resumen: any; conciliacion_per4?: any[] }> {
+  uploadRecepcionDiaria(file: File): Observable<{ ok: boolean; archivo: string; resumen: any; conciliacion_per4?: any[]; calibracion_auto?: any }> {
     const form = new FormData();
     form.append('file', file);
-    return this.http.post<{ ok: boolean; archivo: string; resumen: any; conciliacion_per4?: any[] }>(
+    return this.http.post<{ ok: boolean; archivo: string; resumen: any; conciliacion_per4?: any[]; calibracion_auto?: any }>(
       `${this.baseUrl}/m02/recepcion/upload`,
       form
     );
