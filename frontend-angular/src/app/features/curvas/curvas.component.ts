@@ -46,50 +46,56 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           }
         </div>
 
-        <div class="subtabs-bar">
-          <button type="button" [class.active]="tab() === 'analisis'" (click)="tab.set('analisis')">Análisis por Flor y Periodo</button>
-          <button type="button" [class.active]="tab() === 'catalogo'" (click)="tab.set('catalogo')">Catálogo Analizado &amp; Curvas</button>
-          <button type="button" [class.active]="tab() === 'labores'" (click)="tab.set('labores')">Labores en Cultivo</button>
-          <button type="button" [class.active]="tab() === 'perdidas'" (click)="tab.set('perdidas')">Calidad &amp; Pérdidas (Piloto)</button>
+        <div class="subtabs-wrap">
+          <div class="subtabs-bar">
+            <button type="button" [class.active]="tab() === 'analisis'" (click)="tab.set('analisis')">Análisis por Flor y Periodo</button>
+            <button type="button" [class.active]="tab() === 'catalogo'" (click)="tab.set('catalogo')">Catálogo Analizado &amp; Curvas</button>
+            <button type="button" [class.active]="tab() === 'labores'" (click)="tab.set('labores')">Labores en Cultivo</button>
+            <button type="button" [class.active]="tab() === 'perdidas'" (click)="tab.set('perdidas')">Calidad &amp; Pérdidas (Piloto)</button>
+          </div>
+          <div class="tab-tools">
+            <select class="apex-select" [ngModel]="florFiltro()" (ngModelChange)="setFlor($event)" title="Filtro global por tipo de flor">
+              <option value="">Todas las flores</option>
+              @for (fl of d.por_flor || []; track fl.flor) {
+                <option [value]="fl.flor">{{ fl.flor }}</option>
+              }
+            </select>
+            <label class="fld-inline">
+              <span>Desde</span>
+              <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="semDesde.set($event); cargar()">
+                @for (s of d.analisis?.semanas_disponibles || []; track s) {
+                  <option [value]="s">S{{ s }}</option>
+                }
+              </select>
+            </label>
+            <label class="fld-inline">
+              <span>Hasta</span>
+              <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="semHasta.set($event); cargar()">
+                @for (s of d.analisis?.semanas_disponibles || []; track s) {
+                  <option [value]="s">S{{ s }}</option>
+                }
+              </select>
+            </label>
+            <button type="button" class="apex-btn" (click)="verUltimoMes()">Último Mes</button>
+            <button type="button" class="apex-btn" (click)="verTodoHistorico()">Todo</button>
+            @if (tab() === 'analisis') {
+              <div class="apex-segmented">
+                <button type="button" [class.active]="vistaAnalisis() === 'flor'" (click)="vistaAnalisis.set('flor')">Por Flor</button>
+                <button type="button" [class.active]="vistaAnalisis() === 'variedad'" (click)="vistaAnalisis.set('variedad')">Por Variedad</button>
+              </div>
+              @if (vistaAnalisis() === 'variedad') {
+                <select class="apex-select" [ngModel]="selected()?.nombre || ''" (ngModelChange)="seleccionarPorNombre($event)">
+                  @for (v of catalogoFiltrado(); track v.id) {
+                    <option [value]="v.nombre">{{ v.nombre }} ({{ v.flor }})</option>
+                  }
+                </select>
+              }
+            }
+          </div>
         </div>
 
         @if (tab() === 'analisis') {
           <div class="curvas-flex">
-            <div class="apex-card toolbar-card">
-              <div class="tools" style="justify-content: space-between; width: 100%;">
-                <div class="tools">
-                  <label class="fld-inline">
-                    <span>Desde</span>
-                    <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="semDesde.set($event); cargar()">
-                      @for (s of d.analisis?.semanas_disponibles || []; track s) {
-                        <option [value]="s">S{{ s }}</option>
-                      }
-                    </select>
-                  </label>
-                  <label class="fld-inline">
-                    <span>Hasta</span>
-                    <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="semHasta.set($event); cargar()">
-                      @for (s of d.analisis?.semanas_disponibles || []; track s) {
-                        <option [value]="s">S{{ s }}</option>
-                      }
-                    </select>
-                  </label>
-                  <button type="button" class="apex-btn" (click)="verUltimoMes()">Último Mes</button>
-                  <button type="button" class="apex-btn" (click)="verTodoHistorico()">Todo</button>
-                  @if (vistaAnalisis() === 'variedad') {
-                    <select class="apex-select" [ngModel]="selected()?.nombre || ''" (ngModelChange)="seleccionarPorNombre($event)">
-                      @for (v of d.catalogo; track v.id) {
-                        <option [value]="v.nombre">{{ v.nombre }} ({{ v.flor }})</option>
-                      }
-                    </select>
-                  }
-                </div>
-                <div class="apex-segmented">
-                  <button type="button" [class.active]="vistaAnalisis() === 'flor'" (click)="vistaAnalisis.set('flor')">Por Tipo de Flor</button>
-                  <button type="button" [class.active]="vistaAnalisis() === 'variedad'" (click)="vistaAnalisis.set('variedad')">Por Variedad</button>
-                </div>
-              </div>
-            </div>
 
             <app-ibcs-chart-wrapper
               class="fill-chart"
@@ -113,7 +119,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </thead>
                   <tbody>
                     @for (r of d.analisis?.resumen_flor || []; track r.flor) {
-                      <tr class="click-row" [class.sel-row]="florAnalisis() === r.flor" (click)="toggleFlorAnalisis(r.flor)">
+                      <tr class="click-row" [class.sel-row]="florFiltro() === r.flor" (click)="toggleFlorAnalisis(r.flor)">
                         <td><strong>{{ r.flor }}</strong></td>
                         <td class="num">{{ fmtInt(r.ciclos) }}</td>
                         <td class="num">{{ fmtInt(r.plantas) }}</td>
@@ -130,7 +136,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     }
                   </tbody>
                   <tfoot>
-                    <tr class="tot-row click-row" (click)="florAnalisis.set('')">
+                    <tr class="tot-row click-row" (click)="setFlor('')">
                       <td><strong>TOTAL / PROMEDIO</strong></td>
                       <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.ciclos) }}</strong></td>
                       <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.plantas) }}</strong></td>
@@ -385,16 +391,20 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .head-actions { display: flex; align-items: center; gap: 10px; }
+    .subtabs-wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+    }
     .subtabs-bar {
-      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
+      display: flex; gap: 18px; flex-wrap: wrap;
       button {
         background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
         font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
+    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     .curvas-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
-    .toolbar-card { padding: 8px 14px; }
     .fld-inline {
       display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
     }
@@ -478,7 +488,7 @@ export class CurvasComponent implements OnInit {
         };
       }
     }
-    const fa = this.florAnalisis();
+    const fa = this.florFiltro();
     if (fa) {
       const rf = (d?.analisis?.resumen_flor || []).find((r: any) => r.flor === fa);
       if (rf) {
@@ -499,12 +509,14 @@ export class CurvasComponent implements OnInit {
 
   readonly lotesFiltrados = computed(() => {
     const rows = this.data()?.perdidas?.lotes || [];
+    const fl = this.florFiltro();
     const q = this.perdQuery().trim().toLowerCase();
-    if (!q) return rows;
     return rows.filter((l: any) =>
-      String(l.variedad || '').toLowerCase().includes(q) ||
-      String(l.flor || '').toLowerCase().includes(q) ||
-      String(l.bloque || '').toLowerCase().includes(q)
+      (!fl || l.flor === fl) &&
+      (!q ||
+        String(l.variedad || '').toLowerCase().includes(q) ||
+        String(l.flor || '').toLowerCase().includes(q) ||
+        String(l.bloque || '').toLowerCase().includes(q))
     );
   });
 
@@ -519,7 +531,7 @@ export class CurvasComponent implements OnInit {
   });
 
   toggleFlorAnalisis(fl: string): void {
-    this.florAnalisis.set(this.florAnalisis() === fl ? '' : fl);
+    this.setFlor(this.florFiltro() === fl ? '' : fl);
   }
 
   readonly coloresDisponibles = computed(() => {
@@ -558,21 +570,21 @@ export class CurvasComponent implements OnInit {
 
   readonly desbFiltrado = computed(() => {
     const rows = this.data()?.labores?.desbotone || [];
+    const fl = this.florFiltro();
     const q = this.laborQuery().trim().toLowerCase();
-    if (!q) return rows;
     return rows.filter((r: any) =>
-      String(r.variedad || '').toLowerCase().includes(q) ||
-      String(r.bloque || '').toLowerCase().includes(q)
+      (!fl || !r.flor || r.flor === fl) &&
+      (!q || String(r.variedad || '').toLowerCase().includes(q) || String(r.bloque || '').toLowerCase().includes(q))
     );
   });
 
   readonly arrFiltrado = computed(() => {
     const rows = this.data()?.labores?.arranques || [];
+    const fl = this.florFiltro();
     const q = this.laborQuery().trim().toLowerCase();
-    if (!q) return rows;
     return rows.filter((r: any) =>
-      String(r.variedad || '').toLowerCase().includes(q) ||
-      String(r.bloque || '').toLowerCase().includes(q)
+      (!fl || !r.flor || r.flor === fl) &&
+      (!q || String(r.variedad || '').toLowerCase().includes(q) || String(r.bloque || '').toLowerCase().includes(q))
     );
   });
 
@@ -606,7 +618,7 @@ export class CurvasComponent implements OnInit {
       xAxis: { type: 'category', data: dias.map(dv => `${dv}`), name: 'Días de Vida (desde siembra)', nameLocation: 'middle', nameGap: 20, nameTextStyle: { color: axisClr, fontSize: 10.5 }, axisLabel: { color: axisClr } },
       yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: Object.keys(cf)
-        .filter(fl => !this.florAnalisis() || fl === this.florAnalisis())
+        .filter(fl => !this.florFiltro() || fl === this.florFiltro())
         .map(fl => ({
           name: fl,
           type: 'line',
