@@ -239,21 +239,15 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
             <div class="tpl-drop">
               <label class="apex-btn" style="cursor: pointer;">
                 Seleccionar archivo(s) .xlsx / .xls
-                <input type="file" multiple accept=".xlsx,.xls" (change)="onTemplatesSelected($event)" style="display: none;" />
+                <input #tplFileInput type="file" multiple accept=".xlsx,.xls" (change)="onTemplatesSelected($event)" style="display: none;" />
               </label>
               <p class="card-sub" style="margin: 0;">
                 {{ selectedFiles().length ? selectedFiles().length + ' archivo(s) listo(s): ' + selectedFileNames() : 'Ningún archivo seleccionado · Formato ' + tipoPlantilla() }}
               </p>
               <div class="header-actions">
-                <button type="button" class="apex-btn apex-btn-primary" [disabled]="!selectedFiles().length || tplLoading()" (click)="procesarPlantillas()">
+                <button type="button" class="apex-btn apex-btn-primary" [disabled]="!selectedFiles().length || tplLoading()" (click)="procesarPlantillas(tplFileInput)">
                   {{ tplLoading() ? 'Procesando Plantillas...' : 'Procesar y Descargar Plantillas ' + tipoPlantilla() }}
                 </button>
-                @if (readyTemplates().length) {
-                  <button type="button" class="apex-btn" (click)="descargarPlantillasEscalonadas()">
-                    Volver a descargar ({{ readyTemplates().length }})
-                  </button>
-                }
-                <button type="button" class="apex-btn" [disabled]="!selectedFiles().length" (click)="selectedFiles.set([]); readyTemplates.set([]); tplMsg.set('')">Limpiar</button>
               </div>
               @if (tplMsg()) { <app-status-badge [label]="tplMsg()" status="optimal" [dot]="true" /> }
             </div>
@@ -625,12 +619,11 @@ export class BalanceSopComponent implements OnInit {
     return norm === target || `S${norm}` === target;
   }
 
-  procesarPlantillas(): void {
+  procesarPlantillas(fileInput?: HTMLInputElement): void {
     const files = this.selectedFiles();
     if (!files.length) return;
     this.tplLoading.set(true);
     this.tplMsg.set('');
-    this.readyTemplates.set([]);
     this.api.procesarPlantillasM03(files).subscribe({
       next: res => {
         this.tplLoading.set(false);
@@ -643,26 +636,22 @@ export class BalanceSopComponent implements OnInit {
             blob: new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
           };
         });
-        this.readyTemplates.set(list);
-        this.descargarPlantillasEscalonadas();
+        list.forEach((item, idx) => {
+          setTimeout(() => {
+            const url = URL.createObjectURL(item.blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = item.filename;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }, idx * 500);
+        });
+        this.selectedFiles.set([]);
+        if (fileInput) fileInput.value = '';
         this.setHorizonte(this.data()?.horizonte ?? 52, this.modo());
         this.tplMsg.set(`${list.length} plantilla(s) descargadas · PER4 congelado automáticamente`);
       },
       error: () => { this.tplLoading.set(false); this.tplMsg.set('Error al procesar plantillas'); },
-    });
-  }
-
-  descargarPlantillasEscalonadas(): void {
-    const list = this.readyTemplates();
-    list.forEach((item, idx) => {
-      setTimeout(() => {
-        const url = URL.createObjectURL(item.blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = item.filename;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }, idx * 500);
     });
   }
 
