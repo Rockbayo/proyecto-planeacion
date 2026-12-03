@@ -533,7 +533,14 @@ async def post_m02_recepcion_upload(
     try:
         df_parsed = parsear_reporte_recepcion_xls(buf)
         res = guardar_recepcion_diaria_sqlite(df_parsed, db=db)
-        return _clean_val({"ok": True, "archivo": file.filename, "resumen": res})
+        conciliaciones = []
+        try:
+            from app.services.recepcion_diaria_service import conciliar_per4_con_recepcion_diaria
+            for sem in (res.get("semanas_detectadas") or []):
+                conciliaciones.append(conciliar_per4_con_recepcion_diaria(str(sem), db=db))
+        except Exception as exc_c:
+            conciliaciones = [{"status": "warning", "mensaje": str(exc_c)}]
+        return _clean_val({"ok": True, "archivo": file.filename, "resumen": res, "conciliacion_per4": conciliaciones})
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

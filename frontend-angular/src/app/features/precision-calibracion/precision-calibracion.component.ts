@@ -1,5 +1,4 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -13,7 +12,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
 @Component({
   selector: 'app-precision-calibracion',
   standalone: true,
-  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, FileDropzoneComponent],
+  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, FileDropzoneComponent],
   template: `
     <div class="apex-page-header">
       <div>
@@ -102,27 +101,6 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           [height]="225" />
       </div>
 
-      @if (inconsistencias().length > 0) {
-        <div class="alert-inconsistencia">
-          <div class="alert-text">
-            <strong>⚠ Diferencia detectada en {{ inconsistencias()[0]['Semana'] }}:</strong>
-            Recepción Diaria ({{ fmtInt(inconsistencias()[0]['Recepción Diaria (Real)']) }}) vs PER4 ({{ fmtInt(inconsistencias()[0]['PER 4 (Webflowers)']) }})
-            · Dif: <strong>{{ fmtInt(inconsistencias()[0]['Diferencia (PER4 - Diaria)']) }}</strong> ({{ fmtDec1(inconsistencias()[0]['Desviación %']) }}%)
-            @if (inconsistencias().length > 1) {
-              <span> · +{{ inconsistencias().length - 1 }} semana(s)</span>
-            }
-          </div>
-          <div class="alert-actions">
-            <select class="apex-input" [(ngModel)]="semConciliar">
-              @for (inc of inconsistencias(); track inc['Semana']) {
-                <option [value]="inc['Semana']">{{ inc['Semana'] }}</option>
-              }
-            </select>
-            <button type="button" class="apex-btn primary" (click)="conciliar()">Conciliar {{ semConciliar }} con Real</button>
-          </div>
-        </div>
-      }
-
       @if (uploadMsg()) {
         <div class="strip-toast">
           <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
@@ -139,15 +117,9 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
             (fileSelected)="onUploadPiloto($event)" />
           <app-file-dropzone
             [compact]="true"
-            accept=".xls,.xlsx,.csv"
-            title="Cumplimiento PER4"
-            subtitle=".xls / .xlsx / .csv"
-            (fileSelected)="onUploadPer4($event)" />
-          <app-file-dropzone
-            [compact]="true"
             accept=".xls,.xlsx"
             title="Recepción Diaria"
-            subtitle=".xls / .xlsx"
+            subtitle=".xls / .xlsx (auto-concilia PER4)"
             (fileSelected)="onUpload($event)" />
         </div>
         <div class="strip-actions">
@@ -155,8 +127,6 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
             {{ calLoading() ? 'Calibrando...' : 'Calibrar ML (400 iter.)' }}
           </button>
           <button type="button" class="apex-btn" [disabled]="calLoading()" (click)="restablecer()">Restablecer</button>
-          <input type="text" class="apex-input" placeholder="Semana (ej. 202649)" [(ngModel)]="semConciliar" style="width: 104px;" />
-          <button type="button" class="apex-btn" (click)="conciliar()">Conciliar</button>
         </div>
       </div>
 
@@ -200,21 +170,6 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     .card-title { margin: 0; font-size: 14.5px; font-weight: 600; }
     .card-sub { margin: 2px 0 10px; font-size: 12px; color: var(--apex-muted-fg); }
     .section-gap { margin-top: 12px; }
-    .alert-inconsistencia {
-      margin-top: 10px;
-      padding: 8px 14px;
-      border-radius: 8px;
-      border: 1px solid rgba(245, 158, 11, 0.45);
-      background: rgba(245, 158, 11, 0.12);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      font-size: 12.5px;
-      color: var(--apex-fg);
-    }
-    .alert-actions { display: flex; align-items: center; gap: 8px; }
     .strip-toast { display: flex; justify-content: flex-end; margin: 8px 0 6px; }
     .ingest-strip {
       padding: 6px 12px;
@@ -230,9 +185,9 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     }
     .strip-uploads {
       display: grid;
-      grid-template-columns: repeat(3, minmax(170px, 1fr));
+      grid-template-columns: repeat(2, minmax(180px, 1fr));
       gap: 8px;
-      flex: 1 1 560px;
+      flex: 1 1 420px;
     }
     .strip-actions {
       display: flex;
@@ -266,24 +221,10 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly uploadMsg = signal('');
   readonly calLoading = signal(false);
   readonly florYoy = signal('');
-  semConciliar = (() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 7);
-    const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-    tmp.setUTCDate(tmp.getUTCDate() + 4 - (tmp.getUTCDay() || 7));
-    const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
-    const weekNo = Math.ceil((((tmp.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-    return `${tmp.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
-  })();
 
   readonly fmtInt = fmtInt;
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;
-
-  readonly inconsistencias = computed<any[]>(() => {
-    const d: any = this.data();
-    return d?.auditoria_consistencia?.inconsistencias || [];
-  });
 
   readonly yoyData = computed<any>(() => {
     const d: any = this.data();
@@ -408,10 +349,6 @@ export class PrecisionCalibracionComponent implements OnInit {
   cargar(): void {
     this.api.getM02Precision(this.florYoy() || undefined).subscribe((res: any) => {
       this.data.set(res);
-      const incs = res?.auditoria_consistencia?.inconsistencias || [];
-      if (incs.length && !incs.some((x: any) => x.Semana === this.semConciliar)) {
-        this.semConciliar = incs[0].Semana;
-      }
     });
   }
 
@@ -431,22 +368,12 @@ export class PrecisionCalibracionComponent implements OnInit {
     });
   }
 
-  onUploadPer4(file: File): void {
-    this.uploadMsg.set('Procesando PER4 ' + file.name + '...');
-    this.api.uploadPer4Cumplimiento(file).subscribe({
-      next: res => {
-        this.uploadMsg.set(`PER4 integrado (${res.semana}): +${res.nuevos} registros (histórico: ${res.total_historico})`);
-        this.api.getM02Precision().subscribe(r => this.data.set(r));
-      },
-      error: () => this.uploadMsg.set('Error al procesar archivo PER4'),
-    });
-  }
-
   onUpload(file: File): void {
     this.uploadMsg.set('Procesando ' + file.name + '...');
     this.api.uploadRecepcionDiaria(file).subscribe({
       next: res => {
-        this.uploadMsg.set(`Ingesta completada: ${res.archivo}`);
+        const concOk = Array.isArray(res.conciliacion_per4) && res.conciliacion_per4.some((c: any) => c?.status === 'success');
+        this.uploadMsg.set(concOk ? `Ingesta completada: ${res.archivo} · PER4 conciliado automáticamente` : `Ingesta completada: ${res.archivo}`);
         this.api.getM02Precision().subscribe(r => this.data.set(r));
       },
       error: () => this.uploadMsg.set('Error al procesar archivo Excel'),
@@ -478,18 +405,6 @@ export class PrecisionCalibracionComponent implements OnInit {
         this.api.getM02Precision().subscribe(r => this.data.set(r));
       },
       error: () => this.calLoading.set(false),
-    });
-  }
-
-  conciliar(): void {
-    if (!this.semConciliar.trim()) return;
-    this.uploadMsg.set(`Conciliando ${this.semConciliar}...`);
-    this.api.conciliarSemanaRecepcion(this.semConciliar.trim()).subscribe({
-      next: () => {
-        this.uploadMsg.set(`Semana ${this.semConciliar} conciliada con Recepción Diaria`);
-        this.cargar();
-      },
-      error: () => this.uploadMsg.set('No se pudo conciliar la semana indicada'),
     });
   }
 }

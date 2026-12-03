@@ -1295,6 +1295,27 @@ def conciliar_per4_con_recepcion_diaria(
         if not rows_real:
             return {"status": "warning", "mensaje": f"No hay registros de Recepción Diaria para {sem_tag}."}
 
+        # Consultar snapshot PER4 congelado para semana_objetivo (corte más reciente disponible)
+        per4_map: Dict[str, float] = {}
+        try:
+            corte_row = db.execute(text(
+                "SELECT semana_corte FROM snapshots_proyeccion_per4 "
+                "WHERE UPPER(semana_objetivo) = :sem_tag "
+                "ORDER BY semana_corte DESC LIMIT 1"
+            ), {"sem_tag": sem_tag}).fetchone()
+            if corte_row and corte_row[0]:
+                rows_snap = db.execute(text(
+                    "SELECT LOWER(TRIM(variedad)) AS v_low, SUM(tallos_proyectados) AS est "
+                    "FROM snapshots_proyeccion_per4 "
+                    "WHERE UPPER(semana_objetivo) = :sem_tag AND semana_corte = :corte "
+                    "GROUP BY LOWER(TRIM(variedad))"
+                ), {"sem_tag": sem_tag, "corte": corte_row[0]}).fetchall()
+                for v_l, est_s in rows_snap:
+                    if v_l:
+                        per4_map[str(v_l)] = float(est_s or 0.0)
+        except Exception:
+            pass
+
         # Catálogo maestro de variedades para enriquecer Flor/Color si falta en Data Lake
         from app.models.models import Variedad
         vars_cat = {
@@ -1323,20 +1344,24 @@ def conciliar_per4_con_recepcion_diaria(
             if existing:
                 row_id, est_val = existing
                 est_f = float(est_val or 0.0)
+                if est_f <= 0 and v_low in per4_map:
+                    est_f = per4_map[v_low]
                 bal_pct = round((t_val / est_f * 100.0), 2) if est_f > 0 else 100.0
                 db.execute(text(
                     "UPDATE datalake_ejecuciones "
-                    "SET real_recepcionado = :real, balance_pct = :bal, fuente = 'CONCILIADO_RECEPCION_DIARIA', fecha_registro = :fec "
+                    "SET real_recepcionado = :real, estimado_proyectado = :est, balance_pct = :bal, fuente = 'CONCILIADO_RECEPCION_DIARIA', fecha_registro = :fec "
                     "WHERE id = :rid"
-                ), {"real": t_val, "bal": bal_pct, "fec": ahora_str, "rid": row_id})
+                ), {"real": t_val, "est": est_f, "bal": bal_pct, "fec": ahora_str, "rid": row_id})
                 actualizados += 1
             else:
                 v_can, fl_can, col_can = vars_cat.get(v_low, (str(var_nom).strip(), "Estándar", "Mix"))
+                est_f = per4_map.get(v_low, 0.0)
+                bal_pct = round((t_val / est_f * 100.0), 2) if est_f > 0 else 100.0
                 db.execute(text(
                     "INSERT INTO datalake_ejecuciones "
                     "(semana, flor, color, variedad, real_recepcionado, estimado_proyectado, balance_pct, fuente, fecha_registro) "
-                    "VALUES (:sem, :fl, :col, :var, :real, 0.0, 100.0, 'CONCILIADO_RECEPCION_DIARIA', :fec)"
-                ), {"sem": sem_clean, "fl": fl_can, "col": col_can, "var": v_can, "real": t_val, "fec": ahora_str})
+                    "VALUES (:sem, :fl, :col, :var, :real, :est, :bal, 'CONCILIADO_RECEPCION_DIARIA', :fec)"
+                ), {"sem": sem_clean, "fl": fl_can, "col": col_can, "var": v_can, "real": t_val, "est": est_f, "bal": bal_pct, "fec": ahora_str})
                 insertados += 1
 
         db.commit()
