@@ -6,17 +6,17 @@ import { SopApiService } from '../services/sop-api.service';
 import { AuthService } from '../services/auth.service';
 
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
-  'dashboard-sop': { title: 'Resumen Ejecutivo S&OP', subtitle: 'Proyección consolidada en 3 tramos, ocupación y cobertura corto plazo' },
-  'balance-sop': { title: 'Balance S&OP (Oferta vs Plan Maestro)', subtitle: 'Proyección biológica en 3 tramos, matriz por variedad, brechas (SKU) y plantillas PER13 / PER52' },
-  'precision-calibracion': { title: 'Precisión & Calibración ML', subtitle: 'WAPE vigente por tipo de flor (meta IBCS ≤ 18,0%), telemetría GDD e ingesta por cama' },
-  'capacidad-ocupacion': { title: 'Capacidad & Ocupación Física de Camas', subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual' },
-  'enraizamiento': { title: 'Enraizamiento & Propagación', subtitle: 'Control semanal de recepción, plano operativo, clavado real y trasplante' },
-  'pedido-mva': { title: 'Pedido Mensual (MVA) & Abastecimiento', subtitle: 'Gestión de pedidos firmes (+24 sem), ajustes reactivos y conciliación S&OP' },
-  'corte-diario': { title: 'Corte Diario & Distribución por Temporadas', subtitle: 'Programación diaria de cosecha y balance estacional (52 semanas)' },
-  'curvas': { title: 'Curvas Fenológicas & Catálogo de Variedades', subtitle: 'Curvas calibradas, ficha fenológica y auditoría piloto' },
-  'actas': { title: 'Actas & Plan Maestro Aprobado', subtitle: 'Gobernanza de Plan Maestro y mezclas varietales (MVA)' },
-  'parametrizacion': { title: 'Parametrización y Gobernanza', subtitle: 'Identidad corporativa, cultivos y fenología, infraestructura, mano de obra y reglas S&OP' },
-  'usuarios': { title: 'Gestión de Usuarios & Roles RBAC', subtitle: 'Directorio de cuentas, asignación de credenciales, matriz de permisos y bitácora SSOT' },
+  'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Proyección consolidada en 3 tramos, ocupación y cobertura corto plazo' },
+  'balance-sop': { title: 'Balance Oferta vs Demanda', subtitle: 'Proyección biológica en 3 tramos, matriz por variedad, brechas (SKU) y plantillas PER13 / PER52' },
+  'precision-calibracion': { title: 'Calibración & Precisión', subtitle: 'WAPE vigente por tipo de flor (meta IBCS ≤ 18,0%), telemetría GDD e ingesta por cama' },
+  'capacidad-ocupacion': { title: 'Capacidad & Ocupación', subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual' },
+  'enraizamiento': { title: 'Enraizamiento', subtitle: 'Control semanal de recepción, plano operativo, clavado real y trasplante' },
+  'pedido-mva': { title: 'Abastecimiento MVA', subtitle: 'Gestión de pedidos firmes (+24 sem), ajustes reactivos y conciliación S&OP' },
+  'corte-diario': { title: 'Cosecha & Corte Diario', subtitle: 'Programación diaria de cosecha y balance estacional (52 semanas)' },
+  'curvas': { title: 'Curvas Fenológicas', subtitle: 'Curvas calibradas, ficha fenológica y auditoría piloto' },
+  'actas': { title: 'Plan Maestro & MVA', subtitle: 'Gobernanza de Plan Maestro y mezclas varietales (MVA)' },
+  'parametrizacion': { title: 'Configuración Finca', subtitle: 'Identidad corporativa, cultivos y fenología, infraestructura, mano de obra y reglas S&OP' },
+  'usuarios': { title: 'Usuarios & Roles', subtitle: 'Directorio de cuentas, asignación de credenciales, matriz de permisos y bitácora SSOT' },
 };
 
 @Component({
