@@ -60,42 +60,46 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 <option [value]="fl.flor">{{ fl.flor }}</option>
               }
             </select>
-            <label class="fld-inline">
-              <span>Desde</span>
-              <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="semDesde.set($event); cargar()">
-                @for (s of d.analisis?.semanas_disponibles || []; track s) {
-                  <option [value]="s">S{{ s }}</option>
-                }
-              </select>
-            </label>
-            <label class="fld-inline">
-              <span>Hasta</span>
-              <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="semHasta.set($event); cargar()">
-                @for (s of d.analisis?.semanas_disponibles || []; track s) {
-                  <option [value]="s">S{{ s }}</option>
-                }
-              </select>
-            </label>
-            <button type="button" class="apex-btn" (click)="verUltimoMes()">Último Mes</button>
-            <button type="button" class="apex-btn" (click)="verTodoHistorico()">Todo</button>
-            @if (tab() === 'analisis') {
-              <div class="apex-segmented">
-                <button type="button" [class.active]="vistaAnalisis() === 'flor'" (click)="vistaAnalisis.set('flor')">Por Flor</button>
-                <button type="button" [class.active]="vistaAnalisis() === 'variedad'" (click)="vistaAnalisis.set('variedad')">Por Variedad</button>
-              </div>
-              @if (vistaAnalisis() === 'variedad') {
-                <select class="apex-select" [ngModel]="selected()?.nombre || ''" (ngModelChange)="seleccionarPorNombre($event)">
-                  @for (v of catalogoFiltrado(); track v.id) {
-                    <option [value]="v.nombre">{{ v.nombre }} ({{ v.flor }})</option>
-                  }
-                </select>
-              }
-            }
           </div>
         </div>
 
         @if (tab() === 'analisis') {
           <div class="curvas-flex">
+            <div class="apex-card toolbar-card">
+              <div class="tools" style="justify-content: space-between; width: 100%;">
+                <div class="tools">
+                  <label class="fld-inline">
+                    <span>Desde</span>
+                    <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="semDesde.set($event); cargar()">
+                      @for (s of d.analisis?.semanas_disponibles || []; track s) {
+                        <option [value]="s">S{{ s }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="fld-inline">
+                    <span>Hasta</span>
+                    <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="semHasta.set($event); cargar()">
+                      @for (s of d.analisis?.semanas_disponibles || []; track s) {
+                        <option [value]="s">S{{ s }}</option>
+                      }
+                    </select>
+                  </label>
+                  <button type="button" class="apex-btn" (click)="verUltimoMes()">Último Mes</button>
+                  <button type="button" class="apex-btn" (click)="verTodoHistorico()">Todo</button>
+                  @if (vistaAnalisis() === 'variedad') {
+                    <select class="apex-select" [ngModel]="selected()?.nombre || ''" (ngModelChange)="seleccionarPorNombre($event)">
+                      @for (v of catalogoFiltrado(); track v.id) {
+                        <option [value]="v.nombre">{{ v.nombre }} ({{ v.flor }})</option>
+                      }
+                    </select>
+                  }
+                </div>
+                <div class="apex-segmented">
+                  <button type="button" [class.active]="vistaAnalisis() === 'flor'" (click)="vistaAnalisis.set('flor')">Por Tipo de Flor</button>
+                  <button type="button" [class.active]="vistaAnalisis() === 'variedad'" (click)="vistaAnalisis.set('variedad')">Por Variedad</button>
+                </div>
+              </div>
+            </div>
 
             <app-ibcs-chart-wrapper
               class="fill-chart"
@@ -399,6 +403,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
     .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     .curvas-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+    .toolbar-card { padding: 8px 14px; }
     .fld-inline {
       display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
     }
