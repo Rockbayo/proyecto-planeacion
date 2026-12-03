@@ -9,12 +9,11 @@ import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
-import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
 
 @Component({
   selector: 'app-precision-calibracion',
   standalone: true,
-  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, FileDropzoneComponent],
+  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
 
     @if (data(); as d) {
@@ -53,10 +52,31 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           [status]="(d.calibracion.global['wape_%'] || 0) <= d.meta_wape_pct ? 'optimal' : 'warning'" />
       </div>
 
-      <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'calibracion'" (click)="tab.set('calibracion')">1. Calibración ML y Telemetría</button>
-        <button type="button" [class.active]="tab() === 'foco'" (click)="abrirFoco()">2. Foco de Camas Piloto (WAPE)</button>
+      <div class="subtabs-wrap">
+        <div class="subtabs-bar">
+          <button type="button" [class.active]="tab() === 'calibracion'" (click)="tab.set('calibracion')">Calibración ML y Telemetría</button>
+          <button type="button" [class.active]="tab() === 'foco'" (click)="abrirFoco()">Foco de Camas Piloto (WAPE)</button>
+        </div>
+        <div class="tab-tools">
+          <label class="apex-btn" style="cursor:pointer;" title="Cargar Excel de Camas Piloto (.xlsx / .xls)">
+            ↑ Camas Piloto
+            <input type="file" accept=".xls,.xlsx" (change)="onFileInput($event, 'piloto')" hidden />
+          </label>
+          <label class="apex-btn" style="cursor:pointer;" title="Cargar Excel de Recepción Diaria (.xls / .xlsx · auto-concilia PER4)">
+            ↑ Recepción Diaria
+            <input type="file" accept=".xls,.xlsx" (change)="onFileInput($event, 'recepcion')" hidden />
+          </label>
+          <button type="button" class="apex-btn primary" [disabled]="calLoading()" (click)="calibrar()">
+            {{ calLoading() ? 'Calibrando...' : 'Calibrar ML (2.000 iter.)' }}
+          </button>
+        </div>
       </div>
+
+      @if (uploadMsg()) {
+        <div class="strip-toast">
+          <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
+        </div>
+      }
 
       @if (tab() === 'calibracion') {
       <div class="cal-tab-wrap">
@@ -103,37 +123,8 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           [height]="225" />
       </div>
 
-      @if (uploadMsg()) {
-        <div class="strip-toast">
-          <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
-        </div>
-      }
-
-      <div class="apex-card ingest-strip" [class.section-gap]="!uploadMsg()">
-        <div class="strip-uploads">
-          <app-file-dropzone
-            [compact]="true"
-            accept=".xls,.xlsx"
-            title="Camas Piloto"
-            subtitle=".xlsx / .xls"
-            (fileSelected)="onUploadPiloto($event)" />
-          <app-file-dropzone
-            [compact]="true"
-            accept=".xls,.xlsx"
-            title="Recepción Diaria"
-            subtitle=".xls / .xlsx (auto-concilia PER4)"
-            (fileSelected)="onUpload($event)" />
-        </div>
-        <div class="strip-actions">
-          <button type="button" class="apex-btn primary" [disabled]="calLoading()" (click)="calibrar()">
-            {{ calLoading() ? 'Calibrando...' : 'Calibrar ML (2.000 iter.)' }}
-          </button>
-          <button type="button" class="apex-btn" [disabled]="calLoading()" (click)="restablecer()">Restablecer</button>
-        </div>
-      </div>
-
       @if (yoyData(); as yoy) {
-        <div class="apex-card yoy-card">
+        <div class="apex-card yoy-card" style="margin-top: 12px;">
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Comparativo Histórico entre Años ({{ yoy.anio_prev }} vs {{ yoy.anio_curr }})</h3>
@@ -368,14 +359,19 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
       min-height: 0;
       overflow: hidden;
     }
+    .subtabs-wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--apex-border); margin: 8px 0 10px; flex-wrap: wrap;
+    }
     .subtabs-bar {
-      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin: 8px 0 10px; flex-wrap: wrap;
+      display: flex; gap: 18px; flex-wrap: wrap;
       button {
         background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
         font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
+    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     .m02-mid-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -385,36 +381,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     }
     .card-title { margin: 0; font-size: 14.5px; font-weight: 600; }
     .card-sub { margin: 2px 0 10px; font-size: 12px; color: var(--apex-muted-fg); }
-    .section-gap { margin-top: 12px; }
-    .strip-toast { display: flex; justify-content: flex-end; margin: 8px 0 6px; }
-    .ingest-strip {
-      padding: 6px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      ::ng-deep .dropzone.compact { padding: 4px 10px; gap: 8px; }
-      ::ng-deep .dz-icon { width: 24px; height: 24px; font-size: 11px; }
-      ::ng-deep .dz-title { font-size: 12px; }
-      ::ng-deep .dz-sub { font-size: 10.5px; }
-    }
-    .strip-uploads {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(180px, 1fr));
-      gap: 8px;
-      flex: 1 1 420px;
-    }
-    .strip-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .apex-input {
-      background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
-      border-radius: 7px; padding: 6px 10px; font-size: 12px;
-    }
+    .strip-toast { display: flex; justify-content: flex-end; margin: 0 0 8px; }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .yoy-card {
       margin-top: 10px;
@@ -719,6 +686,15 @@ export class PrecisionCalibracionComponent implements OnInit {
     return base;
   }
 
+  onFileInput(ev: Event, kind: 'piloto' | 'recepcion'): void {
+    const inp = ev.target as HTMLInputElement;
+    const file = inp.files?.[0];
+    if (!file) return;
+    if (kind === 'piloto') this.onUploadPiloto(file);
+    else this.onUpload(file);
+    inp.value = '';
+  }
+
   onUploadPiloto(file: File): void {
     this.uploadMsg.set('Integrando Camas Piloto ' + file.name + '...');
     this.api.uploadCamasPiloto(file).subscribe({
@@ -760,19 +736,6 @@ export class PrecisionCalibracionComponent implements OnInit {
         this.calLoading.set(false);
         this.uploadMsg.set('Error en calibración ML');
       },
-    });
-  }
-
-  restablecer(): void {
-    this.calLoading.set(true);
-    this.api.restablecerMl().subscribe({
-      next: () => {
-        this.calLoading.set(false);
-        this.uploadMsg.set('Parámetros estándar restablecidos');
-        this.precisionCache.clear();
-        this.cargar();
-      },
-      error: () => this.calLoading.set(false),
     });
   }
 }

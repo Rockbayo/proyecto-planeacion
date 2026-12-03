@@ -981,16 +981,6 @@ def post_m02_calibrar(payload: dict = Body(default={}), db: Session = Depends(ge
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@app.post("/api/m02/restablecer")
-def post_m02_restablecer(db: Session = Depends(get_db)):
-    from app.services.calibracion_service import restablecer_parametros_calibrados
-    from app.core.config_provider import invalidate_config_cache
-
-    restablecer_parametros_calibrados(db)
-    invalidate_config_cache()
-    return _clean_val({"ok": True, "calibracion": cargar_parametros_calibrados()})
-
-
 @app.get("/api/m03/balance")
 def get_m03_balance(
     horizonte: int = Query(52, ge=4, le=52),

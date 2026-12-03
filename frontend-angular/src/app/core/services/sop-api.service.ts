@@ -218,10 +218,6 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/m02/calibrar`, { iteraciones });
   }
 
-  restablecerMl(): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/m02/restablecer`, {});
-  }
-
   getPedidoMva(corteBase = ''): Observable<any> {
     const qs = corteBase ? `?corte_base=${encodeURIComponent(corteBase)}` : '';
     return this.http.get<any>(`${this.baseUrl}/pedido-mva${qs}`);
