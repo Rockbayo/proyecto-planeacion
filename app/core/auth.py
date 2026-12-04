@@ -345,3 +345,20 @@ def inicializar_usuarios_base(db: Session) -> None:
         logger.error(f"Error inicializando usuarios base: {e}")
 
 
+def validar_credenciales(db: Session, username: str, password: str) -> tuple[bool, str, Usuario | None]:
+    """
+    Valida las credenciales de un usuario contra la base de datos.
+    Retorna (es_valido, mensaje_error, usuario_obj).
+    """
+    if not username or not password:
+        return False, "Usuario y contraseña requeridos.", None
+    usuario = db.query(Usuario).filter(Usuario.username == username.lower().strip()).first()
+    if not usuario:
+        return False, "Usuario o contraseña incorrectos.", None
+    if not usuario.activo:
+        return False, "Esta cuenta ha sido deshabilitada por el Administrador.", None
+    if not verify_password(password, usuario.password_hash):
+        return False, "Usuario o contraseña incorrectos.", None
+    return True, "", usuario
+
+
