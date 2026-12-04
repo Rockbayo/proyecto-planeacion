@@ -175,34 +175,24 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
           }
         </nav>
 
-        @if (!auth.isSuperAdmin()) {
-          <div class="ingor-credit" [class.collapsed]="collapsed()" title="Motor S&OP desarrollado por INGOR · Data Science & Demand Planning">
-            <svg viewBox="0 0 64 64" width="18" height="18" aria-hidden="true" style="flex-shrink:0;">
-              <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="#94a3b8" stroke-width="4.2" stroke-linejoin="round" />
-              <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="4" stroke-linecap="round" />
-              <circle cx="29" cy="17" r="3.4" fill="#EA580C" />
-              <circle cx="17" cy="39" r="3.2" fill="#EA580C" />
-              <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
-            </svg>
-            @if (!collapsed()) {
-              <span>Powered by <strong>INGOR</strong> · Data Science</span>
-            }
-          </div>
-        }
-
-        <div class="sidebar-footer">
-          <div class="avatar">{{ auth.initials() }}</div>
+        <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" title="Motor S&OP desarrollado por INGOR · Data Science & Demand Planning">
+          <svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true" style="flex-shrink:0;">
+            <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#0B132B" stroke="#f97316" stroke-width="4" stroke-linejoin="round" />
+            <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#f97316" stroke-width="4" stroke-linecap="round" />
+            <circle cx="29" cy="17" r="3.4" fill="#ffffff" />
+            <circle cx="17" cy="39" r="3.2" fill="#f97316" />
+            <circle cx="38" cy="34" r="3.3" fill="#ffffff" />
+          </svg>
           @if (!collapsed()) {
-            <div class="user-meta" style="flex:1; min-width:0;">
-              <div class="u-name" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ auth.user()?.nombre || 'Planeación S&OP' }}</div>
-              <div class="u-role">{{ auth.user()?.rol || 'Sesión Activa' }}</div>
+            <div class="sbf-text">
+              <span class="sbf-title">Powered by <strong>INGOR</strong></span>
+              <span class="sbf-sub">Data Science · S&amp;OP</span>
             </div>
-            <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">⏻</button>
           }
         </div>
       </aside>
 
-      <!-- Área derecha: Topbar (título del módulo) + Canvas -->
+      <!-- Área derecha: Topbar (título del módulo + usuario) + Canvas -->
       <div class="apex-main-wrap">
         <header class="apex-topbar">
           <div class="topbar-left">
@@ -213,6 +203,14 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
           </div>
 
           <div class="topbar-right">
+            <div class="topbar-user">
+              <div class="avatar">{{ auth.initials() }}</div>
+              <div class="user-meta">
+                <div class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</div>
+                <div class="u-role">{{ auth.user()?.rol || 'Sesión Activa' }}</div>
+              </div>
+              <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">⏻</button>
+            </div>
             <button type="button" class="icon-btn" (click)="api.toggleTheme()" title="Cambiar tema Claro / Oscuro">
               {{ api.darkMode() ? '☀' : '☾' }}
             </button>
@@ -303,10 +301,13 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 
     .sidebar-nav {
       flex: 1;
-      padding: 14px 0;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 10px 0;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 2px;
     }
 
     .nav-group-label {
@@ -362,30 +363,23 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       }
     }
 
-    .sidebar-footer {
-      border-top: 1px solid var(--apex-sidebar-border);
-      padding-top: 12px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
     .avatar {
-      width: 34px;
-      height: 34px;
+      width: 30px;
+      height: 30px;
       border-radius: 50%;
       background: var(--apex-sidebar-primary);
-      color: #052e16;
+      color: #ffffff;
       font-weight: 700;
-      font-size: 12px;
+      font-size: 11px;
       display: grid;
       place-items: center;
       flex-shrink: 0;
     }
 
     .user-meta {
-      .u-name { font-size: 12.5px; font-weight: 600; color: #ffffff; }
-      .u-role { font-size: 11px; color: var(--apex-sidebar-muted); }
+      min-width: 0;
+      .u-name { font-size: 12px; font-weight: 600; color: var(--apex-fg); line-height: 1.2; white-space: nowrap; }
+      .u-role { font-size: 10.5px; color: var(--apex-muted-fg); line-height: 1.2; white-space: nowrap; }
     }
 
     .apex-main-wrap {
