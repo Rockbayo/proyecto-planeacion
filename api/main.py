@@ -1,5 +1,5 @@
 """
-Capa delgada REST API (FastAPI) para el frontend Angular INGOR Planning S&OP.
+Capa delgada REST API (FastAPI) para el frontend Angular Planning S&OP.
 REGLA INVIOLABLE: 0 logica de negocio duplicada, 0 SQL directo.
 Cada endpoint delega 100% a app/services/* y serializa los resultados a JSON.
 """
@@ -12,7 +12,7 @@ import os
 import random
 from typing import Any, Optional
 
-logger = logging.getLogger("ingor.api")
+logger = logging.getLogger("sop.api")
 
 from contextvars import ContextVar
 from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
@@ -69,7 +69,7 @@ from app.services.recepcion_diaria_service import (
 from app.services.variedad_service import procesar_archivos_variedades
 
 app = FastAPI(
-    title="INGOR Planning S&OP API (Thin Layer)",
+    title="Planning S&OP API",
     description="Capa REST delegada 100% a app/services/ sin alterar logica Fase 4.0.",
     version="4.0.0",
 )
@@ -2644,7 +2644,7 @@ def get_parametrizacion(db: Session = Depends(get_db)):
         "ocupacion_min_optima_pct": float(s0.ocupacion_min_optima_pct or 85.0),
         "ocupacion_max_optima_pct": float(s0.ocupacion_max_optima_pct or 95.0),
         "capacidad_techo_pct": float(s0.capacidad_techo_pct or 105.0),
-        "municipio_ciudad": s0.municipio_ciudad or "Chía, Cundinamarca",
+        "municipio_ciudad": s0.municipio_ciudad or "Ciudad Principal",
         "latitud": float(s0.latitud or 4.86),
         "longitud": float(s0.longitud or -74.06),
         "timezone": s0.timezone or "America/Bogota",
@@ -2930,7 +2930,7 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
     s = SedeConfig(
         codigo=codigo,
         nombre=nombre,
-        municipio_ciudad=str(payload.get("municipio_ciudad") or (base_s.municipio_ciudad if base_s else "Chía, Cundinamarca")),
+        municipio_ciudad=str(payload.get("municipio_ciudad") or (base_s.municipio_ciudad if base_s else "Ciudad Principal")),
         timezone=str(payload.get("timezone") or (base_s.timezone if base_s else "America/Bogota")),
         camas_comerciales_actual=_parse_num(payload.get("camas_comerciales_actual", 0), "camas_comerciales_actual"),
         area_productiva_actual_m2=_parse_num(payload.get("area_productiva_actual_m2", 0), "area_productiva_actual_m2"),

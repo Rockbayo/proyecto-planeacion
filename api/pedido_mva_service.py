@@ -1,6 +1,5 @@
 """
-Servicio del módulo Pedido MVA (API V2) — paridad 1:1 con app/ui/pedido_ui.py.
-Reutiliza helpers puros de app/ui/pedido_ui.py y modelos SQLite sin modificar app/services/.
+Servicio del módulo Pedido MVA (API V2).
 """
 import io
 import logging
@@ -11,7 +10,7 @@ from typing import Optional
 import pandas as pd
 from sqlalchemy.orm import Session
 
-logger = logging.getLogger("ingor.pedido_mva")
+logger = logging.getLogger("sop.pedido_mva")
 
 
 def _load_plan_context(db: Session, corte_base: str = ""):
