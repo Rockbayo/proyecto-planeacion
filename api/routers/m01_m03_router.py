@@ -58,6 +58,9 @@ from api.deps import (
 
 router = APIRouter()
 
+_M02_AUTO_CAL_PENDING = {"piloto": False, "recepcion": False}
+_M02_LAST_CAL_FINGERPRINT: Optional[tuple] = None
+
 
 @router.get("/api/m01/dashboard")
 def get_m01_dashboard(

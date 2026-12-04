@@ -41,6 +41,8 @@ from api.deps import (
 
 router = APIRouter()
 
+_ACTAS_PLAN_CACHE: dict = {}
+
 
 @router.get("/api/corte-diario")
 def get_corte_diario(
