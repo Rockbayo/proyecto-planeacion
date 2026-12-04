@@ -3,12 +3,12 @@
    ========================================================================== */
 
 :root {
-  /* Shell & Geometría Apex */
-  --apex-sidebar-width: 260px;
-  --apex-sidebar-collapsed-width: 72px;
-  --apex-topbar-height: 52px;
-  --apex-canvas-padding: 16px 20px;
-  --apex-grid-gap: 12px;
+  /* Shell & Geometría Fluida (clamp + vw/dvh) */
+  --apex-sidebar-width: clamp(196px, 15.5vw, 248px);
+  --apex-sidebar-collapsed-width: clamp(58px, 4.5vw, 70px);
+  --apex-topbar-height: clamp(36px, 4.5dvh, 42px);
+  --apex-canvas-padding: clamp(10px, 1vw, 16px) clamp(12px, 1.3vw, 20px);
+  --apex-grid-gap: clamp(8px, 0.8vw, 12px);
   --apex-radius: 12px;
   --apex-radius-sm: 8px;
   --apex-radius-pill: 9999px;
@@ -88,17 +88,8 @@
   --ibcs-sealed-border: #cbd5e1;
 }
 
-@media (max-width: 1440px), (max-height: 840px) {
-  :root {
-    --apex-sidebar-width: 224px;
-    --apex-topbar-height: 46px;
-    --apex-canvas-padding: 12px 14px;
-    --apex-grid-gap: 10px;
-  }
-}
-
 @media (max-width: 1024px) {
   :root {
-    --apex-sidebar-width: 72px;
+    --apex-sidebar-width: 68px;
   }
 }

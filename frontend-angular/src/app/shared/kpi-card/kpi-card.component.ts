@@ -43,14 +43,14 @@ import { IbcsStatus } from '../../core/models/sop.model';
     .kpi-card {
       position: relative;
       overflow: hidden;
-      padding: 10px 14px 0;
+      padding: clamp(8px, 0.8vw, 12px) clamp(12px, 1vw, 14px) 0;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      min-height: 94px;
+      min-height: clamp(82px, 11dvh, 104px);
       transition: border-color 0.15s ease;
       &:hover { border-color: var(--apex-input); }
-      &.no-spark { padding: 10px 14px; min-height: 76px; justify-content: center; }
+      &.no-spark { padding: clamp(8px, 0.8vw, 12px) clamp(12px, 1vw, 14px); min-height: clamp(68px, 9dvh, 84px); justify-content: center; }
     }
     .kpi-body {
       display: flex;
@@ -60,7 +60,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
     }
     .kpi-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .kpi-label { font-size: 11px; font-weight: 500; color: var(--apex-muted-fg); line-height: 1.2; }
-    .kpi-value { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; color: var(--apex-fg); }
+    .kpi-value { font-size: clamp(17px, 1.35vw, 21px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; color: var(--apex-fg); }
     .kpi-sub { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--apex-muted-fg); line-height: 1.2; }
     .kpi-delta {
       font-weight: 600;
