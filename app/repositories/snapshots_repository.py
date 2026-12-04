@@ -1,6 +1,6 @@
 """
 Repositorio Relacional para Snapshots de Proyección PER4 y Gobernanza S&OP.
-Capa de Persistencia Pura (Clean Architecture - 0 dependencias de Streamlit).
+Capa de Persistencia Pura (Clean Architecture).
 Garantiza transaccionalidad ACID y cumplimiento de la regla de Sello Inmutable del Sábado.
 """
 

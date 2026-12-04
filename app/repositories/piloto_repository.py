@@ -1,6 +1,6 @@
 """
 Repositorio Oficial para Camas Piloto, Cortes Semanales y Causales de Pérdida.
-Capa de acceso a datos relacional pura (Clean Architecture - sin streamlit).
+Capa de acceso a datos relacional pura (Clean Architecture).
 """
 
 from typing import List, Dict, Any, Optional, Tuple
