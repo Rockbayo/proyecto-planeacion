@@ -387,7 +387,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
   `,
   styles: [`
-    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    :host { display: flex; flex-direction: column; min-width: 0; }
     .head-actions { display: flex; align-items: center; gap: 10px; }
     .subtabs-wrap {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -402,13 +402,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     }
     .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
-    .curvas-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+    .curvas-flex { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
     .toolbar-card { padding: 8px 14px; }
     .fld-inline {
       display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
     }
-    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    .auto-card { padding: 10px 14px; flex: 0 0 auto; }
+    .full-card { padding: 10px 14px; display: flex; flex-direction: column; min-height: 260px; max-height: 64vh; }
+    .auto-card { padding: 10px 14px; overflow: hidden; }
     .scroll-body {
       flex: 1; min-height: 0; overflow-y: auto;
       thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
@@ -431,7 +431,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .aprov-track { flex: 1; height: 7px; border-radius: 999px; background: var(--apex-muted); overflow: hidden; }
     .aprov-fill { height: 100%; background: var(--ibcs-optimal); border-radius: 999px; }
     .aprov-fill.warn { background: #f59e0b; }
-    .grid-perdidas { display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 12px; flex: 1; min-height: 0; }
+    .grid-perdidas {
+      display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 12px; min-width: 0;
+      @media (max-width: 1100px) { grid-template-columns: 1fr; }
+    }
   `]
 })
 export class CurvasComponent implements OnInit {

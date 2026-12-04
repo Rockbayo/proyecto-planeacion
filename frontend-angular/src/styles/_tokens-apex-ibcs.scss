@@ -87,3 +87,18 @@
   --ibcs-sealed-bg: #f1f5f9;
   --ibcs-sealed-border: #cbd5e1;
 }
+
+@media (max-width: 1440px), (max-height: 840px) {
+  :root {
+    --apex-sidebar-width: 224px;
+    --apex-topbar-height: 46px;
+    --apex-canvas-padding: 12px 14px;
+    --apex-grid-gap: 10px;
+  }
+}
+
+@media (max-width: 1024px) {
+  :root {
+    --apex-sidebar-width: 72px;
+  }
+}

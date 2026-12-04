@@ -294,6 +294,7 @@ input[type="number"].apex-cell-input,
 .scroll-body {
   flex: 1;
   min-height: 0;
+  max-height: 62vh;
   overflow: auto;
   thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
   tfoot tr.tot-row td { position: sticky; bottom: 0; background: var(--apex-muted); z-index: 2; border-top: 2px solid var(--apex-border); font-weight: 700; }
@@ -320,4 +321,17 @@ input[type="number"].apex-cell-input,
   background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45);
   color: #fca5a5; font-size: 12.5px; font-weight: 600;
   button { background: transparent; border: 0; color: inherit; font-size: 16px; cursor: pointer; line-height: 1; }
+}
+
+.logout-btn {
+  background: transparent; border: 1px solid var(--apex-sidebar-border); color: var(--apex-sidebar-muted);
+  border-radius: 6px; width: 28px; height: 28px; cursor: pointer; display: grid; place-items: center; flex-shrink: 0;
+  &:hover { color: #fff; border-color: var(--apex-primary); }
+}
+
+@media (max-width: 1440px), (max-height: 840px) {
+  html, body { font-size: 13px; }
+  .apex-card { padding: 14px; }
+  .apex-kpi-grid { margin-bottom: 10px; }
+  .apex-table th, .apex-table td { padding: 7px 9px; font-size: 12px; }
 }

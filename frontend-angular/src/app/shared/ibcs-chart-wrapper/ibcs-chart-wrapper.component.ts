@@ -25,19 +25,22 @@ import type { EChartsOption } from 'echarts';
     </div>
   `,
   styles: [`
+    :host {
+      display: block;
+      min-width: 0;
+    }
     :host(.fill-chart) {
-      flex: 1;
-      min-height: 0;
       display: flex;
       flex-direction: column;
-      .chart-card { flex: 1; min-height: 0; }
-      .chart-canvas { flex: 1; min-height: 200px; }
+      .chart-card { flex: 1; }
+      .chart-canvas { height: clamp(260px, 38vh, 420px); min-height: 260px; }
     }
     .chart-card {
       padding: 14px 16px;
       display: flex;
       flex-direction: column;
       gap: 8px;
+      overflow: hidden;
     }
     .chart-header {
       display: flex;

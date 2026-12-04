@@ -392,8 +392,10 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       display: flex;
       flex-direction: column;
       min-width: 0;
-      height: 100vh;
+      min-height: 100vh;
+      height: 100dvh;
       overflow-y: auto;
+      overflow-x: hidden;
     }
 
     .apex-topbar {
@@ -458,15 +460,9 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     .apex-canvas {
       padding: var(--apex-canvas-padding);
       min-width: 0;
-      min-height: 0;
-      flex: 1;
+      flex: 1 0 auto;
       display: flex;
       flex-direction: column;
-    }
-    .logout-btn {
-      background: transparent; border: 1px solid var(--apex-sidebar-border); color: var(--apex-sidebar-muted);
-      border-radius: 6px; width: 28px; height: 28px; cursor: pointer; display: grid; place-items: center; flex-shrink: 0;
-      &:hover { color: #fff; border-color: var(--apex-primary); }
     }
   `]
 })
