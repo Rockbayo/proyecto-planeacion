@@ -468,6 +468,7 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly currentPath = signal(this.extractPath(this.router.url));
   readonly activeMeta = computed(() => MODULE_META[this.currentPath()] ?? { title: 'Planeación S&OP', subtitle: '' });
   private idleTimer: any = null;
+  private heartbeatTimer: any = null;
   private readonly resetIdle = () => {
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => this.auth.logout(), 600_000);
@@ -476,7 +477,10 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   constructor() {
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), takeUntilDestroyed())
-      .subscribe((e) => this.currentPath.set(this.extractPath(e.urlAfterRedirects)));
+      .subscribe((e) => {
+        this.currentPath.set(this.extractPath(e.urlAfterRedirects));
+        this.auth.checkSession();
+      });
   }
 
   private extractPath(url: string): string {
@@ -485,6 +489,8 @@ export class ApexShellComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.api.loadBrand();
+    this.auth.checkSession();
+    this.heartbeatTimer = setInterval(() => this.auth.checkSession(), 10_000);
     this.resetIdle();
     for (const ev of ['mousemove', 'keydown', 'click', 'scroll']) {
       window.addEventListener(ev, this.resetIdle, { passive: true });
@@ -493,6 +499,7 @@ export class ApexShellComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     clearTimeout(this.idleTimer);
+    clearInterval(this.heartbeatTimer);
     for (const ev of ['mousemove', 'keydown', 'click', 'scroll']) {
       window.removeEventListener(ev, this.resetIdle);
     }

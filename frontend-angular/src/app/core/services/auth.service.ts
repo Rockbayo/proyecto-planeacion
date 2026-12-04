@@ -80,4 +80,9 @@ export class AuthService {
     } catch {}
     this.router.navigateByUrl('/login');
   }
+
+  checkSession(): void {
+    if (!this.token()) return;
+    this.http.get('/api/auth/me').subscribe({ error: () => {} });
+  }
 }
