@@ -388,6 +388,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       height: 100dvh;
       overflow-y: auto;
       overflow-x: hidden;
+      scrollbar-gutter: stable;
     }
 
     .apex-topbar {

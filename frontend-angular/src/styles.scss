@@ -28,6 +28,7 @@ body {
   border: 1px solid var(--apex-border);
   border-radius: var(--apex-radius);
   padding: 20px;
+  min-width: 0;
 }
 
 .apex-page-header {
@@ -359,3 +360,12 @@ input[type="number"].apex-cell-input,
   .apex-kpi-grid { margin-bottom: 10px; }
   .apex-table th, .apex-table td { padding: 7px 9px; font-size: 12px; }
 }
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--apex-input) transparent;
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--apex-input); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--apex-muted-fg); }

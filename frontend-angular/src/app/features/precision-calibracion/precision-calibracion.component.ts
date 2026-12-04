@@ -120,7 +120,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [title]="'WAPE Vigente vs Meta S&OP (' + fmtDec1(d.meta_wape_pct) + '%)'"
           [subtitle]="'Comparativa contra el umbral parametrizado (' + fmtDec1(d.meta_wape_pct) + '%)'"
           [options]="wapeChart()"
-          [height]="225" />
+          [height]="195" />
       </div>
 
       @if (yoyData(); as yoy) {
