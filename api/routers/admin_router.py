@@ -1,0 +1,726 @@
+from fastapi import APIRouter
+from datetime import date, datetime
+import io
+import json
+import logging
+import os
+from typing import Any
+from fastapi import Body, Depends, File, HTTPException, Response, UploadFile
+import pandas as pd
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.models.models import EjecucionEnraizamiento, Siembra, Usuario, Variedad
+from app.services.auditoria_service import obtener_historial_auditoria
+from app.services.ocupacion_service import (
+    actualizar_cama_maestro,
+    calcular_ocupacion_semanal_52w,
+    guardar_config_capacidad,
+    marcar_nave_baja_maestro,
+    obtener_config_capacidad,
+    obtener_estado_ocupacion_actual,
+    obtener_maestro_camas_df,
+    obtener_resumen_maestro_camas,
+)
+from app.services.recepcion_diaria_service import (
+    guardar_recepcion_diaria_sqlite,
+    importar_siembras_historicas_excel,
+    obtener_estado_gobernanza_snapshot,
+    obtener_metricas_recepcion_diaria,
+    obtener_perfil_biologico_corte,
+    parsear_reporte_recepcion_xls,
+    registrar_snapshot_per4,
+)
+from app.services.variedad_service import procesar_archivos_variedades
+
+logger = logging.getLogger("sop.api")
+from api.deps import (
+    _aplicar_capacidad_operativa,
+    _clean_dict,
+    _clean_val,
+    _current_actor,
+    _enriquecer_clima_semana_actual,
+    _extraer_semanas_horizonte,
+    _obtener_meta_siembra,
+    _parse_num,
+    _resolve_logo_path,
+    _semana_actual_num,
+)
+
+router = APIRouter()
+
+
+@router.get("/api/parametrizacion")
+def get_parametrizacion(db: Session = Depends(get_db)):
+    from app.core.config_provider import get_config
+    from app.models.config_models import EspecieCultivoConfig
+    from app.models.models import (
+        JornadaLaboral, MaestroCamaFisica, PlanAprobado, PedidoConsolidado,
+        HistoricoCurva, EjecucionEnraizamiento, AuditoriaEventoSOP, RolPermiso,
+    )
+
+    cfg = obtener_config_capacidad(db=db)
+    gc = get_config(db)
+    b = gc.brand
+    s0 = next(iter(gc.sedes.values()), None)
+    if s0 is None:
+        raise HTTPException(status_code=404, detail="No hay sedes configuradas en el sistema.")
+    g = gc.gobernanza
+
+    brand_dict = {
+        "razon_social": b.razon_social,
+        "nombre_comercial": b.nombre_comercial,
+        "app_title": b.app_title,
+        "app_subtitle": b.app_subtitle,
+        "app_version": b.app_version,
+        "monogram": b.monogram,
+        "logo_path": b.logo_path or "",
+        "logo_disponible": bool(_resolve_logo_path(b.logo_path)),
+        "copyright_text": b.copyright_text,
+        "unidad_area": b.unidad_area,
+        "unidad_propagacion": b.unidad_propagacion,
+        "unidad_cosecha": b.unidad_cosecha,
+        "unidad_envase": b.unidad_envase,
+    }
+    cultivos_list = [{
+        "id": c.id,
+        "nombre": c.nombre,
+        "color_hex": c.color_hex,
+        "activa": bool(c.activa),
+        "densidad_estandar": float(c.densidad_estandar or 5200),
+        "densidad_ponderada_plantas": float(c.densidad_ponderada_plantas or 4639),
+        "densidad_ponderada_esquejes": float(c.densidad_ponderada_esquejes or 4871),
+        "cavidades_por_bandeja": int(c.cavidades_por_bandeja or 112),
+        "bandejas_por_cama": float(c.bandejas_por_cama or 46),
+        "dias_ciclo": int(c.dias_ciclo or 84),
+        "semanas_a_cosecha": int(c.semanas_a_cosecha or 11),
+        "dia_pico": int(c.dia_pico or 70),
+        "dias_desbotone": int(c.dias_desbotone or 35),
+        "semanas_enraizamiento": int(c.semanas_enraizamiento or 3),
+        "alpha_calibrado": float(c.alpha_calibrado or 1.0),
+        "num_ciclos_calibrado": int(c.num_ciclos_calibrado or 6),
+        "wape_pct": float(c.wape_pct) if c.wape_pct is not None else None,
+    } for c in db.query(EspecieCultivoConfig).order_by(EspecieCultivoConfig.id.asc()).all()]
+
+    sede_dict = {
+        "codigo": s0.codigo,
+        "nombre": s0.nombre,
+        "camas_comerciales_actual": float(s0.camas_comerciales_actual or 1168),
+        "camas_comerciales_reducida": float(s0.camas_comerciales_reducida or 1120),
+        "camas_inv": float(s0.camas_inv or 48),
+        "semana_corte_reduccion": int(s0.semana_corte_reduccion or 202648),
+        "camas_reducidas": float(s0.camas_reducidas or 48),
+        "naves_reducidas": int(s0.naves_reducidas or 6),
+        "area_productiva_actual_m2": float(s0.area_productiva_actual_m2 or 64878),
+        "area_productiva_reducida_m2": float(s0.area_productiva_reducida_m2 or 62212),
+        "ancho_cama_m": float(s0.ancho_cama_m or 1.2),
+        "largo_cama_m": float(s0.largo_cama_m or 30.0),
+        "area_neta_cama_m2": float(s0.area_neta_cama_m2 or 36.0),
+        "meta_tallos_m2_anual": float(s0.meta_tallos_m2_anual or 265.0),
+        "plan_tallos_anual_default": float(s0.plan_tallos_anual_default or 15800000),
+        "ciclos_anuales_promedio": float(s0.ciclos_anuales_promedio or 3.5),
+        "ocupacion_min_optima_pct": float(s0.ocupacion_min_optima_pct or 85.0),
+        "ocupacion_max_optima_pct": float(s0.ocupacion_max_optima_pct or 95.0),
+        "capacidad_techo_pct": float(s0.capacidad_techo_pct or 105.0),
+        "municipio_ciudad": s0.municipio_ciudad or "Ciudad Principal",
+        "latitud": float(s0.latitud or 4.86),
+        "longitud": float(s0.longitud or -74.06),
+        "timezone": s0.timezone or "America/Bogota",
+    }
+
+    festivos_list: Any = {}
+    try:
+        festivos_list = json.loads(g.festivos_json or "{}")
+    except Exception as exc:
+        logger.warning("Error parseando festivos_json: %s", exc)
+        festivos_list = {}
+
+    gob_dict = {
+        "jornada_prop_estandar_h": float(g.jornada_prop_estandar_h or 42.0),
+        "jornada_prop_temporada_h": float(g.jornada_prop_temporada_h or 47.0),
+        "jornada_corte_estandar_h": float(g.jornada_corte_estandar_h or 41.5),
+        "jornada_corte_temporada_h": float(g.jornada_corte_temporada_h or 46.5),
+        "rend_prop_normal": float(g.rend_prop_normal or 2016),
+        "rend_prop_refuerzo": float(g.rend_prop_refuerzo or 1700),
+        "rend_prop_aprendizaje": float(g.rend_prop_aprendizaje or 1000),
+        "rend_siembra_campo": float(g.rend_siembra_campo or 1700),
+        "horizonte_corto_plazo_semanas": int(g.horizonte_corto_plazo_semanas or 13),
+        "horizonte_mediano_plazo_semanas": int(g.horizonte_mediano_plazo_semanas or 24),
+        "horizonte_largo_plazo_semanas": int(g.horizonte_largo_plazo_semanas or 52),
+        "semanas_piedra": int(g.semanas_piedra or 24),
+        "buffer_cap_pct": float(g.buffer_cap_pct or 105.0),
+        "tolerancia_cancelacion_pct": float(g.tolerancia_cancelacion_pct or 5.0),
+        "umbral_diferencia_despreciable": float(g.umbral_diferencia_despreciable or 500),
+        "minimo_compensacion_esquejes": float(g.minimo_compensacion_esquejes or 5200),
+        "alpha_global_default": float(g.alpha_global_default or 0.5),
+        "iteraciones_calibracion": int(g.iteraciones_calibracion or 4000),
+        "meta_wape_pct": float(getattr(g, "meta_wape_pct", 18.0) or 18.0),
+        "festivos": festivos_list,
+    }
+
+    jornadas_list = [{
+        "dia": j.dia,
+        "horas_ordinarias": float(j.horas_ordinarias or 0),
+        "es_laborable": bool(j.es_laborable),
+        "descripcion": j.descripcion or "",
+    } for j in db.query(JornadaLaboral).order_by(JornadaLaboral.id.asc()).all()]
+
+    tablas_ssot = [
+        {"entidad": "Catálogo Maestro de Variedades", "tabla": "variedades", "registros": db.query(Variedad).count(), "desc": "Tipos, colores y ciclos fenológicos"},
+        {"entidad": "Infraestructura de Camas Físicas", "tabla": "maestro_camas_fisicas", "registros": db.query(MaestroCamaFisica).count(), "desc": "Distribución de bloques y capacidad de nave"},
+        {"entidad": "Inventario Vivo de Siembras", "tabla": "siembras", "registros": db.query(Siembra).count(), "desc": "Siembras activas georreferenciadas en suelo"},
+        {"entidad": "Plan Aprobado S&OP", "tabla": "plan_aprobado", "registros": db.query(PlanAprobado).count(), "desc": "Metas comerciales aprobadas por comité"},
+        {"entidad": "Pedido Consolidado Master (MVA)", "tabla": "pedidos_consolidados", "registros": db.query(PedidoConsolidado).count(), "desc": "Compromisos consolidados de exportación"},
+        {"entidad": "Ejecución Semanal Enraizamiento", "tabla": "ejecucion_enraizamiento", "registros": db.query(EjecucionEnraizamiento).count(), "desc": "Trazabilidad operativa en propagación"},
+        {"entidad": "Histórico de Curvas y Calibración", "tabla": "historico_curvas", "registros": db.query(HistoricoCurva).count(), "desc": "Parámetros fenológicos calibrados"},
+        {"entidad": "Bitácora de Auditoría S&OP", "tabla": "auditoria_eventos_sop", "registros": db.query(AuditoriaEventoSOP).count(), "desc": "Eventos de trazabilidad SSOT"},
+    ]
+
+    roles_db = [r.nombre for r in db.query(RolPermiso).all()] or ["Administrador", "Planeador", "Operador"]
+    from app.models.config_models import SedeConfig
+
+    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
+    actor_rol = str(getattr(actor_u, "rol", "") or "").lower().strip()
+    actor_is_super = actor_rol in ("super admin", "superadmin", "super administrador")
+    actor_sede = str(getattr(actor_u, "sede_codigo", "ALL") or "ALL").upper()
+
+    sedes = [{"codigo": s.codigo, "nombre": s.nombre} for s in db.query(SedeConfig).order_by(SedeConfig.id.asc()).all()]
+    q_users = db.query(Usuario).order_by(Usuario.id.asc()).all()
+    usuarios = []
+    for u in q_users:
+        u_rol = str(getattr(u, "rol", "Operador"))
+        u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").upper()
+        if not actor_is_super:
+            if "super" in u_rol.lower():
+                continue
+            if actor_sede != "ALL" and u_sede not in (actor_sede, "ALL"):
+                continue
+        usuarios.append({
+            "id": u.id,
+            "username": u.username,
+            "nombre": getattr(u, "nombre_completo", None) or u.username,
+            "email": getattr(u, "email", "") or "",
+            "rol": u_rol,
+            "sede_codigo": u_sede,
+            "activo": bool(getattr(u, "activo", True)),
+        })
+
+    return _clean_val({
+        "brand": brand_dict,
+        "cultivos": cultivos_list,
+        "sede": sede_dict,
+        "gobernanza": gob_dict,
+        "jornadas_laborales": jornadas_list,
+        "tablas_ssot": tablas_ssot,
+        "config_capacidad": cfg,
+        "usuarios": usuarios,
+        "roles_disponibles": roles_db,
+        "maestros": {
+            "total_variedades": db.query(Variedad).count(),
+            "total_siembras": db.query(Siembra).count(),
+            "total_pedidos": db.query(PedidoConsolidado).count(),
+        },
+    })
+
+
+@router.post("/api/parametrizacion/identidad")
+def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.models.config_models import TenantBrandConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    b = db.query(TenantBrandConfig).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Configuración de marca no encontrada")
+    for k in (
+        "razon_social", "nombre_comercial", "app_title", "app_subtitle", "app_version",
+        "monogram", "logo_path", "copyright_text", "unidad_area", "unidad_propagacion",
+        "unidad_cosecha", "unidad_envase",
+    ):
+        if k in payload and payload[k] is not None:
+            setattr(b, k, str(payload[k]))
+    db.commit()
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), f"Actualización Identidad y Marca ({b.nombre_comercial})")
+    return _clean_val({"ok": True})
+
+
+@router.get("/api/brand")
+def get_public_brand(db: Session = Depends(get_db)):
+    from app.models.config_models import TenantBrandConfig
+
+    b = db.query(TenantBrandConfig).first()
+    if not b:
+        return {"razon_social": "Empresa", "nombre_comercial": "Sede Principal", "app_title": "Planning S&OP", "app_subtitle": "Enterprise", "monogram": "SP", "logo_disponible": False, "logo_url": ""}
+    resolved_logo = _resolve_logo_path(b.logo_path)
+    has_logo = bool(resolved_logo)
+    ver = int(os.path.getmtime(resolved_logo)) if resolved_logo else 0
+    return _clean_val({
+        "razon_social": b.razon_social,
+        "nombre_comercial": b.nombre_comercial,
+        "app_title": b.app_title,
+        "app_subtitle": b.app_subtitle,
+        "monogram": b.monogram,
+        "logo_disponible": has_logo,
+        "logo_url": f"/api/parametrizacion/logo?v={ver}" if has_logo else "",
+    })
+
+
+@router.get("/api/parametrizacion/logo")
+def get_parametrizacion_logo(db: Session = Depends(get_db)):
+    from fastapi.responses import FileResponse
+    from app.models.config_models import TenantBrandConfig
+
+    b = db.query(TenantBrandConfig).first()
+    resolved_logo = _resolve_logo_path(b.logo_path) if b else None
+    if not resolved_logo:
+        raise HTTPException(status_code=404, detail="Logotipo no configurado")
+    return FileResponse(resolved_logo)
+
+
+@router.post("/api/parametrizacion/logo")
+async def post_parametrizacion_logo(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    from app.models.config_models import TenantBrandConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    fname = (file.filename or "logo.png").lower()
+    ext = os.path.splitext(fname)[1]
+    if ext not in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+        raise HTTPException(status_code=400, detail="Formato no soportado. Use .png, .jpg, .webp o .svg")
+    content = await file.read()
+    if not content or len(content) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Archivo vacío o supera 2 MB")
+
+    from app.core.paths import get_data_dir
+    data_dir = get_data_dir()
+    for old_ext in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+        old_p = data_dir / f"brand_logo{old_ext}"
+        if old_p.exists():
+            try:
+                old_p.unlink()
+            except Exception:
+                pass
+
+    dest_path = data_dir / f"brand_logo{ext}"
+    with open(dest_path, "wb") as fh:
+        fh.write(content)
+
+    b = db.query(TenantBrandConfig).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Configuración de marca no encontrada")
+    b.logo_path = str(dest_path).replace("\\", "/")
+    db.commit()
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), f"Carga Logotipo Corporativo ({file.filename})")
+    return _clean_val({"ok": True, "logo_path": b.logo_path, "logo_disponible": True})
+
+
+@router.post("/api/parametrizacion/cultivo")
+def post_parametrizacion_cultivo(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.models.config_models import EspecieCultivoConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    cid = payload.get("id")
+    nombre = str(payload.get("nombre") or "").strip()
+    if not nombre:
+        raise HTTPException(status_code=400, detail="Nombre de cultivo requerido")
+    c = db.query(EspecieCultivoConfig).filter(EspecieCultivoConfig.id == cid).first() if cid else None
+    if not c:
+        c = db.query(EspecieCultivoConfig).filter(EspecieCultivoConfig.nombre.ilike(nombre)).first()
+    if not c:
+        c = EspecieCultivoConfig(nombre=nombre)
+        db.add(c)
+    c.nombre = nombre
+    if "color_hex" in payload: c.color_hex = str(payload["color_hex"])
+    if "activa" in payload: c.activa = bool(payload["activa"])
+    for fk in ("densidad_estandar", "densidad_ponderada_plantas", "densidad_ponderada_esquejes", "bandejas_por_cama", "alpha_calibrado"):
+        if fk in payload and payload[fk] is not None:
+            setattr(c, fk, _parse_num(payload[fk], fk))
+    for ik in ("cavidades_por_bandeja", "dias_ciclo", "semanas_a_cosecha", "dia_pico", "dias_desbotone", "semanas_enraizamiento"):
+        if ik in payload and payload[ik] is not None:
+            setattr(c, ik, _parse_num(payload[ik], ik, as_int=True))
+    db.commit()
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), f"Actualización cultivo '{c.nombre}'")
+    return _clean_val({"ok": True, "id": c.id})
+
+
+@router.delete("/api/parametrizacion/cultivo/{cultivo_id}")
+def delete_parametrizacion_cultivo(cultivo_id: int, db: Session = Depends(get_db)):
+    from app.models.config_models import EspecieCultivoConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    c = db.query(EspecieCultivoConfig).filter(EspecieCultivoConfig.id == cultivo_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Cultivo no encontrado")
+    cnt_vars = db.query(Variedad).filter(Variedad.flor.ilike(c.nombre)).count()
+    if cnt_vars > 0:
+        raise HTTPException(status_code=400, detail=f"No se puede eliminar '{c.nombre}': tiene {cnt_vars} variedad(es) asociada(s)")
+    nombre = c.nombre
+    db.delete(c)
+    db.commit()
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), f"Eliminación cultivo '{nombre}'")
+    return _clean_val({"ok": True, "nombre": nombre})
+
+
+@router.post("/api/parametrizacion/sedes")
+def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.models.config_models import SedeConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    codigo = str(payload.get("codigo") or "").strip().upper()
+    nombre = str(payload.get("nombre") or "").strip()
+    if not codigo or not nombre:
+        raise HTTPException(status_code=400, detail="Código y nombre de finca son requeridos")
+    if db.query(SedeConfig).filter(SedeConfig.codigo == codigo).first():
+        raise HTTPException(status_code=400, detail=f"Ya existe una finca con código '{codigo}'")
+
+    base_s = db.query(SedeConfig).first()
+    s = SedeConfig(
+        codigo=codigo,
+        nombre=nombre,
+        municipio_ciudad=str(payload.get("municipio_ciudad") or (base_s.municipio_ciudad if base_s else "Ciudad Principal")),
+        timezone=str(payload.get("timezone") or (base_s.timezone if base_s else "America/Bogota")),
+        camas_comerciales_actual=_parse_num(payload.get("camas_comerciales_actual", 0), "camas_comerciales_actual"),
+        area_productiva_actual_m2=_parse_num(payload.get("area_productiva_actual_m2", 0), "area_productiva_actual_m2"),
+        latitud=_parse_num(payload.get("latitud", base_s.latitud if base_s else 4.86), "latitud"),
+        longitud=_parse_num(payload.get("longitud", base_s.longitud if base_s else -74.06), "longitud"),
+    )
+    db.add(s)
+    db.commit()
+    db.refresh(s)
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), f"Creación finca '{s.codigo} - {s.nombre}'")
+    return _clean_val({"ok": True, "id": s.id, "codigo": s.codigo, "nombre": s.nombre})
+
+
+@router.post("/api/parametrizacion/infraestructura")
+def post_parametrizacion_infraestructura(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.models.config_models import SedeConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    s = db.query(SedeConfig).first()
+    if not s:
+        raise HTTPException(status_code=404, detail="Sede no encontrada")
+    for fk in (
+        "camas_comerciales_actual", "camas_comerciales_reducida", "camas_inv", "camas_reducidas",
+        "area_productiva_actual_m2", "area_productiva_reducida_m2", "ancho_cama_m", "largo_cama_m",
+        "area_neta_cama_m2", "meta_tallos_m2_anual", "plan_tallos_anual_default", "ciclos_anuales_promedio",
+        "ocupacion_min_optima_pct", "ocupacion_max_optima_pct", "capacidad_techo_pct", "latitud", "longitud",
+    ):
+        if fk in payload and payload[fk] is not None:
+            setattr(s, fk, _parse_num(payload[fk], fk))
+    for ik in ("semana_corte_reduccion", "naves_reducidas"):
+        if ik in payload and payload[ik] is not None:
+            setattr(s, ik, _parse_num(payload[ik], ik, as_int=True))
+    for sk in ("municipio_ciudad", "timezone"):
+        if sk in payload and payload[sk] is not None:
+            setattr(s, sk, str(payload[sk]))
+    db.commit()
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), f"Actualización Infraestructura sede {s.codigo}")
+    return _clean_val({"ok": True})
+
+
+@router.post("/api/parametrizacion/mano-obra")
+def post_parametrizacion_mano_obra(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.models.config_models import OperacionGobernanzaConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    g = db.query(OperacionGobernanzaConfig).first()
+    if not g:
+        raise HTTPException(status_code=404, detail="Gobernanza no encontrada")
+    for fk in (
+        "jornada_prop_estandar_h", "jornada_prop_temporada_h", "jornada_corte_estandar_h", "jornada_corte_temporada_h",
+        "rend_prop_normal", "rend_prop_refuerzo", "rend_prop_aprendizaje", "rend_siembra_campo",
+    ):
+        if fk in payload and payload[fk] is not None:
+            setattr(g, fk, _parse_num(payload[fk], fk))
+    db.commit()
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), "Actualización Jornadas y Rendimientos")
+    return _clean_val({"ok": True})
+
+
+@router.post("/api/parametrizacion/gobernanza")
+def post_parametrizacion_gobernanza(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.models.config_models import OperacionGobernanzaConfig
+    from app.core.cache_manager import invalidate_config_cache
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    g = db.query(OperacionGobernanzaConfig).first()
+    if not g:
+        raise HTTPException(status_code=404, detail="Gobernanza no encontrada")
+    for ik in ("horizonte_corto_plazo_semanas", "horizonte_mediano_plazo_semanas", "horizonte_largo_plazo_semanas", "semanas_piedra", "iteraciones_calibracion"):
+        if ik in payload and payload[ik] is not None:
+            setattr(g, ik, _parse_num(payload[ik], ik, as_int=True))
+    for fk in ("buffer_cap_pct", "tolerancia_cancelacion_pct", "umbral_diferencia_despreciable", "minimo_compensacion_esquejes", "alpha_global_default", "meta_wape_pct"):
+        if fk in payload and payload[fk] is not None:
+            setattr(g, fk, _parse_num(payload[fk], fk))
+    db.commit()
+    invalidate_config_cache()
+    registrar_evento_auditoria(db, *_current_actor(), "Actualización Reglas de Gobernanza S&OP")
+    return _clean_val({"ok": True})
+
+
+@router.get("/api/parametrizacion/backup")
+def get_parametrizacion_backup():
+    from fastapi.responses import FileResponse
+    from app.core.paths import get_db_path
+    db_path = get_db_path()
+    if not db_path.exists():
+        raise HTTPException(status_code=404, detail="Base de datos no encontrada")
+    return FileResponse(str(db_path), media_type="application/octet-stream", filename="planeacion_backup.db")
+
+
+@router.get("/api/usuarios")
+def get_usuarios_rbac(db: Session = Depends(get_db)):
+    from app.models.models import RolPermiso
+    from app.core.auth import ALL_SOP_MODULES
+
+    from app.models.config_models import SedeConfig
+
+    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
+    actor_rol = str(getattr(actor_u, "rol", "") or "").lower().strip()
+    actor_is_super = actor_rol in ("super admin", "superadmin", "super administrador")
+    actor_sede = str(getattr(actor_u, "sede_codigo", "ALL") or "ALL").upper()
+
+    sedes = [{"codigo": s.codigo, "nombre": s.nombre} for s in db.query(SedeConfig).order_by(SedeConfig.id.asc()).all()]
+    q_users = db.query(Usuario).order_by(Usuario.id.asc()).all()
+    usuarios = []
+    for u in q_users:
+        u_rol = str(getattr(u, "rol", "Operador"))
+        u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").upper()
+        if not actor_is_super:
+            if "super" in u_rol.lower():
+                continue
+            if actor_sede != "ALL" and u_sede not in (actor_sede, "ALL"):
+                continue
+        usuarios.append({
+            "id": u.id,
+            "username": u.username,
+            "nombre": getattr(u, "nombre_completo", None) or u.username,
+            "email": getattr(u, "email", "") or "",
+            "rol": u_rol,
+            "sede_codigo": u_sede,
+            "activo": bool(getattr(u, "activo", True)),
+        })
+    roles = []
+    for r in db.query(RolPermiso).order_by(RolPermiso.id.asc()).all():
+        try:
+            mods = json.loads(r.modulos_json or "[]")
+        except Exception as exc:
+            logger.warning("Error parseando modulos_json para rol '%s': %s", r.nombre, exc)
+            mods = []
+        roles.append({
+            "id": r.id,
+            "nombre": r.nombre,
+            "descripcion": r.descripcion or "",
+            "modulos": mods,
+            "es_sistema": bool(r.es_sistema),
+        })
+    df_aud = obtener_historial_auditoria(db)
+    auditoria = []
+    if isinstance(df_aud, pd.DataFrame) and not df_aud.empty:
+        for _, r in df_aud.head(120).iterrows():
+            auditoria.append({
+                "id": r.get("ID"),
+                "usuario": r.get("Usuario", "-"),
+                "nombre": r.get("Nombre", "-"),
+                "rol": r.get("Rol Asignado", "-"),
+                "evento": r.get("Evento Registrado", "-"),
+                "fecha_hora": r.get("Fecha y Hora", "-"),
+                "origen": r.get("Terminal / Origen", "-"),
+            })
+    return _clean_val({
+        "usuarios": usuarios,
+        "roles": roles,
+        "sedes": sedes,
+        "modulos_disponibles": list(ALL_SOP_MODULES),
+        "auditoria": auditoria,
+    })
+
+
+@router.post("/api/usuarios/rol")
+def post_usuarios_rol(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.auth import guardar_rol_rbac
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    nombre = str(payload.get("nombre") or "").strip()
+    descripcion = str(payload.get("descripcion") or "").strip()
+    modulos = payload.get("modulos") or []
+    es_nuevo = bool(payload.get("es_nuevo", False))
+    ok, msg = guardar_rol_rbac(db, nombre=nombre, modulos=modulos, descripcion=descripcion, es_nuevo=es_nuevo)
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    registrar_evento_auditoria(db, *_current_actor(), f"Permisos RBAC guardados para rol '{nombre}'")
+    return _clean_val({"ok": True, "mensaje": msg})
+
+
+@router.delete("/api/usuarios/rol/{nombre}")
+def delete_usuarios_rol(nombre: str, db: Session = Depends(get_db)):
+    from app.core.auth import eliminar_rol_rbac
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    ok, msg = eliminar_rol_rbac(db, nombre)
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    registrar_evento_auditoria(db, *_current_actor(), f"Rol RBAC eliminado: '{nombre}'")
+    return _clean_val({"ok": True, "mensaje": msg})
+
+
+@router.post("/api/parametrizacion/usuarios")
+def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.auth import hash_password, validate_password_strength, validate_username
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    username = str(payload.get("username") or "").strip().lower()
+    nombre = str(payload.get("nombre_completo") or username).strip()
+    email = str(payload.get("email") or "").strip()
+    rol = str(payload.get("rol") or "Operador").strip()
+    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
+    actor_is_super = str(getattr(actor_u, "rol", "") or "").lower().strip() in ("super admin", "superadmin", "super administrador")
+    if not actor_is_super:
+        if "super" in rol.lower():
+            raise HTTPException(status_code=403, detail="Solo Super Admin puede asignar el rol Super Admin")
+        actor_sede = str(getattr(actor_u, "sede_codigo", "ALL") or "ALL").upper()
+        sede_codigo = actor_sede if actor_sede != "ALL" else str(payload.get("sede_codigo") or "ALL").strip().upper()
+    else:
+        sede_codigo = "ALL" if "super" in rol.lower() else str(payload.get("sede_codigo") or "ALL").strip().upper()
+    password = str(payload.get("password") or "").strip()
+    ok_u, msg_u = validate_username(username)
+    if not ok_u:
+        raise HTTPException(status_code=400, detail=msg_u)
+    ok_p, msg_p = validate_password_strength(password)
+    if not ok_p:
+        raise HTTPException(status_code=400, detail=msg_p)
+    if db.query(Usuario).filter(Usuario.username == username).first():
+        raise HTTPException(status_code=400, detail=f"El usuario '{username}' ya existe")
+
+    u = Usuario(
+        username=username,
+        nombre_completo=nombre,
+        email=email or f"{username}@flores.com",
+        password_hash=hash_password(password),
+        rol=rol,
+        sede_codigo=sede_codigo,
+        activo=True,
+        creado_en=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    )
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    registrar_evento_auditoria(db, *_current_actor(), f"Creación de usuario '{u.username}' ({u.rol})")
+    return _clean_val({"ok": True, "id": u.id, "username": u.username})
+
+
+@router.patch("/api/parametrizacion/usuarios/{user_id}")
+def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.auth import hash_password, validate_password_strength
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    u = db.query(Usuario).filter(Usuario.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
+    actor_is_super = str(getattr(actor_u, "rol", "") or "").lower().strip() in ("super admin", "superadmin", "super administrador")
+    if not actor_is_super and "super" in str(u.rol or "").lower():
+        raise HTTPException(status_code=403, detail="Solo Super Admin puede modificar una cuenta Super Admin")
+    changes = []
+    if "rol" in payload and payload["rol"]:
+        new_rol = str(payload["rol"]).strip()
+        if not actor_is_super and "super" in new_rol.lower():
+            raise HTTPException(status_code=403, detail="Solo Super Admin puede asignar el rol Super Admin")
+        u.rol = new_rol
+        if "super" in u.rol.lower():
+            u.sede_codigo = "ALL"
+        changes.append(f"rol={u.rol}")
+    if "sede_codigo" in payload and payload["sede_codigo"] is not None:
+        if not actor_is_super:
+            raise HTTPException(status_code=403, detail="Solo Super Admin puede reasignar fincas")
+        u.sede_codigo = "ALL" if "super" in str(u.rol).lower() else str(payload["sede_codigo"]).strip().upper()
+        changes.append(f"finca={u.sede_codigo}")
+    if "activo" in payload and payload["activo"] is not None:
+        u.activo = bool(payload["activo"])
+        changes.append(f"activo={u.activo}")
+    if "nombre_completo" in payload and payload["nombre_completo"]:
+        u.nombre_completo = str(payload["nombre_completo"]).strip()
+    if "password" in payload and str(payload["password"] or "").strip():
+        new_pwd = str(payload["password"]).strip()
+        ok_p, msg_p = validate_password_strength(new_pwd)
+        if not ok_p:
+            raise HTTPException(status_code=400, detail=msg_p)
+        u.password_hash = hash_password(new_pwd)
+        changes.append("clave restablecida")
+    db.commit()
+    if changes:
+        registrar_evento_auditoria(db, *_current_actor(), f"Actualización usuario '{u.username}': {', '.join(changes)}")
+    return _clean_val({"ok": True, "id": u.id, "rol": u.rol, "activo": bool(u.activo)})
+
+
+@router.post("/api/parametrizacion/capacidad")
+def post_parametrizacion_capacidad(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    cfg = obtener_config_capacidad(db=db)
+    meta = cfg.get("meta_finca", {})
+    for k in ("tallos_m2_anual", "ciclos_anuales_promedio", "ancho_cama_m", "largo_cama_m", "area_neta_cama_m2"):
+        if k in payload and payload[k] is not None:
+            meta[k] = float(payload[k])
+    cfg["meta_finca"] = meta
+    guardar_config_capacidad(cfg, db=db)
+    registrar_evento_auditoria(
+        db, *_current_actor(),
+        f"Actualización parámetros finca: {meta.get('tallos_m2_anual')} t/m², cama {meta.get('area_neta_cama_m2')} m²",
+    )
+    return _clean_val({"ok": True, "config_capacidad": obtener_config_capacidad(db=db)})
+
+
+@router.post("/api/parametrizacion/variedades/upload")
+async def post_parametrizacion_variedades_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    content = await file.read()
+    buf = io.BytesIO(content)
+    buf.name = file.filename or "variedades.xlsx"
+    try:
+        res = procesar_archivos_variedades([buf], db=db)
+        return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/parametrizacion/siembras-historicas/upload")
+async def post_parametrizacion_siembras_hist(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    content = await file.read()
+    buf = io.BytesIO(content)
+    buf.name = file.filename or "siembras_historicas.xlsx"
+    try:
+        res = importar_siembras_historicas_excel(buf, db=db)
+        return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/parametrizacion/pedido/upload")
+async def post_parametrizacion_pedido_upload(file: UploadFile = File(...)):
+    from app.services.mva_service import sincronizar_pedido_consolidado_master
+    from app.core.cache_manager import invalidate_all_sop_caches
+
+    content = await file.read()
+    buf = io.BytesIO(content)
+    buf.name = file.filename or "PedidoConsolidado.xlsx"
+    res = sincronizar_pedido_consolidado_master(buf)
+    if res.get("status") != "success":
+        raise HTTPException(status_code=400, detail=res.get("message", "Error procesando Pedido Consolidado"))
+    invalidate_all_sop_caches()
+    return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
+
+

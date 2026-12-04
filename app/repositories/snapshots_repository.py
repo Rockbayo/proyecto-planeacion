@@ -5,7 +5,7 @@ Garantiza transaccionalidad ACID y cumplimiento de la regla de Sello Inmutable d
 """
 
 import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 from datetime import datetime
 from sqlalchemy import text
 from sqlalchemy.orm import Session

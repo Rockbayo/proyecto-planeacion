@@ -1,0 +1,1080 @@
+from fastapi import APIRouter
+from datetime import date, datetime, timedelta
+import io
+import json
+import logging
+import os
+import random
+from typing import Optional
+from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
+import numpy as np
+import pandas as pd
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.models.models import EjecucionEnraizamiento, Siembra, Variedad
+from app.services.balance_service import (
+    obtener_resumen_temporadas_plan_maestro,
+    obtener_serie_plan_maestro_52w,
+)
+from app.services.calibracion_service import cargar_parametros_calibrados
+from app.services.clima_service import obtener_metricas_semana_actual_clima
+from app.services.dashboard_service import (
+    obtener_matriz_cobertura_y_brecha_ssot,
+    obtener_ocupacion_fisica_actual,
+    obtener_plan_maestro_unificado_52w,
+    obtener_signos_vitales_plataforma,
+)
+from app.services.database_sync_service import (
+    obtener_pedidos_consolidados_df,
+    obtener_plan_aprobado_detallado_df,
+    obtener_plan_aprobado_df,
+)
+from app.services.fenologia_service import obtener_pulso_termico_lotes
+from app.services.forecast_service import isocalendar_to_string
+from app.services.mva_service import generar_forecast_3_tramos
+from app.services.recepcion_diaria_service import (
+    guardar_recepcion_diaria_sqlite,
+    importar_siembras_historicas_excel,
+    obtener_estado_gobernanza_snapshot,
+    obtener_metricas_recepcion_diaria,
+    obtener_perfil_biologico_corte,
+    parsear_reporte_recepcion_xls,
+    registrar_snapshot_per4,
+)
+
+logger = logging.getLogger("sop.api")
+from api.deps import (
+    _aplicar_capacidad_operativa,
+    _clean_dict,
+    _clean_val,
+    _current_actor,
+    _enriquecer_clima_semana_actual,
+    _extraer_semanas_horizonte,
+    _obtener_meta_siembra,
+    _parse_num,
+    _resolve_logo_path,
+    _semana_actual_num,
+)
+
+router = APIRouter()
+
+
+@router.get("/api/m01/dashboard")
+def get_m01_dashboard(
+    horizonte: int = Query(52, ge=4, le=52),
+    sede_id: str = Query("CH"),
+    db: Session = Depends(get_db),
+):
+    ocupacion = _aplicar_capacidad_operativa(obtener_ocupacion_fisica_actual(db=db), db=db)
+    clima = obtener_metricas_semana_actual_clima(sede_id=sede_id, db=db)
+
+    df_fc = generar_forecast_3_tramos(db, horizonte_semanas=max(horizonte, 52))
+    sems_h = _extraer_semanas_horizonte(df_fc, horizonte)
+
+    df_plan_raw = obtener_plan_aprobado_df(db)
+    plan_unif = obtener_plan_maestro_unificado_52w(db, sems_h, df_plan=df_plan_raw)
+
+    # Mix por tipo de flor en el horizonte (Oferta vs Plan Maestro)
+    mix_flores = []
+    cobertura_4w = []
+    col_flor = next((c for c in ["Flor", "Tipo_Flor", "Tipo", "tipo_flor"] if c in df_fc.columns), None)
+    cols_ok = [c for c in sems_h if c in df_fc.columns]
+
+    plan_by_flor: dict[str, float] = {}
+    plan_4w_by_flor: dict[str, float] = {}
+    if isinstance(df_plan_raw, pd.DataFrame) and not df_plan_raw.empty:
+        col_pf = next((c for c in ["Flor", "flor", "Tipo_Flor"] if c in df_plan_raw.columns), None)
+        col_sem = next((c for c in ["Semana_str", "Semana", "semana"] if c in df_plan_raw.columns), None)
+        col_val = next((c for c in ["Tallos a Producir (Capacidad)", "Tallos Pedidos (Plan)", "Tallos_Plan", "Tallos"] if c in df_plan_raw.columns), None)
+        if col_pf and col_sem and col_val:
+            df_p = df_plan_raw.copy()
+            df_p["_sem"] = df_p[col_sem].astype(str).str.replace("S", "", regex=False).str.strip()
+            df_p["_flor_norm"] = df_p[col_pf].astype(str).str.strip().str.lower()
+            plan_by_flor = df_p[df_p["_sem"].isin(cols_ok)].groupby("_flor_norm")[col_val].sum().to_dict()
+            plan_4w_by_flor = df_p[df_p["_sem"].isin(cols_ok[:4])].groupby("_flor_norm")[col_val].sum().to_dict()
+
+    if not df_fc.empty and col_flor and cols_ok:
+        grp = df_fc.groupby(col_flor)[cols_ok].sum().sum(axis=1)
+        total_mix = float(grp.sum()) or 1.0
+        for flor, val in grp.sort_values(ascending=False).items():
+            f_name = str(flor).strip()
+            f_key = f_name.lower()
+            of_val = float(val)
+            pl_val = float(plan_by_flor.get(f_key, 0.0))
+            cumpl = (of_val * 100.0 / pl_val) if pl_val > 0 else 100.0
+            mix_flores.append({
+                "tipo_flor": f_name,
+                "tallos": round(of_val, 0),
+                "plan_tallos": round(pl_val, 0),
+                "participacion_pct": round(of_val * 100.0 / total_mix, 1),
+                "cumplimiento_pct": round(cumpl, 0),
+            })
+
+        # Cobertura corto plazo W+1 a W+4 por flor
+        sems_4w = cols_ok[:4]
+        grp_4w = df_fc.groupby(col_flor)[sems_4w].sum().sum(axis=1) if sems_4w else pd.Series(dtype=float)
+        for flor, val4 in grp_4w.sort_values(ascending=False).items():
+            f_name = str(flor).strip()
+            f_key = f_name.lower()
+            of4 = float(val4)
+            pl4 = float(plan_4w_by_flor.get(f_key, 0.0))
+            cob4 = (of4 * 100.0 / pl4) if pl4 > 0 else 100.0
+            cobertura_4w.append({
+                "tipo_flor": f_name,
+                "oferta_tallos": round(of4, 0),
+                "plan_tallos": round(pl4, 0),
+                "cobertura_pct": round(cob4, 1),
+                "brecha_tallos": round(of4 - pl4, 0),
+            })
+
+    # Serie semanal sincronizada (3 tramos oficiales desde df_fc.attrs['tramos'] + plan + brecha)
+    serie_semanal = []
+    tramos_meta = getattr(df_fc, "attrs", {}).get("tramos", {})
+    sems_t1 = set(str(s) for s in tramos_meta.get("sems_t1", []))
+    sems_t2 = set(str(s) for s in tramos_meta.get("sems_t2", []))
+    sems_t3 = set(str(s) for s in tramos_meta.get("sems_t3", []))
+    if not sems_t1 and not sems_t2 and not sems_t3:
+        sems_t1 = set(cols_ok[:10])
+        sems_t2 = set(cols_ok[10:14])
+        sems_t3 = set(cols_ok[14:])
+
+    plan_map = dict(zip(sems_h, plan_unif.get("serie_plan", []))) if plan_unif else {}
+    for sem in cols_ok:
+        oferta_tot = float(df_fc[sem].sum())
+        if sem in sems_t1:
+            t1, t2, t3 = oferta_tot, 0.0, 0.0
+        elif sem in sems_t2:
+            t1, t2, t3 = 0.0, oferta_tot, 0.0
+        else:
+            t1, t2, t3 = 0.0, 0.0, oferta_tot
+        plan_v = float(plan_map.get(sem, 0.0))
+        brecha_v = oferta_tot - plan_v
+        cob_v = (oferta_tot * 100.0 / plan_v) if plan_v > 0 else 100.0
+        serie_semanal.append({
+            "semana": f"S{sem}",
+            "semana_num": sem,
+            "tramo_1_campo": round(t1, 0),
+            "tramo_2_pedidos": round(t2, 0),
+            "tramo_3_plan": round(t3, 0),
+            "oferta_total": round(oferta_tot, 0),
+            "plan_maestro": round(plan_v, 0),
+            "brecha": round(brecha_v, 0),
+            "cobertura_pct": round(cob_v, 1),
+        })
+
+    total_oferta = sum(x["oferta_total"] for x in serie_semanal)
+    total_plan = float(plan_unif.get("total_plan", 0.0))
+    brecha_total = total_oferta - total_plan
+    cob_global = (total_oferta * 100.0 / total_plan) if total_plan > 0 else 100.0
+
+    # Esquejes en enraizamiento últimas 3 semanas (agregación directa en SQL)
+    from sqlalchemy import func as _sqlfunc
+    sems_enr_rows = (
+        db.query(EjecucionEnraizamiento.semana_enraizamiento)
+        .filter(EjecucionEnraizamiento.semana_enraizamiento.isnot(None))
+        .distinct()
+        .order_by(EjecucionEnraizamiento.semana_enraizamiento.desc())
+        .limit(3)
+        .all()
+    )
+    last3_enr = sorted(str(r[0]) for r in sems_enr_rows if r[0])
+    esq_3w = 0
+    cam_3w = 0.0
+    if last3_enr:
+        agg_enr = (
+            db.query(
+                _sqlfunc.coalesce(
+                    _sqlfunc.sum(_sqlfunc.coalesce(EjecucionEnraizamiento.esquejes_reales, EjecucionEnraizamiento.esquejes_programados, 0)),
+                    0,
+                ),
+                _sqlfunc.coalesce(_sqlfunc.sum(_sqlfunc.coalesce(EjecucionEnraizamiento.camas_reales, 0.0)), 0.0),
+            )
+            .filter(EjecucionEnraizamiento.semana_enraizamiento.in_(last3_enr))
+            .first()
+        )
+        if agg_enr:
+            esq_3w = int(agg_enr[0] or 0)
+            cam_3w = float(agg_enr[1] or 0.0)
+
+    # Clima semanal priorizando semana ISO actual
+    _enriquecer_clima_semana_actual(clima, sede_id, db)
+
+    # PER4 de la semana en curso (lo congelado hace 4 semanas para esta semana)
+    from sqlalchemy import text as _sqlt
+    sem_actual_lbl = f"S{cols_ok[0]}" if cols_ok else isocalendar_to_string(date.today())
+    if not sem_actual_lbl.startswith("S"):
+        sem_actual_lbl = f"S{sem_actual_lbl}"
+    per4_actual = {"semana_objetivo": sem_actual_lbl, "semana_corte": None, "tallos": None, "ultimo_corte": None, "ultimo_objetivo": None, "ultimo_tallos": None}
+    try:
+        r_p4 = db.execute(
+            _sqlt("SELECT semana_corte, SUM(tallos_proyectados) FROM snapshots_proyeccion_per4 WHERE semana_objetivo = :sem GROUP BY semana_corte ORDER BY semana_corte DESC LIMIT 1"),
+            {"sem": sem_actual_lbl},
+        ).fetchone()
+        if r_p4:
+            per4_actual["semana_corte"] = r_p4[0]
+            per4_actual["tallos"] = int(r_p4[1] or 0)
+        r_ult = db.execute(
+            _sqlt("SELECT semana_corte, semana_objetivo, SUM(tallos_proyectados) FROM snapshots_proyeccion_per4 GROUP BY semana_corte, semana_objetivo ORDER BY semana_corte DESC, semana_objetivo ASC LIMIT 1")
+        ).fetchone()
+        if r_ult:
+            per4_actual["ultimo_corte"] = r_ult[0]
+            per4_actual["ultimo_objetivo"] = r_ult[1]
+            per4_actual["ultimo_tallos"] = int(r_ult[2] or 0)
+    except Exception as exc:
+        logger.warning("No se pudo consultar PER4 semana actual: %s", exc)
+
+    return _clean_val({
+        "sede_id": sede_id,
+        "horizonte": horizonte,
+        "kpis": {
+            "oferta_total": round(total_oferta, 0),
+            "plan_maestro_total": round(total_plan, 0),
+            "brecha_neta": round(brecha_total, 0),
+            "cobertura_pct": round(cob_global, 1),
+            "ocupacion_camas": ocupacion,
+            "enraizamiento_3w": {
+                "esquejes": esq_3w,
+                "camas": round(cam_3w, 1),
+                "semanas": [f"S{s}" for s in last3_enr],
+            },
+        },
+        "clima": clima,
+        "per4_actual": per4_actual,
+        "serie_semanal": serie_semanal,
+        "mix_flores": mix_flores,
+        "cobertura_4w": cobertura_4w,
+    })
+
+
+def _get_meta_wape_pct(db: Session) -> float:
+    try:
+        from app.models.config_models import OperacionGobernanzaConfig
+        g = db.query(OperacionGobernanzaConfig).first()
+        val = float(getattr(g, "meta_wape_pct", 18.0) or 18.0)
+        return val if val > 0 else 18.0
+    except Exception:
+        return 18.0
+
+
+def _calcular_foco_piloto_variedades(db: Session) -> list[dict]:
+    from app.services.calibracion_service import inicializar_o_cargar_datalake
+
+    meta_wape = _get_meta_wape_pct(db)
+    umbral_vig = min(12.0, round(meta_wape * 0.67, 1))
+    foco_piloto: list[dict] = []
+    try:
+        df_fp = inicializar_o_cargar_datalake(db=db)
+        if isinstance(df_fp, pd.DataFrame) and not df_fp.empty:
+            df_fp = df_fp[(df_fp["Estimado_Proyectado"] > 0) & (df_fp["Real_Recepcionado"] > 0)].copy()
+            if not df_fp.empty:
+                df_fp["_sem_ord"] = df_fp["Semana"].astype(str).str.replace("S", "", regex=False)
+                df_fp["_err_abs"] = (df_fp["Real_Recepcionado"] - df_fp["Estimado_Proyectado"]).abs()
+                for (var_n, fl_n), grp_v in df_fp.groupby(["Variedad", "Flor"]):
+                    grp_v = grp_v.sort_values("_sem_ord").tail(12)
+                    real_sum = float(grp_v["Real_Recepcionado"].sum())
+                    err_sum = float(grp_v["_err_abs"].sum())
+                    n_sems = int(grp_v["_sem_ord"].nunique())
+                    wape_v = round((err_sum / real_sum * 100.0) if real_sum > 0 else 0.0, 1)
+                    ult = grp_v.iloc[-1]
+                    ult_real = float(ult["Real_Recepcionado"])
+                    ult_est = float(ult["Estimado_Proyectado"])
+                    ult_desv = round(((ult_real - ult_est) / ult_est * 100.0) if ult_est > 0 else 0.0, 1)
+                    if wape_v > meta_wape or n_sems < 4 or abs(ult_desv) > 15.0:
+                        nivel, accion = "PRIORITARIA", "Tomar cama piloto (alta dispersión)"
+                    elif wape_v > umbral_vig:
+                        nivel, accion = "VIGILANCIA", "Alternar ciclo"
+                    else:
+                        nivel, accion = "ESTABLE", "Omitible este ciclo"
+                    foco_piloto.append({
+                        "variedad": str(var_n),
+                        "flor": str(fl_n),
+                        "semanas": n_sems,
+                        "wape_pct": wape_v,
+                        "ultima_desv_pct": ult_desv,
+                        "nivel": nivel,
+                        "accion": accion,
+                    })
+                foco_piloto.sort(key=lambda x: (-{"PRIORITARIA": 2, "VIGILANCIA": 1, "ESTABLE": 0}[x["nivel"]], -x["wape_pct"]))
+    except Exception:
+        pass
+    return foco_piloto
+
+
+def _generar_plano_camas_piloto(
+    db: Session,
+    incluir_vigilancia: bool = True,
+    incluir_estables: bool = False,
+    seed_offset: int = 0,
+    bloque: Optional[str] = None,
+) -> dict:
+    from sqlalchemy import text as sa_text
+    from app.services.forecast_service import isocalendar_to_string
+
+    sem_iso = f"S{isocalendar_to_string(date.today())}"
+    foco_list = _calcular_foco_piloto_variedades(db)
+    foco_map = {str(r["variedad"]).strip().lower(): r for r in foco_list}
+
+    occ_rows = db.execute(sa_text("""
+        SELECT REPLACE(TRIM(u.bloque), '.0', '') AS blq,
+               COUNT(DISTINCT u.id) AS total_camas,
+               COUNT(DISTINCT CASE WHEN s.id IS NOT NULL AND (s.estado IS NULL OR s.estado != 'ERRADICADA') THEN u.id END) AS sembradas
+        FROM ubicaciones u
+        LEFT JOIN siembras s ON s.ubicacion_id = u.id
+        WHERE u.bloque IS NOT NULL AND LOWER(TRIM(u.bloque)) NOT IN ('', 'nan', 'none')
+        GROUP BY REPLACE(TRIM(u.bloque), '.0', '')
+    """)).fetchall()
+
+    tot_finca_camas = sum(int(r[1] or 0) for r in occ_rows)
+    tot_finca_semb = sum(int(r[2] or 0) for r in occ_rows)
+    ocupacion_finca_pct = round((tot_finca_semb / tot_finca_camas * 100.0) if tot_finca_camas > 0 else 0.0, 1)
+
+    bloques_occ: dict[str, float] = {}
+    bloques_aptos: set[str] = set()
+    for blq, tot_c, semb_c in occ_rows:
+        b_str = str(blq or "").strip()
+        pct = round((int(semb_c or 0) / int(tot_c or 1) * 100.0) if tot_c else 0.0, 1)
+        bloques_occ[b_str] = pct
+        if pct >= 90.0:
+            bloques_aptos.add(b_str)
+
+    if not bloques_aptos:
+        return {
+            "ok": True,
+            "semana_iso": sem_iso,
+            "ocupacion_finca_pct": ocupacion_finca_pct,
+            "bloques_aptos": [],
+            "total_camas": 0,
+            "bloques": 0,
+            "items": [],
+        }
+
+    rows = db.execute(sa_text("""
+        SELECT REPLACE(TRIM(u.bloque), '.0', ''), COALESCE(u.nave, ''), COALESCE(u.lado, ''), u.cama,
+               v.nombre, COALESCE(v.flor, ''), s.fecha_siembra, COALESCE(s.plantas_sembradas, 0)
+        FROM siembras s
+        JOIN ubicaciones u ON u.id = s.ubicacion_id
+        JOIN variedades v ON v.id = s.variedad_id
+        WHERE (s.estado IS NULL OR s.estado != 'ERRADICADA')
+          AND u.bloque IS NOT NULL AND LOWER(TRIM(u.bloque)) NOT IN ('', 'nan', 'none')
+    """)).fetchall()
+
+    # Días reales de inicio de producción por variedad desde historico_curvas (fallback: especies_cultivo_config)
+    dias_inicio_var = {
+        str(r[0]).strip().lower(): int(round(float(r[1])))
+        for r in db.execute(sa_text("""
+            SELECT LOWER(TRIM(variedad_nombre)), AVG(julianday(fecha_inicio_produccion) - julianday(fecha_siembra))
+            FROM historico_curvas
+            WHERE fecha_inicio_produccion IS NOT NULL AND fecha_siembra IS NOT NULL
+            GROUP BY LOWER(TRIM(variedad_nombre))
+        """)).fetchall()
+        if r[0] and r[1]
+    }
+    dias_inicio_flor = {
+        str(r[0]).strip().lower(): int(r[1]) * 7
+        for r in db.execute(sa_text(
+            "SELECT LOWER(TRIM(nombre)), COALESCE(semanas_a_cosecha, 11) FROM especies_cultivo_config"
+        )).fetchall()
+        if r[0] and r[1]
+    }
+
+    # Agrupar por variedad -> bloque para evitar cruces de corte simultáneos entre bloques (< 21 días)
+    por_var_blq: dict[str, dict[str, list[dict]]] = {}
+    for b_str, nave, lado, cama_raw, var_nom, fl_nom, f_siem, plantas in rows:
+        b_clean = str(b_str or "").strip()
+        if b_clean not in bloques_aptos:
+            continue
+        var_clean = str(var_nom or "").strip()
+        if not var_clean:
+            continue
+        f_info = foco_map.get(var_clean.lower())
+        nivel = f_info["nivel"] if f_info else "PRIORITARIA"
+        wape_pct = f_info["wape_pct"] if f_info else None
+        accion = f_info["accion"] if f_info else "Sin historia WAPE — priorizar"
+
+        if nivel == "VIGILANCIA" and not incluir_vigilancia:
+            continue
+        if nivel == "ESTABLE" and not incluir_estables:
+            continue
+
+        f_siem_str = str(f_siem or "")[:10]
+        fl_clean = str(fl_nom or "").strip()
+        dias_corte = dias_inicio_var.get(var_clean.lower()) or dias_inicio_flor.get(fl_clean.lower(), 77)
+        try:
+            f_corte_est = (date.fromisoformat(f_siem_str) + timedelta(days=dias_corte)).isoformat()
+        except Exception:
+            f_corte_est = ""
+
+        n_str = str(nave or "").replace(".0", "").strip()
+        c_str = str(cama_raw or "").replace(".0", "").strip()
+        por_var_blq.setdefault(var_clean, {}).setdefault(b_clean, []).append({
+            "bloque": b_clean,
+            "bloque_ocupacion_pct": bloques_occ.get(b_clean, 100.0),
+            "nave": n_str,
+            "lado": str(lado or "").strip(),
+            "cama": c_str,
+            "variedad": var_clean,
+            "flor": str(fl_nom or "").strip(),
+            "fecha_siembra": f_siem_str,
+            "fecha_corte_est": f_corte_est,
+            "plantas": int(plantas or 0),
+            "wape_pct": wape_pct,
+            "nivel": nivel,
+            "accion": accion,
+            "camas_disponibles": 0,
+        })
+
+    # Top 5 de mayor WAPE entre las variedades realmente presentes en los bloques aptos
+    top5_wape_vars = {
+        v_low for v_low, _ in sorted(
+            [
+                (vc.lower(), foco_map[vc.lower()]["wape_pct"])
+                for vc in por_var_blq.keys()
+                if vc.lower() in foco_map and foco_map[vc.lower()].get("wape_pct") is not None
+            ],
+            key=lambda x: -float(x[1]),
+        )[:5]
+    }
+
+    # Regla de no-cruce (< 21 días entre bloques): concentrar ventanas simultáneas en 1 bloque por ventana
+    # manteniendo cobertura de todas las variedades
+    seleccion: list[dict] = []
+    fechas_activas_por_bloque: dict[str, list[date]] = {}
+
+    def _parse_dt(s: str) -> Optional[date]:
+        try:
+            return date.fromisoformat(s)
+        except Exception:
+            return None
+
+    for var_clean in sorted(por_var_blq.keys()):
+        blqs_map = por_var_blq[var_clean]
+        # Ordenar bloques por cantidad de candidatos desc para maximizar estabilidad de muestra
+        blq_orden = sorted(blqs_map.keys(), key=lambda b: (-len(blqs_map[b]), b))
+        ventanas_tomadas: list[tuple[str, date]] = []
+
+        for b_clean in blq_orden:
+            candidatos = blqs_map[b_clean]
+            rng = random.Random(f"{sem_iso}:{seed_offset}:{b_clean}:{var_clean.lower()}")
+
+            # Filtrar candidatos que no se crucen (< 21 días) con otro bloque ya asignado para esta variedad
+            # o con otro bloque que ya tenga pilotos en esa misma ventana (±14 días)
+            cands_sin_cruce = []
+            for c in candidatos:
+                dt_c = _parse_dt(c["fecha_siembra"])
+                if not dt_c:
+                    cands_sin_cruce.append(c)
+                    continue
+                cruza_var = any(
+                    b_prev != b_clean and abs((dt_c - dt_prev).days) < 21
+                    for b_prev, dt_prev in ventanas_tomadas
+                )
+                cruza_otro_bloque = any(
+                    b_otro != b_clean and any(abs((dt_c - dt_o).days) < 14 for dt_o in dts_o)
+                    for b_otro, dts_o in fechas_activas_por_bloque.items()
+                )
+                if not cruza_var and not cruza_otro_bloque:
+                    cands_sin_cruce.append(c)
+
+            # Si es el primer bloque de esta variedad y todos los candidatos chocan con otro bloque,
+            # aun así tomamos 1 muestra para no dejar de tomar datos de la variedad
+            pool = cands_sin_cruce if cands_sin_cruce else ([] if ventanas_tomadas else candidatos)
+            if not pool:
+                continue
+
+            k = min(2 if (var_clean.lower() in top5_wape_vars) else 1, len(pool))
+            for cand in rng.sample(pool, k):
+                elegida = dict(cand)
+                elegida["camas_disponibles"] = len(candidatos)
+                seleccion.append(elegida)
+                dt_e = _parse_dt(elegida["fecha_siembra"])
+                if dt_e:
+                    ventanas_tomadas.append((b_clean, dt_e))
+                    fechas_activas_por_bloque.setdefault(b_clean, []).append(dt_e)
+
+    def _num_key(val: str) -> tuple[int, str]:
+        try:
+            return (0, f"{int(float(val)):06d}")
+        except Exception:
+            return (1, val)
+
+    seleccion.sort(key=lambda x: (_num_key(x["bloque"]), x["nave"], x["lado"], _num_key(x["cama"]), x["variedad"]))
+    bloque_fil = str(bloque or "").replace(".0", "").strip()
+    if bloque_fil:
+        seleccion = [x for x in seleccion if x["bloque"] == bloque_fil]
+    bloques_unicos = len({x["bloque"] for x in seleccion})
+    return {
+        "ok": True,
+        "semana_iso": sem_iso,
+        "ocupacion_finca_pct": ocupacion_finca_pct,
+        "bloques_aptos": sorted(bloques_aptos, key=_num_key),
+        "bloque_filtro": bloque_fil or None,
+        "total_camas": len(seleccion),
+        "bloques": bloques_unicos,
+        "items": seleccion,
+    }
+
+
+@router.get("/api/m02/precision")
+def get_m02_precision(
+    sede_id: str = Query("CH"),
+    flor: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    from app.services.calibracion_service import inicializar_o_cargar_datalake
+
+    cal = cargar_parametros_calibrados()
+    recep = obtener_metricas_recepcion_diaria(db=db)
+    clima = _enriquecer_clima_semana_actual(obtener_metricas_semana_actual_clima(sede_id=sede_id, db=db), sede_id, db)
+    try:
+        pulso = obtener_pulso_termico_lotes(db=db)
+        if isinstance(pulso, dict):
+            pulso_rows = {k: v for k, v in pulso.items() if k != "lotes_detalle"}
+        elif isinstance(pulso, pd.DataFrame):
+            pulso_rows = pulso.head(30)
+        else:
+            pulso_rows = pulso
+    except Exception:
+        pulso_rows = {}
+
+    comparativo_yoy = {"anio_prev": None, "anio_curr": None, "vol_prev": 0, "vol_curr": 0, "delta_pct": 0.0, "semanas": [], "serie_prev": [], "serie_curr": []}
+    try:
+        df_dl = inicializar_o_cargar_datalake(db=db)
+        if isinstance(df_dl, pd.DataFrame) and not df_dl.empty:
+            if flor:
+                df_dl = df_dl[df_dl["Flor"].astype(str).str.lower() == flor.lower()]
+            s_str = df_dl["Semana"].astype(str).str.replace("S", "", regex=False)
+            df_dl = df_dl.assign(_anio=pd.to_numeric(s_str.str[:4], errors="coerce"), _sem=pd.to_numeric(s_str.str[4:6], errors="coerce")).dropna(subset=["_anio", "_sem"])
+            anios = sorted(df_dl["_anio"].astype(int).unique().tolist())
+            if len(anios) >= 2:
+                y_prev, y_curr = anios[-2], anios[-1]
+                grp = df_dl.groupby(["_anio", "_sem"])["Real_Recepcionado"].sum().unstack(level=0, fill_value=0.0)
+                max_sem = int(df_dl[df_dl["_anio"] == y_curr]["_sem"].max())
+                sems_idx = [s for s in range(1, max_sem + 1) if s in grp.index]
+                s_prev = [round(float(grp.loc[s, y_prev]) if y_prev in grp.columns else 0.0, 0) for s in sems_idx]
+                s_curr = [round(float(grp.loc[s, y_curr]) if y_curr in grp.columns else 0.0, 0) for s in sems_idx]
+                v_prev, v_curr = sum(s_prev), sum(s_curr)
+                comparativo_yoy = {
+                    "anio_prev": y_prev,
+                    "anio_curr": y_curr,
+                    "vol_prev": v_prev,
+                    "vol_curr": v_curr,
+                    "delta_pct": round(((v_curr - v_prev) / v_prev * 100.0) if v_prev > 0 else 0.0, 1),
+                    "semanas": [f"S{s:02d}" for s in sems_idx],
+                    "serie_prev": s_prev,
+                    "serie_curr": s_curr,
+                }
+    except Exception:
+        pass
+
+    foco_piloto = _calcular_foco_piloto_variedades(db)
+
+    return _clean_val({
+        "calibracion": cal,
+        "recepcion_diaria": recep,
+        "clima": clima,
+        "pulso_termico": pulso_rows,
+        "comparativo_yoy": comparativo_yoy,
+        "foco_piloto_variedades": foco_piloto,
+        "meta_wape_pct": _get_meta_wape_pct(db),
+    })
+
+
+@router.get("/api/m02/plano-piloto")
+def get_m02_plano_piloto(
+    incluir_vigilancia: bool = Query(True),
+    incluir_estables: bool = Query(False),
+    seed_offset: int = Query(0, ge=0),
+    bloque: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    return _clean_val(_generar_plano_camas_piloto(
+        db,
+        incluir_vigilancia=incluir_vigilancia,
+        incluir_estables=incluir_estables,
+        seed_offset=seed_offset,
+        bloque=bloque,
+    ))
+
+
+@router.get("/api/m02/plano-piloto/export")
+def export_m02_plano_piloto(
+    incluir_vigilancia: bool = Query(True),
+    incluir_estables: bool = Query(False),
+    seed_offset: int = Query(0, ge=0),
+    bloque: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import StreamingResponse
+
+    res = _generar_plano_camas_piloto(
+        db,
+        incluir_vigilancia=incluir_vigilancia,
+        incluir_estables=incluir_estables,
+        seed_offset=seed_offset,
+        bloque=bloque,
+    )
+    rows = res.get("items", [])
+    df_out = pd.DataFrame([
+        {
+            "Bloque": r["bloque"],
+            "Nave": r["nave"],
+            "Lado": r["lado"],
+            "Cama": r["cama"],
+            "Variedad": r["variedad"],
+            "Flor": r["flor"],
+            "Fecha Siembra": r["fecha_siembra"],
+            "Corte Est.": r.get("fecha_corte_est", ""),
+            "Plantas": r["plantas"],
+            "WAPE %": r["wape_pct"] if r["wape_pct"] is not None else "N/A",
+            "Nivel Foco": r["nivel"],
+            "Camas Candidatas": r["camas_disponibles"],
+        }
+        for r in rows
+    ])
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df_out.to_excel(writer, index=False, sheet_name="Plano_Camas_Piloto")
+    buf.seek(0)
+    b_suf = f"_B{res['bloque_filtro']}" if res.get("bloque_filtro") else ""
+    fname = f"Plano_Camas_Piloto_{res.get('semana_iso', 'S')}{b_suf}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+def _ejecutar_calibracion_ml(db: Session, iteraciones: Optional[int] = None, forzar: bool = False) -> dict:
+    global _M02_LAST_CAL_FINGERPRINT
+    from sqlalchemy import text as sa_text
+    from app.services.calibracion_service import (
+        ejecutar_iteraciones_segmentadas_por_flor,
+        generar_grilla_calibracion,
+        guardar_parametros_calibrados,
+        inicializar_o_cargar_datalake,
+    )
+    from app.core.config_provider import get_config, invalidate_config_cache
+
+    gob_iter = int(getattr(get_config(db).gobernanza, "iteraciones_calibracion", 2000) or 2000)
+    num_iter = int(iteraciones or max(2000, gob_iter))
+    df_wf = inicializar_o_cargar_datalake(db=db)
+    df_target = df_wf[df_wf["Estimado_Proyectado"] > 0]
+    if df_target.empty:
+        df_target = df_wf
+
+    hist_cnt = int(db.execute(sa_text("SELECT COUNT(*) FROM historico_curvas")).scalar() or 0)
+    fp = (
+        len(df_target),
+        round(float(df_target["Real_Recepcionado"].sum()), 1),
+        round(float(df_target["Estimado_Proyectado"].sum()), 1),
+        hist_cnt,
+    )
+    if not forzar and _M02_LAST_CAL_FINGERPRINT == fp:
+        return {"ok": True, "idempotente": True, "iteraciones": 0, "calibracion": cargar_parametros_calibrados()}
+
+    df_opt_input = df_target.rename(columns={
+        "Real_Recepcionado": "Tallos_Recepcionados",
+        "Estimado_Proyectado": "Tallos_Estimados",
+        "Semana": "Semana_Estimada",
+    })
+    alphas_grid, ciclos_grid = generar_grilla_calibracion(num_iter)
+    res_opt = ejecutar_iteraciones_segmentadas_por_flor(
+        db, df_opt_input, grid_alphas=alphas_grid, grid_ciclos=ciclos_grid
+    )
+    guardar_parametros_calibrados(res_opt.get("resultado", res_opt))
+    invalidate_config_cache()
+    _M02_LAST_CAL_FINGERPRINT = fp
+    return {"ok": True, "idempotente": False, "iteraciones": num_iter, "calibracion": cargar_parametros_calibrados()}
+
+
+def _registrar_carga_y_autocalibrar(tipo: str, db: Session) -> dict:
+    _M02_AUTO_CAL_PENDING[tipo] = True
+    if _M02_AUTO_CAL_PENDING["piloto"] and _M02_AUTO_CAL_PENDING["recepcion"]:
+        _M02_AUTO_CAL_PENDING["piloto"] = False
+        _M02_AUTO_CAL_PENDING["recepcion"] = False
+        try:
+            cal_res = _ejecutar_calibracion_ml(db)
+            return {"ejecutada": True, "iteraciones": cal_res["iteraciones"]}
+        except Exception as exc:
+            return {"ejecutada": False, "error": str(exc)}
+    faltante = "recepcion" if not _M02_AUTO_CAL_PENDING["recepcion"] else "piloto"
+    return {"ejecutada": False, "pendiente": faltante}
+
+
+@router.post("/api/m02/recepcion/upload")
+async def post_m02_recepcion_upload(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    content = await file.read()
+    buf = io.BytesIO(content)
+    buf.name = file.filename or "recepcion.xls"
+    try:
+        df_parsed = parsear_reporte_recepcion_xls(buf)
+        res = guardar_recepcion_diaria_sqlite(df_parsed, db=db)
+        conciliaciones = []
+        try:
+            from app.services.recepcion_diaria_service import conciliar_per4_con_recepcion_diaria
+            for sem in (res.get("semanas_detectadas") or []):
+                conciliaciones.append(conciliar_per4_con_recepcion_diaria(str(sem), db=db))
+        except Exception as exc_c:
+            conciliaciones = [{"status": "warning", "mensaje": str(exc_c)}]
+        cal_auto = _registrar_carga_y_autocalibrar("recepcion", db)
+        return _clean_val({
+            "ok": True,
+            "archivo": file.filename,
+            "resumen": res,
+            "conciliacion_per4": conciliaciones,
+            "calibracion_auto": cal_auto,
+        })
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/m02/piloto/upload")
+async def post_m02_piloto_upload(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.services.curvas_service import integrar_lotes_camas_piloto
+    from app.services.piloto_service import parsear_y_guardar_reporte_piloto
+
+    content = await file.read()
+    try:
+        res_pil = parsear_y_guardar_reporte_piloto(content, file.filename or "piloto.xlsx", db=db)
+        res_his = integrar_lotes_camas_piloto(content, db)
+        invalidate_all_sop_caches()
+        cal_auto = _registrar_carga_y_autocalibrar("piloto", db)
+        return _clean_val({
+            "ok": True,
+            "archivo": file.filename,
+            "mensaje": f"{res_pil.get('mensaje', '')} | {res_his.get('mensaje', '')}".strip(" |"),
+            "calibracion_auto": cal_auto,
+        })
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/m02/calibrar")
+def post_m02_calibrar(payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    try:
+        return _clean_val(_ejecutar_calibracion_ml(db, payload.get("iteraciones")))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/m03/balance")
+def get_m03_balance(
+    horizonte: int = Query(52, ge=4, le=52),
+    sem_inicio: Optional[str] = Query(None),
+    sem_fin: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    df_fc = generar_forecast_3_tramos(db, horizonte_semanas=52)
+    all_sems = sorted([str(c) for c in df_fc.columns if str(c).startswith("202")])
+    if sem_inicio and sem_fin:
+        s_ini = sem_inicio.replace("S", "").strip()
+        s_fin = sem_fin.replace("S", "").strip()
+        sems_h = [s for s in all_sems if s_ini <= s <= s_fin]
+        if not sems_h:
+            sems_h = _extraer_semanas_horizonte(df_fc, horizonte, sem_inicio)
+    else:
+        sems_h = _extraer_semanas_horizonte(df_fc, horizonte, sem_inicio)
+    plan_serie = obtener_serie_plan_maestro_52w(db, sems_h)
+
+    iso = date.today().isocalendar()
+    sem_iso = f"S{iso[0]}{iso[1]:02d}"
+    sem_w4_dt = date.today() + timedelta(weeks=4)
+    iso_w4 = sem_w4_dt.isocalendar()
+    sem_w4_num = f"{iso_w4[0]}{iso_w4[1]:02d}"
+    sem_w4_lbl = f"S{sem_w4_num}"
+    try:
+        gobernanza = obtener_estado_gobernanza_snapshot(sem_iso, db=db)
+        gobernanza["sellado"] = bool(gobernanza.get("es_sellado") or gobernanza.get("sellado"))
+    except Exception:
+        gobernanza = {"semana_corte": sem_iso, "sellado": False, "es_sellado": False}
+
+    tallos_w4_proj = float(df_fc[sem_w4_num].sum()) if sem_w4_num in df_fc.columns else 0.0
+    gobernanza["semana_objetivo"] = sem_w4_lbl
+    gobernanza["tallos_per4"] = int(round(tallos_w4_proj))
+
+    cols_ok = [c for c in sems_h if c in df_fc.columns]
+    plan_map = dict(zip(sems_h, plan_serie.get("serie_plan", []))) if plan_serie else {}
+    tramos_meta = getattr(df_fc, "attrs", {}).get("tramos", {})
+    sems_t1 = set(str(s) for s in tramos_meta.get("sems_t1", []))
+    sems_t2 = set(str(s) for s in tramos_meta.get("sems_t2", []))
+    if not sems_t1 and not sems_t2:
+        sems_t1 = set(cols_ok[:10])
+        sems_t2 = set(cols_ok[10:14])
+    col_flor_m03 = next((c for c in ["Flor", "Tipo_Flor", "Tipo", "tipo_flor"] if c in df_fc.columns), None)
+    by_flor_cols: dict[str, dict[str, float]] = {}
+    if col_flor_m03 and cols_ok:
+        df_tmp_f = df_fc[[col_flor_m03] + cols_ok].copy()
+        df_tmp_f["_flor_norm"] = df_tmp_f[col_flor_m03].astype(str).str.strip().str.lower()
+        by_flor_cols = df_tmp_f.groupby("_flor_norm")[cols_ok].sum().to_dict()
+    serie_semanal = []
+    for sem in cols_ok:
+        oferta_tot = float(df_fc[sem].sum())
+        if col_flor_m03:
+            by_f = by_flor_cols.get(sem, {})
+            of_daisy = float(by_f.get("daisy", 0.0))
+            of_cushion = float(by_f.get("cushion", 0.0))
+            of_novelty = float(by_f.get("novelty", 0.0))
+        else:
+            of_daisy = of_cushion = of_novelty = 0.0
+        if sem in sems_t1:
+            t1, t2, t3 = oferta_tot, 0.0, 0.0
+        elif sem in sems_t2:
+            t1, t2, t3 = 0.0, oferta_tot, 0.0
+        else:
+            t1, t2, t3 = 0.0, 0.0, oferta_tot
+        plan_v = float(plan_map.get(sem, 0.0))
+        brecha_v = oferta_tot - plan_v
+        cob_v = (oferta_tot * 100.0 / plan_v) if plan_v > 0 else 100.0
+        serie_semanal.append({
+            "semana": f"S{sem}",
+            "semana_num": sem,
+            "tramo_1_campo": round(t1, 0),
+            "tramo_2_pedidos": round(t2, 0),
+            "tramo_3_plan": round(t3, 0),
+            "oferta_daisy": round(of_daisy, 0),
+            "oferta_cushion": round(of_cushion, 0),
+            "oferta_novelty": round(of_novelty, 0),
+            "oferta_total": round(oferta_tot, 0),
+            "plan_maestro": round(plan_v, 0),
+            "brecha": round(brecha_v, 0),
+            "cobertura_pct": round(cob_v, 1),
+        })
+
+    total_oferta = sum(x["oferta_total"] for x in serie_semanal)
+    total_plan = float(plan_serie.get("total_plan", 0.0))
+
+    meta_cols = [c for c in ["Flor", "Color", "Variedad"] if c in df_fc.columns]
+    df_mat_var = df_fc[meta_cols + cols_ok].copy() if cols_ok else df_fc[meta_cols].copy()
+    for c in cols_ok:
+        df_mat_var[c] = pd.to_numeric(df_mat_var[c], errors="coerce").fillna(0).round(0).astype(int)
+    df_mat_var["Total"] = df_mat_var[cols_ok].sum(axis=1) if cols_ok else 0
+
+    return _clean_val({
+        "horizonte": len(cols_ok),
+        "semanas": [f"S{s}" for s in cols_ok],
+        "semanas_disponibles": [s for s in all_sems if s >= (cols_ok[0] if cols_ok else "")],
+        "kpis": {
+            "oferta_cosecha": round(total_oferta, 0),
+            "plan_maestro": round(total_plan, 0),
+            "diferencia_neta": round(total_oferta - total_plan, 0),
+            "cobertura_pct": round((total_oferta * 100.0 / total_plan) if total_plan > 0 else 100.0, 1),
+        },
+        "gobernanza": gobernanza,
+        "serie_semanal": serie_semanal,
+        "matriz_variedades": df_mat_var,
+    })
+
+
+@router.get("/api/m03/brechas")
+def get_m03_brechas(
+    horizonte: int = Query(14, ge=4, le=52),
+    sem_inicio: Optional[str] = Query(None),
+    sem_fin: Optional[str] = Query(None),
+    semana: Optional[str] = Query(None),
+    flor: Optional[str] = Query(None),
+    color: Optional[str] = Query(None),
+    granularidad: str = Query("flor"),
+    db: Session = Depends(get_db),
+):
+    from app.services.database_sync_service import obtener_plan_aprobado_df
+
+    df_fc = generar_forecast_3_tramos(db, horizonte_semanas=52)
+    all_sems = sorted([str(c) for c in df_fc.columns if str(c).startswith("202")])
+    if sem_inicio and sem_fin:
+        s_ini, s_fin = sem_inicio.replace("S", "").strip(), sem_fin.replace("S", "").strip()
+        sems_h = [s for s in all_sems if s_ini <= s <= s_fin] or _extraer_semanas_horizonte(df_fc, horizonte, sem_inicio)
+    else:
+        sems_h = _extraer_semanas_horizonte(df_fc, horizonte, sem_inicio)
+    cols_ok = [c for c in sems_h if c in df_fc.columns]
+
+    sems_eval = [semana.replace("S", "").strip()] if (semana and semana != "Consolidado" and semana.replace("S", "").strip() in cols_ok) else cols_ok
+    meta_cols = [c for c in ["Flor", "Color", "Variedad"] if c in df_fc.columns]
+    df_fc_sku = df_fc.groupby(meta_cols)[sems_eval].sum().sum(axis=1).reset_index(name="Oferta") if sems_eval else pd.DataFrame(columns=meta_cols + ["Oferta"])
+
+    df_plan_app = obtener_plan_aprobado_df(db=db)
+    if not df_plan_app.empty and "Variedad" in df_plan_app.columns:
+        col_cap = "Tallos a Producir (Capacidad)" if "Tallos a Producir (Capacidad)" in df_plan_app.columns else "Tallos Pedidos (Plan)"
+        df_pf = df_plan_app[df_plan_app["Semana"].astype(str).isin(set(sems_eval))].copy()
+        df_plan_sku = df_pf.groupby(["Flor", "Color", "Variedad"])[col_cap].sum().reset_index(name="Plan")
+    else:
+        df_plan_sku = pd.DataFrame(columns=["Flor", "Color", "Variedad", "Plan"])
+
+    df_gap = pd.merge(df_fc_sku, df_plan_sku, on=["Flor", "Color", "Variedad"], how="outer").fillna(0.0)
+    flores_disp = sorted(list(df_gap["Flor"].dropna().astype(str).unique()))
+    if flor and flor != "Todas":
+        df_gap = df_gap[df_gap["Flor"] == flor]
+    colores_disp = sorted(list(df_gap["Color"].dropna().astype(str).unique()))
+    if color and color != "Todos":
+        df_gap = df_gap[df_gap["Color"] == color]
+
+    df_gap = df_gap[(df_gap["Oferta"] > 0) | (df_gap["Plan"] > 0)].copy()
+    if granularidad == "flor":
+        df_out = df_gap.groupby("Flor")[["Oferta", "Plan"]].sum().reset_index()
+    elif granularidad == "flor_color":
+        df_out = df_gap.groupby(["Flor", "Color"])[["Oferta", "Plan"]].sum().reset_index()
+    else:
+        df_out = df_gap.groupby(["Flor", "Color", "Variedad"])[["Oferta", "Plan"]].sum().reset_index()
+
+    rows = []
+    cnt_def = cnt_aj = cnt_meta = cnt_sup = 0
+    for _, r in df_out.iterrows():
+        of_v = round(float(r["Oferta"]), 0)
+        pl_v = round(float(r["Plan"]), 0)
+        dif_v = of_v - pl_v
+        cob = round((of_v * 100.0 / pl_v), 1) if pl_v > 0 else 100.0
+        if cob < 90.0:
+            diag = "Déficit (<90%)"
+            cnt_def += 1
+        elif cob < 95.0:
+            diag = "Ajustado (90-94%)"
+            cnt_aj += 1
+        elif cob <= 105.0:
+            diag = "En Meta (95-105%)"
+            cnt_meta += 1
+        else:
+            diag = "Superávit (>105%)"
+            cnt_sup += 1
+        rows.append({
+            "Flor": r.get("Flor", ""),
+            "Color": r.get("Color", "-"),
+            "Variedad": r.get("Variedad", "-"),
+            "Oferta": of_v,
+            "Plan": pl_v,
+            "Diferencia": dif_v,
+            "Cobertura_Pct": cob,
+            "Diagnostico": diag,
+        })
+    rows.sort(key=lambda x: x["Diferencia"])
+    return _clean_val({
+        "kpis": {
+            "deficit": cnt_def,
+            "ajustado": cnt_aj,
+            "en_meta": cnt_meta,
+            "superavit": cnt_sup,
+            "total": len(rows),
+        },
+        "flores": flores_disp,
+        "colores": colores_disp,
+        "rows": rows,
+    })
+
+
+@router.post("/api/m03/plantillas/procesar")
+async def post_m03_plantillas_procesar(
+    files: list[UploadFile] = File(...),
+    formato: str = Query("zip"),
+    db: Session = Depends(get_db),
+):
+    import zipfile
+    from app.services.database_sync_service import obtener_plan_aprobado_df
+    from app.services.export_plataforma_service import procesar_plantillas_plataforma
+
+    df_fc = generar_forecast_3_tramos(db, horizonte_semanas=52)
+    df_plan = None
+    try:
+        df_p_raw = obtener_plan_aprobado_df(db=db)
+        if not df_p_raw.empty:
+            col_t = "Tallos a Producir (Capacidad)" if "Tallos a Producir (Capacidad)" in df_p_raw.columns else "Tallos Pedidos (Plan)"
+            df_p_raw["Semana"] = df_p_raw["Semana"].apply(lambda v: str(int(float(v))) if pd.notna(v) and str(v).replace(".", "", 1).isdigit() else str(v).strip())
+            df_plan = df_p_raw.pivot_table(index="Variedad", columns="Semana", values=col_t, aggfunc="sum", fill_value=0)
+            df_plan.index = df_plan.index.astype(str).str.strip().str.lower()
+    except Exception:
+        df_plan = None
+
+    templates_dict = {}
+    for f in files:
+        templates_dict[f.filename or "plantilla.xlsx"] = await f.read()
+
+    resultados = procesar_plantillas_plataforma(templates_dict, df_fc, df_plan)
+    if not resultados:
+        raise HTTPException(status_code=400, detail="No se pudieron procesar las plantillas enviadas.")
+
+    # Congelación automática PER4 al generar archivos de carga a Webflowers (con la proyección exacta de hoy)
+    iso_hoy = date.today().isocalendar()
+    sem_iso_per4 = f"S{iso_hoy[0]}{iso_hoy[1]:02d}"
+    iso_w4 = (date.today() + timedelta(weeks=4)).isocalendar()
+    sem_w4_col = f"{iso_w4[0]}{iso_w4[1]:02d}"
+    sem_w4_lbl = f"S{sem_w4_col}"
+    per4_congelado = False
+    try:
+        from sqlalchemy import text as _sqlt_p4
+        if sem_w4_col in df_fc.columns and "Variedad" in df_fc.columns:
+            batch_p4 = [
+                {
+                    "semana_corte": sem_iso_per4,
+                    "semana_objetivo": sem_w4_lbl,
+                    "variedad": str(r["Variedad"]).strip(),
+                    "tallos_proyectados": int(round(float(r[sem_w4_col] or 0))),
+                    "origen": "M03_WF_EXPORT",
+                }
+                for _, r in df_fc[["Variedad", sem_w4_col]].iterrows()
+                if str(r["Variedad"]).strip()
+            ]
+            if batch_p4:
+                db.execute(_sqlt_p4("""
+                    INSERT INTO snapshots_proyeccion_per4
+                    (semana_corte, semana_objetivo, variedad, tallos_proyectados, origen, estado_cierre, fecha_snapshot, ultima_actualizacion)
+                    VALUES (:semana_corte, :semana_objetivo, :variedad, :tallos_proyectados, :origen, 'SELLADO_SABADO', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    ON CONFLICT(semana_corte, semana_objetivo, variedad) DO UPDATE SET
+                        tallos_proyectados = excluded.tallos_proyectados,
+                        origen = excluded.origen,
+                        estado_cierre = 'SELLADO_SABADO',
+                        ultima_actualizacion = CURRENT_TIMESTAMP
+                """), batch_p4)
+                db.commit()
+                per4_congelado = True
+    except Exception as exc_per4:
+        logger.warning("No se pudo congelar PER4 %s: %s", sem_iso_per4, exc_per4)
+
+    if formato == "json":
+        import base64
+        return {
+            "ok": True,
+            "per4_congelado": per4_congelado,
+            "per4_semana": sem_iso_per4,
+            "files": [
+                {
+                    "filename": os.path.basename(fname),
+                    "content_b64": base64.b64encode(data_bytes).decode("ascii"),
+                }
+                for fname, data_bytes in resultados.items()
+            ],
+        }
+
+    if len(resultados) == 1:
+        fname, data_bytes = next(iter(resultados.items()))
+        return Response(
+            content=data_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{os.path.basename(fname)}"'},
+        )
+
+    zbuf = io.BytesIO()
+    with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for fname, data_bytes in resultados.items():
+            zf.writestr(f"Llena_{fname}", data_bytes)
+    return Response(
+        content=zbuf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": "attachment; filename=Plantillas_SOP_Llenas.zip"},
+    )
+
+
+@router.post("/api/m03/snapshot/sellar")
+def post_m03_sellar_snapshot(db: Session = Depends(get_db)):
+    iso = date.today().isocalendar()
+    sem_iso = f"S{iso[0]}{iso[1]:02d}"
+    try:
+        res = registrar_snapshot_per4(sem_iso, db=db)
+        return _clean_val({"ok": True, "resultado": res})
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+

@@ -15,7 +15,7 @@ Fase 3.0 — Etapa 2B:
 import json
 import logging
 from datetime import datetime, date
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, Optional
 
 import numpy as np
 import pandas as pd
@@ -25,7 +25,6 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.inspection import permutation_importance
 
 from app.core.database import SessionLocal
-from app.models.models import MLModeloMetadata, MLPrediccionesHibridas
 from app.services.clima_service import obtener_clima_semanal_sede, obtener_metricas_semana_actual_clima
 from app.services.mva_service import generar_forecast_3_tramos
 from app.core.config_provider import get_config

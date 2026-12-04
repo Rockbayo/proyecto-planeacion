@@ -10,16 +10,15 @@ Fase 3.0 — Etapa 1:
 
 import io
 import re
-import math
 import logging
 from datetime import datetime, date, timedelta
-from typing import Dict, Any, List, Optional, Tuple, Union
+from typing import Dict, Any, List, Optional, Union
 
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.database import SessionLocal, unit_of_work, engine
+from app.core.database import SessionLocal, engine
 from app.models.models import (
     Variedad,
     RecepcionDiariaPoscosecha,

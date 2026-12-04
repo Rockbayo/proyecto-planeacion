@@ -6,7 +6,6 @@ consultas en < 5ms, integridad referencial y cero redundancia.
 """
 
 import os
-import glob
 from datetime import datetime, date
 import pandas as pd
 from sqlalchemy.orm import Session

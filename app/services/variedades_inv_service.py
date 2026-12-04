@@ -15,12 +15,9 @@ import os
 import io
 import logging
 from datetime import timedelta
-from typing import Optional, Tuple
+from typing import Optional
 import pandas as pd
 import numpy as np
-import openpyxl
-from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal

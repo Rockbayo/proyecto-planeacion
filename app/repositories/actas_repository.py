@@ -3,7 +3,7 @@ Repositorio para Actas de Comité S&OP y Compromisos RACI.
 Capa de acceso a datos relacional pura (Clean Architecture).
 """
 
-from typing import List, Dict, Any, Optional
+from typing import Dict, Any, Optional
 import pandas as pd
 from sqlalchemy.orm import Session
 from sqlalchemy import text

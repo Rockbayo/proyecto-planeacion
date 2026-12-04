@@ -1,5 +1,4 @@
 import os
-import json
 import logging
 from datetime import date, timedelta
 import pandas as pd

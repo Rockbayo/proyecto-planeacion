@@ -1,4 +1,3 @@
-import glob
 import logging
 import pandas as pd
 from sqlalchemy.orm import Session

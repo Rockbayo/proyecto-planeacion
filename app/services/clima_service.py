@@ -21,7 +21,6 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.models.models import ClimaDiarioSede
 from app.core.config_provider import get_config
 
 logger = logging.getLogger(__name__)

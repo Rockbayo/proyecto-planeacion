@@ -27,8 +27,7 @@ from sqlalchemy.orm import Session
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from app.core.database import SessionLocal
-from app.core.config_provider import get_config
-from app.models.models import Variedad, Siembra, EstadoSiembra, MLModeloMetadata
+from app.models.models import Variedad, Siembra, EstadoSiembra
 
 logger = logging.getLogger(__name__)
 

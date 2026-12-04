@@ -6,7 +6,7 @@ API-Ready para reutilización directa en endpoints REST FastAPI y App Móvil de 
 
 import io
 import logging
-from typing import Dict, Any, Optional, Tuple, List, Union
+from typing import Dict, Any, Optional, Union
 from datetime import datetime, date
 import pandas as pd
 from sqlalchemy.orm import Session

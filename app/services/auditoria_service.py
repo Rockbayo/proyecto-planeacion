@@ -8,7 +8,7 @@ import logging
 from datetime import datetime
 import pandas as pd
 from sqlalchemy.orm import Session
-from app.core.database import SessionLocal, engine
+from app.core.database import engine
 from app.models.models import AuditoriaEventoSOP, Base
 
 logger = logging.getLogger(__name__)

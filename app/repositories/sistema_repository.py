@@ -5,7 +5,6 @@ Capa de acceso a datos relacional pura (Clean Architecture).
 
 from typing import List, Dict, Tuple, Any
 import os
-import sqlite3
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 

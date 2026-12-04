@@ -1,0 +1,383 @@
+from fastapi import APIRouter
+from datetime import date, datetime
+import io
+import logging
+import os
+from typing import Optional
+from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
+import pandas as pd
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.models.models import EjecucionEnraizamiento, Siembra, Variedad
+
+logger = logging.getLogger("sop.api")
+from api.deps import (
+    _aplicar_capacidad_operativa,
+    _clean_dict,
+    _clean_val,
+    _current_actor,
+    _enriquecer_clima_semana_actual,
+    _extraer_semanas_horizonte,
+    _obtener_meta_siembra,
+    _parse_num,
+    _resolve_logo_path,
+    _semana_actual_num,
+)
+
+router = APIRouter()
+
+
+@router.get("/api/enraizamiento")
+def get_enraizamiento(db: Session = Depends(get_db)):
+    rows = db.query(EjecucionEnraizamiento).order_by(EjecucionEnraizamiento.semana_enraizamiento.desc()).all()
+    sems = sorted(set(str(r.semana_enraizamiento) for r in rows if r.semana_enraizamiento))
+    last3 = set(sems[-3:])
+    total_prog = sum(int(r.esquejes_programados or 0) for r in rows)
+    total_real = sum(int(r.esquejes_reales or 0) for r in rows)
+    esq_3w = sum(int(r.esquejes_reales or r.esquejes_programados or 0) for r in rows if str(r.semana_enraizamiento) in last3)
+    cam_3w = sum(float(r.camas_reales or 0) for r in rows if str(r.semana_enraizamiento) in last3)
+
+    por_semana = {}
+    for r in rows:
+        s = f"S{r.semana_enraizamiento}"
+        if s not in por_semana:
+            por_semana[s] = {"semana": s, "programados": 0, "reales": 0, "camas": 0.0}
+        por_semana[s]["programados"] += int(r.esquejes_programados or 0)
+        por_semana[s]["reales"] += int(r.esquejes_reales or 0)
+        por_semana[s]["camas"] += float(r.camas_reales or 0)
+
+    detalle = [{
+        "semana": f"S{r.semana_enraizamiento}",
+        "flor": r.flor,
+        "variedad": r.variedad,
+        "bloque": r.bloque_destino,
+        "esquejes_programados": int(r.esquejes_programados or 0),
+        "esquejes_reales": int(r.esquejes_reales or 0),
+        "camas_reales": round(float(r.camas_reales or 0), 2),
+        "cumplimiento_pct": round(float(r.cumplimiento_pct or 0), 1),
+        "estado": r.estado,
+    } for r in rows[:120]]
+
+    return _clean_val({
+        "kpis": {
+            "total_registros": len(rows),
+            "esquejes_3w": esq_3w,
+            "camas_3w": round(cam_3w, 1),
+            "cumplimiento_global_pct": round((total_real * 100.0 / total_prog) if total_prog > 0 else 100.0, 1),
+        },
+        "por_semana": sorted(por_semana.values(), key=lambda x: x["semana"])[-12:],
+        "detalle": detalle,
+    })
+
+
+@router.post("/api/enraizamiento/upload")
+async def post_enraizamiento_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.services.enraizamiento_service import procesar_carga_masiva_ejecucion
+
+    content = await file.read()
+    try:
+        df_up = pd.read_excel(io.BytesIO(content))
+        res = procesar_carga_masiva_ejecucion(df_up, db=db)
+        return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/enraizamiento/plano")
+def get_enraizamiento_plano(
+    semana: Optional[str] = Query(None),
+    op_fijos: Optional[int] = Query(None),
+    op_refuerzo: Optional[int] = Query(None),
+    op_aprendizaje: Optional[int] = Query(None),
+    rend_fijo: Optional[int] = Query(None),
+    rend_refuerzo: Optional[int] = Query(None),
+    rend_aprendizaje: Optional[int] = Query(None),
+    modo_plan: str = Query("Normal (Según Plan Semanal)"),
+    factor_expansion: float = Query(1.0),
+    correr_variedades: bool = Query(True),
+    base_capacidad: str = Query("bloque"),
+    recargar_inv: bool = Query(False),
+    recargar_ejec: bool = Query(False),
+    db: Session = Depends(get_db),
+):
+    from app.core.config_provider import get_config
+    from app.services.enraizamiento_service import (
+        cargar_ejecucion_real,
+        cargar_inventario_recepcion,
+        generar_plano_enraizamiento_semanal,
+        obtener_catalogo_variedades_enraizamiento,
+        obtener_semanas_enraizamiento_disponibles,
+        precargar_ejecucion_desde_plano,
+        precargar_inventario_desde_plano,
+    )
+
+    sems_disp = obtener_semanas_enraizamiento_disponibles(db=db) or []
+    sem_codes = [s["Semana_Enraizamiento"] for s in sems_disp if isinstance(s, dict) and s.get("Semana_Enraizamiento")]
+    sem_now = _semana_actual_num()
+    default_sem = next((c for c in sem_codes if c >= sem_now), sem_codes[-1] if sem_codes else sem_now)
+    sem_sel = semana if (semana and semana in sem_codes) else default_sem
+
+    rends = get_config().get_rendimientos_cuadrilla()
+    config_cuadrilla = {
+        "operarios_fijos": int(op_fijos) if op_fijos is not None else 4,
+        "operarios_refuerzo": int(op_refuerzo) if op_refuerzo is not None else 0,
+        "operarios_aprendizaje": int(op_aprendizaje) if op_aprendizaje is not None else 0,
+        "rendimiento_fijo": int(rend_fijo) if rend_fijo is not None else int(rends["normal"]),
+        "rendimiento_refuerzo": int(rend_refuerzo) if rend_refuerzo is not None else int(rends["refuerzo"]),
+        "rendimiento_aprendizaje": int(rend_aprendizaje) if rend_aprendizaje is not None else int(rends["aprendizaje"]),
+    }
+
+    df_inv = pd.DataFrame() if recargar_inv else (cargar_inventario_recepcion(semana_enraizamiento=sem_sel, db=db) if sem_sel else pd.DataFrame())
+    plano = generar_plano_enraizamiento_semanal(
+        db=db,
+        semana_enraizamiento=sem_sel,
+        config_cuadrilla=config_cuadrilla,
+        modo_plan=modo_plan,
+        factor_expansion=factor_expansion,
+        correr_variedades=correr_variedades,
+        base_capacidad=base_capacidad,
+        df_inventario_ajustado=df_inv if (isinstance(df_inv, pd.DataFrame) and not df_inv.empty) else None,
+    ) if sem_sel else {}
+    if (not isinstance(df_inv, pd.DataFrame) or df_inv.empty) and plano:
+        df_inv = precargar_inventario_desde_plano(plano)
+
+    df_ejec = pd.DataFrame() if recargar_ejec else cargar_ejecucion_real(semana_enraizamiento=sem_sel, db=db)
+    if (not isinstance(df_ejec, pd.DataFrame) or df_ejec.empty) and plano:
+        df_ejec = precargar_ejecucion_desde_plano(plano)
+    catalogo_vars = obtener_catalogo_variedades_enraizamiento(db=db) or []
+
+    kpis_p = plano.get("kpis", {}) if isinstance(plano, dict) else {}
+    mano_obra = plano.get("resumen_mano_obra", {}) if isinstance(plano, dict) else {}
+    tot_esq = int(round(float(kpis_p.get("total_esquejes", 0) or 0)))
+    tot_ban = int(round(float(kpis_p.get("total_bandejas", 0) or 0)))
+    tot_cam = float(kpis_p.get("total_camas", 0) or 0)
+
+    def _sum_col(df_x: pd.DataFrame, col: str) -> int:
+        if not isinstance(df_x, pd.DataFrame) or df_x.empty or col not in df_x.columns:
+            return 0
+        return int(round(float(pd.to_numeric(df_x[col], errors="coerce").fillna(0).sum())))
+
+    tot_inv_req = _sum_col(df_inv, "Esquejes_Requeridos") if isinstance(df_inv, pd.DataFrame) and not df_inv.empty else tot_esq
+    tot_inv_cf = _sum_col(df_inv, "Stock_Cuarto_Frio")
+    tot_inv_rec = _sum_col(df_inv, "Esquejes_Recepcion")
+    tot_inv_bajas = _sum_col(df_inv, "Bajas_Descartes")
+    tot_inv_disp = _sum_col(df_inv, "Total_Disponible") if (isinstance(df_inv, pd.DataFrame) and "Total_Disponible" in df_inv.columns) else (tot_inv_cf + tot_inv_rec - tot_inv_bajas)
+    base_req = tot_inv_req if tot_inv_req > 0 else tot_esq
+    tot_inv_saldo = tot_inv_disp - base_req
+    cob_inv_pct = round((tot_inv_disp / base_req * 100.0), 1) if base_req > 0 else 100.0
+
+    tot_req_ej = base_req
+    tot_ban_prog = tot_ban
+    tot_real_esq = _sum_col(df_ejec, "Esquejes_Reales") if (isinstance(df_ejec, pd.DataFrame) and "Esquejes_Reales" in df_ejec.columns) else _sum_col(df_ejec, "Esquejes_Clavados_Real")
+    tot_ban_real = _sum_col(df_ejec, "Bandejas_Reales") if (isinstance(df_ejec, pd.DataFrame) and "Bandejas_Reales" in df_ejec.columns) else int(round(tot_real_esq / 112.0))
+    saldo_ejec = tot_real_esq - tot_req_ej
+    cumpl_pct = round((tot_real_esq / tot_req_ej * 100.0), 1) if tot_req_ej > 0 else (100.0 if tot_real_esq > 0 else 0.0)
+
+    df_det = plano.get("df_plano_detallado", [])
+    num_lotes = len(df_det) if isinstance(df_det, (list, pd.DataFrame)) else 0
+
+    return _clean_val({
+        "semanas_disponibles": sems_disp,
+        "semana": sem_sel,
+        "semana_siembra": plano.get("semana_siembra_label", ""),
+        "semana_cosecha": plano.get("semana_cosecha_label", ""),
+        "temporada": plano.get("temporada", ""),
+        "kpis_plano": kpis_p,
+        "kpis_tab1": {
+            "programado_plano": base_req,
+            "total_bandejas": tot_ban,
+            "total_camas": round(tot_cam, 0),
+            "cuarto_frio": tot_inv_cf,
+            "recepcion_lunes": tot_inv_rec,
+            "bajas": tot_inv_bajas,
+            "total_disponible": tot_inv_disp,
+            "saldo_disponible": tot_inv_saldo,
+            "cobertura_pct": cob_inv_pct,
+        },
+        "kpis_tab2": {
+            "programa_semanal": base_req,
+            "num_lotes": num_lotes,
+            "total_bandejas": tot_ban,
+            "total_camas": round(tot_cam, 0),
+            "operarios_fijos": int(mano_obra.get("total_operarios_fijos", 4) or 4),
+            "horas_requeridas": round(float(kpis_p.get("horas_requeridas", 0) or 0), 1),
+            "horas_disponibles": round(float(kpis_p.get("horas_disponibles", 0) or 0), 1),
+        },
+        "kpis_tab3": {
+            "meta_plano": tot_req_ej,
+            "bandejas_prog": tot_ban_prog,
+            "clavado_real": tot_real_esq,
+            "bandejas_real": tot_ban_real,
+            "camas_real": round(tot_real_esq / 5200.0, 0),
+            "diferencia": saldo_ejec,
+            "cumplimiento_pct": cumpl_pct,
+        },
+        "plano_detallado": df_det,
+        "resumen_diario": plano.get("df_resumen_diario", []),
+        "inventario": df_inv,
+        "ejecucion": df_ejec,
+        "catalogo_variedades": catalogo_vars,
+        "config_cuadrilla": config_cuadrilla,
+    })
+
+
+@router.post("/api/enraizamiento/inventario/guardar")
+def post_enraizamiento_inventario_guardar(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.services.enraizamiento_service import (
+        calcular_estado_disponibilidad,
+        ejecutar_compensacion_inventario,
+        guardar_inventario_recepcion,
+    )
+
+    sem = str(payload.get("semana") or "").strip()
+    rows = payload.get("rows", [])
+    if not sem or not rows:
+        raise HTTPException(status_code=400, detail="Faltan semana o registros de inventario.")
+    df_inv = pd.DataFrame(rows)
+    for col_req in ["Stock_Cuarto_Frio", "Esquejes_Recepcion", "Bajas_Descartes", "Esquejes_Requeridos"]:
+        if col_req not in df_inv.columns:
+            df_inv[col_req] = 0
+        df_inv[col_req] = pd.to_numeric(df_inv[col_req], errors="coerce").fillna(0).astype(int)
+    df_inv["Total_Disponible"] = df_inv["Stock_Cuarto_Frio"] + df_inv["Esquejes_Recepcion"] - df_inv["Bajas_Descartes"]
+    df_inv["Diferencia_Saldo"] = df_inv["Total_Disponible"] - df_inv["Esquejes_Requeridos"]
+    df_inv["Estado_Disponibilidad"] = df_inv.apply(calcular_estado_disponibilidad, axis=1)
+
+    fue_compensado = False
+    if (df_inv["Diferencia_Saldo"] != 0).any():
+        df_inv, _ = ejecutar_compensacion_inventario(df_inv, absorber_excedentes_a_campo=True, db=db)
+        fue_compensado = True
+
+    res = guardar_inventario_recepcion(df_inv, sem, db=db)
+    return _clean_val({"ok": True, "compensado": fue_compensado, "resultado": res})
+
+
+@router.post("/api/enraizamiento/inventario/compensar")
+def post_enraizamiento_inventario_compensar(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.services.enraizamiento_service import ejecutar_compensacion_inventario, guardar_inventario_recepcion
+
+    sem = str(payload.get("semana") or "").strip()
+    rows = payload.get("rows", [])
+    if not sem or not rows:
+        raise HTTPException(status_code=400, detail="Faltan semana o registros de inventario.")
+    df_inv = pd.DataFrame(rows)
+    df_comp, resumen = ejecutar_compensacion_inventario(df_inv, absorber_excedentes_a_campo=True, db=db)
+    guardar_inventario_recepcion(df_comp, sem, db=db)
+    return _clean_val({"ok": True, "resumen": resumen})
+
+
+@router.post("/api/enraizamiento/ejecucion/guardar")
+def post_enraizamiento_ejecucion_guardar(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.services.enraizamiento_service import guardar_ejecucion_real
+
+    sem = str(payload.get("semana") or "").strip()
+    rows = payload.get("rows", [])
+    if not sem or not rows:
+        raise HTTPException(status_code=400, detail="Faltan semana o registros de ejecución.")
+    df_ejec = pd.DataFrame(rows)
+    res = guardar_ejecucion_real(df_ejec, sem, db=db)
+    return _clean_val({"ok": True, "resultado": res})
+
+
+@router.post("/api/enraizamiento/ejecucion/aprobar")
+def post_enraizamiento_ejecucion_aprobar(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.services.enraizamiento_service import aprobar_ejecucion_y_descontar_inventario
+
+    sem = str(payload.get("semana") or "").strip()
+    rows = payload.get("rows", [])
+    if not sem or not rows:
+        raise HTTPException(status_code=400, detail="Faltan semana o registros para aprobar.")
+    df_ejec = pd.DataFrame(rows)
+    res = aprobar_ejecucion_y_descontar_inventario(df_ejec, sem, db=db)
+    return _clean_val({"ok": True, "resultado": res})
+
+
+@router.get("/api/enraizamiento/trasplante")
+def get_enraizamiento_trasplante(semana: Optional[str] = Query(None), db: Session = Depends(get_db)):
+    from app.services.enraizamiento_service import obtener_datos_comparativos_enraizamiento_y_camas
+    from app.services.siembra_service import generar_plano_siembra_semanal
+
+    comp = obtener_datos_comparativos_enraizamiento_y_camas(db=db)
+    sem_siembra = semana or _semana_actual_num()
+    try:
+        plano_siembra = generar_plano_siembra_semanal(db=db, semana_siembra=sem_siembra)
+    except Exception as exc:
+        plano_siembra = {"error": str(exc)}
+    return _clean_val({
+        "semana_siembra": sem_siembra,
+        "error_siembra": plano_siembra.get("error", ""),
+        "kpis_siembra": plano_siembra.get("kpis", {}),
+        "semana_cosecha_label": plano_siembra.get("semana_cosecha_label", "-"),
+        "temporada_siembra": plano_siembra.get("temporada", "Regular"),
+        "liberacion_camas": comp.get("df_liberacion_camas", []),
+        "plano_siembra": plano_siembra.get("df_plano_detallado", plano_siembra.get("df_siembra_detallado", [])),
+        "resumen_bloques": plano_siembra.get("df_resumen_bloques", []),
+        "resumen_diario_siembra": plano_siembra.get("df_resumen_diario", []),
+        "comparativo": comp.get("df_comp_enraizamiento", []).head(30) if isinstance(comp.get("df_comp_enraizamiento"), pd.DataFrame) else [],
+        "cosecha_vs_plan": comp.get("df_cosecha_vs_plan", []).head(30) if isinstance(comp.get("df_cosecha_vs_plan"), pd.DataFrame) else [],
+    })
+
+
+@router.get("/api/enraizamiento/historico")
+def get_enraizamiento_historico(
+    tipo_registro: str = Query("Cierres Semanales Consolidados (Aprobados)"),
+):
+    from app.services.enraizamiento_service import cargar_historico_enraizamiento
+
+    df = cargar_historico_enraizamiento(tipo_registro=tipo_registro)
+    if not isinstance(df, pd.DataFrame) or df.empty:
+        return {"tipo_registro": tipo_registro, "rows": [], "semanas": [], "variedades": []}
+    sems = sorted([str(s) for s in df["Semana_Enraizamiento"].dropna().unique()], reverse=True) if "Semana_Enraizamiento" in df.columns else []
+    vars_list = sorted([str(v) for v in df["Variedad"].dropna().unique()]) if "Variedad" in df.columns else []
+    return _clean_val({
+        "tipo_registro": tipo_registro,
+        "rows": df,
+        "semanas": sems,
+        "variedades": vars_list,
+    })
+
+
+@router.post("/api/enraizamiento/historico/corregir")
+def post_enraizamiento_historico_corregir(payload: dict = Body(...)):
+    from app.services.enraizamiento_service import guardar_correccion_historica
+
+    tipo_registro = str(payload.get("tipo_registro") or "").strip()
+    semana = str(payload.get("semana") or "").strip()
+    rows = payload.get("rows", [])
+    if not tipo_registro or not semana or not rows:
+        raise HTTPException(status_code=400, detail="Faltan tipo_registro, semana o filas.")
+    df_corr = pd.DataFrame(rows)
+    ok = guardar_correccion_historica(tipo_registro=tipo_registro, df_corregido=df_corr, semana=semana)
+    return _clean_val({"ok": bool(ok), "semana": semana})
+
+
+@router.post("/api/enraizamiento/siembra/pdf")
+def post_enraizamiento_siembra_pdf(payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    from app.services.siembra_service import (
+        generar_pdf_plano_siembra,
+        generar_plano_siembra_semanal,
+    )
+
+    sem_siembra = str(payload.get("semana") or _semana_actual_num()).strip()
+    plano = generar_plano_siembra_semanal(db=db, semana_siembra=sem_siembra)
+    pdf_bytes = generar_pdf_plano_siembra(plano)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=Plano_Siembra_{sem_siembra}.pdf"},
+    )
+
+
+@router.post("/api/enraizamiento/plano/pdf")
+def post_enraizamiento_plano_pdf(payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    from app.services.enraizamiento_service import generar_pdf_plano_enraizamiento, generar_plano_enraizamiento_semanal
+
+    sem = str(payload.get("semana") or _semana_actual_num()).strip()
+    plano = generar_plano_enraizamiento_semanal(db=db, semana_enraizamiento=sem)
+    pdf_bytes = generar_pdf_plano_enraizamiento(plano)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=Plano_Enraizamiento_{sem}.pdf"},
+    )
+
+

@@ -1,0 +1,776 @@
+from fastapi import APIRouter
+from datetime import date, datetime
+import io
+import logging
+import os
+from typing import Optional
+from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
+import pandas as pd
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.models.models import Siembra, Variedad
+from app.services.database_sync_service import (
+    obtener_pedidos_consolidados_df,
+    obtener_plan_aprobado_detallado_df,
+    obtener_plan_aprobado_df,
+)
+from app.services.mva_service import generar_forecast_3_tramos
+from app.services.recepcion_diaria_service import (
+    guardar_recepcion_diaria_sqlite,
+    importar_siembras_historicas_excel,
+    obtener_estado_gobernanza_snapshot,
+    obtener_metricas_recepcion_diaria,
+    obtener_perfil_biologico_corte,
+    parsear_reporte_recepcion_xls,
+    registrar_snapshot_per4,
+)
+
+logger = logging.getLogger("sop.api")
+from api.deps import (
+    _aplicar_capacidad_operativa,
+    _clean_dict,
+    _clean_val,
+    _current_actor,
+    _enriquecer_clima_semana_actual,
+    _extraer_semanas_horizonte,
+    _obtener_meta_siembra,
+    _parse_num,
+    _resolve_logo_path,
+    _semana_actual_num,
+)
+
+router = APIRouter()
+
+
+@router.get("/api/corte-diario")
+def get_corte_diario(
+    semana: Optional[str] = Query(None),
+    modo: str = Query("biologico"),
+    festivos: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    from app.services.corte_service import (
+        DIAS_SEMANA_NOMBRES,
+        ajustar_porcentajes_enteros,
+        calcular_capacidad_laboral,
+        calcular_distribucion_diaria_porcentual,
+        calcular_metricas_corte_diario,
+        cargar_config_temporadas,
+        consolidar_balance_temporadas,
+        detectar_festivos_semana,
+        generar_matriz_corte_diario,
+        obtener_flores_activas_corte,
+        obtener_info_temporada,
+    )
+
+    temporadas = cargar_config_temporadas(db=db)
+    df_fc = generar_forecast_3_tramos(db, horizonte_semanas=52)
+    sems_h = _extraer_semanas_horizonte(df_fc, 52)
+    semana_target = semana if (semana and semana in sems_h) else (sems_h[0] if sems_h else _semana_actual_num())
+
+    festivos_det = detectar_festivos_semana(semana_target)
+    dias_sugeridos = [f[0] for f in festivos_det]
+    dias_festivos = [x.strip() for x in festivos.split(",") if x.strip()] if festivos is not None else dias_sugeridos
+
+    info_temp = obtener_info_temporada(semana_target, temporadas)
+    horas, total_horas, lbl_jornada = calcular_capacidad_laboral(info_temp, dias_festivos)
+    flores_db = obtener_flores_activas_corte(db)
+
+    es_regla_temporada = bool(
+        info_temp.get("es_temporada_domingo") or info_temp.get("s_pre") or info_temp.get("s_ini")
+    )
+    if modo == "biologico" and not es_regla_temporada:
+        perfiles_bio = obtener_perfil_biologico_corte(db=db)
+        regimen_clave = "LUNES_FESTIVO_5D" if "Lunes" in dias_festivos else "NORMAL_6D"
+        pesos_raw = dict(perfiles_bio.get(regimen_clave, {})) if isinstance(perfiles_bio, dict) else {}
+        if pesos_raw:
+            for df_dia in dias_festivos:
+                if df_dia in pesos_raw:
+                    pesos_raw[df_dia] = 0.0
+            tot_p = sum(float(v or 0.0) for v in pesos_raw.values())
+            pesos_reg = {k: (float(v or 0.0) / tot_p * 100.0) for k, v in pesos_raw.items()} if tot_p > 0 else {}
+        else:
+            pesos_reg = {}
+        if pesos_reg and sum(pesos_reg.values()) > 0:
+            p_ent = ajustar_porcentajes_enteros(pesos_reg)
+            p_ent["Total"] = sum(p_ent.values())
+            config_diario = {fl: p_ent.copy() for fl in flores_db}
+            df_config = pd.DataFrame(config_diario).T.reset_index().rename(columns={"index": "Flor"})
+            df_config = df_config[["Flor"] + DIAS_SEMANA_NOMBRES + ["Total"]]
+        else:
+            config_diario, df_config = calcular_distribucion_diaria_porcentual(info_temp, horas, total_horas, flores_db)
+    else:
+        config_diario, df_config = calcular_distribucion_diaria_porcentual(info_temp, horas, total_horas, flores_db)
+
+    df_diario = generar_matriz_corte_diario(df_fc, semana_target, config_diario)
+    metricas = calcular_metricas_corte_diario(df_diario, total_horas)
+
+    totales_diario = {}
+    if isinstance(df_diario, pd.DataFrame) and not df_diario.empty:
+        for col in ["Vol. Semanal"] + DIAS_SEMANA_NOMBRES + ["Total Tallos"]:
+            if col in df_diario.columns:
+                totales_diario[col] = round(float(df_diario[col].sum()), 0)
+
+    try:
+        df_plan_app = obtener_plan_aprobado_df(db)
+    except Exception:
+        df_plan_app = pd.DataFrame()
+    df_res_seasons, kpis_t = consolidar_balance_temporadas(df_fc, df_plan_app, temporadas)
+    if isinstance(df_res_seasons, pd.DataFrame) and not df_res_seasons.empty:
+        for col in ("Plan de Producción", "Oferta Biológica", "Diferencia"):
+            if col in df_res_seasons.columns:
+                df_res_seasons[col] = df_res_seasons[col].round(0)
+
+    return _clean_val({
+        "semana_target": semana_target,
+        "semanas": sems_h[:24],
+        "modo": modo,
+        "dias_nombres": DIAS_SEMANA_NOMBRES,
+        "festivos_detectados": [f"{f[0]} ({f[1]})" for f in festivos_det],
+        "festivos_detalle": [{"dia": f[0], "nombre": f[1]} for f in festivos_det],
+        "dias_festivos": dias_festivos,
+        "kpis": {**metricas, "total_horas": round(float(total_horas), 1), "lbl_jornada": str(lbl_jornada)},
+        "distribucion_pct": df_config,
+        "matriz_diaria": df_diario,
+        "totales_diario": totales_diario,
+        "balance_temporadas": df_res_seasons,
+        "kpis_temporadas": kpis_t,
+        "temporadas": temporadas,
+    })
+
+
+@router.post("/api/corte-diario/temporadas")
+def post_corte_diario_temporadas(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.services.corte_service import guardar_config_temporadas
+
+    rows = payload.get("temporadas", [])
+    guardar_config_temporadas(rows, db=db)
+    return _clean_val({"ok": True, "temporadas": rows})
+
+
+@router.post("/api/corte-diario/temporadas/restaurar")
+def post_corte_diario_temporadas_restaurar(db: Session = Depends(get_db)):
+    from app.services.corte_service import cargar_config_temporadas, restaurar_config_temporadas_estandar
+
+    restaurar_config_temporadas_estandar(db=db)
+    return _clean_val({"ok": True, "temporadas": cargar_config_temporadas(db=db)})
+
+
+@router.get("/api/curvas")
+def get_curvas(
+    flor: Optional[str] = Query(None),
+    q: Optional[str] = Query(None),
+    sem_desde: Optional[str] = Query(None),
+    sem_hasta: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    from app.services.forecast_service import calcular_curvas_dinamicas
+    from app.services.curvas_service import obtener_historico_curvas_df
+    from app.services.variedades_inv_service import obtener_sabanas_labores_semanales
+
+    vars_all = db.query(Variedad).order_by(Variedad.nombre.asc()).all()
+    var_flor_map = {v.nombre: (v.flor or "Otro") for v in vars_all}
+    dyn = calcular_curvas_dinamicas(db=db) or {}
+
+    analyzed = []
+    for v in vars_all:
+        d_info = dyn.get(v.nombre)
+        if d_info:
+            curva = [round(float(d_info.get(f"c{i}", 0.0) or 0.0) * 100.0, 2) for i in range(1, 16)]
+            if sum(curva) > 0:
+                analyzed.append((v, d_info, curva))
+                continue
+        curva_static = [round(float(getattr(v, f"c{i}", 0.0) or 0.0) * 100.0, 2) for i in range(1, 16)]
+        if sum(curva_static) > 0:
+            analyzed.append((v, {}, curva_static))
+
+    por_flor = {}
+    for v, _, _ in analyzed:
+        fl = v.flor or "Otro"
+        por_flor[fl] = por_flor.get(fl, 0) + 1
+
+    filtered = analyzed
+    if flor:
+        filtered = [item for item in filtered if (item[0].flor or "").lower() == flor.lower()]
+    if q:
+        ql = q.strip().lower()
+        filtered = [
+            item for item in filtered
+            if ql in (item[0].nombre or "").lower() or ql in (item[0].color or "").lower()
+        ]
+
+    catalogo = [{
+        "id": v.id,
+        "nombre": v.nombre,
+        "flor": v.flor,
+        "color": v.color or "-",
+        "dia_inicio": int(d_info.get("dia_inicio") or v.dia_inicio or 0),
+        "dia_pico": int(d_info.get("dia_pico") or v.dia_pico or 0),
+        "dias_desb": int(v.dias_desb or 0),
+        "corte_luz": int(v.corte_luz or 0),
+        "dias_ciclo": int(v.dias_ciclo or 0),
+        "aprov_pp_pct": round(float(d_info.get("aprov") if d_info.get("aprov") is not None else (v.aprov_pp or 0.0)) * 100.0, 1),
+        "ciclos_analizados": int(d_info.get("num_ciclos_usado") or 0),
+        "alpha_usado": round(float(d_info.get("alpha_usado") or 0.0), 2),
+        "activo": bool(v.activo),
+        "curva": curva,
+    } for v, d_info, curva in filtered]
+
+    # --- 1. Análisis por Flor y Periodo (historico_curvas + curvas suavizadas por calibración) ---
+    df_hc = obtener_historico_curvas_df(db)
+    analisis = {
+        "sem_desde": "", "sem_hasta": "", "semanas_disponibles": [],
+        "kpis": {"ciclos": 0, "plantas": 0, "tallos": 0, "aprov_pct": 0.0, "dia_inicio": 0, "dia_pico": 0},
+        "resumen_flor": [],
+        "dias_eje": [],
+        "curvas_flor": {},
+    }
+    perdidas = {"total_perdidas": 0, "pct_sobre_plantas": 0.0, "causas": [], "lotes": []}
+
+    if isinstance(df_hc, pd.DataFrame) and not df_hc.empty:
+        df_h = df_hc.copy()
+        df_h["_fip"] = pd.to_datetime(df_h["FechaInicioProduccion"], errors="coerce").dt.normalize()
+        df_h["_fs"] = pd.to_datetime(df_h["FechaSiembra"], errors="coerce").dt.normalize()
+        iso_vals = df_h["_fip"].dt.isocalendar()
+        df_h["_sem"] = [
+            f"{int(y)}{int(w):02d}" if pd.notna(y) and pd.notna(w) else None
+            for y, w in zip(iso_vals.year, iso_vals.week)
+        ]
+        semanas_disp = sorted({s for s in df_h["_sem"].dropna().tolist()})
+        sd = (sem_desde or "").replace("S", "").strip()
+        sh = (sem_hasta or "").replace("S", "").strip()
+        if not sd and not sh and semanas_disp:
+            # Predeterminado: último mes (últimas 4 semanas registradas)
+            sh = semanas_disp[-1]
+            sd = semanas_disp[-4] if len(semanas_disp) >= 4 else semanas_disp[0]
+        if sd:
+            df_h = df_h[df_h["_sem"].notna() & (df_h["_sem"] >= sd)]
+        if sh:
+            df_h = df_h[df_h["_sem"].notna() & (df_h["_sem"] <= sh)]
+
+        cortes_cols = [f"Corte {i}" for i in range(1, 16) if f"Corte {i}" in df_h.columns]
+        for cc in cortes_cols:
+            df_h[cc] = pd.to_numeric(df_h[cc], errors="coerce").fillna(0.0)
+        df_h["NumeroPlantas"] = pd.to_numeric(df_h["NumeroPlantas"], errors="coerce").fillna(0.0)
+        df_h["_tallos"] = df_h[cortes_cols].sum(axis=1) if cortes_cols else 0.0
+        df_h["_flor"] = df_h["Variedad"].map(lambda x: var_flor_map.get(str(x), "Otro"))
+        df_h["_d_ini"] = (df_h["_fip"] - df_h["_fs"]).dt.days
+        df_h["_d_ini"] = df_h["_d_ini"].where((df_h["_d_ini"] >= 40) & (df_h["_d_ini"] <= 120))
+        # Día pico por lote: día inicio + índice del corte máximo
+        if cortes_cols:
+            c_vals = df_h[cortes_cols].values
+            max_idx = c_vals.argmax(axis=1)
+            df_h["_d_pico"] = df_h["_d_ini"] + max_idx
+        else:
+            df_h["_d_pico"] = df_h["_d_ini"]
+
+        tot_ciclos = int(len(df_h))
+        tot_plantas = int(round(df_h["NumeroPlantas"].sum()))
+        tot_tallos = int(round(df_h["_tallos"].sum()))
+        aprov_glob = round((tot_tallos / tot_plantas * 100.0) if tot_plantas > 0 else 0.0, 1)
+        d_ini_glob = int(round(df_h["_d_ini"].mean())) if df_h["_d_ini"].notna().any() else 0
+        d_pico_glob = int(round(df_h["_d_pico"].mean())) if df_h["_d_pico"].notna().any() else 0
+
+        resumen_flor = []
+        for fl_name in sorted(df_h["_flor"].unique().tolist()):
+            if fl_name == "Otro":
+                continue
+            sub = df_h[df_h["_flor"] == fl_name]
+            pl = int(round(sub["NumeroPlantas"].sum()))
+            tl = int(round(sub["_tallos"].sum()))
+            resumen_flor.append({
+                "flor": fl_name,
+                "ciclos": int(len(sub)),
+                "plantas": pl,
+                "tallos": tl,
+                "aprov_pct": round((tl / pl * 100.0) if pl > 0 else 0.0, 1),
+                "dia_inicio": int(round(sub["_d_ini"].mean())) if sub["_d_ini"].notna().any() else 0,
+                "dia_pico": int(round(sub["_d_pico"].mean())) if sub["_d_pico"].notna().any() else 0,
+            })
+
+        # Curvas suavizadas por el modelo de calibración agrupadas por Flor y alineadas desde su Día Inicio promedio
+        vars_periodo = set(df_h["Variedad"].dropna().astype(str).tolist())
+        flor_curves_raw: dict[str, list[list[float]]] = {}
+        flor_curves_fallback: dict[str, list[list[float]]] = {}
+        for v, d_info, curva in analyzed:
+            fl_name = v.flor or "Otro"
+            if fl_name == "Otro":
+                continue
+            flor_curves_fallback.setdefault(fl_name, []).append(curva)
+            if v.nombre in vars_periodo:
+                flor_curves_raw.setdefault(fl_name, []).append(curva)
+
+        flor_ini_map = {r["flor"]: r["dia_inicio"] for r in resumen_flor if r.get("dia_inicio")}
+        dias_set = set()
+        flor_series_map: dict[str, dict[int, float]] = {}
+        for fl_name in sorted(flor_ini_map.keys() or flor_curves_fallback.keys()):
+            c_list = flor_curves_raw.get(fl_name) or flor_curves_fallback.get(fl_name) or []
+            if not c_list:
+                continue
+            d0 = int(flor_ini_map.get(fl_name) or 73)
+            avg_c = [round(sum(row[i] for row in c_list) / len(c_list), 2) for i in range(15)]
+            flor_series_map[fl_name] = {d0 + i: avg_c[i] for i in range(15)}
+            for i in range(15):
+                dias_set.add(d0 + i)
+
+        dias_eje = sorted(dias_set)
+        curvas_flor = {
+            fl_name: [dmap.get(dv, None) for dv in dias_eje]
+            for fl_name, dmap in sorted(flor_series_map.items())
+        }
+
+        resumen_variedad = {}
+        for v_name, sub in df_h.groupby("Variedad"):
+            pl_v = int(round(sub["NumeroPlantas"].sum()))
+            tl_v = int(round(sub["_tallos"].sum()))
+            resumen_variedad[str(v_name)] = {
+                "ciclos": int(len(sub)),
+                "plantas": pl_v,
+                "tallos": tl_v,
+                "aprov_pct": round((tl_v / pl_v * 100.0) if pl_v > 0 else 0.0, 1),
+                "dia_inicio": int(round(sub["_d_ini"].mean())) if sub["_d_ini"].notna().any() else 0,
+                "dia_pico": int(round(sub["_d_pico"].mean())) if sub["_d_pico"].notna().any() else 0,
+            }
+
+        analisis = {
+            "sem_desde": sd,
+            "sem_hasta": sh,
+            "semanas_disponibles": semanas_disp,
+            "kpis": {
+                "ciclos": tot_ciclos,
+                "plantas": tot_plantas,
+                "tallos": tot_tallos,
+                "aprov_pct": aprov_glob,
+                "dia_inicio": d_ini_glob,
+                "dia_pico": d_pico_glob,
+            },
+            "resumen_flor": resumen_flor,
+            "resumen_variedad": resumen_variedad,
+            "dias_eje": dias_eje,
+            "curvas_flor": curvas_flor,
+        }
+
+        # --- 4. Calidad y Pérdidas (Camas Piloto) ---
+        causas_cols = [
+            "Torcidos", "Tres Puntos", "Ramificado", "Delgados", "D. Mecanico",
+            "Vegetativo", "Corto", "Acaros", "Trips", "Pseudomonas",
+            "Flor Centro Amarillo", "Mezcla", "Flor Abierta",
+        ]
+        present_causas = [c for c in causas_cols if c in df_h.columns]
+        for cc in present_causas:
+            df_h[cc] = pd.to_numeric(df_h[cc], errors="coerce").fillna(0.0)
+        df_h["_perd"] = df_h[present_causas].sum(axis=1) if present_causas else 0.0
+        tot_perd = int(round(df_h["_perd"].sum()))
+        causas_list = []
+        for cc in present_causas:
+            val = int(round(df_h[cc].sum()))
+            if val > 0:
+                causas_list.append({
+                    "causa": cc,
+                    "tallos": val,
+                    "pct_perdida": round((val / tot_perd * 100.0) if tot_perd > 0 else 0.0, 1),
+                    "pct_plantas": round((val / tot_plantas * 100.0) if tot_plantas > 0 else 0.0, 2),
+                })
+        causas_list.sort(key=lambda x: x["tallos"], reverse=True)
+
+        lotes_df = df_h.sort_values("_fip", ascending=False).head(80)
+        lotes_list = [{
+            "variedad": str(r["Variedad"]),
+            "flor": str(r["_flor"]),
+            "bloque": str(r.get("Bloque") or "-"),
+            "cama": str(r.get("Cama") or "-"),
+            "fecha_cosecha": r["_fip"].strftime("%Y-%m-%d") if pd.notna(r["_fip"]) else "-",
+            "plantas": int(round(r["NumeroPlantas"])),
+            "tallos": int(round(r["_tallos"])),
+            "perdidas": int(round(r["_perd"])),
+            "aprov_pct": round((r["_tallos"] / r["NumeroPlantas"] * 100.0) if r["NumeroPlantas"] > 0 else 0.0, 1),
+        } for _, r in lotes_df.iterrows()]
+
+        perdidas = {
+            "total_perdidas": tot_perd,
+            "pct_sobre_plantas": round((tot_perd / tot_plantas * 100.0) if tot_plantas > 0 else 0.0, 1),
+            "causas": causas_list,
+            "lotes": lotes_list,
+        }
+
+    # --- 3. Labores en Cultivo (Desbotone & Arranques semana actual) ---
+    iso = date.today().isocalendar()
+    try:
+        df_desb, df_arr = obtener_sabanas_labores_semanales(db, iso[1], iso[0])
+    except Exception:
+        df_desb, df_arr = pd.DataFrame(), pd.DataFrame()
+
+    desb_rows = [{
+        "bloque": str(r.get("Bloque") or "-"),
+        "nave": str(r.get("Nave") or "-"),
+        "cama": str(r.get("Cama") or "-"),
+        "lado": str(r.get("Lado") or "-"),
+        "variedad": str(r.get("Variedad") or "-"),
+        "dia_desb": str(r.get("Día_Desb") or "-"),
+        "fecha_siembra": str(r.get("Fecha Siembra") or "-")[:10],
+        "fecha_proy": str(r.get("Fecha Proyectada Desbotone") or "-")[:10],
+        "dia_proy": str(r.get("Día Proyectado") or "-"),
+    } for _, r in df_desb.iterrows()] if isinstance(df_desb, pd.DataFrame) and not df_desb.empty else []
+
+    arr_rows = [{
+        "bloque": str(r.get("Bloque") or "-"),
+        "nave": str(r.get("Nave") or "-"),
+        "cama": str(r.get("Cama") or "-"),
+        "lado": str(r.get("Lado") or "-"),
+        "variedad": str(r.get("Variedad") or "-"),
+        "fecha_siembra": str(r.get("Fecha Siembra") or "-")[:10],
+        "fecha_errad": str(r.get("Fecha Erradicación") or "-")[:10],
+        "plantas": int(float(r.get("Plantas en Cama") or 0)),
+        "libera_sem": bool(r.get("Se Libera Esta Semana")),
+    } for _, r in df_arr.iterrows()] if isinstance(df_arr, pd.DataFrame) and not df_arr.empty else []
+
+    return _clean_val({
+        "total_variedades": len(analyzed),
+        "total_catalogo": len(vars_all),
+        "total_filtradas": len(filtered),
+        "por_flor": [{"flor": k, "cantidad": val} for k, val in por_flor.items()],
+        "catalogo": catalogo,
+        "analisis": analisis,
+        "labores": {"semana": f"S{iso[0]}{iso[1]:02d}", "desbotone": desb_rows, "arranques": arr_rows},
+        "perdidas": perdidas,
+    })
+
+
+@router.post("/api/curvas/corte-luz")
+def post_curvas_corte_luz(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.services.variedades_inv_service import actualizar_parametro_corte_luz
+
+    cambios = payload.get("cambios")
+    if not isinstance(cambios, list):
+        if "nombre" in payload and "corte_luz" in payload:
+            cambios = [{"nombre": payload["nombre"], "corte_luz": payload["corte_luz"]}]
+        else:
+            cambios = []
+
+    updated = 0
+    for item in cambios:
+        nom = str(item.get("nombre") or "").strip()
+        if not nom:
+            continue
+        val = float(item.get("corte_luz") or 0)
+        ok, _ = actualizar_parametro_corte_luz(nom, val, db=db)
+        if not ok:
+            v_m = db.query(Variedad).filter(Variedad.nombre.ilike(nom)).first()
+            if v_m:
+                v_m.corte_luz = int(round(val))
+                db.commit()
+                ok = True
+        if ok:
+            updated += 1
+    return _clean_val({"ok": True, "actualizados": updated})
+
+
+@router.get("/api/actas")
+def get_actas(db: Session = Depends(get_db)):
+    from app.core.config_provider import get_config
+    from app.models.models import DistribucionMVA, Variedad
+    from app.services.produccion_service import obtener_resumen_plan_vigente
+
+    resumen = obtener_resumen_plan_vigente(db=db) or {}
+    df_plan = resumen.get("df_plan")
+    if not isinstance(df_plan, pd.DataFrame) or df_plan.empty:
+        df_plan = obtener_plan_aprobado_df(db)
+
+    iso = date.today().isocalendar()
+    sem_actual_num = f"{iso[0]}{iso[1]:02d}"
+
+    grafica = []
+    sems_disp, flores_disp, muestra = [], [], []
+    if isinstance(df_plan, pd.DataFrame) and not df_plan.empty:
+        df_p = df_plan.copy()
+        df_p["Semana"] = df_p["Semana"].astype(str).str.split(".").str[0].str.strip()
+        col_ped = "Tallos Pedidos (Plan)" if "Tallos Pedidos (Plan)" in df_p.columns else "Tallos Solicitados (Plan)"
+        col_cap = "Tallos a Producir (Capacidad)" if "Tallos a Producir (Capacidad)" in df_p.columns else "Suma de Tallos"
+        sems_disp = sorted(df_p["Semana"].dropna().unique().tolist())
+        flores_disp = sorted(df_p["Flor"].dropna().astype(str).unique().tolist()) if "Flor" in df_p.columns else []
+        g = df_p.groupby("Semana")[[col_ped, col_cap]].sum().reset_index().sort_values("Semana")
+        grafica = [{
+            "semana": str(r["Semana"]),
+            "pedidos": round(float(r[col_ped]), 0),
+            "capacidad": round(float(r[col_cap]), 0),
+        } for _, r in g.iterrows()]
+        muestra = df_p.to_dict(orient="records")
+
+    tot_ped = float(resumen.get("total_pedidos", 0) or 0)
+    tot_cap = float(resumen.get("total_capacidad", 0) or 0)
+    cumpl = round((tot_cap / tot_ped * 100.0), 1) if tot_ped > 0 else 100.0
+
+    # Tab 2: MVA
+    cfg = get_config(db)
+    finca_global = cfg.get_sede().codigo
+    dist_records = db.query(DistribucionMVA).filter(
+        DistribucionMVA.finca.in_([finca_global, "ALL"]),
+        DistribucionMVA.variedad_nombre.isnot(None),
+        DistribucionMVA.variedad_nombre != "",
+        DistribucionMVA.porcentaje > 0,
+    ).all()
+    temporadas = sorted(list({r.temporada for r in dist_records if r.temporada})) or ["EVERYDAY"]
+
+    desbalances = 0
+    if dist_records:
+        df_aud = pd.DataFrame([{
+            "temporada": str(r.temporada or "").strip().upper(),
+            "flor": str(r.flor or "").strip().upper(),
+            "color": str(r.color or "").strip().upper(),
+            "pct": (r.porcentaje or 0.0) * 100.0,
+        } for r in dist_records])
+        if not df_aud.empty:
+            grp_a = df_aud.groupby(["temporada", "flor", "color"])["pct"].sum().reset_index()
+            desbalances = int(len(grp_a[abs(grp_a["pct"] - 100.0) > 0.1]))
+
+    dist_rows = sorted([{
+        "id": r.id,
+        "temporada": r.temporada,
+        "flor": r.flor,
+        "color": r.color,
+        "variedad": r.variedad_nombre,
+        "participacion_pct": round(float(r.porcentaje or 0.0) * 100.0, 2),
+    } for r in dist_records], key=lambda x: (str(x["flor"] or "").lower(), str(x["color"] or "").lower(), str(x["variedad"] or "").lower()))
+
+    vars_catalogo = [{
+        "nombre": str(v.nombre or "").strip(),
+        "flor": str(v.flor or "").strip(),
+        "color": str(v.color or "").strip(),
+    } for v in db.query(Variedad).filter(Variedad.activo == True).order_by(Variedad.nombre.asc()).all() if v.nombre]
+
+    return _clean_val({
+        "sem_actual_num": sem_actual_num,
+        "kpis": {
+            "activo": bool(resumen.get("activo", False)),
+            "num_semanas": int(resumen.get("num_semanas", len(sems_disp)) or 0),
+            "semana_min": resumen.get("semana_min", sems_disp[0] if sems_disp else "-"),
+            "semana_max": resumen.get("semana_max", sems_disp[-1] if sems_disp else "-"),
+            "fecha_actualizacion": str(resumen.get("fecha_actualizacion", "-")),
+            "total_pedidos": round(tot_ped, 0),
+            "total_capacidad": round(tot_cap, 0),
+            "variacion": round(float(resumen.get("variacion", tot_cap - tot_ped) or 0), 0),
+            "sv_capacidad": round(float(resumen.get("sv_capacidad", 0) or 0), 0),
+            "cumplimiento_pct": cumpl,
+        },
+        "grafica": grafica,
+        "semanas": sems_disp,
+        "flores": flores_disp,
+        "muestra_plan": muestra,
+        "mva": {
+            "kpis": {
+                "tipos_activos": len({r.flor for r in dist_records if r.flor}) or 3,
+                "variedades_mva": len({r.variedad_nombre for r in dist_records if r.variedad_nombre}),
+                "desbalances": desbalances,
+                "temporadas_count": len(temporadas),
+            },
+            "temporadas": temporadas,
+            "distribucion": dist_rows,
+            "catalogo_variedades": vars_catalogo,
+        },
+    })
+
+
+@router.post("/api/actas/redistribuir")
+def post_actas_redistribuir(db: Session = Depends(get_db)):
+    from app.services.produccion_service import redistribuir_plan_produccion_con_mva
+
+    res = redistribuir_plan_produccion_con_mva(db)
+    if res.get("status") != "success":
+        raise HTTPException(status_code=400, detail=res.get("message", "Error redistribuyendo plan"))
+    return _clean_val(res)
+
+
+@router.post("/api/actas/plan/upload")
+async def post_actas_plan_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.services.produccion_service import process_plan_produccion
+
+    content = await file.read()
+    try:
+        df_prod, df_contra, df_backwards = process_plan_produccion(content, db)
+        if df_prod.empty:
+            raise HTTPException(status_code=400, detail="No se generaron registros válidos del archivo.")
+        _ACTAS_PLAN_CACHE["latest"] = {
+            "df_prod": df_prod,
+            "df_contra": df_contra,
+            "df_backwards": df_backwards,
+            "filename": file.filename,
+        }
+        return _clean_val({
+            "ok": True,
+            "archivo": file.filename,
+            "contrapropuesta": df_contra,
+            "columnas": list(df_contra.columns),
+            "registros_produccion": len(df_prod),
+            "tallos_solicitados": round(float(df_contra["Tallos Solicitados (Plan)"].sum()), 0) if "Tallos Solicitados (Plan)" in df_contra.columns else 0,
+            "tallos_contrapropuesta": round(float(df_contra["Suma de Tallos"].sum()), 0) if "Suma de Tallos" in df_contra.columns else 0,
+        })
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/actas/plan/contrapropuesta/export")
+def get_actas_plan_contrapropuesta_export():
+    from app.services.produccion_service import generar_contrapropuesta_formato_plan
+
+    cached = _ACTAS_PLAN_CACHE.get("latest")
+    if not cached or cached.get("df_contra") is None:
+        raise HTTPException(status_code=400, detail="Primero sube y procesa un archivo de plan semanal.")
+    df_fmt = generar_contrapropuesta_formato_plan(cached["df_contra"])
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="xlsxwriter") as writer:
+        df_fmt.to_excel(writer, index=False, sheet_name="CH")
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=Contrapropuesta_{date.today()}.xlsx"},
+    )
+
+
+@router.post("/api/actas/plan/guardar")
+def post_actas_plan_guardar(payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    from app.services.produccion_service import (
+        aplicar_meta_productividad_plan,
+        sincronizar_plan_maestro_y_detallado,
+    )
+
+    cached = _ACTAS_PLAN_CACHE.get("latest")
+    if not cached:
+        raise HTTPException(status_code=400, detail="Primero sube y procesa un archivo de plan semanal.")
+
+    df_prod = cached["df_prod"]
+    df_bw = cached.get("df_backwards")
+    resumen_meta = {"aplicado": False}
+    if bool(payload.get("aplicar_meta_productividad", False)):
+        pct_extra = float(payload.get("pct_extra", 0.10) or 0.10)
+        df_prod, df_bw, resumen_meta = aplicar_meta_productividad_plan(df_prod, df_bw, db=db, pct_extra_max=pct_extra)
+
+    res_sync = sincronizar_plan_maestro_y_detallado(
+        df_prod,
+        df_backwards=df_bw,
+        db=db,
+        actualizar_detallado=False,
+    )
+    _ACTAS_PLAN_CACHE.pop("latest", None)
+    return _clean_val({"ok": True, "resultado": res_sync, "resumen_meta": resumen_meta})
+
+
+@router.post("/api/actas/mva/guardar")
+def post_actas_mva_guardar(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.config_provider import get_config
+    from app.models.models import DistribucionMVA
+
+    rows = payload.get("rows")
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(status_code=400, detail="No se recibieron filas válidas de matriz MVA para guardar.")
+
+    # Regla de negocio V1: cada grupo (Temporada, Flor, Color) activo debe sumar exactamente 100% (±0.1%)
+    sumas_grupo: dict[tuple[str, str, str], dict] = {}
+    for r in rows:
+        temp = str(r.get("temporada") or "").strip().upper()
+        flor = str(r.get("flor") or "").strip()
+        color = str(r.get("color") or "").strip()
+        pct = float(r.get("participacion_pct", 0.0) or 0.0)
+        if pct < 0 or pct > 100:
+            raise HTTPException(status_code=400, detail=f"Porcentaje inválido ({pct}%) en {flor} · {color}.")
+        if temp and flor and color:
+            gk = (temp, flor.upper(), color.upper())
+            if gk not in sumas_grupo:
+                sumas_grupo[gk] = {"label": f"{temp} · {flor} · {color}", "tot": 0.0}
+            sumas_grupo[gk]["tot"] += pct
+
+    desbalances = [
+        f"{info['label']}: {round(info['tot'], 2)}%"
+        for info in sumas_grupo.values()
+        if abs(info["tot"] - 100.0) > 0.1
+    ]
+    if desbalances:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No se puede guardar: la mezcla por Flor/Color debe sumar 100%. Desbalance en {', '.join(desbalances[:4])}",
+        )
+
+    finca_global = get_config(db).get_sede().codigo
+    actualizados = 0
+    for r in rows:
+        rid = r.get("id")
+        pct = float(r.get("participacion_pct", 0.0) or 0.0) / 100.0
+        if rid:
+            obj = db.query(DistribucionMVA).filter(DistribucionMVA.id == rid).first()
+            if obj:
+                if pct <= 0:
+                    db.delete(obj)
+                else:
+                    obj.porcentaje = pct
+                actualizados += 1
+        else:
+            if pct <= 0:
+                continue
+            temp = str(r.get("temporada") or "").strip().upper()
+            flor = str(r.get("flor") or "").strip()
+            color = str(r.get("color") or "").strip()
+            var_nom = str(r.get("variedad") or "").strip()
+            if not (temp and flor and color and var_nom):
+                continue
+            existente = db.query(DistribucionMVA).filter(
+                DistribucionMVA.finca.in_([finca_global, "ALL"]),
+                DistribucionMVA.temporada == temp,
+                DistribucionMVA.flor == flor,
+                DistribucionMVA.color == color,
+                DistribucionMVA.variedad_nombre == var_nom,
+            ).first()
+            if existente:
+                existente.porcentaje = pct
+            else:
+                db.add(DistribucionMVA(
+                    finca=finca_global,
+                    temporada=temp,
+                    flor=flor,
+                    color=color,
+                    variedad_nombre=var_nom,
+                    porcentaje=pct,
+                ))
+            actualizados += 1
+    db.commit()
+    return {"ok": True, "actualizados": actualizados}
+
+
+@router.post("/api/actas/variedad/crear")
+def post_actas_variedad_crear(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.models.models import Variedad
+
+    nombre = str(payload.get("nombre") or "").strip()
+    flor = str(payload.get("flor") or "").strip()
+    color = str(payload.get("color") or "").strip()
+    if not nombre or not flor or not color:
+        raise HTTPException(status_code=400, detail="Completa nombre, flor y color.")
+    if db.query(Variedad).filter(Variedad.nombre.ilike(nombre)).first():
+        raise HTTPException(status_code=400, detail="Esa variedad ya existe en el catálogo.")
+    db.add(Variedad(nombre=nombre, flor=flor, color=color, dia_inicio=77, dia_pico=84, dias_desb=45, aprov_pp=0.85, c1=0.40, c2=0.60, activo=True))
+    db.commit()
+    return {"ok": True, "nombre": nombre}
+
+
+@router.post("/api/actas/temporada/crear")
+def post_actas_temporada_crear(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.config_provider import get_config
+    from app.models.models import DistribucionMVA
+
+    nueva = str(payload.get("nueva") or "").strip().upper()
+    base = str(payload.get("base") or "").strip()
+    if not nueva or not base:
+        raise HTTPException(status_code=400, detail="Faltan temporada nueva o base.")
+    if db.query(DistribucionMVA).filter(DistribucionMVA.temporada == nueva).first():
+        raise HTTPException(status_code=400, detail=f"La temporada '{nueva}' ya existe.")
+    finca_global = get_config(db).get_sede().codigo
+    base_recs = db.query(DistribucionMVA).filter(DistribucionMVA.temporada == base).all()
+    for br in base_recs:
+        db.add(DistribucionMVA(
+            finca=finca_global, temporada=nueva, flor=br.flor, color=br.color,
+            variedad_nombre=br.variedad_nombre, porcentaje=br.porcentaje,
+        ))
+    db.commit()
+    return {"ok": True, "temporada": nueva, "registros": len(base_recs)}
+
+

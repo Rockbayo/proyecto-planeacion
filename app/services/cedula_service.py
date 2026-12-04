@@ -5,7 +5,6 @@ para su impresión en rollos de etiquetas en impresoras térmicas de 203 DPI (Ze
 """
 
 import io
-import base64
 import textwrap
 from datetime import datetime, date, timedelta
 import pandas as pd

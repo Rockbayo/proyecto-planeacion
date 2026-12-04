@@ -1,0 +1,309 @@
+from fastapi import APIRouter
+from datetime import date, datetime, timedelta
+import io
+import json
+import logging
+import os
+from typing import Any, Optional
+from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
+import numpy as np
+import pandas as pd
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.models.models import Siembra
+from app.services.dashboard_service import (
+    obtener_matriz_cobertura_y_brecha_ssot,
+    obtener_ocupacion_fisica_actual,
+    obtener_plan_maestro_unificado_52w,
+    obtener_signos_vitales_plataforma,
+)
+from app.services.ocupacion_service import (
+    actualizar_cama_maestro,
+    calcular_ocupacion_semanal_52w,
+    guardar_config_capacidad,
+    marcar_nave_baja_maestro,
+    obtener_config_capacidad,
+    obtener_estado_ocupacion_actual,
+    obtener_maestro_camas_df,
+    obtener_resumen_maestro_camas,
+)
+
+logger = logging.getLogger("sop.api")
+from api.deps import (
+    _aplicar_capacidad_operativa,
+    _clean_dict,
+    _clean_val,
+    _current_actor,
+    _enriquecer_clima_semana_actual,
+    _extraer_semanas_horizonte,
+    _obtener_meta_siembra,
+    _parse_num,
+    _resolve_logo_path,
+    _semana_actual_num,
+)
+
+router = APIRouter()
+
+
+@router.get("/api/capacidad/ocupacion")
+def get_capacidad_ocupacion(
+    bloque: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    from app.core.config_provider import get_config
+
+    resumen_maestro = obtener_resumen_maestro_camas(db=db, semana_corte="S202648")
+    ocupacion_fisica = _aplicar_capacidad_operativa(
+        obtener_ocupacion_fisica_actual(db=db), db=db, resumen_maestro=resumen_maestro
+    )
+    df_maestro = obtener_maestro_camas_df(db=db, bloque=bloque)
+    df_censo = obtener_estado_ocupacion_actual(db=db)
+    oc_sem_res = calcular_ocupacion_semanal_52w(db=db)
+    df_52w = oc_sem_res[0] if isinstance(oc_sem_res, tuple) else oc_sem_res
+
+    y_now, w_now, _ = date.today().isocalendar()
+    sem_actual_int = int(f"{y_now}{w_now:02d}")
+
+    # Alinear Censo Real por Bloque al techo operativo vigente (ej. 1,120 camas post-S202648)
+    if isinstance(df_censo, pd.DataFrame) and not df_censo.empty and isinstance(resumen_maestro, dict):
+        df_pb = resumen_maestro.get("por_bloque")
+        if isinstance(df_pb, pd.DataFrame) and not df_pb.empty and "Camas_Post_S202648" in df_pb.columns:
+            op_map = {str(r["Bloque"]).strip(): int(r["Camas_Post_S202648"]) for _, r in df_pb.iterrows()}
+            baja_map = {str(r["Bloque"]).strip(): int(r.get("Bajas_S202648", 0)) for _, r in df_pb.iterrows()}
+            for idx, r in df_censo.iterrows():
+                b_code = str(r.get("Bloque", "")).strip()
+                if b_code in op_map and str(r.get("Uso", "")) == "Comercial":
+                    cap_op = op_map[b_code]
+                    occ = min(float(cap_op), float(r.get("Camas_Ocupadas_Hoy") or 0.0))
+                    df_censo.at[idx, "Camas_Capacidad"] = cap_op
+                    df_censo.at[idx, "Camas_Ocupadas_Hoy"] = round(occ, 1)
+                    df_censo.at[idx, "Camas_Libres_Hoy"] = round(max(0.0, cap_op - occ), 1)
+                    df_censo.at[idx, "Ocupacion_%"] = round((occ / cap_op * 100.0) if cap_op > 0 else 0.0, 1)
+                    df_censo.at[idx, "Bajas_Programadas"] = baja_map.get(b_code, 0)
+    if isinstance(df_52w, pd.DataFrame) and not df_52w.empty and "Semana" in df_52w.columns:
+        sem_nums = pd.to_numeric(df_52w["Semana"].astype(str).str.replace("S", "", regex=False), errors="coerce").fillna(0).astype(int)
+        df_52w_fut = df_52w[sem_nums >= sem_actual_int]
+        if not df_52w_fut.empty:
+            df_52w = df_52w_fut
+        df_52w = df_52w.head(52)
+
+    area_tot = 0.0
+    area_occ = 0.0
+    area_lib = 0.0
+    camas_lib = 0.0
+    if isinstance(df_censo, pd.DataFrame) and not df_censo.empty:
+        df_com = df_censo[df_censo["Uso"] == "Comercial"] if "Uso" in df_censo.columns else df_censo
+        area_tot = float(df_com["Area_Productiva_m2"].sum()) if "Area_Productiva_m2" in df_com.columns else 0.0
+        area_occ = float(df_com["Area_Ocupada_m2"].sum()) if "Area_Ocupada_m2" in df_com.columns else 0.0
+        area_lib = float(df_com["Area_Libre_m2"].sum()) if "Area_Libre_m2" in df_com.columns else 0.0
+        camas_lib = float(df_com["Camas_Libres_Hoy"].sum()) if "Camas_Libres_Hoy" in df_com.columns else 0.0
+    if isinstance(ocupacion_fisica, dict) and float(ocupacion_fisica.get("capacidad_camas") or 0) > 0:
+        camas_lib = max(0.0, float(ocupacion_fisica["capacidad_camas"]) - float(ocupacion_fisica.get("camas_fisicas_ocupadas") or 0))
+
+    sede_info = get_config(db).get_sede()
+
+    return _clean_val({
+        "ocupacion_fisica": ocupacion_fisica,
+        "resumen_maestro": resumen_maestro,
+        "area_resumen": {
+            "area_total_m2": round(area_tot, 1),
+            "area_ocupada_m2": round(area_occ, 1),
+            "area_libre_m2": round(area_lib, 1),
+            "area_uso_pct": round((area_occ / area_tot * 100.0) if area_tot > 0 else 0.0, 1),
+            "camas_libres_hoy": round(camas_lib, 1),
+        },
+        "rotacion": {
+            "ciclos_anuales": float(getattr(sede_info, "ciclos_anuales_promedio", 3.5)),
+            "meta_tallos_m2": float(getattr(sede_info, "meta_tallos_m2_anual", 265.0)),
+        },
+        "censo_bloques": df_censo,
+        "ocupacion_52w": df_52w,
+        "catalogo_camas": df_maestro,
+        "total_catalogo": len(df_maestro) if isinstance(df_maestro, pd.DataFrame) else 0,
+    })
+
+
+@router.post("/api/capacidad/cama/estado")
+def post_capacidad_cama_estado(payload: dict = Body(...), db: Session = Depends(get_db)):
+    cama_id = str(payload.get("cama_id", "")).strip()
+    activa = bool(payload.get("activa", True))
+    semana_baja = str(payload.get("semana_baja", "") or "")
+    if not cama_id:
+        raise HTTPException(status_code=400, detail="cama_id es requerido")
+    res = actualizar_cama_maestro(db, cama_id=cama_id, activa=activa, semana_baja=semana_baja)
+    return _clean_val({"ok": True, "resultado": res})
+
+
+@router.post("/api/capacidad/nave/baja")
+def post_capacidad_nave_baja(payload: dict = Body(...), db: Session = Depends(get_db)):
+    bloque = str(payload.get("bloque", "")).strip()
+    nave = str(payload.get("nave", "")).strip()
+    semana_baja = str(payload.get("semana_baja", "S202648")).strip()
+    if not bloque or not nave:
+        raise HTTPException(status_code=400, detail="bloque y nave son requeridos")
+    res = marcar_nave_baja_maestro(db, bloque=bloque, nave=nave, semana_baja=semana_baja)
+    return _clean_val({"ok": True, "resultado": res})
+
+
+def _fecha_iso(val: Any) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, datetime):
+        return val.date().isoformat()
+    if isinstance(val, date):
+        return val.isoformat()
+    return str(val).split()[0][:10]
+
+
+def _filtrar_cedulas(
+    db: Session,
+    bloque: Optional[str] = None,
+    variedad: Optional[str] = None,
+    q: Optional[str] = None,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
+) -> list[dict]:
+    from app.services.cedula_service import obtener_cedulas_inventario_vivo
+
+    todas = obtener_cedulas_inventario_vivo(db)
+    filtradas = todas
+    if bloque:
+        filtradas = [c for c in filtradas if str(c.get("bloque", "")) == bloque]
+    if variedad:
+        filtradas = [c for c in filtradas if str(c.get("variedad", "")) == variedad]
+    if q:
+        ql = q.strip().lower()
+        filtradas = [
+            c for c in filtradas
+            if ql in str(c.get("concat", "")).lower()
+            or ql in str(c.get("cama", "")).lower()
+            or ql in str(c.get("variedad", "")).lower()
+        ]
+    if fecha_desde:
+        filtradas = [c for c in filtradas if _fecha_iso(c.get("fecha_siembra")) >= fecha_desde]
+    if fecha_hasta:
+        filtradas = [c for c in filtradas if _fecha_iso(c.get("fecha_siembra")) <= fecha_hasta]
+    return filtradas
+
+
+@router.get("/api/capacidad/cedulas")
+def get_capacidad_cedulas(
+    bloque: Optional[str] = Query(None),
+    variedad: Optional[str] = Query(None),
+    q: Optional[str] = Query(None),
+    fecha_desde: Optional[str] = Query(None),
+    fecha_hasta: Optional[str] = Query(None),
+    reciente_default: bool = Query(False),
+    db: Session = Depends(get_db),
+):
+    from datetime import timedelta
+    from app.services.cedula_service import generar_cedula_html_card, obtener_cedulas_inventario_vivo
+
+    todas = obtener_cedulas_inventario_vivo(db)
+    fechas = sorted({_fecha_iso(c.get("fecha_siembra")) for c in todas if c.get("fecha_siembra")})
+    fecha_min = fechas[0] if fechas else ""
+    fecha_max = fechas[-1] if fechas else ""
+    reciente_desde = ""
+    if fecha_max:
+        try:
+            reciente_desde = (date.fromisoformat(fecha_max) - timedelta(days=6)).isoformat()
+        except Exception:
+            reciente_desde = fecha_max
+
+    if reciente_default and not fecha_desde and not fecha_hasta and not bloque and not variedad and not q:
+        fecha_desde = reciente_desde
+        fecha_hasta = fecha_max
+
+    filtradas = todas
+    if bloque and bloque.lower() not in ("todos", "todas"):
+        filtradas = [c for c in filtradas if str(c.get("bloque", "")).strip() == str(bloque).strip()]
+    if variedad and variedad.lower() not in ("todos", "todas"):
+        filtradas = [c for c in filtradas if str(c.get("variedad", "")).strip().lower() == str(variedad).strip().lower()]
+    if q and q.strip():
+        qn = q.strip().lower()
+        filtradas = [
+            c for c in filtradas
+            if qn in str(c.get("concat", "")).lower()
+            or qn in str(c.get("variedad", "")).lower()
+            or qn in str(c.get("flor", "")).lower()
+            or qn in str(c.get("color", "")).lower()
+        ]
+    if fecha_desde:
+        fd = _fecha_iso(fecha_desde)
+        if fd:
+            filtradas = [c for c in filtradas if _fecha_iso(c.get("fecha_siembra")) >= fd]
+    if fecha_hasta:
+        fh = _fecha_iso(fecha_hasta)
+        if fh:
+            filtradas = [c for c in filtradas if _fecha_iso(c.get("fecha_siembra")) <= fh]
+
+    bloques = sorted({str(c["bloque"]) for c in todas if c.get("bloque")})
+    variedades = sorted({str(c["variedad"]) for c in todas if c.get("variedad")})
+    meta_s = _obtener_meta_siembra()
+    return _clean_val({
+        "total": len(filtradas),
+        "total_inventario": len(todas),
+        "bloques": bloques,
+        "variedades": variedades,
+        "fecha_min": fecha_min,
+        "fecha_max": fecha_max,
+        "reciente_desde": reciente_desde,
+        "reciente_hasta": fecha_max,
+        "ultima_fecha_siembra": fecha_max,
+        "ultima_carga_fecha": meta_s.get("fecha_carga", "-"),
+        "ultima_carga_archivo": meta_s.get("archivo", "-"),
+        "cedulas": [{**c, "html_card": generar_cedula_html_card(c)} for c in filtradas],
+    })
+
+
+@router.post("/api/capacidad/cedulas/pdf")
+def post_capacidad_cedulas_pdf(
+    payload: dict = Body(default={}),
+    db: Session = Depends(get_db),
+):
+    from app.services.cedula_service import generar_pdf_cedulas_rollo
+
+    filtradas = _filtrar_cedulas(
+        db,
+        bloque=payload.get("bloque") or None,
+        variedad=payload.get("variedad") or None,
+        q=payload.get("q") or None,
+        fecha_desde=payload.get("fecha_desde") or None,
+        fecha_hasta=payload.get("fecha_hasta") or None,
+    )
+    if not filtradas:
+        raise HTTPException(status_code=400, detail="No hay cédulas para los filtros seleccionados.")
+    pdf_bytes = generar_pdf_cedulas_rollo(filtradas)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": "attachment; filename=Cedulas_Camas.pdf"},
+    )
+
+
+@router.post("/api/capacidad/siembra/upload")
+async def post_capacidad_siembra_upload(file: UploadFile = File(...)):
+    content = await file.read()
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
+        sheets = wb.sheetnames
+        wb.close()
+        if "Export" not in sheets:
+            raise HTTPException(status_code=400, detail="El archivo no contiene la hoja 'Export'.")
+        from app.core.paths import get_data_dir
+        data_dir = get_data_dir()
+        siembra_path = data_dir / "Siembra Actual (16).xlsx"
+        with open(siembra_path, "wb") as f:
+            f.write(content)
+        from app.services.ingestar_siembra_service import ingestar_siembra_actual
+        ingestar_siembra_actual(str(siembra_path))
+        with open(data_dir / "siembra_upload_meta.json", "w", encoding="utf-8") as fh:
+            json.dump({"archivo": file.filename, "fecha_carga": datetime.now().strftime("%Y-%m-%d %H:%M")}, fh)
+        return _clean_val({"ok": True, "archivo": file.filename})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+

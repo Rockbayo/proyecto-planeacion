@@ -1,7 +1,7 @@
 import os
 import calendar
 import logging
-from datetime import datetime, date, timedelta
+from datetime import datetime, date
 from app.core.database import SessionLocal
 from app.models.models import Siembra, HistoricoCurva, PlanAprobado, EstadoSiembra
 
