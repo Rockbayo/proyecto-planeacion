@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -58,11 +58,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <div class="tab-tools">
           <select class="apex-select" [ngModel]="semanaSel()" (ngModelChange)="cambiarSemana($event)">
             @for (s of d.semanas; track s) {
-              <option [value]="s">S{{ s }}</option>
+              <option [value]="s">{{ fmtSem(s) }}</option>
             }
           </select>
           <app-status-badge
-            [label]="'Semana ' + d.semana_target + ' · ' + d.kpis.lbl_jornada"
+            [label]="'Semana ' + fmtSem(d.semana_target) + ' · ' + d.kpis.lbl_jornada"
             status="optimal"
             [dot]="true" />
         </div>
@@ -119,7 +119,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="apex-card mat-card">
             <div class="cat-head" style="margin-bottom: 6px;">
               <div>
-                <h3 class="card-title">Matriz de Tallos Diarios por Variedad (S{{ d.semana_target }})</h3>
+                <h3 class="card-title">Matriz de Tallos Diarios por Variedad ({{ fmtSem(d.semana_target) }})</h3>
                 <p class="card-sub" style="margin-bottom: 0;">{{ matrizFiltrada().length }} de {{ d.matriz_diaria.length }} variedades · Asignación entera exacta al 100% del volumen semanal</p>
               </div>
               <div class="head-tools">
@@ -361,6 +361,7 @@ export class CorteDiarioComponent implements OnInit {
     return { plan, oferta, diff, cobertura: plan > 0 ? (oferta / plan) * 100 : 0 };
   });
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
   readonly fmtDec1 = fmtDec1;
   readonly fmtPct = fmtPct;
 

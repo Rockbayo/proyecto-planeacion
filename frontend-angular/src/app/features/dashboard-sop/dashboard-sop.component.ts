@@ -5,7 +5,7 @@ import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M01DashboardResponse } from '../../core/models/sop.model';
-import { fmtDec1, fmtInt, fmtPct, fmtSignedInt } from '../../core/utils/formatters';
+import { fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 
 @Component({
@@ -382,6 +382,7 @@ export class DashboardSopComponent implements OnInit {
   }
 
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
   readonly fmtSignedInt = fmtSignedInt;
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;
@@ -453,7 +454,7 @@ export class DashboardSopComponent implements OnInit {
       grid: { left: 52, right: 14, top: 38, bottom: 26 },
       xAxis: {
         type: 'category',
-        data: s.map(x => 'S' + x.semana_num.slice(4)),
+        data: s.map(x => fmtSem(x.semana_num)),
         axisLabel: { color: axisClr, fontSize: 8.5, interval: 0, rotate: 45 },
         axisLine: { lineStyle: { color: gridClr } },
       },

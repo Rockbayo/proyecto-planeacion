@@ -1,6 +1,6 @@
 import { Component, Input } from '@angular/core';
 import { SerieSemanalItem } from '../../core/models/sop.model';
-import { fmtInt, fmtSignedInt } from '../../core/utils/formatters';
+import { fmtInt, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
 
 @Component({
   selector: 'app-transposed-balance-table',
@@ -17,7 +17,7 @@ import { fmtInt, fmtSignedInt } from '../../core/utils/formatters';
           <div class="col-header header-cell total-col tabular-nums">Total</div>
           @for (item of series; track item.semana) {
             <div class="col-header header-cell tabular-nums" [class.ref-col-head]="isActualWeek(item.semana)" [title]="isActualWeek(item.semana) ? 'Semana actual (Referencia PER1 — no cargar como semana futura a WF)' : ''">
-              {{ item.semana }}
+              {{ fmtSem(item.semana) }}
             </div>
           }
 
@@ -148,6 +148,7 @@ export class TransposedBalanceTableComponent {
   @Input({ required: true }) series: SerieSemanalItem[] = [];
   @Input() semanaActual?: string;
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
   readonly fmtSignedInt = fmtSignedInt;
 
   private currentIsoWeek(): string {

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -72,7 +72,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <span>Desde</span>
                     <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="semDesde.set($event); cargar()">
                       @for (s of d.analisis?.semanas_disponibles || []; track s) {
-                        <option [value]="s">S{{ s }}</option>
+                        <option [value]="s">{{ fmtSem(s) }}</option>
                       }
                     </select>
                   </label>
@@ -80,7 +80,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <span>Hasta</span>
                     <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="semHasta.set($event); cargar()">
                       @for (s of d.analisis?.semanas_disponibles || []; track s) {
-                        <option [value]="s">S{{ s }}</option>
+                        <option [value]="s">{{ fmtSem(s) }}</option>
                       }
                     </select>
                   </label>
@@ -110,7 +110,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 
             <div class="apex-card auto-card">
               <div class="cat-head" style="margin-bottom: 6px;">
-                <h3 class="card-title">Resumen Consolidado por Tipo de Flor (S{{ d.analisis?.sem_desde }} → S{{ d.analisis?.sem_hasta }})</h3>
+                <h3 class="card-title">Resumen Consolidado por Tipo de Flor ({{ fmtSem(d.analisis?.sem_desde) }} → {{ fmtSem(d.analisis?.sem_hasta) }})</h3>
               </div>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
@@ -461,6 +461,7 @@ export class CurvasComponent implements OnInit {
   private searchTimer: any = null;
 
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
   readonly fmtDec1 = fmtDec1;
   readonly fmtPct = fmtPct;
 
@@ -504,7 +505,7 @@ export class CurvasComponent implements OnInit {
       aprov_pct: Number(k.aprov_pct || 0),
       dia_inicio: Number(k.dia_inicio || 0),
       dia_pico: Number(k.dia_pico || 0),
-      scope: `S${d?.analisis?.sem_desde || ''} → S${d?.analisis?.sem_hasta || ''}`,
+      scope: `${fmtSem(d?.analisis?.sem_desde)} → ${fmtSem(d?.analisis?.sem_hasta)}`,
       nota: 'Rendimiento agronómico ponderado',
     };
   });

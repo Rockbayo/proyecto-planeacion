@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -70,7 +70,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="apex-card full-card">
             <div class="cat-head">
               <div>
-                <h3 class="card-title">Control de Recepción y Cuarto Frío (S{{ semSel() }})</h3>
+                <h3 class="card-title">Control de Recepción y Cuarto Frío ({{ fmtSem(semSel()) }})</h3>
                 <p class="card-sub">Existencias en frío, material recibido y bajas sanitarias</p>
               </div>
               <div class="head-tools">
@@ -153,7 +153,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="apex-card" style="padding: 10px 14px;">
             <div class="cat-head">
               <div>
-                <h3 class="card-title">Resumen Diario de Mano de Obra y Bandejas (S{{ semSel() }})</h3>
+                <h3 class="card-title">Resumen Diario de Mano de Obra y Bandejas ({{ fmtSem(semSel()) }})</h3>
                 <p class="card-sub" style="margin-bottom: 4px;">Nivelación autónoma S&amp;OP por jornada diaria</p>
               </div>
               <div class="head-tools">
@@ -244,7 +244,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="apex-card full-card">
             <div class="cat-head" style="margin-bottom: 6px;">
               <div>
-                <h3 class="card-title">Planilla de Ejecución Real (S{{ semSel() }})</h3>
+                <h3 class="card-title">Planilla de Ejecución Real ({{ fmtSem(semSel()) }})</h3>
                 <p class="card-sub" style="margin-bottom: 0;">Registro manual de esquejes clavados en propagación</p>
               </div>
               <div class="head-tools">
@@ -325,7 +325,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="apex-card full-card">
             <div class="cat-head" style="margin-bottom: 6px;">
               <div>
-                <h3 class="card-title">Plano Operativo de Siembra &amp; Liberación de Camas (W+3 · S{{ trasplanteData()?.semana_siembra || '' }})</h3>
+                <h3 class="card-title">Plano Operativo de Siembra &amp; Liberación de Camas (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
                 <p class="card-sub" style="margin-bottom: 0;">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>
               </div>
               <div class="head-tools">
@@ -366,8 +366,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         <td class="num">{{ fmtInt(s['Bandejas_112']) }}</td>
                         <td class="num">{{ fmtInt(s['Plantas_Sembradas'] || s['Esquejes']) }}</td>
                         <td class="num">{{ fmtInt(s['Camas_Campo']) }}</td>
-                        <td>S{{ (s['Semana_Enraizamiento'] || '').slice(-4) }}</td>
-                        <td>S{{ (s['Semana_Cosecha'] || '').slice(-4) }}</td>
+                        <td>{{ fmtSem(s['Semana_Enraizamiento']) }}</td>
+                        <td>{{ fmtSem(s['Semana_Cosecha']) }}</td>
                       </tr>
                     }
                   </tbody>
@@ -423,7 +423,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 </select>
                 <select class="apex-select" [ngModel]="histSem()" (ngModelChange)="histSem.set($event)">
                   <option value="">Todas las semanas</option>
-                  @for (s of histData()?.semanas || []; track s) { <option [value]="s">S{{ s }}</option> }
+                  @for (s of histData()?.semanas || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
                 </select>
                 <select class="apex-select" [ngModel]="histVar()" (ngModelChange)="histVar.set($event)">
                   <option value="">Todas las variedades</option>
@@ -621,6 +621,7 @@ export class EnraizamientoComponent implements OnInit {
   readonly histEditMode = signal(false);
 
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;
 
@@ -868,7 +869,7 @@ export class EnraizamientoComponent implements OnInit {
       next: () => {
         this.saving.set(false);
         this.histEditMode.set(false);
-        this.msg.set(`Corrección histórica guardada (S${this.histSem()})`);
+        this.msg.set(`Corrección histórica guardada (${fmtSem(this.histSem())})`);
         this.cargarHistorico();
       },
       error: () => { this.saving.set(false); this.msg.set('Error al guardar corrección'); },
@@ -961,8 +962,8 @@ export class EnraizamientoComponent implements OnInit {
       : this.api.descargarPlanoSiembraPdf(semSiembra);
     this.pdfTitle.set(
       tipo === 'enraizamiento'
-        ? `Plano Oficial de Enraizamiento — S${this.semSel()}`
-        : `Plano Operativo de Siembra (W+3) — S${this.trasplanteData()?.semana_siembra || this.semSel()}`
+        ? `Plano Oficial de Enraizamiento — ${fmtSem(this.semSel())}`
+        : `Plano Operativo de Siembra (W+3) — ${fmtSem(this.trasplanteData()?.semana_siembra || this.semSel())}`
     );
     this.pdfFilename = tipo === 'enraizamiento'
       ? `Plano_Enraizamiento_${this.semSel()}.pdf`

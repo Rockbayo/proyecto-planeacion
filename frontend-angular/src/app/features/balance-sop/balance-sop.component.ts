@@ -5,7 +5,7 @@ import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtInt, fmtPct, fmtSignedInt } from '../../core/utils/formatters';
+import { fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -47,12 +47,12 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
           @if (modo() === 'custom' && (d.semanas_disponibles || []).length) {
             <label class="rng-lbl">Desde
               <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="cambiarRango($event, semHasta())">
-                @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">S{{ s }}</option> }
+                @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
               </select>
             </label>
             <label class="rng-lbl">Hasta
               <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="cambiarRango(semDesde(), $event)">
-                @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">S{{ s }}</option> }
+                @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
               </select>
             </label>
           }
@@ -117,7 +117,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                   <tr>
                     <th>Flor</th><th>Color</th><th>Variedad</th>
                     @for (s of semColsRaw(); track s) {
-                      <th class="num" [class.ref-col-head]="isActualWeek('S' + s)" [title]="isActualWeek('S' + s) ? 'Semana actual (Referencia PER1)' : ''">S{{ s }}</th>
+                      <th class="num" [class.ref-col-head]="isActualWeek('S' + s)" [title]="isActualWeek('S' + s) ? 'Semana actual (Referencia PER1)' : ''">{{ fmtSem(s) }}</th>
                     }
                     <th class="num">Total</th>
                   </tr>
@@ -328,6 +328,7 @@ export class BalanceSopComponent implements OnInit {
   readonly tplMsg = signal('');
 
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
   readonly fmtSignedInt = fmtSignedInt;
   readonly fmtPct = fmtPct;
 
@@ -429,7 +430,7 @@ export class BalanceSopComponent implements OnInit {
       xAxis: {
         type: 'category',
         boundaryGap: false,
-        data: s.map((x: any) => 'S' + x.semana_num.slice(4)),
+        data: s.map((x: any) => fmtSem(x.semana_num)),
         axisLabel: { color: axisClr, fontSize: 9, interval: 0, rotate: s.length > 20 ? 35 : 0 },
         axisLine: { lineStyle: { color: gridClr } },
       },
@@ -502,7 +503,7 @@ export class BalanceSopComponent implements OnInit {
       grid: { left: 54, right: 18, top: 18, bottom: 20 },
       xAxis: {
         type: 'category',
-        data: s.map((x: any) => 'S' + x.semana_num.slice(4)),
+        data: s.map((x: any) => fmtSem(x.semana_num)),
         axisLabel: { color: axisClr, fontSize: 8.5, interval: 0, rotate: s.length > 20 ? 35 : 0 },
         axisLine: { lineStyle: { color: gridClr } },
       },

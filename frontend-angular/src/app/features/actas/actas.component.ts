@@ -5,7 +5,7 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import { Subject, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtInt, fmtPct, fmtSignedInt } from '../../core/utils/formatters';
+import { fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
@@ -77,8 +77,8 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                 <div class="head-tools">
                   <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / color..." [ngModel]="planQuery()" (ngModelChange)="planQuery.set($event)" />
                   <select class="apex-select" [ngModel]="fltSem()" (ngModelChange)="fltSem.set($event)">
-                    <option value="">{{ grafHorizonte() === 'actual' ? 'Desde S' + d.sem_actual_num + '+' : 'Todas las semanas' }}</option>
-                    @for (s of semanasVisibles(); track s) { <option [value]="s">S{{ s }}</option> }
+                    <option value="">{{ grafHorizonte() === 'actual' ? 'Desde ' + fmtSem(d.sem_actual_num) + '+' : 'Todas las semanas' }}</option>
+                    @for (s of semanasVisibles(); track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
                   </select>
                   <select class="apex-select" [ngModel]="fltFlor()" (ngModelChange)="fltFlor.set($event)">
                     <option value="">Todas las flores</option>
@@ -95,7 +95,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                   <tbody>
                     @for (r of planFiltrado(); track $index) {
                       <tr>
-                        <td><strong>S{{ r['Semana'] }}</strong></td>
+                        <td><strong>{{ fmtSem(r['Semana']) }}</strong></td>
                         <td class="apex-meta-cell">{{ r['Flor'] }}</td>
                         <td class="apex-meta-cell">{{ r['Color'] }}</td>
                         <td><strong>{{ r['Variedad'] }}</strong></td>
@@ -432,6 +432,7 @@ export class ActasComponent implements OnInit {
   ntBase = 'EVERYDAY';
 
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
   readonly fmtPct = fmtPct;
   readonly fmtSignedInt = fmtSignedInt;
 
@@ -577,7 +578,7 @@ export class ActasComponent implements OnInit {
       tooltip: { show: false },
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 56, right: 16, top: 26, bottom: 26 },
-      xAxis: { type: 'category', data: rows.map((x: any) => 'S' + String(x.semana).slice(-4)), axisLabel: { color: axisClr, fontSize: 9.5, rotate: 30 } },
+      xAxis: { type: 'category', data: rows.map((x: any) => fmtSem(x.semana)), axisLabel: { color: axisClr, fontSize: 9.5, rotate: 30 } },
       yAxis: { type: 'value', axisLabel: { color: axisClr, fontSize: 10 } },
       series: [
         { name: 'Demanda Pedidos', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: dark ? '#94a3b8' : '#3a506b', width: 2, type: 'dashed' }, data: rows.map((x: any) => x.pedidos) },

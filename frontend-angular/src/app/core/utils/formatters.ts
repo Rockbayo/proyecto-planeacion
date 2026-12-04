@@ -40,3 +40,16 @@ export function fmtDec1(value: number | null | undefined): string {
   if (n === null) return '0,0';
   return DEC1_FMT.format(n);
 }
+
+export function fmtSem(value: unknown): string {
+  const raw = String(value ?? '').trim();
+  if (!raw || raw === '-') return raw;
+  const clean = raw.replace(/^[sS]/, '').replace(/\.0$/, '');
+  if (/^\d{6}$/.test(clean)) return clean.slice(-4);
+  if (/^\d{4}$/.test(clean)) return clean;
+  if (/^\d{1,2}$/.test(clean)) {
+    const yy = String(new Date().getFullYear()).slice(-2);
+    return `${yy}${clean.padStart(2, '0')}`;
+  }
+  return clean;
+}
