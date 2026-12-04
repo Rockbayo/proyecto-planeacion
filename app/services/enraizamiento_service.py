@@ -1459,10 +1459,21 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
     tot_band = kpis.get("total_bandejas", 0)
     today_str = date.today().strftime('%d/%m/%Y')
 
+    try:
+        from app.core.config_provider import get_config
+        _brand = get_config().brand
+        _razon_title = (_brand.razon_social or "Empresa S.A.S.").upper()
+        _razon_nombre = _brand.razon_social or "Empresa S.A.S."
+        _app_label = f"{_brand.app_title} {_brand.app_version}".strip()
+    except Exception:
+        _razon_title = "EMPRESA S.A.S."
+        _razon_nombre = "Empresa S.A.S."
+        _app_label = "Planning S&OP Enterprise"
+
     # 1. Encabezado Institucional Compacto
     header_data = [
         [
-            Paragraph("<b>JARDINES DE CHÍA S.A.S. — PLANO OPERATIVO DE ENRAIZAMIENTO</b>", title_style),
+            Paragraph(f"<b>{_razon_title} — PLANO OPERATIVO DE ENRAIZAMIENTO</b>", title_style),
             Paragraph(f"<b>EMISIÓN OFICIAL S&OP</b> | Fecha: {today_str}", subtitle_style)
         ],
         [
@@ -1645,8 +1656,8 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
 
     brand_footer = [
         [
-            Paragraph("<b>Licenciatario Exclusivo: Jardines de Chía S.A.S.</b> • Operación Agronómica S&OP", sig_style),
-            Paragraph("<div style='text-align: right;'><b>INGOR Planning Suite Enterprise v2.6</b> • Arquitectura de Software: <b>Ing. Oscar Robayo</b></div>", sig_style)
+            Paragraph(f"<b>{_razon_nombre}</b> • Operación S&OP", sig_style),
+            Paragraph(f"<div style='text-align: right;'><b>{_app_label}</b></div>", sig_style)
         ]
     ]
     t_brand = Table(brand_footer, colWidths=[382, 382])
@@ -2757,114 +2768,6 @@ def ejecutar_compensacion_inventario(
     return df, advertencias
 
 
-def generar_resumen_excedentes_flor_color(df_inventario: pd.DataFrame) -> pd.DataFrame:
-    """
-    Genera el cuadro resumen consolidado de excedentes agrupado por Flor y Color.
-    Aplica la regla agronómica de media cama (≥ 2,500 esquejes / 23 bandejas de 112):
-    - Excedentes ≥ 2,500 esquejes (≥0.5 camas): Viables para compensar faltantes o sembrar en campo.
-    - Excedentes < 2,500 esquejes (<0.5 camas): Remanente que permanece resguardado en cuarto frío
-      para evitar fraccionar camas con micro-lotes ("no podemos llenar las camas de mil variedades").
-    """
-    if df_inventario is None or df_inventario.empty:
-        return pd.DataFrame()
-
-    df = df_inventario.copy()
-
-    # Asegurar columnas numéricas
-    for c in ["Total_Disponible", "Esquejes_Requeridos", "Compensacion_Volumen", "Reprogramado_Siguiente_Semana", "Remanente_Final", "Diferencia_Saldo"]:
-        if c not in df.columns:
-            df[c] = 0
-        df[c] = pd.to_numeric(df[c], errors='coerce').fillna(0).astype(int)
-
-    # Identificar excedente físico por fila y donaciones
-    df['Excedente_Fisico'] = (df['Total_Disponible'] - df['Esquejes_Requeridos']).apply(lambda x: max(0, x))
-    df['Donado_Compensacion'] = df['Compensacion_Volumen'].apply(lambda x: max(0, x))
-
-    # Filtrar únicamente filas que tengan algún excedente físico, donación o remanente
-    df_exc = df[(df['Excedente_Fisico'] > 0) | (df['Donado_Compensacion'] > 0) | (df['Remanente_Final'] > 0)].copy()
-    if df_exc.empty:
-        return pd.DataFrame(columns=[
-            "Flor", "Color", "Flor_Color", "Num_Variedades", "Variedades_Aportantes",
-            "Esquejes_Requeridos", "Total_Disponible", "Excedente_Total",
-            "Bandejas_112_Excedente", "Camas_Eq_Excedente",
-            "Compensado_Donado", "Remanente_Cuarto_Frio", "Bandejas_112_Remanente", "Camas_Eq_Remanente",
-            "Clasificacion_Agronomica", "Accion_Sugerida"
-        ])
-
-    rows = []
-    for (flor, color), g in df_exc.groupby(['Flor', 'Color']):
-        flor_str = str(flor).strip()
-        color_str = str(color).strip()
-        flor_color_label = f"{flor_str} - {color_str}"
-
-        req_tot = int(g['Esquejes_Requeridos'].sum())
-        disp_tot = int(g['Total_Disponible'].sum())
-        exc_tot = int(g['Excedente_Fisico'].sum())
-        comp_tot = int(g['Donado_Compensacion'].sum())
-        rem_tot = int(g['Remanente_Final'].sum())
-
-        ban_exc = calcular_bandejas_redondeadas(exc_tot)
-        cam_exc = round(exc_tot / float(ESQUEJES_POR_CAMA_ESTANDAR), 1)
-
-        ban_rem = calcular_bandejas_redondeadas(rem_tot)
-        cam_rem = round(rem_tot / float(ESQUEJES_POR_CAMA_ESTANDAR), 1)
-
-        # Variedades aportantes formateadas con su volumen
-        vars_info = []
-        for _, r in g.iterrows():
-            v_name = str(r['Variedad']).strip()
-            v_exc = int(r['Excedente_Fisico'])
-            v_rem = int(r['Remanente_Final'])
-            v_comp = int(r['Donado_Compensacion'])
-            if v_rem > 0:
-                vars_info.append(f"{v_name} (Saldo: +{v_rem:,d})")
-            elif v_comp > 0:
-                vars_info.append(f"{v_name} (Aportó: {v_comp:,d})")
-            elif v_exc > 0:
-                vars_info.append(f"{v_name} (+{v_exc:,d})")
-
-        var_desc = ", ".join(vars_info) if vars_info else str(len(g))
-
-        # Clasificación agronómica según regla de media cama
-        if rem_tot >= MINIMO_COMPENSACION_ESQUEJES:
-            clasif = "🟢 Excedente Viable (≥0.5 cam)"
-            accion = "Disponible para compensar faltantes de color o programar cama adicional"
-        elif rem_tot > UMBRAL_DIFERENCIA_DESPRECIABLE:
-            clasif = "🔵 Remanente Frío (<0.5 cam)"
-            accion = "Resguardar en cuarto frío como inventario (no parte camas)"
-        elif rem_tot > 0:
-            clasif = "⚪ En Tolerancia (≤500)"
-            accion = "Absorbido por variación de densidad en campo"
-        elif comp_tot > 0:
-            clasif = "🟡 100% Compensado"
-            accion = "Volumen donado para compensar faltantes compatibles"
-        else:
-            clasif = "🟢 Nivelado (100%)"
-            accion = "Volumen en equilibrio"
-
-        rows.append({
-            "Flor": flor_str,
-            "Color": color_str,
-            "Flor_Color": flor_color_label,
-            "Num_Variedades": len(g),
-            "Variedades_Aportantes": var_desc,
-            "Esquejes_Requeridos": req_tot,
-            "Total_Disponible": disp_tot,
-            "Excedente_Total": exc_tot,
-            "Bandejas_112_Excedente": ban_exc,
-            "Camas_Eq_Excedente": cam_exc,
-            "Compensado_Donado": comp_tot,
-            "Remanente_Cuarto_Frio": rem_tot,
-            "Bandejas_112_Remanente": ban_rem,
-            "Camas_Eq_Remanente": cam_rem,
-            "Clasificacion_Agronomica": clasif,
-            "Accion_Sugerida": accion
-        })
-
-    df_resumen = pd.DataFrame(rows)
-    if not df_resumen.empty:
-        df_resumen = df_resumen.sort_values(by=["Remanente_Cuarto_Frio", "Excedente_Total"], ascending=False).reset_index(drop=True)
-    return df_resumen
 
 
 def aprobar_ejecucion_y_descontar_inventario(
@@ -3625,49 +3528,3 @@ def obtener_catalogo_variedades_enraizamiento(db: Session = None) -> tuple[list[
             session.close()
 
 
-def normalizar_ejecucion_real_df(
-    df_editado: pd.DataFrame,
-    mapa_variedad: dict[str, tuple[str, str]] = None
-) -> pd.DataFrame:
-    """
-    Sincroniza bandejas de 112 cavidades con esquejes reales, recalcula Cumplimiento_Pct,
-    asigna Flor/Color desde el catálogo y determina el Estado operativo por fila.
-    """
-    df_norm = df_editado.copy()
-    b_ser = pd.to_numeric(df_norm['Bandejas_Reales'], errors='coerce').fillna(0).astype(int)
-    e_ser = pd.to_numeric(df_norm['Esquejes_Reales'], errors='coerce').fillna(0).astype(int)
-
-    mask_e_only = (e_ser > 0) & (b_ser == 0)
-    b_ser[mask_e_only] = (e_ser[mask_e_only] / float(CAVIDADES_POR_BANDEJA)).round().astype(int).clip(lower=1)
-
-    mask_b_only = (b_ser > 0) & (e_ser == 0)
-    e_ser[mask_b_only] = b_ser[mask_b_only] * CAVIDADES_POR_BANDEJA
-
-    df_norm['Bandejas_Reales'] = b_ser
-    df_norm['Esquejes_Reales'] = e_ser
-
-    def _calc_cump(r):
-        p = int(pd.to_numeric(r.get('Esquejes_Programados', 0), errors='coerce') or 0)
-        re = int(pd.to_numeric(r.get('Esquejes_Reales', 0), errors='coerce') or 0)
-        if p > 0:
-            return round(re / p * 100.0, 1)
-        return 100.0 if re > 0 else 0.0
-
-    df_norm['Cumplimiento_Pct'] = df_norm.apply(_calc_cump, axis=1)
-    mapa = mapa_variedad or {}
-
-    for idx_row in df_norm.index:
-        var_name = str(df_norm.loc[idx_row, 'Variedad']).strip().lower()
-        if var_name in mapa:
-            df_norm.loc[idx_row, 'Flor'] = mapa[var_name][0]
-            df_norm.loc[idx_row, 'Color'] = mapa[var_name][1]
-        cump = df_norm.loc[idx_row, 'Cumplimiento_Pct']
-        e_r = df_norm.loc[idx_row, 'Esquejes_Reales']
-        if e_r == 0:
-            df_norm.loc[idx_row, 'Estado'] = "Pendiente"
-        elif cump >= 99.0:
-            df_norm.loc[idx_row, 'Estado'] = "Completo"
-        else:
-            df_norm.loc[idx_row, 'Estado'] = f"Parcial ({cump:.0f}%)"
-
-    return df_norm

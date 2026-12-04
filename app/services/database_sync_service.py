@@ -294,109 +294,11 @@ def sincronizar_cierre_enraizamiento_historico(db: Session = None, forzar: bool 
         if close_db:
             db.close()
 
-def sincronizar_toda_la_base_de_datos(db: Session = None, forzar: bool = False) -> dict:
-    """
-    Ejecuta la unificación integral de todas las fuentes de datos hacia SQLite.
-    Garantiza que la base de datos sea la Única Fuente de Verdad del ecosistema.
-    """
-    inicializar_y_crear_tablas()
-    close_db = False
-    if db is None:
-        db = SessionLocal()
-        close_db = True
-
-    res = {
-        "ejecucion_siembra": sincronizar_ejecucion_siembra(db, forzar),
-        "plan_aprobado": sincronizar_plan_aprobado(db, forzar),
-        "plan_aprobado_detallado": sincronizar_plan_aprobado_detallado(db, forzar),
-        "pedidos_consolidados": sincronizar_pedidos_consolidados(db, forzar),
-        "datalake_ejecuciones": sincronizar_datalake_ejecuciones(db, forzar),
-        "cierre_enraizamiento": sincronizar_cierre_enraizamiento_historico(db, forzar),
-        "historico_curvas": db.query(HistoricoCurva).count(),
-    }
-    if close_db:
-        db.close()
-    return res
 
 # -----------------------------------------------------------------------------
 # CONSULTAS DE ALTO RENDIMIENTO (< 5 ms) DIRECTAS A LA BASE DE DATOS
 # -----------------------------------------------------------------------------
 
-def obtener_disponibilidad_camas_desde_db(db: Session = None) -> tuple[pd.DataFrame, dict, pd.DataFrame]:
-    """
-    Obtiene el estado de ocupación de las 1,152 camas consultando directamente SQLite indexado.
-    Velocidad de ejecución: < 5 milisegundos (en lugar de 2.5s leyendo Excel en disco).
-    """
-    close_db = False
-    if db is None:
-        db = SessionLocal()
-        close_db = True
-
-    try:
-        from app.models.models import MaestroCamaFisica, Siembra, EstadoSiembra
-        from sqlalchemy.orm import joinedload
-
-        # 1. Leer camas físicas activas del catálogo maestro oficial
-        camas_db = db.query(MaestroCamaFisica).filter(MaestroCamaFisica.activa == 1).all()
-        df_camas = pd.DataFrame([{
-            'Concat': f"{c.sede}-{c.bloque}-{c.lado}-{int(c.cama):03d}",
-            'Sede': c.sede,
-            'Bloque': c.bloque,
-            'Lado': c.lado,
-            'Nave': c.nave,
-            'Cama': f"{int(c.cama):03d}",
-            'Area': c.area_m2,
-            'Cortinas': 0,
-            'Lineas': 0,
-            'Lineas_Cortina': 0,
-            'b_str': c.bloque,
-            'l_str': c.lado,
-            'c_str': f"{int(c.cama):03d}"
-        } for c in camas_db])
-
-        # 2. Leer mapa de ocupadas desde la tabla oficial `siembras` (EN_PRODUCCION)
-        siembras_db = (
-            db.query(Siembra)
-            .options(joinedload(Siembra.ubicacion), joinedload(Siembra.variedad))
-            .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION)
-            .all()
-        )
-        dict_ocupadas = {}
-        for s in siembras_db:
-            if not s.ubicacion:
-                continue
-            b_s = str(s.ubicacion.bloque or '').replace('.0', '').strip().zfill(2)
-            l_s = str(s.ubicacion.lado or '').strip().upper()
-            c_raw = str(s.ubicacion.cama or '').replace('.0', '').strip()
-            c_s = f"{int(c_raw):03d}" if c_raw.isdigit() else c_raw.zfill(3)
-            concat_k = f"{s.ubicacion.sede or 'CH'}-{b_s}-{l_s}-{c_s}"
-            dict_ocupadas[concat_k] = {
-                'variedad': s.variedad.nombre if s.variedad else '',
-                'flor': s.variedad.flor if (s.variedad and s.variedad.flor) else 'Estándar',
-                'fecha_siembra': str(s.fecha_siembra) if s.fecha_siembra else '',
-                'plantas': int(s.plantas_sembradas or 0)
-            }
-
-        # 3. Cruzar estado en milisegundos
-        df_camas['Estado_Campo'] = df_camas['Concat'].apply(lambda x: 'Ocupada' if x in dict_ocupadas else 'Libre')
-        df_camas['Variedad_Activa'] = df_camas['Concat'].apply(lambda x: dict_ocupadas[x]['variedad'] if x in dict_ocupadas else '')
-        df_camas['Fecha_Siembra_Activa'] = df_camas['Concat'].apply(lambda x: dict_ocupadas[x]['fecha_siembra'] if x in dict_ocupadas else '')
-
-        # 4. Resumen por bloque
-        resumen = df_camas.groupby('b_str')['Estado_Campo'].value_counts().unstack(fill_value=0)
-        for col in ['Libre', 'Ocupada']:
-            if col not in resumen.columns:
-                resumen[col] = 0
-        resumen['Total'] = resumen['Libre'] + resumen['Ocupada']
-        resumen['Libres'] = resumen['Libre']
-        resumen['Ocupadas'] = resumen['Ocupada']
-        resumen['Pct_Libre'] = ((resumen['Libres'] / resumen['Total']) * 100).round(1)
-
-        return df_camas, dict_ocupadas, resumen
-
-    finally:
-        if close_db:
-            db.close()
 
 
 def obtener_plan_aprobado_df(db: Session = None) -> pd.DataFrame:

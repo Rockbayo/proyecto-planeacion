@@ -357,18 +357,3 @@ procesar_y_guardar_camas_piloto = integrar_lotes_camas_piloto
 
 
 
-def obtener_mapeo_variedades_curvas(db: Optional[Session] = None) -> tuple[dict, dict]:
-    """Retorna diccionarios (var_to_flor, var_to_color) en minúsculas desde SQLite (tabla variedades)."""
-    from app.core.database import SessionLocal
-    close_sess = db is None
-    session = db if db is not None else SessionLocal()
-    try:
-        variedades_db = session.query(Variedad).all()
-        var_to_flor = {v.nombre.strip().lower(): v.flor.strip() for v in variedades_db if v.nombre and v.flor}
-        var_to_color = {v.nombre.strip().lower(): v.color.strip() for v in variedades_db if v.nombre and v.color}
-        return var_to_flor, var_to_color
-    except Exception:
-        return {}, {}
-    finally:
-        if close_sess:
-            session.close()

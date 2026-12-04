@@ -127,14 +127,3 @@ def procesar_archivos_variedades(archivos_o_rutas, db: Session):
         "total_leidas": len(df_total)
     }
 
-def asegurar_variedades_iniciales(db: Session):
-    """
-    Verifica si existen archivos ListaDeVariedad*.xlsx en la carpeta raíz y los carga
-    si la base de datos tiene menos variedades de las que existen en los archivos.
-    """
-    total_db = db.query(Variedad).count()
-    archivos = sorted(glob.glob("ListaDeVariedad*.xlsx"))
-    if archivos and total_db < 200:
-        return procesar_archivos_variedades(archivos, db)
-    return {"total_en_db": total_db, "insertadas": 0, "actualizadas": 0}
-

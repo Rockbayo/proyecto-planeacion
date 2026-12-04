@@ -150,7 +150,7 @@ def sincronizar_clima_sede(sede_id: str = "CH", db: Optional[Session] = None) ->
 
 def _fetch_open_meteo_json(url: str, timeout: int = 6) -> Optional[dict]:
     """Descarga JSON de Open-Meteo con timeout seguro."""
-    req = urllib.request.Request(url, headers={"User-Agent": "INGOR-Planning-SOP/3.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Planning-SOP/4.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status == 200:

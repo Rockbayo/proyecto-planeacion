@@ -580,7 +580,7 @@ def generar_pdf_plano_siembra(res_siembra: dict) -> bytes:
         from app.core.config_provider import get_config
         razon_title = get_config().brand.razon_social.upper()
     except Exception:
-        razon_title = "JARDINES DE CHÍA S.A.S."
+        razon_title = "EMPRESA S.A.S."
 
     # 1. Encabezado Institucional
     header_data = [

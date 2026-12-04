@@ -363,16 +363,6 @@ def obtener_matriz_cobertura_y_brecha_ssot(
     return df_cobertura, resumen_4w
 
 
-def calcular_brecha_inmediata_4w(
-    df_fc: Any,
-    df_plan: Any,
-    semanas_4w: list
-) -> List[Dict[str, Any]]:
-    """
-    Función de compatibilidad: invoca la SSOT y retorna el resumen de 4 semanas.
-    """
-    _, resumen_4w = obtener_matriz_cobertura_y_brecha_ssot(df_fc, df_plan, semanas_4w)
-    return resumen_4w
 
 
 def obtener_ocupacion_fisica_actual(db: Optional[Session] = None) -> Dict[str, Any]:
