@@ -189,31 +189,32 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
               <span class="sbf-sub">Data Science · S&amp;OP</span>
             </div>
           }
+          <button type="button" class="theme-mini-btn" (click)="api.toggleTheme()" [title]="api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'">
+            {{ api.darkMode() ? '☀' : '☾' }}
+          </button>
         </div>
       </aside>
 
-      <!-- Área derecha: Topbar (título del módulo + usuario) + Canvas -->
+      <!-- Área derecha: Topbar compacta + Canvas -->
       <div class="apex-main-wrap">
         <header class="apex-topbar">
           <div class="topbar-left">
             <div class="topbar-title-wrap">
               <h1 class="topbar-title">{{ activeMeta().title }}</h1>
-              <p class="topbar-sub">{{ activeMeta().subtitle }}</p>
+              @if (activeMeta().subtitle) {
+                <span class="topbar-sep">·</span>
+                <p class="topbar-sub">{{ activeMeta().subtitle }}</p>
+              }
             </div>
           </div>
 
           <div class="topbar-right">
             <div class="topbar-user">
               <div class="avatar">{{ auth.initials() }}</div>
-              <div class="user-meta">
-                <div class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</div>
-                <div class="u-role">{{ auth.user()?.rol || 'Sesión Activa' }}</div>
-              </div>
+              <span class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
+              <span class="u-role">({{ auth.user()?.rol || 'Sesión Activa' }})</span>
               <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">⏻</button>
             </div>
-            <button type="button" class="icon-btn" (click)="api.toggleTheme()" title="Cambiar tema Claro / Oscuro">
-              {{ api.darkMode() ? '☀' : '☾' }}
-            </button>
           </div>
         </header>
 
@@ -364,23 +365,20 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     }
 
     .avatar {
-      width: 30px;
-      height: 30px;
+      width: 24px;
+      height: 24px;
       border-radius: 50%;
       background: var(--apex-sidebar-primary);
       color: #ffffff;
       font-weight: 700;
-      font-size: 11px;
+      font-size: 10px;
       display: grid;
       place-items: center;
       flex-shrink: 0;
     }
 
-    .user-meta {
-      min-width: 0;
-      .u-name { font-size: 12px; font-weight: 600; color: var(--apex-fg); line-height: 1.2; white-space: nowrap; }
-      .u-role { font-size: 10.5px; color: var(--apex-muted-fg); line-height: 1.2; white-space: nowrap; }
-    }
+    .u-name { font-size: 11.5px; font-weight: 600; color: var(--apex-fg); white-space: nowrap; }
+    .u-role { font-size: 10.5px; color: var(--apex-muted-fg); white-space: nowrap; }
 
     .apex-main-wrap {
       display: flex;
@@ -396,10 +394,10 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       position: sticky;
       top: 0;
       z-index: 10;
-      min-height: 50px;
+      min-height: 38px;
       background: var(--apex-card);
       border-bottom: 1px solid var(--apex-border);
-      padding: 6px var(--apex-canvas-padding);
+      padding: 4px 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -409,30 +407,30 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     .topbar-left, .topbar-right {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       min-width: 0;
     }
 
     .topbar-title-wrap {
       display: flex;
-      flex-direction: column;
-      gap: 1px;
+      align-items: baseline;
+      gap: 8px;
       min-width: 0;
     }
     .topbar-title {
       margin: 0;
-      font-size: 15.5px;
+      font-size: 14px;
       font-weight: 700;
       line-height: 1.2;
       color: var(--apex-fg);
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      flex-shrink: 0;
     }
+    .topbar-sep { color: var(--apex-muted-fg); font-size: 12px; opacity: 0.6; }
     .topbar-sub {
       margin: 0;
       font-size: 11.5px;
-      line-height: 1.25;
+      line-height: 1.2;
       color: var(--apex-muted-fg);
       white-space: nowrap;
       overflow: hidden;
