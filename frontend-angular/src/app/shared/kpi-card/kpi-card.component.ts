@@ -43,25 +43,25 @@ import { IbcsStatus } from '../../core/models/sop.model';
     .kpi-card {
       position: relative;
       overflow: hidden;
-      padding: 14px 16px 0;
+      padding: 10px 14px 0;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      min-height: 122px;
+      min-height: 94px;
       transition: border-color 0.15s ease;
       &:hover { border-color: var(--apex-input); }
-      &.no-spark { padding: 14px 16px; min-height: 104px; justify-content: center; }
+      &.no-spark { padding: 10px 14px; min-height: 76px; justify-content: center; }
     }
     .kpi-body {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
-    .kpi-left { display: flex; flex-direction: column; gap: 4px; }
-    .kpi-label { font-size: 11.5px; font-weight: 500; color: var(--apex-muted-fg); }
-    .kpi-value { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; color: var(--apex-fg); }
-    .kpi-sub { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--apex-muted-fg); }
+    .kpi-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .kpi-label { font-size: 11px; font-weight: 500; color: var(--apex-muted-fg); line-height: 1.2; }
+    .kpi-value { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; color: var(--apex-fg); }
+    .kpi-sub { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--apex-muted-fg); line-height: 1.2; }
     .kpi-delta {
       font-weight: 600;
       &.delta-optimal, &.delta-sealed { color: var(--ibcs-optimal); }
@@ -69,20 +69,20 @@ import { IbcsStatus } from '../../core/models/sop.model';
       &.delta-critical { color: var(--ibcs-critical); }
     }
     .kpi-icon-box {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
       border: 1px solid;
       display: grid;
       place-items: center;
-      font-size: 14px;
+      font-size: 12px;
       font-weight: 700;
       flex-shrink: 0;
     }
     .kpi-spark {
-      width: calc(100% + 32px);
-      height: 36px;
-      margin: 6px -16px 0;
+      width: calc(100% + 28px);
+      height: 26px;
+      margin: 4px -14px 0;
       display: block;
     }
   `]
