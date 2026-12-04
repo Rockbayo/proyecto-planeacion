@@ -104,7 +104,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             <app-ibcs-chart-wrapper
               class="fill-chart"
               [title]="vistaAnalisis() === 'flor' ? 'Comportamiento Fenológico por Días de Vida (Curvas Calibradas)' : ('Curva Calibrada — ' + (selected()?.nombre || '') + ' (' + (selected()?.flor || '') + ')')"
-              [subtitle]="vistaAnalisis() === 'flor' ? ('α vigente por flor · S' + (d.analisis?.sem_desde || '') + ' → S' + (d.analisis?.sem_hasta || '')) : ('Inicio: día ' + (selected()?.dia_inicio || 0) + ' · Pico: día ' + (selected()?.dia_pico || 0) + ' · Ciclos: ' + (selected()?.ciclos_analizados || 0) + ' · α=' + (selected()?.alpha_usado || 1))"
+              [subtitle]="vistaAnalisis() === 'flor' ? ('α vigente por flor · ' + fmtSem(d.analisis?.sem_desde) + ' → ' + fmtSem(d.analisis?.sem_hasta)) : ('Periodo ' + fmtSem(d.analisis?.sem_desde) + ' → ' + fmtSem(d.analisis?.sem_hasta) + ' · Ciclos: ' + (d.analisis?.resumen_variedad?.[selected()?.nombre || '']?.ciclos ?? 0) + ' · Inicio: día ' + (d.analisis?.resumen_variedad?.[selected()?.nombre || '']?.dia_inicio || selected()?.dia_inicio || 0) + ' · Pico: día ' + (d.analisis?.resumen_variedad?.[selected()?.nombre || '']?.dia_pico || selected()?.dia_pico || 0))"
               [options]="analisisChart()"
               [height]="0" />
 
@@ -600,13 +600,15 @@ export class CurvasComponent implements OnInit {
     if (this.vistaAnalisis() === 'variedad') {
       const sel = this.selected();
       if (!sel?.curva) return {};
-      const d0 = Number(sel.dia_inicio || 73);
+      const rv = d?.analisis?.resumen_variedad?.[sel.nombre];
+      const curvaData: number[] = rv?.curva?.length ? rv.curva : sel.curva;
+      const d0 = Number(rv?.dia_inicio || sel.dia_inicio || 73);
       return {
         tooltip: { show: false },
         grid: { left: 48, right: 16, top: 24, bottom: 24 },
-        xAxis: { type: 'category', data: Array.from({ length: 15 }, (_, i) => `Día ${d0 + i}`), axisLabel: { color: axisClr } },
+        xAxis: { type: 'category', data: Array.from({ length: curvaData.length }, (_, i) => `Día ${d0 + i}`), axisLabel: { color: axisClr } },
         yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
-        series: [{ name: sel.nombre, type: 'line', smooth: 0.25, symbolSize: 6, itemStyle: { color: '#f97316' }, lineStyle: { width: 2.5 }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => Number(p.value || 0) > 0 ? `${p.value}%` : '' }, data: sel.curva }],
+        series: [{ name: sel.nombre, type: 'line', smooth: 0.25, symbolSize: 6, itemStyle: { color: '#f97316' }, lineStyle: { width: 2.5 }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => Number(p.value || 0) > 0 ? `${p.value}%` : '' }, data: curvaData }],
       };
     }
 

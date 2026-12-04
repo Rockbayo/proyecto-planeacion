@@ -322,9 +322,13 @@ def get_curvas(
         }
 
         resumen_variedad = {}
+        corte_cols = [f"Corte {i}" for i in range(1, 16) if f"Corte {i}" in df_h.columns]
         for v_name, sub in df_h.groupby("Variedad"):
             pl_v = int(round(sub["NumeroPlantas"].sum()))
             tl_v = int(round(sub["_tallos"].sum()))
+            c_sums = [float(pd.to_numeric(sub[c], errors="coerce").fillna(0).sum()) for c in corte_cols]
+            tot_c = sum(c_sums)
+            curva_v = [round((val / tot_c) * 100.0, 2) if tot_c > 0 else 0.0 for val in c_sums]
             resumen_variedad[str(v_name)] = {
                 "ciclos": int(len(sub)),
                 "plantas": pl_v,
@@ -332,6 +336,7 @@ def get_curvas(
                 "aprov_pct": round((tl_v / pl_v * 100.0) if pl_v > 0 else 0.0, 1),
                 "dia_inicio": int(round(sub["_d_ini"].mean())) if sub["_d_ini"].notna().any() else 0,
                 "dia_pico": int(round(sub["_d_pico"].mean())) if sub["_d_pico"].notna().any() else 0,
+                "curva": curva_v,
             }
 
         analisis = {
