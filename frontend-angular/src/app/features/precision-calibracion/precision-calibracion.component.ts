@@ -58,15 +58,20 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <button type="button" [class.active]="tab() === 'foco'" (click)="abrirFoco()">Foco de Camas Piloto (WAPE)</button>
         </div>
         <div class="tab-tools">
-          <label class="apex-btn" style="cursor:pointer;" title="Cargar Excel de Camas Piloto (.xlsx / .xls)">
-            ↑ Camas Piloto
+          <label class="apex-btn" style="cursor:pointer;" [style.borderColor]="pilotoCargado() ? 'var(--ibcs-optimal)' : ''" title="Cargar Excel de Camas Piloto (.xlsx / .xls)">
+            {{ pilotoCargado() ? '✓ Camas Piloto' : '↑ Camas Piloto' }}
             <input type="file" accept=".xls,.xlsx" (change)="onFileInput($event, 'piloto')" hidden />
           </label>
-          <label class="apex-btn" style="cursor:pointer;" title="Cargar Excel de Recepción Diaria (.xls / .xlsx · auto-concilia PER4)">
-            ↑ Recepción Diaria
+          <label class="apex-btn" style="cursor:pointer;" [style.borderColor]="recepcionCargada() ? 'var(--ibcs-optimal)' : ''" title="Cargar Excel de Recepción Diaria (.xls / .xlsx · auto-concilia PER4)">
+            {{ recepcionCargada() ? '✓ Recepción Diaria' : '↑ Recepción Diaria' }}
             <input type="file" accept=".xls,.xlsx" (change)="onFileInput($event, 'recepcion')" hidden />
           </label>
-          <button type="button" class="apex-btn primary" [disabled]="calLoading()" (click)="calibrar()">
+          <button
+            type="button"
+            class="apex-btn primary"
+            [disabled]="calLoading() || !puedeCalibrar()"
+            [title]="puedeCalibrar() ? 'Ejecutar calibración ML' : 'Carga primero Camas Piloto y Recepción Diaria para habilitar'"
+            (click)="calibrar()">
             {{ calLoading() ? 'Calibrando...' : 'Calibrar ML (2.000 iter.)' }}
           </button>
         </div>
@@ -442,6 +447,9 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly planoSeed = signal(0);
   readonly planoBloque = signal('');
   readonly planoPreview = signal(false);
+  readonly pilotoCargado = signal(false);
+  readonly recepcionCargada = signal(false);
+  readonly puedeCalibrar = computed(() => this.pilotoCargado() && this.recepcionCargada());
 
   readonly fmtInt = fmtInt;
   readonly fmtPct = fmtPct;
@@ -699,6 +707,7 @@ export class PrecisionCalibracionComponent implements OnInit {
     this.uploadMsg.set('Integrando Camas Piloto ' + file.name + '...');
     this.api.uploadCamasPiloto(file).subscribe({
       next: res => {
+        this.pilotoCargado.set(true);
         const base = res.mensaje || `Camas Piloto integradas: ${res.archivo}`;
         this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
         this.precisionCache.clear();
@@ -712,6 +721,7 @@ export class PrecisionCalibracionComponent implements OnInit {
     this.uploadMsg.set('Procesando ' + file.name + '...');
     this.api.uploadRecepcionDiaria(file).subscribe({
       next: res => {
+        this.recepcionCargada.set(true);
         const concOk = Array.isArray(res.conciliacion_per4) && res.conciliacion_per4.some((c: any) => c?.status === 'success');
         const base = concOk ? `Ingesta completada: ${res.archivo} · PER4 conciliado` : `Ingesta completada: ${res.archivo}`;
         this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
