@@ -65,7 +65,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
                 <span class="brand-name">INGOR</span>
                 <span class="brand-sub">DATA SCIENCE · GLOBAL</span>
               } @else {
-                <span class="brand-name">{{ api.brand()?.nombre_comercial || 'Jardines de Chía' }}</span>
+                <span class="brand-name">{{ api.brand()?.nombre_comercial || 'Organización Principal' }}</span>
                 <span class="brand-sub">{{ api.brand()?.app_title || 'Planning S&OP' }}</span>
               }
             </div>

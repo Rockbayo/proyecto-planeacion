@@ -57,7 +57,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       <div class="apex-card clima-strip">
         <div class="cl-item">
           <span class="cl-lbl">Estación</span>
-          <strong>{{ d.clima.municipio_ciudad || 'Chía, Cundinamarca' }} ({{ d.clima.semana_iso }})</strong>
+          <strong>{{ d.clima.municipio_ciudad || 'Sede Principal' }} ({{ d.clima.semana_iso }})</strong>
         </div>
         <div class="cl-item">
           <span class="cl-lbl">GDD Semanal</span>
