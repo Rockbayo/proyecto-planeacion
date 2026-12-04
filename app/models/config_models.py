@@ -14,14 +14,14 @@ class TenantBrandConfig(Base):
     __tablename__ = "tenant_brand_config"
 
     id = Column(Integer, primary_key=True)
-    razon_social = Column(String(200), nullable=False, default="JARDINES DE CHÍA S.A.S.")
-    nombre_comercial = Column(String(200), nullable=False, default="Jardines de Chía")
-    app_title = Column(String(100), nullable=False, default="INGOR PLANNING")
+    razon_social = Column(String(200), nullable=False, default="Empresa S.A.S.")
+    nombre_comercial = Column(String(200), nullable=False, default="Organización Principal")
+    app_title = Column(String(100), nullable=False, default="Planning S&OP")
     app_subtitle = Column(String(150), nullable=False, default="S&OP Enterprise System")
     app_version = Column(String(50), nullable=False, default="v2.6")
     monogram = Column(String(20), nullable=False, default="S&OP")
     logo_path = Column(String(500), nullable=True, default="")
-    copyright_text = Column(String(200), nullable=False, default="© 2026 INGOR • Todos los derechos reservados")
+    copyright_text = Column(String(200), nullable=False, default="© 2026 Planning S&OP • Todos los derechos reservados")
     
     # Unidades de Medida y Negocio Paramétricas
     unidad_area = Column(String(50), nullable=False, default="Cama")
@@ -38,7 +38,7 @@ class SedeConfig(Base):
 
     id = Column(Integer, primary_key=True)
     codigo = Column(String(20), unique=True, index=True, nullable=False, default="CH")
-    nombre = Column(String(150), nullable=False, default="Jardines de Chía")
+    nombre = Column(String(150), nullable=False, default="Sede Principal")
     activa = Column(Boolean, nullable=False, default=True)
 
     # Capacidad Física de Camas
@@ -74,7 +74,7 @@ class SedeConfig(Base):
     capacidad_bloques_json = Column(Text, nullable=True)
 
     # Geolocalización y Telemetría Satelital por Sede (Open-Meteo)
-    municipio_ciudad = Column(String(150), nullable=False, default="Chía, Cundinamarca")
+    municipio_ciudad = Column(String(150), nullable=False, default="Ciudad Principal")
     latitud = Column(Float, nullable=False, default=4.86)
     longitud = Column(Float, nullable=False, default=-74.06)
     timezone = Column(String(100), nullable=False, default="America/Bogota")

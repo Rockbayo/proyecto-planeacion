@@ -728,10 +728,6 @@ class ClimaDiarioSede(Base):
     fecha_sync = Column(DateTime, default=datetime.utcnow)
 
 
-# Alias de compatibilidad
-ClimaDiarioChia = ClimaDiarioSede
-
-
 class MLModeloMetadata(Base):
     """
     Metadatos reales y trazabilidad del modelo de Machine Learning híbrido.

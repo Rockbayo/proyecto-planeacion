@@ -63,7 +63,7 @@ def unit_of_work() -> Generator[Session, None, None]:
         session.close()
 
 def get_db():
-    """Generador de sesión compatible con FastAPI / Streamlit."""
+    """Generador de sesión para FastAPI."""
     with unit_of_work() as session:
         yield session
 

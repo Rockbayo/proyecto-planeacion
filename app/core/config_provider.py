@@ -255,14 +255,14 @@ def seed_default_config(db: Session):
     # 1. Identidad y Marca
     if not db.query(TenantBrandConfig).first():
         brand = TenantBrandConfig(
-            razon_social="JARDINES DE CHÍA S.A.S.",
-            nombre_comercial="Jardines de Chía",
-            app_title="INGOR PLANNING",
+            razon_social="Empresa S.A.S.",
+            nombre_comercial="Organización Principal",
+            app_title="Planning S&OP",
             app_subtitle="S&OP Enterprise System",
             app_version="v2.6",
             monogram="S&OP",
             logo_path="",
-            copyright_text="© 2026 INGOR • Todos los derechos reservados",
+            copyright_text="© 2026 Planning S&OP • Todos los derechos reservados",
             unidad_area="Cama",
             unidad_propagacion="Esqueje",
             unidad_cosecha="Tallo",
@@ -273,20 +273,11 @@ def seed_default_config(db: Session):
 
     # 2. Sedes e Infraestructura
     if not db.query(SedeConfig).first():
-        # Cargar config_capacidad.json si existe
-        cap_file = "config_capacidad.json"
         cap_json_content = None
-        if os.path.exists(cap_file):
-            try:
-                with open(cap_file, "r", encoding="utf-8") as f:
-                    cap_data = json.load(f)
-                    cap_json_content = json.dumps(cap_data.get("capacidad_nominal", {}))
-            except Exception as e:
-                logger.warning(f"No se pudo leer {cap_file}: {e}")
 
         sede_ch = SedeConfig(
             codigo="CH",
-            nombre="Jardines de Chía",
+            nombre="Sede Principal",
             activa=True,
             camas_comerciales_actual=1168.0,
             camas_comerciales_reducida=1120.0,

@@ -12,7 +12,11 @@ from sqlalchemy.orm import Session
 from app.models.models import Usuario, RolUsuario, RolPermiso
 
 logger = logging.getLogger(__name__)
-_TOKEN_SECRET = os.environ.get("INGOR_AUTH_SECRET", "ingor-sop-v2-enterprise-secret-2026").encode("utf-8")
+_TOKEN_SECRET = (
+    os.environ.get("SOP_AUTH_SECRET")
+    or os.environ.get("INGOR_AUTH_SECRET")
+    or "planning-sop-v2-enterprise-secret-2026"
+).encode("utf-8")
 
 
 def create_access_token(user_info: dict, ttl_seconds: int = 43200) -> str:
