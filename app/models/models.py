@@ -597,6 +597,7 @@ class Usuario(Base):
     activo = Column(Boolean, nullable=False, default=True)
     ultimo_login = Column(String(30), nullable=True)
     creado_en = Column(String(30), nullable=True)
+    session_jti = Column(String(64), nullable=True)
 
 
 class AuditoriaEventoSOP(Base):

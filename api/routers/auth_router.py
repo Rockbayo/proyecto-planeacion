@@ -3,12 +3,14 @@ from datetime import date, datetime
 import io
 import logging
 import os
+import uuid
 from fastapi import Body, Depends, File, HTTPException, Response
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 
 logger = logging.getLogger("sop.api")
 from api.deps import (
+    _CURRENT_ACTOR,
     _aplicar_capacidad_operativa,
     _clean_dict,
     _clean_val,
@@ -26,9 +28,17 @@ router = APIRouter()
 
 @router.post("/api/auth/login")
 def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
-    from app.core.auth import create_access_token, get_allowed_modules, inicializar_usuarios_base, validar_credenciales
+    from app.core.auth import (
+        create_access_token,
+        ensure_session_jti_column,
+        get_allowed_modules,
+        inicializar_usuarios_base,
+        set_active_session_jti,
+        validar_credenciales,
+    )
     from app.services.auditoria_service import registrar_evento_auditoria
 
+    ensure_session_jti_column(db)
     inicializar_usuarios_base(db)
     username = str(payload.get("username") or "").strip().lower()
     password = str(payload.get("password") or "").strip()
@@ -36,6 +46,7 @@ def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
     if not ok or user_obj is None:
         raise HTTPException(status_code=401, detail=msg)
 
+    jti = uuid.uuid4().hex[:24]
     modulos = get_allowed_modules(user_obj.rol, db=db)
     user_info = {
         "id": user_obj.id,
@@ -45,10 +56,10 @@ def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
         "sede_codigo": str(getattr(user_obj, "sede_codigo", "ALL") or "ALL"),
         "modulos": modulos,
     }
-    token = create_access_token(user_info)
+    token = create_access_token({**user_info, "jti": jti})
     try:
         user_obj.ultimo_login = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        db.commit()
+        set_active_session_jti(db, user_obj.username, jti)
         registrar_evento_auditoria(db, user_info["username"], user_info["nombre"], user_info["rol"], "Inicio de Sesión V2", origen="Angular V2")
     except Exception:
         pass
@@ -69,9 +80,11 @@ def get_auth_me(db: Session = Depends(get_db)):
 
 @router.post("/api/auth/logout")
 def post_auth_logout(db: Session = Depends(get_db)):
+    from app.core.auth import set_active_session_jti
     from app.services.auditoria_service import registrar_evento_auditoria
     un, nom, rol = _current_actor()
     try:
+        set_active_session_jti(db, un, None)
         registrar_evento_auditoria(db, un, nom, rol, "Cierre de Sesión V2", estado_token="Sesión Cerrada", origen="Angular V2")
     except Exception:
         pass

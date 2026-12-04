@@ -68,13 +68,15 @@ async def auth_rbac_middleware(request: Request, call_next):
     ):
         return await call_next(request)
 
-    from app.core.auth import decode_access_token
+    from app.core.auth import decode_access_token, verify_active_session_jti
 
     auth_hdr = request.headers.get("Authorization", "")
     token = auth_hdr[7:].strip() if auth_hdr.startswith("Bearer ") else (request.query_params.get("token") or "")
     claims = decode_access_token(token)
     if not claims:
         return JSONResponse(status_code=401, content={"detail": "Sesión no autenticada o expirada"})
+    if not verify_active_session_jti(str(claims.get("sub") or ""), str(claims.get("jti") or "")):
+        return JSONResponse(status_code=401, content={"detail": "Sesión cerrada porque iniciaste sesión en otro equipo"})
 
     rol = str(claims.get("rol") or "")
     rol_low = rol.lower().strip()

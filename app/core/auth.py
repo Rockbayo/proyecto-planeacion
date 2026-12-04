@@ -5,9 +5,11 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from datetime import datetime
 import bcrypt
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.models.models import Usuario, RolUsuario, RolPermiso
 
@@ -18,6 +20,62 @@ _TOKEN_SECRET = (
     or "planning-sop-v2-enterprise-secret-2026"
 ).encode("utf-8")
 
+_SESSION_LOCK = threading.Lock()
+_SESSION_JTI_CACHE: dict[str, str | None] = {}
+_SCHEMA_CHECKED = False
+
+
+def ensure_session_jti_column(db: Session) -> None:
+    """Agrega la columna session_jti a usuarios si la BD existente aún no la tiene."""
+    global _SCHEMA_CHECKED
+    if _SCHEMA_CHECKED:
+        return
+    try:
+        cols = [r[1] for r in db.execute(text("PRAGMA table_info(usuarios);")).fetchall()]
+        if "session_jti" not in cols:
+            db.execute(text("ALTER TABLE usuarios ADD COLUMN session_jti VARCHAR(64);"))
+            db.commit()
+        _SCHEMA_CHECKED = True
+    except Exception as exc:
+        logger.warning(f"No se pudo verificar columna session_jti: {exc}")
+
+
+def set_active_session_jti(db: Session, username: str, jti: str | None) -> None:
+    """Registra el token activo único del usuario (invalida cualquier sesión previa)."""
+    uname = str(username or "").strip().lower()
+    if not uname:
+        return
+    ensure_session_jti_column(db)
+    u = db.query(Usuario).filter(Usuario.username == uname).first()
+    if u is not None:
+        u.session_jti = jti
+        db.commit()
+    with _SESSION_LOCK:
+        _SESSION_JTI_CACHE[uname] = jti
+
+
+def verify_active_session_jti(username: str, token_jti: str) -> bool:
+    """Valida que el jti del token coincida con la única sesión activa del usuario."""
+    uname = str(username or "").strip().lower()
+    if not uname or not token_jti:
+        return False
+    with _SESSION_LOCK:
+        if uname in _SESSION_JTI_CACHE:
+            active_jti = _SESSION_JTI_CACHE[uname]
+            return bool(active_jti and hmac.compare_digest(active_jti, token_jti))
+
+    from app.core.database import SessionLocal
+    db = SessionLocal()
+    try:
+        ensure_session_jti_column(db)
+        u = db.query(Usuario).filter(Usuario.username == uname).first()
+        active_jti = getattr(u, "session_jti", None) if u is not None else None
+        with _SESSION_LOCK:
+            _SESSION_JTI_CACHE[uname] = active_jti
+        return bool(active_jti and hmac.compare_digest(active_jti, token_jti))
+    finally:
+        db.close()
+
 
 def create_access_token(user_info: dict, ttl_seconds: int = 43200) -> str:
     """Genera un token firmado HMAC-SHA256 para la sesión REST V2."""
@@ -26,6 +84,7 @@ def create_access_token(user_info: dict, ttl_seconds: int = 43200) -> str:
         "sub": str(user_info.get("username") or ""),
         "nombre": str(user_info.get("nombre") or ""),
         "rol": str(user_info.get("rol") or "Operador"),
+        "jti": str(user_info.get("jti") or ""),
         "exp": int(time.time()) + int(ttl_seconds),
     }
     raw = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii").rstrip("=")
