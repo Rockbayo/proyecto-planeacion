@@ -64,7 +64,7 @@ def test_ingesta_y_totales_matematicos_piloto():
         db.execute(text("DELETE FROM ciclos_piloto;"))
         db.commit()
 
-        res = parsear_y_guardar_reporte_piloto("Reporte_Camas_Piloto.xlsx", db=db)
+        res = parsear_y_guardar_reporte_piloto("tests/fixtures/Reporte_Camas_Piloto.xlsx", db=db)
         assert res["status"] == "success", f"Error en ingesta: {res.get('mensaje')}"
 
         assert res["camas_procesadas"] == 95, f"Esperado 95 camas, obtenido {res['camas_procesadas']}"

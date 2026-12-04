@@ -1210,7 +1210,7 @@ async def post_m03_plantillas_procesar(
 ):
     import zipfile
     from app.services.database_sync_service import obtener_plan_aprobado_df
-    from scripts.export_plataforma import procesar_plantillas_plataforma
+    from app.services.export_plataforma_service import procesar_plantillas_plataforma
 
     df_fc = generar_forecast_3_tramos(db, horizonte_semanas=52)
     df_plan = None
@@ -3399,7 +3399,7 @@ async def post_capacidad_siembra_upload(file: UploadFile = File(...)):
         siembra_path = data_dir / "Siembra Actual (16).xlsx"
         with open(siembra_path, "wb") as f:
             f.write(content)
-        from scripts.ingestar_siembra import ingestar_siembra_actual
+        from app.services.ingestar_siembra_service import ingestar_siembra_actual
         ingestar_siembra_actual(str(siembra_path))
         with open(data_dir / "siembra_upload_meta.json", "w", encoding="utf-8") as fh:
             json.dump({"archivo": file.filename, "fecha_carga": datetime.now().strftime("%Y-%m-%d %H:%M")}, fh)

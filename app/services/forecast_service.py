@@ -449,8 +449,8 @@ def generar_forecast_ml_live(db: Session, start_date: date = None, semanas_a_pro
     import joblib
     from app.core.paths import get_resource_path
 
-    model_path = get_resource_path('ml_model.pkl')
-    feat_path = get_resource_path('ml_features.pkl')
+    model_path = get_resource_path('app/ml/ml_model.pkl')
+    feat_path = get_resource_path('app/ml/ml_features.pkl')
     if not model_path.exists() or not feat_path.exists():
         return pd.DataFrame()
 
