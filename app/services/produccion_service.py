@@ -635,7 +635,7 @@ def sincronizar_plan_maestro_y_detallado(
             return ""
         try:
             return str(int(float(val)))
-        except:
+        except (ValueError, TypeError):
             return str(val).strip()
 
     df_p = df_produccion.copy()
@@ -792,7 +792,7 @@ def obtener_resumen_plan_vigente(plan_file_path: str = "Plan_Aprobado.csv", db =
                 return ""
             try:
                 return str(int(float(val)))
-            except:
+            except (ValueError, TypeError):
                 return str(val).strip()
 
         if pd.isna(df.iloc[0].get('Semana')):
@@ -890,7 +890,7 @@ def redistribuir_plan_produccion_con_mva(
         def clean_s(val):
             if pd.isna(val): return ""
             try: return str(int(float(val)))
-            except: return str(val).split('.')[0].strip()
+            except (ValueError, TypeError): return str(val).split('.')[0].strip()
 
         df_master['Semana'] = df_master['Semana'].apply(clean_s)
         df_master = df_master[df_master['Semana'] != ""].copy()
@@ -975,7 +975,7 @@ def redistribuir_plan_produccion_con_mva(
                     if 8 <= w <= 18: return "MOTHER'S DAY"
                     if 40 <= w <= 46: return "FALL"
                     if 47 <= w <= 52: return "XMASS"
-                except: pass
+                except (ValueError, TypeError): pass
             return "EVERYDAY"
 
         # 2. Agrupar demanda por Flor, Color, Semana

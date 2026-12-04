@@ -15,3 +15,4 @@ temp_plan_mva.xlsx
 data/backups/
 scratch/*
 !scratch/.gitkeep
+legacy_v1_streamlit.zip

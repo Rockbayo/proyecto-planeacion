@@ -21,9 +21,11 @@ def parse_date(date_val):
             pass
     return None
 
-def ingestar_siembra_actual():
-    print("Iniciando ingesta de 'Siembra Actual (16).xlsx'...")
-    file_path = "Siembra Actual (16).xlsx"
+def ingestar_siembra_actual(file_path: str | None = None):
+    from app.core.paths import get_resource_path
+    if not file_path:
+        file_path = str(get_resource_path("Siembra Actual (16).xlsx"))
+    print(f"Iniciando ingesta de '{file_path}'...")
     
     if not os.path.exists(file_path):
         print(f"Error: No se encontró el archivo {file_path}")

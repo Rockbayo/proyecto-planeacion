@@ -1091,7 +1091,8 @@ def generar_plano_enraizamiento_semanal(
     esquejes_cancelados_total = 0
     try:
         import sqlite3
-        conn_canc = sqlite3.connect("data/planeacion.db")
+        from app.core.paths import get_db_path
+        conn_canc = sqlite3.connect(str(get_db_path()))
         try:
             df_canc_vig = pd.read_sql(
                 "SELECT variedad as Variedad, semana_clavado as Semana_Clavado, semana_cancelacion as Semana_Cancelacion, "

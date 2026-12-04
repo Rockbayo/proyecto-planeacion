@@ -268,7 +268,7 @@ def sincronizar_cierre_enraizamiento_historico(db: Session = None, forzar: bool 
             sem_raw = str(r.get('Semana_Enraizamiento', '')).replace('S', '').replace('s', '').strip()
             try:
                 sem_int = int(float(sem_raw))
-            except:
+            except (ValueError, TypeError):
                 continue
             objs.append(CierreEnraizamiento(
                 semana_enraizamiento=sem_int,

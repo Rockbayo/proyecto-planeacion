@@ -52,9 +52,11 @@ class SistemaRepository:
             pass
 
     @staticmethod
-    def leer_archivo_db(ruta_db: str = "data/planeacion.db") -> bytes:
+    def leer_archivo_db(ruta_db: str | None = None) -> bytes:
         """Lee el contenido binario del archivo SQLite para copias de seguridad."""
-        if not os.path.exists(ruta_db):
+        from app.core.paths import get_db_path
+        target = ruta_db or str(get_db_path())
+        if not os.path.exists(target):
             return b""
-        with open(ruta_db, "rb") as f:
+        with open(target, "rb") as f:
             return f.read()

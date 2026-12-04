@@ -3261,16 +3261,16 @@ def _filtrar_cedulas(
 
 def _obtener_meta_siembra() -> dict:
     import json
-    import os
-    meta_path = os.path.join("data", "siembra_upload_meta.json")
-    if os.path.exists(meta_path):
+    from app.core.paths import get_data_dir, get_db_path
+    meta_path = get_data_dir() / "siembra_upload_meta.json"
+    if meta_path.exists():
         try:
             with open(meta_path, "r", encoding="utf-8") as fh:
                 return json.load(fh)
         except Exception:
             pass
-    db_path = os.path.join("data", "planeacion.db")
-    ts = datetime.fromtimestamp(os.path.getmtime(db_path)).strftime("%Y-%m-%d %H:%M") if os.path.exists(db_path) else "-"
+    db_path = get_db_path()
+    ts = datetime.fromtimestamp(db_path.stat().st_mtime).strftime("%Y-%m-%d %H:%M") if db_path.exists() else "-"
     return {"archivo": "Base SSOT (Siembra Actual)", "fecha_carga": ts}
 
 
@@ -3379,12 +3379,14 @@ async def post_capacidad_siembra_upload(file: UploadFile = File(...)):
         wb.close()
         if "Export" not in sheets:
             raise HTTPException(status_code=400, detail="El archivo no contiene la hoja 'Export'.")
-        with open("Siembra Actual (16).xlsx", "wb") as f:
+        from app.core.paths import get_data_dir
+        data_dir = get_data_dir()
+        siembra_path = data_dir / "Siembra Actual (16).xlsx"
+        with open(siembra_path, "wb") as f:
             f.write(content)
         from scripts.ingestar_siembra import ingestar_siembra_actual
-        ingestar_siembra_actual()
-        os.makedirs("data", exist_ok=True)
-        with open(os.path.join("data", "siembra_upload_meta.json"), "w", encoding="utf-8") as fh:
+        ingestar_siembra_actual(str(siembra_path))
+        with open(data_dir / "siembra_upload_meta.json", "w", encoding="utf-8") as fh:
             json.dump({"archivo": file.filename, "fecha_carga": datetime.now().strftime("%Y-%m-%d %H:%M")}, fh)
         return _clean_val({"ok": True, "archivo": file.filename})
     except HTTPException:

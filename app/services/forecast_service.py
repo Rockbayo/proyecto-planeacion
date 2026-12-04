@@ -447,15 +447,17 @@ def calcular_distribucion_diaria_curvas(db: Session):
 
 def generar_forecast_ml_live(db: Session, start_date: date = None, semanas_a_proyectar: int = 13, df_plan_mva: pd.DataFrame = None):
     import joblib
-    import os
-    
-    if not os.path.exists('ml_model.pkl') or not os.path.exists('ml_features.pkl'):
+    from app.core.paths import get_resource_path
+
+    model_path = get_resource_path('ml_model.pkl')
+    feat_path = get_resource_path('ml_features.pkl')
+    if not model_path.exists() or not feat_path.exists():
         return pd.DataFrame()
-        
+
     try:
-        model = joblib.load('ml_model.pkl')
-        ml_features = joblib.load('ml_features.pkl')
-    except:
+        model = joblib.load(model_path)
+        ml_features = joblib.load(feat_path)
+    except Exception:
         return pd.DataFrame()
         
     if not start_date:

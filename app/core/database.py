@@ -6,11 +6,13 @@ from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import NullPool
 
+from app.core.paths import get_db_path
+
 logger = logging.getLogger(__name__)
 
 # Configuración de la Base de Datos Local SQLite Unificada
-# check_same_thread=False y timeout=45 garantizan concurrencia fluida sin bloqueos en Streamlit
-SQLALCHEMY_DATABASE_URL = "sqlite:///./data/planeacion.db"
+# check_same_thread=False y timeout=45 garantizan concurrencia fluida sin bloqueos
+SQLALCHEMY_DATABASE_URL = f"sqlite:///{get_db_path().as_posix()}"
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,

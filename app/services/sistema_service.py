@@ -44,10 +44,11 @@ def obtener_reporte_integridad_sqlite(db: Session) -> Tuple[pd.DataFrame, pd.Dat
     return df_ui, df_clean
 
 
-def generar_backup_sqlite_bytes(db: Session, ruta_db: str = "data/planeacion.db") -> bytes:
+def generar_backup_sqlite_bytes(db: Session, ruta_db: str | None = None) -> bytes:
     """Fuerza checkpoint WAL y retorna los bytes íntegros del archivo SQLite."""
+    from app.core.paths import get_db_path
     SistemaRepository.ejecutar_wal_checkpoint(db)
-    return SistemaRepository.leer_archivo_db(ruta_db)
+    return SistemaRepository.leer_archivo_db(ruta_db or str(get_db_path()))
 
 
 def obtener_conteos_maestros_param(db: Session) -> dict:

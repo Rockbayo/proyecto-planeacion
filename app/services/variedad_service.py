@@ -77,7 +77,7 @@ def procesar_archivos_variedades(archivos_o_rutas, db: Session):
             try:
                 sem = int(row['tiempodeciclo'])
                 dias_ciclo = sem * 7
-            except:
+            except (ValueError, TypeError):
                 pass
                 
         if nombre_norm in vars_dict:
