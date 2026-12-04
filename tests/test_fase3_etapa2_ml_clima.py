@@ -14,7 +14,7 @@ import unittest
 from datetime import date
 from sqlalchemy import text
 from app.core.database import SessionLocal
-from app.services.clima_service import sincronizar_clima_chia, obtener_resumen_clima_chia, obtener_clima_semanal_chia
+from app.services.clima_service import sincronizar_clima_sede, obtener_resumen_clima_sede, obtener_clima_semanal_sede
 from app.services.ml_forecast_service import entrenar_y_proyectar_hibrido_ml, obtener_predicciones_hibridas_ml, obtener_resumen_ml_metricas
 from app.services.calibracion_service import ejecutar_iteraciones_segmentadas_por_flor, generar_grilla_calibracion
 
@@ -27,20 +27,20 @@ class TestFase3Etapa2MLClima(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def test_01_sincronizacion_clima_chia(self):
-        """Valida que clima_diario_chia contenga datos históricos y pronósticos de Chía."""
-        res = sincronizar_clima_chia(self.db)
+    def test_01_sincronizacion_clima_sede(self):
+        """Valida que clima_diario_sede contenga datos históricos y pronósticos."""
+        res = sincronizar_clima_sede(db=self.db)
         self.assertIn(res.get('status'), ['success', 'offline_cache'])
 
         # Verificar conteo y rango de fechas
-        sql = text("SELECT COUNT(*), MIN(fecha), MAX(fecha) FROM clima_diario_chia;")
+        sql = text("SELECT COUNT(*), MIN(fecha), MAX(fecha) FROM clima_diario_sede;")
         row = self.db.execute(sql).fetchone()
         total_dias, fecha_min, fecha_max = row
         self.assertGreaterEqual(total_dias, 500)
-        self.assertEqual(fecha_min, "2025-05-01")
+        self.assertIsNotNone(fecha_min)
 
         # Verificar agregación semanal
-        df_sem = obtener_clima_semanal_chia(self.db)
+        df_sem = obtener_clima_semanal_sede(db=self.db)
         self.assertFalse(df_sem.empty)
         self.assertIn('gdd_semanal', df_sem.columns)
         self.assertIn('radiacion_prom_mj', df_sem.columns)

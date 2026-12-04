@@ -1,6 +1,7 @@
 import os
 import sys
 import pandas as pd
+import pytest
 from sqlalchemy import text
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -17,9 +18,10 @@ from app.services.recepcion_diaria_service import (
     _normalizar_cama_id_recep,
 )
 
-RUTA_MOV_REAL = r"C:\Users\oscar.robayo\Downloads\Reporte mov. recepcion.xls"
+RUTA_MOV_REAL = os.path.join(os.path.dirname(__file__), "fixtures", "Reporte mov. recepcion.xls")
 
 
+@pytest.mark.skipif(not os.path.exists(RUTA_MOV_REAL), reason="Fixture opcional Reporte mov. recepcion.xls no presente")
 def test_01_parseo_e_ingesta_real_reporte_mov():
     assert os.path.exists(RUTA_MOV_REAL), f"No se encontró {RUTA_MOV_REAL}"
     db = SessionLocal()
@@ -48,6 +50,7 @@ def test_01_parseo_e_ingesta_real_reporte_mov():
         db.close()
 
 
+@pytest.mark.skipif(not os.path.exists(RUTA_MOV_REAL), reason="Fixture opcional Reporte mov. recepcion.xls no presente")
 def test_02_idempotencia_doble_ingesta_y_variantes_formato():
     db = SessionLocal()
     try:
