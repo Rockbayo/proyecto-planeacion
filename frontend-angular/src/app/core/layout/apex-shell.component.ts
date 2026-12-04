@@ -176,12 +176,12 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
         </nav>
 
         <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" title="Motor S&OP desarrollado por INGOR · Data Science & Demand Planning">
-          <svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true" style="flex-shrink:0;">
-            <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#0B132B" stroke="#f97316" stroke-width="4" stroke-linejoin="round" />
-            <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#f97316" stroke-width="4" stroke-linecap="round" />
-            <circle cx="29" cy="17" r="3.4" fill="#ffffff" />
-            <circle cx="17" cy="39" r="3.2" fill="#f97316" />
-            <circle cx="38" cy="34" r="3.3" fill="#ffffff" />
+          <svg viewBox="0 0 64 64" width="16" height="16" aria-hidden="true" style="flex-shrink:0;">
+            <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="#94a3b8" stroke-width="4.2" stroke-linejoin="round" />
+            <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="4" stroke-linecap="round" />
+            <circle cx="29" cy="17" r="3.4" fill="#EA580C" />
+            <circle cx="17" cy="39" r="3.2" fill="#EA580C" />
+            <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
           </svg>
           @if (!collapsed()) {
             <div class="sbf-text">
