@@ -150,13 +150,18 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         </div>
       } @else if (tab() === 'plano') {
         <div class="enr-card-flex">
-          <div class="apex-card" style="padding: 10px 14px;">
-            <div class="cat-head">
-              <div>
-                <h3 class="card-title">Resumen Diario de Mano de Obra y Bandejas ({{ fmtSem(semSel()) }})</h3>
-                <p class="card-sub" style="margin-bottom: 4px;">Nivelación autónoma S&amp;OP por jornada diaria</p>
-              </div>
+          <div class="apex-card full-card">
+            <div class="cat-head" style="margin-bottom: 6px;">
+              <h3 class="card-title">Plano Detallado por Variedad y Bloque ({{ planoDetalladoFiltrado().length }} lotes · {{ fmtSem(semSel()) }})</h3>
               <div class="head-tools">
+                <select class="apex-select" [ngModel]="filtroFlorP2()" (ngModelChange)="filtroFlorP2.set($event)">
+                  <option value="">Todas las flores</option>
+                  @for (fl of floresPlano(); track fl) { <option [value]="fl">{{ fl }}</option> }
+                </select>
+                <select class="apex-select" [ngModel]="filtroDiaP2()" (ngModelChange)="filtroDiaP2.set($event)">
+                  <option value="">Todos los días</option>
+                  @for (d of diasPlano(); track d) { <option [value]="d">{{ d }}</option> }
+                </select>
                 <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">
                   {{ pdfLoading() ? 'Generando PDF...' : 'Vista Previa / PDF' }}
                 </button>
@@ -167,42 +172,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 Motor Autónomo S&amp;OP: {{ fmtInt(planoData()?.kpis_plano?.lotes_adelantados_sop) }} lotes adelantados ({{ fmtInt(planoData()?.kpis_plano?.tallos_rescatados_deficit) }} tallos rescatados) · {{ fmtInt(planoData()?.kpis_plano?.lotes_pospuestos_sop) }} pospuestos ({{ fmtInt(planoData()?.kpis_plano?.tallos_descongestionados) }} descongestionados) · {{ fmtInt(planoData()?.kpis_plano?.lotes_freno_inminente) }} freno inminente.
               </div>
             }
-            <div class="apex-table-wrap">
-              <table class="apex-table compact-tbl">
-                <thead>
-                  <tr><th>Día</th><th class="num">Esquejes</th><th class="num">Bandejas (112)</th><th class="num">% Sem</th><th class="num">Op. Req.</th><th class="num">Op. Asig.</th><th>Estado</th></tr>
-                </thead>
-                <tbody>
-                  @for (r of planoData()?.resumen_diario || []; track $index) {
-                    <tr>
-                      <td><strong>{{ r['Día'] }}</strong></td>
-                      <td class="num">{{ fmtInt(r['Esquejes']) }}</td>
-                      <td class="num">{{ fmtInt(r['Bandejas (112)']) }}</td>
-                      <td class="num">{{ fmtInt(r['% Semana']) }}%</td>
-                      <td class="num">{{ fmtInt(r['Operarios Requeridos']) }}</td>
-                      <td class="num">{{ fmtInt(r['Operarios Asignados']) }}</td>
-                      <td><app-status-badge [label]="r['Estado'] || 'OK'" [status]="(r['Balance Operarios'] || 0) >= 0 ? 'optimal' : 'warning'" /></td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
-              <h3 class="card-title">Plano Detallado por Variedad y Bloque ({{ planoDetalladoFiltrado().length }} lotes)</h3>
-              <div class="head-tools">
-                <select class="apex-select" [ngModel]="filtroFlorP2()" (ngModelChange)="filtroFlorP2.set($event)">
-                  <option value="">Todas las flores</option>
-                  @for (fl of floresPlano(); track fl) { <option [value]="fl">{{ fl }}</option> }
-                </select>
-                <select class="apex-select" [ngModel]="filtroDiaP2()" (ngModelChange)="filtroDiaP2.set($event)">
-                  <option value="">Todos los días</option>
-                  @for (d of diasPlano(); track d) { <option [value]="d">{{ d }}</option> }
-                </select>
-              </div>
-            </div>
             <div class="apex-table-wrap scroll-body">
               <table class="apex-table compact-tbl">
                 <thead>
