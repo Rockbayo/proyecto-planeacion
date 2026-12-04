@@ -295,11 +295,11 @@ input[type="number"].apex-cell-input,
 .scroll-body {
   flex: 1;
   min-height: 0;
-  max-height: 62vh;
   overflow: auto;
   thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
   tfoot tr.tot-row td { position: sticky; bottom: 0; background: var(--apex-muted); z-index: 2; border-top: 2px solid var(--apex-border); font-weight: 700; }
 }
+.auto-card .scroll-body { max-height: 55vh; }
 .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
 .apex-select {
   background: var(--apex-muted);

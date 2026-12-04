@@ -85,7 +85,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     {{ saving() ? 'Guardando...' : 'Guardar Recepción' }}
                   </button>
                 }
-                <button type="button" class="apex-btn" (click)="exportCsv(invEdit(), 'Inventario_Recepcion_' + semSel())">Exportar CSV</button>
               </div>
             </div>
             @if (compensacionActiva() > 0) {
@@ -158,35 +157,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 <p class="card-sub" style="margin-bottom: 4px;">Nivelación autónoma S&amp;OP por jornada diaria</p>
               </div>
               <div class="head-tools">
-                <button type="button" class="apex-btn" (click)="showCuadrilla.set(!showCuadrilla())">{{ showCuadrilla() ? 'Ocultar Cuadrilla &amp; S&amp;OP' : 'Configurar Cuadrilla &amp; S&amp;OP' }}</button>
-                <button type="button" class="apex-btn" (click)="exportCsv(planoDetalladoFiltrado(), 'Plano_Enraizamiento_' + semSel())">Exportar Excel/CSV</button>
                 <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">
                   {{ pdfLoading() ? 'Generando PDF...' : 'Vista Previa / PDF' }}
                 </button>
               </div>
             </div>
-            @if (showCuadrilla()) {
-              <div class="cfg-strip">
-                <label>Op. Fijos <input type="number" class="num-inp sm" [(ngModel)]="opFijos" min="1" /></label>
-                <label>Refuerzo <input type="number" class="num-inp sm" [(ngModel)]="opRefuerzo" min="0" /></label>
-                <label>Aprendiz. <input type="number" class="num-inp sm" [(ngModel)]="opAprendizaje" min="0" /></label>
-                <label>Rend. Fijo <input type="number" class="num-inp sm" [(ngModel)]="rendFijo" min="100" /></label>
-                <label>Modo
-                  <select class="apex-select" [(ngModel)]="modoPlan">
-                    <option value="Normal (Según Plan Semanal)">Normal (Según Plan)</option>
-                    <option value="Adelantar Producción">Adelantar Producción</option>
-                    <option value="Descongestionar Pico">Descongestionar Pico</option>
-                  </select>
-                </label>
-                <label>Base
-                  <select class="apex-select" [(ngModel)]="baseCapacidad">
-                    <option value="bloque">Bloque</option>
-                    <option value="finca">Finca</option>
-                  </select>
-                </label>
-                <button type="button" class="apex-btn primary" (click)="cargarPlano(semSel())">Recalcular Plano</button>
-              </div>
-            }
             @if ((planoData()?.kpis_plano?.lotes_adelantados_sop || 0) > 0 || (planoData()?.kpis_plano?.lotes_pospuestos_sop || 0) > 0 || (planoData()?.kpis_plano?.lotes_freno_inminente || 0) > 0) {
               <div class="sop-alert-bar">
                 Motor Autónomo S&amp;OP: {{ fmtInt(planoData()?.kpis_plano?.lotes_adelantados_sop) }} lotes adelantados ({{ fmtInt(planoData()?.kpis_plano?.tallos_rescatados_deficit) }} tallos rescatados) · {{ fmtInt(planoData()?.kpis_plano?.lotes_pospuestos_sop) }} pospuestos ({{ fmtInt(planoData()?.kpis_plano?.tallos_descongestionados) }} descongestionados) · {{ fmtInt(planoData()?.kpis_plano?.lotes_freno_inminente) }} freno inminente.
@@ -282,7 +257,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <button type="button" class="apex-btn" [disabled]="saving()" (click)="cargarPlano(semSel(), false, true)">Recargar Plano</button>
                   <button type="button" class="apex-btn" [disabled]="saving()" (click)="guardarEjecucion()">Guardar Ejecución</button>
                 }
-                <button type="button" class="apex-btn" (click)="exportCsv(ejecEdit(), 'Ejecucion_Real_' + semSel())">Exportar CSV</button>
                 <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="aprobarEjecucion()">Aprobar y Descontar</button>
               </div>
             </div>
@@ -364,7 +338,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <option value="">Todos los días</option>
                     @for (d of diasSiembra(); track d) { <option [value]="d">{{ d }}</option> }
                   </select>
-                  <button type="button" class="apex-btn" (click)="exportCsv(siembraFiltrada(), 'Plano_Siembra_' + (trasplanteData()?.semana_siembra || ''))">Exportar Excel/CSV</button>
                 }
                 <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('siembra')">
                   {{ pdfLoading() ? 'Generando PDF...' : 'Vista Previa / Plano Siembra PDF' }}
@@ -437,7 +410,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         </div>
       } @else {
         <div class="enr-card-flex">
-          <app-ibcs-chart-wrapper title="Ejecución Semanal de Enraizamiento (Programado vs Real)" subtitle="Últimas 12 semanas registradas" [options]="chartOpt()" [height]="195" />
+          <app-ibcs-chart-wrapper title="Ejecución Semanal de Enraizamiento (Programado vs Real)" subtitle="Últimas 12 semanas registradas" [options]="chartOpt()" [height]="175" />
 
           <div class="apex-card full-card">
             <div class="cat-head" style="margin-bottom: 6px;">
@@ -456,7 +429,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <option value="">Todas las variedades</option>
                   @for (v of histData()?.variedades || []; track v) { <option [value]="v">{{ v }}</option> }
                 </select>
-                <button type="button" class="apex-btn" (click)="exportCsv(histFiltered(), 'Historico_Enraizamiento')">Exportar Excel/CSV</button>
                 <button type="button" class="apex-btn" [class.primary]="histEditMode()" (click)="histEditMode.set(!histEditMode())">
                   {{ histEditMode() ? 'Cancelar Corrección' : 'Modo Corrección' }}
                 </button>
@@ -530,14 +502,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     }
     .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
-    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    :host { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; height: calc(100dvh - 64px); max-height: calc(100dvh - 64px); overflow: hidden; }
     .enr-card-flex {
       display: flex; flex-direction: column; gap: 10px;
-      flex: 1; min-height: 0;
+      flex: 1; min-height: 0; overflow: hidden;
     }
-    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    app-ibcs-chart-wrapper { flex-shrink: 0; }
+    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
     .scroll-body {
-      flex: 1; min-height: 0; overflow-y: auto;
+      flex: 1; min-height: 0; overflow: auto;
       thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
     }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
@@ -624,7 +597,6 @@ export class EnraizamientoComponent implements OnInit {
   private pdfBlobUrl = '';
   private pdfFilename = 'Plano.pdf';
 
-  readonly showCuadrilla = signal(false);
   opFijos = 4;
   opRefuerzo = 0;
   opAprendizaje = 0;
@@ -933,20 +905,6 @@ export class EnraizamientoComponent implements OnInit {
     ]);
     this.showAddExtra.set(false);
     this.msg.set(`Variedad extra agregada: ${this.extraVar}`);
-  }
-
-  exportCsv(rows: any[], baseName: string): void {
-    if (!rows || !rows.length) return;
-    const cols = Object.keys(rows[0]);
-    const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const csv = [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n');
-    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${baseName}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   abrirTrasplante(): void {
