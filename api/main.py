@@ -2597,7 +2597,7 @@ def get_parametrizacion(db: Session = Depends(get_db)):
         "app_version": b.app_version,
         "monogram": b.monogram,
         "logo_path": b.logo_path or "",
-        "logo_disponible": bool(b.logo_path and os.path.exists(b.logo_path)),
+        "logo_disponible": bool(_resolve_logo_path(b.logo_path)),
         "copyright_text": b.copyright_text,
         "unidad_area": b.unidad_area,
         "unidad_propagacion": b.unidad_propagacion,
@@ -2767,6 +2767,17 @@ def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depe
     return _clean_val({"ok": True})
 
 
+def _resolve_logo_path(raw_path: str | None) -> str | None:
+    if not raw_path:
+        return None
+    if os.path.exists(raw_path):
+        return raw_path
+    from pathlib import Path
+    from app.core.paths import get_resource_path
+    cand = get_resource_path(Path(raw_path).name)
+    return str(cand) if cand.exists() else None
+
+
 @app.get("/api/brand")
 def get_public_brand(db: Session = Depends(get_db)):
     from app.models.config_models import TenantBrandConfig
@@ -2774,8 +2785,9 @@ def get_public_brand(db: Session = Depends(get_db)):
     b = db.query(TenantBrandConfig).first()
     if not b:
         return {"razon_social": "Empresa", "nombre_comercial": "Sede Principal", "app_title": "Planning S&OP", "app_subtitle": "Enterprise", "monogram": "SP", "logo_disponible": False, "logo_url": ""}
-    has_logo = bool(b.logo_path and os.path.exists(b.logo_path))
-    ver = int(os.path.getmtime(b.logo_path)) if has_logo else 0
+    resolved_logo = _resolve_logo_path(b.logo_path)
+    has_logo = bool(resolved_logo)
+    ver = int(os.path.getmtime(resolved_logo)) if resolved_logo else 0
     return _clean_val({
         "razon_social": b.razon_social,
         "nombre_comercial": b.nombre_comercial,
@@ -2793,9 +2805,10 @@ def get_parametrizacion_logo(db: Session = Depends(get_db)):
     from app.models.config_models import TenantBrandConfig
 
     b = db.query(TenantBrandConfig).first()
-    if not b or not b.logo_path or not os.path.exists(b.logo_path):
+    resolved_logo = _resolve_logo_path(b.logo_path) if b else None
+    if not resolved_logo:
         raise HTTPException(status_code=404, detail="Logotipo no configurado")
-    return FileResponse(b.logo_path)
+    return FileResponse(resolved_logo)
 
 
 @app.post("/api/parametrizacion/logo")
@@ -2815,23 +2828,24 @@ async def post_parametrizacion_logo(
     if not content or len(content) > 2 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Archivo vacío o supera 2 MB")
 
-    os.makedirs("data", exist_ok=True)
+    from app.core.paths import get_data_dir
+    data_dir = get_data_dir()
     for old_ext in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
-        old_p = os.path.join("data", f"brand_logo{old_ext}")
-        if os.path.exists(old_p):
+        old_p = data_dir / f"brand_logo{old_ext}"
+        if old_p.exists():
             try:
-                os.remove(old_p)
+                old_p.unlink()
             except Exception:
                 pass
 
-    dest_path = os.path.join("data", f"brand_logo{ext}")
+    dest_path = data_dir / f"brand_logo{ext}"
     with open(dest_path, "wb") as fh:
         fh.write(content)
 
     b = db.query(TenantBrandConfig).first()
     if not b:
         raise HTTPException(status_code=404, detail="Configuración de marca no encontrada")
-    b.logo_path = dest_path.replace("\\", "/")
+    b.logo_path = str(dest_path).replace("\\", "/")
     db.commit()
     invalidate_config_cache()
     registrar_evento_auditoria(db, *_current_actor(), f"Carga Logotipo Corporativo ({file.filename})")
@@ -3005,10 +3019,11 @@ def post_parametrizacion_gobernanza(payload: dict = Body(...), db: Session = Dep
 @app.get("/api/parametrizacion/backup")
 def get_parametrizacion_backup():
     from fastapi.responses import FileResponse
-    db_path = os.path.join("data", "planeacion.db")
-    if not os.path.exists(db_path):
+    from app.core.paths import get_db_path
+    db_path = get_db_path()
+    if not db_path.exists():
         raise HTTPException(status_code=404, detail="Base de datos no encontrada")
-    return FileResponse(db_path, media_type="application/octet-stream", filename="planeacion_backup.db")
+    return FileResponse(str(db_path), media_type="application/octet-stream", filename="planeacion_backup.db")
 
 
 @app.get("/api/usuarios")

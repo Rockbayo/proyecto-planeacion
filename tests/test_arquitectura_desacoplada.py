@@ -20,12 +20,12 @@ from app.services.piloto_service import (
 
 
 def test_arquitectura_ui_sin_sqlite3():
-    """Valida que ningún archivo en app/ui/ importe sqlite3 o ejecute SQL directo."""
-    ui_files = glob.glob("app/ui/*.py")
-    assert len(ui_files) > 0, "No se encontraron archivos en app/ui/"
+    """Valida que la capa API (api/*.py) no importe sqlite3 ni ejecute SQL directo fuera de servicios."""
+    api_files = glob.glob("api/*.py")
+    assert len(api_files) > 0, "No se encontraron archivos en api/"
 
     violaciones = []
-    for f in ui_files:
+    for f in api_files:
         with open(f, "r", encoding="utf-8") as fh:
             for line_no, line in enumerate(fh, 1):
                 clean = line.strip()
@@ -34,7 +34,7 @@ def test_arquitectura_ui_sin_sqlite3():
                 if "import sqlite3" in clean or "sqlite3.connect" in clean:
                     violaciones.append(f"{f}:{line_no} -> {clean}")
 
-    assert not violaciones, f"Violación de arquitectura: SQL/sqlite3 encontrado en UI:\n" + "\n".join(violaciones)
+    assert not violaciones, f"Violación de arquitectura: SQL/sqlite3 encontrado en API:\n" + "\n".join(violaciones)
 
 
 def test_arquitectura_services_repos_sin_streamlit():

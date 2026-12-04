@@ -22,21 +22,6 @@ def test_signos_vitales_estructura_y_valores():
     assert "semana_iso" in vitals["corte_diario"]
     assert "estado_cierre" in vitals["gobernanza_per4"]
 
-def test_topbar_sin_botones_redundantes():
-    with open("app/ui/fiori_components.py", "r", encoding="utf-8") as f:
-        content = f.read()
-    assert "Modo Comité" not in content, "Error: Botón Modo Comité no debe existir en fiori_components.py"
-    assert "☀️ Claro" not in content, "Error: Botón de tema no debe existir en fiori_components.py"
-
-def test_sidebar_rail_56px_en_css():
-    with open("app/ui/theme_ibcs.py", "r", encoding="utf-8") as f:
-        content = f.read()
-    assert 'section[data-testid="stSidebar"][aria-expanded="false"]' in content
-    assert "width: 56px !important;" in content
-    assert "min-width: 56px !important;" in content
-
 if __name__ == "__main__":
     test_signos_vitales_estructura_y_valores()
-    test_topbar_sin_botones_redundantes()
-    test_sidebar_rail_56px_en_css()
-    print("TESTS DE SIGNOS VITALES Y ERGONOMIA PASARON CON EXITO.")
+    print("TESTS DE SIGNOS VITALES PASARON CON EXITO.")

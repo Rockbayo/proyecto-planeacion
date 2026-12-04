@@ -110,7 +110,8 @@ def procesar_archivos_variedades(archivos_o_rutas, db: Session):
             
     # Guardar archivo consolidado maestro local para persistencia
     try:
-        master_file = "ListaDeVariedad_master.xlsx"
+        from app.core.paths import get_data_dir
+        master_file = str(get_data_dir() / "ListaDeVariedad_master.xlsx")
         df_save = df_total.drop_duplicates(subset=['variedad'])
         df_save.to_excel(master_file, index=False)
     except Exception as e:
