@@ -919,7 +919,7 @@ export class EnraizamientoComponent implements OnInit {
         this.cargarPlano(this.semSel());
         this.api.getEnraizamiento().subscribe(res => this.data.set(res));
       },
-      error: () => { this.saving.set(false); this.msg.set('Error al aprobar ejecución'); },
+      error: (err) => { this.saving.set(false); this.msg.set(err?.error?.detail || 'Error al aprobar ejecución'); },
     });
   }
 

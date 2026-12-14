@@ -280,14 +280,26 @@ def post_enraizamiento_ejecucion_guardar(payload: dict = Body(...), db: Session 
 
 @router.post("/api/enraizamiento/ejecucion/aprobar")
 def post_enraizamiento_ejecucion_aprobar(payload: dict = Body(...), db: Session = Depends(get_db)):
-    from app.services.enraizamiento_service import aprobar_ejecucion_y_descontar_inventario
+    from app.services.enraizamiento_service import (
+        aprobar_ejecucion_y_descontar_inventario,
+        cargar_inventario_recepcion,
+    )
 
     sem = str(payload.get("semana") or "").strip()
     rows = payload.get("rows", [])
     if not sem or not rows:
         raise HTTPException(status_code=400, detail="Faltan semana o registros para aprobar.")
     df_ejec = pd.DataFrame(rows)
-    res = aprobar_ejecucion_y_descontar_inventario(df_ejec, sem, db=db)
+    inv_rows = payload.get("inventario")
+    df_inv = pd.DataFrame(inv_rows) if inv_rows else cargar_inventario_recepcion(semana_enraizamiento=sem, db=db)
+    if df_inv is None or df_inv.empty:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No hay inventario guardado para la semana {sem}. Guarda primero en 'Recepción e Inventario'.",
+        )
+    res = aprobar_ejecucion_y_descontar_inventario(sem, df_ejec, df_inv)
+    if isinstance(res, dict) and res.get("exito") is False:
+        raise HTTPException(status_code=400, detail=str(res.get("mensaje") or "Error al aprobar ejecución."))
     return _clean_val({"ok": True, "resultado": res})
 
 
