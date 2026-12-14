@@ -836,3 +836,20 @@ class RolPermiso(Base):
     modulos_json = Column(Text, nullable=False, default="[]")
     es_sistema = Column(Boolean, nullable=False, default=False)
     creado_en = Column(String(30), nullable=True)
+
+
+class PlanoEnraizamientoCongelado(Base):
+    """Snapshot inmutable del Plano Operativo de Enraizamiento por semana."""
+    __tablename__ = "plano_enraizamiento_congelado"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    semana_enraizamiento = Column(String(20), unique=True, nullable=False, index=True)
+    semana_siembra_label = Column(String(20), nullable=True)
+    semana_cosecha_label = Column(String(20), nullable=True)
+    temporada = Column(String(50), nullable=True)
+    kpis_json = Column(Text, nullable=False, default="{}")
+    plano_json = Column(Text, nullable=False, default="[]")
+    resumen_diario_json = Column(Text, nullable=False, default="[]")
+    resumen_mano_obra_json = Column(Text, nullable=False, default="{}")
+    congelado_por = Column(String(100), nullable=True)
+    fecha_congelado = Column(String(30), nullable=True)

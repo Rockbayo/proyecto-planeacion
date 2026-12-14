@@ -228,6 +228,14 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/enraizamiento/ejecucion/aprobar`, { semana, rows });
   }
 
+  fijarPlanoEnraizamiento(semana: string): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/enraizamiento/plano/fijar`, { semana });
+  }
+
+  reabrirPlanoEnraizamiento(semana: string): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/enraizamiento/plano/reabrir`, { semana });
+  }
+
   getEnraizamientoTrasplante(semana?: string): Observable<any> {
     const qs = semana ? `?semana=${encodeURIComponent(semana)}` : '';
     return this.cachedGet<any>(`${this.baseUrl}/enraizamiento/trasplante${qs}`);

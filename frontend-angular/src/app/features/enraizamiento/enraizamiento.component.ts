@@ -22,14 +22,9 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <app-kpi-card label="Cuarto Frío" [value]="fmtInt(planoData()!['kpis_tab1']['cuarto_frio']) + ' esq.'" delta="Stock Previo" subtitle="Existencias en frío" icon="❄" accent="#3b82f6" status="optimal" />
           <app-kpi-card label="Recepción Lunes" [value]="fmtInt(planoData()!['kpis_tab1']['recepcion_lunes']) + ' esq.'" delta="Despacho MVA" subtitle="Material recibido de propagación" icon="⇄" accent="#0ea5e9" status="optimal" />
           <app-kpi-card label="Saldo Disponible" [value]="(planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab1']['saldo_disponible']) + ' esq.'" [delta]="planoData()!['kpis_tab1']['saldo_disponible'] === 0 ? 'En Balance' : (planoData()!['kpis_tab1']['saldo_disponible'] > 0 ? 'Superávit' : 'Faltante')" [subtitle]="'Cobertura: ' + fmtInt(planoData()!['kpis_tab1']['cobertura_pct']) + '% del plano'" icon="◈" [accent]="planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? 'optimal' : 'critical'" />
-        } @else if (tab() === 'plano' && planoData()?.['kpis_tab2']) {
-          <app-kpi-card label="Programa Semanal" [value]="fmtInt(planoData()!['kpis_tab2']['programa_semanal']) + ' esq.'" delta="Plano Oficial" [subtitle]="fmtInt(planoData()!['kpis_tab2']['num_lotes']) + ' lotes de variedad'" icon="▦" accent="#64748b" status="optimal" />
-          <app-kpi-card label="Bandejas (112)" [value]="fmtInt(planoData()!['kpis_tab2']['total_bandejas']) + ' band.'" delta="112 alv/band" subtitle="Bandejas requeridas" icon="▤" accent="#3b82f6" status="optimal" />
-          <app-kpi-card label="Camas Campo" [value]="fmtInt(planoData()!['kpis_tab2']['total_camas']) + ' camas'" delta="Std 5.200" subtitle="Superficie en W+3" icon="✿" accent="#10b981" status="optimal" />
-          <app-kpi-card label="Capacidad y Cuadrilla" [value]="fmtInt(planoData()!['kpis_tab2']['operarios_fijos']) + ' operarios'" [delta]="fmtInt(planoData()!['kpis_tab2']['horas_requeridas']) + 'h req'" [subtitle]="'Jornada: ' + fmtInt(planoData()!['kpis_tab2']['horas_disponibles']) + 'h disp'" icon="◈" accent="#f59e0b" [status]="planoData()!['kpis_tab2']['horas_requeridas'] > planoData()!['kpis_tab2']['horas_disponibles'] ? 'warning' : 'optimal'" />
-        } @else if (tab() === 'ejecutado' && planoData()?.['kpis_tab3']) {
+        } @else if (tab() === 'plano' && planoData()?.['kpis_tab3']) {
           <app-kpi-card label="Meta Plano" [value]="fmtInt(planoData()!['kpis_tab3']['meta_plano']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_prog']) + ' band.'" subtitle="Programación teórica del plano" icon="▦" accent="#3b82f6" status="optimal" />
-          <app-kpi-card label="Clavado" [value]="fmtInt(planoData()!['kpis_tab3']['clavado_real']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_real']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab3']['camas_real']) + ' camas equivalentes'" icon="✿" [accent]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? 'optimal' : 'critical'" />
+          <app-kpi-card label="Clavado Real" [value]="fmtInt(planoData()!['kpis_tab3']['clavado_real']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_real']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab3']['camas_real']) + ' camas equivalentes'" icon="✿" [accent]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? 'optimal' : 'critical'" />
           <app-kpi-card label="Diferencia" [value]="(planoData()!['kpis_tab3']['diferencia'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab3']['diferencia']) + ' esq.'" [delta]="planoData()!['kpis_tab3']['diferencia'] === 0 ? 'En Balance' : (planoData()!['kpis_tab3']['diferencia'] > 0 ? 'Superávit' : 'Déficit')" subtitle="Saldo frente a programación" icon="⇄" [accent]="planoData()!['kpis_tab3']['diferencia'] >= 0 ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab3']['diferencia'] >= 0 ? 'optimal' : 'critical'" />
           <app-kpi-card label="Cumplimiento" [value]="fmtInt(planoData()!['kpis_tab3']['cumplimiento_pct']) + '%'" [delta]="planoData()!['kpis_tab3']['cumplimiento_pct'] >= 99 ? 'Óptimo' : (planoData()!['kpis_tab3']['cumplimiento_pct'] >= 90 ? 'En Tolerancia' : 'Bajo Meta')" subtitle="Efectividad real de clavado" icon="◈" [accent]="planoData()!['kpis_tab3']['cumplimiento_pct'] >= 99 ? '#10b981' : '#f59e0b'" [status]="planoData()!['kpis_tab3']['cumplimiento_pct'] >= 99 ? 'optimal' : 'warning'" />
         } @else if (tab() === 'trasplante' && trasplanteData()?.['kpis_siembra'] && !trasplanteData()?.['error_siembra']) {
@@ -48,8 +43,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       <div class="subtabs-wrap">
         <div class="subtabs-bar">
           <button type="button" [class.active]="tab() === 'inventario'" (click)="tab.set('inventario')">Recepción e Inventario</button>
-          <button type="button" [class.active]="tab() === 'plano'" (click)="tab.set('plano')">Plano Operativo Semanal</button>
-          <button type="button" [class.active]="tab() === 'ejecutado'" (click)="tab.set('ejecutado')">Ejecutado Real</button>
+          <button type="button" [class.active]="tab() === 'plano'" (click)="tab.set('plano')">Plano Operativo &amp; Ejecución</button>
           <button type="button" [class.active]="tab() === 'trasplante'" (click)="abrirTrasplante()">Trasplante a Campo (W+3)</button>
           <button type="button" [class.active]="tab() === 'historico'" (click)="abrirHistorico()">Histórico y Trazabilidad</button>
         </div>
@@ -150,144 +144,158 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         </div>
       } @else if (tab() === 'plano') {
         <div class="enr-card-flex">
-          <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
-              <h3 class="card-title">Plano Detallado por Variedad y Bloque ({{ planoDetalladoFiltrado().length }} lotes · {{ fmtSem(semSel()) }})</h3>
-              <div class="head-tools">
-                <select class="apex-select" [ngModel]="filtroFlorP2()" (ngModelChange)="filtroFlorP2.set($event)">
-                  <option value="">Todas las flores</option>
-                  @for (fl of floresPlano(); track fl) { <option [value]="fl">{{ fl }}</option> }
-                </select>
-                <select class="apex-select" [ngModel]="filtroDiaP2()" (ngModelChange)="filtroDiaP2.set($event)">
-                  <option value="">Todos los días</option>
-                  @for (d of diasPlano(); track d) { <option [value]="d">{{ d }}</option> }
-                </select>
-                <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">
-                  {{ pdfLoading() ? 'Generando PDF...' : 'Vista Previa / PDF' }}
-                </button>
-              </div>
+          @if (estadoSemana() === 'SIN_INVENTARIO') {
+            <div class="apex-card loading-box" style="margin-top: 8px;">
+              <h3 style="margin: 0 0 8px;">Inventario pendiente para la semana {{ fmtSem(semSel()) }}</h3>
+              <p style="margin: 0 0 14px; color: var(--apex-muted-fg);">
+                Debes guardar primero el inventario en <strong>Recepción e Inventario</strong> antes de generar el Plano Operativo y registrar ejecución.
+              </p>
+              <button type="button" class="apex-btn primary" (click)="tab.set('inventario')">Ir a Recepción e Inventario</button>
             </div>
-            @if ((planoData()?.kpis_plano?.lotes_adelantados_sop || 0) > 0 || (planoData()?.kpis_plano?.lotes_pospuestos_sop || 0) > 0 || (planoData()?.kpis_plano?.lotes_freno_inminente || 0) > 0) {
-              <div class="sop-alert-bar">
-                Motor Autónomo S&amp;OP: {{ fmtInt(planoData()?.kpis_plano?.lotes_adelantados_sop) }} lotes adelantados ({{ fmtInt(planoData()?.kpis_plano?.tallos_rescatados_deficit) }} tallos rescatados) · {{ fmtInt(planoData()?.kpis_plano?.lotes_pospuestos_sop) }} pospuestos ({{ fmtInt(planoData()?.kpis_plano?.tallos_descongestionados) }} descongestionados) · {{ fmtInt(planoData()?.kpis_plano?.lotes_freno_inminente) }} freno inminente.
-              </div>
-            }
-            <div class="apex-table-wrap scroll-body">
-              <table class="apex-table compact-tbl">
-                <thead>
-                  <tr><th>Flor</th><th>Color</th><th>Variedad</th><th>Bloque</th><th>Día</th><th class="num">Esquejes</th><th class="num">Bandejas</th><th class="num">Camas</th><th class="num">Tallos Esp.</th><th>Decisión S&amp;OP</th><th>Verificación</th></tr>
-                </thead>
-                <tbody>
-                  @for (p of planoDetalladoFiltrado(); track $index) {
-                    <tr>
-                      <td>{{ p['Flor'] }}</td>
-                      <td>{{ p['Color'] }}</td>
-                      <td><strong>{{ p['Variedad'] }}</strong></td>
-                      <td>{{ p['Bloque_Destino'] }}</td>
-                      <td>{{ p['Dia_Programado'] || p['Dia_Tentativo'] }}</td>
-                      <td class="num">{{ fmtInt(p['Esquejes']) }}</td>
-                      <td class="num">{{ fmtInt(p['Bandejas_112']) }}</td>
-                      <td class="num">{{ fmtInt(p['Camas_Campo']) }}</td>
-                      <td class="num">{{ fmtInt(p['Tallos_Esperados']) }}</td>
-                      <td>{{ p['Decision_SOP'] || p['Accion_SOP'] || 'Estándar' }}</td>
-                      <td>{{ p['Verificacion_S_OP'] || p['Estado_Verificacion'] || '-' }}</td>
-                    </tr>
-                  }
-                </tbody>
-                <tfoot>
-                  <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
-                    <td colspan="5"><strong>Total ({{ planoDetalladoFiltrado().length }} lotes)</strong></td>
-                    <td class="num">{{ fmtInt(planoTotales().esq) }}</td>
-                    <td class="num">{{ fmtInt(planoTotales().band) }}</td>
-                    <td class="num">{{ fmtDec1(planoTotales().camas) }}</td>
-                    <td class="num">{{ fmtInt(planoTotales().tallos) }}</td>
-                    <td colspan="2"></td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </div>
-        </div>
-      } @else if (tab() === 'ejecutado') {
-        <div class="enr-card-flex">
-          <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
-              <div>
-                <h3 class="card-title">Planilla de Ejecución Real ({{ fmtSem(semSel()) }})</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Registro manual de esquejes clavados en propagación</p>
-              </div>
-              <div class="head-tools">
-                @if (msg()) { <app-status-badge [label]="msg()" status="optimal" [dot]="true" /> }
-                <button type="button" class="apex-btn" [class.primary]="ejecEditMode()" (click)="ejecEditMode.set(!ejecEditMode())">
-                  {{ ejecEditMode() ? 'Bloquear Edición' : 'Habilitar Edición' }}
-                </button>
-                @if (ejecEditMode()) {
-                  <button type="button" class="apex-btn" (click)="showAddExtra.set(!showAddExtra())">+ Variedad Extra</button>
-                  <button type="button" class="apex-btn" [disabled]="saving()" (click)="cargarPlano(semSel(), false, true)">Recargar Plano</button>
-                  <button type="button" class="apex-btn" [disabled]="saving()" (click)="guardarEjecucion()">Guardar Ejecución</button>
-                }
-                <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="aprobarEjecucion()">Aprobar y Descontar</button>
-              </div>
-            </div>
-            @if (ejecEditMode() && showAddExtra()) {
-              <div class="cfg-strip">
-                <label>Variedad
-                  <select class="apex-select" [(ngModel)]="extraVar">
-                    @for (v of planoData()?.catalogo_variedades || []; track v['Variedad']) {
-                      <option [value]="v['Variedad']">{{ v['Variedad'] }} ({{ v['Flor'] }})</option>
+          } @else {
+            <div class="apex-card full-card">
+              <div class="cat-head" style="margin-bottom: 6px;">
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                  <h3 class="card-title">Plano Operativo &amp; Ejecución ({{ fmtSem(semSel()) }})</h3>
+                  <app-status-badge
+                    [label]="estadoSemana() === 'APROBADO' ? 'Semana Aprobada' : (estadoSemana() === 'FIJADO' ? 'Plano Fijado 🔒' : 'Borrador')"
+                    [status]="estadoSemana() === 'APROBADO' || estadoSemana() === 'FIJADO' ? 'optimal' : 'warning'"
+                    [dot]="true" />
+                  @if (msg()) { <app-status-badge [label]="msg()" status="optimal" [dot]="true" /> }
+                </div>
+                <div class="head-tools">
+                  <select class="apex-select" [ngModel]="filtroFlorP2()" (ngModelChange)="filtroFlorP2.set($event)">
+                    <option value="">Todas las flores</option>
+                    @for (fl of floresPlano(); track fl) { <option [value]="fl">{{ fl }}</option> }
+                  </select>
+                  <select class="apex-select" [ngModel]="filtroDiaP2()" (ngModelChange)="filtroDiaP2.set($event)">
+                    <option value="">Todos los días</option>
+                    @for (d of diasPlano(); track d) { <option [value]="d">{{ d }}</option> }
+                  </select>
+                  @if (estadoSemana() === 'BORRADOR_PLANO') {
+                    <button type="button" class="apex-btn" [disabled]="saving()" (click)="fijarPlano()">Fijar Plano</button>
+                    <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">
+                      {{ pdfLoading() ? 'Generando PDF...' : 'Fijar e Imprimir PDF' }}
+                    </button>
+                  } @else if (estadoSemana() === 'FIJADO') {
+                    <button type="button" class="apex-btn" [class.primary]="ejecEditMode()" (click)="ejecEditMode.set(!ejecEditMode())">
+                      {{ ejecEditMode() ? 'Bloquear Edición' : 'Habilitar Edición' }}
+                    </button>
+                    @if (ejecEditMode()) {
+                      <button type="button" class="apex-btn" (click)="showAddExtra.set(!showAddExtra())">+ Variedad Extra</button>
+                      <button type="button" class="apex-btn" [disabled]="saving()" (click)="guardarEjecucion()">Guardar Ejecución</button>
                     }
-                  </select>
-                </label>
-                <label>Día
-                  <select class="apex-select" [(ngModel)]="extraDia">
-                    @for (d of ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado']; track d) { <option [value]="d">{{ d }}</option> }
-                  </select>
-                </label>
-                <label>Esquejes <input type="number" class="num-inp" [(ngModel)]="extraEsquejes" min="1" /></label>
-                <button type="button" class="apex-btn primary" (click)="agregarVariedadExtra()">Agregar a la Planilla</button>
-              </div>
-            }
-            <div class="apex-table-wrap scroll-body">
-              <table class="apex-table compact-tbl">
-                <thead>
-                  <tr>
-                    <th>Día</th><th>Flor</th><th>Variedad</th><th>Bloque</th>
-                    <th class="num">Band. Prog.</th><th class="num">Esq. Prog.</th>
-                    <th class="num">Band. Reales</th><th class="num">Esq. Reales</th><th>Estado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (e of ejecEdit(); track $index) {
-                    <tr>
-                      <td class="apex-meta-cell">{{ e['Dia_Clavado'] || '-' }}</td>
-                      <td class="apex-meta-cell">{{ e['Flor'] }}</td>
-                      <td><strong>{{ e['Variedad'] }}</strong></td>
-                      <td class="apex-meta-cell">{{ e['Bloque_Destino'] || '-' }}</td>
-                      <td class="num" [class.apex-zero]="!(e['Bandejas_Programadas'])">{{ fmtInt(e['Bandejas_Programadas']) }}</td>
-                      <td class="num" [class.apex-zero]="!(e['Esquejes_Programados'])">{{ fmtInt(e['Esquejes_Programados']) }}</td>
-                      <td class="num" [class.apex-zero]="!(e['Bandejas_Reales'])">{{ fmtInt(e['Bandejas_Reales']) }}</td>
-                      @if (ejecEditMode()) {
-                        <td class="num"><input type="number" class="apex-cell-input num-inp" [class.apex-zero]="!(+e['Esquejes_Reales'])" [(ngModel)]="e['Esquejes_Reales']" (ngModelChange)="onEsquejesRealChange(e, $event)" /></td>
-                      } @else {
-                        <td class="num" [class.apex-zero]="!(+e['Esquejes_Reales'])">{{ fmtInt(e['Esquejes_Reales']) }}</td>
-                      }
-                      <td><app-status-badge [label]="e['Estado'] || 'Pendiente'" [status]="e['Estado'] === 'Aprobado' ? 'optimal' : 'warning'" /></td>
-                    </tr>
+                    <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="aprobarEjecucion()">Aprobar y Descontar</button>
+                    <button type="button" class="apex-btn" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">PDF</button>
+                    <button type="button" class="apex-btn" [disabled]="saving()" (click)="reabrirPlano()" title="Descongela el plano para recalcularlo">Reabrir Plano</button>
+                  } @else {
+                    <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">
+                      {{ pdfLoading() ? 'Generando PDF...' : 'Vista Previa / PDF' }}
+                    </button>
                   }
-                </tbody>
-                <tfoot>
-                  <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
-                    <td colspan="4"><strong>Total ({{ ejecEdit().length }} lotes)</strong></td>
-                    <td class="num">{{ fmtInt(ejecTotales().bandProg) }}</td>
-                    <td class="num">{{ fmtInt(ejecTotales().esqProg) }}</td>
-                    <td class="num">{{ fmtInt(ejecTotales().bandReal) }}</td>
-                    <td class="num">{{ fmtInt(ejecTotales().esqReal) }}</td>
-                    <td></td>
-                  </tr>
-                </tfoot>
-              </table>
+                </div>
+              </div>
+
+              @if (estadoSemana() === 'BORRADOR_PLANO') {
+                <div class="sop-alert-bar">
+                  Modo Borrador: fija o imprime el Plano Operativo para congelar los valores programados y habilitar la captura de ejecución real.
+                </div>
+                <div class="apex-table-wrap scroll-body">
+                  <table class="apex-table compact-tbl">
+                    <thead>
+                      <tr><th>Flor</th><th>Color</th><th>Variedad</th><th>Bloque</th><th>Día</th><th class="num">Esquejes</th><th class="num">Bandejas</th><th class="num">Camas</th><th class="num">Tallos Esp.</th><th>Decisión S&amp;OP</th><th>Verificación</th></tr>
+                    </thead>
+                    <tbody>
+                      @for (p of planoDetalladoFiltrado(); track $index) {
+                        <tr>
+                          <td>{{ p['Flor'] }}</td>
+                          <td>{{ p['Color'] }}</td>
+                          <td><strong>{{ p['Variedad'] }}</strong></td>
+                          <td>{{ p['Bloque_Destino'] }}</td>
+                          <td>{{ p['Dia_Programado'] || p['Dia_Tentativo'] }}</td>
+                          <td class="num">{{ fmtInt(p['Esquejes']) }}</td>
+                          <td class="num">{{ fmtInt(p['Bandejas_112']) }}</td>
+                          <td class="num">{{ fmtInt(p['Camas_Campo']) }}</td>
+                          <td class="num">{{ fmtInt(p['Tallos_Esperados']) }}</td>
+                          <td>{{ p['Decision_SOP'] || p['Accion_SOP'] || 'Estándar' }}</td>
+                          <td>{{ p['Verificacion_S_OP'] || p['Estado_Verificacion'] || '-' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                    <tfoot>
+                      <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                        <td colspan="5"><strong>Total ({{ planoDetalladoFiltrado().length }} lotes)</strong></td>
+                        <td class="num">{{ fmtInt(planoTotales().esq) }}</td>
+                        <td class="num">{{ fmtInt(planoTotales().band) }}</td>
+                        <td class="num">{{ fmtDec1(planoTotales().camas) }}</td>
+                        <td class="num">{{ fmtInt(planoTotales().tallos) }}</td>
+                        <td colspan="2"></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              } @else {
+                @if (ejecEditMode() && showAddExtra() && estadoSemana() === 'FIJADO') {
+                  <div class="cfg-strip">
+                    <label>Variedad
+                      <select class="apex-select" [(ngModel)]="extraVar">
+                        @for (v of planoData()?.catalogo_variedades || []; track v['Variedad']) {
+                          <option [value]="v['Variedad']">{{ v['Variedad'] }} ({{ v['Flor'] }})</option>
+                        }
+                      </select>
+                    </label>
+                    <label>Día
+                      <select class="apex-select" [(ngModel)]="extraDia">
+                        @for (d of ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado']; track d) { <option [value]="d">{{ d }}</option> }
+                      </select>
+                    </label>
+                    <label>Esquejes <input type="number" class="num-inp" [(ngModel)]="extraEsquejes" min="1" /></label>
+                    <button type="button" class="apex-btn primary" (click)="agregarVariedadExtra()">Agregar a la Planilla</button>
+                  </div>
+                }
+                <div class="apex-table-wrap scroll-body">
+                  <table class="apex-table compact-tbl">
+                    <thead>
+                      <tr>
+                        <th>Día</th><th>Flor</th><th>Variedad</th><th>Bloque</th>
+                        <th class="num">Band. Prog.</th><th class="num">Esq. Prog.</th>
+                        <th class="num">Band. Reales</th><th class="num">Esq. Reales</th><th>Estado</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (e of ejecFiltrado(); track $index) {
+                        <tr>
+                          <td class="apex-meta-cell">{{ e['Dia_Clavado'] || '-' }}</td>
+                          <td class="apex-meta-cell">{{ e['Flor'] }}</td>
+                          <td><strong>{{ e['Variedad'] }}</strong></td>
+                          <td class="apex-meta-cell">{{ e['Bloque_Destino'] || '-' }}</td>
+                          <td class="num" [class.apex-zero]="!(e['Bandejas_Programadas'])">{{ fmtInt(e['Bandejas_Programadas']) }}</td>
+                          <td class="num" [class.apex-zero]="!(e['Esquejes_Programados'])">{{ fmtInt(e['Esquejes_Programados']) }}</td>
+                          <td class="num" [class.apex-zero]="!(e['Bandejas_Reales'])">{{ fmtInt(e['Bandejas_Reales']) }}</td>
+                          @if (ejecEditMode() && estadoSemana() === 'FIJADO') {
+                            <td class="num"><input type="number" class="apex-cell-input num-inp" [class.apex-zero]="!(+e['Esquejes_Reales'])" [(ngModel)]="e['Esquejes_Reales']" (ngModelChange)="onEsquejesRealChange(e, $event)" /></td>
+                          } @else {
+                            <td class="num" [class.apex-zero]="!(+e['Esquejes_Reales'])">{{ fmtInt(e['Esquejes_Reales']) }}</td>
+                          }
+                          <td><app-status-badge [label]="e['Estado'] || 'Pendiente'" [status]="e['Estado'] === 'Aprobado' ? 'optimal' : 'warning'" /></td>
+                        </tr>
+                      }
+                    </tbody>
+                    <tfoot>
+                      <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                        <td colspan="4"><strong>Total ({{ ejecFiltrado().length }} lotes)</strong></td>
+                        <td class="num">{{ fmtInt(ejecTotales().bandProg) }}</td>
+                        <td class="num">{{ fmtInt(ejecTotales().esqProg) }}</td>
+                        <td class="num">{{ fmtInt(ejecTotales().bandReal) }}</td>
+                        <td class="num">{{ fmtInt(ejecTotales().esqReal) }}</td>
+                        <td></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              }
             </div>
-          </div>
+          }
         </div>
       } @else if (tab() === 'trasplante') {
         <div class="enr-card-flex">
@@ -526,8 +534,9 @@ export class EnraizamientoComponent implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
   @ViewChild('pdfFrame') pdfFrameRef?: ElementRef<HTMLIFrameElement>;
   readonly data = signal<any>(null);
-  readonly tab = signal<'inventario' | 'plano' | 'ejecutado' | 'trasplante' | 'historico'>('inventario');
+  readonly tab = signal<'inventario' | 'plano' | 'trasplante' | 'historico'>('inventario');
   readonly planoData = signal<any>(null);
+  readonly estadoSemana = computed<string>(() => this.planoData()?.estado_semana || 'SIN_INVENTARIO');
   readonly trasplanteData = signal<any>(null);
   readonly semSel = signal('');
   readonly invEdit = signal<any[]>([]);
@@ -683,8 +692,16 @@ export class EnraizamientoComponent implements OnInit {
     };
   });
 
+  readonly ejecFiltrado = computed(() => {
+    const fl = this.filtroFlorP2();
+    const dia = this.filtroDiaP2();
+    return this.ejecEdit().filter((r: any) =>
+      (!fl || r['Flor'] === fl) && (!dia || r['Dia_Clavado'] === dia)
+    );
+  });
+
   readonly ejecTotales = computed(() => {
-    const rows = this.ejecEdit();
+    const rows = this.ejecFiltrado();
     return {
       bandProg: rows.reduce((s, r) => s + Number(r['Bandejas_Programadas'] || 0), 0),
       esqProg: rows.reduce((s, r) => s + Number(r['Esquejes_Programados'] || 0), 0),
@@ -895,6 +912,33 @@ export class EnraizamientoComponent implements OnInit {
     });
   }
 
+  fijarPlano(): void {
+    this.saving.set(true);
+    this.api.fijarPlanoEnraizamiento(this.semSel()).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.msg.set('Plano fijado y congelado');
+        this.planoCache.clear();
+        this.cargarPlano(this.semSel());
+      },
+      error: (err) => { this.saving.set(false); this.msg.set(err?.error?.detail || 'Error al fijar plano'); },
+    });
+  }
+
+  reabrirPlano(): void {
+    this.saving.set(true);
+    this.api.reabrirPlanoEnraizamiento(this.semSel()).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.ejecEditMode.set(false);
+        this.msg.set('Plano reabierto en modo borrador');
+        this.planoCache.clear();
+        this.cargarPlano(this.semSel());
+      },
+      error: (err) => { this.saving.set(false); this.msg.set(err?.error?.detail || 'No se pudo reabrir'); },
+    });
+  }
+
   guardarEjecucion(): void {
     this.saving.set(true);
     this.api.guardarEjecucionEnraizamiento(this.semSel(), this.ejecEdit()).subscribe({
@@ -905,7 +949,7 @@ export class EnraizamientoComponent implements OnInit {
         this.cargarPlano(this.semSel());
         this.api.getEnraizamiento().subscribe(res => this.data.set(res));
       },
-      error: () => { this.saving.set(false); this.msg.set('Error al guardar ejecución'); },
+      error: (err) => { this.saving.set(false); this.msg.set(err?.error?.detail || 'Error al guardar ejecución'); },
     });
   }
 
@@ -944,6 +988,10 @@ export class EnraizamientoComponent implements OnInit {
         this.pdfBlobUrl = URL.createObjectURL(blob);
         this.pdfSafeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl));
         this.pdfModalOpen.set(true);
+        if (tipo === 'enraizamiento') {
+          this.planoCache.clear();
+          this.cargarPlano(this.semSel());
+        }
       },
       error: () => {
         this.pdfLoading.set(false);

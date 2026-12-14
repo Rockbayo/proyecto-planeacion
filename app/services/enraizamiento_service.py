@@ -3527,3 +3527,103 @@ def obtener_catalogo_variedades_enraizamiento(db: Session = None) -> tuple[list[
             session.close()
 
 
+_PLANO_CONGELADO_TABLE_READY = False
+
+
+def ensure_plano_congelado_table(db: Session) -> None:
+    """Crea de forma idempotente la tabla plano_enraizamiento_congelado si no existe."""
+    global _PLANO_CONGELADO_TABLE_READY
+    if _PLANO_CONGELADO_TABLE_READY:
+        return
+    try:
+        from app.models.models import PlanoEnraizamientoCongelado
+        PlanoEnraizamientoCongelado.__table__.create(bind=db.get_bind(), checkfirst=True)
+        _PLANO_CONGELADO_TABLE_READY = True
+    except Exception as exc:
+        logger.warning(f"No se pudo verificar tabla plano_enraizamiento_congelado: {exc}")
+
+
+def obtener_plano_congelado(semana: str, db: Session) -> dict | None:
+    """Retorna el snapshot congelado del Plano Operativo para la semana si existe."""
+    import json
+    from app.models.models import PlanoEnraizamientoCongelado
+    ensure_plano_congelado_table(db)
+    sem_norm = normalizar_codigo_semana(semana)
+    row = db.query(PlanoEnraizamientoCongelado).filter(
+        PlanoEnraizamientoCongelado.semana_enraizamiento == sem_norm
+    ).first()
+    if not row:
+        return None
+    det = json.loads(row.plano_json or "[]")
+    res_d = json.loads(row.resumen_diario_json or "[]")
+    return {
+        "semana_enraizamiento": row.semana_enraizamiento,
+        "semana_siembra_label": row.semana_siembra_label or "",
+        "semana_cosecha_label": row.semana_cosecha_label or "",
+        "temporada": row.temporada or "Regular",
+        "kpis": json.loads(row.kpis_json or "{}"),
+        "df_plano_detallado": pd.DataFrame(det),
+        "df_resumen_diario": pd.DataFrame(res_d),
+        "resumen_mano_obra": json.loads(row.resumen_mano_obra_json or "{}"),
+        "congelado_por": row.congelado_por or "",
+        "fecha_congelado": row.fecha_congelado or "",
+    }
+
+
+def guardar_plano_congelado(semana: str, plano: dict, actor: str, db: Session) -> dict:
+    """Guarda o actualiza el snapshot inmutable del Plano Operativo para la semana."""
+    import json
+    from app.models.models import PlanoEnraizamientoCongelado
+    ensure_plano_congelado_table(db)
+    sem_norm = normalizar_codigo_semana(semana)
+
+    def _to_records(val):
+        if isinstance(val, pd.DataFrame):
+            return val.where(pd.notnull(val), None).to_dict(orient="records")
+        return list(val or [])
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    row = db.query(PlanoEnraizamientoCongelado).filter(
+        PlanoEnraizamientoCongelado.semana_enraizamiento == sem_norm
+    ).first()
+    if not row:
+        row = PlanoEnraizamientoCongelado(semana_enraizamiento=sem_norm)
+        db.add(row)
+    row.semana_siembra_label = str(plano.get("semana_siembra_label") or "")
+    row.semana_cosecha_label = str(plano.get("semana_cosecha_label") or "")
+    row.temporada = str(plano.get("temporada") or "Regular")
+    row.kpis_json = json.dumps(plano.get("kpis") or {}, default=str)
+    row.plano_json = json.dumps(_to_records(plano.get("df_plano_detallado")), default=str)
+    row.resumen_diario_json = json.dumps(_to_records(plano.get("df_resumen_diario")), default=str)
+    row.resumen_mano_obra_json = json.dumps(plano.get("resumen_mano_obra") or {}, default=str)
+    row.congelado_por = actor
+    row.fecha_congelado = now_str
+    db.commit()
+    return {"semana": sem_norm, "fecha_congelado": now_str, "congelado_por": actor}
+
+
+def eliminar_plano_congelado(semana: str, db: Session) -> bool:
+    """Elimina el snapshot congelado (solo para reapertura autorizada)."""
+    from app.models.models import PlanoEnraizamientoCongelado
+    ensure_plano_congelado_table(db)
+    sem_norm = normalizar_codigo_semana(semana)
+    deleted = db.query(PlanoEnraizamientoCongelado).filter(
+        PlanoEnraizamientoCongelado.semana_enraizamiento == sem_norm
+    ).delete(synchronize_session=False)
+    db.commit()
+    return bool(deleted)
+
+
+def es_semana_aprobada(semana: str, df_inv: pd.DataFrame, db: Session) -> bool:
+    """Determina si la semana ya fue cerrada/aprobada en inventario o cierre_enraizamiento."""
+    if isinstance(df_inv, pd.DataFrame) and not df_inv.empty and "Estado_Aprobacion" in df_inv.columns:
+        if df_inv["Estado_Aprobacion"].astype(str).str.contains("Aprobado", case=False, na=False).any():
+            return True
+    try:
+        from app.models.models import CierreEnraizamiento
+        sem_int = int(normalizar_codigo_semana(semana))
+        return db.query(CierreEnraizamiento).filter(CierreEnraizamiento.semana_enraizamiento == sem_int).first() is not None
+    except Exception:
+        return False
+
+
