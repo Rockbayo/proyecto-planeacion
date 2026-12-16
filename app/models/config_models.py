@@ -153,6 +153,7 @@ class OperacionGobernanzaConfig(Base):
     semanas_piedra = Column(Integer, nullable=False, default=24)
     buffer_cap_pct = Column(Float, nullable=False, default=105.0)
     tolerancia_cancelacion_pct = Column(Float, nullable=False, default=5.0)
+    tolerancia_sobrecupo_pct = Column(Float, nullable=False, default=15.0)
     umbral_diferencia_despreciable = Column(Float, nullable=False, default=500.0)
     minimo_compensacion_esquejes = Column(Float, nullable=False, default=5200.0)
 

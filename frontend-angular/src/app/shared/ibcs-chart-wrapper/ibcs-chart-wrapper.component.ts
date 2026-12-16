@@ -6,6 +6,7 @@ import type { EChartsOption } from 'echarts';
   selector: 'app-ibcs-chart-wrapper',
   standalone: true,
   imports: [NgxEchartsDirective],
+  host: { '[attr.title]': 'null' },
   template: `
     <div class="apex-card chart-card">
       <div class="chart-header">
@@ -18,6 +19,7 @@ import type { EChartsOption } from 'echarts';
       <div
         echarts
         [options]="options"
+        [initOpts]="{ renderer: 'svg' }"
         [autoResize]="true"
         [style.height.px]="height > 0 ? height : null"
         class="chart-canvas"

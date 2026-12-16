@@ -6,7 +6,7 @@ import { Subject, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
-import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { crispTooltip, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -59,8 +59,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <button type="button" [class.active]="tab() === 'catalogo'" (click)="tab.set('catalogo')">Catálogo Maestro (A/B)</button>
           <button type="button" [class.active]="tab() === 'siembra'" (click)="abrirTabSiembra()">Siembra Actual &amp; Cédulas</button>
         </div>
-        @if (tab() === 'siembra') {
-          <div class="tab-tools">
+        <div class="tab-tools">
+          <button type="button" class="apex-btn" (click)="abrirBloque07()" title="Registrar siembras manuales en Bloque 07 (8 camas adicionales)">
+            Bloque 07 (8 camas)
+          </button>
+          @if (tab() === 'siembra') {
             @if (cedulasData(); as cd) {
               <span class="tab-meta" [title]="'Archivo: ' + (cd.ultima_carga_archivo || '-')">
                 Últ. carga: <strong>{{ cd.ultima_carga_fecha || '-' }}</strong>
@@ -73,8 +76,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               ↑ Cargar Siembra Actual
               <input type="file" accept=".xlsx,.xls" (change)="onSiembraFile($event)" hidden />
             </label>
-          </div>
-        }
+          }
+        </div>
       </div>
 
       @if (tab() === 'resumen') {
@@ -309,6 +312,97 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           </div>
         }
       }
+
+      @if (b07ModalOpen()) {
+        <div class="pdf-modal-backdrop" (click)="b07ModalOpen.set(false)">
+          <div class="pdf-modal" style="max-width: 920px;" (click)="$event.stopPropagation()">
+            <div class="pdf-modal-head">
+              <div>
+                <h3 class="card-title">Bloque 07 — Registro Manual de Siembras (8 camas adicionales)</h3>
+                <p class="card-sub" style="margin: 0;">
+                  Ocupadas: <strong>{{ b07Data()?.ocupadas || 0 }} / 8</strong> · Se suman a la proyección de cosecha sin restar de las 1.120 camas comerciales.
+                </p>
+              </div>
+              <div class="head-tools">
+                @if (b07Msg()) { <app-status-badge [label]="b07Msg()" status="optimal" [dot]="true" /> }
+                <button type="button" class="apex-btn" (click)="b07ModalOpen.set(false)">Cerrar</button>
+              </div>
+            </div>
+
+            <div class="b07-form">
+              <label class="b07-fld">
+                <span>Cama (1–8)</span>
+                <select class="apex-select" [ngModel]="b07Cama()" (ngModelChange)="b07Cama.set(+$event)">
+                  @for (n of [1,2,3,4,5,6,7,8]; track n) { <option [value]="n">Cama {{ n }}</option> }
+                </select>
+              </label>
+              <label class="b07-fld" style="min-width: 190px;">
+                <span>Variedad</span>
+                <select class="apex-select" [ngModel]="b07VariedadId()" (ngModelChange)="b07VariedadId.set(+$event)">
+                  <option [value]="0">Seleccionar variedad...</option>
+                  @for (v of b07Data()?.variedades || []; track v.id) {
+                    <option [value]="v.id">{{ v.nombre }} ({{ v.flor }})</option>
+                  }
+                </select>
+              </label>
+              <label class="b07-fld">
+                <span>Fecha Siembra</span>
+                <input type="date" class="apex-input" [ngModel]="b07Fecha()" (ngModelChange)="b07Fecha.set($event)" />
+              </label>
+              <label class="b07-fld">
+                <span>Plantas</span>
+                <input type="number" min="1" step="100" class="apex-input" style="width: 105px;" [ngModel]="b07Plantas()" (ngModelChange)="b07Plantas.set(+$event)" />
+              </label>
+              <label class="b07-fld">
+                <span>Área (m²)</span>
+                <input type="number" min="0" step="0.1" class="apex-input" style="width: 95px;" [ngModel]="b07Area()" (ngModelChange)="b07Area.set(+$event)" />
+              </label>
+              <button type="button" class="apex-btn primary" [disabled]="b07Saving()" (click)="registrarSiembraB07()">
+                {{ b07Saving() ? 'Guardando...' : '+ Registrar' }}
+              </button>
+            </div>
+
+            <div class="apex-table-wrap" style="max-height: 360px; overflow-y: auto;">
+              <table class="apex-table censo-table">
+                <thead>
+                  <tr>
+                    <th>Cama</th>
+                    <th>Estado</th>
+                    <th>Variedad</th>
+                    <th>Flor / Color</th>
+                    <th>Fecha Siembra</th>
+                    <th class="num">Plantas</th>
+                    <th class="num">Área (m²)</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of b07Data()?.camas || []; track row.cama + '-' + (row.siembra_id || 'empty')) {
+                    <tr>
+                      <td><strong>Cama {{ row.cama }}</strong></td>
+                      <td>
+                        <app-status-badge [label]="row.ocupada ? 'En Producción' : 'Libre'" [status]="row.ocupada ? 'optimal' : 'warning'" [dot]="true" />
+                      </td>
+                      <td><strong>{{ row.variedad || '-' }}</strong></td>
+                      <td>{{ row.ocupada ? (row.flor + ' · ' + row.color) : '-' }}</td>
+                      <td>{{ row.fecha_siembra || '-' }}</td>
+                      <td class="num tabular-nums">{{ row.ocupada ? fmtInt(row.plantas_sembradas) : '-' }}</td>
+                      <td class="num tabular-nums">{{ row.area_m2 > 0 ? row.area_m2.toFixed(1) : '-' }}</td>
+                      <td>
+                        @if (row.ocupada && row.siembra_id) {
+                          <button type="button" class="mini-btn" [disabled]="b07Saving()" (click)="finalizarSiembraB07(row.siembra_id)">Finalizar</button>
+                        } @else {
+                          <button type="button" class="mini-btn" (click)="b07Cama.set(row.cama)">Usar</button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      }
     } @else {
       <div class="apex-card loading-box">Cargando capacidad y maestro de camas...</div>
     }
@@ -407,6 +501,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       display: flex; flex-direction: column; gap: 10px;
     }
     .pdf-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .b07-form {
+      display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap;
+      padding: 10px 12px; border: 1px solid var(--apex-border); border-radius: 8px;
+      background: var(--apex-muted); margin-bottom: 12px;
+    }
+    .b07-fld {
+      display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--apex-muted-fg);
+      span { font-weight: 600; }
+    }
     .cedulas-grid-preview {
       flex: 1; overflow-y: auto; display: grid;
       grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
@@ -487,14 +590,14 @@ export class CapacidadOcupacionComponent implements OnInit {
     const minIdx = rows.reduce((best, r, i) => Number(r['Camas_Ocupadas'] ?? 0) < Number(rows[best]['Camas_Ocupadas'] ?? 0) ? i : best, 0);
 
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
       grid: { left: 48, right: 20, top: 42, bottom: 26 },
       xAxis: { type: 'category', data: rows.map(r => r['Semana_Label']), axisLabel: { color: axisClr, fontSize: 9.5, interval: 3 } },
       yAxis: { type: 'value', min: yMin, max: yMax, axisLabel: { color: axisClr }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
         {
-          name: 'Camas Ocupadas (Con Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (v: any, p: any) => (p.dataIndex === minIdx ? 6 : 0),
+          name: 'Camas Ocupadas (Con Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === minIdx ? 6 : 0),
           lineStyle: { color: dark ? '#60a5fa' : '#1c2541', width: 2.5 }, areaStyle: { opacity: 0.14, color: dark ? '#60a5fa' : '#1c2541' },
           label: {
             show: true,
@@ -508,7 +611,7 @@ export class CapacidadOcupacionComponent implements OnInit {
           data: rows.map(r => Math.round(Number(r['Camas_Ocupadas'] ?? 0))),
         },
         {
-          name: 'Demanda Bruta (Sin Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (v: any, p: any) => (p.dataIndex === picoIdx ? 6 : 0),
+          name: 'Demanda Bruta (Sin Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === picoIdx ? 6 : 0),
           lineStyle: { color: '#94a3b8', width: 1.5, type: 'dotted' },
           itemStyle: { color: '#f59e0b' },
           label: {
@@ -535,7 +638,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     const axisClr = dark ? '#8b94a3' : '#475569';
     const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
       grid: { left: 48, right: 20, top: 34, bottom: 26 },
       xAxis: { type: 'category', data: rows.map(r => 'Bloque ' + r['Bloque']), axisLabel: { color: axisClr } },
@@ -802,5 +905,69 @@ export class CapacidadOcupacionComponent implements OnInit {
     a.download = 'maestro_camas.csv';
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  readonly b07ModalOpen = signal(false);
+  readonly b07Data = signal<{ camas: any[]; variedades: any[]; ocupadas: number; total_camas: number } | null>(null);
+  readonly b07Saving = signal(false);
+  readonly b07Msg = signal('');
+  readonly b07Cama = signal(1);
+  readonly b07VariedadId = signal(0);
+  readonly b07Fecha = signal(new Date().toISOString().slice(0, 10));
+  readonly b07Plantas = signal(5200);
+  readonly b07Area = signal(0);
+
+  abrirBloque07(): void {
+    this.b07Msg.set('');
+    this.b07ModalOpen.set(true);
+    this.cargarBloque07();
+  }
+
+  cargarBloque07(): void {
+    this.api.getBloque07().subscribe({
+      next: (res) => this.b07Data.set(res),
+      error: () => this.b07Msg.set('Error cargando Bloque 07'),
+    });
+  }
+
+  registrarSiembraB07(): void {
+    if (!this.b07VariedadId() || this.b07Plantas() <= 0 || !this.b07Fecha()) {
+      this.b07Msg.set('Completa variedad, fecha y plantas');
+      return;
+    }
+    this.b07Saving.set(true);
+    this.b07Msg.set('');
+    this.api.registrarBloque07({
+      cama: this.b07Cama(),
+      variedad_id: this.b07VariedadId(),
+      fecha_siembra: this.b07Fecha(),
+      plantas_sembradas: this.b07Plantas(),
+      area_m2: Number(this.b07Area() || 0),
+    }).subscribe({
+      next: () => {
+        this.b07Saving.set(false);
+        this.b07Msg.set('Siembra registrada y proyectada');
+        this.cargarBloque07();
+      },
+      error: (err) => {
+        this.b07Saving.set(false);
+        this.b07Msg.set(err?.error?.detail || 'Error al registrar');
+      },
+    });
+  }
+
+  finalizarSiembraB07(siembraId: number): void {
+    this.b07Saving.set(true);
+    this.api.finalizarBloque07(siembraId).subscribe({
+      next: () => {
+        this.b07Saving.set(false);
+        this.b07Msg.set('Cama finalizada');
+        this.cargarBloque07();
+      },
+      error: (err) => {
+        this.b07Saving.set(false);
+        this.b07Msg.set(err?.error?.detail || 'Error al finalizar');
+      },
+    });
   }
 }

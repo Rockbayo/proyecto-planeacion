@@ -174,6 +174,20 @@ export class SopApiService {
     );
   }
 
+  getBloque07(): Observable<{ camas: any[]; variedades: any[]; ocupadas: number; total_camas: number }> {
+    return this.http.get<{ camas: any[]; variedades: any[]; ocupadas: number; total_camas: number }>(
+      `${this.baseUrl}/capacidad/bloque07`
+    );
+  }
+
+  registrarBloque07(payload: { cama: number; variedad_id: number; fecha_siembra: string; plantas_sembradas: number; area_m2: number }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/capacidad/bloque07/registrar`, payload);
+  }
+
+  finalizarBloque07(siembra_id: number): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/capacidad/bloque07/finalizar`, { siembra_id });
+  }
+
   getEnraizamiento(): Observable<any> {
     return this.cachedGet<any>(`${this.baseUrl}/enraizamiento`);
   }
@@ -202,6 +216,13 @@ export class SopApiService {
 
   getEnraizamientoHistorico(tipoRegistro: string): Observable<any> {
     return this.cachedGet<any>(`${this.baseUrl}/enraizamiento/historico?tipo_registro=${encodeURIComponent(tipoRegistro)}`);
+  }
+
+  getProyeccionManoObra(semanaBase?: string, horizonte = 4): Observable<any> {
+    const params = new URLSearchParams();
+    if (semanaBase) params.set('semana_base', semanaBase);
+    params.set('horizonte', String(Math.min(4, Math.max(1, horizonte))));
+    return this.http.get<any>(`${this.baseUrl}/enraizamiento/proyeccion-mano-obra?${params.toString()}`);
   }
 
   corregirHistoricoEnraizamiento(tipoRegistro: string, semana: string, rows: any[]): Observable<any> {
@@ -444,5 +465,11 @@ export class SopApiService {
     const form = new FormData();
     form.append('file', file);
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/pedido/upload`, form);
+  }
+
+  uploadPresupuesto(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/presupuesto/upload`, form);
   }
 }

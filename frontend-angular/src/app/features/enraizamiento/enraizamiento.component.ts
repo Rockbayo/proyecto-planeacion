@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
+import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -55,6 +55,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               }
             </select>
             <app-status-badge [label]="'Siembra ' + pd.semana_siembra + ' · Cosecha ' + pd.semana_cosecha" status="sealed" [dot]="true" />
+            <button type="button" class="apex-btn" (click)="abrirProyeccionManoObra()">Proyección M.O. (4 sem.)</button>
           </div>
         }
       </div>
@@ -70,17 +71,25 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               <div class="head-tools">
                 @if (msg()) { <app-status-badge [label]="msg()" status="optimal" [dot]="true" /> }
                 <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / flor..." [ngModel]="invQuery()" (ngModelChange)="invQuery.set($event)" />
-                <button type="button" class="apex-btn" [class.primary]="invEditMode()" (click)="invEditMode.set(!invEditMode())">
-                  {{ invEditMode() ? 'Bloquear Edición' : 'Habilitar Edición' }}
-                </button>
-                @if (invEditMode()) {
-                  <button type="button" class="apex-btn" [disabled]="saving()" (click)="cargarPlano(semSel(), true, false)">Recargar del Plano</button>
+                <label class="apex-toggle" [class.disabled]="bloqueoInventarioAnterior()" title="Habilitar / bloquear edición de inventario">
+                  <input type="checkbox" [checked]="invEditMode()" [disabled]="bloqueoInventarioAnterior()" (change)="invEditMode.set($any($event.target).checked)" />
+                  <span class="apex-toggle-track"></span>
+                  <span class="apex-toggle-lbl">Edición</span>
+                </label>
+                @if (invEditMode() && !bloqueoInventarioAnterior()) {
+                  <button type="button" class="apex-btn" [disabled]="saving()" (click)="copiarRecepcionDelPlano()" title="Llena la columna Recibido igual a Prog. Plano">Recibido = Plan</button>
+                  <button type="button" class="apex-btn" [disabled]="saving()" (click)="cargarPlano(semSel(), true, false)" title="Descarta cambios y reinicia la tabla desde S&amp;OP">Reiniciar Tabla</button>
                   <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarInventario()">
                     {{ saving() ? 'Guardando...' : 'Guardar Recepción' }}
                   </button>
                 }
               </div>
             </div>
+            @if (bloqueoInventarioAnterior()) {
+              <div class="sop-alert-bar" style="border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.10); color: #fca5a5;">
+                Bloqueo secuencial: debes registrar y aprobar la ejecución de la semana <strong>{{ fmtSem(semanaAnteriorPendiente()) }}</strong> antes de cargar o actualizar el inventario de <strong>{{ fmtSem(semSel()) }}</strong>.
+              </div>
+            }
             @if (compensacionActiva() > 0) {
               <div class="sop-alert-bar">Compensación Automática Activa: se ajustaron {{ fmtInt(compensacionActiva()) }} esquejes en módulos de camas completas (5.200) respetando Flor y Color.</div>
             }
@@ -90,7 +99,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <tr>
                     <th>Flor</th><th>Color</th><th>Variedad</th><th class="num">Prog. Plano</th>
                     <th class="num">Stock Frío</th><th class="num">Recibido</th><th class="num">Bajas</th>
-                    <th class="num">Total Disp.</th><th class="num">Diferencia</th><th class="num">Compens.</th><th class="num">Reprog. +1W</th><th>Estado</th><th>Observaciones</th>
+                    <th class="num">Total Disp.</th><th class="num">Diferencia</th><th class="num">Compens.</th><th class="num">Reprog. +1W</th><th class="num">Retener Frío +1W</th><th class="num">Descarte Sug.</th><th>Estado</th><th>Observaciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -100,7 +109,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td class="apex-meta-cell">{{ r['Color'] || '-' }}</td>
                       <td><strong>{{ r['Variedad'] }}</strong></td>
                       <td class="num">{{ fmtInt(r['Esquejes_Requeridos']) }}</td>
-                      @if (invEditMode()) {
+                      @if (invEditMode() && !bloqueoInventarioAnterior()) {
                         <td class="num"><input type="number" class="apex-cell-input num-inp" [class.apex-zero]="!(+r['Stock_Cuarto_Frio'])" [(ngModel)]="r['Stock_Cuarto_Frio']" /></td>
                         <td class="num"><input type="number" class="apex-cell-input num-inp" [class.apex-zero]="!(+r['Esquejes_Recepcion'])" [(ngModel)]="r['Esquejes_Recepcion']" /></td>
                         <td class="num"><input type="number" class="apex-cell-input num-inp" [class.apex-zero]="!(+r['Bajas_Descartes'])" [(ngModel)]="r['Bajas_Descartes']" /></td>
@@ -115,8 +124,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       </td>
                       <td class="num" [class.apex-zero]="!(r['Compensacion_Volumen'])">{{ fmtInt(r['Compensacion_Volumen']) }}</td>
                       <td class="num" [class.apex-zero]="!(r['Reprogramado_Siguiente_Semana'])">{{ fmtInt(r['Reprogramado_Siguiente_Semana']) }}</td>
+                      <td class="num" [class.apex-zero]="!(r['Retener_Frio_1W'])" [style.color]="(r['Retener_Frio_1W'] || 0) > 0 ? '#60a5fa' : ''">{{ fmtInt(r['Retener_Frio_1W']) }}</td>
+                      <td class="num" [class.apex-zero]="!(r['Descarte_Sugerido_Frio'])" [style.color]="(r['Descarte_Sugerido_Frio'] || 0) > 0 ? 'var(--ibcs-critical)' : ''">{{ fmtInt(r['Descarte_Sugerido_Frio']) }}</td>
                       <td><app-status-badge [title]="r['Estado_Disponibilidad'] || ''" [label]="shortEstado(r['Estado_Disponibilidad'])" [status]="(r['Diferencia_Saldo'] || 0) >= 0 && !(r['Reprogramado_Siguiente_Semana'] > 0) ? 'optimal' : 'warning'" /></td>
-                      @if (invEditMode()) {
+                      @if (invEditMode() && !bloqueoInventarioAnterior()) {
                         <td><input type="text" class="apex-cell-input txt-inp" placeholder="Nota..." [(ngModel)]="r['Observaciones']" /></td>
                       } @else {
                         <td class="apex-meta-cell" [class.apex-zero]="!r['Observaciones']">{{ r['Observaciones'] || '-' }}</td>
@@ -135,6 +146,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <td class="num">{{ fmtInt(invTotales().dif) }}</td>
                     <td class="num">{{ fmtInt(invTotales().comp) }}</td>
                     <td class="num">{{ fmtInt(invTotales().reprog) }}</td>
+                    <td class="num">{{ fmtInt(invTotales().retenerFrio) }}</td>
+                    <td class="num">{{ fmtInt(invTotales().descarteSug) }}</td>
                     <td colspan="2"></td>
                   </tr>
                 </tfoot>
@@ -154,6 +167,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             </div>
           } @else {
             <div class="apex-card full-card">
+              @if (bloqueoInventarioAnterior() && estadoSemana() === 'BORRADOR_PLANO') {
+                <div class="warn-item warn" style="margin-bottom:8px;">
+                  Bloqueo secuencial: debes aprobar la semana <strong>{{ fmtSem(semanaAnteriorPendiente()) }}</strong> y confirmar el inventario de <strong>{{ fmtSem(semSel()) }}</strong> antes de fijar el plano operativo.
+                </div>
+              }
               <div class="cat-head" style="margin-bottom: 6px;">
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                   <h3 class="card-title">Plano Operativo &amp; Ejecución ({{ fmtSem(semSel()) }})</h3>
@@ -164,30 +182,25 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   @if (msg()) { <app-status-badge [label]="msg()" status="optimal" [dot]="true" /> }
                 </div>
                 <div class="head-tools">
-                  <select class="apex-select" [ngModel]="filtroFlorP2()" (ngModelChange)="filtroFlorP2.set($event)">
-                    <option value="">Todas las flores</option>
-                    @for (fl of floresPlano(); track fl) { <option [value]="fl">{{ fl }}</option> }
-                  </select>
-                  <select class="apex-select" [ngModel]="filtroDiaP2()" (ngModelChange)="filtroDiaP2.set($event)">
-                    <option value="">Todos los días</option>
-                    @for (d of diasPlano(); track d) { <option [value]="d">{{ d }}</option> }
-                  </select>
                   @if (estadoSemana() === 'BORRADOR_PLANO') {
-                    <button type="button" class="apex-btn" [disabled]="saving()" (click)="fijarPlano()">Fijar Plano</button>
-                    <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">
+                    <button type="button" class="apex-btn" [disabled]="saving() || bloqueoInventarioAnterior() || !planoData()?.inventario_guardado" (click)="fijarPlano()" [title]="bloqueoInventarioAnterior() ? 'Debes aprobar la semana anterior y registrar el inventario primero' : 'Fijar y congelar el plano'">Fijar Plano</button>
+                    <button type="button" class="apex-btn primary" [disabled]="pdfLoading() || bloqueoInventarioAnterior() || !planoData()?.inventario_guardado" (click)="abrirVistaPreviaPdf('enraizamiento')" [title]="bloqueoInventarioAnterior() ? 'Debes aprobar la semana anterior y registrar el inventario primero' : 'Fijar plano y generar PDF'">
                       {{ pdfLoading() ? 'Generando PDF...' : 'Fijar e Imprimir PDF' }}
                     </button>
                   } @else if (estadoSemana() === 'FIJADO') {
-                    <button type="button" class="apex-btn" [class.primary]="ejecEditMode()" (click)="ejecEditMode.set(!ejecEditMode())">
-                      {{ ejecEditMode() ? 'Bloquear Edición' : 'Habilitar Edición' }}
-                    </button>
+                    <label class="apex-toggle" title="Habilitar / bloquear edición de ejecución">
+                      <input type="checkbox" [checked]="ejecEditMode()" (change)="ejecEditMode.set($any($event.target).checked)" />
+                      <span class="apex-toggle-track"></span>
+                      <span class="apex-toggle-lbl">Edición</span>
+                    </label>
                     @if (ejecEditMode()) {
-                      <button type="button" class="apex-btn" (click)="showAddExtra.set(!showAddExtra())">+ Variedad Extra</button>
-                      <button type="button" class="apex-btn" [disabled]="saving()" (click)="guardarEjecucion()">Guardar Ejecución</button>
+                      <button type="button" class="apex-btn" (click)="showAddExtra.set(!showAddExtra())" title="Agregar variedad extra a la planilla">+ Variedad</button>
+                      <button type="button" class="apex-btn" [disabled]="saving()" (click)="guardarEjecucion()" title="Guarda avance parcial sin cerrar la semana">Guardar Borrador</button>
+                      <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="aprobarEjecucion()" title="Cierra la semana y descuenta el inventario">Aprobar y Cerrar</button>
+                    } @else {
+                      <button type="button" class="apex-btn" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">PDF</button>
+                      <button type="button" class="apex-btn" [disabled]="saving()" (click)="reabrirPlano()" title="Descongela el plano para recalcularlo">Reabrir</button>
                     }
-                    <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="aprobarEjecucion()">Aprobar y Descontar</button>
-                    <button type="button" class="apex-btn" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">PDF</button>
-                    <button type="button" class="apex-btn" [disabled]="saving()" (click)="reabrirPlano()" title="Descongela el plano para recalcularlo">Reabrir Plano</button>
                   } @else {
                     <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">
                       {{ pdfLoading() ? 'Generando PDF...' : 'Vista Previa / PDF' }}
@@ -206,7 +219,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <tr><th>Flor</th><th>Color</th><th>Variedad</th><th>Bloque</th><th>Día</th><th class="num">Esquejes</th><th class="num">Bandejas</th><th class="num">Camas</th><th class="num">Tallos Esp.</th><th>Decisión S&amp;OP</th><th>Verificación</th></tr>
                     </thead>
                     <tbody>
-                      @for (p of planoDetalladoFiltrado(); track $index) {
+                      @for (p of planoDetallado(); track $index) {
                         <tr>
                           <td>{{ p['Flor'] }}</td>
                           <td>{{ p['Color'] }}</td>
@@ -224,7 +237,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tbody>
                     <tfoot>
                       <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
-                        <td colspan="5"><strong>Total ({{ planoDetalladoFiltrado().length }} lotes)</strong></td>
+                        <td colspan="5"><strong>Total ({{ planoDetallado().length }} lotes)</strong></td>
                         <td class="num">{{ fmtInt(planoTotales().esq) }}</td>
                         <td class="num">{{ fmtInt(planoTotales().band) }}</td>
                         <td class="num">{{ fmtDec1(planoTotales().camas) }}</td>
@@ -263,12 +276,22 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       </tr>
                     </thead>
                     <tbody>
-                      @for (e of ejecFiltrado(); track $index) {
+                      @for (e of ejecEdit(); track $index) {
                         <tr>
                           <td class="apex-meta-cell">{{ e['Dia_Clavado'] || '-' }}</td>
                           <td class="apex-meta-cell">{{ e['Flor'] }}</td>
                           <td><strong>{{ e['Variedad'] }}</strong></td>
-                          <td class="apex-meta-cell">{{ e['Bloque_Destino'] || '-' }}</td>
+                          @if (ejecEditMode() && estadoSemana() === 'FIJADO') {
+                            <td>
+                              <select class="apex-select" [(ngModel)]="e['Bloque_Destino']" style="min-width: 105px;">
+                                @for (blk of bloquesDisponibles; track blk) {
+                                  <option [value]="blk">{{ blk }}</option>
+                                }
+                              </select>
+                            </td>
+                          } @else {
+                            <td class="apex-meta-cell">{{ e['Bloque_Destino'] || '-' }}</td>
+                          }
                           <td class="num" [class.apex-zero]="!(e['Bandejas_Programadas'])">{{ fmtInt(e['Bandejas_Programadas']) }}</td>
                           <td class="num" [class.apex-zero]="!(e['Esquejes_Programados'])">{{ fmtInt(e['Esquejes_Programados']) }}</td>
                           <td class="num" [class.apex-zero]="!(e['Bandejas_Reales'])">{{ fmtInt(e['Bandejas_Reales']) }}</td>
@@ -283,7 +306,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tbody>
                     <tfoot>
                       <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
-                        <td colspan="4"><strong>Total ({{ ejecFiltrado().length }} lotes)</strong></td>
+                        <td colspan="4"><strong>Total ({{ ejecEdit().length }} lotes)</strong></td>
                         <td class="num">{{ fmtInt(ejecTotales().bandProg) }}</td>
                         <td class="num">{{ fmtInt(ejecTotales().esqProg) }}</td>
                         <td class="num">{{ fmtInt(ejecTotales().bandReal) }}</td>
@@ -306,16 +329,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 <p class="card-sub" style="margin-bottom: 0;">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>
               </div>
               <div class="head-tools">
-                @if (!trasplanteData()?.['error_siembra']) {
-                  <select class="apex-select" [ngModel]="filtroFlorS()" (ngModelChange)="filtroFlorS.set($event)">
-                    <option value="">Todas las flores</option>
-                    @for (fl of floresSiembra(); track fl) { <option [value]="fl">{{ fl }}</option> }
-                  </select>
-                  <select class="apex-select" [ngModel]="filtroDiaS()" (ngModelChange)="filtroDiaS.set($event)">
-                    <option value="">Todos los días</option>
-                    @for (d of diasSiembra(); track d) { <option [value]="d">{{ d }}</option> }
-                  </select>
-                }
                 <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('siembra')">
                   {{ pdfLoading() ? 'Generando PDF...' : 'Vista Previa / Plano Siembra PDF' }}
                 </button>
@@ -327,13 +340,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               </div>
             }
             <div class="apex-table-wrap scroll-body">
-              @if (!trasplanteData()?.['error_siembra'] && siembraFiltrada().length > 0) {
+              @if (!trasplanteData()?.['error_siembra'] && siembraRows().length > 0) {
                 <table class="apex-table compact-tbl">
                   <thead>
-                    <tr><th>Día</th><th>Bloque</th><th>Flor</th><th>Color</th><th>Variedad</th><th class="num">Bandejas</th><th class="num">Plántulas</th><th class="num">Camas</th><th>Enraiz.</th><th>Cosecha</th></tr>
+                    <tr><th>Día</th><th>Bloque</th><th>Flor</th><th>Color</th><th>Variedad</th><th class="num">Bandejas</th><th class="num">Plántulas</th><th class="num">Camas (5.2k)</th><th class="num">Camas Físicas</th><th>Enraiz.</th><th>Cosecha</th></tr>
                   </thead>
                   <tbody>
-                    @for (s of siembraFiltrada(); track $index) {
+                    @for (s of siembraRows(); track $index) {
                       <tr>
                         <td>{{ s['Dia_Programado'] || s['Dia_Tentativo'] || '-' }}</td>
                         <td><strong>{{ s['Bloque_Destino'] || '-' }}</strong></td>
@@ -342,7 +355,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         <td><strong>{{ s['Variedad'] }}</strong></td>
                         <td class="num">{{ fmtInt(s['Bandejas_112']) }}</td>
                         <td class="num">{{ fmtInt(s['Plantas_Sembradas'] || s['Esquejes']) }}</td>
-                        <td class="num">{{ fmtInt(s['Camas_Campo']) }}</td>
+                        <td class="num">{{ fmtDec1(s['Camas_Campo']) }}</td>
+                        <td class="num" [title]="'Capacidad bloque: ' + fmtInt(s['Esquejes_Cama_Bloque'] || 5200) + ' esq/cama'">{{ fmtDec1(s['Camas_Fisicas'] || s['Camas_Campo']) }}</td>
                         <td>{{ fmtSem(s['Semana_Enraizamiento']) }}</td>
                         <td>{{ fmtSem(s['Semana_Cosecha']) }}</td>
                       </tr>
@@ -350,10 +364,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tbody>
                   <tfoot>
                     <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
-                      <td colspan="5"><strong>Total ({{ siembraFiltrada().length }} lotes)</strong></td>
+                      <td colspan="5"><strong>Total ({{ siembraRows().length }} lotes)</strong></td>
                       <td class="num">{{ fmtInt(siembraTotales().band) }}</td>
                       <td class="num">{{ fmtInt(siembraTotales().plantas) }}</td>
                       <td class="num">{{ fmtDec1(siembraTotales().camas) }}</td>
+                      <td class="num">{{ fmtDec1(siembraTotales().camasFisicas) }}</td>
                       <td colspan="2"></td>
                     </tr>
                   </tfoot>
@@ -406,9 +421,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <option value="">Todas las variedades</option>
                   @for (v of histData()?.variedades || []; track v) { <option [value]="v">{{ v }}</option> }
                 </select>
-                <button type="button" class="apex-btn" [class.primary]="histEditMode()" (click)="histEditMode.set(!histEditMode())">
-                  {{ histEditMode() ? 'Cancelar Corrección' : 'Modo Corrección' }}
-                </button>
+                <label class="apex-toggle" title="Habilitar / deshabilitar modo corrección">
+                  <input type="checkbox" [checked]="histEditMode()" (change)="histEditMode.set($any($event.target).checked)" />
+                  <span class="apex-toggle-track"></span>
+                  <span class="apex-toggle-lbl">Corrección</span>
+                </label>
                 @if (histEditMode() && histSem()) {
                   <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarCorreccionHist()">Guardar Corrección</button>
                 }
@@ -441,6 +458,61 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           </div>
         </div>
       }
+      @if (moModalOpen()) {
+        <div class="pdf-modal-backdrop" (click)="moModalOpen.set(false)">
+          <div class="pdf-modal" style="height: auto; max-height: 82vh;" (click)="$event.stopPropagation()">
+            <div class="pdf-modal-head">
+              <div>
+                <h3 class="card-title">Proyección Semanal de Mano de Obra (Próximas 4 semanas)</h3>
+                <p class="card-sub" style="margin: 0;">Totales semanales teóricos S&amp;OP desde {{ fmtSem(semSel()) }} — exclusivo para programación de cuadrilla</p>
+              </div>
+              <div class="head-tools">
+                <button type="button" class="apex-btn" (click)="moModalOpen.set(false)">Cerrar</button>
+              </div>
+            </div>
+            <div style="padding: 14px; overflow: auto;">
+              @if (moLoading()) {
+                <div class="loading-box">Calculando proyección de mano de obra...</div>
+              } @else if (moRows().length > 0) {
+                <table class="apex-table compact-tbl">
+                  <thead>
+                    <tr>
+                      <th>Semana</th><th>Temporada</th><th class="num">Esquejes</th><th class="num">Bandejas</th>
+                      <th class="num">Camas</th><th class="num">Horas Req.</th><th class="num">Horas Disp.</th>
+                      <th class="num">Ops. Req.</th><th class="num">Cuadrilla Fija</th><th class="num">Brecha</th><th>Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (m of moRows(); track m['semana']) {
+                      <tr>
+                        <td><strong>{{ fmtSem(m['semana']) }}</strong></td>
+                        <td>{{ m['temporada'] }}</td>
+                        <td class="num">{{ fmtInt(m['total_esquejes']) }}</td>
+                        <td class="num">{{ fmtInt(m['total_bandejas']) }}</td>
+                        <td class="num">{{ fmtDec1(m['total_camas']) }}</td>
+                        <td class="num">{{ fmtDec1(m['horas_requeridas']) }}</td>
+                        <td class="num">{{ fmtDec1(m['horas_disponibles']) }}</td>
+                        <td class="num">{{ fmtDec1(m['operarios_requeridos']) }}</td>
+                        <td class="num">{{ fmtInt(m['operarios_fijos']) }}</td>
+                        <td class="num" [class.pos-val]="+m['brecha_operarios'] >= 0" [class.neg-val]="+m['brecha_operarios'] < 0">
+                          {{ +m['brecha_operarios'] > 0 ? '+' : '' }}{{ fmtDec1(m['brecha_operarios']) }}
+                        </td>
+                        <td>
+                          <app-status-badge
+                            [label]="m['estado']"
+                            [status]="m['estado'] === 'Capacidad Cubierta' ? 'optimal' : (m['estado'] === 'Requiere Refuerzo' ? 'critical' : 'warning')" />
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              } @else {
+                <div class="loading-box">No hay demanda proyectada para las próximas 4 semanas.</div>
+              }
+            </div>
+          </div>
+        </div>
+      }
       @if (pdfModalOpen()) {
         <div class="pdf-modal-backdrop" (click)="cerrarPdfVisor()">
           <div class="pdf-modal" (click)="$event.stopPropagation()">
@@ -451,7 +523,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               </div>
               <div class="head-tools">
                 <button type="button" class="apex-btn" (click)="imprimirPdfVisor()">Imprimir</button>
-                <button type="button" class="apex-btn primary" (click)="confirmarDescargaPdf()">Confirmar y Descargar PDF</button>
+                <button type="button" class="apex-btn primary" (click)="confirmarDescargaPdf()">Descargar PDF</button>
                 <button type="button" class="apex-btn" (click)="cerrarPdfVisor()">Cerrar</button>
               </div>
             </div>
@@ -537,11 +609,31 @@ export class EnraizamientoComponent implements OnInit {
   readonly tab = signal<'inventario' | 'plano' | 'trasplante' | 'historico'>('inventario');
   readonly planoData = signal<any>(null);
   readonly estadoSemana = computed<string>(() => this.planoData()?.estado_semana || 'SIN_INVENTARIO');
+  readonly bloqueoInventarioAnterior = computed<boolean>(() => Boolean(this.planoData()?.bloqueo_inventario_anterior));
+  readonly semanaAnteriorPendiente = computed<string>(() => String(this.planoData()?.semana_anterior_pendiente || ''));
+  readonly moModalOpen = signal(false);
+  readonly moLoading = signal(false);
+  readonly moRows = signal<any[]>([]);
   readonly trasplanteData = signal<any>(null);
   readonly semSel = signal('');
   readonly invEdit = signal<any[]>([]);
   readonly ejecEdit = signal<any[]>([]);
   readonly msg = signal('');
+  private msgTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private setMsg(text: string, autoClearMs = 5000): void {
+    if (this.msgTimer) {
+      clearTimeout(this.msgTimer);
+      this.msgTimer = null;
+    }
+    this.msg.set(text);
+    if (text && autoClearMs > 0) {
+      this.msgTimer = setTimeout(() => {
+        if (this.msg() === text) this.msg.set('');
+        this.msgTimer = null;
+      }, autoClearMs);
+    }
+  }
   readonly saving = signal(false);
   readonly invEditMode = signal(false);
   readonly ejecEditMode = signal(false);
@@ -580,17 +672,13 @@ export class EnraizamientoComponent implements OnInit {
   opAprendizaje = 0;
   rendFijo = 2500;
   modoPlan = 'Normal (Según Plan Semanal)';
-  baseCapacidad = 'bloque';
-  readonly filtroFlorP2 = signal('');
-  readonly filtroDiaP2 = signal('');
+  baseCapacidad = 'std_5200';
+  readonly bloquesDisponibles = ['Bloque 01', 'Bloque 02', 'Bloque 03', 'Bloque 04', 'Bloque 05', 'Bloque 06'];
 
   readonly showAddExtra = signal(false);
   extraVar = '';
   extraDia = 'Lunes';
   extraEsquejes = 5200;
-
-  readonly filtroFlorS = signal('');
-  readonly filtroDiaS = signal('');
 
   readonly histData = signal<any>(null);
   readonly histTipo = signal('Cierres Semanales Consolidados (Aprobados)');
@@ -608,39 +696,9 @@ export class EnraizamientoComponent implements OnInit {
     return Math.floor(rows.reduce((s: number, r: any) => s + Math.abs(Number(r['Compensacion_Volumen'] || 0)), 0) / 2);
   });
 
-  readonly floresPlano = computed(() => {
-    const rows = this.planoData()?.plano_detallado || [];
-    return Array.from(new Set(rows.map((r: any) => String(r['Flor'] || '')).filter(Boolean))).sort();
-  });
+  readonly planoDetallado = computed(() => this.planoData()?.plano_detallado || []);
 
-  readonly diasPlano = computed(() => {
-    const rows = this.planoData()?.plano_detallado || [];
-    return Array.from(new Set(rows.map((r: any) => String(r['Dia_Programado'] || r['Dia_Tentativo'] || '')).filter(Boolean)));
-  });
-
-  readonly planoDetalladoFiltrado = computed(() => {
-    const rows = this.planoData()?.plano_detallado || [];
-    const fl = this.filtroFlorP2();
-    const d = this.filtroDiaP2();
-    return rows.filter((r: any) => (!fl || r['Flor'] === fl) && (!d || (r['Dia_Programado'] || r['Dia_Tentativo']) === d));
-  });
-
-  readonly floresSiembra = computed(() => {
-    const rows = this.trasplanteData()?.plano_siembra || [];
-    return Array.from(new Set(rows.map((r: any) => String(r['Flor'] || '')).filter(Boolean))).sort();
-  });
-
-  readonly diasSiembra = computed(() => {
-    const rows = this.trasplanteData()?.plano_siembra || [];
-    return Array.from(new Set(rows.map((r: any) => String(r['Dia_Programado'] || r['Dia_Tentativo'] || '')).filter(Boolean)));
-  });
-
-  readonly siembraFiltrada = computed(() => {
-    const rows = this.trasplanteData()?.plano_siembra || [];
-    const fl = this.filtroFlorS();
-    const d = this.filtroDiaS();
-    return rows.filter((r: any) => (!fl || r['Flor'] === fl) && (!d || (r['Dia_Programado'] || r['Dia_Tentativo']) === d));
-  });
+  readonly siembraRows = computed(() => this.trasplanteData()?.plano_siembra || []);
 
   readonly histFiltered = computed(() => {
     const rows = this.histData()?.rows || [];
@@ -679,29 +737,24 @@ export class EnraizamientoComponent implements OnInit {
       dif: rows.reduce((s, r) => s + Number(r['Diferencia_Saldo'] || 0), 0),
       comp: rows.reduce((s, r) => s + Number(r['Compensacion_Volumen'] || 0), 0),
       reprog: rows.reduce((s, r) => s + Number(r['Reprogramado_Siguiente_Semana'] || 0), 0),
+      retenerFrio: rows.reduce((s, r) => s + Number(r['Retener_Frio_1W'] || 0), 0),
+      descarteSug: rows.reduce((s, r) => s + Number(r['Descarte_Sugerido_Frio'] || 0), 0),
     };
   });
 
   readonly planoTotales = computed(() => {
-    const rows = this.planoDetalladoFiltrado();
+    const rows = this.planoDetallado();
     return {
       esq: rows.reduce((s: number, r: any) => s + Number(r['Esquejes'] || 0), 0),
       band: rows.reduce((s: number, r: any) => s + Number(r['Bandejas_112'] || 0), 0),
       camas: rows.reduce((s: number, r: any) => s + Number(r['Camas_Campo'] || 0), 0),
+      camasFisicas: rows.reduce((s: number, r: any) => s + Number(r['Camas_Fisicas'] || r['Camas_Campo'] || 0), 0),
       tallos: rows.reduce((s: number, r: any) => s + Number(r['Tallos_Esperados'] || 0), 0),
     };
   });
 
-  readonly ejecFiltrado = computed(() => {
-    const fl = this.filtroFlorP2();
-    const dia = this.filtroDiaP2();
-    return this.ejecEdit().filter((r: any) =>
-      (!fl || r['Flor'] === fl) && (!dia || r['Dia_Clavado'] === dia)
-    );
-  });
-
   readonly ejecTotales = computed(() => {
-    const rows = this.ejecFiltrado();
+    const rows = this.ejecEdit();
     return {
       bandProg: rows.reduce((s, r) => s + Number(r['Bandejas_Programadas'] || 0), 0),
       esqProg: rows.reduce((s, r) => s + Number(r['Esquejes_Programados'] || 0), 0),
@@ -711,11 +764,12 @@ export class EnraizamientoComponent implements OnInit {
   });
 
   readonly siembraTotales = computed(() => {
-    const rows = this.siembraFiltrada();
+    const rows = this.siembraRows();
     return {
       band: rows.reduce((s: number, r: any) => s + Number(r['Bandejas_112'] || 0), 0),
       plantas: rows.reduce((s: number, r: any) => s + Number(r['Plantas_Sembradas'] || r['Esquejes'] || 0), 0),
       camas: rows.reduce((s: number, r: any) => s + Number(r['Camas_Campo'] || 0), 0),
+      camasFisicas: rows.reduce((s: number, r: any) => s + Number(r['Camas_Fisicas'] || r['Camas_Campo'] || 0), 0),
     };
   });
 
@@ -727,7 +781,7 @@ export class EnraizamientoComponent implements OnInit {
     const axisClr = dark ? '#8b94a3' : '#475569';
     const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
       grid: { left: 54, right: 16, top: 30, bottom: 24 },
       xAxis: { type: 'category', data: rows.map((x: any) => x.semana), axisLabel: { color: axisClr } },
@@ -794,8 +848,8 @@ export class EnraizamientoComponent implements OnInit {
         if (!recargarInv) {
           this.ejecEdit.set((res?.ejecucion || []).map((r: any) => ({ ...r })));
         }
-        if (recargarInv) this.msg.set('Inventario restaurado desde plano teórico');
-        if (recargarEjec) this.msg.set('Planilla restaurada desde plano semanal');
+        if (recargarInv) this.setMsg('Inventario restaurado desde plano teórico');
+        if (recargarEjec) this.setMsg('Planilla restaurada desde plano semanal');
       });
 
     this.loadTrasplante$
@@ -819,6 +873,7 @@ export class EnraizamientoComponent implements OnInit {
   }
 
   cambiarSemana(sem: string): void {
+    this.setMsg('');
     this.semSel.set(sem);
     this.cargarPlano(sem);
     if (this.tab() === 'trasplante') {
@@ -860,6 +915,15 @@ export class EnraizamientoComponent implements OnInit {
       },
       error: () => { this.saving.set(false); this.msg.set('Error al guardar corrección'); },
     });
+  }
+
+  copiarRecepcionDelPlano(): void {
+    const rows = this.invEdit().map((r: any) => ({
+      ...r,
+      Esquejes_Recepcion: Number(r['Esquejes_Requeridos'] || 0),
+    }));
+    this.invEdit.set(rows);
+    this.setMsg('Recepción copiada del plano (sin guardar)');
   }
 
   onEsquejesRealChange(row: any, val: any): void {
@@ -954,20 +1018,40 @@ export class EnraizamientoComponent implements OnInit {
   }
 
   aprobarEjecucion(): void {
+    if (!confirm(`¿Confirmas aprobar y cerrar la semana ${fmtSem(this.semSel())}? Esto descontará el inventario y habilitará la semana siguiente.`)) {
+      return;
+    }
     this.saving.set(true);
     this.api.aprobarEjecucionEnraizamiento(this.semSel(), this.ejecEdit()).subscribe({
       next: () => {
         this.saving.set(false);
-        this.msg.set('Semana aprobada e inventario descontado');
+        this.setMsg('Semana aprobada e inventario descontado');
         this.planoCache.clear();
         this.cargarPlano(this.semSel());
         this.api.getEnraizamiento().subscribe(res => this.data.set(res));
       },
-      error: (err) => { this.saving.set(false); this.msg.set(err?.error?.detail || 'Error al aprobar ejecución'); },
+      error: (err) => { this.saving.set(false); this.setMsg(err?.error?.detail || 'Error al aprobar ejecución'); },
+    });
+  }
+
+  abrirProyeccionManoObra(): void {
+    this.moModalOpen.set(true);
+    this.moLoading.set(true);
+    this.api.getProyeccionManoObra(this.semSel(), 4).subscribe({
+      next: (res) => {
+        this.moLoading.set(false);
+        this.moRows.set(res?.rows || []);
+      },
+      error: () => {
+        this.moLoading.set(false);
+        this.moRows.set([]);
+        this.setMsg('Error al calcular proyección de mano de obra');
+      },
     });
   }
 
   abrirVistaPreviaPdf(tipo: 'enraizamiento' | 'siembra'): void {
+    this.setMsg('');
     this.pdfLoading.set(true);
     const semSiembra = this.trasplanteData()?.semana_siembra || this.semSel();
     const req$ = tipo === 'enraizamiento'
@@ -995,16 +1079,32 @@ export class EnraizamientoComponent implements OnInit {
       },
       error: () => {
         this.pdfLoading.set(false);
-        this.msg.set('Error al generar vista previa PDF');
+        this.setMsg('Error al generar vista previa PDF');
       },
     });
   }
 
   imprimirPdfVisor(): void {
     const win = this.pdfFrameRef?.nativeElement?.contentWindow;
+    const closeOnce = () => {
+      window.removeEventListener('afterprint', closeOnce);
+      window.removeEventListener('focus', closeOnce);
+      this.cerrarPdfVisor();
+    };
+    window.addEventListener('afterprint', closeOnce, { once: true });
+    setTimeout(() => window.addEventListener('focus', closeOnce, { once: true }), 500);
     if (win) {
-      win.focus();
-      win.print();
+      try {
+        win.addEventListener('afterprint', closeOnce, { once: true });
+        win.focus();
+        win.print();
+        return;
+      } catch {
+        // Fallback si el visor PDF del navegador bloquea print() en iframe
+      }
+    }
+    if (this.pdfBlobUrl) {
+      window.open(this.pdfBlobUrl, '_blank');
     }
   }
 
@@ -1014,6 +1114,7 @@ export class EnraizamientoComponent implements OnInit {
     a.href = this.pdfBlobUrl;
     a.download = this.pdfFilename;
     a.click();
+    setTimeout(() => this.cerrarPdfVisor(), 150);
   }
 
   cerrarPdfVisor(): void {

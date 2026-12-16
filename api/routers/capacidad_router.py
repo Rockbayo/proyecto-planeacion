@@ -3,26 +3,16 @@ from datetime import date, datetime, timedelta
 import io
 import json
 import logging
-import os
 from typing import Any, Optional
 from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
-import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.models.models import Siembra
-from app.services.dashboard_service import (
-    obtener_matriz_cobertura_y_brecha_ssot,
-    obtener_ocupacion_fisica_actual,
-    obtener_plan_maestro_unificado_52w,
-    obtener_signos_vitales_plataforma,
-)
+from app.services.dashboard_service import obtener_ocupacion_fisica_actual
 from app.services.ocupacion_service import (
     actualizar_cama_maestro,
     calcular_ocupacion_semanal_52w,
-    guardar_config_capacidad,
     marcar_nave_baja_maestro,
-    obtener_config_capacidad,
     obtener_estado_ocupacion_actual,
     obtener_maestro_camas_df,
     obtener_resumen_maestro_camas,
@@ -305,5 +295,156 @@ async def post_capacidad_siembra_upload(file: UploadFile = File(...)):
         raise
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+def _ensure_ubicacion_bloque07(db: Session, cama_num: int, area_m2: float = 0.0):
+    from app.models.models import Ubicacion
+    cama_str = str(int(cama_num))
+    ubi = (
+        db.query(Ubicacion)
+        .filter(Ubicacion.bloque == "07", Ubicacion.cama == cama_str)
+        .first()
+    )
+    if ubi is None:
+        ubi = Ubicacion(
+            sede="CH",
+            bloque="07",
+            nave="01",
+            lado="A",
+            cama=cama_str,
+            area_m2=float(area_m2 or 0.0),
+            capacidad_plantas=5200,
+        )
+        db.add(ubi)
+        db.flush()
+    return ubi
+
+
+@router.get("/api/capacidad/bloque07")
+def get_capacidad_bloque07(db: Session = Depends(get_db)):
+    from app.models.models import EstadoSiembra, Siembra, Ubicacion, Variedad
+
+    ubis = db.query(Ubicacion).filter(Ubicacion.bloque == "07").all()
+    ubi_by_cama = {str(u.cama).split(".")[0].strip(): u for u in ubis}
+    ubi_ids = [u.id for u in ubis]
+    siembras_activas = (
+        db.query(Siembra)
+        .filter(Siembra.ubicacion_id.in_(ubi_ids), Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+        .all()
+        if ubi_ids
+        else []
+    )
+    by_ubi_id: dict[int, list] = {}
+    for s in siembras_activas:
+        by_ubi_id.setdefault(s.ubicacion_id, []).append(s)
+
+    camas = []
+    for n in range(1, 9):
+        u = ubi_by_cama.get(str(n))
+        lotes = by_ubi_id.get(u.id, []) if u else []
+        if not lotes:
+            camas.append({
+                "cama": n,
+                "ocupada": False,
+                "siembra_id": None,
+                "variedad_id": None,
+                "variedad": "",
+                "flor": "",
+                "color": "",
+                "fecha_siembra": "",
+                "plantas_sembradas": 0,
+                "area_m2": float(u.area_m2 or 0.0) if u else 0.0,
+            })
+        else:
+            for s in lotes:
+                v = s.variedad
+                camas.append({
+                    "cama": n,
+                    "ocupada": True,
+                    "siembra_id": s.id,
+                    "variedad_id": s.variedad_id,
+                    "variedad": v.nombre if v else "",
+                    "flor": v.flor if v else "",
+                    "color": v.color if v else "",
+                    "fecha_siembra": s.fecha_siembra.strftime("%Y-%m-%d") if s.fecha_siembra else "",
+                    "plantas_sembradas": int(s.plantas_sembradas or 0),
+                    "area_m2": float(s.area_m2 or 0.0),
+                })
+
+    variedades = [
+        {"id": v.id, "nombre": v.nombre, "flor": v.flor, "color": v.color}
+        for v in db.query(Variedad).order_by(Variedad.nombre.asc()).all()
+    ]
+    return _clean_val({
+        "camas": camas,
+        "variedades": variedades,
+        "ocupadas": len({c["cama"] for c in camas if c["ocupada"]}),
+        "total_camas": 8,
+    })
+
+
+@router.post("/api/capacidad/bloque07/registrar")
+def post_capacidad_bloque07_registrar(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.models.models import EstadoSiembra, Siembra, Variedad
+
+    cama = int(payload.get("cama") or 0)
+    variedad_id = int(payload.get("variedad_id") or 0)
+    fecha_str = str(payload.get("fecha_siembra") or "").strip()
+    plantas = int(payload.get("plantas_sembradas") or 0)
+    area_m2 = float(payload.get("area_m2") or 0.0)
+
+    if cama < 1 or cama > 8:
+        raise HTTPException(status_code=400, detail="La cama debe estar entre 1 y 8.")
+    if not variedad_id or plantas <= 0 or not fecha_str:
+        raise HTTPException(status_code=400, detail="Completa variedad, fecha de siembra y cantidad de plantas (> 0).")
+    try:
+        fecha_dt = datetime.strptime(fecha_str[:10], "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Formato de fecha inválido (usa YYYY-MM-DD).")
+
+    var = db.query(Variedad).filter(Variedad.id == variedad_id).first()
+    if not var:
+        raise HTTPException(status_code=404, detail="Variedad no encontrada.")
+
+    ubi = _ensure_ubicacion_bloque07(db, cama, area_m2=area_m2)
+    if area_m2 > 0:
+        ubi.area_m2 = area_m2
+
+    nueva = Siembra(
+        ubicacion_id=ubi.id,
+        variedad_id=var.id,
+        fecha_siembra=fecha_dt,
+        area_m2=area_m2,
+        plantas_sembradas=plantas,
+        plantas_muertas=0,
+        estado=EstadoSiembra.EN_PRODUCCION,
+    )
+    db.add(nueva)
+    db.commit()
+    invalidate_all_sop_caches()
+    return _clean_val({"ok": True, "siembra_id": nueva.id})
+
+
+@router.post("/api/capacidad/bloque07/finalizar")
+def post_capacidad_bloque07_finalizar(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.models.models import EstadoSiembra, Siembra, Ubicacion
+
+    siembra_id = int(payload.get("siembra_id") or 0)
+    if not siembra_id:
+        raise HTTPException(status_code=400, detail="Falta el ID de siembra.")
+    s = (
+        db.query(Siembra)
+        .join(Ubicacion, Siembra.ubicacion_id == Ubicacion.id)
+        .filter(Siembra.id == siembra_id, Ubicacion.bloque == "07")
+        .first()
+    )
+    if not s:
+        raise HTTPException(status_code=404, detail="Siembra del Bloque 07 no encontrada.")
+    s.estado = EstadoSiembra.TERMINADO
+    db.commit()
+    invalidate_all_sop_caches()
+    return _clean_val({"ok": True, "siembra_id": siembra_id})
 
 

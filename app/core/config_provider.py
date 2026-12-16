@@ -241,10 +241,23 @@ class GlobalConfig:
         """Semanas de la ventana congelada en piedra (S&OP)."""
         return int(getattr(self.gobernanza, 'semanas_piedra', 24))
 
+    def get_tolerancia_sobrecupo_pct(self) -> float:
+        """Retorna el porcentaje máximo permitido de sobrecupo sobre el Plan S&OP (ej. 15.0 = 115%)."""
+        val = getattr(self.gobernanza, 'tolerancia_sobrecupo_pct', 15.0)
+        return float(val if val is not None else 15.0)
+
 
 def init_config_tables():
     """Crea las tablas de parametrización en SQLite si aún no existen."""
     Base.metadata.create_all(bind=engine)
+    try:
+        from sqlalchemy import text
+        with engine.begin() as conn:
+            cols = [r[1] for r in conn.execute(text("PRAGMA table_info(operacion_gobernanza_config)")).fetchall()]
+            if cols and "tolerancia_sobrecupo_pct" not in cols:
+                conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN tolerancia_sobrecupo_pct FLOAT NOT NULL DEFAULT 15.0"))
+    except Exception:
+        pass
 
 
 def seed_default_config(db: Session):
@@ -463,6 +476,7 @@ def seed_default_config(db: Session):
             semanas_piedra=24,
             buffer_cap_pct=105.0,
             tolerancia_cancelacion_pct=5.0,
+            tolerancia_sobrecupo_pct=15.0,
             umbral_diferencia_despreciable=500.0,
             minimo_compensacion_esquejes=5200.0,
             alpha_global_default=1.0,

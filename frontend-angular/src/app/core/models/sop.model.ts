@@ -9,8 +9,14 @@ export interface SerieSemanalItem {
   oferta_daisy?: number;
   oferta_cushion?: number;
   oferta_novelty?: number;
+  plan_daisy?: number;
+  plan_cushion?: number;
+  plan_novelty?: number;
   oferta_total: number;
   plan_maestro: number;
+  presupuesto?: number;
+  holiday?: string;
+  mes?: string;
   brecha: number;
   cobertura_pct: number;
 }
@@ -61,6 +67,16 @@ export interface M01DashboardResponse {
     plan_maestro_total: number;
     brecha_neta: number;
     cobertura_pct: number;
+    tiene_presupuesto?: boolean;
+    presupuesto_total?: number;
+    oferta_en_presupuesto?: number;
+    plan_en_presupuesto?: number;
+    cumplimiento_presupuesto_pct?: number;
+    brecha_vs_presupuesto?: number;
+    cumplimiento_plan_vs_presup_pct?: number;
+    brecha_plan_vs_presupuesto?: number;
+    productividad_m2_real?: number;
+    productividad_m2_presup?: number;
     ocupacion_camas: OcupacionFisica;
     enraizamiento_3w: {
       esquejes: number;
@@ -70,6 +86,16 @@ export interface M01DashboardResponse {
   };
   clima: ClimaActual;
   serie_semanal: SerieSemanalItem[];
+  resumen_mensual?: { mes: string; oferta_total: number; plan_maestro: number; presupuesto: number }[];
+  resumen_holidays?: {
+    holiday: string;
+    semanas: number;
+    oferta_tallos: number;
+    plan_tallos: number;
+    presupuesto_tallos: number;
+    brecha_presup: number;
+    cumplimiento_presup_pct: number;
+  }[];
   mix_flores: MixFlorItem[];
   cobertura_4w: Cobertura4wItem[];
   per4_actual?: {

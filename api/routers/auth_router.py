@@ -1,10 +1,8 @@
 from fastapi import APIRouter
-from datetime import date, datetime
-import io
+from datetime import datetime
 import logging
-import os
 import uuid
-from fastapi import Body, Depends, File, HTTPException, Response
+from fastapi import Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 

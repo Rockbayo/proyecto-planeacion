@@ -1,43 +1,30 @@
 from fastapi import APIRouter
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 import io
-import json
 import logging
 import os
 import random
 from typing import Optional
 from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
-import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.models.models import EjecucionEnraizamiento, Siembra, Variedad
-from app.services.balance_service import (
-    obtener_resumen_temporadas_plan_maestro,
-    obtener_serie_plan_maestro_52w,
-)
+from app.models.models import EjecucionEnraizamiento
+from app.services.balance_service import obtener_serie_plan_maestro_52w
 from app.services.calibracion_service import cargar_parametros_calibrados
 from app.services.clima_service import obtener_metricas_semana_actual_clima
 from app.services.dashboard_service import (
-    obtener_matriz_cobertura_y_brecha_ssot,
     obtener_ocupacion_fisica_actual,
     obtener_plan_maestro_unificado_52w,
-    obtener_signos_vitales_plataforma,
 )
-from app.services.database_sync_service import (
-    obtener_pedidos_consolidados_df,
-    obtener_plan_aprobado_detallado_df,
-    obtener_plan_aprobado_df,
-)
+from app.services.database_sync_service import obtener_plan_aprobado_df
 from app.services.fenologia_service import obtener_pulso_termico_lotes
 from app.services.forecast_service import isocalendar_to_string
 from app.services.mva_service import generar_forecast_3_tramos
 from app.services.recepcion_diaria_service import (
     guardar_recepcion_diaria_sqlite,
-    importar_siembras_historicas_excel,
     obtener_estado_gobernanza_snapshot,
     obtener_metricas_recepcion_diaria,
-    obtener_perfil_biologico_corte,
     parsear_reporte_recepcion_xls,
     registrar_snapshot_per4,
 )
@@ -64,7 +51,7 @@ _M02_LAST_CAL_FINGERPRINT: Optional[tuple] = None
 
 @router.get("/api/m01/dashboard")
 def get_m01_dashboard(
-    horizonte: int = Query(52, ge=4, le=52),
+    horizonte: int = Query(52, ge=4, le=104),
     sede_id: str = Query("CH"),
     db: Session = Depends(get_db),
 ):
@@ -75,7 +62,7 @@ def get_m01_dashboard(
     sems_h = _extraer_semanas_horizonte(df_fc, horizonte)
 
     df_plan_raw = obtener_plan_aprobado_df(db)
-    plan_unif = obtener_plan_maestro_unificado_52w(db, sems_h, df_plan=df_plan_raw)
+    plan_unif = obtener_plan_maestro_unificado_52w(db, sems_h, df_plan=df_plan_raw, preferir_plan_original=True)
 
     # Mix por tipo de flor en el horizonte (Oferta vs Plan Maestro)
     mix_flores = []
@@ -85,16 +72,18 @@ def get_m01_dashboard(
 
     plan_by_flor: dict[str, float] = {}
     plan_4w_by_flor: dict[str, float] = {}
+    plan_sem_flor: dict[tuple[str, str], float] = {}
     if isinstance(df_plan_raw, pd.DataFrame) and not df_plan_raw.empty:
         col_pf = next((c for c in ["Flor", "flor", "Tipo_Flor"] if c in df_plan_raw.columns), None)
         col_sem = next((c for c in ["Semana_str", "Semana", "semana"] if c in df_plan_raw.columns), None)
-        col_val = next((c for c in ["Tallos a Producir (Capacidad)", "Tallos Pedidos (Plan)", "Tallos_Plan", "Tallos"] if c in df_plan_raw.columns), None)
+        col_val = next((c for c in ["Tallos Pedidos (Plan)", "Tallos_Plan", "Tallos a Producir (Capacidad)", "Tallos"] if c in df_plan_raw.columns), None)
         if col_pf and col_sem and col_val:
             df_p = df_plan_raw.copy()
             df_p["_sem"] = df_p[col_sem].astype(str).str.replace("S", "", regex=False).str.strip()
             df_p["_flor_norm"] = df_p[col_pf].astype(str).str.strip().str.lower()
             plan_by_flor = df_p[df_p["_sem"].isin(cols_ok)].groupby("_flor_norm")[col_val].sum().to_dict()
             plan_4w_by_flor = df_p[df_p["_sem"].isin(cols_ok[:4])].groupby("_flor_norm")[col_val].sum().to_dict()
+            plan_sem_flor = df_p[df_p["_sem"].isin(cols_ok)].groupby(["_sem", "_flor_norm"])[col_val].sum().to_dict()
 
     if not df_fc.empty and col_flor and cols_ok:
         grp = df_fc.groupby(col_flor)[cols_ok].sum().sum(axis=1)
@@ -141,6 +130,13 @@ def get_m01_dashboard(
         sems_t2 = set(cols_ok[10:14])
         sems_t3 = set(cols_ok[14:])
 
+    from app.services.presupuesto_service import obtener_mapa_presupuesto
+    from app.services.enraizamiento_service import clasificar_temporada_semana
+    oferta_sem_flor = (
+        df_fc.assign(_f=df_fc[col_flor].astype(str).str.strip().str.lower()).groupby("_f")[cols_ok].sum().to_dict()
+        if (not df_fc.empty and col_flor and cols_ok) else {}
+    )
+    presupuesto_map = obtener_mapa_presupuesto(db)
     plan_map = dict(zip(sems_h, plan_unif.get("serie_plan", []))) if plan_unif else {}
     for sem in cols_ok:
         oferta_tot = float(df_fc[sem].sum())
@@ -153,17 +149,100 @@ def get_m01_dashboard(
         plan_v = float(plan_map.get(sem, 0.0))
         brecha_v = oferta_tot - plan_v
         cob_v = (oferta_tot * 100.0 / plan_v) if plan_v > 0 else 100.0
+        p_info = presupuesto_map.get(str(sem), {})
+        presup_v = float(p_info.get("unidades_semana", 0.0) or 0.0)
+        temp_cfg = clasificar_temporada_semana(int(sem)) if str(sem).isdigit() else "Every Day / Regular"
+        if "valentin" in temp_cfg.lower():
+            hol_lbl = "San Valentín"
+        elif "every" in temp_cfg.lower() or "regular" in temp_cfg.lower():
+            hol_lbl = "Regular"
+        else:
+            hol_lbl = temp_cfg
+        of_fl = oferta_sem_flor.get(sem, {})
         serie_semanal.append({
             "semana": f"S{sem}",
             "semana_num": sem,
             "tramo_1_campo": round(t1, 0),
             "tramo_2_pedidos": round(t2, 0),
             "tramo_3_plan": round(t3, 0),
+            "oferta_daisy": round(float(of_fl.get("daisy", 0.0) or 0.0), 0),
+            "oferta_cushion": round(float(of_fl.get("cushion", 0.0) or 0.0), 0),
+            "oferta_novelty": round(float(of_fl.get("novelty", 0.0) or 0.0), 0),
+            "plan_daisy": round(float(plan_sem_flor.get((sem, "daisy"), 0.0) or 0.0), 0),
+            "plan_cushion": round(float(plan_sem_flor.get((sem, "cushion"), 0.0) or 0.0), 0),
+            "plan_novelty": round(float(plan_sem_flor.get((sem, "novelty"), 0.0) or 0.0), 0),
             "oferta_total": round(oferta_tot, 0),
             "plan_maestro": round(plan_v, 0),
+            "presupuesto": round(presup_v, 0),
+            "holiday": hol_lbl,
+            "mes": p_info.get("mes", "") if p_info else "",
+            "area_productiva_m2": float(p_info.get("area_productiva_m2", 61878.0) or 61878.0),
+            "unids_m2p": float(p_info.get("unids_m2p", 0.0) or 0.0),
             "brecha": round(brecha_v, 0),
             "cobertura_pct": round(cob_v, 1),
         })
+
+    # KPIs de Presupuesto y Resumen por Holiday / Mes
+    sems_con_presup = [x for x in serie_semanal if x["presupuesto"] > 0]
+    presupuesto_total = sum(x["presupuesto"] for x in sems_con_presup)
+    oferta_en_presup = sum(x["oferta_total"] for x in sems_con_presup)
+    plan_en_presup = sum(x["plan_maestro"] for x in sems_con_presup)
+    cumpl_presup_pct = (oferta_en_presup * 100.0 / presupuesto_total) if presupuesto_total > 0 else 0.0
+    cumpl_plan_presup_pct = (plan_en_presup * 100.0 / presupuesto_total) if presupuesto_total > 0 else 0.0
+    prod_m2_real = (
+        sum(x["oferta_total"] / max(1.0, x["area_productiva_m2"]) for x in sems_con_presup) / len(sems_con_presup)
+        if sems_con_presup else 0.0
+    )
+    prod_m2_presup = (
+        sum(x["unids_m2p"] for x in sems_con_presup) / len(sems_con_presup)
+        if sems_con_presup else 0.0
+    )
+
+    hol_acc: dict[str, dict] = {}
+    for x in sems_con_presup:
+        h_name = x["holiday"] or "Regular"
+        if h_name not in hol_acc:
+            hol_acc[h_name] = {"holiday": h_name, "semanas": 0, "oferta_tallos": 0.0, "plan_tallos": 0.0, "presupuesto_tallos": 0.0}
+        hol_acc[h_name]["semanas"] += 1
+        hol_acc[h_name]["oferta_tallos"] += x["oferta_total"]
+        hol_acc[h_name]["plan_tallos"] += x["plan_maestro"]
+        hol_acc[h_name]["presupuesto_tallos"] += x["presupuesto"]
+    hol_order = ["San Valentín", "Madres", "Summer", "Fall", "Navidad", "Regular"]
+    resumen_holidays = []
+    for h_key in sorted(hol_acc.keys(), key=lambda k: hol_order.index(k) if k in hol_order else 99):
+        row_h = hol_acc[h_key]
+        pr_h = row_h["presupuesto_tallos"]
+        of_h = row_h["oferta_tallos"]
+        resumen_holidays.append({
+            "holiday": h_key,
+            "semanas": row_h["semanas"],
+            "oferta_tallos": round(of_h, 0),
+            "plan_tallos": round(row_h["plan_tallos"], 0),
+            "presupuesto_tallos": round(pr_h, 0),
+            "brecha_presup": round(of_h - pr_h, 0),
+            "cumplimiento_presup_pct": round((of_h * 100.0 / pr_h), 1) if pr_h > 0 else 0.0,
+        })
+
+    meses_ord = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+    mes_acc: dict[str, dict] = {}
+    for x in sems_con_presup:
+        m_name = x["mes"] or ""
+        if not m_name:
+            continue
+        if m_name not in mes_acc:
+            mes_acc[m_name] = {"mes": m_name, "oferta_total": 0.0, "plan_maestro": 0.0, "presupuesto": 0.0}
+        mes_acc[m_name]["oferta_total"] += x["oferta_total"]
+        mes_acc[m_name]["plan_maestro"] += x["plan_maestro"]
+        mes_acc[m_name]["presupuesto"] += x["presupuesto"]
+    resumen_mensual = [
+        {
+            "mes": m,
+            "oferta_total": round(mes_acc[m]["oferta_total"], 0),
+            "plan_maestro": round(mes_acc[m]["plan_maestro"], 0),
+            "presupuesto": round(mes_acc[m]["presupuesto"], 0),
+        }
+        for m in meses_ord if m in mes_acc
+    ]
 
     total_oferta = sum(x["oferta_total"] for x in serie_semanal)
     total_plan = float(plan_unif.get("total_plan", 0.0))
@@ -234,6 +313,16 @@ def get_m01_dashboard(
             "plan_maestro_total": round(total_plan, 0),
             "brecha_neta": round(brecha_total, 0),
             "cobertura_pct": round(cob_global, 1),
+            "tiene_presupuesto": bool(sems_con_presup),
+            "presupuesto_total": round(presupuesto_total, 0),
+            "oferta_en_presupuesto": round(oferta_en_presup, 0),
+            "plan_en_presupuesto": round(plan_en_presup, 0),
+            "cumplimiento_presupuesto_pct": round(cumpl_presup_pct, 1),
+            "brecha_vs_presupuesto": round(oferta_en_presup - presupuesto_total, 0),
+            "cumplimiento_plan_vs_presup_pct": round(cumpl_plan_presup_pct, 1),
+            "brecha_plan_vs_presupuesto": round(plan_en_presup - presupuesto_total, 0),
+            "productividad_m2_real": round(prod_m2_real, 2),
+            "productividad_m2_presup": round(prod_m2_presup, 2),
             "ocupacion_camas": ocupacion,
             "enraizamiento_3w": {
                 "esquejes": esq_3w,
@@ -244,6 +333,8 @@ def get_m01_dashboard(
         "clima": clima,
         "per4_actual": per4_actual,
         "serie_semanal": serie_semanal,
+        "resumen_mensual": resumen_mensual,
+        "resumen_holidays": resumen_holidays,
         "mix_flores": mix_flores,
         "cobertura_4w": cobertura_4w,
     })
@@ -785,6 +876,7 @@ def get_m03_balance(
     else:
         sems_h = _extraer_semanas_horizonte(df_fc, horizonte, sem_inicio)
     plan_serie = obtener_serie_plan_maestro_52w(db, sems_h)
+    plan_orig_serie = obtener_serie_plan_maestro_52w(db, sems_h, preferir_plan_original=True)
 
     iso = date.today().isocalendar()
     sem_iso = f"S{iso[0]}{iso[1]:02d}"
@@ -804,6 +896,7 @@ def get_m03_balance(
 
     cols_ok = [c for c in sems_h if c in df_fc.columns]
     plan_map = dict(zip(sems_h, plan_serie.get("serie_plan", []))) if plan_serie else {}
+    plan_orig_map = dict(zip(sems_h, plan_orig_serie.get("serie_plan", []))) if plan_orig_serie else {}
     tramos_meta = getattr(df_fc, "attrs", {}).get("tramos", {})
     sems_t1 = set(str(s) for s in tramos_meta.get("sems_t1", []))
     sems_t2 = set(str(s) for s in tramos_meta.get("sems_t2", []))
@@ -833,6 +926,7 @@ def get_m03_balance(
         else:
             t1, t2, t3 = 0.0, 0.0, oferta_tot
         plan_v = float(plan_map.get(sem, 0.0))
+        plan_orig_v = float(plan_orig_map.get(sem, 0.0))
         brecha_v = oferta_tot - plan_v
         cob_v = (oferta_tot * 100.0 / plan_v) if plan_v > 0 else 100.0
         serie_semanal.append({
@@ -846,6 +940,7 @@ def get_m03_balance(
             "oferta_novelty": round(of_novelty, 0),
             "oferta_total": round(oferta_tot, 0),
             "plan_maestro": round(plan_v, 0),
+            "plan_original": round(plan_orig_v, 0),
             "brecha": round(brecha_v, 0),
             "cobertura_pct": round(cob_v, 1),
         })

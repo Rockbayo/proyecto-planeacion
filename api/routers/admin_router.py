@@ -1,34 +1,22 @@
 from fastapi import APIRouter
-from datetime import date, datetime
+from datetime import datetime
 import io
 import json
 import logging
 import os
 from typing import Any
-from fastapi import Body, Depends, File, HTTPException, Response, UploadFile
+from fastapi import Body, Depends, File, HTTPException, UploadFile
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.models.models import EjecucionEnraizamiento, Siembra, Usuario, Variedad
+from app.models.models import EjecucionEnraizamiento, PresupuestoProduccion, Siembra, Usuario, Variedad
 from app.services.auditoria_service import obtener_historial_auditoria
 from app.services.ocupacion_service import (
-    actualizar_cama_maestro,
-    calcular_ocupacion_semanal_52w,
     guardar_config_capacidad,
-    marcar_nave_baja_maestro,
     obtener_config_capacidad,
-    obtener_estado_ocupacion_actual,
-    obtener_maestro_camas_df,
-    obtener_resumen_maestro_camas,
 )
 from app.services.recepcion_diaria_service import (
-    guardar_recepcion_diaria_sqlite,
     importar_siembras_historicas_excel,
-    obtener_estado_gobernanza_snapshot,
-    obtener_metricas_recepcion_diaria,
-    obtener_perfil_biologico_corte,
-    parsear_reporte_recepcion_xls,
-    registrar_snapshot_per4,
 )
 from app.services.variedad_service import procesar_archivos_variedades
 
@@ -149,6 +137,7 @@ def get_parametrizacion(db: Session = Depends(get_db)):
         "semanas_piedra": int(g.semanas_piedra or 24),
         "buffer_cap_pct": float(g.buffer_cap_pct or 105.0),
         "tolerancia_cancelacion_pct": float(g.tolerancia_cancelacion_pct or 5.0),
+        "tolerancia_sobrecupo_pct": float(getattr(g, "tolerancia_sobrecupo_pct", 15.0) if getattr(g, "tolerancia_sobrecupo_pct", None) is not None else 15.0),
         "umbral_diferencia_despreciable": float(g.umbral_diferencia_despreciable or 500),
         "minimo_compensacion_esquejes": float(g.minimo_compensacion_esquejes or 5200),
         "alpha_global_default": float(g.alpha_global_default or 0.5),
@@ -164,12 +153,15 @@ def get_parametrizacion(db: Session = Depends(get_db)):
         "descripcion": j.descripcion or "",
     } for j in db.query(JornadaLaboral).order_by(JornadaLaboral.id.asc()).all()]
 
+    from app.services.presupuesto_service import ensure_presupuesto_table
+    ensure_presupuesto_table(db)
     tablas_ssot = [
         {"entidad": "Catálogo Maestro de Variedades", "tabla": "variedades", "registros": db.query(Variedad).count(), "desc": "Tipos, colores y ciclos fenológicos"},
         {"entidad": "Infraestructura de Camas Físicas", "tabla": "maestro_camas_fisicas", "registros": db.query(MaestroCamaFisica).count(), "desc": "Distribución de bloques y capacidad de nave"},
         {"entidad": "Inventario Vivo de Siembras", "tabla": "siembras", "registros": db.query(Siembra).count(), "desc": "Siembras activas georreferenciadas en suelo"},
         {"entidad": "Plan Aprobado S&OP", "tabla": "plan_aprobado", "registros": db.query(PlanAprobado).count(), "desc": "Metas comerciales aprobadas por comité"},
         {"entidad": "Pedido Consolidado Master (MVA)", "tabla": "pedidos_consolidados", "registros": db.query(PedidoConsolidado).count(), "desc": "Compromisos consolidados de exportación"},
+        {"entidad": "Presupuesto de Producción", "tabla": "presupuesto_produccion", "registros": db.query(PresupuestoProduccion).count(), "desc": "Metas semanales Cp_IngresoSemana por Holiday"},
         {"entidad": "Ejecución Semanal Enraizamiento", "tabla": "ejecucion_enraizamiento", "registros": db.query(EjecucionEnraizamiento).count(), "desc": "Trazabilidad operativa en propagación"},
         {"entidad": "Histórico de Curvas y Calibración", "tabla": "historico_curvas", "registros": db.query(HistoricoCurva).count(), "desc": "Parámetros fenológicos calibrados"},
         {"entidad": "Bitácora de Auditoría S&OP", "tabla": "auditoria_eventos_sop", "registros": db.query(AuditoriaEventoSOP).count(), "desc": "Eventos de trazabilidad SSOT"},
@@ -463,7 +455,7 @@ def post_parametrizacion_gobernanza(payload: dict = Body(...), db: Session = Dep
     for ik in ("horizonte_corto_plazo_semanas", "horizonte_mediano_plazo_semanas", "horizonte_largo_plazo_semanas", "semanas_piedra", "iteraciones_calibracion"):
         if ik in payload and payload[ik] is not None:
             setattr(g, ik, _parse_num(payload[ik], ik, as_int=True))
-    for fk in ("buffer_cap_pct", "tolerancia_cancelacion_pct", "umbral_diferencia_despreciable", "minimo_compensacion_esquejes", "alpha_global_default", "meta_wape_pct"):
+    for fk in ("buffer_cap_pct", "tolerancia_cancelacion_pct", "tolerancia_sobrecupo_pct", "umbral_diferencia_despreciable", "minimo_compensacion_esquejes", "alpha_global_default", "meta_wape_pct"):
         if fk in payload and payload[fk] is not None:
             setattr(g, fk, _parse_num(payload[fk], fk))
     db.commit()
@@ -722,5 +714,21 @@ async def post_parametrizacion_pedido_upload(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=res.get("message", "Error procesando Pedido Consolidado"))
     invalidate_all_sop_caches()
     return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
+
+
+@router.post("/api/parametrizacion/presupuesto/upload")
+async def post_parametrizacion_presupuesto_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.services.presupuesto_service import importar_presupuesto_excel
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    content = await file.read()
+    try:
+        res = importar_presupuesto_excel(content, db=db, filename=file.filename or "")
+        invalidate_all_sop_caches()
+        registrar_evento_auditoria(db, *_current_actor(), f"Carga Presupuesto Producción {res.get('anio')}")
+        return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 

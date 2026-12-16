@@ -1,29 +1,15 @@
 from fastapi import APIRouter
-from datetime import date, datetime
+from datetime import date
 import io
 import logging
-import os
 from typing import Optional
 from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.models.models import Siembra, Variedad
-from app.services.database_sync_service import (
-    obtener_pedidos_consolidados_df,
-    obtener_plan_aprobado_detallado_df,
-    obtener_plan_aprobado_df,
-)
+from app.models.models import Variedad
+from app.services.database_sync_service import obtener_plan_aprobado_df
 from app.services.mva_service import generar_forecast_3_tramos
-from app.services.recepcion_diaria_service import (
-    guardar_recepcion_diaria_sqlite,
-    importar_siembras_historicas_excel,
-    obtener_estado_gobernanza_snapshot,
-    obtener_metricas_recepcion_diaria,
-    obtener_perfil_biologico_corte,
-    parsear_reporte_recepcion_xls,
-    registrar_snapshot_per4,
-)
 
 logger = logging.getLogger("sop.api")
 from api.deps import (

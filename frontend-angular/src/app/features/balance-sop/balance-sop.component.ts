@@ -5,7 +5,7 @@ import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
+import { crispTooltip, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -78,7 +78,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                 <span class="leg-item"><i class="sw" style="background:#3b82f6"></i> &gt;105% Superávit</span>
               </div>
             </div>
-            <div echarts [options]="ibcsBrechaChart()" [autoResize]="true" class="ibcs-chart"></div>
+            <div echarts [options]="ibcsBrechaChart()" [initOpts]="{ renderer: 'svg' }" [autoResize]="true" class="ibcs-chart"></div>
           </div>
 
           <div class="section-gap">
@@ -419,11 +419,11 @@ export class BalanceSopComponent implements OnInit {
       }
     }
     const minIdx = s.reduce((best: number, x: any, i: number) => (Number(x.oferta_total || 0) < Number(s[best]?.oferta_total || 0) ? i : best), 0);
-    const maxVal = Math.max(...s.map((x: any) => Math.max(Number(x.oferta_total || 0), Number(x.plan_maestro || 0))), 1);
+    const maxVal = Math.max(...s.map((x: any) => Math.max(Number(x.oferta_total || 0), Number(x.plan_maestro || 0), Number(x.plan_original || 0))), 1);
     const yMax = Math.ceil((maxVal * 1.15) / 50000) * 50000;
 
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, left: 0, textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 54, right: 18, top: 34, bottom: 24 },
       visualMap: { show: false, dimension: 0, seriesIndex: 0, pieces },
@@ -467,13 +467,22 @@ export class BalanceSopComponent implements OnInit {
           markLine: { symbol: 'none', silent: true, data: yrMark },
         },
         {
-          name: 'Plan Maestro',
+          name: 'Plan Ajustado (Capacidad)',
           type: 'line',
           smooth: 0.25,
           symbol: 'none',
           itemStyle: { color: dark ? '#f8fafc' : '#0f172a' },
           lineStyle: { color: dark ? '#f8fafc' : '#0f172a', width: 2, type: 'dashed' },
           data: s.map((x: any) => x.plan_maestro),
+        },
+        {
+          name: 'Plan Original',
+          type: 'line',
+          smooth: 0.25,
+          symbol: 'none',
+          itemStyle: { color: '#f59e0b' },
+          lineStyle: { color: '#f59e0b', width: 2, type: 'dotted' },
+          data: s.map((x: any) => x.plan_original ?? x.plan_maestro),
         },
       ],
     };
@@ -499,7 +508,7 @@ export class BalanceSopComponent implements OnInit {
     const yMax = Math.ceil((maxPos * 1.25) / 50000) * 50000 || 50000;
     const yMin = Math.floor((minNeg * 1.25) / 50000) * 50000 || -50000;
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       grid: { left: 54, right: 18, top: 18, bottom: 20 },
       xAxis: {
         type: 'category',
@@ -527,7 +536,7 @@ export class BalanceSopComponent implements OnInit {
           name: 'Pin',
           type: 'scatter',
           symbolSize: 8,
-          tooltip: { show: false },
+          tooltip: crispTooltip(this.api.darkMode(), 'axis'),
           label: {
             show: true,
             fontSize: 9,

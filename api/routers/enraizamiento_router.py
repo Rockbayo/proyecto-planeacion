@@ -1,14 +1,12 @@
 from fastapi import APIRouter
-from datetime import date, datetime
 import io
 import logging
-import os
 from typing import Optional
 from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.models.models import EjecucionEnraizamiento, Siembra, Variedad
+from app.models.models import EjecucionEnraizamiento
 
 logger = logging.getLogger("sop.api")
 from api.deps import (
@@ -95,7 +93,7 @@ def get_enraizamiento_plano(
     modo_plan: str = Query("Normal (Según Plan Semanal)"),
     factor_expansion: float = Query(1.0),
     correr_variedades: bool = Query(True),
-    base_capacidad: str = Query("bloque"),
+    base_capacidad: str = Query("std_5200"),
     recargar_inv: bool = Query(False),
     recargar_ejec: bool = Query(False),
     db: Session = Depends(get_db),
@@ -111,6 +109,7 @@ def get_enraizamiento_plano(
         obtener_semanas_enraizamiento_disponibles,
         precargar_ejecucion_desde_plano,
         precargar_inventario_desde_plano,
+        verificar_bloqueo_semana_anterior,
     )
 
     sems_disp = obtener_semanas_enraizamiento_disponibles(db=db) or []
@@ -133,6 +132,7 @@ def get_enraizamiento_plano(
     inventario_guardado = bool(isinstance(df_inv, pd.DataFrame) and not df_inv.empty)
     congelado = obtener_plano_congelado(sem_sel, db) if sem_sel else None
     aprobado = es_semana_aprobada(sem_sel, df_inv, db) if sem_sel else False
+    bloq_ant, sem_ant_pend = verificar_bloqueo_semana_anterior(sem_sel, db) if sem_sel else (False, "")
 
     if congelado is not None:
         plano = congelado
@@ -149,7 +149,7 @@ def get_enraizamiento_plano(
         ) if sem_sel else {}
 
     if not inventario_guardado and plano:
-        df_inv = precargar_inventario_desde_plano(plano)
+        df_inv = precargar_inventario_desde_plano(plano, db=db)
 
     estado_semana = (
         "APROBADO" if aprobado
@@ -159,6 +159,13 @@ def get_enraizamiento_plano(
     df_ejec = pd.DataFrame() if recargar_ejec else cargar_ejecucion_real(semana_enraizamiento=sem_sel, db=db)
     if (not isinstance(df_ejec, pd.DataFrame) or df_ejec.empty) and plano:
         df_ejec = precargar_ejecucion_desde_plano(plano)
+    elif isinstance(df_ejec, pd.DataFrame) and not df_ejec.empty and plano:
+        df_precarga = precargar_ejecucion_desde_plano(plano)
+        if isinstance(df_precarga, pd.DataFrame) and not df_precarga.empty and "Variedad" in df_precarga.columns and "Variedad" in df_ejec.columns:
+            vars_exist = set(df_ejec["Variedad"].astype(str).str.strip().str.lower())
+            df_faltantes = df_precarga[~df_precarga["Variedad"].astype(str).str.strip().str.lower().isin(vars_exist)]
+            if not df_faltantes.empty:
+                df_ejec = pd.concat([df_ejec, df_faltantes], ignore_index=True)
     catalogo_vars = obtener_catalogo_variedades_enraizamiento(db=db) or []
 
     kpis_p = plano.get("kpis", {}) if isinstance(plano, dict) else {}
@@ -196,6 +203,8 @@ def get_enraizamiento_plano(
         "semana": sem_sel,
         "estado_semana": estado_semana,
         "inventario_guardado": inventario_guardado,
+        "bloqueo_inventario_anterior": bloq_ant,
+        "semana_anterior_pendiente": sem_ant_pend if bloq_ant else "",
         "plano_fijado": congelado is not None,
         "fecha_congelado": (congelado or {}).get("fecha_congelado", ""),
         "congelado_por": (congelado or {}).get("congelado_por", ""),
@@ -247,12 +256,19 @@ def post_enraizamiento_inventario_guardar(payload: dict = Body(...), db: Session
         calcular_estado_disponibilidad,
         ejecutar_compensacion_inventario,
         guardar_inventario_recepcion,
+        verificar_bloqueo_semana_anterior,
     )
 
     sem = str(payload.get("semana") or "").strip()
     rows = payload.get("rows", [])
     if not sem or not rows:
         raise HTTPException(status_code=400, detail="Faltan semana o registros de inventario.")
+    bloq_ant, sem_ant_pend = verificar_bloqueo_semana_anterior(sem, db)
+    if bloq_ant:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Debes registrar y aprobar la ejecución de la semana {sem_ant_pend} antes de cargar o guardar el inventario de {sem}.",
+        )
     df_inv = pd.DataFrame(rows)
     for col_req in ["Stock_Cuarto_Frio", "Esquejes_Recepcion", "Bajas_Descartes", "Esquejes_Requeridos"]:
         if col_req not in df_inv.columns:
@@ -264,7 +280,7 @@ def post_enraizamiento_inventario_guardar(payload: dict = Body(...), db: Session
 
     fue_compensado = False
     if (df_inv["Diferencia_Saldo"] != 0).any():
-        df_inv, _ = ejecutar_compensacion_inventario(df_inv, absorber_excedentes_a_campo=True, db=db)
+        df_inv, _ = ejecutar_compensacion_inventario(df_inv, semana_enraizamiento=sem, absorber_excedentes_a_campo=True, db=db)
         fue_compensado = True
 
     res = guardar_inventario_recepcion(df_inv, sem, db=db)
@@ -273,14 +289,24 @@ def post_enraizamiento_inventario_guardar(payload: dict = Body(...), db: Session
 
 @router.post("/api/enraizamiento/inventario/compensar")
 def post_enraizamiento_inventario_compensar(payload: dict = Body(...), db: Session = Depends(get_db)):
-    from app.services.enraizamiento_service import ejecutar_compensacion_inventario, guardar_inventario_recepcion
+    from app.services.enraizamiento_service import (
+        ejecutar_compensacion_inventario,
+        guardar_inventario_recepcion,
+        verificar_bloqueo_semana_anterior,
+    )
 
     sem = str(payload.get("semana") or "").strip()
     rows = payload.get("rows", [])
     if not sem or not rows:
         raise HTTPException(status_code=400, detail="Faltan semana o registros de inventario.")
+    bloq_ant, sem_ant_pend = verificar_bloqueo_semana_anterior(sem, db)
+    if bloq_ant:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Debes registrar y aprobar la ejecución de la semana {sem_ant_pend} antes de compensar el inventario de {sem}.",
+        )
     df_inv = pd.DataFrame(rows)
-    df_comp, resumen = ejecutar_compensacion_inventario(df_inv, absorber_excedentes_a_campo=True, db=db)
+    df_comp, resumen = ejecutar_compensacion_inventario(df_inv, semana_enraizamiento=sem, absorber_excedentes_a_campo=True, db=db)
     guardar_inventario_recepcion(df_comp, sem, db=db)
     return _clean_val({"ok": True, "resumen": resumen})
 
@@ -292,11 +318,18 @@ def post_enraizamiento_plano_fijar(payload: dict = Body(...), db: Session = Depe
         generar_plano_enraizamiento_semanal,
         guardar_plano_congelado,
         obtener_plano_congelado,
+        verificar_bloqueo_semana_anterior,
     )
 
     sem = str(payload.get("semana") or "").strip()
     if not sem:
         raise HTTPException(status_code=400, detail="Falta la semana para fijar el plano.")
+    bloq_ant, sem_ant_pend = verificar_bloqueo_semana_anterior(sem, db)
+    if bloq_ant:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Debes aprobar la semana {sem_ant_pend} y confirmar el inventario de {sem} antes de fijar el plano operativo.",
+        )
     df_inv = cargar_inventario_recepcion(semana_enraizamiento=sem, db=db)
     if df_inv is None or df_inv.empty:
         raise HTTPException(status_code=400, detail="Debes guardar primero el inventario de esta semana en Recepción e Inventario.")
@@ -385,6 +418,40 @@ def post_enraizamiento_ejecucion_aprobar(payload: dict = Body(...), db: Session 
     return _clean_val({"ok": True, "resultado": res})
 
 
+@router.get("/api/enraizamiento/proyeccion-mano-obra")
+def get_enraizamiento_proyeccion_mano_obra(
+    semana_base: Optional[str] = Query(None),
+    horizonte: int = Query(4),
+    op_fijos: Optional[int] = Query(None),
+    rend_fijo: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+):
+    from app.core.config_provider import get_config
+    from app.services.enraizamiento_service import proyectar_mano_obra_semanal
+
+    sem_base = str(semana_base or _semana_actual_num()).strip()
+    rends = get_config().get_rendimientos_cuadrilla()
+    config_cuadrilla = {
+        "operarios_fijos": int(op_fijos) if op_fijos is not None else 4,
+        "operarios_refuerzo": 0,
+        "operarios_aprendizaje": 0,
+        "rendimiento_fijo": int(rend_fijo) if rend_fijo is not None else int(rends["normal"]),
+        "rendimiento_refuerzo": int(rends["refuerzo"]),
+        "rendimiento_aprendizaje": int(rends["aprendizaje"]),
+    }
+    filas = proyectar_mano_obra_semanal(
+        db=db,
+        semana_base=sem_base,
+        horizonte=horizonte,
+        config_cuadrilla=config_cuadrilla,
+    )
+    return _clean_val({
+        "semana_base": sem_base,
+        "horizonte": max(1, min(int(horizonte or 4), 4)),
+        "rows": filas,
+    })
+
+
 @router.get("/api/enraizamiento/trasplante")
 def get_enraizamiento_trasplante(semana: Optional[str] = Query(None), db: Session = Depends(get_db)):
     from app.services.enraizamiento_service import obtener_datos_comparativos_enraizamiento_y_camas
@@ -469,9 +536,16 @@ def post_enraizamiento_plano_pdf(payload: dict = Body(default={}), db: Session =
         generar_plano_enraizamiento_semanal,
         guardar_plano_congelado,
         obtener_plano_congelado,
+        verificar_bloqueo_semana_anterior,
     )
 
     sem = str(payload.get("semana") or _semana_actual_num()).strip()
+    bloq_ant, sem_ant_pend = verificar_bloqueo_semana_anterior(sem, db)
+    if bloq_ant:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Debes aprobar la semana {sem_ant_pend} y confirmar el inventario de {sem} antes de fijar e imprimir el plano.",
+        )
     df_inv = cargar_inventario_recepcion(semana_enraizamiento=sem, db=db)
     if df_inv is None or df_inv.empty:
         raise HTTPException(status_code=400, detail="Debes guardar primero el inventario de la semana en Recepción e Inventario antes de generar el PDF del plano.")

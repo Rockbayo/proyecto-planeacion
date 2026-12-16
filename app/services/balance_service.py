@@ -22,7 +22,8 @@ def _normalizar_semana_plan(val: Any) -> str:
 def obtener_serie_plan_maestro_52w(
     db: Session,
     semanas_objetivo: List[str],
-    df_plan: Optional[pd.DataFrame] = None
+    df_plan: Optional[pd.DataFrame] = None,
+    preferir_plan_original: bool = False,
 ) -> Dict[str, Any]:
     """
     Calcula la serie semanal oficial del Plan Maestro para el horizonte solicitado
@@ -43,11 +44,12 @@ def obtener_serie_plan_maestro_52w(
             "df_plan_clean": pd.DataFrame(),
         }
 
-    col_cap = (
-        "Tallos a Producir (Capacidad)"
-        if "Tallos a Producir (Capacidad)" in df_raw.columns
-        else ("Tallos Pedidos (Plan)" if "Tallos Pedidos (Plan)" in df_raw.columns else "Suma de Tallos")
+    cols_prioridad = (
+        ["Tallos Pedidos (Plan)", "Tallos a Producir (Capacidad)", "Suma de Tallos"]
+        if preferir_plan_original
+        else ["Tallos a Producir (Capacidad)", "Tallos Pedidos (Plan)", "Suma de Tallos"]
     )
+    col_cap = next((c for c in cols_prioridad if c in df_raw.columns), "Suma de Tallos")
 
     df_clean = df_raw.copy()
     if col_cap not in df_clean.columns:
@@ -57,6 +59,15 @@ def obtener_serie_plan_maestro_52w(
         }
     df_clean["Semana_str"] = df_clean["Semana"].apply(_normalizar_semana_plan)
     grp = df_clean.groupby("Semana_str")[col_cap].sum()
+
+    if not preferir_plan_original and col_cap == "Tallos a Producir (Capacidad)" and "Tallos Pedidos (Plan)" in df_clean.columns:
+        from app.core.config_provider import get_config
+        factor_max = 1.0 + max(0.0, float(get_config().get_tolerancia_sobrecupo_pct())) / 100.0
+        grp_orig = df_clean.groupby("Semana_str")["Tallos Pedidos (Plan)"].sum()
+        for s_idx in grp.index:
+            orig_v = float(grp_orig.get(s_idx, 0.0))
+            if orig_v > 0:
+                grp[s_idx] = min(float(grp[s_idx]), orig_v * factor_max)
 
     for orig_s, norm_s in zip(semanas_objetivo, sems_norm):
         if norm_s in grp.index:

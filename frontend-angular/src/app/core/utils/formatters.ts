@@ -53,3 +53,23 @@ export function fmtSem(value: unknown): string {
   }
   return clean;
 }
+
+export function crispTooltip(dark: boolean, trigger: 'axis' | 'item' = 'axis'): Record<string, any> {
+  return {
+    trigger,
+    confine: true,
+    transitionDuration: 0,
+    backgroundColor: dark ? '#0f172a' : '#ffffff',
+    borderColor: dark ? '#334155' : '#cbd5e1',
+    borderWidth: 1,
+    padding: [8, 12],
+    textStyle: {
+      color: dark ? '#f1f5f9' : '#0f172a',
+      fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+      fontSize: 12,
+      fontWeight: 500,
+    },
+    extraCssText:
+      'box-shadow: 0 8px 24px rgba(0,0,0,0.32); border-radius: 8px; -webkit-font-smoothing: subpixel-antialiased; text-rendering: optimizeLegibility; will-change: auto;',
+  };
+}

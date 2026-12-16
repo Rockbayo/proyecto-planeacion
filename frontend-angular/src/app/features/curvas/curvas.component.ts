@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
+import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -176,9 +176,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     @for (c of coloresDisponibles(); track c) { <option [value]="c">{{ c }}</option> }
                   </select>
                   @if (saveMsg()) { <app-status-badge [label]="saveMsg()" status="optimal" [dot]="true" /> }
-                  <button type="button" class="apex-btn" [class.primary]="catEditMode()" (click)="catEditMode.set(!catEditMode())">
-                    {{ catEditMode() ? 'Bloquear Edición' : 'Habilitar Edición' }}
-                  </button>
+                  <label class="apex-toggle" title="Habilitar / bloquear edición de corte luz">
+                    <input type="checkbox" [checked]="catEditMode()" (change)="catEditMode.set($any($event.target).checked)" />
+                    <span class="apex-toggle-track"></span>
+                    <span class="apex-toggle-lbl">Edición</span>
+                  </label>
                   @if (catEditMode()) {
                     <button type="button" class="apex-btn primary" [disabled]="savingCorte()" (click)="guardarCorteLuz()">
                       {{ savingCorte() ? 'Guardando...' : 'Guardar Corte Luz' }}
@@ -458,7 +460,6 @@ export class CurvasComponent implements OnInit {
   readonly savingCorte = signal(false);
   readonly saveMsg = signal('');
   private readonly dirtyCorte = new Map<string, number>();
-  private searchTimer: any = null;
 
   readonly fmtInt = fmtInt;
   readonly fmtSem = fmtSem;
@@ -604,7 +605,7 @@ export class CurvasComponent implements OnInit {
       const curvaData: number[] = rv?.curva?.length ? rv.curva : sel.curva;
       const d0 = Number(rv?.dia_inicio || sel.dia_inicio || 73);
       return {
-        tooltip: { show: false },
+        tooltip: crispTooltip(this.api.darkMode(), 'axis'),
         grid: { left: 48, right: 16, top: 24, bottom: 24 },
         xAxis: { type: 'category', data: Array.from({ length: curvaData.length }, (_, i) => `Día ${d0 + i}`), axisLabel: { color: axisClr } },
         yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
@@ -617,7 +618,7 @@ export class CurvasComponent implements OnInit {
     if (!dias.length) return {};
     const palette: Record<string, string> = { Cushion: dark ? '#60a5fa' : '#1c2541', Daisy: '#f59e0b', Novelty: '#f97316' };
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 48, right: 16, top: 28, bottom: 34 },
       xAxis: { type: 'category', data: dias.map(dv => `${dv}`), name: 'Días de Vida (desde siembra)', nameLocation: 'middle', nameGap: 20, nameTextStyle: { color: axisClr, fontSize: 10.5 }, axisLabel: { color: axisClr } },
@@ -645,7 +646,7 @@ export class CurvasComponent implements OnInit {
     const axisClr = dark ? '#8b94a3' : '#475569';
     const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       grid: { left: 48, right: 16, top: 22, bottom: 24 },
       xAxis: { type: 'category', data: Array.from({ length: 15 }, (_, i) => `Día ${i + 1}`), axisLabel: { color: axisClr } },
       yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, of, switchMap, tap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
+import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -216,9 +216,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 <h3 class="card-title">Configuración de Temporadas</h3>
                 <div class="head-tools">
                   @if (msg()) { <app-status-badge [label]="msg()" status="optimal" [dot]="true" /> }
-                  <button type="button" class="apex-btn" [class.primary]="tempEditMode()" (click)="tempEditMode.set(!tempEditMode())">
-                    {{ tempEditMode() ? 'Bloquear Edición' : 'Habilitar Edición' }}
-                  </button>
+                  <label class="apex-toggle" title="Habilitar / bloquear edición de temporadas">
+                    <input type="checkbox" [checked]="tempEditMode()" (change)="tempEditMode.set($any($event.target).checked)" />
+                    <span class="apex-toggle-track"></span>
+                    <span class="apex-toggle-lbl">Edición</span>
+                  </label>
                   @if (tempEditMode()) {
                     <button type="button" class="apex-btn" (click)="restaurarTemporadas()">Restaurar</button>
                     <button type="button" class="apex-btn primary" (click)="guardarTemporadas()">Guardar</button>
@@ -376,7 +378,7 @@ export class CorteDiarioComponent implements OnInit {
       ? `${(v / 1_000_000).toFixed(1).replace('.', ',')}M`
       : `${Math.round(v / 1000)}k`;
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
       grid: { left: 60, right: 20, top: 30, bottom: 24 },
       xAxis: { type: 'category', data: rows.map((r: any) => r['Temporada']), axisLabel: { color: axisClr } },

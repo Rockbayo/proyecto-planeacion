@@ -853,3 +853,23 @@ class PlanoEnraizamientoCongelado(Base):
     resumen_mano_obra_json = Column(Text, nullable=False, default="{}")
     congelado_por = Column(String(100), nullable=True)
     fecha_congelado = Column(String(30), nullable=True)
+
+
+class PresupuestoProduccion(Base):
+    """
+    Presupuesto Anual de Producción (Cp_IngresoSemana) por semana ISO y Holiday (SSOT en SQLite).
+    """
+    __tablename__ = "presupuesto_produccion"
+
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    anio = Column(Integer, nullable=False, index=True)
+    semana_num = Column(Integer, nullable=False)
+    semana_iso = Column(String(10), unique=True, nullable=False, index=True)
+    fechas = Column(String(40), nullable=True)
+    holiday = Column(String(60), nullable=False, default="Everyday")
+    area_productiva_m2 = Column(Float, nullable=False, default=61878.0)
+    unidades_semana = Column(Float, nullable=False, default=0.0)
+    unids_m2p = Column(Float, nullable=False, default=0.0)
+    dumps_presupuesto = Column(Float, nullable=False, default=0.0)
+    mes = Column(String(10), nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

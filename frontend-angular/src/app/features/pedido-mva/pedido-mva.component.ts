@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtInt } from '../../core/utils/formatters';
+import { crispTooltip, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -501,7 +501,7 @@ export class PedidoMvaComponent implements OnInit {
     if (!k) return {};
     const axisClr = dark ? '#8b94a3' : '#475569';
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       grid: { left: 56, right: 16, top: 22, bottom: 26 },
       xAxis: { type: 'category', data: ['Extemporáneos', 'Cancelaciones', 'Balance Neto'], axisLabel: { color: axisClr, fontSize: 11 } },
       yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: (v: number) => `${Math.round(v / 1000)}k` } },

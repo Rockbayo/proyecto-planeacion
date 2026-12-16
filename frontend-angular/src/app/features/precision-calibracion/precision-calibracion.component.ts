@@ -5,7 +5,7 @@ import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M02PrecisionResponse } from '../../core/models/sop.model';
-import { fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { crispTooltip, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -149,7 +149,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               </div>
             </div>
           </div>
-          <div echarts [options]="yoyChart()" [autoResize]="true" class="yoy-echarts"></div>
+          <div echarts [options]="yoyChart()" [initOpts]="{ renderer: 'svg' }" [autoResize]="true" class="yoy-echarts"></div>
         </div>
       }
       </div>
@@ -493,7 +493,7 @@ export class PrecisionCalibracionComponent implements OnInit {
     const maxVal = Math.max(...curr, ...prev, 1);
     const yMax = Math.ceil((maxVal * 1.18) / 100000) * 100000;
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 52, right: 20, top: 30, bottom: 20 },
       xAxis: { type: 'category', data: y.semanas, axisLabel: { color: axisClr, fontSize: 10, interval: 2 } },
@@ -557,7 +557,7 @@ export class PrecisionCalibracionComponent implements OnInit {
     const axisClr = dark ? '#8b94a3' : '#475569';
     const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       grid: { left: 46, right: 20, top: 24, bottom: 24 },
       xAxis: { type: 'category', data: rows.map(r => r.flor), axisLabel: { color: axisClr } },
       yAxis: { type: 'value', max: 30, axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },

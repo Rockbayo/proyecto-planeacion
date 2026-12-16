@@ -5,7 +5,7 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import { Subject, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
+import { crispTooltip, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
@@ -68,7 +68,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                   <button type="button" [class.active]="grafHorizonte() === 'todo'" (click)="grafHorizonte.set('todo')">Histórico Completo</button>
                 </div>
               </div>
-              <div echarts [options]="chartOpt()" [autoResize]="true" class="chart-fill"></div>
+              <div echarts [options]="chartOpt()" [initOpts]="{ renderer: 'svg' }" [autoResize]="true" class="chart-fill"></div>
             </div>
 
             <div class="apex-card full-card">
@@ -575,7 +575,7 @@ export class ActasComponent implements OnInit {
     }
     const axisClr = dark ? '#8b94a3' : '#475569';
     return {
-      tooltip: { show: false },
+      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 56, right: 16, top: 26, bottom: 26 },
       xAxis: { type: 'category', data: rows.map((x: any) => fmtSem(x.semana)), axisLabel: { color: axisClr, fontSize: 9.5, rotate: 30 } },

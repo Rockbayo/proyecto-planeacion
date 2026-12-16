@@ -859,12 +859,20 @@ def obtener_dimensiones_camas_bloques(db: Session = None, base_area: str = "prod
         if close_on_exit and local_db:
             local_db.close()
 
-def resolver_bloque_tentativo(sem_siembra: str, df_bloques_52w: pd.DataFrame = None, modo_bloque: str = "AUTO", dict_dimensiones: dict = None) -> tuple:
+def resolver_bloque_tentativo(
+    sem_siembra: str,
+    df_bloques_52w: pd.DataFrame = None,
+    modo_bloque: str = "AUTO",
+    dict_dimensiones: dict = None,
+    camas_asignadas_por_bloque: dict = None,
+    camas_lote: float = 0.0,
+) -> tuple:
     """
     Resuelve el bloque comercial de destino y sus parámetros de dimensionamiento.
     
     modo_bloque:
-    - 'AUTO': Determina el bloque con menor ocupación en sem_siembra
+    - 'AUTO': Determina el bloque con mayor disponibilidad real de camas libres en sem_siembra
+              (descontando lotes ya asignados en la misma corrida cuando se pasa camas_asignadas_por_bloque)
     - 'FINCA': Promedio ponderado de la finca
     - 'STD_5200': Estándar anterior fijo de 5,200
     - '01', '02', '03', '04', '05', '06': Bloque específico
@@ -877,13 +885,35 @@ def resolver_bloque_tentativo(sem_siembra: str, df_bloques_52w: pd.DataFrame = N
     if modo_bloque in dict_dimensiones and modo_bloque != "AUTO":
         return modo_bloque, dict_dimensiones[modo_bloque]
 
-    # Modo AUTO: buscar bloque con menor ocupación en esa semana
+    # Modo AUTO: buscar bloque con mayor cantidad de camas libres reales en esa semana
     if modo_bloque == "AUTO" and df_bloques_52w is not None and not df_bloques_52w.empty:
         sem_clean = str(sem_siembra).replace("S", "").strip()
-        df_sem = df_bloques_52w[(df_bloques_52w['Semana'].astype(str) == sem_clean) & (df_bloques_52w['Bloque'] != 'INV')]
+        df_sem = df_bloques_52w[
+            (df_bloques_52w['Semana'].astype(str) == sem_clean) & (df_bloques_52w['Bloque'] != 'INV')
+        ].copy()
         if not df_sem.empty:
-            df_sem_sorted = df_sem.sort_values(by='Camas_Ocupadas', ascending=True)
+            if 'Camas_Libres' in df_sem.columns:
+                df_sem['_libres'] = pd.to_numeric(df_sem['Camas_Libres'], errors='coerce').fillna(0.0)
+            elif 'Capacidad_Camas' in df_sem.columns and 'Camas_Ocupadas' in df_sem.columns:
+                df_sem['_libres'] = (
+                    pd.to_numeric(df_sem['Capacidad_Camas'], errors='coerce').fillna(0.0)
+                    - pd.to_numeric(df_sem['Camas_Ocupadas'], errors='coerce').fillna(0.0)
+                )
+            else:
+                df_sem['_libres'] = -pd.to_numeric(df_sem['Camas_Ocupadas'], errors='coerce').fillna(0.0)
+
+            if camas_asignadas_por_bloque is not None:
+                df_sem['_libres'] = df_sem.apply(
+                    lambda r: float(r['_libres']) - float(camas_asignadas_por_bloque.get((sem_clean, str(r['Bloque']).strip()), 0.0)),
+                    axis=1,
+                )
+
+            df_sem_sorted = df_sem.sort_values(by='_libres', ascending=False)
             best_b = str(df_sem_sorted.iloc[0]['Bloque']).strip()
+            if camas_asignadas_por_bloque is not None and camas_lote > 0:
+                camas_asignadas_por_bloque[(sem_clean, best_b)] = (
+                    float(camas_asignadas_por_bloque.get((sem_clean, best_b), 0.0)) + float(camas_lote)
+                )
             if best_b in dict_dimensiones:
                 return best_b, dict_dimensiones[best_b]
 

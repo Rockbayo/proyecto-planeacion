@@ -412,8 +412,14 @@ def obtener_ocupacion_fisica_actual(db: Optional[Session] = None) -> Dict[str, A
 def obtener_plan_maestro_unificado_52w(
     db: Session,
     semanas_objetivo: List[str],
-    df_plan: Optional[Any] = None
+    df_plan: Optional[Any] = None,
+    preferir_plan_original: bool = False,
 ) -> Dict[str, Any]:
     """Delega en balance_service la Única Fuente de Verdad del Plan Maestro a 52 semanas."""
     from app.services.balance_service import obtener_serie_plan_maestro_52w
-    return obtener_serie_plan_maestro_52w(db=db, semanas_objetivo=semanas_objetivo, df_plan=df_plan)
+    return obtener_serie_plan_maestro_52w(
+        db=db,
+        semanas_objetivo=semanas_objetivo,
+        df_plan=df_plan,
+        preferir_plan_original=preferir_plan_original,
+    )

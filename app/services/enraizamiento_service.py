@@ -1,6 +1,6 @@
 import os
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.models.models import Variedad, Siembra, EstadoSiembra, InventarioEsquejes, EjecucionEnraizamiento
@@ -50,6 +50,9 @@ try:
     CAVIDADES_POR_BANDEJA = 112
     DIAS_PERMANENCIA_BANCO = 21
     SEMANAS_ENRAIZAMIENTO = 3
+    MAX_EXCESO_PLAN_PCT = 0.15
+    TOLERANCIA_MAX_PLAN_SOP = 1.0 + MAX_EXCESO_PLAN_PCT
+    TOLERANCIA_MAX_PLAN_PCT = TOLERANCIA_MAX_PLAN_SOP * 100.0
     RENDIMIENTO_NORMAL = float(_gob.rend_prop_normal)
     RENDIMIENTO_REFUERZO = float(_gob.rend_prop_refuerzo)
     RENDIMIENTO_APRENDIZAJE = float(_gob.rend_prop_aprendizaje)
@@ -59,6 +62,9 @@ except Exception:
     CAVIDADES_POR_BANDEJA = 112
     DIAS_PERMANENCIA_BANCO = 21
     SEMANAS_ENRAIZAMIENTO = 3
+    MAX_EXCESO_PLAN_PCT = 0.15
+    TOLERANCIA_MAX_PLAN_SOP = 1.0 + MAX_EXCESO_PLAN_PCT
+    TOLERANCIA_MAX_PLAN_PCT = TOLERANCIA_MAX_PLAN_SOP * 100.0
     RENDIMIENTO_NORMAL = 2016.0
     RENDIMIENTO_REFUERZO = 1700.0
     RENDIMIENTO_APRENDIZAJE = 1000.0
@@ -136,8 +142,9 @@ def cargar_temporadas_config() -> list[dict]:
     try:
         from app.core.config_provider import get_config
         cfg = get_config()
-        if cfg and cfg.temporadas:
-            return cfg.temporadas
+        temps = cfg.get_temporadas() if cfg else []
+        if temps:
+            return temps
     except Exception:
         pass
     return [
@@ -537,12 +544,6 @@ def aplicar_nivelacion_autonoma_sop(
     tallos_resc = 0.0
     tallos_desc = 0.0
 
-    try:
-        from app.services.capacidad_finita_service import obtener_semanas_cosecha_protegidas
-        sems_protegidas = obtener_semanas_cosecha_protegidas()
-    except Exception:
-        sems_protegidas = set()
-
     for lote in lotes:
         # Respetar decisiones previas de Gobernanza S&OP (Freno Inminente o Sobrecupo Negociable)
         if lote.get('Es_Cancelado_SOP') or any(kw in str(lote.get('Decision_SOP', '')) for kw in ['Inminente', 'Freno', 'Negociable']):
@@ -588,12 +589,10 @@ def aplicar_nivelacion_autonoma_sop(
             tallos_resc += resc
             continue
 
-        # 2. Evaluar Sobrecupo en semana actual (w_c) -> Desplazamiento Siembra +1 sem
-        # Regla de Blindaje de Temporada:
-        # - Tolerancia estándar: 1.15 (+15%) cuando NO compromete semanas de temporada protegida.
-        # - Tolerancia estricta: 1.00 (0% exceso) cuando la cosecha o su ventana de suelo toca una temporada.
-        es_ventana_protegida = (sem_c in sems_protegidas) or (sem_c_next in sems_protegidas)
-        tol_sobrecupo = 1.00 if es_ventana_protegida else 1.15
+        # 2. Evaluar Sobrecupo en semana actual (w_c) -> Desplazamiento Siembra +1 sem o Recorte al Techo
+        # Regla global S&OP: tolerancia parametrizable (default 1.15 = +15%), incluyendo empuje hasta 115% hacia temporada.
+        _, factor_max_sop, pct_max_sop = obtener_tolerancia_sobrecupo_sop()
+        tol_sobrecupo = factor_max_sop
 
         meta_curr = plan_comercial_map.get((v_low, sem_c), 0)
         fc_curr = h_map.get((v_low, sem_c), tallos)
@@ -624,6 +623,37 @@ def aplicar_nivelacion_autonoma_sop(
             tot_posp += 1
             tallos_desc += desc
             continue
+
+        if sobrecupo_curr >= 2500 and tallos > 0:
+            cupo_restante = max(0.0, (meta_curr * tol_sobrecupo) - (fc_curr - tallos))
+            if cupo_restante < tallos:
+                factor_rec = max(0.0, cupo_restante / tallos)
+                recorte_tll = tallos - cupo_restante
+                lote['Semana_Siembra_Original'] = sem_s
+                lote['Semana_Cosecha_Original'] = sem_c
+                lote['Semana_Siembra_Efectiva'] = sem_s
+                lote['Semana_Cosecha_Efectiva'] = sem_c
+                lote['Semana_Enraizamiento_Efectiva'] = sem_e
+                lote['Tallos_Esperados'] = round(tallos * factor_rec, 1)
+                if 'Esquejes' in lote:
+                    lote['Esquejes'] = int(round(float(lote.get('Esquejes', 0)) * factor_rec))
+                if 'Bandejas' in lote:
+                    lote['Bandejas'] = round(float(lote.get('Bandejas', 0)) * factor_rec, 1)
+                if 'Camas' in lote:
+                    lote['Camas'] = round(float(lote.get('Camas', 0)) * factor_rec, 2)
+                if cupo_restante <= 0:
+                    lote['Es_Cancelado_SOP'] = True
+                    lote['Decision_SOP'] = f"🛑 Descartado por Techo S&OP ({pct_max_sop:.0f}%)"
+                    lote['Tipo_Maniobra'] = "Descarte S&OP"
+                else:
+                    lote['Decision_SOP'] = f"✂️ Ajustado a Techo S&OP ({pct_max_sop:.0f}%)"
+                    lote['Tipo_Maniobra'] = "Ajuste Techo"
+                lote['Tallos_Rescatados_Deficit'] = 0
+                lote['Tallos_Descongestionados'] = int(round(recorte_tll))
+                lote['Motivo_SOP'] = f"Sin cupo en S{sem_c_next[-2:]}: programa solo {int(round(cupo_restante)):,} tll dentro del {pct_max_sop:.0f}%"
+                h_map[(v_low, sem_c)] = fc_curr - recorte_tll
+                tallos_desc += recorte_tll
+                continue
 
         # 3. Calendario Estándar
         lote['Semana_Siembra_Original'] = sem_s
@@ -745,7 +775,7 @@ def generar_plano_enraizamiento_semanal(
     modo_plan: str = "aprobado",
     factor_expansion: float = 1.0,
     correr_variedades: bool = True,
-    base_capacidad: str = "bloque",
+    base_capacidad: str = "std_5200",
     df_inventario_ajustado: pd.DataFrame = None
 ) -> dict:
     """
@@ -828,6 +858,7 @@ def generar_plano_enraizamiento_semanal(
         df_bloques_52w = pd.DataFrame()
 
     lotes_raw = []
+    camas_asignadas_por_bloque = {}
     # Cosecha comercial estimada (~11 semanas post-siembra como default)
     sem_c_global = sumar_semanas_iso(sem_siembra, 11)
     temporada_cosecha = clasificar_temporada_semana(int(sem_c_global) if sem_c_global.isdigit() else 202704)
@@ -879,8 +910,14 @@ def generar_plano_enraizamiento_semanal(
         sem_cosecha_var = str(row.get('Semana_Cosecha') or sumar_semanas_iso(sem_siembra_row, int(round(dia_pico / 7.0))))
         temp_cosecha_var = clasificar_temporada_semana(int(sem_cosecha_var) if sem_cosecha_var.isdigit() else 202704)
 
-        # Bloque de destino tentativo en campo
-        bloque_dest_res = resolver_bloque_tentativo(sem_siembra_row, df_bloques_52w=df_bloques_52w, dict_dimensiones=dict_dimensiones)
+        # Bloque de destino tentativo en campo (por camas libres reales y descontando lo asignado en la semana)
+        bloque_dest_res = resolver_bloque_tentativo(
+            sem_siembra_row,
+            df_bloques_52w=df_bloques_52w,
+            dict_dimensiones=dict_dimensiones,
+            camas_asignadas_por_bloque=camas_asignadas_por_bloque,
+            camas_lote=camas_campo,
+        )
         if isinstance(bloque_dest_res, tuple):
             b_code = str(bloque_dest_res[0])
             b_info = bloque_dest_res[1]
@@ -929,7 +966,8 @@ def generar_plano_enraizamiento_semanal(
         if tallos_plan_meta > 0:
             cump_plan_pct = round((tallos_esperados / tallos_plan_meta) * 100.0, 1)
             dif_esq_plan = esq_enraizamiento - esq_plan_meta
-            if cump_plan_pct > 115.0 and dif_esq_plan >= 5200:
+            _, _, pct_max_sop = obtener_tolerancia_sobrecupo_sop()
+            if cump_plan_pct > pct_max_sop and dif_esq_plan >= 5200:
                 camas_exc = int(dif_esq_plan // 5200)
                 alerta_plan = f"⚠️ Sobrecupo Plan ({cump_plan_pct}%): +{camas_exc} cam exc"
                 estado_plan = "🟡 Sobrecupo Plan"
@@ -1324,7 +1362,7 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
     """
     from reportlab.lib.pagesizes import letter, landscape
     from reportlab.platypus import (
-        SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+        SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
     )
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib import colors
@@ -1337,7 +1375,7 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
         leftMargin=14,
         rightMargin=14,
         topMargin=10,
-        bottomMargin=10
+        bottomMargin=54
     )
 
     styles = getSampleStyleSheet()
@@ -1458,131 +1496,176 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
     tot_band = kpis.get("total_bandejas", 0)
     today_str = date.today().strftime('%d/%m/%Y')
 
+    _logo_path = ""
     try:
         from app.core.config_provider import get_config
+        from api.deps import _resolve_logo_path
         _brand = get_config().brand
         _razon_title = (_brand.razon_social or "Empresa S.A.S.").upper()
         _razon_nombre = _brand.razon_social or "Empresa S.A.S."
         _app_label = f"{_brand.app_title} {_brand.app_version}".strip()
+        _logo_path = _resolve_logo_path(_brand.logo_path) or ""
     except Exception:
         _razon_title = "EMPRESA S.A.S."
         _razon_nombre = "Empresa S.A.S."
         _app_label = "Planning S&OP Enterprise"
 
     # 1. Encabezado Institucional Compacto
-    header_data = [
-        [
-            Paragraph(f"<b>{_razon_title} — PLANO OPERATIVO DE ENRAIZAMIENTO</b>", title_style),
-            Paragraph(f"<b>EMISIÓN OFICIAL S&OP</b> | Fecha: {today_str}", subtitle_style)
-        ],
-        [
-            Paragraph(
-                f"<b>Semana Enraizamiento:</b> {sem_e} &nbsp;|&nbsp; "
-                f"<b>Siembra (+3 sem):</b> {sem_s} &nbsp;|&nbsp; "
-                f"<b>Cosecha (+11 sem):</b> {sem_c} &nbsp;|&nbsp; "
-                f"<b>Temporada:</b> {temp}",
-                meta_style
-            ),
-            Paragraph(
-                f"<b>Total Esquejes:</b> {tot_esq:,d} &nbsp;|&nbsp; "
-                f"<b>Bandejas (112):</b> {tot_band:,d}",
-                meta_style_right
-            )
+    if _logo_path and os.path.exists(_logo_path):
+        logo_cell = Image(_logo_path, width=28, height=28, kind='proportional')
+        header_data = [
+            [
+                logo_cell,
+                Paragraph(f"<b>{_razon_title} — PLANO OPERATIVO DE ENRAIZAMIENTO</b>", title_style),
+                Paragraph(f"<b>EMISIÓN OFICIAL S&amp;OP</b> | Fecha: {today_str}", subtitle_style)
+            ],
+            [
+                "",
+                Paragraph(
+                    f"<b>Semana Enraizamiento:</b> {sem_e} &nbsp;|&nbsp; "
+                    f"<b>Siembra (+3 sem):</b> {sem_s} &nbsp;|&nbsp; "
+                    f"<b>Cosecha (+11 sem):</b> {sem_c} &nbsp;|&nbsp; "
+                    f"<b>Temporada:</b> {temp}",
+                    meta_style
+                ),
+                Paragraph(
+                    f"<b>Total Esquejes:</b> {tot_esq:,d} &nbsp;|&nbsp; "
+                    f"<b>Bandejas (112):</b> {tot_band:,d}",
+                    meta_style_right
+                )
+            ]
         ]
-    ]
-    t_header = Table(header_data, colWidths=[530, 234])
-    t_header.setStyle(TableStyle([
-        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 1),
-        ('TOPPADDING', (0, 0), (-1, -1), 1),
-    ]))
+        t_header = Table(header_data, colWidths=[34, 496, 234])
+        t_header.setStyle(TableStyle([
+            ('SPAN', (0, 0), (0, 1)),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ALIGN', (0, 0), (0, 1), 'CENTER'),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 1),
+            ('TOPPADDING', (0, 0), (-1, -1), 1),
+            ('LEFTPADDING', (0, 0), (0, 1), 0),
+        ]))
+    else:
+        header_data = [
+            [
+                Paragraph(f"<b>{_razon_title} — PLANO OPERATIVO DE ENRAIZAMIENTO</b>", title_style),
+                Paragraph(f"<b>EMISIÓN OFICIAL S&amp;OP</b> | Fecha: {today_str}", subtitle_style)
+            ],
+            [
+                Paragraph(
+                    f"<b>Semana Enraizamiento:</b> {sem_e} &nbsp;|&nbsp; "
+                    f"<b>Siembra (+3 sem):</b> {sem_s} &nbsp;|&nbsp; "
+                    f"<b>Cosecha (+11 sem):</b> {sem_c} &nbsp;|&nbsp; "
+                    f"<b>Temporada:</b> {temp}",
+                    meta_style
+                ),
+                Paragraph(
+                    f"<b>Total Esquejes:</b> {tot_esq:,d} &nbsp;|&nbsp; "
+                    f"<b>Bandejas (112):</b> {tot_band:,d}",
+                    meta_style_right
+                )
+            ]
+        ]
+        t_header = Table(header_data, colWidths=[530, 234])
+        t_header.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 1),
+            ('TOPPADDING', (0, 0), (-1, -1), 1),
+        ]))
     elements.append(t_header)
-    elements.append(Spacer(1, 2))
+    elements.append(Spacer(1, 5))
 
-    # 2. Resumen de Mano de Obra Consolidado por SEMANA
+    # 2. Resumen de Mano de Obra Consolidado por SEMANA (jerarquía slate para distinguir de tabla principal)
     bal = mano.get("balance_semanal_operarios", 0)
-    estado_sem = "🟢 CUBIERTA" if bal >= 0 else ("🟡 AJUSTADA" if bal >= -1.0 else f"🔴 SOBRECARGA (+{abs(bal):.0f} ref.)")
+    if bal >= 0:
+        estado_sem = "<font color='#15803d'><b>CUBIERTA</b></font>"
+    elif bal >= -1.0:
+        estado_sem = "<font color='#b45309'><b>AJUSTADA</b></font>"
+    else:
+        estado_sem = f"<font color='#b91c1c'><b>SOBRECARGA (+{abs(bal):.0f} ref.)</b></font>"
+
     labor_headers = [
-        "Semana", "Jornada Efectiva", "Total Esquejes", "Bandejas 112", 
-        "Rend. Ponderado", "Horas Req.", "Op. Req.", "Op. Asignados", "Balance Semanal", "Estado Capacidad"
+        "Semana", "Jornada", "Total Esquejes", "Bandejas 112",
+        "Rend. Pond.", "Horas Req.", "Op. Req.", "Cuadrilla", "Balance", "Capacidad"
     ]
     labor_data = [
         [Paragraph(f"<b>{h}</b>", th_style) for h in labor_headers],
         [
-            Paragraph(sem_e, tc_center),
+            Paragraph(sem_e, tc_center_bold),
             Paragraph(f"{TOTAL_HORAS_SEMANA_ESTANDAR:.1f} h", tc_center),
-            Paragraph(f"{tot_esq:,d}", tc_center),
+            Paragraph(f"{tot_esq:,d}", tc_center_bold),
             Paragraph(f"{tot_band:,d}", tc_center),
             Paragraph(f"{kpis.get('rendimiento_ponderado', 2016):,.0f} esq/h", tc_center),
             Paragraph(f"{kpis.get('horas_requeridas', 0):.1f} h", tc_center),
             Paragraph(f"{kpis.get('operarios_promedio', 0):.1f}", tc_center),
             Paragraph(f"{mano.get('total_operarios_fijos', 6)}", tc_center),
-            Paragraph(f"{bal:+.1f} op.", tc_center),
+            Paragraph(f"{bal:+.1f} op.", tc_center_bold),
             Paragraph(estado_sem, tc_center),
         ]
     ]
-    t_labor = Table(labor_data, colWidths=[52, 64, 76, 70, 86, 65, 65, 72, 74, 140])
+    t_labor = Table(labor_data, colWidths=[54, 62, 78, 70, 88, 66, 64, 66, 72, 144])
     t_labor.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2e7d32')),
-        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#b0bec5')),
-        ('TOPPADDING', (0, 0), (-1, -1), 1.5),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
-        ('BACKGROUND', (0, 1), (-1, 1), colors.HexColor('#f1f8e9')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e293b')),
+        ('BACKGROUND', (0, 1), (-1, 1), colors.HexColor('#f1f5f9')),
+        ('BOX', (0, 0), (-1, -1), 0.6, colors.HexColor('#cbd5e1')),
+        ('LINEBELOW', (0, 0), (-1, 0), 0.6, colors.HexColor('#cbd5e1')),
+        ('INNERGRID', (0, 1), (-1, 1), 0.4, colors.HexColor('#e2e8f0')),
+        ('TOPPADDING', (0, 0), (-1, -1), 2.2),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 2.2),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
     ]))
     elements.append(t_labor)
-    elements.append(Spacer(1, 2))
+    elements.append(Spacer(1, 5))
 
-    # 3. Plano Detallado de Enraizamiento con Columna de Ejecutado Real y Observaciones
+    # 3. Plano Detallado de Enraizamiento con Bloque, Ejecutado Real y Observaciones
     if not df_det.empty:
         det_cols = [
-            "Día Clavado", "Flor", "Color", "Variedad", 
-            "Esquejes", "Bandejas (112)", "Sem. Siembra", 
-            "Sem. Pico", "Ejecutado Real", "Observaciones en Propagación"
+            "Día", "Flor", "Color", "Variedad", "Bloque",
+            "Esquejes", "Band.", "Siembra", "Pico", "Ejecutado Real", "Observaciones en Propagación"
         ]
         table_data = [[Paragraph(f"<b>{c}</b>", th_style) for c in det_cols]]
 
-        for _, r in df_det.iterrows():
-            dia_txt = str(r.get('Dia_Programado', 'Lunes'))
-            if r.get('Es_Nivelado', False):
-                dia_txt += " *"
+        day_break_rows = []
+        prev_dia = None
+        for row_i, (_, r) in enumerate(df_det.iterrows(), start=1):
+            dia_base = str(r.get('Dia_Programado', 'Lunes')).strip()
+            dia_txt = dia_base + (" *" if r.get('Es_Nivelado', False) else "")
+            if prev_dia is not None and dia_base != prev_dia:
+                day_break_rows.append(row_i)
+            prev_dia = dia_base
 
             esq_val = int(r['Esquejes'])
             ban_val = int(r['Bandejas_112'])
+            blk_txt = str(r.get('Bloque_Destino', 'Bloque 01') or 'Bloque 01').replace('Bloque ', 'Blq. ')
 
             if esq_val == 0:
-                est_raw = str(r.get('Estado_Disponibilidad', 'REPROGRAMADO')).replace('🔴 ', '').replace('🟢 ', '').replace('🟡 ', '')
+                est_raw = str(r.get('Estado_Disponibilidad', 'REPROGRAMADO'))
                 if 'REPROG' in est_raw.upper():
-                    ejec_box = Paragraph("<font color='#c62828'><b>REPROG. +1W</b></font>", tc_center)
+                    ejec_box = Paragraph("<font color='#b91c1c'><b>REPROG. +1W</b></font>", tc_center)
                 else:
-                    ejec_box = Paragraph("<font color='#2e7d32'><b>COMPENSADO</b></font>", tc_center)
+                    ejec_box = Paragraph("<font color='#15803d'><b>COMPENSADO</b></font>", tc_center)
             else:
-                # Espacio limpio en blanco para anotar con esfero sin corchetes
                 ejec_box = Paragraph("", tc_box_input)
 
             var_txt = str(r['Variedad']).strip()
-            obs_cell = Paragraph("", tc_style)
-
-            # Formateo canónico de semanas operativas
             sem_s_raw = str(r.get('Semana_Siembra', '')).replace('S', '').replace('s', '').strip()
             sem_s_txt = f"S{sem_s_raw[-4:]}" if len(sem_s_raw) >= 4 else (f"S{sem_s_raw}" if sem_s_raw else "-")
-
             sem_p_raw = str(r.get('Semana_Cosecha', '')).replace('S', '').replace('s', '').strip()
             sem_p_txt = f"S{sem_p_raw[-4:]}" if len(sem_p_raw) >= 4 else (f"S{sem_p_raw}" if sem_p_raw else "-")
 
             table_data.append([
-                Paragraph(dia_txt, tc_style),
+                Paragraph(f"<b>{dia_txt}</b>", tc_style),
                 Paragraph(str(r['Flor']), tc_style),
                 Paragraph(str(r['Color']), tc_style),
                 Paragraph(f"<b>{var_txt}</b>", tc_bold),
+                Paragraph(blk_txt, tc_center),
                 Paragraph(f"<b>{esq_val:,d}</b>" if esq_val > 0 else "0", tc_center_bold if esq_val > 0 else tc_center),
                 Paragraph(f"{ban_val:,d}", tc_center),
                 Paragraph(sem_s_txt, tc_center),
                 Paragraph(sem_p_txt, tc_center_bold),
                 ejec_box,
-                obs_cell,
+                Paragraph("", tc_style),
             ])
 
-        # Fila de Totales con SPAN en las primeras 3 columnas para evitar saltos de texto
         tot_esq_det = int(df_det['Esquejes'].sum())
         tot_ban_det = int(df_det['Bandejas_112'].sum())
         tot_cam_det = int(round(tot_esq_det / 5200.0))
@@ -1591,6 +1674,7 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
             Paragraph("", tc_center),
             Paragraph("", tc_center),
             Paragraph(f"<b>{len(df_det)} Variedades ({tot_cam_det} camas)</b>", tc_bold),
+            Paragraph("-", tc_center),
             Paragraph(f"<b>{tot_esq_det:,d}</b>", tc_center_bold),
             Paragraph(f"<b>{tot_ban_det:,d}</b>", tc_center_bold),
             Paragraph("-", tc_center),
@@ -1599,21 +1683,26 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
             Paragraph("", tc_center),
         ])
 
-        # Ancho total: 764 pt (14 pt márgenes a cada lado de carta horizontal 792 pt)
-        t_det = Table(table_data, colWidths=[52, 46, 46, 136, 52, 52, 50, 50, 76, 204], repeatRows=1)
-        t_det.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1b5e20')),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cfd8dc')),
+        # Ancho total: 764 pt (anchos holgados para evitar saltos de texto a 2 renglones)
+        t_det = Table(table_data, colWidths=[56, 46, 62, 128, 46, 52, 40, 46, 46, 74, 168], repeatRows=1)
+        det_styles = [
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#14532d')),
+            ('BOX', (0, 0), (-1, -1), 0.6, colors.HexColor('#cbd5e1')),
+            ('LINEBELOW', (0, 1), (-1, -2), 0.35, colors.HexColor('#e2e8f0')),
+            ('LINEBEFORE', (9, 1), (10, -2), 0.4, colors.HexColor('#cbd5e1')),
             ('TOPPADDING', (0, 0), (-1, -1), pad),
             ('BOTTOMPADDING', (0, 0), (-1, -1), pad),
-            ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#f9fbe7')]),
-            ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#e8f5e9')),
-            ('LINEABOVE', (0, -1), (-1, -1), 1.0, colors.HexColor('#1b5e20')),
-            ('SPAN', (0, -1), (2, -1)),  # Fusiona Día, Flor y Color en la fila TOTAL para que nunca se descuadre
+            ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#f8fafc')]),
+            ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#ecfdf5')),
+            ('LINEABOVE', (0, -1), (-1, -1), 1.0, colors.HexColor('#14532d')),
+            ('SPAN', (0, -1), (2, -1)),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ]))
+        ]
+        for br_row in day_break_rows:
+            det_styles.append(('LINEABOVE', (0, br_row), (-1, br_row), 0.75, colors.HexColor('#94a3b8')))
+        t_det.setStyle(TableStyle(det_styles))
         elements.append(t_det)
-        elements.append(Spacer(1, 2))
+        elements.append(Spacer(1, 3))
 
     # Nota Operativa
     nota_style = ParagraphStyle(
@@ -1622,53 +1711,59 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
         fontName='Helvetica-Oblique',
         fontSize=6.8,
         leading=8.0,
-        textColor=colors.HexColor('#1b5e20')
+        textColor=colors.HexColor('#334155')
     )
     nota_txt = (
         "<b>* NOTA OPERATIVA:</b> Estándar institucional único de 5,200 esquejes/cama (46 bandejas de 112 cavidades). "
         "Verificar sanidad de material vegetal recibido y condiciones de microclima en banco de propagación."
     )
     elements.append(Paragraph(nota_txt, nota_style))
-    elements.append(Spacer(1, 2))
 
-    # 4. Pie de Control y Firmas
-    sig_style = ParagraphStyle(
-        'SigStyle',
-        parent=meta_style,
-        fontSize=7.2,
-        leading=8.5
-    )
-    sig_data = [
-        [
-            Paragraph("<b>Elaboró (Planeación S&OP):</b> __________________ Firma", sig_style),
-            Paragraph("<b>Recibió (Líder Propagación):</b> __________________ Firma", sig_style),
-            Paragraph("<b>Validó (Jefatura Producción):</b> __________________ Firma", sig_style),
+    def _draw_fixed_footer(c, d):
+        c.saveState()
+        pw = landscape(letter)[0]
+        lm, rm = 14, 14
+        # 3 columnas de firmas fijas en la parte inferior
+        col_w = 210
+        gap = (pw - lm - rm - 3 * col_w) / 2.0
+        labels = [
+            ("Elaboró", " (Planeación S&OP)"),
+            ("Recibió", " (Líder Propagación)"),
+            ("Validó", " (Jefatura Producción)"),
         ]
-    ]
-    t_sig = Table(sig_data, colWidths=[254, 254, 256])
-    t_sig.setStyle(TableStyle([
-        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('TOPPADDING', (0, 0), (-1, -1), 1.5),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
-    ]))
-    elements.append(t_sig)
+        c.setStrokeColor(colors.HexColor('#64748b'))
+        c.setLineWidth(0.6)
+        for i, (bold_t, norm_t) in enumerate(labels):
+            x0 = lm + i * (col_w + gap)
+            x1 = x0 + col_w
+            cx = (x0 + x1) / 2.0
+            c.line(x0, 34, x1, 34)
+            c.setFillColor(colors.HexColor('#334155'))
+            c.setFont('Helvetica-Bold', 7.0)
+            w_b = c.stringWidth(bold_t, 'Helvetica-Bold', 7.0)
+            c.setFont('Helvetica', 7.0)
+            w_n = c.stringWidth(norm_t, 'Helvetica', 7.0)
+            start_x = cx - (w_b + w_n) / 2.0
+            c.setFont('Helvetica-Bold', 7.0)
+            c.drawString(start_x, 24.5, bold_t)
+            c.setFont('Helvetica', 7.0)
+            c.drawString(start_x + w_b, 24.5, norm_t)
 
-    brand_footer = [
-        [
-            Paragraph(f"<b>{_razon_nombre}</b> • Operación S&OP", sig_style),
-            Paragraph(f"<div style='text-align: right;'><b>{_app_label}</b></div>", sig_style)
-        ]
-    ]
-    t_brand = Table(brand_footer, colWidths=[382, 382])
-    t_brand.setStyle(TableStyle([
-        ('LINEABOVE', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
-        ('TOPPADDING', (0, 0), (-1, -1), 3),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 1),
-    ]))
-    elements.append(Spacer(1, 4))
-    elements.append(t_brand)
+        # Pie institucional fijo
+        c.setStrokeColor(colors.HexColor('#cbd5e1'))
+        c.setLineWidth(0.4)
+        c.line(lm, 19, pw - rm, 19)
+        c.setFillColor(colors.HexColor('#64748b'))
+        c.setFont('Helvetica-Bold', 6.8)
+        c.drawString(lm, 10.5, _razon_nombre)
+        w_r = c.stringWidth(_razon_nombre, 'Helvetica-Bold', 6.8)
+        c.setFont('Helvetica', 6.8)
+        c.drawString(lm + w_r, 10.5, " • Operación S&OP")
+        c.setFont('Helvetica-Bold', 6.8)
+        c.drawRightString(pw - rm, 10.5, _app_label)
+        c.restoreState()
 
-    doc.build(elements)
+    doc.build(elements, onFirstPage=_draw_fixed_footer, onLaterPages=_draw_fixed_footer)
     return buffer.getvalue()
 
 def obtener_datos_comparativos_enraizamiento_y_camas(
@@ -2298,7 +2393,39 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
 guardar_inventario_lunes = guardar_inventario_recepcion
 
 
-def precargar_inventario_desde_plano(res_plano: dict) -> pd.DataFrame:
+def _obtener_reprogramados_semana_anterior(sem_actual: str, db: Session = None, solo_aprobada: bool = True) -> dict[str, int]:
+    """Obtiene los esquejes reprogramados desde W-1 para evitar arrastrarlos más de +1 semana."""
+    reprogramados_previos: dict[str, int] = {}
+    if not sem_actual:
+        return reprogramados_previos
+    try:
+        sem_ant = normalizar_codigo_semana(restar_semanas_iso(normalizar_codigo_semana(sem_actual), 1))
+        from app.services.database_sync_service import obtener_inventario_esquejes_df, obtener_cierre_enraizamiento_df
+        for df_hist in [obtener_inventario_esquejes_df(), obtener_cierre_enraizamiento_df()]:
+            if df_hist is not None and not df_hist.empty and 'Semana_Enraizamiento' in df_hist.columns:
+                df_hist['Semana_Enraizamiento'] = df_hist['Semana_Enraizamiento'].astype(str).apply(normalizar_codigo_semana)
+                df_ant = df_hist[df_hist['Semana_Enraizamiento'] == str(sem_ant)]
+                if not df_ant.empty:
+                    if solo_aprobada:
+                        ant_aprobada = False
+                        if "Estado_Aprobacion" in df_ant.columns:
+                            ant_aprobada = bool(df_ant["Estado_Aprobacion"].astype(str).str.contains("Aprobado", case=False, na=False).any())
+                        if not ant_aprobada and db is not None:
+                            ant_aprobada = es_semana_aprobada(sem_ant, df_ant, db)
+                        if not ant_aprobada:
+                            break
+                    for _, r_a in df_ant.iterrows():
+                        v = str(r_a.get('Variedad', '')).strip()
+                        rep = int(pd.to_numeric(r_a.get('Reprogramado_Siguiente_Semana', 0), errors='coerce') or 0)
+                        if rep > 0:
+                            reprogramados_previos[v] = max(reprogramados_previos.get(v, 0), rep)
+                    break
+    except Exception:
+        pass
+    return reprogramados_previos
+
+
+def precargar_inventario_desde_plano(res_plano: dict, db: Session = None) -> pd.DataFrame:
     """
     Genera la plantilla base de inventario disponible (Cuarto Frío + Recepción - Bajas),
     a partir de las variedades y requerimientos calculados en el plano operativo de la semana.
@@ -2320,10 +2447,10 @@ def precargar_inventario_desde_plano(res_plano: dict) -> pd.DataFrame:
     grp['Semana_Enraizamiento'] = sem_e
     grp['Fecha_Ingreso'] = today_str
 
-    # Arrastrar remanente de la semana previa automáticamente desde SQLite (SSOT)
+    # Arrastrar remanente de la semana previa SOLO si W-1 ya fue aprobada/descontada
     sem_ant = normalizar_codigo_semana(restar_semanas_iso(sem_e, 1))
     remanentes_previos = {}
-    reprogramados_previos = {}
+    reprogramados_previos = _obtener_reprogramados_semana_anterior(sem_e, db=db, solo_aprobada=True)
     try:
         from app.services.database_sync_service import obtener_inventario_esquejes_df, obtener_cierre_enraizamiento_df
         for df_hist in [obtener_inventario_esquejes_df(), obtener_cierre_enraizamiento_df()]:
@@ -2331,14 +2458,17 @@ def precargar_inventario_desde_plano(res_plano: dict) -> pd.DataFrame:
                 df_hist['Semana_Enraizamiento'] = df_hist['Semana_Enraizamiento'].astype(str).apply(normalizar_codigo_semana)
                 df_ant = df_hist[df_hist['Semana_Enraizamiento'] == str(sem_ant)]
                 if not df_ant.empty:
-                    for _, r_a in df_ant.iterrows():
-                        v = str(r_a.get('Variedad', '')).strip()
-                        rem = int(pd.to_numeric(r_a.get('Remanente_Final', r_a.get('Diferencia_Saldo', 0)), errors='coerce') or 0)
-                        rep = int(pd.to_numeric(r_a.get('Reprogramado_Siguiente_Semana', 0), errors='coerce') or 0)
-                        if rem > 0:
-                            remanentes_previos[v] = max(remanentes_previos.get(v, 0), rem)
-                        if rep > 0:
-                            reprogramados_previos[v] = max(reprogramados_previos.get(v, 0), rep)
+                    ant_aprobada = False
+                    if "Estado_Aprobacion" in df_ant.columns:
+                        ant_aprobada = bool(df_ant["Estado_Aprobacion"].astype(str).str.contains("Aprobado", case=False, na=False).any())
+                    if not ant_aprobada and db is not None:
+                        ant_aprobada = es_semana_aprobada(sem_ant, df_ant, db)
+                    if ant_aprobada:
+                        for _, r_a in df_ant.iterrows():
+                            v = str(r_a.get('Variedad', '')).strip()
+                            rem = int(pd.to_numeric(r_a.get('Remanente_Final', r_a.get('Diferencia_Saldo', 0)), errors='coerce') or 0)
+                            if rem > 0:
+                                remanentes_previos[v] = max(remanentes_previos.get(v, 0), rem)
                     break
     except Exception:
         pass
@@ -2348,8 +2478,8 @@ def precargar_inventario_desde_plano(res_plano: dict) -> pd.DataFrame:
     reprog_prev = grp['Variedad'].apply(lambda v: reprogramados_previos.get(str(v).strip(), 0))
     grp['Esquejes_Requeridos'] = grp['Esquejes_Requeridos'] + reprog_prev
 
-    grp['Esquejes_Recepcion'] = grp['Esquejes_Requeridos']
-    grp['Esquejes_Recibidos'] = grp['Esquejes_Recepcion']
+    grp['Esquejes_Recepcion'] = 0
+    grp['Esquejes_Recibidos'] = 0
     grp['Bajas_Descartes'] = 0
     grp['Total_Disponible'] = grp['Stock_Cuarto_Frio'] + grp['Esquejes_Recepcion'] - grp['Bajas_Descartes']
     grp['Diferencia_Recepcion'] = 0
@@ -2390,23 +2520,46 @@ def calcular_semana_siembra_desde_enraizamiento(sem_enraizamiento_str: str) -> s
         return str(sem_enraizamiento_str)
 
 
+def obtener_tolerancia_sobrecupo_sop() -> tuple[float, float, float]:
+    """
+    Lee el porcentaje máximo de sobrecupo parametrizado en Configuración Finca
+    (por defecto 15% -> 115% máximo sobre el Plan S&OP).
+    Retorna (exceso_decimal, factor_max, pct_max), ej. (0.15, 1.15, 115.0).
+    """
+    try:
+        from app.core.config_provider import get_config
+        pct = float(get_config().get_tolerancia_sobrecupo_pct())
+        pct = max(0.0, min(pct, 50.0))
+        exceso = round(pct / 100.0, 4)
+        factor = round(1.0 + exceso, 4)
+        return exceso, factor, round(factor * 100.0, 1)
+    except Exception:
+        return MAX_EXCESO_PLAN_PCT, TOLERANCIA_MAX_PLAN_SOP, TOLERANCIA_MAX_PLAN_PCT
+
+
 def absorber_excedentes_inventario_a_campo(
     df_inventario: pd.DataFrame,
     semana_enraizamiento: str,
     db: Session = None,
-    max_exceso_pct: float = 0.10
+    max_exceso_pct: float = None
 ) -> tuple[pd.DataFrame, list[dict]]:
     """
-    Evalúa los excedentes de inventario físico disponibles en cuarto frío / recepción.
-    Si alcanzan el mínimo agronómico de media cama (≥2,500 esquejes / ≥23 bandejas de 112)
-    y existe espacio libre en campo en la semana de siembra (S+3) sin sobrepasar el techo de
-    1,120 camas comerciales post-reducción (ni exceder el límite de mercado de +10% sobre el plan aprobado),
-    incorpora ese excedente al plan de enraizamiento para ser sembrado y cosechado.
+    Evalúa los excedentes de inventario físico disponibles en cuarto frío / recepción:
+    1. Hasta el margen parametrizable sobre el Plan de Producción (por defecto +15% = 115%)
+       y dentro del techo físico de 1,120 camas en W+3: se incorpora para clavar en W.
+    2. Excedente restante (>techo parametrizado o sin camas en W+3): se cruza contra la demanda de W+1
+       para sugerir Retener en Cuarto Frío (+1W) o Descarte Sugerido en Cuarto Frío.
     """
     if df_inventario is None or df_inventario.empty:
         return df_inventario, []
 
+    if max_exceso_pct is None:
+        max_exceso_pct = obtener_tolerancia_sobrecupo_sop()[0]
+    pct_techo_lbl = int(round((1.0 + max_exceso_pct) * 100))
+
     df = df_inventario.copy()
+    df['Retener_Frio_1W'] = 0
+    df['Descarte_Sugerido_Frio'] = 0
     advertencias = []
 
     sem_siembra = calcular_semana_siembra_desde_enraizamiento(semana_enraizamiento)
@@ -2416,63 +2569,96 @@ def absorber_excedentes_inventario_a_campo(
     camas_ocupadas = float(disp_campo.get('camas_ocupadas', 0.0))
     es_pico_saturado = bool(disp_campo.get('es_pico_saturado', False))
 
+    # Consultar demanda de W+1 y capacidad libre en W+4 para ruteo inteligente a Cuarto Frío
+    sem_enr_w1 = sumar_semanas_iso(normalizar_codigo_semana(semana_enraizamiento), 1)
+    sem_siem_w1 = calcular_semana_siembra_desde_enraizamiento(sem_enr_w1)
+    disp_campo_w1 = consultar_camas_disponibles_campo(sem_siem_w1, db=db)
+    camas_libres_w1 = float(disp_campo_w1.get('camas_libres', 0.0))
+    demanda_w1_map = {}
+    try:
+        from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
+        df_det_w1 = obtener_plan_aprobado_detallado_df(db=db)
+        if df_det_w1 is not None and not df_det_w1.empty and 'Semana_Enraizamiento' in df_det_w1.columns:
+            df_det_w1['_sem_e'] = df_det_w1['Semana_Enraizamiento'].astype(str).apply(normalizar_codigo_semana)
+            sub_w1 = df_det_w1[df_det_w1['_sem_e'] == sem_enr_w1]
+            if not sub_w1.empty:
+                demanda_w1_map = {
+                    str(k).strip().lower(): int(v)
+                    for k, v in sub_w1.groupby('Variedad')['Esquejes'].sum().items()
+                }
+    except Exception:
+        demanda_w1_map = {}
+
     for idx in df.index:
         var = str(df.loc[idx, 'Variedad']).strip()
+        var_k = var.lower()
         disp = int(pd.to_numeric(df.loc[idx, 'Total_Disponible'], errors='coerce') or 0)
         efect = int(pd.to_numeric(df.loc[idx, 'Esquejes_Efectivos_Clavar'], errors='coerce') or 0)
         req = int(pd.to_numeric(df.loc[idx, 'Esquejes_Requeridos'], errors='coerce') or 0)
 
         saldo_remanente = disp - efect
-        if saldo_remanente < MINIMO_COMPENSACION_ESQUEJES:
+        if saldo_remanente <= 0:
             continue
 
-        # Si el campo está saturado al 100% en pico
-        if es_pico_saturado or camas_libres_disponibles < 0.5:
-            advertencias.append({
-                'Nivel': '🔵 Excedente en Frío (Campo al 100%)',
-                'Tipo': 'info',
-                'Mensaje': (
-                    f"[{var}] tiene +{saldo_remanente:,d} esquejes de excedente ({saldo_remanente/5200.0:.1f} camas), "
-                    f"pero el campo en Sem {sem_siembra} está al 100% de capacidad ({camas_ocupadas:.0f}/{cap_techo:.0f} camas). "
-                    f"Se resguarda en cuarto frío para proteger el techo de la finca y evitar sobrecupo."
-                )
-            })
-            continue
+        # 1. Absorción en W hasta el techo global de 110% (+10%) y camas libres en W+3
+        if saldo_remanente >= MINIMO_COMPENSACION_ESQUEJES and not es_pico_saturado and camas_libres_disponibles >= 0.5:
+            tope_mercado = int(round(req * max_exceso_pct)) if req > 0 else 5200
+            absorbible = min(saldo_remanente, tope_mercado)
+            if absorbible >= 5200:
+                absorbible = (absorbible // 5200) * 5200
+            elif absorbible >= 2600:
+                absorbible = 2600
+            else:
+                absorbible = 0
 
-        # Verificar límite de mercado (+10% del requerimiento comercial)
-        if req > 0:
-            tope_mercado = int(round(req * max_exceso_pct))
-            tope_adicional = max(2600, tope_mercado)
-        else:
-            tope_adicional = 5200  # Variedad extemporánea: 1 cama completa si hay espacio
+            if absorbible >= MINIMO_COMPENSACION_ESQUEJES:
+                camas_add = round(absorbible / 5200.0, 1)
+                if camas_add <= camas_libres_disponibles:
+                    df.loc[idx, 'Compensacion_Volumen'] = int(df.loc[idx, 'Compensacion_Volumen']) + absorbible
+                    df.loc[idx, 'Esquejes_Efectivos_Clavar'] = efect + absorbible
+                    df.loc[idx, 'Bandejas_112_Disponibles'] = calcular_bandejas_redondeadas(df.loc[idx, 'Esquejes_Efectivos_Clavar'])
+                    df.loc[idx, 'Diferencia_Saldo'] = df.loc[idx, 'Total_Disponible'] - df.loc[idx, 'Esquejes_Efectivos_Clavar']
+                    df.loc[idx, 'Remanente_Final'] = max(0, df.loc[idx, 'Diferencia_Saldo'])
+                    df.loc[idx, 'Estado_Disponibilidad'] = f"🟢 Excedente Aprovechado (+{absorbible:,d} esq / {camas_add:.1f} cam)"
+                    camas_libres_disponibles = max(0.0, round(camas_libres_disponibles - camas_add, 1))
+                    efect = int(df.loc[idx, 'Esquejes_Efectivos_Clavar'])
+                    saldo_remanente = disp - efect
+                    advertencias.append({
+                        'Nivel': '🟢 Excedente Aprovechado',
+                        'Tipo': 'success',
+                        'Mensaje': (
+                            f"Excedente de {absorbible:,d} esquejes ({camas_add:.1f} camas) en [{var}] agregado dentro del "
+                            f"margen global {pct_techo_lbl}% para siembra en Sem {sem_siembra}."
+                        )
+                    })
 
-        absorbible = min(saldo_remanente, tope_adicional)
-        if absorbible >= 5200:
-            absorbible = (absorbible // 5200) * 5200
-        elif absorbible >= 2600:
-            absorbible = 2600
-        else:
-            absorbible = 0
+        # 2. Ruteo inteligente del excedente por encima del 110% (o sin camas): Retener +1W vs Descarte Sugerido
+        if saldo_remanente > 0:
+            req_w1 = int(demanda_w1_map.get(var_k, 0))
+            tope_w1 = int(round(req_w1 * (1.0 + max_exceso_pct))) if req_w1 > 0 else 0
+            cap_w1_esq = int(max(0.0, camas_libres_w1) * 5200.0)
+            retener_frio = min(saldo_remanente, tope_w1, cap_w1_esq)
+            descarte_sug = max(0, saldo_remanente - retener_frio)
 
-        if absorbible >= MINIMO_COMPENSACION_ESQUEJES:
-            camas_add = round(absorbible / 5200.0, 1)
-            if camas_add <= camas_libres_disponibles:
-                # Absorber a siembra efectiva
-                df.loc[idx, 'Compensacion_Volumen'] = int(df.loc[idx, 'Compensacion_Volumen']) + absorbible
-                df.loc[idx, 'Esquejes_Efectivos_Clavar'] = efect + absorbible
-                df.loc[idx, 'Bandejas_112_Disponibles'] = calcular_bandejas_redondeadas(df.loc[idx, 'Esquejes_Efectivos_Clavar'])
-                df.loc[idx, 'Diferencia_Saldo'] = df.loc[idx, 'Total_Disponible'] - df.loc[idx, 'Esquejes_Efectivos_Clavar']
-                df.loc[idx, 'Remanente_Final'] = max(0, df.loc[idx, 'Diferencia_Saldo'])
-                df.loc[idx, 'Estado_Disponibilidad'] = f"🟢 Excedente Aprovechado (+{absorbible:,d} esq / {camas_add:.1f} cam)"
+            df.loc[idx, 'Retener_Frio_1W'] = int(retener_frio)
+            df.loc[idx, 'Descarte_Sugerido_Frio'] = int(descarte_sug)
+            if retener_frio > 0 and camas_libres_w1 > 0:
+                camas_libres_w1 = max(0.0, round(camas_libres_w1 - (retener_frio / 5200.0), 1))
 
-                camas_libres_disponibles = max(0.0, round(camas_libres_disponibles - camas_add, 1))
+            if descarte_sug > 0 and retener_frio > 0:
+                df.loc[idx, 'Estado_Disponibilidad'] = f"🟡 Retener {retener_frio:,d} (+1W) · Descartar {descarte_sug:,d}"
+            elif descarte_sug > 0:
+                df.loc[idx, 'Estado_Disponibilidad'] = f"🔴 Descarte Sugerido en Frío ({descarte_sug:,d})"
+            elif retener_frio > 0:
+                df.loc[idx, 'Estado_Disponibilidad'] = f"🔵 Retener en Frío +1W ({retener_frio:,d})"
+
+            if descarte_sug >= MINIMO_COMPENSACION_ESQUEJES:
                 advertencias.append({
-                    'Nivel': '🟢 Excedente Aprovechado',
-                    'Tipo': 'success',
+                    'Nivel': '🔴 Descarte Sugerido en Frío',
+                    'Tipo': 'warning',
                     'Mensaje': (
-                        f"Excedente de inventario de {absorbible:,d} esquejes ({camas_add:.1f} camas / {calcular_bandejas_redondeadas(absorbible):,d} bandejas) "
-                        f"en [{var}] agregado al plan de enraizamiento para siembra en Sem {sem_siembra}. "
-                        f"Espacio libre restante en campo: {camas_libres_disponibles:.1f} camas (Techo: {cap_techo:.0f} camas)."
+                        f"[{var}] excede el tope global {pct_techo_lbl}% y la demanda/espacio de {sem_enr_w1}: "
+                        f"sugerido descartar {descarte_sug:,d} esquejes en Cuarto Frío (retener {retener_frio:,d} para +1W)."
                     )
                 })
 
@@ -2710,25 +2896,42 @@ def ejecutar_compensacion_inventario(
                     break
         deficits[d_idx] = needed
 
-    # Nivel 3: Reprogramación para la siguiente semana (+1w) y Tratamiento de Diferencias Menores
+    # Nivel 3: Reprogramación para la siguiente semana (+1w máximo, sin re-reprogramar infinitamente)
     # REGLAS DEL NEGOCIO:
     # 1. Si needed > UMBRAL_DIFERENCIA_DESPRECIABLE (500):
-    #    - Si needed < MINIMO_COMPENSACION_ESQUEJES (2,500): No alcanza media cama; no se fracciona cama y pasa a siguiente semana.
-    #    - Si needed >= MINIMO_COMPENSACION_ESQUEJES (2,500): Déficit crítico no compensado; pasa a siguiente semana.
+    #    - Lo que ya venía reprogramado desde W-1 y tampoco llegó NO se vuelve a reprogramar (tope +1w).
+    #    - Solo el faltante nuevo de esta semana se reprograma para W+1.
     # 2. Si 0 < needed <= 500: Es despreciable (absorbido por margen de densidad).
+    sem_eff = semana_enraizamiento or (str(df['Semana_Enraizamiento'].iloc[0]) if 'Semana_Enraizamiento' in df.columns and not df.empty else "")
+    reprog_prev_map = _obtener_reprogramados_semana_anterior(sem_eff, db=db, solo_aprobada=True)
+
     for d_idx, needed in list(deficits.items()):
         var_d = str(df.loc[d_idx, 'Variedad']).strip()
-        if needed > UMBRAL_DIFERENCIA_DESPRECIABLE:
-            df.loc[d_idx, 'Reprogramado_Siguiente_Semana'] = needed
-            camas_reprog = needed / float(ESQUEJES_POR_CAMA_ESTANDAR)
-            ban_reprog = calcular_bandejas_redondeadas(needed)
+        ya_reprog = int(reprog_prev_map.get(var_d, 0) or 0)
+        reprog_nuevo = max(0, needed - ya_reprog)
 
-            if needed < MINIMO_COMPENSACION_ESQUEJES:
+        if ya_reprog > 0 and reprog_nuevo < needed:
+            descartado_reprog = needed - reprog_nuevo
+            advertencias.append({
+                'Nivel': '⛔ Reprogramación Vencida (Máx +1w)',
+                'Tipo': 'warning',
+                'Mensaje': (
+                    f"[{var_d}]: {descartado_reprog:,d} esquejes provenientes de reprogramación previa (+1w) "
+                    f"tampoco llegaron esta semana; no se vuelven a reprogramar (límite máximo +1 semana)."
+                )
+            })
+
+        if reprog_nuevo > UMBRAL_DIFERENCIA_DESPRECIABLE:
+            df.loc[d_idx, 'Reprogramado_Siguiente_Semana'] = reprog_nuevo
+            camas_reprog = reprog_nuevo / float(ESQUEJES_POR_CAMA_ESTANDAR)
+            ban_reprog = calcular_bandejas_redondeadas(reprog_nuevo)
+
+            if reprog_nuevo < MINIMO_COMPENSACION_ESQUEJES:
                 advertencias.append({
                     'Nivel': '🔴 Reprogramado (+1w)',
                     'Tipo': 'error',
                     'Mensaje': (
-                        f"Faltante de {needed:,d} esquejes ({camas_reprog:.2f} camas / {ban_reprog:,d} bandejas) en [{var_d}] "
+                        f"Faltante de {reprog_nuevo:,d} esquejes ({camas_reprog:.2f} camas / {ban_reprog:,d} bandejas) en [{var_d}] "
                         f"no alcanza el mínimo agronómico de media cama (≥2,500 esquejes). No se compensa para evitar fraccionar "
                         f"camas con micro-lotes ('llenar las camas de mil variedades'); se reprograma para el plan de la siguiente semana."
                     )
@@ -2738,16 +2941,16 @@ def ejecutar_compensacion_inventario(
                     'Nivel': '🔴 Reprogramado (+1w)',
                     'Tipo': 'error',
                     'Mensaje': (
-                        f"Faltante crítico de {needed:,d} esquejes ({camas_reprog:.1f} camas / {ban_reprog:,d} bandejas) en [{var_d}] "
+                        f"Faltante crítico de {reprog_nuevo:,d} esquejes ({camas_reprog:.1f} camas / {ban_reprog:,d} bandejas) en [{var_d}] "
                         f"(≥media cama) no encontró excedentes compatibles viables (≥2,500 esquejes). Se reprograma para el plan de la siguiente semana."
                     )
                 })
-        elif needed > 0:
+        elif reprog_nuevo > 0:
             advertencias.append({
                 'Nivel': '⚪ En Tolerancia (≤500)',
                 'Tipo': 'info',
                 'Mensaje': (
-                    f"Diferencia de {needed:,d} esquejes en [{var_d}] (≤500 esquejes) es despreciable "
+                    f"Diferencia de {reprog_nuevo:,d} esquejes en [{var_d}] (≤500 esquejes) es despreciable "
                     f"y se absorbe por el margen de densidad de siembra en campo."
                 )
             })
@@ -3615,15 +3818,141 @@ def eliminar_plano_congelado(semana: str, db: Session) -> bool:
 
 
 def es_semana_aprobada(semana: str, df_inv: pd.DataFrame, db: Session) -> bool:
-    """Determina si la semana ya fue cerrada/aprobada en inventario o cierre_enraizamiento."""
+    """
+    Determina si la semana ya fue cerrada/aprobada Y cuenta con ejecución real (>0 esquejes)
+    en ejecucion_enraizamiento.
+    """
+    marcada_aprobada = False
     if isinstance(df_inv, pd.DataFrame) and not df_inv.empty and "Estado_Aprobacion" in df_inv.columns:
         if df_inv["Estado_Aprobacion"].astype(str).str.contains("Aprobado", case=False, na=False).any():
-            return True
+            marcada_aprobada = True
     try:
-        from app.models.models import CierreEnraizamiento
-        sem_int = int(normalizar_codigo_semana(semana))
-        return db.query(CierreEnraizamiento).filter(CierreEnraizamiento.semana_enraizamiento == sem_int).first() is not None
+        from sqlalchemy import func
+        from app.models.models import CierreEnraizamiento, EjecucionEnraizamiento
+        sem_norm = normalizar_codigo_semana(semana)
+        sem_int = int(sem_norm)
+        if not marcada_aprobada:
+            marcada_aprobada = db.query(CierreEnraizamiento).filter(CierreEnraizamiento.semana_enraizamiento == sem_int).first() is not None
+        if not marcada_aprobada:
+            return False
+        tot_real = (
+            db.query(func.coalesce(func.sum(EjecucionEnraizamiento.esquejes_reales), 0))
+            .filter(EjecucionEnraizamiento.semana_enraizamiento == sem_norm)
+            .scalar()
+        ) or 0
+        return int(tot_real) > 0
     except Exception:
         return False
+
+
+def verificar_bloqueo_semana_anterior(semana: str, db: Session) -> tuple[bool, str]:
+    """
+    Verifica que no existan semanas abiertas sin aprobar entre la última semana
+    aprobada y la semana consultada (evita saltarse semanas, ej. 202653 -> 202701).
+    Retorna (bloqueado, primera_semana_pendiente).
+    """
+    sem_norm = normalizar_codigo_semana(semana)
+    if not sem_norm:
+        return False, ""
+
+    # Determinar la última semana aprobada en SQLite (CierreEnraizamiento o InventarioEsquejes)
+    max_aprobada = ""
+    try:
+        from app.models.models import CierreEnraizamiento, InventarioEsquejes
+        c_max = db.query(CierreEnraizamiento.semana_enraizamiento).order_by(CierreEnraizamiento.semana_enraizamiento.desc()).first()
+        if c_max and c_max[0]:
+            max_aprobada = normalizar_codigo_semana(str(c_max[0]))
+        inv_aprob = (
+            db.query(InventarioEsquejes.semana_enraizamiento)
+            .filter(InventarioEsquejes.estado_aprobacion.ilike("%aprobado%"))
+            .order_by(InventarioEsquejes.semana_enraizamiento.desc())
+            .first()
+        )
+        if inv_aprob and inv_aprob[0]:
+            s_inv = normalizar_codigo_semana(str(inv_aprob[0]))
+            if s_inv > max_aprobada:
+                max_aprobada = s_inv
+    except Exception:
+        max_aprobada = ""
+
+    if max_aprobada:
+        if sem_norm <= max_aprobada:
+            return False, ""
+        cursor = sumar_semanas_iso(max_aprobada, 1)
+        guard = 0
+        while cursor < sem_norm and guard < 60:
+            df_inv_c = cargar_inventario_recepcion(semana_enraizamiento=cursor, db=db)
+            if not es_semana_aprobada(cursor, df_inv_c, db):
+                return True, cursor
+            cursor = sumar_semanas_iso(cursor, 1)
+            guard += 1
+        return False, ""
+
+    # Fallback si aún no hay ninguna semana aprobada en el sistema
+    sem_ant = normalizar_codigo_semana(restar_semanas_iso(sem_norm, 1))
+    if not sem_ant or sem_ant == sem_norm:
+        return False, ""
+    df_inv_ant = cargar_inventario_recepcion(semana_enraizamiento=sem_ant, db=db)
+    tiene_inv_ant = isinstance(df_inv_ant, pd.DataFrame) and not df_inv_ant.empty
+    tiene_cong_ant = obtener_plano_congelado(sem_ant, db) is not None
+    if not tiene_inv_ant and not tiene_cong_ant:
+        return False, sem_ant
+    return (not es_semana_aprobada(sem_ant, df_inv_ant, db)), sem_ant
+
+
+def proyectar_mano_obra_semanal(
+    db: Session,
+    semana_base: str,
+    horizonte: int = 4,
+    config_cuadrilla: dict = None,
+) -> list[dict]:
+    """
+    Genera la proyección de mano de obra en totales semanales para las próximas
+    1 a 4 semanas (sin detalle por variedad ni bloqueo por inventario).
+    """
+    sem_base_norm = normalizar_codigo_semana(semana_base)
+    n_sems = max(1, min(int(horizonte or 4), 4))
+    filas = []
+    for offset in range(1, n_sems + 1):
+        sem_i = normalizar_codigo_semana(sumar_semanas_iso(sem_base_norm, offset))
+        plano_i = generar_plano_enraizamiento_semanal(
+            db=db,
+            semana_enraizamiento=sem_i,
+            config_cuadrilla=config_cuadrilla,
+            base_capacidad="std_5200",
+        )
+        kpis_i = plano_i.get("kpis", {}) if isinstance(plano_i, dict) else {}
+        mo_i = plano_i.get("resumen_mano_obra", {}) if isinstance(plano_i, dict) else {}
+        tot_esq = int(round(float(kpis_i.get("total_esquejes", 0) or 0)))
+        tot_ban = int(round(float(kpis_i.get("total_bandejas", 0) or 0)))
+        tot_cam = round(float(kpis_i.get("total_camas", 0) or 0), 1)
+        h_req = round(float(mo_i.get("total_horas_requeridas", kpis_i.get("horas_requeridas", 0)) or 0), 1)
+        h_disp = round(float(mo_i.get("total_horas_disponibles", kpis_i.get("horas_disponibles", 0)) or 0), 1)
+        ops_fijos = int(mo_i.get("total_operarios_fijos", 4) or 4)
+        ops_req = round(h_req / 42.0, 1) if h_req > 0 else 0.0
+        brecha_ops = round(ops_fijos - ops_req, 1)
+        if tot_esq == 0:
+            estado = "Sin Demanda"
+        elif brecha_ops >= 0:
+            estado = "Capacidad Cubierta"
+        elif brecha_ops >= -1.5:
+            estado = "Ajustado / Refuerzo Leve"
+        else:
+            estado = "Requiere Refuerzo"
+        filas.append({
+            "semana": sem_i,
+            "semana_label": f"S{sem_i[2:]}" if len(sem_i) >= 6 else sem_i,
+            "temporada": str(plano_i.get("temporada") or "Regular"),
+            "total_esquejes": tot_esq,
+            "total_bandejas": tot_ban,
+            "total_camas": tot_cam,
+            "horas_requeridas": h_req,
+            "horas_disponibles": h_disp,
+            "operarios_fijos": ops_fijos,
+            "operarios_requeridos": ops_req,
+            "brecha_operarios": brecha_ops,
+            "estado": estado,
+        })
+    return filas
 
 

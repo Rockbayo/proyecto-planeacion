@@ -287,6 +287,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <label class="fld"><span>Semanas en Piedra</span><input type="number" [(ngModel)]="gob.semanas_piedra" /></label>
               <label class="fld"><span>Techo Asignación (%)</span><input type="number" [(ngModel)]="gob.buffer_cap_pct" /></label>
               <label class="fld"><span>Tolerancia Canc. (%)</span><input type="number" [(ngModel)]="gob.tolerancia_cancelacion_pct" /></label>
+              <label class="fld"><span>Margen Exceso Plan (%)</span><input type="number" step="1" min="0" max="50" [(ngModel)]="gob.tolerancia_sobrecupo_pct" /></label>
               <label class="fld"><span>Dif. Despreciable (esq)</span><input type="number" [(ngModel)]="gob.umbral_diferencia_despreciable" /></label>
               <label class="fld"><span>Mín. Cama Completa</span><input type="number" [(ngModel)]="gob.minimo_compensacion_esquejes" /></label>
               <label class="fld"><span>Alpha Respaldo</span><input type="number" step="0.05" [(ngModel)]="gob.alpha_global_default" /></label>
@@ -320,6 +321,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <app-file-dropzone [compact]="true" [title]="'Catálogo de Variedades (' + fmtInt(d.maestros?.total_variedades) + ' reg.)'" subtitle="Actualiza maestro de variedades" (fileSelected)="onUploadVar($event)" />
               <app-file-dropzone [compact]="true" [title]="'Histórico de Siembras (' + fmtInt(d.maestros?.total_siembras) + ' lotes)'" subtitle="Integra lotes históricos de siembra" (fileSelected)="onUploadHist($event)" />
               <app-file-dropzone [compact]="true" [title]="'Pedido Consolidado (' + fmtInt(d.maestros?.total_pedidos) + ' reg.)'" subtitle="Sincroniza pedidos consolidados MVA" (fileSelected)="onUploadPedido($event)" />
+              <app-file-dropzone [compact]="true" title="Presupuesto Producción (Cp_Ingreso)" subtitle="Carga presupuesto semanal y Holidays" (fileSelected)="onUploadPresupuesto($event)" />
               @if (uploadMsg()) { <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" /> }
             </div>
           </div>
@@ -573,6 +575,18 @@ export class ParametrizacionComponent implements OnInit {
     this.api.uploadPedidoMaster(file).subscribe({
       next: () => { this.uploadMsg.set('Pedido consolidado sincronizado: ' + file.name); this.cargar(); },
       error: () => this.uploadMsg.set('Error procesando pedido consolidado'),
+    });
+  }
+
+  onUploadPresupuesto(file: File): void {
+    this.uploadMsg.set('Cargando presupuesto ' + file.name + '...');
+    this.api.uploadPresupuesto(file).subscribe({
+      next: (res: any) => {
+        const r = res?.resultado || {};
+        this.uploadMsg.set(`Presupuesto ${r.anio || ''} cargado (${r.semanas || 0} sem.)`);
+        this.cargar();
+      },
+      error: (err) => this.uploadMsg.set(err?.error?.detail || 'Error procesando presupuesto'),
     });
   }
 

@@ -762,6 +762,156 @@ def sincronizar_plan_detallado_desde_pedido_master(
             db.close()
 
 
+def _aplicar_nivelacion_y_descarte_tramo3(
+    g3_f: pd.DataFrame,
+    sems_t3: list[str],
+    db,
+) -> tuple[pd.DataFrame, dict]:
+    """
+    Aplica nivelación en cascada (+1 sem) y descarte controlado sobre el Tramo 3:
+    1. Detecta semanas con oferta > (100% + tolerancia_sobrecupo_pct)% del plan original.
+    2. Traslada excedente a w+1 solo si w+1 tiene holgura física (< max_camas) y comercial (<= techo).
+    3. Descarta el remanente que aún exceda el techo comercial para evitar picos irreales.
+    """
+    resumen = {"traslados": {}, "descartes": {}}
+    if g3_f is None or g3_f.empty or not sems_t3:
+        return g3_f, resumen
+
+    try:
+        from app.core.config_provider import get_config
+        from app.services.database_sync_service import obtener_plan_aprobado_df
+        from app.services.enraizamiento_service import ESQUEJES_POR_CAMA_ESTANDAR
+        from app.services.ocupacion_service import calcular_ocupacion_semanal_52w
+
+        cfg = get_config()
+        factor_max = 1.0 + max(0.0, float(cfg.get_tolerancia_sobrecupo_pct())) / 100.0
+        df_plan = obtener_plan_aprobado_df(db)
+        if df_plan is None or df_plan.empty or "Semana" not in df_plan.columns:
+            return g3_f, resumen
+
+        col_val = next(
+            (c for c in ["Tallos Pedidos (Plan)", "Tallos a Producir (Capacidad)", "Suma de Tallos"] if c in df_plan.columns),
+            None,
+        )
+        if not col_val:
+            return g3_f, resumen
+
+        df_p = df_plan.copy()
+        df_p["_sem"] = df_p["Semana"].astype(str).str.replace("S", "", regex=False).str.strip()
+        df_p["_val"] = pd.to_numeric(df_p[col_val], errors="coerce").fillna(0.0)
+        plan_tot_map = df_p.groupby("_sem")["_val"].sum().to_dict()
+
+        col_var = next((c for c in ["Variedad", "variedad"] if c in df_p.columns), None)
+        if col_var:
+            df_p["_var"] = df_p[col_var].astype(str).str.strip().str.lower()
+            plan_var_map = df_p.groupby(["_var", "_sem"])["_val"].sum().to_dict()
+        else:
+            plan_var_map = {}
+
+        df_oc = calcular_ocupacion_semanal_52w(db)[0]
+        camas_map = (
+            dict(zip(df_oc["Semana"].astype(str), pd.to_numeric(df_oc["Camas_Ocupadas"], errors="coerce").fillna(0.0)))
+            if df_oc is not None and not df_oc.empty
+            else {}
+        )
+
+        g3_adj = g3_f.copy()
+        tallos_cama = float(ESQUEJES_POR_CAMA_ESTANDAR)
+
+        for i in range(len(sems_t3) - 1, -1, -1):
+            sem = sems_t3[i]
+            if sem not in g3_adj.columns:
+                continue
+            plan_w = float(plan_tot_map.get(sem, 0.0))
+            if plan_w <= 0:
+                continue
+
+            techo_w = plan_w * factor_max
+            oferta_w = float(g3_adj[sem].sum())
+            exceso_w = oferta_w - techo_w
+            if exceso_w <= 1.0:
+                continue
+
+            # Paso 1: Intentar trasladar a w+1 dentro de holgura comercial y física
+            if i + 1 < len(sems_t3):
+                sem_next = sems_t3[i + 1]
+                plan_next = float(plan_tot_map.get(sem_next, 0.0))
+                if plan_next > 0 and sem_next in g3_adj.columns:
+                    oferta_next = float(g3_adj[sem_next].sum())
+                    holgura_com = max(0.0, plan_next * factor_max - oferta_next)
+                    max_camas_next = float(cfg.get_capacidad_camas(sem_next) or 1120.0)
+                    camas_next = float(camas_map.get(sem_next, 0.0))
+                    holgura_fis = max(0.0, (max_camas_next - camas_next) * tallos_cama)
+                    cap_traslado = min(exceso_w, holgura_com, holgura_fis)
+
+                    if cap_traslado > 1.0:
+                        # Priorizar variedades con exceso en sem y déficit en sem_next
+                        candidatos = []
+                        for v in g3_adj.index:
+                            val_v = float(g3_adj.at[v, sem])
+                            if val_v <= 0:
+                                continue
+                            ex_v = max(0.0, val_v - float(plan_var_map.get((v, sem), 0.0)) * factor_max)
+                            def_next = max(0.0, float(plan_var_map.get((v, sem_next), 0.0)) - float(g3_adj.at[v, sem_next]))
+                            candidatos.append((v, val_v, ex_v, def_next))
+
+                        candidatos.sort(key=lambda x: (x[3] > 0, x[2], x[1]), reverse=True)
+                        movido_tot = 0.0
+                        rem = cap_traslado
+                        for v, val_v, ex_v, _ in candidatos:
+                            if rem <= 1.0:
+                                break
+                            mover = min(rem, ex_v if ex_v > 0 else val_v)
+                            if mover > 0:
+                                g3_adj.at[v, sem] = max(0.0, val_v - mover)
+                                g3_adj.at[v, sem_next] = float(g3_adj.at[v, sem_next]) + mover
+                                movido_tot += mover
+                                rem -= mover
+
+                        if movido_tot > 0:
+                            camas_map[sem] = max(0.0, camas_map.get(sem, 0.0) - movido_tot / tallos_cama)
+                            camas_map[sem_next] = camas_map.get(sem_next, 0.0) + movido_tot / tallos_cama
+                            resumen["traslados"][f"{sem}->{sem_next}"] = round(movido_tot, 0)
+                            exceso_w = float(g3_adj[sem].sum()) - techo_w
+
+            # Paso 2: Descarte controlado del remanente que aún supera el techo
+            if exceso_w > 1.0:
+                descartado_tot = 0.0
+                excesos_v = {}
+                for v in g3_adj.index:
+                    val_v = float(g3_adj.at[v, sem])
+                    if val_v <= 0:
+                        continue
+                    ex_v = max(0.0, val_v - float(plan_var_map.get((v, sem), 0.0)) * factor_max)
+                    if ex_v > 0:
+                        excesos_v[v] = ex_v
+
+                sum_ex_v = sum(excesos_v.values())
+                if sum_ex_v > 0:
+                    ratio = min(1.0, exceso_w / sum_ex_v)
+                    for v, ex_v in excesos_v.items():
+                        recorte = ex_v * ratio
+                        g3_adj.at[v, sem] = max(0.0, float(g3_adj.at[v, sem]) - recorte)
+                        descartado_tot += recorte
+
+                rem_ex = float(g3_adj[sem].sum()) - techo_w
+                if rem_ex > 1.0:
+                    tot_actual = float(g3_adj[sem].sum())
+                    if tot_actual > 0:
+                        factor_esc = max(0.0, techo_w / tot_actual)
+                        g3_adj[sem] = g3_adj[sem] * factor_esc
+                        descartado_tot += rem_ex
+
+                if descartado_tot > 0:
+                    camas_map[sem] = max(0.0, camas_map.get(sem, 0.0) - descartado_tot / tallos_cama)
+                    resumen["descartes"][sem] = round(descartado_tot, 0)
+
+        return g3_adj, resumen
+    except Exception as e_niv:
+        logger.warning(f"Aviso en nivelación/descarte Tramo 3: {e_niv}")
+        return g3_f, resumen
+
+
 def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=None, horizonte_semanas=None, usar_ajuste_gdd: bool = True):
     """
     Arquitectura Oficial S&OP en 3 Tramos sin baches, solapamientos ni duplicaciones:
@@ -908,24 +1058,17 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
                 for s in siembras if s.fecha_siembra and s.variedad
             ])
 
-            # Identificar semanas de siembra efectivamente cerradas (las estrictamente anteriores a la semana actual)
-            # En este contexto, semanas cerradas en campo son <= 202645
-            sems_cerradas_campo = sorted([s for s in df_s_aux['sem_siembra'].unique() if s < semana_actual])
-            
-            # Calcular roll-over histórico con merma del 2%
+            # Calcular roll-over técnico con ventana máxima de 1 semana (TTL = 1 semana, merma 2%).
+            # Evita acumular remanentes históricos indefinidamente hacia la semana actual.
+            from app.services.enraizamiento_service import restar_semanas_iso
+            sem_ant_inmediata = restar_semanas_iso(semana_actual, 1)
             saldo_carry = {} # var_norm -> float
-            for sem_c in sems_cerradas_campo:
-                enr_sem = df_enr_activos[df_enr_activos['sem_siembra_proy'] == sem_c].groupby('var_norm')['Esquejes_Reales'].sum().to_dict()
-                suelo_sem = df_s_aux[df_s_aux['sem_siembra'] == sem_c].groupby('var_norm')['plantas'].sum().to_dict()
-                todas_vars_sem = set(enr_sem.keys()).union(set(suelo_sem.keys())).union(set(saldo_carry.keys()))
-                nuevo_carry = {}
-                for vn in todas_vars_sem:
-                    disp = enr_sem.get(vn, 0.0) + saldo_carry.get(vn, 0.0)
-                    sembr = suelo_sem.get(vn, 0.0)
-                    rem = disp - sembr
-                    if rem > 10.0: # tolerancia técnica mínima
-                        nuevo_carry[vn] = rem * 0.98 # -2% merma
-                saldo_carry = nuevo_carry
+            enr_ant = df_enr_activos[df_enr_activos['sem_siembra_proy'] == sem_ant_inmediata].groupby('var_norm')['Esquejes_Reales'].sum().to_dict()
+            suelo_ant = df_s_aux[df_s_aux['sem_siembra'] == sem_ant_inmediata].groupby('var_norm')['plantas'].sum().to_dict()
+            for vn in set(enr_ant.keys()):
+                rem = float(enr_ant.get(vn, 0.0)) - float(suelo_ant.get(vn, 0.0))
+                if rem > 10.0: # tolerancia técnica mínima
+                    saldo_carry[vn] = rem * 0.98 # -2% merma máximo 1 semana
 
             # Construir registros para la proyección de enraizamiento
             recs_enr_proj = []
@@ -1073,6 +1216,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     g1_f = g1.reindex(index=all_vars, fill_value=0.0) if not g1.empty else pd.DataFrame(0.0, index=all_vars, columns=sems_t1)
     g2_f = g2.reindex(index=all_vars, fill_value=0.0) if not g2.empty else pd.DataFrame(0.0, index=all_vars, columns=sems_t2)
     g3_f = g3.reindex(index=all_vars, fill_value=0.0) if not g3.empty else pd.DataFrame(0.0, index=all_vars, columns=sems_t3)
+    g3_f, nivelacion_t3_resumen = _aplicar_nivelacion_y_descarte_tramo3(g3_f, sems_t3, db)
     
     g_comb = pd.concat([g1_f, g2_f, g3_f], axis=1)
     
@@ -1133,6 +1277,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         'sems_t3': sems_t3
     }
     df_res.attrs['capacidad_finita'] = resumen_capacidad_finita
+    df_res.attrs['nivelacion_tramo3'] = nivelacion_t3_resumen
     df_stored = df_res.copy(deep=True)
     df_stored.attrs = dict(df_res.attrs)
     _CACHE_FORECAST_3_TRAMOS[cache_key] = df_stored
