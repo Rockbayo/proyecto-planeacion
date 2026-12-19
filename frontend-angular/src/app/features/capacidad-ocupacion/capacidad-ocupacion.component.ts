@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { Subject, switchMap } from 'rxjs';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
@@ -34,7 +34,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           subtitle="camas ocupadas"
           icon="▦"
           accent="#10b981"
-          status="optimal" />
+          [status]="d.ocupacion_fisica.status_ocupacion || 'optimal'" />
         <app-kpi-card
           label="Lotes en Producción"
           [value]="fmtInt(d.ocupacion_fisica.total_lotes)"
@@ -45,9 +45,9 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           status="optimal" />
         <app-kpi-card
           label="Rotación y Ciclos"
-          [value]="fmtDec1(d.rotacion?.ciclos_anuales ?? 3.5) + ' ciclos/año'"
-          [delta]="'Meta: ' + fmtInt(d.rotacion?.meta_tallos_m2 ?? 265) + ' t/m²'"
-          subtitle="Duración media: ~14,9 sem / ciclo"
+          [value]="fmtDec1(d.rotacion?.ciclos_anuales || 0) + ' ciclos/año'"
+          [delta]="'Meta: ' + fmtInt(d.rotacion?.meta_tallos_m2 || 0) + ' t/m²'"
+          [subtitle]="'Duración media: ~' + fmtDec1(d.rotacion?.duracion_media_sem || 0) + ' sem / ciclo'"
           icon="↻"
           accent="#f59e0b"
           status="optimal" />
@@ -91,7 +91,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 
             <app-ibcs-chart-wrapper
               title="Ocupación Actual vs. Disponible por Bloque"
-              subtitle="Camas ocupadas hoy frente a camas libres operativas (1.128 comerciales)"
+              [subtitle]="'Camas ocupadas hoy frente a camas libres operativas (' + fmtInt(d.ocupacion_fisica.capacidad_camas) + ' comerciales)'"
               [options]="bloquesChart()"
               [height]="265" />
           </div>
@@ -131,10 +131,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <td class="num">{{ fmtInt(censoTotales().capacidad) }}</td>
                     <td class="num">{{ fmtDec1(censoTotales().ocupadas) }}</td>
                     <td class="num">{{ fmtDec1(censoTotales().libres) }}</td>
-                    <td class="num"><strong>{{ fmtPct(censoTotales().ocupacionPct) }}</strong></td>
+                    <td class="num"><strong>{{ fmtPct(censoTotales().ocupacion_pct) }}</strong></td>
                     <td class="num">{{ fmtInt(censoTotales().lotes) }}</td>
                     <td class="num">{{ fmtInt(censoTotales().compartidas) }}</td>
-                    <td class="num">{{ fmtInt(censoTotales().areaM2) }}</td>
+                    <td class="num">{{ fmtInt(censoTotales().area_m2) }}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -193,7 +193,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             </table>
           </div>
         </div>
-      } @else {
+      } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargarOcupacion()">Reintentar</button>
+      </div>
+    } @else {
         <div class="siembra-stack">
           <div class="apex-card cedulas-card">
             <div class="cat-head" style="margin-bottom: 8px;">
@@ -281,7 +286,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tfoot>
                 </table>
               </div>
-            } @else {
+            } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargarOcupacion()">Reintentar</button>
+      </div>
+    } @else {
               <p class="card-sub">Cargando inventario vivo para cédulas...</p>
             }
           </div>
@@ -320,7 +330,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               <div>
                 <h3 class="card-title">Bloque 07 — Registro Manual de Siembras (8 camas adicionales)</h3>
                 <p class="card-sub" style="margin: 0;">
-                  Ocupadas: <strong>{{ b07Data()?.ocupadas || 0 }} / 8</strong> · Forman parte de las 1.128 camas comerciales y se suman a la proyección de cosecha.
+                  Ocupadas: <strong>{{ b07Data()?.ocupadas || 0 }} / 8</strong> · Forman parte de las {{ fmtInt(d.ocupacion_fisica.capacidad_camas) }} camas comerciales y se suman a la proyección de cosecha.
                 </p>
               </div>
               <div class="head-tools">
@@ -400,7 +410,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td>
                         @if (row.ocupada && row.siembra_id) {
                           <button type="button" class="mini-btn" [disabled]="b07Saving()" (click)="finalizarSiembraB07(row.siembra_id)">Finalizar</button>
-                        } @else {
+                        } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargarOcupacion()">Reintentar</button>
+      </div>
+    } @else {
                           <button type="button" class="mini-btn" (click)="b07Cama.set(row.cama)">Usar</button>
                         }
                       </td>
@@ -412,6 +427,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           </div>
         </div>
       }
+    } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargarOcupacion()">Reintentar</button>
+      </div>
     } @else {
       <div class="apex-card loading-box">Cargando capacidad y maestro de camas...</div>
     }
@@ -537,6 +557,7 @@ export class CapacidadOcupacionComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly sanitizer = inject(DomSanitizer);
   readonly data = signal<CapacidadOcupacionResponse | null>(null);
+  readonly errorMsg = signal<string | null>(null);
   readonly bloqueFiltro = signal('');
   readonly tab = signal<'resumen' | 'catalogo' | 'siembra'>('resumen');
   readonly uploadMsg = signal('');
@@ -554,25 +575,15 @@ export class CapacidadOcupacionComponent implements OnInit {
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;
 
-  readonly censoTotales = computed(() => {
-    const rows = (this.data()?.censo_bloques || []).filter(r => r['Uso'] === 'Comercial');
-    const naves = rows.reduce((s, r) => s + Number(r['Naves'] ?? 0), 0);
-    const capacidad = rows.reduce((s, r) => s + Number(r['Camas_Capacidad'] ?? 0), 0);
-    const ocupadas = rows.reduce((s, r) => s + Number(r['Camas_Ocupadas_Hoy'] ?? 0), 0);
-    const libres = rows.reduce((s, r) => s + Number(r['Camas_Libres_Hoy'] ?? 0), 0);
-    const lotes = rows.reduce((s, r) => s + Number(r['Lotes_Sembrados'] ?? 0), 0);
-    const compartidas = rows.reduce((s, r) => s + Number(r['Camas_Compartidas'] ?? 0), 0);
-    const areaM2 = rows.reduce((s, r) => s + Number(r['Area_Productiva_m2'] ?? 0), 0);
-    return {
-      naves,
-      capacidad,
-      ocupadas,
-      libres,
-      ocupacionPct: capacidad > 0 ? (ocupadas / capacidad) * 100 : 0,
-      lotes,
-      compartidas,
-      areaM2,
-    };
+  readonly censoTotales = computed(() => this.data()?.censo_totales ?? {
+    naves: 0,
+    capacidad: 0,
+    ocupadas: 0,
+    libres: 0,
+    ocupacion_pct: 0,
+    lotes: 0,
+    compartidas: 0,
+    area_m2: 0,
   });
 
   readonly ocupacion52Chart = computed<EChartsOption>(() => {
@@ -617,7 +628,7 @@ export class CapacidadOcupacionComponent implements OnInit {
           data: rows.map(r => Math.round(Number(r['Camas_Ocupadas'] ?? 0))),
         },
         {
-          name: 'Demanda Bruta (Sin Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === picoIdx ? 6 : 0),
+          name: 'Plan de Producción Bruto (Sin Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === picoIdx ? 6 : 0),
           lineStyle: { color: '#94a3b8', width: 1.5, type: 'dotted' },
           itemStyle: { color: '#f59e0b' },
           label: {
@@ -631,7 +642,7 @@ export class CapacidadOcupacionComponent implements OnInit {
           },
           data: rows.map(r => Math.round(Number(r['Camas_Plan_Original'] ?? r['Camas_Ocupadas'] ?? 0))),
         },
-        { name: 'Techo Operativo', type: 'line', symbol: 'none', lineStyle: { color: '#f59e0b', width: 2, type: 'dashed' }, data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= 202648 ? techoPost : techoAct)) },
+        { name: 'Techo Operativo', type: 'line', symbol: 'none', lineStyle: { color: '#f59e0b', width: 2, type: 'dashed' }, data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= (d.resumen_maestro.semana_corte_num || 202648) ? techoPost : techoAct)) },
       ],
     };
   });
@@ -676,10 +687,20 @@ export class CapacidadOcupacionComponent implements OnInit {
   constructor() {
     this.loadOcupacion$
       .pipe(
-        switchMap(() => this.api.getCapacidadOcupacion()),
+        switchMap(() => {
+          this.errorMsg.set(null);
+          return this.api.getCapacidadOcupacion().pipe(
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar Capacidad y Ocupación. Verifica la conexión con el servidor.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
-      .subscribe((res) => this.data.set(res));
+      .subscribe((res) => {
+        if (res) this.data.set(res);
+      });
 
     this.loadCedulas$
       .pipe(
@@ -691,11 +712,12 @@ export class CapacidadOcupacionComponent implements OnInit {
             this.cedFechaDesde() || undefined,
             this.cedFechaHasta() || undefined,
             isInit,
-          ),
+          ).pipe(catchError(() => of(null))),
         ),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
+        if (!res) return;
         if (!this.cedInitDefault() && res?.reciente_desde && res?.reciente_hasta) {
           this.cedInitDefault.set(true);
           this.cedFechaDesde.set(res.reciente_desde);
@@ -731,17 +753,15 @@ export class CapacidadOcupacionComponent implements OnInit {
 
   naveBajaInput = '';
 
+  private semanaActualSrv(): string {
+    return this.data()?.semana_actual || '';
+  }
+
   darBajaNave(): void {
     const b = this.bloqueFiltro();
     const n = this.naveBajaInput.trim();
     if (!b || !n) return;
-    const d = new Date();
-    const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-    tmp.setUTCDate(tmp.getUTCDate() + 4 - (tmp.getUTCDay() || 7));
-    const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
-    const weekNo = Math.ceil((((tmp.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-    const semBaja = `S${tmp.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
-    this.api.marcarNaveBaja(b, n, semBaja).subscribe(() => {
+    this.api.marcarNaveBaja(b, n, this.semanaActualSrv()).subscribe(() => {
       this.naveBajaInput = '';
       this.cargarOcupacion();
     });
@@ -749,15 +769,7 @@ export class CapacidadOcupacionComponent implements OnInit {
 
   toggleCama(c: any): void {
     const nextActiva = c['Activa'] !== 1;
-    let semBaja = '';
-    if (!nextActiva) {
-      const d = new Date();
-      const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-      tmp.setUTCDate(tmp.getUTCDate() + 4 - (tmp.getUTCDay() || 7));
-      const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
-      const weekNo = Math.ceil((((tmp.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-      semBaja = `S${tmp.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
-    }
+    const semBaja = nextActiva ? '' : this.semanaActualSrv();
     this.api.actualizarEstadoCama(c['Cama_ID'], nextActiva, semBaja).subscribe(() => {
       this.cargarOcupacion();
     });
@@ -794,13 +806,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     this.loadCedulas$.next(false);
   }
 
-  readonly cedulasTotales = computed(() => {
-    const rows = this.cedulasData()?.cedulas || [];
-    return {
-      lotes: rows.length,
-      plantas: rows.reduce((s: number, c: any) => s + Number(c['plantas'] ?? 0), 0),
-    };
-  });
+  readonly cedulasTotales = computed(() => this.cedulasData()?.totales ?? { lotes: 0, plantas: 0 });
 
   usarUltimaSiembra(): void {
     const d = this.cedulasData();
@@ -975,7 +981,7 @@ export class CapacidadOcupacionComponent implements OnInit {
         this.b07Parcial.set(false);
         this.b07Msg.set('Siembra registrada y proyectada');
         this.cargarBloque07();
-        this.api.getCapacidadOcupacion().subscribe(r => this.data.set(r));
+        this.cargarOcupacion();
       },
       error: (err) => {
         this.b07Saving.set(false);
@@ -991,7 +997,7 @@ export class CapacidadOcupacionComponent implements OnInit {
         this.b07Saving.set(false);
         this.b07Msg.set('Cama finalizada');
         this.cargarBloque07();
-        this.api.getCapacidadOcupacion().subscribe(r => this.data.set(r));
+        this.cargarOcupacion();
       },
       error: (err) => {
         this.b07Saving.set(false);

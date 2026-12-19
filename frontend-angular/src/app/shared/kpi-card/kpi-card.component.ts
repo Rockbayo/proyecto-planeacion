@@ -5,15 +5,17 @@ import { IbcsStatus } from '../../core/models/sop.model';
   selector: 'app-kpi-card',
   standalone: true,
   template: `
-    <div class="apex-card kpi-card" [class.no-spark]="sparkData.length < 2">
+    <div class="apex-card kpi-card">
       <div class="kpi-body">
         <div class="kpi-left">
           <span class="kpi-label">{{ label }}</span>
-          <div class="kpi-value tabular-nums">{{ value }}</div>
+          <div class="kpi-value tabular-nums">
+            {{ value }}@if (valueMeta) {<span class="kpi-value-meta"> {{ valueMeta }}</span>}
+          </div>
           <div class="kpi-sub">
             @if (delta) {
               <span class="kpi-delta tabular-nums" [class]="'delta-' + status">
-                {{ status === 'critical' ? '↘' : '↗' }} {{ delta }}
+                {{ (status === 'critical' || delta.trim().startsWith('-')) ? '↘' : '↗' }} {{ delta }}
               </span>
             }
             <span>{{ subtitle }}</span>
@@ -40,19 +42,23 @@ import { IbcsStatus } from '../../core/models/sop.model';
     </div>
   `,
   styles: [`
+    :host { display: flex; height: 100%; }
     .kpi-card {
       position: relative;
       overflow: hidden;
-      padding: clamp(6px, 0.8dvh, 11px) clamp(10px, 1vw, 14px) 0;
+      width: 100%;
+      height: 100%;
+      padding: clamp(7px, 0.9dvh, 11px) clamp(10px, 1vw, 14px);
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      min-height: clamp(58px, 8.6dvh, 98px);
+      justify-content: center;
+      min-height: clamp(54px, 7.8dvh, 84px);
       transition: border-color 0.15s ease;
       &:hover { border-color: var(--apex-input); }
-      &.no-spark { padding: clamp(6px, 0.8dvh, 11px) clamp(10px, 1vw, 14px); min-height: clamp(52px, 7.6dvh, 82px); justify-content: center; }
     }
     .kpi-body {
+      position: relative;
+      z-index: 1;
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
@@ -61,6 +67,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
     .kpi-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .kpi-label { font-size: clamp(10px, 1.25dvh, 11px); font-weight: 500; color: var(--apex-muted-fg); line-height: 1.2; }
     .kpi-value { font-size: clamp(15px, 2.2dvh, 21px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; color: var(--apex-fg); }
+    .kpi-value-meta { font-size: clamp(11px, 1.35dvh, 13px); font-weight: 500; color: var(--apex-muted-fg); letter-spacing: 0; }
     .kpi-sub { display: flex; align-items: center; gap: 5px; font-size: clamp(10px, 1.25dvh, 11px); color: var(--apex-muted-fg); line-height: 1.2; }
     .kpi-delta {
       font-weight: 600;
@@ -80,9 +87,14 @@ import { IbcsStatus } from '../../core/models/sop.model';
       flex-shrink: 0;
     }
     .kpi-spark {
-      width: calc(100% + 28px);
-      height: clamp(16px, 2.5dvh, 26px);
-      margin: 2px -14px 0;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: clamp(12px, 1.8dvh, 18px);
+      pointer-events: none;
+      opacity: 0.78;
       display: block;
     }
   `]
@@ -90,6 +102,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
 export class KpiCardComponent implements OnChanges {
   @Input({ required: true }) label!: string;
   @Input({ required: true }) value!: string;
+  @Input() valueMeta = '';
   @Input() subtitle = '';
   @Input() delta = '';
   @Input() status: IbcsStatus = 'optimal';

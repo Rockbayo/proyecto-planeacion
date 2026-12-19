@@ -63,6 +63,18 @@ export interface ClimaActual {
 export interface M01DashboardResponse {
   sede_id: string;
   horizonte: number;
+  filtros?: {
+    anio: string;
+    temporada: string;
+    anios_disponibles: string[];
+    temporadas_disponibles: string[];
+  };
+  estadisticas?: {
+    promedio_semanal: number;
+    semana_pico: string;
+    semana_minima: string;
+    semanas_en_meta: string;
+  };
   kpis: {
     oferta_total: number;
     plan_maestro_total: number;
@@ -78,6 +90,25 @@ export interface M01DashboardResponse {
     brecha_plan_vs_presupuesto?: number;
     productividad_m2_real?: number;
     productividad_m2_presup?: number;
+    meta_tallos_m2_anual?: number;
+    ocupacion_min_optima_pct?: number;
+    ocupacion_max_optima_pct?: number;
+    umbral_cumplimiento_pct?: number;
+    status_presupuesto?: IbcsStatus;
+    status_plan?: IbcsStatus;
+    status_ocupacion?: IbcsStatus;
+    productividad_resumen?: {
+      anio: string;
+      es_ytd: boolean;
+      semanas: number;
+      acumulado_m2: number;
+      meta_anio_m2: number;
+      brecha_m2: number;
+      avance_pct: number;
+      ritmo_sem_m2: number;
+      status: IbcsStatus;
+      serie_acum: number[];
+    };
     ocupacion_camas: OcupacionFisica;
     enraizamiento_3w: {
       esquejes: number;
@@ -118,6 +149,20 @@ export interface M02PrecisionResponse {
   recepcion_diaria: Record<string, any>;
   clima: ClimaActual;
   pulso_termico: any;
+  pulso_estado?: string;
+  status_wape?: IbcsStatus;
+  flores_disponibles?: string[];
+  foco_resumen?: { prioritarias: number; estables: number };
+  wape_tabla?: {
+    flor: string;
+    alpha: number;
+    ponderacion: number;
+    ciclos: number;
+    wape: number;
+    bias: number;
+    status: IbcsStatus;
+    estado_label: string;
+  }[];
   comparativo_yoy?: any;
   meta_wape_pct: number;
 }
@@ -140,11 +185,13 @@ export interface M03BalanceResponse {
 }
 
 export interface CapacidadOcupacionResponse {
-  ocupacion_fisica: OcupacionFisica;
+  semana_actual?: string;
+  ocupacion_fisica: OcupacionFisica & { status_ocupacion?: IbcsStatus };
   resumen_maestro: {
     total_activas: number;
     bajas_programadas: number;
     post_transicion: number;
+    semana_corte_num?: number;
     por_bloque: any[];
   };
   area_resumen?: {
@@ -157,6 +204,17 @@ export interface CapacidadOcupacionResponse {
   rotacion?: {
     ciclos_anuales: number;
     meta_tallos_m2: number;
+    duracion_media_sem?: number;
+  };
+  censo_totales?: {
+    naves: number;
+    capacidad: number;
+    ocupadas: number;
+    libres: number;
+    ocupacion_pct: number;
+    lotes: number;
+    compartidas: number;
+    area_m2: number;
   };
   censo_bloques: any[];
   ocupacion_52w: any[];

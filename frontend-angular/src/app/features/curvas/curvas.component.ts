@@ -39,7 +39,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             <app-kpi-card label="Lotes Auditados" [value]="fmtInt(d.analisis?.kpis?.ciclos)" delta="Camas Piloto" subtitle="Registros con trazabilidad" icon="▦" accent="#3b82f6" status="optimal" />
             <app-kpi-card label="Aprovechamiento Neto" [value]="fmtDec1(d.analisis?.kpis?.aprov_pct) + '%'" delta="Tallos / Planta" subtitle="Rendimiento comercial neto" icon="⇄" accent="#10b981" status="optimal" />
           } @else {
-            <app-kpi-card label="Variedades Filtradas" [value]="fmtInt(catalogoFiltrado().length)" [delta]="'de ' + fmtInt(d.total_variedades) + ' analizadas'" [subtitle]="'Catálogo maestro: ' + fmtInt(d.total_catalogo || 510)" icon="✿" accent="#10b981" status="optimal" />
+            <app-kpi-card label="Variedades Filtradas" [value]="fmtInt(catalogoFiltrado().length)" [delta]="'de ' + fmtInt(d.total_variedades) + ' analizadas'" [subtitle]="'Catálogo maestro: ' + fmtInt(d.total_catalogo || 0)" icon="✿" accent="#10b981" status="optimal" />
             <app-kpi-card label="Ciclo Promedio" [value]="fmtDec1(promedios().ciclo) + ' d'" delta="Días de vida" [subtitle]="'Corte luz prom: ' + fmtDec1(promedios().corte) + ' d'" icon="▦" accent="#3b82f6" status="optimal" />
             <app-kpi-card label="Inicio / Pico Prom." [value]="fmtDec1(promedios().inicio) + 'd / ' + fmtDec1(promedios().pico) + 'd'" delta="Ventana floral" [subtitle]="'Desbotone prom: ' + fmtDec1(promedios().desb) + ' d'" icon="◈" accent="#a855f7" status="optimal" />
             <app-kpi-card label="Aprovechamiento Prom." [value]="fmtDec1(promedios().aprov) + '%'" delta="Calibrado SQLite" subtitle="Promedio del subconjunto activo" icon="⇄" accent="#10b981" status="optimal" />
@@ -634,7 +634,7 @@ export class CurvasComponent implements OnInit {
       if (!sel?.curva) return {};
       const rv = d?.analisis?.resumen_variedad?.[sel.nombre];
       const curvaData: number[] = rv?.curva?.length ? rv.curva : sel.curva;
-      const d0 = Number(rv?.dia_inicio || sel.dia_inicio || 73);
+      const d0 = Number(rv?.dia_inicio || sel.dia_inicio || 0);
       return {
         tooltip: crispTooltip(this.api.darkMode(), 'axis'),
         grid: { left: 48, right: 16, top: 24, bottom: 24 },
@@ -676,11 +676,7 @@ export class CurvasComponent implements OnInit {
     if (!causas.length) return {};
     const axisClr = dark ? '#8b94a3' : '#475569';
     const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
-    let acum = 0;
-    const acumData = causas.map((c) => {
-      acum = Math.min(100, acum + Number(c.pct_perdida || 0));
-      return Number(acum.toFixed(1));
-    });
+    const acumData = causas.map((c) => Number(c.acum_pct || 0));
     return {
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 10.5 } },

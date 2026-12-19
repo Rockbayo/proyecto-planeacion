@@ -72,9 +72,15 @@ export class SopApiService {
     } catch {}
   }
 
-  getM01Dashboard(horizonte = 52): Observable<M01DashboardResponse> {
+  getM01Dashboard(horizonte = 52, anio?: string, temporada?: string): Observable<M01DashboardResponse> {
+    const params = new URLSearchParams({
+      horizonte: String(horizonte),
+      sede_id: this.sedeId(),
+    });
+    if (anio) params.set('anio', anio);
+    if (temporada) params.set('temporada', temporada);
     return this.cachedGet<M01DashboardResponse>(
-      `${this.baseUrl}/m01/dashboard?horizonte=${horizonte}&sede_id=${this.sedeId()}`
+      `${this.baseUrl}/m01/dashboard?${params.toString()}`
     );
   }
 

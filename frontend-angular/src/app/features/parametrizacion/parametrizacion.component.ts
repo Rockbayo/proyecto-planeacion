@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Subject, switchMap } from 'rxjs';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
@@ -356,6 +356,11 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
           </div>
         </div>
       }
+    } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
+      </div>
     } @else {
       <div class="apex-card loading-box">Cargando Parametrización y Gobernanza...</div>
     }
@@ -453,6 +458,7 @@ export class ParametrizacionComponent implements OnInit {
   readonly sedeSel = signal('');
   readonly showNewSede = signal(false);
   newSede = { codigo: '', nombre: '', municipio_ciudad: '', camas_comerciales_actual: 500 };
+  readonly errorMsg = signal<string | null>(null);
   private readonly load$ = new Subject<string | undefined>();
   readonly logoVer = signal(Date.now());
   readonly logoPreviewUrl = () => `/api/parametrizacion/logo?v=${this.logoVer()}`;
@@ -467,18 +473,25 @@ export class ParametrizacionComponent implements OnInit {
   readonly fmtInt = fmtInt;
   readonly fmtDec1 = fmtDec1;
 
-  readonly cultivosActivos = computed(() => (this.data()?.cultivos || []).filter((c: any) => c.activa).length);
-  readonly cultivosActivosNombres = computed(() =>
-    (this.data()?.cultivos || []).filter((c: any) => c.activa).map((c: any) => c.nombre).join(', ') || '-'
-  );
+  readonly cultivosActivos = computed(() => Number(this.data()?.cultivos_resumen?.activos || 0));
+  readonly cultivosActivosNombres = computed(() => String(this.data()?.cultivos_resumen?.nombres || '-'));
 
   constructor() {
     this.load$
       .pipe(
-        switchMap((sedeCod) => this.api.getParametrizacion(sedeCod)),
+        switchMap((sedeCod) => {
+          this.errorMsg.set(null);
+          return this.api.getParametrizacion(sedeCod).pipe(
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar Configuración Finca. Verifica la conexión con el servidor.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
+        if (!res) return;
         this.data.set(res);
         this.brand = { ...(res.brand || {}) };
         this.sede = { ...(res.sede || {}) };

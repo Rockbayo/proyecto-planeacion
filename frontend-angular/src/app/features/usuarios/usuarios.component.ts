@@ -1,10 +1,10 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Subject, switchMap } from 'rxjs';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
-import { fmtInt } from '../../core/utils/formatters';
+import { fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
@@ -21,10 +21,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Total de Cuentas" [value]="fmtInt(d.usuarios.length)" delta="Sistema" subtitle="Usuarios registrados en SQLite" icon="◉" accent="#3b82f6" status="optimal" />
-        <app-kpi-card label="Cuentas Activas" [value]="fmtInt(cuentasActivas()) + ' / ' + fmtInt(d.usuarios.length)" delta="100% operativas" subtitle="Con acceso habilitado" icon="✓" accent="#10b981" status="optimal" />
-        <app-kpi-card label="Administradores" [value]="fmtInt(adminsCount())" delta="Seguridad" subtitle="Privilegio de control total" icon="◈" accent="#f59e0b" status="optimal" />
-        <app-kpi-card label="Roles RBAC" [value]="fmtInt(d.roles.length)" delta="Perfiles" subtitle="Configurados en SQLite" icon="▦" accent="#8b5cf6" status="optimal" />
+        <app-kpi-card label="Total de Cuentas" [value]="fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" delta="Sistema" subtitle="Usuarios registrados en SQLite" icon="◉" accent="#3b82f6" status="optimal" />
+        <app-kpi-card label="Cuentas Activas" [value]="fmtInt(d.kpis?.cuentas_activas ?? 0) + ' / ' + fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" [delta]="fmtPct(d.kpis?.pct_activas ?? 100) + ' operativas'" subtitle="Con acceso habilitado" icon="✓" accent="#10b981" status="optimal" />
+        <app-kpi-card label="Administradores" [value]="fmtInt(d.kpis?.admins_count ?? 0)" delta="Seguridad" subtitle="Privilegio de control total" icon="◈" accent="#f59e0b" status="optimal" />
+        <app-kpi-card label="Roles RBAC" [value]="fmtInt(d.kpis?.roles_count ?? d.roles.length)" delta="Perfiles" subtitle="Configurados en SQLite" icon="▦" accent="#8b5cf6" status="optimal" />
       </div>
 
       <div class="subtabs-bar">
@@ -252,6 +252,11 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           </div>
         </div>
       }
+    } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
+      </div>
     } @else {
       <div class="apex-card loading-box">Cargando Gestión de Usuarios...</div>
     }
@@ -335,16 +340,13 @@ export class UsuariosComponent implements OnInit {
   readonly editRoleModules = signal<string[]>([]);
   readonly editRoleIsSystem = signal(true);
   readonly saving = signal(false);
+  readonly errorMsg = signal<string | null>(null);
   private readonly load$ = new Subject<void>();
 
   readonly fmtInt = fmtInt;
+  readonly fmtPct = fmtPct;
 
-  readonly cuentasActivas = computed(() => (this.data()?.usuarios || []).filter((u: any) => u.activo).length);
-  readonly adminsCount = computed(() => (this.data()?.usuarios || []).filter((u: any) => String(u.rol || '').toLowerCase().includes('admin')).length);
-  readonly rolesAsignables = computed(() => {
-    const roles = this.data()?.roles || [];
-    return this.auth.isSuperAdmin() ? roles : roles.filter((r: any) => !String(r.nombre || '').toLowerCase().includes('super'));
-  });
+  readonly rolesAsignables = computed(() => this.data()?.roles_asignables || []);
 
   readonly auditoriaFiltrada = computed(() => {
     const rows = this.data()?.auditoria || [];
@@ -360,10 +362,19 @@ export class UsuariosComponent implements OnInit {
   constructor() {
     this.load$
       .pipe(
-        switchMap(() => this.api.getUsuariosRbac()),
+        switchMap(() => {
+          this.errorMsg.set(null);
+          return this.api.getUsuariosRbac().pipe(
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar Usuarios y Roles. Verifica la conexión con el servidor.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
+        if (!res) return;
         this.data.set(res);
         const roles = res?.roles || [];
         if (roles.length && (!this.editRoleName() || !roles.some((r: any) => r.nombre === this.editRoleName()))) {

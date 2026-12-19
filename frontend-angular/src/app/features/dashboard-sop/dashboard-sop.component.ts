@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, switchMap } from 'rxjs';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -24,31 +24,33 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         @if (d.kpis.tiene_presupuesto) {
           <app-kpi-card
             label="Oferta vs Presupuesto"
-            [value]="fmtPct(kpisFiltrados().cumplPresup)"
-            [delta]="fmtSignedInt(kpisFiltrados().brechaPresup) + ' tallos'"
-            [subtitle]="'Meta: ' + fmtInt(kpisFiltrados().presupTotal)"
+            [value]="fmtPct(d.kpis.cumplimiento_presupuesto_pct || 0)"
+            [delta]="fmtSignedInt(d.kpis.brecha_vs_presupuesto || 0) + ' tallos'"
+            [subtitle]="'Meta: ' + fmtInt(d.kpis.presupuesto_total || 0)"
             icon="✿"
             accent="#f59e0b"
-            [status]="kpisFiltrados().cumplPresup >= 95 ? 'optimal' : 'warning'" />
+            [status]="d.kpis.status_presupuesto || 'optimal'" />
           <app-kpi-card
-            label="Plan Comercial vs Presupuesto"
-            [value]="fmtPct(kpisFiltrados().cumplPlanPresup)"
-            [delta]="fmtSignedInt(kpisFiltrados().brechaPlanPresup) + ' tallos'"
-            [subtitle]="'Plan: ' + fmtInt(kpisFiltrados().planPresup)"
+            label="Oferta vs Plan de Producción"
+            [value]="fmtPct(d.kpis.cobertura_pct || 0)"
+            [delta]="fmtSignedInt(d.kpis.brecha_neta || 0) + ' tallos'"
+            [subtitle]="'Plan: ' + fmtInt(d.kpis.plan_maestro_total || 0)"
             icon="⇄"
             accent="#14b8a6"
-            [status]="kpisFiltrados().brechaPlanPresup >= 0 ? 'optimal' : 'warning'" />
+            [status]="d.kpis.status_plan || 'optimal'" />
           <app-kpi-card
-            label="Productividad Semanal"
-            [value]="fmtDec1(kpisFiltrados().prodReal) + ' tll/m²'"
-            [delta]="'Meta: ' + fmtDec1(kpisFiltrados().prodPresup) + ' tll/m²'"
-            subtitle="promedio por m² productivo"
+            [label]="(prodResumen().es_ytd ? 'Productividad Acum. ' : 'Productividad Proy. ') + prodResumen().anio"
+            [value]="fmtDec1(prodResumen().acumulado_m2) + ' tll/m²'"
+            [valueMeta]="'/ Meta ' + fmtDec1(prodResumen().meta_anio_m2)"
+            [delta]="(prodResumen().brecha_m2 >= 0 ? '+' : '') + fmtDec1(prodResumen().brecha_m2) + ' tll/m²'"
+            [subtitle]="fmtPct(prodResumen().avance_pct) + ' · ' + prodResumen().semanas + ' sem'"
             icon="◈"
             accent="#10b981"
-            [status]="kpisFiltrados().prodReal >= kpisFiltrados().prodPresup ? 'optimal' : 'warning'" />
+            [sparkData]="prodResumen().serie_acum"
+            [status]="prodResumen().status" />
         } @else {
           <app-kpi-card
-            label="Oferta vs Demanda Plan"
+            label="Oferta vs Plan de Producción"
             [value]="fmtInt(d.kpis.oferta_total)"
             [delta]="fmtInt(d.kpis.plan_maestro_total)"
             subtitle="tallos plan maestro"
@@ -76,10 +78,10 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           label="Ocupación en Suelo"
           [value]="fmtPct(d.kpis.ocupacion_camas.ocupacion_pct)"
           [delta]="fmtDec1(d.kpis.ocupacion_camas.camas_fisicas_ocupadas) + ' camas'"
-          [subtitle]="'de ' + fmtInt(d.kpis.ocupacion_camas.capacidad_camas)"
+          [subtitle]="'de ' + fmtInt(d.kpis.ocupacion_camas.capacidad_camas) + ' · óptimo ' + fmtInt(d.kpis.ocupacion_min_optima_pct || 85) + '–' + fmtInt(d.kpis.ocupacion_max_optima_pct || 95) + '%'"
           icon="▦"
           accent="#3b82f6"
-          status="optimal" />
+          [status]="d.kpis.status_ocupacion || 'optimal'" />
       </div>
 
       <!-- Cinta Agroclimática Completa -->
@@ -129,7 +131,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             <div class="card-head-row">
               <div>
                 <h3>Desempeño Ejecutivo vs. Presupuesto y Temporadas</h3>
-                <p>Oferta proyectada frente a Plan Comercial y Presupuesto ({{ vista() === 'semanal' ? serieFiltrada().length + ' semanas' : 'Mensual Ene–Dic' }})</p>
+                <p>Oferta proyectada frente a Plan de Producción y Presupuesto ({{ vista() === 'semanal' ? serieFiltrada().length + ' semanas' : 'Mensual Ene–Dic' }})</p>
               </div>
               <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                 @if (aniosDisponibles().length > 1) {
@@ -267,7 +269,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
               <div class="apex-card side-card">
                 <div class="side-head">
                   <h3>Cobertura Corto Plazo (W+1 a W+4)</h3>
-                  <p>Oferta vs Demanda por tipo de flor (4 semanas)</p>
+                  <p>Oferta vs Plan de Producción por tipo de flor (4 semanas)</p>
                 </div>
                 <div class="goals-list">
                   @for (r of d.cobertura_4w; track r.tipo_flor) {
@@ -287,7 +289,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                           <span class="bar-val tabular-nums">{{ fmtInt(r.oferta_tallos || 0) }}</span>
                         </div>
                         <div class="bar-row">
-                          <span class="bar-lbl">Demanda</span>
+                          <span class="bar-lbl">Plan Prod.</span>
                           <div class="goal-track">
                             <div class="goal-fill demand-fill" [style.width.%]="barPct(r.plan_tallos || 0, max4w())"></div>
                           </div>
@@ -301,6 +303,11 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             }
           </div>
         </div>
+    } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargar(horizonte())">Reintentar</button>
+      </div>
     } @else {
       <div class="apex-card loading-box">Cargando Dashboard Ejecutivo S&amp;OP...</div>
     }
@@ -489,7 +496,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 })
 export class DashboardSopComponent implements OnInit {
   private readonly api = inject(SopApiService);
-  private readonly load$ = new Subject<number>();
+  private readonly load$ = new Subject<{ horizonte: number; anio: string; temporada: string }>();
 
   readonly horizonte = signal(52);
   readonly vista = signal<'semanal' | 'mensual'>('semanal');
@@ -497,14 +504,25 @@ export class DashboardSopComponent implements OnInit {
   readonly tempFiltro = signal('');
   readonly chartInitOpts = { renderer: 'svg' as const };
   readonly data = signal<M01DashboardResponse | null>(null);
+  readonly errorMsg = signal<string | null>(null);
 
   constructor() {
     this.load$
       .pipe(
-        switchMap((h) => this.api.getM01Dashboard(h)),
+        switchMap((req) => {
+          this.errorMsg.set(null);
+          return this.api.getM01Dashboard(req.horizonte, req.anio, req.temporada).pipe(
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar el Dashboard Ejecutivo. Verifica la conexión con el servidor.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
-      .subscribe((res) => this.data.set(res));
+      .subscribe((res) => {
+        if (res) this.data.set(res);
+      });
   }
 
   colorFlor(flor: string): string {
@@ -546,82 +564,9 @@ export class DashboardSopComponent implements OnInit {
     return Math.min(100, Math.max(2, (val * 100) / (maxVal || 1)));
   }
 
-  readonly holidaysFiltrados = computed(() => {
-    const d = this.data();
-    if (!d) return [];
-    const af = this.anioFiltro();
-    const tf = this.tempFiltro();
-    if (!af) {
-      const hols = d.resumen_holidays || [];
-      return tf ? hols.filter(h => h.holiday === tf) : hols;
-    }
-    const order = ['San Valentín', 'Madres', 'Summer', 'Fall', 'Navidad', 'Regular'];
-    const acc = new Map<string, { holiday: string; semanas: number; oferta_tallos: number; plan_tallos: number; presupuesto_tallos: number }>();
-    for (const r of this.serieFiltrada()) {
-      if ((r.presupuesto || 0) <= 0) continue;
-      const h = r.holiday || 'Regular';
-      if (!acc.has(h)) acc.set(h, { holiday: h, semanas: 0, oferta_tallos: 0, plan_tallos: 0, presupuesto_tallos: 0 });
-      const cur = acc.get(h)!;
-      cur.semanas += 1;
-      cur.oferta_tallos += r.oferta_total || 0;
-      cur.plan_tallos += r.plan_maestro || 0;
-      cur.presupuesto_tallos += r.presupuesto || 0;
-    }
-    return Array.from(acc.values())
-      .sort((a, b) => (order.indexOf(a.holiday) === -1 ? 99 : order.indexOf(a.holiday)) - (order.indexOf(b.holiday) === -1 ? 99 : order.indexOf(b.holiday)))
-      .map(x => ({
-        ...x,
-        brecha_presup: Math.round(x.oferta_tallos - x.presupuesto_tallos),
-        cumplimiento_presup_pct: x.presupuesto_tallos > 0 ? Math.round((x.oferta_tallos * 1000) / x.presupuesto_tallos) / 10 : 0,
-      }));
-  });
-
-  readonly mixFiltrado = computed(() => {
-    const d = this.data();
-    if (!d) return [];
-    const af = this.anioFiltro();
-    const tf = this.tempFiltro();
-    if (!af && !tf) return d.mix_flores || [];
-    const rows = this.serieFiltrada();
-    const defs = [
-      { tipo_flor: 'Daisy', ofKey: 'oferta_daisy', plKey: 'plan_daisy' },
-      { tipo_flor: 'Cushion', ofKey: 'oferta_cushion', plKey: 'plan_cushion' },
-      { tipo_flor: 'Novelty', ofKey: 'oferta_novelty', plKey: 'plan_novelty' },
-    ];
-    const items = defs.map(df => {
-      const tallos = rows.reduce((s, r: any) => s + Number(r[df.ofKey] || 0), 0);
-      const plan_tallos = rows.reduce((s, r: any) => s + Number(r[df.plKey] || 0), 0);
-      return { tipo_flor: df.tipo_flor, tallos, plan_tallos };
-    });
-    const tot = items.reduce((s, x) => s + x.tallos, 0) || 1;
-    return items
-      .map(x => ({
-        ...x,
-        participacion_pct: Math.round((x.tallos * 1000) / tot) / 10,
-        cumplimiento_pct: x.plan_tallos > 0 ? Math.round((x.tallos * 100) / x.plan_tallos) : 100,
-      }))
-      .sort((a, b) => b.tallos - a.tallos);
-  });
-
-  readonly mensualFiltrado = computed(() => {
-    const d = this.data();
-    if (!d) return [];
-    const af = this.anioFiltro();
-    const tf = this.tempFiltro();
-    if (!af && !tf) return d.resumen_mensual || [];
-    const mesesOrd = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-    const acc = new Map<string, { mes: string; oferta_total: number; plan_maestro: number; presupuesto: number }>();
-    for (const r of this.serieFiltrada()) {
-      const m = r.mes || '';
-      if (!m) continue;
-      if (!acc.has(m)) acc.set(m, { mes: m, oferta_total: 0, plan_maestro: 0, presupuesto: 0 });
-      const cur = acc.get(m)!;
-      cur.oferta_total += r.oferta_total || 0;
-      cur.plan_maestro += r.plan_maestro || 0;
-      cur.presupuesto += r.presupuesto || 0;
-    }
-    return mesesOrd.filter(m => acc.has(m)).map(m => acc.get(m)!);
-  });
+  readonly holidaysFiltrados = computed(() => this.data()?.resumen_holidays || []);
+  readonly mixFiltrado = computed(() => this.data()?.mix_flores || []);
+  readonly mensualFiltrado = computed(() => this.data()?.resumen_mensual || []);
 
   readonly mixOrdenado = computed(() =>
     [...this.mixFiltrado()].sort((a, b) => String(a.tipo_flor).localeCompare(String(b.tipo_flor)))
@@ -632,99 +577,27 @@ export class DashboardSopComponent implements OnInit {
     return (tot / 1e6).toFixed(2) + 'M';
   });
 
-  readonly aniosDisponibles = computed(() => {
-    const rows = this.data()?.serie_semanal || [];
-    const tf = this.tempFiltro();
-    const filt = tf ? rows.filter(r => String(r.holiday || '') === tf) : rows;
-    return Array.from(new Set(filt.map(r => String(r.semana_num || '').slice(0, 4)).filter(y => y.length === 4))).sort();
+  readonly aniosDisponibles = computed(() => this.data()?.filtros?.anios_disponibles || []);
+  readonly temporadasDisponibles = computed(() => this.data()?.filtros?.temporadas_disponibles || []);
+  readonly serieFiltrada = computed(() => this.data()?.serie_semanal || []);
+
+  readonly prodResumen = computed(() => this.data()?.kpis?.productividad_resumen ?? {
+    anio: '',
+    es_ytd: true,
+    semanas: 0,
+    acumulado_m2: 0,
+    meta_anio_m2: 0,
+    brecha_m2: 0,
+    avance_pct: 0,
+    ritmo_sem_m2: 0,
+    status: 'optimal' as const,
+    serie_acum: [] as number[],
   });
 
-  readonly temporadasDisponibles = computed(() => {
-    const rows = this.data()?.serie_semanal || [];
-    const af = this.anioFiltro();
-    const filt = af ? rows.filter(r => String(r.semana_num || '').startsWith(af)) : rows;
-    const setH = new Set(filt.map(r => String(r.holiday || '')).filter(Boolean));
-    const hols = (this.data()?.resumen_holidays || []).map(h => h.holiday).filter(h => setH.has(h));
-    return hols.length ? hols : Array.from(setH);
-  });
-
-  readonly serieFiltrada = computed(() => {
-    const rows = this.data()?.serie_semanal || [];
-    const af = this.anioFiltro();
-    const tf = this.tempFiltro();
-    return rows.filter(r =>
-      (!af || String(r.semana_num || '').startsWith(af)) &&
-      (!tf || (r.holiday || 'Regular') === tf)
-    );
-  });
-
-  readonly kpisFiltrados = computed(() => {
-    const d = this.data();
-    const af = this.anioFiltro();
-    const tf = this.tempFiltro();
-    if (!d) {
-      return { cumplPresup: 0, brechaPresup: 0, presupTotal: 0, cumplPlanPresup: 0, brechaPlanPresup: 0, planPresup: 0, prodReal: 0, prodPresup: 0 };
-    }
-    if (!af && !tf) {
-      return {
-        cumplPresup: d.kpis.cumplimiento_presupuesto_pct || 0,
-        brechaPresup: d.kpis.brecha_vs_presupuesto || 0,
-        presupTotal: d.kpis.presupuesto_total || 0,
-        cumplPlanPresup: d.kpis.cumplimiento_plan_vs_presup_pct || 0,
-        brechaPlanPresup: d.kpis.brecha_plan_vs_presupuesto || 0,
-        planPresup: d.kpis.plan_en_presupuesto || 0,
-        prodReal: d.kpis.productividad_m2_real || 0,
-        prodPresup: d.kpis.productividad_m2_presup || 0,
-      };
-    }
-    const rows = this.serieFiltrada().filter(x => (x.presupuesto || 0) > 0);
-    const presupTotal = rows.reduce((s, x) => s + (x.presupuesto || 0), 0);
-    const ofertaTotal = rows.reduce((s, x) => s + (x.oferta_total || 0), 0);
-    const planPresup = rows.reduce((s, x) => s + (x.plan_maestro || 0), 0);
-    const prodReal = rows.length
-      ? rows.reduce((s, x: any) => s + ((x.oferta_total || 0) / Math.max(1, Number(x.area_productiva_m2 || 61878))), 0) / rows.length
-      : 0;
-    const prodPresup = rows.length
-      ? rows.reduce((s, x: any) => s + Number(x.unids_m2p || 0), 0) / rows.length
-      : 0;
-    return {
-      cumplPresup: presupTotal > 0 ? Math.round((ofertaTotal * 1000) / presupTotal) / 10 : 0,
-      brechaPresup: Math.round(ofertaTotal - presupTotal),
-      presupTotal: Math.round(presupTotal),
-      cumplPlanPresup: presupTotal > 0 ? Math.round((planPresup * 1000) / presupTotal) / 10 : 0,
-      brechaPlanPresup: Math.round(planPresup - presupTotal),
-      planPresup: Math.round(planPresup),
-      prodReal: Math.round(prodReal * 100) / 100,
-      prodPresup: Math.round(prodPresup * 100) / 100,
-    };
-  });
-
-  readonly promedioSemanal = computed(() => {
-    const rows = this.serieFiltrada();
-    if (!rows.length) return 0;
-    return rows.reduce((s, r) => s + (r.oferta_total || 0), 0) / rows.length;
-  });
-
-  readonly semanaPico = computed(() => {
-    const rows = this.serieFiltrada();
-    if (!rows.length) return '-';
-    const p = rows.reduce((a, b) => (b.oferta_total > a.oferta_total ? b : a));
-    return `${p.semana} (${Math.round(p.oferta_total / 1000)}k)`;
-  });
-
-  readonly semanaMinima = computed(() => {
-    const rows = this.serieFiltrada();
-    if (!rows.length) return '-';
-    const m = rows.reduce((a, b) => (b.oferta_total < a.oferta_total ? b : a));
-    return `${m.semana} (${Math.round(m.oferta_total / 1000)}k)`;
-  });
-
-  readonly semanasEnMeta = computed(() => {
-    const rows = this.serieFiltrada();
-    if (!rows.length) return '0 / 0';
-    const ok = rows.filter(x => x.cobertura_pct >= 95).length;
-    return `${ok} / ${rows.length}`;
-  });
+  readonly promedioSemanal = computed(() => this.data()?.estadisticas?.promedio_semanal ?? 0);
+  readonly semanaPico = computed(() => this.data()?.estadisticas?.semana_pico ?? '-');
+  readonly semanaMinima = computed(() => this.data()?.estadisticas?.semana_minima ?? '-');
+  readonly semanasEnMeta = computed(() => this.data()?.estadisticas?.semanas_en_meta ?? '0 / 0');
 
   readonly tramosChart = computed<EChartsOption>(() => {
     const d = this.data();
@@ -739,13 +612,13 @@ export class DashboardSopComponent implements OnInit {
       const yMaxM = Math.ceil((maxM * 1.12) / 100000) * 100000;
       return {
         tooltip: crispTooltip(dark, 'axis'),
-        legend: { top: 0, left: 0, data: ['Oferta S&OP', 'Plan Maestro', 'Presupuesto'], textStyle: { color: axisClr, fontSize: 11 } },
+        legend: { top: 0, left: 0, data: ['Oferta S&OP', 'Plan de Producción', 'Presupuesto'], textStyle: { color: axisClr, fontSize: 11 } },
         grid: { left: 58, right: 16, top: 38, bottom: 28 },
         xAxis: { type: 'category', data: m.map(x => x.mes), axisLabel: { color: axisClr, fontSize: 11 }, axisLine: { lineStyle: { color: gridClr } } },
         yAxis: { type: 'value', max: yMaxM, axisLabel: { color: axisClr, fontSize: 10 }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
         series: [
           { name: 'Oferta S&OP', type: 'bar', itemStyle: { color: '#10b981', borderRadius: [3, 3, 0, 0] }, data: m.map(x => x.oferta_total) },
-          { name: 'Plan Maestro', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: { color: dark ? '#f4f4f5' : '#111815', width: 2, type: 'dashed' }, itemStyle: { color: dark ? '#f4f4f5' : '#111815' }, data: m.map(x => x.plan_maestro) },
+          { name: 'Plan de Producción', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: { color: dark ? '#f4f4f5' : '#111815', width: 2, type: 'dashed' }, itemStyle: { color: dark ? '#f4f4f5' : '#111815' }, data: m.map(x => x.plan_maestro) },
           { name: 'Presupuesto', type: 'line', smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: { color: '#ea580c', width: 2.5 }, itemStyle: { color: '#ea580c' }, data: m.map(x => x.presupuesto) },
         ],
       };
@@ -811,7 +684,7 @@ export class DashboardSopComponent implements OnInit {
     const maxVal = Math.max(...s.map(x => Math.max(x.oferta_total || 0, x.plan_maestro || 0, x.presupuesto || 0)), 1);
     const yMax = Math.ceil((maxVal * 1.18) / 50000) * 50000;
     const hasPres = Boolean(d.kpis.tiene_presupuesto);
-    const legendData = ['Oferta Proyectada', 'Plan Comercial'];
+    const legendData = ['Oferta Proyectada', 'Plan de Producción'];
     if (hasPres) legendData.push('Presupuesto');
     return {
       tooltip: {
@@ -820,7 +693,7 @@ export class DashboardSopComponent implements OnInit {
           const items = (Array.isArray(params) ? params : [params]).filter((p: any) => p.seriesName !== '_labels');
           if (!items.length) return '';
           const idx = items[0].dataIndex;
-          const hol = s[idx]?.holiday && s[idx].holiday !== 'Everyday' ? ` · <b>${s[idx].holiday}</b>` : '';
+          const hol = s[idx]?.holiday && s[idx].holiday !== 'Every Day' ? ` · <b>${s[idx].holiday}</b>` : '';
           const lines = [`<div style="font-weight:700;margin-bottom:4px;">${items[0].axisValue}${hol}</div>`];
           for (const it of items) {
             lines.push(`<div>${it.marker} ${it.seriesName}: <b>${fmtInt(Number(it.value || 0))}</b></div>`);
@@ -857,7 +730,7 @@ export class DashboardSopComponent implements OnInit {
           markArea: { silent: true, data: holidayAreas },
         },
         {
-          name: 'Plan Comercial',
+          name: 'Plan de Producción',
           type: 'line',
           smooth: true,
           symbol: 'none',
@@ -909,27 +782,17 @@ export class DashboardSopComponent implements OnInit {
 
   onAnioChange(y: string): void {
     this.anioFiltro.set(y);
-    if (y && this.horizonte() < 55) {
-      this.cargar(55);
-    } else if (!y && this.horizonte() === 55) {
-      this.cargar(52);
-    }
-    const tf = this.tempFiltro();
-    if (tf && !this.temporadasDisponibles().includes(tf)) {
-      this.tempFiltro.set('');
-    }
+    const nextH = y ? Math.max(this.horizonte(), 55) : (this.horizonte() === 55 ? 52 : this.horizonte());
+    this.cargar(nextH);
   }
 
   onTempChange(t: string): void {
     this.tempFiltro.set(t);
-    const af = this.anioFiltro();
-    if (af && !this.aniosDisponibles().includes(af)) {
-      this.anioFiltro.set('');
-    }
+    this.cargar(this.horizonte());
   }
 
   cargar(h: number): void {
     this.horizonte.set(h);
-    this.load$.next(h);
+    this.load$.next({ horizonte: h, anio: this.anioFiltro(), temporada: this.tempFiltro() });
   }
 }

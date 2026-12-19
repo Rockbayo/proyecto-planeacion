@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, switchMap } from 'rxjs';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -21,7 +21,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <app-kpi-card
           label="Ritmo por Clima"
           [value]="fmtDec1(d.pulso_termico?.delta_dias_promedio ?? 0) + ' días'"
-          [delta]="(d.pulso_termico?.delta_dias_promedio ?? 0) < -0.5 ? 'Adelantada' : ((d.pulso_termico?.delta_dias_promedio ?? 0) > 0.5 ? 'Atrasada' : 'En Tiempo')"
+          [delta]="d.pulso_estado || 'En Tiempo'"
           [subtitle]="'Clima sem: ' + fmtDec1(d.clima.gdd_semanal) + ' GDD · ' + fmtDec1(d.clima['lluvia_semanal_mm'] || 0) + ' mm lluvia'"
           icon="☀"
           accent="#3b82f6"
@@ -49,7 +49,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [subtitle]="'α=' + d.calibracion.global.alpha + ' · ' + fmtInt(d.recepcion_diaria['total_registros'] || d.recepcion_diaria['registros'] || 0) + ' recep.'"
           icon="◎"
           accent="#f59e0b"
-          [status]="(d.calibracion.global['wape_%'] || 0) <= d.meta_wape_pct ? 'optimal' : 'warning'" />
+          [status]="d.status_wape || 'optimal'" />
       </div>
 
       <div class="subtabs-wrap">
@@ -111,8 +111,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <td class="num">{{ fmtDec1(row.bias) }}%</td>
                     <td>
                       <app-status-badge
-                        [label]="row.wape <= d.meta_wape_pct ? 'En Rango Óptimo' : 'Desviación Moderada'"
-                        [status]="row.wape <= d.meta_wape_pct ? 'optimal' : 'warning'" />
+                        [label]="row.estado_label"
+                        [status]="row.status" />
                     </td>
                   </tr>
                 }
@@ -144,8 +144,9 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 [status]="yoy.delta_pct >= 0 ? 'optimal' : 'warning'"
                 [dot]="true" />
               <div class="apex-segmented">
-                @for (fl of ['', 'Cushion', 'Daisy', 'Novelty']; track fl) {
-                  <button type="button" [class.active]="florYoy() === fl" (click)="filtrarYoy(fl)">{{ fl || 'Todas' }}</button>
+                <button type="button" [class.active]="florYoy() === ''" (click)="filtrarYoy('')">Todas</button>
+                @for (fl of d.flores_disponibles || []; track fl) {
+                  <button type="button" [class.active]="florYoy() === fl" (click)="filtrarYoy(fl)">{{ fl }}</button>
                 }
               </div>
             </div>
@@ -285,6 +286,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         </div>
         </div>
       }
+    } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
+      </div>
     } @else {
       <div class="apex-card loading-box">Cargando telemetría de precisión y calibración...</div>
     }
@@ -444,6 +450,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 export class PrecisionCalibracionComponent implements OnInit {
   private readonly api = inject(SopApiService);
   readonly data = signal<M02PrecisionResponse | null>(null);
+  readonly errorMsg = signal<string | null>(null);
   readonly uploadMsg = signal('');
   readonly calLoading = signal(false);
   readonly florYoy = signal('');
@@ -473,13 +480,7 @@ export class PrecisionCalibracionComponent implements OnInit {
     return d?.foco_piloto_variedades || [];
   });
 
-  readonly focoResumen = computed(() => {
-    const rows = this.focoPiloto();
-    return {
-      prioritarias: rows.filter(r => r.nivel === 'PRIORITARIA').length,
-      estables: rows.filter(r => r.nivel === 'ESTABLE').length,
-    };
-  });
+  readonly focoResumen = computed(() => (this.data() as any)?.foco_resumen ?? { prioritarias: 0, estables: 0 });
 
   readonly yoyChart = computed<EChartsOption>(() => {
     const y = this.yoyData();
@@ -530,30 +531,7 @@ export class PrecisionCalibracionComponent implements OnInit {
     };
   });
 
-  readonly wapeRows = computed(() => {
-    const d = this.data();
-    if (!d) return [];
-    const rows = Object.entries(d.calibracion.por_flor || {}).map(([flor, v]) => ({
-      flor,
-      alpha: v.alpha,
-      ponderacion: v['ponderacion_%'],
-      ciclos: v.num_ciclos,
-      wape: v['wape_%'],
-      bias: v['bias_%'],
-    }));
-    const g = d.calibracion.global;
-    if (g) {
-      rows.push({
-        flor: 'Global',
-        alpha: g.alpha,
-        ponderacion: g['ponderacion_%'],
-        ciclos: g.num_ciclos,
-        wape: g['wape_%'],
-        bias: g['bias_%'],
-      });
-    }
-    return rows;
-  });
+  readonly wapeRows = computed(() => this.data()?.wape_tabla || []);
 
   readonly wapeChart = computed<EChartsOption>(() => {
     const d = this.data();
@@ -595,10 +573,20 @@ export class PrecisionCalibracionComponent implements OnInit {
   constructor() {
     this.load$
       .pipe(
-        switchMap((flor) => this.api.getM02Precision(flor || undefined)),
+        switchMap((flor) => {
+          this.errorMsg.set(null);
+          return this.api.getM02Precision(flor || undefined).pipe(
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar Precisión y Calibración. Verifica la conexión con el servidor.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
-      .subscribe((res: any) => this.data.set(res));
+      .subscribe((res: any) => {
+        if (res) this.data.set(res);
+      });
 
     this.loadPlano$
       .pipe(
@@ -608,11 +596,13 @@ export class PrecisionCalibracionComponent implements OnInit {
             incluirEstables: this.planoEst(),
             seedOffset: this.planoSeed(),
             bloque: this.planoBloque() || undefined,
-          }),
+          }).pipe(catchError(() => of(null))),
         ),
         takeUntilDestroyed(),
       )
-      .subscribe((res) => this.planoPiloto.set(res));
+      .subscribe((res) => {
+        if (res) this.planoPiloto.set(res);
+      });
   }
 
   ngOnInit(): void {

@@ -92,9 +92,10 @@ div[style*="z-index: 9999999"] {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: clamp(24px, 3dvh, 28px);
+  height: var(--apex-ctrl-h);
+  box-sizing: border-box;
   padding: 0 clamp(8px, 0.8vw, 11px);
-  border-radius: 6px;
+  border-radius: 7px;
   font-size: clamp(11px, 1.35dvh, 12px);
   font-weight: 600;
   line-height: 1;
@@ -132,9 +133,10 @@ div[style*="z-index: 9999999"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: var(--apex-ctrl-h);
+  box-sizing: border-box;
   padding: 0 9px;
-  border-radius: 6px;
+  border-radius: 7px;
   border: 1px solid var(--apex-border);
   background: var(--apex-muted);
   cursor: pointer;
@@ -189,27 +191,36 @@ div[style*="z-index: 9999999"] {
 
 .apex-segmented {
   display: inline-flex;
-  padding: 3px;
-  border-radius: var(--apex-radius-sm);
+  align-items: center;
+  height: var(--apex-ctrl-h);
+  box-sizing: border-box;
+  padding: 2px;
+  border-radius: 7px;
   background: var(--apex-muted);
   border: 1px solid var(--apex-border);
   gap: 2px;
 
   button {
-    border: 0;
+    height: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
     background: transparent;
     color: var(--apex-muted-fg);
-    padding: 6px 12px;
-    border-radius: 6px;
-    font-size: 12.5px;
+    padding: 0 10px;
+    border-radius: 5px;
+    font-size: clamp(11px, 1.35dvh, 12px);
     font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
     cursor: pointer;
     transition: all 0.15s ease;
 
     &.active {
       background: var(--apex-card);
       color: var(--apex-fg);
-      border: 1px solid var(--apex-border);
+      border-color: var(--apex-border);
     }
   }
 }
@@ -312,12 +323,14 @@ input[type="number"].apex-cell-input,
 }
 
 .apex-filter-inp {
+  height: var(--apex-ctrl-h);
+  box-sizing: border-box;
   background: var(--apex-muted);
   border: 1px solid var(--apex-border);
   color: var(--apex-fg);
-  border-radius: 6px;
-  padding: 5px 10px;
-  font-size: 12px;
+  border-radius: 7px;
+  padding: 0 10px;
+  font-size: clamp(11px, 1.35dvh, 12px);
   width: 170px;
 
   &::placeholder {
@@ -379,12 +392,18 @@ input[type="number"].apex-cell-input,
 .auto-card .scroll-body { max-height: 55vh; }
 .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
 .apex-select {
+  height: var(--apex-ctrl-h) !important;
+  box-sizing: border-box;
   background: var(--apex-muted);
   border: 1px solid var(--apex-border);
   color: var(--apex-fg);
-  border-radius: 6px;
-  padding: 5px 8px;
-  font-size: 12px;
+  border-radius: 7px;
+  padding: 0 8px !important;
+  font-family: inherit;
+  font-size: clamp(11px, 1.35dvh, 12px);
+  font-weight: 500;
+  line-height: normal;
+  vertical-align: middle;
 }
 .apex-btn.primary {
   background: var(--apex-primary);

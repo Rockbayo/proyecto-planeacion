@@ -2,7 +2,7 @@ import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } fr
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
-import { Subject, of, switchMap } from 'rxjs';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
@@ -18,18 +18,18 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     @if (data(); as d) {
       <div class="apex-kpi-grid">
         @if (tab() === 'inventario' && planoData()?.['kpis_tab1']) {
-          <app-kpi-card label="Programado (Plano)" [value]="fmtInt(planoData()!['kpis_tab1']['programado_plano']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab1']['total_bandejas']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab1']['total_camas']) + ' camas estándar (5.200)'" icon="▦" accent="#64748b" status="optimal" />
+          <app-kpi-card label="Programado (Plano)" [value]="fmtInt(planoData()!['kpis_tab1']['programado_plano']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab1']['total_bandejas']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab1']['total_camas']) + ' camas estándar (' + fmtInt(planoData()!['constantes']?.['esquejes_por_cama'] || 5200) + ')'" icon="▦" accent="#64748b" status="optimal" />
           <app-kpi-card label="Cuarto Frío" [value]="fmtInt(planoData()!['kpis_tab1']['cuarto_frio']) + ' esq.'" delta="Stock Previo" subtitle="Existencias en frío" icon="❄" accent="#3b82f6" status="optimal" />
           <app-kpi-card label="Recepción Lunes" [value]="fmtInt(planoData()!['kpis_tab1']['recepcion_lunes']) + ' esq.'" delta="Despacho MVA" subtitle="Material recibido de propagación" icon="⇄" accent="#0ea5e9" status="optimal" />
-          <app-kpi-card label="Saldo Disponible" [value]="(planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab1']['saldo_disponible']) + ' esq.'" [delta]="planoData()!['kpis_tab1']['saldo_disponible'] === 0 ? 'En Balance' : (planoData()!['kpis_tab1']['saldo_disponible'] > 0 ? 'Superávit' : 'Faltante')" [subtitle]="'Cobertura: ' + fmtInt(planoData()!['kpis_tab1']['cobertura_pct']) + '% del plano'" icon="◈" [accent]="planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? 'optimal' : 'critical'" />
+          <app-kpi-card label="Saldo Disponible" [value]="(planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab1']['saldo_disponible']) + ' esq.'" [delta]="planoData()!['kpis_tab1']['saldo_label'] || ''" [subtitle]="'Cobertura: ' + fmtInt(planoData()!['kpis_tab1']['cobertura_pct']) + '% del plano'" icon="◈" [accent]="planoData()!['kpis_tab1']['saldo_status'] === 'optimal' ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab1']['saldo_status'] || 'optimal'" />
         } @else if (tab() === 'plano' && planoData()?.['kpis_tab3']) {
           <app-kpi-card label="Meta Plano" [value]="fmtInt(planoData()!['kpis_tab3']['meta_plano']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_prog']) + ' band.'" subtitle="Programación teórica del plano" icon="▦" accent="#3b82f6" status="optimal" />
           <app-kpi-card label="Clavado Real" [value]="fmtInt(planoData()!['kpis_tab3']['clavado_real']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_real']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab3']['camas_real']) + ' camas equivalentes'" icon="✿" [accent]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? 'optimal' : 'critical'" />
-          <app-kpi-card label="Diferencia" [value]="(planoData()!['kpis_tab3']['diferencia'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab3']['diferencia']) + ' esq.'" [delta]="planoData()!['kpis_tab3']['diferencia'] === 0 ? 'En Balance' : (planoData()!['kpis_tab3']['diferencia'] > 0 ? 'Superávit' : 'Déficit')" subtitle="Saldo frente a programación" icon="⇄" [accent]="planoData()!['kpis_tab3']['diferencia'] >= 0 ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab3']['diferencia'] >= 0 ? 'optimal' : 'critical'" />
-          <app-kpi-card label="Cumplimiento" [value]="fmtInt(planoData()!['kpis_tab3']['cumplimiento_pct']) + '%'" [delta]="planoData()!['kpis_tab3']['cumplimiento_pct'] >= 99 ? 'Óptimo' : (planoData()!['kpis_tab3']['cumplimiento_pct'] >= 90 ? 'En Tolerancia' : 'Bajo Meta')" subtitle="Efectividad real de clavado" icon="◈" [accent]="planoData()!['kpis_tab3']['cumplimiento_pct'] >= 99 ? '#10b981' : '#f59e0b'" [status]="planoData()!['kpis_tab3']['cumplimiento_pct'] >= 99 ? 'optimal' : 'warning'" />
+          <app-kpi-card label="Diferencia" [value]="(planoData()!['kpis_tab3']['diferencia'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab3']['diferencia']) + ' esq.'" [delta]="planoData()!['kpis_tab3']['diferencia_label'] || ''" subtitle="Saldo frente a programación" icon="⇄" [accent]="planoData()!['kpis_tab3']['diferencia_status'] === 'optimal' ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab3']['diferencia_status'] || 'optimal'" />
+          <app-kpi-card label="Cumplimiento" [value]="fmtInt(planoData()!['kpis_tab3']['cumplimiento_pct']) + '%'" [delta]="planoData()!['kpis_tab3']['cumplimiento_label'] || ''" subtitle="Efectividad real de clavado" icon="◈" [accent]="planoData()!['kpis_tab3']['cumplimiento_status'] === 'optimal' ? '#10b981' : '#f59e0b'" [status]="planoData()!['kpis_tab3']['cumplimiento_status'] || 'warning'" />
         } @else if (tab() === 'trasplante' && trasplanteData()?.['kpis_siembra'] && !trasplanteData()?.['error_siembra']) {
           <app-kpi-card label="Camas a Trasplantar" [value]="fmtInt(trasplanteData()['kpis_siembra']['total_camas']) + ' camas'" [delta]="'W+3 (' + trasplanteData()['semana_siembra'] + ')'" subtitle="Superficie efectiva de siembra" icon="✿" accent="#3b82f6" status="optimal" />
-          <app-kpi-card label="Plántulas Listas" [value]="fmtInt(trasplanteData()['kpis_siembra']['total_plantas']) + ' plánt.'" [delta]="fmtInt(trasplanteData()['kpis_siembra']['total_bandejas']) + ' band.'" subtitle="112 plántulas / bandeja" icon="▤" accent="#10b981" status="optimal" />
+          <app-kpi-card label="Plántulas Listas" [value]="fmtInt(trasplanteData()['kpis_siembra']['total_plantas']) + ' plánt.'" [delta]="fmtInt(trasplanteData()['kpis_siembra']['total_bandejas']) + ' band.'" [subtitle]="fmtInt(planoData()?.['constantes']?.['esquejes_por_bandeja'] || 112) + ' plántulas / bandeja'" icon="▤" accent="#10b981" status="optimal" />
           <app-kpi-card label="Bloques Destino" [value]="trasplanteData()['kpis_siembra']['bloques_asignados'] || '-'" delta="Campo Definitivo" subtitle="Naves y camas asignadas" icon="▦" accent="#64748b" status="optimal" />
           <app-kpi-card label="Cosecha Proyectada" [value]="trasplanteData()['semana_cosecha_label'] || '-'" [delta]="trasplanteData()['temporada_siembra'] || 'Regular'" subtitle="Pico estimado de producción" icon="◈" accent="#10b981" status="optimal" />
         } @else {
@@ -520,7 +520,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tbody>
                 </table>
               } @else {
-                <div class="loading-box">No hay demanda proyectada para las próximas 4 semanas.</div>
+                <div class="loading-box">No hay plan de producción proyectado para las próximas 4 semanas.</div>
               }
             </div>
           </div>
@@ -546,6 +546,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           </div>
         </div>
       }
+    } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="ngOnInit()">Reintentar</button>
+      </div>
     } @else {
       <div class="apex-card loading-box">Cargando Enraizamiento &amp; Propagación...</div>
     }
@@ -752,15 +757,8 @@ export class EnraizamientoComponent implements OnInit {
     return Object.keys(rows[0]);
   });
 
-  readonly totalEsquejesPlano = computed(() => {
-    const rows = this.planoData()?.plano_detallado || [];
-    return rows.reduce((s: number, r: any) => s + Number(r['Esquejes'] || 0), 0);
-  });
-
-  readonly totalBandejasPlano = computed(() => {
-    const rows = this.planoData()?.plano_detallado || [];
-    return rows.reduce((s: number, r: any) => s + Number(r['Bandejas_112'] || 0), 0);
-  });
+  readonly totalEsquejesPlano = computed(() => Number(this.planoData()?.['kpis_tab2']?.['programa_semanal'] || 0));
+  readonly totalBandejasPlano = computed(() => Number(this.planoData()?.['kpis_tab2']?.['total_bandejas'] || 0));
 
   readonly invTotales = computed(() => {
     const rows = this.invEdit();
@@ -779,13 +777,13 @@ export class EnraizamientoComponent implements OnInit {
   });
 
   readonly planoTotales = computed(() => {
-    const rows = this.planoDetallado();
+    const pt = this.planoData()?.['plano_totales'];
     return {
-      esq: rows.reduce((s: number, r: any) => s + Number(r['Esquejes'] || 0), 0),
-      band: rows.reduce((s: number, r: any) => s + Number(r['Bandejas_112'] || 0), 0),
-      camas: rows.reduce((s: number, r: any) => s + Number(r['Camas_Campo'] || 0), 0),
-      camasFisicas: rows.reduce((s: number, r: any) => s + Number(r['Camas_Fisicas'] || r['Camas_Campo'] || 0), 0),
-      tallos: rows.reduce((s: number, r: any) => s + Number(r['Tallos_Esperados'] || 0), 0),
+      esq: Number(pt?.esq || 0),
+      band: Number(pt?.band || 0),
+      camas: Number(pt?.camas || 0),
+      camasFisicas: Number(pt?.camas_fisicas || 0),
+      tallos: Number(pt?.tallos || 0),
     };
   });
 
@@ -829,6 +827,7 @@ export class EnraizamientoComponent implements OnInit {
     };
   });
 
+  readonly errorMsg = signal<string | null>(null);
   private readonly loadPlano$ = new Subject<{ sem?: string; recargarInv: boolean; recargarEjec: boolean }>();
   private readonly loadTrasplante$ = new Subject<string | undefined>();
   private readonly loadHist$ = new Subject<string>();
@@ -837,6 +836,7 @@ export class EnraizamientoComponent implements OnInit {
     this.loadPlano$
       .pipe(
         switchMap(({ sem, recargarInv, recargarEjec }) => {
+          this.errorMsg.set(null);
           const opts: Record<string, string | number | boolean> = {
             op_fijos: this.opFijos,
             op_refuerzo: this.opRefuerzo,
@@ -849,11 +849,17 @@ export class EnraizamientoComponent implements OnInit {
           if (recargarEjec) opts['recargar_ejec'] = true;
           return this.api.getEnraizamientoPlano(sem || undefined, opts).pipe(
             switchMap((res) => of({ res, recargarInv, recargarEjec })),
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar el plano de Enraizamiento. Verifica la conexión.');
+              return of(null);
+            }),
           );
         }),
         takeUntilDestroyed(),
       )
-      .subscribe(({ res, recargarInv, recargarEjec }) => {
+      .subscribe((payload) => {
+        if (!payload) return;
+        const { res, recargarInv, recargarEjec } = payload;
         this.planoData.set(res);
         if (res?.semana) {
           if (!this.defaultSemAnchor) this.defaultSemAnchor = String(res.semana);
@@ -881,21 +887,27 @@ export class EnraizamientoComponent implements OnInit {
 
     this.loadTrasplante$
       .pipe(
-        switchMap((sem) => this.api.getEnraizamientoTrasplante(sem)),
+        switchMap((sem) => this.api.getEnraizamientoTrasplante(sem).pipe(catchError(() => of(null)))),
         takeUntilDestroyed(),
       )
-      .subscribe((res) => this.trasplanteData.set(res));
+      .subscribe((res) => { if (res) this.trasplanteData.set(res); });
 
     this.loadHist$
       .pipe(
-        switchMap((tipo) => this.api.getEnraizamientoHistorico(tipo)),
+        switchMap((tipo) => this.api.getEnraizamientoHistorico(tipo).pipe(catchError(() => of(null)))),
         takeUntilDestroyed(),
       )
-      .subscribe((res) => this.histData.set(res));
+      .subscribe((res) => { if (res) this.histData.set(res); });
   }
 
   ngOnInit(): void {
-    this.api.getEnraizamiento().subscribe(res => this.data.set(res));
+    this.errorMsg.set(null);
+    this.api.getEnraizamiento().pipe(
+      catchError(() => {
+        this.errorMsg.set('No se pudo cargar Enraizamiento & Propagación. Verifica la conexión con el servidor.');
+        return of(null);
+      }),
+    ).subscribe(res => { if (res) this.data.set(res); });
     this.cargarPlano();
   }
 
@@ -955,15 +967,17 @@ export class EnraizamientoComponent implements OnInit {
 
   onEsquejesRealChange(row: any, val: any): void {
     const esq = Math.max(0, Math.round(Number(val) || 0));
+    const esqBandeja = Number(this.planoData()?.['constantes']?.['esquejes_por_bandeja'] || 112);
     row['Esquejes_Reales'] = esq;
-    row['Bandejas_Reales'] = Math.round(esq / 112);
+    row['Bandejas_Reales'] = Math.round(esq / esqBandeja);
   }
 
   agregarVariedadExtra(): void {
     if (!this.extraVar) return;
     const cat = (this.planoData()?.catalogo_variedades || []).find((v: any) => v['Variedad'] === this.extraVar) || {};
     const esq = Math.max(1, Math.round(Number(this.extraEsquejes || 1)));
-    const ban = Math.round(esq / 112);
+    const esqBandeja = Number(this.planoData()?.['constantes']?.['esquejes_por_bandeja'] || 112);
+    const ban = Math.round(esq / esqBandeja);
     this.ejecEdit.set([
       ...this.ejecEdit(),
       {

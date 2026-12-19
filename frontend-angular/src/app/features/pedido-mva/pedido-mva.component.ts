@@ -103,7 +103,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="apex-card full-card">
             <div class="cat-head" style="margin-bottom: 6px;">
               <div>
-                <h3 class="card-title">Extemporáneos Reactivos (&lt; 24w · Estándar 5.200)</h3>
+                <h3 class="card-title">Extemporáneos Reactivos (&lt; 24w · Estándar {{ fmtInt(d.kpis.estandar_cama) }})</h3>
                 <p class="card-sub" style="margin-bottom: 0;">
                   {{ fmtInt(extData()?.kpis?.total_esquejes) }} esquejes · {{ fmtInt(extData()?.kpis?.total_camas) }} camas (Directas: {{ fmtInt(extData()?.kpis?.camas_directas) }} · Sustitución: {{ fmtInt(extData()?.kpis?.camas_sustitucion) }})
                 </p>
@@ -318,6 +318,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           </div>
         </div>
       }
+    } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargarTodo()">Reintentar</button>
+      </div>
     } @else {
       <div class="apex-card loading-box">Cargando Pedido MVA...</div>
     }
@@ -515,6 +520,7 @@ export class PedidoMvaComponent implements OnInit {
     };
   });
 
+  readonly errorMsg = signal<string | null>(null);
   private readonly loadTodo$ = new Subject<string>();
   private readonly loadMensual$ = new Subject<void>();
   private readonly loadExt$ = new Subject<void>();
@@ -523,10 +529,19 @@ export class PedidoMvaComponent implements OnInit {
   constructor() {
     this.loadTodo$
       .pipe(
-        switchMap((corte) => this.api.getPedidoMva(corte)),
+        switchMap((corte) => {
+          this.errorMsg.set(null);
+          return this.api.getPedidoMva(corte).pipe(
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar Abastecimiento MVA. Verifica la conexión con el servidor.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
+        if (!res) return;
         this.data.set(res);
         if (!this.corteBase() && res?.kpis?.sem_siguiente) {
           this.corteBase.set(res.kpis.sem_siguiente);

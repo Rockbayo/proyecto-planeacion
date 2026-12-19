@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NgxEchartsDirective } from 'ngx-echarts';
-import { Subject, switchMap } from 'rxjs';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { crispTooltip, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
@@ -25,7 +25,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
         @if (kpisPlanActivos(); as kp) {
           <div class="apex-kpi-grid">
             <app-kpi-card label="Semanas en Plan" [value]="fmtInt(kp.num_semanas)" [delta]="grafHorizonte() === 'actual' ? 'Desde S' + d.sem_actual_num + '+' : 'Histórico'" [subtitle]="'Rango: S' + kp.semana_min + ' a S' + kp.semana_max" icon="▦" accent="#3b82f6" status="optimal" />
-            <app-kpi-card label="Demanda Pedidos" [value]="fmtInt(kp.total_pedidos)" delta="Solicitado" subtitle="Requerimiento comercial" icon="✿" accent="#64748b" status="optimal" />
+            <app-kpi-card label="Plan de Producción (Pedidos)" [value]="fmtInt(kp.total_pedidos)" delta="Solicitado" subtitle="Requerimiento comercial" icon="✿" accent="#64748b" status="optimal" />
             <app-kpi-card label="Capacidad Aprobada" [value]="fmtInt(kp.total_capacidad)" delta="Finca Viable" [subtitle]="'San Valentín: ' + fmtInt(kp.sv_capacidad) + ' tallos'" icon="⇄" accent="#10b981" status="optimal" />
             <app-kpi-card label="Variación vs Pedido" [value]="fmtSignedInt(kp.variacion)" [delta]="kp.variacion >= 0 ? 'Superávit (+)' : 'Déficit (-)'" [subtitle]="'Alineación: ' + fmtPct(kp.cumplimiento_pct)" icon="◈" [accent]="kp.variacion >= 0 ? '#10b981' : '#ef4444'" [status]="kp.variacion >= 0 ? 'optimal' : 'critical'" />
           </div>
@@ -62,7 +62,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           <div class="plan-top-grid">
             <div class="apex-card chart-box">
               <div class="cat-head" style="margin-bottom: 6px;">
-                <h3 class="card-title">Demanda Pedidos vs Capacidad Aprobada</h3>
+                <h3 class="card-title">Plan de Producción (Pedidos) vs Capacidad Aprobada</h3>
                 <div class="apex-segmented">
                   <button type="button" [class.active]="grafHorizonte() === 'actual'" (click)="grafHorizonte.set('actual')">Desde S{{ d.sem_actual_num }}+</button>
                   <button type="button" [class.active]="grafHorizonte() === 'todo'" (click)="grafHorizonte.set('todo')">Histórico Completo</button>
@@ -325,6 +325,11 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           </div>
         </div>
       }
+    } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
+      </div>
     } @else {
       <div class="apex-card loading-box">Cargando Actas y Plan Aprobado...</div>
     }
@@ -470,7 +475,7 @@ export class ActasComponent implements OnInit {
     let totPed = 0;
     let totCap = 0;
     let svCap = 0;
-    const svSems = new Set(['202703', '202704', '202705']);
+    const svSems = new Set<string>((d?.sv_semanas || []).map((s: any) => String(s)));
     for (const r of rows) {
       const p = Number(r['Tallos Pedidos (Plan)'] || 0);
       const c = Number(r['Tallos a Producir (Capacidad)'] || 0);
@@ -584,21 +589,31 @@ export class ActasComponent implements OnInit {
       xAxis: { type: 'category', data: rows.map((x: any) => fmtSem(x.semana)), axisLabel: { color: axisClr, fontSize: 9.5, rotate: 30 } },
       yAxis: { type: 'value', axisLabel: { color: axisClr, fontSize: 10 } },
       series: [
-        { name: 'Demanda Pedidos', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: dark ? '#94a3b8' : '#3a506b', width: 2, type: 'dashed' }, data: rows.map((x: any) => x.pedidos) },
+        { name: 'Plan de Producción (Pedidos)', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: dark ? '#94a3b8' : '#3a506b', width: 2, type: 'dashed' }, data: rows.map((x: any) => x.pedidos) },
         { name: 'Capacidad Aprobada', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: '#ea580c', width: 2.5 }, areaStyle: { opacity: 0.14, color: '#ea580c' }, data: rows.map((x: any) => x.capacidad) },
       ],
     };
   });
 
+  readonly errorMsg = signal<string | null>(null);
   private readonly load$ = new Subject<void>();
 
   constructor() {
     this.load$
       .pipe(
-        switchMap(() => this.api.getActas()),
+        switchMap(() => {
+          this.errorMsg.set(null);
+          return this.api.getActas().pipe(
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar Plan Maestro y MVA. Verifica la conexión con el servidor.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
+        if (!res) return;
         this.data.set(res);
         const temps = res?.mva?.temporadas || [];
         if (temps.length && !temps.includes(this.tempSel())) this.tempSel.set(temps[0]);

@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Subject, switchMap } from 'rxjs';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -26,7 +26,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     @if (data(); as d) {
       <div class="apex-kpi-grid">
         <app-kpi-card label="Oferta de Cosecha" [value]="fmtInt(d.kpis.oferta_cosecha)" [subtitle]="d.horizonte + ' semanas'" icon="✿" accent="#10b981" status="optimal" />
-        <app-kpi-card label="Plan Maestro Unificado" [value]="fmtInt(d.kpis.plan_maestro)" subtitle="Meta oficial acordada" icon="⇄" accent="#14b8a6" status="optimal" />
+        <app-kpi-card label="Plan de Producción" [value]="fmtInt(d.kpis.plan_maestro)" subtitle="Meta oficial acordada" icon="⇄" accent="#14b8a6" status="optimal" />
         <app-kpi-card label="Diferencia Neta" [value]="fmtSignedInt(d.kpis.diferencia_neta)" [delta]="fmtPct(d.kpis.cobertura_pct)" subtitle="cobertura" icon="±" accent="#3b82f6" [status]="d.kpis.diferencia_neta >= 0 ? 'optimal' : 'critical'" />
         <app-kpi-card [label]="'PER4 · ' + (d.gobernanza['semana_objetivo'] || 'W+4')" [value]="fmtInt(d.gobernanza['tallos_per4'] || d.gobernanza['total_tallos'] || 0)" [delta]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'Congelado · Auto WF' : 'Por congelar al generar WF'" [subtitle]="'corte ' + (d.gobernanza['semana_corte'] || 'actual')" icon="◈" accent="#f59e0b" [status]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'sealed' : 'warning'" />
       </div>
@@ -64,7 +64,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
         <div class="bal-flex">
           <app-ibcs-chart-wrapper
             class="bal-top-chart"
-            title="Proyección Biológica 3 Tramos vs Plan Maestro"
+            title="Proyección Biológica 3 Tramos vs Plan de Producción"
             [subtitle]="'Cian: Semana en Ejecución · Verde: Inventario · Gris: Enraizamiento · Azul: Pedido MVA — Horizonte: ' + d.horizonte + ' semanas'"
             [options]="tramosAreaChart()"
             [height]="175" />
@@ -182,7 +182,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                     <th>Flor</th>
                     @if (gapGran() !== 'flor') { <th>Color</th> }
                     @if (gapGran() === 'sku') { <th>Variedad</th> }
-                    <th class="num">Oferta Biológica</th><th class="num">Plan Maestro</th><th class="num">Diferencia</th><th class="num">Cobertura</th><th>Diagnóstico S&amp;OP</th>
+                    <th class="num">Oferta Biológica</th><th class="num">Plan de Producción</th><th class="num">Diferencia</th><th class="num">Cobertura</th><th>Diagnóstico S&amp;OP</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -195,7 +195,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                       <td class="num">{{ fmtInt(r['Plan']) }}</td>
                       <td class="num" [style.color]="r['Diferencia'] >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'"><strong>{{ fmtSignedInt(r['Diferencia']) }}</strong></td>
                       <td class="num">{{ fmtInt(r['Cobertura_Pct']) }}%</td>
-                      <td><app-status-badge [label]="r['Diagnostico']" [status]="r['Cobertura_Pct'] >= 95 && r['Cobertura_Pct'] <= 105 ? 'optimal' : (r['Cobertura_Pct'] < 90 ? 'critical' : 'warning')" /></td>
+                      <td><app-status-badge [label]="r['Diagnostico']" [status]="r['status'] || 'warning'" /></td>
                     </tr>
                   }
                 </tbody>
@@ -209,11 +209,11 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                     <td class="num" [style.color]="brechasTotales().diferencia >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
                       <strong>{{ fmtSignedInt(brechasTotales().diferencia) }}</strong>
                     </td>
-                    <td class="num">{{ fmtPct(brechasTotales().cobPct) }}</td>
+                    <td class="num">{{ fmtPct(brechasTotales().cobertura_pct) }}</td>
                     <td>
                       <app-status-badge
-                        [label]="brechasTotales().cobPct >= 95 && brechasTotales().cobPct <= 105 ? 'En Meta (95-105%)' : (brechasTotales().cobPct < 90 ? 'Déficit (<90%)' : 'Ajustado')"
-                        [status]="brechasTotales().cobPct >= 95 && brechasTotales().cobPct <= 105 ? 'optimal' : (brechasTotales().cobPct < 90 ? 'critical' : 'warning')" />
+                        [label]="brechasTotales().diagnostico"
+                        [status]="brechasTotales().status" />
                     </td>
                   </tr>
                 </tfoot>
@@ -252,6 +252,11 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
           </div>
         </div>
       }
+    } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="setHorizonte(horizonteActual(), modo())">Reintentar</button>
+      </div>
     } @else {
       <div class="apex-card loading-box">Cargando Balance S&amp;OP...</div>
     }
@@ -293,10 +298,6 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .apex-select {
-      background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
-      border-radius: 6px; padding: 5px 8px; font-size: 12px;
-    }
     .rng-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
     .tpl-drop {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
@@ -315,6 +316,8 @@ export class BalanceSopComponent implements OnInit {
   readonly modo = signal<'14' | '52' | 'custom'>('52');
   readonly tab = signal<'balance' | 'matriz' | 'brechas' | 'plantillas'>('balance');
   readonly data = signal<any>(null);
+  readonly errorMsg = signal<string | null>(null);
+  readonly horizonteActual = signal(52);
   readonly semDesde = signal('');
   readonly semHasta = signal('');
 
@@ -373,21 +376,15 @@ export class BalanceSopComponent implements OnInit {
     }
     return totals;
   });
-  readonly brechasTotales = computed(() => {
-    const rows = this.brechasData()?.rows || [];
-    const oferta = rows.reduce((s: number, r: any) => s + Number(r['Oferta'] ?? 0), 0);
-    const plan = rows.reduce((s: number, r: any) => s + Number(r['Plan'] ?? 0), 0);
-    const diferencia = oferta - plan;
-    return { oferta, plan, diferencia, cobPct: plan > 0 ? (oferta / plan) * 100 : 100 };
+  readonly brechasTotales = computed(() => this.brechasData()?.totales ?? {
+    oferta: 0,
+    plan: 0,
+    diferencia: 0,
+    cobertura_pct: 100,
+    diagnostico: 'En Meta (95-105%)',
+    status: 'optimal' as const,
   });
   readonly selectedFileNames = computed(() => this.selectedFiles().map(f => f.name).join(', '));
-
-  private colorByCob(pct: number): string {
-    if (pct < 90) return '#ef4444';
-    if (pct < 95) return '#f59e0b';
-    if (pct <= 105) return '#10b981';
-    return '#3b82f6';
-  }
 
   readonly tramosAreaChart = computed<EChartsOption>(() => {
     const d = this.data();
@@ -535,7 +532,7 @@ export class BalanceSopComponent implements OnInit {
           name: 'Brecha (Tallos)',
           type: 'bar',
           barWidth: 3,
-          data: s.map((x: any) => ({ value: x.brecha, itemStyle: { color: this.colorByCob(x.cobertura_pct) } })),
+          data: s.map((x: any) => ({ value: x.brecha, itemStyle: { color: x.color_ibcs || '#10b981' } })),
           markLine: { symbol: 'none', silent: true, label: { show: false }, lineStyle: { color: axisClr, width: 1.2, type: 'solid' }, data: [{ yAxis: 0 }] },
         },
         {
@@ -557,7 +554,7 @@ export class BalanceSopComponent implements OnInit {
           },
           data: s.map((x: any) => ({
             value: x.brecha,
-            itemStyle: { color: this.colorByCob(x.cobertura_pct) },
+            itemStyle: { color: x.color_ibcs || '#10b981' },
             label: { position: Number(x.brecha || 0) >= 0 ? 'top' : 'bottom', distance: 4 },
           })),
         },
@@ -568,10 +565,19 @@ export class BalanceSopComponent implements OnInit {
   constructor() {
     this.loadBalance$
       .pipe(
-        switchMap(({ horizonte, semInicio, semFin }) => this.api.getM03Balance(horizonte, semInicio, semFin)),
+        switchMap(({ horizonte, semInicio, semFin }) => {
+          this.errorMsg.set(null);
+          return this.api.getM03Balance(horizonte, semInicio, semFin).pipe(
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar Balance S&OP. Verifica la conexión con el servidor.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
+        if (!res) return;
         this.data.set(res);
         const disp = res?.semanas_disponibles || [];
         if (disp.length && !this.semDesde()) {
@@ -593,11 +599,12 @@ export class BalanceSopComponent implements OnInit {
             flor: this.gapFlor,
             color: this.gapColor,
             granularidad: this.gapGran(),
-          });
+          }).pipe(catchError(() => of(null)));
         }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
+        if (!res) return;
         let changed = false;
         if (this.gapFlor !== 'Todas' && !(res?.flores || []).includes(this.gapFlor)) {
           this.gapFlor = 'Todas';
@@ -617,6 +624,7 @@ export class BalanceSopComponent implements OnInit {
   }
 
   setHorizonte(h: number, m: '14' | '52' | 'custom'): void {
+    this.horizonteActual.set(h);
     this.modo.set(m);
     this.loadBalance$.next({ key: `h:${h}`, horizonte: h });
   }
@@ -648,13 +656,8 @@ export class BalanceSopComponent implements OnInit {
   }
 
   isActualWeek(sem: string): boolean {
-    const now = new Date();
-    const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-    const dayNum = d.getUTCDay() || 7;
-    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-    const target = `S${d.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
+    const target = String(this.data()?.gobernanza?.semana_corte || '').trim();
+    if (!target) return false;
     const norm = String(sem || '').trim();
     return norm === target || `S${norm}` === target;
   }

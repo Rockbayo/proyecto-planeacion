@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Subject, switchMap } from 'rxjs';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
@@ -180,7 +180,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               <div class="apex-table-wrap temp-scroll">
                 <table class="apex-table compact-tbl">
                   <thead>
-                    <tr><th>Temporada</th><th>Semanas</th><th class="num">Plan</th><th class="num">Oferta</th><th class="num">Diferencia</th><th class="num">Cobertura</th></tr>
+                    <tr><th>Temporada</th><th>Semanas</th><th class="num">Plan Prod.</th><th class="num">Oferta Bio.</th><th class="num">Diferencia</th><th class="num">Cobertura</th></tr>
                   </thead>
                   <tbody>
                     @for (b of d.balance_temporadas; track b['Temporada']) {
@@ -255,6 +255,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           </div>
         </div>
       }
+    } @else if (errorMsg()) {
+      <div class="apex-card loading-box">
+        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
+      </div>
     } @else {
       <div class="apex-card loading-box">Cargando matrices de Corte Diario...</div>
     }
@@ -349,17 +354,7 @@ export class CorteDiarioComponent implements OnInit {
     return acc;
   });
 
-  readonly temporadasTotales = computed(() => {
-    const rows = this.data()?.balance_temporadas || [];
-    let plan = 0;
-    let oferta = 0;
-    for (const b of rows) {
-      plan += Number(b['Plan de Producción'] || 0);
-      oferta += Number(b['Oferta Biológica'] || 0);
-    }
-    const diff = oferta - plan;
-    return { plan, oferta, diff, cobertura: plan > 0 ? (oferta / plan) * 100 : 0 };
-  });
+  readonly temporadasTotales = computed(() => this.data()?.totales_temporadas ?? { plan: 0, oferta: 0, diff: 0, cobertura: 0 });
   readonly fmtInt = fmtInt;
   readonly fmtSem = fmtSem;
   readonly fmtDec1 = fmtDec1;
@@ -388,15 +383,25 @@ export class CorteDiarioComponent implements OnInit {
     };
   });
 
+  readonly errorMsg = signal<string | null>(null);
   private readonly load$ = new Subject<{ sem?: string; festivos?: string }>();
 
   constructor() {
     this.load$
       .pipe(
-        switchMap(({ sem, festivos }) => this.api.getCorteDiario(sem, 'biologico', festivos)),
+        switchMap(({ sem, festivos }) => {
+          this.errorMsg.set(null);
+          return this.api.getCorteDiario(sem, 'biologico', festivos).pipe(
+            catchError(() => {
+              this.errorMsg.set('No se pudo cargar Corte Diario. Verifica la conexión con el servidor.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
+        if (!res) return;
         this.data.set(res);
         if (res?.semana_target && !this.semanaSel()) {
           this.semanaSel.set(res.semana_target);
