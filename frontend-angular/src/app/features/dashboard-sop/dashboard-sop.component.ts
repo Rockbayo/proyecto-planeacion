@@ -101,17 +101,21 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           <strong class="tabular-nums">{{ fmtDec1(d.clima.lluvia_semanal_mm) }} mm · {{ fmtInt(d.clima.humedad_prom_pct) }}%</strong>
         </div>
         <div class="cl-item">
+          <span class="cl-lbl">Temp. Actual</span>
+          <strong class="tabular-nums">{{ fmtDec1(d.clima.temp_actual_c ?? d.clima.temp_max_c ?? 15.0) }} °C</strong>
+        </div>
+        <div class="cl-item">
           <span class="cl-lbl">Temp. Máx / Mín</span>
           <strong class="tabular-nums">{{ fmtDec1(d.clima.temp_max_c ?? 22.8) }} °C / {{ fmtDec1(d.clima.temp_min_c ?? 7.8) }} °C</strong>
         </div>
         @if (d.per4_actual; as p4) {
-          <div class="cl-item cl-per4" [title]="p4.ultimo_objetivo ? 'Último PER4 congelado: para ' + p4.ultimo_objetivo + ' se proyectaron ' + fmtInt(p4.ultimo_tallos) + ' tallos (corte ' + p4.ultimo_corte + ')' : ''">
-            <span class="cl-lbl">PER4 Sem. Actual ({{ p4.semana_objetivo }})</span>
+          <div class="cl-item cl-per4" [title]="p4.tallos !== null && p4.tallos !== undefined ? ('Fijado en ' + p4.semana_corte + (p4.ultimo_objetivo ? ' · Último PER4: ' + p4.ultimo_objetivo + ' (' + fmtInt(p4.ultimo_tallos) + ' tll)' : '')) : 'Sin foto de hace 4 semanas'">
+            <span class="cl-lbl">PER4 ({{ p4.semana_objetivo }})</span>
             <strong class="tabular-nums">
               @if (p4.tallos !== null && p4.tallos !== undefined) {
-                {{ fmtInt(p4.tallos) }} tallos <small style="color: var(--apex-muted-fg); font-weight: 400;">(fijado en {{ p4.semana_corte }})</small>
+                {{ fmtInt(p4.tallos) }} tll
               } @else {
-                <span style="color: var(--apex-muted-fg); font-weight: 500;">Sin foto de hace 4 sem.</span>
+                <span style="color: var(--apex-muted-fg); font-weight: 500;">Sin registro</span>
               }
             </strong>
           </div>
@@ -135,7 +139,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                   </select>
                 }
                 @if (temporadasDisponibles().length > 0) {
-                  <select class="apex-select" [ngModel]="tempFiltro()" (ngModelChange)="tempFiltro.set($event)" title="Filtrar por temporada">
+                  <select class="apex-select" [ngModel]="tempFiltro()" (ngModelChange)="onTempChange($event)" title="Filtrar por temporada">
                     <option value="">Todas las temporadas</option>
                     @for (t of temporadasDisponibles(); track t) { <option [value]="t">{{ t }}</option> }
                   </select>
@@ -175,17 +179,35 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             </div>
           </div>
 
-          <!-- Columna Derecha: Donut (Mix por Tipo) + Progress Goals (Corto Plazo W+1..W+4) -->
+          <!-- Columna Derecha: Mix por Tipo (Barra Segmentada 100%) + Cumplimiento por Temporada -->
           <div class="side-stack">
-            <div class="apex-card side-card">
-              <div class="side-head">
-                <h3>Balance y Mix por Tipo</h3>
-                <p>Participación sobre oferta proyectada</p>
+            <div class="apex-card side-card mix-card">
+              <div class="side-head-row">
+                <div class="side-head">
+                  <h3>Balance y Mix por Tipo</h3>
+                  <p>Participación sobre oferta proyectada</p>
+                </div>
+                <div class="mix-total-pill tabular-nums">
+                  <strong>{{ totalMixM() }}</strong>
+                  <span>Tallos</span>
+                </div>
               </div>
-              <div class="donut-wrap">
-                <div echarts [options]="donutChart()" [initOpts]="chartInitOpts" [autoResize]="true" class="donut-chart"></div>
+              <div class="mix-bar-wrap">
+                <div class="mix-bar-track">
+                  @for (m of mixOrdenado(); track m.tipo_flor) {
+                    <div
+                      class="mix-bar-seg"
+                      [style.width.%]="m.participacion_pct"
+                      [style.background]="colorFlor(m.tipo_flor)"
+                      [title]="m.tipo_flor + ': ' + fmtInt(m.tallos) + ' tallos (' + fmtPct(m.participacion_pct) + ')'">
+                      @if ((m.participacion_pct || 0) >= 14) {
+                        <span>{{ fmtPct(m.participacion_pct) }}</span>
+                      }
+                    </div>
+                  }
+                </div>
                 <div class="donut-legend">
-                  @for (m of mixFiltrado(); track m.tipo_flor) {
+                  @for (m of mixOrdenado(); track m.tipo_flor) {
                     <div class="leg-row">
                       <div class="leg-top">
                         <span class="leg-left">
@@ -225,7 +247,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                         <div class="bar-row">
                           <span class="bar-lbl">Oferta</span>
                           <div class="goal-track">
-                            <div class="goal-fill" [style.width.%]="barPct(h.oferta_tallos, maxHoliday())" [style.background]="colorHoliday(h.holiday)"></div>
+                            <div class="goal-fill" [style.width.%]="barPct(h.oferta_tallos, maxHoliday())" style="background: #10b981;"></div>
                           </div>
                           <span class="bar-val tabular-nums">{{ fmtInt(h.oferta_tallos) }}</span>
                         </div>
@@ -298,9 +320,9 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 6px 14px;
+      padding: clamp(4px, 0.65dvh, 6px) clamp(10px, 1vw, 14px);
       flex-wrap: wrap;
-      margin-bottom: 8px;
+      margin-bottom: clamp(4px, 0.7dvh, 8px);
     }
     .cl-item {
       display: flex;
@@ -312,15 +334,23 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 
     .sop-split-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 400px;
-      gap: 12px;
+      grid-template-columns: minmax(0, 1fr) clamp(310px, 27vw, 400px);
+      gap: clamp(8px, 0.9vw, 12px);
       align-items: stretch;
       flex: 1;
       min-height: 0;
       overflow: hidden;
-      @media (max-width: 1200px) {
+      @media (max-width: 1024px) {
         grid-template-columns: 1fr;
+        overflow: visible;
       }
+    }
+    @media (max-width: 1024px) {
+      :host { height: auto; max-height: none; overflow: visible; }
+      .sop-split-grid { overflow: visible; }
+      .consolidated-card { min-height: 380px; }
+      .side-stack { overflow: visible; }
+      .side-card { flex: none; min-height: 0; height: auto; overflow: visible; }
     }
 
     .consolidated-card {
@@ -380,15 +410,23 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       p { margin: 2px 0 0; font-size: 11.5px; color: var(--apex-muted-fg); }
     }
 
-    .donut-wrap {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 6px;
+    .mix-card { flex: 0 0 auto; }
+    .side-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .mix-total-pill {
+      display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1;
+      strong { font-size: 16px; font-weight: 700; color: var(--apex-fg); }
+      span { font-size: 10.5px; color: var(--apex-muted-fg); }
     }
-    .donut-chart { width: 100%; flex: 1; min-height: 145px; }
+    .mix-bar-wrap { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+    .mix-bar-track {
+      height: 26px; width: 100%; border-radius: 8px; overflow: hidden;
+      display: flex; gap: 2px; background: var(--apex-muted);
+    }
+    .mix-bar-seg {
+      height: 100%; display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      white-space: nowrap; transition: width 0.25s ease;
+    }
     .donut-legend {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -476,9 +514,9 @@ export class DashboardSopComponent implements OnInit {
 
   colorFlor(flor: string): string {
     const f = flor.toLowerCase();
-    if (f.includes('daisy')) return '#f59e0b';
-    if (f.includes('cushion')) return this.api.darkMode() ? '#60a5fa' : '#1c2541';
-    if (f.includes('novelty')) return '#f97316';
+    if (f.includes('daisy')) return '#d97706';
+    if (f.includes('cushion')) return this.api.darkMode() ? '#3b82f6' : '#1e3a8a';
+    if (f.includes('novelty')) return '#10b981';
     return '#64748b';
   }
 
@@ -502,12 +540,12 @@ export class DashboardSopComponent implements OnInit {
 
   colorHoliday(h: string): string {
     const k = h.toLowerCase();
-    if (k.includes('valent')) return '#f43f5e';
-    if (k.includes('madr')) return '#ec4899';
-    if (k.includes('sum')) return '#06b6d4';
-    if (k.includes('fall')) return '#d97706';
+    if (k.includes('valent')) return '#ea580c';
+    if (k.includes('madr')) return '#d97706';
+    if (k.includes('sum')) return '#3b82f6';
+    if (k.includes('fall')) return '#b45309';
     if (k.includes('navid')) return '#10b981';
-    return '#3b82f6';
+    return '#64748b';
   }
 
   barPct(val: number, maxVal: number): number {
@@ -591,16 +629,29 @@ export class DashboardSopComponent implements OnInit {
     return mesesOrd.filter(m => acc.has(m)).map(m => acc.get(m)!);
   });
 
+  readonly mixOrdenado = computed(() =>
+    [...this.mixFiltrado()].sort((a, b) => String(a.tipo_flor).localeCompare(String(b.tipo_flor)))
+  );
+
+  readonly totalMixM = computed(() => {
+    const tot = this.mixFiltrado().reduce((s, m) => s + (m.tallos || 0), 0);
+    return (tot / 1e6).toFixed(2) + 'M';
+  });
+
   readonly aniosDisponibles = computed(() => {
     const rows = this.data()?.serie_semanal || [];
-    return Array.from(new Set(rows.map(r => String(r.semana_num || '').slice(0, 4)).filter(y => y.length === 4))).sort();
+    const tf = this.tempFiltro();
+    const filt = tf ? rows.filter(r => String(r.holiday || '') === tf) : rows;
+    return Array.from(new Set(filt.map(r => String(r.semana_num || '').slice(0, 4)).filter(y => y.length === 4))).sort();
   });
 
   readonly temporadasDisponibles = computed(() => {
-    const hols = this.data()?.resumen_holidays || [];
-    if (hols.length) return hols.map(h => h.holiday);
     const rows = this.data()?.serie_semanal || [];
-    return Array.from(new Set(rows.map(r => String(r.holiday || '')).filter(Boolean)));
+    const af = this.anioFiltro();
+    const filt = af ? rows.filter(r => String(r.semana_num || '').startsWith(af)) : rows;
+    const setH = new Set(filt.map(r => String(r.holiday || '')).filter(Boolean));
+    const hols = (this.data()?.resumen_holidays || []).map(h => h.holiday).filter(h => setH.has(h));
+    return hols.length ? hols : Array.from(setH);
   });
 
   readonly serieFiltrada = computed(() => {
@@ -699,9 +750,9 @@ export class DashboardSopComponent implements OnInit {
         xAxis: { type: 'category', data: m.map(x => x.mes), axisLabel: { color: axisClr, fontSize: 11 }, axisLine: { lineStyle: { color: gridClr } } },
         yAxis: { type: 'value', max: yMaxM, axisLabel: { color: axisClr, fontSize: 10 }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
         series: [
-          { name: 'Oferta S&OP', type: 'bar', itemStyle: { color: '#3b82f6', borderRadius: [3, 3, 0, 0] }, data: m.map(x => x.oferta_total) },
-          { name: 'Plan Maestro', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: { color: dark ? '#f8fafc' : '#0f172a', width: 2, type: 'dashed' }, itemStyle: { color: dark ? '#f8fafc' : '#0f172a' }, data: m.map(x => x.plan_maestro) },
-          { name: 'Presupuesto', type: 'line', smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: { color: '#f59e0b', width: 2.5 }, itemStyle: { color: '#f59e0b' }, data: m.map(x => x.presupuesto) },
+          { name: 'Oferta S&OP', type: 'bar', itemStyle: { color: '#10b981', borderRadius: [3, 3, 0, 0] }, data: m.map(x => x.oferta_total) },
+          { name: 'Plan Maestro', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: { color: dark ? '#f4f4f5' : '#111815', width: 2, type: 'dashed' }, itemStyle: { color: dark ? '#f4f4f5' : '#111815' }, data: m.map(x => x.plan_maestro) },
+          { name: 'Presupuesto', type: 'line', smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: { color: '#ea580c', width: 2.5 }, itemStyle: { color: '#ea580c' }, data: m.map(x => x.presupuesto) },
         ],
       };
     }
@@ -714,32 +765,43 @@ export class DashboardSopComponent implements OnInit {
       lineStyle: { color: axisClr, type: 'dashed' as const, width: 1.5 },
     }] : [];
 
-    // Franjas de temporadas configuradas (excluye Regular / Everyday)
+    // Franjas de temporadas configuradas incluyendo tramos Every Day
     const holidayAreas: any[] = [];
     let hStart = -1;
     let hCurr = '';
     for (let i = 0; i <= s.length; i++) {
-      const hName = i < s.length ? String(s[i].holiday || 'Regular') : 'Regular';
-      const isHol = Boolean(hName) && hName.toLowerCase() !== 'regular' && hName.toLowerCase() !== 'everyday';
-      if (isHol && hName === hCurr) continue;
+      const rawName = i < s.length ? String(s[i].holiday || 'Regular') : '';
+      const isReg = rawName.toLowerCase() === 'regular' || rawName.toLowerCase() === 'everyday';
+      const hName = i < s.length ? (isReg ? 'Every Day' : rawName) : '';
+      if (i < s.length && hName === hCurr) continue;
       if (hStart >= 0 && hCurr) {
         const clr = this.colorHoliday(hCurr);
+        const span = i - hStart;
+        const esEveryDay = hCurr === 'Every Day';
         holidayAreas.push([
           {
             name: hCurr,
             xAxis: hStart,
-            itemStyle: { color: `${clr}22`, borderColor: `${clr}55`, borderWidth: 1 },
-            label: { show: true, position: 'insideTop', color: clr, fontSize: 10, fontWeight: 700, distance: 4 },
+            itemStyle: {
+              color: esEveryDay ? `${clr}14` : `${clr}22`,
+              borderColor: esEveryDay ? `${clr}33` : `${clr}55`,
+              borderWidth: 1,
+            },
+            label: {
+              show: !esEveryDay || span >= 6,
+              position: 'insideTop',
+              color: clr,
+              fontSize: 10,
+              fontWeight: 700,
+              distance: 4,
+            },
           },
           { xAxis: i - 1 },
         ]);
       }
-      if (isHol) {
+      if (i < s.length) {
         hStart = i;
         hCurr = hName;
-      } else {
-        hStart = -1;
-        hCurr = '';
       }
     }
 
@@ -785,7 +847,17 @@ export class DashboardSopComponent implements OnInit {
         {
           name: 'Oferta Proyectada',
           type: 'bar',
-          itemStyle: { color: '#3b82f6', borderRadius: [3, 3, 0, 0] },
+          itemStyle: {
+            color: {
+              type: 'linear',
+              x: 0, y: 0, x2: 0, y2: 1,
+              colorStops: [
+                { offset: 0, color: '#10b981' },
+                { offset: 1, color: '#047857' },
+              ],
+            },
+            borderRadius: [4, 4, 0, 0],
+          },
           data: s.map(x => x.oferta_total),
           markLine: { symbol: 'none', silent: true, data: yrMark },
           markArea: { silent: true, data: holidayAreas },
@@ -795,8 +867,8 @@ export class DashboardSopComponent implements OnInit {
           type: 'line',
           smooth: true,
           symbol: 'none',
-          lineStyle: { color: dark ? '#f8fafc' : '#0f172a', width: 2, type: 'dashed' },
-          itemStyle: { color: dark ? '#f8fafc' : '#0f172a' },
+          lineStyle: { color: dark ? '#e2e8f0' : '#0f172a', width: 2, type: 'dashed' },
+          itemStyle: { color: dark ? '#e2e8f0' : '#0f172a' },
           data: s.map(x => x.plan_maestro),
         },
         ...(hasPres ? [{
@@ -804,8 +876,8 @@ export class DashboardSopComponent implements OnInit {
           type: 'line' as const,
           smooth: true,
           symbol: 'none',
-          lineStyle: { color: '#f59e0b', width: 2.4 },
-          itemStyle: { color: '#f59e0b' },
+          lineStyle: { color: '#ea580c', width: 2.4 },
+          itemStyle: { color: '#ea580c' },
           data: s.map(x => x.presupuesto || 0),
         }] : []),
         {
@@ -837,63 +909,6 @@ export class DashboardSopComponent implements OnInit {
     };
   });
 
-  readonly donutChart = computed<EChartsOption>(() => {
-    const d = this.data();
-    const mix = this.mixFiltrado();
-    const dark = this.api.darkMode();
-    if (!d || !mix.length) return {};
-    const totTallos = mix.reduce((s, m) => s + (m.tallos || 0), 0);
-    const totalM = (totTallos / 1e6).toFixed(2) + 'M';
-    const fg = dark ? '#f8fafc' : '#0f172a';
-    const subClr = dark ? '#8b94a3' : '#64748b';
-    return {
-      tooltip: {
-        ...crispTooltip(dark, 'item'),
-        formatter: (p: any) => `${p.name}: <b>${fmtInt(Number(p.value || 0))}</b> (${Number(p.percent || 0).toFixed(1).replace('.', ',')}%)`,
-      },
-      series: [
-        {
-          type: 'pie',
-          radius: ['0%', '42%'],
-          center: ['50%', '50%'],
-          silent: true,
-          itemStyle: { color: 'transparent' },
-          label: {
-            show: true,
-            position: 'center',
-            formatter: `{val|${totalM}}\n{sub|Tallos}`,
-            rich: {
-              val: { fontSize: 15, fontWeight: 700, color: fg, lineHeight: 19 },
-              sub: { fontSize: 10, color: subClr },
-            },
-          },
-          data: [{ value: 1 }],
-        },
-        {
-          type: 'pie',
-          radius: ['44%', '66%'],
-          center: ['50%', '50%'],
-          padAngle: 2,
-          avoidLabelOverlap: true,
-          label: {
-            show: true,
-            position: 'outside',
-            fontSize: 11,
-            fontWeight: 700,
-            color: fg,
-            formatter: (p: any) => `${Number(p.percent || 0).toFixed(1).replace('.', ',')}%`,
-          },
-          labelLine: { show: true, length: 8, length2: 8 },
-          data: mix.map((m) => ({
-            name: m.tipo_flor,
-            value: m.tallos,
-            itemStyle: { color: this.colorFlor(m.tipo_flor) },
-          })),
-        },
-      ],
-    };
-  });
-
   ngOnInit(): void {
     this.cargar(52);
   }
@@ -904,6 +919,18 @@ export class DashboardSopComponent implements OnInit {
       this.cargar(55);
     } else if (!y && this.horizonte() === 55) {
       this.cargar(52);
+    }
+    const tf = this.tempFiltro();
+    if (tf && !this.temporadasDisponibles().includes(tf)) {
+      this.tempFiltro.set('');
+    }
+  }
+
+  onTempChange(t: string): void {
+    this.tempFiltro.set(t);
+    const af = this.anioFiltro();
+    if (af && !this.aniosDisponibles().includes(af)) {
+      this.anioFiltro.set('');
     }
   }
 

@@ -50,10 +50,18 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         @if (planoData(); as pd) {
           <div class="tab-tools">
             <select class="apex-select" [ngModel]="semSel()" (ngModelChange)="cambiarSemana($event)">
-              @for (s of pd.semanas_disponibles || []; track s['Semana_Enraizamiento']) {
+              @for (s of semanasVisibles(); track s['Semana_Enraizamiento']) {
                 <option [value]="s['Semana_Enraizamiento']">{{ s['Semana_Enraizamiento_Label'] }}</option>
               }
             </select>
+            @if ((pd.semanas_disponibles || []).length > 17) {
+              <label
+                style="display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--apex-muted-fg); cursor: pointer; user-select: none; padding: 0 4px;"
+                [title]="'Mostrar todas las ' + (pd.semanas_disponibles || []).length + ' semanas'">
+                <input type="checkbox" [ngModel]="verTodasSemanas()" (ngModelChange)="verTodasSemanas.set($event)" />
+                <span>Histórico ({{ (pd.semanas_disponibles || []).length }})</span>
+              </label>
+            }
             <app-status-badge [label]="'Siembra ' + pd.semana_siembra + ' · Cosecha ' + pd.semana_cosecha" status="sealed" [dot]="true" />
             <button type="button" class="apex-btn" (click)="abrirProyeccionManoObra()">Proyección M.O. (4 sem.)</button>
           </div>
@@ -325,8 +333,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="apex-card full-card">
             <div class="cat-head" style="margin-bottom: 6px;">
               <div>
-                <h3 class="card-title">Plano Operativo de Siembra &amp; Liberación de Camas (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>
+                @if (!trasplanteData()?.['error_siembra'] && siembraRows().length > 0) {
+                  <h3 class="card-title">Plano Operativo de Siembra a Campo (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
+                  <p class="card-sub" style="margin-bottom: 0;">Hoja de ruta de trasplante programado desde bandejas clavadas en enraizamiento</p>
+                } @else {
+                  <h3 class="card-title">Disponibilidad y Liberación de Camas (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
+                  <p class="card-sub" style="margin-bottom: 0;">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>
+                }
               </div>
               <div class="head-tools">
                 <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('siembra')">
@@ -558,6 +571,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
     app-ibcs-chart-wrapper { flex-shrink: 0; }
     .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    @media (max-width: 960px) {
+      :host { height: auto; max-height: none; overflow: visible; }
+      .enr-card-flex { overflow: visible; }
+      .full-card { min-height: 340px; max-height: 68vh; }
+    }
     .scroll-body {
       flex: 1; min-height: 0; overflow: auto;
       thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
@@ -616,6 +634,24 @@ export class EnraizamientoComponent implements OnInit {
   readonly moRows = signal<any[]>([]);
   readonly trasplanteData = signal<any>(null);
   readonly semSel = signal('');
+  readonly verTodasSemanas = signal(false);
+  private defaultSemAnchor = '';
+  readonly semanasVisibles = computed<any[]>(() => {
+    const list: any[] = this.planoData()?.semanas_disponibles || [];
+    if (this.verTodasSemanas() || list.length <= 17) return list;
+    const anchor = this.defaultSemAnchor || this.semSel();
+    let idx = list.findIndex((s) => String(s['Semana_Enraizamiento']) === anchor);
+    if (idx < 0) idx = Math.max(0, list.length - 12);
+    const start = Math.max(0, idx - 4);
+    const end = Math.min(list.length, idx + 13);
+    const slice = list.slice(start, end);
+    const cur = this.semSel();
+    if (cur && !slice.some((s) => String(s['Semana_Enraizamiento']) === cur)) {
+      const curItem = list.find((s) => String(s['Semana_Enraizamiento']) === cur);
+      if (curItem) return [curItem, ...slice];
+    }
+    return slice;
+  });
   readonly invEdit = signal<any[]>([]);
   readonly ejecEdit = signal<any[]>([]);
   readonly msg = signal('');
@@ -831,7 +867,10 @@ export class EnraizamientoComponent implements OnInit {
       )
       .subscribe(({ res, recargarInv, recargarEjec }) => {
         this.planoData.set(res);
-        if (res?.semana) this.semSel.set(res.semana);
+        if (res?.semana) {
+          if (!this.defaultSemAnchor) this.defaultSemAnchor = String(res.semana);
+          this.semSel.set(res.semana);
+        }
         if (res?.config_cuadrilla) {
           this.opFijos = res.config_cuadrilla.operarios_fijos ?? this.opFijos;
           this.rendFijo = res.config_cuadrilla.rendimiento_fijo ?? this.rendFijo;

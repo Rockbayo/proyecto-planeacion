@@ -28,7 +28,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       </div>
 
       <div class="subtabs-bar">
-        <button type="button" [class.active]="tab() === 'directorio'" (click)="tab.set('directorio')">Directorio &amp; Auditoría</button>
+        <button type="button" [class.active]="tab() === 'directorio'" (click)="tab.set('directorio'); cargar()">Directorio &amp; Auditoría</button>
         <button type="button" [class.active]="tab() === 'crear'" (click)="tab.set('crear')">Registrar Nuevo Usuario</button>
         <button type="button" [class.active]="tab() === 'editar'" (click)="tab.set('editar')">Modificar Rol y Credenciales</button>
         <button type="button" [class.active]="tab() === 'roles'" (click)="tab.set('roles')">Roles y Permisos RBAC</button>
@@ -63,6 +63,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               <h3 class="card-title">Bitácora de Auditoría ({{ auditoriaFiltrada().length }})</h3>
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Filtrar usuario, evento..." [ngModel]="audQuery()" (ngModelChange)="audQuery.set($event)" />
+                <button type="button" class="apex-btn" (click)="cargar()" title="Recargar bitácora en vivo">Actualizar</button>
                 <button type="button" class="apex-btn" (click)="exportAuditoriaCsv()">Exportar CSV</button>
               </div>
             </div>

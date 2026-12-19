@@ -63,10 +63,11 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       @if (tab() === 'balance') {
         <div class="bal-flex">
           <app-ibcs-chart-wrapper
+            class="bal-top-chart"
             title="Proyección Biológica 3 Tramos vs Plan Maestro"
             [subtitle]="'Cian: Semana en Ejecución · Verde: Inventario · Gris: Enraizamiento · Azul: Pedido MVA — Horizonte: ' + d.horizonte + ' semanas'"
             [options]="tramosAreaChart()"
-            [height]="240" />
+            [height]="175" />
 
           <div class="apex-card ibcs-strip-card">
             <div class="ibcs-head">
@@ -222,7 +223,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
         </div>
       } @else {
         <div class="bal-flex">
-          <div class="apex-card" style="padding: 16px 20px;">
+          <div class="apex-card full-card">
             <div class="cat-head" style="margin-bottom: 12px;">
               <div>
                 <h3 class="card-title">Plantillas Oficiales Webflowers (PER13 / PER52)</h3>
@@ -256,10 +257,10 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     }
   `,
   styles: [`
-    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    :host { display: flex; flex-direction: column; flex: 1; height: 100%; min-height: 0; overflow: hidden; }
     .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
       border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
     }
     .subtabs-bar {
@@ -270,7 +271,8 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
-    .ibcs-strip-card { margin-top: 0; padding: 8px 14px; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .bal-top-chart { flex-shrink: 0; }
+    .ibcs-strip-card { margin-top: 0; padding: 8px 14px; flex: 1; display: flex; flex-direction: column; min-height: 85px; overflow: hidden; }
     .ibcs-head {
       display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; flex-wrap: wrap;
       h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
@@ -278,10 +280,14 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--apex-muted-fg); }
     .leg-item { display: inline-flex; align-items: center; gap: 5px; }
     .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-    .ibcs-chart { width: 100%; flex: 1; min-height: 92px; }
-    .section-gap { margin-top: auto; }
-    .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .ibcs-chart { width: 100%; flex: 1; min-height: 72px; }
+    .section-gap { flex-shrink: 0; }
+    .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow: hidden; }
+    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    @media (max-width: 960px) {
+      :host, .bal-flex, .full-card { height: auto; overflow: visible; }
+      .scroll-body { max-height: 62vh; }
+    }
     .scroll-body { flex: 1; min-height: 0; overflow: auto; thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; } }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
@@ -335,7 +341,8 @@ export class BalanceSopComponent implements OnInit {
   readonly semColsRaw = computed(() => (this.data()?.semanas || []).map((s: string) => s.replace('S', '')));
   readonly floresMatriz = computed(() => {
     const rows = this.data()?.matriz_variedades || [];
-    return Array.from(new Set(rows.map((r: any) => String(r['Flor'] || '')).filter(Boolean))).sort();
+    const activos = this.mostrarInactivas() ? rows : rows.filter((r: any) => Number(r['Total'] ?? 0) > 0);
+    return Array.from(new Set(activos.map((r: any) => String(r['Flor'] || '')).filter(Boolean))).sort();
   });
   readonly inactivasCount = computed(() => {
     const rows = this.data()?.matriz_variedades || [];
@@ -404,7 +411,7 @@ export class BalanceSopComponent implements OnInit {
       if (x.tramo_1_campo > 0) t1End = i;
       if (x.tramo_2_pedidos > 0) t2End = i;
     });
-    const pieces: any[] = [{ lte: 0, color: '#38bdf8' }];
+    const pieces: any[] = [{ lte: 0, color: '#3b82f6' }];
     if (t1End >= 1) pieces.push({ gt: 0, lte: t1End, color: '#10b981' });
     if (t2End > t1End) pieces.push({ gt: Math.max(0, t1End), lte: t2End, color: '#64748b' });
     const restStart = Math.max(0, t1End, t2End);
@@ -480,8 +487,8 @@ export class BalanceSopComponent implements OnInit {
           type: 'line',
           smooth: 0.25,
           symbol: 'none',
-          itemStyle: { color: '#f59e0b' },
-          lineStyle: { color: '#f59e0b', width: 2, type: 'dotted' },
+          itemStyle: { color: '#d97706' },
+          lineStyle: { color: '#d97706', width: 2, type: 'dotted' },
           data: s.map((x: any) => x.plan_original ?? x.plan_maestro),
         },
       ],
@@ -597,7 +604,19 @@ export class BalanceSopComponent implements OnInit {
         }),
         takeUntilDestroyed(),
       )
-      .subscribe((res) => this.brechasData.set(res));
+      .subscribe((res) => {
+        let changed = false;
+        if (this.gapFlor !== 'Todas' && !(res?.flores || []).includes(this.gapFlor)) {
+          this.gapFlor = 'Todas';
+          changed = true;
+        }
+        if (this.gapColor !== 'Todos' && !(res?.colores || []).includes(this.gapColor)) {
+          this.gapColor = 'Todos';
+          changed = true;
+        }
+        this.brechasData.set(res);
+        if (changed) this.cargarBrechas();
+      });
   }
 
   ngOnInit(): void {

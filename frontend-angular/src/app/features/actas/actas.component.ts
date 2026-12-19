@@ -132,9 +132,11 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                     <button type="button" [class.active]="tempSel() === t" (click)="tempSel.set(t)">{{ t }}</button>
                   }
                 </div>
-                <button type="button" class="apex-btn" [class.primary]="modoEdicion()" (click)="modoEdicion.set(!modoEdicion())">
-                  {{ modoEdicion() ? 'Salir Modo Edición' : 'Habilitar Modo Edición' }}
-                </button>
+                <label class="apex-toggle" title="Habilitar / bloquear edición de matriz MVA">
+                  <input type="checkbox" [checked]="modoEdicion()" (change)="modoEdicion.set($any($event.target).checked)" />
+                  <span class="apex-toggle-track"></span>
+                  <span class="apex-toggle-lbl">Edición</span>
+                </label>
                 @if (modoEdicion()) {
                   <button type="button" class="apex-btn primary" [disabled]="busy()" (click)="guardarMva()">Guardar Matriz MVA</button>
                 }
@@ -289,7 +291,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                 </p>
                 <label class="meta-chk">
                   <input type="checkbox" [(ngModel)]="aplicarMetaProd" />
-                  <span>Aplicar <strong>+10% Productividad Finca</strong> (Meta 265 tallos/m² · tope 1.120 camas) al guardar Plan Aprobado para pedidos MVA</span>
+                  <span>Aplicar <strong>+10% Productividad Finca</strong> (Meta 265 tallos/m² · tope 1.128 camas) al guardar Plan Aprobado para pedidos MVA</span>
                 </label>
               </div>
               <div class="head-tools">
@@ -328,6 +330,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
     }
   `,
   styles: [`
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .subtabs-wrap {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
@@ -341,7 +344,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       }
     }
     .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
-    .act-flex { display: flex; flex-direction: column; gap: 10px; height: calc(100vh - 260px); min-height: 450px; }
+    .act-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .plan-top-grid { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .mva-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 10px; flex: 1; min-height: 0; }
     .chart-box { padding: 10px 14px; display: flex; flex-direction: column; flex-shrink: 0; }
@@ -582,7 +585,7 @@ export class ActasComponent implements OnInit {
       yAxis: { type: 'value', axisLabel: { color: axisClr, fontSize: 10 } },
       series: [
         { name: 'Demanda Pedidos', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: dark ? '#94a3b8' : '#3a506b', width: 2, type: 'dashed' }, data: rows.map((x: any) => x.pedidos) },
-        { name: 'Capacidad Aprobada', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: '#f97316', width: 2.5 }, areaStyle: { opacity: 0.14, color: '#f97316' }, data: rows.map((x: any) => x.capacidad) },
+        { name: 'Capacidad Aprobada', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: '#ea580c', width: 2.5 }, areaStyle: { opacity: 0.14, color: '#ea580c' }, data: rows.map((x: any) => x.capacidad) },
       ],
     };
   });

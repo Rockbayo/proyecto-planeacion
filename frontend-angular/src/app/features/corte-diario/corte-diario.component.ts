@@ -385,7 +385,7 @@ export class CorteDiarioComponent implements OnInit {
       yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: (v: number) => fmtCompact(v) }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
         { name: 'Plan de Producción', type: 'bar', itemStyle: { color: dark ? '#475569' : '#1c2541', borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => fmtCompact(Number(p.value || 0)) }, data: rows.map((r: any) => Math.round(Number(r['Plan de Producción'] ?? 0))) },
-        { name: 'Oferta Biológica', type: 'bar', itemStyle: { color: '#f97316', borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => fmtCompact(Number(p.value || 0)) }, data: rows.map((r: any) => Math.round(Number(r['Oferta Biológica'] ?? 0))) },
+        { name: 'Oferta Biológica', type: 'bar', itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => fmtCompact(Number(p.value || 0)) }, data: rows.map((r: any) => Math.round(Number(r['Oferta Biológica'] ?? 0))) },
       ],
     };
   });

@@ -163,8 +163,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="curvas-flex">
             <div class="apex-card full-card">
               <div class="cat-head">
-                <h3 class="card-title">Variedades Analizadas ({{ fmtInt(catalogoFiltrado().length) }} de {{ fmtInt(d.total_variedades) }})</h3>
+                <h3 class="card-title">Variedades Analizadas ({{ fmtInt(catalogoFiltrado().length) }} de {{ fmtInt(soloEnPeriodo() && variedadesPeriodo().size ? variedadesPeriodo().size : d.total_variedades) }})</h3>
                 <div class="tools">
+                  <label class="apex-toggle" title="Mostrar solo variedades evaluadas en el periodo seleccionado">
+                    <input type="checkbox" [checked]="soloEnPeriodo()" (change)="soloEnPeriodo.set($any($event.target).checked)" />
+                    <span class="apex-toggle-track"></span>
+                    <span class="apex-toggle-lbl">Solo período</span>
+                  </label>
                   <input
                     type="text"
                     class="apex-filter-inp"
@@ -310,8 +315,18 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             <div class="grid-perdidas">
               <div class="apex-card full-card">
                 <div class="cat-head" style="margin-bottom: 6px;">
-                  <h3 class="card-title">Causas de Pérdida Agronómica ({{ fmtInt(d.perdidas?.total_perdidas) }} tallos)</h3>
+                  <h3 class="card-title">Pareto y Causas de Pérdida ({{ fmtInt(d.perdidas?.total_perdidas) }} tallos)</h3>
+                  <span class="apex-meta-cell" style="font-size: 11.5px;">{{ fmtDec1(d.perdidas?.pct_sobre_plantas) }}% sobre plantas</span>
                 </div>
+                @if ((d.perdidas?.causas || []).length) {
+                  <div style="margin-bottom: 8px; flex-shrink: 0;">
+                    <app-ibcs-chart-wrapper
+                      title="Pareto de Causas de Pérdida"
+                      subtitle="Tallos perdidos y % acumulado"
+                      [options]="perdidasChart()"
+                      [height]="200" />
+                  </div>
+                }
                 <div class="apex-table-wrap scroll-body">
                   <table class="apex-table compact-tbl">
                     <thead>
@@ -384,12 +399,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           </div>
         }
       } @else {
-        <div class="apex-card loading-box">Cargando Curvas y Variedades...</div>
+        <div class="apex-card loading-box">Cargando Curvas Fenológicas...</div>
       }
     }
   `,
   styles: [`
-    :host { display: flex; flex-direction: column; min-width: 0; }
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; overflow: hidden; }
     .head-actions { display: flex; align-items: center; gap: 10px; }
     .subtabs-wrap {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -404,12 +419,16 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     }
     .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
-    .curvas-flex { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-    .toolbar-card { padding: 8px 14px; }
+    .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1; min-height: 0; overflow: hidden; }
+    .toolbar-card { padding: clamp(6px, 0.8dvh, 8px) 14px; flex-shrink: 0; }
     .fld-inline {
       display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
     }
-    .full-card { padding: 10px 14px; display: flex; flex-direction: column; min-height: 260px; max-height: 64vh; }
+    .full-card {
+      padding: clamp(8px, 1dvh, 10px) 14px; display: flex; flex-direction: column;
+      flex: 1; min-height: 0; overflow: hidden;
+      @media (max-width: 960px) { height: auto; max-height: 70vh; }
+    }
     .auto-card { padding: 10px 14px; overflow: hidden; }
     .scroll-body {
       flex: 1; min-height: 0; overflow-y: auto;
@@ -449,6 +468,7 @@ export class CurvasComponent implements OnInit {
   readonly selected = signal<any>(null);
   readonly florFiltro = signal('');
   readonly colorFiltro = signal('');
+  readonly soloEnPeriodo = signal(true);
   readonly query = signal('');
   readonly laborQuery = signal('');
   readonly perdQuery = signal('');
@@ -538,15 +558,28 @@ export class CurvasComponent implements OnInit {
     this.setFlor(this.florFiltro() === fl ? '' : fl);
   }
 
+  readonly variedadesPeriodo = computed<Set<string>>(() => {
+    const rv = this.data()?.analisis?.resumen_variedad || {};
+    return new Set(Object.keys(rv));
+  });
+
   readonly coloresDisponibles = computed(() => {
-    const rows = this.data()?.catalogo || [];
+    let rows = this.data()?.catalogo || [];
+    const pSet = this.variedadesPeriodo();
+    if (this.soloEnPeriodo() && pSet.size > 0) {
+      rows = rows.filter((v: any) => pSet.has(String(v.nombre || '')));
+    }
     const fl = this.florFiltro();
     const byFlor = fl ? rows.filter((v: any) => v.flor === fl) : rows;
     return Array.from(new Set(byFlor.map((v: any) => v.color).filter(Boolean))).sort() as string[];
   });
 
   readonly catalogoFiltrado = computed(() => {
-    const rows = this.data()?.catalogo || [];
+    let rows = this.data()?.catalogo || [];
+    const pSet = this.variedadesPeriodo();
+    if (this.soloEnPeriodo() && pSet.size > 0) {
+      rows = rows.filter((v: any) => pSet.has(String(v.nombre || '')));
+    }
     const fl = this.florFiltro();
     const c = this.colorFiltro();
     const q = this.query().trim().toLowerCase();
@@ -609,14 +642,14 @@ export class CurvasComponent implements OnInit {
         grid: { left: 48, right: 16, top: 24, bottom: 24 },
         xAxis: { type: 'category', data: Array.from({ length: curvaData.length }, (_, i) => `Día ${d0 + i}`), axisLabel: { color: axisClr } },
         yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
-        series: [{ name: sel.nombre, type: 'line', smooth: 0.25, symbolSize: 6, itemStyle: { color: '#f97316' }, lineStyle: { width: 2.5 }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => Number(p.value || 0) > 0 ? `${p.value}%` : '' }, data: curvaData }],
+        series: [{ name: sel.nombre, type: 'line', smooth: 0.25, symbolSize: 6, itemStyle: { color: '#ea580c' }, lineStyle: { width: 2.5 }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => Number(p.value || 0) > 0 ? `${p.value}%` : '' }, data: curvaData }],
       };
     }
 
     const dias: number[] = d?.analisis?.dias_eje || [];
     const cf: Record<string, number[]> = d?.analisis?.curvas_flor || {};
     if (!dias.length) return {};
-    const palette: Record<string, string> = { Cushion: dark ? '#60a5fa' : '#1c2541', Daisy: '#f59e0b', Novelty: '#f97316' };
+    const palette: Record<string, string> = { Cushion: dark ? '#3b82f6' : '#1e3a8a', Daisy: '#d97706', Novelty: '#10b981' };
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
@@ -639,18 +672,61 @@ export class CurvasComponent implements OnInit {
     };
   });
 
-  readonly curvaChart = computed<EChartsOption>(() => {
-    const sel = this.selected();
+  readonly perdidasChart = computed<EChartsOption>(() => {
+    const causas: any[] = this.data()?.perdidas?.causas || [];
     const dark = this.api.darkMode();
-    if (!sel?.curva) return {};
+    if (!causas.length) return {};
     const axisClr = dark ? '#8b94a3' : '#475569';
     const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    let acum = 0;
+    const acumData = causas.map((c) => {
+      acum = Math.min(100, acum + Number(c.pct_perdida || 0));
+      return Number(acum.toFixed(1));
+    });
     return {
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
-      grid: { left: 48, right: 16, top: 22, bottom: 24 },
-      xAxis: { type: 'category', data: Array.from({ length: 15 }, (_, i) => `Día ${i + 1}`), axisLabel: { color: axisClr } },
-      yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
-      series: [{ name: '% Cosecha', type: 'bar', itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => Number(p.value || 0) > 0 ? `${p.value}%` : '' }, data: sel.curva }],
+      tooltip: crispTooltip(dark, 'axis'),
+      legend: { top: 0, textStyle: { color: axisClr, fontSize: 10.5 } },
+      grid: { left: 48, right: 42, top: 26, bottom: 44 },
+      xAxis: {
+        type: 'category',
+        data: causas.map((c) => String(c.causa || '')),
+        axisLabel: { color: axisClr, fontSize: 10, rotate: causas.length > 5 ? 20 : 0 },
+      },
+      yAxis: [
+        {
+          type: 'value',
+          axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}` },
+          splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
+        },
+        {
+          type: 'value',
+          min: 0,
+          max: 100,
+          axisLabel: { color: axisClr, fontSize: 10, formatter: '{value}%' },
+          splitLine: { show: false },
+        },
+      ],
+      series: [
+        {
+          name: 'Tallos perdidos',
+          type: 'bar',
+          barMaxWidth: 28,
+          itemStyle: { color: '#d97706', borderRadius: [4, 4, 0, 0] },
+          label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Number(p.value || 0) >= 1000 ? (Number(p.value) / 1000).toFixed(1) + 'k' : p.value}` },
+          data: causas.map((c) => Number(c.tallos || 0)),
+        },
+        {
+          name: '% Acumulado',
+          type: 'line',
+          yAxisIndex: 1,
+          smooth: 0.2,
+          symbol: 'circle',
+          symbolSize: 5,
+          itemStyle: { color: '#ea580c' },
+          lineStyle: { width: 2, color: '#ea580c' },
+          data: acumData,
+        },
+      ],
     };
   });
 

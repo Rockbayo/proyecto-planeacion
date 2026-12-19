@@ -122,6 +122,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         </div>
 
         <app-ibcs-chart-wrapper
+          class="stretch-card"
           [title]="'WAPE Vigente vs Meta S&OP (' + fmtDec1(d.meta_wape_pct) + '%)'"
           [subtitle]="'Comparativa contra el umbral parametrizado (' + fmtDec1(d.meta_wape_pct) + '%)'"
           [options]="wapeChart()"
@@ -363,6 +364,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       flex-direction: column;
       min-height: 0;
       overflow: hidden;
+    }
+    @media (max-width: 960px) {
+      :host, .cal-tab-wrap { height: auto; overflow: visible; }
+      .foco-grid { overflow: visible; }
+      .foco-card { min-height: 340px; max-height: 68vh; }
+      .yoy-echarts { min-height: 220px; }
     }
     .subtabs-wrap {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;

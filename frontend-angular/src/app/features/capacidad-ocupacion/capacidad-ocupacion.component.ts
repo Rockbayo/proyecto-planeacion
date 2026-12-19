@@ -91,7 +91,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 
             <app-ibcs-chart-wrapper
               title="Ocupación Actual vs. Disponible por Bloque"
-              subtitle="Camas ocupadas hoy frente a camas libres operativas (1.120 comerciales)"
+              subtitle="Camas ocupadas hoy frente a camas libres operativas (1.128 comerciales)"
               [options]="bloquesChart()"
               [height]="265" />
           </div>
@@ -320,7 +320,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               <div>
                 <h3 class="card-title">Bloque 07 — Registro Manual de Siembras (8 camas adicionales)</h3>
                 <p class="card-sub" style="margin: 0;">
-                  Ocupadas: <strong>{{ b07Data()?.ocupadas || 0 }} / 8</strong> · Se suman a la proyección de cosecha sin restar de las 1.120 camas comerciales.
+                  Ocupadas: <strong>{{ b07Data()?.ocupadas || 0 }} / 8</strong> · Forman parte de las 1.128 camas comerciales y se suman a la proyección de cosecha.
                 </p>
               </div>
               <div class="head-tools">
@@ -330,34 +330,43 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             </div>
 
             <div class="b07-form">
-              <label class="b07-fld">
-                <span>Cama (1–8)</span>
-                <select class="apex-select" [ngModel]="b07Cama()" (ngModelChange)="b07Cama.set(+$event)">
-                  @for (n of [1,2,3,4,5,6,7,8]; track n) { <option [value]="n">Cama {{ n }}</option> }
-                </select>
-              </label>
-              <label class="b07-fld" style="min-width: 190px;">
+              <div class="b07-fld" title="Siembra múltiple: permite compartir una cama">
+                <span>Parcial</span>
+                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:12px; color:var(--apex-fg); height:32px;">
+                  <input type="checkbox" [checked]="b07Parcial()" (change)="b07Parcial.set($any($event.target).checked)" />
+                  <span>Sí</span>
+                </label>
+              </div>
+              @if (b07Parcial()) {
+                <label class="b07-fld" style="width: 110px;">
+                  <span>Cama (1–8)</span>
+                  <select class="apex-select" style="width: 100%; height: 32px;" [ngModel]="b07Cama()" (ngModelChange)="b07Cama.set(+$event)">
+                    @for (n of [1,2,3,4,5,6,7,8]; track n) { <option [value]="n">Cama {{ n }}</option> }
+                  </select>
+                </label>
+              }
+              <label class="b07-fld" style="flex: 1.6; min-width: 180px;">
                 <span>Variedad</span>
-                <select class="apex-select" [ngModel]="b07VariedadId()" (ngModelChange)="b07VariedadId.set(+$event)">
+                <select class="apex-select" style="width: 100%; height: 32px;" [ngModel]="b07VariedadId()" (ngModelChange)="b07VariedadId.set(+$event)">
                   <option [value]="0">Seleccionar variedad...</option>
                   @for (v of b07Data()?.variedades || []; track v.id) {
                     <option [value]="v.id">{{ v.nombre }} ({{ v.flor }})</option>
                   }
                 </select>
               </label>
-              <label class="b07-fld">
+              <label class="b07-fld" style="flex: 1; min-width: 135px;">
                 <span>Fecha Siembra</span>
-                <input type="date" class="apex-input" [ngModel]="b07Fecha()" (ngModelChange)="b07Fecha.set($event)" />
+                <input type="date" class="apex-input" style="width: 100%; height: 32px;" [ngModel]="b07Fecha()" (ngModelChange)="b07Fecha.set($event)" />
               </label>
-              <label class="b07-fld">
+              <label class="b07-fld" style="flex: 0.7; min-width: 85px;">
                 <span>Plantas</span>
-                <input type="number" min="1" step="100" class="apex-input" style="width: 105px;" [ngModel]="b07Plantas()" (ngModelChange)="b07Plantas.set(+$event)" />
+                <input type="number" min="1" step="100" class="apex-input" style="width: 100%; height: 32px;" [ngModel]="b07Plantas()" (ngModelChange)="b07Plantas.set(+$event)" />
               </label>
-              <label class="b07-fld">
+              <label class="b07-fld" style="flex: 0.6; min-width: 75px;">
                 <span>Área (m²)</span>
-                <input type="number" min="0" step="0.1" class="apex-input" style="width: 95px;" [ngModel]="b07Area()" (ngModelChange)="b07Area.set(+$event)" />
+                <input type="number" min="0" step="0.1" class="apex-input" style="width: 100%; height: 32px;" [ngModel]="b07Area()" (ngModelChange)="b07Area.set(+$event)" />
               </label>
-              <button type="button" class="apex-btn primary" [disabled]="b07Saving()" (click)="registrarSiembraB07()">
+              <button type="button" class="apex-btn primary" [disabled]="b07Saving() || (!b07Parcial() && b07ProximaLibre() === 0)" (click)="registrarSiembraB07()">
                 {{ b07Saving() ? 'Guardando...' : '+ Registrar' }}
               </button>
             </div>
@@ -465,6 +474,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
     .siembra-stack { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
     .cedulas-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    @media (max-width: 960px) {
+      :host, .resumen-flex, .siembra-stack { height: auto; flex: none; }
+      .censo-card { min-height: 260px; max-height: 62vh; }
+      .catalogo-card, .cedulas-card { min-height: 340px; max-height: 68vh; }
+    }
     .cedulas-scroll {
       flex: 1;
       min-height: 180px;
@@ -502,8 +516,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
     .pdf-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .b07-form {
-      display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap;
-      padding: 10px 12px; border: 1px solid var(--apex-border); border-radius: 8px;
+      display: flex;
+      align-items: flex-end;
+      gap: 12px;
+      padding: 10px 14px; border: 1px solid var(--apex-border); border-radius: 8px;
       background: var(--apex-muted); margin-bottom: 12px;
     }
     .b07-fld {
@@ -512,7 +528,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
     .cedulas-grid-preview {
       flex: 1; overflow-y: auto; display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
       gap: 10px; padding: 6px; background: var(--apex-muted); border-radius: 8px;
       align-content: start;
     }
@@ -575,7 +591,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     if (!d?.ocupacion_52w?.length) return {};
     const rows = d.ocupacion_52w;
     const techoAct = d.resumen_maestro.total_activas || 1168;
-    const techoPost = d.resumen_maestro.post_transicion || 1120;
+    const techoPost = d.resumen_maestro.post_transicion || 1128;
     const minVal = Math.min(...rows.map(r => Number(r['Camas_Ocupadas'] ?? 0)));
     const maxBruta = Math.max(...rows.map(r => Number(r['Camas_Plan_Original'] ?? r['Camas_Ocupadas'] ?? 0)));
     const yMin = Math.max(0, Math.floor((minVal - 60) / 50) * 50);
@@ -634,7 +650,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     const d = this.data();
     const dark = this.api.darkMode();
     if (!d) return {};
-    const rows = (d.censo_bloques || []).filter(r => r['Uso'] === 'Comercial');
+    const rows = (d.censo_bloques || []).filter(r => r['Uso'] !== 'Investigación');
     const axisClr = dark ? '#8b94a3' : '#475569';
     const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
     return {
@@ -695,7 +711,19 @@ export class CapacidadOcupacionComponent implements OnInit {
           this.cedFechaDesde.set(res.reciente_desde);
           this.cedFechaHasta.set(res.reciente_hasta);
         }
+        let changed = false;
+        const blq = this.cedBloque();
+        if (blq && !(res?.bloques || []).includes(blq)) {
+          this.cedBloque.set('');
+          changed = true;
+        }
+        const vr = this.cedVariedad();
+        if (vr && !(res?.variedades || []).includes(vr)) {
+          this.cedVariedad.set('');
+          changed = true;
+        }
         this.cedulasData.set(res);
+        if (changed) this.cargarCedulas();
       });
   }
 
@@ -912,6 +940,8 @@ export class CapacidadOcupacionComponent implements OnInit {
   readonly b07Saving = signal(false);
   readonly b07Msg = signal('');
   readonly b07Cama = signal(1);
+  readonly b07Parcial = signal(false);
+  readonly b07ProximaLibre = computed(() => (this.b07Data()?.camas || []).find(c => !c.ocupada)?.cama ?? 0);
   readonly b07VariedadId = signal(0);
   readonly b07Fecha = signal(new Date().toISOString().slice(0, 10));
   readonly b07Plantas = signal(5200);
@@ -919,13 +949,18 @@ export class CapacidadOcupacionComponent implements OnInit {
 
   abrirBloque07(): void {
     this.b07Msg.set('');
+    this.b07Parcial.set(false);
     this.b07ModalOpen.set(true);
     this.cargarBloque07();
   }
 
   cargarBloque07(): void {
     this.api.getBloque07().subscribe({
-      next: (res) => this.b07Data.set(res),
+      next: (res) => {
+        this.b07Data.set(res);
+        const libre = (res?.camas || []).find((c: any) => !c.ocupada)?.cama;
+        if (libre) this.b07Cama.set(libre);
+      },
       error: () => this.b07Msg.set('Error cargando Bloque 07'),
     });
   }
@@ -938,7 +973,8 @@ export class CapacidadOcupacionComponent implements OnInit {
     this.b07Saving.set(true);
     this.b07Msg.set('');
     this.api.registrarBloque07({
-      cama: this.b07Cama(),
+      cama: this.b07Parcial() ? this.b07Cama() : this.b07ProximaLibre(),
+      es_parcial: this.b07Parcial(),
       variedad_id: this.b07VariedadId(),
       fecha_siembra: this.b07Fecha(),
       plantas_sembradas: this.b07Plantas(),
@@ -946,8 +982,10 @@ export class CapacidadOcupacionComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.b07Saving.set(false);
+        this.b07Parcial.set(false);
         this.b07Msg.set('Siembra registrada y proyectada');
         this.cargarBloque07();
+        this.api.getCapacidadOcupacion().subscribe(r => this.data.set(r));
       },
       error: (err) => {
         this.b07Saving.set(false);
@@ -963,6 +1001,7 @@ export class CapacidadOcupacionComponent implements OnInit {
         this.b07Saving.set(false);
         this.b07Msg.set('Cama finalizada');
         this.cargarBloque07();
+        this.api.getCapacidadOcupacion().subscribe(r => this.data.set(r));
       },
       error: (err) => {
         this.b07Saving.set(false);

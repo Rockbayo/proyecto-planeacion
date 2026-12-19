@@ -153,11 +153,18 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
             <div class="cat-head" style="margin-bottom: 8px;">
               <h3 class="card-title">Edición o Incorporación de Cultivo</h3>
               <div class="head-tools">
-                <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo Cultivo</button>
-                @if (cultivoEdit.id) {
-                  <button type="button" class="apex-btn danger" (click)="confirmarEliminarCultivo.set(true)">Eliminar</button>
+                <label class="apex-toggle" title="Habilitar / bloquear acciones de edición y eliminación de cultivo">
+                  <input type="checkbox" [checked]="cultivoEditMode()" (change)="cultivoEditMode.set($any($event.target).checked)" />
+                  <span class="apex-toggle-track"></span>
+                  <span class="apex-toggle-lbl">Edición</span>
+                </label>
+                @if (cultivoEditMode()) {
+                  <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo Cultivo</button>
+                  <button type="button" class="apex-btn primary" (click)="guardarCultivo()">Guardar Parámetros de Cultivo</button>
+                  @if (cultivoEdit.id) {
+                    <button type="button" class="apex-btn danger" (click)="confirmarEliminarCultivo.set(true)">Eliminar</button>
+                  }
                 }
-                <button type="button" class="apex-btn primary" (click)="guardarCultivo()">Guardar Parámetros de Cultivo</button>
               </div>
             </div>
             <div class="scroll-body">
@@ -186,8 +193,30 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <h3 class="card-title">Infraestructura Física, Capacidad Nominal, Geolocalización &amp; Semáforos</h3>
               <p class="card-sub" style="margin-bottom: 0;">Transición de camas, dimensiones estándar, metas presupuestales y umbrales de ocupación</p>
             </div>
-            <button type="button" class="apex-btn primary" (click)="guardarInfraestructura()">Guardar Infraestructura y Capacidad</button>
+            <div class="head-tools">
+              @if ((d.sedes || []).length) {
+                <select class="apex-select" [ngModel]="sedeSel()" (ngModelChange)="cambiarSede($event)" title="Sede / Finca activa">
+                  @for (sd of d.sedes || []; track sd.codigo) {
+                    <option [value]="sd.codigo">{{ sd.codigo }} · {{ sd.nombre }}</option>
+                  }
+                </select>
+              }
+              @if (d.actor_is_super) {
+                <button type="button" class="apex-btn" (click)="showNewSede.set(!showNewSede())">+ Nueva Sede</button>
+              }
+              <button type="button" class="apex-btn primary" (click)="guardarInfraestructura()">Guardar Infraestructura y Capacidad</button>
+            </div>
           </div>
+          @if (d.actor_is_super && showNewSede()) {
+            <div class="cfg-strip" style="margin-bottom: 10px;">
+              <input type="text" class="apex-filter-inp" style="width: 110px;" placeholder="Código (ej. S2)" [(ngModel)]="newSede.codigo" />
+              <input type="text" class="apex-filter-inp" style="width: 190px;" placeholder="Nombre de la Sede" [(ngModel)]="newSede.nombre" />
+              <input type="text" class="apex-filter-inp" style="width: 150px;" placeholder="Municipio" [(ngModel)]="newSede.municipio_ciudad" />
+              <input type="number" class="apex-filter-inp" style="width: 120px;" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
+              <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="crearSede()">Crear Sede</button>
+              <button type="button" class="apex-btn" (click)="showNewSede.set(false)">Cancelar</button>
+            </div>
+          }
           <div class="scroll-body">
             <div class="form-grid-4">
               <label class="fld"><span>Camas Comerciales Vigentes</span><input type="number" [(ngModel)]="sede.camas_comerciales_actual" /></label>
@@ -420,7 +449,11 @@ export class ParametrizacionComponent implements OnInit {
   readonly msgErr = signal(false);
   readonly saving = signal(false);
   readonly confirmarEliminarCultivo = signal(false);
-  private readonly load$ = new Subject<void>();
+  readonly cultivoEditMode = signal(false);
+  readonly sedeSel = signal('');
+  readonly showNewSede = signal(false);
+  newSede = { codigo: '', nombre: '', municipio_ciudad: '', camas_comerciales_actual: 500 };
+  private readonly load$ = new Subject<string | undefined>();
   readonly logoVer = signal(Date.now());
   readonly logoPreviewUrl = () => `/api/parametrizacion/logo?v=${this.logoVer()}`;
   readonly uploadMsg = signal('');
@@ -442,13 +475,14 @@ export class ParametrizacionComponent implements OnInit {
   constructor() {
     this.load$
       .pipe(
-        switchMap(() => this.api.getParametrizacion()),
+        switchMap((sedeCod) => this.api.getParametrizacion(sedeCod)),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
         this.data.set(res);
         this.brand = { ...(res.brand || {}) };
         this.sede = { ...(res.sede || {}) };
+        if (res.sede?.codigo) this.sedeSel.set(res.sede.codigo);
         this.gob = { ...(res.gobernanza || {}) };
         if ((res.cultivos || []).length && !this.cultivoEdit.nombre) {
           this.seleccionarCultivo(res.cultivos[0]);
@@ -461,7 +495,34 @@ export class ParametrizacionComponent implements OnInit {
   }
 
   cargar(): void {
-    this.load$.next();
+    this.load$.next(this.sedeSel() || undefined);
+  }
+
+  cambiarSede(cod: string): void {
+    this.sedeSel.set(cod);
+    this.load$.next(cod || undefined);
+  }
+
+  crearSede(): void {
+    if (!this.newSede.codigo.trim() || !this.newSede.nombre.trim()) {
+      this.toast('Código y nombre de sede son requeridos', true);
+      return;
+    }
+    this.saving.set(true);
+    this.api.crearSedeParam(this.newSede).subscribe({
+      next: (r) => {
+        this.saving.set(false);
+        this.showNewSede.set(false);
+        this.newSede = { codigo: '', nombre: '', municipio_ciudad: '', camas_comerciales_actual: 500 };
+        this.sedeSel.set(r?.codigo || '');
+        this.toast(`Sede ${r?.codigo} creada`);
+        this.cargar();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast(err?.error?.detail || 'No se pudo crear la sede', true);
+      },
+    });
   }
 
   seleccionarCultivo(c: any): void {
