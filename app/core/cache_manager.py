@@ -9,6 +9,16 @@ from app.core.config_provider import invalidate_config_cache
 logger = logging.getLogger(__name__)
 
 
+def invalidate_admin_caches() -> None:
+    """Invalida únicamente las cachés administrativas (usuarios y RBAC) sin afectar cálculos analíticos."""
+    try:
+        from api.routers.admin_router import limpiar_cache_admin
+        limpiar_cache_admin()
+        logger.info("[CACHE_BUS] invalidate_admin_caches() ejecutado con éxito.")
+    except Exception as e:
+        logger.warning(f"[CACHE_BUS] Advertencia al limpiar caché admin: {e}")
+
+
 def invalidate_all_sop_caches() -> None:
     """
     Invalida de forma reactiva todas las memorias intermedias y cachés S&OP:
@@ -29,3 +39,19 @@ def invalidate_all_sop_caches() -> None:
         limpiar_cache_forecast_3_tramos()
     except Exception as e:
         logger.warning(f"[CACHE_BUS] Advertencia al limpiar cachés de forecast: {e}")
+
+    try:
+        from api.routers.m01_m03_router import limpiar_cache_dashboard, limpiar_cache_m02_m03
+        from api.routers.capacidad_router import limpiar_cache_capacidad
+        from api.routers.enraizamiento_router import limpiar_cache_enraizamiento
+        from api.routers.pedido_mva_router import limpiar_cache_mva
+        from api.routers.corte_curvas_actas_router import limpiar_cache_corte_curvas_actas
+        limpiar_cache_dashboard()
+        limpiar_cache_m02_m03()
+        limpiar_cache_capacidad()
+        limpiar_cache_enraizamiento()
+        limpiar_cache_mva()
+        limpiar_cache_corte_curvas_actas()
+        invalidate_admin_caches()
+    except Exception as e:
+        logger.warning(f"[CACHE_BUS] Advertencia al limpiar cachés de routers S&OP: {e}")

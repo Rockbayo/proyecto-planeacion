@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 import io
 import logging
+import threading
+import time
 from typing import Optional
 from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
 import pandas as pd
@@ -17,9 +19,25 @@ from api.deps import (
 
 router = APIRouter()
 
+_ENRAIZAMIENTO_CACHE: dict[str, tuple[float, dict]] = {}
+_ENRAIZAMIENTO_LOCK = threading.Lock()
+_ENRAIZAMIENTO_TTL_SEC = 120.0
+
+
+def limpiar_cache_enraizamiento() -> None:
+    """Invalida el caché resumen de ejecución de enraizamiento."""
+    with _ENRAIZAMIENTO_LOCK:
+        _ENRAIZAMIENTO_CACHE.clear()
+
 
 @router.get("/api/enraizamiento")
 def get_enraizamiento(db: Session = Depends(get_db)):
+    now = time.monotonic()
+    with _ENRAIZAMIENTO_LOCK:
+        hit = _ENRAIZAMIENTO_CACHE.get("summary")
+        if hit and (now - hit[0]) < _ENRAIZAMIENTO_TTL_SEC:
+            return hit[1]
+
     rows = db.query(EjecucionEnraizamiento).order_by(EjecucionEnraizamiento.semana_enraizamiento.desc()).all()
     sems = sorted(set(str(r.semana_enraizamiento) for r in rows if r.semana_enraizamiento))
     last3 = set(sems[-3:])
@@ -49,7 +67,7 @@ def get_enraizamiento(db: Session = Depends(get_db)):
         "estado": r.estado,
     } for r in rows[:120]]
 
-    return _clean_val({
+    payload = _clean_val({
         "kpis": {
             "total_registros": len(rows),
             "esquejes_3w": esq_3w,
@@ -59,16 +77,21 @@ def get_enraizamiento(db: Session = Depends(get_db)):
         "por_semana": sorted(por_semana.values(), key=lambda x: x["semana"])[-12:],
         "detalle": detalle,
     })
+    with _ENRAIZAMIENTO_LOCK:
+        _ENRAIZAMIENTO_CACHE["summary"] = (time.monotonic(), payload)
+    return payload
 
 
 @router.post("/api/enraizamiento/upload")
 async def post_enraizamiento_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
     from app.services.enraizamiento_service import procesar_carga_masiva_ejecucion
+    from app.core.cache_manager import invalidate_all_sop_caches
 
     content = await file.read()
     try:
         df_up = pd.read_excel(io.BytesIO(content))
         res = procesar_carga_masiva_ejecucion(df_up, db=db)
+        invalidate_all_sop_caches()
         return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -183,18 +206,37 @@ def get_enraizamiento_plano(
 
     tot_req_ej = base_req
     tot_ban_prog = tot_ban
+    const_enr = get_config(db).get_constantes_enraizamiento()
+    esq_bandeja = float(const_enr["esquejes_por_bandeja"])
+    esq_cama = float(const_enr["esquejes_por_cama"])
     tot_real_esq = _sum_col(df_ejec, "Esquejes_Reales") if (isinstance(df_ejec, pd.DataFrame) and "Esquejes_Reales" in df_ejec.columns) else _sum_col(df_ejec, "Esquejes_Clavados_Real")
-    tot_ban_real = _sum_col(df_ejec, "Bandejas_Reales") if (isinstance(df_ejec, pd.DataFrame) and "Bandejas_Reales" in df_ejec.columns) else int(round(tot_real_esq / 112.0))
+    tot_ban_real = _sum_col(df_ejec, "Bandejas_Reales") if (isinstance(df_ejec, pd.DataFrame) and "Bandejas_Reales" in df_ejec.columns) else int(round(tot_real_esq / esq_bandeja))
     saldo_ejec = tot_real_esq - tot_req_ej
     cumpl_pct = round((tot_real_esq / tot_req_ej * 100.0), 1) if tot_req_ej > 0 else (100.0 if tot_real_esq > 0 else 0.0)
 
     df_det = plano.get("df_plano_detallado", [])
     num_lotes = len(df_det) if isinstance(df_det, (list, pd.DataFrame)) else 0
+    det_rows = df_det.to_dict("records") if isinstance(df_det, pd.DataFrame) else (df_det if isinstance(df_det, list) else [])
+    plano_totales = {
+        "esq": sum(int(round(float(r.get("Esquejes") or 0))) for r in det_rows),
+        "band": sum(int(round(float(r.get("Bandejas_112") or 0))) for r in det_rows),
+        "camas": round(sum(float(r.get("Camas_Campo") or 0) for r in det_rows), 1),
+        "camas_fisicas": round(sum(float(r.get("Camas_Fisicas") or r.get("Camas_Campo") or 0) for r in det_rows), 1),
+        "tallos": sum(int(round(float(r.get("Tallos_Esperados") or 0))) for r in det_rows),
+    }
+
+    saldo_label = "En Balance" if tot_inv_saldo == 0 else ("Superávit" if tot_inv_saldo > 0 else "Faltante")
+    saldo_status = "optimal" if tot_inv_saldo >= 0 else "critical"
+    dif_label = "En Balance" if saldo_ejec == 0 else ("Superávit" if saldo_ejec > 0 else "Déficit")
+    dif_status = "optimal" if saldo_ejec >= 0 else "critical"
+    cumpl_label = "Óptimo" if cumpl_pct >= 99 else ("En Tolerancia" if cumpl_pct >= 90 else "Bajo Meta")
+    cumpl_status = "optimal" if cumpl_pct >= 99 else "warning"
 
     return _clean_val({
         "semanas_disponibles": sems_disp,
         "semana": sem_sel,
         "estado_semana": estado_semana,
+        "constantes": const_enr,
         "inventario_guardado": inventario_guardado,
         "bloqueo_inventario_anterior": bloq_ant,
         "semana_anterior_pendiente": sem_ant_pend if bloq_ant else "",
@@ -205,6 +247,7 @@ def get_enraizamiento_plano(
         "semana_cosecha": plano.get("semana_cosecha_label", ""),
         "temporada": plano.get("temporada", ""),
         "kpis_plano": kpis_p,
+        "plano_totales": plano_totales,
         "kpis_tab1": {
             "programado_plano": base_req,
             "total_bandejas": tot_ban,
@@ -214,6 +257,8 @@ def get_enraizamiento_plano(
             "bajas": tot_inv_bajas,
             "total_disponible": tot_inv_disp,
             "saldo_disponible": tot_inv_saldo,
+            "saldo_label": saldo_label,
+            "saldo_status": saldo_status,
             "cobertura_pct": cob_inv_pct,
         },
         "kpis_tab2": {
@@ -230,9 +275,13 @@ def get_enraizamiento_plano(
             "bandejas_prog": tot_ban_prog,
             "clavado_real": tot_real_esq,
             "bandejas_real": tot_ban_real,
-            "camas_real": round(tot_real_esq / 5200.0, 0),
+            "camas_real": round(tot_real_esq / esq_cama, 0),
             "diferencia": saldo_ejec,
+            "diferencia_label": dif_label,
+            "diferencia_status": dif_status,
             "cumplimiento_pct": cumpl_pct,
+            "cumplimiento_label": cumpl_label,
+            "cumplimiento_status": cumpl_status,
         },
         "plano_detallado": df_det,
         "resumen_diario": plano.get("df_resumen_diario", []),
@@ -277,6 +326,8 @@ def post_enraizamiento_inventario_guardar(payload: dict = Body(...), db: Session
         fue_compensado = True
 
     res = guardar_inventario_recepcion(df_inv, sem, db=db)
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     from app.services.auditoria_service import registrar_evento_auditoria
     registrar_evento_auditoria(db, *_current_actor(), f"Guardado inventario enraizamiento S{sem}")
     return _clean_val({"ok": True, "compensado": fue_compensado, "resultado": res})
@@ -303,6 +354,8 @@ def post_enraizamiento_inventario_compensar(payload: dict = Body(...), db: Sessi
     df_inv = pd.DataFrame(rows)
     df_comp, resumen = ejecutar_compensacion_inventario(df_inv, semana_enraizamiento=sem, absorber_excedentes_a_campo=True, db=db)
     guardar_inventario_recepcion(df_comp, sem, db=db)
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resumen": resumen})
 
 
@@ -333,6 +386,8 @@ def post_enraizamiento_plano_fijar(payload: dict = Body(...), db: Session = Depe
         return _clean_val({"ok": True, "ya_fijado": True, "fecha_congelado": existente.get("fecha_congelado", "")})
     plano = generar_plano_enraizamiento_semanal(db=db, semana_enraizamiento=sem, df_inventario_ajustado=df_inv)
     info = guardar_plano_congelado(sem, plano, _current_actor()[1], db)
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     from app.services.auditoria_service import registrar_evento_auditoria
     registrar_evento_auditoria(db, *_current_actor(), f"Fijación de Plano Operativo Enraizamiento S{sem}")
     return _clean_val({"ok": True, "ya_fijado": False, **info})
@@ -356,6 +411,8 @@ def post_enraizamiento_plano_reabrir(payload: dict = Body(...), db: Session = De
     if es_semana_aprobada(sem, df_inv, db):
         raise HTTPException(status_code=400, detail="La semana ya fue aprobada y cerrada; no se puede reabrir.")
     deleted = eliminar_plano_congelado(sem, db)
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     from app.services.auditoria_service import registrar_evento_auditoria
     registrar_evento_auditoria(db, *_current_actor(), f"Reapertura de Plano Operativo Enraizamiento S{sem}")
     return _clean_val({"ok": True, "reabierto": deleted})
@@ -383,6 +440,8 @@ def post_enraizamiento_ejecucion_guardar(payload: dict = Body(...), db: Session 
         raise HTTPException(status_code=400, detail="Esta semana ya fue aprobada y cerrada.")
     df_ejec = pd.DataFrame(rows)
     res = guardar_ejecucion_real(df_ejec, sem, db=db)
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resultado": res})
 
 
@@ -414,6 +473,8 @@ def post_enraizamiento_ejecucion_aprobar(payload: dict = Body(...), db: Session 
     res = aprobar_ejecucion_y_descontar_inventario(sem, df_ejec, df_inv)
     if isinstance(res, dict) and res.get("exito") is False:
         raise HTTPException(status_code=400, detail=str(res.get("mensaje") or "Error al aprobar ejecución."))
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     from app.services.auditoria_service import registrar_evento_auditoria
     registrar_evento_auditoria(db, *_current_actor(), f"Aprobación y cierre de Enraizamiento S{sem}")
     return _clean_val({"ok": True, "resultado": res})
@@ -509,6 +570,8 @@ def post_enraizamiento_historico_corregir(payload: dict = Body(...)):
         raise HTTPException(status_code=400, detail="Faltan tipo_registro, semana o filas.")
     df_corr = pd.DataFrame(rows)
     ok = guardar_correccion_historica(tipo_registro=tipo_registro, df_corregido=df_corr, semana=semana)
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     return _clean_val({"ok": bool(ok), "semana": semana})
 
 

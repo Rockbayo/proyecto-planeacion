@@ -4,6 +4,8 @@ import io
 import json
 import logging
 import os
+import threading
+import time
 from typing import Any, Optional
 from fastapi import Body, Depends, File, HTTPException, Query, UploadFile
 import pandas as pd
@@ -30,6 +32,19 @@ from api.deps import (
 
 router = APIRouter()
 
+_PARAMETRIZACION_CACHE: dict[tuple[str, str], tuple[float, dict]] = {}
+_USUARIOS_CACHE: dict[str, tuple[float, dict]] = {}
+_ADMIN_LOCK = threading.Lock()
+_ADMIN_TTL_SEC = 120.0
+_USUARIOS_TTL_SEC = 30.0
+
+
+def limpiar_cache_admin() -> None:
+    """Invalida el caché en memoria de Parametrización, Gobernanza y Usuarios."""
+    with _ADMIN_LOCK:
+        _PARAMETRIZACION_CACHE.clear()
+        _USUARIOS_CACHE.clear()
+
 
 @router.get("/api/parametrizacion")
 def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends(get_db)):
@@ -40,10 +55,18 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         HistoricoCurva, EjecucionEnraizamiento, AuditoriaEventoSOP, RolPermiso,
     )
 
+    actor_name = str(_current_actor()[0] or "")
+    sede_key = (sede or "").strip().upper()
+    cache_key = (sede_key, actor_name)
+    now = time.monotonic()
+    with _ADMIN_LOCK:
+        hit = _PARAMETRIZACION_CACHE.get(cache_key)
+        if hit and (now - hit[0]) < _ADMIN_TTL_SEC:
+            return hit[1]
+
     cfg = obtener_config_capacidad(db=db)
     gc = get_config(db)
     b = gc.brand
-    sede_key = (sede or "").strip().upper()
     s0 = gc.sedes.get(sede_key) if (sede_key and sede_key in gc.sedes) else next(iter(gc.sedes.values()), None)
     if s0 is None:
         raise HTTPException(status_code=404, detail="No hay sedes configuradas en el sistema.")
@@ -191,9 +214,14 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
             "activo": bool(getattr(u, "activo", True)),
         })
 
-    return _clean_val({
+    cultivos_activos_list = [c["nombre"] for c in cultivos_list if c.get("activa")]
+    payload = _clean_val({
         "brand": brand_dict,
         "cultivos": cultivos_list,
+        "cultivos_resumen": {
+            "activos": len(cultivos_activos_list),
+            "nombres": ", ".join(cultivos_activos_list) if cultivos_activos_list else "-",
+        },
         "sede": sede_dict,
         "sedes": sedes,
         "actor_is_super": actor_is_super,
@@ -209,12 +237,15 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
             "total_pedidos": db.query(PedidoConsolidado).count(),
         },
     })
+    with _ADMIN_LOCK:
+        _PARAMETRIZACION_CACHE[cache_key] = (time.monotonic(), payload)
+    return payload
 
 
 @router.post("/api/parametrizacion/identidad")
 def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.models.config_models import TenantBrandConfig
-    from app.core.cache_manager import invalidate_config_cache
+    from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     b = db.query(TenantBrandConfig).first()
@@ -228,7 +259,7 @@ def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depe
         if k in payload and payload[k] is not None:
             setattr(b, k, str(payload[k]))
     db.commit()
-    invalidate_config_cache()
+    invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), f"Actualización Identidad y Marca ({b.nombre_comercial})")
     return _clean_val({"ok": True})
 
@@ -272,7 +303,7 @@ async def post_parametrizacion_logo(
     db: Session = Depends(get_db),
 ):
     from app.models.config_models import TenantBrandConfig
-    from app.core.cache_manager import invalidate_config_cache
+    from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     fname = (file.filename or "logo.png").lower()
@@ -302,7 +333,7 @@ async def post_parametrizacion_logo(
         raise HTTPException(status_code=404, detail="Configuración de marca no encontrada")
     b.logo_path = str(dest_path).replace("\\", "/")
     db.commit()
-    invalidate_config_cache()
+    invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), f"Carga Logotipo Corporativo ({file.filename})")
     return _clean_val({"ok": True, "logo_path": b.logo_path, "logo_disponible": True})
 
@@ -310,7 +341,7 @@ async def post_parametrizacion_logo(
 @router.post("/api/parametrizacion/cultivo")
 def post_parametrizacion_cultivo(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.models.config_models import EspecieCultivoConfig
-    from app.core.cache_manager import invalidate_config_cache
+    from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     cid = payload.get("id")
@@ -333,7 +364,7 @@ def post_parametrizacion_cultivo(payload: dict = Body(...), db: Session = Depend
         if ik in payload and payload[ik] is not None:
             setattr(c, ik, _parse_num(payload[ik], ik, as_int=True))
     db.commit()
-    invalidate_config_cache()
+    invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), f"Actualización cultivo '{c.nombre}'")
     return _clean_val({"ok": True, "id": c.id})
 
@@ -341,7 +372,7 @@ def post_parametrizacion_cultivo(payload: dict = Body(...), db: Session = Depend
 @router.delete("/api/parametrizacion/cultivo/{cultivo_id}")
 def delete_parametrizacion_cultivo(cultivo_id: int, db: Session = Depends(get_db)):
     from app.models.config_models import EspecieCultivoConfig
-    from app.core.cache_manager import invalidate_config_cache
+    from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     c = db.query(EspecieCultivoConfig).filter(EspecieCultivoConfig.id == cultivo_id).first()
@@ -353,7 +384,7 @@ def delete_parametrizacion_cultivo(cultivo_id: int, db: Session = Depends(get_db
     nombre = c.nombre
     db.delete(c)
     db.commit()
-    invalidate_config_cache()
+    invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), f"Eliminación cultivo '{nombre}'")
     return _clean_val({"ok": True, "nombre": nombre})
 
@@ -361,7 +392,7 @@ def delete_parametrizacion_cultivo(cultivo_id: int, db: Session = Depends(get_db
 @router.post("/api/parametrizacion/sedes")
 def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.models.config_models import SedeConfig
-    from app.core.cache_manager import invalidate_config_cache
+    from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     codigo = str(payload.get("codigo") or "").strip().upper()
@@ -385,7 +416,7 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
     db.add(s)
     db.commit()
     db.refresh(s)
-    invalidate_config_cache()
+    invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), f"Creación finca '{s.codigo} - {s.nombre}'")
     return _clean_val({"ok": True, "id": s.id, "codigo": s.codigo, "nombre": s.nombre})
 
@@ -393,7 +424,7 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
 @router.post("/api/parametrizacion/infraestructura")
 def post_parametrizacion_infraestructura(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.models.config_models import SedeConfig
-    from app.core.cache_manager import invalidate_config_cache
+    from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     cod = str(payload.get("codigo") or "").strip().upper()
@@ -415,7 +446,7 @@ def post_parametrizacion_infraestructura(payload: dict = Body(...), db: Session 
         if sk in payload and payload[sk] is not None:
             setattr(s, sk, str(payload[sk]))
     db.commit()
-    invalidate_config_cache()
+    invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), f"Actualización Infraestructura sede {s.codigo}")
     return _clean_val({"ok": True})
 
@@ -423,7 +454,7 @@ def post_parametrizacion_infraestructura(payload: dict = Body(...), db: Session 
 @router.post("/api/parametrizacion/mano-obra")
 def post_parametrizacion_mano_obra(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.models.config_models import OperacionGobernanzaConfig
-    from app.core.cache_manager import invalidate_config_cache
+    from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     g = db.query(OperacionGobernanzaConfig).first()
@@ -436,7 +467,7 @@ def post_parametrizacion_mano_obra(payload: dict = Body(...), db: Session = Depe
         if fk in payload and payload[fk] is not None:
             setattr(g, fk, _parse_num(payload[fk], fk))
     db.commit()
-    invalidate_config_cache()
+    invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), "Actualización Jornadas y Rendimientos")
     return _clean_val({"ok": True})
 
@@ -444,7 +475,7 @@ def post_parametrizacion_mano_obra(payload: dict = Body(...), db: Session = Depe
 @router.post("/api/parametrizacion/gobernanza")
 def post_parametrizacion_gobernanza(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.models.config_models import OperacionGobernanzaConfig
-    from app.core.cache_manager import invalidate_config_cache
+    from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     g = db.query(OperacionGobernanzaConfig).first()
@@ -457,7 +488,7 @@ def post_parametrizacion_gobernanza(payload: dict = Body(...), db: Session = Dep
         if fk in payload and payload[fk] is not None:
             setattr(g, fk, _parse_num(payload[fk], fk))
     db.commit()
-    invalidate_config_cache()
+    invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), "Actualización Reglas de Gobernanza S&OP")
     return _clean_val({"ok": True})
 
@@ -476,10 +507,16 @@ def get_parametrizacion_backup():
 def get_usuarios_rbac(db: Session = Depends(get_db)):
     from app.models.models import RolPermiso
     from app.core.auth import ALL_SOP_MODULES
-
     from app.models.config_models import SedeConfig
 
-    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
+    actor_name = str(_current_actor()[0] or "")
+    now = time.monotonic()
+    with _ADMIN_LOCK:
+        hit = _USUARIOS_CACHE.get(actor_name)
+        if hit and (now - hit[0]) < _USUARIOS_TTL_SEC:
+            return hit[1]
+
+    actor_u = db.query(Usuario).filter(Usuario.username == actor_name).first()
     actor_rol = str(getattr(actor_u, "rol", "") or "").lower().strip()
     actor_is_super = actor_rol in ("super admin", "superadmin", "super administrador")
     actor_sede = str(getattr(actor_u, "sede_codigo", "ALL") or "ALL").upper()
@@ -531,18 +568,36 @@ def get_usuarios_rbac(db: Session = Depends(get_db)):
                 "fecha_hora": r.get("Fecha y Hora", "-"),
                 "origen": r.get("Terminal / Origen", "-"),
             })
-    return _clean_val({
+    tot_cuentas = len(usuarios)
+    cuentas_activas = sum(1 for u in usuarios if u["activo"])
+    pct_activas = round((cuentas_activas * 100.0 / tot_cuentas), 1) if tot_cuentas > 0 else 100.0
+    admins_count = sum(1 for u in usuarios if "admin" in str(u["rol"] or "").lower())
+    roles_asignables = roles if actor_is_super else [r for r in roles if "super" not in str(r["nombre"] or "").lower()]
+
+    payload = _clean_val({
+        "kpis": {
+            "total_cuentas": tot_cuentas,
+            "cuentas_activas": cuentas_activas,
+            "pct_activas": pct_activas,
+            "admins_count": admins_count,
+            "roles_count": len(roles),
+        },
         "usuarios": usuarios,
         "roles": roles,
+        "roles_asignables": roles_asignables,
         "sedes": sedes,
         "modulos_disponibles": list(ALL_SOP_MODULES),
         "auditoria": auditoria,
     })
+    with _ADMIN_LOCK:
+        _USUARIOS_CACHE[actor_name] = (time.monotonic(), payload)
+    return payload
 
 
 @router.post("/api/usuarios/rol")
 def post_usuarios_rol(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.core.auth import guardar_rol_rbac
+    from app.core.cache_manager import invalidate_admin_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     nombre = str(payload.get("nombre") or "").strip()
@@ -553,18 +608,21 @@ def post_usuarios_rol(payload: dict = Body(...), db: Session = Depends(get_db)):
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
     registrar_evento_auditoria(db, *_current_actor(), f"Permisos RBAC guardados para rol '{nombre}'")
+    invalidate_admin_caches()
     return _clean_val({"ok": True, "mensaje": msg})
 
 
 @router.delete("/api/usuarios/rol/{nombre}")
 def delete_usuarios_rol(nombre: str, db: Session = Depends(get_db)):
     from app.core.auth import eliminar_rol_rbac
+    from app.core.cache_manager import invalidate_admin_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     ok, msg = eliminar_rol_rbac(db, nombre)
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
     registrar_evento_auditoria(db, *_current_actor(), f"Rol RBAC eliminado: '{nombre}'")
+    invalidate_admin_caches()
     return _clean_val({"ok": True, "mensaje": msg})
 
 
@@ -609,7 +667,9 @@ def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depend
     db.add(u)
     db.commit()
     db.refresh(u)
+    from app.core.cache_manager import invalidate_admin_caches
     registrar_evento_auditoria(db, *_current_actor(), f"Creación de usuario '{u.username}' ({u.rol})")
+    invalidate_admin_caches()
     return _clean_val({"ok": True, "id": u.id, "username": u.username})
 
 
@@ -652,8 +712,10 @@ def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: S
         u.password_hash = hash_password(new_pwd)
         changes.append("clave restablecida")
     db.commit()
+    from app.core.cache_manager import invalidate_admin_caches
     if changes:
         registrar_evento_auditoria(db, *_current_actor(), f"Actualización usuario '{u.username}': {', '.join(changes)}")
+    invalidate_admin_caches()
     return _clean_val({"ok": True, "id": u.id, "rol": u.rol, "activo": bool(u.activo)})
 
 
@@ -668,6 +730,8 @@ def post_parametrizacion_capacidad(payload: dict = Body(...), db: Session = Depe
             meta[k] = float(payload[k])
     cfg["meta_finca"] = meta
     guardar_config_capacidad(cfg, db=db)
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     registrar_evento_auditoria(
         db, *_current_actor(),
         f"Actualización parámetros finca: {meta.get('tallos_m2_anual')} t/m², cama {meta.get('area_neta_cama_m2')} m²",
@@ -681,7 +745,9 @@ async def post_parametrizacion_variedades_upload(file: UploadFile = File(...), d
     buf = io.BytesIO(content)
     buf.name = file.filename or "variedades.xlsx"
     try:
+        from app.core.cache_manager import invalidate_all_sop_caches
         res = procesar_archivos_variedades([buf], db=db)
+        invalidate_all_sop_caches()
         return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -693,7 +759,9 @@ async def post_parametrizacion_siembras_hist(file: UploadFile = File(...), db: S
     buf = io.BytesIO(content)
     buf.name = file.filename or "siembras_historicas.xlsx"
     try:
+        from app.core.cache_manager import invalidate_all_sop_caches
         res = importar_siembras_historicas_excel(buf, db=db)
+        invalidate_all_sop_caches()
         return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))

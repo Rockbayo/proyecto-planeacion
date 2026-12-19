@@ -205,6 +205,21 @@ class GlobalConfig:
         """Retorna la configuración operativa y de gobernanza."""
         return self.gobernanza
 
+    def get_meta_productividad_anio(self, anio: str, codigo_sede: str = "CH") -> float:
+        """Retorna la meta presupuestal de productividad (tll/m²) por año calendario."""
+        sede = self.get_sede(codigo_sede)
+        meta_base = float(getattr(sede, "meta_tallos_m2_anual", 267.0) or 267.0)
+        metas_por_anio = {"2026": 265.0}
+        return float(metas_por_anio.get(str(anio).strip(), meta_base))
+
+    def get_umbral_cumplimiento_pct(self) -> float:
+        """Retorna el umbral mínimo (%) para considerar cumplimiento óptimo/en meta."""
+        return float(getattr(self.gobernanza, "umbral_cumplimiento_pct", 95.0) or 95.0)
+
+    def get_constantes_enraizamiento(self) -> Dict[str, int]:
+        """Retorna las constantes operativas estándar de propagación/enraizamiento."""
+        return {"esquejes_por_bandeja": 112, "esquejes_por_cama": 5200}
+
     @property
     def semanas_congeladas(self) -> int:
         """Semanas de la ventana congelada en piedra (S&OP)."""

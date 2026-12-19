@@ -47,10 +47,26 @@ def _warmup_forecast_cache():
         try:
             from app.core.database import SessionLocal
             from app.services.mva_service import generar_forecast_3_tramos
+            from api.routers.m01_m03_router import (
+                _obtener_dashboard_base,
+                _obtener_m02_base,
+                _obtener_m03_base,
+            )
+            from api.routers.capacidad_router import _obtener_capacidad_base
 
             with SessionLocal() as db:
                 generar_forecast_3_tramos(db, horizonte_semanas=52)
-            logger.info("Warmup inicial de forecast_3_tramos completado.")
+                for fn in (
+                    lambda: _obtener_dashboard_base(52, "CH", db),
+                    lambda: _obtener_m03_base(db),
+                    lambda: _obtener_m02_base("CH", db),
+                    lambda: _obtener_capacidad_base(db),
+                ):
+                    try:
+                        fn()
+                    except Exception as sub_exc:
+                        logger.warning("Warmup parcial omitido: %s", sub_exc)
+            logger.info("Warmup inicial de forecast_3_tramos y cachés base S&OP completado.")
         except Exception as exc:
             logger.warning("Warmup forecast_3_tramos omitido: %s", exc)
 

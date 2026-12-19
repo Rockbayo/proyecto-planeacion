@@ -3,6 +3,8 @@ from datetime import date, datetime
 import io
 import json
 import logging
+import threading
+import time
 from typing import Any, Optional
 from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
 import pandas as pd
@@ -28,27 +30,55 @@ from api.deps import (
 
 router = APIRouter()
 
+_CAPACIDAD_CACHE: dict[str, tuple[float, dict]] = {}
+_CEDULAS_CACHE: dict[str, tuple[float, list]] = {}
+_CAPACIDAD_LOCK = threading.Lock()
+_CAPACIDAD_TTL_SEC = 120.0
 
-@router.get("/api/capacidad/ocupacion")
-def get_capacidad_ocupacion(
-    bloque: Optional[str] = Query(None),
-    db: Session = Depends(get_db),
-):
+
+def limpiar_cache_capacidad() -> None:
+    """Invalida los cachés de ocupación física y cédulas de inventario vivo."""
+    with _CAPACIDAD_LOCK:
+        _CAPACIDAD_CACHE.clear()
+        _CEDULAS_CACHE.clear()
+
+
+def _obtener_capacidad_base(db: Session) -> dict:
+    """Calcula o reutiliza desde caché TTL el snapshot completo de capacidad y ocupación."""
+    now = time.monotonic()
+    with _CAPACIDAD_LOCK:
+        hit = _CAPACIDAD_CACHE.get("base")
+        if hit and (now - hit[0]) < _CAPACIDAD_TTL_SEC:
+            return hit[1]
+
     from app.core.config_provider import get_config
 
-    resumen_maestro = obtener_resumen_maestro_camas(db=db, semana_corte="S202648")
+    sede_info = get_config(db).get_sede()
+    sem_corte_num = int(getattr(sede_info, "semana_corte_reduccion", 202648) or 202648)
+    sem_corte_lbl = f"S{sem_corte_num}"
+    occ_min_opt = float(getattr(sede_info, "ocupacion_min_optima_pct", 85.0) or 85.0)
+    occ_max_opt = float(getattr(sede_info, "ocupacion_max_optima_pct", 95.0) or 95.0)
+
+    resumen_maestro = obtener_resumen_maestro_camas(db=db, semana_corte=sem_corte_lbl)
+    if isinstance(resumen_maestro, dict):
+        resumen_maestro["semana_corte_num"] = sem_corte_num
+
     ocupacion_fisica = _aplicar_capacidad_operativa(
         obtener_ocupacion_fisica_actual(db=db), db=db, resumen_maestro=resumen_maestro
     )
-    df_maestro = obtener_maestro_camas_df(db=db, bloque=bloque)
+    if isinstance(ocupacion_fisica, dict):
+        occ_pct = float(ocupacion_fisica.get("ocupacion_pct") or 0.0)
+        ocupacion_fisica["status_ocupacion"] = "optimal" if occ_min_opt <= occ_pct <= occ_max_opt else "warning"
+
+    df_maestro = obtener_maestro_camas_df(db=db, bloque=None)
     df_censo = obtener_estado_ocupacion_actual(db=db)
     oc_sem_res = calcular_ocupacion_semanal_52w(db=db)
     df_52w = oc_sem_res[0] if isinstance(oc_sem_res, tuple) else oc_sem_res
 
     y_now, w_now, _ = date.today().isocalendar()
     sem_actual_int = int(f"{y_now}{w_now:02d}")
+    sem_actual_lbl = f"S{sem_actual_int}"
 
-    # Alinear Censo Real por Bloque al techo operativo vigente (ej. 1,120 camas post-S202648)
     if isinstance(df_censo, pd.DataFrame) and not df_censo.empty and isinstance(resumen_maestro, dict):
         df_pb = resumen_maestro.get("por_bloque")
         if isinstance(df_pb, pd.DataFrame) and not df_pb.empty and "Camas_Post_S202648" in df_pb.columns:
@@ -65,7 +95,6 @@ def get_capacidad_ocupacion(
                     df_censo.at[idx, "Ocupacion_%"] = round((occ / cap_op * 100.0) if cap_op > 0 else 0.0, 1)
                     df_censo.at[idx, "Bajas_Programadas"] = baja_map.get(b_code, 0)
 
-    # Incluir Bloque 07 (8 camas adicionales manuales) en el censo y gráficos de bloques
     if isinstance(df_censo, pd.DataFrame):
         from app.models.models import EstadoSiembra, Siembra, Ubicacion
         ubis_07 = db.query(Ubicacion).filter(Ubicacion.bloque == "07").all()
@@ -98,6 +127,7 @@ def get_capacidad_ocupacion(
         }
         if "Bloque" not in df_censo.columns or "07" not in df_censo["Bloque"].astype(str).values:
             df_censo = pd.concat([df_censo, pd.DataFrame([fila_07])], ignore_index=True)
+
     if isinstance(df_52w, pd.DataFrame) and not df_52w.empty and "Semana" in df_52w.columns:
         sem_nums = pd.to_numeric(df_52w["Semana"].astype(str).str.replace("S", "", regex=False), errors="coerce").fillna(0).astype(int)
         df_52w_fut = df_52w[sem_nums >= sem_actual_int]
@@ -105,22 +135,38 @@ def get_capacidad_ocupacion(
             df_52w = df_52w_fut
         df_52w = df_52w.head(52)
 
-    area_tot = 0.0
-    area_occ = 0.0
-    area_lib = 0.0
-    camas_lib = 0.0
+    area_tot = area_occ = area_lib = camas_lib = 0.0
+    censo_totales = {
+        "naves": 0, "capacidad": 0, "ocupadas": 0.0, "libres": 0.0,
+        "ocupacion_pct": 0.0, "lotes": 0, "compartidas": 0, "area_m2": 0.0,
+    }
     if isinstance(df_censo, pd.DataFrame) and not df_censo.empty:
         df_com = df_censo[df_censo["Uso"] == "Comercial"] if "Uso" in df_censo.columns else df_censo
         area_tot = float(df_com["Area_Productiva_m2"].sum()) if "Area_Productiva_m2" in df_com.columns else 0.0
         area_occ = float(df_com["Area_Ocupada_m2"].sum()) if "Area_Ocupada_m2" in df_com.columns else 0.0
         area_lib = float(df_com["Area_Libre_m2"].sum()) if "Area_Libre_m2" in df_com.columns else 0.0
         camas_lib = float(df_com["Camas_Libres_Hoy"].sum()) if "Camas_Libres_Hoy" in df_com.columns else 0.0
+        cap_c = int(df_com["Camas_Capacidad"].sum()) if "Camas_Capacidad" in df_com.columns else 0
+        occ_c = float(df_com["Camas_Ocupadas_Hoy"].sum()) if "Camas_Ocupadas_Hoy" in df_com.columns else 0.0
+        censo_totales = {
+            "naves": int(df_com["Naves"].sum()) if "Naves" in df_com.columns else 0,
+            "capacidad": cap_c,
+            "ocupadas": round(occ_c, 1),
+            "libres": round(camas_lib, 1),
+            "ocupacion_pct": round((occ_c / cap_c * 100.0) if cap_c > 0 else 0.0, 1),
+            "lotes": int(df_com["Lotes_Sembrados"].sum()) if "Lotes_Sembrados" in df_com.columns else 0,
+            "compartidas": int(df_com["Camas_Compartidas"].sum()) if "Camas_Compartidas" in df_com.columns else 0,
+            "area_m2": round(area_tot, 1),
+        }
     if isinstance(ocupacion_fisica, dict) and float(ocupacion_fisica.get("capacidad_camas") or 0) > 0:
         camas_lib = max(0.0, float(ocupacion_fisica["capacidad_camas"]) - float(ocupacion_fisica.get("camas_fisicas_ocupadas") or 0))
 
-    sede_info = get_config(db).get_sede()
+    ciclos_anuales = float(getattr(sede_info, "ciclos_anuales_promedio", 3.5) or 3.5)
+    meta_tallos_m2 = float(getattr(sede_info, "meta_tallos_m2_anual", 265.0) or 265.0)
+    duracion_media_sem = round(52.14 / max(0.1, ciclos_anuales), 1)
 
-    return _clean_val({
+    base = {
+        "semana_actual": sem_actual_lbl,
         "ocupacion_fisica": ocupacion_fisica,
         "resumen_maestro": resumen_maestro,
         "area_resumen": {
@@ -131,35 +177,69 @@ def get_capacidad_ocupacion(
             "camas_libres_hoy": round(camas_lib, 1),
         },
         "rotacion": {
-            "ciclos_anuales": float(getattr(sede_info, "ciclos_anuales_promedio", 3.5)),
-            "meta_tallos_m2": float(getattr(sede_info, "meta_tallos_m2_anual", 265.0)),
+            "ciclos_anuales": ciclos_anuales,
+            "meta_tallos_m2": meta_tallos_m2,
+            "duracion_media_sem": duracion_media_sem,
         },
+        "censo_totales": censo_totales,
         "censo_bloques": df_censo,
         "ocupacion_52w": df_52w,
-        "catalogo_camas": df_maestro,
-        "total_catalogo": len(df_maestro) if isinstance(df_maestro, pd.DataFrame) else 0,
+        "df_maestro": df_maestro,
+    }
+    with _CAPACIDAD_LOCK:
+        _CAPACIDAD_CACHE["base"] = (time.monotonic(), base)
+    return base
+
+
+@router.get("/api/capacidad/ocupacion")
+def get_capacidad_ocupacion(
+    bloque: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    base = _obtener_capacidad_base(db)
+    df_maestro = base["df_maestro"]
+    if bloque and isinstance(df_maestro, pd.DataFrame) and not df_maestro.empty and "Bloque" in df_maestro.columns:
+        df_cat = df_maestro[df_maestro["Bloque"].astype(str) == str(bloque)]
+    else:
+        df_cat = df_maestro
+
+    return _clean_val({
+        "semana_actual": base["semana_actual"],
+        "ocupacion_fisica": base["ocupacion_fisica"],
+        "resumen_maestro": base["resumen_maestro"],
+        "area_resumen": base["area_resumen"],
+        "rotacion": base["rotacion"],
+        "censo_totales": base["censo_totales"],
+        "censo_bloques": base["censo_bloques"],
+        "ocupacion_52w": base["ocupacion_52w"],
+        "catalogo_camas": df_cat,
+        "total_catalogo": len(df_cat) if isinstance(df_cat, pd.DataFrame) else 0,
     })
 
 
 @router.post("/api/capacidad/cama/estado")
 def post_capacidad_cama_estado(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.cache_manager import invalidate_all_sop_caches
     cama_id = str(payload.get("cama_id", "")).strip()
     activa = bool(payload.get("activa", True))
     semana_baja = str(payload.get("semana_baja", "") or "")
     if not cama_id:
         raise HTTPException(status_code=400, detail="cama_id es requerido")
     res = actualizar_cama_maestro(db, cama_id=cama_id, activa=activa, semana_baja=semana_baja)
+    invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resultado": res})
 
 
 @router.post("/api/capacidad/nave/baja")
 def post_capacidad_nave_baja(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.cache_manager import invalidate_all_sop_caches
     bloque = str(payload.get("bloque", "")).strip()
     nave = str(payload.get("nave", "")).strip()
     semana_baja = str(payload.get("semana_baja", "S202648")).strip()
     if not bloque or not nave:
         raise HTTPException(status_code=400, detail="bloque y nave son requeridos")
     res = marcar_nave_baja_maestro(db, bloque=bloque, nave=nave, semana_baja=semana_baja)
+    invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resultado": res})
 
 
@@ -217,7 +297,17 @@ def get_capacidad_cedulas(
     from datetime import timedelta
     from app.services.cedula_service import generar_cedula_html_card, obtener_cedulas_inventario_vivo
 
-    todas = obtener_cedulas_inventario_vivo(db)
+    now = time.monotonic()
+    with _CAPACIDAD_LOCK:
+        hit_ced = _CEDULAS_CACHE.get("all")
+        if hit_ced and (now - hit_ced[0]) < _CAPACIDAD_TTL_SEC:
+            todas = hit_ced[1]
+        else:
+            todas = None
+    if todas is None:
+        todas = obtener_cedulas_inventario_vivo(db)
+        with _CAPACIDAD_LOCK:
+            _CEDULAS_CACHE["all"] = (time.monotonic(), todas)
     fechas = sorted({_fecha_iso(c.get("fecha_siembra")) for c in todas if c.get("fecha_siembra")})
     fecha_min = fechas[0] if fechas else ""
     fecha_max = fechas[-1] if fechas else ""
@@ -276,6 +366,10 @@ def get_capacidad_cedulas(
     return _clean_val({
         "total": len(filtradas),
         "total_inventario": len(todas),
+        "totales": {
+            "lotes": len(filtradas),
+            "plantas": sum(int(c.get("plantas") or 0) for c in filtradas),
+        },
         "bloques": bloques,
         "variedades": variedades,
         "fecha_min": fecha_min,
@@ -330,9 +424,11 @@ async def post_capacidad_siembra_upload(file: UploadFile = File(...)):
         with open(siembra_path, "wb") as f:
             f.write(content)
         from app.services.ingestar_siembra_service import ingestar_siembra_actual
+        from app.core.cache_manager import invalidate_all_sop_caches
         ingestar_siembra_actual(str(siembra_path))
         with open(data_dir / "siembra_upload_meta.json", "w", encoding="utf-8") as fh:
             json.dump({"archivo": file.filename, "fecha_carga": datetime.now().strftime("%Y-%m-%d %H:%M")}, fh)
+        invalidate_all_sop_caches()
         return _clean_val({"ok": True, "archivo": file.filename})
     except HTTPException:
         raise

@@ -2,6 +2,8 @@ from fastapi import APIRouter
 from datetime import date
 import io
 import logging
+import threading
+import time
 from typing import Optional
 from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
 import pandas as pd
@@ -22,6 +24,20 @@ from api.deps import (
 router = APIRouter()
 
 _ACTAS_PLAN_CACHE: dict = {}
+_ACTAS_DATA_CACHE: dict[str, tuple[float, dict]] = {}
+_CORTE_DIARIO_CACHE: dict[tuple[str, str, str], tuple[float, dict]] = {}
+_CURVAS_CACHE: dict[tuple[str, str, str, str], tuple[float, dict]] = {}
+_CCA_LOCK = threading.Lock()
+_CCA_TTL_SEC = 120.0
+
+
+def limpiar_cache_corte_curvas_actas() -> None:
+    """Invalida los cachés en memoria de Corte Diario, Curvas y Actas."""
+    with _CCA_LOCK:
+        _CORTE_DIARIO_CACHE.clear()
+        _CURVAS_CACHE.clear()
+        _ACTAS_DATA_CACHE.clear()
+        _ACTAS_PLAN_CACHE.clear()
 
 
 @router.get("/api/corte-diario")
@@ -44,6 +60,14 @@ def get_corte_diario(
         obtener_flores_activas_corte,
         obtener_info_temporada,
     )
+
+    festivos_key = (festivos or "").strip() if festivos is not None else "__default__"
+    cache_key = (str(semana or ""), str(modo), festivos_key)
+    now = time.monotonic()
+    with _CCA_LOCK:
+        hit = _CORTE_DIARIO_CACHE.get(cache_key)
+        if hit and (now - hit[0]) < _CCA_TTL_SEC:
+            return hit[1]
 
     temporadas = cargar_config_temporadas(db=db)
     df_fc = generar_forecast_3_tramos(db, horizonte_semanas=52)
@@ -95,15 +119,28 @@ def get_corte_diario(
 
     try:
         df_plan_app = obtener_plan_aprobado_df(db)
-    except Exception:
+    except Exception as exc:
+        logger.warning("No se pudo cargar plan aprobado en Corte Diario: %s", exc)
         df_plan_app = pd.DataFrame()
     df_res_seasons, kpis_t = consolidar_balance_temporadas(df_fc, df_plan_app, temporadas)
+    tot_temp_plan = 0.0
+    tot_temp_oferta = 0.0
     if isinstance(df_res_seasons, pd.DataFrame) and not df_res_seasons.empty:
         for col in ("Plan de Producción", "Oferta Biológica", "Diferencia"):
             if col in df_res_seasons.columns:
                 df_res_seasons[col] = df_res_seasons[col].round(0)
+        if "Plan de Producción" in df_res_seasons.columns:
+            tot_temp_plan = float(df_res_seasons["Plan de Producción"].sum())
+        if "Oferta Biológica" in df_res_seasons.columns:
+            tot_temp_oferta = float(df_res_seasons["Oferta Biológica"].sum())
+    totales_temporadas = {
+        "plan": round(tot_temp_plan, 0),
+        "oferta": round(tot_temp_oferta, 0),
+        "diff": round(tot_temp_oferta - tot_temp_plan, 0),
+        "cobertura": round((tot_temp_oferta * 100.0 / tot_temp_plan) if tot_temp_plan > 0 else 0.0, 1),
+    }
 
-    return _clean_val({
+    payload = _clean_val({
         "semana_target": semana_target,
         "semanas": sems_h[:24],
         "modo": modo,
@@ -116,25 +153,33 @@ def get_corte_diario(
         "matriz_diaria": df_diario,
         "totales_diario": totales_diario,
         "balance_temporadas": df_res_seasons,
+        "totales_temporadas": totales_temporadas,
         "kpis_temporadas": kpis_t,
         "temporadas": temporadas,
     })
+    with _CCA_LOCK:
+        _CORTE_DIARIO_CACHE[cache_key] = (time.monotonic(), payload)
+    return payload
 
 
 @router.post("/api/corte-diario/temporadas")
 def post_corte_diario_temporadas(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.services.corte_service import guardar_config_temporadas
+    from app.core.cache_manager import invalidate_all_sop_caches
 
     rows = payload.get("temporadas", [])
     guardar_config_temporadas(rows, db=db)
+    invalidate_all_sop_caches()
     return _clean_val({"ok": True, "temporadas": rows})
 
 
 @router.post("/api/corte-diario/temporadas/restaurar")
 def post_corte_diario_temporadas_restaurar(db: Session = Depends(get_db)):
     from app.services.corte_service import cargar_config_temporadas, restaurar_config_temporadas_estandar
+    from app.core.cache_manager import invalidate_all_sop_caches
 
     restaurar_config_temporadas_estandar(db=db)
+    invalidate_all_sop_caches()
     return _clean_val({"ok": True, "temporadas": cargar_config_temporadas(db=db)})
 
 
@@ -149,6 +194,13 @@ def get_curvas(
     from app.services.forecast_service import calcular_curvas_dinamicas
     from app.services.curvas_service import obtener_historico_curvas_df
     from app.services.variedades_inv_service import obtener_sabanas_labores_semanales
+
+    ckey = (str(flor or ""), str(q or ""), str(sem_desde or ""), str(sem_hasta or ""))
+    now = time.monotonic()
+    with _CCA_LOCK:
+        hit = _CURVAS_CACHE.get(ckey)
+        if hit and (now - hit[0]) < _CCA_TTL_SEC:
+            return hit[1]
 
     vars_all = db.query(Variedad).order_by(Variedad.nombre.asc()).all()
     var_flor_map = {v.nombre: (v.flor or "Otro") for v in vars_all}
@@ -359,6 +411,10 @@ def get_curvas(
                     "pct_plantas": round((val / tot_plantas * 100.0) if tot_plantas > 0 else 0.0, 2),
                 })
         causas_list.sort(key=lambda x: x["tallos"], reverse=True)
+        acum_pct = 0.0
+        for c_it in causas_list:
+            acum_pct = min(100.0, acum_pct + float(c_it["pct_perdida"] or 0.0))
+            c_it["acum_pct"] = round(acum_pct, 1)
 
         lotes_df = df_h.sort_values("_fip", ascending=False).head(80)
         lotes_list = [{
@@ -384,7 +440,8 @@ def get_curvas(
     iso = date.today().isocalendar()
     try:
         df_desb, df_arr = obtener_sabanas_labores_semanales(db, iso[1], iso[0])
-    except Exception:
+    except Exception as exc:
+        logger.warning("No se pudo obtener sábanas de labores en Curvas: %s", exc)
         df_desb, df_arr = pd.DataFrame(), pd.DataFrame()
 
     desb_rows = [{
@@ -411,7 +468,7 @@ def get_curvas(
         "libera_sem": bool(r.get("Se Libera Esta Semana")),
     } for _, r in df_arr.iterrows()] if isinstance(df_arr, pd.DataFrame) and not df_arr.empty else []
 
-    return _clean_val({
+    payload = _clean_val({
         "total_variedades": len(analyzed),
         "total_catalogo": len(vars_all),
         "total_filtradas": len(filtered),
@@ -421,6 +478,9 @@ def get_curvas(
         "labores": {"semana": f"S{iso[0]}{iso[1]:02d}", "desbotone": desb_rows, "arranques": arr_rows},
         "perdidas": perdidas,
     })
+    with _CCA_LOCK:
+        _CURVAS_CACHE[ckey] = (time.monotonic(), payload)
+    return payload
 
 
 @router.post("/api/curvas/corte-luz")
@@ -449,6 +509,9 @@ def post_curvas_corte_luz(payload: dict = Body(...), db: Session = Depends(get_d
                 ok = True
         if ok:
             updated += 1
+    if updated > 0:
+        from app.core.cache_manager import invalidate_all_sop_caches
+        invalidate_all_sop_caches()
     return _clean_val({"ok": True, "actualizados": updated})
 
 
@@ -456,7 +519,14 @@ def post_curvas_corte_luz(payload: dict = Body(...), db: Session = Depends(get_d
 def get_actas(db: Session = Depends(get_db)):
     from app.core.config_provider import get_config
     from app.models.models import DistribucionMVA, Variedad
+    from app.services.enraizamiento_service import clasificar_temporada_semana
     from app.services.produccion_service import obtener_resumen_plan_vigente
+
+    now = time.monotonic()
+    with _CCA_LOCK:
+        hit = _ACTAS_DATA_CACHE.get("summary")
+        if hit and (now - hit[0]) < _CCA_TTL_SEC:
+            return hit[1]
 
     resumen = obtener_resumen_plan_vigente(db=db) or {}
     df_plan = resumen.get("df_plan")
@@ -525,8 +595,14 @@ def get_actas(db: Session = Depends(get_db)):
         "color": str(v.color or "").strip(),
     } for v in db.query(Variedad).filter(Variedad.activo == True).order_by(Variedad.nombre.asc()).all() if v.nombre]
 
-    return _clean_val({
+    sv_semanas = [
+        s for s in sems_disp
+        if str(s).isdigit() and "valentin" in clasificar_temporada_semana(int(s)).lower()
+    ]
+
+    payload = _clean_val({
         "sem_actual_num": sem_actual_num,
+        "sv_semanas": sv_semanas,
         "kpis": {
             "activo": bool(resumen.get("activo", False)),
             "num_semanas": int(resumen.get("num_semanas", len(sems_disp)) or 0),
@@ -545,7 +621,7 @@ def get_actas(db: Session = Depends(get_db)):
         "muestra_plan": muestra,
         "mva": {
             "kpis": {
-                "tipos_activos": len({r.flor for r in dist_records if r.flor}) or 3,
+                "tipos_activos": len({r.flor for r in dist_records if r.flor}),
                 "variedades_mva": len({r.variedad_nombre for r in dist_records if r.variedad_nombre}),
                 "desbalances": desbalances,
                 "temporadas_count": len(temporadas),
@@ -555,15 +631,20 @@ def get_actas(db: Session = Depends(get_db)):
             "catalogo_variedades": vars_catalogo,
         },
     })
+    with _CCA_LOCK:
+        _ACTAS_DATA_CACHE["summary"] = (time.monotonic(), payload)
+    return payload
 
 
 @router.post("/api/actas/redistribuir")
 def post_actas_redistribuir(db: Session = Depends(get_db)):
+    from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.produccion_service import redistribuir_plan_produccion_con_mva
 
     res = redistribuir_plan_produccion_con_mva(db)
     if res.get("status") != "success":
         raise HTTPException(status_code=400, detail=res.get("message", "Error redistribuyendo plan"))
+    invalidate_all_sop_caches()
     return _clean_val(res)
 
 
@@ -640,6 +721,8 @@ def post_actas_plan_guardar(payload: dict = Body(default={}), db: Session = Depe
         actualizar_detallado=False,
     )
     _ACTAS_PLAN_CACHE.pop("latest", None)
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resultado": res_sync, "resumen_meta": resumen_meta})
 
 
@@ -727,6 +810,8 @@ def post_actas_mva_guardar(payload: dict = Body(...), db: Session = Depends(get_
                 by_key[(temp, flor, color, var_nom)] = nuevo
             actualizados += 1
     db.commit()
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     return {"ok": True, "actualizados": actualizados}
 
 
@@ -743,6 +828,8 @@ def post_actas_variedad_crear(payload: dict = Body(...), db: Session = Depends(g
         raise HTTPException(status_code=400, detail="Esa variedad ya existe en el catálogo.")
     db.add(Variedad(nombre=nombre, flor=flor, color=color, dia_inicio=77, dia_pico=84, dias_desb=45, aprov_pp=0.85, c1=0.40, c2=0.60, activo=True))
     db.commit()
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     return {"ok": True, "nombre": nombre}
 
 
@@ -765,6 +852,8 @@ def post_actas_temporada_crear(payload: dict = Body(...), db: Session = Depends(
             variedad_nombre=br.variedad_nombre, porcentaje=br.porcentaje,
         ))
     db.commit()
+    from app.core.cache_manager import invalidate_all_sop_caches
+    invalidate_all_sop_caches()
     return {"ok": True, "temporada": nueva, "registros": len(base_recs)}
 
 
