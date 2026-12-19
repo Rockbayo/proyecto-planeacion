@@ -14,12 +14,12 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
       <div class="login-card">
         <div class="login-brand">
           @if (api.brand()?.logo_disponible) {
-            <div class="hex-box" style="background:#fff; border-radius:10px; padding:4px; overflow:hidden;">
-              <img [src]="api.brand()!.logo_url" alt="Logo Empresa" style="width:36px; height:36px; object-fit:contain; display:block;" />
+            <div class="hex-box" style="background:#fff; border-radius:12px; padding:4px; overflow:hidden;">
+              <img [src]="api.brand()!.logo_url" alt="Logo Empresa" style="width:44px; height:44px; object-fit:contain; display:block;" />
             </div>
           } @else {
             <div class="hex-box" style="background:transparent; padding:0;">
-              <app-terraplan-logo [size]="38" />
+              <app-terraplan-logo [size]="48" />
             </div>
           }
           <div>
@@ -69,14 +69,16 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
     }
     .login-brand {
       display: flex;
+      flex-direction: column;
       align-items: center;
-      gap: 12px;
+      text-align: center;
+      gap: 10px;
       margin-bottom: 22px;
       h1 { margin: 0; font-size: 18px; font-weight: 700; color: var(--apex-fg); }
-      p { margin: 2px 0 0; font-size: 11px; color: var(--apex-muted-fg); }
+      p { margin: 3px 0 0; font-size: 11px; color: var(--apex-muted-fg); }
     }
     .hex-box {
-      width: 44px; height: 44px; border-radius: 10px; background: #fff;
+      width: 52px; height: 52px; border-radius: 12px; background: #fff;
       display: grid; place-items: center; flex-shrink: 0;
     }
     .login-form { display: flex; flex-direction: column; gap: 14px; }
@@ -93,7 +95,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
       background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5;
     }
     .login-btn { width: 100%; padding: 10px; font-size: 13.5px; margin-top: 4px; justify-content: center; }
-    .login-credit { text-align: center; font-size: 11px; color: #94a3b8; margin-top: 8px; strong { color: #e2e8f0; } }
+    .login-credit { text-align: center; font-size: 11px; color: var(--apex-muted-fg); margin-top: 8px; strong { color: var(--apex-fg); font-weight: 600; } }
   `]
 })
 export class LoginComponent implements OnInit {
