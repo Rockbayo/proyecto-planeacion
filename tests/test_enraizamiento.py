@@ -1,0 +1,62 @@
+import json
+import time
+
+from app.core.cache_manager import invalidate_all_sop_caches
+from app.core.database import SessionLocal
+from api.routers.enraizamiento_router import (
+    get_enraizamiento,
+    get_enraizamiento_plano,
+    get_enraizamiento_trasplante,
+)
+
+
+def test_enraizamiento_resumen_cache_e_integridad():
+    db = SessionLocal()
+    try:
+        invalidate_all_sop_caches()
+        res = get_enraizamiento(db)
+        json.dumps(res, allow_nan=False)
+        assert "kpis" in res
+
+        t0 = time.perf_counter()
+        res2 = get_enraizamiento(db)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        json.dumps(res2, allow_nan=False)
+        assert elapsed_ms < 25.0
+    finally:
+        invalidate_all_sop_caches()
+        db.close()
+
+
+def test_enraizamiento_plano_y_semaforos():
+    db = SessionLocal()
+    try:
+        plano = get_enraizamiento_plano(
+            semana=None,
+            op_fijos=None,
+            op_refuerzo=None,
+            op_aprendizaje=None,
+            rend_fijo=None,
+            rend_refuerzo=None,
+            rend_aprendizaje=None,
+            modo_plan="Normal (Según Plan Semanal)",
+            factor_expansion=1.0,
+            correr_variedades=True,
+            base_capacidad="std_5200",
+            recargar_inv=False,
+            recargar_ejec=False,
+            db=db,
+        )
+        json.dumps(plano, allow_nan=False)
+
+        assert plano["constantes"]["esquejes_por_bandeja"] == 112
+        assert plano["constantes"]["esquejes_por_cama"] == 5200
+        assert plano["kpis_tab1"]["saldo_status"] in {"optimal", "critical"}
+        assert plano["kpis_tab3"]["cumplimiento_status"] in {"optimal", "warning"}
+        assert "plano_totales" in plano
+
+        tr = get_enraizamiento_trasplante(semana=plano["semana"], db=db)
+        json.dumps(tr, allow_nan=False)
+    finally:
+        invalidate_all_sop_caches()
+        db.close()

@@ -1,0 +1,27 @@
+import json
+import time
+
+from app.core.cache_manager import invalidate_all_sop_caches
+from app.core.database import SessionLocal
+from api.routers.admin_router import get_usuarios_rbac
+
+
+def test_usuarios_rbac_kpis_y_cache():
+    db = SessionLocal()
+    try:
+        invalidate_all_sop_caches()
+        res = get_usuarios_rbac(db)
+        json.dumps(res, allow_nan=False)
+
+        assert "kpis" in res
+        assert res["kpis"]["total_cuentas"] == len(res["usuarios"])
+        assert "roles_asignables" in res
+
+        t0 = time.perf_counter()
+        res2 = get_usuarios_rbac(db)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        json.dumps(res2, allow_nan=False)
+        assert elapsed_ms < 25.0
+    finally:
+        invalidate_all_sop_caches()
+        db.close()
