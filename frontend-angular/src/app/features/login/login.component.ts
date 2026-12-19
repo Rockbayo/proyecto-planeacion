@@ -14,18 +14,19 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
       <div class="login-card">
         <div class="login-brand">
           @if (api.brand()?.logo_disponible) {
-            <div class="hex-box" style="background:#fff; border-radius:12px; padding:4px; overflow:hidden;">
-              <img [src]="api.brand()!.logo_url" alt="Logo Empresa" style="width:44px; height:44px; object-fit:contain; display:block;" />
+            <div class="brand-logo-hero">
+              <img [src]="api.brand()!.logo_url" alt="Logo Empresa" />
             </div>
+            <p class="brand-sub-only">{{ api.brand()?.app_title || 'Agro-S&OP Intelligence' }}</p>
           } @else {
             <div class="hex-box" style="background:transparent; padding:0;">
-              <app-terraplan-logo [size]="48" />
+              <app-terraplan-logo [size]="60" />
+            </div>
+            <div>
+              <h1>{{ api.brand()?.nombre_comercial || 'TerraPlan' }}</h1>
+              <p>{{ api.brand()?.app_title || 'Agro-S&OP Intelligence' }}</p>
             </div>
           }
-          <div>
-            <h1>{{ api.brand()?.nombre_comercial || 'TerraPlan' }}</h1>
-            <p>{{ api.brand()?.app_title || 'Agro-S&OP Intelligence' }}</p>
-          </div>
         </div>
 
         <form (ngSubmit)="submit()" class="login-form">
@@ -72,13 +73,26 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
       flex-direction: column;
       align-items: center;
       text-align: center;
-      gap: 10px;
+      gap: 8px;
       margin-bottom: 22px;
       h1 { margin: 0; font-size: 18px; font-weight: 700; color: var(--apex-fg); }
-      p { margin: 3px 0 0; font-size: 11px; color: var(--apex-muted-fg); }
+      p { margin: 2px 0 0; font-size: 11.5px; color: var(--apex-muted-fg); letter-spacing: 0.03em; }
     }
+    .brand-logo-hero {
+      width: 100%;
+      max-width: 240px;
+      height: 82px;
+      border-radius: 12px;
+      background: #ffffff;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+    }
+    .brand-sub-only { font-size: 11.5px; font-weight: 500; color: var(--apex-muted-fg); letter-spacing: 0.04em; }
     .hex-box {
-      width: 52px; height: 52px; border-radius: 12px; background: #fff;
+      width: 64px; height: 64px; border-radius: 14px; background: #fff;
       display: grid; place-items: center; flex-shrink: 0;
     }
     .login-form { display: flex; flex-direction: column; gap: 14px; }
