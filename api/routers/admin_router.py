@@ -266,11 +266,17 @@ def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depe
 
 @router.get("/api/brand")
 def get_public_brand(db: Session = Depends(get_db)):
-    from app.models.config_models import TenantBrandConfig
+    from app.models.config_models import SedeConfig, TenantBrandConfig
 
     b = db.query(TenantBrandConfig).first()
+    sedes_map = {}
+    try:
+        for s in db.query(SedeConfig).filter(SedeConfig.activo == 1).all():
+            sedes_map[str(s.codigo).upper()] = str(s.nombre)
+    except Exception:
+        pass
     if not b:
-        return {"razon_social": "Empresa", "nombre_comercial": "Sede Principal", "app_title": "Planning S&OP", "app_subtitle": "Enterprise", "monogram": "SP", "logo_disponible": False, "logo_url": ""}
+        return {"razon_social": "Empresa", "nombre_comercial": "Sede Principal", "app_title": "Planning S&OP", "app_subtitle": "Enterprise", "monogram": "SP", "logo_disponible": False, "logo_url": "", "sedes_map": sedes_map}
     resolved_logo = _resolve_logo_path(b.logo_path)
     has_logo = bool(resolved_logo)
     ver = int(os.path.getmtime(resolved_logo)) if resolved_logo else 0
@@ -282,6 +288,7 @@ def get_public_brand(db: Session = Depends(get_db)):
         "monogram": b.monogram,
         "logo_disponible": has_logo,
         "logo_url": f"/api/parametrizacion/logo?v={ver}" if has_logo else "",
+        "sedes_map": sedes_map,
     })
 
 

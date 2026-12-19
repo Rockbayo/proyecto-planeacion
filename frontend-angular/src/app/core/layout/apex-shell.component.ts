@@ -5,6 +5,7 @@ import { filter } from 'rxjs';
 import { SopApiService } from '../services/sop-api.service';
 import { AuthService } from '../services/auth.service';
 import { ApiCacheService } from '../services/api-cache.service';
+import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
 
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Proyección consolidada en 3 tramos, ocupación y cobertura corto plazo' },
@@ -23,51 +24,25 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 @Component({
   selector: 'app-apex-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent],
   template: `
     <div class="apex-shell" [class.collapsed]="collapsed()">
       <!-- Sidebar oscuro Apex (260px -> 72px) -->
       <aside class="apex-sidebar">
         <div class="brand-row">
-          @if (auth.isSuperAdmin() || !api.brand()?.logo_disponible) {
-            <div class="brand-mark" [title]="auth.isSuperAdmin() ? 'INGOR · Data Science · Demand Planning' : (api.brand()?.razon_social || 'Empresa')">
-              @if (auth.isSuperAdmin()) {
-                <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true">
-                  <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="#0B132B" stroke-width="4.2" stroke-linejoin="round" />
-                  <line x1="17" y1="24" x2="29" y2="17" stroke="#0B132B" stroke-width="2" />
-                  <line x1="17" y1="24" x2="17" y2="39" stroke="#0B132B" stroke-width="2" />
-                  <line x1="17" y1="24" x2="28" y2="31" stroke="#0B132B" stroke-width="2" />
-                  <line x1="29" y1="17" x2="28" y2="31" stroke="#0B132B" stroke-width="2" />
-                  <line x1="29" y1="17" x2="45" y2="44" stroke="#0B132B" stroke-width="2.2" />
-                  <line x1="17" y1="39" x2="28" y2="31" stroke="#0B132B" stroke-width="2" />
-                  <line x1="17" y1="39" x2="29" y2="47" stroke="#0B132B" stroke-width="2" />
-                  <line x1="28" y1="31" x2="29" y2="47" stroke="#0B132B" stroke-width="2" />
-                  <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="3.6" stroke-linecap="round" />
-                  <circle cx="29" cy="17" r="3.4" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
-                  <circle cx="17" cy="24" r="3.2" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
-                  <circle cx="28" cy="31" r="3.2" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
-                  <circle cx="17" cy="39" r="3.2" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
-                  <circle cx="29" cy="47" r="3.4" fill="#EA580C" stroke="#0B132B" stroke-width="1.3" />
-                  <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
-                </svg>
-              } @else {
-                <span class="brand-mono">{{ api.brand()?.monogram || 'SP' }}</span>
-              }
-            </div>
-          } @else {
+          @if (api.brand()?.logo_disponible) {
             <div class="brand-mark brand-logo-box" [title]="api.brand()?.razon_social || 'Empresa'">
               <img [src]="api.brand()!.logo_url" alt="Logo Empresa" class="brand-logo-img" />
+            </div>
+          } @else {
+            <div class="brand-mark brand-terraplan" [title]="api.brand()?.razon_social || 'TerraPlan'">
+              <app-terraplan-logo [size]="34" />
             </div>
           }
           @if (!collapsed()) {
             <div class="brand-text">
-              @if (auth.isSuperAdmin()) {
-                <span class="brand-name">INGOR</span>
-                <span class="brand-sub">DATA SCIENCE · GLOBAL</span>
-              } @else {
-                <span class="brand-name">{{ api.brand()?.nombre_comercial || 'Organización Principal' }}</span>
-                <span class="brand-sub">{{ api.brand()?.app_title || 'Planning S&OP' }}</span>
-              }
+              <span class="brand-name">{{ tenantBrandTitle() }}</span>
+              <span class="brand-sub">{{ tenantBrandSub() }}</span>
             </div>
           }
           <button
@@ -175,18 +150,18 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
           }
         </nav>
 
-        <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" title="Motor S&OP desarrollado por INGOR · Data Science & Demand Planning">
-          <svg viewBox="0 0 64 64" width="16" height="16" aria-hidden="true" style="flex-shrink:0;">
-            <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="#94a3b8" stroke-width="4.2" stroke-linejoin="round" />
-            <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="4" stroke-linecap="round" />
-            <circle cx="29" cy="17" r="3.4" fill="#EA580C" />
-            <circle cx="17" cy="39" r="3.2" fill="#EA580C" />
-            <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
-          </svg>
+        <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" [title]="collapsed() ? (api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro') : 'Motor S&OP desarrollado por INGOR · Data Science & Demand Planning'">
           @if (!collapsed()) {
-            <div class="sbf-text">
-              <span class="sbf-title">Powered by <strong>INGOR</strong></span>
-              <span class="sbf-sub">Data Science · S&amp;OP</span>
+            <svg viewBox="0 0 64 64" width="14" height="14" aria-hidden="true" style="flex-shrink:0; opacity:0.65;">
+              <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linejoin="round" />
+              <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="4" stroke-linecap="round" />
+              <circle cx="29" cy="17" r="3.4" fill="#EA580C" />
+              <circle cx="17" cy="39" r="3.2" fill="#EA580C" />
+              <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
+            </svg>
+            <div class="sbf-text" style="opacity:0.72;">
+              <span class="sbf-title" style="font-size:10px; font-weight:500;">Powered by <strong style="font-weight:600;">INGOR</strong></span>
+              <span class="sbf-sub" style="font-size:9px; opacity:0.75;">Data Science · S&amp;OP</span>
             </div>
           }
           <button type="button" class="theme-mini-btn" (click)="api.toggleTheme()" [title]="api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'">
@@ -278,6 +253,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       place-items: center;
       flex-shrink: 0;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      &.brand-terraplan { background: transparent; box-shadow: none; }
     }
 
     .brand-text {
@@ -507,6 +483,23 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly activeMeta = computed(() => MODULE_META[this.currentPath()] ?? { title: 'Planeación S&OP', subtitle: '' });
   private idleTimer: any = null;
   private heartbeatTimer: any = null;
+  readonly tenantBrandTitle = computed(() => {
+    const sede = (this.auth.user()?.sede_codigo || 'ALL').toUpperCase();
+    const map = this.api.brand()?.sedes_map || {};
+    if (sede !== 'ALL') {
+      return map[sede] || `Finca ${sede}`;
+    }
+    return this.api.brand()?.nombre_comercial || 'TerraPlan';
+  });
+
+  readonly tenantBrandSub = computed(() => {
+    const sede = (this.auth.user()?.sede_codigo || 'ALL').toUpperCase();
+    if (sede !== 'ALL') {
+      return `Sede ${sede} · Planning S&OP`;
+    }
+    return this.api.brand()?.app_title || 'Planning S&OP';
+  });
+
   private readonly resetIdle = () => {
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => this.auth.logout(), 600_000);

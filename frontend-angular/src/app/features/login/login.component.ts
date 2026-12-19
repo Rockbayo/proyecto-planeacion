@@ -3,11 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { SopApiService } from '../../core/services/sop-api.service';
+import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, TerraPlanLogoComponent],
   template: `
     <div class="login-wrap">
       <div class="login-card">
@@ -17,19 +18,13 @@ import { SopApiService } from '../../core/services/sop-api.service';
               <img [src]="api.brand()!.logo_url" alt="Logo Empresa" style="width:36px; height:36px; object-fit:contain; display:block;" />
             </div>
           } @else {
-            <div class="hex-box">
-              <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-                <polygon points="18,2 32,10 32,26 18,34 4,26 4,10" stroke="#0b132b" stroke-width="2.4" fill="#ffffff"/>
-                <path d="M10 23C14 23 18 19 25 11" stroke="#f97316" stroke-width="2.4" stroke-linecap="round"/>
-                <circle cx="12" cy="12" r="2.2" fill="#f97316" stroke="#0b132b" stroke-width="1.2"/>
-                <circle cx="12" cy="23" r="2.2" fill="#f97316" stroke="#0b132b" stroke-width="1.2"/>
-                <circle cx="20" cy="17" r="2.2" fill="#f97316" stroke="#0b132b" stroke-width="1.2"/>
-              </svg>
+            <div class="hex-box" style="background:transparent; padding:0;">
+              <app-terraplan-logo [size]="38" />
             </div>
           }
           <div>
-            <h1>{{ api.brand()?.nombre_comercial || 'INGOR Planning S&OP' }}</h1>
-            <p>{{ api.brand()?.app_title || 'Data Science · Demand Planning' }}</p>
+            <h1>{{ api.brand()?.nombre_comercial || 'TerraPlan' }}</h1>
+            <p>{{ api.brand()?.app_title || 'Agri-S&OP Intelligence' }}</p>
           </div>
         </div>
 
@@ -50,7 +45,7 @@ import { SopApiService } from '../../core/services/sop-api.service';
           <button type="submit" class="apex-btn apex-btn-primary login-btn" [disabled]="loading()">
             {{ loading() ? 'Validando acceso...' : 'Ingresar al Sistema S&OP' }}
           </button>
-          <div class="login-credit">Powered by <strong>INGOR</strong> · Data Science &amp; Demand Planning</div>
+          <div class="login-credit" style="opacity:0.72;">Powered by <strong>INGOR</strong> · Data Science &amp; Demand Planning</div>
         </form>
       </div>
     </div>
