@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, of, switchMap, tap } from 'rxjs';
+import { Subject, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -591,19 +591,11 @@ export class PrecisionCalibracionComponent implements OnInit {
 
   private readonly load$ = new Subject<string>();
   private readonly loadPlano$ = new Subject<void>();
-  private readonly precisionCache = new Map<string, any>();
 
   constructor() {
     this.load$
       .pipe(
-        switchMap((flor) => {
-          const key = flor || '__all__';
-          const cached = this.precisionCache.get(key);
-          if (cached) return of(cached);
-          return this.api.getM02Precision(flor || undefined).pipe(
-            tap((res) => this.precisionCache.set(key, res)),
-          );
-        }),
+        switchMap((flor) => this.api.getM02Precision(flor || undefined)),
         takeUntilDestroyed(),
       )
       .subscribe((res: any) => this.data.set(res));
@@ -717,7 +709,6 @@ export class PrecisionCalibracionComponent implements OnInit {
         this.pilotoCargado.set(true);
         const base = res.mensaje || `Camas Piloto integradas: ${res.archivo}`;
         this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
-        this.precisionCache.clear();
         this.cargar();
       },
       error: () => this.uploadMsg.set('Error al procesar Camas Piloto'),
@@ -732,7 +723,6 @@ export class PrecisionCalibracionComponent implements OnInit {
         const concOk = Array.isArray(res.conciliacion_per4) && res.conciliacion_per4.some((c: any) => c?.status === 'success');
         const base = concOk ? `Ingesta completada: ${res.archivo} · PER4 conciliado` : `Ingesta completada: ${res.archivo}`;
         this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
-        this.precisionCache.clear();
         this.cargar();
       },
       error: () => this.uploadMsg.set('Error al procesar archivo Excel'),
@@ -746,7 +736,6 @@ export class PrecisionCalibracionComponent implements OnInit {
       next: () => {
         this.calLoading.set(false);
         this.uploadMsg.set('Calibración ML guardada en SQLite');
-        this.precisionCache.clear();
         this.cargar();
       },
       error: () => {

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiCacheService } from './api-cache.service';
+import { AuthService } from './auth.service';
 import {
   CapacidadOcupacionResponse,
   M01DashboardResponse,
@@ -13,6 +14,7 @@ import {
 export class SopApiService {
   private readonly http = inject(HttpClient);
   private readonly cache = inject(ApiCacheService);
+  private readonly auth = inject(AuthService);
   private readonly baseUrl = '/api';
 
   private cachedGet<T>(url: string): Observable<T> {
@@ -23,7 +25,6 @@ export class SopApiService {
 
   // Estado global de presentación (Signals)
   readonly sedeId = signal<string>('CH');
-  readonly cultivo = signal<string>('Crisantemo');
   readonly darkMode = signal<boolean>(SopApiService.readInitialDark());
   readonly brand = signal<any>(null);
 
@@ -40,7 +41,7 @@ export class SopApiService {
   }
 
   loadBrand(): void {
-    this.http.get<any>(`${this.baseUrl}/brand`).subscribe({
+    this.cachedGet<any>(`${this.baseUrl}/brand`).subscribe({
       next: b => {
         this.brand.set(b);
         if (b) {
@@ -143,13 +144,6 @@ export class SopApiService {
     );
   }
 
-  sellarSnapshotPer4(): Observable<{ ok: boolean; resultado: any }> {
-    return this.http.post<{ ok: boolean; resultado: any }>(
-      `${this.baseUrl}/m03/snapshot/sellar`,
-      {}
-    );
-  }
-
   getCapacidadOcupacion(bloque?: string): Observable<CapacidadOcupacionResponse> {
     const qs = bloque ? `?bloque=${encodeURIComponent(bloque)}` : '';
     return this.cachedGet<CapacidadOcupacionResponse>(
@@ -209,12 +203,6 @@ export class SopApiService {
     return this.cachedGet<any>(`${this.baseUrl}/enraizamiento`);
   }
 
-  uploadEnraizamientoEjecucion(file: File): Observable<any> {
-    const form = new FormData();
-    form.append('file', file);
-    return this.http.post<any>(`${this.baseUrl}/enraizamiento/upload`, form);
-  }
-
   getEnraizamientoPlano(semana?: string, opts?: Record<string, string | number | boolean>): Observable<any> {
     const params = new URLSearchParams();
     if (semana) params.set('semana', semana);
@@ -252,10 +240,6 @@ export class SopApiService {
 
   guardarInventarioEnraizamiento(semana: string, rows: any[]): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/enraizamiento/inventario/guardar`, { semana, rows });
-  }
-
-  compensarInventarioEnraizamiento(semana: string, rows: any[]): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/enraizamiento/inventario/compensar`, { semana, rows });
   }
 
   guardarEjecucionEnraizamiento(semana: string, rows: any[]): Observable<any> {
@@ -366,10 +350,6 @@ export class SopApiService {
     return this.cachedGet<any>(`${this.baseUrl}/actas`);
   }
 
-  redistribuirPlanMva(): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/actas/redistribuir`, {});
-  }
-
   uploadActasPlan(file: File): Observable<any> {
     const form = new FormData();
     form.append('file', file);
@@ -402,10 +382,6 @@ export class SopApiService {
   getParametrizacion(sede?: string): Observable<any> {
     const qs = sede ? `?sede=${encodeURIComponent(sede)}` : '';
     return this.cachedGet<any>(`${this.baseUrl}/parametrizacion${qs}`);
-  }
-
-  guardarConfigCapacidad(metaFinca: Record<string, number>): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/parametrizacion/capacidad`, metaFinca);
   }
 
   guardarIdentidadParam(payload: Record<string, any>): Observable<any> {
@@ -443,7 +419,7 @@ export class SopApiService {
   }
 
   getBackupUrl(): string {
-    const tok = (() => { try { return localStorage.getItem('ingor_sop_token') || ''; } catch { return ''; } })();
+    const tok = this.auth.token() || '';
     return tok ? `${this.baseUrl}/parametrizacion/backup?token=${encodeURIComponent(tok)}` : `${this.baseUrl}/parametrizacion/backup`;
   }
 

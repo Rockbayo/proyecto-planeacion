@@ -2,7 +2,7 @@ import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } fr
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
-import { Subject, of, switchMap, tap } from 'rxjs';
+import { Subject, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
@@ -507,7 +507,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         <td class="num">{{ fmtDec1(m['horas_disponibles']) }}</td>
                         <td class="num">{{ fmtDec1(m['operarios_requeridos']) }}</td>
                         <td class="num">{{ fmtInt(m['operarios_fijos']) }}</td>
-                        <td class="num" [class.pos-val]="+m['brecha_operarios'] >= 0" [class.neg-val]="+m['brecha_operarios'] < 0">
+                        <td class="num" [style.color]="+m['brecha_operarios'] >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
                           {{ +m['brecha_operarios'] > 0 ? '+' : '' }}{{ fmtDec1(m['brecha_operarios']) }}
                         </td>
                         <td>
@@ -832,17 +832,11 @@ export class EnraizamientoComponent implements OnInit {
   private readonly loadPlano$ = new Subject<{ sem?: string; recargarInv: boolean; recargarEjec: boolean }>();
   private readonly loadTrasplante$ = new Subject<string | undefined>();
   private readonly loadHist$ = new Subject<string>();
-  private readonly planoCache = new Map<string, any>();
 
   constructor() {
     this.loadPlano$
       .pipe(
         switchMap(({ sem, recargarInv, recargarEjec }) => {
-          const cacheKey = sem || '__default__';
-          if (!recargarInv && !recargarEjec) {
-            const cached = this.planoCache.get(cacheKey);
-            if (cached) return of({ res: cached, recargarInv, recargarEjec });
-          }
           const opts: Record<string, string | number | boolean> = {
             op_fijos: this.opFijos,
             op_refuerzo: this.opRefuerzo,
@@ -854,12 +848,6 @@ export class EnraizamientoComponent implements OnInit {
           if (recargarInv) opts['recargar_inv'] = true;
           if (recargarEjec) opts['recargar_ejec'] = true;
           return this.api.getEnraizamientoPlano(sem || undefined, opts).pipe(
-            tap((res) => {
-              if (!recargarInv && !recargarEjec && res?.semana) {
-                this.planoCache.set(String(res.semana), res);
-                if (!sem) this.planoCache.set('__default__', res);
-              }
-            }),
             switchMap((res) => of({ res, recargarInv, recargarEjec })),
           );
         }),
@@ -1007,11 +995,10 @@ export class EnraizamientoComponent implements OnInit {
     this.api.guardarInventarioEnraizamiento(this.semSel(), this.invEdit()).subscribe({
       next: () => {
         this.saving.set(false);
-        this.msg.set('Inventario guardado en SQLite');
-        this.planoCache.clear();
+        this.setMsg('Inventario guardado en SQLite');
         this.cargarPlano(this.semSel());
       },
-      error: () => { this.saving.set(false); this.msg.set('Error al guardar inventario'); },
+      error: () => { this.saving.set(false); this.setMsg('Error al guardar inventario'); },
     });
   }
 
@@ -1020,11 +1007,10 @@ export class EnraizamientoComponent implements OnInit {
     this.api.fijarPlanoEnraizamiento(this.semSel()).subscribe({
       next: () => {
         this.saving.set(false);
-        this.msg.set('Plano fijado y congelado');
-        this.planoCache.clear();
+        this.setMsg('Plano fijado y congelado');
         this.cargarPlano(this.semSel());
       },
-      error: (err) => { this.saving.set(false); this.msg.set(err?.error?.detail || 'Error al fijar plano'); },
+      error: (err) => { this.saving.set(false); this.setMsg(err?.error?.detail || 'Error al fijar plano'); },
     });
   }
 
@@ -1034,11 +1020,10 @@ export class EnraizamientoComponent implements OnInit {
       next: () => {
         this.saving.set(false);
         this.ejecEditMode.set(false);
-        this.msg.set('Plano reabierto en modo borrador');
-        this.planoCache.clear();
+        this.setMsg('Plano reabierto en modo borrador');
         this.cargarPlano(this.semSel());
       },
-      error: (err) => { this.saving.set(false); this.msg.set(err?.error?.detail || 'No se pudo reabrir'); },
+      error: (err) => { this.saving.set(false); this.setMsg(err?.error?.detail || 'No se pudo reabrir'); },
     });
   }
 
@@ -1047,12 +1032,11 @@ export class EnraizamientoComponent implements OnInit {
     this.api.guardarEjecucionEnraizamiento(this.semSel(), this.ejecEdit()).subscribe({
       next: () => {
         this.saving.set(false);
-        this.msg.set('Ejecución guardada en SQLite');
-        this.planoCache.clear();
+        this.setMsg('Ejecución guardada en SQLite');
         this.cargarPlano(this.semSel());
         this.api.getEnraizamiento().subscribe(res => this.data.set(res));
       },
-      error: (err) => { this.saving.set(false); this.msg.set(err?.error?.detail || 'Error al guardar ejecución'); },
+      error: (err) => { this.saving.set(false); this.setMsg(err?.error?.detail || 'Error al guardar ejecución'); },
     });
   }
 
@@ -1065,7 +1049,6 @@ export class EnraizamientoComponent implements OnInit {
       next: () => {
         this.saving.set(false);
         this.setMsg('Semana aprobada e inventario descontado');
-        this.planoCache.clear();
         this.cargarPlano(this.semSel());
         this.api.getEnraizamiento().subscribe(res => this.data.set(res));
       },
@@ -1112,7 +1095,6 @@ export class EnraizamientoComponent implements OnInit {
         this.pdfSafeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl));
         this.pdfModalOpen.set(true);
         if (tipo === 'enraizamiento') {
-          this.planoCache.clear();
           this.cargarPlano(this.semSel());
         }
       },

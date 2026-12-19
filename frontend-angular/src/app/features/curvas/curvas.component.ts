@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Subject, catchError, of, switchMap, tap } from 'rxjs';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
@@ -405,7 +405,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; overflow: hidden; }
-    .head-actions { display: flex; align-items: center; gap: 10px; }
     .subtabs-wrap {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
@@ -472,7 +471,6 @@ export class CurvasComponent implements OnInit {
   readonly query = signal('');
   readonly laborQuery = signal('');
   readonly perdQuery = signal('');
-  readonly florAnalisis = signal('');
   readonly semDesde = signal('');
   readonly semHasta = signal('');
   readonly errorMsg = signal('');
@@ -731,28 +729,18 @@ export class CurvasComponent implements OnInit {
   });
 
   private readonly load$ = new Subject<{ desde: string; hasta: string }>();
-  private readonly cache = new Map<string, any>();
 
   constructor() {
     this.load$
       .pipe(
-        switchMap(({ desde, hasta }) => {
-          const key = `${desde}|${hasta}`;
-          const cached = this.cache.get(key);
-          if (cached) return of(cached);
-          return this.api.getCurvas(undefined, undefined, desde || undefined, hasta || undefined).pipe(
-            tap((res) => {
-              this.cache.set(key, res);
-              if (!desde && !hasta && res?.analisis?.sem_desde && res?.analisis?.sem_hasta) {
-                this.cache.set(`${res.analisis.sem_desde}|${res.analisis.sem_hasta}`, res);
-              }
-            }),
+        switchMap(({ desde, hasta }) =>
+          this.api.getCurvas(undefined, undefined, desde || undefined, hasta || undefined).pipe(
             catchError(() => {
               this.errorMsg.set('No se pudo cargar el módulo de curvas. Verifica que el backend FastAPI esté activo.');
               return of(null);
             }),
-          );
-        }),
+          ),
+        ),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
@@ -821,7 +809,6 @@ export class CurvasComponent implements OnInit {
         this.catEditMode.set(false);
         this.saveMsg.set(`Corte luz actualizado (${res?.actualizados || cambios.length})`);
         setTimeout(() => this.saveMsg.set(''), 3000);
-        this.cache.clear();
         this.cargar();
       },
       error: () => {

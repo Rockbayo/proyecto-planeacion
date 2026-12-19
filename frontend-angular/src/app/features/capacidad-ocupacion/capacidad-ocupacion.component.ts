@@ -448,7 +448,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       flex: 1;
       min-height: 0;
     }
-    .section-gap { margin-top: 10px; }
     .censo-card {
       padding: 12px 16px;
       flex: 1;
@@ -532,15 +531,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       gap: 10px; padding: 6px; background: var(--apex-muted); border-radius: 8px;
       align-content: start;
     }
-    .ced-card {
-      background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 6px;
-      padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 11px;
-    }
-    .ced-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; }
-    .ced-head strong { font-size: 13px; letter-spacing: 0.02em; }
-    .ced-var { font-size: 12px; font-weight: 700; color: #0f172a; small { font-weight: 500; color: #475569; } }
-    .ced-meta { display: flex; justify-content: space-between; color: #334155; }
-    .ced-hitos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; font-size: 10px; background: #f8fafc; padding: 4px 6px; border-radius: 4px; color: #334155; }
   `]
 })
 export class CapacidadOcupacionComponent implements OnInit {

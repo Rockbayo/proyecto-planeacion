@@ -92,7 +92,6 @@ export class KpiCardComponent implements OnChanges {
   @Input({ required: true }) value!: string;
   @Input() subtitle = '';
   @Input() delta = '';
-  @Input() badgeLabel = '';
   @Input() status: IbcsStatus = 'optimal';
   @Input() icon = '◈';
   @Input() accent = '#10b981';

@@ -486,18 +486,6 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       text-overflow: ellipsis;
     }
 
-    .icon-btn {
-      width: 36px;
-      height: 36px;
-      border-radius: var(--apex-radius-sm);
-      border: 1px solid var(--apex-border);
-      background: var(--apex-card);
-      color: var(--apex-fg);
-      cursor: pointer;
-      font-size: 15px;
-      &:hover { background: var(--apex-muted); }
-    }
-
     .apex-canvas {
       padding: var(--apex-canvas-padding);
       min-width: 0;

@@ -31,7 +31,6 @@ export const routes: Routes = [
         data: { module: 'Precisión y Calibración S&OP' },
         loadComponent: () => import('./features/precision-calibracion/precision-calibracion.component').then(m => m.PrecisionCalibracionComponent),
       },
-      { path: 'precision', redirectTo: 'precision-calibracion', pathMatch: 'full' },
       {
         path: 'capacidad-ocupacion',
         canActivate: [authGuard],

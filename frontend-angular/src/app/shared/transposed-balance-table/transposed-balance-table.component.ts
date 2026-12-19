@@ -1,6 +1,6 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, OnChanges } from '@angular/core';
 import { SerieSemanalItem } from '../../core/models/sop.model';
-import { fmtInt, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
+import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '../../core/utils/formatters';
 
 @Component({
   selector: 'app-transposed-balance-table',
@@ -22,38 +22,38 @@ import { fmtInt, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
           }
 
           <div class="row-label"><i class="dot" style="background:#60a5fa"></i> Cushion</div>
-          <div class="cell total-col tabular-nums">{{ fmtInt(sumField('oferta_cushion')) }}</div>
+          <div class="cell total-col tabular-nums">{{ fmtInt(totales.cushion) }}</div>
           @for (item of series; track item.semana) {
             <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_cushion || 0) }}</div>
           }
 
           <div class="row-label"><i class="dot" style="background:#f59e0b"></i> Daisy</div>
-          <div class="cell total-col tabular-nums">{{ fmtInt(sumField('oferta_daisy')) }}</div>
+          <div class="cell total-col tabular-nums">{{ fmtInt(totales.daisy) }}</div>
           @for (item of series; track item.semana) {
             <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_daisy || 0) }}</div>
           }
 
           <div class="row-label"><i class="dot" style="background:#f97316"></i> Novelty</div>
-          <div class="cell total-col tabular-nums">{{ fmtInt(sumField('oferta_novelty')) }}</div>
+          <div class="cell total-col tabular-nums">{{ fmtInt(totales.novelty) }}</div>
           @for (item of series; track item.semana) {
             <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_novelty || 0) }}</div>
           }
 
           <div class="row-label strong">Oferta Total</div>
-          <div class="cell strong total-col tabular-nums">{{ fmtInt(sumField('oferta_total')) }}</div>
+          <div class="cell strong total-col tabular-nums">{{ fmtInt(totales.oferta) }}</div>
           @for (item of series; track item.semana) {
             <div class="cell strong tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_total) }}</div>
           }
 
           <div class="row-label">Plan Maestro</div>
-          <div class="cell total-col tabular-nums">{{ fmtInt(sumField('plan_maestro')) }}</div>
+          <div class="cell total-col tabular-nums">{{ fmtInt(totales.plan) }}</div>
           @for (item of series; track item.semana) {
             <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.plan_maestro) }}</div>
           }
 
           <div class="row-label strong">Brecha Neta</div>
-          <div class="cell strong total-col tabular-nums" [class.neg]="sumField('brecha') < 0" [class.pos]="sumField('brecha') >= 0">
-            {{ fmtSignedInt(sumField('brecha')) }}
+          <div class="cell strong total-col tabular-nums" [class.neg]="totales.brecha < 0" [class.pos]="totales.brecha >= 0">
+            {{ fmtSignedInt(totales.brecha) }}
           </div>
           @for (item of series; track item.semana) {
             <div class="cell strong tabular-nums" [class.ref-col]="isActualWeek(item.semana)" [class.neg]="item.brecha < 0" [class.pos]="item.brecha >= 0">
@@ -119,7 +119,6 @@ import { fmtInt, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
       font-weight: 700;
       border-right: 2px solid var(--apex-border);
     }
-    .ref-legend { color: #f97316; font-weight: 700; }
     .ref-col-head {
       background: rgba(249, 115, 22, 0.16) !important;
       color: #fb923c !important;
@@ -129,45 +128,37 @@ import { fmtInt, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
       justify-content: center;
       gap: 4px;
     }
-    .ref-tag {
-      font-size: 8.5px;
-      font-weight: 700;
-      padding: 1px 4px;
-      border-radius: 3px;
-      background: rgba(249, 115, 22, 0.22);
-      color: #fdba74;
-      letter-spacing: 0.04em;
-    }
     .ref-col {
       background: rgba(249, 115, 22, 0.08) !important;
       border-right: 2px solid rgba(249, 115, 22, 0.55) !important;
     }
   `]
 })
-export class TransposedBalanceTableComponent {
+export class TransposedBalanceTableComponent implements OnChanges {
   @Input({ required: true }) series: SerieSemanalItem[] = [];
   @Input() semanaActual?: string;
   readonly fmtInt = fmtInt;
   readonly fmtSem = fmtSem;
   readonly fmtSignedInt = fmtSignedInt;
 
-  private currentIsoWeek(): string {
-    const now = new Date();
-    const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-    const dayNum = d.getUTCDay() || 7;
-    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-    return `S${d.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
+  private refWeek = currentIsoWeek();
+  totales = { cushion: 0, daisy: 0, novelty: 0, oferta: 0, plan: 0, brecha: 0 };
+
+  ngOnChanges(): void {
+    this.refWeek = (this.semanaActual || currentIsoWeek()).replace(/^s/i, 'S').trim();
+    let cushion = 0, daisy = 0, novelty = 0, oferta = 0, plan = 0, brecha = 0;
+    for (const item of this.series || []) {
+      cushion += Number(item.oferta_cushion ?? 0);
+      daisy += Number(item.oferta_daisy ?? 0);
+      novelty += Number(item.oferta_novelty ?? 0);
+      oferta += Number(item.oferta_total ?? 0);
+      plan += Number(item.plan_maestro ?? 0);
+      brecha += Number(item.brecha ?? 0);
+    }
+    this.totales = { cushion, daisy, novelty, oferta, plan, brecha };
   }
 
   isActualWeek(sem: string): boolean {
-    const target = (this.semanaActual || this.currentIsoWeek()).replace(/^s/i, 'S').trim();
-    const norm = String(sem || '').trim();
-    return norm === target || `S${norm}` === target;
-  }
-
-  sumField(key: keyof SerieSemanalItem): number {
-    return this.series.reduce((s, item) => s + Number(item[key] ?? 0), 0);
+    return isActualIsoWeek(sem, this.refWeek);
   }
 }

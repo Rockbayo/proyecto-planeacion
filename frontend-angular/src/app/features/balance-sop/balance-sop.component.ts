@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Subject, of, switchMap, tap } from 'rxjs';
+import { Subject, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -311,7 +311,6 @@ export class BalanceSopComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly loadBalance$ = new Subject<{ key: string; horizonte: number; semInicio?: string; semFin?: string }>();
   private readonly loadBrechas$ = new Subject<void>();
-  private readonly balanceCache = new Map<string, any>();
 
   readonly modo = signal<'14' | '52' | 'custom'>('52');
   readonly tab = signal<'balance' | 'matriz' | 'brechas' | 'plantillas'>('balance');
@@ -569,13 +568,7 @@ export class BalanceSopComponent implements OnInit {
   constructor() {
     this.loadBalance$
       .pipe(
-        switchMap(({ key, horizonte, semInicio, semFin }) => {
-          const cached = this.balanceCache.get(key);
-          if (cached) return of(cached);
-          return this.api.getM03Balance(horizonte, semInicio, semFin).pipe(
-            tap((res) => this.balanceCache.set(key, res)),
-          );
-        }),
+        switchMap(({ horizonte, semInicio, semFin }) => this.api.getM03Balance(horizonte, semInicio, semFin)),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
@@ -695,7 +688,6 @@ export class BalanceSopComponent implements OnInit {
         });
         this.selectedFiles.set([]);
         if (fileInput) fileInput.value = '';
-        this.balanceCache.clear();
         this.setHorizonte(this.data()?.horizonte ?? 52, this.modo());
         this.tplMsg.set(`${list.length} plantilla(s) descargadas · PER4 congelado automáticamente`);
       },

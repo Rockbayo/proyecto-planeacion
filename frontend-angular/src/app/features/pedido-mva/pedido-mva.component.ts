@@ -345,16 +345,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       tfoot tr.tot-row td { position: sticky; bottom: 0; background: var(--apex-muted); z-index: 2; border-top: 2px solid var(--apex-border); font-weight: 700; }
     }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
-    .conc-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 10px; }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .apex-select, .txt-inp {
+    .apex-select {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 6px; padding: 5px 8px; font-size: 12px;
     }
-    .txt-inp { width: 150px; }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .empty-prompt { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--apex-muted-fg); font-size: 13px; border: 1px dashed var(--apex-border); border-radius: 8px; padding: 24px; }

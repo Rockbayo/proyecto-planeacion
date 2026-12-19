@@ -54,6 +54,40 @@ export function fmtSem(value: unknown): string {
   return clean;
 }
 
+export function currentIsoWeek(): string {
+  const now = new Date();
+  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `S${d.getUTCFullYear()}${String(weekNo).padStart(2, '0')}`;
+}
+
+export function isActualIsoWeek(sem: unknown, referenceWeek?: string): boolean {
+  const target = (referenceWeek || currentIsoWeek()).replace(/^s/i, 'S').trim();
+  const norm = String(sem || '').trim();
+  return norm === target || `S${norm}` === target;
+}
+
+export function isNum(v: unknown): boolean {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function downloadCsv(content: string, filename: string, bom = true): void {
+  const payload = bom ? '\uFEFF' + content : content;
+  downloadBlob(new Blob([payload], { type: 'text/csv;charset=utf-8;' }), filename);
+}
+
 export function crispTooltip(dark: boolean, trigger: 'axis' | 'item' = 'axis'): Record<string, any> {
   return {
     trigger,

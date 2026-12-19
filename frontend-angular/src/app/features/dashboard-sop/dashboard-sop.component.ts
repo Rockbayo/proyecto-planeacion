@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, of, switchMap, tap } from 'rxjs';
+import { Subject, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -490,7 +490,6 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 export class DashboardSopComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly load$ = new Subject<number>();
-  private readonly cache = new Map<number, M01DashboardResponse>();
 
   readonly horizonte = signal(52);
   readonly vista = signal<'semanal' | 'mensual'>('semanal');
@@ -502,11 +501,7 @@ export class DashboardSopComponent implements OnInit {
   constructor() {
     this.load$
       .pipe(
-        switchMap((h) => {
-          const cached = this.cache.get(h);
-          if (cached) return of(cached);
-          return this.api.getM01Dashboard(h).pipe(tap((res) => this.cache.set(h, res)));
-        }),
+        switchMap((h) => this.api.getM01Dashboard(h)),
         takeUntilDestroyed(),
       )
       .subscribe((res) => this.data.set(res));
@@ -521,7 +516,6 @@ export class DashboardSopComponent implements OnInit {
   }
 
   readonly fmtInt = fmtInt;
-  readonly fmtSem = fmtSem;
   readonly fmtSignedInt = fmtSignedInt;
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;

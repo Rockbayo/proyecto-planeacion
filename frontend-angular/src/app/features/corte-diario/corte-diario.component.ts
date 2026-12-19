@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Subject, of, switchMap, tap } from 'rxjs';
+import { Subject, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
@@ -293,7 +293,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .head-tools { display: flex; align-items: center; gap: 8px; }
-    .total-pill { font-size: 12px; color: var(--ibcs-optimal); }
     .apex-select, .apex-input {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 6px; padding: 5px 8px; font-size: 12px;
@@ -313,7 +312,6 @@ export class CorteDiarioComponent implements OnInit {
   readonly data = signal<any>(null);
   readonly tab = signal<'matrices' | 'temporadas'>('matrices');
   readonly semanaSel = signal('');
-  readonly modo = signal<'biologico'>('biologico');
   readonly festivosSel = signal<string[] | null>(null);
   readonly temporadasEdit = signal<any[]>([]);
   readonly msg = signal('');
@@ -391,24 +389,11 @@ export class CorteDiarioComponent implements OnInit {
   });
 
   private readonly load$ = new Subject<{ sem?: string; festivos?: string }>();
-  private readonly cache = new Map<string, any>();
 
   constructor() {
     this.load$
       .pipe(
-        switchMap(({ sem, festivos }) => {
-          const key = `${sem || '__def__'}|${festivos ?? '__def__'}`;
-          const cached = this.cache.get(key);
-          if (cached) return of(cached);
-          return this.api.getCorteDiario(sem, this.modo(), festivos).pipe(
-            tap((res) => {
-              this.cache.set(key, res);
-              if (res?.semana_target && !sem) {
-                this.cache.set(`${res.semana_target}|${festivos ?? '__def__'}`, res);
-              }
-            }),
-          );
-        }),
+        switchMap(({ sem, festivos }) => this.api.getCorteDiario(sem, 'biologico', festivos)),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
@@ -460,7 +445,6 @@ export class CorteDiarioComponent implements OnInit {
     this.api.guardarTemporadasCorte(this.temporadasEdit()).subscribe({
       next: () => {
         this.msg.set('Temporadas guardadas');
-        this.cache.clear();
         this.cargar();
       },
       error: () => this.msg.set('Error al guardar'),
@@ -472,7 +456,6 @@ export class CorteDiarioComponent implements OnInit {
     this.api.restaurarTemporadasCorte().subscribe({
       next: () => {
         this.msg.set('Restauradas');
-        this.cache.clear();
         this.cargar();
       },
       error: () => this.msg.set('Error al restaurar'),
