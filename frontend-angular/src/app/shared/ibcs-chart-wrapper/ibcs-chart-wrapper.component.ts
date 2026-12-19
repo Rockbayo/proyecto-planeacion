@@ -21,7 +21,7 @@ import type { EChartsOption } from 'echarts';
         [options]="options"
         [initOpts]="{ renderer: 'svg' }"
         [autoResize]="true"
-        [style.height.px]="height > 0 ? height : null"
+        [style.height]="fluidHeight"
         class="chart-canvas"
       ></div>
     </div>
@@ -30,6 +30,12 @@ import type { EChartsOption } from 'echarts';
     :host {
       display: block;
       min-width: 0;
+    }
+    :host(.stretch-card) {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      .chart-card { flex: 1; }
     }
     :host(.fill-chart) {
       display: flex;
@@ -71,4 +77,11 @@ export class IbcsChartWrapperComponent {
   @Input() subtitle = '';
   @Input() options: EChartsOption = {};
   @Input() height = 320;
+
+  get fluidHeight(): string | null {
+    if (this.height <= 0) return null;
+    const minPx = Math.max(105, Math.round(this.height * 0.56));
+    const dvh = ((this.height / 900) * 100).toFixed(1);
+    return `clamp(${minPx}px, ${dvh}dvh, ${this.height}px)`;
+  }
 }

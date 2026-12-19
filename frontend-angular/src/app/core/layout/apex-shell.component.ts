@@ -197,6 +197,11 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 
       <!-- Área derecha: Topbar compacta + Canvas -->
       <div class="apex-main-wrap">
+        @if (api.brand()?.logo_disponible && api.brand()?.logo_url) {
+          <div class="brand-watermark" [class.dark]="api.darkMode()" aria-hidden="true">
+            <img [src]="api.brand().logo_url" alt="" />
+          </div>
+        }
         <header class="apex-topbar">
           <div class="topbar-left">
             <div class="topbar-title-wrap">
@@ -285,7 +290,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 
     .collapse-pill {
       position: absolute;
-      right: -24px;
+      right: -12px;
       top: 8px;
       width: 24px;
       height: 24px;
@@ -293,6 +298,8 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       background: var(--apex-card);
       color: var(--apex-fg);
       border: 1px solid var(--apex-border);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      z-index: 30;
       cursor: pointer;
       display: grid;
       place-items: center;
@@ -354,13 +361,18 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       }
     }
 
-    .apex-shell.collapsed .nav-item {
-      justify-content: center;
-      padding: 10px 0;
-      .nav-ico {
-        width: 24px;
-        height: 24px;
-        svg { width: 22px; height: 22px; }
+    .apex-shell.collapsed {
+      .brand-row { justify-content: center; padding: 4px 0 18px; }
+      .brand-text, .nav-group-label, .sbf-text { display: none !important; }
+      .sidebar-brand-footer { justify-content: center; flex-direction: column; gap: 8px; padding: 8px 4px; }
+      .nav-item {
+        justify-content: center;
+        padding: 10px 0;
+        .nav-ico {
+          width: 24px;
+          height: 24px;
+          svg { width: 22px; height: 22px; }
+        }
       }
     }
 
@@ -381,6 +393,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     .u-role { font-size: 10.5px; color: var(--apex-muted-fg); white-space: nowrap; }
 
     .apex-main-wrap {
+      position: relative;
       display: flex;
       flex-direction: column;
       min-width: 0;
@@ -389,6 +402,41 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       overflow-y: auto;
       overflow-x: hidden;
       scrollbar-gutter: stable;
+    }
+
+    .brand-watermark {
+      position: fixed;
+      top: 38px;
+      left: var(--apex-sidebar-width);
+      right: 0;
+      bottom: 0;
+      pointer-events: none;
+      user-select: none;
+      display: grid;
+      place-items: center;
+      z-index: 30;
+      overflow: hidden;
+      transition: left 0.2s ease;
+
+      img {
+        width: clamp(220px, 24vw, 360px);
+        max-width: 60%;
+        height: auto;
+        object-fit: contain;
+        opacity: 0.045;
+        filter: grayscale(100%);
+        mix-blend-mode: multiply;
+      }
+
+      &.dark img {
+        opacity: 0.04;
+        filter: invert(1) grayscale(100%);
+        mix-blend-mode: screen;
+      }
+    }
+
+    .apex-shell.collapsed .brand-watermark {
+      left: var(--apex-sidebar-collapsed-width);
     }
 
     .apex-topbar {
@@ -453,7 +501,9 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     .apex-canvas {
       padding: var(--apex-canvas-padding);
       min-width: 0;
-      flex: 1 0 auto;
+      min-height: 0;
+      flex: 1 1 0%;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
     }

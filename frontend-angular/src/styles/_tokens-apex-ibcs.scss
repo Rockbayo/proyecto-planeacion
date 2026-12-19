@@ -1,5 +1,5 @@
 /* ==========================================================================
-   INGOR Planning S&OP — Design Tokens (Apex Dashboard Dark Edition + IBCS)
+   TerraPlan S&OP by INGOR Engineering — Design Tokens (Agro-Ingeniería + IBCS)
    ========================================================================== */
 
 :root {
@@ -16,28 +16,31 @@
   /* Tipografía Apex */
   --apex-font-sans: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
 
-  /* Superficies Estudio Azul Marino INGOR (Dark Edition) */
-  --apex-bg: #070d1d;
-  --apex-card: #0f1932;
-  --apex-muted: #162240;
-  --apex-border: #243456;
-  --apex-input: #30446b;
+  /* Superficies TerraPlan S&OP — Carbón Neutro (Dark Edition) */
+  --apex-bg: #09090b;
+  --apex-card: #121316;
+  --apex-muted: #1b1d22;
+  --apex-border: #27272a;
+  --apex-input: #3f3f46;
 
   /* Texto */
-  --apex-fg: #f1f5f9;
-  --apex-muted-fg: #94a3b8;
+  --apex-fg: #f4f4f5;
+  --apex-muted-fg: #a1a1aa;
 
-  /* Sidebar Azul Marino Profundo (#0B132B / #1C2541) */
-  --apex-sidebar: #060b18;
-  --apex-sidebar-fg: #cbd5e1;
-  --apex-sidebar-muted: #64748b;
-  --apex-sidebar-accent: #1c2541;
-  --apex-sidebar-border: #1e2c4a;
-  --apex-sidebar-primary: #f97316;
+  /* Sidebar Carbón Profundo */
+  --apex-sidebar: #07080a;
+  --apex-sidebar-fg: #d4d4d8;
+  --apex-sidebar-muted: #71717a;
+  --apex-sidebar-accent: #181a20;
+  --apex-sidebar-border: #27272a;
+  --apex-sidebar-primary: #10b981;
 
-  /* Marca Primaria INGOR (Naranja / Azafrán) */
-  --apex-primary: #f97316;
+  /* Identidad TerraPlan (Esmeralda Técnico + Firma Terracota INGOR + Azul Datos) */
+  --apex-primary: #10b981;
   --apex-primary-fg: #ffffff;
+  --apex-accent-terracota: #ea580c;
+  --apex-accent-amber: #d97706;
+  --apex-data-blue: #3b82f6;
 
   /* Semáforos IBCS */
   --ibcs-optimal: #10b981;
@@ -52,31 +55,34 @@
   --ibcs-critical-bg: rgba(239, 68, 68, 0.14);
   --ibcs-critical-border: rgba(239, 68, 68, 0.35);
 
-  --ibcs-sealed: #94a3b8;
-  --ibcs-sealed-bg: rgba(148, 163, 184, 0.14);
-  --ibcs-sealed-border: rgba(148, 163, 184, 0.3);
+  --ibcs-sealed: #a1a1aa;
+  --ibcs-sealed-bg: rgba(161, 161, 170, 0.14);
+  --ibcs-sealed-border: rgba(161, 161, 170, 0.3);
 }
 
 [data-theme='light'] {
-  --apex-bg: #f4f7fb;
+  --apex-bg: #f6f7f5;
   --apex-card: #ffffff;
-  --apex-muted: #eef2f7;
-  --apex-border: #dbe3ee;
-  --apex-input: #cbd5e1;
-  --apex-fg: #0b132b;
-  --apex-muted-fg: #475569;
-  --apex-sidebar: #0b132b;
-  --apex-sidebar-fg: #cbd5e1;
-  --apex-sidebar-muted: #64748b;
-  --apex-sidebar-accent: #1c2541;
-  --apex-sidebar-border: #1e2c4a;
-  --apex-sidebar-primary: #f97316;
-  --apex-primary: #ea580c;
+  --apex-muted: #eef0ec;
+  --apex-border: #dce0d8;
+  --apex-input: #cbd2c6;
+  --apex-fg: #111815;
+  --apex-muted-fg: #4b5a53;
+  --apex-sidebar: #0b2922;
+  --apex-sidebar-fg: #d6e4de;
+  --apex-sidebar-muted: #7fa093;
+  --apex-sidebar-accent: #123b31;
+  --apex-sidebar-border: #194a3e;
+  --apex-sidebar-primary: #10b981;
+  --apex-primary: #0e9f6e;
   --apex-primary-fg: #ffffff;
+  --apex-accent-terracota: #ea580c;
+  --apex-accent-amber: #d97706;
+  --apex-data-blue: #2563eb;
 
-  --ibcs-optimal: #16a34a;
-  --ibcs-optimal-bg: #f0fdf4;
-  --ibcs-optimal-border: #bbf7d0;
+  --ibcs-optimal: #0e9f6e;
+  --ibcs-optimal-bg: #ecfdf5;
+  --ibcs-optimal-border: #a7f3d0;
   --ibcs-warning: #d97706;
   --ibcs-warning-bg: #fffbeb;
   --ibcs-warning-border: #fde68a;

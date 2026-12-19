@@ -21,16 +21,16 @@ import { fmtInt, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
             </div>
           }
 
-          <div class="row-label"><i class="dot" style="background:#f59e0b"></i> Daisy</div>
-          <div class="cell total-col tabular-nums">{{ fmtInt(sumField('oferta_daisy')) }}</div>
-          @for (item of series; track item.semana) {
-            <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_daisy || 0) }}</div>
-          }
-
           <div class="row-label"><i class="dot" style="background:#60a5fa"></i> Cushion</div>
           <div class="cell total-col tabular-nums">{{ fmtInt(sumField('oferta_cushion')) }}</div>
           @for (item of series; track item.semana) {
             <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_cushion || 0) }}</div>
+          }
+
+          <div class="row-label"><i class="dot" style="background:#f59e0b"></i> Daisy</div>
+          <div class="cell total-col tabular-nums">{{ fmtInt(sumField('oferta_daisy')) }}</div>
+          @for (item of series; track item.semana) {
+            <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_daisy || 0) }}</div>
           }
 
           <div class="row-label"><i class="dot" style="background:#f97316"></i> Novelty</div>

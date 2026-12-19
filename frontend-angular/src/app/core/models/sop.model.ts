@@ -55,6 +55,7 @@ export interface ClimaActual {
   lluvia_semanal_mm: number;
   humedad_prom_pct: number;
   amplitud_termica: number;
+  temp_actual_c?: number;
   temp_max_c?: number;
   temp_min_c?: number;
 }

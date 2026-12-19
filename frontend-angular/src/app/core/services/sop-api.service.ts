@@ -19,11 +19,25 @@ export class SopApiService {
     return this.cache.getOrSet(url, () => this.http.get<T>(url));
   }
 
+  private static readonly THEME_KEY = 'terraplan_theme';
+
   // Estado global de presentación (Signals)
   readonly sedeId = signal<string>('CH');
   readonly cultivo = signal<string>('Crisantemo');
-  readonly darkMode = signal<boolean>(true);
+  readonly darkMode = signal<boolean>(SopApiService.readInitialDark());
   readonly brand = signal<any>(null);
+
+  private static readInitialDark(): boolean {
+    try {
+      return localStorage.getItem(SopApiService.THEME_KEY) === 'dark';
+    } catch {
+      return false;
+    }
+  }
+
+  constructor() {
+    document.documentElement.setAttribute('data-theme', this.darkMode() ? 'dark' : 'light');
+  }
 
   loadBrand(): void {
     this.http.get<any>(`${this.baseUrl}/brand`).subscribe({
@@ -52,6 +66,9 @@ export class SopApiService {
     const next = !this.darkMode();
     this.darkMode.set(next);
     document.documentElement.setAttribute('data-theme', next ? 'dark' : 'light');
+    try {
+      localStorage.setItem(SopApiService.THEME_KEY, next ? 'dark' : 'light');
+    } catch {}
   }
 
   getM01Dashboard(horizonte = 52): Observable<M01DashboardResponse> {
@@ -180,7 +197,7 @@ export class SopApiService {
     );
   }
 
-  registrarBloque07(payload: { cama: number; variedad_id: number; fecha_siembra: string; plantas_sembradas: number; area_m2: number }): Observable<any> {
+  registrarBloque07(payload: { cama?: number; es_parcial?: boolean; variedad_id: number; fecha_siembra: string; plantas_sembradas: number; area_m2: number }): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/capacidad/bloque07/registrar`, payload);
   }
 
@@ -382,8 +399,9 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/actas/temporada/crear`, { nueva, base });
   }
 
-  getParametrizacion(): Observable<any> {
-    return this.cachedGet<any>(`${this.baseUrl}/parametrizacion`);
+  getParametrizacion(sede?: string): Observable<any> {
+    const qs = sede ? `?sede=${encodeURIComponent(sede)}` : '';
+    return this.cachedGet<any>(`${this.baseUrl}/parametrizacion${qs}`);
   }
 
   guardarConfigCapacidad(metaFinca: Record<string, number>): Observable<any> {
@@ -430,7 +448,7 @@ export class SopApiService {
   }
 
   getUsuariosRbac(): Observable<any> {
-    return this.cachedGet<any>(`${this.baseUrl}/usuarios`);
+    return this.http.get<any>(`${this.baseUrl}/usuarios`);
   }
 
   guardarRolRbac(payload: { nombre: string; descripcion: string; modulos: string[]; es_nuevo: boolean }): Observable<any> {
