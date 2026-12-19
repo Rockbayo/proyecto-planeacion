@@ -24,7 +24,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
           }
           <div>
             <h1>{{ api.brand()?.nombre_comercial || 'TerraPlan' }}</h1>
-            <p>{{ api.brand()?.app_title || 'Agri-S&OP Intelligence' }}</p>
+            <p>{{ api.brand()?.app_title || 'Agro-S&OP Intelligence' }}</p>
           </div>
         </div>
 

@@ -45,18 +45,9 @@ export class SopApiService {
       next: b => {
         this.brand.set(b);
         if (b) {
-          const company = b.nombre_comercial || b.razon_social || 'Planning S&OP';
-          const appTitle = b.app_title || 'S&OP';
+          const company = b.nombre_comercial || b.razon_social || 'TerraPlan';
+          const appTitle = b.app_title || 'Agro-S&OP Intelligence';
           document.title = `${company} · ${appTitle}`;
-          if (b.logo_disponible && b.logo_url) {
-            let link = document.querySelector<HTMLLinkElement>('link#app-favicon, link[rel*="icon"]');
-            if (!link) {
-              link = document.createElement('link');
-              link.rel = 'icon';
-              document.head.appendChild(link);
-            }
-            link.href = b.logo_url;
-          }
         }
       },
       error: () => {},
