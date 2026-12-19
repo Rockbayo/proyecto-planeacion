@@ -41,11 +41,11 @@ def get_data_dir() -> Path:
 
 
 def get_db_path() -> Path:
-    """Ruta absoluta a planeacion.db, copiando la semilla del bundle si aún no existe en modo empaquetado."""
+    """Ruta absoluta a planeacion.db, copiando la semilla del bundle si aún no existe en SOP_DATA_DIR o modo empaquetado."""
     db_path = get_data_dir() / "planeacion.db"
-    if is_frozen() and not db_path.exists():
-        seed_db = get_bundle_dir() / "data" / "planeacion.db"
-        if seed_db.exists():
+    if not db_path.exists():
+        seed_db = (get_bundle_dir() / "data" / "planeacion.db").resolve()
+        if seed_db.exists() and seed_db != db_path.resolve():
             shutil.copy2(seed_db, db_path)
     return db_path
 

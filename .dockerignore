@@ -1,0 +1,12 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+*.pyc
+scratch
+legacy_v1_streamlit.zip
+dist_installer
+frontend-angular/node_modules
+frontend-angular/.angular
+frontend-angular/dist
+data/*.bak*

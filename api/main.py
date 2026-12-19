@@ -4,10 +4,12 @@ REGLA INVIOLABLE: 0 logica de negocio duplicada, 0 SQL directo.
 Cada endpoint delega 100% a app/services/* y serializa los resultados a JSON.
 """
 import logging
-from fastapi import FastAPI, Request
+import os
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from api.deps import _CURRENT_ACTOR
 from api.routers import (
@@ -30,9 +32,16 @@ app = FastAPI(
 
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
+_default_origins = "http://localhost:4200,http://127.0.0.1:4200,http://localhost:8000,http://127.0.0.1:8000"
+_cors_origins = [
+    o.strip()
+    for o in os.environ.get("SOP_CORS_ORIGINS", _default_origins).split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:4200", "http://127.0.0.1:4200"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -117,3 +126,19 @@ app.include_router(enraizamiento_router.router)
 app.include_router(pedido_mva_router.router)
 app.include_router(corte_curvas_actas_router.router)
 app.include_router(admin_router.router)
+
+_DIST_BASE = Path(__file__).resolve().parent.parent / "frontend-angular" / "dist" / "frontend-angular"
+_FRONTEND_DIST = (_DIST_BASE / "browser") if (_DIST_BASE / "browser" / "index.html").is_file() else _DIST_BASE
+
+if (_FRONTEND_DIST / "index.html").is_file():
+    _DIST_ROOT = _FRONTEND_DIST.resolve()
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        if full_path:
+            candidate = (_DIST_ROOT / full_path).resolve()
+            if candidate.is_relative_to(_DIST_ROOT) and candidate.is_file():
+                return FileResponse(candidate)
+        return FileResponse(_DIST_ROOT / "index.html")

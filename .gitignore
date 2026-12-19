@@ -16,3 +16,4 @@ data/backups/
 scratch/*
 !scratch/.gitkeep
 legacy_v1_streamlit.zip
+dist_installer/
