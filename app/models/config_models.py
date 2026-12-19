@@ -115,10 +115,6 @@ class EspecieCultivoConfig(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
-# Alias semántico estándar: TipoCultivoConfig
-TipoCultivoConfig = EspecieCultivoConfig
-
-
 class OperacionGobernanzaConfig(Base):
     """Jornadas de Mano de Obra, Rendimientos, Festivos y Reglas de Gobernanza S&OP."""
     __tablename__ = "operacion_gobernanza_config"

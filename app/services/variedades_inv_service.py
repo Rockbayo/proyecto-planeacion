@@ -15,8 +15,7 @@ import logging
 from datetime import timedelta
 from typing import Optional
 import pandas as pd
-import numpy as np
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import SessionLocal
 from app.models.models import Siembra, Ubicacion, Variedad, VariedadINV
@@ -105,45 +104,11 @@ def obtener_variedades_base(db: Optional[Session] = None) -> pd.DataFrame:
     return df[mask_variedad].copy()
 
 
-def calcular_fila_total(df_variedades: pd.DataFrame) -> dict:
-    """Calcula la fila de Total / Promedios ponderados/aritméticos idéntica al estándar Fiori."""
-    if df_variedades.empty:
-        return {
-            "Flor": "Total", "Color": None, "Variedad": None,
-            "Aprovechamiento": 0.0,
-            "Dia_Inicio": 0, "Dia_Pico": 0, "Dias_Ciclo": 0,
-            "Span_Dias": np.nan, "Dias_Desb": 0, "Desb_Corte": np.nan,
-            "Corte de Luz": 0, "Dia_Siembra": None
-        }
-
-    aprov_medio = df_variedades["Aprovechamiento"].mean() if "Aprovechamiento" in df_variedades.columns else 0.807
-    dia_ini = df_variedades["Dia_Inicio"].mean()
-    dia_pico = df_variedades["Dia_Pico"].mean()
-    dias_ciclo = df_variedades["Dias_Ciclo"].mean()
-    dias_desb = df_variedades["Dias_Desb"].mean()
-    corte_luz = df_variedades["Corte de Luz"].mean()
-
-    return {
-        "Flor": "Total",
-        "Color": None,
-        "Variedad": None,
-        "Aprovechamiento": round(float(aprov_medio), 4) if pd.notna(aprov_medio) else 0.807,
-        "Dia_Inicio": int(round(dia_ini)) if pd.notna(dia_ini) else 0,
-        "Dia_Pico": int(round(dia_pico)) if pd.notna(dia_pico) else 0,
-        "Dias_Ciclo": int(round(dias_ciclo)) if pd.notna(dias_ciclo) else 0,
-        "Span_Dias": np.nan,
-        "Dias_Desb": int(round(dias_desb)) if pd.notna(dias_desb) else 0,
-        "Desb_Corte": np.nan,
-        "Corte de Luz": int(round(corte_luz)) if pd.notna(corte_luz) else 0,
-        "Dia_Siembra": None
-    }
-
-
 def actualizar_parametro_corte_luz(variedad_nombre: str, nuevo_corte_luz: float, db: Optional[Session] = None) -> tuple[bool, str]:
     """
     Actualiza el parámetro agronómico 'Corte de Luz' para una variedad dada de forma atómica en SQLite:
     actualiza tanto variedades_inv.corte_luz como variedades.corte_luz en data/planeacion.db,
-    e invalida la caché de Streamlit para impactar en tiempo real a toda la suite S&OP.
+    e invalida la caché S&OP para impactar en tiempo real a toda la suite.
     """
     close_db = False
     if db is None:
@@ -187,15 +152,6 @@ def _dia_semana_es(weekday_idx: int) -> str:
 
 
 
-def _int_or_empty(val):
-    if pd.isna(val) or val == "":
-        return ""
-    try:
-        return int(round(float(val)))
-    except Exception:
-        return val
-
-
 # =========================================================================
 # PROGRAMACIÓN SEMANAL DE LABORES: SÁBANA DE DESBOTONE Y ARRANQUES
 # PLANTILLAS OFICIALES OPERATIVAS JARDINES DE CHÍA
@@ -220,7 +176,13 @@ def obtener_sabanas_labores_semanales(db, semana_target: int, anio_target: int) 
     if not df_inv.empty and "Variedad" in df_inv.columns:
         inv_dict = df_inv.set_index(df_inv["Variedad"].astype(str).str.strip().str.lower()).to_dict("index")
 
-    siembras = db.query(Siembra).join(Ubicacion).join(Variedad).all()
+    siembras = (
+        db.query(Siembra)
+        .options(joinedload(Siembra.variedad), joinedload(Siembra.ubicacion))
+        .join(Ubicacion)
+        .join(Variedad)
+        .all()
+    )
 
     records_desb = []
     records_arr = []

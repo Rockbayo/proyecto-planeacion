@@ -23,7 +23,7 @@ from typing import Dict, Any, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from app.core.database import SessionLocal
@@ -470,7 +470,12 @@ def obtener_pulso_termico_lotes(db: Optional[Session] = None, sede_id: str = "CH
         gdd_cat = calcular_requerimiento_gdd_variedades(db=db, sede_id=sede_id)
         clima_pack = obtener_serie_clima_gdd(db=db, sede_id=sede_id)
 
-        siembras_activas = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
+        siembras_activas = (
+            db.query(Siembra)
+            .options(joinedload(Siembra.variedad))
+            .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+            .all()
+        )
 
         tot_lotes = len(siembras_activas)
         if tot_lotes == 0:

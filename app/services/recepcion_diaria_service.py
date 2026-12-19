@@ -1250,6 +1250,15 @@ def conciliar_per4_con_recepcion_diaria(
         total_reales = 0
         ahora_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+        existing_rows = db.execute(text(
+            "SELECT id, LOWER(TRIM(variedad)) AS v_low, estimado_proyectado "
+            "FROM datalake_ejecuciones WHERE REPLACE(UPPER(semana), 'S', '') = :sem"
+        ), {"sem": sem_clean}).fetchall()
+        existing_map = {}
+        for rid, v_low_db, est_db in existing_rows:
+            if v_low_db and v_low_db not in existing_map:
+                existing_map[v_low_db] = (rid, est_db)
+
         for var_nom, t_raw in rows_real:
             if not var_nom:
                 continue
@@ -1257,11 +1266,7 @@ def conciliar_per4_con_recepcion_diaria(
             total_reales += int(t_val)
             v_low = str(var_nom).strip().lower()
 
-            existing = db.execute(text(
-                "SELECT id, estimado_proyectado FROM datalake_ejecuciones "
-                "WHERE REPLACE(UPPER(semana), 'S', '') = :sem AND LOWER(TRIM(variedad)) = :var "
-                "LIMIT 1"
-            ), {"sem": sem_clean, "var": v_low}).fetchone()
+            existing = existing_map.get(v_low)
 
             if existing:
                 row_id, est_val = existing

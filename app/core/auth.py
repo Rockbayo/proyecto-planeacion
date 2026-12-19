@@ -220,41 +220,6 @@ def asegurar_roles_base(db: Session = None) -> None:
             session.close()
 
 
-def listar_roles_rbac(db: Session = None) -> list[dict]:
-    """Retorna todos los roles RBAC registrados en SQLite ordenados por id."""
-    from app.core.database import SessionLocal
-    close_sess = db is None
-    session = db if db is not None else SessionLocal()
-    try:
-        asegurar_roles_base(session)
-        filas = session.query(RolPermiso).order_by(RolPermiso.id.asc()).all()
-        res = []
-        for r in filas:
-            try:
-                mods = json.loads(r.modulos_json or "[]")
-            except Exception:
-                mods = []
-            mods_validos = [m for m in mods if m in ALL_SOP_MODULES]
-            res.append({
-                "id": r.id,
-                "nombre": r.nombre,
-                "descripcion": r.descripcion or "",
-                "modulos": mods_validos,
-                "es_sistema": bool(r.es_sistema),
-                "creado_en": r.creado_en or "",
-            })
-        return res
-    except Exception as e:
-        logger.error(f"Error listando roles RBAC: {e}")
-        return [
-            {"id": i + 1, "nombre": k, "descripcion": DEFAULT_ROLE_DESCRIPTIONS.get(k, ""), "modulos": list(v), "es_sistema": True, "creado_en": ""}
-            for i, (k, v) in enumerate(ROLE_PERMISSIONS.items())
-        ]
-    finally:
-        if close_sess:
-            session.close()
-
-
 def guardar_rol_rbac(db: Session, nombre: str, modulos: list[str], descripcion: str = "", es_nuevo: bool = False) -> tuple[bool, str]:
     """Crea o actualiza un rol RBAC y sus módulos permitidos en SQLite."""
     nombre_clean = str(nombre or "").strip()
@@ -350,12 +315,6 @@ def get_allowed_modules(role: str, db: Session = None) -> list[str]:
         if r_key.lower() == r_clean:
             return list(modules)
     return ["Inicio / Dashboard S&OP"]
-
-
-def has_permission(module_name: str, role: str, db: Session = None) -> bool:
-    """Verifica si el rol actual tiene permiso para acceder a un módulo específico."""
-    allowed = get_allowed_modules(role, db=db)
-    return module_name in allowed
 
 
 # ==============================================================================

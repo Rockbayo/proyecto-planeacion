@@ -2,7 +2,7 @@ import os
 import logging
 from datetime import date, datetime, timedelta
 import pandas as pd
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from app.models.models import Variedad, Siembra, EstadoSiembra, InventarioEsquejes, EjecucionEnraizamiento
 from app.core.database import SessionLocal
 from app.services.forecast_service import isocalendar_to_string, calcular_curvas_dinamicas
@@ -1865,7 +1865,14 @@ def obtener_datos_comparativos_enraizamiento_y_camas(
     df_comp_enraizamiento = pd.DataFrame(rows_comp)
 
     # 2. Análisis de Liberación de Camas Vivas en Campo
-    siembras = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all() if db else []
+    siembras = (
+        db.query(Siembra)
+        .options(joinedload(Siembra.variedad))
+        .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+        .all()
+        if db
+        else []
+    )
     records_7d = []
     records_3d = []
 
@@ -2008,8 +2015,6 @@ def obtener_datos_comparativos_enraizamiento_y_camas(
 # Constantes agronómicas y umbrales de negocio (esquejes y camas)
 ESQUEJES_POR_CAMA_ESTANDAR = 5200
 BANDEJAS_POR_CAMA_ESTANDAR = 46       # 46 bandejas de 112 cavidades = 5,152 esquejes
-BANDEJAS_POR_MEDIA_CAMA = 23         # Compatibilidad legacy
-ESQUEJES_MEDIA_CAMA = 2600           # Compatibilidad legacy
 try:
     from app.core.config_provider import get_config
     _gob_comp = get_config().gobernanza

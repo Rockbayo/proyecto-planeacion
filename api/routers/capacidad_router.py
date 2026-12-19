@@ -6,7 +6,7 @@ import logging
 from typing import Any, Optional
 from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
 import pandas as pd
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from app.core.database import get_db
 from app.services.dashboard_service import obtener_ocupacion_fisica_actual
 from app.services.ocupacion_service import (
@@ -372,6 +372,7 @@ def get_capacidad_bloque07(db: Session = Depends(get_db)):
     ubi_ids = [u.id for u in ubis]
     siembras_activas = (
         db.query(Siembra)
+        .options(joinedload(Siembra.variedad))
         .filter(Siembra.ubicacion_id.in_(ubi_ids), Siembra.estado == EstadoSiembra.EN_PRODUCCION)
         .all()
         if ubi_ids

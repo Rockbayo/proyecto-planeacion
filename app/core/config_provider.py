@@ -22,42 +22,11 @@ from app.models.config_models import (
 
 logger = logging.getLogger(__name__)
 
-# =============================================================================
-# DICCIONARIO MAESTRO DE PALETA CROMÁTICA CORPORATIVA S&OP (MINERAL / ANODIZADA)
-# =============================================================================
-COLORES_TRAMOS_SOP = {
-    "inventario": "#0F766E",       # Inventario en Suelo / Real (Verde Petróleo)
-    "enraizamiento": "#B45309",    # Enraizamiento / En Proceso (Cobre Tostado)
-    "pedido": "#1E40AF",           # Pedido MVA / Proyección (Azul Cobalto Acero)
-    "plan_maestro": "#0F172A",     # Plan Maestro / Meta / Capacidad (Grafito Profundo)
-    "1. Inventario en Suelo": "#0F766E",
-    "2. Enraizamiento": "#B45309",
-    "3. Pedido MVA": "#1E40AF",
-    "Plan Maestro (Demanda)": "#0F172A",
-    "Suelo": "#0F766E",
-    "MVA": "#1E40AF",
-    "Capacidad": "#0F172A",
-    "Meta": "#0F172A",
-    "Real": "#0F766E"
-}
-
-PALETA_CATEGORICA_MINERAL = [
-    "#1E3A8A",  # Azul Marino Intenso
-    "#B45309",  # Cobre Tostado
-    "#0D9488",  # Verde Petróleo / Teal
-    "#5B21B6",  # Púrpura Imperial
-    "#475569",  # Acero Pizarra
-    "#9F1239",  # Carmesí Mineral
-    "#0369A1",  # Azul Océano
-    "#78350F"   # Bronce Profundo
-]
-
 COLORES_ESPECIES_DEFAULT = {
     "Cushion": "#1E3A8A",
     "Novelty": "#B45309",
     "Daisy": "#0D9488"
 }
-COLORES_TIPOS_DEFAULT = COLORES_ESPECIES_DEFAULT
 
 # Cache en memoria singleton
 _CONFIG_CACHE: Optional["GlobalConfig"] = None
@@ -548,8 +517,3 @@ def invalidate_config_cache():
     with _CONFIG_LOCK:
         _CONFIG_CACHE = None
     logger.info("Cache de configuración global invalidado.")
-
-
-def clear_config_cache():
-    """Alias para invalidate_config_cache()."""
-    invalidate_config_cache()

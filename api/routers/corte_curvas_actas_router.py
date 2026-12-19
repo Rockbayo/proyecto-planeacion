@@ -652,7 +652,7 @@ def post_actas_mva_guardar(payload: dict = Body(...), db: Session = Depends(get_
     if not isinstance(rows, list) or not rows:
         raise HTTPException(status_code=400, detail="No se recibieron filas válidas de matriz MVA para guardar.")
 
-    # Regla de negocio V1: cada grupo (Temporada, Flor, Color) activo debe sumar exactamente 100% (±0.1%)
+    # Regla de negocio S&OP: cada grupo (Temporada, Flor, Color) activo debe sumar exactamente 100% (±0.1%)
     sumas_grupo: dict[tuple[str, str, str], dict] = {}
     for r in rows:
         temp = str(r.get("temporada") or "").strip().upper()
@@ -679,12 +679,23 @@ def post_actas_mva_guardar(payload: dict = Body(...), db: Session = Depends(get_
         )
 
     finca_global = get_config(db).get_sede().codigo
+    all_dist = db.query(DistribucionMVA).filter(DistribucionMVA.finca.in_([finca_global, "ALL"])).all()
+    by_id = {d.id: d for d in all_dist}
+    by_key = {
+        (
+            str(d.temporada or "").strip().upper(),
+            str(d.flor or "").strip(),
+            str(d.color or "").strip(),
+            str(d.variedad_nombre or "").strip(),
+        ): d
+        for d in all_dist
+    }
     actualizados = 0
     for r in rows:
         rid = r.get("id")
         pct = float(r.get("participacion_pct", 0.0) or 0.0) / 100.0
         if rid:
-            obj = db.query(DistribucionMVA).filter(DistribucionMVA.id == rid).first()
+            obj = by_id.get(rid)
             if obj:
                 if pct <= 0:
                     db.delete(obj)
@@ -700,24 +711,20 @@ def post_actas_mva_guardar(payload: dict = Body(...), db: Session = Depends(get_
             var_nom = str(r.get("variedad") or "").strip()
             if not (temp and flor and color and var_nom):
                 continue
-            existente = db.query(DistribucionMVA).filter(
-                DistribucionMVA.finca.in_([finca_global, "ALL"]),
-                DistribucionMVA.temporada == temp,
-                DistribucionMVA.flor == flor,
-                DistribucionMVA.color == color,
-                DistribucionMVA.variedad_nombre == var_nom,
-            ).first()
+            existente = by_key.get((temp, flor, color, var_nom))
             if existente:
                 existente.porcentaje = pct
             else:
-                db.add(DistribucionMVA(
+                nuevo = DistribucionMVA(
                     finca=finca_global,
                     temporada=temp,
                     flor=flor,
                     color=color,
                     variedad_nombre=var_nom,
                     porcentaje=pct,
-                ))
+                )
+                db.add(nuevo)
+                by_key[(temp, flor, color, var_nom)] = nuevo
             actualizados += 1
     db.commit()
     return {"ok": True, "actualizados": actualizados}

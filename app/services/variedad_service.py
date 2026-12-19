@@ -15,11 +15,7 @@ def procesar_archivos_variedades(archivos_o_rutas, db: Session):
     
     for f in archivos_o_rutas:
         try:
-            if isinstance(f, str):
-                df = pd.read_excel(f)
-            else:
-                # Es un objeto UploadedFile de Streamlit
-                df = pd.read_excel(f)
+            df = pd.read_excel(f)
             
             # Normalizar nombres de columnas a minúsculas y sin espacios
             df.columns = [str(c).strip().lower() for c in df.columns]

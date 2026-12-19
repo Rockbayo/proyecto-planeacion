@@ -6,79 +6,16 @@ consultas en < 5ms, integridad referencial y cero redundancia.
 """
 
 import os
-from datetime import datetime, date
 import pandas as pd
 from sqlalchemy.orm import Session
-from app.core.database import engine, Base, SessionLocal
+from app.core.database import SessionLocal
 from app.services.mva_service import iso_add_weeks
 from app.models.models import (
-    EjecucionSiembraDetalle,
     PlanAprobado,
     PlanAprobadoDetallado,
     PedidoConsolidado,
-    DatalakeEjecucion,
     CierreEnraizamiento
 )
-
-def inicializar_y_crear_tablas():
-    """Crea todas las tablas del modelo relacional en SQLite si no existen."""
-    Base.metadata.create_all(bind=engine)
-
-def sincronizar_ejecucion_siembra(db: Session = None, forzar: bool = False) -> dict:
-    """Migra 'Ejecucion_Real_Siembra_Detalle.csv' a 'ejecucion_siembra_detalle'."""
-    close_db = False
-    if db is None:
-        db = SessionLocal()
-        close_db = True
-
-    try:
-        count = db.query(EjecucionSiembraDetalle).count()
-        if count > 0 and not forzar:
-            return {"status": "skipped", "message": f"Ya existen {count} registros de ejecución de siembra en la base de datos.", "total": count}
-
-        archivo_csv = "Ejecucion_Real_Siembra_Detalle.csv"
-        if not os.path.exists(archivo_csv):
-            archivo_csv = "data/Ejecucion_Real_Siembra_Detalle.csv"
-
-        if not os.path.exists(archivo_csv):
-            return {"status": "skipped", "message": "No hay histórico previo de ejecución de siembra para migrar.", "total": 0}
-
-        df = pd.read_csv(archivo_csv)
-        if df.empty:
-            return {"status": "skipped", "message": "Archivo de ejecución vacío.", "total": 0}
-
-        if forzar:
-            db.query(EjecucionSiembraDetalle).delete()
-
-        registros = []
-        for _, r in df.iterrows():
-            registros.append(EjecucionSiembraDetalle(
-                semana_siembra=str(r.get('Semana_Siembra', '202646')),
-                fecha_siembra=str(r.get('Fecha_Siembra', date.today().isoformat()))[:10],
-                bloque=str(r.get('Bloque', '01')).zfill(2),
-                lado=str(r.get('Lado', 'A')).upper(),
-                cama=str(r.get('Cama', '001')),
-                flor=str(r.get('Flor', 'Estándar')),
-                variedad=str(r.get('Variedad', '')),
-                cama_completa=str(r.get('Cama_Completa', 'Si')),
-                plantas_linea=int(r.get('Plantas_Linea', 24)),
-                cortinas=float(r.get('Cortinas', 10.0)),
-                lineas_cortina=float(r.get('Lineas_Cortina', 21.3)),
-                plantas=int(r.get('Plantas', 0)),
-                posicion_rpa=str(r.get('Posicion_RPA', '')),
-                fecha_registro=str(r.get('Fecha_Registro', datetime.now().isoformat())),
-                observaciones=str(r.get('Observaciones', ''))
-            ))
-
-        db.bulk_save_objects(registros)
-        db.commit()
-        return {"status": "success", "message": f"Se sincronizaron exitosamente {len(registros)} registros de ejecución de siembra en SQLite.", "total": len(registros)}
-    except Exception as e:
-        db.rollback()
-        return {"status": "error", "message": f"Error al sincronizar ejecuciones de siembra: {str(e)}"}
-    finally:
-        if close_db:
-            db.close()
 
 def sincronizar_plan_aprobado(db: Session = None, forzar: bool = False, df: pd.DataFrame = None) -> dict:
     """Sincroniza un DataFrame o migra 'Plan_Aprobado.csv' a la tabla 'plan_aprobado'."""
@@ -200,92 +137,6 @@ def sincronizar_pedidos_consolidados(db: Session = None, forzar: bool = False, f
         db.bulk_save_objects(objs)
         db.commit()
         return {"status": "success", "message": f"Se sincronizaron {len(objs)} filas de pedidos_consolidados.", "total": len(objs)}
-    except Exception as e:
-        db.rollback()
-        return {"status": "error", "message": str(e)}
-    finally:
-        if close_db:
-            db.close()
-
-def sincronizar_datalake_ejecuciones(db: Session = None, forzar: bool = False, file_path: str = "Datalake_Ejecuciones.csv") -> dict:
-    """Sincroniza 'Datalake_Ejecuciones.csv' en la tabla 'datalake_ejecuciones'."""
-    close_db = False
-    if db is None:
-        db = SessionLocal()
-        close_db = True
-    try:
-        count = db.query(DatalakeEjecucion).count()
-        if count > 0 and not forzar:
-            return {"status": "ok", "message": f"Ya existen {count} registros en SQLite datalake_ejecuciones.", "total": count}
-        if not os.path.exists(file_path):
-            return {"status": "warning", "message": f"Archivo {file_path} no encontrado."}
-        df = pd.read_csv(file_path)
-        if df.empty:
-            return {"status": "warning", "message": f"Archivo {file_path} está vacío."}
-        db.query(DatalakeEjecucion).delete()
-        objs = []
-        for _, r in df.iterrows():
-            objs.append(DatalakeEjecucion(
-                semana=str(r.get('Semana', '')).strip(),
-                flor=str(r.get('Flor', '')).strip(),
-                color=str(r.get('Color', '')).strip() if pd.notna(r.get('Color')) else '',
-                variedad=str(r.get('Variedad', '')).strip(),
-                real_recepcionado=float(pd.to_numeric(r.get('Real_Recepcionado', 0), errors='coerce') or 0.0),
-                estimado_proyectado=float(pd.to_numeric(r.get('Estimado_Proyectado', 0), errors='coerce') or 0.0),
-                balance_pct=float(pd.to_numeric(r.get('Balance_%', 0), errors='coerce') or 0.0),
-                fuente=str(r.get('Fuente', '')).strip(),
-                fecha_registro=str(r.get('Fecha_Registro', '')).strip()
-            ))
-        db.bulk_save_objects(objs)
-        db.commit()
-        return {"status": "success", "message": f"Se sincronizaron {len(objs)} filas de datalake_ejecuciones.", "total": len(objs)}
-    except Exception as e:
-        db.rollback()
-        return {"status": "error", "message": str(e)}
-    finally:
-        if close_db:
-            db.close()
-
-def sincronizar_cierre_enraizamiento_historico(db: Session = None, forzar: bool = False, file_path: str = "Cierre_Semanal_Enraizamiento.csv") -> dict:
-    """Sincroniza todas las semanas históricas de 'Cierre_Semanal_Enraizamiento.csv' en SQLite."""
-    close_db = False
-    if db is None:
-        db = SessionLocal()
-        close_db = True
-    try:
-        count = db.query(CierreEnraizamiento).count()
-        if count >= 400 and not forzar:
-            return {"status": "ok", "message": f"Ya existen {count} registros en SQLite cierre_enraizamiento.", "total": count}
-        if not os.path.exists(file_path):
-            return {"status": "warning", "message": f"Archivo {file_path} no encontrado."}
-        df = pd.read_csv(file_path)
-        if df.empty:
-            return {"status": "warning", "message": f"Archivo {file_path} está vacío."}
-        db.query(CierreEnraizamiento).delete()
-        objs = []
-        for _, r in df.iterrows():
-            sem_raw = str(r.get('Semana_Enraizamiento', '')).replace('S', '').replace('s', '').strip()
-            try:
-                sem_int = int(float(sem_raw))
-            except (ValueError, TypeError):
-                continue
-            objs.append(CierreEnraizamiento(
-                semana_enraizamiento=sem_int,
-                fecha_ingreso=str(r.get('Fecha_Ingreso', '2026-11-03')),
-                flor=str(r.get('Flor', '')).strip(),
-                color=str(r.get('Color', '')).strip() if pd.notna(r.get('Color')) else '',
-                variedad=str(r.get('Variedad', '')).strip(),
-                stock_cuarto_frio=int(pd.to_numeric(r.get('Stock_Cuarto_Frio', 0), errors='coerce') or 0),
-                esquejes_recepcion=int(pd.to_numeric(r.get('Esquejes_Recepcion', 0), errors='coerce') or 0),
-                bajas_descartes=int(pd.to_numeric(r.get('Bajas_Descartes', 0), errors='coerce') or 0),
-                total_disponible=int(pd.to_numeric(r.get('Total_Disponible', 0), errors='coerce') or 0),
-                esquejes_requeridos=int(pd.to_numeric(r.get('Esquejes_Requeridos', 0), errors='coerce') or 0),
-                diferencia=int(pd.to_numeric(r.get('Diferencia_Saldo', 0), errors='coerce') or 0),
-                observaciones=str(r.get('Observaciones', ''))
-            ))
-        db.bulk_save_objects(objs)
-        db.commit()
-        return {"status": "success", "message": f"Se sincronizaron {len(objs)} filas de cierre_enraizamiento.", "total": len(objs)}
     except Exception as e:
         db.rollback()
         return {"status": "error", "message": str(e)}

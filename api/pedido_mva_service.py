@@ -276,7 +276,7 @@ def get_pedido_mva_resumen(db: Session, corte_base: str = "") -> dict:
     ext_rows = _read_extemporaneo_sql(db)
     canc_rows = _read_cancelacion_sql(db)
     conciliacion = build_conciliacion(ext_rows, canc_rows)
-    mensual = calcular_pedido_mensual(db, corte_base=corte_base)
+    mensual = calcular_pedido_mensual(db, corte_base=corte_base, ctx=ctx)
 
     return {
         "kpis": {
@@ -332,11 +332,12 @@ def calcular_pedido_mensual(
     db: Session,
     corte_base: str = "",
     sem_inicio_firme: Optional[str] = None,
+    ctx: Optional[dict] = None,
 ) -> dict:
     from app.services.forecast_service import isocalendar_to_string
     from app.services.pedido_domain import get_iso_week_string, resolver_curva_variedad
 
-    ctx = _load_plan_context(db, corte_base=corte_base)
+    ctx = ctx or _load_plan_context(db, corte_base=corte_base)
     df_plan = ctx["df_plan"]
     if df_plan.empty:
         return {"kpis": {}, "semanas_cols": [], "pivot": [], "audit": []}
@@ -482,6 +483,10 @@ def calcular_pedido_extemporaneo(db: Session, corte_base: str = "", filtro_flor:
         (str(c["Variedad"]).strip().lower(), str(c["Semana_Cancelacion"]).strip())
         for c in _read_cancelacion_sql(db)
     }
+    eval_adj_map = {
+        (str(rw["Variedad_Norm"]), str(rw["Semana_Clean"])): (float(rw["Tallos_Forecast"]), float(rw["Plan_95"]))
+        for _, rw in df_eval.iterrows()
+    }
 
     ext_records = []
     for _, r in df_eval[df_eval["Net_Deficit_Var"] > 50].iterrows():
@@ -513,10 +518,9 @@ def calcular_pedido_extemporaneo(db: Session, corte_base: str = "", filtro_flor:
             try:
                 dt_adj = date.fromisocalendar(y, w, 4) + timedelta(weeks=offset)
                 sem_adj = f"{dt_adj.isocalendar()[0]}{dt_adj.isocalendar()[1]:02d}"
-                ev_adj = df_eval[(df_eval["Variedad_Norm"] == v_norm) & (df_eval["Semana_Clean"] == sem_adj)]
-                if not ev_adj.empty:
-                    fc_adj = float(ev_adj["Tallos_Forecast"].values[0])
-                    pl_adj = float(ev_adj["Plan_95"].values[0])
+                adj_pair = eval_adj_map.get((v_norm, sem_adj))
+                if adj_pair is not None:
+                    fc_adj, pl_adj = adj_pair
                     if fc_adj > pl_adj:
                         surplus_hombro += (fc_adj - pl_adj)
             except Exception:
@@ -654,6 +658,10 @@ def calcular_cancelaciones(
         df_pm_sql["Sem_Clean"] = df_pm_sql["Semana_Pedido"].astype(str).apply(lambda s: s if s.startswith("S") else f"S{s}")
         ped_confirmado_map = df_pm_sql.groupby(["Var_Norm", "Sem_Clean"])["Esquejes"].sum().to_dict()
     ped_disp_map = ped_confirmado_map.copy()
+    eval_adj_map = {
+        (str(rw["Variedad_Norm"]), str(rw["Semana_Clean"])): (float(rw["Tallos_Forecast"]), float(rw["Plan_95"]))
+        for _, rw in df_eval.iterrows()
+    }
 
     ext_activos = {
         (str(e["Variedad"]).strip().lower(), str(e["Semana_Pedido"]).strip())
@@ -685,10 +693,9 @@ def calcular_cancelaciones(
             try:
                 dt_adj = date.fromisocalendar(y, w, 4) + timedelta(weeks=offset)
                 sem_adj = f"{dt_adj.isocalendar()[0]}{dt_adj.isocalendar()[1]:02d}"
-                ev_adj = df_eval[(df_eval["Variedad_Norm"] == v_norm) & (df_eval["Semana_Clean"] == sem_adj)]
-                if not ev_adj.empty:
-                    fc_adj = float(ev_adj["Tallos_Forecast"].values[0])
-                    pl_adj = float(ev_adj["Plan_95"].values[0])
+                adj_pair = eval_adj_map.get((v_norm, sem_adj))
+                if adj_pair is not None:
+                    fc_adj, pl_adj = adj_pair
                     if fc_adj < pl_adj:
                         deficit_hombro += (pl_adj - fc_adj)
             except Exception:
