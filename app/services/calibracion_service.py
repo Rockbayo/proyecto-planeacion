@@ -1,11 +1,7 @@
-import re
-import os
 import logging
-from datetime import date, datetime
+from datetime import datetime
 import pandas as pd
 from sqlalchemy.orm import Session
-from app.models.models import Variedad
-from app.services.forecast_service import isocalendar_to_string
 
 logger = logging.getLogger(__name__)
 

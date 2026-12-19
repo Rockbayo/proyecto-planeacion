@@ -9,16 +9,7 @@ from app.core.database import get_db
 logger = logging.getLogger("sop.api")
 from api.deps import (
     _CURRENT_ACTOR,
-    _aplicar_capacidad_operativa,
-    _clean_dict,
-    _clean_val,
     _current_actor,
-    _enriquecer_clima_semana_actual,
-    _extraer_semanas_horizonte,
-    _obtener_meta_siembra,
-    _parse_num,
-    _resolve_logo_path,
-    _semana_actual_num,
 )
 
 router = APIRouter()
@@ -59,8 +50,8 @@ def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
         user_obj.ultimo_login = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         set_active_session_jti(db, user_obj.username, jti)
         registrar_evento_auditoria(db, user_info["username"], user_info["nombre"], user_info["rol"], "Inicio de Sesión V2", origen="Angular V2")
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(f"Error registrando sesión/auditoría en login: {exc}")
     return {"access_token": token, "token_type": "bearer", "user": user_info}
 
 
@@ -84,8 +75,8 @@ def post_auth_logout(db: Session = Depends(get_db)):
     try:
         set_active_session_jti(db, un, None)
         registrar_evento_auditoria(db, un, nom, rol, "Cierre de Sesión V2", estado_token="Sesión Cerrada", origen="Angular V2")
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(f"Error registrando cierre de sesión/auditoría: {exc}")
     return {"ok": True}
 
 

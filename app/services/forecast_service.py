@@ -1,4 +1,3 @@
-import os
 import logging
 from datetime import timedelta, date
 from sqlalchemy.orm import Session

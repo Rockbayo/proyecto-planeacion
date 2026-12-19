@@ -1,29 +1,17 @@
 """Dependencias y utilidades compartidas de la capa REST API."""
 from datetime import date, datetime
-import io
 import json
 import logging
 import math
 import os
 from typing import Any, Optional
 from contextvars import ContextVar
-from fastapi import File, HTTPException, Response
+from fastapi import HTTPException
 import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
-from app.core.database import get_db
-from app.models.models import Siembra
 from app.services.clima_service import obtener_clima_semanal_sede
-from app.services.ocupacion_service import (
-    actualizar_cama_maestro,
-    calcular_ocupacion_semanal_52w,
-    guardar_config_capacidad,
-    marcar_nave_baja_maestro,
-    obtener_config_capacidad,
-    obtener_estado_ocupacion_actual,
-    obtener_maestro_camas_df,
-    obtener_resumen_maestro_camas,
-)
+from app.services.ocupacion_service import obtener_resumen_maestro_camas
 
 logger = logging.getLogger("sop.api")
 _CURRENT_ACTOR: ContextVar[dict] = ContextVar("_CURRENT_ACTOR", default={"username": "admin", "nombre": "Administrador S&OP", "rol": "Administrador"})
@@ -94,8 +82,42 @@ def _extraer_semanas_horizonte(df_fc: pd.DataFrame, horizonte: int, sem_inicio: 
     return sems_h
 
 
+_TEMP_ACTUAL_CACHE: dict[str, tuple[float, float]] = {}
+
+
+def _obtener_temp_actual_live(sede_id: str, db: Session) -> Optional[float]:
+    import time
+    import urllib.request
+    now = time.time()
+    cached = _TEMP_ACTUAL_CACHE.get(sede_id)
+    if cached and (now - cached[1]) < 600:
+        return cached[0]
+    lat, lon = 4.86, -74.06
+    try:
+        from app.models.config_models import SedeConfig
+        s = db.query(SedeConfig).filter(SedeConfig.codigo == sede_id).first() or db.query(SedeConfig).first()
+        if s:
+            lat = float(getattr(s, "latitud", None) or 4.86)
+            lon = float(getattr(s, "longitud", None) or -74.06)
+    except Exception:
+        pass
+    try:
+        url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m&timezone=auto"
+        with urllib.request.urlopen(url, timeout=1.5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            t_cur = data.get("current", {}).get("temperature_2m")
+            if t_cur is not None:
+                val = round(float(t_cur), 1)
+                _TEMP_ACTUAL_CACHE[sede_id] = (val, now)
+                return val
+    except Exception:
+        pass
+    return cached[0] if cached else None
+
+
 def _enriquecer_clima_semana_actual(clima: dict, sede_id: str, db: Session) -> dict:
     """Prioriza la semana ISO actual en el resumen climático cuando existe en BD."""
+    t_med_fallback = None
     try:
         df_cl = obtener_clima_semanal_sede(sede_id=sede_id, db=db)
         if isinstance(df_cl, pd.DataFrame) and not df_cl.empty:
@@ -109,6 +131,7 @@ def _enriquecer_clima_semana_actual(clima: dict, sede_id: str, db: Session) -> d
                 last_idx = str(df_cl.index[-1])
                 clima["semana_iso"] = last_idx if last_idx.startswith("S") else f"S{last_idx}"
             t_med = float(row_cl.get("temp_media_semanal", 15.0))
+            t_med_fallback = round(t_med, 1)
             amp = float(row_cl.get("amplitud_termica", clima.get("amplitud_termica", 14.0)))
             if "gdd_semanal" in row_cl:
                 clima["gdd_semanal"] = round(float(row_cl["gdd_semanal"]), 1)
@@ -122,6 +145,11 @@ def _enriquecer_clima_semana_actual(clima: dict, sede_id: str, db: Session) -> d
             clima["temp_min_c"] = round(t_med - amp / 2.0, 1)
     except Exception:
         pass
+    live_t = _obtener_temp_actual_live(sede_id, db)
+    if live_t is not None:
+        clima["temp_actual_c"] = live_t
+    elif t_med_fallback is not None:
+        clima["temp_actual_c"] = t_med_fallback
     return clima
 
 
@@ -147,7 +175,6 @@ def _parse_num(val: Any, field: str, as_int: bool = False) -> Any:
 
 
 def _obtener_meta_siembra() -> dict:
-    import json
     from app.core.paths import get_data_dir, get_db_path
     meta_path = get_data_dir() / "siembra_upload_meta.json"
     if meta_path.exists():

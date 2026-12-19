@@ -20,7 +20,7 @@ Arquitectura Desacoplada:
 
 import logging
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Dict, Any, List, Optional, Tuple
 
 import pandas as pd
@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 logger = logging.getLogger(__name__)
 
 TECHO_HASTA_S202647 = 1168
-TECHO_DESDE_S202648 = 1120
+TECHO_DESDE_S202648 = 1128
 PLANTAS_POR_CAMA_ESTANDAR = 5200.0
 DIAS_PREPARACION_CAMA = 3
 DURACION_CORTE_DIAS = 15

@@ -7,7 +7,6 @@ Desacoplado 100% de la capa de presentación visual (Streamlit).
 """
 
 import math
-import os
 import json
 import logging
 from datetime import date, timedelta
@@ -306,9 +305,13 @@ def calcular_distribucion_diaria_porcentual(
                 flor, SPLIT_SABADO_DEFAULT.get(flor, {"Viernes": 0.40, "Domingo": 0.60})
             )
             pct_v_sab = split_cfg["Viernes"] * pct_sab_teorico
-            p_base = {d: (HORAS_BASE_ESTANDAR[d] / tot_h_std) * 100.0 for d in DIAS_SEMANA_NOMBRES}
+            p_base = {
+                d: (HORAS_BASE_ESTANDAR[d] / tot_h_std) * 100.0 if float(horas.get(d, 0.0) or 0.0) > 0 else 0.0
+                for d in DIAS_SEMANA_NOMBRES
+            }
             p_base["Sábado"] = 0.0
-            p_base["Viernes"] += pct_v_sab
+            if float(horas.get("Viernes", 0.0) or 0.0) > 0:
+                p_base["Viernes"] += pct_v_sab
             p_base["Domingo"] = 0.0
             tot_p = sum(p_base.values())
             p_norm = {d: (val / tot_p * 100.0) if tot_p > 0 else 0.0 for d, val in p_base.items()}

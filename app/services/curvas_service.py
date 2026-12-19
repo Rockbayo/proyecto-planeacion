@@ -4,7 +4,6 @@ Garantiza integridad referencial (FK variedades.id), persistencia transaccional 
 y sincronización en tiempo real con el archivo espejo Historico_Curvas.csv.
 """
 
-import os
 import io
 import logging
 from datetime import date

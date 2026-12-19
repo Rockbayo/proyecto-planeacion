@@ -2565,8 +2565,6 @@ def absorber_excedentes_inventario_a_campo(
     sem_siembra = calcular_semana_siembra_desde_enraizamiento(semana_enraizamiento)
     disp_campo = consultar_camas_disponibles_campo(sem_siembra, db=db)
     camas_libres_disponibles = float(disp_campo.get('camas_libres', 0.0))
-    cap_techo = float(disp_campo.get('capacidad_techo', 1120.0))
-    camas_ocupadas = float(disp_campo.get('camas_ocupadas', 0.0))
     es_pico_saturado = bool(disp_campo.get('es_pico_saturado', False))
 
     # Consultar demanda de W+1 y capacidad libre en W+4 para ruteo inteligente a Cuarto Frío

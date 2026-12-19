@@ -21,7 +21,7 @@ Este documento consolida las reglas operativas y de visualización vigentes en l
   - **Valor por defecto:** `15%` (equivalente a un tope máximo de **115%** de cumplimiento sobre el Plan S&OP).
   - **Rango configurable:** `0%` a `50%`, ajustable según las necesidades de la finca.
 - **Separación entre Capacidad Física y Cumplimiento del Plan:**
-  - La **capacidad física de la finca** (ej. `1,120` camas máximas) es un límite físico estricto que nunca se rebasa.
+  - La **capacidad física de la finca** (`1,128` camas máximas, incluyendo las `8` camas del Bloque 07) es un límite físico estricto que nunca se rebasa.
   - El **margen de exceso (+15%)** aplica sobre la meta de producción comercial: siempre que haya camas físicas disponibles, se permite producir hasta ese colchón por encima del plan original.
 - **Cómo actúa en la operación:**
   1. **Múltiplos de cama estándar (`5,200` esquejes/cama):** Al redondear o completar camas, solo se absorbe excedente si no se supera el tope `100% + Margen Exceso Plan (%)`.
@@ -36,6 +36,15 @@ Este documento consolida las reglas operativas y de visualización vigentes en l
 - **Presupuesto:** Se carga sobre las **Unidades Semana** oficiales (sin ajustes de mercadeo).
 - **Temporadas (Holidays):** La clasificación semanal de cada temporada (San Valentín, Madres, Summer, Fall, Navidad, Regular) se rige por la **configuración propia de temporadas en la plataforma**, no por las etiquetas del archivo de presupuesto.
 - **Filtro por Año en Resumen Ejecutivo:** Al seleccionar un año específico (ej. `2027`), el sistema amplía automáticamente el horizonte consultado para mostrar las **52 semanas completas** de ese año.
+
+---
+
+## 4. Regla General de Diseño y Scroll en Vistas (Sin Desbordamiento)
+
+Para evitar barras de desplazamiento externas o parásitas en cualquier módulo de la plataforma:
+1. **Contenedor raíz de la aplicación (`.apex-canvas`):** Debe mantenerse acotado al alto de la pantalla (`flex: 1 1 0%; min-height: 0;`), nunca con crecimiento libre (`flex: 1 0 auto`).
+2. **Módulos con tablas o matrices:** El componente de vista debe fijar su alto al contenedor (`height: 100%; min-height: 0; overflow: hidden; display: flex; flex-direction: column;`).
+3. **Scroll exclusivo en datos:** Únicamente los contenedores internos de tablas/matrices (`flex: 1; min-height: 0; overflow: auto;`) deben mostrar scroll cuando el volumen de filas o columnas lo requiera, manteniendo encabezados fijos (`position: sticky`).
 
 ---
 

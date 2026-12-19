@@ -200,8 +200,6 @@ def process_plan_produccion(plan_bytes: bytes, db):
     convierte a camas completas y realiza backward scheduling.
     """
     import io
-    import json
-    import os
     from app.models.models import DistribucionMVA, Variedad
     
     # 1. Cargar el plan
@@ -526,7 +524,7 @@ def aplicar_meta_productividad_plan(
         return df_prod, df_backwards, {"aplicado": False}
 
     sede = get_config(db).get_sede()
-    techo_camas = float(getattr(sede, "camas_comerciales_reducida", 1120.0) or 1120.0)
+    techo_camas = float(getattr(sede, "camas_comerciales_reducida", 1128.0) or 1128.0)
     area_m2 = float(getattr(sede, "area_productiva_reducida_m2", 62212.0) or 62212.0)
     meta_t_m2 = float(getattr(sede, "meta_tallos_m2_anual", 265.0) or 265.0)
 
@@ -626,7 +624,6 @@ def sincronizar_plan_maestro_y_detallado(
     - Columnas canónicas estandarizadas.
     - Sincronía 100% entre semanas de cosecha y semanas de siembra/enraizamiento.
     """
-    import os
     from datetime import date, timedelta
     from app.models.models import Variedad
 
@@ -864,7 +861,6 @@ def redistribuir_plan_produccion_con_mva(
     4. Si sincronizar_pedidos=True, recalcula el pedido regular en firme (>= 24 sem) y actualiza
        'PedidoConsolidado_master.xlsx' preservando su histórico.
     """
-    import os
     import pandas as pd
     from datetime import date, timedelta
     from app.models.models import DistribucionMVA, Variedad

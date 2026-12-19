@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from app.core.database import SessionLocal
-from app.models.models import Variedad, Siembra, EstadoSiembra
+from app.models.models import Siembra, EstadoSiembra
 
 logger = logging.getLogger(__name__)
 
@@ -177,7 +177,6 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
         sql_var = text("SELECT nombre, flor, dia_inicio, corte_luz, dias_ciclo FROM variedades;")
         df_var = pd.read_sql(sql_var, db.bind)
         var_to_flor = {str(r['nombre']).strip().lower(): str(r['flor']).strip().capitalize() for _, r in df_var.iterrows()}
-        var_meta = {str(r['nombre']).strip().lower(): r for _, r in df_var.iterrows()}
 
         # 2. Integrar GDD para cada ciclo histórico
         records = []
@@ -562,9 +561,6 @@ def ejecutar_backtesting_rolling_origin(
         close_after = True
 
     try:
-        clima_pack = obtener_serie_clima_gdd(db=db, sede_id=sede_id)
-        gdd_cat = calcular_requerimiento_gdd_variedades(db=db, sede_id=sede_id)
-
         # 1. Obtener recepciones reales semanales agregadas
         sql_rec = text("""
         SELECT semana_iso, variedad, SUM(tallos) as tallos_reales
@@ -580,11 +576,7 @@ def ejecutar_backtesting_rolling_origin(
         if len(semanas_todas) < 30:
             return {"error": f"Semanas insuficientes ({len(semanas_todas)} < 30)"}
 
-        # 2. Reconstruir curvas base históricas y mapa de semanas
-        from app.services.forecast_service import calcular_curvas_dinamicas
-        curvas_din = calcular_curvas_dinamicas(db=db)
-
-        # Definir los 6 orígenes de corte temporal sucesivos
+        # 2. Definir los 6 orígenes de corte temporal sucesivos
         # Índices relativos hacia atrás: T-24, T-20, T-16, T-12, T-8, T-4
         step = 4
         cortes_idx = [len(semanas_todas) - (i * step) for i in range(n_cortes, 0, -1)]
@@ -618,12 +610,8 @@ def ejecutar_backtesting_rolling_origin(
             # Modelo 1: Proyección Biológica Calendario (media estacional / curvas dinámicas)
             # Modelo 2: Proyección Biológica + Ajuste GDD (adelanto/atraso por anomalía térmica acumulada en Chía)
             # Modelo 3: Ajuste ML Gradient Boosting entrenado en t <= t_0
-
-            # Medir anomalía térmica acumulada en la ventana de corte t_0
             gdd_ult_4sem = sum(clima_map.get(s, {}).get("gdd_semanal", 25.2) for s in sems_disponibles[-4:])
             gdd_norm_4sem = 4.35 * 7 * 4.0  # ~121.8 GDD
-            delta_termico_t0 = (gdd_ult_4sem - gdd_norm_4sem) / 121.8  # factor de anomalía térmica [-0.2, +0.2]
-
             # Entrenar un modelo Gradient Boosting ligero en historia <= t_0
             # Features: woy_sin, woy_cos, gdd_sem, rad_sem, tallos_prev_avg
             train_rows = []

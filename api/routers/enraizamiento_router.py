@@ -10,15 +10,8 @@ from app.models.models import EjecucionEnraizamiento
 
 logger = logging.getLogger("sop.api")
 from api.deps import (
-    _aplicar_capacidad_operativa,
-    _clean_dict,
     _clean_val,
     _current_actor,
-    _enriquecer_clima_semana_actual,
-    _extraer_semanas_horizonte,
-    _obtener_meta_siembra,
-    _parse_num,
-    _resolve_logo_path,
     _semana_actual_num,
 )
 
@@ -284,6 +277,8 @@ def post_enraizamiento_inventario_guardar(payload: dict = Body(...), db: Session
         fue_compensado = True
 
     res = guardar_inventario_recepcion(df_inv, sem, db=db)
+    from app.services.auditoria_service import registrar_evento_auditoria
+    registrar_evento_auditoria(db, *_current_actor(), f"Guardado inventario enraizamiento S{sem}")
     return _clean_val({"ok": True, "compensado": fue_compensado, "resultado": res})
 
 
@@ -338,6 +333,8 @@ def post_enraizamiento_plano_fijar(payload: dict = Body(...), db: Session = Depe
         return _clean_val({"ok": True, "ya_fijado": True, "fecha_congelado": existente.get("fecha_congelado", "")})
     plano = generar_plano_enraizamiento_semanal(db=db, semana_enraizamiento=sem, df_inventario_ajustado=df_inv)
     info = guardar_plano_congelado(sem, plano, _current_actor()[1], db)
+    from app.services.auditoria_service import registrar_evento_auditoria
+    registrar_evento_auditoria(db, *_current_actor(), f"Fijación de Plano Operativo Enraizamiento S{sem}")
     return _clean_val({"ok": True, "ya_fijado": False, **info})
 
 
@@ -359,6 +356,8 @@ def post_enraizamiento_plano_reabrir(payload: dict = Body(...), db: Session = De
     if es_semana_aprobada(sem, df_inv, db):
         raise HTTPException(status_code=400, detail="La semana ya fue aprobada y cerrada; no se puede reabrir.")
     deleted = eliminar_plano_congelado(sem, db)
+    from app.services.auditoria_service import registrar_evento_auditoria
+    registrar_evento_auditoria(db, *_current_actor(), f"Reapertura de Plano Operativo Enraizamiento S{sem}")
     return _clean_val({"ok": True, "reabierto": deleted})
 
 
@@ -415,6 +414,8 @@ def post_enraizamiento_ejecucion_aprobar(payload: dict = Body(...), db: Session 
     res = aprobar_ejecucion_y_descontar_inventario(sem, df_ejec, df_inv)
     if isinstance(res, dict) and res.get("exito") is False:
         raise HTTPException(status_code=400, detail=str(res.get("mensaje") or "Error al aprobar ejecución."))
+    from app.services.auditoria_service import registrar_evento_auditoria
+    registrar_evento_auditoria(db, *_current_actor(), f"Aprobación y cierre de Enraizamiento S{sem}")
     return _clean_val({"ok": True, "resultado": res})
 
 

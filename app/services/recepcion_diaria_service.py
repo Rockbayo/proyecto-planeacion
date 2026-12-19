@@ -21,13 +21,11 @@ from sqlalchemy.orm import Session
 from app.core.database import SessionLocal, engine
 from app.models.models import (
     Variedad,
-    RecepcionDiariaPoscosecha,
     RecepcionDiariaCama,
     MaestroCamaFisica,
     Siembra,
     Ubicacion,
     EstadoSiembra,
-    SnapshotProyeccionPER4,
     PerfilBiologicoCorteDiario,
 )
 from app.services.enraizamiento_service import sumar_semanas_iso

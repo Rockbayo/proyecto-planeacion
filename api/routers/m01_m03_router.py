@@ -32,15 +32,9 @@ from app.services.recepcion_diaria_service import (
 logger = logging.getLogger("sop.api")
 from api.deps import (
     _aplicar_capacidad_operativa,
-    _clean_dict,
     _clean_val,
-    _current_actor,
     _enriquecer_clima_semana_actual,
     _extraer_semanas_horizonte,
-    _obtener_meta_siembra,
-    _parse_num,
-    _resolve_logo_path,
-    _semana_actual_num,
 )
 
 router = APIRouter()
@@ -155,7 +149,7 @@ def get_m01_dashboard(
         if "valentin" in temp_cfg.lower():
             hol_lbl = "San Valentín"
         elif "every" in temp_cfg.lower() or "regular" in temp_cfg.lower():
-            hol_lbl = "Regular"
+            hol_lbl = "Every Day"
         else:
             hol_lbl = temp_cfg
         of_fl = oferta_sem_flor.get(sem, {})
@@ -200,14 +194,14 @@ def get_m01_dashboard(
 
     hol_acc: dict[str, dict] = {}
     for x in sems_con_presup:
-        h_name = x["holiday"] or "Regular"
+        h_name = x["holiday"] or "Every Day"
         if h_name not in hol_acc:
             hol_acc[h_name] = {"holiday": h_name, "semanas": 0, "oferta_tallos": 0.0, "plan_tallos": 0.0, "presupuesto_tallos": 0.0}
         hol_acc[h_name]["semanas"] += 1
         hol_acc[h_name]["oferta_tallos"] += x["oferta_total"]
         hol_acc[h_name]["plan_tallos"] += x["plan_maestro"]
         hol_acc[h_name]["presupuesto_tallos"] += x["presupuesto"]
-    hol_order = ["San Valentín", "Madres", "Summer", "Fall", "Navidad", "Regular"]
+    hol_order = ["San Valentín", "Madres", "Summer", "Fall", "Navidad", "Every Day"]
     resumen_holidays = []
     for h_key in sorted(hol_acc.keys(), key=lambda k: hol_order.index(k) if k in hol_order else 99):
         row_h = hol_acc[h_key]
@@ -1005,14 +999,13 @@ def get_m03_brechas(
         df_plan_sku = pd.DataFrame(columns=["Flor", "Color", "Variedad", "Plan"])
 
     df_gap = pd.merge(df_fc_sku, df_plan_sku, on=["Flor", "Color", "Variedad"], how="outer").fillna(0.0)
+    df_gap = df_gap[(df_gap["Oferta"] > 0) | (df_gap["Plan"] > 0)].copy()
     flores_disp = sorted(list(df_gap["Flor"].dropna().astype(str).unique()))
     if flor and flor != "Todas":
         df_gap = df_gap[df_gap["Flor"] == flor]
     colores_disp = sorted(list(df_gap["Color"].dropna().astype(str).unique()))
     if color and color != "Todos":
         df_gap = df_gap[df_gap["Color"] == color]
-
-    df_gap = df_gap[(df_gap["Oferta"] > 0) | (df_gap["Plan"] > 0)].copy()
     if granularidad == "flor":
         df_out = df_gap.groupby("Flor")[["Oferta", "Plan"]].sum().reset_index()
     elif granularidad == "flor_color":

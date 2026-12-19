@@ -14,7 +14,7 @@ Fase 3.0 — Etapa 2B:
 
 import json
 import logging
-from datetime import datetime, date
+from datetime import datetime
 from typing import Dict, Any, Optional
 
 import numpy as np

@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 import io
 import json
 import logging
@@ -21,15 +21,9 @@ from app.services.ocupacion_service import (
 logger = logging.getLogger("sop.api")
 from api.deps import (
     _aplicar_capacidad_operativa,
-    _clean_dict,
     _clean_val,
     _current_actor,
-    _enriquecer_clima_semana_actual,
-    _extraer_semanas_horizonte,
     _obtener_meta_siembra,
-    _parse_num,
-    _resolve_logo_path,
-    _semana_actual_num,
 )
 
 router = APIRouter()
@@ -70,6 +64,40 @@ def get_capacidad_ocupacion(
                     df_censo.at[idx, "Camas_Libres_Hoy"] = round(max(0.0, cap_op - occ), 1)
                     df_censo.at[idx, "Ocupacion_%"] = round((occ / cap_op * 100.0) if cap_op > 0 else 0.0, 1)
                     df_censo.at[idx, "Bajas_Programadas"] = baja_map.get(b_code, 0)
+
+    # Incluir Bloque 07 (8 camas adicionales manuales) en el censo y gráficos de bloques
+    if isinstance(df_censo, pd.DataFrame):
+        from app.models.models import EstadoSiembra, Siembra, Ubicacion
+        ubis_07 = db.query(Ubicacion).filter(Ubicacion.bloque == "07").all()
+        ubi_07_ids = [u.id for u in ubis_07]
+        siem_07 = (
+            db.query(Siembra)
+            .filter(Siembra.ubicacion_id.in_(ubi_07_ids), Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+            .all()
+            if ubi_07_ids else []
+        )
+        camas_occ_07 = len({s.ubicacion_id for s in siem_07})
+        area_07 = round(sum(float(u.area_m2 or 0.0) for u in ubis_07), 1)
+        area_occ_07 = round(sum(float(s.area_m2 or 0.0) for s in siem_07), 1)
+        fila_07 = {
+            "Bloque": "07",
+            "Uso": "Comercial",
+            "Naves": 1,
+            "Camas_Capacidad": 8,
+            "Camas_Ocupadas_Hoy": float(min(8, camas_occ_07)),
+            "Camas_Libres_Hoy": float(max(0, 8 - camas_occ_07)),
+            "Ocupacion_%": round(min(8, camas_occ_07) / 8.0 * 100.0, 1),
+            "Lotes_Sembrados": len(siem_07),
+            "Camas_Compartidas": max(0, len(siem_07) - camas_occ_07),
+            "Area_Planos_m2": area_07,
+            "m2_Por_Cama_Planos": round(area_07 / 8.0, 2) if area_07 > 0 else 0.0,
+            "Area_Productiva_m2": area_07,
+            "Area_Ocupada_m2": area_occ_07,
+            "Area_Libre_m2": round(max(0.0, area_07 - area_occ_07), 1),
+            "Densidad_pl_m2": round(sum(int(s.plantas_sembradas or 0) for s in siem_07) / area_occ_07, 1) if area_occ_07 > 0 else 0.0,
+        }
+        if "Bloque" not in df_censo.columns or "07" not in df_censo["Bloque"].astype(str).values:
+            df_censo = pd.concat([df_censo, pd.DataFrame([fila_07])], ignore_index=True)
     if isinstance(df_52w, pd.DataFrame) and not df_52w.empty and "Semana" in df_52w.columns:
         sem_nums = pd.to_numeric(df_52w["Semana"].astype(str).str.replace("S", "", regex=False), errors="coerce").fillna(0).astype(int)
         df_52w_fut = df_52w[sem_nums >= sem_actual_int]
@@ -227,8 +255,23 @@ def get_capacidad_cedulas(
         if fh:
             filtradas = [c for c in filtradas if _fecha_iso(c.get("fecha_siembra")) <= fh]
 
-    bloques = sorted({str(c["bloque"]) for c in todas if c.get("bloque")})
-    variedades = sorted({str(c["variedad"]) for c in todas if c.get("variedad")})
+    # Cascada de filtros: Fechas -> Bloques -> Variedades
+    por_fecha = todas
+    if fecha_desde:
+        fd = _fecha_iso(fecha_desde)
+        if fd:
+            por_fecha = [c for c in por_fecha if _fecha_iso(c.get("fecha_siembra")) >= fd]
+    if fecha_hasta:
+        fh = _fecha_iso(fecha_hasta)
+        if fh:
+            por_fecha = [c for c in por_fecha if _fecha_iso(c.get("fecha_siembra")) <= fh]
+    bloques = sorted({str(c["bloque"]) for c in por_fecha if c.get("bloque")})
+    por_bloq = (
+        por_fecha
+        if (not bloque or bloque.lower() in ("todos", "todas"))
+        else [c for c in por_fecha if str(c.get("bloque", "")).strip() == str(bloque).strip()]
+    )
+    variedades = sorted({str(c["variedad"]) for c in por_bloq if c.get("variedad")})
     meta_s = _obtener_meta_siembra()
     return _clean_val({
         "total": len(filtradas),
@@ -386,15 +429,35 @@ def get_capacidad_bloque07(db: Session = Depends(get_db)):
 @router.post("/api/capacidad/bloque07/registrar")
 def post_capacidad_bloque07_registrar(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.core.cache_manager import invalidate_all_sop_caches
-    from app.models.models import EstadoSiembra, Siembra, Variedad
+    from app.models.models import EstadoSiembra, Siembra, Ubicacion, Variedad
 
     cama = int(payload.get("cama") or 0)
+    es_parcial = bool(payload.get("es_parcial"))
     variedad_id = int(payload.get("variedad_id") or 0)
     fecha_str = str(payload.get("fecha_siembra") or "").strip()
     plantas = int(payload.get("plantas_sembradas") or 0)
     area_m2 = float(payload.get("area_m2") or 0.0)
 
-    if cama < 1 or cama > 8:
+    if not es_parcial:
+        ubis = db.query(Ubicacion).filter(Ubicacion.bloque == "07").all()
+        ubi_by_id = {u.id: int(str(u.cama).split(".")[0].strip()) for u in ubis if str(u.cama).split(".")[0].strip().isdigit()}
+        ocupadas_set = {
+            ubi_by_id[s.ubicacion_id]
+            for s in (
+                db.query(Siembra)
+                .filter(Siembra.ubicacion_id.in_(list(ubi_by_id.keys())), Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+                .all()
+                if ubi_by_id else []
+            )
+            if s.ubicacion_id in ubi_by_id
+        }
+        cama = next((n for n in range(1, 9) if n not in ocupadas_set), 0)
+        if cama == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Las 8 camas del Bloque 07 están ocupadas. Activa 'Siembra parcial' si deseas compartir una cama.",
+            )
+    elif cama < 1 or cama > 8:
         raise HTTPException(status_code=400, detail="La cama debe estar entre 1 y 8.")
     if not variedad_id or plantas <= 0 or not fecha_str:
         raise HTTPException(status_code=400, detail="Completa variedad, fecha de siembra y cantidad de plantas (> 0).")
@@ -423,6 +486,8 @@ def post_capacidad_bloque07_registrar(payload: dict = Body(...), db: Session = D
     db.add(nueva)
     db.commit()
     invalidate_all_sop_caches()
+    from app.services.auditoria_service import registrar_evento_auditoria
+    registrar_evento_auditoria(db, *_current_actor(), f"Registro manual Bloque 07 Cama {cama}: {var.nombre} ({plantas:,} pl)")
     return _clean_val({"ok": True, "siembra_id": nueva.id})
 
 
@@ -445,6 +510,8 @@ def post_capacidad_bloque07_finalizar(payload: dict = Body(...), db: Session = D
     s.estado = EstadoSiembra.TERMINADO
     db.commit()
     invalidate_all_sop_caches()
+    from app.services.auditoria_service import registrar_evento_auditoria
+    registrar_evento_auditoria(db, *_current_actor(), f"Finalización cama Bloque 07 (siembra #{siembra_id})")
     return _clean_val({"ok": True, "siembra_id": siembra_id})
 
 

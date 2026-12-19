@@ -340,8 +340,8 @@ def get_allowed_modules(role: str, db: Session = None) -> list[str]:
             mods_validos = [m for m in ALL_SOP_MODULES if m in set(mods)]
             if mods_validos:
                 return mods_validos
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(f"Error consultando permisos RBAC de rol '{role}': {exc}")
     finally:
         if close_sess:
             session.close()

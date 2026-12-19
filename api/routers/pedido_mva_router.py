@@ -7,18 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 
 logger = logging.getLogger("sop.api")
-from api.deps import (
-    _aplicar_capacidad_operativa,
-    _clean_dict,
-    _clean_val,
-    _current_actor,
-    _enriquecer_clima_semana_actual,
-    _extraer_semanas_horizonte,
-    _obtener_meta_siembra,
-    _parse_num,
-    _resolve_logo_path,
-    _semana_actual_num,
-)
+from api.deps import _clean_val
 
 router = APIRouter()
 

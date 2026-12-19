@@ -1,7 +1,5 @@
 import logging
 from sqlalchemy.orm import joinedload
-import os
-import glob
 import pandas as pd
 from datetime import date, timedelta
 from sqlalchemy.orm import Session
@@ -75,7 +73,7 @@ def obtener_config_capacidad(db: Session = None) -> dict:
                     "03": {"naves_menos": 2, "camas_menos": 16.0}
                 },
                 "total_camas_menos": 48.0,
-                "camas_post_transicion": 1120.0,
+                "camas_post_transicion": 1128.0,
                 "area_post_transicion_m2": 62212.0
             }
         }
@@ -139,7 +137,7 @@ try:
 except Exception:
     SEMANA_CORTE_REDUCCION_AREA = 202648
     CAMAS_COMERCIALES_TOTALES = 1168.0
-    CAMAS_COMERCIALES_REDUCIDAS = 1120.0
+    CAMAS_COMERCIALES_REDUCIDAS = 1128.0
     CAMAS_INV_TOTALES = 48.0
     CAMAS_TOTALES_INSTALADAS = 1216.0
     CAMAS_TOTALES_POST_REDUCCION = 1168.0
@@ -598,7 +596,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         else:
             area_cap_sem = AREA_PRODUCTIVA_REDUCIDA_M2
             camas_cap_sem = CAMAS_COMERCIALES_REDUCIDAS
-            regimen_area = "Base Reducida (62,212 m² - 1,120 camas, -48 camas en B01, B02, B03)"
+            regimen_area = "Base Operativa (62,212 m² - 1,128 camas incl. Bloque 07)"
 
         m2_cama_sem = area_cap_sem / camas_cap_sem
 

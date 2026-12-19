@@ -86,7 +86,7 @@ def _load_plan_context(db: Session, corte_base: str = ""):
     nom_blocks = cfg_cap.get("capacidad_nominal", {})
     camas_instaladas_total = sum(
         v.get("camas", 0) for v in nom_blocks.values() if v.get("uso") == "Comercial"
-    ) or 1120
+    ) or 1128
 
     ritmo_esq_sem, ritmo_camas_sem = 400000.0, 77.0
     try:
@@ -536,7 +536,7 @@ def calcular_pedido_extemporaneo(db: Session, corte_base: str = "", filtro_flor:
 
         s_siem_clean = sem_siem.replace("S", "").strip()
         camas_libres = float(ctx["libres_map"].get(s_siem_clean, 0.0))
-        ocup_suelo = float(ctx["occ_map"].get(s_siem_clean, 1120.0))
+        ocup_suelo = float(ctx["occ_map"].get(s_siem_clean, 1128.0))
         req_sust = bool(camas_libres < camas)
         motivo_reg = f"Alta Temporada ({mapa_altas[sem_cos]}): Cobertura de pico comercial" if sem_cos in mapa_altas else "Déficit biológico neto del Grupo Color (Piso 95%)"
 

@@ -26,10 +26,12 @@ def registrar_evento_auditoria(
     terminal: str = "127.0.0.1 (Localhost)",
     estado_cuenta: str = "Habilitada",
     estado_token: str = "Token Activo",
-    cifrado: str = "Bcrypt (12 rounds)"
+    cifrado: str = "Bcrypt (12 rounds)",
+    origen: str = "",
 ) -> AuditoriaEventoSOP:
     """Registra de manera atómica un evento inmutable en la bitácora transaccional."""
     try:
+        term_val = f"{terminal} · {origen}" if origen else str(terminal)
         nuevo_evento = AuditoriaEventoSOP(
             usuario=str(usuario),
             nombre=str(nombre),
@@ -37,7 +39,7 @@ def registrar_evento_auditoria(
             evento=str(evento),
             estado_cuenta=str(estado_cuenta),
             fecha_hora=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            terminal=str(terminal),
+            terminal=term_val,
             estado_token=str(estado_token),
             cifrado=str(cifrado)
         )
@@ -74,7 +76,6 @@ def obtener_historial_auditoria(db: Session, limit: int = 100) -> pd.DataFrame:
                 ))
             db.commit()
 
-        eventos = db.query(AuditoriaEventoSOP).order_index = AuditoriaEventoSOP.id.desc()
         rows = db.query(AuditoriaEventoSOP).order_by(AuditoriaEventoSOP.id.desc()).limit(limit).all()
 
         data = []

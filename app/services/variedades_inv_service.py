@@ -11,8 +11,6 @@ Permite:
    - Sábana 2: Programación Semanal de Arranques (por semana: programación de corte y camas liberadas para desmonte/rotación).
 """
 
-import os
-import io
 import logging
 from datetime import timedelta
 from typing import Optional

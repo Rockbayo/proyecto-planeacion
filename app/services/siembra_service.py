@@ -19,7 +19,6 @@ from app.services.enraizamiento_service import (
     sumar_semanas_iso,
     restar_semanas_iso,
     clasificar_temporada_semana,
-    resolver_bloque_tentativo,
     obtener_dimensiones_camas_bloques,
 )
 
@@ -185,8 +184,6 @@ def generar_plano_siembra_semanal(
     except Exception:
         variedades_db = {}
 
-    dict_dimensiones = obtener_dimensiones_camas_bloques(db)
-
     # 3. Construir lotes de siembra EXCLUSIVAMENTE a partir de los registros ejecutados reales (> 0)
     # Sin consolidar variedades: si existen lotes pendientes/rezagados o de otra semana de enraizamiento,
     # se conservan con su día y cantidad y se etiquetan claramente en Observaciones.
@@ -318,7 +315,6 @@ def generar_plano_siembra_semanal(
         from app.models.models import MaestroCamaFisica, Siembra, EstadoSiembra
         from app.services.capacidad_finita_service import lunes_de_semana_iso
         from sqlalchemy.orm import joinedload
-        import math
 
         f_sem_lunes = lunes_de_semana_iso(sem_siembra)
         f_sem_sabado = f_sem_lunes + timedelta(days=5)

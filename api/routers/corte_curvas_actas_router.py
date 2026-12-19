@@ -10,18 +10,12 @@ from app.core.database import get_db
 from app.models.models import Variedad
 from app.services.database_sync_service import obtener_plan_aprobado_df
 from app.services.mva_service import generar_forecast_3_tramos
+from app.services.recepcion_diaria_service import obtener_perfil_biologico_corte
 
 logger = logging.getLogger("sop.api")
 from api.deps import (
-    _aplicar_capacidad_operativa,
-    _clean_dict,
     _clean_val,
-    _current_actor,
-    _enriquecer_clima_semana_actual,
     _extraer_semanas_horizonte,
-    _obtener_meta_siembra,
-    _parse_num,
-    _resolve_logo_path,
     _semana_actual_num,
 )
 

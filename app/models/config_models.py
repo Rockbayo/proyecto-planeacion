@@ -43,7 +43,7 @@ class SedeConfig(Base):
 
     # Capacidad Física de Camas
     camas_comerciales_actual = Column(Float, nullable=False, default=1168.0)
-    camas_comerciales_reducida = Column(Float, nullable=False, default=1120.0)
+    camas_comerciales_reducida = Column(Float, nullable=False, default=1128.0)
     camas_inv = Column(Float, nullable=False, default=48.0)
     camas_totales_instaladas = Column(Float, nullable=False, default=1216.0)
     camas_totales_post_reduccion = Column(Float, nullable=False, default=1168.0)

@@ -398,7 +398,6 @@ def sincronizar_pedido_consolidado_master(
     - 'total_variedades': total de registros de variedades
     - 'df_consolidado': DataFrame final resultante
     """
-    import os
     import io
     import pandas as pd
 
@@ -600,7 +599,6 @@ def sincronizar_plan_detallado_desde_pedido_master(
     - Garantiza que los módulos de Enraizamiento, Ocupación y ForeCast operen en tiempo real con cifras vivas sin desfases.
     - Mantiene 'Plan_Aprobado.csv' protegido e inalterado como la meta comercial aprobada por la empresa.
     """
-    import os
     from app.core.database import SessionLocal
     from app.models.models import Variedad
     from app.services.forecast_service import calcular_curvas_dinamicas
@@ -839,7 +837,7 @@ def _aplicar_nivelacion_y_descarte_tramo3(
                 if plan_next > 0 and sem_next in g3_adj.columns:
                     oferta_next = float(g3_adj[sem_next].sum())
                     holgura_com = max(0.0, plan_next * factor_max - oferta_next)
-                    max_camas_next = float(cfg.get_capacidad_camas(sem_next) or 1120.0)
+                    max_camas_next = float(cfg.get_capacidad_camas(sem_next) or 1128.0)
                     camas_next = float(camas_map.get(sem_next, 0.0))
                     holgura_fis = max(0.0, (max_camas_next - camas_next) * tallos_cama)
                     cap_traslado = min(exceso_w, holgura_com, holgura_fis)

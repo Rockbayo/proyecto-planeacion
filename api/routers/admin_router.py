@@ -4,12 +4,12 @@ import io
 import json
 import logging
 import os
-from typing import Any
-from fastapi import Body, Depends, File, HTTPException, UploadFile
+from typing import Any, Optional
+from fastapi import Body, Depends, File, HTTPException, Query, UploadFile
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.models.models import EjecucionEnraizamiento, PresupuestoProduccion, Siembra, Usuario, Variedad
+from app.models.models import PresupuestoProduccion, Siembra, Usuario, Variedad
 from app.services.auditoria_service import obtener_historial_auditoria
 from app.services.ocupacion_service import (
     guardar_config_capacidad,
@@ -22,23 +22,17 @@ from app.services.variedad_service import procesar_archivos_variedades
 
 logger = logging.getLogger("sop.api")
 from api.deps import (
-    _aplicar_capacidad_operativa,
-    _clean_dict,
     _clean_val,
     _current_actor,
-    _enriquecer_clima_semana_actual,
-    _extraer_semanas_horizonte,
-    _obtener_meta_siembra,
     _parse_num,
     _resolve_logo_path,
-    _semana_actual_num,
 )
 
 router = APIRouter()
 
 
 @router.get("/api/parametrizacion")
-def get_parametrizacion(db: Session = Depends(get_db)):
+def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends(get_db)):
     from app.core.config_provider import get_config
     from app.models.config_models import EspecieCultivoConfig
     from app.models.models import (
@@ -49,7 +43,8 @@ def get_parametrizacion(db: Session = Depends(get_db)):
     cfg = obtener_config_capacidad(db=db)
     gc = get_config(db)
     b = gc.brand
-    s0 = next(iter(gc.sedes.values()), None)
+    sede_key = (sede or "").strip().upper()
+    s0 = gc.sedes.get(sede_key) if (sede_key and sede_key in gc.sedes) else next(iter(gc.sedes.values()), None)
     if s0 is None:
         raise HTTPException(status_code=404, detail="No hay sedes configuradas en el sistema.")
     g = gc.gobernanza
@@ -93,7 +88,7 @@ def get_parametrizacion(db: Session = Depends(get_db)):
         "codigo": s0.codigo,
         "nombre": s0.nombre,
         "camas_comerciales_actual": float(s0.camas_comerciales_actual or 1168),
-        "camas_comerciales_reducida": float(s0.camas_comerciales_reducida or 1120),
+        "camas_comerciales_reducida": float(s0.camas_comerciales_reducida or 1128),
         "camas_inv": float(s0.camas_inv or 48),
         "semana_corte_reduccion": int(s0.semana_corte_reduccion or 202648),
         "camas_reducidas": float(s0.camas_reducidas or 48),
@@ -200,6 +195,8 @@ def get_parametrizacion(db: Session = Depends(get_db)):
         "brand": brand_dict,
         "cultivos": cultivos_list,
         "sede": sede_dict,
+        "sedes": sedes,
+        "actor_is_super": actor_is_super,
         "gobernanza": gob_dict,
         "jornadas_laborales": jornadas_list,
         "tablas_ssot": tablas_ssot,
@@ -399,7 +396,8 @@ def post_parametrizacion_infraestructura(payload: dict = Body(...), db: Session 
     from app.core.cache_manager import invalidate_config_cache
     from app.services.auditoria_service import registrar_evento_auditoria
 
-    s = db.query(SedeConfig).first()
+    cod = str(payload.get("codigo") or "").strip().upper()
+    s = db.query(SedeConfig).filter(SedeConfig.codigo == cod).first() if cod else db.query(SedeConfig).first()
     if not s:
         raise HTTPException(status_code=404, detail="Sede no encontrada")
     for fk in (
