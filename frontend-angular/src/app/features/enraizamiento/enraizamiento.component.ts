@@ -87,6 +87,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <span class="apex-toggle-lbl">Edición</span>
                 </label>
                 @if (invEditMode() && !bloqueoInventarioAnterior()) {
+                  <button type="button" class="apex-btn" (click)="showAddInvExtra.set(!showAddInvExtra())" title="Agregar variedad adicional al inventario">+ Variedad</button>
                   <button type="button" class="apex-btn" [disabled]="saving()" (click)="copiarRecepcionDelPlano()" title="Llena la columna Recibido igual a Prog. Plano">Recibido = Plan</button>
                   <button type="button" class="apex-btn" [disabled]="saving()" (click)="cargarPlano(semSel(), true, false)" title="Descarta cambios y reinicia la tabla desde S&amp;OP">Reiniciar Tabla</button>
                   <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarInventario()">
@@ -95,6 +96,20 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 }
               </div>
             </div>
+            @if (invEditMode() && !bloqueoInventarioAnterior() && showAddInvExtra()) {
+              <div class="cfg-strip">
+                <label>Variedad
+                  <select class="apex-select" [(ngModel)]="invExtraVar">
+                    @for (v of planoData()?.catalogo_variedades || []; track v['Variedad']) {
+                      <option [value]="v['Variedad']">{{ v['Variedad'] }} ({{ v['Flor'] }})</option>
+                    }
+                  </select>
+                </label>
+                <label>Stock Frío <input type="number" class="num-inp" [(ngModel)]="invExtraFrio" min="0" /></label>
+                <label>Recibido <input type="number" class="num-inp" [(ngModel)]="invExtraRec" min="0" /></label>
+                <button type="button" class="apex-btn primary" (click)="agregarVariedadInventario()">Agregar al Inventario</button>
+              </div>
+            }
             @if (bloqueoInventarioAnterior()) {
               <div class="sop-alert-bar err">
                 Bloqueo secuencial: debes registrar y aprobar la ejecución de la semana <strong>{{ fmtSem(semanaAnteriorPendiente()) }}</strong> antes de cargar o actualizar el inventario de <strong>{{ fmtSem(semSel()) }}</strong>.
@@ -773,6 +788,11 @@ export class EnraizamientoComponent implements OnInit {
   extraDia = 'Lunes';
   extraEsquejes = 5200;
 
+  readonly showAddInvExtra = signal(false);
+  invExtraVar = '';
+  invExtraFrio = 0;
+  invExtraRec = 0;
+
   readonly histData = signal<any>(null);
   readonly histTipo = signal('Cierres Semanales Consolidados (Aprobados)');
   readonly histSem = signal('');
@@ -1048,6 +1068,49 @@ export class EnraizamientoComponent implements OnInit {
     ]);
     this.showAddExtra.set(false);
     this.msg.set(`Variedad extra agregada: ${this.extraVar}`);
+  }
+
+  agregarVariedadInventario(): void {
+    const varName = this.invExtraVar || (this.planoData()?.catalogo_variedades?.[0]?.['Variedad'] || '');
+    if (!varName) return;
+    const frio = Math.max(0, Math.round(Number(this.invExtraFrio || 0)));
+    const rec = Math.max(0, Math.round(Number(this.invExtraRec || 0)));
+    const list = this.invEdit().map((r: any) => ({ ...r }));
+    const existing = list.find((r: any) => String(r['Variedad'] || '').toLowerCase() === varName.toLowerCase());
+    if (existing) {
+      existing['Stock_Cuarto_Frio'] = Number(existing['Stock_Cuarto_Frio'] || 0) + frio;
+      existing['Esquejes_Recepcion'] = Number(existing['Esquejes_Recepcion'] || 0) + rec;
+      this.invEdit.set(list);
+      this.showAddInvExtra.set(false);
+      this.setMsg(`Stock sumado a ${existing['Variedad']} (pulsa Guardar Recepción)`);
+      return;
+    }
+    const cat = (this.planoData()?.catalogo_variedades || []).find((v: any) => v['Variedad'] === varName) || {};
+    const disp = frio + rec;
+    this.invEdit.set([
+      ...list,
+      {
+        Flor: cat['Flor'] || 'Daisy',
+        Color: cat['Color'] || 'Mix',
+        Variedad: varName,
+        Esquejes_Requeridos: 0,
+        Stock_Cuarto_Frio: frio,
+        Esquejes_Recepcion: rec,
+        Bajas_Descartes: 0,
+        Total_Disponible: disp,
+        Diferencia_Saldo: disp,
+        Compensacion_Volumen: 0,
+        Reprogramado_Siguiente_Semana: 0,
+        Retener_Frio_1W: 0,
+        Descarte_Sugerido_Frio: 0,
+        Estado_Disponibilidad: disp > 0 ? 'Excedente' : 'Pendiente',
+        Observaciones: 'Variedad agregada manualmente a inventario',
+      },
+    ]);
+    this.showAddInvExtra.set(false);
+    this.invExtraFrio = 0;
+    this.invExtraRec = 0;
+    this.setMsg(`Variedad agregada al inventario: ${varName} (pulsa Guardar Recepción)`);
   }
 
   abrirTrasplante(): void {
