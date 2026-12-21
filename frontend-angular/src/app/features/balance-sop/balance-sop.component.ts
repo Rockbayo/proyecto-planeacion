@@ -75,8 +75,8 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
               <div class="legend">
                 <span class="leg-item"><i class="sw" style="background:#ef4444"></i> &lt;90% Déficit</span>
                 <span class="leg-item"><i class="sw" style="background:#f59e0b"></i> 90–94% Ajustado</span>
-                <span class="leg-item"><i class="sw" style="background:#10b981"></i> 95–105% En Meta</span>
-                <span class="leg-item"><i class="sw" style="background:#3b82f6"></i> &gt;105% Superávit</span>
+                <span class="leg-item"><i class="sw" style="background:#10b981"></i> 95–110% En Meta</span>
+                <span class="leg-item"><i class="sw" style="background:#3b82f6"></i> &gt;110% Superávit</span>
               </div>
             </div>
             <div echarts [options]="ibcsBrechaChart()" [initOpts]="{ renderer: 'svg' }" [autoResize]="true" class="ibcs-chart"></div>
@@ -381,7 +381,7 @@ export class BalanceSopComponent implements OnInit {
     plan: 0,
     diferencia: 0,
     cobertura_pct: 100,
-    diagnostico: 'En Meta (95-105%)',
+    diagnostico: 'En Meta (95-110%)',
     status: 'optimal' as const,
   });
   readonly selectedFileNames = computed(() => this.selectedFiles().map(f => f.name).join(', '));

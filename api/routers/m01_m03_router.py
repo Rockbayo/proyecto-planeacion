@@ -1187,9 +1187,9 @@ def _clasificar_cobertura_ibcs(cob: float) -> tuple[str, str, str]:
         return "Déficit (<90%)", "critical", "#ef4444"
     if cob < 95.0:
         return "Ajustado (90-94%)", "warning", "#f59e0b"
-    if cob <= 105.0:
-        return "En Meta (95-105%)", "optimal", "#10b981"
-    return "Superávit (>105%)", "optimal", "#3b82f6"
+    if cob <= 110.0:
+        return "En Meta (95-110%)", "optimal", "#10b981"
+    return "Superávit (>110%)", "optimal", "#3b82f6"
 
 
 def _obtener_m03_base(db: Session) -> dict:
@@ -1396,7 +1396,7 @@ def get_m03_brechas(
             cnt_def += 1
         elif cob < 95.0:
             cnt_aj += 1
-        elif cob <= 105.0:
+        elif cob <= 110.0:
             cnt_meta += 1
         else:
             cnt_sup += 1
