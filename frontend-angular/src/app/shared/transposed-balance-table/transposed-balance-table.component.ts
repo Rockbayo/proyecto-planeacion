@@ -9,7 +9,7 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
     <div class="apex-card table-card">
       <div class="table-head">
         <h3>Balance Transpuesto de Oferta por Tipo de Flor vs Plan ({{ series.length }} semanas)</h3>
-        <span class="hint">Tallos enteros · Columna resaltada = Semana actual (referencia PER1)</span>
+        <span class="hint">Tallos enteros · Columna enmarcada = Semana actual (referencia PER1)</span>
       </div>
       <div class="matrix-scroll">
         <div class="matrix-grid" [style.grid-template-columns]="'140px 90px repeat(' + series.length + ', minmax(66px, 1fr))'">
@@ -76,38 +76,38 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
       h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
       .hint { font-size: 11px; color: var(--apex-muted-fg); }
     }
-    .matrix-scroll { overflow-x: auto; border: 1px solid var(--apex-border); border-radius: 8px; }
-    .matrix-grid { display: grid; font-size: 10.5px; }
+    .matrix-scroll { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }
+    .matrix-grid { display: grid; font-size: 11px; font-variant-numeric: tabular-nums lining-nums; }
     .header-cell {
-      background: var(--apex-muted);
+      background: var(--bg-subtle);
       font-weight: 600;
-      color: var(--apex-muted-fg);
-      padding: 4px 4px;
-      border-bottom: 1px solid var(--apex-border);
+      color: var(--text-secondary);
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--border-subtle);
       text-align: center;
     }
     .row-label {
       position: sticky;
       left: 0;
       z-index: 2;
-      background: var(--apex-card);
-      padding: 3px 8px;
-      border-right: 1px solid var(--apex-border);
-      border-bottom: 1px solid var(--apex-border);
+      background: var(--bg-surface);
+      padding: 4px 8px;
+      border-right: 2px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
       font-weight: 500;
       display: flex;
       align-items: center;
       gap: 6px;
-      &.header-cell { background: var(--apex-muted); font-weight: 600; }
+      &.header-cell { background: var(--bg-subtle); font-weight: 600; }
       &.strong { font-weight: 700; }
     }
     .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
     .cell {
-      padding: 3px 4px;
+      padding: 4px 8px;
       text-align: right;
-      border-right: 1px solid var(--apex-border);
-      border-bottom: 1px solid var(--apex-border);
-      &.strong { font-weight: 700; background: var(--apex-muted); }
+      border-right: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      &.strong { font-weight: 700; background: var(--bg-subtle); }
       &.neg { color: var(--ibcs-critical); }
       &.pos { color: var(--ibcs-optimal); }
     }
@@ -115,22 +115,25 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
       position: sticky;
       left: 140px;
       z-index: 2;
-      background: var(--apex-muted);
+      background: var(--bg-subtle);
       font-weight: 700;
-      border-right: 2px solid var(--apex-border);
+      border-right: 2px solid var(--border-subtle);
     }
     .ref-col-head {
-      background: rgba(249, 115, 22, 0.16) !important;
-      color: #fb923c !important;
-      border-right: 2px solid rgba(249, 115, 22, 0.55) !important;
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--apex-primary);
+      font-weight: 700;
+      border-left: 2px solid var(--apex-primary);
+      border-right: 2px solid var(--apex-primary);
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 4px;
     }
     .ref-col {
-      background: rgba(249, 115, 22, 0.08) !important;
-      border-right: 2px solid rgba(249, 115, 22, 0.55) !important;
+      background: rgba(16, 185, 129, 0.05);
+      border-left: 2px solid rgba(16, 185, 129, 0.42);
+      border-right: 2px solid rgba(16, 185, 129, 0.42);
     }
   `]
 })

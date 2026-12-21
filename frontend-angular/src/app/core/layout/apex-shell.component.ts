@@ -196,7 +196,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
           <div class="topbar-right">
             <div class="topbar-user">
               <div class="avatar">{{ auth.initials() }}</div>
-              <span class="u-name">{{ shortUserName(auth.user()?.nombre) }}</span>
+              <span class="u-name" [title]="auth.user()?.nombre || 'Planeación S&OP'">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
               <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
               <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">
                 <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M8 1.5v5.5"/><path d="M4.5 3.6a5.5 5.5 0 1 0 7 0"/></svg>
@@ -384,8 +384,23 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       flex-shrink: 0;
     }
 
-    .u-name { font-size: 11.5px; font-weight: 600; color: var(--apex-fg); white-space: nowrap; }
-    .u-role { font-size: 10.5px; color: var(--apex-muted-fg); white-space: nowrap; }
+    .u-name {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--apex-fg);
+      white-space: nowrap;
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .u-role {
+      font-size: 10.5px;
+      color: var(--apex-muted-fg);
+      white-space: nowrap;
+      max-width: 105px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
 
     .apex-main-wrap {
       position: relative;
@@ -541,13 +556,6 @@ export class ApexShellComponent implements OnInit, OnDestroy {
     const raw = (rol || '').trim();
     if (!raw) return 'Sesión Activa';
     if (raw.toLowerCase().includes('super')) return 'Super Admin';
-    return raw;
-  }
-
-  shortUserName(nombre?: string | null): string {
-    const raw = (nombre || '').trim();
-    if (!raw) return 'Planeación S&OP';
-    if (raw.toLowerCase() === 'super administrador global') return 'Admin Global';
     return raw;
   }
 

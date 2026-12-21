@@ -304,8 +304,18 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       border: 1px dashed var(--apex-border); border-radius: 10px; padding: 24px;
     }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
-    .ref-col-head { background: rgba(249, 115, 22, 0.16) !important; color: #fb923c !important; border-right: 2px solid rgba(249, 115, 22, 0.55) !important; }
-    .ref-col { background: rgba(249, 115, 22, 0.08) !important; border-right: 2px solid rgba(249, 115, 22, 0.55) !important; }
+    .ref-col-head {
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--apex-primary);
+      font-weight: 700;
+      border-left: 2px solid var(--apex-primary);
+      border-right: 2px solid var(--apex-primary);
+    }
+    .ref-col {
+      background: rgba(16, 185, 129, 0.05);
+      border-left: 2px solid rgba(16, 185, 129, 0.42);
+      border-right: 2px solid rgba(16, 185, 129, 0.42);
+    }
   `]
 })
 export class BalanceSopComponent implements OnInit {
@@ -422,26 +432,30 @@ export class BalanceSopComponent implements OnInit {
     }
     const minIdx = s.reduce((best: number, x: any, i: number) => (Number(x.oferta_total || 0) < Number(s[best]?.oferta_total || 0) ? i : best), 0);
     const maxVal = Math.max(...s.map((x: any) => Math.max(Number(x.oferta_total || 0), Number(x.plan_maestro || 0), Number(x.plan_original || 0))), 1);
-    const yMax = Math.ceil((maxVal * 1.15) / 50000) * 50000;
+    const yMax = Math.ceil((maxVal * 1.20) / 50000) * 50000;
 
     return {
       animationDuration: 260,
       animationDurationUpdate: 160,
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, left: 0, textStyle: { color: axisClr, fontSize: 11 } },
-      grid: { left: 54, right: 18, top: 34, bottom: 24 },
+      grid: { left: 46, right: 16, top: 38, bottom: 24 },
       visualMap: { show: false, dimension: 0, seriesIndex: 0, pieces },
       xAxis: {
         type: 'category',
         boundaryGap: false,
         data: s.map((x: any) => fmtSem(x.semana_num)),
-        axisLabel: { color: axisClr, fontSize: 9, interval: 0, rotate: s.length > 20 ? 35 : 0 },
+        axisLabel: { color: axisClr, fontSize: 10, interval: s.length > 36 ? 3 : (s.length > 18 ? 1 : 0), rotate: 0 },
         axisLine: { lineStyle: { color: gridClr } },
       },
       yAxis: {
         type: 'value',
         max: yMax,
-        axisLabel: { color: axisClr, fontSize: 10 },
+        axisLabel: {
+          color: axisClr,
+          fontSize: 10,
+          formatter: (v: number) => (v === 0 ? '0' : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v)),
+        },
         splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
       },
       series: [
@@ -464,14 +478,19 @@ export class BalanceSopComponent implements OnInit {
               label: {
                 show: true,
                 position: 'top',
-                distance: 7,
+                distance: 8,
+                offset: [0, -6],
                 fontSize: 9.5,
                 fontWeight: 700,
                 color: dark ? '#e2e8f0' : '#0f172a',
-                backgroundColor: dark ? 'rgba(10, 26, 22, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+                backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+                borderColor: dark ? '#3f3f46' : '#cbd5e1',
+                borderWidth: 1,
                 borderRadius: 4,
-                padding: [2, 5],
-                formatter: isPeak ? `${Math.round(v / 1000)}k` : `Mín ${Math.round(v / 1000)}k`,
+                padding: [3, 6],
+                shadowBlur: 6,
+                shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
+                formatter: isPeak ? `${Math.round(v / 1000)}k` : `Min ${Math.round(v / 1000)}k`,
               },
             };
           }),
@@ -521,11 +540,11 @@ export class BalanceSopComponent implements OnInit {
       animationDuration: 260,
       animationDurationUpdate: 160,
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
-      grid: { left: 54, right: 18, top: 18, bottom: 20 },
+      grid: { left: 46, right: 16, top: 22, bottom: 22 },
       xAxis: {
         type: 'category',
         data: s.map((x: any) => fmtSem(x.semana_num)),
-        axisLabel: { color: axisClr, fontSize: 8.5, interval: 0, rotate: s.length > 20 ? 35 : 0 },
+        axisLabel: { color: axisClr, fontSize: 10, interval: s.length > 36 ? 3 : (s.length > 18 ? 1 : 0), rotate: 0 },
         axisLine: { lineStyle: { color: gridClr } },
       },
       yAxis: {
@@ -533,7 +552,11 @@ export class BalanceSopComponent implements OnInit {
         min: yMin,
         max: yMax,
         splitNumber: 2,
-        axisLabel: { color: axisClr, fontSize: 9 },
+        axisLabel: {
+          color: axisClr,
+          fontSize: 10,
+          formatter: (v: number) => (v === 0 ? '0' : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v)),
+        },
         splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
       },
       series: [
@@ -554,6 +577,11 @@ export class BalanceSopComponent implements OnInit {
             fontSize: 9,
             fontWeight: 700,
             color: dark ? '#e2e8f0' : '#0f172a',
+            backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+            borderColor: dark ? '#3f3f46' : '#cbd5e1',
+            borderWidth: 1,
+            borderRadius: 4,
+            padding: [2, 5],
             formatter: (p: any) => {
               if (!gapLabelIdx.has(p.dataIndex)) return '';
               const v = Number(p.value || 0);
@@ -564,7 +592,7 @@ export class BalanceSopComponent implements OnInit {
           data: s.map((x: any) => ({
             value: x.brecha,
             itemStyle: { color: x.color_ibcs || '#10b981' },
-            label: { position: Number(x.brecha || 0) >= 0 ? 'top' : 'bottom', distance: 4 },
+            label: { position: Number(x.brecha || 0) >= 0 ? 'top' : 'bottom', distance: 6 },
           })),
         },
       ],
