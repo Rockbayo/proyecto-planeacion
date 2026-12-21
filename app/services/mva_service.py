@@ -534,42 +534,38 @@ def sincronizar_pedido_consolidado_master(
         df_consolidado = df_consolidado[final_cols].sort_values(['Flor', 'Color', 'Variedad']).reset_index(drop=True)
 
         # 4. Persistencia Transaccional Directa en SQLite (tabla pedidos_consolidados - 100% SSOT)
+        from app.core.database import SessionLocal
+        from app.models.models import PedidoConsolidado
+        db_sync = SessionLocal()
         try:
-            from app.core.database import SessionLocal
-            from app.models.models import PedidoConsolidado
-            db_sync = SessionLocal()
-            try:
-                db_sync.query(PedidoConsolidado).delete()
-                objs_pc = []
-                for _, r_c in df_consolidado.iterrows():
-                    fl_c = str(r_c.get('Flor', '')).strip()
-                    col_c = str(r_c.get('Color', '')).strip() if pd.notna(r_c.get('Color')) else ''
-                    var_c = str(r_c.get('Variedad', '')).strip()
-                    for w_c in all_weeks:
-                        val_c = float(pd.to_numeric(r_c.get(w_c, 0), errors='coerce') or 0.0)
-                        if val_c > 0:
-                            sem_clean_c = str(w_c).replace('S', '').replace('s', '').strip()
-                            objs_pc.append(PedidoConsolidado(
-                                semana_pedido=sem_clean_c,
-                                flor=fl_c,
-                                color=col_c,
-                                variedad=var_c,
-                                esquejes=val_c
-                            ))
-                db_sync.bulk_save_objects(objs_pc)
-                db_sync.commit()
-            except Exception:
-                db_sync.rollback()
-            finally:
-                db_sync.close()
-        except Exception:
-            pass
+            db_sync.query(PedidoConsolidado).delete()
+            objs_pc = []
+            for _, r_c in df_consolidado.iterrows():
+                fl_c = str(r_c.get('Flor', '')).strip()
+                col_c = str(r_c.get('Color', '')).strip() if pd.notna(r_c.get('Color')) else ''
+                var_c = str(r_c.get('Variedad', '')).strip()
+                for w_c in all_weeks:
+                    val_c = float(pd.to_numeric(r_c.get(w_c, 0), errors='coerce') or 0.0)
+                    if val_c > 0:
+                        sem_clean_c = str(w_c).replace('S', '').replace('s', '').strip()
+                        objs_pc.append(PedidoConsolidado(
+                            semana_pedido=sem_clean_c,
+                            flor=fl_c,
+                            color=col_c,
+                            variedad=var_c,
+                            esquejes=val_c
+                        ))
+            db_sync.bulk_save_objects(objs_pc)
+            db_sync.commit()
+        except Exception as e_pc:
+            db_sync.rollback()
+            logger.exception("Error persistiendo PedidoConsolidado en SQLite: %s", e_pc)
+            raise
+        finally:
+            db_sync.close()
 
         # 6. Sincronizar automáticamente el Plan Detallado (Siembras y Enraizamiento) desde SQLite
-        try:
-            sincronizar_plan_detallado_desde_pedido_master()
-        except Exception:
-            pass
+        sincronizar_plan_detallado_desde_pedido_master()
 
         return {
             "status": "success",
@@ -642,7 +638,8 @@ def sincronizar_plan_detallado_desde_pedido_master(
                     'Dia_Inicio': 70,
                 } for r in rows_pad_hist])
                 df_hist_past = df_old[df_old['Semana_Siembra'] < sem_min_mva].copy()
-        except Exception:
+        except Exception as e_hist:
+            logger.warning(f"Aviso leyendo histórico PlanAprobadoDetallado: {e_hist}")
             df_hist_past = pd.DataFrame()
 
         # 2. Convertir cada orden del maestro a formato detallado enriquecido con fenología
@@ -735,7 +732,8 @@ def sincronizar_plan_detallado_desde_pedido_master(
             db.commit()
         except Exception as e_sdet:
             db.rollback()
-            logger.warning(f"Aviso sync SQLite plan_aprobado_detallado: {e_sdet}")
+            logger.exception(f"Error crítico sincronizando SQLite plan_aprobado_detallado: {e_sdet}")
+            raise
 
         # 6. Re-aplicar automáticamente ajustes y absorciones de inventario registradas desde SQLite (SSOT)
         try:
