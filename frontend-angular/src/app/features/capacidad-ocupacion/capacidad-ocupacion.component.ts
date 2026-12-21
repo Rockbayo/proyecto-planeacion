@@ -87,13 +87,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               title="Ocupación Semanal Proyectada (52 Semanas)"
               subtitle="Camas ocupadas vs techo operativo vigente"
               [options]="ocupacion52Chart()"
-              [height]="265" />
+              [height]="210" />
 
             <app-ibcs-chart-wrapper
               title="Ocupación Actual vs. Disponible por Bloque"
               [subtitle]="'Camas ocupadas hoy frente a camas libres operativas (' + fmtInt(d.ocupacion_fisica.capacidad_camas) + ' comerciales)'"
               [options]="bloquesChart()"
-              [height]="265" />
+              [height]="210" />
           </div>
 
           <div class="apex-card censo-card">
@@ -474,27 +474,26 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .resumen-flex {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
       flex: 1;
       min-height: 0;
     }
     .censo-card {
-      padding: 12px 16px;
+      padding: 10px 14px;
       flex: 1;
-      min-height: 230px;
+      min-height: 0;
       display: flex;
       flex-direction: column;
     }
     .censo-table { font-variant-numeric: tabular-nums lining-nums; }
-    .censo-table th, .censo-table td { padding: 6px 10px; font-size: 12px; }
+    .censo-table th, .censo-table td { padding: 5px 10px; font-size: 12px; }
     .censo-scroll {
       flex: 1;
       min-height: 0;
-      overflow: auto;
+      overflow-x: auto;
+      overflow-y: visible;
       border: 1px solid var(--border-subtle);
       border-radius: 8px;
-      padding-bottom: 4px;
-      scrollbar-gutter: stable;
       thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
