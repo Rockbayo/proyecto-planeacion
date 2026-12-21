@@ -544,7 +544,7 @@ export class DashboardSopComponent implements OnInit {
   colorFlor(flor: string): string {
     const f = flor.toLowerCase();
     if (f.includes('daisy')) return '#b45309';
-    if (f.includes('cushion')) return this.api.darkMode() ? '#1d4ed8' : '#1e3a8a';
+    if (f.includes('cushion')) return this.api.darkMode() ? '#1e40af' : '#172554';
     if (f.includes('novelty')) return '#047857';
     return '#475569';
   }
@@ -819,11 +819,11 @@ export class DashboardSopComponent implements OnInit {
                 fontSize: 10,
                 fontWeight: 700,
                 color: dark ? '#e2e8f0' : '#0f172a',
-                backgroundColor: dark ? 'rgba(18, 19, 22, 0.9)' : 'rgba(255, 255, 255, 0.9)',
+                backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
                 borderColor: dark ? '#3f3f46' : '#cbd5e1',
                 borderWidth: 1,
                 borderRadius: 4,
-                padding: [2, 6],
+                padding: [3, 6],
                 shadowBlur: 6,
                 shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
                 formatter: isPeak ? `${Math.round(v / 1000)}k` : `Min ${Math.round(v / 1000)}k`,

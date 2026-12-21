@@ -197,7 +197,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
             <div class="topbar-user">
               <div class="avatar">{{ auth.initials() }}</div>
               <span class="u-name">{{ shortUserName(auth.user()?.nombre) }}</span>
-              <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">({{ shortRole(auth.user()?.rol) }})</span>
+              <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
               <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">
                 <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M8 1.5v5.5"/><path d="M4.5 3.6a5.5 5.5 0 1 0 7 0"/></svg>
               </button>
@@ -342,11 +342,11 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       }
 
       &.active {
-        background: rgba(255, 255, 255, 0.08);
-        border-left: 3px solid var(--apex-sidebar-primary);
-        color: #ffffff;
+        background: rgba(16, 185, 129, 0.14);
+        border-left: 3px solid #10b981;
+        color: #f8fafc;
         font-weight: 600;
-        .nav-ico { color: var(--apex-sidebar-primary); }
+        .nav-ico { color: #10b981; }
       }
     }
 
