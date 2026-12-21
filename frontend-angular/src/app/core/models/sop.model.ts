@@ -51,6 +51,9 @@ export interface ClimaActual {
   municipio_ciudad: string;
   semana_iso: string;
   gdd_semanal: number;
+  gdd_acum_hoy?: number;
+  gdd_dias_transcurridos?: number;
+  gdd_dias_total?: number;
   radiacion_prom_mj: number;
   lluvia_semanal_mm: number;
   humedad_prom_pct: number;

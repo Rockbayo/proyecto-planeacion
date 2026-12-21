@@ -222,10 +222,14 @@ def obtener_clima_semanal_sede(sede_id: str = "CH", db: Optional[Session] = None
         close_after = True
 
     try:
+        from datetime import date
+        hoy_iso = date.today().isoformat()
         sql = text("""
         SELECT 
             semana_iso,
             SUM(gdd_base) as gdd_semanal,
+            SUM(CASE WHEN fecha <= :hoy THEN gdd_base ELSE 0 END) as gdd_acum_hoy,
+            SUM(CASE WHEN fecha <= :hoy THEN 1 ELSE 0 END) as dias_transcurridos,
             AVG(radiacion_mj) as radiacion_prom_mj,
             SUM(precipitacion_mm) as lluvia_semanal_mm,
             AVG(humedad_relativa) as humedad_prom_pct,
@@ -237,7 +241,7 @@ def obtener_clima_semanal_sede(sede_id: str = "CH", db: Optional[Session] = None
         GROUP BY semana_iso
         ORDER BY semana_iso ASC;
         """)
-        df = pd.read_sql(sql, db.bind, params={"sede": sede_id}, index_col="semana_iso")
+        df = pd.read_sql(sql, db.bind, params={"sede": sede_id, "hoy": hoy_iso}, index_col="semana_iso")
         return df
     finally:
         if close_after:

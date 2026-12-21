@@ -22,7 +22,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           label="Ritmo por Clima"
           [value]="fmtDec1(d.pulso_termico?.delta_dias_promedio ?? 0) + ' días'"
           [delta]="d.pulso_estado || 'En Tiempo'"
-          [subtitle]="'Clima sem: ' + fmtDec1(d.clima.gdd_semanal) + ' GDD · ' + fmtDec1(d.clima['lluvia_semanal_mm'] || 0) + ' mm lluvia'"
+          [subtitle]="'GDD: ' + fmtDec1(d.clima.gdd_acum_hoy ?? d.clima.gdd_semanal) + ((d.clima.gdd_dias_transcurridos ?? 7) < (d.clima.gdd_dias_total ?? 7) ? ' (' + d.clima.gdd_dias_transcurridos + '/' + (d.clima.gdd_dias_total ?? 7) + 'd · Proy. ' + fmtDec1(d.clima.gdd_semanal) + ')' : '') + ' · ' + fmtDec1(d.clima['lluvia_semanal_mm'] || 0) + ' mm lluvia'"
           icon="☀"
           accent="#3b82f6"
           status="optimal" />

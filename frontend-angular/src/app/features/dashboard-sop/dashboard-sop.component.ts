@@ -92,7 +92,13 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         </div>
         <div class="cl-item">
           <span class="cl-lbl">GDD Semanal</span>
-          <strong class="tabular-nums">{{ fmtDec1(d.clima.gdd_semanal) }} °C·d</strong>
+          <strong class="tabular-nums">
+            @if (d.clima.gdd_acum_hoy !== undefined && (d.clima.gdd_dias_transcurridos ?? 7) < (d.clima.gdd_dias_total ?? 7)) {
+              {{ fmtDec1(d.clima.gdd_acum_hoy) }} °C·d ({{ d.clima.gdd_dias_transcurridos }}/{{ d.clima.gdd_dias_total ?? 7 }}d) · Proy. {{ fmtDec1(d.clima.gdd_semanal) }}
+            } @else {
+              {{ fmtDec1(d.clima.gdd_semanal) }} °C·d
+            }
+          </strong>
         </div>
         <div class="cl-item">
           <span class="cl-lbl">Radiación</span>

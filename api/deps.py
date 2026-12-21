@@ -115,14 +115,30 @@ def _obtener_temp_actual_live(sede_id: str, db: Session) -> Optional[float]:
     return cached[0] if cached else None
 
 
+_CLIMA_SYNC_CACHE: dict[str, float] = {}
+
+
 def _enriquecer_clima_semana_actual(clima: dict, sede_id: str, db: Session) -> dict:
-    """Prioriza la semana ISO actual en el resumen climático cuando existe en BD."""
+    """Prioriza la semana ISO actual en el resumen climático y separa GDD acumulado a hoy vs proyección semanal."""
+    import time
     t_med_fallback = None
     try:
+        sem_act = _semana_actual_num()
         df_cl = obtener_clima_semanal_sede(sede_id=sede_id, db=db)
+        idx_vals = [str(x).replace("S", "") for x in df_cl.index] if isinstance(df_cl, pd.DataFrame) and not df_cl.empty else []
+        if sem_act not in idx_vals:
+            now_ts = time.time()
+            last_sync = _CLIMA_SYNC_CACHE.get(sede_id, 0.0)
+            if (now_ts - last_sync) >= 900.0:
+                _CLIMA_SYNC_CACHE[sede_id] = now_ts
+                try:
+                    from app.services.clima_service import sincronizar_clima_sede
+                    sincronizar_clima_sede(sede_id=sede_id, db=db)
+                    df_cl = obtener_clima_semanal_sede(sede_id=sede_id, db=db)
+                    idx_vals = [str(x).replace("S", "") for x in df_cl.index] if isinstance(df_cl, pd.DataFrame) and not df_cl.empty else []
+                except Exception:
+                    pass
         if isinstance(df_cl, pd.DataFrame) and not df_cl.empty:
-            sem_act = _semana_actual_num()
-            idx_vals = [str(x).replace("S", "") for x in df_cl.index]
             if sem_act in idx_vals:
                 row_cl = df_cl.iloc[idx_vals.index(sem_act)]
                 clima["semana_iso"] = f"S{sem_act}"
@@ -135,6 +151,12 @@ def _enriquecer_clima_semana_actual(clima: dict, sede_id: str, db: Session) -> d
             amp = float(row_cl.get("amplitud_termica", clima.get("amplitud_termica", 14.0)))
             if "gdd_semanal" in row_cl:
                 clima["gdd_semanal"] = round(float(row_cl["gdd_semanal"]), 1)
+            if "gdd_acum_hoy" in row_cl:
+                clima["gdd_acum_hoy"] = round(float(row_cl["gdd_acum_hoy"]), 1)
+            if "dias_transcurridos" in row_cl:
+                clima["gdd_dias_transcurridos"] = int(row_cl["dias_transcurridos"] or 0)
+            if "dias_con_dato" in row_cl:
+                clima["gdd_dias_total"] = int(row_cl["dias_con_dato"] or 7)
             if "radiacion_prom_mj" in row_cl:
                 clima["radiacion_prom_mj"] = round(float(row_cl["radiacion_prom_mj"]), 1)
             if "lluvia_semanal_mm" in row_cl:
