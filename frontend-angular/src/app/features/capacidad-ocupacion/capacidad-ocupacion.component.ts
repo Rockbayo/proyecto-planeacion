@@ -87,13 +87,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               title="Ocupación Semanal Proyectada (52 Semanas)"
               subtitle="Camas ocupadas vs techo operativo vigente"
               [options]="ocupacion52Chart()"
-              [height]="210" />
+              [height]="235" />
 
             <app-ibcs-chart-wrapper
               title="Ocupación Actual vs. Disponible por Bloque"
               [subtitle]="'Camas ocupadas hoy frente a camas libres operativas (' + fmtInt(d.ocupacion_fisica.capacidad_camas) + ' comerciales)'"
               [options]="bloquesChart()"
-              [height]="210" />
+              [height]="235" />
           </div>
 
           <div class="apex-card censo-card">
