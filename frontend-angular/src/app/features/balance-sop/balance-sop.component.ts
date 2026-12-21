@@ -539,7 +539,7 @@ export class BalanceSopComponent implements OnInit {
           name: 'Pin',
           type: 'scatter',
           symbolSize: 8,
-          tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+          tooltip: { show: false },
           label: {
             show: true,
             fontSize: 9,
