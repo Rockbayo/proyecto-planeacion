@@ -358,6 +358,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 
     .apex-shell.collapsed {
       .brand-row { justify-content: center; padding: 4px 0 18px; }
+      .collapse-pill { right: -14px; top: 14px; }
       .brand-text, .nav-group-label, .sbf-text { display: none !important; }
       .sidebar-brand-footer { justify-content: center; flex-direction: column; gap: 8px; padding: 8px 4px; }
       .nav-item {

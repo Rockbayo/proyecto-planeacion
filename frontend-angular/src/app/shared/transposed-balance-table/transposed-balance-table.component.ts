@@ -74,8 +74,18 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
       flex-wrap: wrap;
       h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
     }
-    .matrix-scroll { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }
-    .matrix-grid { display: grid; font-size: 11px; font-variant-numeric: tabular-nums lining-nums; }
+    .matrix-scroll {
+      overflow-x: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      scrollbar-gutter: stable;
+    }
+    .matrix-grid {
+      display: grid;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums lining-nums;
+      padding-right: 12px;
+    }
     .header-cell {
       background: var(--bg-subtle);
       font-weight: 600;

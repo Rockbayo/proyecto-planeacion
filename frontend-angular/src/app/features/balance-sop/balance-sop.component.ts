@@ -406,7 +406,18 @@ export class BalanceSopComponent implements OnInit {
     const yrIdx = s.findIndex((x: any, i: number) => i > 0 && x.semana_num.slice(0, 4) !== s[i - 1].semana_num.slice(0, 4));
     const yrMark = yrIdx > 0 ? [{
       xAxis: yrIdx,
-      label: { formatter: s[yrIdx].semana_num.slice(0, 4), color: axisClr, fontSize: 10.5, fontWeight: 700, position: 'insideEndTop' as const },
+      label: {
+        formatter: s[yrIdx].semana_num.slice(0, 4),
+        color: axisClr,
+        fontSize: 10,
+        fontWeight: 700,
+        position: 'end' as const,
+        distance: 4,
+        offset: [14, 14],
+        backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+        padding: [1, 5],
+        borderRadius: 4,
+      },
       lineStyle: { color: axisClr, type: 'dashed' as const, width: 1.5 },
     }] : [];
 
@@ -540,7 +551,7 @@ export class BalanceSopComponent implements OnInit {
       animationDuration: 260,
       animationDurationUpdate: 160,
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
-      grid: { left: 46, right: 16, top: 22, bottom: 22 },
+      grid: { left: 48, right: 28, top: 22, bottom: 22 },
       xAxis: {
         type: 'category',
         data: s.map((x: any) => fmtSem(x.semana_num)),
