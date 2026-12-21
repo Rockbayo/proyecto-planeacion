@@ -451,24 +451,28 @@ export class BalanceSopComponent implements OnInit {
           symbolSize: (_v: any, p: any) => (peakIndices.has(p.dataIndex) || p.dataIndex === minIdx ? 6 : 0),
           lineStyle: { width: 2.5 },
           areaStyle: { opacity: 0.16 },
-          label: {
-            show: true,
-            position: 'top',
-            distance: 7,
-            fontSize: 9.5,
-            fontWeight: 700,
-            color: dark ? '#e2e8f0' : '#0f172a',
-            backgroundColor: dark ? 'rgba(10, 26, 22, 0.92)' : 'rgba(255, 255, 255, 0.94)',
-            borderRadius: 4,
-            padding: [2, 5],
-            formatter: (p: any) => {
-              const v = Number(p.value || 0);
-              if (peakIndices.has(p.dataIndex)) return `${Math.round(v / 1000)}k`;
-              if (p.dataIndex === minIdx) return `Mín ${Math.round(v / 1000)}k`;
-              return '';
-            },
-          },
-          data: s.map((x: any) => x.oferta_total),
+          label: { show: false },
+          data: s.map((x: any, i: number) => {
+            const v = Number(x.oferta_total || 0);
+            const isPeak = peakIndices.has(i);
+            const isMin = i === minIdx;
+            if (!isPeak && !isMin) return v;
+            return {
+              value: v,
+              label: {
+                show: true,
+                position: 'top',
+                distance: 7,
+                fontSize: 9.5,
+                fontWeight: 700,
+                color: dark ? '#e2e8f0' : '#0f172a',
+                backgroundColor: dark ? 'rgba(10, 26, 22, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+                borderRadius: 4,
+                padding: [2, 5],
+                formatter: isPeak ? `${Math.round(v / 1000)}k` : `Mín ${Math.round(v / 1000)}k`,
+              },
+            };
+          }),
           markLine: { symbol: 'none', silent: true, data: yrMark },
         },
         {
