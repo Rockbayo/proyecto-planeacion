@@ -9,7 +9,6 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
     <div class="apex-card table-card">
       <div class="table-head">
         <h3>Balance Transpuesto de Oferta por Tipo de Flor vs Plan ({{ series.length }} semanas)</h3>
-        <span class="hint">Tallos enteros · Columna enmarcada = Semana actual (referencia PER1)</span>
       </div>
       <div class="matrix-scroll">
         <div class="matrix-grid" [style.grid-template-columns]="'140px 90px repeat(' + series.length + ', minmax(66px, 1fr))'">
@@ -74,7 +73,6 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
       gap: 12px;
       flex-wrap: wrap;
       h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
-      .hint { font-size: 11px; color: var(--apex-muted-fg); }
     }
     .matrix-scroll { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }
     .matrix-grid { display: grid; font-size: 11px; font-variant-numeric: tabular-nums lining-nums; }
