@@ -102,6 +102,19 @@ export function crispTooltip(dark: boolean, trigger: 'axis' | 'item' = 'axis'): 
     trigger,
     confine: true,
     transitionDuration: 0,
+    position: (pos: number[], _p: any, _dom: any, _rect: any, size: any) => {
+      const [x, y] = pos;
+      const viewW = size?.viewSize?.[0] || 800;
+      const viewH = size?.viewSize?.[1] || 300;
+      const boxW = size?.contentSize?.[0] || 180;
+      const boxH = size?.contentSize?.[1] || 80;
+      const rawLeft = x + boxW + 24 > viewW ? x - boxW - 18 : x + 18;
+      const left = Math.max(8, Math.min(rawLeft, viewW - boxW - 8));
+      const top = y < viewH * 0.55
+        ? Math.min(viewH - boxH - 8, Math.max(viewH * 0.55, y + 18))
+        : Math.max(8, y - boxH - 18);
+      return [left, top];
+    },
     backgroundColor: dark ? '#121316' : '#ffffff',
     borderColor: dark ? '#27272a' : '#e2e8f0',
     borderWidth: 1,

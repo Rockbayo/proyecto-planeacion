@@ -706,17 +706,6 @@ export class DashboardSopComponent implements OnInit {
       animationDurationUpdate: 160,
       tooltip: {
         ...crispTooltip(dark, 'axis'),
-        position: (pos: number[], _p: any, _dom: any, _rect: any, size: any) => {
-          const [x, y] = pos;
-          const viewW = size?.viewSize?.[0] || 800;
-          const viewH = size?.viewSize?.[1] || 400;
-          const boxW = size?.contentSize?.[0] || 180;
-          const boxH = size?.contentSize?.[1] || 90;
-          const rawLeft = x + boxW + 24 > viewW ? x - boxW - 16 : x + 16;
-          const left = Math.max(8, Math.min(rawLeft, viewW - boxW - 8));
-          const top = Math.max(8, Math.min(y - boxH - 12, viewH - boxH - 8));
-          return [left, top];
-        },
         formatter: (params: any) => {
           const items = (Array.isArray(params) ? params : [params]).filter((p: any) => p.seriesName !== '_labels');
           if (!items.length) return '';
