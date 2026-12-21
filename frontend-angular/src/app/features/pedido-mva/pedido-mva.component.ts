@@ -341,7 +341,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
-    .tab-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 4px; }
+    .tab-tools {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 4px;
+      app-status-badge { margin-left: 4px; }
+    }
     .mva-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .scroll-body {
