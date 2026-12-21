@@ -190,7 +190,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           </div>
           @if (planoPiloto()?.items?.length) {
             <div class="apex-table-wrap foco-scroll">
-              <table class="apex-table">
+              <table class="apex-table foco-tbl">
                 <thead>
                   <tr>
                     <th>Bloque</th>
@@ -204,7 +204,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <th class="num">Plantas</th>
                     <th class="num">WAPE %</th>
                     <th class="num">Cand.</th>
-                    <th>Prioridad</th>
+                    <th class="prio-col">Prioridad</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -218,10 +218,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td>{{ row.flor }}</td>
                       <td>{{ row.fecha_siembra }}</td>
                       <td>{{ row.fecha_corte_est }}</td>
-                      <td class="num">{{ fmtInt(row.plantas) }}</td>
-                      <td class="num">{{ row.wape_pct !== null && row.wape_pct !== undefined ? fmtPct(row.wape_pct) : 'N/A' }}</td>
-                      <td class="num">{{ row.camas_disponibles }}</td>
-                      <td>
+                      <td class="num tabular-nums">{{ fmtInt(row.plantas) }}</td>
+                      <td class="num tabular-nums">{{ row.wape_pct !== null && row.wape_pct !== undefined ? fmtPct(row.wape_pct) : 'N/A' }}</td>
+                      <td class="num tabular-nums">{{ row.camas_disponibles }}</td>
+                      <td class="prio-col">
                         <app-status-badge
                           [label]="row.nivel"
                           [status]="row.nivel === 'PRIORITARIA' ? 'warning' : (row.nivel === 'ESTABLE' ? 'optimal' : 'neutral')" />
@@ -251,7 +251,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           </div>
           @if (focoPiloto().length > 0) {
             <div class="apex-table-wrap foco-scroll">
-              <table class="apex-table">
+              <table class="apex-table foco-tbl">
                 <thead>
                   <tr>
                     <th>Variedad</th>
@@ -267,12 +267,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <tr>
                       <td><strong>{{ row.variedad }}</strong></td>
                       <td>{{ row.flor }}</td>
-                      <td class="num">{{ row.semanas }}</td>
-                      <td class="num"><strong>{{ fmtPct(row.wape_pct) }}</strong></td>
-                      <td class="num">{{ (row.ultima_desv_pct >= 0 ? '+' : '') + fmtDec1(row.ultima_desv_pct) }}%</td>
-                      <td>
+                      <td class="num tabular-nums">{{ row.semanas }}</td>
+                      <td class="num tabular-nums"><strong>{{ fmtPct(row.wape_pct) }}</strong></td>
+                      <td class="num tabular-nums">{{ (row.ultima_desv_pct >= 0 ? '+' : '') + fmtDec1(row.ultima_desv_pct) }}%</td>
+                      <td [title]="row.accion">
                         <app-status-badge
-                          [label]="row.accion"
+                          [label]="shortPilotoAccion(row.accion, row.nivel)"
                           [status]="row.nivel === 'PRIORITARIA' ? 'warning' : (row.nivel === 'ESTABLE' ? 'optimal' : 'neutral')" />
                       </td>
                     </tr>
@@ -427,11 +427,35 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .foco-scroll {
       flex: 1;
       min-height: 0;
-      overflow-y: auto;
+      overflow: auto;
       margin-top: 8px;
-      thead th { position: sticky; top: 0; z-index: 1; background: var(--apex-card); }
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      scrollbar-gutter: stable;
+      thead th { position: sticky; top: 0; z-index: 1; background: var(--bg-subtle); }
     }
-    .plano-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--apex-fg); cursor: pointer; }
+    .foco-tbl th, .foco-tbl td {
+      padding: 7px 8px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .prio-col { min-width: 102px; white-space: nowrap; }
+    .plano-chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: var(--apex-ctrl-h);
+      padding: 0 10px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+      cursor: pointer;
+      white-space: nowrap;
+      input { accent-color: var(--apex-primary); margin: 0; cursor: pointer; }
+    }
     .apex-select {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 7px; padding: 5px 8px; font-size: 12px;
@@ -733,6 +757,15 @@ export class PrecisionCalibracionComponent implements OnInit {
   resortearPlano(): void {
     this.planoSeed.update(v => v + 1);
     this.cargarPlano();
+  }
+
+  shortPilotoAccion(accion?: string, nivel?: string): string {
+    const n = (nivel || '').toUpperCase();
+    if (n === 'PRIORITARIA') return 'Alta dispersión';
+    if (n === 'ESTABLE') return 'Estable · Omitible';
+    if (n === 'VIGILANCIA') return 'Vigilancia';
+    const raw = (accion || '').trim();
+    return raw.length > 22 ? raw.slice(0, 20) + '…' : raw || 'Monitoreo';
   }
 
   descargarPlano(): void {
