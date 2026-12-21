@@ -633,13 +633,13 @@ def sincronizar_plan_detallado_desde_pedido_master(
                     'Semana_Cosecha': r.semana_cosecha,
                     'Semana_Siembra': str(r.semana_siembra).replace('.0', '').strip(),
                     'Semana_Enraizamiento': r.semana_enraizamiento,
-                    'Semana_Pedido_MV': r.semana_pedido_mv,
+                    'Semana_Pedido_MV': r.semana_recepcion,
                     'Esquejes': r.esquejes,
                     'Camas': r.camas,
-                    'Aprov_PP': r.aprov_pp,
-                    'Tallos_Esperados': r.tallos_esperados,
-                    'Dia_Pico': r.dia_pico,
-                    'Dia_Inicio': r.dia_inicio
+                    'Aprov_PP': 0.806,
+                    'Tallos_Esperados': round(float(r.esquejes or 0) * 0.806, 1),
+                    'Dia_Pico': 77,
+                    'Dia_Inicio': 70,
                 } for r in rows_pad_hist])
                 df_hist_past = df_old[df_old['Semana_Siembra'] < sem_min_mva].copy()
         except Exception:
@@ -726,13 +726,9 @@ def sincronizar_plan_detallado_desde_pedido_master(
                     semana_cosecha=str(r.get('Semana_Cosecha', '')),
                     semana_siembra=str(r.get('Semana_Siembra', '')),
                     semana_enraizamiento=str(r.get('Semana_Enraizamiento', '')),
-                    semana_pedido_mv=str(r.get('Semana_Pedido_MV', '')),
+                    semana_recepcion=str(r.get('Semana_Pedido_MV', '')),
                     esquejes=float(r.get('Esquejes', 0)),
                     camas=float(r.get('Camas', 0)),
-                    aprov_pp=float(r.get('Aprov_PP', 0.806)),
-                    tallos_esperados=float(r.get('Tallos_Esperados', 0)),
-                    dia_pico=int(r.get('Dia_Pico', 77)),
-                    dia_inicio=int(r.get('Dia_Inicio', 70))
                 ) for _, r in df_consolidado.iterrows()
             ]
             db.bulk_save_objects(objs_pad)

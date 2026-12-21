@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 import { ApiCacheService } from './api-cache.service';
 import { AuthService } from './auth.service';
 import {
@@ -467,18 +467,24 @@ export class SopApiService {
   uploadSiembrasHistoricas(file: File): Observable<any> {
     const form = new FormData();
     form.append('file', file);
-    return this.http.post<any>(`${this.baseUrl}/parametrizacion/siembras-historicas/upload`, form);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/siembras-historicas/upload`, form).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
   }
 
   uploadPedidoMaster(file: File): Observable<any> {
     const form = new FormData();
     form.append('file', file);
-    return this.http.post<any>(`${this.baseUrl}/parametrizacion/pedido/upload`, form);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/pedido/upload`, form).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
   }
 
   uploadPresupuesto(file: File): Observable<any> {
     const form = new FormData();
     form.append('file', file);
-    return this.http.post<any>(`${this.baseUrl}/parametrizacion/presupuesto/upload`, form);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/presupuesto/upload`, form).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
   }
 }
