@@ -1280,7 +1280,7 @@ export class EnraizamientoComponent implements OnInit {
   abrirProyeccionManoObra(): void {
     this.moModalOpen.set(true);
     this.moLoading.set(true);
-    this.api.getProyeccionManoObra(this.semSel(), 52).subscribe({
+    this.api.getProyeccionManoObra(this.semSel(), 10).subscribe({
       next: (res) => {
         this.moLoading.set(false);
         this.moRows.set(res?.rows || []);
