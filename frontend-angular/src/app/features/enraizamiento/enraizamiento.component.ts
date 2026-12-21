@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -210,6 +211,9 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <button type="button" class="apex-btn" [disabled]="saving()" (click)="reabrirPlano()" title="Descongela el plano para recalcularlo">Reabrir</button>
                     }
                   } @else {
+                    @if (estadoSemana() === 'APROBADO' && canReabrirAprobada()) {
+                      <button type="button" class="apex-btn" [disabled]="saving()" (click)="reabrirSemanaAprobada()" title="Reapertura excepcional auditada para corregir o agregar variedades extemporáneas">Reabrir Aprobada</button>
+                    }
                     <button type="button" class="apex-btn primary" [disabled]="pdfLoading()" (click)="abrirVistaPreviaPdf('enraizamiento')">
                       {{ pdfLoading() ? 'Generando PDF...' : 'Vista Previa / PDF' }}
                     </button>
@@ -626,6 +630,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 })
 export class EnraizamientoComponent implements OnInit {
   private readonly api = inject(SopApiService);
+  private readonly auth = inject(AuthService);
+  readonly canReabrirAprobada = computed(() =>
+    ['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'planeador'].includes(
+      (this.auth.user()?.rol || '').toLowerCase().trim()
+    )
+  );
   private readonly sanitizer = inject(DomSanitizer);
   @ViewChild('pdfFrame') pdfFrameRef?: ElementRef<HTMLIFrameElement>;
   readonly data = signal<any>(null);
@@ -1038,6 +1048,29 @@ export class EnraizamientoComponent implements OnInit {
         this.cargarPlano(this.semSel());
       },
       error: (err) => { this.saving.set(false); this.setMsg(err?.error?.detail || 'No se pudo reabrir'); },
+    });
+  }
+
+  reabrirSemanaAprobada(): void {
+    const motivo = prompt(
+      `Reapertura excepcional de la semana aprobada ${fmtSem(this.semSel())}.\n` +
+      `Ingresa el motivo detallado (quedará registrado en la Bitácora de Auditoría):`
+    );
+    if (motivo === null) return;
+    if (motivo.trim().length < 8) {
+      this.setMsg('Debes ingresar un motivo de al menos 8 caracteres para reabrir la semana');
+      return;
+    }
+    this.saving.set(true);
+    this.api.reabrirSemanaAprobadaEnraizamiento(this.semSel(), motivo.trim()).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.ejecEditMode.set(true);
+        this.setMsg('Semana reabierta (auditado). Ya puedes usar "+ Variedad" y volver a aprobar');
+        this.cargarPlano(this.semSel());
+        this.api.getEnraizamiento().subscribe(res => this.data.set(res));
+      },
+      error: (err) => { this.saving.set(false); this.setMsg(err?.error?.detail || 'No se pudo reabrir la semana aprobada'); },
     });
   }
 

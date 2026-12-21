@@ -269,6 +269,10 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/enraizamiento/plano/reabrir`, { semana });
   }
 
+  reabrirSemanaAprobadaEnraizamiento(semana: string, motivo: string): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/enraizamiento/semana/reabrir-aprobada`, { semana, motivo });
+  }
+
   getEnraizamientoTrasplante(semana?: string): Observable<any> {
     const qs = semana ? `?semana=${encodeURIComponent(semana)}` : '';
     return this.cachedGet<any>(`${this.baseUrl}/enraizamiento/trasplante${qs}`);

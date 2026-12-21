@@ -485,6 +485,41 @@ def post_enraizamiento_plano_reabrir(payload: dict = Body(...), db: Session = De
     return _clean_val({"ok": True, "reabierto": deleted})
 
 
+@router.post("/api/enraizamiento/semana/reabrir-aprobada")
+def post_enraizamiento_semana_reabrir_aprobada(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.services.auditoria_service import registrar_evento_auditoria
+    from app.services.enraizamiento_service import (
+        cargar_inventario_recepcion,
+        es_semana_aprobada,
+        reabrir_semana_aprobada,
+    )
+
+    _, _, rol = _current_actor()
+    if rol.lower().strip() not in ("super admin", "superadmin", "super administrador", "admin", "administrador", "planeador"):
+        raise HTTPException(status_code=403, detail="Solo Administrador o Planeador puede reabrir una semana aprobada.")
+
+    sem = str(payload.get("semana") or "").strip()
+    motivo = str(payload.get("motivo") or "").strip()
+    if not sem:
+        raise HTTPException(status_code=400, detail="Falta la semana a reabrir.")
+    if len(motivo) < 8:
+        raise HTTPException(status_code=400, detail="Debes indicar un motivo detallado (mínimo 8 caracteres) para la bitácora.")
+
+    df_inv = cargar_inventario_recepcion(semana_enraizamiento=sem, db=db)
+    if not es_semana_aprobada(sem, df_inv, db):
+        raise HTTPException(status_code=400, detail=f"La semana {sem} no está en estado APROBADO.")
+
+    res = reabrir_semana_aprobada(sem, db)
+    invalidate_all_sop_caches()
+    registrar_evento_auditoria(
+        db,
+        *_current_actor(),
+        f"Reapertura excepcional de semana aprobada Enraizamiento S{sem} — Motivo: {motivo}",
+    )
+    return _clean_val({"ok": True, "resultado": res})
+
+
 @router.post("/api/enraizamiento/ejecucion/guardar")
 def post_enraizamiento_ejecucion_guardar(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.services.enraizamiento_service import (

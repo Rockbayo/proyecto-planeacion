@@ -3875,6 +3875,43 @@ def es_semana_aprobada(semana: str, df_inv: pd.DataFrame, db: Session) -> bool:
         return False
 
 
+def reabrir_semana_aprobada(semana: str, db: Session) -> dict:
+    """
+    Revierte el estado de cierre/aprobación de una semana de Enraizamiento sin borrar
+    los conteos ni las ejecuciones ya registradas, dejando el plano en estado FIJADO
+    para agregar variedades extemporáneas o corregir bandejas y volver a aprobar.
+    """
+    from app.models.models import CierreEnraizamiento, EjecucionEnraizamiento, InventarioEsquejes
+
+    sem_norm = normalizar_codigo_semana(semana)
+    sem_int = int(sem_norm)
+    c_del = (
+        db.query(CierreEnraizamiento)
+        .filter(CierreEnraizamiento.semana_enraizamiento == sem_int)
+        .delete(synchronize_session=False)
+    )
+    inv_upd = (
+        db.query(InventarioEsquejes)
+        .filter(
+            InventarioEsquejes.semana_enraizamiento == sem_norm,
+            InventarioEsquejes.estado_aprobacion.ilike("%aprobado%"),
+        )
+        .update({"estado_aprobacion": "Pendiente (Reabierto)"}, synchronize_session=False)
+    )
+    ej_upd = (
+        db.query(EjecucionEnraizamiento)
+        .filter(EjecucionEnraizamiento.semana_enraizamiento == sem_norm)
+        .update({"estado": "Borrador"}, synchronize_session=False)
+    )
+    db.commit()
+    return {
+        "semana": sem_norm,
+        "cierre_eliminado": int(c_del or 0),
+        "inv_reabiertos": int(inv_upd or 0),
+        "ejec_reabiertas": int(ej_upd or 0),
+    }
+
+
 def verificar_bloqueo_semana_anterior(semana: str, db: Session) -> tuple[bool, str]:
     """
     Verifica que no existan semanas abiertas sin aprobar entre la última semana
