@@ -692,6 +692,8 @@ export class DashboardSopComponent implements OnInit {
     const legendData = ['Oferta Proyectada', 'Plan de Producción'];
     if (hasPres) legendData.push('Presupuesto');
     return {
+      animationDuration: 260,
+      animationDurationUpdate: 160,
       tooltip: {
         ...crispTooltip(dark, 'axis'),
         formatter: (params: any) => {
@@ -731,7 +733,7 @@ export class DashboardSopComponent implements OnInit {
             borderRadius: [4, 4, 0, 0],
           },
           data: s.map(x => x.oferta_total),
-          markLine: { symbol: 'none', silent: true, data: yrMark },
+          markLine: { symbol: 'none', silent: true, animation: false, data: yrMark },
           markArea: { silent: true, data: holidayAreas },
         },
         {

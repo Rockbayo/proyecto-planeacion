@@ -425,6 +425,8 @@ export class BalanceSopComponent implements OnInit {
     const yMax = Math.ceil((maxVal * 1.15) / 50000) * 50000;
 
     return {
+      animationDuration: 260,
+      animationDurationUpdate: 160,
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, left: 0, textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 54, right: 18, top: 34, bottom: 24 },
@@ -473,7 +475,6 @@ export class BalanceSopComponent implements OnInit {
               },
             };
           }),
-          markLine: { symbol: 'none', silent: true, data: yrMark },
         },
         {
           name: 'Plan Ajustado (Capacidad)',
@@ -483,6 +484,7 @@ export class BalanceSopComponent implements OnInit {
           itemStyle: { color: dark ? '#f8fafc' : '#0f172a' },
           lineStyle: { color: dark ? '#f8fafc' : '#0f172a', width: 2, type: 'dashed' },
           data: s.map((x: any) => x.plan_maestro),
+          markLine: { symbol: 'none', silent: true, animation: false, data: yrMark },
         },
         {
           name: 'Plan Original',
@@ -516,6 +518,8 @@ export class BalanceSopComponent implements OnInit {
     const yMax = Math.ceil((maxPos * 1.25) / 50000) * 50000 || 50000;
     const yMin = Math.floor((minNeg * 1.25) / 50000) * 50000 || -50000;
     return {
+      animationDuration: 260,
+      animationDurationUpdate: 160,
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       grid: { left: 54, right: 18, top: 18, bottom: 20 },
       xAxis: {
@@ -538,7 +542,7 @@ export class BalanceSopComponent implements OnInit {
           type: 'bar',
           barWidth: 3,
           data: s.map((x: any) => ({ value: x.brecha, itemStyle: { color: x.color_ibcs || '#10b981' } })),
-          markLine: { symbol: 'none', silent: true, label: { show: false }, lineStyle: { color: axisClr, width: 1.2, type: 'solid' }, data: [{ yAxis: 0 }] },
+          markLine: { symbol: 'none', silent: true, animation: false, label: { show: false }, lineStyle: { color: axisClr, width: 1.2, type: 'solid' }, data: [{ yAxis: 0 }] },
         },
         {
           name: 'Pin',
