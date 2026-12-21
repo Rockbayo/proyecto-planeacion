@@ -234,10 +234,10 @@ export class SopApiService {
     return this.cachedGet<any>(`${this.baseUrl}/enraizamiento/historico?tipo_registro=${encodeURIComponent(tipoRegistro)}`);
   }
 
-  getProyeccionManoObra(semanaBase?: string, horizonte = 4): Observable<any> {
+  getProyeccionManoObra(semanaBase?: string, horizonte = 52): Observable<any> {
     const params = new URLSearchParams();
     if (semanaBase) params.set('semana_base', semanaBase);
-    params.set('horizonte', String(Math.min(4, Math.max(1, horizonte))));
+    params.set('horizonte', String(Math.min(52, Math.max(1, horizonte))));
     return this.http.get<any>(`${this.baseUrl}/enraizamiento/proyeccion-mano-obra?${params.toString()}`);
   }
 
