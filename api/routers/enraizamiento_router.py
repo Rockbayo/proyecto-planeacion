@@ -597,15 +597,29 @@ def post_enraizamiento_ejecucion_aprobar(payload: dict = Body(...), db: Session 
 @router.get("/api/enraizamiento/proyeccion-mano-obra")
 def get_enraizamiento_proyeccion_mano_obra(
     semana_base: Optional[str] = Query(None),
-    horizonte: int = Query(4),
+    horizonte: int = Query(52),
+    meses: Optional[str] = Query(None),
     op_fijos: Optional[int] = Query(None),
     rend_fijo: Optional[int] = Query(None),
     db: Session = Depends(get_db),
 ):
     from app.core.config_provider import get_config
-    from app.services.enraizamiento_service import proyectar_mano_obra_semanal
+    from app.services.enraizamiento_service import listar_meses_proyeccion_mo, proyectar_mano_obra_semanal
 
     sem_base = str(semana_base or _semana_actual_num()).strip()
+    n_sems = max(1, min(int(horizonte or 52), 52))
+    meses_disp, _ = listar_meses_proyeccion_mo(sem_base, n_sems)
+
+    meses_raw = str(meses or "").strip()
+    if not meses_raw:
+        return _clean_val({
+            "semana_base": sem_base,
+            "horizonte": n_sems,
+            "meses_disponibles": meses_disp,
+            "rows": [],
+        })
+
+    meses_filtro = None if meses_raw == "*" else [m.strip() for m in meses_raw.split(",") if m.strip()]
     rends = get_config().get_rendimientos_cuadrilla()
     config_cuadrilla = {
         "operarios_fijos": int(op_fijos) if op_fijos is not None else 4,
@@ -615,21 +629,13 @@ def get_enraizamiento_proyeccion_mano_obra(
         "rendimiento_refuerzo": int(rends["refuerzo"]),
         "rendimiento_aprendizaje": int(rends["aprendizaje"]),
     }
-    n_sems = max(1, min(int(horizonte or 52), 52))
     filas = proyectar_mano_obra_semanal(
         db=db,
         semana_base=sem_base,
         horizonte=n_sems,
         config_cuadrilla=config_cuadrilla,
+        meses_filtro=meses_filtro,
     )
-    meses_disp = []
-    vistos = set()
-    for f in filas:
-        mk = f.get("mes_key")
-        ml = f.get("mes_label")
-        if mk and mk not in vistos:
-            vistos.add(mk)
-            meses_disp.append({"key": mk, "label": ml})
     return _clean_val({
         "semana_base": sem_base,
         "horizonte": n_sems,

@@ -3967,21 +3967,15 @@ def verificar_bloqueo_semana_anterior(semana: str, db: Session) -> tuple[bool, s
     return (not es_semana_aprobada(sem_ant, df_inv_ant, db)), sem_ant
 
 
-def proyectar_mano_obra_semanal(
-    db: Session,
-    semana_base: str,
-    horizonte: int = 4,
-    config_cuadrilla: dict = None,
-) -> list[dict]:
-    """
-    Genera la proyección de mano de obra en totales semanales para las próximas
-    1 a 52 semanas (sin detalle por variedad ni bloqueo por inventario).
-    """
+def listar_meses_proyeccion_mo(semana_base: str, horizonte: int = 52) -> tuple[list[dict], list[tuple[str, str, str]]]:
+    """Retorna en <1ms los meses disponibles y la lista (sem_i, mes_key, mes_label) sin calcular planos."""
     from datetime import date as _date
     _MESES_ES = ("", "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
     sem_base_norm = normalizar_codigo_semana(semana_base)
-    n_sems = max(1, min(int(horizonte or 4), 52))
-    filas = []
+    n_sems = max(1, min(int(horizonte or 52), 52))
+    meses_disp: list[dict] = []
+    vistos: set[str] = set()
+    semanas_meta: list[tuple[str, str, str]] = []
     for offset in range(1, n_sems + 1):
         sem_i = normalizar_codigo_semana(sumar_semanas_iso(sem_base_norm, offset))
         try:
@@ -3991,6 +3985,30 @@ def proyectar_mano_obra_semanal(
         except Exception:
             mes_key = ""
             mes_label = ""
+        semanas_meta.append((sem_i, mes_key, mes_label))
+        if mes_key and mes_key not in vistos:
+            vistos.add(mes_key)
+            meses_disp.append({"key": mes_key, "label": mes_label})
+    return meses_disp, semanas_meta
+
+
+def proyectar_mano_obra_semanal(
+    db: Session,
+    semana_base: str,
+    horizonte: int = 52,
+    config_cuadrilla: dict = None,
+    meses_filtro: list[str] | None = None,
+) -> list[dict]:
+    """
+    Genera la proyección de mano de obra en totales semanales únicamente para las
+    semanas de los meses solicitados en `meses_filtro` (o todas si `meses_filtro` es None).
+    """
+    _, semanas_meta = listar_meses_proyeccion_mo(semana_base, horizonte)
+    filtro_set = {m.strip() for m in (meses_filtro or []) if m.strip()}
+    filas = []
+    for sem_i, mes_key, mes_label in semanas_meta:
+        if meses_filtro is not None and mes_key not in filtro_set:
+            continue
         plano_i = generar_plano_enraizamiento_semanal(
             db=db,
             semana_enraizamiento=sem_i,

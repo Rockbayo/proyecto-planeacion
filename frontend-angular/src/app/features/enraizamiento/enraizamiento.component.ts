@@ -506,17 +506,19 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             @if (moMeses().length > 0) {
               <div class="mo-months-bar">
                 <span class="mo-months-lbl">Meses:</span>
-                <button type="button" class="mo-chip" [class.active]="moMesesSel().length === 0" (click)="moMesesSel.set([])">Todos ({{ moRows().length }} sem.)</button>
                 @for (mes of moMeses(); track mes.key) {
                   <button type="button" class="mo-chip" [class.active]="moMesesSel().includes(mes.key)" (click)="toggleMoMes(mes.key)">
                     {{ mes.label }}
                   </button>
                 }
+                <button type="button" class="apex-btn primary" [disabled]="moLoading() || moMesesSel().length === 0" (click)="calcularProyeccionMo()" style="margin-left: auto;">
+                  {{ moLoading() ? 'Calculando...' : 'Calcular (' + moMesesSel().length + ')' }}
+                </button>
               </div>
             }
             <div style="padding: 14px; overflow: auto;">
               @if (moLoading()) {
-                <div class="loading-box">Calculando proyección de mano de obra...</div>
+                <div class="loading-box">Calculando proyección de mano de obra para los meses seleccionados...</div>
               } @else if (moRowsFiltradas().length > 0) {
                 <table class="apex-table compact-tbl">
                   <thead>
@@ -567,8 +569,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tr>
                   </tfoot>
                 </table>
+              } @else if (moMesesSel().length === 0) {
+                <div class="loading-box">Selecciona uno o varios meses arriba y pulsa <strong>Calcular</strong> para consultar la proyección sin sobrecargar el servidor.</div>
               } @else {
-                <div class="loading-box">No hay plan de producción proyectado para los meses seleccionados.</div>
+                <div class="loading-box">Pulsa <strong>Calcular ({{ moMesesSel().length }})</strong> para generar la proyección de los meses seleccionados.</div>
               }
             </div>
           </div>
@@ -1279,16 +1283,26 @@ export class EnraizamientoComponent implements OnInit {
 
   abrirProyeccionManoObra(): void {
     this.moModalOpen.set(true);
-    this.moLoading.set(true);
+    this.moRows.set([]);
+    this.moMesesSel.set([]);
     this.api.getProyeccionManoObra(this.semSel(), 52).subscribe({
+      next: (res) => {
+        this.moMeses.set(res?.meses_disponibles || []);
+      },
+      error: () => {
+        this.setMsg('Error al cargar meses de proyección');
+      },
+    });
+  }
+
+  calcularProyeccionMo(): void {
+    const sel = this.moMesesSel();
+    if (!sel.length) return;
+    this.moLoading.set(true);
+    this.api.getProyeccionManoObra(this.semSel(), 52, sel.join(',')).subscribe({
       next: (res) => {
         this.moLoading.set(false);
         this.moRows.set(res?.rows || []);
-        const meses = res?.meses_disponibles || [];
-        this.moMeses.set(meses);
-        if (meses.length && this.moMesesSel().length === 0) {
-          this.moMesesSel.set([meses[0].key]);
-        }
       },
       error: () => {
         this.moLoading.set(false);
