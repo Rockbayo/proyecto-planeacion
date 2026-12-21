@@ -51,7 +51,11 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
             class="collapse-pill"
             (click)="collapsed.set(!collapsed())"
             [title]="collapsed() ? 'Expandir menú' : 'Colapsar menú'">
-            {{ collapsed() ? '›' : '‹' }}
+            @if (collapsed()) {
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><polyline points="6 3 11 8 6 13"/></svg>
+            } @else {
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><polyline points="10 3 5 8 10 13"/></svg>
+            }
           </button>
         </div>
 
@@ -194,7 +198,9 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
               <div class="avatar">{{ auth.initials() }}</div>
               <span class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
               <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">({{ shortRole(auth.user()?.rol) }})</span>
-              <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">⏻</button>
+              <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">
+                <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M8 1.5v5.5"/><path d="M4.5 3.6a5.5 5.5 0 1 0 7 0"/></svg>
+              </button>
             </div>
           </div>
         </header>
@@ -271,6 +277,8 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       top: 8px;
       width: 24px;
       height: 24px;
+      padding: 0;
+      line-height: 0;
       border-radius: 50%;
       background: var(--apex-card);
       color: var(--apex-fg);
@@ -278,10 +286,9 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
       z-index: 30;
       cursor: pointer;
-      display: grid;
-      place-items: center;
-      font-size: 14px;
-      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .sidebar-nav {
