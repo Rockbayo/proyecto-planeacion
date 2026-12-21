@@ -114,7 +114,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <option value="Todas">Todas las flores</option>
                   @for (fl of d.flores_disponibles || []; track fl) { <option [value]="fl">{{ fl }}</option> }
                 </select>
-                <button type="button" class="apex-btn primary" [disabled]="!extFiltrado().length" (click)="abrirErpPreview('extemporaneo')">Previsualizar y Confirmar ERP</button>
+                <button type="button" class="apex-btn soft-primary" [disabled]="!extFiltrado().length" (click)="abrirErpPreview('extemporaneo')">Previsualizar y Confirmar ERP</button>
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">
@@ -177,7 +177,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <option [ngValue]="3">Preaviso 3 sem</option>
                   <option [ngValue]="4">Preaviso 4 sem</option>
                 </select>
-                <button type="button" class="apex-btn primary" [disabled]="!cancFiltrado().length" (click)="abrirErpPreview('cancelacion')">Previsualizar y Confirmar ERP</button>
+                <button type="button" class="apex-btn soft-primary" [disabled]="!cancFiltrado().length" (click)="abrirErpPreview('cancelacion')">Previsualizar y Confirmar ERP</button>
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">
@@ -341,23 +341,40 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
-    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
+    .tab-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 4px; }
     .mva-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .scroll-body {
       flex: 1; min-height: 0; overflow: auto;
-      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
-      tfoot tr.tot-row td { position: sticky; bottom: 0; background: var(--apex-muted); z-index: 2; border-top: 2px solid var(--apex-border); font-weight: 700; }
+      border: 1px solid var(--border-subtle); border-radius: 8px;
+      scrollbar-gutter: stable;
+      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
+      tfoot tr.tot-row td {
+        position: sticky; bottom: 0; background: var(--bg-subtle); z-index: 2;
+        border-top: 2px solid var(--apex-input);
+        box-shadow: 0 -2px 6px rgba(15, 23, 42, 0.05);
+        font-weight: 700;
+      }
     }
+    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .apex-select {
-      background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
-      border-radius: 6px; padding: 5px 8px; font-size: 12px;
+      height: var(--apex-ctrl-h);
+      background: var(--bg-surface); border: 1px solid var(--apex-input); color: var(--text-primary);
+      border-radius: 8px; padding: 0 8px; font-size: 12px;
     }
+    .apex-btn.soft-primary {
+      background: rgba(16, 185, 129, 0.12);
+      color: #065f46;
+      border-color: rgba(16, 185, 129, 0.42);
+      font-weight: 700;
+      &:hover:not(:disabled) { background: rgba(16, 185, 129, 0.2); border-color: var(--apex-primary); }
+    }
+    :host-context([data-theme='dark']) .apex-btn.soft-primary { color: #34d399; }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .empty-prompt { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--apex-muted-fg); font-size: 13px; border: 1px dashed var(--apex-border); border-radius: 8px; padding: 24px; }
@@ -502,19 +519,50 @@ export class PedidoMvaComponent implements OnInit {
     const k = this.concData()?.kpis;
     const dark = this.api.darkMode();
     if (!k) return {};
-    const { axisClr } = chartTheme(dark);
+    const { axisClr, gridClr } = chartTheme(dark);
+    const ext = Number(k.ext_esq || 0);
+    const canc = -Number(k.canc_esq || 0);
+    const net = Number(k.net_esq || 0);
+    const maxPos = Math.max(ext, net, 0);
+    const minNeg = Math.min(canc, net, 0);
+    const yMax = Math.ceil((maxPos * 1.25) / 50000) * 50000 || 50000;
+    const yMin = Math.floor((minNeg * 1.25) / 50000) * 50000 || -50000;
+    const makeBar = (val: number, color: string) => ({
+      value: val,
+      itemStyle: { color, borderRadius: val >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4] },
+      label: {
+        show: true,
+        position: val >= 0 ? ('top' as const) : ('bottom' as const),
+        distance: 6,
+        fontSize: 10,
+        fontWeight: 700,
+        color: dark ? '#e2e8f0' : '#0f172a',
+        backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+        borderColor: dark ? '#3f3f46' : '#cbd5e1',
+        borderWidth: 1,
+        borderRadius: 4,
+        padding: [3, 6],
+        formatter: () => fmtInt(val),
+      },
+    });
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
-      grid: { left: 56, right: 16, top: 22, bottom: 26 },
+      grid: { left: 52, right: 20, top: 32, bottom: 32 },
       xAxis: { type: 'category', data: ['Extemporáneos', 'Cancelaciones', 'Balance Neto'], axisLabel: { color: axisClr, fontSize: 11 } },
-      yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: (v: number) => `${Math.round(v / 1000)}k` } },
+      yAxis: {
+        type: 'value',
+        min: yMin,
+        max: yMax,
+        axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`) },
+        splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
+      },
       series: [{
         type: 'bar',
-        label: { show: true, position: 'top', color: axisClr, fontSize: 10, formatter: (p: any) => fmtInt(Number(p.value || 0)) },
+        barWidth: 56,
         data: [
-          { value: k.ext_esq, itemStyle: { color: '#10b981' } },
-          { value: -k.canc_esq, itemStyle: { color: '#ef4444' } },
-          { value: k.net_esq, itemStyle: { color: '#3b82f6' } },
+          makeBar(ext, '#10b981'),
+          makeBar(canc, '#ef4444'),
+          makeBar(net, '#3b82f6'),
         ],
       }],
     };
