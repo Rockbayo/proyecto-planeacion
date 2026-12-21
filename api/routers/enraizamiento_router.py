@@ -243,7 +243,19 @@ def get_enraizamiento_plano(
                 df_ejec = pd.concat([df_ejec, df_faltantes], ignore_index=True)
     if not aprobado and base_capacidad == "std_5200":
         df_ejec = _sincronizar_ejecucion_desde_plano(df_ejec, plano, esq_cama_cfg)
-    catalogo_vars = obtener_catalogo_variedades_enraizamiento(db=db) or []
+    cat_raw = obtener_catalogo_variedades_enraizamiento(db=db)
+    if isinstance(cat_raw, tuple) and len(cat_raw) == 2:
+        nombres_cat, meta_cat = cat_raw
+        catalogo_vars = [
+            {
+                "Variedad": str(nom),
+                "Flor": str((meta_cat.get(str(nom).strip().lower()) or ("Estándar", "Mix"))[0]),
+                "Color": str((meta_cat.get(str(nom).strip().lower()) or ("Estándar", "Mix"))[1]),
+            }
+            for nom in (nombres_cat or [])
+        ]
+    else:
+        catalogo_vars = cat_raw or []
 
     kpis_p = plano.get("kpis", {}) if isinstance(plano, dict) else {}
     mano_obra = plano.get("resumen_mano_obra", {}) if isinstance(plano, dict) else {}

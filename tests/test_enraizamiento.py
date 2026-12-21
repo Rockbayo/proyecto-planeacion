@@ -54,6 +54,8 @@ def test_enraizamiento_plano_y_semaforos():
         assert plano["kpis_tab1"]["saldo_status"] in {"optimal", "critical"}
         assert plano["kpis_tab3"]["cumplimiento_status"] in {"optimal", "warning"}
         assert "plano_totales" in plano
+        assert len(plano.get("catalogo_variedades", [])) > 10
+        assert "Variedad" in plano["catalogo_variedades"][0] and "Flor" in plano["catalogo_variedades"][0]
 
         from app.services.enraizamiento_service import (
             generar_plano_enraizamiento_semanal,
