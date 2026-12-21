@@ -820,10 +820,12 @@ export class DashboardSopComponent implements OnInit {
                 fontWeight: 700,
                 color: dark ? '#e2e8f0' : '#0f172a',
                 backgroundColor: dark ? 'rgba(18, 19, 22, 0.9)' : 'rgba(255, 255, 255, 0.9)',
-                borderColor: dark ? '#27272a' : '#e2e8f0',
+                borderColor: dark ? '#3f3f46' : '#cbd5e1',
                 borderWidth: 1,
                 borderRadius: 4,
                 padding: [2, 6],
+                shadowBlur: 6,
+                shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
                 formatter: isPeak ? `${Math.round(v / 1000)}k` : `Min ${Math.round(v / 1000)}k`,
               },
             };
