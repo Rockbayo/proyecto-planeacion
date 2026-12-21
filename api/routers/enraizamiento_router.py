@@ -644,6 +644,56 @@ def get_enraizamiento_proyeccion_mano_obra(
     })
 
 
+@router.post("/api/enraizamiento/proyeccion-mano-obra/pdf")
+def post_enraizamiento_proyeccion_mano_obra_pdf(payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    from app.core.config_provider import get_config
+    from app.services.auditoria_service import registrar_evento_auditoria
+    from app.services.enraizamiento_service import (
+        generar_pdf_proyeccion_mano_obra,
+        listar_meses_proyeccion_mo,
+        proyectar_mano_obra_semanal,
+    )
+
+    sem_base = str(payload.get("semana_base") or _semana_actual_num()).strip()
+    meses_sel = payload.get("meses") or []
+    if isinstance(meses_sel, str):
+        meses_sel = [m.strip() for m in meses_sel.split(",") if m.strip()]
+    meses_disp, _ = listar_meses_proyeccion_mo(sem_base, 52)
+    lbl_map = {m["key"]: m["label"] for m in meses_disp}
+    meses_labels = [lbl_map[k] for k in meses_sel if k in lbl_map]
+
+    rends = get_config().get_rendimientos_cuadrilla()
+    config_cuadrilla = {
+        "operarios_fijos": int(payload.get("op_fijos") or 4),
+        "operarios_refuerzo": 0,
+        "operarios_aprendizaje": 0,
+        "rendimiento_fijo": int(payload.get("rend_fijo") or rends["normal"]),
+        "rendimiento_refuerzo": int(rends["refuerzo"]),
+        "rendimiento_aprendizaje": int(rends["aprendizaje"]),
+    }
+    filas = proyectar_mano_obra_semanal(
+        db=db,
+        semana_base=sem_base,
+        horizonte=52,
+        config_cuadrilla=config_cuadrilla,
+        meses_filtro=meses_sel if meses_sel else None,
+    )
+    usuario, nombre, rol = _current_actor()
+    pdf_bytes = generar_pdf_proyeccion_mano_obra(
+        semana_base=sem_base,
+        meses_labels=meses_labels,
+        filas=filas,
+        actor_nombre=nombre,
+        actor_rol=rol,
+    )
+    registrar_evento_auditoria(db, usuario, nombre, rol, f"Emisión PDF Proyección M.O. S{sem_base} ({', '.join(meses_labels) or 'Todos'})")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=Proyeccion_MO_{sem_base}.pdf"},
+    )
+
+
 @router.get("/api/enraizamiento/trasplante")
 def get_enraizamiento_trasplante(semana: Optional[str] = Query(None), db: Session = Depends(get_db)):
     from app.services.enraizamiento_service import obtener_datos_comparativos_enraizamiento_y_camas

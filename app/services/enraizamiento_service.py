@@ -4052,3 +4052,172 @@ def proyectar_mano_obra_semanal(
     return filas
 
 
+def generar_pdf_proyeccion_mano_obra(
+    semana_base: str,
+    meses_labels: list[str],
+    filas: list[dict],
+    actor_nombre: str = "Planeación S&OP",
+    actor_rol: str = "S&OP",
+) -> bytes:
+    """
+    Genera el PDF oficial de Proyección Semanal de Mano de Obra usando la
+    plantilla institucional de los planes operativos en UNA SOLA PÁGINA.
+    """
+    from datetime import datetime as _dt
+    from reportlab.lib.pagesizes import letter, landscape
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib import colors
+    import io
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(letter),
+        leftMargin=14,
+        rightMargin=14,
+        topMargin=10,
+        bottomMargin=48,
+    )
+    styles = getSampleStyleSheet()
+    n_rows = len(filas)
+    if n_rows > 38:
+        fs, ld, pad = 6.2, 7.2, 1.0
+    elif n_rows > 26:
+        fs, ld, pad = 7.0, 8.2, 1.4
+    elif n_rows > 16:
+        fs, ld, pad = 7.8, 9.2, 2.0
+    else:
+        fs, ld, pad = 8.6, 10.4, 2.8
+
+    title_style = ParagraphStyle('MoTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=11.0, leading=12.5, textColor=colors.HexColor('#1b5e20'))
+    subtitle_style = ParagraphStyle('MoSubTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.0, leading=9.5, textColor=colors.HexColor('#333333'), alignment=2)
+    meta_style = ParagraphStyle('MoMeta', parent=styles['Normal'], fontName='Helvetica', fontSize=7.8, leading=9.2, textColor=colors.HexColor('#222222'))
+    meta_right = ParagraphStyle('MoMetaR', parent=meta_style, alignment=2)
+    th_style = ParagraphStyle('MoTH', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=fs, leading=ld, textColor=colors.white, alignment=1)
+    tc_style = ParagraphStyle('MoTC', parent=styles['Normal'], fontName='Helvetica', fontSize=fs, leading=ld, textColor=colors.HexColor('#222222'))
+    tc_bold = ParagraphStyle('MoTCB', parent=tc_style, fontName='Helvetica-Bold', textColor=colors.HexColor('#111111'))
+    tc_right = ParagraphStyle('MoTCR', parent=tc_style, alignment=2)
+    tc_right_bold = ParagraphStyle('MoTCRB', parent=tc_bold, alignment=2)
+    tc_center = ParagraphStyle('MoTCC', parent=tc_style, alignment=1)
+
+    _logo_path = ""
+    try:
+        from app.core.config_provider import get_config
+        from api.deps import _resolve_logo_path
+        _brand = get_config().brand
+        _razon_title = (_brand.razon_social or "Empresa S.A.S.").upper()
+        _app_label = f"{_brand.app_title} {_brand.app_version}".strip()
+        _logo_path = _resolve_logo_path(_brand.logo_path) or ""
+    except Exception:
+        _razon_title = "EMPRESA S.A.S."
+        _app_label = "TerraPlan S&OP"
+
+    now_str = _dt.now().strftime("%d/%m/%Y %H:%M")
+    sem_lbl = f"S{str(semana_base)[2:]}" if len(str(semana_base)) >= 6 else str(semana_base)
+    meses_txt = ", ".join(meses_labels) if meses_labels else "Todos los meses"
+
+    tot_esq = sum(int(r.get("total_esquejes") or 0) for r in filas)
+    tot_ban = sum(int(r.get("total_bandejas") or 0) for r in filas)
+    tot_cam = sum(float(r.get("total_camas") or 0) for r in filas)
+    tot_hreq = sum(float(r.get("horas_requeridas") or 0) for r in filas)
+    tot_hdisp = sum(float(r.get("horas_disponibles") or 0) for r in filas)
+    n_f = max(1, len(filas))
+    ops_prom = sum(float(r.get("operarios_requeridos") or 0) for r in filas) / n_f
+    brecha_prom = sum(float(r.get("brecha_operarios") or 0) for r in filas) / n_f
+
+    elements = []
+    if _logo_path and os.path.exists(_logo_path):
+        logo_cell = Image(_logo_path, width=28, height=28, kind='proportional')
+        header_data = [
+            [logo_cell, Paragraph(f"<b>{_razon_title} — PROYECCIÓN SEMANAL DE MANO DE OBRA</b>", title_style), Paragraph(f"<b>EMISIÓN OFICIAL S&amp;OP</b> | {now_str}", subtitle_style)],
+            ["", Paragraph(f"<b>Semana Base:</b> {sem_lbl} &nbsp;|&nbsp; <b>Meses:</b> {meses_txt} &nbsp;|&nbsp; <b>Semanas:</b> {len(filas)}", meta_style), Paragraph(f"<b>Total Esquejes:</b> {tot_esq:,d} &nbsp;|&nbsp; <b>Horas Req.:</b> {tot_hreq:,.1f} h", meta_right)],
+        ]
+        t_header = Table(header_data, colWidths=[34, 496, 234])
+        t_header.setStyle(TableStyle([
+            ('SPAN', (0, 0), (0, 1)),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ALIGN', (0, 0), (0, 1), 'CENTER'),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 1),
+            ('TOPPADDING', (0, 0), (-1, -1), 1),
+            ('LEFTPADDING', (0, 0), (0, 1), 0),
+        ]))
+    else:
+        header_data = [
+            [Paragraph(f"<b>{_razon_title} — PROYECCIÓN SEMANAL DE MANO DE OBRA</b>", title_style), Paragraph(f"<b>EMISIÓN OFICIAL S&amp;OP</b> | {now_str}", subtitle_style)],
+            [Paragraph(f"<b>Semana Base:</b> {sem_lbl} &nbsp;|&nbsp; <b>Meses:</b> {meses_txt} &nbsp;|&nbsp; <b>Semanas:</b> {len(filas)}", meta_style), Paragraph(f"<b>Total Esquejes:</b> {tot_esq:,d} &nbsp;|&nbsp; <b>Horas Req.:</b> {tot_hreq:,.1f} h", meta_right)],
+        ]
+        t_header = Table(header_data, colWidths=[530, 234])
+        t_header.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('BOTTOMPADDING', (0, 0), (-1, -1), 1), ('TOPPADDING', (0, 0), (-1, -1), 1)]))
+    elements.append(t_header)
+    elements.append(Spacer(1, 5))
+
+    headers = ["Mes", "Semana", "Temporada", "Esquejes", "Bandejas", "Camas", "Horas Req.", "Horas Disp.", "Ops. Req.", "Cuadrilla", "Brecha", "Estado"]
+    table_rows = [[Paragraph(h, th_style) for h in headers]]
+    for r in filas:
+        br = float(r.get("brecha_operarios") or 0)
+        br_txt = f"{'+' if br > 0 else ''}{br:.1f}"
+        table_rows.append([
+            Paragraph(str(r.get("mes_label") or "-"), tc_style),
+            Paragraph(str(r.get("semana_label") or r.get("semana") or "-"), tc_bold),
+            Paragraph(str(r.get("temporada") or "-"), tc_style),
+            Paragraph(f"{int(r.get('total_esquejes') or 0):,d}", tc_right),
+            Paragraph(f"{int(r.get('total_bandejas') or 0):,d}", tc_right),
+            Paragraph(f"{float(r.get('total_camas') or 0):,.1f}", tc_right),
+            Paragraph(f"{float(r.get('horas_requeridas') or 0):,.1f}", tc_right),
+            Paragraph(f"{float(r.get('horas_disponibles') or 0):,.1f}", tc_right),
+            Paragraph(f"{float(r.get('operarios_requeridos') or 0):.1f}", tc_right),
+            Paragraph(f"{int(r.get('operarios_fijos') or 0)}", tc_right),
+            Paragraph(br_txt, tc_right_bold),
+            Paragraph(str(r.get("estado") or "-"), tc_center),
+        ])
+    table_rows.append([
+        Paragraph(f"Total ({len(filas)} sem.)", tc_bold),
+        Paragraph("-", tc_center),
+        Paragraph("-", tc_center),
+        Paragraph(f"{tot_esq:,d}", tc_right_bold),
+        Paragraph(f"{tot_ban:,d}", tc_right_bold),
+        Paragraph(f"{tot_cam:,.1f}", tc_right_bold),
+        Paragraph(f"{tot_hreq:,.1f}", tc_right_bold),
+        Paragraph(f"{tot_hdisp:,.1f}", tc_right_bold),
+        Paragraph(f"{ops_prom:.1f} prom.", tc_right_bold),
+        Paragraph("-", tc_center),
+        Paragraph(f"{'+' if brecha_prom > 0 else ''}{brecha_prom:.1f} prom.", tc_right_bold),
+        Paragraph("", tc_center),
+    ])
+
+    col_w = [56, 48, 92, 58, 52, 44, 54, 54, 52, 48, 54, 152]
+    t_body = Table(table_rows, colWidths=col_w, repeatRows=1)
+    t_body.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1b5e20')),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#cbd5e1')),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#f8fafc')]),
+        ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#ecfdf5')),
+        ('LINEABOVE', (0, -1), (-1, -1), 1.2, colors.HexColor('#1b5e20')),
+        ('TOPPADDING', (0, 0), (-1, -1), pad),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), pad),
+        ('LEFTPADDING', (0, 0), (-1, -1), 4),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+    ]))
+    elements.append(t_body)
+
+    def _draw_footer(canvas, _doc):
+        canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor('#94a3b8'))
+        canvas.setLineWidth(0.6)
+        for x0, x1, lbl in [(20, 210, "Elaboró / Planeación S&OP"), (285, 475, "Revisó / Propagación"), (550, 740, "Aprobó / Gerencia")]:
+            canvas.line(x0, 26, x1, 26)
+            canvas.setFont("Helvetica", 7.2)
+            canvas.setFillColor(colors.HexColor('#334155'))
+            canvas.drawCentredString((x0 + x1) / 2, 16, lbl)
+        canvas.setFont("Helvetica", 6.8)
+        canvas.setFillColor(colors.HexColor('#64748b'))
+        canvas.drawString(14, 6, f"Trazabilidad SSOT · Generado por: {actor_nombre} ({actor_rol}) · {now_str} · {_app_label}")
+        canvas.drawRightString(778, 6, "Página 1 de 1")
+        canvas.restoreState()
+
+    doc.build(elements, onFirstPage=_draw_footer, onLaterPages=_draw_footer)
+    return buffer.getvalue()
+
+

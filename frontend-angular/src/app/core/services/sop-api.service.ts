@@ -242,6 +242,13 @@ export class SopApiService {
     return this.http.get<any>(`${this.baseUrl}/enraizamiento/proyeccion-mano-obra?${params.toString()}`);
   }
 
+  descargarProyeccionManoObraPdf(semanaBase: string, meses: string[]): Observable<Blob> {
+    return this.http.post(`${this.baseUrl}/enraizamiento/proyeccion-mano-obra/pdf`, {
+      semana_base: semanaBase,
+      meses,
+    }, { responseType: 'blob' });
+  }
+
   corregirHistoricoEnraizamiento(tipoRegistro: string, semana: string, rows: any[]): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/enraizamiento/historico/corregir`, {
       tipo_registro: tipoRegistro,

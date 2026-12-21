@@ -1316,66 +1316,22 @@ export class EnraizamientoComponent implements OnInit {
   imprimirProyeccionMo(): void {
     const rows = this.moRowsFiltradas();
     if (!rows.length) return;
-    const tot = this.moTotales();
-    const mesesTxt = this.moMeses()
-      .filter((m) => this.moMesesSel().includes(m.key))
-      .map((m) => m.label)
-      .join(', ') || 'Todos';
-    const trHtml = rows.map((m) => `
-      <tr>
-        <td>${m['mes_label'] || '-'}</td>
-        <td><strong>${this.fmtSem(m['semana'])}</strong></td>
-        <td>${m['temporada'] || '-'}</td>
-        <td class="num">${this.fmtInt(m['total_esquejes'])}</td>
-        <td class="num">${this.fmtInt(m['total_bandejas'])}</td>
-        <td class="num">${this.fmtDec1(m['total_camas'])}</td>
-        <td class="num">${this.fmtDec1(m['horas_requeridas'])}</td>
-        <td class="num">${this.fmtDec1(m['horas_disponibles'])}</td>
-        <td class="num">${this.fmtDec1(m['operarios_requeridos'])}</td>
-        <td class="num">${this.fmtInt(m['operarios_fijos'])}</td>
-        <td class="num">${+m['brecha_operarios'] > 0 ? '+' : ''}${this.fmtDec1(m['brecha_operarios'])}</td>
-        <td>${m['estado'] || '-'}</td>
-      </tr>
-    `).join('');
-    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Proyección Semanal de Mano de Obra</title>
-      <style>
-        body { font-family: Inter, system-ui, sans-serif; color: #0f172a; margin: 24px; }
-        h1 { font-size: 16px; margin: 0 0 4px; }
-        p { font-size: 12px; color: #475569; margin: 0 0 14px; }
-        table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
-        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; white-space: nowrap; }
-        th { background: #f1f5f9; font-size: 10px; text-transform: uppercase; }
-        .num { text-align: right; }
-        tfoot td { background: #f8fafc; font-weight: 700; border-top: 2px solid #94a3b8; }
-      </style></head><body>
-      <h1>Proyección Semanal de Mano de Obra — Enraizamiento</h1>
-      <p>Semana base: ${this.fmtSem(this.semSel())} · Meses: ${mesesTxt}</p>
-      <table>
-        <thead><tr><th>Mes</th><th>Semana</th><th>Temporada</th><th class="num">Esquejes</th><th class="num">Bandejas</th><th class="num">Camas</th><th class="num">Horas Req.</th><th class="num">Horas Disp.</th><th class="num">Ops. Req.</th><th class="num">Cuadrilla Fija</th><th class="num">Brecha</th><th>Estado</th></tr></thead>
-        <tbody>${trHtml}</tbody>
-        <tfoot><tr>
-          <td colspan="3">Total (${rows.length} sem.)</td>
-          <td class="num">${this.fmtInt(tot.esq)}</td>
-          <td class="num">${this.fmtInt(tot.band)}</td>
-          <td class="num">${this.fmtDec1(tot.camas)}</td>
-          <td class="num">${this.fmtDec1(tot.horasReq)}</td>
-          <td class="num">${this.fmtDec1(tot.horasDisp)}</td>
-          <td class="num">${this.fmtDec1(tot.opsProm)} prom.</td>
-          <td class="num">-</td>
-          <td class="num">${tot.brechaProm > 0 ? '+' : ''}${this.fmtDec1(tot.brechaProm)} prom.</td>
-          <td></td>
-        </tr></tfoot>
-      </table></body></html>`;
-    const win = window.open('', '_blank', 'width=1024,height=720');
-    if (!win) {
-      window.print();
-      return;
-    }
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    win.print();
+    this.pdfLoading.set(true);
+    this.pdfTitle.set(`Proyección Semanal de Mano de Obra — ${fmtSem(this.semSel())}`);
+    this.pdfFilename = `Proyeccion_MO_${this.semSel()}.pdf`;
+    this.api.descargarProyeccionManoObraPdf(this.semSel(), this.moMesesSel()).subscribe({
+      next: (blob) => {
+        this.pdfLoading.set(false);
+        if (this.pdfBlobUrl) URL.revokeObjectURL(this.pdfBlobUrl);
+        this.pdfBlobUrl = URL.createObjectURL(blob);
+        this.pdfSafeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl));
+        this.pdfModalOpen.set(true);
+      },
+      error: () => {
+        this.pdfLoading.set(false);
+        this.setMsg('Error al generar PDF de Proyección M.O.');
+      },
+    });
   }
 
   abrirVistaPreviaPdf(tipo: 'enraizamiento' | 'siembra'): void {
