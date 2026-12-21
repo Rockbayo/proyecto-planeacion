@@ -31,7 +31,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
     .ibcs-optimal {
       color: #065f46;
       background: var(--ibcs-optimal-bg);
-      border-color: var(--ibcs-optimal-border);
+      border-color: #10b981;
     }
     .ibcs-warning {
       color: #78350f;

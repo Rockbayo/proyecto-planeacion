@@ -319,7 +319,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <span class="apex-meta-cell" style="font-size: 11.5px;">{{ fmtDec1(d.perdidas?.pct_sobre_plantas) }}% sobre plantas</span>
                 </div>
                 @if ((d.perdidas?.causas || []).length) {
-                  <div style="margin-bottom: 8px; flex-shrink: 0;">
+                  <div class="pareto-wrap">
                     <app-ibcs-chart-wrapper
                       title="Pareto de Causas de Pérdida"
                       subtitle="Tallos perdidos y % acumulado"
@@ -434,9 +434,20 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
       tfoot tr.tot-row td { position: sticky; bottom: 0; background: var(--apex-muted); z-index: 2; border-top: 2px solid var(--apex-border); }
     }
+    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-    .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .tools {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      .apex-toggle { margin-right: 6px; }
+    }
+    .toolbar-card .tools { gap: 14px; }
+    .pareto-wrap {
+      margin-bottom: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
     .apex-select {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 6px; padding: 5px 8px; font-size: 12px;
@@ -447,12 +458,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
-    .aprov-bar-wrap { display: flex; align-items: center; gap: 8px; }
+    .aprov-bar-wrap { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums lining-nums; }
     .aprov-track { flex: 1; height: 7px; border-radius: 999px; background: var(--apex-muted); overflow: hidden; }
     .aprov-fill { height: 100%; background: var(--ibcs-optimal); border-radius: 999px; }
     .aprov-fill.warn { background: #f59e0b; }
     .grid-perdidas {
-      display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 12px; min-width: 0;
+      display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 16px; min-width: 0; flex: 1; min-height: 0;
       @media (max-width: 1100px) { grid-template-columns: 1fr; }
     }
   `]
@@ -675,10 +686,12 @@ export class CurvasComponent implements OnInit {
     if (!causas.length) return {};
     const { axisClr, gridClr } = chartTheme(dark);
     const acumData = causas.map((c) => Number(c.acum_pct || 0));
+    const maxLost = Math.max(...causas.map((c) => Number(c.tallos || 0)), 1);
+    const yMaxLost = Math.ceil((maxLost * 1.2) / 2000) * 2000;
     return {
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 10.5 } },
-      grid: { left: 48, right: 42, top: 26, bottom: 44 },
+      grid: { left: 48, right: 42, top: 30, bottom: 44 },
       xAxis: {
         type: 'category',
         data: causas.map((c) => String(c.causa || '')),
@@ -687,7 +700,9 @@ export class CurvasComponent implements OnInit {
       yAxis: [
         {
           type: 'value',
-          axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}` },
+          min: 0,
+          max: yMaxLost,
+          axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => (v === 0 ? '0' : v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`) },
           splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
         },
         {
