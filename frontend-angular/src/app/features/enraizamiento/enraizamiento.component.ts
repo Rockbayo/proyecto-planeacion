@@ -96,7 +96,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               </div>
             </div>
             @if (bloqueoInventarioAnterior()) {
-              <div class="sop-alert-bar" style="border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.10); color: #fca5a5;">
+              <div class="sop-alert-bar err">
                 Bloqueo secuencial: debes registrar y aprobar la ejecución de la semana <strong>{{ fmtSem(semanaAnteriorPendiente()) }}</strong> antes de cargar o actualizar el inventario de <strong>{{ fmtSem(semSel()) }}</strong>.
               </div>
             }
@@ -361,7 +361,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               @if (!trasplanteData()?.['error_siembra'] && siembraRows().length > 0) {
                 <table class="apex-table compact-tbl">
                   <thead>
-                    <tr><th>Día</th><th>Bloque</th><th>Flor</th><th>Color</th><th>Variedad</th><th class="num">Bandejas</th><th class="num">Plántulas</th><th class="num">Camas (5.2k)</th><th class="num">Camas Físicas</th><th>Enraiz.</th><th>Cosecha</th></tr>
+                    <tr><th>Día</th><th>Bloque</th><th>Flor</th><th>Color</th><th>Variedad</th><th class="num">Bandejas</th><th class="num">Plántulas</th><th class="num">Camas (5.2k)</th><th class="num">Camas Físicas</th><th class="sem-col">Enraiz.</th><th class="sem-col">Cosecha</th></tr>
                   </thead>
                   <tbody>
                     @for (s of siembraRows(); track $index) {
@@ -375,8 +375,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         <td class="num">{{ fmtInt(s['Plantas_Sembradas'] || s['Esquejes']) }}</td>
                         <td class="num">{{ fmtDec1(s['Camas_Campo']) }}</td>
                         <td class="num" [title]="'Capacidad bloque: ' + fmtInt(s['Esquejes_Cama_Bloque'] || 5200) + ' esq/cama'">{{ fmtDec1(s['Camas_Fisicas'] || s['Camas_Campo']) }}</td>
-                        <td>{{ fmtSem(s['Semana_Enraizamiento']) }}</td>
-                        <td>{{ fmtSem(s['Semana_Cosecha']) }}</td>
+                        <td class="sem-col">{{ fmtSem(s['Semana_Enraizamiento']) }}</td>
+                        <td class="sem-col">{{ fmtSem(s['Semana_Cosecha']) }}</td>
                       </tr>
                     }
                   </tbody>
@@ -453,14 +453,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               <table class="apex-table compact-tbl">
                 <thead>
                   <tr>
-                    @for (col of histCols(); track col) { <th>{{ col }}</th> }
+                    @for (col of histCols(); track col) { <th [class.num]="isHistNumCol(col)">{{ formatHistCol(col) }}</th> }
                   </tr>
                 </thead>
                 <tbody>
                   @for (r of histFiltered(); track $index) {
                     <tr>
                       @for (col of histCols(); track col) {
-                        <td>
+                        <td [class.num]="isHistNumCol(col)">
                           @if (histEditMode() && histSem() && (col === 'Bandejas_Reales' || col === 'Stock_Cuarto_Frio' || col === 'Esquejes_Recepcion' || col === 'Bajas_Descartes')) {
                             <input type="number" class="apex-cell-input num-inp sm" [(ngModel)]="r[col]" />
                           } @else {
@@ -588,13 +588,20 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
     .scroll-body {
       flex: 1; min-height: 0; overflow: auto;
-      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
+      border: 1px solid var(--border-subtle); border-radius: 8px;
+      scrollbar-gutter: stable;
+      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
+    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
+    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
+    .compact-tbl th.sem-col, .compact-tbl td.sem-col { padding-left: 16px; }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .head-tools {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      .apex-toggle { margin-right: 4px; }
+    }
     .apex-select {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 6px; padding: 4px 8px; font-size: 12px;
@@ -609,8 +616,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       label { display: flex; align-items: center; gap: 6px; color: var(--apex-muted-fg); }
     }
     .sop-alert-bar {
-      padding: 6px 10px; margin-bottom: 6px; border-radius: 6px; font-size: 12px;
-      background: rgba(59, 130, 246, 0.14); border: 1px solid rgba(59, 130, 246, 0.35); color: #bfdbfe;
+      padding: 8px 12px; margin-bottom: 8px; border-radius: 8px; font-size: 12px; font-weight: 500;
+      background: #eff6ff; border: 1px solid #93c5fd; color: #1e3a8a;
+      &.err { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+    }
+    :host-context([data-theme='dark']) .sop-alert-bar {
+      background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.35); color: #bfdbfe;
+      &.err { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
     }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
@@ -707,11 +719,39 @@ export class EnraizamientoComponent implements OnInit {
   shortEstado(estado: string): string {
     const e = String(estado || '').trim();
     if (!e) return 'Pendiente';
-    if (e.startsWith('Remanente')) return 'Remanente';
-    if (e.startsWith('Reprog')) return 'Reprogramar';
-    if (e.startsWith('Excedente')) return 'Excedente';
-    if (e.startsWith('En Tolerancia')) return 'En tolerancia';
-    return e.length > 18 ? e.slice(0, 16) + '…' : e;
+    const low = e.toLowerCase();
+    if (low.includes('descart')) return 'Descarte';
+    if (low.includes('retener') || low.includes('frío') || low.includes('frio')) return 'Retener Frío';
+    if (low.startsWith('reprog') || low.includes('reprog')) return 'Reprogramar';
+    if (low.startsWith('remanente')) return 'Remanente';
+    if (low.startsWith('excedente')) return 'Excedente';
+    if (low.startsWith('en tolerancia')) return 'En tolerancia';
+    if (low.includes('cubierto') || low.includes('óptimo') || low.includes('optimo')) return 'Cubierto';
+    return e;
+  }
+
+  formatHistCol(col: string): string {
+    const labels: Record<string, string> = {
+      Semana_Enraizamiento: 'Sem. Enraiz.',
+      Semana_Siembra: 'Sem. Siembra',
+      Cumplimiento_Pct: 'Cumpl. %',
+      Esquejes_Programados: 'Esq. Prog.',
+      Esquejes_Reales: 'Esq. Reales',
+      Esquejes_Requeridos: 'Esq. Req.',
+      Esquejes_Recepcion: 'Recepción',
+      Bandejas_Programadas: 'Band. Prog.',
+      Bandejas_Reales: 'Band. Reales',
+      Stock_Cuarto_Frio: 'Stock Frío',
+      Bajas_Descartes: 'Bajas',
+      Dia_Clavado: 'Día',
+      Fecha_Registro: 'Fecha Reg.',
+      Bloque_Destino: 'Bloque',
+    };
+    return labels[col] ?? col.replace(/_/g, ' ');
+  }
+
+  isHistNumCol(col: string): boolean {
+    return /esqueje|bandeja|stock|bajas|cumplimiento|pct|saldo|total|camas/i.test(col);
   }
   readonly pdfLoading = signal(false);
   readonly pdfModalOpen = signal(false);
@@ -830,7 +870,7 @@ export class EnraizamientoComponent implements OnInit {
       legend: { top: 0, textStyle: { color: axisClr } },
       grid: { left: 54, right: 16, top: 30, bottom: 24 },
       xAxis: { type: 'category', data: rows.map((x: any) => x.semana), axisLabel: { color: axisClr } },
-      yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: (v: number) => `${Math.round(v / 1000)}k` }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+      yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: (v: number) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`) }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
         { name: 'Programado', type: 'bar', itemStyle: { color: dark ? '#475569' : '#1c2541', borderRadius: [3, 3, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Math.round(Number(p.value || 0) / 1000)}k` }, data: rows.map((x: any) => Math.round(Number(x.programados ?? 0))) },
         { name: 'Real', type: 'bar', itemStyle: { color: '#f97316', borderRadius: [3, 3, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Math.round(Number(p.value || 0) / 1000)}k` }, data: rows.map((x: any) => Math.round(Number(x.reales ?? 0))) },
