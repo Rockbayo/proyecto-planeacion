@@ -422,7 +422,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
       }
     }
-    .params-tbl th, .params-tbl td { padding: 9px 12px; }
+    .params-tbl th, .params-tbl td { padding: 9px 12px; white-space: nowrap; }
     .alpha-chip { color: var(--text-muted); font-size: 11.5px; margin-left: 2px; }
     .foco-scroll {
       flex: 1;
@@ -511,8 +511,19 @@ export class PrecisionCalibracionComponent implements OnInit {
     const maxVal = Math.max(...curr, ...prev, 1);
     const yMax = Math.ceil((maxVal * 1.24) / 100000) * 100000;
     return {
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
-      legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
+      tooltip: {
+        ...crispTooltip(this.api.darkMode(), 'axis'),
+        formatter: (params: any) => {
+          const items = (Array.isArray(params) ? params : [params]).filter((p: any) => p.seriesName !== '_yoy_labels');
+          if (!items.length) return '';
+          const lines = [`<div style="font-weight:700;margin-bottom:4px;">${items[0].axisValue}</div>`];
+          for (const it of items) {
+            lines.push(`<div>${it.marker} ${it.seriesName}: <b>${fmtInt(Number(it.value || 0))}</b></div>`);
+          }
+          return lines.join('');
+        },
+      },
+      legend: { top: 0, data: [`Año ${y.anio_prev}`, `Año ${y.anio_curr}`], textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 48, right: 20, top: 38, bottom: 22 },
       xAxis: { type: 'category', data: y.semanas, axisLabel: { color: axisClr, fontSize: 10, interval: 2 } },
       yAxis: { type: 'value', max: yMax, axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`) }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
@@ -593,7 +604,7 @@ export class PrecisionCalibracionComponent implements OnInit {
             + `<div style="font-size:11px;margin-top:2px;">Meta S&amp;OP: ${fmtDec1(meta)}% · ${badge}</div>`;
         },
       },
-      grid: { left: 46, right: 20, top: 26, bottom: 24 },
+      grid: { left: 46, right: 78, top: 26, bottom: 24 },
       xAxis: { type: 'category', data: rows.map(r => r.flor), axisLabel: { color: axisClr } },
       yAxis: { type: 'value', max: yMax, axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
@@ -629,7 +640,7 @@ export class PrecisionCalibracionComponent implements OnInit {
           }),
           markLine: {
             symbol: 'none',
-            label: { position: 'insideEndTop', distance: 4, formatter: `Meta ${fmtDec1(d.meta_wape_pct)}%`, color: '#ef4444', fontWeight: 700 },
+            label: { position: 'end', distance: 8, formatter: `Meta ${fmtDec1(d.meta_wape_pct)}%`, color: '#ef4444', fontWeight: 700 },
             lineStyle: { color: '#ef4444', type: 'dashed', width: 2 },
             data: [{ yAxis: d.meta_wape_pct }],
           },
