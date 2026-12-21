@@ -615,7 +615,7 @@ def get_enraizamiento_proyeccion_mano_obra(
         "rendimiento_refuerzo": int(rends["refuerzo"]),
         "rendimiento_aprendizaje": int(rends["aprendizaje"]),
     }
-    n_sems = max(1, min(int(horizonte or 10), 10))
+    n_sems = max(1, min(int(horizonte or 52), 52))
     filas = proyectar_mano_obra_semanal(
         db=db,
         semana_base=sem_base,
@@ -628,11 +628,8 @@ def get_enraizamiento_proyeccion_mano_obra(
         mk = f.get("mes_key")
         ml = f.get("mes_label")
         if mk and mk not in vistos:
-            if len(meses_disp) >= 2:
-                continue
             vistos.add(mk)
             meses_disp.append({"key": mk, "label": ml})
-    filas = [f for f in filas if f.get("mes_key") in vistos]
     return _clean_val({
         "semana_base": sem_base,
         "horizonte": n_sems,
