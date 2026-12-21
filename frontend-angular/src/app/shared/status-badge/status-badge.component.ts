@@ -29,19 +29,24 @@ import { IbcsStatus } from '../../core/models/sop.model';
       background: currentColor;
     }
     .ibcs-optimal {
-      color: var(--ibcs-optimal);
+      color: #065f46;
       background: var(--ibcs-optimal-bg);
       border-color: var(--ibcs-optimal-border);
     }
     .ibcs-warning {
-      color: var(--ibcs-warning);
+      color: #92400e;
       background: var(--ibcs-warning-bg);
       border-color: var(--ibcs-warning-border);
     }
     .ibcs-critical {
-      color: var(--ibcs-critical);
+      color: #991b1b;
       background: var(--ibcs-critical-bg);
       border-color: var(--ibcs-critical-border);
+    }
+    :host-context([data-theme='dark']) {
+      .ibcs-optimal { color: var(--ibcs-optimal); }
+      .ibcs-warning { color: var(--ibcs-warning); }
+      .ibcs-critical { color: var(--ibcs-critical); }
     }
     .ibcs-sealed {
       color: var(--ibcs-sealed);

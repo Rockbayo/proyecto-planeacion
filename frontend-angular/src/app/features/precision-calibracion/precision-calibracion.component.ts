@@ -90,7 +90,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <h3 class="card-title">Parámetros Fenológicos y Pesos Vigentes (SQLite)</h3>
           <p class="card-sub">Configuración activa en gobernanza y ponderación exponencial (α)</p>
           <div class="apex-table-wrap">
-            <table class="apex-table">
+            <table class="apex-table params-tbl">
               <thead>
                 <tr>
                   <th>Tipo / Ámbito</th>
@@ -105,10 +105,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 @for (row of wapeRows(); track row.flor) {
                   <tr>
                     <td><strong>{{ row.flor }}</strong></td>
-                    <td class="num">{{ fmtPct(row.ponderacion) }} (α={{ row.alpha }})</td>
-                    <td class="num">{{ fmtInt(row.ciclos) }}</td>
-                    <td class="num"><strong>{{ fmtPct(row.wape) }}</strong></td>
-                    <td class="num">{{ fmtDec1(row.bias) }}%</td>
+                    <td class="num tabular-nums">{{ fmtPct(row.ponderacion) }} <span class="alpha-chip">(α={{ row.alpha }})</span></td>
+                    <td class="num tabular-nums">{{ fmtInt(row.ciclos) }}</td>
+                    <td class="num tabular-nums"><strong>{{ fmtPct(row.wape) }}</strong></td>
+                    <td class="num tabular-nums">{{ fmtDec1(row.bias) }}%</td>
                     <td>
                       <app-status-badge
                         [label]="row.estado_label"
@@ -412,7 +412,18 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
     .yoy-echarts { flex: 1; min-height: 140px; width: 100%; }
     .yoy-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
-    .yoy-tools { display: flex; align-items: center; gap: 8px; }
+    .yoy-tools {
+      display: flex; align-items: center; gap: 8px;
+      .apex-segmented button.active {
+        background: var(--apex-primary);
+        color: #ffffff;
+        border-color: var(--apex-primary);
+        font-weight: 700;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+      }
+    }
+    .params-tbl th, .params-tbl td { padding: 9px 12px; }
+    .alpha-chip { color: var(--text-muted); font-size: 11.5px; margin-left: 2px; }
     .foco-scroll {
       flex: 1;
       min-height: 0;
@@ -498,13 +509,13 @@ export class PrecisionCalibracionComponent implements OnInit {
       }
     }
     const maxVal = Math.max(...curr, ...prev, 1);
-    const yMax = Math.ceil((maxVal * 1.18) / 100000) * 100000;
+    const yMax = Math.ceil((maxVal * 1.24) / 100000) * 100000;
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
-      grid: { left: 52, right: 20, top: 30, bottom: 20 },
+      grid: { left: 48, right: 20, top: 38, bottom: 22 },
       xAxis: { type: 'category', data: y.semanas, axisLabel: { color: axisClr, fontSize: 10, interval: 2 } },
-      yAxis: { type: 'value', max: yMax, axisLabel: { color: axisClr, formatter: (v: number) => `${Math.round(v / 1000)}k` }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+      yAxis: { type: 'value', max: yMax, axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`) }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
         { name: `Año ${y.anio_prev}`, type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: dark ? '#60a5fa' : '#1c2541', width: 2 }, data: y.serie_prev },
         {
@@ -515,16 +526,41 @@ export class PrecisionCalibracionComponent implements OnInit {
           symbolSize: (_v: any, p: any) => (peakIdx.has(p.dataIndex) ? 5 : 0),
           lineStyle: { color: '#f97316', width: 2.5 },
           areaStyle: { opacity: 0.12, color: '#f97316' },
-          label: {
-            show: true,
-            position: 'top',
-            distance: 5,
-            fontSize: 9.5,
-            fontWeight: 700,
-            color: dark ? '#fbbf24' : '#b45309',
-            formatter: (p: any) => (peakIdx.has(p.dataIndex) ? `${Math.round(Number(p.value || 0) / 1000)}k` : ''),
-          },
+          label: { show: false },
           data: y.serie_curr,
+        },
+        {
+          name: '_yoy_labels',
+          type: 'line',
+          symbol: 'none',
+          lineStyle: { width: 0, opacity: 0 },
+          silent: true,
+          tooltip: { show: false },
+          z: 10,
+          data: curr.map((v, i) => {
+            if (!peakIdx.has(i)) return v;
+            const anchor = Math.max(v, prev[i] || 0);
+            return {
+              value: anchor,
+              label: {
+                show: true,
+                position: 'top',
+                distance: 8,
+                offset: [0, -4],
+                fontSize: 10,
+                fontWeight: 700,
+                color: dark ? '#fbbf24' : '#9a3412',
+                backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+                borderColor: dark ? '#3f3f46' : '#cbd5e1',
+                borderWidth: 1,
+                borderRadius: 4,
+                padding: [3, 6],
+                shadowBlur: 6,
+                shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
+                formatter: `${Math.round(v / 1000)}k`,
+              },
+            };
+          }),
         },
       ],
     };
@@ -539,21 +575,58 @@ export class PrecisionCalibracionComponent implements OnInit {
     if (!d || !rows.length) return {};
     const fg = dark ? '#f8fafc' : '#0f172a';
     const { axisClr, gridClr } = chartTheme(dark);
+    const meta = Number(d.meta_wape_pct || 20);
+    const yMax = Math.max(30, Math.ceil((Math.max(...rows.map(r => r.wape || 0), meta) * 1.18) / 5) * 5);
     return {
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
-      grid: { left: 46, right: 20, top: 24, bottom: 24 },
+      tooltip: {
+        ...crispTooltip(this.api.darkMode(), 'axis'),
+        formatter: (params: any) => {
+          const it = Array.isArray(params) ? params[0] : params;
+          if (!it) return '';
+          const v = Number(it.value || 0);
+          const diff = v - meta;
+          const badge = v <= meta
+            ? `<span style="color:#0e9f6e;font-weight:700;">En Meta (${fmtDec1(diff)} pp)</span>`
+            : `<span style="color:#d97706;font-weight:700;">Sobre Meta (+${fmtDec1(diff)} pp)</span>`;
+          return `<div style="font-weight:700;margin-bottom:4px;">${it.name}</div>`
+            + `<div>${it.marker} WAPE: <b>${fmtDec1(v)}%</b></div>`
+            + `<div style="font-size:11px;margin-top:2px;">Meta S&amp;OP: ${fmtDec1(meta)}% · ${badge}</div>`;
+        },
+      },
+      grid: { left: 46, right: 20, top: 26, bottom: 24 },
       xAxis: { type: 'category', data: rows.map(r => r.flor), axisLabel: { color: axisClr } },
-      yAxis: { type: 'value', max: 30, axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+      yAxis: { type: 'value', max: yMax, axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
         {
           name: 'WAPE %',
           type: 'bar',
           barWidth: 42,
-          label: { show: true, position: 'top', distance: 6, formatter: (p: any) => `${fmtDec1(Number(p.value || 0))}%`, fontWeight: 700, color: fg },
-          data: rows.map(r => ({
-            value: Number((r.wape ?? 0).toFixed(1)),
-            itemStyle: { color: (r.wape ?? 0) <= d.meta_wape_pct ? '#10b981' : '#f59e0b', borderRadius: [6, 6, 0, 0] },
-          })),
+          label: {
+            show: true,
+            position: 'top',
+            distance: 6,
+            formatter: (p: any) => `${fmtDec1(Number(p.value || 0))}%`,
+            fontWeight: 700,
+            color: fg,
+            backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+            borderColor: dark ? '#3f3f46' : '#cbd5e1',
+            borderWidth: 1,
+            borderRadius: 4,
+            padding: [2, 5],
+          },
+          data: rows.map(r => {
+            const v = Number((r.wape ?? 0).toFixed(1));
+            const over = v > meta;
+            return {
+              value: v,
+              itemStyle: {
+                color: over ? '#f59e0b' : '#10b981',
+                borderColor: over ? '#b45309' : '#047857',
+                borderWidth: over ? 1.5 : 0,
+                borderRadius: [6, 6, 0, 0],
+              },
+            };
+          }),
           markLine: {
             symbol: 'none',
             label: { position: 'insideEndTop', distance: 4, formatter: `Meta ${fmtDec1(d.meta_wape_pct)}%`, color: '#ef4444', fontWeight: 700 },
