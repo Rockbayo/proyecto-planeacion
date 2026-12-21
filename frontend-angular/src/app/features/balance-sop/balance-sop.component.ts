@@ -407,7 +407,7 @@ export class BalanceSopComponent implements OnInit {
       if (x.tramo_1_campo > 0) t1End = i;
       if (x.tramo_2_pedidos > 0) t2End = i;
     });
-    const pieces: any[] = [{ lte: 0, color: '#3b82f6' }];
+    const pieces: any[] = [{ lte: 0, color: '#06b6d4' }];
     if (t1End >= 1) pieces.push({ gt: 0, lte: t1End, color: '#10b981' });
     if (t2End > t1End) pieces.push({ gt: Math.max(0, t1End), lte: t2End, color: '#64748b' });
     const restStart = Math.max(0, t1End, t2End);
