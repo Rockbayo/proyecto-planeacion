@@ -118,7 +118,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         </div>
         @if (d.per4_actual; as p4) {
           <div class="cl-item cl-per4" [title]="p4.tallos !== null && p4.tallos !== undefined ? ('Fijado en ' + p4.semana_corte + (p4.ultimo_objetivo ? ' · Último PER4: ' + p4.ultimo_objetivo + ' (' + fmtInt(p4.ultimo_tallos) + ' tll)' : '')) : 'Sin foto de hace 4 semanas'">
-            <span class="cl-lbl">PER4 ({{ p4.semana_objetivo }})</span>
+            <span class="cl-lbl">PER4</span>
             <strong class="tabular-nums">
               @if (p4.tallos !== null && p4.tallos !== undefined) {
                 {{ fmtInt(p4.tallos) }} tll
