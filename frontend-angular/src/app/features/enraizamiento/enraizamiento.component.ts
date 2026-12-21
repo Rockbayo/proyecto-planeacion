@@ -700,6 +700,9 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       &:hover { border-color: var(--apex-primary); color: var(--text-primary); }
       &.active { background: var(--apex-primary); border-color: var(--apex-primary); color: #ffffff; }
     }
+    @media print {
+      @page { size: letter landscape; margin: 10mm; }
+    }
   `]
 })
 export class EnraizamientoComponent implements OnInit {
