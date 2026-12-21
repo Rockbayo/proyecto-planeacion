@@ -209,7 +209,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                       [style.background]="colorFlor(m.tipo_flor)"
                       [title]="m.tipo_flor + ': ' + fmtInt(m.tallos) + ' tallos (' + fmtPct(m.participacion_pct) + ')'">
                       @if ((m.participacion_pct || 0) >= 14) {
-                        <span>{{ fmtPct(m.participacion_pct) }}</span>
+                        <span class="tabular-nums">{{ fmtPct(m.participacion_pct) }}</span>
                       }
                     </div>
                   }
@@ -246,26 +246,19 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                   @for (h of holidaysFiltrados(); track h.holiday) {
                     <div class="goal-item">
                       <div class="goal-top">
-                        <strong>{{ h.holiday }} <small style="color:var(--apex-muted-fg); font-weight:400;">({{ h.semanas }} sem.)</small></strong>
+                        <strong>{{ h.holiday }} <small>({{ h.semanas }} sem.)</small></strong>
                         <span class="tabular-nums" [class.neg]="h.brecha_presup < 0" [class.pos]="h.brecha_presup >= 0">
                           {{ fmtPct(h.cumplimiento_presup_pct) }} · {{ fmtSignedInt(h.brecha_presup) }}
                         </span>
                       </div>
-                      <div class="dual-bars">
-                        <div class="bar-row">
-                          <span class="bar-lbl">Oferta</span>
-                          <div class="goal-track">
-                            <div class="goal-fill" [style.width.%]="barPct(h.oferta_tallos, maxHoliday())" style="background: #10b981;"></div>
-                          </div>
-                          <span class="bar-val tabular-nums">{{ fmtInt(h.oferta_tallos) }}</span>
+                      <div class="goal-line2">
+                        <div class="goal-track">
+                          <div class="goal-fill" [style.width.%]="barPct(h.oferta_tallos, maxHoliday())" style="background: #047857;"></div>
+                          <span class="goal-target-tick" [style.left.%]="barPct(h.presupuesto_tallos, maxHoliday())" [title]="'Presupuesto: ' + fmtInt(h.presupuesto_tallos)"></span>
                         </div>
-                        <div class="bar-row">
-                          <span class="bar-lbl">Presup.</span>
-                          <div class="goal-track">
-                            <div class="goal-fill demand-fill" [style.width.%]="barPct(h.presupuesto_tallos, maxHoliday())"></div>
-                          </div>
-                          <span class="bar-val tabular-nums">{{ fmtInt(h.presupuesto_tallos) }}</span>
-                        </div>
+                        <span class="goal-nums tabular-nums">
+                          Oferta <strong>{{ fmtInt(h.oferta_tallos) }}</strong> · Presup. <strong>{{ fmtInt(h.presupuesto_tallos) }}</strong>
+                        </span>
                       </div>
                     </div>
                   }
@@ -286,21 +279,14 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                           {{ fmtPct(r.cobertura_pct) }} · {{ fmtSignedInt(r.brecha_tallos) }}
                         </span>
                       </div>
-                      <div class="dual-bars">
-                        <div class="bar-row">
-                          <span class="bar-lbl">Oferta</span>
-                          <div class="goal-track">
-                            <div class="goal-fill" [style.width.%]="barPct(r.oferta_tallos || 0, max4w())" [style.background]="colorFlor(r.tipo_flor)"></div>
-                          </div>
-                          <span class="bar-val tabular-nums">{{ fmtInt(r.oferta_tallos || 0) }}</span>
+                      <div class="goal-line2">
+                        <div class="goal-track">
+                          <div class="goal-fill" [style.width.%]="barPct(r.oferta_tallos || 0, max4w())" [style.background]="colorFlor(r.tipo_flor)"></div>
+                          <span class="goal-target-tick" [style.left.%]="barPct(r.plan_tallos || 0, max4w())" [title]="'Plan Prod.: ' + fmtInt(r.plan_tallos || 0)"></span>
                         </div>
-                        <div class="bar-row">
-                          <span class="bar-lbl">Plan Prod.</span>
-                          <div class="goal-track">
-                            <div class="goal-fill demand-fill" [style.width.%]="barPct(r.plan_tallos || 0, max4w())"></div>
-                          </div>
-                          <span class="bar-val tabular-nums">{{ fmtInt(r.plan_tallos || 0) }}</span>
-                        </div>
+                        <span class="goal-nums tabular-nums">
+                          Oferta <strong>{{ fmtInt(r.oferta_tallos || 0) }}</strong> · Plan Prod. <strong>{{ fmtInt(r.plan_tallos || 0) }}</strong>
+                        </span>
                       </div>
                     </div>
                   }
@@ -444,7 +430,8 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     }
     .mix-bar-seg {
       height: 100%; display: flex; align-items: center; justify-content: center;
-      font-size: 11px; font-weight: 700; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      font-size: 11px; font-weight: 700; color: #ffffff;
+      font-variant-numeric: tabular-nums lining-nums;
       white-space: nowrap; transition: width 0.25s ease;
     }
     .donut-legend {
@@ -481,26 +468,42 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     .leg-left { display: inline-flex; align-items: center; gap: 8px; color: var(--apex-fg); font-weight: 500; }
     .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
 
-    .goals-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; justify-content: flex-start; gap: 7px; }
+    .goals-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; }
     .goal-item { display: flex; flex-direction: column; gap: 5px; }
-    .goal-top { display: flex; justify-content: space-between; font-size: 12.5px; }
-    .dual-bars { display: flex; flex-direction: column; gap: 4px; }
-    .bar-row {
-      display: grid;
-      grid-template-columns: 50px 1fr 56px;
-      align-items: center;
-      gap: 8px;
+    .goal-top {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px;
+      strong { color: var(--text-primary); }
+      small { color: var(--text-muted); font-weight: 400; font-size: 11px; }
     }
-    .bar-lbl { font-size: 11px; color: var(--text-secondary); }
-    .bar-val { font-size: 11px; text-align: right; color: var(--text-primary); font-variant-numeric: tabular-nums lining-nums; }
+    .goal-line2 {
+      display: grid;
+      grid-template-columns: minmax(68px, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+    }
     .goal-track {
+      position: relative;
       height: 6px;
       border-radius: 999px;
       background: var(--bg-subtle);
       overflow: hidden;
     }
     .goal-fill { height: 100%; border-radius: 999px; }
-    .demand-fill { background: var(--apex-muted-fg); opacity: 0.7; }
+    .goal-target-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--text-primary);
+      opacity: 0.55;
+      transform: translateX(-1px);
+    }
+    .goal-nums {
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      strong { font-weight: 600; color: var(--text-primary); }
+    }
     .neg { color: var(--ibcs-critical); font-weight: 600; }
     .pos { color: var(--ibcs-optimal); font-weight: 600; }
 
@@ -540,10 +543,10 @@ export class DashboardSopComponent implements OnInit {
 
   colorFlor(flor: string): string {
     const f = flor.toLowerCase();
-    if (f.includes('daisy')) return '#d97706';
-    if (f.includes('cushion')) return this.api.darkMode() ? '#3b82f6' : '#1e3a8a';
-    if (f.includes('novelty')) return '#10b981';
-    return '#64748b';
+    if (f.includes('daisy')) return '#b45309';
+    if (f.includes('cushion')) return this.api.darkMode() ? '#1d4ed8' : '#1e3a8a';
+    if (f.includes('novelty')) return '#047857';
+    return '#475569';
   }
 
   readonly fmtInt = fmtInt;
@@ -694,7 +697,7 @@ export class DashboardSopComponent implements OnInit {
     }
     const minIdx = s.reduce((best, x, i) => (x.oferta_total < s[best].oferta_total ? i : best), 0);
     const maxVal = Math.max(...s.map(x => Math.max(x.oferta_total || 0, x.plan_maestro || 0, x.presupuesto || 0)), 1);
-    const yMax = Math.ceil((maxVal * 1.18) / 50000) * 50000;
+    const yMax = Math.ceil((maxVal * 1.22) / 50000) * 50000;
     const hasPres = Boolean(d.kpis.tiene_presupuesto);
     const legendData = ['Oferta Proyectada', 'Plan de Producción'];
     if (hasPres) legendData.push('Presupuesto');
@@ -706,10 +709,12 @@ export class DashboardSopComponent implements OnInit {
         position: (pos: number[], _p: any, _dom: any, _rect: any, size: any) => {
           const [x, y] = pos;
           const viewW = size?.viewSize?.[0] || 800;
+          const viewH = size?.viewSize?.[1] || 400;
           const boxW = size?.contentSize?.[0] || 180;
           const boxH = size?.contentSize?.[1] || 90;
-          const left = x + boxW + 24 > viewW ? Math.max(8, x - boxW - 16) : x + 16;
-          const top = Math.max(8, Math.min(y - boxH - 12, (size?.viewSize?.[1] || 400) - boxH - 8));
+          const rawLeft = x + boxW + 24 > viewW ? x - boxW - 16 : x + 16;
+          const left = Math.max(8, Math.min(rawLeft, viewW - boxW - 8));
+          const top = Math.max(8, Math.min(y - boxH - 12, viewH - boxH - 8));
           return [left, top];
         },
         formatter: (params: any) => {
@@ -725,7 +730,7 @@ export class DashboardSopComponent implements OnInit {
         },
       },
       legend: { top: 0, left: 0, data: legendData, textStyle: { color: axisClr, fontSize: 11 } },
-      grid: { left: 48, right: 14, top: 40, bottom: 26 },
+      grid: { left: 48, right: 14, top: 44, bottom: 26 },
       xAxis: {
         type: 'category',
         data: s.map(x => fmtSem(x.semana_num)),
@@ -799,18 +804,25 @@ export class DashboardSopComponent implements OnInit {
             const isPeak = peakIndices.has(i);
             const isMin = i === minIdx;
             if (!isPeak && !isMin) return v;
+            const topAnchor = Math.max(
+              v,
+              Number(x.plan_maestro || 0),
+              hasPres ? Number(x.presupuesto || 0) : 0,
+            );
             return {
-              value: v,
+              value: topAnchor,
               label: {
                 show: true,
                 position: 'top',
-                distance: 7,
+                distance: 10,
                 fontSize: 10,
                 fontWeight: 700,
                 color: dark ? '#e2e8f0' : '#0f172a',
-                backgroundColor: dark ? 'rgba(10, 26, 22, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+                backgroundColor: dark ? 'rgba(18, 19, 22, 0.94)' : 'rgba(255, 255, 255, 0.96)',
+                borderColor: dark ? '#27272a' : '#e2e8f0',
+                borderWidth: 1,
                 borderRadius: 4,
-                padding: [2, 5],
+                padding: [2, 6],
                 formatter: isPeak ? `${Math.round(v / 1000)}k` : `Mín ${Math.round(v / 1000)}k`,
               },
             };

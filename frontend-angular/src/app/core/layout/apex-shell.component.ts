@@ -299,7 +299,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       font-size: 10px;
       font-weight: 700;
       letter-spacing: 0.04em;
-      color: #cbd5e1;
+      color: #e2e8f0;
       padding: 14px 12px 5px;
     }
 
@@ -411,13 +411,13 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
         max-width: 60%;
         height: auto;
         object-fit: contain;
-        opacity: 0.025;
+        opacity: 0.015;
         filter: grayscale(100%);
         mix-blend-mode: multiply;
       }
 
       &.dark img {
-        opacity: 0.025;
+        opacity: 0.015;
         filter: invert(1) grayscale(100%);
         mix-blend-mode: screen;
       }
