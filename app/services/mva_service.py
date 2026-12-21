@@ -79,11 +79,15 @@ def generar_plan_mva(filepath=None, week_is="Pedido", db=None):
     
     # Cargar catálogo maestro de variedades desde BD para garantizar flor y color correctos
     from app.core.database import SessionLocal
+    from app.core.normalizers import normalizar_nombre_variedad, normalizar_tipo_flor
     from app.models.models import Variedad
     _db = SessionLocal()
     try:
         _vars_db = _db.query(Variedad).all()
-        v_map = {v.nombre.strip().lower(): (v.flor.strip(), v.color.strip()) for v in _vars_db}
+        v_map = {
+            normalizar_nombre_variedad(v.nombre): (normalizar_tipo_flor(v.flor), str(v.color or "").strip())
+            for v in _vars_db
+        }
     finally:
         _db.close()
 
@@ -104,7 +108,10 @@ def generar_plan_mva(filepath=None, week_is="Pedido", db=None):
             sem_pedido = iso_add_weeks(sem_siembra, -4)
             
         v_name = str(row.get("Variedad", "")).strip()
-        fl_db, col_db = v_map.get(v_name.lower(), (str(row.get("Flor", "")).strip(), str(row.get("Color", "")).strip()))
+        fl_db, col_db = v_map.get(
+            normalizar_nombre_variedad(v_name),
+            (normalizar_tipo_flor(row.get("Flor", "")), str(row.get("Color", "")).strip()),
+        )
 
         record = {
             "Flor": fl_db,
@@ -938,10 +945,18 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     semanas_futuras = [sumar_semanas_iso(semana_actual, i) for i in range(total_sems)]
     meta_cols = ['Flor', 'Color', 'Variedad']
     
+    from app.core.normalizers import normalizar_nombre_variedad, normalizar_tipo_flor
     curvas_dinamicas = calcular_curvas_dinamicas(alpha=alpha, num_ciclos=num_ciclos, db=db, params_por_flor=params_por_flor)
     variedades_db = db.query(Variedad).all()
-    var_dict = {v.nombre.strip().lower(): v for v in variedades_db}
-    v_map = {v.nombre.strip().lower(): {'Flor': v.flor.strip(), 'Color': v.color.strip(), 'Variedad': v.nombre.strip()} for v in variedades_db}
+    var_dict = {normalizar_nombre_variedad(v.nombre): v for v in variedades_db}
+    v_map = {
+        normalizar_nombre_variedad(v.nombre): {
+            'Flor': normalizar_tipo_flor(v.flor),
+            'Color': str(v.color or '').strip(),
+            'Variedad': v.nombre.strip(),
+        }
+        for v in variedades_db
+    }
 
     # 1. Base Suelo (Camas físicas activas en suelo con desplazamiento continuo GDD)
     from sqlalchemy.orm import joinedload
@@ -1171,7 +1186,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         if df_src is None or df_src.empty:
             return pd.DataFrame()
         d = df_src.copy()
-        d['var_norm'] = d['Variedad'].astype(str).str.strip().str.lower()
+        d['var_norm'] = d['Variedad'].map(normalizar_nombre_variedad)
         cols = [c for c in semanas if c in d.columns]
         if not cols:
             return pd.DataFrame(0.0, index=d['var_norm'].unique(), columns=semanas)

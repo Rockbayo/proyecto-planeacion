@@ -364,13 +364,20 @@ def get_m01_dashboard(
     cols_filt = [x["semana_num"] for x in serie_filtrada]
 
     # Mix dinámico por tipo de flor sobre las semanas filtradas (sin listas fijas en front)
+    from app.core.normalizers import normalizar_tipo_flor
     mix_flores = []
-    plan_by_flor_filt: dict[str, float] = (
-        df_p_norm[df_p_norm["_sem"].isin(cols_filt)].groupby("_flor_norm")[col_pf_val].sum().to_dict()
-        if (not df_p_norm.empty and col_pf_val and cols_filt) else {}
-    )
+    if not df_p_norm.empty and col_pf_val and cols_filt:
+        df_p_norm = df_p_norm.copy()
+        df_p_norm["_flor_canon"] = df_p_norm["_flor_norm"].map(lambda x: normalizar_tipo_flor(x).lower())
+        plan_by_flor_filt: dict[str, float] = (
+            df_p_norm[df_p_norm["_sem"].isin(cols_filt)].groupby("_flor_canon")[col_pf_val].sum().to_dict()
+        )
+    else:
+        plan_by_flor_filt = {}
     if not df_fc.empty and col_flor and cols_filt:
-        grp = df_fc.groupby(col_flor)[cols_filt].sum().sum(axis=1)
+        df_fc_mix = df_fc.copy()
+        df_fc_mix["_flor_canon"] = df_fc_mix[col_flor].map(normalizar_tipo_flor)
+        grp = df_fc_mix.groupby("_flor_canon")[cols_filt].sum().sum(axis=1)
         total_mix = float(grp.sum()) or 1.0
         for flor, val in grp.sort_values(ascending=False).items():
             f_name = str(flor).strip()
