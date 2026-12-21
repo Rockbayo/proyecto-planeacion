@@ -63,7 +63,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
             <div class="apex-card chart-box">
               <div class="cat-head" style="margin-bottom: 6px;">
                 <h3 class="card-title">Plan de Producción (Pedidos) vs Capacidad Aprobada</h3>
-                <div class="apex-segmented">
+                <div class="apex-segmented mva-temp-seg">
                   <button type="button" [class.active]="grafHorizonte() === 'actual'" (click)="grafHorizonte.set('actual')">Desde S{{ d.sem_actual_num }}+</button>
                   <button type="button" [class.active]="grafHorizonte() === 'todo'" (click)="grafHorizonte.set('todo')">Histórico Completo</button>
                 </div>
@@ -127,7 +127,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           <div class="apex-card" style="padding: 8px 14px;">
             <div class="cat-head">
               <div class="head-tools">
-                <div class="apex-segmented">
+                <div class="apex-segmented mva-temp-seg">
                   @for (t of d.mva.temporadas || []; track t) {
                     <button type="button" [class.active]="tempSel() === t" (click)="tempSel.set(t)">{{ t }}</button>
                   }
@@ -270,7 +270,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                       <td colspan="2"><strong>Total ({{ mvaResumenColores().length }} grupos)</strong></td>
                       <td class="num"><strong>{{ mvaTempRows().length }}</strong></td>
                       <td class="num"></td>
-                      <td><strong>{{ mvaDesbalancesCount() === 0 ? 'Todos OK' : mvaDesbalancesCount() + ' por ajustar' }}</strong></td>
+                      <td><strong [class.ok-tot]="mvaDesbalancesCount() === 0">{{ mvaDesbalancesCount() === 0 ? 'Todos OK' : mvaDesbalancesCount() + ' por ajustar' }}</strong></td>
                     </tr>
                   </tfoot>
                 </table>
@@ -357,15 +357,27 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
     .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .scroll-body {
       flex: 1; min-height: 0; overflow: auto;
-      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
-      tfoot tr.tot-row td { position: sticky; bottom: 0; background: var(--apex-muted); z-index: 2; border-top: 2px solid var(--apex-border); }
+      border: 1px solid var(--border-subtle); border-radius: 8px;
+      scrollbar-gutter: stable;
+      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
+    .mva-temp-seg button.active {
+      background: rgba(16, 185, 129, 0.14);
+      color: #065f46;
+      border-color: rgba(16, 185, 129, 0.48);
+      font-weight: 700;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+    :host-context([data-theme='dark']) .mva-temp-seg button.active { color: #34d399; }
+    .ok-tot { color: #065f46; font-weight: 700; }
+    :host-context([data-theme='dark']) .ok-tot { color: #34d399; }
     .click-row { cursor: pointer; }
     .sel-row { background: rgba(59, 130, 246, 0.14); }
     .mini-clear {
       margin-left: 8px; border: 1px solid var(--apex-border); background: var(--apex-muted);
       color: var(--apex-fg); border-radius: 4px; padding: 1px 6px; font-size: 11px; cursor: pointer;
     }
+    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
     .cfg-strip {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px;
@@ -581,13 +593,21 @@ export class ActasComponent implements OnInit {
       const filt = rows.filter((x: any) => x.semana >= d.sem_actual_num);
       if (filt.length) rows = filt;
     }
-    const { axisClr } = chartTheme(dark);
+    const { axisClr, gridClr } = chartTheme(dark);
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
-      grid: { left: 56, right: 16, top: 26, bottom: 26 },
-      xAxis: { type: 'category', data: rows.map((x: any) => fmtSem(x.semana)), axisLabel: { color: axisClr, fontSize: 9.5, rotate: 30 } },
-      yAxis: { type: 'value', axisLabel: { color: axisClr, fontSize: 10 } },
+      grid: { left: 48, right: 16, top: 28, bottom: 26 },
+      xAxis: {
+        type: 'category',
+        data: rows.map((x: any) => fmtSem(x.semana)),
+        axisLabel: { color: axisClr, fontSize: 10, interval: rows.length > 36 ? 3 : (rows.length > 18 ? 1 : 0), rotate: 0 },
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`) },
+        splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
+      },
       series: [
         { name: 'Plan de Producción (Pedidos)', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: dark ? '#94a3b8' : '#3a506b', width: 2, type: 'dashed' }, data: rows.map((x: any) => x.pedidos) },
         { name: 'Capacidad Aprobada', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: '#ea580c', width: 2.5 }, areaStyle: { opacity: 0.14, color: '#ea580c' }, data: rows.map((x: any) => x.capacidad) },
