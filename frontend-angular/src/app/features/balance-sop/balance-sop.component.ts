@@ -572,28 +572,32 @@ export class BalanceSopComponent implements OnInit {
           type: 'scatter',
           symbolSize: 8,
           tooltip: { show: false },
-          label: {
-            show: true,
-            fontSize: 9,
-            fontWeight: 700,
-            color: dark ? '#e2e8f0' : '#0f172a',
-            backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-            borderColor: dark ? '#3f3f46' : '#cbd5e1',
-            borderWidth: 1,
-            borderRadius: 4,
-            padding: [2, 5],
-            formatter: (p: any) => {
-              if (!gapLabelIdx.has(p.dataIndex)) return '';
-              const v = Number(p.value || 0);
-              const k = Math.round(v / 1000);
-              return k >= 0 ? `+${k}k` : `${k}k`;
-            },
-          },
-          data: s.map((x: any) => ({
-            value: x.brecha,
-            itemStyle: { color: x.color_ibcs || '#10b981' },
-            label: { position: Number(x.brecha || 0) >= 0 ? 'top' : 'bottom', distance: 6 },
-          })),
+          label: { show: false },
+          data: s.map((x: any, i: number) => {
+            const v = Number(x.brecha || 0);
+            const showLbl = gapLabelIdx.has(i);
+            const k = Math.round(v / 1000);
+            return {
+              value: x.brecha,
+              itemStyle: { color: x.color_ibcs || '#10b981' },
+              ...(showLbl ? {
+                label: {
+                  show: true,
+                  position: v >= 0 ? 'top' : 'bottom',
+                  distance: 6,
+                  fontSize: 9,
+                  fontWeight: 700,
+                  color: dark ? '#e2e8f0' : '#0f172a',
+                  backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+                  borderColor: dark ? '#3f3f46' : '#cbd5e1',
+                  borderWidth: 1,
+                  borderRadius: 4,
+                  padding: [2, 5],
+                  formatter: k >= 0 ? `+${k}k` : `${k}k`,
+                },
+              } : {}),
+            };
+          }),
         },
       ],
     };
