@@ -765,10 +765,13 @@ export class DashboardSopComponent implements OnInit {
           label: {
             show: true,
             position: 'top',
-            distance: 6,
+            distance: 7,
             fontSize: 10,
-            fontWeight: 600,
+            fontWeight: 700,
             color: dark ? '#e2e8f0' : '#0f172a',
+            backgroundColor: dark ? 'rgba(10, 26, 22, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+            borderRadius: 4,
+            padding: [2, 5],
             formatter: (p: any) => {
               const v = Number(p.value || 0);
               if (peakIndices.has(p.dataIndex)) return `${Math.round(v / 1000)}k`;
