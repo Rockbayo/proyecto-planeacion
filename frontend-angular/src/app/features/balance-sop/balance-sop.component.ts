@@ -550,7 +550,22 @@ export class BalanceSopComponent implements OnInit {
     return {
       animationDuration: 260,
       animationDurationUpdate: 160,
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+      tooltip: {
+        ...crispTooltip(this.api.darkMode(), 'axis'),
+        position: (pos: number[], _p: any, _dom: any, _rect: any, size: any) => {
+          const [x, y] = pos;
+          const viewW = size?.viewSize?.[0] || 800;
+          const viewH = size?.viewSize?.[1] || 220;
+          const boxW = size?.contentSize?.[0] || 170;
+          const boxH = size?.contentSize?.[1] || 70;
+          const rawLeft = x + boxW + 24 > viewW ? x - boxW - 18 : x + 18;
+          const left = Math.max(8, Math.min(rawLeft, viewW - boxW - 8));
+          const top = y < viewH * 0.55
+            ? Math.min(viewH - boxH - 8, Math.max(viewH * 0.55, y + 18))
+            : Math.max(8, y - boxH - 18);
+          return [left, top];
+        },
+      },
       grid: { left: 48, right: 28, top: 22, bottom: 22 },
       xAxis: {
         type: 'category',
