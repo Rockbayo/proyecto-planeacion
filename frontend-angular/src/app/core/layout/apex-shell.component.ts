@@ -335,8 +335,8 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       }
 
       &.active {
-        background: rgba(16, 185, 129, 0.12);
-        border-left-color: var(--apex-sidebar-primary);
+        background: rgba(16, 185, 129, 0.10);
+        border-left: 3px solid var(--apex-sidebar-primary);
         color: #ffffff;
         font-weight: 600;
         .nav-ico { color: var(--apex-sidebar-primary); }
@@ -393,6 +393,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     }
 
     .brand-watermark {
+      display: none;
       position: fixed;
       top: 38px;
       left: var(--apex-sidebar-width);
@@ -400,7 +401,6 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       bottom: 0;
       pointer-events: none;
       user-select: none;
-      display: grid;
       place-items: center;
       z-index: 30;
       overflow: hidden;
@@ -411,13 +411,13 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
         max-width: 60%;
         height: auto;
         object-fit: contain;
-        opacity: 0.015;
+        opacity: 0;
         filter: grayscale(100%);
         mix-blend-mode: multiply;
       }
 
       &.dark img {
-        opacity: 0.015;
+        opacity: 0;
         filter: invert(1) grayscale(100%);
         mix-blend-mode: screen;
       }

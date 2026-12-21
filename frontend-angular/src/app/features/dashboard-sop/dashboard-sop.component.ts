@@ -257,7 +257,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                           <span class="goal-target-tick" [style.left.%]="barPct(h.presupuesto_tallos, maxHoliday())" [title]="'Presupuesto: ' + fmtInt(h.presupuesto_tallos)"></span>
                         </div>
                         <span class="goal-nums tabular-nums">
-                          Oferta <strong>{{ fmtInt(h.oferta_tallos) }}</strong> · Presup. <strong>{{ fmtInt(h.presupuesto_tallos) }}</strong>
+                          O: <strong>{{ fmtInt(h.oferta_tallos) }}</strong> · P: <strong>{{ fmtInt(h.presupuesto_tallos) }}</strong>
                         </span>
                       </div>
                     </div>
@@ -285,7 +285,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                           <span class="goal-target-tick" [style.left.%]="barPct(r.plan_tallos || 0, max4w())" [title]="'Plan Prod.: ' + fmtInt(r.plan_tallos || 0)"></span>
                         </div>
                         <span class="goal-nums tabular-nums">
-                          Oferta <strong>{{ fmtInt(r.oferta_tallos || 0) }}</strong> · Plan Prod. <strong>{{ fmtInt(r.plan_tallos || 0) }}</strong>
+                          O: <strong>{{ fmtInt(r.oferta_tallos || 0) }}</strong> · Plan: <strong>{{ fmtInt(r.plan_tallos || 0) }}</strong>
                         </span>
                       </div>
                     </div>
@@ -814,16 +814,17 @@ export class DashboardSopComponent implements OnInit {
               label: {
                 show: true,
                 position: 'top',
-                distance: 10,
+                distance: 8,
+                offset: [0, -6],
                 fontSize: 10,
                 fontWeight: 700,
                 color: dark ? '#e2e8f0' : '#0f172a',
-                backgroundColor: dark ? 'rgba(18, 19, 22, 0.94)' : 'rgba(255, 255, 255, 0.96)',
+                backgroundColor: dark ? 'rgba(18, 19, 22, 0.9)' : 'rgba(255, 255, 255, 0.9)',
                 borderColor: dark ? '#27272a' : '#e2e8f0',
                 borderWidth: 1,
                 borderRadius: 4,
                 padding: [2, 6],
-                formatter: isPeak ? `${Math.round(v / 1000)}k` : `Mín ${Math.round(v / 1000)}k`,
+                formatter: isPeak ? `${Math.round(v / 1000)}k` : `Min ${Math.round(v / 1000)}k`,
               },
             };
           }),
