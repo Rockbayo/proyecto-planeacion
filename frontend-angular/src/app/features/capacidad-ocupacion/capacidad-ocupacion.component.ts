@@ -6,7 +6,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
-import { crispTooltip, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -597,8 +597,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     const maxBruta = Math.max(...rows.map(r => Number(r['Camas_Plan_Original'] ?? r['Camas_Ocupadas'] ?? 0)));
     const yMin = Math.max(0, Math.floor((minVal - 60) / 50) * 50);
     const yMax = Math.ceil((Math.max(maxBruta, techoPost) + 80) / 50) * 50;
-    const axisClr = dark ? '#8b94a3' : '#1e293b';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
+    const { axisClr, gridClr } = chartTheme(dark);
     const frenos = rows.map((r, i) => ({ r, i })).filter(x => Number(x.r['Camas_Frenadas'] ?? 0) > 0);
     const totalFrenado = frenos.reduce((s, x) => s + Number(x.r['Camas_Frenadas'] ?? 0), 0);
     const picoIdx = frenos.length
@@ -652,8 +651,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     const dark = this.api.darkMode();
     if (!d) return {};
     const rows = (d.censo_bloques || []).filter(r => r['Uso'] !== 'Investigación');
-    const axisClr = dark ? '#8b94a3' : '#1e293b';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
+    const { axisClr, gridClr } = chartTheme(dark);
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },

@@ -5,7 +5,7 @@ import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M02PrecisionResponse } from '../../core/models/sop.model';
-import { crispTooltip, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -486,8 +486,7 @@ export class PrecisionCalibracionComponent implements OnInit {
     const y = this.yoyData();
     const dark = this.api.darkMode();
     if (!y) return {};
-    const axisClr = dark ? '#8b94a3' : '#1e293b';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
+    const { axisClr, gridClr } = chartTheme(dark);
     const curr: number[] = (y.serie_curr || []).map((v: any) => Number(v || 0));
     const prev: number[] = (y.serie_prev || []).map((v: any) => Number(v || 0));
     const peakIdx = new Set<number>();
@@ -539,8 +538,7 @@ export class PrecisionCalibracionComponent implements OnInit {
     const rows = this.wapeRows();
     if (!d || !rows.length) return {};
     const fg = dark ? '#f8fafc' : '#0f172a';
-    const axisClr = dark ? '#8b94a3' : '#1e293b';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
+    const { axisClr, gridClr } = chartTheme(dark);
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       grid: { left: 46, right: 20, top: 24, bottom: 24 },

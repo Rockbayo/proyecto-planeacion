@@ -88,6 +88,15 @@ export function downloadCsv(content: string, filename: string, bom = true): void
   downloadBlob(new Blob([payload], { type: 'text/csv;charset=utf-8;' }), filename);
 }
 
+export function chartTheme(dark: boolean): { axisClr: string; gridClr: string; labelClr: string; pillBg: string } {
+  return {
+    axisClr: dark ? '#8b94a3' : '#1e293b',
+    gridClr: dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)',
+    labelClr: dark ? '#e2e8f0' : '#0f172a',
+    pillBg: dark ? 'rgba(10, 26, 22, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+  };
+}
+
 export function crispTooltip(dark: boolean, trigger: 'axis' | 'item' = 'axis'): Record<string, any> {
   return {
     trigger,

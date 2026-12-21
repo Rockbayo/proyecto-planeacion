@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { crispTooltip, fmtInt } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -502,7 +502,7 @@ export class PedidoMvaComponent implements OnInit {
     const k = this.concData()?.kpis;
     const dark = this.api.darkMode();
     if (!k) return {};
-    const axisClr = dark ? '#8b94a3' : '#1e293b';
+    const { axisClr } = chartTheme(dark);
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       grid: { left: 56, right: 16, top: 22, bottom: 26 },

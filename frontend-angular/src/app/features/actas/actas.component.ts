@@ -5,7 +5,7 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { crispTooltip, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
@@ -581,7 +581,7 @@ export class ActasComponent implements OnInit {
       const filt = rows.filter((x: any) => x.semana >= d.sem_actual_num);
       if (filt.length) rows = filt;
     }
-    const axisClr = dark ? '#8b94a3' : '#1e293b';
+    const { axisClr } = chartTheme(dark);
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },

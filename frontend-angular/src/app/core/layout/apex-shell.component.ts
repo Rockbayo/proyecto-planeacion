@@ -6,6 +6,7 @@ import { SopApiService } from '../services/sop-api.service';
 import { AuthService } from '../services/auth.service';
 import { ApiCacheService } from '../services/api-cache.service';
 import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
+import { ConfirmModalComponent } from '../../shared/confirm-modal/confirm-modal.component';
 
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Desempeño vs. presupuesto y plan de producción, ocupación y temporadas' },
@@ -24,7 +25,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 @Component({
   selector: 'app-apex-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent],
   template: `
     <div class="apex-shell" [class.collapsed]="collapsed()">
       <!-- Sidebar oscuro Apex (260px -> 72px) -->
@@ -172,6 +173,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 
       <!-- Área derecha: Topbar compacta + Canvas -->
       <div class="apex-main-wrap">
+        <app-confirm-modal />
         @if (api.brand()?.logo_disponible && api.brand()?.logo_url) {
           <div class="brand-watermark" [class.dark]="api.darkMode()" aria-hidden="true">
             <img [src]="api.brand().logo_url" alt="" />

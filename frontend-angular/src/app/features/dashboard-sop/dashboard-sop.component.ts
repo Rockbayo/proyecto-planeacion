@@ -6,7 +6,7 @@ import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M01DashboardResponse } from '../../core/models/sop.model';
-import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 
 @Component({
@@ -609,8 +609,7 @@ export class DashboardSopComponent implements OnInit {
     const d = this.data();
     const dark = this.api.darkMode();
     if (!d) return {};
-    const axisClr = dark ? '#8b94a3' : '#1e293b';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
+    const { axisClr, gridClr } = chartTheme(dark);
 
     if (this.vista() === 'mensual' && this.mensualFiltrado().length > 0) {
       const m = this.mensualFiltrado();

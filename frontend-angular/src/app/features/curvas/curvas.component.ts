@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -626,8 +626,7 @@ export class CurvasComponent implements OnInit {
   readonly analisisChart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
-    const axisClr = dark ? '#8b94a3' : '#1e293b';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
+    const { axisClr, gridClr } = chartTheme(dark);
 
     if (this.vistaAnalisis() === 'variedad') {
       const sel = this.selected();
@@ -674,8 +673,7 @@ export class CurvasComponent implements OnInit {
     const causas: any[] = this.data()?.perdidas?.causas || [];
     const dark = this.api.darkMode();
     if (!causas.length) return {};
-    const axisClr = dark ? '#8b94a3' : '#1e293b';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
+    const { axisClr, gridClr } = chartTheme(dark);
     const acumData = causas.map((c) => Number(c.acum_pct || 0));
     return {
       tooltip: crispTooltip(dark, 'axis'),

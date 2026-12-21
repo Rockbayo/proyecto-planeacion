@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
 import { fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -316,6 +317,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 export class UsuariosComponent implements OnInit {
   private readonly api = inject(SopApiService);
   readonly auth = inject(AuthService);
+  private readonly modal = inject(ConfirmModalService);
   readonly data = signal<any>(null);
   readonly tab = signal<'directorio' | 'crear' | 'editar' | 'roles'>('directorio');
   readonly msg = signal('');
@@ -502,9 +504,16 @@ export class UsuariosComponent implements OnInit {
     });
   }
 
-  eliminarRol(): void {
+  async eliminarRol(): Promise<void> {
     const rol = this.editRoleName();
-    if (!rol || this.saving() || !window.confirm(`¿Eliminar definitivamente el rol "${rol}"?`)) return;
+    if (!rol || this.saving()) return;
+    const ok = await this.modal.confirm({
+      title: `Eliminar rol "${rol}"`,
+      message: 'Esta acción eliminará definitivamente el rol y sus permisos asociados. ¿Deseas continuar?',
+      confirmText: 'Eliminar Rol',
+      danger: true,
+    });
+    if (!ok) return;
     this.saving.set(true);
     this.api.eliminarRolRbac(rol).subscribe({
       next: res => {

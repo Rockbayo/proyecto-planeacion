@@ -6,7 +6,8 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
-import { crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
+import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -631,6 +632,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 export class EnraizamientoComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly auth = inject(AuthService);
+  private readonly modal = inject(ConfirmModalService);
   readonly canReabrirAprobada = computed(() =>
     ['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'planeador'].includes(
       (this.auth.user()?.rol || '').toLowerCase().trim()
@@ -822,8 +824,7 @@ export class EnraizamientoComponent implements OnInit {
     const dark = this.api.darkMode();
     if (!d) return {};
     const rows = d.por_semana || [];
-    const axisClr = dark ? '#8b94a3' : '#1e293b';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
+    const { axisClr, gridClr } = chartTheme(dark);
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
@@ -1051,18 +1052,17 @@ export class EnraizamientoComponent implements OnInit {
     });
   }
 
-  reabrirSemanaAprobada(): void {
-    const motivo = prompt(
-      `Reapertura excepcional de la semana aprobada ${fmtSem(this.semSel())}.\n` +
-      `Ingresa el motivo detallado (quedará registrado en la Bitácora de Auditoría):`
-    );
-    if (motivo === null) return;
-    if (motivo.trim().length < 8) {
-      this.setMsg('Debes ingresar un motivo de al menos 8 caracteres para reabrir la semana');
-      return;
-    }
+  async reabrirSemanaAprobada(): Promise<void> {
+    const motivo = await this.modal.prompt({
+      title: `Reapertura excepcional (${fmtSem(this.semSel())})`,
+      message: 'Ingresa el motivo detallado para reabrir esta semana aprobada (quedará registrado en la Bitácora de Auditoría):',
+      placeholder: 'Ej. Operario omitió variedad extemporánea en clavado...',
+      minLength: 8,
+      confirmText: 'Reabrir Semana',
+    });
+    if (!motivo) return;
     this.saving.set(true);
-    this.api.reabrirSemanaAprobadaEnraizamiento(this.semSel(), motivo.trim()).subscribe({
+    this.api.reabrirSemanaAprobadaEnraizamiento(this.semSel(), motivo).subscribe({
       next: () => {
         this.saving.set(false);
         this.ejecEditMode.set(true);
@@ -1087,10 +1087,13 @@ export class EnraizamientoComponent implements OnInit {
     });
   }
 
-  aprobarEjecucion(): void {
-    if (!confirm(`¿Confirmas aprobar y cerrar la semana ${fmtSem(this.semSel())}? Esto descontará el inventario y habilitará la semana siguiente.`)) {
-      return;
-    }
+  async aprobarEjecucion(): Promise<void> {
+    const ok = await this.modal.confirm({
+      title: `Aprobar y cerrar ${fmtSem(this.semSel())}`,
+      message: 'Esto descontará el inventario de cuarto frío y habilitará la semana siguiente. ¿Deseas continuar?',
+      confirmText: 'Aprobar y Cerrar',
+    });
+    if (!ok) return;
     this.saving.set(true);
     this.api.aprobarEjecucionEnraizamiento(this.semSel(), this.ejecEdit()).subscribe({
       next: () => {
