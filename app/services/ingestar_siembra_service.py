@@ -108,8 +108,13 @@ def ingestar_siembra_actual(file_path: str | None = None):
     print("3. Limpiando inventario anterior y registrando Lotes de Siembra Activos...")
     
     # IMPORTANTE: Como el archivo es un "snapshot" del inventario vivo actual,
-    # debemos limpiar las siembras anteriores que ya no existen (fueron erradicadas).
-    db.query(Siembra).delete()
+    # debemos limpiar las siembras anteriores que ya no existen (fueron erradicadas),
+    # PRESERVANDO siempre las camas manuales del Bloque 07 que no vienen en el Excel.
+    ids_b07 = {r[0] for r in db.query(Ubicacion.id).filter(Ubicacion.bloque.in_(["07", "7"])).all()}
+    if ids_b07:
+        db.query(Siembra).filter(~Siembra.ubicacion_id.in_(ids_b07)).delete(synchronize_session=False)
+    else:
+        db.query(Siembra).delete()
     db.commit()
     
     siembras_agregadas = 0
