@@ -49,13 +49,18 @@ export class SopApiService {
           const appTitle = b.app_title || 'Agro-S&OP Intelligence';
           document.title = `${company} · ${appTitle}`;
           if (b.logo_disponible && b.logo_url) {
-            let link = document.querySelector<HTMLLinkElement>('link#app-favicon, link[rel*="icon"]');
-            if (!link) {
-              link = document.createElement('link');
+            const links = document.querySelectorAll<HTMLLinkElement>('link#app-favicon, link[rel*="icon"]');
+            if (links.length > 0) {
+              links.forEach((link) => {
+                link.removeAttribute('type');
+                link.href = b.logo_url;
+              });
+            } else {
+              const link = document.createElement('link');
               link.rel = 'icon';
+              link.href = b.logo_url;
               document.head.appendChild(link);
             }
-            link.href = b.logo_url;
           }
         }
       },
