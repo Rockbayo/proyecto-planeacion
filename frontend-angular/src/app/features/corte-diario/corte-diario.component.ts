@@ -365,8 +365,8 @@ export class CorteDiarioComponent implements OnInit {
     const dark = this.api.darkMode();
     const rows = d?.balance_temporadas || [];
     if (!rows.length) return {};
-    const axisClr = dark ? '#8b94a3' : '#475569';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    const axisClr = dark ? '#8b94a3' : '#1e293b';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
     const fmtCompact = (v: number) => Math.abs(v) >= 1_000_000
       ? `${(v / 1_000_000).toFixed(1).replace('.', ',')}M`
       : `${Math.round(v / 1000)}k`;

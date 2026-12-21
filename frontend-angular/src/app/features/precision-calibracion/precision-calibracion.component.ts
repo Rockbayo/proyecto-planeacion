@@ -486,8 +486,8 @@ export class PrecisionCalibracionComponent implements OnInit {
     const y = this.yoyData();
     const dark = this.api.darkMode();
     if (!y) return {};
-    const axisClr = dark ? '#8b94a3' : '#475569';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    const axisClr = dark ? '#8b94a3' : '#1e293b';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
     const curr: number[] = (y.serie_curr || []).map((v: any) => Number(v || 0));
     const prev: number[] = (y.serie_prev || []).map((v: any) => Number(v || 0));
     const peakIdx = new Set<number>();
@@ -539,8 +539,8 @@ export class PrecisionCalibracionComponent implements OnInit {
     const rows = this.wapeRows();
     if (!d || !rows.length) return {};
     const fg = dark ? '#f8fafc' : '#0f172a';
-    const axisClr = dark ? '#8b94a3' : '#475569';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    const axisClr = dark ? '#8b94a3' : '#1e293b';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       grid: { left: 46, right: 20, top: 24, bottom: 24 },

@@ -391,8 +391,8 @@ export class BalanceSopComponent implements OnInit {
     const dark = this.api.darkMode();
     if (!d) return {};
     const s = d.serie_semanal || [];
-    const axisClr = dark ? '#8b94a3' : '#475569';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    const axisClr = dark ? '#8b94a3' : '#1e293b';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
 
     const yrIdx = s.findIndex((x: any, i: number) => i > 0 && x.semana_num.slice(0, 4) !== s[i - 1].semana_num.slice(0, 4));
     const yrMark = yrIdx > 0 ? [{
@@ -496,8 +496,8 @@ export class BalanceSopComponent implements OnInit {
     const dark = this.api.darkMode();
     if (!d) return {};
     const s = d.serie_semanal || [];
-    const axisClr = dark ? '#8b94a3' : '#475569';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    const axisClr = dark ? '#8b94a3' : '#1e293b';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
     const gapLabelIdx = new Set<number>();
     const byAbsGap = s.map((x: any, i: number) => ({ v: Math.abs(Number(x.brecha || 0)), i })).sort((a: any, b: any) => b.v - a.v);
     for (const item of byAbsGap) {

@@ -581,7 +581,7 @@ export class ActasComponent implements OnInit {
       const filt = rows.filter((x: any) => x.semana >= d.sem_actual_num);
       if (filt.length) rows = filt;
     }
-    const axisClr = dark ? '#8b94a3' : '#475569';
+    const axisClr = dark ? '#8b94a3' : '#1e293b';
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },

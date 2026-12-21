@@ -822,8 +822,8 @@ export class EnraizamientoComponent implements OnInit {
     const dark = this.api.darkMode();
     if (!d) return {};
     const rows = d.por_semana || [];
-    const axisClr = dark ? '#8b94a3' : '#475569';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    const axisClr = dark ? '#8b94a3' : '#1e293b';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },

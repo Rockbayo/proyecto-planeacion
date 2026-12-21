@@ -502,7 +502,7 @@ export class PedidoMvaComponent implements OnInit {
     const k = this.concData()?.kpis;
     const dark = this.api.darkMode();
     if (!k) return {};
-    const axisClr = dark ? '#8b94a3' : '#475569';
+    const axisClr = dark ? '#8b94a3' : '#1e293b';
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       grid: { left: 56, right: 16, top: 22, bottom: 26 },

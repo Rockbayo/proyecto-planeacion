@@ -21,6 +21,14 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+[data-theme='light'] body {
+  -webkit-font-smoothing: auto;
+}
+
+svg text {
+  text-rendering: geometricPrecision;
+}
+
 div[style*="z-index: 9999999"] {
   -webkit-font-smoothing: subpixel-antialiased !important;
   text-rendering: optimizeLegibility !important;

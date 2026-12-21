@@ -626,8 +626,8 @@ export class CurvasComponent implements OnInit {
   readonly analisisChart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
-    const axisClr = dark ? '#8b94a3' : '#475569';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    const axisClr = dark ? '#8b94a3' : '#1e293b';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
 
     if (this.vistaAnalisis() === 'variedad') {
       const sel = this.selected();
@@ -674,8 +674,8 @@ export class CurvasComponent implements OnInit {
     const causas: any[] = this.data()?.perdidas?.causas || [];
     const dark = this.api.darkMode();
     if (!causas.length) return {};
-    const axisClr = dark ? '#8b94a3' : '#475569';
-    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+    const axisClr = dark ? '#8b94a3' : '#1e293b';
+    const gridClr = dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)';
     const acumData = causas.map((c) => Number(c.acum_pct || 0));
     return {
       tooltip: crispTooltip(dark, 'axis'),
