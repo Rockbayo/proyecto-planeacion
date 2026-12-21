@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
 import pandas as pd
 from sqlalchemy.orm import Session
+from app.core.config_provider import get_config
 from app.core.database import get_db
 from app.models.models import EjecucionEnraizamiento
 
@@ -97,6 +98,58 @@ async def post_enraizamiento_upload(file: UploadFile = File(...), db: Session = 
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+def _normalizar_inventario_cama_estandar(df_inv: pd.DataFrame, cap_cama: int) -> pd.DataFrame:
+    """Normaliza columnas operativas de inventario a múltiplos de cap_cama (ConfigProvider) sin alterar conteos físicos."""
+    if not isinstance(df_inv, pd.DataFrame) or df_inv.empty or cap_cama <= 0 or "Esquejes_Requeridos" not in df_inv.columns:
+        return df_inv
+    from app.services.enraizamiento_service import (
+        calcular_esquejes_efectivos_clavar,
+        modular_esquejes_cama_completa,
+    )
+    umbral_min = cap_cama // 2
+    df_out = df_inv.copy()
+    df_out["Esquejes_Requeridos"] = df_out["Esquejes_Requeridos"].apply(
+        lambda v: modular_esquejes_cama_completa(int(round(float(v or 0))), cap_cama, min_camas=1 if float(v or 0) >= umbral_min else 0)
+    )
+    for col_m in ("Compensacion_Volumen", "Reprogramado_Siguiente_Semana"):
+        if col_m in df_out.columns:
+            df_out[col_m] = df_out[col_m].apply(
+                lambda v: (
+                    -modular_esquejes_cama_completa(abs(int(round(float(v or 0)))), cap_cama)
+                    if float(v or 0) < 0
+                    else modular_esquejes_cama_completa(int(round(float(v or 0))), cap_cama)
+                )
+            )
+    if "Total_Disponible" in df_out.columns:
+        df_out["Diferencia_Saldo"] = pd.to_numeric(df_out["Total_Disponible"], errors="coerce").fillna(0).astype(int) - df_out["Esquejes_Requeridos"].astype(int)
+    df_out["Esquejes_Efectivos_Clavar"] = df_out.apply(calcular_esquejes_efectivos_clavar, axis=1)
+    return df_out
+
+
+def _sincronizar_ejecucion_desde_plano(df_ejec: pd.DataFrame, plano: dict, cap_cama: int) -> pd.DataFrame:
+    """Sincroniza Esquejes_Programados en ejecución con el plano operativo vigente (SSOT)."""
+    if not isinstance(df_ejec, pd.DataFrame) or df_ejec.empty or cap_cama <= 0 or "Esquejes_Programados" not in df_ejec.columns:
+        return df_ejec
+    from app.services.enraizamiento_service import modular_esquejes_cama_completa
+    umbral_min = cap_cama // 2
+    df_out = df_ejec.copy()
+    det = plano.get("df_plano_detallado") if isinstance(plano, dict) else None
+    if isinstance(det, pd.DataFrame):
+        plano_esq_map = {str(r["Variedad"]).strip().lower(): int(round(float(r["Esquejes"] or 0))) for _, r in det.iterrows()}
+    elif isinstance(det, list):
+        plano_esq_map = {str(r.get("Variedad") or "").strip().lower(): int(round(float(r.get("Esquejes") or 0))) for r in det}
+    else:
+        plano_esq_map = {}
+    df_out["Esquejes_Programados"] = df_out.apply(
+        lambda r: plano_esq_map.get(
+            str(r.get("Variedad") or "").strip().lower(),
+            modular_esquejes_cama_completa(int(round(float(r.get("Esquejes_Programados") or 0))), cap_cama, min_camas=1 if float(r.get("Esquejes_Programados") or 0) >= umbral_min else 0),
+        ),
+        axis=1,
+    )
+    return df_out
+
+
 @router.get("/api/enraizamiento/plano")
 def get_enraizamiento_plano(
     semana: Optional[str] = Query(None),
@@ -144,11 +197,17 @@ def get_enraizamiento_plano(
         "rendimiento_aprendizaje": int(rend_aprendizaje) if rend_aprendizaje is not None else int(rends["aprendizaje"]),
     }
 
+    const_enr = get_config(db).get_constantes_enraizamiento()
+    esq_cama_cfg = int(const_enr["esquejes_por_cama"])
+
     df_inv = pd.DataFrame() if recargar_inv else (cargar_inventario_recepcion(semana_enraizamiento=sem_sel, db=db) if sem_sel else pd.DataFrame())
     inventario_guardado = bool(isinstance(df_inv, pd.DataFrame) and not df_inv.empty)
     congelado = obtener_plano_congelado(sem_sel, db) if sem_sel else None
     aprobado = es_semana_aprobada(sem_sel, df_inv, db) if sem_sel else False
     bloq_ant, sem_ant_pend = verificar_bloqueo_semana_anterior(sem_sel, db) if sem_sel else (False, "")
+
+    if inventario_guardado and not aprobado and base_capacidad == "std_5200":
+        df_inv = _normalizar_inventario_cama_estandar(df_inv, esq_cama_cfg)
 
     if congelado is not None:
         plano = congelado
@@ -182,6 +241,8 @@ def get_enraizamiento_plano(
             df_faltantes = df_precarga[~df_precarga["Variedad"].astype(str).str.strip().str.lower().isin(vars_exist)]
             if not df_faltantes.empty:
                 df_ejec = pd.concat([df_ejec, df_faltantes], ignore_index=True)
+    if not aprobado and base_capacidad == "std_5200":
+        df_ejec = _sincronizar_ejecucion_desde_plano(df_ejec, plano, esq_cama_cfg)
     catalogo_vars = obtener_catalogo_variedades_enraizamiento(db=db) or []
 
     kpis_p = plano.get("kpis", {}) if isinstance(plano, dict) else {}
@@ -206,7 +267,6 @@ def get_enraizamiento_plano(
 
     tot_req_ej = base_req
     tot_ban_prog = tot_ban
-    const_enr = get_config(db).get_constantes_enraizamiento()
     esq_bandeja = float(const_enr["esquejes_por_bandeja"])
     esq_cama = float(const_enr["esquejes_por_cama"])
     tot_real_esq = _sum_col(df_ejec, "Esquejes_Reales") if (isinstance(df_ejec, pd.DataFrame) and "Esquejes_Reales" in df_ejec.columns) else _sum_col(df_ejec, "Esquejes_Clavados_Real")
@@ -384,6 +444,8 @@ def post_enraizamiento_plano_fijar(payload: dict = Body(...), db: Session = Depe
     existente = obtener_plano_congelado(sem, db)
     if existente is not None:
         return _clean_val({"ok": True, "ya_fijado": True, "fecha_congelado": existente.get("fecha_congelado", "")})
+    esq_cama_cfg = int(get_config(db).get_constantes_enraizamiento()["esquejes_por_cama"])
+    df_inv = _normalizar_inventario_cama_estandar(df_inv, esq_cama_cfg)
     plano = generar_plano_enraizamiento_semanal(db=db, semana_enraizamiento=sem, df_inventario_ajustado=df_inv)
     info = guardar_plano_congelado(sem, plano, _current_actor()[1], db)
     from app.core.cache_manager import invalidate_all_sop_caches
@@ -399,6 +461,7 @@ def post_enraizamiento_plano_reabrir(payload: dict = Body(...), db: Session = De
         cargar_inventario_recepcion,
         eliminar_plano_congelado,
         es_semana_aprobada,
+        guardar_inventario_recepcion,
     )
 
     _, _, rol = _current_actor()
@@ -411,6 +474,10 @@ def post_enraizamiento_plano_reabrir(payload: dict = Body(...), db: Session = De
     if es_semana_aprobada(sem, df_inv, db):
         raise HTTPException(status_code=400, detail="La semana ya fue aprobada y cerrada; no se puede reabrir.")
     deleted = eliminar_plano_congelado(sem, db)
+    if isinstance(df_inv, pd.DataFrame) and not df_inv.empty:
+        esq_cama_cfg = int(get_config(db).get_constantes_enraizamiento()["esquejes_por_cama"])
+        df_inv = _normalizar_inventario_cama_estandar(df_inv, esq_cama_cfg)
+        guardar_inventario_recepcion(df_inv, sem, db=db)
     from app.core.cache_manager import invalidate_all_sop_caches
     invalidate_all_sop_caches()
     from app.services.auditoria_service import registrar_evento_auditoria

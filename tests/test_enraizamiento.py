@@ -55,6 +55,33 @@ def test_enraizamiento_plano_y_semaforos():
         assert plano["kpis_tab3"]["cumplimiento_status"] in {"optimal", "warning"}
         assert "plano_totales" in plano
 
+        from app.services.enraizamiento_service import (
+            generar_plano_enraizamiento_semanal,
+            modular_esquejes_cama_completa,
+        )
+        p_gen = generar_plano_enraizamiento_semanal(
+            db=db,
+            semana_enraizamiento=plano["semana"],
+            base_capacidad="std_5200",
+        )
+        for r in p_gen["df_plano_detallado"].to_dict("records"):
+            esq_val = int(round(float(r.get("Esquejes") or 0)))
+            assert esq_val % 5200 == 0, f"Esquejes no multiplo de 5200: {r.get('Variedad')}={esq_val}"
+
+        for r in plano.get("inventario", []):
+            req_val = int(round(float(r.get("Esquejes_Requeridos") or 0)))
+            ef_val = int(round(float(r.get("Esquejes_Efectivos_Clavar") or 0)))
+            assert req_val % 5200 == 0, f"Esquejes_Requeridos no multiplo de 5200: {r.get('Variedad')}={req_val}"
+            assert ef_val % 5200 == 0, f"Esquejes_Efectivos_Clavar no multiplo de 5200: {r.get('Variedad')}={ef_val}"
+
+        for r in plano.get("ejecucion", []):
+            prog_val = int(round(float(r.get("Esquejes_Programados") or 0)))
+            assert prog_val % 5200 == 0, f"Esquejes_Programados no multiplo de 5200: {r.get('Variedad')}={prog_val}"
+
+        assert modular_esquejes_cama_completa(4600, 5200, min_camas=1) == 5200
+        assert modular_esquejes_cama_completa(11668, 5200) == 10400
+        assert modular_esquejes_cama_completa(16631, 5200) == 15600
+
         tr = get_enraizamiento_trasplante(semana=plano["semana"], db=db)
         json.dumps(tr, allow_nan=False)
     finally:

@@ -628,20 +628,32 @@ def aplicar_nivelacion_autonoma_sop(
             cupo_restante = max(0.0, (meta_curr * tol_sobrecupo) - (fc_curr - tallos))
             if cupo_restante < tallos:
                 factor_rec = max(0.0, cupo_restante / tallos)
-                recorte_tll = tallos - cupo_restante
+                cap_cama_lote = int(lote.get('Capacidad_Cama_Bloque') or 5200)
+                esq_orig = float(lote.get('Esquejes', 0))
+                esq_techo_raw = int(round(esq_orig * factor_rec)) if cupo_restante > 0 else 0
+                nuevo_esq = modular_esquejes_cama_completa(esq_techo_raw, cap_cama_lote, min_camas=1 if esq_techo_raw >= 2600 else 0)
+                aprov_lote = float(lote.get('Aprov_PP') or (tallos / esq_orig if esq_orig > 0 else 0.806))
+                nuevos_tallos = int(round(nuevo_esq * aprov_lote)) if nuevo_esq > 0 else 0
+                recorte_tll = max(0.0, tallos - nuevos_tallos)
+
                 lote['Semana_Siembra_Original'] = sem_s
                 lote['Semana_Cosecha_Original'] = sem_c
                 lote['Semana_Siembra_Efectiva'] = sem_s
                 lote['Semana_Cosecha_Efectiva'] = sem_c
                 lote['Semana_Enraizamiento_Efectiva'] = sem_e
-                lote['Tallos_Esperados'] = round(tallos * factor_rec, 1)
+                lote['Tallos_Esperados'] = nuevos_tallos
                 if 'Esquejes' in lote:
-                    lote['Esquejes'] = int(round(float(lote.get('Esquejes', 0)) * factor_rec))
+                    lote['Esquejes'] = nuevo_esq
+                if 'Bandejas_112' in lote:
+                    lote['Bandejas_112'] = calcular_bandejas_redondeadas(nuevo_esq)
+                    lote['Esquejes_Bandejas'] = lote['Bandejas_112'] * CAVIDADES_POR_BANDEJA
+                if 'Camas_Campo' in lote:
+                    lote['Camas_Campo'] = round(nuevo_esq / 5200.0, 1)
                 if 'Bandejas' in lote:
-                    lote['Bandejas'] = round(float(lote.get('Bandejas', 0)) * factor_rec, 1)
+                    lote['Bandejas'] = calcular_bandejas_redondeadas(nuevo_esq)
                 if 'Camas' in lote:
-                    lote['Camas'] = round(float(lote.get('Camas', 0)) * factor_rec, 2)
-                if cupo_restante <= 0:
+                    lote['Camas'] = round(nuevo_esq / 5200.0, 1)
+                if nuevo_esq <= 0:
                     lote['Es_Cancelado_SOP'] = True
                     lote['Decision_SOP'] = f"🛑 Descartado por Techo S&OP ({pct_max_sop:.0f}%)"
                     lote['Tipo_Maniobra'] = "Descarte S&OP"
@@ -650,7 +662,7 @@ def aplicar_nivelacion_autonoma_sop(
                     lote['Tipo_Maniobra'] = "Ajuste Techo"
                 lote['Tallos_Rescatados_Deficit'] = 0
                 lote['Tallos_Descongestionados'] = int(round(recorte_tll))
-                lote['Motivo_SOP'] = f"Sin cupo en S{sem_c_next[-2:]}: programa solo {int(round(cupo_restante)):,} tll dentro del {pct_max_sop:.0f}%"
+                lote['Motivo_SOP'] = f"Sin cupo en S{sem_c_next[-2:]}: programa {nuevos_tallos:,} tll ({nuevo_esq:,} esq) dentro del {pct_max_sop:.0f}%"
                 h_map[(v_low, sem_c)] = fc_curr - recorte_tll
                 tallos_desc += recorte_tll
                 continue
@@ -897,9 +909,9 @@ def generar_plano_enraizamiento_semanal(
         flor = row.get('Flor') or (v_obj.flor if v_obj else 'Desconocida')
         color = row.get('Color') or (v_obj.color if v_obj else 'N/A')
         
-        # Pedido comercial base (5,200 esquejes / cama estándar aprobada)
+        # Pedido comercial base modulado a camas completas (1 cama = 5,200 esquejes estándar)
         esq_pedido = int(round(row['Esquejes_Para_Siembra (Final)']))
-        camas_campo = round(esq_pedido / 5200.0, 1)
+        camas_campo = float(max(1, int(round(esq_pedido / 5200.0)))) if esq_pedido > 0 else 0.0
         
         dia_inicio = int(row.get('Dia_Inicio') or (v_obj.dia_inicio if (v_obj and v_obj.dia_inicio) else 84))
         dia_pico = int(row.get('Dia_Pico') or (v_obj.dia_pico if (v_obj and v_obj.dia_pico) else 77))
@@ -1050,7 +1062,9 @@ def generar_plano_enraizamiento_semanal(
                 if v_low in mapa_inv:
                     r_inv = mapa_inv[v_low]
                     variedades_procesadas.add(v_low)
-                    esq_efect = int(pd.to_numeric(r_inv.get('Esquejes_Efectivos_Clavar', lote['Esquejes']), errors='coerce') or 0)
+                    esq_efect_raw = int(pd.to_numeric(r_inv.get('Esquejes_Efectivos_Clavar', lote['Esquejes']), errors='coerce') or 0)
+                    cap_cama_lote = int(lote.get('Capacidad_Cama_Bloque') or 5200)
+                    esq_efect = modular_esquejes_cama_completa(esq_efect_raw, cap_cama_lote, min_camas=1 if esq_efect_raw >= 2600 else 0)
                     comp = int(pd.to_numeric(r_inv.get('Compensacion_Volumen', 0), errors='coerce') or 0)
                     reprog = int(pd.to_numeric(r_inv.get('Reprogramado_Siguiente_Semana', 0), errors='coerce') or 0)
 
@@ -1074,10 +1088,11 @@ def generar_plano_enraizamiento_semanal(
             # Incorporar variedades extemporáneas con volumen efectivo > 0
             for v_low, r_inv in mapa_inv.items():
                 if v_low not in variedades_procesadas:
-                    esq_efect = int(pd.to_numeric(r_inv.get('Esquejes_Efectivos_Clavar', 0), errors='coerce') or 0)
-                    if esq_efect <= 0:
+                    esq_efect_raw = int(pd.to_numeric(r_inv.get('Esquejes_Efectivos_Clavar', 0), errors='coerce') or 0)
+                    if esq_efect_raw <= 0:
                         # Si no se calculó previamente, los extemporáneos clavan su total disponible físico
-                        esq_efect = int(pd.to_numeric(r_inv.get('Total_Disponible', 0), errors='coerce') or 0)
+                        esq_efect_raw = int(pd.to_numeric(r_inv.get('Total_Disponible', 0), errors='coerce') or 0)
+                    esq_efect = modular_esquejes_cama_completa(esq_efect_raw, 5200, min_camas=1 if esq_efect_raw >= 2600 else 0)
 
                     if esq_efect > 0:
                         v_obj = variedades_db.get(v_low)
@@ -1163,10 +1178,11 @@ def generar_plano_enraizamiento_semanal(
                         motivo_gob = str(r_canc.get('Motivo_Gobernanza', 'Gobernanza S&OP'))
                         
                         if descontar and esq_canc > 0:
-                            # Freno de Mano en Plano Operativo: Descontar de inmediato para evitar saturar campo
+                            # Freno de Mano en Plano Operativo: Descontar de inmediato manteniendo múltiplos de cama completa
                             esq_prev = lote['Esquejes']
+                            cap_cama_lote = int(lote.get('Capacidad_Cama_Bloque') or 5200)
                             esq_a_descontar = min(esq_prev, esq_canc)
-                            nuevo_esq = max(0, esq_prev - esq_a_descontar)
+                            nuevo_esq = modular_esquejes_cama_completa(max(0, esq_prev - esq_a_descontar), cap_cama_lote, min_camas=0)
                             
                             lote['Esquejes_Originales'] = lote.get('Esquejes_Originales', esq_prev)
                             lote['Esquejes'] = nuevo_esq
@@ -2024,6 +2040,16 @@ except Exception:
     MINIMO_COMPENSACION_ESQUEJES = 5200  # Umbral mínimo agronómico de cama completa (5,200) para viabilizar compensación
     UMBRAL_DIFERENCIA_DESPRECIABLE = 500 # Diferencias ≤ 500 esquejes son despreciables (absorbidas en campo)
 
+def modular_esquejes_cama_completa(esq: int, cap_cama: int = 5200, min_camas: int = 0) -> int:
+    """Modula una cantidad de esquejes al múltiplo entero más cercano de cap_cama (5,200 por defecto) para evitar retazos."""
+    if esq <= 0 or cap_cama <= 0:
+        return 0
+    camas = int(round(esq / float(cap_cama)))
+    if min_camas > 0:
+        camas = max(min_camas, camas)
+    return camas * int(cap_cama)
+
+
 def calcular_transferencia_compensacion(needed: int, surplus_val: int) -> int:
     """
     Calcula el volumen exacto de esquejes a transferir respetando las reglas de cama completa:
@@ -2064,13 +2090,14 @@ def calcular_esquejes_efectivos_clavar(row: dict | pd.Series) -> int:
     disp = int(pd.to_numeric(row.get('Total_Disponible', 0), errors='coerce') or 0)
 
     if req > 0:
-        return max(0, req + comp - rep)
+        raw_val = max(0, req + comp - rep)
     else:
         # Variedad Extemporánea
         if comp > 0:
-            return max(0, min(disp, comp)) if disp > 0 else max(0, comp)
+            raw_val = max(0, min(disp, comp)) if disp > 0 else max(0, comp)
         else:
-            return max(0, disp)
+            raw_val = max(0, disp)
+    return modular_esquejes_cama_completa(raw_val, ESQUEJES_POR_CAMA_ESTANDAR, min_camas=1 if raw_val >= 2600 else 0)
 
 def calcular_estado_disponibilidad(row: dict | pd.Series) -> str:
     """
