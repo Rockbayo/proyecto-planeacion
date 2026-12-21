@@ -324,25 +324,30 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       flex-direction: column;
       flex: 1 1 0;
       min-height: 0;
-      height: calc(100dvh - 64px);
-      max-height: calc(100dvh - 64px);
+      height: calc(100dvh - 68px);
+      max-height: calc(100dvh - 68px);
       overflow: hidden;
     }
     .clima-strip {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: clamp(4px, 0.65dvh, 6px) clamp(10px, 1vw, 14px);
+      gap: 10px 18px;
+      padding: 8px 14px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      box-shadow: none;
       flex-wrap: wrap;
-      margin-bottom: clamp(4px, 0.7dvh, 8px);
+      margin-bottom: clamp(6px, 0.8dvh, 10px);
     }
     .cl-item {
       display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      .cl-lbl { font-size: 10.5px; color: var(--apex-muted-fg); text-transform: uppercase; font-weight: 600; }
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1px;
+      .cl-lbl { font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; font-weight: 600; line-height: 1.2; }
+      strong { font-size: 12.5px; font-weight: 600; color: var(--text-primary); line-height: 1.25; }
     }
 
     .sop-split-grid {
@@ -385,9 +390,11 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     .main-chart { width: 100%; flex: 1; min-height: 205px; }
 
     .overview-footer {
-      margin-top: auto;
-      padding-top: 8px;
-      border-top: 1px solid var(--apex-border);
+      margin-top: 16px;
+      padding: 10px 14px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 12px;
@@ -395,9 +402,9 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     .ov-stat {
       display: flex;
       flex-direction: column;
-      gap: 1px;
-      .ov-lbl { font-size: 10px; font-weight: 600; color: var(--apex-muted-fg); letter-spacing: 0.04em; }
-      strong { font-size: 15px; font-weight: 700; }
+      gap: 2px;
+      .ov-lbl { font-size: 10px; font-weight: 600; color: var(--text-muted); letter-spacing: 0.04em; }
+      strong { font-size: 15px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums lining-nums; }
       .pos { color: var(--ibcs-optimal); }
     }
 
@@ -433,7 +440,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     .mix-bar-wrap { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
     .mix-bar-track {
       height: 26px; width: 100%; border-radius: 8px; overflow: hidden;
-      display: flex; gap: 2px; background: var(--apex-muted);
+      display: flex; gap: 0; background: var(--bg-subtle);
     }
     .mix-bar-seg {
       height: 100%; display: flex; align-items: center; justify-content: center;
@@ -480,16 +487,16 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     .dual-bars { display: flex; flex-direction: column; gap: 4px; }
     .bar-row {
       display: grid;
-      grid-template-columns: 54px 1fr 56px;
+      grid-template-columns: 50px 1fr 56px;
       align-items: center;
       gap: 8px;
     }
-    .bar-lbl { font-size: 11px; color: var(--apex-muted-fg); }
-    .bar-val { font-size: 11px; text-align: right; color: var(--apex-fg); }
+    .bar-lbl { font-size: 11px; color: var(--text-secondary); }
+    .bar-val { font-size: 11px; text-align: right; color: var(--text-primary); font-variant-numeric: tabular-nums lining-nums; }
     .goal-track {
-      height: 8px;
+      height: 6px;
       border-radius: 999px;
-      background: var(--apex-muted);
+      background: var(--bg-subtle);
       overflow: hidden;
     }
     .goal-fill { height: 100%; border-radius: 999px; }
@@ -575,7 +582,7 @@ export class DashboardSopComponent implements OnInit {
   readonly mensualFiltrado = computed(() => this.data()?.resumen_mensual || []);
 
   readonly mixOrdenado = computed(() =>
-    [...this.mixFiltrado()].sort((a, b) => String(a.tipo_flor).localeCompare(String(b.tipo_flor)))
+    [...this.mixFiltrado()].sort((a, b) => (b.tallos || 0) - (a.tallos || 0))
   );
 
   readonly totalMixM = computed(() => {
@@ -655,8 +662,8 @@ export class DashboardSopComponent implements OnInit {
             name: hCurr,
             xAxis: hStart,
             itemStyle: {
-              color: esEveryDay ? `${clr}14` : `${clr}22`,
-              borderColor: esEveryDay ? `${clr}33` : `${clr}55`,
+              color: esEveryDay ? `${clr}0f` : `${clr}18`,
+              borderColor: esEveryDay ? `${clr}26` : `${clr}40`,
               borderWidth: 1,
             },
             label: {
@@ -696,6 +703,15 @@ export class DashboardSopComponent implements OnInit {
       animationDurationUpdate: 160,
       tooltip: {
         ...crispTooltip(dark, 'axis'),
+        position: (pos: number[], _p: any, _dom: any, _rect: any, size: any) => {
+          const [x, y] = pos;
+          const viewW = size?.viewSize?.[0] || 800;
+          const boxW = size?.contentSize?.[0] || 180;
+          const boxH = size?.contentSize?.[1] || 90;
+          const left = x + boxW + 24 > viewW ? Math.max(8, x - boxW - 16) : x + 16;
+          const top = Math.max(8, Math.min(y - boxH - 12, (size?.viewSize?.[1] || 400) - boxH - 8));
+          return [left, top];
+        },
         formatter: (params: any) => {
           const items = (Array.isArray(params) ? params : [params]).filter((p: any) => p.seriesName !== '_labels');
           if (!items.length) return '';
@@ -709,14 +725,28 @@ export class DashboardSopComponent implements OnInit {
         },
       },
       legend: { top: 0, left: 0, data: legendData, textStyle: { color: axisClr, fontSize: 11 } },
-      grid: { left: 52, right: 14, top: 40, bottom: 26 },
+      grid: { left: 48, right: 14, top: 40, bottom: 26 },
       xAxis: {
         type: 'category',
         data: s.map(x => fmtSem(x.semana_num)),
-        axisLabel: { color: axisClr, fontSize: s.length > 20 ? 8.5 : 10, interval: 0, rotate: s.length > 20 ? 45 : 0 },
+        axisLabel: {
+          color: axisClr,
+          fontSize: 10.5,
+          interval: s.length > 36 ? 3 : (s.length > 18 ? 1 : 0),
+          rotate: 0,
+        },
         axisLine: { lineStyle: { color: gridClr } },
       },
-      yAxis: { type: 'value', max: yMax, axisLabel: { color: axisClr, fontSize: 10 }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+      yAxis: {
+        type: 'value',
+        max: yMax,
+        axisLabel: {
+          color: axisClr,
+          fontSize: 10.5,
+          formatter: (v: number) => (v === 0 ? '0' : v >= 1000 ? `${Math.round(v / 1000)}k` : String(v)),
+        },
+        splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
+      },
       series: [
         {
           name: 'Oferta Proyectada',

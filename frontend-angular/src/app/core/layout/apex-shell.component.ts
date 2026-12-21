@@ -184,7 +184,6 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
             <div class="topbar-title-wrap">
               <h1 class="topbar-title">{{ activeMeta().title }}</h1>
               @if (activeMeta().subtitle) {
-                <span class="topbar-sep">·</span>
                 <p class="topbar-sub">{{ activeMeta().subtitle }}</p>
               }
             </div>
@@ -194,7 +193,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
             <div class="topbar-user">
               <div class="avatar">{{ auth.initials() }}</div>
               <span class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
-              <span class="u-role">({{ auth.user()?.rol || 'Sesión Activa' }})</span>
+              <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">({{ shortRole(auth.user()?.rol) }})</span>
               <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">⏻</button>
             </div>
           </div>
@@ -299,9 +298,9 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     .nav-group-label {
       font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0.08em;
-      color: var(--apex-sidebar-muted);
-      padding: 12px 10px 4px;
+      letter-spacing: 0.04em;
+      color: #cbd5e1;
+      padding: 14px 12px 5px;
     }
 
     .nav-item {
@@ -310,11 +309,12 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       gap: 10px;
       padding: 9px 10px;
       border-radius: 8px;
-      color: var(--apex-sidebar-fg);
+      border-left: 3px solid transparent;
+      color: #cbd5e1;
       text-decoration: none;
       font-size: 13px;
       font-weight: 500;
-      transition: background-color 0.15s ease, color 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 
       .nav-ico {
         width: 20px;
@@ -323,20 +323,30 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
+        color: #94a3b8;
+        transition: color 0.15s ease;
         svg { width: 18px; height: 18px; display: block; }
       }
 
       &:hover {
-        background: var(--apex-sidebar-accent);
-        color: #e2e8f0;
+        background: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
+        .nav-ico { color: #e2e8f0; }
       }
 
       &.active {
-        background: var(--apex-sidebar-accent);
-        color: #f1f5f9;
-        font-weight: 500;
+        background: rgba(16, 185, 129, 0.12);
+        border-left-color: var(--apex-sidebar-primary);
+        color: #ffffff;
+        font-weight: 600;
         .nav-ico { color: var(--apex-sidebar-primary); }
       }
+    }
+
+    .sidebar-brand-footer {
+      padding: 12px 14px;
+      margin-top: 6px;
+      gap: 10px;
     }
 
     .apex-shell.collapsed {
@@ -401,13 +411,13 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
         max-width: 60%;
         height: auto;
         object-fit: contain;
-        opacity: 0.045;
+        opacity: 0.025;
         filter: grayscale(100%);
         mix-blend-mode: multiply;
       }
 
       &.dark img {
-        opacity: 0.04;
+        opacity: 0.025;
         filter: invert(1) grayscale(100%);
         mix-blend-mode: screen;
       }
@@ -421,10 +431,10 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       position: sticky;
       top: 0;
       z-index: 10;
-      min-height: 38px;
+      min-height: 44px;
       background: var(--apex-card);
       border-bottom: 1px solid var(--apex-border);
-      padding: 4px 16px;
+      padding: 6px 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -440,8 +450,9 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 
     .topbar-title-wrap {
       display: flex;
-      align-items: baseline;
-      gap: 8px;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1px;
       min-width: 0;
     }
     .topbar-title {
@@ -449,16 +460,15 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       font-size: 14px;
       font-weight: 700;
       line-height: 1.2;
-      color: var(--apex-fg);
+      color: var(--text-primary);
       white-space: nowrap;
       flex-shrink: 0;
     }
-    .topbar-sep { color: var(--apex-muted-fg); font-size: 12px; opacity: 0.6; }
     .topbar-sub {
       margin: 0;
-      font-size: 11.5px;
-      line-height: 1.2;
-      color: var(--apex-muted-fg);
+      font-size: 11px;
+      line-height: 1.25;
+      color: var(--text-muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -518,6 +528,13 @@ export class ApexShellComponent implements OnInit, OnDestroy {
 
   private extractPath(url: string): string {
     return (url || '').split('?')[0].split('/').filter(Boolean)[0] || 'dashboard-sop';
+  }
+
+  shortRole(rol?: string | null): string {
+    const raw = (rol || '').trim();
+    if (!raw) return 'Sesión Activa';
+    if (raw.toLowerCase().includes('super')) return 'Super Admin';
+    return raw;
   }
 
   ngOnInit(): void {

@@ -5,7 +5,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
   selector: 'app-kpi-card',
   standalone: true,
   template: `
-    <div class="apex-card kpi-card">
+    <div class="apex-card kpi-card" [style.borderBottomColor]="accent + '66'">
       <div class="kpi-body">
         <div class="kpi-left">
           <span class="kpi-label">{{ label }}</span>
@@ -22,7 +22,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
           </div>
         </div>
 
-        <div class="kpi-icon-box" [style.color]="accent" [style.borderColor]="accent + '33'" [style.backgroundColor]="accent + '18'">
+        <div class="kpi-icon-box" [style.color]="accent" [style.borderColor]="accent + '2e'" [style.backgroundColor]="accent + '14'">
           {{ icon }}
         </div>
       </div>
@@ -48,12 +48,13 @@ import { IbcsStatus } from '../../core/models/sop.model';
       overflow: hidden;
       width: 100%;
       height: 100%;
-      padding: clamp(7px, 0.9dvh, 11px) clamp(10px, 1vw, 14px);
+      padding: clamp(9px, 1.1dvh, 13px) clamp(12px, 1.1vw, 15px);
+      border-bottom-width: 2px;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      min-height: clamp(54px, 7.8dvh, 84px);
-      transition: border-color 0.15s ease;
+      min-height: clamp(60px, 8.4dvh, 90px);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
       &:hover { border-color: var(--apex-input); }
     }
     .kpi-body {
@@ -62,27 +63,43 @@ import { IbcsStatus } from '../../core/models/sop.model';
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
     }
-    .kpi-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .kpi-label { font-size: clamp(10px, 1.25dvh, 11px); font-weight: 500; color: var(--apex-muted-fg); line-height: 1.2; }
-    .kpi-value { font-size: clamp(15px, 2.2dvh, 21px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; color: var(--apex-fg); }
-    .kpi-value-meta { font-size: clamp(11px, 1.35dvh, 13px); font-weight: 500; color: var(--apex-muted-fg); letter-spacing: 0; }
-    .kpi-sub { display: flex; align-items: center; gap: 5px; font-size: clamp(10px, 1.25dvh, 11px); color: var(--apex-muted-fg); line-height: 1.2; }
+    .kpi-left { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .kpi-label { font-size: 11px; font-weight: 600; color: var(--text-muted); line-height: 1.2; }
+    .kpi-value {
+      font-size: clamp(18px, 2.4dvh, 24px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.12;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums lining-nums;
+    }
+    .kpi-value-meta { font-size: clamp(11px, 1.35dvh, 13px); font-weight: 500; color: var(--text-muted); letter-spacing: 0; }
+    .kpi-sub {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.25;
+      flex-wrap: wrap;
+    }
     .kpi-delta {
-      font-weight: 600;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums lining-nums;
       &.delta-optimal, &.delta-sealed { color: var(--ibcs-optimal); }
       &.delta-warning { color: var(--ibcs-warning); }
       &.delta-critical { color: var(--ibcs-critical); }
     }
     .kpi-icon-box {
-      width: 28px;
-      height: 28px;
-      border-radius: 7px;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
       border: 1px solid;
       display: grid;
       place-items: center;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 700;
       flex-shrink: 0;
     }
@@ -94,7 +111,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
       width: 100%;
       height: clamp(12px, 1.8dvh, 18px);
       pointer-events: none;
-      opacity: 0.78;
+      opacity: 0.42;
       display: block;
     }
   `]

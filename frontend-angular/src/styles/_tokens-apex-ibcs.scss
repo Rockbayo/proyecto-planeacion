@@ -18,15 +18,26 @@
   --apex-font-sans: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
 
   /* Superficies TerraPlan S&OP — Carbón Neutro (Dark Edition) */
-  --apex-bg: #09090b;
-  --apex-card: #121316;
-  --apex-muted: #1b1d22;
-  --apex-border: #27272a;
+  --bg-app: #09090b;
+  --bg-surface: #121316;
+  --bg-subtle: #1b1d22;
+  --border-subtle: #27272a;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --radius-card: 12px;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-popover: 0 12px 28px -4px rgba(0, 0, 0, 0.55);
+
+  --apex-bg: var(--bg-app);
+  --apex-card: var(--bg-surface);
+  --apex-muted: var(--bg-subtle);
+  --apex-border: var(--border-subtle);
   --apex-input: #3f3f46;
 
   /* Texto */
-  --apex-fg: #f4f4f5;
-  --apex-muted-fg: #a1a1aa;
+  --apex-fg: var(--text-primary);
+  --apex-muted-fg: var(--text-secondary);
 
   /* Sidebar Carbón Profundo */
   --apex-sidebar: #07080a;
@@ -62,13 +73,24 @@
 }
 
 [data-theme='light'] {
-  --apex-bg: #f6f7f5;
-  --apex-card: #ffffff;
-  --apex-muted: #eef0ec;
-  --apex-border: #dce0d8;
-  --apex-input: #cbd2c6;
-  --apex-fg: #111815;
-  --apex-muted-fg: #4b5a53;
+  --bg-app: #f3f5f8;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafc;
+  --border-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --radius-card: 12px;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --shadow-popover: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+
+  --apex-bg: var(--bg-app);
+  --apex-card: var(--bg-surface);
+  --apex-muted: var(--bg-subtle);
+  --apex-border: var(--border-subtle);
+  --apex-input: #cbd5e1;
+  --apex-fg: var(--text-primary);
+  --apex-muted-fg: var(--text-secondary);
   --apex-sidebar: #0b2922;
   --apex-sidebar-fg: #d6e4de;
   --apex-sidebar-muted: #7fa093;

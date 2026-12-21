@@ -36,13 +36,14 @@ div[style*="z-index: 9999999"] {
 }
 
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .apex-card {
-  background-color: var(--apex-card);
-  border: 1px solid var(--apex-border);
-  border-radius: var(--apex-radius);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
   padding: clamp(8px, 1dvh, 14px) clamp(10px, 1.1vw, 16px);
   min-width: 0;
 }
@@ -203,9 +204,9 @@ div[style*="z-index: 9999999"] {
   height: var(--apex-ctrl-h);
   box-sizing: border-box;
   padding: 2px;
-  border-radius: 7px;
-  background: var(--apex-muted);
-  border: 1px solid var(--apex-border);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
   gap: 2px;
 
   button {
@@ -242,7 +243,7 @@ div[style*="z-index: 9999999"] {
   width: 100%;
   border-collapse: collapse;
   font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 
   th,
   td {
@@ -395,8 +396,9 @@ input[type="number"].apex-cell-input,
 .apex-select {
   height: var(--apex-ctrl-h) !important;
   box-sizing: border-box;
-  background: var(--apex-muted);
-  border: 1px solid var(--apex-border);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
   color: var(--apex-fg);
   border-radius: 7px;
   padding: 0 8px !important;
