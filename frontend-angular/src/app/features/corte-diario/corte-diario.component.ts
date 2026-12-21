@@ -186,10 +186,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     @for (b of d.balance_temporadas; track b['Temporada']) {
                       <tr>
                         <td><strong>{{ b['Temporada'] }}</strong></td>
-                        <td class="apex-meta-cell">{{ b['Semanas'] }}</td>
+                        <td class="sem-range-cell">{{ b['Semanas'] }}</td>
                         <td class="num">{{ fmtInt(b['Plan de Producción']) }}</td>
                         <td class="num">{{ fmtInt(b['Oferta Biológica']) }}</td>
-                        <td class="num" [style.color]="b['Diferencia'] >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
+                        <td class="num diff-cell" [style.color]="b['Diferencia'] >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
                           {{ fmtInt(b['Diferencia']) }}
                         </td>
                         <td class="num"><strong>{{ fmtPct(b['Cobertura %']) }}</strong></td>
@@ -230,7 +230,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               <div class="apex-table-wrap temp-scroll">
                 <table class="apex-table compact-tbl">
                   <thead>
-                    <tr><th>Temporada</th><th>Inicio</th><th>Fin</th><th>Dom.</th></tr>
+                    <tr><th>Temporada</th><th>Inicio</th><th>Fin</th><th class="dom-col">Dom.</th></tr>
                   </thead>
                   <tbody>
                     @for (t of temporadasEdit(); track $index) {
@@ -239,12 +239,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                           <td><input type="text" class="apex-cell-input" [(ngModel)]="t['Temporada']" style="width: 130px; font-weight: 600;" /></td>
                           <td><input type="number" class="apex-cell-input" [(ngModel)]="t['Semana Inicio']" style="width: 82px;" /></td>
                           <td><input type="number" class="apex-cell-input" [(ngModel)]="t['Semana Fin']" style="width: 82px;" /></td>
-                          <td><input type="checkbox" [(ngModel)]="t['Domingo Activo']" /></td>
+                          <td class="dom-col"><input type="checkbox" [(ngModel)]="t['Domingo Activo']" /></td>
                         } @else {
                           <td><strong>{{ t['Temporada'] }}</strong></td>
                           <td class="num">{{ t['Semana Inicio'] }}</td>
                           <td class="num">{{ t['Semana Fin'] }}</td>
-                          <td class="apex-meta-cell">{{ t['Domingo Activo'] ? 'Sí' : 'No' }}</td>
+                          <td class="dom-col">{{ t['Domingo Activo'] ? 'Sí' : 'No' }}</td>
                         }
                       </tr>
                     }
@@ -286,14 +286,25 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .pct-card { padding: 10px 14px; }
     .mat-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .mat-scroll {
-      flex: 1; min-height: 0; overflow-y: auto;
-      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
-      tfoot tr.tot-row td { position: sticky; bottom: 0; background: var(--apex-muted); z-index: 2; border-top: 1px solid var(--apex-border); }
+      flex: 1; min-height: 0; overflow: auto;
+      border: 1px solid var(--border-subtle); border-radius: 8px;
+      scrollbar-gutter: stable;
+      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
     .temp-bottom-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; flex: 1; min-height: 0; }
     .temp-card { padding: 10px 14px; display: flex; flex-direction: column; min-height: 0; }
-    .temp-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+    .temp-scroll {
+      flex: 1; min-height: 0; overflow: auto;
+      border: 1px solid var(--border-subtle); border-radius: 8px;
+      scrollbar-gutter: stable;
+      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
+    }
+    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
+    .compact-tbl .apex-zero { opacity: 0.58; color: var(--text-secondary); }
+    .sem-range-cell { color: var(--text-primary); font-weight: 500; }
+    .diff-cell { font-weight: 600; }
+    .dom-col { text-align: center !important; padding-right: 16px !important; min-width: 56px; color: var(--text-primary); font-weight: 500; }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -366,18 +377,36 @@ export class CorteDiarioComponent implements OnInit {
     const rows = d?.balance_temporadas || [];
     if (!rows.length) return {};
     const { axisClr, gridClr } = chartTheme(dark);
-    const fmtCompact = (v: number) => Math.abs(v) >= 1_000_000
-      ? `${(v / 1_000_000).toFixed(1).replace('.', ',')}M`
-      : `${Math.round(v / 1000)}k`;
+    const fmtCompact = (v: number) => {
+      if (v === 0) return '0';
+      return Math.abs(v) >= 1_000_000
+        ? `${(v / 1_000_000).toFixed(1).replace('.', ',')}M`
+        : `${Math.round(v / 1000)}k`;
+    };
+    const barLabel = {
+      show: true,
+      position: 'top' as const,
+      distance: 6,
+      offset: [0, -4],
+      color: dark ? '#e2e8f0' : '#0f172a',
+      fontSize: 9.5,
+      fontWeight: 700,
+      backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+      borderColor: dark ? '#3f3f46' : '#cbd5e1',
+      borderWidth: 1,
+      borderRadius: 4,
+      padding: [2, 5],
+      formatter: (p: any) => fmtCompact(Number(p.value || 0)),
+    };
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
-      grid: { left: 60, right: 20, top: 30, bottom: 24 },
+      grid: { left: 54, right: 20, top: 38, bottom: 24 },
       xAxis: { type: 'category', data: rows.map((r: any) => r['Temporada']), axisLabel: { color: axisClr } },
       yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: (v: number) => fmtCompact(v) }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
-        { name: 'Plan de Producción', type: 'bar', itemStyle: { color: dark ? '#475569' : '#1c2541', borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => fmtCompact(Number(p.value || 0)) }, data: rows.map((r: any) => Math.round(Number(r['Plan de Producción'] ?? 0))) },
-        { name: 'Oferta Biológica', type: 'bar', itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => fmtCompact(Number(p.value || 0)) }, data: rows.map((r: any) => Math.round(Number(r['Oferta Biológica'] ?? 0))) },
+        { name: 'Plan de Producción', type: 'bar', barGap: '16%', itemStyle: { color: dark ? '#475569' : '#1c2541', borderRadius: [4, 4, 0, 0] }, label: barLabel, data: rows.map((r: any) => Math.round(Number(r['Plan de Producción'] ?? 0))) },
+        { name: 'Oferta Biológica', type: 'bar', itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] }, label: barLabel, data: rows.map((r: any) => Math.round(Number(r['Oferta Biológica'] ?? 0))) },
       ],
     };
   });
