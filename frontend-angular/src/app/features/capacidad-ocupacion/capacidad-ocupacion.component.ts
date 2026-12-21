@@ -636,7 +636,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     const minVal = Math.min(...rows.map(r => Number(r['Camas_Ocupadas'] ?? 0)));
     const maxBruta = Math.max(...rows.map(r => Number(r['Camas_Plan_Original'] ?? r['Camas_Ocupadas'] ?? 0)));
     const yMin = Math.max(0, Math.floor((minVal - 60) / 50) * 50);
-    const yMax = Math.ceil((Math.max(maxBruta, techoPost) + 110) / 50) * 50;
+    const yMax = Math.ceil((Math.max(maxBruta, techoPost) + 130) / 50) * 50;
     const { axisClr, gridClr } = chartTheme(dark);
     const frenos = rows.map((r, i) => ({ r, i })).filter(x => Number(x.r['Camas_Frenadas'] ?? 0) > 0);
     const totalFrenado = frenos.reduce((s, x) => s + Number(x.r['Camas_Frenadas'] ?? 0), 0);
@@ -694,12 +694,12 @@ export class CapacidadOcupacionComponent implements OnInit {
               label: {
                 show: true,
                 position: 'top',
-                distance: 8,
-                offset: [0, -6],
+                distance: 10,
+                offset: [0, -12],
                 fontSize: 10,
                 fontWeight: 700,
                 color: dark ? '#fbbf24' : '#92400e',
-                backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+                backgroundColor: dark ? 'rgba(18, 19, 22, 0.94)' : 'rgba(255, 255, 255, 0.94)',
                 borderColor: dark ? '#3f3f46' : '#cbd5e1',
                 borderWidth: 1,
                 borderRadius: 4,
