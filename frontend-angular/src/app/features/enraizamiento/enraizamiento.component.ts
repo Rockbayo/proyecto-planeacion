@@ -151,7 +151,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td class="num" [class.apex-zero]="!(r['Reprogramado_Siguiente_Semana'])">{{ fmtInt(r['Reprogramado_Siguiente_Semana']) }}</td>
                       <td class="num" [class.apex-zero]="!(r['Retener_Frio_1W'])" [style.color]="(r['Retener_Frio_1W'] || 0) > 0 ? '#60a5fa' : ''">{{ fmtInt(r['Retener_Frio_1W']) }}</td>
                       <td class="num" [class.apex-zero]="!(r['Descarte_Sugerido_Frio'])" [style.color]="(r['Descarte_Sugerido_Frio'] || 0) > 0 ? 'var(--ibcs-critical)' : ''">{{ fmtInt(r['Descarte_Sugerido_Frio']) }}</td>
-                      <td><app-status-badge [title]="r['Estado_Disponibilidad'] || ''" [label]="shortEstado(r['Estado_Disponibilidad'])" [status]="(r['Diferencia_Saldo'] || 0) >= 0 && !(r['Reprogramado_Siguiente_Semana'] > 0) ? 'optimal' : 'warning'" /></td>
+                      <td class="estado-cell"><app-status-badge [title]="r['Estado_Disponibilidad'] || ''" [label]="shortEstado(r['Estado_Disponibilidad'])" [status]="(r['Diferencia_Saldo'] || 0) >= 0 && !(r['Reprogramado_Siguiente_Semana'] > 0) ? 'optimal' : 'warning'" /></td>
                       @if (invEditMode() && !bloqueoInventarioAnterior()) {
                         <td><input type="text" class="apex-cell-input txt-inp" placeholder="Nota..." [(ngModel)]="r['Observaciones']" /></td>
                       } @else {
@@ -643,6 +643,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
     .compact-tbl th.sem-col, .compact-tbl td.sem-col { padding-left: 16px; }
+    .estado-cell { max-width: 175px; overflow: hidden; text-overflow: ellipsis; }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -810,7 +811,7 @@ export class EnraizamientoComponent implements OnInit {
     if (low.startsWith('excedente')) return 'Excedente';
     if (low.startsWith('en tolerancia')) return 'En tolerancia';
     if (low.includes('cubierto') || low.includes('óptimo') || low.includes('optimo')) return 'Cubierto';
-    return e;
+    return e.length > 22 ? e.slice(0, 20) + '…' : e;
   }
 
   formatHistCol(col: string): string {
@@ -818,6 +819,8 @@ export class EnraizamientoComponent implements OnInit {
       Semana_Enraizamiento: 'Sem. Enraiz.',
       Semana_Siembra: 'Sem. Siembra',
       Cumplimiento_Pct: 'Cumpl. %',
+      Diferencia_Ejecucion: 'Dif. Ejecución',
+      DIFERENCIA_EJECUCION: 'Dif. Ejecución',
       Esquejes_Programados: 'Esq. Prog.',
       Esquejes_Reales: 'Esq. Reales',
       Esquejes_Requeridos: 'Esq. Req.',
