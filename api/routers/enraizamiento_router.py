@@ -621,9 +621,18 @@ def get_enraizamiento_proyeccion_mano_obra(
         horizonte=horizonte,
         config_cuadrilla=config_cuadrilla,
     )
+    meses_disp = []
+    vistos = set()
+    for f in filas:
+        mk = f.get("mes_key")
+        ml = f.get("mes_label")
+        if mk and mk not in vistos:
+            vistos.add(mk)
+            meses_disp.append({"key": mk, "label": ml})
     return _clean_val({
         "semana_base": sem_base,
-        "horizonte": max(1, min(int(horizonte or 4), 4)),
+        "horizonte": max(1, min(int(horizonte or 4), 52)),
+        "meses_disponibles": meses_disp,
         "rows": filas,
     })
 

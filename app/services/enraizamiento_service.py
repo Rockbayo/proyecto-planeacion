@@ -3975,13 +3975,22 @@ def proyectar_mano_obra_semanal(
 ) -> list[dict]:
     """
     Genera la proyección de mano de obra en totales semanales para las próximas
-    1 a 4 semanas (sin detalle por variedad ni bloqueo por inventario).
+    1 a 52 semanas (sin detalle por variedad ni bloqueo por inventario).
     """
+    from datetime import date as _date
+    _MESES_ES = ("", "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
     sem_base_norm = normalizar_codigo_semana(semana_base)
-    n_sems = max(1, min(int(horizonte or 4), 4))
+    n_sems = max(1, min(int(horizonte or 4), 52))
     filas = []
     for offset in range(1, n_sems + 1):
         sem_i = normalizar_codigo_semana(sumar_semanas_iso(sem_base_norm, offset))
+        try:
+            d_lun = _date.fromisocalendar(int(sem_i[:4]), int(sem_i[4:6]), 1)
+            mes_key = f"{d_lun.year:04d}-{d_lun.month:02d}"
+            mes_label = f"{_MESES_ES[d_lun.month]} {d_lun.year}"
+        except Exception:
+            mes_key = ""
+            mes_label = ""
         plano_i = generar_plano_enraizamiento_semanal(
             db=db,
             semana_enraizamiento=sem_i,
@@ -4009,6 +4018,8 @@ def proyectar_mano_obra_semanal(
         filas.append({
             "semana": sem_i,
             "semana_label": f"S{sem_i[2:]}" if len(sem_i) >= 6 else sem_i,
+            "mes_key": mes_key,
+            "mes_label": mes_label,
             "temporada": str(plano_i.get("temporada") or "Regular"),
             "total_esquejes": tot_esq,
             "total_bandejas": tot_ban,

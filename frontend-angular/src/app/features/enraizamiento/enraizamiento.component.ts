@@ -65,7 +65,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               </label>
             }
             <app-status-badge [label]="'Siembra ' + pd.semana_siembra + ' · Cosecha ' + pd.semana_cosecha" status="sealed" [dot]="true" />
-            <button type="button" class="apex-btn" (click)="abrirProyeccionManoObra()">Proyección M.O. (4 sem.)</button>
+            <button type="button" class="apex-btn" (click)="abrirProyeccionManoObra()">Proyección M.O.</button>
           </div>
         }
       </div>
@@ -496,28 +496,40 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="pdf-modal" style="height: auto; max-height: 82vh;" (click)="$event.stopPropagation()">
             <div class="pdf-modal-head">
               <div>
-                <h3 class="card-title">Proyección Semanal de Mano de Obra (Próximas 4 semanas)</h3>
-                <p class="card-sub" style="margin: 0;">Totales semanales teóricos S&amp;OP desde {{ fmtSem(semSel()) }} — exclusivo para programación de cuadrilla</p>
+                <h3 class="card-title">Proyección Semanal de Mano de Obra</h3>
+                <p class="card-sub" style="margin: 0;">Totales semanales teóricos S&amp;OP desde {{ fmtSem(semSel()) }} — selecciona uno o varios meses</p>
               </div>
               <div class="head-tools">
                 <button type="button" class="apex-btn" (click)="moModalOpen.set(false)">Cerrar</button>
               </div>
             </div>
+            @if (moMeses().length > 0) {
+              <div class="mo-months-bar">
+                <span class="mo-months-lbl">Meses:</span>
+                <button type="button" class="mo-chip" [class.active]="moMesesSel().length === 0" (click)="moMesesSel.set([])">Todos ({{ moRows().length }} sem.)</button>
+                @for (mes of moMeses(); track mes.key) {
+                  <button type="button" class="mo-chip" [class.active]="moMesesSel().includes(mes.key)" (click)="toggleMoMes(mes.key)">
+                    {{ mes.label }}
+                  </button>
+                }
+              </div>
+            }
             <div style="padding: 14px; overflow: auto;">
               @if (moLoading()) {
                 <div class="loading-box">Calculando proyección de mano de obra...</div>
-              } @else if (moRows().length > 0) {
+              } @else if (moRowsFiltradas().length > 0) {
                 <table class="apex-table compact-tbl">
                   <thead>
                     <tr>
-                      <th>Semana</th><th>Temporada</th><th class="num">Esquejes</th><th class="num">Bandejas</th>
+                      <th>Mes</th><th>Semana</th><th>Temporada</th><th class="num">Esquejes</th><th class="num">Bandejas</th>
                       <th class="num">Camas</th><th class="num">Horas Req.</th><th class="num">Horas Disp.</th>
                       <th class="num">Ops. Req.</th><th class="num">Cuadrilla Fija</th><th class="num">Brecha</th><th>Estado</th>
                     </tr>
                   </thead>
                   <tbody>
-                    @for (m of moRows(); track m['semana']) {
+                    @for (m of moRowsFiltradas(); track m['semana']) {
                       <tr>
+                        <td class="apex-meta-cell">{{ m['mes_label'] || '-' }}</td>
                         <td><strong>{{ fmtSem(m['semana']) }}</strong></td>
                         <td>{{ m['temporada'] }}</td>
                         <td class="num">{{ fmtInt(m['total_esquejes']) }}</td>
@@ -538,9 +550,25 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       </tr>
                     }
                   </tbody>
+                  <tfoot>
+                    <tr style="border-top: 2px solid var(--border-subtle); background: var(--bg-subtle); font-weight: 700;">
+                      <td colspan="3"><strong>Total ({{ moRowsFiltradas().length }} sem.)</strong></td>
+                      <td class="num">{{ fmtInt(moTotales().esq) }}</td>
+                      <td class="num">{{ fmtInt(moTotales().band) }}</td>
+                      <td class="num">{{ fmtDec1(moTotales().camas) }}</td>
+                      <td class="num">{{ fmtDec1(moTotales().horasReq) }}</td>
+                      <td class="num">{{ fmtDec1(moTotales().horasDisp) }}</td>
+                      <td class="num">{{ fmtDec1(moTotales().opsProm) }} prom.</td>
+                      <td class="num">-</td>
+                      <td class="num" [style.color]="moTotales().brechaProm >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
+                        {{ moTotales().brechaProm > 0 ? '+' : '' }}{{ fmtDec1(moTotales().brechaProm) }} prom.
+                      </td>
+                      <td></td>
+                    </tr>
+                  </tfoot>
                 </table>
               } @else {
-                <div class="loading-box">No hay plan de producción proyectado para las próximas 4 semanas.</div>
+                <div class="loading-box">No hay plan de producción proyectado para los meses seleccionados.</div>
               }
             </div>
           </div>
@@ -654,6 +682,18 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       display: flex; justify-content: space-between; align-items: center; gap: 12px;
     }
     .pdf-frame { flex: 1; width: 100%; border: 0; background: #1e293b; }
+    .mo-months-bar {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-subtle);
+    }
+    .mo-months-lbl { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-right: 4px; }
+    .mo-chip {
+      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+      background: var(--bg-surface); border: 1px solid var(--border-subtle); color: var(--text-secondary);
+      transition: all 0.15s ease;
+      &:hover { border-color: var(--apex-primary); color: var(--text-primary); }
+      &.active { background: var(--apex-primary); border-color: var(--apex-primary); color: #ffffff; }
+    }
   `]
 })
 export class EnraizamientoComponent implements OnInit {
@@ -676,6 +716,29 @@ export class EnraizamientoComponent implements OnInit {
   readonly moModalOpen = signal(false);
   readonly moLoading = signal(false);
   readonly moRows = signal<any[]>([]);
+  readonly moMeses = signal<{ key: string; label: string }[]>([]);
+  readonly moMesesSel = signal<string[]>([]);
+  readonly moRowsFiltradas = computed(() => {
+    const sel = this.moMesesSel();
+    const rows = this.moRows();
+    if (!sel.length) return rows;
+    return rows.filter((r) => sel.includes(String(r['mes_key'] || '')));
+  });
+  readonly moTotales = computed(() => {
+    const rows = this.moRowsFiltradas();
+    const n = rows.length || 1;
+    const opsSum = rows.reduce((s, r) => s + Number(r['operarios_requeridos'] || 0), 0);
+    const brSum = rows.reduce((s, r) => s + Number(r['brecha_operarios'] || 0), 0);
+    return {
+      esq: rows.reduce((s, r) => s + Number(r['total_esquejes'] || 0), 0),
+      band: rows.reduce((s, r) => s + Number(r['total_bandejas'] || 0), 0),
+      camas: rows.reduce((s, r) => s + Number(r['total_camas'] || 0), 0),
+      horasReq: rows.reduce((s, r) => s + Number(r['horas_requeridas'] || 0), 0),
+      horasDisp: rows.reduce((s, r) => s + Number(r['horas_disponibles'] || 0), 0),
+      opsProm: opsSum / n,
+      brechaProm: brSum / n,
+    };
+  });
   readonly trasplanteData = signal<any>(null);
   readonly semSel = signal('');
   readonly verTodasSemanas = signal(false);
@@ -1209,13 +1272,23 @@ export class EnraizamientoComponent implements OnInit {
     });
   }
 
+  toggleMoMes(key: string): void {
+    const cur = this.moMesesSel();
+    this.moMesesSel.set(cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]);
+  }
+
   abrirProyeccionManoObra(): void {
     this.moModalOpen.set(true);
     this.moLoading.set(true);
-    this.api.getProyeccionManoObra(this.semSel(), 4).subscribe({
+    this.api.getProyeccionManoObra(this.semSel(), 52).subscribe({
       next: (res) => {
         this.moLoading.set(false);
         this.moRows.set(res?.rows || []);
+        const meses = res?.meses_disponibles || [];
+        this.moMeses.set(meses);
+        if (meses.length && this.moMesesSel().length === 0) {
+          this.moMesesSel.set([meses[0].key]);
+        }
       },
       error: () => {
         this.moLoading.set(false);
