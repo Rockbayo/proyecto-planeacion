@@ -34,19 +34,14 @@ import { IbcsStatus } from '../../core/models/sop.model';
       border-color: var(--ibcs-optimal-border);
     }
     .ibcs-warning {
-      color: #92400e;
+      color: #78350f;
       background: var(--ibcs-warning-bg);
-      border-color: var(--ibcs-warning-border);
+      border-color: #f59e0b;
     }
     .ibcs-critical {
       color: #991b1b;
       background: var(--ibcs-critical-bg);
       border-color: var(--ibcs-critical-border);
-    }
-    :host-context([data-theme='dark']) {
-      .ibcs-optimal { color: var(--ibcs-optimal); }
-      .ibcs-warning { color: var(--ibcs-warning); }
-      .ibcs-critical { color: var(--ibcs-critical); }
     }
     .ibcs-sealed {
       color: var(--ibcs-sealed);
@@ -54,9 +49,15 @@ import { IbcsStatus } from '../../core/models/sop.model';
       border-color: var(--ibcs-sealed-border);
     }
     .ibcs-neutral {
-      color: var(--apex-muted-fg);
-      background: var(--apex-muted);
-      border-color: var(--apex-border);
+      color: #334155;
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    :host-context([data-theme='dark']) {
+      .ibcs-optimal { color: var(--ibcs-optimal); }
+      .ibcs-warning { color: var(--ibcs-warning); border-color: var(--ibcs-warning-border); }
+      .ibcs-critical { color: var(--ibcs-critical); }
+      .ibcs-neutral { color: var(--apex-muted-fg); background: var(--apex-muted); border-color: var(--apex-border); }
     }
   `]
 })
