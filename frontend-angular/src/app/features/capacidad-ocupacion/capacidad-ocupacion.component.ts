@@ -210,7 +210,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 <button type="button" class="apex-btn" [disabled]="!(cedulasData()?.total)" (click)="exportCedulasCsv()">Exportar CSV</button>
                 <button
                   type="button"
-                  class="apex-btn primary"
+                  class="apex-btn soft-primary"
                   [disabled]="!(cedulasData()?.total)"
                   (click)="abrirVisorCedulas()">
                   Vista Previa / Imprimir ({{ fmtInt(cedulasData()?.total || 0) }})
@@ -451,15 +451,25 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     }
     .tab-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 4px; }
-    .tab-meta { font-size: 11.5px; color: var(--apex-muted-fg); strong { color: var(--apex-fg); } }
+    .tab-meta {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      margin-right: 2px;
+      strong { color: var(--text-primary); }
+    }
     .card-title { margin: 0; font-size: 14.5px; font-weight: 600; }
     .card-sub { margin: 2px 0 12px; font-size: 12px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
     .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .mini-btn {
-      padding: 3px 8px; font-size: 11px; font-weight: 600; border-radius: 6px;
-      border: 1px solid var(--apex-border); background: var(--apex-muted); color: var(--apex-fg); cursor: pointer;
-      &:hover { border-color: var(--apex-primary); }
+      padding: 4px 10px; font-size: 11px; font-weight: 600; border-radius: 6px;
+      border: 1px solid var(--border-subtle); background: transparent; color: var(--text-secondary); cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+      &:hover { border-color: var(--apex-primary); color: var(--apex-primary); background: rgba(16, 185, 129, 0.06); }
     }
     .resumen-flex {
       display: flex;
@@ -471,12 +481,22 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .censo-card {
       padding: 12px 16px;
       flex: 1;
-      min-height: 0;
+      min-height: 230px;
       display: flex;
       flex-direction: column;
     }
-    .censo-table th, .censo-table td { padding: 8px 10px; font-size: 12px; }
-    .censo-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+    .censo-table { font-variant-numeric: tabular-nums lining-nums; }
+    .censo-table th, .censo-table td { padding: 6px 10px; font-size: 12px; }
+    .censo-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding-bottom: 4px;
+      scrollbar-gutter: stable;
+      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
+    }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .catalogo-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .catalogo-scroll {
@@ -510,18 +530,39 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     }
     .apex-select, .apex-input {
-      background: var(--apex-muted);
-      border: 1px solid var(--apex-border);
-      color: var(--apex-fg);
-      border-radius: 7px;
-      padding: 6px 10px;
+      height: var(--apex-ctrl-h);
+      background: var(--bg-surface);
+      border: 1px solid var(--apex-input);
+      color: var(--text-primary);
+      border-radius: 8px;
+      padding: 0 10px;
       font-size: 12px;
+      &::placeholder { color: var(--text-muted); opacity: 0.9; }
+    }
+    .apex-btn:disabled {
+      opacity: 0.65;
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      cursor: not-allowed;
+    }
+    .apex-btn.soft-primary {
+      background: rgba(16, 185, 129, 0.12);
+      color: #065f46;
+      border-color: rgba(16, 185, 129, 0.42);
+      font-weight: 700;
+      &:hover:not(:disabled) {
+        background: rgba(16, 185, 129, 0.2);
+        border-color: var(--apex-primary);
+      }
+    }
+    :host-context([data-theme='dark']) .apex-btn.soft-primary {
+      color: #34d399;
     }
     .apex-btn.primary {
       background: var(--apex-primary);
       color: #ffffff;
       border-color: var(--apex-primary);
-      &:disabled { opacity: 0.5; cursor: not-allowed; }
+      &:disabled { opacity: 0.55; cursor: not-allowed; }
     }
     .pdf-modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
@@ -596,7 +637,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     const minVal = Math.min(...rows.map(r => Number(r['Camas_Ocupadas'] ?? 0)));
     const maxBruta = Math.max(...rows.map(r => Number(r['Camas_Plan_Original'] ?? r['Camas_Ocupadas'] ?? 0)));
     const yMin = Math.max(0, Math.floor((minVal - 60) / 50) * 50);
-    const yMax = Math.ceil((Math.max(maxBruta, techoPost) + 80) / 50) * 50;
+    const yMax = Math.ceil((Math.max(maxBruta, techoPost) + 110) / 50) * 50;
     const { axisClr, gridClr } = chartTheme(dark);
     const frenos = rows.map((r, i) => ({ r, i })).filter(x => Number(x.r['Camas_Frenadas'] ?? 0) > 0);
     const totalFrenado = frenos.reduce((s, x) => s + Number(x.r['Camas_Frenadas'] ?? 0), 0);
@@ -608,38 +649,68 @@ export class CapacidadOcupacionComponent implements OnInit {
     return {
       tooltip: crispTooltip(this.api.darkMode(), 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
-      grid: { left: 48, right: 20, top: 42, bottom: 26 },
+      grid: { left: 48, right: 20, top: 46, bottom: 26 },
       xAxis: { type: 'category', data: rows.map(r => r['Semana_Label']), axisLabel: { color: axisClr, fontSize: 9.5, interval: 3 } },
       yAxis: { type: 'value', min: yMin, max: yMax, axisLabel: { color: axisClr }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
         {
           name: 'Camas Ocupadas (Con Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === minIdx ? 6 : 0),
           lineStyle: { color: dark ? '#60a5fa' : '#1c2541', width: 2.5 }, areaStyle: { opacity: 0.14, color: dark ? '#60a5fa' : '#1c2541' },
-          label: {
-            show: true,
-            position: 'top',
-            distance: 6,
-            fontSize: 10,
-            fontWeight: 700,
-            color: dark ? '#e2e8f0' : '#0f172a',
-            formatter: (p: any) => (p.dataIndex === minIdx ? `Mín: ${fmtInt(p.value)}` : ''),
-          },
-          data: rows.map(r => Math.round(Number(r['Camas_Ocupadas'] ?? 0))),
+          label: { show: false },
+          data: rows.map((r, i) => {
+            const v = Math.round(Number(r['Camas_Ocupadas'] ?? 0));
+            if (i !== minIdx) return v;
+            return {
+              value: v,
+              label: {
+                show: true,
+                position: 'top',
+                distance: 8,
+                offset: [0, -6],
+                fontSize: 10,
+                fontWeight: 700,
+                color: dark ? '#e2e8f0' : '#0f172a',
+                backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+                borderColor: dark ? '#3f3f46' : '#cbd5e1',
+                borderWidth: 1,
+                borderRadius: 4,
+                padding: [3, 6],
+                shadowBlur: 6,
+                shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
+                formatter: `Mín: ${fmtInt(v)}`,
+              },
+            };
+          }),
         },
         {
           name: 'Plan de Producción Bruto (Sin Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === picoIdx ? 6 : 0),
           lineStyle: { color: '#94a3b8', width: 1.5, type: 'dotted' },
           itemStyle: { color: '#f59e0b' },
-          label: {
-            show: true,
-            position: 'top',
-            distance: 6,
-            fontSize: 10,
-            fontWeight: 700,
-            color: '#f59e0b',
-            formatter: (p: any) => (p.dataIndex === picoIdx && totalFrenado > 0 ? `Freno: -${fmtDec1(totalFrenado)} camas` : ''),
-          },
-          data: rows.map(r => Math.round(Number(r['Camas_Plan_Original'] ?? r['Camas_Ocupadas'] ?? 0))),
+          label: { show: false },
+          data: rows.map((r, i) => {
+            const v = Math.round(Number(r['Camas_Plan_Original'] ?? r['Camas_Ocupadas'] ?? 0));
+            if (i !== picoIdx || totalFrenado <= 0) return v;
+            return {
+              value: v,
+              label: {
+                show: true,
+                position: 'top',
+                distance: 8,
+                offset: [0, -6],
+                fontSize: 10,
+                fontWeight: 700,
+                color: dark ? '#fbbf24' : '#92400e',
+                backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+                borderColor: dark ? '#3f3f46' : '#cbd5e1',
+                borderWidth: 1,
+                borderRadius: 4,
+                padding: [3, 6],
+                shadowBlur: 6,
+                shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
+                formatter: `Freno: -${fmtDec1(totalFrenado)} camas`,
+              },
+            };
+          }),
         },
         { name: 'Techo Operativo', type: 'line', symbol: 'none', lineStyle: { color: '#f59e0b', width: 2, type: 'dashed' }, data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= (d.resumen_maestro.semana_corte_num || 202648) ? techoPost : techoAct)) },
       ],
