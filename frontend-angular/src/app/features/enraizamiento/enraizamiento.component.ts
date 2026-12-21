@@ -1331,6 +1331,7 @@ export class EnraizamientoComponent implements OnInit {
         if (this.pdfBlobUrl) URL.revokeObjectURL(this.pdfBlobUrl);
         this.pdfBlobUrl = URL.createObjectURL(blob);
         this.pdfSafeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl));
+        this.moModalOpen.set(false);
         this.pdfModalOpen.set(true);
       },
       error: () => {
@@ -1361,6 +1362,7 @@ export class EnraizamientoComponent implements OnInit {
         if (this.pdfBlobUrl) URL.revokeObjectURL(this.pdfBlobUrl);
         this.pdfBlobUrl = URL.createObjectURL(blob);
         this.pdfSafeUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfBlobUrl));
+        this.moModalOpen.set(false);
         this.pdfModalOpen.set(true);
         if (tipo === 'enraizamiento') {
           this.cargarPlano(this.semSel());
@@ -1374,26 +1376,21 @@ export class EnraizamientoComponent implements OnInit {
   }
 
   imprimirPdfVisor(): void {
-    const win = this.pdfFrameRef?.nativeElement?.contentWindow;
-    const closeOnce = () => {
-      window.removeEventListener('afterprint', closeOnce);
-      window.removeEventListener('focus', closeOnce);
-      this.cerrarPdfVisor();
-    };
-    window.addEventListener('afterprint', closeOnce, { once: true });
-    setTimeout(() => window.addEventListener('focus', closeOnce, { once: true }), 500);
-    if (win) {
-      try {
-        win.addEventListener('afterprint', closeOnce, { once: true });
-        win.focus();
-        win.print();
+    if (this.pdfBlobUrl) {
+      const tab = window.open(this.pdfBlobUrl, '_blank');
+      if (tab) {
+        setTimeout(() => this.cerrarPdfVisor(), 1500);
         return;
-      } catch {
-        // Fallback si el visor PDF del navegador bloquea print() en iframe
       }
     }
-    if (this.pdfBlobUrl) {
-      window.open(this.pdfBlobUrl, '_blank');
+    const win = this.pdfFrameRef?.nativeElement?.contentWindow;
+    if (win) {
+      try {
+        win.focus();
+        win.print();
+      } catch {
+        this.confirmarDescargaPdf();
+      }
     }
   }
 
