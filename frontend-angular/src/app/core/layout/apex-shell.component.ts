@@ -8,7 +8,7 @@ import { ApiCacheService } from '../services/api-cache.service';
 import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
 
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
-  'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Proyección consolidada en 3 tramos, ocupación y cobertura corto plazo' },
+  'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Desempeño vs. presupuesto y plan de producción, ocupación y temporadas' },
   'balance-sop': { title: 'Balance Oferta vs Plan de Producción', subtitle: 'Proyección biológica en 3 tramos, matriz por variedad, brechas (SKU) y plantillas PER13 / PER52' },
   'precision-calibracion': { title: 'Calibración & Precisión', subtitle: 'WAPE vigente por tipo de flor (meta IBCS ≤ 18,0%), telemetría GDD e ingesta por cama' },
   'capacidad-ocupacion': { title: 'Capacidad & Ocupación', subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual' },
