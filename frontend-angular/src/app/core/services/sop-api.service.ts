@@ -22,10 +22,12 @@ export class SopApiService {
   }
 
   private static readonly THEME_KEY = 'terraplan_theme';
+  private static readonly PALETTE_KEY = 'tp-palette';
 
   // Estado global de presentación (Signals)
   readonly sedeId = signal<string>('CH');
   readonly darkMode = signal<boolean>(SopApiService.readInitialDark());
+  readonly palette = signal<'salvia' | 'oliva' | 'botanica'>(SopApiService.readInitialPalette());
   readonly brand = signal<any>(null);
 
   private static readInitialDark(): boolean {
@@ -36,8 +38,25 @@ export class SopApiService {
     }
   }
 
+  private static readInitialPalette(): 'salvia' | 'oliva' | 'botanica' {
+    try {
+      const saved = localStorage.getItem(SopApiService.PALETTE_KEY);
+      if (saved === 'salvia' || saved === 'oliva' || saved === 'botanica') return saved;
+    } catch { /* ignore */ }
+    return 'salvia';
+  }
+
   constructor() {
     document.documentElement.setAttribute('data-theme', this.darkMode() ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-palette', this.palette());
+  }
+
+  setPalette(p: 'salvia' | 'oliva' | 'botanica'): void {
+    this.palette.set(p);
+    document.documentElement.setAttribute('data-palette', p);
+    try {
+      localStorage.setItem(SopApiService.PALETTE_KEY, p);
+    } catch { /* ignore */ }
   }
 
   loadBrand(): void {
@@ -48,20 +67,6 @@ export class SopApiService {
           const company = b.nombre_comercial || b.razon_social || 'TerraPlan';
           const appTitle = b.app_title || 'Agro-S&OP Intelligence';
           document.title = `${company} · ${appTitle}`;
-          if (b.logo_disponible && b.logo_url) {
-            const links = document.querySelectorAll<HTMLLinkElement>('link#app-favicon, link[rel*="icon"]');
-            if (links.length > 0) {
-              links.forEach((link) => {
-                link.removeAttribute('type');
-                link.href = b.logo_url;
-              });
-            } else {
-              const link = document.createElement('link');
-              link.rel = 'icon';
-              link.href = b.logo_url;
-              document.head.appendChild(link);
-            }
-          }
         }
       },
       error: () => {},

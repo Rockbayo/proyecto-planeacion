@@ -1,6 +1,7 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import type { EChartsOption } from 'echarts';
+import { SopApiService } from '../../core/services/sop-api.service';
 
 @Component({
   selector: 'app-ibcs-chart-wrapper',
@@ -18,7 +19,7 @@ import type { EChartsOption } from 'echarts';
       </div>
       <div
         echarts
-        [options]="options"
+        [options]="normalizedOptions"
         [initOpts]="{ renderer: 'svg' }"
         [autoResize]="true"
         [style.height]="fluidHeight"
@@ -73,10 +74,72 @@ import type { EChartsOption } from 'echarts';
   `]
 })
 export class IbcsChartWrapperComponent {
+  private readonly api = inject(SopApiService);
   @Input({ required: true }) title!: string;
   @Input() subtitle = '';
   @Input() options: EChartsOption = {};
   @Input() height = 320;
+
+  get normalizedOptions(): EChartsOption {
+    this.api.palette();
+    this.api.darkMode();
+    const opt = this.options || {};
+    if (!opt || Object.keys(opt).length === 0) return opt;
+
+    const patchX = (ax: any) =>
+      ax && typeof ax === 'object'
+        ? {
+            ...ax,
+            splitLine: ax.splitLine ?? { show: false },
+            axisLine: ax.axisLine ?? { onZero: true, lineStyle: { color: 'rgba(100, 116, 139, 0.42)', width: 1.5 } },
+          }
+        : ax;
+
+    const patchY = (ax: any) =>
+      ax && typeof ax === 'object'
+        ? {
+            ...ax,
+            axisLine: ax.axisLine ?? { show: false },
+            splitLine: ax.splitLine ?? { show: true, lineStyle: { color: 'rgba(148, 163, 184, 0.14)', type: 'dashed' } },
+          }
+        : ax;
+
+    const patchSeries = (s: any) => {
+      if (!s || typeof s !== 'object') return s;
+      const base: any = {
+        ...s,
+        labelLayout: s.labelLayout ?? { hideOverlap: true },
+      };
+      if (s.type === 'bar') {
+        base.itemStyle = { borderRadius: 4, ...(s.itemStyle || {}) };
+      } else if (s.type === 'line') {
+        base.lineStyle = { cap: 'round', join: 'round', ...(s.lineStyle || {}) };
+        base.symbolSize = s.symbolSize ?? 5;
+        base.emphasis = { scale: 1.35, ...(s.emphasis || {}) };
+        if (s.areaStyle && typeof s.areaStyle === 'object') {
+          base.areaStyle = { opacity: 0.10, ...s.areaStyle };
+        }
+      }
+      if (s.markLine && typeof s.markLine === 'object') {
+        base.markLine = { animation: false, silent: true, ...s.markLine };
+      }
+      return base;
+    };
+
+    const xAxis = Array.isArray(opt.xAxis) ? opt.xAxis.map(patchX) : patchX(opt.xAxis);
+    const yAxis = Array.isArray(opt.yAxis) ? opt.yAxis.map(patchY) : patchY(opt.yAxis);
+    const series = Array.isArray(opt.series) ? opt.series.map(patchSeries) : opt.series;
+
+    return {
+      animationDuration: 260,
+      animationDurationUpdate: 160,
+      animationEasing: 'cubicOut',
+      ...opt,
+      xAxis,
+      yAxis,
+      series,
+    };
+  }
 
   get fluidHeight(): string | null {
     if (this.height <= 0) return null;

@@ -1,19 +1,21 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M02PrecisionResponse } from '../../core/models/sop.model';
-import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
+import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 
 @Component({
   selector: 'app-precision-calibracion',
   standalone: true,
-  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, SproutLoaderComponent],
   template: `
 
     @if (data(); as d) {
@@ -24,7 +26,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="d.pulso_estado || 'En Tiempo'"
           [subtitle]="'GDD: ' + fmtDec1(d.clima.gdd_acum_hoy ?? d.clima.gdd_semanal) + ((d.clima.gdd_dias_transcurridos ?? 7) < (d.clima.gdd_dias_total ?? 7) ? ' (' + d.clima.gdd_dias_transcurridos + '/' + (d.clima.gdd_dias_total ?? 7) + 'd · Proy. ' + fmtDec1(d.clima.gdd_semanal) + ')' : '') + ' · ' + fmtDec1(d.clima['lluvia_semanal_mm'] || 0) + ' mm lluvia'"
           icon="☀"
-          accent="#3b82f6"
+          accent="var(--tp-series-cap)"
           status="optimal" />
         <app-kpi-card
           label="Lotes Adelantados"
@@ -32,7 +34,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="fmtInt(d.pulso_termico?.adelantados ?? 0) + ' lotes'"
           subtitle="Abren más de 1,5 días antes"
           icon="↗"
-          accent="#10b981"
+          accent="var(--tp-brand-primary)"
           status="optimal" />
         <app-kpi-card
           label="Lotes en Tiempo"
@@ -40,7 +42,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="fmtInt(d.pulso_termico?.normales ?? 0) + ' lotes'"
           [subtitle]="'Atrasados: ' + fmtPct(d.pulso_termico?.pct_atrasados ?? 0) + ' (' + fmtInt(d.pulso_termico?.atrasados ?? 0) + ' lotes)'"
           icon="✓"
-          accent="#a855f7"
+          accent="var(--tp-series-secondary)"
           status="optimal" />
         <app-kpi-card
           label="Precisión Modelo Oficial"
@@ -48,7 +50,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="'Bias ' + fmtDec1(d.calibracion.global['bias_%'] || 0) + '%'"
           [subtitle]="'α=' + d.calibracion.global.alpha + ' · ' + fmtInt(d.recepcion_diaria['total_registros'] || d.recepcion_diaria['registros'] || 0) + ' recep.'"
           icon="◎"
-          accent="#f59e0b"
+          accent="var(--tp-state-warn)"
           [status]="d.status_wape || 'optimal'" />
       </div>
 
@@ -292,7 +294,9 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
-      <div class="apex-card loading-box">Cargando telemetría de precisión y calibración...</div>
+      <div class="apex-card loading-box">
+        <app-sprout-loader size="md" label="Cargando telemetría de precisión y calibración..." />
+      </div>
     }
 
     @if (planoPreview() && planoPiloto(); as pl) {
@@ -354,22 +358,20 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
   `,
   styles: [`
-    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; overflow: hidden; }
-    .cal-tab-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .cal-tab-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .foco-grid {
       display: grid;
       grid-template-columns: 1.45fr 1fr;
       gap: 12px;
       flex: 1;
       min-height: 0;
-      overflow: hidden;
       @media (max-width: 1150px) { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
     }
     .foco-card {
       display: flex;
       flex-direction: column;
-      min-height: 0;
-      overflow: hidden;
+      min-height: clamp(260px, 42dvh, 540px);
     }
     @media (max-width: 960px) {
       :host, .cal-tab-wrap { height: auto; overflow: visible; }
@@ -520,8 +522,9 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly yoyChart = computed<EChartsOption>(() => {
     const y = this.yoyData();
     const dark = this.api.darkMode();
+    this.api.palette();
     if (!y) return {};
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, tpCap, tpSecondary, tpWarn, yAxisFormatCompact } = chartTheme(dark);
     const curr: number[] = (y.serie_curr || []).map((v: any) => Number(v || 0));
     const prev: number[] = (y.serie_prev || []).map((v: any) => Number(v || 0));
     const peakIdx = new Set<number>();
@@ -535,8 +538,10 @@ export class PrecisionCalibracionComponent implements OnInit {
     const maxVal = Math.max(...curr, ...prev, 1);
     const yMax = Math.ceil((maxVal * 1.24) / 100000) * 100000;
     return {
+      animationDuration: 260,
+      animationDurationUpdate: 160,
       tooltip: {
-        ...crispTooltip(this.api.darkMode(), 'axis'),
+        ...crispTooltip(dark, 'axis'),
         formatter: (params: any) => {
           const items = (Array.isArray(params) ? params : [params]).filter((p: any) => p.seriesName !== '_yoy_labels');
           if (!items.length) return '';
@@ -548,19 +553,18 @@ export class PrecisionCalibracionComponent implements OnInit {
         },
       },
       legend: { top: 0, data: [`Año ${y.anio_prev}`, `Año ${y.anio_curr}`], textStyle: { color: axisClr, fontSize: 11 } },
-      grid: { left: 48, right: 20, top: 38, bottom: 22 },
-      xAxis: { type: 'category', data: y.semanas, axisLabel: { color: axisClr, fontSize: 10, interval: 2 } },
-      yAxis: { type: 'value', max: yMax, axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`) }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+      grid: { left: 52, right: 24, top: 38, bottom: 26 },
+      xAxis: { type: 'category', boundaryGap: true, data: y.semanas, axisLabel: { color: axisClr, fontSize: 10, interval: 2 } },
+      yAxis: { type: 'value', max: yMax, axisLabel: { color: axisClr, fontSize: 10, formatter: yAxisFormatCompact }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
-        { name: `Año ${y.anio_prev}`, type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: dark ? '#60a5fa' : '#1c2541', width: 2 }, data: y.serie_prev },
+        { name: `Año ${y.anio_prev}`, type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: tpCap, width: 2, type: 'dashed' }, data: y.serie_prev },
         {
           name: `Año ${y.anio_curr}`,
           type: 'line',
           smooth: 0.25,
           symbol: 'circle',
           symbolSize: (_v: any, p: any) => (peakIdx.has(p.dataIndex) ? 5 : 0),
-          lineStyle: { color: '#f97316', width: 2.5 },
-          areaStyle: { opacity: 0.12, color: '#f97316' },
+          lineStyle: { color: tpSecondary, width: 2.5 },
           label: { show: false },
           data: y.serie_curr,
         },
@@ -584,14 +588,7 @@ export class PrecisionCalibracionComponent implements OnInit {
                 offset: [0, -4],
                 fontSize: 10,
                 fontWeight: 700,
-                color: dark ? '#fbbf24' : '#9a3412',
-                backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-                borderColor: dark ? '#3f3f46' : '#cbd5e1',
-                borderWidth: 1,
-                borderRadius: 4,
-                padding: [3, 6],
-                shadowBlur: 6,
-                shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
+                ...crispLabelPill(dark, tpWarn),
                 formatter: `${Math.round(v / 1000)}k`,
               },
             };
@@ -606,29 +603,31 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly wapeChart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
+    this.api.palette();
     const rows = this.wapeRows();
     if (!d || !rows.length) return {};
-    const fg = dark ? '#f8fafc' : '#0f172a';
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, tpPrimary, tpCap, tpWarn, tpDanger } = chartTheme(dark);
     const meta = Number(d.meta_wape_pct || 20);
     const yMax = Math.max(30, Math.ceil((Math.max(...rows.map(r => r.wape || 0), meta) * 1.18) / 5) * 5);
     return {
+      animationDuration: 260,
+      animationDurationUpdate: 160,
       tooltip: {
-        ...crispTooltip(this.api.darkMode(), 'axis'),
+        ...crispTooltip(dark, 'axis'),
         formatter: (params: any) => {
           const it = Array.isArray(params) ? params[0] : params;
           if (!it) return '';
           const v = Number(it.value || 0);
           const diff = v - meta;
           const badge = v <= meta
-            ? `<span style="color:#0e9f6e;font-weight:700;">En Meta (${fmtDec1(diff)} pp)</span>`
-            : `<span style="color:#d97706;font-weight:700;">Sobre Meta (+${fmtDec1(diff)} pp)</span>`;
+            ? `<span style="color:${tpPrimary};font-weight:700;">En Meta (${fmtDec1(diff)} pp)</span>`
+            : `<span style="color:${tpWarn};font-weight:700;">Sobre Meta (+${fmtDec1(diff)} pp)</span>`;
           return `<div style="font-weight:700;margin-bottom:4px;">${it.name}</div>`
             + `<div>${it.marker} WAPE: <b>${fmtDec1(v)}%</b></div>`
             + `<div style="font-size:11px;margin-top:2px;">Meta S&amp;OP: ${fmtDec1(meta)}% · ${badge}</div>`;
         },
       },
-      grid: { left: 46, right: 78, top: 26, bottom: 24 },
+      grid: { left: 46, right: 94, top: 26, bottom: 24 },
       xAxis: { type: 'category', data: rows.map(r => r.flor), axisLabel: { color: axisClr } },
       yAxis: { type: 'value', max: yMax, axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
@@ -642,30 +641,38 @@ export class PrecisionCalibracionComponent implements OnInit {
             distance: 6,
             formatter: (p: any) => `${fmtDec1(Number(p.value || 0))}%`,
             fontWeight: 700,
-            color: fg,
-            backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-            borderColor: dark ? '#3f3f46' : '#cbd5e1',
-            borderWidth: 1,
-            borderRadius: 4,
+            ...crispLabelPill(dark),
             padding: [2, 5],
           },
           data: rows.map(r => {
             const v = Number((r.wape ?? 0).toFixed(1));
             const over = v > meta;
+            const maxWape = Math.max(...rows.map(x => Number(x.wape ?? 0)));
+            const isCritical = over && v >= maxWape && maxWape > 0;
+            const barColor = isCritical ? tpDanger : (over ? tpCap : tpPrimary);
             return {
               value: v,
               itemStyle: {
-                color: over ? '#f59e0b' : '#10b981',
-                borderColor: over ? '#b45309' : '#047857',
-                borderWidth: over ? 1.5 : 0,
-                borderRadius: [6, 6, 0, 0],
+                color: barColor,
+                borderColor: isCritical ? tpDanger : 'transparent',
+                borderWidth: isCritical ? 1.5 : 0,
+                borderRadius: [4, 4, 0, 0],
               },
             };
           }),
           markLine: {
             symbol: 'none',
-            label: { position: 'end', distance: 8, formatter: `Meta ${fmtDec1(d.meta_wape_pct)}%`, color: '#ef4444', fontWeight: 700 },
-            lineStyle: { color: '#ef4444', type: 'dashed', width: 2 },
+            silent: true,
+            animation: false,
+            label: {
+              position: 'end',
+              distance: 10,
+              formatter: `Meta ${fmtDec1(d.meta_wape_pct)}%`,
+              fontWeight: 700,
+              ...crispLabelPill(dark, tpCap),
+              padding: [3, 7],
+            },
+            lineStyle: { color: tpCap, type: 'dashed', width: 1.5 },
             data: [{ yAxis: d.meta_wape_pct }],
           },
         },
@@ -683,7 +690,7 @@ export class PrecisionCalibracionComponent implements OnInit {
           this.errorMsg.set(null);
           return this.api.getM02Precision(flor || undefined).pipe(
             catchError(() => {
-              this.errorMsg.set('No se pudo cargar Precisión y Calibración. Verifica la conexión con el servidor.');
+              this.errorMsg.set('No se pudo cargar Calibración & Precisión. Verifica la conexión con el servidor.');
               return of(null);
             }),
           );
@@ -776,12 +783,7 @@ export class PrecisionCalibracionComponent implements OnInit {
       seedOffset: this.planoSeed(),
       bloque: b || undefined,
     }).subscribe(blob => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Plano_Camas_Piloto_${this.planoPiloto()?.semana_iso || 'S'}${b ? '_B' + b : ''}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `Plano_Camas_Piloto_${this.planoPiloto()?.semana_iso || 'S'}${b ? '_B' + b : ''}.xlsx`);
     });
   }
 
@@ -836,7 +838,7 @@ export class PrecisionCalibracionComponent implements OnInit {
 
   calibrar(): void {
     this.calLoading.set(true);
-    this.uploadMsg.set('Ejecutando calibración ML (2,000 iteraciones Walk-Forward)...');
+    this.uploadMsg.set('Ejecutando calibración ML (2.000 iteraciones Walk-Forward)...');
     this.api.calibrarMl(2000).subscribe({
       next: () => {
         this.calLoading.set(false);

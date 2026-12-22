@@ -1,11 +1,11 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -14,6 +14,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
 @Component({
   selector: 'app-balance-sop',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
     NgxEchartsDirective,
@@ -25,10 +26,10 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
   template: `
     @if (data(); as d) {
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Oferta de Cosecha" [value]="fmtInt(d.kpis.oferta_cosecha)" [subtitle]="d.horizonte + ' semanas'" icon="✿" accent="#10b981" status="optimal" />
-        <app-kpi-card label="Plan de Producción" [value]="fmtInt(d.kpis.plan_maestro)" subtitle="Meta oficial acordada" icon="⇄" accent="#14b8a6" status="optimal" />
-        <app-kpi-card label="Diferencia Neta" [value]="fmtSignedInt(d.kpis.diferencia_neta)" [delta]="fmtPct(d.kpis.cobertura_pct)" subtitle="cobertura" icon="±" accent="#3b82f6" [status]="d.kpis.diferencia_neta >= 0 ? 'optimal' : 'critical'" />
-        <app-kpi-card [label]="'PER4 · ' + (d.gobernanza['semana_objetivo'] || 'W+4')" [value]="fmtInt(d.gobernanza['tallos_per4'] || d.gobernanza['total_tallos'] || 0)" [delta]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'Congelado · Auto WF' : 'Por congelar al generar WF'" [subtitle]="'corte ' + (d.gobernanza['semana_corte'] || 'actual')" icon="◈" accent="#f59e0b" [status]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'sealed' : 'warning'" />
+        <app-kpi-card label="Oferta de Cosecha" [value]="fmtInt(d.kpis.oferta_cosecha)" [subtitle]="d.horizonte + ' semanas'" icon="✿" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Plan de Producción" [value]="fmtInt(d.kpis.plan_maestro)" subtitle="Meta oficial acordada" icon="⇄" accent="var(--tp-series-secondary)" status="optimal" />
+        <app-kpi-card label="Diferencia Neta" [value]="fmtSignedInt(d.kpis.diferencia_neta)" [delta]="fmtPct(d.kpis.cobertura_pct)" subtitle="cobertura" icon="±" accent="var(--tp-series-cap)" [status]="d.kpis.diferencia_neta >= 0 ? 'optimal' : 'critical'" />
+        <app-kpi-card [label]="'PER4 · ' + (d.gobernanza['semana_objetivo'] || 'W+4')" [value]="fmtInt(d.gobernanza['tallos_per4'] || d.gobernanza['total_tallos'] || 0)" [delta]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'Congelado · Auto WF' : 'Por congelar al generar WF'" [subtitle]="'corte ' + (d.gobernanza['semana_corte'] || 'actual')" icon="◈" accent="var(--tp-state-warn)" [status]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'sealed' : 'warning'" />
       </div>
 
       <div class="subtabs-wrap">
@@ -65,7 +66,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
           <app-ibcs-chart-wrapper
             class="bal-top-chart"
             title="Proyección Biológica 3 Tramos vs Plan de Producción"
-            [subtitle]="'Cian: Semana en Ejecución · Verde: Inventario · Gris: Enraizamiento · Azul: Pedido MVA — Horizonte: ' + d.horizonte + ' semanas'"
+            [subtitle]="'Semana en Ejecución · T1: Inventario · T2: Enraizamiento · T3: Pedido MVA — Horizonte: ' + d.horizonte + ' semanas'"
             [options]="tramosAreaChart()"
             [height]="175" />
 
@@ -258,11 +259,11 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
         <button type="button" class="apex-btn" (click)="setHorizonte(horizonteActual(), modo())">Reintentar</button>
       </div>
     } @else {
-      <div class="apex-card loading-box">Cargando Balance S&amp;OP...</div>
+      <div class="apex-card loading-box">Cargando Balance Oferta vs Plan de Producción...</div>
     }
   `,
   styles: [`
-    :host { display: flex; flex-direction: column; flex: 1; height: 100%; min-height: 0; overflow: hidden; }
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .subtabs-wrap {
       display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
@@ -277,7 +278,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       }
     }
     .bal-top-chart { flex-shrink: 0; }
-    .ibcs-strip-card { margin-top: 0; padding: 8px 14px; flex: 1; display: flex; flex-direction: column; min-height: 85px; overflow: hidden; }
+    .ibcs-strip-card { margin-top: 0; padding: 8px 14px; flex: 1 0 auto; display: flex; flex-direction: column; min-height: clamp(122px, 16dvh, 210px); }
     .ibcs-head {
       display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; flex-wrap: wrap;
       h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
@@ -285,10 +286,10 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--apex-muted-fg); }
     .leg-item { display: inline-flex; align-items: center; gap: 5px; }
     .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-    .ibcs-chart { width: 100%; flex: 1; min-height: 72px; }
+    .ibcs-chart { width: 100%; flex: 1; min-height: clamp(88px, 12dvh, 175px); }
     .section-gap { flex-shrink: 0; }
-    .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow: hidden; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+    .full-card { padding: 10px 14px; flex: 1; min-height: clamp(260px, 42dvh, 520px); display: flex; flex-direction: column; }
     @media (max-width: 960px) {
       :host, .bal-flex, .full-card { height: auto; overflow: visible; }
       .scroll-body { max-height: 62vh; }
@@ -305,22 +306,22 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .ref-col-head {
-      background: rgba(16, 185, 129, 0.12);
+      background: color-mix(in srgb, var(--tp-brand-primary) 12%, transparent);
       color: var(--apex-primary);
       font-weight: 700;
       border-left: 2px solid var(--apex-primary);
       border-right: 2px solid var(--apex-primary);
     }
     .ref-col {
-      background: rgba(16, 185, 129, 0.05);
-      border-left: 2px solid rgba(16, 185, 129, 0.42);
-      border-right: 2px solid rgba(16, 185, 129, 0.42);
+      background: color-mix(in srgb, var(--tp-brand-primary) 5%, transparent);
+      border-left: 2px solid color-mix(in srgb, var(--tp-brand-primary) 42%, transparent);
+      border-right: 2px solid color-mix(in srgb, var(--tp-brand-primary) 42%, transparent);
     }
   `]
 })
 export class BalanceSopComponent implements OnInit {
   private readonly api = inject(SopApiService);
-  private readonly loadBalance$ = new Subject<{ key: string; horizonte: number; semInicio?: string; semFin?: string }>();
+  private readonly loadBalance$ = new Subject<{ horizonte: number; semInicio?: string; semFin?: string }>();
   private readonly loadBrechas$ = new Subject<void>();
 
   readonly modo = signal<'14' | '52' | 'custom'>('52');
@@ -399,9 +400,10 @@ export class BalanceSopComponent implements OnInit {
   readonly tramosAreaChart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
+    this.api.palette();
     if (!d) return {};
     const s = d.serie_semanal || [];
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, pillBg, actual, tpPrimary, tpSecondary, tpCap, tpWarn, yAxisFormatCompact } = chartTheme(dark);
 
     const yrIdx = s.findIndex((x: any, i: number) => i > 0 && x.semana_num.slice(0, 4) !== s[i - 1].semana_num.slice(0, 4));
     const yrMark = yrIdx > 0 ? [{
@@ -414,7 +416,7 @@ export class BalanceSopComponent implements OnInit {
         position: 'end' as const,
         distance: 4,
         offset: [14, 14],
-        backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+        backgroundColor: pillBg,
         padding: [1, 5],
         borderRadius: 4,
       },
@@ -427,11 +429,11 @@ export class BalanceSopComponent implements OnInit {
       if (x.tramo_1_campo > 0) t1End = i;
       if (x.tramo_2_pedidos > 0) t2End = i;
     });
-    const pieces: any[] = [{ lte: 0, color: '#06b6d4' }];
-    if (t1End >= 1) pieces.push({ gt: 0, lte: t1End, color: '#10b981' });
-    if (t2End > t1End) pieces.push({ gt: Math.max(0, t1End), lte: t2End, color: '#64748b' });
+    const pieces: any[] = [{ lte: 0, color: actual }];
+    if (t1End >= 1) pieces.push({ gt: 0, lte: t1End, color: tpPrimary });
+    if (t2End > t1End) pieces.push({ gt: Math.max(0, t1End), lte: t2End, color: tpWarn });
     const restStart = Math.max(0, t1End, t2End);
-    pieces.push({ gt: restStart, color: '#3b82f6' });
+    pieces.push({ gt: restStart, color: tpSecondary });
 
     const peakIndices = new Set<number>();
     const sortedByVal = s.map((x: any, i: number) => ({ v: Number(x.oferta_total || 0), i })).sort((a: any, b: any) => b.v - a.v);
@@ -465,7 +467,7 @@ export class BalanceSopComponent implements OnInit {
         axisLabel: {
           color: axisClr,
           fontSize: 10,
-          formatter: (v: number) => (v === 0 ? '0' : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v)),
+          formatter: yAxisFormatCompact,
         },
         splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
       },
@@ -476,8 +478,9 @@ export class BalanceSopComponent implements OnInit {
           smooth: 0.32,
           symbol: 'circle',
           symbolSize: (_v: any, p: any) => (peakIndices.has(p.dataIndex) || p.dataIndex === minIdx ? 6 : 0),
+          itemStyle: { color: tpPrimary },
           lineStyle: { width: 2.5 },
-          areaStyle: { opacity: 0.16 },
+          areaStyle: { opacity: 0.20 },
           label: { show: false },
           data: s.map((x: any, i: number) => {
             const v = Number(x.oferta_total || 0);
@@ -493,14 +496,7 @@ export class BalanceSopComponent implements OnInit {
                 offset: [0, -6],
                 fontSize: 9.5,
                 fontWeight: 700,
-                color: dark ? '#e2e8f0' : '#0f172a',
-                backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-                borderColor: dark ? '#3f3f46' : '#cbd5e1',
-                borderWidth: 1,
-                borderRadius: 4,
-                padding: [3, 6],
-                shadowBlur: 6,
-                shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
+                ...crispLabelPill(dark),
                 formatter: isPeak ? `${Math.round(v / 1000)}k` : `Min ${Math.round(v / 1000)}k`,
               },
             };
@@ -511,8 +507,8 @@ export class BalanceSopComponent implements OnInit {
           type: 'line',
           smooth: 0.25,
           symbol: 'none',
-          itemStyle: { color: dark ? '#f8fafc' : '#0f172a' },
-          lineStyle: { color: dark ? '#f8fafc' : '#0f172a', width: 2, type: 'dashed' },
+          itemStyle: { color: actual },
+          lineStyle: { color: actual, width: 2, type: 'dashed' },
           data: s.map((x: any) => x.plan_maestro),
           markLine: { symbol: 'none', silent: true, animation: false, data: yrMark },
         },
@@ -521,8 +517,8 @@ export class BalanceSopComponent implements OnInit {
           type: 'line',
           smooth: 0.25,
           symbol: 'none',
-          itemStyle: { color: '#d97706' },
-          lineStyle: { color: '#d97706', width: 2, type: 'dotted' },
+          itemStyle: { color: tpCap },
+          lineStyle: { color: tpCap, width: 2, type: 'dotted' },
           data: s.map((x: any) => x.plan_original ?? x.plan_maestro),
         },
       ],
@@ -532,9 +528,10 @@ export class BalanceSopComponent implements OnInit {
   readonly ibcsBrechaChart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
+    this.api.palette();
     if (!d) return {};
     const s = d.serie_semanal || [];
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, tpPrimary, yAxisFormatCompact } = chartTheme(dark);
     const gapLabelIdx = new Set<number>();
     const byAbsGap = s.map((x: any, i: number) => ({ v: Math.abs(Number(x.brecha || 0)), i })).sort((a: any, b: any) => b.v - a.v);
     for (const item of byAbsGap) {
@@ -550,7 +547,7 @@ export class BalanceSopComponent implements OnInit {
     return {
       animationDuration: 260,
       animationDurationUpdate: 160,
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+      tooltip: crispTooltip(dark, 'axis'),
       grid: { left: 48, right: 28, top: 22, bottom: 22 },
       xAxis: {
         type: 'category',
@@ -566,7 +563,7 @@ export class BalanceSopComponent implements OnInit {
         axisLabel: {
           color: axisClr,
           fontSize: 10,
-          formatter: (v: number) => (v === 0 ? '0' : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v)),
+          formatter: yAxisFormatCompact,
         },
         splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
       },
@@ -575,7 +572,7 @@ export class BalanceSopComponent implements OnInit {
           name: 'Brecha (Tallos)',
           type: 'bar',
           barWidth: 3,
-          data: s.map((x: any) => ({ value: x.brecha, itemStyle: { color: x.color_ibcs || '#10b981' } })),
+          data: s.map((x: any) => ({ value: x.brecha, itemStyle: { color: x.color_ibcs || tpPrimary } })),
           markLine: { symbol: 'none', silent: true, animation: false, label: { show: false }, lineStyle: { color: axisClr, width: 1.2, type: 'solid' }, data: [{ yAxis: 0 }] },
         },
         {
@@ -590,20 +587,16 @@ export class BalanceSopComponent implements OnInit {
             const k = Math.round(v / 1000);
             return {
               value: x.brecha,
-              itemStyle: { color: x.color_ibcs || '#10b981' },
+              itemStyle: { color: x.color_ibcs || tpPrimary },
               ...(showLbl ? {
                 label: {
                   show: true,
                   position: v >= 0 ? 'top' : 'bottom',
                   distance: 6,
-                  fontSize: 9,
+                  offset: [0, v >= 0 ? -4 : 4],
+                  fontSize: 9.5,
                   fontWeight: 700,
-                  color: dark ? '#e2e8f0' : '#0f172a',
-                  backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-                  borderColor: dark ? '#3f3f46' : '#cbd5e1',
-                  borderWidth: 1,
-                  borderRadius: 4,
-                  padding: [2, 5],
+                  ...crispLabelPill(dark),
                   formatter: k >= 0 ? `+${k}k` : `${k}k`,
                 },
               } : {}),
@@ -621,7 +614,7 @@ export class BalanceSopComponent implements OnInit {
           this.errorMsg.set(null);
           return this.api.getM03Balance(horizonte, semInicio, semFin).pipe(
             catchError(() => {
-              this.errorMsg.set('No se pudo cargar Balance S&OP. Verifica la conexión con el servidor.');
+              this.errorMsg.set('No se pudo cargar Balance Oferta vs Plan de Producción. Verifica la conexión con el servidor.');
               return of(null);
             }),
           );
@@ -678,14 +671,14 @@ export class BalanceSopComponent implements OnInit {
   setHorizonte(h: number, m: '14' | '52' | 'custom'): void {
     this.horizonteActual.set(h);
     this.modo.set(m);
-    this.loadBalance$.next({ key: `h:${h}`, horizonte: h });
+    this.loadBalance$.next({ horizonte: h });
   }
 
   cambiarRango(desde: string, hasta: string): void {
     this.semDesde.set(desde);
     const h = hasta >= desde ? hasta : desde;
     this.semHasta.set(h);
-    this.loadBalance$.next({ key: `r:${desde}:${h}`, horizonte: 52, semInicio: desde, semFin: h });
+    this.loadBalance$.next({ horizonte: 52, semInicio: desde, semFin: h });
   }
 
   abrirBrechas(): void {
@@ -757,13 +750,7 @@ export class BalanceSopComponent implements OnInit {
     const rows = (d.serie_semanal || [])
       .map((s: any) => `${s.semana},${s.oferta_daisy || 0},${s.oferta_cushion || 0},${s.oferta_novelty || 0},${s.oferta_total},${s.plan_maestro},${s.brecha},${s.cobertura_pct}`)
       .join('\n');
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `balance_sop_${d.horizonte}w.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(header + rows, `balance_sop_${d.horizonte}w.csv`, false);
   }
 
   exportMatrizCsv(): void {
@@ -771,12 +758,6 @@ export class BalanceSopComponent implements OnInit {
     if (!rows.length) return;
     const cols = ['Flor', 'Color', 'Variedad', ...this.semColsRaw(), 'Total'];
     const csv = [cols.join(','), ...rows.map((r: any) => cols.map(c => `"${String(r[c] ?? '')}"`).join(','))].join('\n');
-    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Matriz_Variedades_SOP.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(csv, 'Matriz_Variedades_SOP.csv', true);
   }
 }

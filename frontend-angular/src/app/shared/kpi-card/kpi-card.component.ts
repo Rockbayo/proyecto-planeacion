@@ -5,7 +5,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
   selector: 'app-kpi-card',
   standalone: true,
   template: `
-    <div class="apex-card kpi-card" [style.borderBottomColor]="accent + '66'">
+    <div class="apex-card kpi-card" [style.--kpi-accent]="accent">
       <div class="kpi-body">
         <div class="kpi-left">
           <span class="kpi-label">{{ label }}</span>
@@ -22,7 +22,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
           </div>
         </div>
 
-        <div class="kpi-icon-box" [style.color]="accent" [style.borderColor]="accent + '2e'" [style.backgroundColor]="accent + '14'">
+        <div class="kpi-icon-box">
           {{ icon }}
         </div>
       </div>
@@ -48,6 +48,8 @@ import { IbcsStatus } from '../../core/models/sop.model';
       overflow: hidden;
       width: 100%;
       height: 100%;
+      border-bottom-color: var(--kpi-accent, var(--tp-brand-primary));
+      border-bottom-color: color-mix(in srgb, var(--kpi-accent, var(--tp-brand-primary)) 40%, transparent);
       padding: clamp(9px, 1.1dvh, 13px) clamp(12px, 1.1vw, 15px);
       border-bottom-width: 2px;
       display: flex;
@@ -66,7 +68,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
       gap: 10px;
     }
     .kpi-left { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-    .kpi-label { font-size: 11px; font-weight: 600; color: var(--text-muted); line-height: 1.2; }
+    .kpi-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); line-height: 1.25; }
     .kpi-value {
       font-size: clamp(18px, 2.4dvh, 24px);
       font-weight: 700;
@@ -75,14 +77,15 @@ import { IbcsStatus } from '../../core/models/sop.model';
       color: var(--text-primary);
       font-variant-numeric: tabular-nums lining-nums;
     }
-    .kpi-value-meta { font-size: clamp(11px, 1.35dvh, 13px); font-weight: 500; color: var(--text-muted); letter-spacing: 0; }
+    .kpi-value-meta { font-size: clamp(11px, 1.35dvh, 13px); font-weight: 500; color: var(--text-secondary); letter-spacing: 0; }
     .kpi-sub {
       display: flex;
       align-items: center;
       gap: 6px;
-      font-size: 11.5px;
+      font-size: 12px;
+      font-weight: 500;
       color: var(--text-secondary);
-      line-height: 1.25;
+      line-height: 1.3;
       flex-wrap: wrap;
     }
     .kpi-delta {
@@ -96,7 +99,10 @@ import { IbcsStatus } from '../../core/models/sop.model';
       width: 32px;
       height: 32px;
       border-radius: 8px;
-      border: 1px solid;
+      border: 1px solid var(--kpi-accent, var(--tp-brand-primary));
+      border-color: color-mix(in srgb, var(--kpi-accent, var(--tp-brand-primary)) 18%, transparent);
+      color: var(--kpi-accent, var(--tp-brand-primary));
+      background-color: color-mix(in srgb, var(--kpi-accent, var(--tp-brand-primary)) 8%, transparent);
       display: grid;
       place-items: center;
       font-size: 13px;
@@ -124,7 +130,7 @@ export class KpiCardComponent implements OnChanges {
   @Input() delta = '';
   @Input() status: IbcsStatus = 'optimal';
   @Input() icon = '◈';
-  @Input() accent = '#10b981';
+  @Input() accent = 'var(--tp-brand-primary, #10b981)';
   @Input() sparkData: number[] = [];
 
   readonly gradId = Math.random().toString(36).slice(2, 8);

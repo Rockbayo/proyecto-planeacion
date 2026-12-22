@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -11,7 +11,7 @@ import { ConfirmModalComponent } from '../../shared/confirm-modal/confirm-modal.
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Desempeño vs. presupuesto y plan de producción, ocupación y temporadas' },
   'balance-sop': { title: 'Balance Oferta vs Plan de Producción', subtitle: 'Proyección biológica en 3 tramos, matriz por variedad, brechas (SKU) y plantillas PER13 / PER52' },
-  'precision-calibracion': { title: 'Calibración & Precisión', subtitle: 'WAPE vigente por tipo de flor (meta IBCS ≤ 18,0%), telemetría GDD e ingesta por cama' },
+  'precision-calibracion': { title: 'Calibración & Precisión', subtitle: 'WAPE vigente por tipo de flor (meta S&OP ≤ 20,0%), telemetría GDD e ingesta por cama' },
   'capacidad-ocupacion': { title: 'Capacidad & Ocupación', subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual' },
   'enraizamiento': { title: 'Enraizamiento', subtitle: 'Control semanal de recepción, plano operativo, clavado real y trasplante' },
   'pedido-mva': { title: 'Abastecimiento MVA', subtitle: 'Gestión de pedidos firmes (+24 sem), ajustes reactivos y conciliación S&OP' },
@@ -25,27 +25,16 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
 @Component({
   selector: 'app-apex-shell',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent],
   template: `
     <div class="apex-shell" [class.collapsed]="collapsed()">
       <!-- Sidebar oscuro Apex (260px -> 72px) -->
       <aside class="apex-sidebar">
         <div class="brand-row">
-          @if (api.brand()?.logo_disponible) {
-            <div class="brand-mark brand-logo-box" [title]="api.brand()?.razon_social || 'Empresa'">
-              <img [src]="api.brand()!.logo_url" alt="Logo Empresa" class="brand-logo-img" />
-            </div>
-          } @else {
-            <div class="brand-mark brand-terraplan" [title]="api.brand()?.razon_social || 'TerraPlan'">
-              <app-terraplan-logo [size]="34" />
-            </div>
-          }
-          @if (!collapsed()) {
-            <div class="brand-text">
-              <span class="brand-name">{{ tenantBrandTitle() }}</span>
-              <span class="brand-sub">{{ tenantBrandSub() }}</span>
-            </div>
-          }
+          <div class="brand-mark brand-terraplan" [title]="api.brand()?.razon_social ? 'TerraPlan S&OP · ' + api.brand()!.razon_social : 'TerraPlan S&OP'">
+            <app-terraplan-logo [variant]="collapsed() ? 'icon' : 'compact'" [size]="collapsed() ? 34 : 28" />
+          </div>
           <button
             type="button"
             class="collapse-pill"
@@ -155,23 +144,20 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
           }
         </nav>
 
-        <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" [title]="collapsed() ? (api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro') : 'Motor S&OP desarrollado por INGOR · Data Science & Demand Planning'">
+        <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" title="Motor S&amp;OP desarrollado por INGOR · Data Science &amp; Demand Planning">
+          <svg viewBox="0 0 64 64" width="15" height="15" aria-hidden="true" style="flex-shrink:0; opacity:0.75;">
+            <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linejoin="round" />
+            <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="4" stroke-linecap="round" />
+            <circle cx="29" cy="17" r="3.4" fill="#EA580C" />
+            <circle cx="17" cy="39" r="3.2" fill="#EA580C" />
+            <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
+          </svg>
           @if (!collapsed()) {
-            <svg viewBox="0 0 64 64" width="14" height="14" aria-hidden="true" style="flex-shrink:0; opacity:0.65;">
-              <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linejoin="round" />
-              <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="4" stroke-linecap="round" />
-              <circle cx="29" cy="17" r="3.4" fill="#EA580C" />
-              <circle cx="17" cy="39" r="3.2" fill="#EA580C" />
-              <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
-            </svg>
-            <div class="sbf-text" style="opacity:0.72;">
+            <div class="sbf-text" style="opacity:0.78;">
               <span class="sbf-title" style="font-size:10px; font-weight:500;">Powered by <strong style="font-weight:600;">INGOR</strong></span>
-              <span class="sbf-sub" style="font-size:9px; opacity:0.75;">Data Science · S&amp;OP</span>
+              <span class="sbf-sub" style="font-size:9px; opacity:0.78;">Data Science · S&amp;OP</span>
             </div>
           }
-          <button type="button" class="theme-mini-btn" (click)="api.toggleTheme()" [title]="api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'">
-            {{ api.darkMode() ? '☀' : '☾' }}
-          </button>
         </div>
       </aside>
 
@@ -194,10 +180,24 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
           </div>
 
           <div class="topbar-right">
+            <button
+              type="button"
+              class="topbar-theme-btn"
+              (click)="api.toggleTheme()"
+              [attr.aria-label]="api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'"
+              [title]="api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'">
+              @if (api.darkMode()) {
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>
+              } @else {
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M13.5 9.8A5.5 5.5 0 0 1 6.2 2.5a5.5 5.5 0 1 0 7.3 7.3Z"/></svg>
+              }
+            </button>
             <div class="topbar-user">
               <div class="avatar">{{ auth.initials() }}</div>
               <span class="u-name" [title]="auth.user()?.nombre || 'Planeación S&OP'">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
-              <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
+              @if (!(auth.user()?.nombre || '').toLowerCase().includes('super admin')) {
+                <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
+              }
               <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">
                 <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M8 1.5v5.5"/><path d="M4.5 3.6a5.5 5.5 0 1 0 7 0"/></svg>
               </button>
@@ -255,20 +255,10 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       width: 34px;
       height: 34px;
       border-radius: 9px;
-      background: #ffffff;
+      background: transparent;
       display: grid;
       place-items: center;
       flex-shrink: 0;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-      &.brand-terraplan { background: transparent; box-shadow: none; }
-    }
-
-    .brand-text {
-      display: flex;
-      flex-direction: column;
-      line-height: 1.1;
-      .brand-name { font-size: 15px; font-weight: 700; color: #ffffff; }
-      .brand-sub { font-size: 10px; letter-spacing: 0.08em; color: var(--apex-sidebar-muted); font-weight: 600; }
     }
 
     .collapse-pill {
@@ -342,11 +332,11 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       }
 
       &.active {
-        background: rgba(16, 185, 129, 0.14);
-        border-left: 3px solid #10b981;
+        background: var(--surface-nav-active);
+        border-left: 3px solid var(--apex-sidebar-primary);
         color: #f8fafc;
         font-weight: 600;
-        .nav-ico { color: #10b981; }
+        .nav-ico { color: var(--apex-sidebar-primary); }
       }
     }
 
@@ -359,7 +349,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     .apex-shell.collapsed {
       .brand-row { justify-content: center; padding: 4px 0 18px; }
       .collapse-pill { right: -14px; top: 14px; }
-      .brand-text, .nav-group-label, .sbf-text { display: none !important; }
+      .nav-group-label, .sbf-text { display: none !important; }
       .sidebar-brand-footer { justify-content: center; flex-direction: column; gap: 8px; padding: 8px 4px; }
       .nav-item {
         justify-content: center;
@@ -518,22 +508,6 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly activeMeta = computed(() => MODULE_META[this.currentPath()] ?? { title: 'Planeación S&OP', subtitle: '' });
   private idleTimer: any = null;
   private heartbeatTimer: any = null;
-  readonly tenantBrandTitle = computed(() => {
-    const sede = (this.auth.user()?.sede_codigo || 'ALL').toUpperCase();
-    const map = this.api.brand()?.sedes_map || {};
-    if (sede !== 'ALL') {
-      return map[sede] || `Finca ${sede}`;
-    }
-    return this.api.brand()?.nombre_comercial || 'TerraPlan';
-  });
-
-  readonly tenantBrandSub = computed(() => {
-    const sede = (this.auth.user()?.sede_codigo || 'ALL').toUpperCase();
-    if (sede !== 'ALL') {
-      return `Sede ${sede} · Planning S&OP`;
-    }
-    return this.api.brand()?.app_title || 'Planning S&OP';
-  });
 
   private readonly resetIdle = () => {
     clearTimeout(this.idleTimer);

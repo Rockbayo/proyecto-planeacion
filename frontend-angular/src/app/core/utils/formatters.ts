@@ -29,16 +29,21 @@ export function fmtSignedInt(value: number | null | undefined): string {
   return '0';
 }
 
+export function roundHalf(n: number): number {
+  const r = Math.round(n * 2) / 2;
+  return r === 0 ? 0 : r;
+}
+
 export function fmtPct(value: number | null | undefined): string {
   const n = toFiniteNumber(value);
   if (n === null) return '0,0%';
-  return `${DEC1_FMT.format(n)}%`;
+  return `${DEC1_FMT.format(roundHalf(n))}%`;
 }
 
 export function fmtDec1(value: number | null | undefined): string {
   const n = toFiniteNumber(value);
   if (n === null) return '0,0';
-  return DEC1_FMT.format(n);
+  return DEC1_FMT.format(roundHalf(n));
 }
 
 export function fmtSem(value: unknown): string {
@@ -88,12 +93,96 @@ export function downloadCsv(content: string, filename: string, bom = true): void
   downloadBlob(new Blob([payload], { type: 'text/csv;charset=utf-8;' }), filename);
 }
 
-export function chartTheme(dark: boolean): { axisClr: string; gridClr: string; labelClr: string; pillBg: string } {
+export function chartTheme(dark: boolean): {
+  axisClr: string;
+  gridClr: string;
+  labelClr: string;
+  pillBg: string;
+  primary: string;
+  dataBlue: string;
+  amber: string;
+  terracota: string;
+  actual: string;
+  plan: string;
+  target: string;
+  positive: string;
+  warn: string;
+  negative: string;
+  grid: string;
+  axis: string;
+  zeroLine: string;
+  tpPrimary: string;
+  tpSecondary: string;
+  tpCap: string;
+  tpSlack: string;
+  tpWarn: string;
+  tpDanger: string;
+  palette: string[];
+  mixPalette: string[];
+  yAxisFormatCompact: (v: number) => string;
+  ySplitLine: { lineStyle: { color: string; type: 'dashed' } };
+  xSplitLine: { show: false };
+  zeroAxisLine: { onZero: true; lineStyle: { color: string; width: number } };
+} {
+  const cssVar = (name: string, fallback: string): string => {
+    if (typeof document === 'undefined') return fallback;
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  };
+  const axis = cssVar('--chart-axis', dark ? '#94a3b8' : '#334155');
+  const grid = cssVar('--chart-grid', 'rgba(148, 163, 184, 0.14)');
+  const zeroLine = cssVar('--chart-zero-line', dark ? 'rgba(255,255,255,0.25)' : 'rgba(15,23,42,0.32)');
+  const actual = dark ? '#f8fafc' : '#0f172a';
+  const tpPrimary = cssVar('--tp-brand-primary', dark ? '#5cb89e' : '#3b7a68');
+  const tpSecondary = cssVar('--tp-series-secondary', dark ? '#9cb4bf' : '#7a96a3');
+  const tpCap = cssVar('--tp-series-cap', dark ? '#cbd5e1' : '#8c969e');
+  const tpSlack = cssVar('--tp-series-slack', dark ? '#2a3330' : '#e2e8e5');
+  const tpWarn = cssVar('--tp-state-warn', dark ? '#ebb359' : '#d99026');
+  const tpDanger = cssVar('--tp-state-danger', dark ? '#e68967' : '#cf6743');
   return {
-    axisClr: dark ? '#8b94a3' : '#1e293b',
-    gridClr: dark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.12)',
+    axisClr: axis,
+    gridClr: grid,
     labelClr: dark ? '#e2e8f0' : '#0f172a',
     pillBg: dark ? 'rgba(10, 26, 22, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+    primary: tpPrimary,
+    dataBlue: tpCap,
+    amber: tpWarn,
+    terracota: tpDanger,
+    actual,
+    plan: tpSecondary,
+    target: tpCap,
+    positive: tpPrimary,
+    warn: tpWarn,
+    negative: tpDanger,
+    grid,
+    axis,
+    zeroLine,
+    tpPrimary,
+    tpSecondary,
+    tpCap,
+    tpSlack,
+    tpWarn,
+    tpDanger,
+    palette: [tpPrimary, tpSecondary, tpCap, tpSlack, '#475569'],
+    mixPalette: [tpPrimary, tpSecondary, tpCap, '#475569', '#64748b'],
+    yAxisFormatCompact: (v: number) =>
+      v === 0 ? '0' : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : `${Math.round(v)}`,
+    ySplitLine: { lineStyle: { color: grid, type: 'dashed' } },
+    xSplitLine: { show: false },
+    zeroAxisLine: { onZero: true, lineStyle: { color: zeroLine, width: 1.5 } },
+  };
+}
+
+export function crispLabelPill(dark: boolean, color?: string): Record<string, any> {
+  return {
+    color: color || (dark ? '#e2e8f0' : '#0f172a'),
+    backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+    borderColor: dark ? '#3f3f46' : '#cbd5e1',
+    borderWidth: 1,
+    borderRadius: 4,
+    padding: [3, 6],
+    shadowBlur: 6,
+    shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
   };
 }
 
@@ -115,17 +204,17 @@ export function crispTooltip(dark: boolean, trigger: 'axis' | 'item' = 'axis'): 
         : Math.max(8, y - boxH - 18);
       return [left, top];
     },
-    backgroundColor: dark ? '#121316' : '#ffffff',
-    borderColor: dark ? '#27272a' : '#e2e8f0',
+    backgroundColor: dark ? 'rgba(18, 19, 22, 0.94)' : 'rgba(15, 23, 42, 0.92)',
+    borderColor: dark ? 'rgba(63, 63, 70, 0.85)' : 'rgba(51, 65, 85, 0.85)',
     borderWidth: 1,
     padding: [8, 12],
     textStyle: {
-      color: dark ? '#f4f4f5' : '#0f172a',
+      color: '#f8fafc',
       fontFamily: 'Geist, Inter, system-ui, -apple-system, sans-serif',
       fontSize: 12,
       fontWeight: 500,
     },
     extraCssText:
-      'box-shadow: var(--shadow-popover); border-radius: 10px; -webkit-font-smoothing: subpixel-antialiased; text-rendering: optimizeLegibility; will-change: auto;',
+      'backdrop-filter: blur(8px); font-variant-numeric: tabular-nums lining-nums; box-shadow: 0 8px 24px -4px rgba(2, 6, 23, 0.38); border-radius: 8px; -webkit-font-smoothing: subpixel-antialiased; text-rendering: optimizeLegibility; will-change: auto;',
   };
 }

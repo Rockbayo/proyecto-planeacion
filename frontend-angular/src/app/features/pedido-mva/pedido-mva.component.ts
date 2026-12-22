@@ -1,10 +1,10 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, fmtInt } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtInt, isNum } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -12,14 +12,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 @Component({
   selector: 'app-pedido-mva',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
     @if (data(); as d) {
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Ventana Congelada (S&OP)" [value]="d.kpis.ventana_congelada" delta="+24 sem · Zona Firme" [subtitle]="'Horizonte regular: ' + d.kpis.ventana_congelada + ' en adelante'" icon="▦" accent="#3b82f6" status="optimal" />
-        <app-kpi-card label="Ritmo Material Vegetal" [value]="fmtInt(d.kpis.ritmo_esq_sem) + ' esq/sem'" delta="Semanal S&OP" [subtitle]="'Base anual: ~' + fmtInt(d.kpis.ritmo_anual_m) + 'M esq/año'" icon="✿" accent="#10b981" status="optimal" />
-        <app-kpi-card label="Ritmo Siembra Semanal" [value]="fmtInt(d.kpis.ritmo_camas_sem) + ' camas/sem'" delta="En Suelo" [subtitle]="'Capacidad: ' + fmtInt(d.kpis.camas_instaladas) + ' camas'" icon="⇄" accent="#64748b" status="optimal" />
-        <app-kpi-card label="Estándar Fitosanitario" [value]="fmtInt(d.kpis.estandar_cama) + ' esq/cama'" delta="46 band. 112" subtitle="Cubre mermas fito, descarte y faltantes" icon="◈" accent="#10b981" status="optimal" />
+        <app-kpi-card label="Ventana Congelada (S&OP)" [value]="d.kpis.ventana_congelada" delta="+24 sem · Zona Firme" [subtitle]="'Horizonte regular: ' + d.kpis.ventana_congelada + ' en adelante'" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+        <app-kpi-card label="Ritmo Material Vegetal" [value]="fmtInt(d.kpis.ritmo_esq_sem) + ' esq/sem'" delta="Semanal S&OP" [subtitle]="'Base anual: ~' + fmtInt(d.kpis.ritmo_anual_m) + 'M esq/año'" icon="✿" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Ritmo Siembra Semanal" [value]="fmtInt(d.kpis.ritmo_camas_sem) + ' camas/sem'" delta="En Suelo" [subtitle]="'Capacidad: ' + fmtInt(d.kpis.camas_instaladas) + ' camas'" icon="⇄" accent="var(--tp-series-secondary)" status="optimal" />
+        <app-kpi-card label="Estándar Fitosanitario" [value]="fmtInt(d.kpis.estandar_cama) + ' esq/cama'" delta="46 band. 112" subtitle="Cubre mermas fito, descarte y faltantes" icon="◈" accent="var(--tp-brand-primary)" status="optimal" />
       </div>
 
       <div class="subtabs-wrap">
@@ -264,7 +265,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td class="num" [style.color]="r['Esquejes'] >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'"><strong>{{ fmtInt(r['Esquejes']) }}</strong></td>
                       <td class="num">{{ fmtInt(r['Camas']) }}</td>
                       <td class="apex-meta-cell">{{ r['Regla'] }}</td>
-                      <td class="apex-meta-cell">{{ r['Estado'] }}</td>
+                      <td class="estado-cell">{{ r['Estado'] }}</td>
                     </tr>
                   }
                 </tbody>
@@ -324,7 +325,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <button type="button" class="apex-btn" (click)="cargarTodo()">Reintentar</button>
       </div>
     } @else {
-      <div class="apex-card loading-box">Cargando Pedido MVA...</div>
+      <div class="apex-card loading-box">Cargando Abastecimiento MVA...</div>
     }
   `,
   styles: [`
@@ -345,6 +346,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 4px;
       app-status-badge { margin-left: 4px; }
     }
+    .estado-cell { color: var(--text-primary); font-size: 12px; font-weight: 600; }
     .mva-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .scroll-body {
@@ -371,13 +373,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       border-radius: 8px; padding: 0 8px; font-size: 12px;
     }
     .apex-btn.soft-primary {
-      background: rgba(16, 185, 129, 0.12);
-      color: #065f46;
-      border-color: rgba(16, 185, 129, 0.42);
+      background: color-mix(in srgb, var(--tp-brand-primary) 12%, transparent);
+      color: var(--tp-brand-primary);
+      border-color: color-mix(in srgb, var(--tp-brand-primary) 42%, transparent);
       font-weight: 700;
-      &:hover:not(:disabled) { background: rgba(16, 185, 129, 0.2); border-color: var(--apex-primary); }
+      &:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--tp-brand-primary) 20%, transparent);
+        border-color: var(--apex-primary);
+      }
     }
-    :host-context([data-theme='dark']) .apex-btn.soft-primary { color: #34d399; }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .empty-prompt { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--apex-muted-fg); font-size: 13px; border: 1px dashed var(--apex-border); border-radius: 8px; padding: 24px; }
@@ -504,9 +508,7 @@ export class PedidoMvaComponent implements OnInit {
     { esquejes: 0, camas: 0 }
   ));
 
-  isNum(v: unknown): boolean {
-    return typeof v === 'number' && Number.isFinite(v);
-  }
+  readonly isNum = isNum;
 
   readonly concFiltered = computed(() => {
     const rows = this.concData()?.registros || [];
@@ -521,8 +523,9 @@ export class PedidoMvaComponent implements OnInit {
   readonly waterfallOpt = computed<EChartsOption>(() => {
     const k = this.concData()?.kpis;
     const dark = this.api.darkMode();
+    this.api.palette();
     if (!k) return {};
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, tpPrimary, tpDanger, tpSecondary, yAxisFormatCompact } = chartTheme(dark);
     const ext = Number(k.ext_esq || 0);
     const canc = -Number(k.canc_esq || 0);
     const net = Number(k.net_esq || 0);
@@ -537,35 +540,31 @@ export class PedidoMvaComponent implements OnInit {
         show: true,
         position: val >= 0 ? ('top' as const) : ('bottom' as const),
         distance: 6,
+        offset: [0, val >= 0 ? -4 : 4],
         fontSize: 10,
         fontWeight: 700,
-        color: dark ? '#e2e8f0' : '#0f172a',
-        backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-        borderColor: dark ? '#3f3f46' : '#cbd5e1',
-        borderWidth: 1,
-        borderRadius: 4,
-        padding: [3, 6],
+        ...crispLabelPill(dark),
         formatter: () => fmtInt(val),
       },
     });
     return {
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+      tooltip: crispTooltip(dark, 'axis'),
       grid: { left: 52, right: 20, top: 32, bottom: 32 },
       xAxis: { type: 'category', data: ['Extemporáneos', 'Cancelaciones', 'Balance Neto'], axisLabel: { color: axisClr, fontSize: 11 } },
       yAxis: {
         type: 'value',
         min: yMin,
         max: yMax,
-        axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`) },
+        axisLabel: { color: axisClr, fontSize: 10, formatter: yAxisFormatCompact },
         splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
       },
       series: [{
         type: 'bar',
         barWidth: 56,
         data: [
-          makeBar(ext, '#10b981'),
-          makeBar(canc, '#ef4444'),
-          makeBar(net, '#3b82f6'),
+          makeBar(ext, tpPrimary),
+          makeBar(canc, tpDanger),
+          makeBar(net, tpSecondary),
         ],
       }],
     };
@@ -697,12 +696,7 @@ export class PedidoMvaComponent implements OnInit {
 
   descargarExcel(tipo: 'mensual' | 'extemporaneo' | 'cancelacion' | 'conciliacion'): void {
     this.api.exportarPedidoExcel(tipo, this.corteBase(), this.semInicioFirme).subscribe(blob => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Pedido_MVA_${tipo}_${this.corteBase()}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `Pedido_MVA_${tipo}_${this.corteBase()}.xlsx`);
     });
   }
 }

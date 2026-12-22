@@ -1,13 +1,14 @@
-import { Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { IbcsStatus } from '../../core/models/sop.model';
 
 @Component({
   selector: 'app-status-badge',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span class="ibcs-badge" [class]="'ibcs-' + status">
+    <span class="ibcs-badge" [class]="'ibcs-' + status" [title]="tooltip || label">
       @if (dot) { <span class="dot"></span> }
-      {{ label }}
+      <span class="ibcs-label">{{ label }}</span>
     </span>
   `,
   styles: [`
@@ -15,12 +16,18 @@ import { IbcsStatus } from '../../core/models/sop.model';
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      max-width: 100%;
       padding: 2px 9px;
       border-radius: var(--apex-radius-pill);
       font-size: 11px;
       font-weight: 600;
       border: 1px solid transparent;
       white-space: nowrap;
+      overflow: hidden;
+    }
+    .ibcs-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .dot {
       width: 6px;
@@ -29,19 +36,19 @@ import { IbcsStatus } from '../../core/models/sop.model';
       background: currentColor;
     }
     .ibcs-optimal {
-      color: #065f46;
-      background: var(--ibcs-optimal-bg);
-      border-color: #10b981;
+      color: var(--state-ok-fg);
+      background: var(--state-ok-bg);
+      border-color: var(--state-ok-border);
     }
     .ibcs-warning {
-      color: #78350f;
-      background: var(--ibcs-warning-bg);
-      border-color: #f59e0b;
+      color: var(--state-warn-fg);
+      background: var(--state-warn-bg);
+      border-color: var(--state-warn-border);
     }
     .ibcs-critical {
-      color: #991b1b;
-      background: var(--ibcs-critical-bg);
-      border-color: var(--ibcs-critical-border);
+      color: var(--state-danger-fg);
+      background: var(--state-danger-bg);
+      border-color: var(--state-danger-border);
     }
     .ibcs-sealed {
       color: var(--ibcs-sealed);
@@ -49,15 +56,9 @@ import { IbcsStatus } from '../../core/models/sop.model';
       border-color: var(--ibcs-sealed-border);
     }
     .ibcs-neutral {
-      color: #334155;
-      background: #f1f5f9;
-      border-color: #94a3b8;
-    }
-    :host-context([data-theme='dark']) {
-      .ibcs-optimal { color: var(--ibcs-optimal); }
-      .ibcs-warning { color: var(--ibcs-warning); border-color: var(--ibcs-warning-border); }
-      .ibcs-critical { color: var(--ibcs-critical); }
-      .ibcs-neutral { color: var(--apex-muted-fg); background: var(--apex-muted); border-color: var(--apex-border); }
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      border-color: var(--border-strong);
     }
   `]
 })
@@ -65,4 +66,5 @@ export class StatusBadgeComponent {
   @Input({ required: true }) label!: string;
   @Input() status: IbcsStatus = 'neutral';
   @Input() dot = false;
+  @Input() tooltip?: string;
 }

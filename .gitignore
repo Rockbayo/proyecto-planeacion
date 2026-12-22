@@ -17,3 +17,9 @@ scratch/*
 !scratch/.gitkeep
 legacy_v1_streamlit.zip
 dist_installer/
+docs/qa/
+*.mp4
+*.mov
+*.webm
+*.avi
+*.mkv

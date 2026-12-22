@@ -22,13 +22,54 @@
   --bg-app: #f3f5f8;
   --bg-surface: #ffffff;
   --bg-subtle: #f8fafc;
+  --surface-canvas: var(--bg-app);
+  --surface-card: var(--bg-surface);
+  --surface-subtle: var(--bg-subtle);
+  --surface-sidebar: var(--apex-sidebar);
+  --surface-nav-active: rgba(16, 185, 129, 0.14);
+  --border-hairline: rgba(15, 23, 42, 0.06);
   --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --text-muted: #64748b;
   --radius-card: 12px;
   --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
   --shadow-popover: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+
+  /* Estados Semánticos (AA legible) */
+  --state-ok-fg: #065f46;
+  --state-ok-bg: #ecfdf5;
+  --state-ok-border: #10b981;
+  --state-warn-fg: #78350f;
+  --state-warn-bg: #fffbeb;
+  --state-warn-border: #f59e0b;
+  --state-danger-fg: #991b1b;
+  --state-danger-bg: #fef2f2;
+  --state-danger-border: #ef4444;
+  --ok-bg: var(--state-ok-bg);
+  --ok-border: var(--state-ok-border);
+  --ok-text: var(--state-ok-fg);
+  --warn-bg: var(--state-warn-bg);
+  --warn-border: var(--state-warn-border);
+  --warn-text: var(--state-warn-fg);
+  --danger-bg: var(--state-danger-bg);
+  --danger-border: var(--state-danger-border);
+  --danger-text: var(--state-danger-fg);
+
+  /* Botones Semánticos (primary / secondary / ghost) */
+  --btn-primary-bg: var(--apex-primary);
+  --btn-primary-fg: #ffffff;
+  --btn-primary-border: var(--apex-primary);
+  --btn-secondary-bg: var(--bg-surface);
+  --btn-secondary-fg: var(--text-primary);
+  --btn-secondary-border: var(--border-subtle);
+  --btn-secondary-hover-bg: var(--bg-subtle);
+  --btn-secondary-hover-border: var(--border-strong);
+  --btn-ghost-bg: transparent;
+  --btn-ghost-fg: var(--text-secondary);
+  --btn-ghost-border: transparent;
+  --btn-ghost-hover-bg: var(--bg-subtle);
 
   /* Alias consolidados --apex-* -> --bg-* / --text-* */
   --apex-bg: var(--bg-app);
@@ -48,25 +89,46 @@
   --apex-sidebar-primary: #10b981;
 
   /* Identidad TerraPlan */
-  --apex-primary: #0e9f6e;
+  --apex-primary: var(--tp-brand-primary);
   --apex-primary-fg: #ffffff;
-  --apex-accent-terracota: #ea580c;
-  --apex-accent-amber: #d97706;
+  --apex-accent-terracota: var(--tp-state-danger);
+  --apex-accent-amber: var(--tp-state-warn);
   --apex-data-blue: #2563eb;
 
   /* Semáforos IBCS */
-  --ibcs-optimal: #0e9f6e;
+  --ibcs-optimal: var(--tp-brand-primary);
   --ibcs-optimal-bg: #ecfdf5;
   --ibcs-optimal-border: #a7f3d0;
-  --ibcs-warning: #d97706;
+  --ibcs-warning: var(--tp-state-warn);
   --ibcs-warning-bg: #fffbeb;
   --ibcs-warning-border: #fde68a;
-  --ibcs-critical: #dc2626;
+  --ibcs-critical: var(--tp-state-danger);
   --ibcs-critical-bg: #fef2f2;
   --ibcs-critical-border: #fecaca;
   --ibcs-sealed: #475569;
   --ibcs-sealed-bg: #f1f5f9;
   --ibcs-sealed-border: #cbd5e1;
+
+  /* Gráficos ECharts IBCS */
+  --chart-actual: #0f172a;
+  --chart-plan: #64748b;
+  --chart-target: #2563eb;
+  --chart-positive: #0e9f6e;
+  --chart-warn: #d97706;
+  --chart-negative: #ea580c;
+  --chart-mix-palette: #0e9f6e, #2563eb, #475569, #0f766e, #6366f1;
+  --chart-grid: rgba(148, 163, 184, 0.14);
+  --chart-axis: #334155;
+  --chart-zero-line: rgba(15, 23, 42, 0.32);
+
+  /* Paleta Canónica TerraPlan — Default: Salvia & Piedra */
+  --tp-brand-primary: #3b7a68;
+  --tp-series-primary: var(--tp-brand-primary);
+  --tp-series-secondary: #7a96a3;
+  --tp-series-cap: #8c969e;
+  --tp-series-slack: #e2e8e5;
+  --tp-state-warn: #d99026;
+  --tp-state-danger: #cf6743;
 }
 
 [data-theme='dark'] {
@@ -74,12 +136,53 @@
   --bg-app: #09090b;
   --bg-surface: #121316;
   --bg-subtle: #1b1d22;
+  --surface-canvas: var(--bg-app);
+  --surface-card: var(--bg-surface);
+  --surface-subtle: var(--bg-subtle);
+  --surface-sidebar: var(--apex-sidebar);
+  --surface-nav-active: rgba(16, 185, 129, 0.14);
+  --border-hairline: rgba(255, 255, 255, 0.06);
   --border-subtle: #27272a;
+  --border-strong: #3f3f46;
   --text-primary: #f4f4f5;
   --text-secondary: #a1a1aa;
   --text-muted: #71717a;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
   --shadow-popover: 0 12px 28px -4px rgba(0, 0, 0, 0.55);
+
+  /* Estados Semánticos (Dark Edition) */
+  --state-ok-fg: #34d399;
+  --state-ok-bg: rgba(16, 185, 129, 0.16);
+  --state-ok-border: rgba(16, 185, 129, 0.42);
+  --state-warn-fg: #fbbf24;
+  --state-warn-bg: rgba(245, 158, 11, 0.16);
+  --state-warn-border: rgba(245, 158, 11, 0.42);
+  --state-danger-fg: #f87171;
+  --state-danger-bg: rgba(239, 68, 68, 0.16);
+  --state-danger-border: rgba(239, 68, 68, 0.42);
+  --ok-bg: var(--state-ok-bg);
+  --ok-border: var(--state-ok-border);
+  --ok-text: var(--state-ok-fg);
+  --warn-bg: var(--state-warn-bg);
+  --warn-border: var(--state-warn-border);
+  --warn-text: var(--state-warn-fg);
+  --danger-bg: var(--state-danger-bg);
+  --danger-border: var(--state-danger-border);
+  --danger-text: var(--state-danger-fg);
+
+  /* Botones Semánticos (Dark Edition) */
+  --btn-primary-bg: var(--apex-primary);
+  --btn-primary-fg: #ffffff;
+  --btn-primary-border: var(--apex-primary);
+  --btn-secondary-bg: var(--bg-surface);
+  --btn-secondary-fg: var(--text-primary);
+  --btn-secondary-border: var(--border-subtle);
+  --btn-secondary-hover-bg: var(--bg-subtle);
+  --btn-secondary-hover-border: var(--border-strong);
+  --btn-ghost-bg: transparent;
+  --btn-ghost-fg: var(--text-secondary);
+  --btn-ghost-border: transparent;
+  --btn-ghost-hover-bg: var(--bg-subtle);
 
   --apex-bg: var(--bg-app);
   --apex-card: var(--bg-surface);
@@ -94,26 +197,91 @@
   --apex-sidebar-muted: #71717a;
   --apex-sidebar-accent: #181a20;
   --apex-sidebar-border: #27272a;
-  --apex-sidebar-primary: #10b981;
+  --apex-sidebar-primary: var(--tp-brand-primary);
 
-  --apex-primary: #10b981;
+  --apex-primary: var(--tp-brand-primary);
   --apex-primary-fg: #ffffff;
-  --apex-accent-terracota: #ea580c;
-  --apex-accent-amber: #d97706;
+  --apex-accent-terracota: var(--tp-state-danger);
+  --apex-accent-amber: var(--tp-state-warn);
   --apex-data-blue: #3b82f6;
 
-  --ibcs-optimal: #10b981;
+  --ibcs-optimal: var(--tp-brand-primary);
   --ibcs-optimal-bg: rgba(16, 185, 129, 0.14);
   --ibcs-optimal-border: rgba(16, 185, 129, 0.35);
-  --ibcs-warning: #f59e0b;
+  --ibcs-warning: var(--tp-state-warn);
   --ibcs-warning-bg: rgba(245, 158, 11, 0.14);
   --ibcs-warning-border: rgba(245, 158, 11, 0.35);
-  --ibcs-critical: #ef4444;
+  --ibcs-critical: var(--tp-state-danger);
   --ibcs-critical-bg: rgba(239, 68, 68, 0.14);
   --ibcs-critical-border: rgba(239, 68, 68, 0.35);
   --ibcs-sealed: #a1a1aa;
   --ibcs-sealed-bg: rgba(161, 161, 170, 0.14);
   --ibcs-sealed-border: rgba(161, 161, 170, 0.3);
+
+  /* Gráficos ECharts IBCS (Dark Edition) */
+  --chart-actual: #f8fafc;
+  --chart-plan: #94a3b8;
+  --chart-target: #60a5fa;
+  --chart-positive: #10b981;
+  --chart-warn: #fbbf24;
+  --chart-negative: #fb923c;
+  --chart-mix-palette: #10b981, #60a5fa, #475569, #0f766e, #6366f1;
+  --chart-grid: rgba(148, 163, 184, 0.14);
+  --chart-axis: #94a3b8;
+  --chart-zero-line: rgba(255, 255, 255, 0.25);
+
+  /* Paleta Canónica TerraPlan — Default: Salvia & Piedra (Dark Edition) */
+  --tp-brand-primary: #5cb89e;
+  --tp-series-primary: var(--tp-brand-primary);
+  --tp-series-secondary: #9cb4bf;
+  --tp-series-cap: #cbd5e1;
+  --tp-series-slack: #2a3330;
+  --tp-state-warn: #ebb359;
+  --tp-state-danger: #e68967;
+}
+
+/* Paleta: Oliva & Arena */
+:root[data-palette='oliva'],
+[data-theme='light'][data-palette='oliva'] {
+  --tp-brand-primary: #5c7a52;
+  --tp-series-primary: var(--tp-brand-primary);
+  --tp-series-secondary: #a39883;
+  --tp-series-cap: #6f776e;
+  --tp-series-slack: #eae7e0;
+  --tp-state-warn: #d49a3a;
+  --tp-state-danger: #c9623e;
+}
+
+[data-theme='dark'][data-palette='oliva'] {
+  --tp-brand-primary: #85a879;
+  --tp-series-primary: var(--tp-brand-primary);
+  --tp-series-secondary: #c2b7a3;
+  --tp-series-cap: #a4ada3;
+  --tp-series-slack: #32302b;
+  --tp-state-warn: #e6b560;
+  --tp-state-danger: #e38564;
+}
+
+/* Paleta: Botánica Mineral */
+:root[data-palette='botanica'],
+[data-theme='light'][data-palette='botanica'] {
+  --tp-brand-primary: #2e8577;
+  --tp-series-primary: var(--tp-brand-primary);
+  --tp-series-secondary: #687d8c;
+  --tp-series-cap: #7b93a8;
+  --tp-series-slack: #dde3e6;
+  --tp-state-warn: #d9922b;
+  --tp-state-danger: #d46941;
+}
+
+[data-theme='dark'][data-palette='botanica'] {
+  --tp-brand-primary: #4fb3a3;
+  --tp-series-primary: var(--tp-brand-primary);
+  --tp-series-secondary: #97aab8;
+  --tp-series-cap: #a6bac9;
+  --tp-series-slack: #2d363d;
+  --tp-state-warn: #edb055;
+  --tp-state-danger: #eb8c67;
 }
 
 @media (max-width: 1024px) {

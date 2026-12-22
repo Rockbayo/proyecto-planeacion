@@ -1,10 +1,10 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -12,6 +12,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 @Component({
   selector: 'app-curvas',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
 
@@ -24,25 +25,25 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       @if (data(); as d) {
         <div class="apex-kpi-grid">
           @if (tab() === 'analisis') {
-            <app-kpi-card label="Ciclos Totales" [value]="fmtInt(analisisKpis().ciclos) + ' lotes'" [delta]="analisisKpis().scope" subtitle="Lotes cosechados evaluados" icon="▦" accent="#64748b" status="optimal" />
-            <app-kpi-card label="Plantas Sembradas" [value]="fmtInt(analisisKpis().plantas)" [delta]="analisisKpis().scope" subtitle="Total plantas en suelo" icon="✿" accent="#3b82f6" status="optimal" />
-            <app-kpi-card label="Tallos Cosechados" [value]="fmtInt(analisisKpis().tallos)" [delta]="analisisKpis().scope" subtitle="Producción comercial efectiva" icon="◈" accent="#10b981" status="optimal" />
-            <app-kpi-card label="Aprovechamiento &amp; Ciclo" [value]="fmtDec1(analisisKpis().aprov_pct) + '%'" [delta]="'Inicio ' + analisisKpis().dia_inicio + 'd · Pico ' + analisisKpis().dia_pico + 'd'" [subtitle]="analisisKpis().nota" icon="⇄" accent="#10b981" status="optimal" />
+            <app-kpi-card label="Ciclos Totales" [value]="fmtInt(analisisKpis().ciclos) + ' lotes'" [delta]="analisisKpis().scope" subtitle="Lotes cosechados evaluados" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+            <app-kpi-card label="Plantas Sembradas" [value]="fmtInt(analisisKpis().plantas)" [delta]="analisisKpis().scope" subtitle="Total plantas en suelo" icon="✿" accent="var(--tp-series-secondary)" status="optimal" />
+            <app-kpi-card label="Tallos Cosechados" [value]="fmtInt(analisisKpis().tallos)" [delta]="analisisKpis().scope" subtitle="Producción comercial efectiva" icon="◈" accent="var(--tp-brand-primary)" status="optimal" />
+            <app-kpi-card label="Aprovechamiento &amp; Ciclo" [value]="fmtDec1(analisisKpis().aprov_pct) + '%'" [delta]="'Inicio ' + analisisKpis().dia_inicio + 'd · Pico ' + analisisKpis().dia_pico + 'd'" [subtitle]="analisisKpis().nota" icon="⇄" accent="var(--tp-brand-primary)" status="optimal" />
           } @else if (tab() === 'labores') {
-            <app-kpi-card label="Semana Operativa" [value]="d.labores?.semana || '-'" delta="Campo Activo" subtitle="Programación semanal de labores" icon="▦" accent="#3b82f6" status="optimal" />
-            <app-kpi-card label="Camas Desbotone" [value]="fmtInt(d.labores?.desbotone?.length || 0)" delta="Programadas" subtitle="Sábana de desbotone semanal" icon="✿" accent="#10b981" status="optimal" />
-            <app-kpi-card label="Camas Arranque" [value]="fmtInt(d.labores?.arranques?.length || 0)" delta="Erradicación" subtitle="Camas en cierre de ciclo" icon="⇄" accent="#f59e0b" status="warning" />
-            <app-kpi-card label="Plantas en Arranque" [value]="fmtInt(plantasArranque())" delta="Población" subtitle="Plantas a erradicar esta semana" icon="◈" accent="#10b981" status="optimal" />
+            <app-kpi-card label="Semana Operativa" [value]="d.labores?.semana || '-'" delta="Campo Activo" subtitle="Programación semanal de labores" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+            <app-kpi-card label="Camas Desbotone" [value]="fmtInt(d.labores?.desbotone?.length || 0)" delta="Programadas" subtitle="Sábana de desbotone semanal" icon="✿" accent="var(--tp-brand-primary)" status="optimal" />
+            <app-kpi-card label="Camas Arranque" [value]="fmtInt(d.labores?.arranques?.length || 0)" delta="Erradicación" subtitle="Camas en cierre de ciclo" icon="⇄" accent="var(--tp-state-warn)" status="warning" />
+            <app-kpi-card label="Plantas en Arranque" [value]="fmtInt(plantasArranque())" delta="Población" subtitle="Plantas a erradicar esta semana" icon="◈" accent="var(--tp-brand-primary)" status="optimal" />
           } @else if (tab() === 'perdidas') {
-            <app-kpi-card label="Pérdidas Totales" [value]="fmtInt(d.perdidas?.total_perdidas) + ' tll'" [delta]="fmtDec1(d.perdidas?.pct_sobre_plantas) + '% sobre plantas'" subtitle="Descartes registrados en piloto" icon="◈" accent="#ef4444" status="warning" />
-            <app-kpi-card label="Causa Principal" [value]="d.perdidas?.causas?.[0]?.causa || '-'" [delta]="fmtInt(d.perdidas?.causas?.[0]?.tallos || 0) + ' tll'" [subtitle]="fmtDec1(d.perdidas?.causas?.[0]?.pct_perdida || 0) + '% de las pérdidas'" icon="✿" accent="#f59e0b" status="warning" />
-            <app-kpi-card label="Lotes Auditados" [value]="fmtInt(d.analisis?.kpis?.ciclos)" delta="Camas Piloto" subtitle="Registros con trazabilidad" icon="▦" accent="#3b82f6" status="optimal" />
-            <app-kpi-card label="Aprovechamiento Neto" [value]="fmtDec1(d.analisis?.kpis?.aprov_pct) + '%'" delta="Tallos / Planta" subtitle="Rendimiento comercial neto" icon="⇄" accent="#10b981" status="optimal" />
+            <app-kpi-card label="Pérdidas Totales" [value]="fmtInt(d.perdidas?.total_perdidas) + ' tll'" [delta]="fmtDec1(d.perdidas?.pct_sobre_plantas) + '% sobre plantas'" subtitle="Descartes registrados en piloto" icon="◈" accent="var(--tp-state-danger)" status="warning" />
+            <app-kpi-card label="Causa Principal" [value]="d.perdidas?.causas?.[0]?.causa || '-'" [delta]="fmtInt(d.perdidas?.causas?.[0]?.tallos || 0) + ' tll'" [subtitle]="fmtDec1(d.perdidas?.causas?.[0]?.pct_perdida || 0) + '% de las pérdidas'" icon="✿" accent="var(--tp-state-warn)" status="warning" />
+            <app-kpi-card label="Lotes Auditados" [value]="fmtInt(d.analisis?.kpis?.ciclos)" delta="Camas Piloto" subtitle="Registros con trazabilidad" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+            <app-kpi-card label="Aprovechamiento Neto" [value]="fmtDec1(d.analisis?.kpis?.aprov_pct) + '%'" delta="Tallos / Planta" subtitle="Rendimiento comercial neto" icon="⇄" accent="var(--tp-brand-primary)" status="optimal" />
           } @else {
-            <app-kpi-card label="Variedades Filtradas" [value]="fmtInt(catalogoFiltrado().length)" [delta]="'de ' + fmtInt(d.total_variedades) + ' analizadas'" [subtitle]="'Catálogo maestro: ' + fmtInt(d.total_catalogo || 0)" icon="✿" accent="#10b981" status="optimal" />
-            <app-kpi-card label="Ciclo Promedio" [value]="fmtDec1(promedios().ciclo) + ' d'" delta="Días de vida" [subtitle]="'Corte luz prom: ' + fmtDec1(promedios().corte) + ' d'" icon="▦" accent="#3b82f6" status="optimal" />
-            <app-kpi-card label="Inicio / Pico Prom." [value]="fmtDec1(promedios().inicio) + 'd / ' + fmtDec1(promedios().pico) + 'd'" delta="Ventana floral" [subtitle]="'Desbotone prom: ' + fmtDec1(promedios().desb) + ' d'" icon="◈" accent="#a855f7" status="optimal" />
-            <app-kpi-card label="Aprovechamiento Prom." [value]="fmtDec1(promedios().aprov) + '%'" delta="Calibrado SQLite" subtitle="Promedio del subconjunto activo" icon="⇄" accent="#10b981" status="optimal" />
+            <app-kpi-card label="Variedades Filtradas" [value]="fmtInt(catalogoFiltrado().length)" [delta]="'de ' + fmtInt(d.total_variedades) + ' analizadas'" [subtitle]="'Catálogo maestro: ' + fmtInt(d.total_catalogo || 0)" icon="✿" accent="var(--tp-brand-primary)" status="optimal" />
+            <app-kpi-card label="Ciclo Promedio" [value]="fmtDec1(promedios().ciclo) + ' d'" delta="Días de vida" [subtitle]="'Corte luz prom: ' + fmtDec1(promedios().corte) + ' d'" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+            <app-kpi-card label="Inicio / Pico Prom." [value]="fmtDec1(promedios().inicio) + 'd / ' + fmtDec1(promedios().pico) + 'd'" delta="Ventana floral" [subtitle]="'Desbotone prom: ' + fmtDec1(promedios().desb) + ' d'" icon="◈" accent="var(--tp-series-secondary)" status="optimal" />
+            <app-kpi-card label="Aprovechamiento Prom." [value]="fmtDec1(promedios().aprov) + '%'" delta="Calibrado SQLite" subtitle="Promedio del subconjunto activo" icon="⇄" accent="var(--tp-brand-primary)" status="optimal" />
           }
         </div>
 
@@ -404,7 +405,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
   `,
   styles: [`
-    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; overflow: hidden; }
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .subtabs-wrap {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
@@ -418,17 +419,17 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     }
     .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
-    .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1; min-height: 0; overflow: hidden; }
+    .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1; min-height: 0; }
     .toolbar-card { padding: clamp(6px, 0.8dvh, 8px) 14px; flex-shrink: 0; }
     .fld-inline {
       display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
     }
     .full-card {
       padding: clamp(8px, 1dvh, 10px) 14px; display: flex; flex-direction: column;
-      flex: 1; min-height: 0; overflow: hidden;
+      flex: 1; min-height: clamp(260px, 40dvh, 520px);
       @media (max-width: 960px) { height: auto; max-height: 70vh; }
     }
-    .auto-card { padding: 10px 14px; overflow: hidden; }
+    .auto-card { padding: 10px 14px; }
     .scroll-body {
       flex: 1; min-height: 0; overflow-y: auto;
       thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
@@ -454,14 +455,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
     .click-row { cursor: pointer; }
     .num-inp { width: 64px; text-align: right; }
-    .sel-row { background: rgba(59, 130, 246, 0.14); }
+    .sel-row { background: color-mix(in srgb, var(--tp-series-secondary) 14%, transparent); }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .aprov-bar-wrap { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums lining-nums; }
     .aprov-track { flex: 1; height: 7px; border-radius: 999px; background: var(--apex-muted); overflow: hidden; }
     .aprov-fill { height: 100%; background: var(--ibcs-optimal); border-radius: 999px; }
-    .aprov-fill.warn { background: #f59e0b; }
+    .aprov-fill.warn { background: var(--tp-state-warn); }
     .grid-perdidas {
       display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 16px; min-width: 0; flex: 1; min-height: 0;
       @media (max-width: 1100px) { grid-template-columns: 1fr; }
@@ -637,7 +638,8 @@ export class CurvasComponent implements OnInit {
   readonly analisisChart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
-    const { axisClr, gridClr } = chartTheme(dark);
+    this.api.palette();
+    const { axisClr, gridClr, target, positive, warn, negative, tpCap } = chartTheme(dark);
 
     if (this.vistaAnalisis() === 'variedad') {
       const sel = this.selected();
@@ -646,20 +648,20 @@ export class CurvasComponent implements OnInit {
       const curvaData: number[] = rv?.curva?.length ? rv.curva : sel.curva;
       const d0 = Number(rv?.dia_inicio || sel.dia_inicio || 0);
       return {
-        tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+        tooltip: crispTooltip(dark, 'axis'),
         grid: { left: 48, right: 16, top: 24, bottom: 24 },
         xAxis: { type: 'category', data: Array.from({ length: curvaData.length }, (_, i) => `Día ${d0 + i}`), axisLabel: { color: axisClr } },
         yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
-        series: [{ name: sel.nombre, type: 'line', smooth: 0.25, symbolSize: 6, itemStyle: { color: '#ea580c' }, lineStyle: { width: 2.5 }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => Number(p.value || 0) > 0 ? `${p.value}%` : '' }, data: curvaData }],
+        series: [{ name: sel.nombre, type: 'line', smooth: 0.25, symbolSize: 6, itemStyle: { color: negative }, lineStyle: { width: 2.5 }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => Number(p.value || 0) > 0 ? `${p.value}%` : '' }, data: curvaData }],
       };
     }
 
     const dias: number[] = d?.analisis?.dias_eje || [];
     const cf: Record<string, number[]> = d?.analisis?.curvas_flor || {};
     if (!dias.length) return {};
-    const palette: Record<string, string> = { Cushion: dark ? '#3b82f6' : '#1e3a8a', Daisy: '#d97706', Novelty: '#10b981' };
+    const palette: Record<string, string> = { Cushion: target, Daisy: warn, Novelty: positive };
     return {
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+      tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 48, right: 16, top: 28, bottom: 34 },
       xAxis: { type: 'category', data: dias.map(dv => `${dv}`), name: 'Días de Vida (desde siembra)', nameLocation: 'middle', nameGap: 20, nameTextStyle: { color: axisClr, fontSize: 10.5 }, axisLabel: { color: axisClr } },
@@ -673,8 +675,8 @@ export class CurvasComponent implements OnInit {
           connectNulls: false,
           symbol: 'circle',
           symbolSize: 6,
-          lineStyle: { width: 2, color: palette[fl] || '#8b5cf6' },
-          itemStyle: { color: palette[fl] || '#8b5cf6' },
+          lineStyle: { width: 2, color: palette[fl] || tpCap },
+          itemStyle: { color: palette[fl] || tpCap },
           data: cf[fl],
         })),
     };
@@ -683,8 +685,9 @@ export class CurvasComponent implements OnInit {
   readonly perdidasChart = computed<EChartsOption>(() => {
     const causas: any[] = this.data()?.perdidas?.causas || [];
     const dark = this.api.darkMode();
+    this.api.palette();
     if (!causas.length) return {};
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, warn, negative, yAxisFormatCompact } = chartTheme(dark);
     const acumData = causas.map((c) => Number(c.acum_pct || 0));
     const maxLost = Math.max(...causas.map((c) => Number(c.tallos || 0)), 1);
     const yMaxLost = Math.ceil((maxLost * 1.2) / 2000) * 2000;
@@ -702,7 +705,7 @@ export class CurvasComponent implements OnInit {
           type: 'value',
           min: 0,
           max: yMaxLost,
-          axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => (v === 0 ? '0' : v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`) },
+          axisLabel: { color: axisClr, fontSize: 10, formatter: yAxisFormatCompact },
           splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
         },
         {
@@ -718,7 +721,7 @@ export class CurvasComponent implements OnInit {
           name: 'Tallos perdidos',
           type: 'bar',
           barMaxWidth: 28,
-          itemStyle: { color: '#d97706', borderRadius: [4, 4, 0, 0] },
+          itemStyle: { color: warn, borderRadius: [4, 4, 0, 0] },
           label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Number(p.value || 0) >= 1000 ? (Number(p.value) / 1000).toFixed(1) + 'k' : p.value}` },
           data: causas.map((c) => Number(c.tallos || 0)),
         },
@@ -729,8 +732,8 @@ export class CurvasComponent implements OnInit {
           smooth: 0.2,
           symbol: 'circle',
           symbolSize: 5,
-          itemStyle: { color: '#ea580c' },
-          lineStyle: { width: 2, color: '#ea580c' },
+          itemStyle: { color: negative },
+          lineStyle: { width: 2, color: negative },
           data: acumData,
         },
       ],
@@ -745,7 +748,7 @@ export class CurvasComponent implements OnInit {
         switchMap(({ desde, hasta }) =>
           this.api.getCurvas(undefined, undefined, desde || undefined, hasta || undefined).pipe(
             catchError(() => {
-              this.errorMsg.set('No se pudo cargar el módulo de curvas. Verifica que el backend FastAPI esté activo.');
+              this.errorMsg.set('No se pudo cargar Curvas Fenológicas. Verifica que el backend FastAPI esté activo.');
               return of(null);
             }),
           ),
@@ -832,7 +835,7 @@ export class CurvasComponent implements OnInit {
     if (!rows.length) return;
     const hdr = 'Nombre,Flor,Color,Ciclos,Dia_Inicio,Dia_Pico,Dias_Desb,Corte_Luz,Dias_Ciclo,Aprov_Pct\n';
     const body = rows.map((v: any) => `${v.nombre},${v.flor},${v.color},${v.ciclos_analizados},${v.dia_inicio},${v.dia_pico},${v.dias_desb},${v.corte_luz},${v.dias_ciclo},${v.aprov_pp_pct}`).join('\n');
-    this.downloadCsv(hdr + body, 'variedades_analizadas_calibracion.csv');
+    downloadCsv(hdr + body, 'variedades_analizadas_calibracion.csv', true);
   }
 
   exportLaboresCsv(): void {
@@ -840,16 +843,6 @@ export class CurvasComponent implements OnInit {
     if (!rows.length) return;
     const cols = Object.keys(rows[0]);
     const csv = [cols.join(','), ...rows.map((r: any) => cols.map(c => `"${String(r[c] ?? '')}"`).join(','))].join('\n');
-    this.downloadCsv(csv, `labores_${this.laborTab()}.csv`);
-  }
-
-  private downloadCsv(content: string, filename: string): void {
-    const blob = new Blob(['\ufeff' + content], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(csv, `labores_${this.laborTab()}.csv`, true);
   }
 }

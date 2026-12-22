@@ -1,17 +1,18 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, downloadBlob, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, isNum } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
 @Component({
   selector: 'app-actas',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent],
   template: `
     @if (msg()) {
@@ -24,18 +25,18 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       @if (tab() === 'plan') {
         @if (kpisPlanActivos(); as kp) {
           <div class="apex-kpi-grid">
-            <app-kpi-card label="Semanas en Plan" [value]="fmtInt(kp.num_semanas)" [delta]="grafHorizonte() === 'actual' ? 'Desde S' + d.sem_actual_num + '+' : 'Histórico'" [subtitle]="'Rango: S' + kp.semana_min + ' a S' + kp.semana_max" icon="▦" accent="#3b82f6" status="optimal" />
-            <app-kpi-card label="Plan de Producción (Pedidos)" [value]="fmtInt(kp.total_pedidos)" delta="Solicitado" subtitle="Requerimiento comercial" icon="✿" accent="#64748b" status="optimal" />
-            <app-kpi-card label="Capacidad Aprobada" [value]="fmtInt(kp.total_capacidad)" delta="Finca Viable" [subtitle]="'San Valentín: ' + fmtInt(kp.sv_capacidad) + ' tallos'" icon="⇄" accent="#10b981" status="optimal" />
-            <app-kpi-card label="Variación vs Pedido" [value]="fmtSignedInt(kp.variacion)" [delta]="kp.variacion >= 0 ? 'Superávit (+)' : 'Déficit (-)'" [subtitle]="'Alineación: ' + fmtPct(kp.cumplimiento_pct)" icon="◈" [accent]="kp.variacion >= 0 ? '#10b981' : '#ef4444'" [status]="kp.variacion >= 0 ? 'optimal' : 'critical'" />
+            <app-kpi-card label="Semanas en Plan" [value]="fmtInt(kp.num_semanas)" [delta]="grafHorizonte() === 'actual' ? 'Desde S' + d.sem_actual_num + '+' : 'Histórico'" [subtitle]="'Rango: S' + kp.semana_min + ' a S' + kp.semana_max" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+            <app-kpi-card label="Plan de Producción (Pedidos)" [value]="fmtInt(kp.total_pedidos)" delta="Solicitado" subtitle="Requerimiento comercial" icon="✿" accent="var(--tp-series-secondary)" status="optimal" />
+            <app-kpi-card label="Capacidad Aprobada" [value]="fmtInt(kp.total_capacidad)" delta="Finca Viable" [subtitle]="'San Valentín: ' + fmtInt(kp.sv_capacidad) + ' tallos'" icon="⇄" accent="var(--tp-brand-primary)" status="optimal" />
+            <app-kpi-card label="Variación vs Pedido" [value]="fmtSignedInt(kp.variacion)" [delta]="kp.variacion >= 0 ? 'Superávit (+)' : 'Déficit (-)'" [subtitle]="'Alineación: ' + fmtPct(kp.cumplimiento_pct)" icon="◈" [accent]="kp.variacion >= 0 ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="kp.variacion >= 0 ? 'optimal' : 'critical'" />
           </div>
         }
       } @else {
         <div class="apex-kpi-grid">
-          <app-kpi-card label="Temporada Activa" [value]="tempSel()" [delta]="fmtInt(d.mva.kpis.temporadas_count) + ' temporadas'" subtitle="EVERYDAY, FALL, XMASS" icon="◈" accent="#8b5cf6" status="optimal" />
-          <app-kpi-card label="Variedades en Temporada" [value]="fmtInt(mvaTempRows().length)" [delta]="mvaResumenFlores().length + ' flores'" subtitle="Mezclas comerciales activas" icon="▦" accent="#10b981" status="optimal" />
-          <app-kpi-card label="Integridad de Mezclas" [value]="mvaDesbalancesCount() === 0 ? '100% Equilibrado' : fmtInt(mvaDesbalancesCount()) + ' desbalances'" [delta]="mvaDesbalancesCount() === 0 ? 'OK' : 'Revisar'" subtitle="Sumas por Flor/Color = 100%" icon="⇄" [accent]="mvaDesbalancesCount() === 0 ? '#10b981' : '#f59e0b'" [status]="mvaDesbalancesCount() === 0 ? 'optimal' : 'warning'" />
-          <app-kpi-card label="Grupos Flor · Color" [value]="fmtInt(mvaResumenColores().length)" delta="Validados" subtitle="Combinaciones en temporada" icon="✿" accent="#3b82f6" status="optimal" />
+          <app-kpi-card label="Temporada Activa" [value]="tempSel()" [delta]="fmtInt(d.mva.kpis.temporadas_count) + ' temporadas'" subtitle="EVERYDAY, FALL, XMASS" icon="◈" accent="var(--tp-series-cap)" status="optimal" />
+          <app-kpi-card label="Variedades en Temporada" [value]="fmtInt(mvaTempRows().length)" [delta]="mvaResumenFlores().length + ' flores'" subtitle="Mezclas comerciales activas" icon="▦" accent="var(--tp-brand-primary)" status="optimal" />
+          <app-kpi-card label="Integridad de Mezclas" [value]="mvaDesbalancesCount() === 0 ? '100% Equilibrado' : fmtInt(mvaDesbalancesCount()) + ' desbalances'" [delta]="mvaDesbalancesCount() === 0 ? 'OK' : 'Revisar'" subtitle="Sumas por Flor/Color = 100%" icon="⇄" [accent]="mvaDesbalancesCount() === 0 ? 'var(--tp-brand-primary)' : 'var(--tp-state-warn)'" [status]="mvaDesbalancesCount() === 0 ? 'optimal' : 'warning'" />
+          <app-kpi-card label="Grupos Flor · Color" [value]="fmtInt(mvaResumenColores().length)" delta="Validados" subtitle="Combinaciones en temporada" icon="✿" accent="var(--tp-series-secondary)" status="optimal" />
         </div>
       }
 
@@ -331,7 +332,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
-      <div class="apex-card loading-box">Cargando Actas y Plan Aprobado...</div>
+      <div class="apex-card loading-box">Cargando Plan Maestro &amp; MVA...</div>
     }
   `,
   styles: [`
@@ -362,17 +363,15 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
     .mva-temp-seg button.active {
-      background: rgba(16, 185, 129, 0.14);
-      color: #065f46;
-      border-color: rgba(16, 185, 129, 0.48);
+      background: color-mix(in srgb, var(--tp-brand-primary) 14%, transparent);
+      color: var(--tp-brand-primary);
+      border-color: color-mix(in srgb, var(--tp-brand-primary) 48%, transparent);
       font-weight: 700;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
     }
-    :host-context([data-theme='dark']) .mva-temp-seg button.active { color: #34d399; }
-    .ok-tot { color: #065f46; font-weight: 700; }
-    :host-context([data-theme='dark']) .ok-tot { color: #34d399; }
+    .ok-tot { color: var(--tp-brand-primary); font-weight: 700; }
     .click-row { cursor: pointer; }
-    .sel-row { background: rgba(59, 130, 246, 0.14); }
+    .sel-row { background: color-mix(in srgb, var(--tp-series-secondary) 14%, transparent); }
     .mini-clear {
       margin-left: 8px; border: 1px solid var(--apex-border); background: var(--apex-muted);
       color: var(--apex-fg); border-radius: 4px; padding: 1px 6px; font-size: 11px; cursor: pointer;
@@ -544,9 +543,7 @@ export class ActasComponent implements OnInit {
     }
   }
 
-  isNum(v: unknown): boolean {
-    return typeof v === 'number' && Number.isFinite(v);
-  }
+  readonly isNum = isNum;
 
   readonly mvaResumenColores = computed(() => {
     this.mvaTick();
@@ -587,15 +584,16 @@ export class ActasComponent implements OnInit {
   readonly chartOpt = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
+    this.api.palette();
     if (!d) return {};
     let rows = d.grafica || [];
     if (this.grafHorizonte() === 'actual' && d.sem_actual_num) {
       const filt = rows.filter((x: any) => x.semana >= d.sem_actual_num);
       if (filt.length) rows = filt;
     }
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, tpSecondary, tpCap, yAxisFormatCompact } = chartTheme(dark);
     return {
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+      tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 48, right: 16, top: 28, bottom: 26 },
       xAxis: {
@@ -605,12 +603,12 @@ export class ActasComponent implements OnInit {
       },
       yAxis: {
         type: 'value',
-        axisLabel: { color: axisClr, fontSize: 10, formatter: (v: number) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`) },
+        axisLabel: { color: axisClr, fontSize: 10, formatter: yAxisFormatCompact },
         splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
       },
       series: [
-        { name: 'Plan de Producción (Pedidos)', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: dark ? '#94a3b8' : '#3a506b', width: 2, type: 'dashed' }, data: rows.map((x: any) => x.pedidos) },
-        { name: 'Capacidad Aprobada', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: '#ea580c', width: 2.5 }, areaStyle: { opacity: 0.14, color: '#ea580c' }, data: rows.map((x: any) => x.capacidad) },
+        { name: 'Plan de Producción (Pedidos)', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: tpSecondary, width: 2, type: 'dashed' }, data: rows.map((x: any) => x.pedidos) },
+        { name: 'Capacidad Aprobada', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: tpCap, width: 2.5 }, areaStyle: { opacity: 0.08, color: tpCap }, data: rows.map((x: any) => x.capacidad) },
       ],
     };
   });
@@ -625,7 +623,7 @@ export class ActasComponent implements OnInit {
           this.errorMsg.set(null);
           return this.api.getActas().pipe(
             catchError(() => {
-              this.errorMsg.set('No se pudo cargar Plan Maestro y MVA. Verifica la conexión con el servidor.');
+              this.errorMsg.set('No se pudo cargar Plan Maestro & MVA. Verifica la conexión con el servidor.');
               return of(null);
             }),
           );
@@ -691,12 +689,7 @@ export class ActasComponent implements OnInit {
   descargarContrapropuestaExcel(): void {
     this.api.exportarContrapropuestaExcel().subscribe({
       next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Contrapropuesta_Plan_${new Date().toISOString().slice(0, 10)}.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        downloadBlob(blob, `Contrapropuesta_Plan_${new Date().toISOString().slice(0, 10)}.xlsx`);
       },
       error: (err) => this.setStatus(err?.error?.detail || 'Error exportando contrapropuesta', true),
     });
@@ -823,12 +816,6 @@ export class ActasComponent implements OnInit {
     if (!rows || !rows.length) return;
     const cols = Object.keys(rows[0]);
     const csv = [cols.join(','), ...rows.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
-    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${baseName}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(csv, `${baseName}.csv`, true);
   }
 }

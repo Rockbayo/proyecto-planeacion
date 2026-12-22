@@ -1,17 +1,18 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
-import { fmtInt, fmtPct } from '../../core/utils/formatters';
+import { downloadCsv, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
 @Component({
   selector: 'app-usuarios',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent],
   template: `
     @if (msg()) {
@@ -22,10 +23,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Total de Cuentas" [value]="fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" delta="Sistema" subtitle="Usuarios registrados en SQLite" icon="◉" accent="#3b82f6" status="optimal" />
-        <app-kpi-card label="Cuentas Activas" [value]="fmtInt(d.kpis?.cuentas_activas ?? 0) + ' / ' + fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" [delta]="fmtPct(d.kpis?.pct_activas ?? 100) + ' operativas'" subtitle="Con acceso habilitado" icon="✓" accent="#10b981" status="optimal" />
-        <app-kpi-card label="Administradores" [value]="fmtInt(d.kpis?.admins_count ?? 0)" delta="Seguridad" subtitle="Privilegio de control total" icon="◈" accent="#f59e0b" status="optimal" />
-        <app-kpi-card label="Roles RBAC" [value]="fmtInt(d.kpis?.roles_count ?? d.roles.length)" delta="Perfiles" subtitle="Configurados en SQLite" icon="▦" accent="#8b5cf6" status="optimal" />
+        <app-kpi-card label="Total de Cuentas" [value]="fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" delta="Sistema" subtitle="Usuarios registrados en SQLite" icon="◉" accent="var(--tp-series-cap)" status="optimal" />
+        <app-kpi-card label="Cuentas Activas" [value]="fmtInt(d.kpis?.cuentas_activas ?? 0) + ' / ' + fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" [delta]="fmtPct(d.kpis?.pct_activas ?? 100) + ' operativas'" subtitle="Con acceso habilitado" icon="✓" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Administradores" [value]="fmtInt(d.kpis?.admins_count ?? 0)" delta="Seguridad" subtitle="Privilegio de control total" icon="◈" accent="var(--tp-state-warn)" status="optimal" />
+        <app-kpi-card label="Roles RBAC" [value]="fmtInt(d.kpis?.roles_count ?? d.roles.length)" delta="Perfiles" subtitle="Configurados en SQLite" icon="▦" accent="var(--tp-series-secondary)" status="optimal" />
       </div>
 
       <div class="subtabs-bar">
@@ -70,14 +71,14 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
             </div>
             <div class="apex-table-wrap scroll-body">
               <table class="apex-table compact-tbl">
-                <thead><tr><th>Fecha y Hora</th><th>Usuario</th><th>Rol</th><th>Evento</th><th>Origen</th></tr></thead>
+                <thead><tr><th class="aud-ts">Fecha y Hora</th><th>Usuario</th><th>Rol</th><th class="aud-ev">Evento</th><th>Origen</th></tr></thead>
                 <tbody>
                   @for (a of auditoriaFiltrada(); track a.id || $index) {
                     <tr>
-                      <td class="apex-meta-cell">{{ a.fecha_hora }}</td>
+                      <td class="apex-meta-cell aud-ts">{{ a.fecha_hora }}</td>
                       <td><strong>{{ a.usuario }}</strong></td>
                       <td class="apex-meta-cell">{{ a.rol }}</td>
-                      <td>{{ a.evento }}</td>
+                      <td class="aud-ev">{{ a.evento }}</td>
                       <td class="apex-meta-cell">{{ a.origen }}</td>
                     </tr>
                   }
@@ -202,12 +203,12 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               <input type="text" placeholder="ej. Consulta de corte diario y curvas" [(ngModel)]="newRoleDesc" />
             </div>
             <div class="fld" style="flex: 1; min-height: 0;">
-              <span>Módulos Permitidos ({{ newRoleModules().length }})</span>
+              <span>Módulos Permitidos ({{ visibleModCount(d.modulos_disponibles, newRoleModules()) }} de {{ d.modulos_disponibles.length }})</span>
               <div class="mod-grid">
                 @for (m of d.modulos_disponibles; track m) {
-                  <label class="mod-chk">
+                  <label class="mod-chk" [title]="m">
                     <input type="checkbox" [checked]="newRoleModules().includes(m)" (change)="toggleNewMod(m)" />
-                    <span>{{ m }}</span>
+                    <span>{{ moduleLabel(m) }}</span>
                   </label>
                 }
               </div>
@@ -232,17 +233,17 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               <input type="text" [(ngModel)]="editRoleDesc" />
             </div>
             <div class="fld" style="flex: 1; min-height: 0;">
-              <span>Módulos Habilitados ({{ editRoleModules().length }} de {{ d.modulos_disponibles.length }})</span>
+              <span>Módulos Habilitados ({{ visibleModCount(d.modulos_disponibles, editRoleModules()) }} de {{ d.modulos_disponibles.length }})</span>
               <div class="mod-grid">
                 @for (m of d.modulos_disponibles; track m) {
-                  <label class="mod-chk">
+                  <label class="mod-chk" [title]="m">
                     <input type="checkbox" [checked]="editRoleModules().includes(m)" (change)="toggleEditMod(m)" />
-                    <span>{{ m }}</span>
+                    <span>{{ moduleLabel(m) }}</span>
                   </label>
                 }
               </div>
             </div>
-            <div class="head-tools" style="margin-top: 12px; justify-content: space-between;">
+            <div class="head-tools role-footer">
               <button type="button" class="apex-btn primary" (click)="guardarPermisosRol()">Guardar Permisos del Rol</button>
               @if (!editRoleIsSystem()) {
                 <button type="button" class="apex-btn" (click)="eliminarRol()">Eliminar Rol</button>
@@ -259,7 +260,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
-      <div class="apex-card loading-box">Cargando Gestión de Usuarios...</div>
+      <div class="apex-card loading-box">Cargando Usuarios &amp; Roles...</div>
     }
   `,
   styles: [`
@@ -278,8 +279,17 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
     }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1.2fr; gap: 12px; flex: 1; min-height: 0; }
-    .grid-roles { display: grid; grid-template-columns: 0.9fr 1.2fr; gap: 12px; flex: 1; min-height: 0; }
+    .aud-ts { white-space: nowrap; min-width: 132px; font-variant-numeric: tabular-nums lining-nums; }
+    .aud-ev { min-width: 185px; line-height: 1.35; }
+    :host ::ng-deep .ibcs-badge.ibcs-optimal {
+      color: var(--state-ok-fg);
+      background: var(--state-ok-bg);
+      border-color: var(--state-ok-border);
+      font-weight: 700;
+    }
+    .grid-2 { display: grid; grid-template-columns: 0.92fr 1.35fr; gap: 16px; flex: 1; min-height: 0; }
+    .grid-roles { display: grid; grid-template-columns: 0.9fr 1.2fr; gap: 14px; flex: 1; min-height: 0; }
+    .role-footer { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--apex-border); justify-content: space-between; }
     .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     .fld {
       display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--apex-muted-fg);
@@ -295,7 +305,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
     .mod-chk {
       display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--apex-fg); cursor: pointer;
       padding: 4px 6px; border-radius: 6px;
-      &:hover { background: rgba(255,255,255,0.04); }
+      &:hover { background: color-mix(in srgb, var(--tp-brand-primary) 8%, transparent); }
     }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -368,7 +378,7 @@ export class UsuariosComponent implements OnInit {
           this.errorMsg.set(null);
           return this.api.getUsuariosRbac().pipe(
             catchError(() => {
-              this.errorMsg.set('No se pudo cargar Usuarios y Roles. Verifica la conexión con el servidor.');
+              this.errorMsg.set('No se pudo cargar Usuarios & Roles. Verifica la conexión con el servidor.');
               return of(null);
             }),
           );
@@ -403,6 +413,29 @@ export class UsuariosComponent implements OnInit {
       this.editRoleModules.set([...(found.modulos || [])]);
       this.editRoleIsSystem.set(!!found.es_sistema);
     }
+  }
+
+  private readonly moduleLabels: Record<string, string> = {
+    'Inicio / Dashboard S&OP': 'Resumen Ejecutivo',
+    'Balance de Oferta y Demanda S&OP': 'Balance Oferta vs Plan de Producción',
+    'Precisión y Calibración S&OP': 'Calibración & Precisión',
+    'Capacidad y Ocupación': 'Capacidad & Ocupación',
+    'Programación de Enraizamiento': 'Enraizamiento',
+    'Abastecimiento de Esquejes': 'Abastecimiento MVA',
+    'Programación y Corte Diario': 'Cosecha & Corte Diario',
+    'Curvas e Índices (Campo)': 'Curvas Fenológicas',
+    'Plan Maestro y Distribución MVA': 'Plan Maestro & MVA',
+    'Parametrización y Gobernanza': 'Configuración Finca',
+    'Gestión de Usuarios': 'Usuarios & Roles',
+  };
+
+  moduleLabel(modKey: string): string {
+    return this.moduleLabels[modKey] || modKey;
+  }
+
+  visibleModCount(avail: string[] | undefined, selected: string[]): number {
+    if (!avail?.length) return 0;
+    return avail.filter(m => selected.includes(m)).length;
   }
 
   toggleNewMod(m: string): void {
@@ -531,13 +564,7 @@ export class UsuariosComponent implements OnInit {
     if (!rows.length) return;
     const hdr = 'Fecha_Hora,Usuario,Rol,Evento,Origen\n';
     const body = rows.map((a: any) => `"${a.fecha_hora}","${a.usuario}","${a.rol}","${String(a.evento || '').replace(/"/g, '""')}","${a.origen}"`).join('\n');
-    const blob = new Blob(['\ufeff' + hdr + body], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'bitacora_auditoria_sop.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(hdr + body, 'bitacora_auditoria_sop.csv', true);
   }
 
   private toast(text: string, err = false): void {

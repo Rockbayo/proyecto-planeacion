@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
@@ -15,30 +15,31 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 @Component({
   selector: 'app-enraizamiento',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
     @if (data(); as d) {
       <div class="apex-kpi-grid">
         @if (tab() === 'inventario' && planoData()?.['kpis_tab1']) {
-          <app-kpi-card label="Programado (Plano)" [value]="fmtInt(planoData()!['kpis_tab1']['programado_plano']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab1']['total_bandejas']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab1']['total_camas']) + ' camas estándar (' + fmtInt(planoData()!['constantes']?.['esquejes_por_cama'] || 5200) + ')'" icon="▦" accent="#64748b" status="optimal" />
-          <app-kpi-card label="Cuarto Frío" [value]="fmtInt(planoData()!['kpis_tab1']['cuarto_frio']) + ' esq.'" delta="Stock Previo" subtitle="Existencias en frío" icon="❄" accent="#3b82f6" status="optimal" />
-          <app-kpi-card label="Recepción Lunes" [value]="fmtInt(planoData()!['kpis_tab1']['recepcion_lunes']) + ' esq.'" delta="Despacho MVA" subtitle="Material recibido de propagación" icon="⇄" accent="#0ea5e9" status="optimal" />
-          <app-kpi-card label="Saldo Disponible" [value]="(planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab1']['saldo_disponible']) + ' esq.'" [delta]="planoData()!['kpis_tab1']['saldo_label'] || ''" [subtitle]="'Cobertura: ' + fmtInt(planoData()!['kpis_tab1']['cobertura_pct']) + '% del plano'" icon="◈" [accent]="planoData()!['kpis_tab1']['saldo_status'] === 'optimal' ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab1']['saldo_status'] || 'optimal'" />
+          <app-kpi-card label="Programado (Plano)" [value]="fmtInt(planoData()!['kpis_tab1']['programado_plano']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab1']['total_bandejas']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab1']['total_camas']) + ' camas estándar (' + fmtInt(planoData()!['constantes']?.['esquejes_por_cama'] || 5200) + ')'" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+          <app-kpi-card label="Cuarto Frío" [value]="fmtInt(planoData()!['kpis_tab1']['cuarto_frio']) + ' esq.'" delta="Stock Previo" subtitle="Existencias en frío" icon="❄" accent="var(--tp-series-secondary)" status="optimal" />
+          <app-kpi-card label="Recepción Lunes" [value]="fmtInt(planoData()!['kpis_tab1']['recepcion_lunes']) + ' esq.'" delta="Despacho MVA" subtitle="Material recibido de propagación" icon="⇄" accent="var(--tp-series-cap)" status="optimal" />
+          <app-kpi-card label="Saldo Disponible" [value]="(planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab1']['saldo_disponible']) + ' esq.'" [delta]="planoData()!['kpis_tab1']['saldo_label'] || ''" [subtitle]="'Cobertura: ' + fmtInt(planoData()!['kpis_tab1']['cobertura_pct']) + '% del plano'" icon="◈" [accent]="planoData()!['kpis_tab1']['saldo_status'] === 'optimal' ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="planoData()!['kpis_tab1']['saldo_status'] || 'optimal'" />
         } @else if (tab() === 'plano' && planoData()?.['kpis_tab3']) {
-          <app-kpi-card label="Meta Plano" [value]="fmtInt(planoData()!['kpis_tab3']['meta_plano']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_prog']) + ' band.'" subtitle="Programación teórica del plano" icon="▦" accent="#3b82f6" status="optimal" />
-          <app-kpi-card label="Clavado Real" [value]="fmtInt(planoData()!['kpis_tab3']['clavado_real']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_real']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab3']['camas_real']) + ' camas equivalentes'" icon="✿" [accent]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? 'optimal' : 'critical'" />
-          <app-kpi-card label="Diferencia" [value]="(planoData()!['kpis_tab3']['diferencia'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab3']['diferencia']) + ' esq.'" [delta]="planoData()!['kpis_tab3']['diferencia_label'] || ''" subtitle="Saldo frente a programación" icon="⇄" [accent]="planoData()!['kpis_tab3']['diferencia_status'] === 'optimal' ? '#10b981' : '#ef4444'" [status]="planoData()!['kpis_tab3']['diferencia_status'] || 'optimal'" />
-          <app-kpi-card label="Cumplimiento" [value]="fmtInt(planoData()!['kpis_tab3']['cumplimiento_pct']) + '%'" [delta]="planoData()!['kpis_tab3']['cumplimiento_label'] || ''" subtitle="Efectividad real de clavado" icon="◈" [accent]="planoData()!['kpis_tab3']['cumplimiento_status'] === 'optimal' ? '#10b981' : '#f59e0b'" [status]="planoData()!['kpis_tab3']['cumplimiento_status'] || 'warning'" />
+          <app-kpi-card label="Meta Plano" [value]="fmtInt(planoData()!['kpis_tab3']['meta_plano']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_prog']) + ' band.'" subtitle="Programación teórica del plano" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+          <app-kpi-card label="Clavado Real" [value]="fmtInt(planoData()!['kpis_tab3']['clavado_real']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_real']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab3']['camas_real']) + ' camas equivalentes'" icon="✿" [accent]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? 'optimal' : 'critical'" />
+          <app-kpi-card label="Diferencia" [value]="(planoData()!['kpis_tab3']['diferencia'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab3']['diferencia']) + ' esq.'" [delta]="planoData()!['kpis_tab3']['diferencia_label'] || ''" subtitle="Saldo frente a programación" icon="⇄" [accent]="planoData()!['kpis_tab3']['diferencia_status'] === 'optimal' ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="planoData()!['kpis_tab3']['diferencia_status'] || 'optimal'" />
+          <app-kpi-card label="Cumplimiento" [value]="fmtInt(planoData()!['kpis_tab3']['cumplimiento_pct']) + '%'" [delta]="planoData()!['kpis_tab3']['cumplimiento_label'] || ''" subtitle="Efectividad real de clavado" icon="◈" [accent]="planoData()!['kpis_tab3']['cumplimiento_status'] === 'optimal' ? 'var(--tp-brand-primary)' : 'var(--tp-state-warn)'" [status]="planoData()!['kpis_tab3']['cumplimiento_status'] || 'warning'" />
         } @else if (tab() === 'trasplante' && trasplanteData()?.['kpis_siembra'] && !trasplanteData()?.['error_siembra']) {
-          <app-kpi-card label="Camas a Trasplantar" [value]="fmtInt(trasplanteData()['kpis_siembra']['total_camas']) + ' camas'" [delta]="'W+3 (' + trasplanteData()['semana_siembra'] + ')'" subtitle="Superficie efectiva de siembra" icon="✿" accent="#3b82f6" status="optimal" />
-          <app-kpi-card label="Plántulas Listas" [value]="fmtInt(trasplanteData()['kpis_siembra']['total_plantas']) + ' plánt.'" [delta]="fmtInt(trasplanteData()['kpis_siembra']['total_bandejas']) + ' band.'" [subtitle]="fmtInt(planoData()?.['constantes']?.['esquejes_por_bandeja'] || 112) + ' plántulas / bandeja'" icon="▤" accent="#10b981" status="optimal" />
-          <app-kpi-card label="Bloques Destino" [value]="trasplanteData()['kpis_siembra']['bloques_asignados'] || '-'" delta="Campo Definitivo" subtitle="Naves y camas asignadas" icon="▦" accent="#64748b" status="optimal" />
-          <app-kpi-card label="Cosecha Proyectada" [value]="trasplanteData()['semana_cosecha_label'] || '-'" [delta]="trasplanteData()['temporada_siembra'] || 'Regular'" subtitle="Pico estimado de producción" icon="◈" accent="#10b981" status="optimal" />
+          <app-kpi-card label="Camas a Trasplantar" [value]="fmtInt(trasplanteData()['kpis_siembra']['total_camas']) + ' camas'" [delta]="'W+3 (' + trasplanteData()['semana_siembra'] + ')'" subtitle="Superficie efectiva de siembra" icon="✿" accent="var(--tp-series-cap)" status="optimal" />
+          <app-kpi-card label="Plántulas Listas" [value]="fmtInt(trasplanteData()['kpis_siembra']['total_plantas']) + ' plánt.'" [delta]="fmtInt(trasplanteData()['kpis_siembra']['total_bandejas']) + ' band.'" [subtitle]="fmtInt(planoData()?.['constantes']?.['esquejes_por_bandeja'] || 112) + ' plántulas / bandeja'" icon="▤" accent="var(--tp-brand-primary)" status="optimal" />
+          <app-kpi-card label="Bloques Destino" [value]="trasplanteData()['kpis_siembra']['bloques_asignados'] || '-'" delta="Campo Definitivo" subtitle="Naves y camas asignadas" icon="▦" accent="var(--tp-series-secondary)" status="optimal" />
+          <app-kpi-card label="Cosecha Proyectada" [value]="trasplanteData()['semana_cosecha_label'] || '-'" [delta]="trasplanteData()['temporada_siembra'] || 'Regular'" subtitle="Pico estimado de producción" icon="◈" accent="var(--tp-brand-primary)" status="optimal" />
         } @else {
-          <app-kpi-card label="Esquejes (Últimas 3 Sem)" [value]="fmtInt(d.kpis.esquejes_3w)" [delta]="fmtInt(d.kpis.camas_3w) + ' camas'" subtitle="en banco sin sembrar" icon="✿" accent="#10b981" status="optimal" />
-          <app-kpi-card label="Cumplimiento Global" [value]="fmtInt(d.kpis.cumplimiento_global_pct) + '%'" subtitle="real vs programado" icon="⇄" accent="#3b82f6" status="optimal" />
-          <app-kpi-card label="Programado Semana" [value]="fmtInt(totalEsquejesPlano())" [delta]="fmtInt(totalBandejasPlano()) + ' bandejas'" [subtitle]="'S' + semSel()" icon="▦" accent="#f59e0b" status="warning" />
-          <app-kpi-card label="Lotes Registrados" [value]="fmtInt(d.kpis.total_registros)" subtitle="ejecución SQLite" icon="◈" accent="#a855f7" status="optimal" />
+          <app-kpi-card label="Esquejes (Últimas 3 Sem)" [value]="fmtInt(d.kpis.esquejes_3w)" [delta]="fmtInt(d.kpis.camas_3w) + ' camas'" subtitle="en banco sin sembrar" icon="✿" accent="var(--tp-brand-primary)" status="optimal" />
+          <app-kpi-card label="Cumplimiento Global" [value]="fmtInt(d.kpis.cumplimiento_global_pct) + '%'" subtitle="real vs programado" icon="⇄" accent="var(--tp-series-secondary)" status="optimal" />
+          <app-kpi-card label="Programado Semana" [value]="fmtInt(totalEsquejesPlano())" [delta]="fmtInt(totalBandejasPlano()) + ' bandejas'" [subtitle]="'S' + semSel()" icon="▦" accent="var(--tp-state-warn)" status="warning" />
+          <app-kpi-card label="Lotes Registrados" [value]="fmtInt(d.kpis.total_registros)" subtitle="ejecución SQLite" icon="◈" accent="var(--tp-series-cap)" status="optimal" />
         }
       </div>
 
@@ -149,7 +150,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       </td>
                       <td class="num" [class.apex-zero]="!(r['Compensacion_Volumen'])">{{ fmtInt(r['Compensacion_Volumen']) }}</td>
                       <td class="num" [class.apex-zero]="!(r['Reprogramado_Siguiente_Semana'])">{{ fmtInt(r['Reprogramado_Siguiente_Semana']) }}</td>
-                      <td class="num" [class.apex-zero]="!(r['Retener_Frio_1W'])" [style.color]="(r['Retener_Frio_1W'] || 0) > 0 ? '#60a5fa' : ''">{{ fmtInt(r['Retener_Frio_1W']) }}</td>
+                      <td class="num" [class.apex-zero]="!(r['Retener_Frio_1W'])" [style.color]="(r['Retener_Frio_1W'] || 0) > 0 ? 'var(--tp-series-secondary)' : ''">{{ fmtInt(r['Retener_Frio_1W']) }}</td>
                       <td class="num" [class.apex-zero]="!(r['Descarte_Sugerido_Frio'])" [style.color]="(r['Descarte_Sugerido_Frio'] || 0) > 0 ? 'var(--ibcs-critical)' : ''">{{ fmtInt(r['Descarte_Sugerido_Frio']) }}</td>
                       <td class="estado-cell"><app-status-badge [title]="r['Estado_Disponibilidad'] || ''" [label]="shortEstado(r['Estado_Disponibilidad'])" [status]="(r['Diferencia_Saldo'] || 0) >= 0 && !(r['Reprogramado_Siguiente_Semana'] > 0) ? 'optimal' : 'warning'" /></td>
                       @if (invEditMode() && !bloqueoInventarioAnterior()) {
@@ -605,7 +606,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <button type="button" class="apex-btn" (click)="ngOnInit()">Reintentar</button>
       </div>
     } @else {
-      <div class="apex-card loading-box">Cargando Enraizamiento &amp; Propagación...</div>
+      <div class="apex-card loading-box">Cargando Enraizamiento...</div>
     }
   `,
   styles: [`
@@ -622,13 +623,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     }
     .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
-    :host { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; height: calc(100dvh - 64px); max-height: calc(100dvh - 64px); overflow: hidden; }
+    :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .enr-card-flex {
       display: flex; flex-direction: column; gap: 10px;
-      flex: 1; min-height: 0; overflow: hidden;
+      flex: 1; min-height: 0;
     }
     app-ibcs-chart-wrapper { flex-shrink: 0; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .full-card { padding: 10px 14px; flex: 1; min-height: clamp(280px, 44dvh, 540px); display: flex; flex-direction: column; }
     @media (max-width: 960px) {
       :host { height: auto; max-height: none; overflow: visible; }
       .enr-card-flex { overflow: visible; }
@@ -661,17 +662,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .cfg-strip {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
       padding: 8px 10px; margin: 6px 0; border-radius: 8px;
-      background: rgba(15, 23, 42, 0.45); border: 1px solid var(--apex-border); font-size: 11.5px;
+      background: var(--bg-subtle); border: 1px solid var(--apex-border); font-size: 11.5px;
       label { display: flex; align-items: center; gap: 6px; color: var(--apex-muted-fg); }
     }
     .sop-alert-bar {
       padding: 8px 12px; margin-bottom: 8px; border-radius: 8px; font-size: 12px; font-weight: 500;
-      background: #eff6ff; border: 1px solid #93c5fd; color: #1e3a8a;
-      &.err { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
-    }
-    :host-context([data-theme='dark']) .sop-alert-bar {
-      background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.35); color: #bfdbfe;
-      &.err { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
+      background: color-mix(in srgb, var(--tp-series-secondary) 12%, transparent);
+      border: 1px solid color-mix(in srgb, var(--tp-series-secondary) 35%, transparent);
+      color: var(--text-primary);
+      &.err { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-fg); }
     }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
@@ -696,7 +695,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .mo-chip {
       padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer;
       background: var(--bg-surface); border: 1px solid var(--border-subtle); color: var(--text-secondary);
-      transition: all 0.15s ease;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
       &:hover { border-color: var(--apex-primary); color: var(--text-primary); }
       &.active { background: var(--apex-primary); border-color: var(--apex-primary); color: #ffffff; }
     }
@@ -956,18 +955,19 @@ export class EnraizamientoComponent implements OnInit {
   readonly chartOpt = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
+    this.api.palette();
     if (!d) return {};
     const rows = d.por_semana || [];
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, plan, positive, yAxisFormatCompact } = chartTheme(dark);
     return {
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+      tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
       grid: { left: 54, right: 16, top: 30, bottom: 24 },
       xAxis: { type: 'category', data: rows.map((x: any) => x.semana), axisLabel: { color: axisClr } },
-      yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: (v: number) => (v === 0 ? '0' : `${Math.round(v / 1000)}k`) }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+      yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: yAxisFormatCompact }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
-        { name: 'Programado', type: 'bar', itemStyle: { color: dark ? '#475569' : '#1c2541', borderRadius: [3, 3, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Math.round(Number(p.value || 0) / 1000)}k` }, data: rows.map((x: any) => Math.round(Number(x.programados ?? 0))) },
-        { name: 'Real', type: 'bar', itemStyle: { color: '#f97316', borderRadius: [3, 3, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Math.round(Number(p.value || 0) / 1000)}k` }, data: rows.map((x: any) => Math.round(Number(x.reales ?? 0))) },
+        { name: 'Programado', type: 'bar', itemStyle: { color: plan, borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Math.round(Number(p.value || 0) / 1000)}k` }, data: rows.map((x: any) => Math.round(Number(x.programados ?? 0))) },
+        { name: 'Real', type: 'bar', itemStyle: { color: positive, borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Math.round(Number(p.value || 0) / 1000)}k` }, data: rows.map((x: any) => Math.round(Number(x.reales ?? 0))) },
       ],
     };
   });
@@ -1049,7 +1049,7 @@ export class EnraizamientoComponent implements OnInit {
     this.errorMsg.set(null);
     this.api.getEnraizamiento().pipe(
       catchError(() => {
-        this.errorMsg.set('No se pudo cargar Enraizamiento & Propagación. Verifica la conexión con el servidor.');
+        this.errorMsg.set('No se pudo cargar Enraizamiento. Verifica la conexión con el servidor.');
         return of(null);
       }),
     ).subscribe(res => { if (res) this.data.set(res); });
@@ -1197,6 +1197,8 @@ export class EnraizamientoComponent implements OnInit {
     this.api.guardarInventarioEnraizamiento(this.semSel(), this.invEdit()).subscribe({
       next: () => {
         this.saving.set(false);
+        this.invEditMode.set(false);
+        this.showAddInvExtra.set(false);
         this.setMsg('Inventario guardado en SQLite');
         this.cargarPlano(this.semSel());
       },
@@ -1256,6 +1258,7 @@ export class EnraizamientoComponent implements OnInit {
     this.api.guardarEjecucionEnraizamiento(this.semSel(), this.ejecEdit()).subscribe({
       next: () => {
         this.saving.set(false);
+        this.ejecEditMode.set(false);
         this.setMsg('Ejecución guardada en SQLite');
         this.cargarPlano(this.semSel());
         this.api.getEnraizamiento().subscribe(res => this.data.set(res));
@@ -1275,6 +1278,7 @@ export class EnraizamientoComponent implements OnInit {
     this.api.aprobarEjecucionEnraizamiento(this.semSel(), this.ejecEdit()).subscribe({
       next: () => {
         this.saving.set(false);
+        this.ejecEditMode.set(false);
         this.setMsg('Semana aprobada e inventario descontado');
         this.cargarPlano(this.semSel());
         this.api.getEnraizamiento().subscribe(res => this.data.set(res));

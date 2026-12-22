@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
@@ -7,11 +7,13 @@ import { fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
+import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 
 @Component({
   selector: 'app-parametrizacion',
   standalone: true,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent, SproutLoaderComponent],
   template: `
     @if (msg()) {
       <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
@@ -21,10 +23,10 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Organización Activa" [value]="brand.nombre_comercial || 'Finca'" delta="White-Label" [subtitle]="brand.razon_social" icon="◈" accent="#3b82f6" status="optimal" />
-        <app-kpi-card label="Capacidad Comercial" [value]="fmtInt(sede.camas_comerciales_actual) + ' camas'" [delta]="'Corte S' + sede.semana_corte_reduccion" [subtitle]="'Post-reducción: ' + fmtInt(sede.camas_comerciales_reducida) + ' camas'" icon="▦" accent="#10b981" status="optimal" />
-        <app-kpi-card label="Catálogo de Cultivos" [value]="fmtInt(cultivosActivos()) + ' tipos'" delta="Dinámico" [subtitle]="cultivosActivosNombres()" icon="✿" accent="#a855f7" status="optimal" />
-        <app-kpi-card label="Ventana Congelada" [value]="fmtInt(gob.semanas_piedra) + ' semanas'" delta="Piedra S&OP" [subtitle]="'Techo: ' + fmtInt(gob.buffer_cap_pct) + '% capacidad'" icon="⇄" accent="#f59e0b" status="warning" />
+        <app-kpi-card label="Organización Activa" [value]="brand.nombre_comercial || 'Finca'" delta="White-Label" [subtitle]="brand.razon_social" icon="◈" accent="var(--tp-series-cap)" status="optimal" />
+        <app-kpi-card label="Capacidad Comercial" [value]="fmtInt(sede.camas_comerciales_actual) + ' camas'" [delta]="'Corte S' + sede.semana_corte_reduccion" [subtitle]="'Post-reducción: ' + fmtInt(sede.camas_comerciales_reducida) + ' camas'" icon="▦" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Catálogo de Cultivos" [value]="fmtInt(cultivosActivos()) + ' tipos'" delta="Dinámico" [subtitle]="cultivosActivosNombres()" icon="✿" accent="var(--tp-series-secondary)" status="optimal" />
+        <app-kpi-card label="Ventana Congelada" [value]="fmtInt(gob.semanas_piedra) + ' semanas'" delta="Piedra S&OP" [subtitle]="'Techo: ' + fmtInt(gob.buffer_cap_pct) + '% capacidad'" icon="⇄" accent="var(--tp-state-warn)" status="warning" />
       </div>
 
       <div class="subtabs-bar">
@@ -60,7 +62,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                       Subir archivo
                       <input type="file" accept=".png,.jpg,.jpeg,.webp,.svg" (change)="onUploadLogo($event)" hidden />
                     </label>
-                    <span class="apex-meta-cell">{{ brand.logo_disponible ? 'Guardado en servidor' : 'Sin logotipo' }}</span>
+                    <span class="logo-status">{{ brand.logo_disponible ? 'Guardado en servidor' : 'Sin logotipo' }}</span>
                   </div>
                 </label>
                 <label class="fld"><span>Unidad de Área</span><input type="text" [(ngModel)]="brand.unidad_area" /></label>
@@ -110,6 +112,37 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                   </tbody>
                 </table>
               </div>
+            </div>
+          </div>
+
+          <div class="apex-card auto-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <div>
+                <h3 class="card-title">Apariencia y Paleta de Gráficas</h3>
+                <p class="card-sub" style="margin-bottom: 0;">Selecciona la paleta cromática agro-IBCS aplicada en vivo a todas las gráficas (guardada en este navegador)</p>
+              </div>
+            </div>
+            <div class="palettes-grid">
+              @for (p of paletas; track p.id) {
+                <button
+                  type="button"
+                  class="palette-card"
+                  [class.active]="api.palette() === p.id"
+                  [attr.aria-pressed]="api.palette() === p.id"
+                  (click)="api.setPalette(p.id)">
+                  <div class="pal-head">
+                    <strong>{{ p.name }}</strong>
+                    @if (api.palette() === p.id) {
+                      <span class="pal-active-tag">Activa</span>
+                    }
+                  </div>
+                  <div class="pal-swatches">
+                    @for (c of (api.darkMode() ? p.dark : p.light); track $index) {
+                      <span class="pal-swatch" [style.background]="c"></span>
+                    }
+                  </div>
+                </button>
+              }
             </div>
           </div>
         </div>
@@ -230,7 +263,11 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               <label class="fld"><span>Ancho Cama (m)</span><input type="number" step="0.05" [(ngModel)]="sede.ancho_cama_m" /></label>
               <label class="fld"><span>Largo Cama (m)</span><input type="number" step="0.5" [(ngModel)]="sede.largo_cama_m" /></label>
               <label class="fld"><span>Meta Productividad (tll/m²/año)</span><input type="number" step="0.5" [(ngModel)]="sede.meta_tallos_m2_anual" /></label>
-              <label class="fld"><span>Plan Corporativo Anual (tallos)</span><input type="number" [(ngModel)]="sede.plan_tallos_anual_default" /></label>
+              <label class="fld">
+                <span>Plan Corporativo Anual (tallos)</span>
+                <input type="number" [(ngModel)]="sede.plan_tallos_anual_default" />
+                <small class="fld-hint">{{ fmtInt(sede.plan_tallos_anual_default || 0) }} tallos/año</small>
+              </label>
               <label class="fld"><span>Rotación Promedio (ciclos/año)</span><input type="number" step="0.1" [(ngModel)]="sede.ciclos_anuales_promedio" /></label>
               <label class="fld"><span>Municipio / Ciudad</span><input type="text" [(ngModel)]="sede.municipio_ciudad" /></label>
               <label class="fld"><span>Latitud</span><input type="number" step="0.01" [(ngModel)]="sede.latitud" /></label>
@@ -273,6 +310,15 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                         <td class="apex-meta-cell">{{ f.fecha || f.date || f }}</td>
                         <td><strong>{{ f.nombre || f.festividad || f.name || '-' }}</strong></td>
                       </tr>
+                    } @empty {
+                      <tr class="empty-row">
+                        <td colspan="2" class="empty-tbl-cell">
+                          <div class="empty-state-box">
+                            <strong>Sin festivos registrados</strong>
+                            <span>Carga el archivo Presupuesto Producción (Cp_Ingreso) en Gobernanza S&amp;OP para poblar el calendario.</span>
+                          </div>
+                        </td>
+                      </tr>
                     }
                   </tbody>
                 </table>
@@ -292,6 +338,15 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
                         <td><app-status-badge [label]="j.es_laborable ? 'Sí' : 'Descanso'" [status]="j.es_laborable ? 'optimal' : 'warning'" /></td>
                         <td class="apex-meta-cell">{{ j.descripcion }}</td>
                       </tr>
+                    } @empty {
+                      <tr class="empty-row">
+                        <td colspan="4" class="empty-tbl-cell">
+                          <div class="empty-state-box">
+                            <strong>Sin distribución de jornada configurada</strong>
+                            <span>Ajusta las jornadas semanales en el bloque superior y guarda los cambios.</span>
+                          </div>
+                        </td>
+                      </tr>
                     }
                   </tbody>
                 </table>
@@ -305,7 +360,7 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
             <div class="cat-head" style="margin-bottom: 8px;">
               <h3 class="card-title">Reglas de Gobernanza S&amp;OP</h3>
               <div class="head-tools">
-                <a class="apex-btn" [href]="backupUrl" target="_blank">Descargar Backup SQLite (.db)</a>
+                <a class="apex-btn btn-backup" [href]="backupUrl" target="_blank">Descargar Backup SQLite (.db)</a>
                 <button type="button" class="apex-btn primary" (click)="guardarGobernanza()">Guardar Reglas S&amp;OP</button>
               </div>
             </div>
@@ -345,13 +400,19 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
               </div>
             </div>
 
-            <div class="apex-card full-card" style="gap: 10px;">
+            <div class="apex-card full-card xlsx-dropzones" style="gap: 10px;">
               <h3 class="card-title" style="margin-bottom: 0;">Carga de Archivos Maestros (.xlsx)</h3>
               <app-file-dropzone [compact]="true" [title]="'Catálogo de Variedades (' + fmtInt(d.maestros?.total_variedades) + ' reg.)'" subtitle="Actualiza maestro de variedades" (fileSelected)="onUploadVar($event)" />
               <app-file-dropzone [compact]="true" [title]="'Histórico de Siembras (' + fmtInt(d.maestros?.total_siembras) + ' lotes)'" subtitle="Integra lotes históricos de siembra" (fileSelected)="onUploadHist($event)" />
               <app-file-dropzone [compact]="true" [title]="'Pedido Consolidado (' + fmtInt(d.maestros?.total_pedidos) + ' reg.)'" subtitle="Sincroniza pedidos consolidados MVA" (fileSelected)="onUploadPedido($event)" />
               <app-file-dropzone [compact]="true" title="Presupuesto Producción (Cp_Ingreso)" subtitle="Carga presupuesto semanal y Holidays" (fileSelected)="onUploadPresupuesto($event)" />
-              @if (uploadMsg()) { <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" /> }
+              @if (uploadMsg()) {
+                @if (uploadMsg().startsWith('Cargando')) {
+                  <app-sprout-loader size="sm" [label]="uploadMsg()" />
+                } @else {
+                  <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
+                }
+              }
             </div>
           </div>
         </div>
@@ -362,7 +423,9 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
-      <div class="apex-card loading-box">Cargando Parametrización y Gobernanza...</div>
+      <div class="apex-card loading-box">
+        <app-sprout-loader size="md" label="Cargando Configuración Finca..." />
+      </div>
     }
 
     @if (confirmarEliminarCultivo()) {
@@ -398,7 +461,12 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .head-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn-backup {
+      background: transparent; border-color: var(--apex-border); color: var(--apex-muted-fg);
+      font-weight: 500; font-size: 12px;
+      &:hover { color: var(--apex-fg); border-color: var(--border-strong); background: var(--apex-muted); }
+    }
     .form-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .form-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
     .fld {
@@ -406,13 +474,15 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
       input {
         height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--apex-border);
         background: var(--apex-muted); color: var(--apex-fg); font-size: 12.5px; font-weight: 600;
-        -moz-appearance: textfield; appearance: textfield;
+        font-variant-numeric: tabular-nums lining-nums;
+        -webkit-appearance: textfield; appearance: textfield;
         &::-webkit-outer-spin-button, &::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
       }
     }
+    .fld-hint { font-size: 11px; color: var(--apex-muted-fg); font-variant-numeric: tabular-nums; margin-top: 1px; }
     .chk-inline { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; cursor: pointer; }
     .brand-preview {
-      display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px;
+      display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 18px; margin-bottom: 6px; border-radius: 8px;
       background: var(--apex-muted); border: 1px solid var(--apex-border);
     }
     .bp-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
@@ -423,31 +493,55 @@ import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.
       strong { font-size: 12.5px; }
     }
     .click-row { cursor: pointer; }
-    .sel-row { background: rgba(59, 130, 246, 0.14); }
+    .sel-row { background: color-mix(in srgb, var(--tp-series-secondary) 14%, transparent); }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
-    .apex-btn.danger { background: rgba(239, 68, 68, 0.14); color: #ef4444; border-color: rgba(239, 68, 68, 0.45); }
+    .apex-btn.danger { background: var(--danger-bg); color: var(--danger-fg); border-color: var(--danger-border); }
     .confirm-backdrop {
       position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 1200;
       display: flex; align-items: center; justify-content: center; padding: 20px;
     }
     .confirm-modal {
       background: var(--apex-card); border: 1px solid var(--apex-border); border-radius: 12px;
-      width: min(440px, 94vw); padding: 18px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      width: min(440px, 94vw); padding: 18px 20px; box-shadow: 0 20px 50px rgba(0,0,0,.45);
       h3 { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
       p { margin: 0 0 16px; font-size: 13px; color: var(--apex-muted-fg); line-height: 1.45; }
     }
     .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
-    .logo-up-row { display: flex; align-items: center; gap: 8px; }
-    .logo-btn { cursor: pointer; display: inline-flex; align-items: center; font-size: 12px; padding: 5px 10px; }
+    .logo-up-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .logo-btn { cursor: pointer; display: inline-flex; align-items: center; font-size: 12px; padding: 5px 10px; flex-shrink: 0; }
+    .logo-status { font-size: 11px; color: var(--apex-muted-fg); padding: 2px 8px; border-radius: 999px; background: var(--apex-muted); border: 1px solid var(--apex-border); }
+    .empty-tbl-cell { border-bottom: 0 !important; text-align: center; padding: 28px 16px !important; color: var(--apex-muted-fg); }
+    .empty-state-box {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      max-width: 340px; margin: 0 auto; padding: 14px 16px; border-radius: 8px;
+      background: var(--apex-muted); border: 1px dashed var(--apex-border);
+      strong { font-size: 12px; font-weight: 600; color: var(--apex-fg); }
+      span { font-size: 11px; line-height: 1.4; color: var(--apex-muted-fg); }
+    }
+    .xlsx-dropzones ::ng-deep .dropzone {
+      border-color: var(--border-strong);
+      transition: border-color .16s, background-color .16s, box-shadow .16s;
+    }
+    .xlsx-dropzones ::ng-deep .dropzone:hover,
+    .xlsx-dropzones ::ng-deep .dropzone.dragging {
+      border-color: var(--apex-primary);
+      background: color-mix(in srgb, var(--tp-brand-primary) 8%, transparent);
+      box-shadow: 0 2px 8px rgba(15,23,42,.06);
+    }
     .bp-brand-left { display: flex; align-items: center; gap: 10px; }
-    .bp-logo-img { height: 34px; width: auto; max-width: 96px; object-fit: contain; border-radius: 6px; background: rgba(255,255,255,0.06); padding: 2px; }
+    .bp-logo-img { height: 34px; max-width: 96px; object-fit: contain; border-radius: 6px; background: rgba(255,255,255,.06); padding: 2px; }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 12px; color: var(--apex-muted-fg); }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
 export class ParametrizacionComponent implements OnInit {
-  private readonly api = inject(SopApiService);
+  readonly api = inject(SopApiService);
+  readonly paletas: ReadonlyArray<{ id: 'salvia' | 'oliva' | 'botanica'; name: string; light: string[]; dark: string[] }> = [
+    { id: 'salvia', name: 'Salvia & Piedra', light: ['#3b7a68', '#7a96a3', '#8c969e', '#e2e8e5', '#d99026', '#cf6743'], dark: ['#5cb89e', '#9cb4bf', '#cbd5e1', '#2a3330', '#ebb359', '#e68967'] },
+    { id: 'oliva', name: 'Oliva & Arena', light: ['#5c7a52', '#a39883', '#6f776e', '#eae7e0', '#d49a3a', '#c9623e'], dark: ['#85a879', '#c2b7a3', '#a4ada3', '#32302b', '#e6b560', '#e38564'] },
+    { id: 'botanica', name: 'Botánica Mineral', light: ['#2e8577', '#687d8c', '#7b93a8', '#dde3e6', '#d9922b', '#d46941'], dark: ['#4fb3a3', '#97aab8', '#a6bac9', '#2d363d', '#edb055', '#eb8c67'] },
+  ];
   readonly data = signal<any>(null);
   readonly tab = signal<'identidad' | 'cultivos' | 'infra' | 'mano' | 'gobernanza'>('identidad');
   readonly msg = signal('');

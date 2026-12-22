@@ -1,10 +1,10 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -12,6 +12,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 @Component({
   selector: 'app-corte-diario',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
     @if (data(); as d) {
@@ -22,7 +23,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="'Semana ' + d.semana_target"
           [subtitle]="fmtInt(d.kpis.num_vars_act || 0) + ' variedades con cosecha activa'"
           icon="✿"
-          accent="#10b981"
+          accent="var(--tp-brand-primary)"
           status="optimal" />
         <app-kpi-card
           label="Ritmo Promedio Diario"
@@ -30,7 +31,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="fmtInt(d.kpis.dias_con_actividad || 0) + ' días de corte'"
           subtitle="Exigencia media para personal de campo"
           icon="▦"
-          accent="#3b82f6"
+          accent="var(--tp-series-cap)"
           status="optimal" />
         <app-kpi-card
           label="Día Pico de Cosecha"
@@ -38,7 +39,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="fmtDec1(d.kpis.pct_pico || 0) + '% semanal'"
           subtitle="Máxima concentración de labor"
           icon="◈"
-          accent="#f59e0b"
+          accent="var(--tp-state-warn)"
           status="warning" />
         <app-kpi-card
           label="Capacidad y Jornada"
@@ -46,7 +47,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="d.kpis.lbl_jornada || 'Jornada Estándar'"
           [subtitle]="'Req. estimado: ~' + fmtDec1(d.kpis.operarios_req || 0) + ' operarios'"
           icon="⇄"
-          accent="#a855f7"
+          accent="var(--tp-series-secondary)"
           status="optimal" />
       </div>
 
@@ -261,7 +262,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
-      <div class="apex-card loading-box">Cargando matrices de Corte Diario...</div>
+      <div class="apex-card loading-box">Cargando Cosecha &amp; Corte Diario...</div>
     }
   `,
   styles: [`
@@ -309,7 +310,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .head-tools { display: flex; align-items: center; gap: 8px; }
-    .apex-select, .apex-input {
+    .apex-select {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 6px; padding: 5px 8px; font-size: 12px;
     }
@@ -317,7 +318,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .fest-ctrl { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: 4px; }
     .fest-pill {
       display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
-      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4);
+      background: color-mix(in srgb, var(--tp-state-warn) 14%, transparent);
+      border: 1px solid color-mix(in srgb, var(--tp-state-warn) 40%, transparent);
       color: var(--apex-fg); font-size: 11.5px; cursor: pointer;
     }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
@@ -374,9 +376,10 @@ export class CorteDiarioComponent implements OnInit {
   readonly temporadasChart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
+    this.api.palette();
     const rows = d?.balance_temporadas || [];
     if (!rows.length) return {};
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, plan, positive } = chartTheme(dark);
     const fmtCompact = (v: number) => {
       if (v === 0) return '0';
       return Math.abs(v) >= 1_000_000
@@ -388,25 +391,21 @@ export class CorteDiarioComponent implements OnInit {
       position: 'top' as const,
       distance: 6,
       offset: [0, -4],
-      color: dark ? '#e2e8f0' : '#0f172a',
       fontSize: 9.5,
       fontWeight: 700,
-      backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-      borderColor: dark ? '#3f3f46' : '#cbd5e1',
-      borderWidth: 1,
-      borderRadius: 4,
+      ...crispLabelPill(dark),
       padding: [2, 5],
       formatter: (p: any) => fmtCompact(Number(p.value || 0)),
     };
     return {
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+      tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
       grid: { left: 54, right: 20, top: 38, bottom: 24 },
       xAxis: { type: 'category', data: rows.map((r: any) => r['Temporada']), axisLabel: { color: axisClr } },
       yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: (v: number) => fmtCompact(v) }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
-        { name: 'Plan de Producción', type: 'bar', barGap: '16%', itemStyle: { color: dark ? '#475569' : '#1c2541', borderRadius: [4, 4, 0, 0] }, label: barLabel, data: rows.map((r: any) => Math.round(Number(r['Plan de Producción'] ?? 0))) },
-        { name: 'Oferta Biológica', type: 'bar', itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] }, label: barLabel, data: rows.map((r: any) => Math.round(Number(r['Oferta Biológica'] ?? 0))) },
+        { name: 'Plan de Producción', type: 'bar', barGap: '16%', itemStyle: { color: plan, borderRadius: [4, 4, 0, 0] }, label: barLabel, data: rows.map((r: any) => Math.round(Number(r['Plan de Producción'] ?? 0))) },
+        { name: 'Oferta Biológica', type: 'bar', itemStyle: { color: positive, borderRadius: [4, 4, 0, 0] }, label: barLabel, data: rows.map((r: any) => Math.round(Number(r['Oferta Biológica'] ?? 0))) },
       ],
     };
   });
@@ -421,7 +420,7 @@ export class CorteDiarioComponent implements OnInit {
           this.errorMsg.set(null);
           return this.api.getCorteDiario(sem, 'biologico', festivos).pipe(
             catchError(() => {
-              this.errorMsg.set('No se pudo cargar Corte Diario. Verifica la conexión con el servidor.');
+              this.errorMsg.set('No se pudo cargar Cosecha & Corte Diario. Verifica la conexión con el servidor.');
               return of(null);
             }),
           );
@@ -504,12 +503,6 @@ export class CorteDiarioComponent implements OnInit {
     const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const hdr = cols.join(',') + '\n';
     const body = rows.map((r: any) => cols.map(c => esc(r[c])).join(',')).join('\n');
-    const blob = new Blob(['\ufeff' + hdr + body], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Corte_Diario_S${d.semana_target}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(hdr + body, `Corte_Diario_S${d.semana_target}.csv`, true);
   }
 }

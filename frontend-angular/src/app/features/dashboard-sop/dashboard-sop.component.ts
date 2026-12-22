@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, of, switchMap } from 'rxjs';
@@ -6,12 +6,13 @@ import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M01DashboardResponse } from '../../core/models/sop.model';
-import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 
 @Component({
   selector: 'app-dashboard-sop',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
     NgxEchartsDirective,
@@ -28,7 +29,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             [delta]="fmtSignedInt(d.kpis.brecha_vs_presupuesto || 0) + ' tallos'"
             [subtitle]="'Meta: ' + fmtInt(d.kpis.presupuesto_total || 0)"
             icon="✿"
-            accent="#f59e0b"
+            accent="var(--tp-state-warn)"
             [status]="d.kpis.status_presupuesto || 'optimal'" />
           <app-kpi-card
             label="Oferta vs Plan de Producción"
@@ -36,7 +37,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             [delta]="fmtSignedInt(d.kpis.brecha_neta || 0) + ' tallos'"
             [subtitle]="'Plan: ' + fmtInt(d.kpis.plan_maestro_total || 0)"
             icon="⇄"
-            accent="#14b8a6"
+            accent="var(--tp-brand-primary)"
             [status]="d.kpis.status_plan || 'optimal'" />
           <app-kpi-card
             [label]="(prodResumen().es_ytd ? 'Productividad Acum. ' : 'Productividad Proy. ') + prodResumen().anio"
@@ -45,7 +46,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             [delta]="(prodResumen().brecha_m2 >= 0 ? '+' : '') + fmtDec1(prodResumen().brecha_m2) + ' tll/m²'"
             [subtitle]="fmtPct(prodResumen().avance_pct) + ' · ' + prodResumen().semanas + ' sem'"
             icon="◈"
-            accent="#10b981"
+            accent="var(--tp-brand-primary)"
             [sparkData]="prodResumen().serie_acum"
             [status]="prodResumen().status" />
         } @else {
@@ -55,7 +56,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             [delta]="fmtInt(d.kpis.plan_maestro_total)"
             subtitle="tallos plan maestro"
             icon="✿"
-            accent="#10b981"
+            accent="var(--tp-brand-primary)"
             status="optimal" />
           <app-kpi-card
             label="Cumplimiento Plan S&amp;OP"
@@ -63,7 +64,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             [delta]="fmtSignedInt(d.kpis.brecha_neta) + ' tallos'"
             subtitle="brecha neta"
             icon="⇄"
-            accent="#14b8a6"
+            accent="var(--tp-series-secondary)"
             [status]="d.kpis.brecha_neta >= 0 ? 'optimal' : 'critical'" />
           <app-kpi-card
             label="Esquejes en Enraizamiento"
@@ -71,7 +72,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             [delta]="fmtDec1(d.kpis.enraizamiento_3w.camas) + ' camas'"
             subtitle="últimas 3 sem · sin sembrar"
             icon="◉"
-            accent="#f59e0b"
+            accent="var(--tp-state-warn)"
             status="warning" />
         }
         <app-kpi-card
@@ -80,7 +81,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           [delta]="fmtDec1(d.kpis.ocupacion_camas.camas_fisicas_ocupadas) + ' camas'"
           [subtitle]="'de ' + fmtInt(d.kpis.ocupacion_camas.capacidad_camas) + ' · óptimo ' + fmtInt(d.kpis.ocupacion_min_optima_pct || 85) + '–' + fmtInt(d.kpis.ocupacion_max_optima_pct || 95) + '%'"
           icon="▦"
-          accent="#3b82f6"
+          accent="var(--tp-series-cap)"
           [status]="d.kpis.status_ocupacion || 'optimal'" />
       </div>
 
@@ -174,11 +175,21 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
               </div>
               <div class="ov-stat">
                 <span class="ov-lbl">SEMANA PICO</span>
-                <strong class="tabular-nums">{{ semanaPico() }}</strong>
+                <strong class="tabular-nums ov-val-row">
+                  @if (splitSemStat(semanaPico()); as sp) {
+                    @if (sp.code) { <span class="ov-sem-code">{{ sp.code }}</span> }
+                    <span>{{ sp.val }}</span>
+                  }
+                </strong>
               </div>
               <div class="ov-stat">
                 <span class="ov-lbl">SEMANA MÍNIMA</span>
-                <strong class="tabular-nums">{{ semanaMinima() }}</strong>
+                <strong class="tabular-nums ov-val-row">
+                  @if (splitSemStat(semanaMinima()); as sm) {
+                    @if (sm.code) { <span class="ov-sem-code">{{ sm.code }}</span> }
+                    <span>{{ sm.val }}</span>
+                  }
+                </strong>
               </div>
               <div class="ov-stat">
                 <span class="ov-lbl">SEMANAS ≥95% COB.</span>
@@ -253,7 +264,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                       </div>
                       <div class="goal-line2">
                         <div class="goal-track">
-                          <div class="goal-fill" [style.width.%]="barPct(h.oferta_tallos, maxHoliday())" style="background: #047857;"></div>
+                          <div class="goal-fill" [style.width.%]="barPct(h.oferta_tallos, maxHoliday())" style="background: var(--tp-brand-primary);"></div>
                           <span class="goal-target-tick" [style.left.%]="barPct(h.presupuesto_tallos, maxHoliday())" [title]="'Presupuesto: ' + fmtInt(h.presupuesto_tallos)"></span>
                         </div>
                         <span class="goal-nums tabular-nums">
@@ -301,18 +312,15 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         <button type="button" class="apex-btn" (click)="cargar(horizonte())">Reintentar</button>
       </div>
     } @else {
-      <div class="apex-card loading-box">Cargando Dashboard Ejecutivo S&amp;OP...</div>
+      <div class="apex-card loading-box">Cargando Resumen Ejecutivo...</div>
     }
   `,
   styles: [`
     :host {
       display: flex;
       flex-direction: column;
-      flex: 1 1 0;
+      flex: 1;
       min-height: 0;
-      height: calc(100dvh - 68px);
-      max-height: calc(100dvh - 68px);
-      overflow: hidden;
     }
     .clima-strip {
       display: flex;
@@ -323,7 +331,6 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       background: var(--bg-subtle);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-card);
-      box-shadow: none;
       flex-wrap: wrap;
       margin-bottom: clamp(6px, 0.8dvh, 10px);
     }
@@ -343,18 +350,13 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       align-items: stretch;
       flex: 1;
       min-height: 0;
-      overflow: hidden;
-      @media (max-width: 1024px) {
-        grid-template-columns: 1fr;
-        overflow: visible;
-      }
     }
     @media (max-width: 1024px) {
       :host { height: auto; max-height: none; overflow: visible; }
-      .sop-split-grid { overflow: visible; }
+      .sop-split-grid { grid-template-columns: 1fr; overflow: visible; }
       .consolidated-card { min-height: 380px; }
       .side-stack { overflow: visible; }
-      .side-card { flex: none; min-height: 0; height: auto; overflow: visible; }
+      .side-card { flex: none; height: auto; overflow: visible; }
     }
 
     .consolidated-card {
@@ -362,8 +364,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       display: flex;
       flex-direction: column;
       gap: 4px;
-      min-height: 0;
-      overflow: hidden;
+      min-height: clamp(320px, 48dvh, 640px);
     }
     .card-head-row {
       display: flex;
@@ -388,9 +389,13 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     .ov-stat {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 4px;
+      line-height: 1.35;
+      & + .ov-stat { border-left: 1px solid var(--border-subtle); padding-left: 12px; }
       .ov-lbl { font-size: 10px; font-weight: 600; color: var(--text-muted); letter-spacing: 0.04em; }
-      strong { font-size: 15px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums lining-nums; }
+      strong { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+      .ov-val-row { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+      .ov-sem-code { font-size: 11px; font-weight: 600; color: var(--text-secondary); background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 5px; padding: 1px 5px; }
       .pos { color: var(--ibcs-optimal); }
     }
 
@@ -399,13 +404,11 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       flex-direction: column;
       gap: 10px;
       min-height: 0;
-      overflow: hidden;
     }
     .side-card {
       padding: 10px 14px;
       flex: 1;
       min-height: 0;
-      overflow: hidden;
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
@@ -424,90 +427,30 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       span { font-size: 10.5px; color: var(--apex-muted-fg); }
     }
     .mix-bar-wrap { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
-    .mix-bar-track {
-      height: 26px; width: 100%; border-radius: 8px; overflow: hidden;
-      display: flex; gap: 0; background: var(--bg-subtle);
-    }
-    .mix-bar-seg {
-      height: 100%; display: flex; align-items: center; justify-content: center;
-      font-size: 11px; font-weight: 700; color: #ffffff;
-      font-variant-numeric: tabular-nums lining-nums;
-      white-space: nowrap; transition: width 0.25s ease;
-    }
-    .donut-legend {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-      padding-top: 6px;
-      border-top: 1px solid var(--apex-border);
-    }
-    .leg-row {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      gap: 2px;
-      font-size: 12px;
-    }
-    .leg-top {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-    }
-    .leg-sub {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      font-size: 10.5px;
-      color: var(--apex-muted-fg);
-      white-space: nowrap;
-    }
+    .mix-bar-track { height: 26px; width: 100%; border-radius: 8px; overflow: hidden; display: flex; gap: 0; background: var(--bg-subtle); }
+    .mix-bar-seg { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; transition: width 0.25s ease; }
+    .donut-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 6px; border-top: 1px solid var(--apex-border); }
+    .leg-row { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px; padding: 2px 0; font-size: 12px; }
+    .leg-top { display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .leg-sub { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 10.5px; color: var(--apex-muted-fg); white-space: nowrap; }
     .leg-sep { opacity: 0.5; }
     .leg-left { display: inline-flex; align-items: center; gap: 8px; color: var(--apex-fg); font-weight: 500; }
     .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
 
-    .goals-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; }
-    .goal-item { display: flex; flex-direction: column; gap: 5px; }
+    .goals-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 13px; }
+    .goal-item { display: flex; flex-direction: column; gap: 6px; line-height: 1.4; }
     .goal-top {
-      display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px;
+      display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 1.4;
       strong { color: var(--text-primary); }
       small { color: var(--text-muted); font-weight: 400; font-size: 11px; }
     }
-    .goal-line2 {
-      display: grid;
-      grid-template-columns: minmax(68px, 1fr) auto;
-      align-items: center;
-      gap: 10px;
-    }
-    .goal-track {
-      position: relative;
-      height: 6px;
-      border-radius: 999px;
-      background: var(--bg-subtle);
-      overflow: hidden;
-    }
+    .goal-line2 { display: grid; grid-template-columns: minmax(68px, 1fr) auto; align-items: center; gap: 10px; }
+    .goal-track { position: relative; height: 6px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; }
     .goal-fill { height: 100%; border-radius: 999px; }
-    .goal-target-tick {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 2px;
-      background: var(--text-primary);
-      opacity: 0.55;
-      transform: translateX(-1px);
-    }
-    .goal-nums {
-      font-size: 11px;
-      color: var(--text-secondary);
-      white-space: nowrap;
-      strong { font-weight: 600; color: var(--text-primary); }
-    }
+    .goal-target-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text-primary); opacity: 0.55; transform: translateX(-1px); }
+    .goal-nums { font-size: 11px; color: var(--text-secondary); white-space: nowrap; strong { font-weight: 600; color: var(--text-primary); } }
     .neg { color: var(--ibcs-critical); font-weight: 600; }
     .pos { color: var(--ibcs-optimal); font-weight: 600; }
-
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
 export class DashboardSopComponent implements OnInit {
@@ -529,7 +472,7 @@ export class DashboardSopComponent implements OnInit {
           this.errorMsg.set(null);
           return this.api.getM01Dashboard(req.horizonte, req.anio, req.temporada).pipe(
             catchError(() => {
-              this.errorMsg.set('No se pudo cargar el Dashboard Ejecutivo. Verifica la conexión con el servidor.');
+              this.errorMsg.set('No se pudo cargar Resumen Ejecutivo. Verifica la conexión con el servidor.');
               return of(null);
             }),
           );
@@ -543,10 +486,12 @@ export class DashboardSopComponent implements OnInit {
 
   colorFlor(flor: string): string {
     const f = flor.toLowerCase();
-    if (f.includes('daisy')) return '#b45309';
-    if (f.includes('cushion')) return this.api.darkMode() ? '#1e40af' : '#172554';
-    if (f.includes('novelty')) return '#047857';
-    return '#475569';
+    this.api.palette();
+    const { mixPalette } = chartTheme(this.api.darkMode());
+    if (f.includes('daisy')) return mixPalette[0];
+    if (f.includes('novelty')) return mixPalette[1];
+    if (f.includes('cushion')) return mixPalette[2];
+    return mixPalette[3] || chartTheme(this.api.darkMode()).tpCap;
   }
 
   readonly fmtInt = fmtInt;
@@ -565,16 +510,6 @@ export class DashboardSopComponent implements OnInit {
     if (!hols.length) return 1;
     return Math.max(...hols.map(h => Math.max(h.oferta_tallos || 0, h.presupuesto_tallos || 0)), 1);
   });
-
-  colorHoliday(h: string): string {
-    const k = h.toLowerCase();
-    if (k.includes('valent')) return '#ea580c';
-    if (k.includes('madr')) return '#d97706';
-    if (k.includes('sum')) return '#3b82f6';
-    if (k.includes('fall')) return '#b45309';
-    if (k.includes('navid')) return '#10b981';
-    return '#64748b';
-  }
 
   barPct(val: number, maxVal: number): number {
     return Math.min(100, Math.max(2, (val * 100) / (maxVal || 1)));
@@ -610,16 +545,44 @@ export class DashboardSopComponent implements OnInit {
     serie_acum: [] as number[],
   });
 
+  splitSemStat(raw: string): { code: string; val: string } {
+    const s = String(raw || '-').trim();
+    const m = s.match(/^([A-Za-z]?\d{4,6})\s*[·(]\s*([^)]+)\)?$/);
+    if (m) return { code: m[1], val: m[2].trim() };
+    return { code: '', val: s };
+  }
+
   readonly promedioSemanal = computed(() => this.data()?.estadisticas?.promedio_semanal ?? 0);
   readonly semanaPico = computed(() => this.data()?.estadisticas?.semana_pico ?? '-');
   readonly semanaMinima = computed(() => this.data()?.estadisticas?.semana_minima ?? '-');
   readonly semanasEnMeta = computed(() => this.data()?.estadisticas?.semanas_en_meta ?? '0 / 0');
 
+  /** Centraliza bandas translúcidas (0.04–0.07) y línea divisoria de año para ECharts markArea/markLine. */
+  private seasonBandItemStyle(esEveryDay: boolean, isEmerald: boolean, dark: boolean) {
+    const color = esEveryDay
+      ? (dark ? 'rgba(148, 163, 184, 0.04)' : 'rgba(148, 163, 184, 0.045)')
+      : isEmerald
+        ? (dark ? 'rgba(16, 185, 129, 0.07)' : 'rgba(16, 185, 129, 0.065)')
+        : (dark ? 'rgba(148, 163, 184, 0.06)' : 'rgba(100, 116, 139, 0.055)');
+    const borderColor = isEmerald ? 'rgba(16, 185, 129, 0.18)' : 'rgba(148, 163, 184, 0.16)';
+    return { color, borderColor, borderWidth: 1 };
+  }
+
+  private yrMarkLineStyle(dark: boolean) {
+    return {
+      color: dark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(71, 85, 105, 0.35)',
+      type: 'dashed' as const,
+      width: 1.2,
+    };
+  }
+
   readonly tramosChart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
+    this.api.palette();
     if (!d) return {};
-    const { axisClr, gridClr } = chartTheme(dark);
+    const theme = chartTheme(dark);
+    const { axisClr, gridClr } = theme;
 
     if (this.vista() === 'mensual' && this.mensualFiltrado().length > 0) {
       const m = this.mensualFiltrado();
@@ -632,9 +595,9 @@ export class DashboardSopComponent implements OnInit {
         xAxis: { type: 'category', data: m.map(x => x.mes), axisLabel: { color: axisClr, fontSize: 11 }, axisLine: { lineStyle: { color: gridClr } } },
         yAxis: { type: 'value', max: yMaxM, axisLabel: { color: axisClr, fontSize: 10 }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
         series: [
-          { name: 'Oferta S&OP', type: 'bar', itemStyle: { color: '#10b981', borderRadius: [3, 3, 0, 0] }, data: m.map(x => x.oferta_total) },
-          { name: 'Plan de Producción', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: { color: dark ? '#f4f4f5' : '#111815', width: 2, type: 'dashed' }, itemStyle: { color: dark ? '#f4f4f5' : '#111815' }, data: m.map(x => x.plan_maestro) },
-          { name: 'Presupuesto', type: 'line', smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: { color: '#ea580c', width: 2.5 }, itemStyle: { color: '#ea580c' }, data: m.map(x => x.presupuesto) },
+          { name: 'Oferta S&OP', type: 'bar', itemStyle: { color: theme.tpPrimary, borderRadius: [4, 4, 0, 0] }, data: m.map(x => x.oferta_total) },
+          { name: 'Plan de Producción', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: { color: theme.tpCap, width: 2, type: 'dashed' }, itemStyle: { color: theme.tpCap }, data: m.map(x => x.plan_maestro) },
+          { name: 'Presupuesto', type: 'line', smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: { color: theme.tpSecondary, width: 2.5 }, itemStyle: { color: theme.tpSecondary }, data: m.map(x => x.presupuesto) },
         ],
       };
     }
@@ -643,39 +606,47 @@ export class DashboardSopComponent implements OnInit {
     const yrIdx = s.findIndex((x, i) => i > 0 && x.semana_num.slice(0, 4) !== s[i - 1].semana_num.slice(0, 4));
     const yrMark = yrIdx > 0 ? [{
       xAxis: yrIdx,
-      label: { formatter: s[yrIdx].semana_num.slice(0, 4), color: axisClr, fontSize: 10.5, fontWeight: 700, position: 'insideEndTop' as const },
-      lineStyle: { color: axisClr, type: 'dashed' as const, width: 1.5 },
+      label: {
+        formatter: s[yrIdx].semana_num.slice(0, 4),
+        color: theme.axisClr,
+        fontSize: 10,
+        fontWeight: 700,
+        position: 'insideEndTop' as const,
+        distance: 22,
+        backgroundColor: theme.pillBg,
+        borderRadius: 4,
+        padding: [2, 5],
+      },
+      lineStyle: this.yrMarkLineStyle(dark),
     }] : [];
 
-    // Franjas de temporadas configuradas incluyendo tramos Every Day
+    // Franjas de temporadas configuradas con alternancia neutra/esmeralda muy suave (0.04–0.07)
     const holidayAreas: any[] = [];
     let hStart = -1;
     let hCurr = '';
+    let bandIdx = 0;
     for (let i = 0; i <= s.length; i++) {
       const rawName = i < s.length ? String(s[i].holiday || 'Regular') : '';
       const isReg = rawName.toLowerCase() === 'regular' || rawName.toLowerCase() === 'everyday';
       const hName = i < s.length ? (isReg ? 'Every Day' : rawName) : '';
       if (i < s.length && hName === hCurr) continue;
       if (hStart >= 0 && hCurr) {
-        const clr = this.colorHoliday(hCurr);
         const span = i - hStart;
         const esEveryDay = hCurr === 'Every Day';
+        const isEmerald = !esEveryDay && bandIdx % 2 === 1;
+        bandIdx++;
         holidayAreas.push([
           {
             name: hCurr,
             xAxis: hStart,
-            itemStyle: {
-              color: esEveryDay ? `${clr}0f` : `${clr}18`,
-              borderColor: esEveryDay ? `${clr}26` : `${clr}40`,
-              borderWidth: 1,
-            },
+            itemStyle: this.seasonBandItemStyle(esEveryDay, isEmerald, dark),
             label: {
               show: !esEveryDay || span >= 6,
               position: 'insideTop',
-              color: clr,
+              color: theme.axisClr,
               fontSize: 10,
-              fontWeight: 700,
-              distance: 4,
+              fontWeight: 600,
+              distance: 6,
             },
           },
           { xAxis: i - 1 },
@@ -737,7 +708,7 @@ export class DashboardSopComponent implements OnInit {
         axisLabel: {
           color: axisClr,
           fontSize: 10.5,
-          formatter: (v: number) => (v === 0 ? '0' : v >= 1000 ? `${Math.round(v / 1000)}k` : String(v)),
+          formatter: theme.yAxisFormatCompact,
         },
         splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
       },
@@ -746,14 +717,7 @@ export class DashboardSopComponent implements OnInit {
           name: 'Oferta Proyectada',
           type: 'bar',
           itemStyle: {
-            color: {
-              type: 'linear',
-              x: 0, y: 0, x2: 0, y2: 1,
-              colorStops: [
-                { offset: 0, color: '#10b981' },
-                { offset: 1, color: '#047857' },
-              ],
-            },
+            color: theme.tpPrimary,
             borderRadius: [4, 4, 0, 0],
           },
           data: s.map(x => x.oferta_total),
@@ -765,8 +729,8 @@ export class DashboardSopComponent implements OnInit {
           type: 'line',
           smooth: true,
           symbol: 'none',
-          lineStyle: { color: dark ? '#e2e8f0' : '#0f172a', width: 2, type: 'dashed' },
-          itemStyle: { color: dark ? '#e2e8f0' : '#0f172a' },
+          lineStyle: { color: theme.tpCap, width: 2, type: 'dashed' },
+          itemStyle: { color: theme.tpCap },
           data: s.map(x => x.plan_maestro),
         },
         ...(hasPres ? [{
@@ -774,8 +738,8 @@ export class DashboardSopComponent implements OnInit {
           type: 'line' as const,
           smooth: true,
           symbol: 'none',
-          lineStyle: { color: '#ea580c', width: 2.4 },
-          itemStyle: { color: '#ea580c' },
+          lineStyle: { color: theme.tpSecondary, width: 2.4 },
+          itemStyle: { color: theme.tpSecondary },
           data: s.map(x => x.presupuesto || 0),
         }] : []),
         {
@@ -783,7 +747,7 @@ export class DashboardSopComponent implements OnInit {
           type: 'line',
           symbol: 'circle',
           symbolSize: (_v: any, p: any) => (peakIndices.has(p.dataIndex) || p.dataIndex === minIdx ? 5 : 0),
-          itemStyle: { color: dark ? '#e2e8f0' : '#0f172a' },
+          itemStyle: { color: theme.labelClr },
           lineStyle: { width: 0, opacity: 0 },
           silent: true,
           z: 10,
@@ -807,14 +771,7 @@ export class DashboardSopComponent implements OnInit {
                 offset: [0, -6],
                 fontSize: 10,
                 fontWeight: 700,
-                color: dark ? '#e2e8f0' : '#0f172a',
-                backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-                borderColor: dark ? '#3f3f46' : '#cbd5e1',
-                borderWidth: 1,
-                borderRadius: 4,
-                padding: [3, 6],
-                shadowBlur: 6,
-                shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
+                ...crispLabelPill(dark),
                 formatter: isPeak ? `${Math.round(v / 1000)}k` : `Min ${Math.round(v / 1000)}k`,
               },
             };

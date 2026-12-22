@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
@@ -6,7 +6,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
-import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -14,6 +14,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 @Component({
   selector: 'app-capacidad-ocupacion',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
 
@@ -25,7 +26,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="fmtInt(d.ocupacion_fisica.capacidad_camas) + ' camas totales'"
           [subtitle]="fmtInt(d.area_resumen?.camas_libres_hoy || 0) + ' camas · ' + fmtInt(d.area_resumen?.area_libre_m2 || 0) + ' m² libres'"
           icon="◫"
-          accent="#3b82f6"
+          accent="var(--tp-series-cap)"
           status="optimal" />
         <app-kpi-card
           label="Ocupación Actual en Suelo"
@@ -33,7 +34,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="fmtPct(d.ocupacion_fisica.ocupacion_pct)"
           subtitle="camas ocupadas"
           icon="▦"
-          accent="#10b981"
+          accent="var(--tp-brand-primary)"
           [status]="d.ocupacion_fisica.status_ocupacion || 'optimal'" />
         <app-kpi-card
           label="Lotes en Producción"
@@ -41,7 +42,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="fmtInt(d.ocupacion_fisica.camas_compartidas) + ' compartidas'"
           subtitle="cama compartida = 1,0"
           icon="✿"
-          accent="#a855f7"
+          accent="var(--tp-series-secondary)"
           status="optimal" />
         <app-kpi-card
           label="Rotación y Ciclos"
@@ -49,7 +50,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [delta]="'Meta: ' + fmtInt(d.rotacion?.meta_tallos_m2 || 0) + ' t/m²'"
           [subtitle]="'Duración media: ~' + fmtDec1(d.rotacion?.duracion_media_sem || 0) + ' sem / ciclo'"
           icon="↻"
-          accent="#f59e0b"
+          accent="var(--tp-state-warn)"
           status="optimal" />
       </div>
 
@@ -193,12 +194,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             </table>
           </div>
         </div>
-      } @else if (errorMsg()) {
-      <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
-        <button type="button" class="apex-btn" (click)="cargarOcupacion()">Reintentar</button>
-      </div>
-    } @else {
+      } @else {
         <div class="siembra-stack">
           <div class="apex-card cedulas-card">
             <div class="cat-head" style="margin-bottom: 8px;">
@@ -286,12 +282,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tfoot>
                 </table>
               </div>
-            } @else if (errorMsg()) {
-      <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
-        <button type="button" class="apex-btn" (click)="cargarOcupacion()">Reintentar</button>
-      </div>
-    } @else {
+            } @else {
               <p class="card-sub">Cargando inventario vivo para cédulas...</p>
             }
           </div>
@@ -410,12 +401,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td>
                         @if (row.ocupada && row.siembra_id) {
                           <button type="button" class="mini-btn" [disabled]="b07Saving()" (click)="finalizarSiembraB07(row.siembra_id)">Finalizar</button>
-                        } @else if (errorMsg()) {
-      <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
-        <button type="button" class="apex-btn" (click)="cargarOcupacion()">Reintentar</button>
-      </div>
-    } @else {
+                        } @else {
                           <button type="button" class="mini-btn" (click)="b07Cama.set(row.cama)">Usar</button>
                         }
                       </td>
@@ -469,7 +455,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       padding: 4px 10px; font-size: 11px; font-weight: 600; border-radius: 6px;
       border: 1px solid var(--border-subtle); background: transparent; color: var(--text-secondary); cursor: pointer;
       transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-      &:hover { border-color: var(--apex-primary); color: var(--apex-primary); background: rgba(16, 185, 129, 0.06); }
+      &:hover { border-color: var(--apex-primary); color: var(--apex-primary); background: color-mix(in srgb, var(--tp-brand-primary) 6%, transparent); }
     }
     .resumen-flex {
       display: flex;
@@ -545,17 +531,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       cursor: not-allowed;
     }
     .apex-btn.soft-primary {
-      background: rgba(16, 185, 129, 0.12);
-      color: #065f46;
-      border-color: rgba(16, 185, 129, 0.42);
+      background: color-mix(in srgb, var(--tp-brand-primary) 12%, transparent);
+      color: var(--tp-brand-primary);
+      border-color: color-mix(in srgb, var(--tp-brand-primary) 42%, transparent);
       font-weight: 700;
       &:hover:not(:disabled) {
-        background: rgba(16, 185, 129, 0.2);
+        background: color-mix(in srgb, var(--tp-brand-primary) 20%, transparent);
         border-color: var(--apex-primary);
       }
-    }
-    :host-context([data-theme='dark']) .apex-btn.soft-primary {
-      color: #34d399;
     }
     .apex-btn.primary {
       background: var(--apex-primary);
@@ -629,6 +612,7 @@ export class CapacidadOcupacionComponent implements OnInit {
   readonly ocupacion52Chart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
+    this.api.palette();
     if (!d?.ocupacion_52w?.length) return {};
     const rows = d.ocupacion_52w;
     const techoAct = d.resumen_maestro.total_activas || 1168;
@@ -637,7 +621,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     const maxBruta = Math.max(...rows.map(r => Number(r['Camas_Plan_Original'] ?? r['Camas_Ocupadas'] ?? 0)));
     const yMin = Math.max(0, Math.floor((minVal - 60) / 50) * 50);
     const yMax = Math.ceil((Math.max(maxBruta, techoPost) + 130) / 50) * 50;
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, tpPrimary, tpCap, tpDanger } = chartTheme(dark);
     const frenos = rows.map((r, i) => ({ r, i })).filter(x => Number(x.r['Camas_Frenadas'] ?? 0) > 0);
     const totalFrenado = frenos.reduce((s, x) => s + Number(x.r['Camas_Frenadas'] ?? 0), 0);
     const picoIdx = frenos.length
@@ -646,7 +630,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     const minIdx = rows.reduce((best, r, i) => Number(r['Camas_Ocupadas'] ?? 0) < Number(rows[best]['Camas_Ocupadas'] ?? 0) ? i : best, 0);
 
     return {
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+      tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
       grid: { left: 48, right: 20, top: 46, bottom: 26 },
       xAxis: { type: 'category', data: rows.map(r => r['Semana_Label']), axisLabel: { color: axisClr, fontSize: 9.5, interval: 3 } },
@@ -654,7 +638,7 @@ export class CapacidadOcupacionComponent implements OnInit {
       series: [
         {
           name: 'Camas Ocupadas (Con Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === minIdx ? 6 : 0),
-          lineStyle: { color: dark ? '#60a5fa' : '#1c2541', width: 2.5 }, areaStyle: { opacity: 0.14, color: dark ? '#60a5fa' : '#1c2541' },
+          lineStyle: { color: tpPrimary, width: 2.5 }, areaStyle: { opacity: 0.10, color: tpPrimary },
           label: { show: false },
           data: rows.map((r, i) => {
             const v = Math.round(Number(r['Camas_Ocupadas'] ?? 0));
@@ -668,14 +652,7 @@ export class CapacidadOcupacionComponent implements OnInit {
                 offset: [0, -6],
                 fontSize: 10,
                 fontWeight: 700,
-                color: dark ? '#e2e8f0' : '#0f172a',
-                backgroundColor: dark ? 'rgba(18, 19, 22, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-                borderColor: dark ? '#3f3f46' : '#cbd5e1',
-                borderWidth: 1,
-                borderRadius: 4,
-                padding: [3, 6],
-                shadowBlur: 6,
-                shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
+                ...crispLabelPill(dark),
                 formatter: `Mín: ${fmtInt(v)}`,
               },
             };
@@ -683,8 +660,8 @@ export class CapacidadOcupacionComponent implements OnInit {
         },
         {
           name: 'Plan de Producción Bruto (Sin Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === picoIdx ? 6 : 0),
-          lineStyle: { color: '#94a3b8', width: 1.5, type: 'dotted' },
-          itemStyle: { color: '#f59e0b' },
+          lineStyle: { color: tpCap, width: 1.5, type: 'dotted' },
+          itemStyle: { color: tpDanger },
           label: { show: false },
           data: rows.map((r, i) => {
             const v = Math.round(Number(r['Camas_Plan_Original'] ?? r['Camas_Ocupadas'] ?? 0));
@@ -698,20 +675,13 @@ export class CapacidadOcupacionComponent implements OnInit {
                 offset: [0, -12],
                 fontSize: 10,
                 fontWeight: 700,
-                color: dark ? '#fbbf24' : '#92400e',
-                backgroundColor: dark ? 'rgba(18, 19, 22, 0.94)' : 'rgba(255, 255, 255, 0.94)',
-                borderColor: dark ? '#3f3f46' : '#cbd5e1',
-                borderWidth: 1,
-                borderRadius: 4,
-                padding: [3, 6],
-                shadowBlur: 6,
-                shadowColor: dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(15, 23, 42, 0.08)',
+                ...crispLabelPill(dark, tpDanger),
                 formatter: `Freno: -${fmtDec1(totalFrenado)} camas`,
               },
             };
           }),
         },
-        { name: 'Techo Operativo', type: 'line', symbol: 'none', lineStyle: { color: '#f59e0b', width: 2, type: 'dashed' }, data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= (d.resumen_maestro.semana_corte_num || 202648) ? techoPost : techoAct)) },
+        { name: 'Techo Operativo', type: 'line', symbol: 'none', lineStyle: { color: tpCap, width: 2, type: 'dashed' }, data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= (d.resumen_maestro.semana_corte_num || 202648) ? techoPost : techoAct)) },
       ],
     };
   });
@@ -719,24 +689,25 @@ export class CapacidadOcupacionComponent implements OnInit {
   readonly bloquesChart = computed<EChartsOption>(() => {
     const d = this.data();
     const dark = this.api.darkMode();
+    this.api.palette();
     if (!d) return {};
     const rows = (d.censo_bloques || []).filter(r => r['Uso'] !== 'Investigación');
-    const { axisClr, gridClr } = chartTheme(dark);
+    const { axisClr, gridClr, tpPrimary, tpSlack } = chartTheme(dark);
     return {
-      tooltip: crispTooltip(this.api.darkMode(), 'axis'),
+      tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
       grid: { left: 48, right: 20, top: 34, bottom: 26 },
       xAxis: { type: 'category', data: rows.map(r => 'Bloque ' + r['Bloque']), axisLabel: { color: axisClr } },
       yAxis: { type: 'value', axisLabel: { color: axisClr }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
         {
-          name: 'Ocupadas Hoy', type: 'bar', stack: 'cap', itemStyle: { color: dark ? '#3b82f6' : '#1c2541' },
+          name: 'Ocupadas Hoy', type: 'bar', stack: 'cap', itemStyle: { color: tpPrimary },
           label: { show: true, position: 'inside', fontSize: 10, fontWeight: 700, color: '#ffffff', formatter: (p: any) => (p.value >= 35 ? fmtInt(p.value) : '') },
           data: rows.map(r => Number(r['Camas_Ocupadas_Hoy'] ?? 0)),
         },
         {
-          name: 'Libres Hoy', type: 'bar', stack: 'cap', itemStyle: { color: '#10b981', borderRadius: [4, 4, 0, 0] },
-          label: { show: true, position: 'top', distance: 4, fontSize: 10, fontWeight: 700, color: '#10b981', formatter: (p: any) => (p.value > 0 ? `+${fmtInt(p.value)}` : '') },
+          name: 'Libres Hoy', type: 'bar', stack: 'cap', itemStyle: { color: tpSlack, borderRadius: [4, 4, 0, 0] },
+          label: { show: true, position: 'top', distance: 4, fontSize: 10, fontWeight: 600, color: axisClr, formatter: (p: any) => (p.value > 0 ? `+${fmtInt(p.value)}` : '') },
           data: rows.map(r => Number(r['Camas_Libres_Hoy'] ?? 0)),
         },
       ],
@@ -759,7 +730,7 @@ export class CapacidadOcupacionComponent implements OnInit {
           this.errorMsg.set(null);
           return this.api.getCapacidadOcupacion().pipe(
             catchError(() => {
-              this.errorMsg.set('No se pudo cargar Capacidad y Ocupación. Verifica la conexión con el servidor.');
+              this.errorMsg.set('No se pudo cargar Capacidad & Ocupación. Verifica la conexión con el servidor.');
               return of(null);
             }),
           );
@@ -906,13 +877,7 @@ export class CapacidadOcupacionComponent implements OnInit {
         r.fecha_siembra, r.fecha_corte_luz, r.semana_pico_str, r.fecha_arranque, r.plantas,
       ].join(',')),
     ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'siembra_actual_cedulas.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(lines.join('\n'), 'siembra_actual_cedulas.csv', false);
   }
 
   safeHtml(html: string): SafeHtml {
@@ -970,12 +935,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     ).subscribe({
       next: blob => {
         this.pdfLoading.set(false);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Cedulas_Camas_${this.cedBloque() || 'Todas'}.pdf`;
-        a.click();
-        URL.revokeObjectURL(url);
+        downloadBlob(blob, `Cedulas_Camas_${this.cedBloque() || 'Todas'}.pdf`);
       },
       error: () => this.pdfLoading.set(false),
     });
@@ -990,13 +950,7 @@ export class CapacidadOcupacionComponent implements OnInit {
     if (!rows.length) return;
     const hdr = 'Bloque,Nave,Cama_ID,Lado,Area_m2,Activa,Semana_Baja\n';
     const body = rows.map(c => `${c['Bloque']},${c['Nave']},${c['Cama_ID']},${c['Lado']},${c['Area_m2']},${c['Activa']},${c['Semana_Baja'] || ''}`).join('\n');
-    const blob = new Blob([hdr + body], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'maestro_camas.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(hdr + body, 'maestro_camas.csv', false);
   }
 
   readonly b07ModalOpen = signal(false);
