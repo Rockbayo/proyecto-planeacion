@@ -528,7 +528,7 @@ def get_m01_dashboard(
     occ_pct_val = float(ocupacion.get("ocupacion_pct", 0.0) or 0.0)
     status_ocupacion = "optimal" if occ_min_opt <= occ_pct_val <= occ_max_opt else "warning"
 
-    from app.core.normalizers import build_goal_line
+    from app.core.normalizers import build_goal_line, build_plan_header
 
     goal_lines = [
         build_goal_line("plan_maestro_promedio", "Plan de Producción (Promedio)", round(total_plan / max(1, len(serie_filtrada)), 0), "tallos", "base", "serie_semanal"),
@@ -537,6 +537,15 @@ def get_m01_dashboard(
         build_goal_line("ocupacion_optima_min", "Ocupación Mínima Óptima", round(occ_min_opt, 1), "%", "min", "ocupacion"),
         build_goal_line("ocupacion_optima_max", "Ocupación Máxima Óptima", round(occ_max_opt, 1), "%", "cap", "ocupacion"),
     ]
+    sem_corte_dash = str(per4_actual.get("semana_corte") or (serie_filtrada[0]["semana"] if serie_filtrada else ""))
+    plan_header = build_plan_header(
+        module="dashboard",
+        db=db,
+        sede_id=sede_id,
+        semana_corte=sem_corte_dash,
+        horizonte_semanas=len(serie_filtrada),
+        goal_lines=goal_lines,
+    )
 
     return _clean_val({
         "sede_id": sede_id,
@@ -573,7 +582,7 @@ def get_m01_dashboard(
             "ocupacion_camas": ocupacion,
             "enraizamiento_3w": {
                 "esquejes": esq_3w,
-                "camas": round(cam_3w, 1),
+                "camas": int(round(cam_3w)),
                 "semanas": [f"S{s}" for s in last3_enr],
             },
         },
@@ -586,6 +595,9 @@ def get_m01_dashboard(
         "mix_flores": mix_flores,
         "cobertura_4w": cobertura_4w,
         "goal_lines": goal_lines,
+        "meta": plan_header["meta"],
+        "vocabulary": plan_header["vocabulary"],
+        "plan_header": plan_header,
     })
 
 
@@ -1071,9 +1083,11 @@ def export_m02_plano_piloto(
         }
         for r in rows
     ])
+    from app.core.normalizers import append_xlsx_meta_sheet, build_inv_policy, build_plan_meta
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
         df_out.to_excel(writer, index=False, sheet_name="Plano_Camas_Piloto")
+        append_xlsx_meta_sheet(writer, build_plan_meta("m02_plano_piloto", "CH", str(res.get("semana_iso") or ""), 0), build_inv_policy(db=db))
     buf.seek(0)
     b_suf = f"_B{res['bloque_filtro']}" if res.get("bloque_filtro") else ""
     fname = f"Plano_Camas_Piloto_{res.get('semana_iso', 'S')}{b_suf}.xlsx"
@@ -1344,7 +1358,7 @@ def get_m03_balance(
     df_mat_var["Total"] = df_mat_var[cols_ok].sum(axis=1) if cols_ok else 0
 
     from app.core.config_provider import get_config
-    from app.core.normalizers import build_goal_line, build_inv_policy
+    from app.core.normalizers import build_goal_line, build_inv_policy, build_plan_header
 
     cfg = get_config(db)
     umb_cob = round(float(cfg.get_umbral_cumplimiento_pct() or 95.0), 1)
@@ -1355,6 +1369,16 @@ def get_m03_balance(
         build_goal_line("cobertura_techo_sobrecupo", "Techo Sobrecupo", techo_sobrecupo, "%", "cap", "cobertura"),
         build_goal_line("brecha_cero", "Punto de Equilibrio", 0.0, "tallos", "base", "brecha_semanal"),
     ]
+    inv_pol = build_inv_policy(db=db)
+    plan_header = build_plan_header(
+        module="balance",
+        db=db,
+        sede_id="CH",
+        semana_corte=str(gobernanza.get("semana_corte") or (f"S{cols_ok[0]}" if cols_ok else "")),
+        horizonte_semanas=len(cols_ok),
+        goal_lines=goal_lines,
+        inv_policy=inv_pol,
+    )
 
     return _clean_val({
         "horizonte": len(cols_ok),
@@ -1370,7 +1394,10 @@ def get_m03_balance(
         "serie_semanal": serie_semanal,
         "matriz_variedades": df_mat_var,
         "goal_lines": goal_lines,
-        "inv_policy": build_inv_policy(db=db),
+        "inv_policy": inv_pol,
+        "meta": plan_header["meta"],
+        "vocabulary": plan_header["vocabulary"],
+        "plan_header": plan_header,
     })
 
 
@@ -1472,8 +1499,16 @@ def get_m03_brechas(
             "ibcs_tier": meta_row["ibcs_tier"],
         })
     rows.sort(key=lambda x: x["Diferencia"])
+    from app.core.normalizers import build_plan_header, clasificar_cobertura_ibcs_meta
     tot_cob = round((tot_of * 100.0 / tot_pl), 1) if tot_pl > 0 else 100.0
     tot_meta = clasificar_cobertura_ibcs_meta(tot_cob)
+    plan_header = build_plan_header(
+        module="brechas",
+        db=db,
+        sede_id="CH",
+        semana_corte=str((base.get("gobernanza") or {}).get("semana_corte") or (f"S{cols_ok[0]}" if cols_ok else "")),
+        horizonte_semanas=len(cols_ok),
+    )
     return _clean_val({
         "kpis": {
             "deficit": cnt_def,
@@ -1495,6 +1530,9 @@ def get_m03_brechas(
         "flores": flores_disp,
         "colores": colores_disp,
         "rows": rows,
+        "meta": plan_header["meta"],
+        "vocabulary": plan_header["vocabulary"],
+        "plan_header": plan_header,
     })
 
 

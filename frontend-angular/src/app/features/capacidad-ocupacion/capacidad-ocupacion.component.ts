@@ -42,7 +42,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           status="optimal" />
         <app-kpi-card
           label="Ocupación Actual en Suelo"
-          [value]="fmtDec1(d.ocupacion_fisica.camas_fisicas_ocupadas) + ' / ' + fmtInt(d.ocupacion_fisica.capacidad_camas)"
+          [value]="fmtInt(d.ocupacion_fisica.camas_fisicas_ocupadas) + ' / ' + fmtInt(d.ocupacion_fisica.capacidad_camas)"
           [delta]="fmtPct(d.ocupacion_fisica.ocupacion_pct)"
           [subtitle]="ocupacionSub(d.ocupacion_fisica.camas_fisicas_ocupadas)"
           icon="▦"
@@ -75,7 +75,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <div class="tab-tools">
           @if (d.inv_policy; as inv) {
             <span class="tab-meta tabular-nums" title="Camas dedicadas a investigación incluidas en oferta y excluidas del techo comercial">
-              Fís.: <strong>{{ fmtDec1(inv.beds_physical) }}</strong> · Com.: <strong>{{ fmtDec1(inv.beds_commercial) }}</strong> · INV: <strong>{{ fmtDec1(inv.beds_inv) }}</strong>
+              Fís.: <strong>{{ fmtInt(inv.beds_physical) }}</strong> · Com.: <strong>{{ fmtInt(inv.beds_commercial) }}</strong> · INV: <strong>{{ fmtInt(inv.beds_inv) }}</strong>
             </span>
           }
           <button type="button" class="apex-btn" (click)="abrirBloque07()" title="Registrar siembras manuales en Bloque 07 (8 camas adicionales)">
@@ -132,8 +132,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td class="apex-meta-cell">{{ b['Uso'] }}</td>
                       <td class="num">{{ fmtInt(b['Naves']) }}</td>
                       <td class="num">{{ fmtInt(b['Camas_Capacidad']) }}</td>
-                      <td class="num" [class.apex-zero]="!(b['Camas_Ocupadas_Hoy'])">{{ fmtDec1(b['Camas_Ocupadas_Hoy']) }}</td>
-                      <td class="num" [class.apex-zero]="!(b['Camas_Libres_Hoy'])">{{ fmtDec1(b['Camas_Libres_Hoy']) }}</td>
+                      <td class="num" [class.apex-zero]="!(b['Camas_Ocupadas_Hoy'])">{{ fmtInt(b['Camas_Ocupadas_Hoy']) }}</td>
+                      <td class="num" [class.apex-zero]="!(b['Camas_Libres_Hoy'])">{{ fmtInt(b['Camas_Libres_Hoy']) }}</td>
                       <td class="num" [class.apex-zero]="!(b['Ocupacion_%'])"><strong>{{ fmtPct(b['Ocupacion_%']) }}</strong></td>
                       <td class="num" [class.apex-zero]="!(b['Lotes_Sembrados'])">{{ fmtInt(b['Lotes_Sembrados']) }}</td>
                       <td class="num" [class.apex-zero]="!(b['Camas_Compartidas'])">{{ fmtInt(b['Camas_Compartidas']) }}</td>
@@ -151,8 +151,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <td>Comercial</td>
                     <td class="num">{{ fmtInt(censoTotales().naves) }}</td>
                     <td class="num">{{ fmtInt(censoTotales().capacidad) }}</td>
-                    <td class="num">{{ fmtDec1(censoTotales().ocupadas) }}</td>
-                    <td class="num">{{ fmtDec1(censoTotales().libres) }}</td>
+                    <td class="num">{{ fmtInt(censoTotales().ocupadas) }}</td>
+                    <td class="num">{{ fmtInt(censoTotales().libres) }}</td>
                     <td class="num"><strong>{{ fmtPct(censoTotales().ocupacion_pct) }}</strong></td>
                     <td class="num">{{ fmtInt(censoTotales().lotes) }}</td>
                     <td class="num">{{ fmtInt(censoTotales().compartidas) }}</td>
@@ -633,7 +633,7 @@ export class CapacidadOcupacionComponent implements OnInit {
   ocupacionSub(totalFisico: number): string {
     const com = this.censoTotales().ocupadas;
     const inv = Math.round((Number(totalFisico || 0) - com) * 10) / 10;
-    return inv > 0 ? `Comercial ${fmtDec1(com)} + INV ${fmtDec1(inv)}` : 'camas ocupadas';
+    return inv > 0 ? `Comercial ${fmtInt(com)} + INV ${fmtInt(inv)}` : 'camas ocupadas';
   }
   readonly bloqueFiltro = signal('');
   readonly tab = signal<'resumen' | 'catalogo' | 'siembra'>('resumen');
@@ -730,7 +730,7 @@ export class CapacidadOcupacionComponent implements OnInit {
                 fontSize: 10,
                 fontWeight: 700,
                 ...crispLabelPill(dark, tpDanger),
-                formatter: `Freno: -${fmtDec1(totalFrenado)} camas`,
+                formatter: `Freno: -${fmtInt(totalFrenado)} camas`,
               },
             };
           }),

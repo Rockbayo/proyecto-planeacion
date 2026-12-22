@@ -179,10 +179,11 @@ def build_goal_line(
     scope: str,
 ) -> dict:
     """Construye un descriptor tipado de meta/referencia para consumo aditivo en V2."""
+    is_count = str(unit or "").strip().lower() in ("camas", "tallos", "esquejes")
     return {
         "id": str(line_id),
         "label": str(label),
-        "value": float(value),
+        "value": int(round(float(value))) if is_count else float(value),
         "unit": str(unit),
         "kind": str(kind),
         "scope": str(scope),
@@ -197,9 +198,9 @@ def build_inv_policy(db=None, ocupacion_fisica: dict | None = None) -> dict:
         occ = obtener_capacidad_base(db).get("ocupacion_fisica") or {}
     occ = occ or {}
     return {
-        "beds_physical": round(float(occ.get("camas_fisicas_ocupadas") or 0.0), 1),
-        "beds_commercial": round(float(occ.get("camas_comerciales_ocupadas") or 0.0), 1),
-        "beds_inv": round(float(occ.get("camas_inv_ocupadas") or 0.0), 1),
+        "beds_physical": int(round(float(occ.get("camas_fisicas_ocupadas") or 0.0))),
+        "beds_commercial": int(round(float(occ.get("camas_comerciales_ocupadas") or 0.0))),
+        "beds_inv": int(round(float(occ.get("camas_inv_ocupadas") or 0.0))),
         "included_in_supply_forecast": True,
         "excluded_from_commercial_cap": True,
     }
@@ -265,3 +266,59 @@ def guardar_preferencias_tema(theme_mode: object = None, palette: object = None)
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, p)
     return data
+
+
+def build_plan_meta(
+    module: str,
+    sede_id: str = "CH",
+    semana_corte: str = "",
+    horizonte_semanas: int = 52,
+    taxonomy_keys: list[str] | None = None,
+) -> dict:
+    """Construye el bloque aditivo meta para planes operativos y exportaciones."""
+    from datetime import datetime
+    return {
+        "schema_version": "2.1",
+        "module": str(module),
+        "sede_id": str(sede_id or "CH"),
+        "semana_corte": str(semana_corte or ""),
+        "horizonte_semanas": int(horizonte_semanas or 0),
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "taxonomy_keys": list(taxonomy_keys or ["flor", "color", "variedad"]),
+    }
+
+
+def build_plan_header(
+    module: str,
+    db=None,
+    sede_id: str = "CH",
+    semana_corte: str = "",
+    horizonte_semanas: int = 52,
+    goal_lines: list[dict] | None = None,
+    inv_policy: dict | None = None,
+) -> dict:
+    """Construye cabecera común aditiva (meta, inv_policy, goal_lines, vocabulary)."""
+    meta = build_plan_meta(
+        module=module,
+        sede_id=sede_id,
+        semana_corte=semana_corte,
+        horizonte_semanas=horizonte_semanas,
+    )
+    inv = inv_policy if inv_policy is not None else build_inv_policy(db=db)
+    return {
+        "meta": meta,
+        "inv_policy": inv,
+        "goal_lines": list(goal_lines or []),
+        "vocabulary": CANONICAL_V2_VOCABULARY,
+    }
+
+
+def append_xlsx_meta_sheet(writer, meta: dict, inv_policy: dict | None = None, sheet_name: str = "_meta") -> None:
+    """Agrega hoja auxiliar _meta en exportaciones .xlsx sin alterar hojas principales."""
+    import pandas as pd
+
+    rows = [{"clave": str(k), "valor": ", ".join(map(str, v)) if isinstance(v, list) else str(v)} for k, v in (meta or {}).items()]
+    if isinstance(inv_policy, dict):
+        for k, v in inv_policy.items():
+            rows.append({"clave": f"inv_policy.{k}", "valor": str(v)})
+    pd.DataFrame(rows).to_excel(writer, index=False, sheet_name=sheet_name)

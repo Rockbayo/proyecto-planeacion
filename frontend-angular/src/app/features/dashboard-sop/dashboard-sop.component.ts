@@ -75,7 +75,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           <app-kpi-card
             label="Esquejes en Enraizamiento"
             [value]="fmtInt(d.kpis.enraizamiento_3w.esquejes)"
-            [delta]="fmtDec1(d.kpis.enraizamiento_3w.camas) + ' camas'"
+            [delta]="fmtInt(d.kpis.enraizamiento_3w.camas) + ' camas'"
             subtitle="últimas 3 sem · sin sembrar"
             icon="◉"
             accent="var(--tp-state-warn)"
@@ -84,7 +84,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         <app-kpi-card
           label="Ocupación en Suelo"
           [value]="fmtPct(d.kpis.ocupacion_camas.ocupacion_pct)"
-          [delta]="fmtDec1(d.kpis.ocupacion_camas.camas_fisicas_ocupadas) + ' camas'"
+          [delta]="fmtInt(d.kpis.ocupacion_camas.camas_fisicas_ocupadas) + ' camas'"
           [subtitle]="'de ' + fmtInt(d.kpis.ocupacion_camas.capacidad_camas) + ' · óptimo ' + fmtInt(d.kpis.ocupacion_min_optima_pct || 85) + '–' + fmtInt(d.kpis.ocupacion_max_optima_pct || 95) + '%'"
           icon="▦"
           accent="var(--tp-series-cap)"

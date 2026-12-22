@@ -21,6 +21,26 @@ export interface InvPolicy {
   excluded_from_commercial_cap: boolean;
 }
 
+export interface PlanMeta {
+  schema_version: string;
+  module: string;
+  sede_id: string;
+  semana_corte: string;
+  horizonte_semanas: number;
+  generated_at: string;
+  taxonomy_keys: string[];
+}
+
+export interface PlanHeader {
+  meta: PlanMeta;
+  inv_policy: InvPolicy;
+  goal_lines: GoalLineItem[];
+  vocabulary: {
+    semantic_role: string[];
+    ibcs_tier: string[];
+  };
+}
+
 export interface ThemePreferences {
   theme_mode: ThemeMode;
   palette: AgroPalette;
@@ -168,6 +188,8 @@ export interface M01DashboardResponse {
   mix_flores: MixFlorItem[];
   cobertura_4w: Cobertura4wItem[];
   goal_lines?: GoalLineItem[];
+  meta?: PlanMeta;
+  plan_header?: PlanHeader;
   per4_actual?: {
     semana_objetivo: string;
     semana_corte: string | null;
@@ -222,6 +244,8 @@ export interface M03BalanceResponse {
   matriz_variedades?: any[];
   goal_lines?: GoalLineItem[];
   inv_policy?: InvPolicy;
+  meta?: PlanMeta;
+  plan_header?: PlanHeader;
 }
 
 export interface CapacidadOcupacionResponse {
@@ -262,4 +286,6 @@ export interface CapacidadOcupacionResponse {
   total_catalogo: number;
   goal_lines?: GoalLineItem[];
   inv_policy?: InvPolicy;
+  meta?: PlanMeta;
+  plan_header?: PlanHeader;
 }

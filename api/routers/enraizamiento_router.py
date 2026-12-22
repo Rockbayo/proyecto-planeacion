@@ -62,7 +62,7 @@ def get_enraizamiento(db: Session = Depends(get_db)):
         "bloque": r.bloque_destino,
         "esquejes_programados": int(r.esquejes_programados or 0),
         "esquejes_reales": int(r.esquejes_reales or 0),
-        "camas_reales": round(float(r.camas_reales or 0), 2),
+        "camas_reales": int(round(float(r.camas_reales or 0))),
         "cumplimiento_pct": round(float(r.cumplimiento_pct or 0), 1),
         "estado": r.estado,
     } for r in rows[:120]]
@@ -82,10 +82,13 @@ def get_enraizamiento(db: Session = Depends(get_db)):
         "kpis": {
             "total_registros": len(rows),
             "esquejes_3w": esq_3w,
-            "camas_3w": round(cam_3w, 1),
+            "camas_3w": int(round(cam_3w)),
             "cumplimiento_global_pct": round((total_real * 100.0 / total_prog) if total_prog > 0 else 100.0, 1),
         },
-        "por_semana": sorted(por_semana.values(), key=lambda x: x["semana"])[-12:],
+        "por_semana": [
+            {**x, "camas": int(round(float(x.get("camas") or 0)))}
+            for x in sorted(por_semana.values(), key=lambda x: x["semana"])[-12:]
+        ],
         "detalle": detalle,
         "goal_lines": goal_lines,
     })
@@ -290,8 +293,8 @@ def get_enraizamiento_plano(
     plano_totales = {
         "esq": sum(int(round(float(r.get("Esquejes") or 0))) for r in det_rows),
         "band": sum(int(round(float(r.get("Bandejas_112") or 0))) for r in det_rows),
-        "camas": round(sum(float(r.get("Camas_Campo") or 0) for r in det_rows), 1),
-        "camas_fisicas": round(sum(float(r.get("Camas_Fisicas") or r.get("Camas_Campo") or 0) for r in det_rows), 1),
+        "camas": int(round(sum(float(r.get("Camas_Campo") or 0) for r in det_rows))),
+        "camas_fisicas": int(round(sum(float(r.get("Camas_Fisicas") or r.get("Camas_Campo") or 0) for r in det_rows))),
         "tallos": sum(int(round(float(r.get("Tallos_Esperados") or 0))) for r in det_rows),
     }
 
@@ -301,6 +304,22 @@ def get_enraizamiento_plano(
     dif_status = "optimal" if saldo_ejec >= 0 else "critical"
     cumpl_label = "Óptimo" if cumpl_pct >= 99 else ("En Tolerancia" if cumpl_pct >= 90 else "Bajo Meta")
     cumpl_status = "optimal" if cumpl_pct >= 99 else "warning"
+
+    from app.core.normalizers import build_goal_line, build_plan_header
+
+    goal_lines = [
+        build_goal_line("capacidad_cama_esquejes", "Capacidad Estándar por Cama", float(esq_cama), "esquejes", "cap", "enraizamiento_plano"),
+        build_goal_line("cumplimiento_optimo", "Cumplimiento Óptimo Plano", 99.0, "%", "base", "enraizamiento_plano"),
+        build_goal_line("cumplimiento_tolerancia", "Piso Tolerancia Plano", 90.0, "%", "min", "enraizamiento_plano"),
+    ]
+    plan_header = build_plan_header(
+        module="enraizamiento_plano",
+        db=db,
+        sede_id="CH",
+        semana_corte=f"S{sem_sel}",
+        horizonte_semanas=1,
+        goal_lines=goal_lines,
+    )
 
     return _clean_val({
         "semanas_disponibles": sems_disp,
@@ -318,11 +337,16 @@ def get_enraizamiento_plano(
         "temporada": plano.get("temporada", ""),
         "kpis_plano": kpis_p,
         "plano_totales": plano_totales,
+        "goal_lines": goal_lines,
+        "inv_policy": plan_header["inv_policy"],
+        "meta": plan_header["meta"],
+        "vocabulary": plan_header["vocabulary"],
+        "plan_header": plan_header,
         "kpis_tab1": {
             "programado_plano": base_req,
             "total_bandejas": tot_ban,
-            "total_camas": round(base_req / esq_cama, 0) if esq_cama > 0 else round(tot_cam, 0),
-            "camas_niveladas": round(tot_cam, 0),
+            "total_camas": int(round(base_req / esq_cama)) if esq_cama > 0 else int(round(tot_cam)),
+            "camas_niveladas": int(round(tot_cam)),
             "cuarto_frio": tot_inv_cf,
             "recepcion_lunes": tot_inv_rec,
             "bajas": tot_inv_bajas,
@@ -346,7 +370,7 @@ def get_enraizamiento_plano(
             "bandejas_prog": tot_ban_prog,
             "clavado_real": tot_real_esq,
             "bandejas_real": tot_ban_real,
-            "camas_real": round(tot_real_esq / esq_cama, 0),
+            "camas_real": int(round(tot_real_esq / esq_cama)),
             "diferencia": saldo_ejec,
             "diferencia_label": dif_label,
             "diferencia_status": dif_status,

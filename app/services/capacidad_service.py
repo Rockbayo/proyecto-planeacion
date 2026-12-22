@@ -208,8 +208,8 @@ def obtener_capacidad_base(db: Session) -> dict:
         censo_totales = {
             "naves": int(df_com["Naves"].sum()) if "Naves" in df_com.columns else 0,
             "capacidad": cap_c,
-            "ocupadas": round(occ_c, 1),
-            "libres": round(camas_lib, 1),
+            "ocupadas": int(round(occ_c)),
+            "libres": int(round(camas_lib)),
             "ocupacion_pct": round((occ_c / cap_c * 100.0) if cap_c > 0 else 0.0, 1),
             "lotes": int(df_com["Lotes_Sembrados"].sum()) if "Lotes_Sembrados" in df_com.columns else 0,
             "compartidas": int(df_com["Camas_Compartidas"].sum()) if "Camas_Compartidas" in df_com.columns else 0,
@@ -265,7 +265,7 @@ def obtener_catalogo_capacidad(db: Session, bloque: Optional[str] = None) -> dic
         build_goal_line("cap_post_corte", "Techo Post-Corte", float(res_m.get("camas_comerciales_reducida") or occ_f.get("capacidad_camas") or 0), "camas", "cap", "capacidad_52w"),
         build_goal_line("occ_optima_min", "Ocupación Mínima Óptima", round(float(occ_f.get("ocupacion_min_optima_pct") or 85.0), 1), "%", "min", "ocupacion"),
         build_goal_line("occ_optima_max", "Ocupación Máxima Óptima", round(float(occ_f.get("ocupacion_max_optima_pct") or 95.0), 1), "%", "cap", "ocupacion"),
-        build_goal_line("camas_inv", "Camas Dedicadas INV", round(float(occ_f.get("camas_inv_ocupadas") or 0.0), 1), "camas", "inv", "ocupacion"),
+        build_goal_line("camas_inv", "Camas Dedicadas INV", int(round(float(occ_f.get("camas_inv_ocupadas") or 0.0))), "camas", "inv", "ocupacion"),
     ]
     return {
         "semana_actual": base["semana_actual"],

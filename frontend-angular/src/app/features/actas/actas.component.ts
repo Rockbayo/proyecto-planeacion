@@ -5,7 +5,7 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, downloadBlob, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, isNum } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, downloadBlob, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, isNum } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
@@ -584,11 +584,14 @@ export class ActasComponent implements OnInit {
     this.api.palette();
     if (!d) return {};
     let rows = d.grafica || [];
-    if (this.grafHorizonte() === 'actual' && d.sem_actual_num) {
-      const filt = rows.filter((x: any) => x.semana >= d.sem_actual_num);
+    const semCorteRaw = String(d.meta?.semana_corte || d.sem_actual_num || '').replace(/^[sS]/, '');
+    const semCorteNum = Number(semCorteRaw || 0);
+    if (this.grafHorizonte() === 'actual' && semCorteNum > 0) {
+      const filt = rows.filter((x: any) => x.semana >= semCorteNum);
       if (filt.length) rows = filt;
     }
     const { axisClr, gridClr, tpSecondary, tpCap, yAxisFormatCompact } = chartTheme(dark);
+    const glMeta = (d.goal_lines || []).find((g: any) => g.id === 'cumplimiento_mva_meta');
     return {
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
@@ -605,7 +608,7 @@ export class ActasComponent implements OnInit {
       },
       series: [
         { name: 'Plan de Producción (Pedidos)', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: tpSecondary, width: 2, type: 'dashed' }, data: rows.map((x: any) => x.pedidos) },
-        { name: 'Capacidad Aprobada', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: tpCap, width: 2.5 }, areaStyle: { opacity: 0.08, color: tpCap }, data: rows.map((x: any) => x.capacidad) },
+        { name: 'Capacidad Aprobada', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: goalLineStyleForKind(glMeta?.kind || 'base', tpCap), areaStyle: { opacity: 0.08, color: tpCap }, data: rows.map((x: any) => x.capacidad) },
       ],
     };
   });

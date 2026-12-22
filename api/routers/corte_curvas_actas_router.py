@@ -643,9 +643,29 @@ def get_actas(db: Session = Depends(get_db)):
         if str(s).isdigit() and "valentin" in clasificar_temporada_semana(int(s)).lower()
     ]
 
+    from app.core.normalizers import build_goal_line, build_plan_header
+
+    goal_lines = [
+        build_goal_line("cumplimiento_mva_meta", "Cumplimiento Plan Maestro", 100.0, "%", "base", "actas"),
+        build_goal_line("cumplimiento_mva_piso", "Piso Tolerancia Actas", 95.0, "%", "min", "actas"),
+    ]
+    plan_header = build_plan_header(
+        module="actas",
+        db=db,
+        sede_id="CH",
+        semana_corte=f"S{sem_actual_num}",
+        horizonte_semanas=len(sems_disp),
+        goal_lines=goal_lines,
+    )
+
     payload = _clean_val({
         "sem_actual_num": sem_actual_num,
         "sv_semanas": sv_semanas,
+        "goal_lines": goal_lines,
+        "inv_policy": plan_header["inv_policy"],
+        "meta": plan_header["meta"],
+        "vocabulary": plan_header["vocabulary"],
+        "plan_header": plan_header,
         "kpis": {
             "activo": bool(resumen.get("activo", False)),
             "num_semanas": int(resumen.get("num_semanas", len(sems_disp)) or 0),

@@ -53,7 +53,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               <option [value]="c.split(' ')[0]">{{ c }}</option>
             }
           </select>
-          <app-status-badge [label]="'Ventana ' + d.kpis.ventana_congelada" status="sealed" [dot]="true" />
+          <app-status-badge [label]="'Ventana ' + (d.meta?.semana_corte || d.kpis.ventana_congelada)" status="sealed" [dot]="true" />
         </div>
       </div>
 

@@ -289,7 +289,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         <td colspan="5"><strong>Total ({{ planoDetallado().length }} lotes)</strong></td>
                         <td class="num">{{ fmtInt(planoTotales().esq) }}</td>
                         <td class="num">{{ fmtInt(planoTotales().band) }}</td>
-                        <td class="num">{{ fmtDec1(planoTotales().camas) }}</td>
+                        <td class="num">{{ fmtInt(planoTotales().camas) }}</td>
                         <td class="num">{{ fmtInt(planoTotales().tallos) }}</td>
                         <td colspan="2"></td>
                       </tr>
@@ -409,8 +409,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         <td><strong>{{ s['Variedad'] }}</strong></td>
                         <td class="num">{{ fmtInt(s['Bandejas_112']) }}</td>
                         <td class="num">{{ fmtInt(s['Plantas_Sembradas'] || s['Esquejes']) }}</td>
-                        <td class="num">{{ fmtDec1(s['Camas_Campo']) }}</td>
-                        <td class="num" [title]="'Capacidad bloque: ' + fmtInt(s['Esquejes_Cama_Bloque'] || 5200) + ' esq/cama'">{{ fmtDec1(s['Camas_Fisicas'] || s['Camas_Campo']) }}</td>
+                        <td class="num">{{ fmtInt(s['Camas_Campo']) }}</td>
+                        <td class="num" [title]="'Capacidad bloque: ' + fmtInt(s['Esquejes_Cama_Bloque'] || 5200) + ' esq/cama'">{{ fmtInt(s['Camas_Fisicas'] || s['Camas_Campo']) }}</td>
                         <td class="sem-col">{{ fmtSem(s['Semana_Enraizamiento']) }}</td>
                         <td class="sem-col">{{ fmtSem(s['Semana_Cosecha']) }}</td>
                       </tr>
@@ -421,8 +421,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td colspan="5"><strong>Total ({{ siembraRows().length }} lotes)</strong></td>
                       <td class="num">{{ fmtInt(siembraTotales().band) }}</td>
                       <td class="num">{{ fmtInt(siembraTotales().plantas) }}</td>
-                      <td class="num">{{ fmtDec1(siembraTotales().camas) }}</td>
-                      <td class="num">{{ fmtDec1(siembraTotales().camasFisicas) }}</td>
+                      <td class="num">{{ fmtInt(siembraTotales().camas) }}</td>
+                      <td class="num">{{ fmtInt(siembraTotales().camasFisicas) }}</td>
                       <td colspan="2"></td>
                     </tr>
                   </tfoot>
@@ -570,7 +570,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         <td>{{ m['temporada'] }}</td>
                         <td class="num">{{ fmtInt(m['total_esquejes']) }}</td>
                         <td class="num">{{ fmtInt(m['total_bandejas']) }}</td>
-                        <td class="num">{{ fmtDec1(m['total_camas']) }}</td>
+                        <td class="num">{{ fmtInt(m['total_camas']) }}</td>
                         <td class="num">{{ fmtDec1(m['horas_requeridas']) }}</td>
                         <td class="num">{{ fmtDec1(m['horas_disponibles']) }}</td>
                         <td class="num">{{ fmtDec1(m['operarios_requeridos']) }}</td>
@@ -591,7 +591,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td colspan="3"><strong>Total ({{ moRowsFiltradas().length }} sem.)</strong></td>
                       <td class="num">{{ fmtInt(moTotales().esq) }}</td>
                       <td class="num">{{ fmtInt(moTotales().band) }}</td>
-                      <td class="num">{{ fmtDec1(moTotales().camas) }}</td>
+                      <td class="num">{{ fmtInt(moTotales().camas) }}</td>
                       <td class="num">{{ fmtDec1(moTotales().horasReq) }}</td>
                       <td class="num">{{ fmtDec1(moTotales().horasDisp) }}</td>
                       <td class="num">{{ fmtDec1(moTotales().opsProm) }} prom.</td>
@@ -1004,7 +1004,8 @@ export class EnraizamientoComponent implements OnInit {
     if (!d) return {};
     const rows = d.por_semana || [];
     const { axisClr, gridClr, plan, positive, tpCap, yAxisFormatCompact } = chartTheme(dark);
-    const glCapCama = (d.goal_lines || []).find((g: any) => g.id === 'capacidad_cama_esquejes');
+    const pd = this.planoData();
+    const glCapCama = (pd?.goal_lines || d.goal_lines || []).find((g: any) => g.id === 'capacidad_cama_esquejes');
     return {
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },

@@ -271,26 +271,52 @@ def build_conciliacion(ext_rows: list[dict], canc_rows: list[dict]) -> dict:
     }
 
 
+def _get_estandar_cama(db: Session) -> int:
+    """Obtiene cap_cama desde ConfigProvider con fallback seguro a 5200."""
+    try:
+        from app.core.config_provider import get_config
+        val = int((get_config(db).get_constantes_enraizamiento() or {}).get("cap_cama", 5200) or 5200)
+        return val if val > 0 else 5200
+    except Exception:
+        return 5200
+
+
 def get_pedido_mva_resumen(db: Session, corte_base: str = "") -> dict:
+    from app.core.normalizers import build_goal_line, build_inv_policy, build_plan_header
+
     ctx = _load_plan_context(db, corte_base=corte_base)
     ext_rows = _read_extemporaneo_sql(db)
     canc_rows = _read_cancelacion_sql(db)
     conciliacion = build_conciliacion(ext_rows, canc_rows)
     mensual = calcular_pedido_mensual(db, corte_base=corte_base, ctx=ctx)
-
-    from app.core.normalizers import build_inv_policy
+    cap_cama = _get_estandar_cama(db)
+    inv_pol = build_inv_policy(db=db)
+    goal_lines = [
+        build_goal_line("estandar_cama_mva", "Estándar Fitosanitario por Cama", float(cap_cama), "esquejes", "cap", "pedido_mva"),
+        build_goal_line("cancelacion_umbral", "Umbral Cancelación S&OP", 105.0, "%", "cap", "cancelacion"),
+        build_goal_line("piso_plan_95", "Piso Protección Plan", 95.0, "%", "min", "cancelacion"),
+    ]
+    plan_header = build_plan_header(
+        module="mva",
+        db=db,
+        sede_id="CH",
+        semana_corte=str(ctx["sem_firme_default"]),
+        horizonte_semanas=int((mensual.get("kpis") or {}).get("semanas") or 24),
+        goal_lines=goal_lines,
+        inv_policy=inv_pol,
+    )
 
     return {
         "kpis": {
             "ventana_congelada": ctx["sem_firme_default"],
             "sem_siguiente": ctx["sem_siguiente"],
             "sem_firme_ant": ctx["sem_firme_ant"],
-            "ritmo_esq_sem": round(ctx["ritmo_esq_sem"], 0),
+            "ritmo_esq_sem": int(round(ctx["ritmo_esq_sem"])),
             "ritmo_anual_m": round((ctx["ritmo_esq_sem"] * 52) / 1_000_000, 1),
-            "ritmo_camas_sem": round(ctx["ritmo_camas_sem"], 0),
-            "camas_instaladas": ctx["camas_instaladas_total"],
+            "ritmo_camas_sem": int(round(ctx["ritmo_camas_sem"])),
+            "camas_instaladas": int(round(ctx["camas_instaladas_total"])),
             "ciclos_anuales": round(ctx["ciclos_anuales"], 1),
-            "estandar_cama": 5200,
+            "estandar_cama": cap_cama,
         },
         "cortes_disponibles": list(dict.fromkeys([
             f"{ctx['sem_calc_actual']} (Semana Actual)",
@@ -299,7 +325,11 @@ def get_pedido_mva_resumen(db: Session, corte_base: str = "") -> dict:
         "flores_disponibles": ctx["flores_disp"],
         "mensual": mensual,
         "conciliacion": conciliacion,
-        "inv_policy": build_inv_policy(db=db),
+        "inv_policy": inv_pol,
+        "goal_lines": goal_lines,
+        "meta": plan_header["meta"],
+        "vocabulary": plan_header["vocabulary"],
+        "plan_header": plan_header,
     }
 
 
@@ -349,6 +379,7 @@ def calcular_pedido_mensual(
     if not sem_ini.startswith("S"):
         sem_ini = f"S{sem_ini}"
 
+    cap_cama = float(_get_estandar_cama(db))
     records_firme, records_audit = [], []
     for _, row in df_plan.iterrows():
         variedad = str(row["Variedad"]).strip()
@@ -374,8 +405,8 @@ def calcular_pedido_mensual(
         aprov_safe = float(aprov) if aprov is not None and not math.isnan(float(aprov)) and float(aprov) > 0 else 0.90
         aprov_safe = max(0.20, aprov_safe)
         plantas_teoricas = float(capacidad) / aprov_safe
-        camas = round(plantas_teoricas / 5200.0) or (1 if plantas_teoricas > 0 else 0)
-        esquejes_pedir = int(camas * 5200)
+        camas = round(plantas_teoricas / cap_cama) or (1 if plantas_teoricas > 0 else 0)
+        esquejes_pedir = int(camas * cap_cama)
         if esquejes_pedir == 0:
             continue
 
@@ -414,7 +445,7 @@ def calcular_pedido_mensual(
     return {
         "kpis": {
             "total_esquejes": tot_esq,
-            "total_camas": int(round(tot_esq / 5200.0)),
+            "total_camas": int(round(tot_esq / cap_cama)),
             "variedades": len(df_piv),
             "semanas": len(semanas_cols),
             "sem_inicio": sem_ini,
@@ -434,6 +465,7 @@ def calcular_pedido_extemporaneo(db: Session, corte_base: str = "", filtro_flor:
         resolver_curva_variedad,
     )
 
+    cap_cama = float(_get_estandar_cama(db))
     ctx = _load_plan_context(db, corte_base=corte_base)
     df_plan = ctx["df_plan"]
     col_flor, col_cap = ctx["col_flor"], ctx["col_capacidad"]
@@ -535,8 +567,8 @@ def calcular_pedido_extemporaneo(db: Session, corte_base: str = "", filtro_flor:
 
         aprov_ef = max(0.20, float(aprov)) if (aprov and not pd.isna(aprov) and aprov > 0) else 0.85
         plantas_t = net_def_ef / aprov_ef
-        camas = int(round(plantas_t / 5200.0))
-        if camas < 1 and plantas_t >= 2600:
+        camas = int(round(plantas_t / cap_cama))
+        if camas < 1 and plantas_t >= (cap_cama / 2.0):
             camas = 1
         if camas < 1:
             continue
@@ -550,8 +582,8 @@ def calcular_pedido_extemporaneo(db: Session, corte_base: str = "", filtro_flor:
         ext_records.append({
             "Flor": fl, "Color": col, "Variedad": v, "Semana_Cosecha": f"S{sem_cos}",
             "Semana_Siembra": sem_siem, "Semana_Clavado": sem_clav, "Semana_Recepcion_Frio": sem_recep, "Semana_Pedido": sem_recep,
-            "Ciclo_Dias": ciclo_total, "Ciclo_Max_Dias": ciclo_total + 3, "Camas_5200": camas, "Esquejes": camas * 5200,
-            "Camas_Libres_Suelo": round(camas_libres, 1), "Camas_Ocupadas_Suelo": round(ocup_suelo, 1),
+            "Ciclo_Dias": ciclo_total, "Ciclo_Max_Dias": ciclo_total + 3, "Camas_5200": camas, "Esquejes": camas * int(cap_cama),
+            "Camas_Libres_Suelo": int(round(camas_libres)), "Camas_Ocupadas_Suelo": int(round(ocup_suelo)),
             "Gobernanza_Capacidad": "Siembra Directa (Camas Libres)" if not req_sust else "Requiere Sustitución Quirúrgica (Suelo 100%)",
             "Requiere_Sustitucion": req_sust,
             "FastTrack_Hombro": f"Absorbe {int(round(surplus_hombro)):,} tll hombro" if surplus_hombro > 1000 else "Estándar",
@@ -609,6 +641,7 @@ def calcular_cancelaciones(
         sumar_semanas_iso,
     )
 
+    cap_cama = float(_get_estandar_cama(db))
     ctx = _load_plan_context(db, corte_base=corte_base)
     df_plan = ctx["df_plan"]
     col_flor, col_cap = ctx["col_flor"], ctx["col_capacidad"]
@@ -717,22 +750,22 @@ def calcular_cancelaciones(
 
         aprov_safe = float(aprov) if aprov is not None and not math.isnan(float(aprov)) and float(aprov) > 0 else 0.90
         aprov_safe = max(0.20, aprov_safe)
-        camas_canc = int((net_sur_ef / aprov_safe) // 5200.0)
+        camas_canc = int((net_sur_ef / aprov_safe) // cap_cama)
         if camas_canc < 1:
             continue
 
-        tallos_canc = camas_canc * 5200.0 * aprov_safe
+        tallos_canc = camas_canc * cap_cama * aprov_safe
         plan_piso_95 = float(r[col_cap]) * 0.95
         if (float(r["Tallos_Forecast"]) - tallos_canc) < plan_piso_95:
-            camas_canc = int(max(0, (float(r["Tallos_Forecast"]) - plan_piso_95) // (5200.0 * aprov_safe)))
-        esquejes_canc = camas_canc * 5200
+            camas_canc = int(max(0, (float(r["Tallos_Forecast"]) - plan_piso_95) // (cap_cama * aprov_safe)))
+        esquejes_canc = camas_canc * int(cap_cama)
         if esquejes_canc > esq_disp:
-            camas_canc = int(esq_disp // 5200)
-            esquejes_canc = camas_canc * 5200
+            camas_canc = int(esq_disp // cap_cama)
+            esquejes_canc = camas_canc * int(cap_cama)
         if camas_canc < 1:
             continue
 
-        tallos_canc = camas_canc * 5200.0 * aprov_safe
+        tallos_canc = camas_canc * cap_cama * aprov_safe
         ped_disp_map[(v_norm, sem_canc)] -= esquejes_canc
         esq_rest = ped_disp_map[(v_norm, sem_canc)]
         restante_fc = float(r["Tallos_Forecast"]) - tallos_canc
@@ -834,15 +867,19 @@ def exportar_pedido_excel(db: Session, tipo: str, corte_base: str = "", sem_inic
         )
         return b_bytes, f"Cancelaciones_ERP_{date.today()}.xlsx"
     if tipo == "mensual":
+        from app.core.normalizers import append_xlsx_meta_sheet, build_inv_policy, build_plan_meta
         res = calcular_pedido_mensual(db, corte_base=corte_base, sem_inicio_firme=sem_inicio_firme)
         df = pd.DataFrame(res.get("pivot", []))
         buf = io.BytesIO()
         with pd.ExcelWriter(buf, engine="openpyxl") as wr:
             df.to_excel(wr, index=False, sheet_name="Pedido_Mensual")
             pd.DataFrame(res.get("audit", [])).to_excel(wr, index=False, sheet_name="Auditoria_5200")
+            append_xlsx_meta_sheet(wr, build_plan_meta("mva", "CH", ctx["sem_firme_default"], len(res.get("semanas_cols", []))), build_inv_policy(db=db))
         return buf.getvalue(), f"Pedido_Mensual_MVA_{date.today()}.xlsx"
+    from app.core.normalizers import append_xlsx_meta_sheet, build_inv_policy, build_plan_meta
     conc = build_conciliacion(_read_extemporaneo_sql(db), _read_cancelacion_sql(db))
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as wr:
         pd.DataFrame(conc.get("registros", [])).to_excel(wr, index=False, sheet_name="Conciliacion_Neta")
+        append_xlsx_meta_sheet(wr, build_plan_meta("mva_conciliacion", "CH", ctx["sem_firme_default"], 0), build_inv_policy(db=db))
     return buf.getvalue(), f"Conciliacion_Neta_SOP_{date.today()}.xlsx"
