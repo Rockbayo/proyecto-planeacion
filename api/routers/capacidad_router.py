@@ -105,9 +105,9 @@ def post_capacidad_cedulas_pdf(
 async def post_capacidad_siembra_upload(file: UploadFile = File(...)):
     content = await file.read()
     try:
-        validar_y_persistir_siembra_upload(file.filename or "Siembra Actual (16).xlsx", content)
+        res = validar_y_persistir_siembra_upload(file.filename or "siembra_activa.xlsx", content)
         invalidate_all_sop_caches()
-        return _clean_val({"ok": True, "archivo": file.filename})
+        return _clean_val({"ok": True, "archivo": file.filename, **(res or {})})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:

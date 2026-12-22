@@ -74,6 +74,16 @@ def _aplicar_capacidad_operativa(
 
 
 def _obtener_meta_siembra() -> dict:
+    from app.core.database import obtener_ultima_ingesta_manifest
+
+    manifest = obtener_ultima_ingesta_manifest("siembra_activa")
+    if manifest:
+        return {
+            "archivo": manifest["filename"],
+            "fecha_carga": manifest["uploaded_at"],
+            "sha256": manifest["sha256"],
+            "filas_procesadas": manifest["filas_procesadas"],
+        }
     meta_p = get_data_dir() / "siembra_upload_meta.json"
     if meta_p.exists():
         try:
@@ -81,7 +91,7 @@ def _obtener_meta_siembra() -> dict:
                 return json.load(fh)
         except Exception:
             pass
-    return {"archivo": "Siembra Actual (16).xlsx", "fecha_carga": "-"}
+    return {"archivo": "siembra_activa.xlsx", "fecha_carga": "-"}
 
 
 def obtener_capacidad_base(db: Session) -> dict:
@@ -410,7 +420,7 @@ def obtener_cedulas_vista(
     }
 
 
-def validar_y_persistir_siembra_upload(filename: str, content: bytes) -> None:
+def validar_y_persistir_siembra_upload(filename: str, content: bytes) -> dict:
     import openpyxl
 
     wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
@@ -418,7 +428,7 @@ def validar_y_persistir_siembra_upload(filename: str, content: bytes) -> None:
     wb.close()
     if "Export" not in sheets:
         raise ValueError("El archivo no contiene la hoja 'Export'.")
-    persistir_siembra_actual_upload(filename or "Siembra Actual (16).xlsx", content)
+    return persistir_siembra_actual_upload(filename or "siembra_activa.xlsx", content)
 
 
 def _ensure_ubicacion_bloque07(db: Session, cama_num: int, area_m2: float = 0.0) -> Ubicacion:

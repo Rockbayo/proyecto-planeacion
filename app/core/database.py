@@ -253,6 +253,106 @@ def init_phase4_tables():
     except Exception as e:
         logger.warning(f"Error verificando tablas de Fase 4: {e}")
 
+def init_ingestas_manifest_table():
+    """Garantiza idempotencia creando la tabla de auditoría e idempotencia ingestas_manifest."""
+    from sqlalchemy import text
+    ddl_manifest = """
+    CREATE TABLE IF NOT EXISTS ingestas_manifest (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        modulo TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        uploaded_at TEXT NOT NULL,
+        filas_procesadas INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_ingestas_manifest_mod_sha ON ingestas_manifest(modulo, sha256);
+    """
+    try:
+        with engine.begin() as conn:
+            for stmt in ddl_manifest.strip().split(';'):
+                s = stmt.strip()
+                if s:
+                    conn.execute(text(s))
+    except Exception as e:
+        logger.warning(f"Error verificando tabla ingestas_manifest: {e}")
+
+
+def existe_ingesta_sha256(modulo: str, sha256: str) -> dict | None:
+    """Retorna el registro previo si el mismo sha256 ya fue ingestado para el módulo."""
+    from sqlalchemy import text
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    "SELECT id, modulo, filename, sha256, uploaded_at, filas_procesadas "
+                    "FROM ingestas_manifest WHERE modulo = :modulo AND sha256 = :sha256 "
+                    "ORDER BY id DESC LIMIT 1"
+                ),
+                {"modulo": modulo, "sha256": sha256},
+            ).fetchone()
+            if row:
+                return {
+                    "id": int(row[0]),
+                    "modulo": row[1],
+                    "filename": row[2],
+                    "sha256": row[3],
+                    "uploaded_at": row[4],
+                    "filas_procesadas": int(row[5] or 0),
+                }
+    except Exception as e:
+        logger.warning(f"Error consultando ingestas_manifest: {e}")
+    return None
+
+
+def registrar_ingesta_manifest(modulo: str, filename: str, sha256: str, filas_procesadas: int, uploaded_at: str | None = None) -> str:
+    """Registra una ingesta exitosa en ingestas_manifest y retorna la marca temporal."""
+    from datetime import datetime
+    from sqlalchemy import text
+    ts = uploaded_at or datetime.now().strftime("%Y-%m-%d %H:%M")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO ingestas_manifest (modulo, filename, sha256, uploaded_at, filas_procesadas) "
+                "VALUES (:modulo, :filename, :sha256, :uploaded_at, :filas_procesadas)"
+            ),
+            {
+                "modulo": modulo,
+                "filename": filename,
+                "sha256": sha256,
+                "uploaded_at": ts,
+                "filas_procesadas": int(filas_procesadas or 0),
+            },
+        )
+    return ts
+
+
+def obtener_ultima_ingesta_manifest(modulo: str) -> dict | None:
+    """Obtiene la última ingesta registrada en ingestas_manifest para un módulo."""
+    from sqlalchemy import text
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    "SELECT modulo, filename, sha256, uploaded_at, filas_procesadas "
+                    "FROM ingestas_manifest WHERE modulo = :modulo ORDER BY id DESC LIMIT 1"
+                ),
+                {"modulo": modulo},
+            ).fetchone()
+            if row:
+                return {
+                    "modulo": row[0],
+                    "filename": row[1],
+                    "sha256": row[2],
+                    "uploaded_at": row[3],
+                    "filas_procesadas": int(row[4] or 0),
+                }
+    except Exception as e:
+        logger.warning(f"Error leyendo última ingesta de ingestas_manifest: {e}")
+    return None
+
+
 # Asegurar tablas al iniciar el módulo
 init_phase3_tables()
 init_phase4_tables()
+init_ingestas_manifest_table()

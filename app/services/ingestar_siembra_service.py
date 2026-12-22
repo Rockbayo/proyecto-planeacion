@@ -25,10 +25,27 @@ def parse_date(date_val):
             pass
     return None
 
-def ingestar_siembra_actual(file_path: str | None = None):
-    from app.core.paths import get_resource_path
+SIEMBRA_ACTIVA_FILENAME = "siembra_activa.xlsx"
+SIEMBRA_LEGACY_FILENAME = "Siembra Actual (16).xlsx"
+
+
+def _resolver_ruta_siembra_default() -> str:
+    from app.core.paths import get_data_dir, get_resource_path
+    activa = get_data_dir() / SIEMBRA_ACTIVA_FILENAME
+    if activa.exists():
+        return str(activa)
+    res_activa = get_resource_path(SIEMBRA_ACTIVA_FILENAME)
+    if res_activa.exists():
+        return str(res_activa)
+    legacy = get_resource_path(SIEMBRA_LEGACY_FILENAME)
+    if legacy.exists():
+        return str(legacy)
+    return str(activa)
+
+
+def ingestar_siembra_actual(file_path: str | None = None) -> int:
     if not file_path:
-        file_path = str(get_resource_path("Siembra Actual (16).xlsx"))
+        file_path = _resolver_ruta_siembra_default()
     logger.info("Iniciando ingesta de '%s'...", file_path)
 
     if not os.path.exists(file_path):
@@ -155,6 +172,7 @@ def ingestar_siembra_actual(file_path: str | None = None):
 
         db.commit()
         logger.info("Ingesta finalizada: %d Variedades, %d Ubicaciones, %d Lotes sembrados.", len(variedad_cache), len(ubicacion_cache), siembras_agregadas)
+        return siembras_agregadas
     except Exception:
         db.rollback()
         raise
@@ -172,17 +190,51 @@ def _atomic_write_bytes(dest_path: str, content: bytes) -> None:
     os.replace(tmp_path, dest_path)
 
 
-def persistir_siembra_actual_upload(filename: str, content: bytes) -> None:
-    """Persiste de forma atómica el Excel de Siembra Actual, lo ingesta en SQLite y actualiza su metadata."""
+def persistir_siembra_actual_upload(filename: str, content: bytes) -> dict:
+    """Persiste de forma atómica el Excel de siembra activa, controla duplicados por SHA-256 e ingesta en SQLite."""
+    import hashlib
     import json
+    from app.core.database import existe_ingesta_sha256, registrar_ingesta_manifest
     from app.core.paths import get_data_dir
 
     data_dir = get_data_dir()
-    siembra_path = str(data_dir / "Siembra Actual (16).xlsx")
+    siembra_path = str(data_dir / SIEMBRA_ACTIVA_FILENAME)
+    sha256 = hashlib.sha256(content).hexdigest()
+    prev = existe_ingesta_sha256("siembra_activa", sha256)
+
+    if prev is not None:
+        if not os.path.exists(siembra_path):
+            _atomic_write_bytes(siembra_path, content)
+        meta_bytes = json.dumps(
+            {
+                "archivo": prev["filename"],
+                "fecha_carga": prev["uploaded_at"],
+                "sha256": sha256,
+                "filas_procesadas": prev["filas_procesadas"],
+            }
+        ).encode("utf-8")
+        _atomic_write_bytes(str(data_dir / "siembra_upload_meta.json"), meta_bytes)
+        logger.info("Re-carga idéntica detectada para siembra_activa (sha256=%s); se omite re-ingesta.", sha256[:12])
+        return {
+            "duplicado": True,
+            "archivo": prev["filename"],
+            "fecha_carga": prev["uploaded_at"],
+            "filas_procesadas": prev["filas_procesadas"],
+            "sha256": sha256,
+        }
+
     _atomic_write_bytes(siembra_path, content)
-    ingestar_siembra_actual(siembra_path)
+    filas = ingestar_siembra_actual(siembra_path)
+    ts = registrar_ingesta_manifest("siembra_activa", filename, sha256, filas)
 
     meta_bytes = json.dumps(
-        {"archivo": filename, "fecha_carga": datetime.now().strftime("%Y-%m-%d %H:%M")}
+        {"archivo": filename, "fecha_carga": ts, "sha256": sha256, "filas_procesadas": filas}
     ).encode("utf-8")
     _atomic_write_bytes(str(data_dir / "siembra_upload_meta.json"), meta_bytes)
+    return {
+        "duplicado": False,
+        "archivo": filename,
+        "fecha_carga": ts,
+        "filas_procesadas": filas,
+        "sha256": sha256,
+    }

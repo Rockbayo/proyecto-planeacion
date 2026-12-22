@@ -77,3 +77,32 @@ def test_03_exportaciones_xlsx_conservan_hojas_principales_y_agregan_meta():
         wb_pil = openpyxl.load_workbook(io.BytesIO(r_pil.content), read_only=True)
         assert "Plano_Camas_Piloto" in wb_pil.sheetnames
         assert "_meta" in wb_pil.sheetnames
+
+
+def test_04_ingestas_manifest_y_siembra_activa_ssot(tmp_path, monkeypatch):
+    from sqlalchemy import create_engine, text
+    from app.core import database
+    from app.services.ingestar_siembra_service import SIEMBRA_ACTIVA_FILENAME
+
+    assert SIEMBRA_ACTIVA_FILENAME == "siembra_activa.xlsx"
+
+    with database.engine.connect() as conn:
+        tbl = conn.execute(
+            text("SELECT name FROM sqlite_master WHERE type='table' AND name='ingestas_manifest'")
+        ).fetchone()
+        assert tbl is not None
+
+    tmp_db = tmp_path / "test_manifest.db"
+    tmp_engine = create_engine(f"sqlite:///{tmp_db.as_posix()}")
+    monkeypatch.setattr(database, "engine", tmp_engine)
+    database.init_ingestas_manifest_table()
+
+    sha = "a" * 64
+    assert database.existe_ingesta_sha256("siembra_activa", sha) is None
+    ts = database.registrar_ingesta_manifest("siembra_activa", "siembra_activa.xlsx", sha, 42, "2026-12-22 13:25")
+    assert ts == "2026-12-22 13:25"
+    prev = database.existe_ingesta_sha256("siembra_activa", sha)
+    assert prev is not None and prev["filas_procesadas"] == 42
+    ult = database.obtener_ultima_ingesta_manifest("siembra_activa")
+    assert ult is not None and ult["filename"] == "siembra_activa.xlsx"
+    tmp_engine.dispose()
