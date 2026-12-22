@@ -1,10 +1,9 @@
 from fastapi import APIRouter
-import io
 import logging
 import threading
 import time
 from typing import Optional
-from fastapi import Body, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import Body, Depends, HTTPException, Query, Response
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.core.config_provider import get_config
@@ -81,21 +80,6 @@ def get_enraizamiento(db: Session = Depends(get_db)):
     with _ENRAIZAMIENTO_LOCK:
         _ENRAIZAMIENTO_CACHE["summary"] = (time.monotonic(), payload)
     return payload
-
-
-@router.post("/api/enraizamiento/upload")
-async def post_enraizamiento_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    from app.services.enraizamiento_service import procesar_carga_masiva_ejecucion
-    from app.core.cache_manager import invalidate_all_sop_caches
-
-    content = await file.read()
-    try:
-        df_up = pd.read_excel(io.BytesIO(content))
-        res = procesar_carga_masiva_ejecucion(df_up, db=db)
-        invalidate_all_sop_caches()
-        return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
 
 
 def _normalizar_inventario_cama_estandar(df_inv: pd.DataFrame, cap_cama: int) -> pd.DataFrame:

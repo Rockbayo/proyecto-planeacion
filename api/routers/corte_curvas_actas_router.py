@@ -673,18 +673,6 @@ def get_actas(db: Session = Depends(get_db)):
     return payload
 
 
-@router.post("/api/actas/redistribuir")
-def post_actas_redistribuir(db: Session = Depends(get_db)):
-    from app.core.cache_manager import invalidate_all_sop_caches
-    from app.services.produccion_service import redistribuir_plan_produccion_con_mva
-
-    res = redistribuir_plan_produccion_con_mva(db)
-    if res.get("status") != "success":
-        raise HTTPException(status_code=400, detail=res.get("message", "Error redistribuyendo plan"))
-    invalidate_all_sop_caches()
-    return _clean_val(res)
-
-
 @router.post("/api/actas/plan/upload")
 async def post_actas_plan_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
     from app.services.produccion_service import process_plan_produccion

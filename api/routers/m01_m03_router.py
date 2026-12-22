@@ -28,7 +28,6 @@ from app.services.recepcion_diaria_service import (
     obtener_estado_gobernanza_snapshot,
     obtener_metricas_recepcion_diaria,
     parsear_reporte_recepcion_xls,
-    registrar_snapshot_per4,
 )
 
 logger = logging.getLogger("sop.api")
@@ -1568,15 +1567,5 @@ async def post_m03_plantillas_procesar(
         headers={"Content-Disposition": "attachment; filename=Plantillas_SOP_Llenas.zip"},
     )
 
-
-@router.post("/api/m03/snapshot/sellar")
-def post_m03_sellar_snapshot(db: Session = Depends(get_db)):
-    iso = date.today().isocalendar()
-    sem_iso = f"S{iso[0]}{iso[1]:02d}"
-    try:
-        res = registrar_snapshot_per4(sem_iso, db=db)
-        return _clean_val({"ok": True, "resultado": res})
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
 
 
