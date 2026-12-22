@@ -26,7 +26,6 @@ def parse_date(date_val):
     return None
 
 SIEMBRA_ACTIVA_FILENAME = "siembra_activa.xlsx"
-SIEMBRA_LEGACY_FILENAME = "Siembra Actual (16).xlsx"
 
 
 def _resolver_ruta_siembra_default() -> str:
@@ -37,9 +36,6 @@ def _resolver_ruta_siembra_default() -> str:
     res_activa = get_resource_path(SIEMBRA_ACTIVA_FILENAME)
     if res_activa.exists():
         return str(res_activa)
-    legacy = get_resource_path(SIEMBRA_LEGACY_FILENAME)
-    if legacy.exists():
-        return str(legacy)
     return str(activa)
 
 

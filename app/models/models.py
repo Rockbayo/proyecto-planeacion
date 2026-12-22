@@ -88,7 +88,7 @@ class CapacidadBloque(Base):
 
 class Siembra(Base):
     """
-    Representa un 'Lote' o un ciclo especfico sembrado en una cama (Datos_Campo / Siembra Actual).
+    Representa un 'Lote' o un ciclo específico sembrado en una cama (siembra activa en SSOT).
     """
     __tablename__ = "siembras"
 

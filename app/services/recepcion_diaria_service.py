@@ -969,7 +969,7 @@ def importar_siembras_historicas_excel(
     db: Optional[Session] = None
 ) -> Dict[str, Any]:
     """
-    Importa historial de siembras cerradas (mismo formato que Siembra Actual)
+    Importa historial de siembras cerradas (mismo formato canónico de siembra activa)
     marcándolas con estado=EstadoSiembra.TERMINADO sin modificar los 892 lotes EN_PRODUCCION.
     """
     if hasattr(file_or_bytes, "read"):

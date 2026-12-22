@@ -207,6 +207,6 @@ def _obtener_meta_siembra() -> dict:
             pass
     db_path = get_db_path()
     ts = datetime.fromtimestamp(db_path.stat().st_mtime).strftime("%Y-%m-%d %H:%M") if db_path.exists() else "-"
-    return {"archivo": "Base SSOT (Siembra Actual)", "fecha_carga": ts}
+    return {"archivo": "Base SSOT (planeacion.db)", "fecha_carga": ts}
 
 

@@ -309,7 +309,7 @@ def generar_plano_siembra_semanal(
     df_resumen_diario = pd.DataFrame(res_diario)
 
     # 6. Asignación Secuencial Real de Camas Físicas (Bloque -> Nave -> Cama -> Lado A/B)
-    # Continúa el orden físico del frente de siembra actual usando maestro_camas_fisicas + siembras activas
+    # Continúa el orden físico del frente de siembra activa usando maestro_camas_fisicas + siembras activas
     camas_libres_finca = 0.0
     try:
         from app.models.models import MaestroCamaFisica, Siembra, EstadoSiembra

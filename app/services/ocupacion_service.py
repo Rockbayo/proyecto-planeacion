@@ -986,7 +986,7 @@ def inicializar_o_generar_maestro_camas(db: Session = None, forzar: bool = False
             db.query(MaestroCamaFisica).delete()
             db.commit()
 
-        # Consultar áreas reales promedio o puntuales de Siembra Actual si existen en `camas_fisicas`
+        # Consultar áreas reales promedio o puntuales de siembra activa si existen en `camas_fisicas`
         registros = []
         for bloque, (nave_ini, nave_fin) in MALLA_BLOQUES_COMERCIALES.items():
             area_std = AREA_ESTANDAR_POR_BLOQUE[bloque]
