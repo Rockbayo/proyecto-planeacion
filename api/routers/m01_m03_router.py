@@ -612,8 +612,15 @@ def _calcular_foco_piloto_variedades(db: Session) -> list[dict]:
                     ult_real = float(ult["Real_Recepcionado"])
                     ult_est = float(ult["Estimado_Proyectado"])
                     ult_desv = round(((ult_real - ult_est) / ult_est * 100.0) if ult_est > 0 else 0.0, 1)
-                    if wape_v > meta_wape or n_sems < 4 or abs(ult_desv) > 15.0:
-                        nivel, accion = "PRIORITARIA", "Tomar cama piloto (alta dispersión)"
+                    motivos = []
+                    if wape_v > meta_wape:
+                        motivos.append(f"WAPE > {meta_wape:.0f}%")
+                    if n_sems < 4:
+                        motivos.append(f"{n_sems} sem. (< 4)")
+                    if abs(ult_desv) > 15.0:
+                        motivos.append(f"últ. desvío {ult_desv:+.1f}%")
+                    if motivos:
+                        nivel, accion = "PRIORITARIA", f"Tomar cama piloto ({', '.join(motivos)})"
                     elif wape_v > umbral_vig:
                         nivel, accion = "VIGILANCIA", "Alternar ciclo"
                     else:
@@ -834,12 +841,14 @@ def _generar_plano_camas_piloto(
     bloque_fil = str(bloque or "").replace(".0", "").strip()
     if bloque_fil:
         seleccion = [x for x in seleccion if x["bloque"] == bloque_fil]
-    bloques_unicos = len({x["bloque"] for x in seleccion})
+    bloques_sel = sorted({x["bloque"] for x in seleccion}, key=_num_key)
+    bloques_unicos = len(bloques_sel)
+    bloques_aptos_out = bloques_sel if (seleccion or bloque_fil) else sorted(bloques_aptos, key=_num_key)
     return {
         "ok": True,
         "semana_iso": sem_iso,
         "ocupacion_finca_pct": ocupacion_finca_pct,
-        "bloques_aptos": sorted(bloques_aptos, key=_num_key),
+        "bloques_aptos": bloques_aptos_out,
         "bloque_filtro": bloque_fil or None,
         "total_camas": len(seleccion),
         "bloques": bloques_unicos,
@@ -1362,13 +1371,29 @@ def get_m03_brechas(
         sems_h = _extraer_semanas_horizonte(df_fc, horizonte, sem_inicio)
     cols_ok = [c for c in sems_h if c in df_fc.columns]
 
+    from app.core.normalizers import normalizar_color
     sems_eval = [semana.replace("S", "").strip()] if (semana and semana != "Consolidado" and semana.replace("S", "").strip() in cols_ok) else cols_ok
     meta_cols = [c for c in ["Flor", "Color", "Variedad"] if c in df_fc.columns]
+    if "Color" in df_fc.columns and not df_fc.empty:
+        df_fc = df_fc.copy()
+        df_fc["Color"] = df_fc["Color"].map(normalizar_color)
     df_fc_sku = df_fc.groupby(meta_cols)[sems_eval].sum().sum(axis=1).reset_index(name="Oferta") if sems_eval else pd.DataFrame(columns=meta_cols + ["Oferta"])
 
     if not df_plan_app.empty and "Variedad" in df_plan_app.columns:
         col_cap = "Tallos a Producir (Capacidad)" if "Tallos a Producir (Capacidad)" in df_plan_app.columns else "Tallos Pedidos (Plan)"
         df_pf = df_plan_app[df_plan_app["Semana"].astype(str).isin(set(sems_eval))].copy()
+        if "Color" in df_pf.columns and not df_pf.empty:
+            df_pf["Color"] = df_pf["Color"].map(normalizar_color)
+        if col_cap == "Tallos a Producir (Capacidad)" and "Tallos Pedidos (Plan)" in df_pf.columns and not df_pf.empty:
+            from app.core.config_provider import get_config
+            factor_max = 1.0 + max(0.0, float(get_config(db).get_tolerancia_sobrecupo_pct())) / 100.0
+            df_pf[col_cap] = pd.to_numeric(df_pf[col_cap], errors="coerce").fillna(0.0)
+            df_pf["Tallos Pedidos (Plan)"] = pd.to_numeric(df_pf["Tallos Pedidos (Plan)"], errors="coerce").fillna(0.0)
+            for sem_k, idx_w in df_pf.groupby("Semana").groups.items():
+                tot_orig_w = float(df_pf.loc[idx_w, "Tallos Pedidos (Plan)"].sum())
+                tot_cap_w = float(df_pf.loc[idx_w, col_cap].sum())
+                if tot_orig_w > 0 and tot_cap_w > tot_orig_w * factor_max:
+                    df_pf.loc[idx_w, col_cap] = df_pf.loc[idx_w, col_cap] * ((tot_orig_w * factor_max) / tot_cap_w)
         df_plan_sku = df_pf.groupby(["Flor", "Color", "Variedad"])[col_cap].sum().reset_index(name="Plan")
     else:
         df_plan_sku = pd.DataFrame(columns=["Flor", "Color", "Variedad", "Plan"])
@@ -1380,7 +1405,7 @@ def get_m03_brechas(
         df_gap = df_gap[df_gap["Flor"] == flor]
     colores_disp = sorted(list(df_gap["Color"].dropna().astype(str).unique()))
     if color and color != "Todos":
-        df_gap = df_gap[df_gap["Color"] == color]
+        df_gap = df_gap[df_gap["Color"] == normalizar_color(color)]
     if granularidad == "flor":
         df_out = df_gap.groupby("Flor")[["Oferta", "Plan"]].sum().reset_index()
     elif granularidad == "flor_color":

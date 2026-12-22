@@ -17,18 +17,55 @@ from app.services.recepcion_diaria_service import obtener_perfil_biologico_corte
 logger = logging.getLogger("sop.api")
 from api.deps import (
     _clean_val,
+    _current_actor,
     _extraer_semanas_horizonte,
     _semana_actual_num,
 )
 
 router = APIRouter()
 
-_ACTAS_PLAN_CACHE: dict = {}
+_ACTAS_PLAN_CACHE: dict[str, tuple[float, dict]] = {}
+_ACTAS_PLAN_TTL_SEC = 1800.0
 _ACTAS_DATA_CACHE: dict[str, tuple[float, dict]] = {}
 _CORTE_DIARIO_CACHE: dict[tuple[str, str, str], tuple[float, dict]] = {}
 _CURVAS_CACHE: dict[tuple[str, str, str, str], tuple[float, dict]] = {}
 _CCA_LOCK = threading.Lock()
 _CCA_TTL_SEC = 120.0
+
+
+def _actas_actor_key() -> str:
+    actor = str(_current_actor()[0] or "").strip().lower()
+    return actor or "anon"
+
+
+def _set_actas_plan_cache(entry: dict) -> None:
+    now = time.monotonic()
+    key = _actas_actor_key()
+    with _CCA_LOCK:
+        expired = [k for k, (ts, _) in _ACTAS_PLAN_CACHE.items() if now - ts > _ACTAS_PLAN_TTL_SEC]
+        for k in expired:
+            _ACTAS_PLAN_CACHE.pop(k, None)
+        _ACTAS_PLAN_CACHE[key] = (now, entry)
+
+
+def _get_actas_plan_cache() -> Optional[dict]:
+    now = time.monotonic()
+    key = _actas_actor_key()
+    with _CCA_LOCK:
+        hit = _ACTAS_PLAN_CACHE.get(key)
+        if not hit:
+            return None
+        ts, entry = hit
+        if now - ts > _ACTAS_PLAN_TTL_SEC:
+            _ACTAS_PLAN_CACHE.pop(key, None)
+            return None
+        return entry
+
+
+def _pop_actas_plan_cache() -> None:
+    key = _actas_actor_key()
+    with _CCA_LOCK:
+        _ACTAS_PLAN_CACHE.pop(key, None)
 
 
 def limpiar_cache_corte_curvas_actas() -> None:
@@ -657,12 +694,12 @@ async def post_actas_plan_upload(file: UploadFile = File(...), db: Session = Dep
         df_prod, df_contra, df_backwards = process_plan_produccion(content, db)
         if df_prod.empty:
             raise HTTPException(status_code=400, detail="No se generaron registros válidos del archivo.")
-        _ACTAS_PLAN_CACHE["latest"] = {
+        _set_actas_plan_cache({
             "df_prod": df_prod,
             "df_contra": df_contra,
             "df_backwards": df_backwards,
             "filename": file.filename,
-        }
+        })
         return _clean_val({
             "ok": True,
             "archivo": file.filename,
@@ -682,7 +719,7 @@ async def post_actas_plan_upload(file: UploadFile = File(...), db: Session = Dep
 def get_actas_plan_contrapropuesta_export():
     from app.services.produccion_service import generar_contrapropuesta_formato_plan
 
-    cached = _ACTAS_PLAN_CACHE.get("latest")
+    cached = _get_actas_plan_cache()
     if not cached or cached.get("df_contra") is None:
         raise HTTPException(status_code=400, detail="Primero sube y procesa un archivo de plan semanal.")
     df_fmt = generar_contrapropuesta_formato_plan(cached["df_contra"])
@@ -703,7 +740,7 @@ def post_actas_plan_guardar(payload: dict = Body(default={}), db: Session = Depe
         sincronizar_plan_maestro_y_detallado,
     )
 
-    cached = _ACTAS_PLAN_CACHE.get("latest")
+    cached = _get_actas_plan_cache()
     if not cached:
         raise HTTPException(status_code=400, detail="Primero sube y procesa un archivo de plan semanal.")
 
@@ -720,7 +757,7 @@ def post_actas_plan_guardar(payload: dict = Body(default={}), db: Session = Depe
         db=db,
         actualizar_detallado=False,
     )
-    _ACTAS_PLAN_CACHE.pop("latest", None)
+    _pop_actas_plan_cache()
     from app.core.cache_manager import invalidate_all_sop_caches
     invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resultado": res_sync, "resumen_meta": resumen_meta})

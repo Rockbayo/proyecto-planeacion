@@ -107,35 +107,41 @@ def normalizar_codigo_semana(val) -> str:
     """Normaliza cualquier representación de semana (ej. 202640.0, 'S202640', 202640, '2640', 'S2640') al estándar canónico YYYYWW."""
     if pd.isna(val):
         return ""
-    s = str(val).strip()
-    if s.endswith('.0'):
-        s = s[:-2]
-    s = s.replace('S', '').replace('s', '').strip()
-    if len(s) == 4 and s.isdigit():
-        return f"20{s}"
-    return s
+    from app.core.normalizers import max_semanas_iso_anio, normalizar_codigo_semana as _norm_sem_canon
+    return _norm_sem_canon(val)
+
+
+def normalizar_codigo_semana(val) -> str:
+    from app.core.normalizers import normalizar_codigo_semana as _norm_sem_canon
+    return _norm_sem_canon(val)
+
 
 def restar_semanas_iso(sem_str: str, n_semanas: int = 3) -> str:
     """Resta n semanas de calendario ISO manejando transiciones de año."""
-    s = normalizar_codigo_semana(sem_str)
-    if not s or len(s) < 6:
+    from app.core.normalizers import normalizar_codigo_semana as _norm_sem_canon
+    s = _norm_sem_canon(sem_str, clamp_week=True)
+    if not s or len(s) != 6 or not s.isdigit():
         return ""
-    y = int(s[:4])
-    w = int(s[4:])
-    dt = date.fromisocalendar(y, w, 1) - timedelta(weeks=n_semanas)
-    iso = dt.isocalendar()
-    return f"{iso.year}{iso.week:02d}"
+    try:
+        dt = date.fromisocalendar(int(s[:4]), int(s[4:]), 1) - timedelta(weeks=n_semanas)
+        iso = dt.isocalendar()
+        return f"{iso.year}{iso.week:02d}"
+    except ValueError:
+        return ""
+
 
 def sumar_semanas_iso(sem_str: str, n_semanas: int = 3) -> str:
     """Suma n semanas de calendario ISO manejando transiciones de año."""
-    s = normalizar_codigo_semana(sem_str)
-    if not s or len(s) < 6:
+    from app.core.normalizers import normalizar_codigo_semana as _norm_sem_canon
+    s = _norm_sem_canon(sem_str, clamp_week=True)
+    if not s or len(s) != 6 or not s.isdigit():
         return ""
-    y = int(s[:4])
-    w = int(s[4:])
-    dt = date.fromisocalendar(y, w, 1) + timedelta(weeks=n_semanas)
-    iso = dt.isocalendar()
-    return f"{iso.year}{iso.week:02d}"
+    try:
+        dt = date.fromisocalendar(int(s[:4]), int(s[4:]), 1) + timedelta(weeks=n_semanas)
+        iso = dt.isocalendar()
+        return f"{iso.year}{iso.week:02d}"
+    except ValueError:
+        return ""
 
 def cargar_temporadas_config() -> list[dict]:
     """Carga las ventanas oficiales de temporada desde la configuración SQLite SSOT."""
@@ -458,23 +464,26 @@ def nivelar_distribucion_diaria(lotes: list[dict], horas_jornada: dict = None) -
             -x.get('Esquejes', 0)
         )
     )
-    dias_activos = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+    dias_activos = [d for d in ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"] if d in target_por_dia]
+    if not dias_activos:
+        return lotes
 
     for lote in lotes_ordenados:
         es_temprano = lote.get('Prioridad_Clavado_Temprano', False)
-        dia_tentativo = lote.get('Dia_Tentativo', 'Lunes' if es_temprano else 'Jueves')
+        default_dia = dias_activos[0] if es_temprano else dias_activos[min(3, len(dias_activos) - 1)]
+        dia_tentativo = lote.get('Dia_Tentativo', default_dia)
         if dia_tentativo not in carga_actual or dia_tentativo == 'Domingo':
-            dia_tentativo = 'Lunes' if es_temprano else 'Jueves'
+            dia_tentativo = default_dia
 
-        # Si el lote tiene prioridad de clavado temprano, intentar Lunes primero, luego Martes
+        # Si el lote tiene prioridad de clavado temprano, intentar Lunes primero, luego Martes (si laborables)
         if es_temprano:
-            if (carga_actual.get('Lunes', 0) + lote['Esquejes']) <= max_por_dia.get('Lunes', 999999):
+            if 'Lunes' in carga_actual and (carga_actual['Lunes'] + lote['Esquejes']) <= max_por_dia['Lunes']:
                 lote['Dia_Programado'] = 'Lunes'
                 carga_actual['Lunes'] += lote['Esquejes']
-            elif (carga_actual.get('Martes', 0) + lote['Esquejes']) <= max_por_dia.get('Martes', 999999):
+            elif 'Martes' in carga_actual and (carga_actual['Martes'] + lote['Esquejes']) <= max_por_dia['Martes']:
                 lote['Dia_Programado'] = 'Martes'
                 carga_actual['Martes'] += lote['Esquejes']
-            elif (carga_actual.get(dia_tentativo, 0) + lote['Esquejes']) <= max_por_dia.get(dia_tentativo, 999999):
+            elif (carga_actual[dia_tentativo] + lote['Esquejes']) <= max_por_dia[dia_tentativo]:
                 lote['Dia_Programado'] = dia_tentativo
                 carga_actual[dia_tentativo] += lote['Esquejes']
             else:
@@ -2075,6 +2084,13 @@ def calcular_transferencia_compensacion(needed: int, surplus_val: int) -> int:
         
     return volumen_modulado
 
+def _safe_int(val, default: int = 0) -> int:
+    num = pd.to_numeric(val, errors='coerce')
+    if pd.isna(num):
+        return default
+    return int(num)
+
+
 def calcular_esquejes_efectivos_clavar(row: dict | pd.Series) -> int:
     """
     Calcula los esquejes efectivos a clavar en banco:
@@ -2084,10 +2100,10 @@ def calcular_esquejes_efectivos_clavar(row: dict | pd.Series) -> int:
       Si asumió compensación (Compensacion_Volumen > 0): clava al menos ese volumen compensado.
       Si no compensó a nadie (Compensacion_Volumen == 0): clava el Total_Disponible físico que llegó/existe.
     """
-    req = int(pd.to_numeric(row.get('Esquejes_Requeridos', 0), errors='coerce') or 0)
-    comp = int(pd.to_numeric(row.get('Compensacion_Volumen', 0), errors='coerce') or 0)
-    rep = int(pd.to_numeric(row.get('Reprogramado_Siguiente_Semana', 0), errors='coerce') or 0)
-    disp = int(pd.to_numeric(row.get('Total_Disponible', 0), errors='coerce') or 0)
+    req = _safe_int(row.get('Esquejes_Requeridos', 0))
+    comp = _safe_int(row.get('Compensacion_Volumen', 0))
+    rep = _safe_int(row.get('Reprogramado_Siguiente_Semana', 0))
+    disp = _safe_int(row.get('Total_Disponible', 0))
 
     if req > 0:
         raw_val = max(0, req + comp - rep)
@@ -2106,11 +2122,11 @@ def calcular_estado_disponibilidad(row: dict | pd.Series) -> str:
     - Diferencias de volumen <= 500 esquejes son DESPRECIABLES y se consideran en tolerancia 🟢.
     - Solo se alertan como faltante crítico 🔴 si el déficit supera los 500 esquejes.
     """
-    rep = int(pd.to_numeric(row.get('Reprogramado_Siguiente_Semana', 0), errors='coerce') or 0)
-    comp = int(pd.to_numeric(row.get('Compensacion_Volumen', 0), errors='coerce') or 0)
-    dif = int(pd.to_numeric(row.get('Diferencia_Saldo', 0), errors='coerce') or 0)
-    req = int(pd.to_numeric(row.get('Esquejes_Requeridos', 0), errors='coerce') or 0)
-    clavar = int(pd.to_numeric(row.get('Esquejes_Efectivos_Clavar', 0), errors='coerce') or 0)
+    rep = _safe_int(row.get('Reprogramado_Siguiente_Semana', 0))
+    comp = _safe_int(row.get('Compensacion_Volumen', 0))
+    dif = _safe_int(row.get('Diferencia_Saldo', 0))
+    req = _safe_int(row.get('Esquejes_Requeridos', 0))
+    clavar = _safe_int(row.get('Esquejes_Efectivos_Clavar', 0))
 
     curr_est = str(row.get('Estado_Disponibilidad', ''))
     if "Excedente Aprovechado" in curr_est:
@@ -2329,23 +2345,23 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
                         flor=str(row.get('Flor', '')),
                         color=str(row.get('Color', '')),
                         variedad=str(row.get('Variedad', '')),
-                        stock_cuarto_frio=int(pd.to_numeric(row.get('Stock_Cuarto_Frio', 0), errors='coerce') or 0),
-                        esquejes_recepcion=int(pd.to_numeric(row.get('Esquejes_Recepcion', 0), errors='coerce') or 0),
-                        diferencia_recepcion=int(pd.to_numeric(row.get('Diferencia_Recepcion', 0), errors='coerce') or 0),
-                        total_disponible=int(pd.to_numeric(row.get('Total_Disponible', 0), errors='coerce') or 0),
-                        esquejes_requeridos=int(pd.to_numeric(row.get('Esquejes_Requeridos', 0), errors='coerce') or 0),
-                        diferencia_saldo=int(pd.to_numeric(row.get('Diferencia_Saldo', 0), errors='coerce') or 0),
-                        bandejas_112_disponibles=int(pd.to_numeric(row.get('Bandejas_112_Disponibles', 0), errors='coerce') or 0),
+                        stock_cuarto_frio=_safe_int(row.get('Stock_Cuarto_Frio', 0)),
+                        esquejes_recepcion=_safe_int(row.get('Esquejes_Recepcion', 0)),
+                        diferencia_recepcion=_safe_int(row.get('Diferencia_Recepcion', 0)),
+                        total_disponible=_safe_int(row.get('Total_Disponible', 0)),
+                        esquejes_requeridos=_safe_int(row.get('Esquejes_Requeridos', 0)),
+                        diferencia_saldo=_safe_int(row.get('Diferencia_Saldo', 0)),
+                        bandejas_112_disponibles=_safe_int(row.get('Bandejas_112_Disponibles', 0)),
                         estado_disponibilidad=str(row.get('Estado_Disponibilidad', 'Disponible')),
                         observaciones=str(row.get('Observaciones', '')),
-                        bajas_descartes=int(pd.to_numeric(row.get('Bajas_Descartes', 0), errors='coerce') or 0),
-                        compensacion_volumen=int(pd.to_numeric(row.get('Compensacion_Volumen', 0), errors='coerce') or 0),
-                        reprogramado_siguiente_semana=int(pd.to_numeric(row.get('Reprogramado_Siguiente_Semana', 0), errors='coerce') or 0),
-                        esquejes_efectivos_clavar=int(pd.to_numeric(row.get('Esquejes_Efectivos_Clavar', 0), errors='coerce') or 0),
-                        remanente_final=int(pd.to_numeric(row.get('Remanente_Final', 0), errors='coerce') or 0),
+                        bajas_descartes=_safe_int(row.get('Bajas_Descartes', 0)),
+                        compensacion_volumen=_safe_int(row.get('Compensacion_Volumen', 0)),
+                        reprogramado_siguiente_semana=_safe_int(row.get('Reprogramado_Siguiente_Semana', 0)),
+                        esquejes_efectivos_clavar=_safe_int(row.get('Esquejes_Efectivos_Clavar', 0)),
+                        remanente_final=_safe_int(row.get('Remanente_Final', 0)),
                         estado_aprobacion=str(row.get('Estado_Aprobacion', 'Aprobado')),
-                        bandejas_programadas=int(pd.to_numeric(row.get('Bandejas_Programadas', 0), errors='coerce') or 0),
-                        esquejes_clavados_reales=int(pd.to_numeric(row.get('Esquejes_Clavados_Reales', 0), errors='coerce') or 0)
+                        bandejas_programadas=_safe_int(row.get('Bandejas_Programadas', 0)),
+                        esquejes_clavados_reales=_safe_int(row.get('Esquejes_Clavados_Reales', 0))
                     )
                     session.add(inv_rec)
                 session.commit()
@@ -2622,9 +2638,9 @@ def absorber_excedentes_inventario_a_campo(
     for idx in df.index:
         var = str(df.loc[idx, 'Variedad']).strip()
         var_k = var.lower()
-        disp = int(pd.to_numeric(df.loc[idx, 'Total_Disponible'], errors='coerce') or 0)
-        efect = int(pd.to_numeric(df.loc[idx, 'Esquejes_Efectivos_Clavar'], errors='coerce') or 0)
-        req = int(pd.to_numeric(df.loc[idx, 'Esquejes_Requeridos'], errors='coerce') or 0)
+        disp = _safe_int(df.loc[idx, 'Total_Disponible'])
+        efect = _safe_int(df.loc[idx, 'Esquejes_Efectivos_Clavar'])
+        req = _safe_int(df.loc[idx, 'Esquejes_Requeridos'])
 
         saldo_remanente = disp - efect
         if saldo_remanente <= 0:

@@ -229,16 +229,29 @@ def obtener_ocupacion_fisica_actual(db: Optional[Session] = None) -> Dict[str, A
         )
         fracs = calcular_fraccion_cama_lotes(siembras)
         camas_fisicas = round(sum(fracs.values()), 2)
+        siembras_com = [
+            s for s in siembras
+            if str(getattr(getattr(s, "ubicacion", None), "bloque", "") or "").strip().upper() != "INV"
+        ]
+        siembras_inv = [
+            s for s in siembras
+            if str(getattr(getattr(s, "ubicacion", None), "bloque", "") or "").strip().upper() == "INV"
+        ]
+        camas_comerciales = round(sum(calcular_fraccion_cama_lotes(siembras_com).values()), 2)
+        camas_inv = round(sum(calcular_fraccion_cama_lotes(siembras_inv).values()), 2)
         total_lotes = len(siembras)
         camas_compartidas = max(0, int(round(total_lotes - camas_fisicas)))
 
         cfg = get_config(db)
-        iso_week = date.today().isocalendar()[1]
-        capacidad_total = int(cfg.get_capacidad_camas(iso_week))
-        pct_occ = min(100.0, round((camas_fisicas / capacidad_total) * 100.0, 1)) if capacidad_total > 0 else 0.0
+        iso_cal = date.today().isocalendar()
+        sem_actual_yyyyww = int(f"{iso_cal.year}{iso_cal.week:02d}")
+        capacidad_total = int(cfg.get_capacidad_camas(sem_actual_yyyyww))
+        pct_occ = min(100.0, round((camas_comerciales / capacidad_total) * 100.0, 1)) if capacidad_total > 0 else 0.0
 
         return {
             "camas_fisicas_ocupadas": camas_fisicas,
+            "camas_comerciales_ocupadas": camas_comerciales,
+            "camas_inv_ocupadas": camas_inv,
             "total_lotes": total_lotes,
             "camas_compartidas": camas_compartidas,
             "capacidad_camas": capacidad_total,

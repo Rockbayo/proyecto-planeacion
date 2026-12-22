@@ -25,9 +25,9 @@ def test_01_transicion_estricta_techo_camas():
     assert obtener_techo_camas_semana("S202646") == 1168
     assert obtener_techo_camas_semana("202647") == 1168
     assert obtener_techo_camas_semana("S202647") == 1168
-    assert obtener_techo_camas_semana("202648") == 1120
-    assert obtener_techo_camas_semana("S202648") == 1120
-    assert obtener_techo_camas_semana("202701") == 1120
+    assert obtener_techo_camas_semana("202648") == 1128
+    assert obtener_techo_camas_semana("S202648") == 1128
+    assert obtener_techo_camas_semana("202701") == 1128
 
 
 def test_02_bloqueo_ciclo_mas_3_dias_preparacion():
@@ -80,13 +80,152 @@ def test_03_tope_fisico_y_brecha_sin_capacidad():
     )
 
     assert res["tiene_brecha"] is True, "Debía detectarse brecha física de capacidad"
-    # Requeridas ajustadas = 90 camas; Libres = 50 camas -> Faltantes = 40 camas
-    assert abs(res["camas_faltantes"] - 40.0) < 0.2, f"Faltantes esperadas 40.0, obtenidas {res['camas_faltantes']}"
-    # Esquejes ejecutables = 50 camas * 5,200 = 260,000
+    # Techo operativo con B07 = 1,128; Ocupadas = 1,070 -> 58 libres; Requeridas = 90 -> Faltantes = 32.0
+    assert abs(res["camas_faltantes"] - 32.0) < 0.2, f"Faltantes esperadas 32.0, obtenidas {res['camas_faltantes']}"
+    # Esquejes ejecutables = 58 camas * 5,200 = 301,600
     esq_asig = float(df_ejec["Esquejes_Para_Siembra (Final)"].sum())
-    assert abs(esq_asig - 260000.0) < 1.0, f"Esquejes asignados esperados 260,000, obtenidos {esq_asig}"
-    # Tallos sin capacidad = 40 camas * 5,200 * 0.85 = 176,800
-    assert abs(res["tallos_sin_capacidad"] - 176800) <= 10, f"Tallos sin cap esperados 176,800, obtenidos {res['tallos_sin_capacidad']}"
+    assert abs(esq_asig - 301600.0) < 1.0, f"Esquejes asignados esperados 301,600, obtenidos {esq_asig}"
+    # Tallos sin capacidad = 32 camas * 5,200 * 0.85 = 141,440
+    assert abs(res["tallos_sin_capacidad"] - 141440) <= 10, f"Tallos sin cap esperados 141,440, obtenidos {res['tallos_sin_capacidad']}"
+
+
+def test_04_proyectar_cosecha_ignora_nan():
+    """Valida que NaN en Esquejes_Para_Siembra no contamine filas válidas de la misma variedad/semana."""
+    from app.services.mva_service import proyectar_cosecha_desde_mva
+
+    class MockVar:
+        def __init__(self):
+            self.nombre = "Celebrate"
+            self.flor = "Daisy"
+            self.color = "White"
+            self.dia_pico = 70
+            self.dia_inicio = 68
+            for i in range(1, 16):
+                setattr(self, f"c{i}", 1.0 if i == 1 else 0.0)
+
+    df_mrp = pd.DataFrame([
+        {"Variedad": "Celebrate", "Flor": "Daisy", "Color": "White", "Semana_Siembra": "202650", "Esquejes_Para_Siembra (Final)": 1000.0},
+        {"Variedad": "Celebrate", "Flor": "Daisy", "Color": "White", "Semana_Siembra": "202650", "Esquejes_Para_Siembra (Final)": float("nan")},
+    ])
+    db = SessionLocal()
+    try:
+        df_out = proyectar_cosecha_desde_mva(
+            df_mrp, db,
+            curvas_dinamicas={"Celebrate": {"dia_pico": 70, "dia_inicio": 68, **{f"c{i}": (1.0 if i == 1 else 0.0) for i in range(1, 16)}}},
+            var_dict={"celebrate": MockVar()},
+        )
+        assert not df_out.empty
+        sem_cols = [c for c in df_out.columns if str(c).isdigit()]
+        tot = float(df_out[sem_cols].sum().sum())
+        assert abs(tot - 1000.0) < 1e-6, f"NaN contaminó el acumulado: obtenido {tot}"
+    finally:
+        db.close()
+
+
+def test_05_exclusion_inv_en_techo_comercial_tramo3():
+    """Valida que excluir_inv=True omita las camas INV al evaluar ocupación contra techo comercial."""
+    from app.services.capacidad_finita_service import calcular_ocupacion_suelo_y_bancos
+
+    class MockUbi:
+        def __init__(self, bloque, nave, lado, cama):
+            self.bloque = bloque
+            self.nave = nave
+            self.lado = lado
+            self.cama = cama
+            self.area_m2 = 55.0
+
+    class MockVar:
+        def __init__(self):
+            self.nombre = "Celebrate"
+            self.dia_inicio = 70
+            self.dia_pico = 77
+            for i in range(1, 16):
+                setattr(self, f"c{i}", 1.0 if i == 1 else 0.0)
+
+    class MockSiembra:
+        def __init__(self, bloque, cama):
+            self.ubicacion = MockUbi(bloque, "01", "A", cama)
+            self.variedad = MockVar()
+            self.fecha_siembra = date(2026, 11, 2)
+            self.area_m2 = 55.0
+
+    siembras = [MockSiembra("01", "1"), MockSiembra("INV", "1"), MockSiembra("INV", "2")]
+    occ_all = calcular_ocupacion_suelo_y_bancos(siembras, pd.DataFrame(), {"celebrate": MockVar()}, {}, excluir_inv=False)
+    occ_com = calcular_ocupacion_suelo_y_bancos(siembras, pd.DataFrame(), {"celebrate": MockVar()}, {}, excluir_inv=True)
+    assert occ_all.get("202645", 0.0) == 3.0
+    assert occ_com.get("202645", 0.0) == 1.0
+
+
+def test_06_safe_guards_nan():
+    """Valida que _safe_int y _safe_float manejen NaN y None sin lanzar ValueError."""
+    from app.services.mva_service import _safe_float, _safe_int
+    from app.services.enraizamiento_service import _safe_int as enr_safe_int
+
+    assert _safe_int(float("nan")) == 0
+    assert _safe_int(None, 5) == 5
+    assert _safe_float(float("nan"), 0.806) == 0.806
+    assert enr_safe_int(float("nan")) == 0
+
+
+def test_07_nivelar_lunes_festivo_sin_keyerror():
+    """Valida que nivelar_distribucion_diaria no lance KeyError cuando Lunes tiene 0 horas."""
+    from app.services.enraizamiento_service import nivelar_distribucion_diaria
+
+    lotes = [
+        {"Variedad": "Alma", "Esquejes": 5200, "Prioridad_Clavado_Temprano": True, "Dia_Tentativo": "Lunes"},
+        {"Variedad": "Celebrate", "Esquejes": 10400, "Prioridad_Clavado_Temprano": False, "Dia_Tentativo": "Jueves"},
+    ]
+    horas = {"Lunes": 0.0, "Martes": 8.0, "Miércoles": 8.0, "Jueves": 8.0, "Viernes": 8.0, "Sábado": 4.0}
+    res = nivelar_distribucion_diaria(lotes, horas_jornada=horas)
+    assert all(r["Dia_Programado"] != "Lunes" for r in res)
+
+
+def test_08_cruce_variedad_simbolos_en_tramo3():
+    """Valida que normalizar_nombre_variedad unifique variedades con símbolos decorativos (°/espacios)."""
+    from app.core.normalizers import normalizar_nombre_variedad
+
+    assert normalizar_nombre_variedad("Bolo°") == normalizar_nombre_variedad("Bolo")
+    assert normalizar_nombre_variedad("Chic  Pink*") == normalizar_nombre_variedad("Chic Pink")
+
+
+def test_09_normalizar_codigo_semana_y_sin_53():
+    """Valida normalización 4/6 dígitos, NaN y años de 52 vs 53 semanas."""
+    from app.core.normalizers import normalizar_codigo_semana
+    from app.services.mva_service import iso_add_weeks
+
+    assert normalizar_codigo_semana("S2652") == "202652"
+    assert normalizar_codigo_semana("2652.0") == "202652"
+    assert normalizar_codigo_semana("nan") == ""
+    assert normalizar_codigo_semana("202653") == "202653"   # 2026 sí tiene sem 53
+    assert normalizar_codigo_semana("202753") == ""         # 2027 tiene 52 sem
+    assert normalizar_codigo_semana("202753", clamp_week=True) == "202752"
+    assert iso_add_weeks("S2652", 1) == "202653"
+    assert iso_add_weeks("202653", 1) == "202701"
+
+
+def test_10_normalizar_bloque_recep_inv():
+    """Valida que variantes de INV no se confundan con bloque 01."""
+    from app.services.recepcion_diaria_service import _normalizar_bloque_recep
+
+    assert _normalizar_bloque_recep("INV 01") == "INV"
+    assert _normalizar_bloque_recep("INV-1") == "INV"
+    assert _normalizar_bloque_recep("Bloque 1") == "01"
+
+
+def test_11_ocupacion_comercial_excluye_inv():
+    """Valida que ocupacion_pct comercial use camas_comerciales_ocupadas sin INV."""
+    from app.services.capacidad_service import _aplicar_capacidad_operativa
+    from app.services.dashboard_service import obtener_ocupacion_fisica_actual
+
+    db = SessionLocal()
+    try:
+        occ = obtener_ocupacion_fisica_actual(db=db)
+        assert occ["camas_comerciales_ocupadas"] <= occ["camas_fisicas_ocupadas"]
+        op = _aplicar_capacidad_operativa(occ, db=db)
+        expected_pct = round((occ["camas_comerciales_ocupadas"] / op["capacidad_camas"]) * 100.0, 1)
+        assert op["ocupacion_pct"] == expected_pct
+    finally:
+        db.close()
 
 
 def test_04_indice_cumplimiento_acotado():

@@ -173,6 +173,7 @@ def get_enraizamiento_plano(
         cargar_inventario_recepcion,
         es_semana_aprobada,
         generar_plano_enraizamiento_semanal,
+        normalizar_codigo_semana,
         obtener_catalogo_variedades_enraizamiento,
         obtener_plano_congelado,
         obtener_semanas_enraizamiento_disponibles,
@@ -185,7 +186,8 @@ def get_enraizamiento_plano(
     sem_codes = [s["Semana_Enraizamiento"] for s in sems_disp if isinstance(s, dict) and s.get("Semana_Enraizamiento")]
     sem_now = _semana_actual_num()
     default_sem = next((c for c in sem_codes if c >= sem_now), sem_codes[-1] if sem_codes else sem_now)
-    sem_sel = semana if (semana and semana in sem_codes) else default_sem
+    semana_norm = normalizar_codigo_semana(semana) if semana else ""
+    sem_sel = semana_norm if (semana_norm and semana_norm in sem_codes) else default_sem
 
     rends = get_config().get_rendimientos_cuadrilla()
     config_cuadrilla = {
@@ -323,7 +325,8 @@ def get_enraizamiento_plano(
         "kpis_tab1": {
             "programado_plano": base_req,
             "total_bandejas": tot_ban,
-            "total_camas": round(tot_cam, 0),
+            "total_camas": round(base_req / esq_cama, 0) if esq_cama > 0 else round(tot_cam, 0),
+            "camas_niveladas": round(tot_cam, 0),
             "cuarto_frio": tot_inv_cf,
             "recepcion_lunes": tot_inv_rec,
             "bajas": tot_inv_bajas,

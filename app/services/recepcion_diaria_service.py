@@ -37,6 +37,8 @@ DIAS_SEMANA_NOMBRES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "S�
 
 def _normalizar_bloque_recep(val: Any) -> str:
     s = str(val or "").strip()
+    if "INV" in s.upper():
+        return "INV"
     m = re.search(r"\d+", s)
     if m:
         return f"{int(m.group(0)):02d}"
@@ -1019,8 +1021,10 @@ def importar_siembras_historicas_excel(
             f_date = f_dt.date()
             if (u_id, v_id, f_date) in existentes:
                 continue
-            plantas = int(float(r.get("Plantas sembradas", 0) or 0))
-            area = float(r.get("Área (m2)", 0.0) or 0.0)
+            p_raw = pd.to_numeric(r.get("Plantas sembradas", 0), errors="coerce")
+            a_raw = pd.to_numeric(r.get("Área (m2)", 0.0), errors="coerce")
+            plantas = 0 if pd.isna(p_raw) else int(round(float(p_raw)))
+            area = 0.0 if pd.isna(a_raw) else float(a_raw)
             nuevas.append(
                 Siembra(
                     ubicacion_id=u_id,
@@ -1043,6 +1047,9 @@ def importar_siembras_historicas_excel(
             "insertadas": len(nuevas),
             "mensaje": f"Se importaron {len(nuevas):,} siembras históricas cerradas (TERMINADO).",
         }
+    except Exception:
+        db.rollback()
+        raise
     finally:
         if close_after:
             db.close()
@@ -1062,10 +1069,11 @@ def registrar_snapshot_per4(
     if df_forecast.empty:
         return {"status": "warning", "registros_guardados": 0, "mensaje": "Forecast vacío."}
 
-    # Normalizar formato de semana_corte con prefijo 'S'
-    sem_corte_clean = str(semana_corte).strip().upper()
-    if not sem_corte_clean.startswith('S'):
-        sem_corte_clean = f"S{sem_corte_clean}"
+    from app.core.normalizers import normalizar_codigo_semana
+    sem_norm = normalizar_codigo_semana(semana_corte, clamp_week=True)
+    if not sem_norm:
+        return {"status": "warning", "registros_guardados": 0, "mensaje": f"Semana de corte inválida: {semana_corte}"}
+    sem_corte_clean = f"S{sem_norm}"
 
     # Calcular semana objetivo a 4 semanas (W+4)
     sem_obj_clean = sumar_semanas_iso(sem_corte_clean, 4)
@@ -1153,6 +1161,11 @@ def sellar_snapshots_vencidos(
         from app.services.forecast_service import isocalendar_to_string
         from datetime import date
         semana_vigente = f"S{isocalendar_to_string(date.today())}"
+    else:
+        from app.core.normalizers import normalizar_codigo_semana
+        sem_v_norm = normalizar_codigo_semana(semana_vigente, clamp_week=True)
+        if sem_v_norm:
+            semana_vigente = f"S{sem_v_norm}"
 
     close_after = False
     if db is None:
@@ -1204,7 +1217,10 @@ def conciliar_per4_con_recepcion_diaria(
         close_after = True
 
     try:
-        sem_clean = str(semana_iso or "").upper().replace("S", "").split(".")[0].strip()
+        from app.core.normalizers import normalizar_codigo_semana
+        sem_clean = normalizar_codigo_semana(semana_iso, clamp_week=True)
+        if not sem_clean:
+            return {"status": "warning", "mensaje": f"Semana inválida: {semana_iso}"}
         sem_tag = f"S{sem_clean}"
 
         rows_real = db.execute(text(

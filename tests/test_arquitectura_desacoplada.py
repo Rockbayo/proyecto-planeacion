@@ -106,8 +106,8 @@ def test_gobernanza_snapshots_inmutables():
     db = SessionLocal()
     try:
         SnapshotsRepository.init_columns(db)
-        sem_test = "S202688"
-        sem_obj = "S202692"
+        sem_test = "S209950"
+        sem_obj = "S209952"
         # Limpiar pruebas anteriores
         db.execute(text("DELETE FROM snapshots_proyeccion_per4 WHERE semana_corte = :sem"), {"sem": sem_test})
         db.commit()
@@ -126,7 +126,7 @@ def test_gobernanza_snapshots_inmutables():
         assert res_2["tallos_congelados"] == 5500
 
         # 3. Sello de sábado (vencimiento de semana)
-        sem_siguiente = "S202689"
+        sem_siguiente = "S209951"
         sellados = sellar_snapshots_vencidos(semana_vigente=sem_siguiente, db=db)
         assert sellados >= 1
         assert SnapshotsRepository.obtener_estado_snapshot(db, sem_test) == "SELLADO_SABADO"

@@ -294,16 +294,26 @@ def calcular_ocupacion_suelo_y_bancos(
     df_bancos: pd.DataFrame,
     var_dict: Dict[str, Any],
     curvas_dinamicas: Dict[str, Any],
-    plantas_por_cama: float = PLANTAS_POR_CAMA_ESTANDAR
+    plantas_por_cama: float = PLANTAS_POR_CAMA_ESTANDAR,
+    excluir_inv: bool = False,
 ) -> Dict[str, float]:
     """
     Calcula la ocupación semanal de suelo (en número de camas físicas reales) generada por:
     - Tramo 1: Camas activas en producción (siembras), ponderadas por fracción física de cama.
     - Tramo 2: Lotes en enraizamiento ejecutado en bancos (df_bancos).
     Considera el ciclo completo de cada variedad + 3 días de preparación de cama.
+    Si excluir_inv=True, omite las camas de Investigación ('INV') al evaluar contra el techo comercial.
     """
     camas_ocupadas: Dict[str, float] = {}
-    fracciones_cama = calcular_fraccion_cama_lotes(siembras)
+    siembras_eval = (
+        [
+            s for s in siembras
+            if str(getattr(getattr(s, "ubicacion", None), "bloque", "") or "").strip().upper() != "INV"
+        ]
+        if excluir_inv
+        else siembras
+    )
+    fracciones_cama = calcular_fraccion_cama_lotes(siembras_eval)
     sems_cache: Dict[Tuple[date, int, int], List[str]] = {}
     dur_cache: Dict[str, int] = {}
     lunes_cache: Dict[str, date] = {}
@@ -322,7 +332,7 @@ def calcular_ocupacion_suelo_y_bancos(
         return res
 
     # 1. Tramo 1: Siembras en producción (ponderadas por fracción física de cama)
-    for s in siembras:
+    for s in siembras_eval:
         var = s.variedad
         if not var or not s.fecha_siembra:
             continue

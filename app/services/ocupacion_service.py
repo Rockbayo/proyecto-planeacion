@@ -477,7 +477,8 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         # Marcar semanas ocupadas según ciclo real de variedad + 3 días de preparación
         for sem_str in semanas_ocupadas_por_ciclo(siembra.fecha_siembra, dia_ini, dur_corte, DIAS_PREPARACION_CAMA):
             if sem_str in ocupacion_matrix:
-                camas_vivas_por_sem[sem_str].add(bed_id)
+                if b_norm != 'INV':
+                    camas_vivas_por_sem[sem_str].add(bed_id)
                 camas_vivas_por_sem_por_bloque[sem_str][b_norm].add(bed_id)
 
     for s in semanas_lista:
@@ -935,6 +936,9 @@ AREA_ESTANDAR_POR_BLOQUE = {
     "06": 51.573,
 }
 
+# Estimación promedio provisional de bloques 01-06 pendiente de planos reales de Bloque 07
+AREA_BLOQUE_07_PROVISIONAL = round(sum(AREA_ESTANDAR_POR_BLOQUE.values()) / len(AREA_ESTANDAR_POR_BLOQUE), 3)
+
 MALLA_BLOQUES_COMERCIALES = {
     "01": (1, 30),   # 30 naves -> 240 camas
     "02": (8, 27),   # 20 naves -> 160 camas
@@ -1036,7 +1040,7 @@ def obtener_maestro_camas_df(db: Session, bloque: str = None) -> pd.DataFrame:
             "Lado": r.lado,
             "Cama": r.cama,
             "Cama_ID": r.cama_id,
-            "Area_m2": float(r.area_m2),
+            "Area_m2": AREA_BLOQUE_07_PROVISIONAL if (str(r.bloque) == "07" and float(r.area_m2 or 0.0) <= 0.0) else float(r.area_m2),
             "Activa": int(r.activa),
             "Semana_Baja": r.semana_baja or "",
         }

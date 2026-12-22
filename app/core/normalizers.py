@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import difflib
 import re
+from datetime import date
 from typing import Iterable
 
 _DECORATIVE_SYMBOLS_RE = re.compile(r"[°º*®™†‡]+")
@@ -81,3 +82,39 @@ def normalizar_tipo_flor(
                     return c
 
     return raw.title() if raw.islower() or raw.isupper() else raw
+
+
+def max_semanas_iso_anio(year: int) -> int:
+    """Retorna 52 o 53 según la última semana ISO real del año."""
+    return date(int(year), 12, 28).isocalendar()[1]
+
+
+def normalizar_codigo_semana(val: object, clamp_week: bool = False) -> str:
+    """Normaliza códigos de semana ('S2652', '2652', '202652.0') a 'YYYYWW' válido ISO."""
+    if val is None:
+        return ""
+    s = str(val).strip()
+    if not s or s.lower() in ("nan", "none", "nat", "null"):
+        return ""
+    if s.endswith(".0"):
+        s = s[:-2]
+    s = s.replace("S", "").replace("s", "").strip()
+    if len(s) == 4 and s.isdigit():
+        s = f"20{s}"
+    if len(s) != 6 or not s.isdigit():
+        return ""
+    year, week = int(s[:4]), int(s[4:])
+    if year < 2000 or year > 2100 or week < 1:
+        return ""
+    max_w = max_semanas_iso_anio(year)
+    if week > max_w:
+        return f"{year}{max_w:02d}" if clamp_week else ""
+    return f"{year}{week:02d}"
+
+
+def normalizar_color(color: object) -> str:
+    """Normaliza etiquetas de color (espacios y Title Case canónico, ej. 'Dark bronze' -> 'Dark Bronze')."""
+    raw = _WHITESPACE_RE.sub(" ", _DECORATIVE_SYMBOLS_RE.sub("", str(color or ""))).strip()
+    if not raw:
+        return ""
+    return raw.title()

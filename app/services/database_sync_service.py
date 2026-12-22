@@ -165,10 +165,11 @@ def obtener_plan_aprobado_df(db: Session = None) -> pd.DataFrame:
         recs = db.query(PlanAprobado).all()
         if not recs:
             return pd.DataFrame()
+        from app.core.normalizers import normalizar_color
         return pd.DataFrame([{
             'Semana': str(r.semana).strip(),
             'Flor': r.flor,
-            'Color': r.color,
+            'Color': normalizar_color(r.color),
             'Variedad': r.variedad,
             'Tallos Pedidos (Plan)': float(r.tallos_pedidos or 0.0),
             'Tallos a Producir (Capacidad)': float(r.tallos_producir or 0.0),

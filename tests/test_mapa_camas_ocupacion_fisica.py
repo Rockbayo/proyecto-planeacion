@@ -12,6 +12,7 @@ from app.services.ocupacion_service import (
     obtener_maestro_camas_df,
     obtener_resumen_maestro_camas,
     AREA_ESTANDAR_POR_BLOQUE,
+    AREA_BLOQUE_07_PROVISIONAL,
 )
 from app.services.capacidad_finita_service import calcular_fraccion_cama_lotes
 from app.services.dashboard_service import (
@@ -29,26 +30,33 @@ def test_01_jerarquia_maestro_camas_y_transicion():
     db = SessionLocal()
     try:
         res_gen = inicializar_o_generar_maestro_camas(db)
-        assert res_gen["total"] == 1168, f"Esperadas 1168 camas, encontradas {res_gen['total']}"
+        assert res_gen["total"] in (1168, 1176), f"Esperadas 1168 o 1176 camas (con B07), encontradas {res_gen['total']}"
 
         df = obtener_maestro_camas_df(db)
-        assert len(df) == 1168, f"DataFrame debe tener 1168 filas, tiene {len(df)}"
+        assert len(df) == res_gen["total"], f"DataFrame debe tener {res_gen['total']} filas, tiene {len(df)}"
+        tiene_b07 = "07" in df["Bloque"].astype(str).values
 
-        # 8 camas completas por nave: 4 en A y 4 en B; validar nave == (num_cama - 1) // 4 + 1
+        # 8 camas completas por nave; bloques 01-06 tienen 4 en A y 4 en B (B07 tiene 8 camas en A)
         for (blq, nv), grp in df.groupby(["Bloque", "Nave"]):
             assert len(grp) == 8, f"Bloque {blq} Nave {nv} debe tener 8 camas, tiene {len(grp)}"
-            assert (grp["Lado"] == "A").sum() == 4
-            assert (grp["Lado"] == "B").sum() == 4
+            if str(blq) != "07":
+                assert (grp["Lado"] == "A").sum() == 4
+                assert (grp["Lado"] == "B").sum() == 4
+            expected_area = AREA_BLOQUE_07_PROVISIONAL if str(blq) == "07" else AREA_ESTANDAR_POR_BLOQUE[blq]
             for _, r in grp.iterrows():
                 num_cama = int(r["Cama"])
-                assert (num_cama - 1) // 4 + 1 == int(nv)
-                assert r["Cama_ID"] == f"{r['Cama']} {r['Lado']}"
-                assert abs(float(r["Area_m2"]) - AREA_ESTANDAR_POR_BLOQUE[blq]) < 1e-6
+                if str(blq) != "07":
+                    assert (num_cama - 1) // 4 + 1 == int(nv)
+                    assert r["Cama_ID"] == f"{r['Cama']} {r['Lado']}"
+                else:
+                    assert r["Cama_ID"] == f"07-01-{r['Lado']}-{r['Cama']}"
+                assert abs(float(r["Area_m2"]) - expected_area) < 1e-6
 
         res = obtener_resumen_maestro_camas(db, semana_corte="S202648")
-        assert res["total_activas"] == 1168
+        expected_total = 1176 if tiene_b07 else 1168
+        assert res["total_activas"] == expected_total
         assert res["bajas_programadas"] == 48
-        assert res["post_transicion"] == 1120
+        assert res["post_transicion"] == expected_total - 48
         print("test_01_jerarquia_maestro_camas_y_transicion PASSED")
     finally:
         db.close()

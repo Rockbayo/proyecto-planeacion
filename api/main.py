@@ -96,7 +96,15 @@ async def auth_rbac_middleware(request: Request, call_next):
     from app.core.auth import decode_access_token, verify_active_session_jti
 
     auth_hdr = request.headers.get("Authorization", "")
-    token = auth_hdr[7:].strip() if auth_hdr.startswith("Bearer ") else (request.query_params.get("token") or "")
+    used_query_token = False
+    if auth_hdr.startswith("Bearer "):
+        token = auth_hdr[7:].strip()
+    else:
+        token = request.query_params.get("token") or ""
+        used_query_token = bool(token)
+        if used_query_token:
+            logger.warning("Uso deprecado de ?token= en query string para %s; use cabecera Authorization: Bearer.", path)
+
     claims = decode_access_token(token)
     if not claims:
         return JSONResponse(status_code=401, content={"detail": "Sesión no autenticada o expirada"})
@@ -107,14 +115,23 @@ async def auth_rbac_middleware(request: Request, call_next):
     rol_low = rol.lower().strip()
     is_super_admin = rol_low in ("super admin", "superadmin", "super administrador")
     is_admin = is_super_admin or rol_low in ("admin", "administrador", "administrator", "root")
-    if (path.startswith("/api/usuarios") or path.startswith("/api/parametrizacion/usuarios") or path == "/api/parametrizacion/backup") and not is_admin:
+    if (
+        path.startswith("/api/usuarios")
+        or path.startswith("/api/parametrizacion/usuarios")
+        or path == "/api/parametrizacion/backup"
+        or (request.method == "POST" and path == "/api/parametrizacion/logo")
+    ) and not is_admin:
         return JSONResponse(status_code=403, content={"detail": "Acceso restringido a rol Administrador"})
     if path == "/api/parametrizacion/sedes" and not is_super_admin:
         return JSONResponse(status_code=403, content={"detail": "Solo Super Admin puede crear/administrar fincas globales"})
 
     tok_ctx = _CURRENT_ACTOR.set({"username": claims.get("sub"), "nombre": claims.get("nombre"), "rol": rol})
     try:
-        return await call_next(request)
+        response = await call_next(request)
+        if used_query_token:
+            response.headers["Deprecation"] = "true"
+            response.headers["X-Token-Deprecated"] = "Use Authorization: Bearer header instead of ?token= query parameter"
+        return response
     finally:
         _CURRENT_ACTOR.reset(tok_ctx)
 

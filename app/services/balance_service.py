@@ -11,12 +11,8 @@ from sqlalchemy.orm import Session
 
 
 def _normalizar_semana_plan(val: Any) -> str:
-    if pd.isna(val):
-        return ""
-    s = str(val).strip().upper().replace("S", "")
-    if "." in s:
-        s = s.split(".")[0]
-    return s.strip()
+    from app.core.normalizers import normalizar_codigo_semana
+    return normalizar_codigo_semana(val)
 
 
 def obtener_serie_plan_maestro_52w(

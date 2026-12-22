@@ -101,10 +101,12 @@ def importar_presupuesto_excel(
         v = pd.to_numeric(val, errors="coerce")
         return float(default) if pd.isna(v) else float(v)
 
+    from app.core.normalizers import max_semanas_iso_anio
+    max_sem_anio = max_semanas_iso_anio(anio_det)
     registros = []
     for _, r in df_target.iterrows():
         sem_num = int(float(r["Semana"]))
-        if sem_num < 1 or sem_num > 53:
+        if sem_num < 1 or sem_num > max_sem_anio:
             continue
         sem_iso = f"{anio_det}{sem_num:02d}"
         unids = _num(r.get("Unids Semana"), 0.0)
@@ -137,10 +139,14 @@ def importar_presupuesto_excel(
     if not registros:
         raise ValueError("No se pudieron extraer semanas válidas del presupuesto.")
 
-    db.query(PresupuestoProduccion).filter(PresupuestoProduccion.anio == anio_det).delete(synchronize_session=False)
-    for rec in registros:
-        db.add(PresupuestoProduccion(**rec))
-    db.commit()
+    try:
+        db.query(PresupuestoProduccion).filter(PresupuestoProduccion.anio == anio_det).delete(synchronize_session=False)
+        for rec in registros:
+            db.add(PresupuestoProduccion(**rec))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
     tot_unids = round(sum(x["unidades_semana"] for x in registros), 0)
     return {"anio": anio_det, "semanas": len(registros), "total_unidades": tot_unids}

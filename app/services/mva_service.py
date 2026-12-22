@@ -12,24 +12,28 @@ def limpiar_cache_forecast_3_tramos() -> None:
     """Invalida la caché en memoria del forecast de 3 tramos."""
     _CACHE_FORECAST_3_TRAMOS.clear()
 
+def _safe_float(val, default: float = 0.0) -> float:
+    num = pd.to_numeric(val, errors="coerce")
+    return default if pd.isna(num) else float(num)
+
+
+def _safe_int(val, default: int = 0) -> int:
+    num = pd.to_numeric(val, errors="coerce")
+    return default if pd.isna(num) else int(round(float(num)))
+
+
 def iso_add_weeks(iso_str: str, weeks: int) -> str:
     """
-    Suma o resta semanas a un string ISO como '202639' (o 'S202639').
-    Retorna el string en formato '202639'.
+    Suma o resta semanas a un string ISO como '202639' (o 'S202639' / 'S2639').
+    Retorna el string en formato 'YYYYWW'.
     """
-    if str(iso_str).startswith('S'):
-        iso_str = iso_str[1:]
-    
-    year = int(iso_str[:4])
-    week = int(iso_str[4:])
-    
-    # Aproximación usando datetime
-    # El jueves de la semana iso cae en el mismo año que la semana iso
-    # A partir del año y la semana, encontramos una fecha.
-    # ISO calendar: strptime %G %V no siempre es estándar en todas partes.
-    # Usamos date.fromisocalendar (Python 3.8+)
+    from app.core.normalizers import normalizar_codigo_semana
+    s = normalizar_codigo_semana(iso_str, clamp_week=True)
+    if not s:
+        return ""
+    year = int(s[:4])
+    week = int(s[4:])
     dt = date.fromisocalendar(year, week, 1)
-    
     dt_new = dt + timedelta(weeks=weeks)
     new_year, new_week, _ = dt_new.isocalendar()
     return f"{new_year}{new_week:02d}"
@@ -79,13 +83,13 @@ def generar_plan_mva(filepath=None, week_is="Pedido", db=None):
     
     # Cargar catálogo maestro de variedades desde BD para garantizar flor y color correctos
     from app.core.database import SessionLocal
-    from app.core.normalizers import normalizar_nombre_variedad, normalizar_tipo_flor
+    from app.core.normalizers import normalizar_color, normalizar_nombre_variedad, normalizar_tipo_flor
     from app.models.models import Variedad
     _db = SessionLocal()
     try:
         _vars_db = _db.query(Variedad).all()
         v_map = {
-            normalizar_nombre_variedad(v.nombre): (normalizar_tipo_flor(v.flor), str(v.color or "").strip())
+            normalizar_nombre_variedad(v.nombre): (normalizar_tipo_flor(v.flor), normalizar_color(v.color))
             for v in _vars_db
         }
     finally:
@@ -110,7 +114,7 @@ def generar_plan_mva(filepath=None, week_is="Pedido", db=None):
         v_name = str(row.get("Variedad", "")).strip()
         fl_db, col_db = v_map.get(
             normalizar_nombre_variedad(v_name),
-            (normalizar_tipo_flor(row.get("Flor", "")), str(row.get("Color", "")).strip()),
+            (normalizar_tipo_flor(row.get("Flor", "")), normalizar_color(row.get("Color", ""))),
         )
 
         record = {
@@ -189,13 +193,10 @@ def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None
         if len(sem_val) < 6:
             continue
 
-        try:
-            plantas = float(row[idx_esq] or 0) if idx_esq is not None else 0.0
-        except (ValueError, TypeError):
+        val_raw = pd.to_numeric(row[idx_esq], errors='coerce') if idx_esq is not None else 0.0
+        if pd.isna(val_raw) or val_raw <= 0:
             continue
-
-        if plantas <= 0:
-            continue
+        plantas = float(val_raw)
 
         year = int(sem_val[:4])
         week = int(sem_val[4:])
@@ -547,12 +548,13 @@ def sincronizar_pedido_consolidado_master(
         try:
             db_sync.query(PedidoConsolidado).delete()
             objs_pc = []
+            from app.core.normalizers import normalizar_color, normalizar_tipo_flor
             for _, r_c in df_consolidado.iterrows():
-                fl_c = str(r_c.get('Flor', '')).strip()
-                col_c = str(r_c.get('Color', '')).strip() if pd.notna(r_c.get('Color')) else ''
+                fl_c = normalizar_tipo_flor(r_c.get('Flor', ''))
+                col_c = normalizar_color(r_c.get('Color', '')) if pd.notna(r_c.get('Color')) else ''
                 var_c = str(r_c.get('Variedad', '')).strip()
                 for w_c in all_weeks:
-                    val_c = float(pd.to_numeric(r_c.get(w_c, 0), errors='coerce') or 0.0)
+                    val_c = _safe_float(r_c.get(w_c, 0), 0.0)
                     if val_c > 0:
                         sem_clean_c = str(w_c).replace('S', '').replace('s', '').strip()
                         objs_pc.append(PedidoConsolidado(
@@ -563,16 +565,16 @@ def sincronizar_pedido_consolidado_master(
                             esquejes=val_c
                         ))
             db_sync.bulk_save_objects(objs_pc)
+            db_sync.flush()
+            # 6. Sincronizar Plan Detallado dentro de la misma transacción atómica
+            sincronizar_plan_detallado_desde_pedido_master(db=db_sync, commit=False)
             db_sync.commit()
         except Exception as e_pc:
             db_sync.rollback()
-            logger.exception("Error persistiendo PedidoConsolidado en SQLite: %s", e_pc)
+            logger.exception("Error persistiendo PedidoConsolidado y Plan Detallado en SQLite: %s", e_pc)
             raise
         finally:
             db_sync.close()
-
-        # 6. Sincronizar automáticamente el Plan Detallado (Siembras y Enraizamiento) desde SQLite
-        sincronizar_plan_detallado_desde_pedido_master()
 
         return {
             "status": "success",
@@ -592,7 +594,8 @@ def sincronizar_pedido_consolidado_master(
 def sincronizar_plan_detallado_desde_pedido_master(
     master_filepath: str = "PedidoConsolidado_master.xlsx",
     detailed_filepath: str = "Plan_Aprobado_Detallado.csv",
-    db = None
+    db = None,
+    commit: bool = True,
 ) -> pd.DataFrame:
     """
     Sincroniza dinámicamente 'Plan_Aprobado_Detallado.csv' a partir del archivo maestro 'PedidoConsolidado_master.xlsx'.
@@ -654,7 +657,7 @@ def sincronizar_plan_detallado_desde_pedido_master(
         for _, r in df_mva.iterrows():
             v_name = str(r['Variedad']).strip()
             v_norm = v_name.lower()
-            esq = int(round(r['Esquejes_Para_Siembra (Final)']))
+            esq = _safe_int(r['Esquejes_Para_Siembra (Final)'], 0)
             sem_s = str(r['Semana_Siembra']).strip().split('.')[0]
             sem_p = str(r.get('Semana_Pedido_MV') or iso_add_weeks(sem_s, -4))
             sem_e = iso_add_weeks(sem_s, -3)
@@ -663,14 +666,16 @@ def sincronizar_plan_detallado_desde_pedido_master(
             aprov = 0.806
             dia_ini = 70
             if v_name in curvas_dyn:
-                dp = int(curvas_dyn[v_name].get('dia_pico', 77))
-                aprov = float(curvas_dyn[v_name].get('aprov', 0.806))
-                dia_ini = int(curvas_dyn[v_name].get('dia_inicio', 70))
+                dp = _safe_int(curvas_dyn[v_name].get('dia_pico', 77), 77) or 77
+                aprov_raw = _safe_float(curvas_dyn[v_name].get('aprov', 0.806), 0.806)
+                aprov = aprov_raw if aprov_raw > 0 else 0.806
+                dia_ini = _safe_int(curvas_dyn[v_name].get('dia_inicio', 70), 70) or 70
             elif v_norm in vars_db:
                 vo = vars_db[v_norm]
-                dp = int(vo.dia_pico) if vo.dia_pico else 77
-                aprov = float(vo.aprov_pp) if vo.aprov_pp else 0.806
-                dia_ini = int(vo.dia_inicio) if vo.dia_inicio else 70
+                dp = _safe_int(vo.dia_pico, 77) or 77
+                aprov_raw = _safe_float(vo.aprov_pp, 0.806)
+                aprov = aprov_raw if aprov_raw > 0 else 0.806
+                dia_ini = _safe_int(vo.dia_inicio, 70) or 70
 
             sem_c = iso_add_weeks(sem_s, int(round(dp / 7.0)))
             camas = round(esq / 5200.0, 1)
@@ -736,9 +741,13 @@ def sincronizar_plan_detallado_desde_pedido_master(
                 ) for _, r in df_consolidado.iterrows()
             ]
             db.bulk_save_objects(objs_pad)
-            db.commit()
+            if commit:
+                db.commit()
+            else:
+                db.flush()
         except Exception as e_sdet:
-            db.rollback()
+            if commit:
+                db.rollback()
             logger.exception(f"Error crítico sincronizando SQLite plan_aprobado_detallado: {e_sdet}")
             raise
 
@@ -802,7 +811,8 @@ def _aplicar_nivelacion_y_descarte_tramo3(
 
         col_var = next((c for c in ["Variedad", "variedad"] if c in df_p.columns), None)
         if col_var:
-            df_p["_var"] = df_p[col_var].astype(str).str.strip().str.lower()
+            from app.core.normalizers import normalizar_nombre_variedad
+            df_p["_var"] = df_p[col_var].map(normalizar_nombre_variedad)
             plan_var_map = df_p.groupby(["_var", "_sem"])["_val"].sum().to_dict()
         else:
             plan_var_map = {}
@@ -838,7 +848,8 @@ def _aplicar_nivelacion_y_descarte_tramo3(
                 if plan_next > 0 and sem_next in g3_adj.columns:
                     oferta_next = float(g3_adj[sem_next].sum())
                     holgura_com = max(0.0, plan_next * factor_max - oferta_next)
-                    max_camas_next = float(cfg.get_capacidad_camas(sem_next) or 1128.0)
+                    sem_next_int = _safe_int(str(sem_next).replace("S", "").split(".")[0], 0)
+                    max_camas_next = float(cfg.get_capacidad_camas(sem_next_int or sem_next) or 1128.0)
                     camas_next = float(camas_map.get(sem_next, 0.0))
                     holgura_fis = max(0.0, (max_camas_next - camas_next) * tallos_cama)
                     cap_traslado = min(exceso_w, holgura_com, holgura_fis)
@@ -945,14 +956,14 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     semanas_futuras = [sumar_semanas_iso(semana_actual, i) for i in range(total_sems)]
     meta_cols = ['Flor', 'Color', 'Variedad']
     
-    from app.core.normalizers import normalizar_nombre_variedad, normalizar_tipo_flor
+    from app.core.normalizers import normalizar_color, normalizar_nombre_variedad, normalizar_tipo_flor
     curvas_dinamicas = calcular_curvas_dinamicas(alpha=alpha, num_ciclos=num_ciclos, db=db, params_por_flor=params_por_flor)
     variedades_db = db.query(Variedad).all()
     var_dict = {normalizar_nombre_variedad(v.nombre): v for v in variedades_db}
     v_map = {
         normalizar_nombre_variedad(v.nombre): {
             'Flor': normalizar_tipo_flor(v.flor),
-            'Color': str(v.color or '').strip(),
+            'Color': normalizar_color(v.color),
             'Variedad': v.nombre.strip(),
         }
         for v in variedades_db
@@ -960,7 +971,12 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
 
     # 1. Base Suelo (Camas físicas activas en suelo con desplazamiento continuo GDD)
     from sqlalchemy.orm import joinedload
-    siembras = db.query(Siembra).options(joinedload(Siembra.variedad)).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
+    siembras = (
+        db.query(Siembra)
+        .options(joinedload(Siembra.variedad), joinedload(Siembra.ubicacion))
+        .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+        .all()
+    )
     rec_suelo = []
 
     gdd_cat = None
@@ -1154,7 +1170,8 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
                 siembras=siembras,
                 df_bancos=df_bancos,
                 var_dict=var_dict,
-                curvas_dinamicas=curvas_dinamicas
+                curvas_dinamicas=curvas_dinamicas,
+                excluir_inv=True,
             )
             df_ped_fut_ejec, resumen_capacidad_finita = aplicar_capacidad_finita_pedido_mva(
                 df_ped_fut=df_ped_fut,

@@ -1,6 +1,7 @@
 import logging
 import pandas as pd
 from sqlalchemy.orm import Session
+from app.core.normalizers import normalizar_color, normalizar_tipo_flor
 from app.models.models import Variedad
 
 logger = logging.getLogger(__name__)
@@ -61,8 +62,8 @@ def procesar_archivos_variedades(archivos_o_rutas, db: Session):
         if not nombre_norm:
             continue
             
-        flor = str(row.get('flor', '')).strip().capitalize() if pd.notna(row.get('flor')) else 'Desconocida'
-        color = str(row.get('color', '')).strip().capitalize() if pd.notna(row.get('color')) else 'Genérico'
+        flor = normalizar_tipo_flor(row.get('flor', '')) if pd.notna(row.get('flor')) else 'Desconocida'
+        color = normalizar_color(row.get('color', '')) if pd.notna(row.get('color')) else 'Genérico'
         estado_str = str(row.get('estado', 'Activa')).strip().lower()
         activo = (estado_str == 'activa')
         
@@ -105,14 +106,21 @@ def procesar_archivos_variedades(archivos_o_rutas, db: Session):
             
     # Guardar archivo consolidado maestro local para persistencia
     try:
+        import os
         from app.core.paths import get_data_dir
         master_file = str(get_data_dir() / "ListaDeVariedad_master.xlsx")
+        tmp_master = str(get_data_dir() / "ListaDeVariedad_master.tmp.xlsx")
         df_save = df_total.drop_duplicates(subset=['variedad'])
-        df_save.to_excel(master_file, index=False)
+        df_save.to_excel(tmp_master, index=False)
+        os.replace(tmp_master, master_file)
     except Exception as e:
         logger.error(f"Error guardando master excel: {e}")
-        
-    db.commit()
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     
     total_db = db.query(Variedad).count()
     return {

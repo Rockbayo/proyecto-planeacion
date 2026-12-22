@@ -42,7 +42,7 @@ def invalidate_all_sop_caches() -> None:
 
     try:
         from api.routers.m01_m03_router import limpiar_cache_dashboard, limpiar_cache_m02_m03
-        from api.routers.capacidad_router import limpiar_cache_capacidad
+        from app.services.capacidad_service import limpiar_cache_capacidad
         from api.routers.enraizamiento_router import limpiar_cache_enraizamiento
         from api.routers.pedido_mva_router import limpiar_cache_mva
         from api.routers.corte_curvas_actas_router import limpiar_cache_corte_curvas_actas
