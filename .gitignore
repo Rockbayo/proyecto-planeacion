@@ -13,6 +13,9 @@ temp_plan_mva.xlsx
 *.db-wal
 *.bak
 data/backups/
+data/theme_preferences.json
+data/siembra_upload_meta.json
+data/tmp_actas/
 scratch/*
 !scratch/.gitkeep
 legacy_v1_streamlit.zip
