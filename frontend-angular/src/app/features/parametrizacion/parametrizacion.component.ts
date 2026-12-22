@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt } from '../../core/utils/formatters';
+import { fmtDec1, fmtInt, downloadBlob } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
@@ -305,7 +305,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Fecha</th><th>Festividad</th></tr></thead>
                   <tbody>
-                    @for (f of gob.festivos || []; track $index) {
+                    @for (f of festivosList(); track $index) {
                       <tr>
                         <td class="apex-meta-cell">{{ f.fecha || f.date || f }}</td>
                         <td><strong>{{ f.nombre || f.festividad || f.name || '-' }}</strong></td>
@@ -331,7 +331,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Día</th><th class="num">Horas</th><th>Laborable</th><th>Descripción</th></tr></thead>
                   <tbody>
-                    @for (j of d.jornadas_laborales || []; track j.dia) {
+                    @for (j of jornadasList(); track j.dia || $index) {
                       <tr>
                         <td><strong>{{ j.dia }}</strong></td>
                         <td class="num">{{ fmtDec1(j.horas_ordinarias) }} h</td>
@@ -360,8 +360,8 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
             <div class="cat-head" style="margin-bottom: 8px;">
               <h3 class="card-title">Reglas de Gobernanza S&amp;OP</h3>
               <div class="head-tools">
-                <a class="apex-btn btn-backup" [href]="backupUrl" target="_blank">Descargar Backup SQLite (.db)</a>
-                <button type="button" class="apex-btn primary" (click)="guardarGobernanza()">Guardar Reglas S&amp;OP</button>
+                <button type="button" class="apex-btn btn-backup" [disabled]="saving()" (click)="descargarBackup()">Descargar Backup SQLite (.db)</button>
+                <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarGobernanza()">Guardar Reglas S&amp;OP</button>
               </div>
             </div>
             <div class="form-grid-5">
@@ -387,7 +387,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Entidad S&amp;OP</th><th>Tabla</th><th class="num">Registros</th><th>Descripción</th></tr></thead>
                   <tbody>
-                    @for (t of d.tablas_ssot || []; track t.tabla) {
+                    @for (t of tablasSsotList(); track t.tabla || $index) {
                       <tr>
                         <td><strong>{{ t.entidad }}</strong></td>
                         <td class="apex-meta-cell">{{ t.tabla }}</td>
@@ -407,10 +407,10 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
               <app-file-dropzone [compact]="true" [title]="'Pedido Consolidado (' + fmtInt(d.maestros?.total_pedidos) + ' reg.)'" subtitle="Sincroniza pedidos consolidados MVA" (fileSelected)="onUploadPedido($event)" />
               <app-file-dropzone [compact]="true" title="Presupuesto Producción (Cp_Ingreso)" subtitle="Carga presupuesto semanal y Holidays" (fileSelected)="onUploadPresupuesto($event)" />
               @if (uploadMsg()) {
-                @if (uploadMsg().startsWith('Cargando')) {
+                @if (uploadMsg().startsWith('Cargando') || uploadMsg().startsWith('Procesando') || uploadMsg().startsWith('Sincronizando')) {
                   <app-sprout-loader size="sm" [label]="uploadMsg()" />
                 } @else {
-                  <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
+                  <app-status-badge [label]="uploadMsg()" [status]="uploadErr() ? 'critical' : 'optimal'" [dot]="true" />
                 }
               }
             </div>
@@ -443,14 +443,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .subtabs-bar {
-      display: flex; gap: 18px; border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
+    .subtabs-bar { border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; }
     .param-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .auto-card { padding: 12px 16px; flex: 0 0 auto; }
     .full-card { padding: 12px 16px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -494,8 +487,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
     }
     .click-row { cursor: pointer; }
     .sel-row { background: color-mix(in srgb, var(--tp-series-secondary) 14%, transparent); }
-    .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
-    .apex-btn.danger { background: var(--danger-bg); color: var(--danger-fg); border-color: var(--danger-border); }
+    .apex-btn.danger { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
     .confirm-backdrop {
       position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 1200;
       display: flex; align-items: center; justify-content: center; padding: 20px;
@@ -532,7 +524,6 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
     .bp-logo-img { height: 34px; max-width: 96px; object-fit: contain; border-radius: 6px; background: rgba(255,255,255,.06); padding: 2px; }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 12px; color: var(--apex-muted-fg); }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
 export class ParametrizacionComponent implements OnInit {
@@ -557,7 +548,7 @@ export class ParametrizacionComponent implements OnInit {
   readonly logoVer = signal(Date.now());
   readonly logoPreviewUrl = () => `/api/parametrizacion/logo?v=${this.logoVer()}`;
   readonly uploadMsg = signal('');
-  readonly backupUrl = this.api.getBackupUrl();
+  readonly uploadErr = signal(false);
 
   brand: any = {};
   sede: any = {};
@@ -569,6 +560,30 @@ export class ParametrizacionComponent implements OnInit {
 
   readonly cultivosActivos = computed(() => Number(this.data()?.cultivos_resumen?.activos || 0));
   readonly cultivosActivosNombres = computed(() => String(this.data()?.cultivos_resumen?.nombres || '-'));
+  readonly festivosList = computed<any[]>(() => this.toArray(this.data()?.gobernanza?.festivos, true));
+  readonly jornadasList = computed<any[]>(() => this.toArray(this.data()?.jornadas_laborales));
+  readonly tablasSsotList = computed<any[]>(() => this.toArray(this.data()?.tablas_ssot));
+
+  private toArray(val: any, mapEntries = false): any[] {
+    if (Array.isArray(val)) return val;
+    if (val && typeof val === 'object') {
+      return mapEntries
+        ? Object.entries(val).map(([fecha, nombre]) => ({ fecha, nombre }))
+        : Object.values(val);
+    }
+    return [];
+  }
+
+  private cleanFloats(obj: Record<string, any>, keys: string[]): Record<string, any> {
+    const out = { ...obj };
+    for (const k of keys) {
+      const n = Number(out[k]);
+      if (out[k] !== null && out[k] !== undefined && out[k] !== '' && Number.isFinite(n)) {
+        out[k] = Math.round(n * 1e6) / 1e6;
+      }
+    }
+    return out;
+  }
 
   constructor() {
     this.load$
@@ -588,9 +603,15 @@ export class ParametrizacionComponent implements OnInit {
         if (!res) return;
         this.data.set(res);
         this.brand = { ...(res.brand || {}) };
-        this.sede = { ...(res.sede || {}) };
+        this.sede = this.cleanFloats(res.sede || {}, [
+          'ancho_cama_m', 'largo_cama_m', 'area_cama_m2', 'latitud', 'longitud',
+        ]);
         if (res.sede?.codigo) this.sedeSel.set(res.sede.codigo);
-        this.gob = { ...(res.gobernanza || {}) };
+        this.gob = this.cleanFloats(res.gobernanza || {}, [
+          'alpha_global_default', 'meta_wape_pct', 'jornada_prop_estandar_h',
+          'jornada_prop_temporada_h', 'jornada_corte_estandar_h', 'jornada_corte_temporada_h',
+          'buffer_cap_pct', 'tolerancia_cancelacion_pct', 'tolerancia_sobrecupo_pct',
+        ]);
         if ((res.cultivos || []).length && !this.cultivoEdit.nombre) {
           this.seleccionarCultivo(res.cultivos[0]);
         }
@@ -633,7 +654,7 @@ export class ParametrizacionComponent implements OnInit {
   }
 
   seleccionarCultivo(c: any): void {
-    this.cultivoEdit = { ...c };
+    this.cultivoEdit = this.cleanFloats(c || {}, ['alpha_calibrado']);
   }
 
   nuevoCultivo(): void {
@@ -722,39 +743,59 @@ export class ParametrizacionComponent implements OnInit {
     });
   }
 
+  descargarBackup(): void {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.api.descargarBackupParam().subscribe({
+      next: (blob) => {
+        this.saving.set(false);
+        downloadBlob(blob, `planeacion_backup_${new Date().toISOString().slice(0, 10)}.db`);
+      },
+      error: () => {
+        this.saving.set(false);
+        this.toast('Error al descargar backup SQLite', true);
+      },
+    });
+  }
+
   onUploadVar(file: File): void {
+    this.uploadErr.set(false);
     this.uploadMsg.set('Procesando ' + file.name + '...');
     this.api.uploadVariedades(file).subscribe({
-      next: () => { this.uploadMsg.set('Catálogo actualizado: ' + file.name); this.cargar(); },
-      error: () => this.uploadMsg.set('Error procesando catálogo'),
+      next: () => { this.uploadErr.set(false); this.uploadMsg.set('Catálogo actualizado: ' + file.name); this.cargar(); },
+      error: () => { this.uploadErr.set(true); this.uploadMsg.set('Error procesando catálogo'); },
     });
   }
 
   onUploadHist(file: File): void {
+    this.uploadErr.set(false);
     this.uploadMsg.set('Procesando ' + file.name + '...');
     this.api.uploadSiembrasHistoricas(file).subscribe({
-      next: () => { this.uploadMsg.set('Histórico integrado: ' + file.name); this.cargar(); },
-      error: () => this.uploadMsg.set('Error procesando histórico'),
+      next: () => { this.uploadErr.set(false); this.uploadMsg.set('Histórico integrado: ' + file.name); this.cargar(); },
+      error: () => { this.uploadErr.set(true); this.uploadMsg.set('Error procesando histórico'); },
     });
   }
 
   onUploadPedido(file: File): void {
+    this.uploadErr.set(false);
     this.uploadMsg.set('Sincronizando ' + file.name + '...');
     this.api.uploadPedidoMaster(file).subscribe({
-      next: () => { this.uploadMsg.set('Pedido consolidado sincronizado: ' + file.name); this.cargar(); },
-      error: () => this.uploadMsg.set('Error procesando pedido consolidado'),
+      next: () => { this.uploadErr.set(false); this.uploadMsg.set('Pedido consolidado sincronizado: ' + file.name); this.cargar(); },
+      error: () => { this.uploadErr.set(true); this.uploadMsg.set('Error procesando pedido consolidado'); },
     });
   }
 
   onUploadPresupuesto(file: File): void {
+    this.uploadErr.set(false);
     this.uploadMsg.set('Cargando presupuesto ' + file.name + '...');
     this.api.uploadPresupuesto(file).subscribe({
       next: (res: any) => {
         const r = res?.resultado || {};
+        this.uploadErr.set(false);
         this.uploadMsg.set(`Presupuesto ${r.anio || ''} cargado (${r.semanas || 0} sem.)`);
         this.cargar();
       },
-      error: (err) => this.uploadMsg.set(err?.error?.detail || 'Error procesando presupuesto'),
+      error: (err) => { this.uploadErr.set(true); this.uploadMsg.set(err?.error?.detail || 'Error procesando presupuesto'); },
     });
   }
 

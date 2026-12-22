@@ -19,9 +19,21 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
     @if (data(); as d) {
+      @if (errorMsg()) {
+        <div class="retry-banner" role="alert">
+          <span>{{ errorMsg() }}</span>
+          <button type="button" class="apex-btn" (click)="cargarPlano(semSel())">Reintentar</button>
+        </div>
+      }
+      @if (subErr()) {
+        <div class="retry-banner" role="alert">
+          <span>{{ subErr() }}</span>
+          <button type="button" class="apex-btn" (click)="subErr.set(null)">Cerrar</button>
+        </div>
+      }
       <div class="apex-kpi-grid">
         @if (tab() === 'inventario' && planoData()?.['kpis_tab1']) {
-          <app-kpi-card label="Programado (Plano)" [value]="fmtInt(planoData()!['kpis_tab1']['programado_plano']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab1']['total_bandejas']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab1']['total_camas']) + ' camas estándar (' + fmtInt(planoData()!['constantes']?.['esquejes_por_cama'] || 5200) + ')'" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+          <app-kpi-card label="Programado (Plano)" [value]="fmtInt(planoData()!['kpis_tab1']['programado_plano']) + ' esq.'" [delta]="fmtInt(planoData()!['kpis_tab1']['total_bandejas']) + ' band.'" [subtitle]="fmtInt(camasEstandarTab1()) + ' camas estándar (' + fmtInt(planoData()!['constantes']?.['esquejes_por_cama'] || 5200) + ')'" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
           <app-kpi-card label="Cuarto Frío" [value]="fmtInt(planoData()!['kpis_tab1']['cuarto_frio']) + ' esq.'" delta="Stock Previo" subtitle="Existencias en frío" icon="❄" accent="var(--tp-series-secondary)" status="optimal" />
           <app-kpi-card label="Recepción Lunes" [value]="fmtInt(planoData()!['kpis_tab1']['recepcion_lunes']) + ' esq.'" delta="Despacho MVA" subtitle="Material recibido de propagación" icon="⇄" accent="var(--tp-series-cap)" status="optimal" />
           <app-kpi-card label="Saldo Disponible" [value]="(planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab1']['saldo_disponible']) + ' esq.'" [delta]="planoData()!['kpis_tab1']['saldo_label'] || ''" [subtitle]="'Cobertura: ' + fmtInt(planoData()!['kpis_tab1']['cobertura_pct']) + '% del plano'" icon="◈" [accent]="planoData()!['kpis_tab1']['saldo_status'] === 'optimal' ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="planoData()!['kpis_tab1']['saldo_status'] || 'optimal'" />
@@ -129,7 +141,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tr>
                 </thead>
                 <tbody>
-                  @for (r of invFiltrado(); track $index) {
+                  @for (r of invFiltrado(); track r['Flor'] + '|' + (r['Color'] || '') + '|' + r['Variedad']) {
                     <tr>
                       <td class="apex-meta-cell">{{ r['Flor'] }}</td>
                       <td class="apex-meta-cell">{{ r['Color'] || '-' }}</td>
@@ -159,11 +171,17 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         <td class="apex-meta-cell" [class.apex-zero]="!r['Observaciones']">{{ r['Observaciones'] || '-' }}</td>
                       }
                     </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="15" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        Sin variedades que coincidan con el filtro actual.
+                      </td>
+                    </tr>
                   }
                 </tbody>
                 <tfoot>
                   <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
-                    <td colspan="3"><strong>Total ({{ invEdit().length }} var.)</strong></td>
+                    <td colspan="3"><strong>Total ({{ invFiltrado().length }} var.)</strong></td>
                     <td class="num">{{ fmtInt(invTotales().req) }}</td>
                     <td class="num">{{ fmtInt(invTotales().cf) }}</td>
                     <td class="num">{{ fmtInt(invTotales().rec) }}</td>
@@ -427,6 +445,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                           <strong>{{ fmtInt(t['Balance_Disponibilidad_3d']) }}</strong>
                         </td>
                       </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="6" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                          Sin registros de liberación de camas para esta semana.
+                        </td>
+                      </tr>
                     }
                   </tbody>
                 </table>
@@ -484,6 +508,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                           }
                         </td>
                       }
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td [attr.colspan]="histCols().length || 1" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        Sin registros históricos para los filtros seleccionados.
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -904,9 +934,15 @@ export class EnraizamientoComponent implements OnInit {
 
   readonly totalEsquejesPlano = computed(() => Number(this.planoData()?.['kpis_tab2']?.['programa_semanal'] || 0));
   readonly totalBandejasPlano = computed(() => Number(this.planoData()?.['kpis_tab2']?.['total_bandejas'] || 0));
+  readonly camasEstandarTab1 = computed(() => {
+    const k = this.planoData()?.['kpis_tab1'];
+    const esq = Number(k?.['programado_plano'] || 0);
+    const std = Number(this.planoData()?.['constantes']?.['esquejes_por_cama'] || 5200);
+    return esq > 0 && std > 0 ? Math.round(esq / std) : Number(k?.['total_camas'] || 0);
+  });
 
   readonly invTotales = computed(() => {
-    const rows = this.invEdit();
+    const rows = this.invFiltrado();
     return {
       req: rows.reduce((s, r) => s + Number(r['Esquejes_Requeridos'] || 0), 0),
       cf: rows.reduce((s, r) => s + Number(r['Stock_Cuarto_Frio'] || 0), 0),
@@ -973,6 +1009,7 @@ export class EnraizamientoComponent implements OnInit {
   });
 
   readonly errorMsg = signal<string | null>(null);
+  readonly subErr = signal<string | null>(null);
   private readonly loadPlano$ = new Subject<{ sem?: string; recargarInv: boolean; recargarEjec: boolean }>();
   private readonly loadTrasplante$ = new Subject<string | undefined>();
   private readonly loadHist$ = new Subject<string>();
@@ -1032,14 +1069,30 @@ export class EnraizamientoComponent implements OnInit {
 
     this.loadTrasplante$
       .pipe(
-        switchMap((sem) => this.api.getEnraizamientoTrasplante(sem).pipe(catchError(() => of(null)))),
+        switchMap((sem) => {
+          this.subErr.set(null);
+          return this.api.getEnraizamientoTrasplante(sem).pipe(
+            catchError(() => {
+              this.subErr.set('No se pudo cargar Trasplante a Campo (W+3). Verifica la conexión.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => { if (res) this.trasplanteData.set(res); });
 
     this.loadHist$
       .pipe(
-        switchMap((tipo) => this.api.getEnraizamientoHistorico(tipo).pipe(catchError(() => of(null)))),
+        switchMap((tipo) => {
+          this.subErr.set(null);
+          return this.api.getEnraizamientoHistorico(tipo).pipe(
+            catchError(() => {
+              this.subErr.set('No se pudo cargar Histórico y Trazabilidad. Verifica la conexión.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => { if (res) this.histData.set(res); });

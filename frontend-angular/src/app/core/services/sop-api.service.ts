@@ -451,6 +451,10 @@ export class SopApiService {
     return tok ? `${this.baseUrl}/parametrizacion/backup?token=${encodeURIComponent(tok)}` : `${this.baseUrl}/parametrizacion/backup`;
   }
 
+  descargarBackupParam(): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/parametrizacion/backup`, { responseType: 'blob' });
+  }
+
   getUsuariosRbac(): Observable<any> {
     return this.http.get<any>(`${this.baseUrl}/usuarios`);
   }

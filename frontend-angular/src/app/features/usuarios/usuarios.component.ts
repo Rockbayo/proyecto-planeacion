@@ -5,7 +5,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
-import { downloadCsv, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { downloadCsv, fmtInt, fmtPct, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
@@ -54,6 +54,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                       <td class="apex-meta-cell">{{ u.rol }} · {{ u.sede_codigo === 'ALL' ? 'Global' : u.sede_codigo }}</td>
                       <td><app-status-badge [label]="u.activo ? 'Activo' : 'Inactivo'" [status]="u.activo ? 'optimal' : 'critical'" /></td>
                     </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin usuarios registrados.</td>
+                    </tr>
                   }
                 </tbody>
               </table>
@@ -80,6 +84,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                       <td class="apex-meta-cell">{{ a.rol }}</td>
                       <td class="aud-ev">{{ a.evento }}</td>
                       <td class="apex-meta-cell">{{ a.origen }}</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin eventos de auditoría que coincidan con el filtro.</td>
                     </tr>
                   }
                 </tbody>
@@ -184,6 +192,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                       }
                     </td>
                   </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin usuarios disponibles para administrar.</td>
+                  </tr>
                 }
               </tbody>
             </table>
@@ -265,14 +277,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
-    .subtabs-bar {
-      display: flex; gap: 20px; border-bottom: 1px solid var(--apex-border); margin-bottom: 12px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
+    .subtabs-bar { border-bottom: 1px solid var(--apex-border); margin-bottom: 12px; }
     .full-card { padding: 12px 16px; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
     .scroll-body {
       flex: 1; min-height: 0; overflow: auto;
@@ -318,10 +323,8 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       padding: 3px 8px; font-size: 11px; font-weight: 600; border-radius: 6px;
       border: 1px solid var(--apex-border); background: var(--apex-muted); color: var(--apex-fg); cursor: pointer;
     }
-    .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 10px; font-size: 12px; color: var(--apex-muted-fg); }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
 export class UsuariosComponent implements OnInit {
@@ -562,9 +565,9 @@ export class UsuariosComponent implements OnInit {
   exportAuditoriaCsv(): void {
     const rows = this.auditoriaFiltrada();
     if (!rows.length) return;
-    const hdr = 'Fecha_Hora,Usuario,Rol,Evento,Origen\n';
-    const body = rows.map((a: any) => `"${a.fecha_hora}","${a.usuario}","${a.rol}","${String(a.evento || '').replace(/"/g, '""')}","${a.origen}"`).join('\n');
-    downloadCsv(hdr + body, 'bitacora_auditoria_sop.csv', true);
+    const hdr = toCsvRow(['Fecha_Hora', 'Usuario', 'Rol', 'Evento', 'Origen']);
+    const body = rows.map((a: any) => toCsvRow([a.fecha_hora, a.usuario, a.rol, a.evento, a.origen]));
+    downloadCsv([hdr, ...body].join('\n'), 'bitacora_auditoria_sop.csv', true);
   }
 
   private toast(text: string, err = false): void {

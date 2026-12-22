@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
@@ -6,7 +6,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
-import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -19,6 +19,18 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   template: `
 
     @if (data(); as d) {
+      @if (errorMsg()) {
+        <div class="retry-banner" role="alert">
+          <span>{{ errorMsg() }}</span>
+          <button type="button" class="apex-btn" (click)="cargarOcupacion()">Reintentar</button>
+        </div>
+      }
+      @if (mutErr()) {
+        <div class="retry-banner" role="alert">
+          <span>{{ mutErr() }}</span>
+          <button type="button" class="apex-btn" (click)="mutErr.set(null)">Cerrar</button>
+        </div>
+      }
       <div class="apex-kpi-grid">
         <app-kpi-card
           label="Área Productiva & Capacidad"
@@ -32,7 +44,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           label="Ocupación Actual en Suelo"
           [value]="fmtDec1(d.ocupacion_fisica.camas_fisicas_ocupadas) + ' / ' + fmtInt(d.ocupacion_fisica.capacidad_camas)"
           [delta]="fmtPct(d.ocupacion_fisica.ocupacion_pct)"
-          subtitle="camas ocupadas"
+          [subtitle]="ocupacionSub(d.ocupacion_fisica.camas_fisicas_ocupadas)"
           icon="▦"
           accent="var(--tp-brand-primary)"
           [status]="d.ocupacion_fisica.status_ocupacion || 'optimal'" />
@@ -122,6 +134,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td class="num" [class.apex-zero]="!(b['Camas_Compartidas'])">{{ fmtInt(b['Camas_Compartidas']) }}</td>
                       <td class="num">{{ fmtInt(b['Area_Productiva_m2']) }}</td>
                     </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="10" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin bloques registrados.</td>
+                    </tr>
                   }
                 </tbody>
                 <tfoot>
@@ -158,8 +174,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </button>
                 }
               </div>
-              <input class="apex-input" style="width: 78px;" placeholder="Nave (ej. 1)" [(ngModel)]="naveBajaInput" />
-              <button type="button" class="apex-btn" [disabled]="!bloqueFiltro() || !naveBajaInput.trim()" (click)="darBajaNave()">Baja Nave</button>
+              <input class="apex-input" style="width: 78px;" placeholder="Nave (ej. 1)" aria-label="Número de nave para dar de baja" [(ngModel)]="naveBajaInput" />
+              <button type="button" class="apex-btn" [disabled]="!bloqueFiltro() || !naveBajaInput.trim() || mutSaving()" (click)="darBajaNave()">Baja Nave</button>
               <button type="button" class="apex-btn" (click)="exportCsv()">Exportar CSV</button>
             </div>
           </div>
@@ -184,10 +200,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         [status]="c['Activa'] === 1 ? 'optimal' : 'critical'" />
                     </td>
                     <td>
-                      <button type="button" class="mini-btn" (click)="toggleCama(c)">
+                      <button type="button" class="mini-btn" [disabled]="mutSaving()" (click)="toggleCama(c)">
                         {{ c['Activa'] === 1 ? 'Marcar Baja' : 'Reactivar' }}
                       </button>
                     </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="8" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin camas que coincidan con el bloque seleccionado.</td>
                   </tr>
                 }
               </tbody>
@@ -229,13 +249,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 (ngModelChange)="cedFechaHasta.set($event); cargarCedulas()" />
               <button type="button" class="apex-btn" (click)="usarUltimaSiembra()">Última Siembra (7d)</button>
               <button type="button" class="apex-btn" (click)="limpiarFiltrosCedulas()">Ver Todos</button>
-              <select class="apex-select" [ngModel]="cedBloque()" (ngModelChange)="cedBloque.set($event); cargarCedulas()">
+              <select class="apex-select" aria-label="Filtrar cédulas por bloque" [ngModel]="cedBloque()" (ngModelChange)="cedBloque.set($event); cargarCedulas()">
                 <option value="">Todos los bloques</option>
                 @for (b of cedulasData()?.bloques || []; track b) {
                   <option [value]="b">Bloque {{ b }}</option>
                 }
               </select>
-              <select class="apex-select" [ngModel]="cedVariedad()" (ngModelChange)="cedVariedad.set($event); cargarCedulas()">
+              <select class="apex-select" aria-label="Filtrar cédulas por variedad" [ngModel]="cedVariedad()" (ngModelChange)="cedVariedad.set($event); cargarCedulas()">
                 <option value="">Todas las variedades</option>
                 @for (v of cedulasData()?.variedades || []; track v) {
                   <option [value]="v">{{ v }}</option>
@@ -245,6 +265,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 type="text"
                 class="apex-input"
                 placeholder="Buscar cama o código..."
+                aria-label="Buscar cama o código"
                 [ngModel]="cedQ()"
                 (ngModelChange)="cedQ.set($event); cargarCedulas()" />
             </div>
@@ -271,6 +292,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         <td>{{ c['arranque_str'] || '-' }}</td>
                         <td class="num">{{ fmtInt(c['plantas']) }}</td>
                       </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="10" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin cédulas para los filtros aplicados.</td>
+                      </tr>
                     }
                   </tbody>
                   <tfoot>
@@ -281,6 +306,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tr>
                   </tfoot>
                 </table>
+              </div>
+            } @else if (cedulasErr()) {
+              <div class="retry-banner" role="alert">
+                <span>{{ cedulasErr() }}</span>
+                <button type="button" class="apex-btn" (click)="cargarCedulas()">Reintentar</button>
               </div>
             } @else {
               <p class="card-sub">Cargando inventario vivo para cédulas...</p>
@@ -405,6 +435,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                           <button type="button" class="mini-btn" (click)="b07Cama.set(row.cama)">Usar</button>
                         }
                       </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="8" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin camas registradas en Bloque 07.</td>
                     </tr>
                   }
                 </tbody>
@@ -581,6 +615,21 @@ export class CapacidadOcupacionComponent implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
   readonly data = signal<CapacidadOcupacionResponse | null>(null);
   readonly errorMsg = signal<string | null>(null);
+  readonly cedulasErr = signal<string | null>(null);
+  readonly mutSaving = signal(false);
+  readonly mutErr = signal<string | null>(null);
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.visorAbierto()) this.visorAbierto.set(false);
+    if (this.b07ModalOpen()) this.b07ModalOpen.set(false);
+  }
+
+  ocupacionSub(totalFisico: number): string {
+    const com = this.censoTotales().ocupadas;
+    const inv = Math.round((Number(totalFisico || 0) - com) * 10) / 10;
+    return inv > 0 ? `Comercial ${fmtDec1(com)} + INV ${fmtDec1(inv)}` : 'camas ocupadas';
+  }
   readonly bloqueFiltro = signal('');
   readonly tab = signal<'resumen' | 'catalogo' | 'siembra'>('resumen');
   readonly uploadMsg = signal('');
@@ -743,16 +792,22 @@ export class CapacidadOcupacionComponent implements OnInit {
 
     this.loadCedulas$
       .pipe(
-        switchMap((isInit) =>
-          this.api.getCedulasInventario(
+        switchMap((isInit) => {
+          this.cedulasErr.set(null);
+          return this.api.getCedulasInventario(
             this.cedBloque() || undefined,
             this.cedVariedad() || undefined,
             this.cedQ() || undefined,
             this.cedFechaDesde() || undefined,
             this.cedFechaHasta() || undefined,
             isInit,
-          ).pipe(catchError(() => of(null))),
-        ),
+          ).pipe(
+            catchError(() => {
+              this.cedulasErr.set('No se pudo cargar el inventario de cédulas. Verifica la conexión.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
@@ -799,18 +854,37 @@ export class CapacidadOcupacionComponent implements OnInit {
   darBajaNave(): void {
     const b = this.bloqueFiltro();
     const n = this.naveBajaInput.trim();
-    if (!b || !n) return;
-    this.api.marcarNaveBaja(b, n, this.semanaActualSrv()).subscribe(() => {
-      this.naveBajaInput = '';
-      this.cargarOcupacion();
+    if (!b || !n || this.mutSaving()) return;
+    this.mutSaving.set(true);
+    this.mutErr.set(null);
+    this.api.marcarNaveBaja(b, n, this.semanaActualSrv()).subscribe({
+      next: () => {
+        this.mutSaving.set(false);
+        this.naveBajaInput = '';
+        this.cargarOcupacion();
+      },
+      error: (err) => {
+        this.mutSaving.set(false);
+        this.mutErr.set(err?.error?.detail || 'No se pudo dar de baja la nave.');
+      },
     });
   }
 
   toggleCama(c: any): void {
+    if (this.mutSaving()) return;
+    this.mutSaving.set(true);
+    this.mutErr.set(null);
     const nextActiva = c['Activa'] !== 1;
     const semBaja = nextActiva ? '' : this.semanaActualSrv();
-    this.api.actualizarEstadoCama(c['Cama_ID'], nextActiva, semBaja).subscribe(() => {
-      this.cargarOcupacion();
+    this.api.actualizarEstadoCama(c['Cama_ID'], nextActiva, semBaja).subscribe({
+      next: () => {
+        this.mutSaving.set(false);
+        this.cargarOcupacion();
+      },
+      error: (err) => {
+        this.mutSaving.set(false);
+        this.mutErr.set(err?.error?.detail || 'No se pudo actualizar el estado de la cama.');
+      },
     });
   }
 
@@ -870,14 +944,14 @@ export class CapacidadOcupacionComponent implements OnInit {
     if (!rows.length) return;
     const headers = ['Codigo', 'Bloque', 'Nave', 'Cama', 'Lado', 'Variedad', 'Flor', 'Color', 'Temporada', 'Siembra', 'Corte_Luz', 'Pico_Est', 'Arranque', 'Plantas'];
     const lines = [
-      headers.join(','),
-      ...rows.map((r: any) => [
+      toCsvRow(headers),
+      ...rows.map((r: any) => toCsvRow([
         r.concat, r.bloque, r.nave, r.cama, r.lado,
-        `"${r.variedad || ''}"`, `"${r.flor || ''}"`, `"${r.color || ''}"`, `"${r.temporada || ''}"`,
+        r.variedad || '', r.flor || '', r.color || '', r.temporada || '',
         r.fecha_siembra, r.fecha_corte_luz, r.semana_pico_str, r.fecha_arranque, r.plantas,
-      ].join(',')),
+      ])),
     ];
-    downloadCsv(lines.join('\n'), 'siembra_actual_cedulas.csv', false);
+    downloadCsv(lines.join('\n'), 'siembra_actual_cedulas.csv', true);
   }
 
   safeHtml(html: string): SafeHtml {
@@ -948,9 +1022,9 @@ export class CapacidadOcupacionComponent implements OnInit {
   exportCsv(): void {
     const rows = this.catalogoFiltrado();
     if (!rows.length) return;
-    const hdr = 'Bloque,Nave,Cama_ID,Lado,Area_m2,Activa,Semana_Baja\n';
-    const body = rows.map(c => `${c['Bloque']},${c['Nave']},${c['Cama_ID']},${c['Lado']},${c['Area_m2']},${c['Activa']},${c['Semana_Baja'] || ''}`).join('\n');
-    downloadCsv(hdr + body, 'maestro_camas.csv', false);
+    const hdr = toCsvRow(['Bloque', 'Nave', 'Cama_ID', 'Lado', 'Area_m2', 'Activa', 'Semana_Baja']);
+    const body = rows.map(c => toCsvRow([c['Bloque'], c['Nave'], c['Cama_ID'], c['Lado'], c['Area_m2'], c['Activa'], c['Semana_Baja'] || '']));
+    downloadCsv([hdr, ...body].join('\n'), 'maestro_camas.csv', true);
   }
 
   readonly b07ModalOpen = signal(false);

@@ -39,6 +39,21 @@ div[style*="z-index: 9999999"] {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+.retry-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-border);
+}
+
 .apex-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -524,3 +539,8 @@ body {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--apex-input); border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--apex-muted-fg); }
+
+:is(.apex-btn, .subtabs-bar button, .apex-select, .apex-filter-inp, .apex-input, tr.click-row):focus-visible {
+  outline: 2px solid var(--tp-brand-primary);
+  outline-offset: 2px;
+}

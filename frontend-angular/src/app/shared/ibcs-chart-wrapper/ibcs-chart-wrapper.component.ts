@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input, computed, inject, signal } from '@angular/core';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -6,6 +6,7 @@ import { SopApiService } from '../../core/services/sop-api.service';
 @Component({
   selector: 'app-ibcs-chart-wrapper',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgxEchartsDirective],
   host: { '[attr.title]': 'null' },
   template: `
@@ -19,7 +20,7 @@ import { SopApiService } from '../../core/services/sop-api.service';
       </div>
       <div
         echarts
-        [options]="normalizedOptions"
+        [options]="normalizedOptions()"
         [initOpts]="{ renderer: 'svg' }"
         [autoResize]="true"
         [style.height]="fluidHeight"
@@ -77,13 +78,16 @@ export class IbcsChartWrapperComponent {
   private readonly api = inject(SopApiService);
   @Input({ required: true }) title!: string;
   @Input() subtitle = '';
-  @Input() options: EChartsOption = {};
+  private readonly _options = signal<EChartsOption>({});
+  @Input() set options(val: EChartsOption) {
+    this._options.set(val || {});
+  }
   @Input() height = 320;
 
-  get normalizedOptions(): EChartsOption {
+  readonly normalizedOptions = computed<EChartsOption>(() => {
     this.api.palette();
     this.api.darkMode();
-    const opt = this.options || {};
+    const opt = this._options();
     if (!opt || Object.keys(opt).length === 0) return opt;
 
     const patchX = (ax: any) =>
@@ -139,7 +143,7 @@ export class IbcsChartWrapperComponent {
       yAxis,
       series,
     };
-  }
+  });
 
   get fluidHeight(): string | null {
     if (this.height <= 0) return null;

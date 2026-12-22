@@ -5,7 +5,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -25,6 +25,12 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
   ],
   template: `
     @if (data(); as d) {
+      @if (errorMsg()) {
+        <div class="retry-banner" role="alert">
+          <span>{{ errorMsg() }}</span>
+          <button type="button" class="apex-btn" (click)="setHorizonte(horizonteActual(), modo())">Reintentar</button>
+        </div>
+      }
       <div class="apex-kpi-grid">
         <app-kpi-card label="Oferta de Cosecha" [value]="fmtInt(d.kpis.oferta_cosecha)" [subtitle]="d.horizonte + ' semanas'" icon="✿" accent="var(--tp-brand-primary)" status="optimal" />
         <app-kpi-card label="Plan de Producción" [value]="fmtInt(d.kpis.plan_maestro)" subtitle="Meta oficial acordada" icon="⇄" accent="var(--tp-series-secondary)" status="optimal" />
@@ -125,13 +131,19 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                   </tr>
                 </thead>
                 <tbody>
-                  @for (r of matrizFiltrada(); track $index) {
+                  @for (r of matrizFiltrada(); track r['Flor'] + '|' + r['Color'] + '|' + r['Variedad']) {
                     <tr>
                       <td>{{ r['Flor'] }}</td>
                       <td>{{ r['Color'] }}</td>
                       <td><strong>{{ r['Variedad'] }}</strong></td>
                       @for (s of semColsRaw(); track s) { <td class="num" [class.ref-col]="isActualWeek('S' + s)">{{ fmtInt(r[s]) }}</td> }
                       <td class="num"><strong>{{ fmtInt(r['Total']) }}</strong></td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td [attr.colspan]="semColsRaw().length + 4" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        Sin variedades que coincidan con los filtros actuales.
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -167,7 +179,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                 </select>
                 <select class="apex-select" [(ngModel)]="gapColor" (ngModelChange)="cargarBrechas()">
                   <option value="Todos">Todos los colores</option>
-                  @for (c of brechasData()?.colores || []; track c) { <option [value]="c">{{ c }}</option> }
+                  @for (c of coloresBrechas(); track c) { <option [value]="c">{{ c }}</option> }
                 </select>
                 <div class="apex-segmented">
                   <button type="button" [class.active]="gapGran() === 'flor'" (click)="setGranularidad('flor')">Por Flor</button>
@@ -176,6 +188,12 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                 </div>
               </div>
             </div>
+            @if (brechasErr()) {
+              <div class="retry-banner" role="alert">
+                <span>{{ brechasErr() }}</span>
+                <button type="button" class="apex-btn" (click)="cargarBrechas()">Reintentar</button>
+              </div>
+            }
             <div class="apex-table-wrap scroll-body">
               <table class="apex-table compact-tbl">
                 <thead>
@@ -187,7 +205,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                   </tr>
                 </thead>
                 <tbody>
-                  @for (r of brechasData()?.rows || []; track $index) {
+                  @for (r of brechasData()?.rows || []; track r['Flor'] + '|' + (r['Color'] || '') + '|' + (r['Variedad'] || '')) {
                     <tr>
                       <td><strong>{{ r['Flor'] }}</strong></td>
                       @if (gapGran() !== 'flor') { <td>{{ r['Color'] }}</td> }
@@ -195,8 +213,18 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                       <td class="num">{{ fmtInt(r['Oferta']) }}</td>
                       <td class="num">{{ fmtInt(r['Plan']) }}</td>
                       <td class="num" [style.color]="r['Diferencia'] >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'"><strong>{{ fmtSignedInt(r['Diferencia']) }}</strong></td>
-                      <td class="num">{{ fmtInt(r['Cobertura_Pct']) }}%</td>
-                      <td><app-status-badge [label]="r['Diagnostico']" [status]="r['status'] || 'warning'" /></td>
+                      <td class="num">{{ (r['Plan'] || 0) <= 0 ? '—' : fmtInt(r['Cobertura_Pct']) + '%' }}</td>
+                      <td>
+                        <app-status-badge
+                          [label]="(r['Plan'] || 0) <= 0 && (r['Oferta'] || 0) > 0 ? 'Sin plan' : r['Diagnostico']"
+                          [status]="(r['Plan'] || 0) <= 0 && (r['Oferta'] || 0) > 0 ? 'neutral' : (r['status'] || 'warning')" />
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td [attr.colspan]="gapGran() === 'sku' ? 8 : (gapGran() === 'flor_color' ? 7 : 6)" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        Sin registros de brechas para los filtros seleccionados.
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -336,6 +364,16 @@ export class BalanceSopComponent implements OnInit {
   readonly queryMat = signal('');
   readonly mostrarInactivas = signal(false);
   readonly brechasData = signal<any>(null);
+  readonly brechasErr = signal<string | null>(null);
+  readonly coloresBrechas = computed<string[]>(() => {
+    const raw: string[] = this.brechasData()?.colores || [];
+    const seen = new Map<string, string>();
+    for (const c of raw) {
+      const norm = normalizeColorLabel(c);
+      if (norm && !seen.has(norm.toLowerCase())) seen.set(norm.toLowerCase(), norm);
+    }
+    return Array.from(seen.values()).sort();
+  });
   gapSem = 'Consolidado';
   gapFlor = 'Todas';
   gapColor = 'Todos';
@@ -391,9 +429,9 @@ export class BalanceSopComponent implements OnInit {
     oferta: 0,
     plan: 0,
     diferencia: 0,
-    cobertura_pct: 100,
-    diagnostico: 'En Meta (95-110%)',
-    status: 'optimal' as const,
+    cobertura_pct: 0,
+    diagnostico: 'Sin datos',
+    status: 'neutral' as const,
   });
   readonly selectedFileNames = computed(() => this.selectedFiles().map(f => f.name).join(', '));
 
@@ -542,13 +580,13 @@ export class BalanceSopComponent implements OnInit {
     }
     const maxPos = Math.max(...s.map((x: any) => Number(x.brecha || 0)), 0);
     const minNeg = Math.min(...s.map((x: any) => Number(x.brecha || 0)), 0);
-    const yMax = Math.ceil((maxPos * 1.25) / 50000) * 50000 || 50000;
-    const yMin = Math.floor((minNeg * 1.25) / 50000) * 50000 || -50000;
+    const yMax = Math.ceil((maxPos * 1.28) / 50000) * 50000 || 50000;
+    const yMin = Math.floor((minNeg * 1.38) / 50000) * 50000 || -50000;
     return {
       animationDuration: 260,
       animationDurationUpdate: 160,
       tooltip: crispTooltip(dark, 'axis'),
-      grid: { left: 48, right: 28, top: 22, bottom: 22 },
+      grid: { left: 48, right: 28, top: 22, bottom: 28 },
       xAxis: {
         type: 'category',
         data: s.map((x: any) => fmtSem(x.semana_num)),
@@ -592,8 +630,8 @@ export class BalanceSopComponent implements OnInit {
                 label: {
                   show: true,
                   position: v >= 0 ? 'top' : 'bottom',
-                  distance: 6,
-                  offset: [0, v >= 0 ? -4 : 4],
+                  distance: 4,
+                  offset: [0, v >= 0 ? -2 : 2],
                   fontSize: 9.5,
                   fontWeight: 700,
                   ...crispLabelPill(dark),
@@ -635,6 +673,7 @@ export class BalanceSopComponent implements OnInit {
     this.loadBrechas$
       .pipe(
         switchMap(() => {
+          this.brechasErr.set(null);
           const d = this.data();
           return this.api.getM03Brechas({
             horizonte: d?.horizonte ?? 52,
@@ -644,7 +683,12 @@ export class BalanceSopComponent implements OnInit {
             flor: this.gapFlor,
             color: this.gapColor,
             granularidad: this.gapGran(),
-          }).pipe(catchError(() => of(null)));
+          }).pipe(
+            catchError(() => {
+              this.brechasErr.set('No se pudo cargar el diagnóstico de brechas.');
+              return of(null);
+            }),
+          );
         }),
         takeUntilDestroyed(),
       )
@@ -746,18 +790,19 @@ export class BalanceSopComponent implements OnInit {
   exportCsv(): void {
     const d = this.data();
     if (!d) return;
-    const header = 'Semana,Daisy,Cushion,Novelty,Oferta,Plan,Brecha,CoberturaPct\n';
-    const rows = (d.serie_semanal || [])
-      .map((s: any) => `${s.semana},${s.oferta_daisy || 0},${s.oferta_cushion || 0},${s.oferta_novelty || 0},${s.oferta_total},${s.plan_maestro},${s.brecha},${s.cobertura_pct}`)
-      .join('\n');
-    downloadCsv(header + rows, `balance_sop_${d.horizonte}w.csv`, false);
+    const header = toCsvRow(['Semana', 'Daisy', 'Cushion', 'Novelty', 'Oferta', 'Plan', 'Brecha', 'CoberturaPct']);
+    const rows = (d.serie_semanal || []).map((s: any) => toCsvRow([
+      s.semana, s.oferta_daisy || 0, s.oferta_cushion || 0, s.oferta_novelty || 0,
+      s.oferta_total, s.plan_maestro, s.brecha, s.cobertura_pct,
+    ]));
+    downloadCsv([header, ...rows].join('\n'), `balance_sop_${d.horizonte}w.csv`, true);
   }
 
   exportMatrizCsv(): void {
     const rows = this.matrizFiltrada();
     if (!rows.length) return;
     const cols = ['Flor', 'Color', 'Variedad', ...this.semColsRaw(), 'Total'];
-    const csv = [cols.join(','), ...rows.map((r: any) => cols.map(c => `"${String(r[c] ?? '')}"`).join(','))].join('\n');
+    const csv = [toCsvRow(cols), ...rows.map((r: any) => toCsvRow(cols.map(c => r[c] ?? '')))].join('\n');
     downloadCsv(csv, 'Matriz_Variedades_SOP.csv', true);
   }
 }

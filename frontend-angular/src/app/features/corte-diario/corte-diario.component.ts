@@ -142,7 +142,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tr>
                 </thead>
                 <tbody>
-                  @for (r of matrizFiltrada(); track $index) {
+                  @for (r of matrizFiltrada(); track r['Flor'] + '|' + r['Color'] + '|' + r['Variedad']) {
                     <tr>
                       <td class="apex-meta-cell">{{ r['Flor'] }}</td>
                       <td class="apex-meta-cell">{{ r['Color'] }}</td>
@@ -150,6 +150,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td class="num" [class.apex-zero]="!(r['Vol. Semanal'])">{{ fmtInt(r['Vol. Semanal']) }}</td>
                       @for (dia of d.dias_nombres; track dia) { <td class="num" [class.apex-zero]="!(r[dia])">{{ fmtInt(r[dia]) }}</td> }
                       <td class="num" [class.apex-zero]="!(r['Total Tallos'])"><strong>{{ fmtInt(r['Total Tallos']) }}</strong></td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td [attr.colspan]="(d.dias_nombres?.length || 0) + 5" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        Sin variedades que coincidan con el filtro actual.
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -216,15 +222,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               <div class="cat-head" style="margin-bottom: 6px;">
                 <h3 class="card-title">Configuración de Temporadas</h3>
                 <div class="head-tools">
-                  @if (msg()) { <app-status-badge [label]="msg()" status="optimal" [dot]="true" /> }
+                  @if (msg()) { <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" /> }
                   <label class="apex-toggle" title="Habilitar / bloquear edición de temporadas">
                     <input type="checkbox" [checked]="tempEditMode()" (change)="tempEditMode.set($any($event.target).checked)" />
                     <span class="apex-toggle-track"></span>
                     <span class="apex-toggle-lbl">Edición</span>
                   </label>
                   @if (tempEditMode()) {
-                    <button type="button" class="apex-btn" (click)="restaurarTemporadas()">Restaurar</button>
-                    <button type="button" class="apex-btn primary" (click)="guardarTemporadas()">Guardar</button>
+                    <button type="button" class="apex-btn" [disabled]="saving()" (click)="restaurarTemporadas()">Restaurar</button>
+                    <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarTemporadas()">Guardar</button>
                   }
                 </div>
               </div>
@@ -234,7 +240,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <tr><th>Temporada</th><th>Inicio</th><th>Fin</th><th class="dom-col">Dom.</th></tr>
                   </thead>
                   <tbody>
-                    @for (t of temporadasEdit(); track $index) {
+                    @for (t of temporadasEdit(); track t['Temporada'] + '|' + $index) {
                       <tr>
                         @if (tempEditMode()) {
                           <td><input type="text" class="apex-cell-input" [(ngModel)]="t['Temporada']" style="width: 130px; font-weight: 600;" /></td>
@@ -271,15 +277,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
     }
-    .subtabs-bar {
-      display: flex; gap: 20px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
-    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     .corte-flex, .temp-flex {
       display: flex; flex-direction: column; gap: 10px;
       flex: 1; min-height: 0;
@@ -310,11 +307,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .head-tools { display: flex; align-items: center; gap: 8px; }
-    .apex-select {
-      background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
-      border-radius: 6px; padding: 5px 8px; font-size: 12px;
-    }
-    .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .fest-ctrl { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: 4px; }
     .fest-pill {
       display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
@@ -322,7 +314,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       border: 1px solid color-mix(in srgb, var(--tp-state-warn) 40%, transparent);
       color: var(--apex-fg); font-size: 11.5px; cursor: pointer;
     }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
 export class CorteDiarioComponent implements OnInit {
@@ -333,6 +324,9 @@ export class CorteDiarioComponent implements OnInit {
   readonly festivosSel = signal<string[] | null>(null);
   readonly temporadasEdit = signal<any[]>([]);
   readonly msg = signal('');
+  readonly msgErr = signal(false);
+  readonly saving = signal(false);
+  private msgTimer?: ReturnType<typeof setTimeout>;
   readonly matQuery = signal('');
   readonly matFlor = signal('');
   readonly tempEditMode = signal(false);
@@ -472,25 +466,49 @@ export class CorteDiarioComponent implements OnInit {
     this.cargar();
   }
 
+  private setStatus(text: string, isError = false, autoClear = true): void {
+    if (this.msgTimer) clearTimeout(this.msgTimer);
+    this.msgErr.set(isError);
+    this.msg.set(text);
+    if (autoClear) {
+      this.msgTimer = setTimeout(() => this.msg.set(''), 3500);
+    }
+  }
+
   guardarTemporadas(): void {
-    this.msg.set('Guardando...');
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.setStatus('Guardando...', false, false);
     this.api.guardarTemporadasCorte(this.temporadasEdit()).subscribe({
       next: () => {
-        this.msg.set('Temporadas guardadas');
+        this.saving.set(false);
+        this.setStatus('Temporadas guardadas');
         this.cargar();
       },
-      error: () => this.msg.set('Error al guardar'),
+      error: () => {
+        this.saving.set(false);
+        this.setStatus('Error al guardar', true);
+      },
     });
   }
 
   restaurarTemporadas(): void {
-    this.msg.set('Restaurando...');
+    if (this.saving()) return;
+    if (!window.confirm('¿Restaurar la configuración de temporadas a los valores por defecto? Se perderán los cambios no guardados.')) {
+      return;
+    }
+    this.saving.set(true);
+    this.setStatus('Restaurando...', false, false);
     this.api.restaurarTemporadasCorte().subscribe({
       next: () => {
-        this.msg.set('Restauradas');
+        this.saving.set(false);
+        this.setStatus('Restauradas');
         this.cargar();
       },
-      error: () => this.msg.set('Error al restaurar'),
+      error: () => {
+        this.saving.set(false);
+        this.setStatus('Error al restaurar', true);
+      },
     });
   }
 

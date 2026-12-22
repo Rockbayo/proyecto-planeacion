@@ -15,7 +15,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
           <div class="kpi-sub">
             @if (delta) {
               <span class="kpi-delta tabular-nums" [class]="'delta-' + status">
-                {{ (status === 'critical' || delta.trim().startsWith('-')) ? '↘' : '↗' }} {{ delta }}
+                {{ deltaPrefix() }}{{ delta }}
               </span>
             }
             <span>{{ subtitle }}</span>
@@ -128,6 +128,14 @@ export class KpiCardComponent implements OnChanges {
   @Input() valueMeta = '';
   @Input() subtitle = '';
   @Input() delta = '';
+
+  deltaPrefix(): string {
+    const d = (this.delta || '').trim();
+    if (!d) return '';
+    const isNumericDelta = /^[+-]?\s*\d[\d.,]*\s*(%|tallos|esq|band|camas|d[ií]as|lotes|sem)/i.test(d) || /^[+-]\s*\d/.test(d);
+    if (!isNumericDelta) return '';
+    return this.status === 'critical' || d.startsWith('-') ? '↘ ' : '↗ ';
+  }
   @Input() status: IbcsStatus = 'optimal';
   @Input() icon = '◈';
   @Input() accent = 'var(--tp-brand-primary, #10b981)';

@@ -19,6 +19,12 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
   template: `
 
     @if (data(); as d) {
+      @if (errorMsg()) {
+        <div class="retry-banner" role="alert">
+          <span>{{ errorMsg() }}</span>
+          <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
+        </div>
+      }
       <div class="apex-kpi-grid">
         <app-kpi-card
           label="Ritmo por Clima"
@@ -115,6 +121,12 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                       <app-status-badge
                         [label]="row.estado_label"
                         [status]="row.status" />
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      Sin parámetros WAPE disponibles para el filtro actual.
                     </td>
                   </tr>
                 }
@@ -232,6 +244,11 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                   }
                 </tbody>
               </table>
+            </div>
+          } @else if (planoErr()) {
+            <div class="retry-banner" role="alert">
+              <span>{{ planoErr() }}</span>
+              <button type="button" class="apex-btn" (click)="cargarPlano()">Reintentar</button>
             </div>
           } @else {
             <div class="loading-box">No hay siembras recientes que cumplan los filtros seleccionados.</div>
@@ -488,6 +505,7 @@ export class PrecisionCalibracionComponent implements OnInit {
   private readonly api = inject(SopApiService);
   readonly data = signal<M02PrecisionResponse | null>(null);
   readonly errorMsg = signal<string | null>(null);
+  readonly planoErr = signal<string | null>(null);
   readonly uploadMsg = signal('');
   readonly calLoading = signal(false);
   readonly florYoy = signal('');
@@ -703,14 +721,20 @@ export class PrecisionCalibracionComponent implements OnInit {
 
     this.loadPlano$
       .pipe(
-        switchMap(() =>
-          this.api.getM02PlanoPiloto({
+        switchMap(() => {
+          this.planoErr.set(null);
+          return this.api.getM02PlanoPiloto({
             incluirVigilancia: this.planoVig(),
             incluirEstables: this.planoEst(),
             seedOffset: this.planoSeed(),
             bloque: this.planoBloque() || undefined,
-          }).pipe(catchError(() => of(null))),
-        ),
+          }).pipe(
+            catchError(() => {
+              this.planoErr.set('No se pudo cargar el Plano de Camas Piloto. Verifica la conexión.');
+              return of(null);
+            }),
+          );
+        }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {

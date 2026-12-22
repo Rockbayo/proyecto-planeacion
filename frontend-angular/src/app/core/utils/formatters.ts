@@ -88,6 +88,22 @@ export function downloadBlob(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+export function csvCell(v: unknown): string {
+  const s = v === null || v === undefined ? '' : String(v);
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+export function toCsvRow(values: unknown[]): string {
+  return values.map(csvCell).join(',');
+}
+
+export function normalizeColorLabel(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\b\p{L}/gu, ch => ch.toUpperCase());
+}
+
 export function downloadCsv(content: string, filename: string, bom = true): void {
   const payload = bom ? '\uFEFF' + content : content;
   downloadBlob(new Blob([payload], { type: 'text/csv;charset=utf-8;' }), filename);

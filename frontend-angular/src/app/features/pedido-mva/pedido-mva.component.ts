@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtInt, isNum } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtInt, isNum, normalizeColorLabel } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -16,6 +16,18 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
     @if (data(); as d) {
+      @if (errorMsg()) {
+        <div class="retry-banner" role="alert">
+          <span>{{ errorMsg() }}</span>
+          <button type="button" class="apex-btn" (click)="cargarTodo()">Reintentar</button>
+        </div>
+      }
+      @if (tabErr()) {
+        <div class="retry-banner" role="alert">
+          <span>{{ tabErr() }}</span>
+          <button type="button" class="apex-btn" (click)="tabErr.set(null)">Cerrar</button>
+        </div>
+      }
       <div class="apex-kpi-grid">
         <app-kpi-card label="Ventana Congelada (S&OP)" [value]="d.kpis.ventana_congelada" delta="+24 sem · Zona Firme" [subtitle]="'Horizonte regular: ' + d.kpis.ventana_congelada + ' en adelante'" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
         <app-kpi-card label="Ritmo Material Vegetal" [value]="fmtInt(d.kpis.ritmo_esq_sem) + ' esq/sem'" delta="Semanal S&OP" [subtitle]="'Base anual: ~' + fmtInt(d.kpis.ritmo_anual_m) + 'M esq/año'" icon="✿" accent="var(--tp-brand-primary)" status="optimal" />
@@ -60,7 +72,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 <button type="button" class="apex-btn primary" [disabled]="!(mensualData()?.pivot || []).length" (click)="descargarExcel('mensual')">Descargar Excel ERP</button>
               </div>
             </div>
-            @if (loading() && !(mensualData()?.pivot || []).length) {
+            @if (loadingMensual() && !(mensualData()?.pivot || []).length) {
               <div class="empty-prompt">Calculando Pedido Mensual (+24w)...</div>
             } @else {
             <div class="apex-table-wrap scroll-body">
@@ -73,15 +85,21 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tr>
                 </thead>
                 <tbody>
-                  @for (r of mensualFiltrado(); track $index) {
+                  @for (r of mensualFiltrado(); track r['Flor'] + '|' + r['Color'] + '|' + r['Variedad']) {
                     <tr>
                       <td class="apex-meta-cell">{{ r['Flor'] }}</td>
-                      <td class="apex-meta-cell">{{ r['Color'] }}</td>
+                      <td class="apex-meta-cell">{{ normalizeColor(r['Color']) }}</td>
                       <td><strong>{{ r['Variedad'] }}</strong></td>
                       @for (sc of mensualData()?.semanas_cols || []; track sc) {
                         <td class="num" [class.apex-zero]="!r[sc]">{{ r[sc] ? fmtInt(r[sc]) : '-' }}</td>
                       }
                       <td class="num"><strong>{{ fmtInt(r['Total']) }}</strong></td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td [attr.colspan]="(mensualData()?.semanas_cols?.length || 0) + 4" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        Sin variedades que coincidan con los filtros actuales.
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -128,11 +146,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tr>
                 </thead>
                 <tbody>
-                  @for (r of extFiltrado(); track $index) {
+                  @for (r of extFiltrado(); track r['Semana_Pedido'] + '|' + r['Flor'] + '|' + r['Variedad'] + '|' + $index) {
                     <tr>
                       <td><strong>{{ r['Semana_Pedido'] }}</strong></td>
                       <td class="apex-meta-cell">{{ r['Flor'] }}</td>
-                      <td class="apex-meta-cell">{{ r['Color'] }}</td>
+                      <td class="apex-meta-cell">{{ normalizeColor(r['Color']) }}</td>
                       <td><strong>{{ r['Variedad'] }}</strong></td>
                       <td class="num">{{ fmtInt(r['Camas_5200']) }}</td>
                       <td class="num"><strong>{{ fmtInt(r['Esquejes']) }}</strong></td>
@@ -140,6 +158,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td><app-status-badge [label]="r['Requiere_Sustitucion'] ? 'Sustitución' : 'Directa'" [status]="r['Requiere_Sustitucion'] ? 'warning' : 'optimal'" /></td>
                       <td class="apex-meta-cell">{{ r['FastTrack_Hombro'] }}</td>
                       <td class="apex-meta-cell">{{ r['Motivo'] }}</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="10" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        {{ loadingExt() ? 'Calculando pedidos extemporáneos...' : 'Sin pedidos extemporáneos para los filtros seleccionados.' }}
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -191,11 +215,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tr>
                 </thead>
                 <tbody>
-                  @for (r of cancFiltrado(); track $index) {
+                  @for (r of cancFiltrado(); track r['Semana_Cancelacion'] + '|' + r['Flor'] + '|' + r['Variedad'] + '|' + $index) {
                     <tr>
                       <td><strong>{{ r['Semana_Cancelacion'] }}</strong></td>
                       <td class="apex-meta-cell">{{ r['Flor'] }}</td>
-                      <td class="apex-meta-cell">{{ r['Color'] }}</td>
+                      <td class="apex-meta-cell">{{ normalizeColor(r['Color']) }}</td>
                       <td><strong>{{ r['Variedad'] }}</strong></td>
                       <td class="num">{{ fmtInt(r['Esquejes_Confirmados']) }}</td>
                       <td class="num">{{ fmtInt(r['Camas_a_Cancelar']) }}</td>
@@ -203,6 +227,12 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td><app-status-badge [label]="r['Severidad_SOP']" [status]="r['Severidad_SOP'] === 'Inminente' ? 'critical' : 'warning'" /></td>
                       <td class="apex-meta-cell">{{ r['Accion_Operativa'] }}</td>
                       <td class="apex-meta-cell">{{ r['Motivo_Gobernanza'] }}</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="10" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        {{ loadingCanc() ? 'Calculando cancelaciones S&OP...' : 'Sin cancelaciones para los filtros seleccionados.' }}
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -255,17 +285,23 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tr>
                 </thead>
                 <tbody>
-                  @for (r of concFiltered(); track $index) {
+                  @for (r of concFiltered(); track r['Semana'] + '|' + r['Tipo'] + '|' + r['Variedad'] + '|' + $index) {
                     <tr>
                       <td><strong>{{ r['Semana'] }}</strong></td>
                       <td class="apex-meta-cell">{{ r['Flor'] }}</td>
-                      <td class="apex-meta-cell">{{ r['Color'] }}</td>
+                      <td class="apex-meta-cell">{{ normalizeColor(r['Color']) }}</td>
                       <td><strong>{{ r['Variedad'] }}</strong></td>
                       <td><app-status-badge [label]="r['Tipo']" [status]="r['Tipo'] === 'Extemporáneo' ? 'optimal' : 'critical'" /></td>
                       <td class="num" [style.color]="r['Esquejes'] >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'"><strong>{{ fmtInt(r['Esquejes']) }}</strong></td>
                       <td class="num">{{ fmtInt(r['Camas']) }}</td>
                       <td class="apex-meta-cell">{{ r['Regla'] }}</td>
                       <td class="estado-cell">{{ r['Estado'] }}</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="9" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        Sin movimientos en conciliación neta para los filtros actuales.
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -404,7 +440,10 @@ export class PedidoMvaComponent implements OnInit {
   readonly data = signal<any>(null);
   readonly tab = signal<'mensual' | 'extemporaneo' | 'cancelacion' | 'conciliacion'>('mensual');
   readonly corteBase = signal('');
-  readonly loading = signal(false);
+  readonly loadingMensual = signal(false);
+  readonly loadingExt = signal(false);
+  readonly loadingCanc = signal(false);
+  readonly tabErr = signal<string | null>(null);
 
   readonly mensualData = signal<any>(null);
   readonly extData = signal<any>(null);
@@ -509,6 +548,7 @@ export class PedidoMvaComponent implements OnInit {
   ));
 
   readonly isNum = isNum;
+  readonly normalizeColor = normalizeColorLabel;
 
   readonly concFiltered = computed(() => {
     const rows = this.concData()?.registros || [];
@@ -531,16 +571,17 @@ export class PedidoMvaComponent implements OnInit {
     const net = Number(k.net_esq || 0);
     const maxPos = Math.max(ext, net, 0);
     const minNeg = Math.min(canc, net, 0);
-    const yMax = Math.ceil((maxPos * 1.25) / 50000) * 50000 || 50000;
-    const yMin = Math.floor((minNeg * 1.25) / 50000) * 50000 || -50000;
+    const yMax = Math.ceil((maxPos * 1.32) / 50000) * 50000 || 50000;
+    const yMin = Math.floor((minNeg * 1.38) / 50000) * 50000 || -50000;
+    const cancBase = canc < 0 ? Math.min(ext, Math.max(0, ext + canc)) : ext;
     const makeBar = (val: number, color: string) => ({
       value: val,
       itemStyle: { color, borderRadius: val >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4] },
       label: {
         show: true,
         position: val >= 0 ? ('top' as const) : ('bottom' as const),
-        distance: 6,
-        offset: [0, val >= 0 ? -4 : 4],
+        distance: 4,
+        offset: [0, val >= 0 ? -2 : 2],
         fontSize: 10,
         fontWeight: 700,
         ...crispLabelPill(dark),
@@ -549,7 +590,7 @@ export class PedidoMvaComponent implements OnInit {
     });
     return {
       tooltip: crispTooltip(dark, 'axis'),
-      grid: { left: 52, right: 20, top: 32, bottom: 32 },
+      grid: { left: 52, right: 20, top: 34, bottom: 36 },
       xAxis: { type: 'category', data: ['Extemporáneos', 'Cancelaciones', 'Balance Neto'], axisLabel: { color: axisClr, fontSize: 11 } },
       yAxis: {
         type: 'value',
@@ -558,15 +599,30 @@ export class PedidoMvaComponent implements OnInit {
         axisLabel: { color: axisClr, fontSize: 10, formatter: yAxisFormatCompact },
         splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
       },
-      series: [{
-        type: 'bar',
-        barWidth: 56,
-        data: [
-          makeBar(ext, tpPrimary),
-          makeBar(canc, tpDanger),
-          makeBar(net, tpSecondary),
-        ],
-      }],
+      series: [
+        {
+          name: '_base',
+          type: 'bar',
+          stack: 'wf',
+          barWidth: 56,
+          silent: true,
+          tooltip: { show: false },
+          itemStyle: { color: 'transparent', borderColor: 'transparent' },
+          emphasis: { disabled: true },
+          data: [0, cancBase, 0],
+        },
+        {
+          name: 'Movimiento',
+          type: 'bar',
+          stack: 'wf',
+          barWidth: 56,
+          data: [
+            makeBar(ext, tpPrimary),
+            makeBar(canc, tpDanger),
+            makeBar(net, tpSecondary),
+          ],
+        },
+      ],
     };
   });
 
@@ -609,26 +665,38 @@ export class PedidoMvaComponent implements OnInit {
     this.loadMensual$
       .pipe(
         switchMap(() => {
-          this.loading.set(true);
-          return this.api.calcularPedidoMensual(this.corteBase(), this.semInicioFirme).pipe(catchError(() => of(null)));
+          this.tabErr.set(null);
+          this.loadingMensual.set(true);
+          return this.api.calcularPedidoMensual(this.corteBase(), this.semInicioFirme).pipe(
+            catchError(() => {
+              this.tabErr.set('No se pudo calcular el Pedido Mensual.');
+              return of(null);
+            }),
+          );
         }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
-        this.loading.set(false);
+        this.loadingMensual.set(false);
         if (res) this.mensualData.set(res);
       });
 
     this.loadExt$
       .pipe(
         switchMap(() => {
-          this.loading.set(true);
-          return this.api.calcularPedidoExtemporaneo(this.corteBase(), this.filtroFlorExt).pipe(catchError(() => of(null)));
+          this.tabErr.set(null);
+          this.loadingExt.set(true);
+          return this.api.calcularPedidoExtemporaneo(this.corteBase(), this.filtroFlorExt).pipe(
+            catchError(() => {
+              this.tabErr.set('No se pudieron calcular los Pedidos Extemporáneos.');
+              return of(null);
+            }),
+          );
         }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
-        this.loading.set(false);
+        this.loadingExt.set(false);
         if (res) {
           this.extData.set({ rows: res.rows, kpis: res.kpis });
           if (res.conciliacion) this.concData.set(res.conciliacion);
@@ -638,13 +706,19 @@ export class PedidoMvaComponent implements OnInit {
     this.loadCanc$
       .pipe(
         switchMap(() => {
-          this.loading.set(true);
-          return this.api.calcularCancelaciones(this.corteBase(), this.filtroFlorCanc, this.preavisoSemanas).pipe(catchError(() => of(null)));
+          this.tabErr.set(null);
+          this.loadingCanc.set(true);
+          return this.api.calcularCancelaciones(this.corteBase(), this.filtroFlorCanc, this.preavisoSemanas).pipe(
+            catchError(() => {
+              this.tabErr.set('No se pudieron calcular las Cancelaciones S&OP.');
+              return of(null);
+            }),
+          );
         }),
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
-        this.loading.set(false);
+        this.loadingCanc.set(false);
         if (res) {
           this.cancData.set({ rows: res.rows, kpis: res.kpis });
           if (res.conciliacion) this.concData.set(res.conciliacion);
@@ -687,16 +761,22 @@ export class PedidoMvaComponent implements OnInit {
   }
 
   abrirErpPreview(tipo: 'extemporaneo' | 'cancelacion'): void {
+    this.tabErr.set(null);
     this.erpTipo.set(tipo);
-    this.api.getPedidoErpPreview(tipo, this.corteBase()).subscribe(res => {
-      this.erpPreview.set(res);
-      this.erpModalOpen.set(true);
+    this.api.getPedidoErpPreview(tipo, this.corteBase()).subscribe({
+      next: (res) => {
+        this.erpPreview.set(res);
+        this.erpModalOpen.set(true);
+      },
+      error: (err) => this.tabErr.set(err?.error?.detail || 'No se pudo cargar la previsualización ERP.'),
     });
   }
 
   descargarExcel(tipo: 'mensual' | 'extemporaneo' | 'cancelacion' | 'conciliacion'): void {
-    this.api.exportarPedidoExcel(tipo, this.corteBase(), this.semInicioFirme).subscribe(blob => {
-      downloadBlob(blob, `Pedido_MVA_${tipo}_${this.corteBase()}.xlsx`);
+    this.tabErr.set(null);
+    this.api.exportarPedidoExcel(tipo, this.corteBase(), this.semInicioFirme).subscribe({
+      next: (blob) => downloadBlob(blob, `Pedido_MVA_${tipo}_${this.corteBase()}.xlsx`),
+      error: (err) => this.tabErr.set(err?.error?.detail || 'No se pudo descargar el archivo Excel ERP.'),
     });
   }
 }

@@ -20,6 +20,12 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
   ],
   template: `
     @if (data(); as d) {
+      @if (errorMsg()) {
+        <div class="retry-banner" role="alert">
+          <span>{{ errorMsg() }}</span>
+          <button type="button" class="apex-btn" (click)="cargar(horizonte())">Reintentar</button>
+        </div>
+      }
       <!-- 4 Tarjetas KPI Gerenciales (Presupuesto + Plan + Productividad + Ocupación) -->
       <div class="apex-kpi-grid">
         @if (d.kpis.tiene_presupuesto) {
@@ -251,7 +257,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
               <div class="apex-card side-card">
                 <div class="side-head">
                   <h3>Cumplimiento por Temporada (Holiday)</h3>
-                  <p>Oferta S&amp;OP vs Presupuesto oficial (Unids Semana)</p>
+                  <p>Oferta S&amp;OP vs Presupuesto oficial (Acumulado Temporada)</p>
                 </div>
                 <div class="goals-list">
                   @for (h of holidaysFiltrados(); track h.holiday) {
@@ -587,13 +593,13 @@ export class DashboardSopComponent implements OnInit {
     if (this.vista() === 'mensual' && this.mensualFiltrado().length > 0) {
       const m = this.mensualFiltrado();
       const maxM = Math.max(...m.map(x => Math.max(x.oferta_total, x.plan_maestro, x.presupuesto)), 1);
-      const yMaxM = Math.ceil((maxM * 1.12) / 100000) * 100000;
+      const yMaxM = Math.ceil((maxM * 1.18) / 100000) * 100000;
       return {
         tooltip: crispTooltip(dark, 'axis'),
         legend: { top: 0, left: 0, data: ['Oferta S&OP', 'Plan de Producción', 'Presupuesto'], textStyle: { color: axisClr, fontSize: 11 } },
-        grid: { left: 58, right: 16, top: 38, bottom: 28 },
+        grid: { left: 54, right: 16, top: 44, bottom: 28 },
         xAxis: { type: 'category', data: m.map(x => x.mes), axisLabel: { color: axisClr, fontSize: 11 }, axisLine: { lineStyle: { color: gridClr } } },
-        yAxis: { type: 'value', max: yMaxM, axisLabel: { color: axisClr, fontSize: 10 }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+        yAxis: { type: 'value', max: yMaxM, axisLabel: { color: axisClr, fontSize: 10, formatter: theme.yAxisFormatCompact }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
         series: [
           { name: 'Oferta S&OP', type: 'bar', itemStyle: { color: theme.tpPrimary, borderRadius: [4, 4, 0, 0] }, data: m.map(x => x.oferta_total) },
           { name: 'Plan de Producción', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: { color: theme.tpCap, width: 2, type: 'dashed' }, itemStyle: { color: theme.tpCap }, data: m.map(x => x.plan_maestro) },
@@ -620,8 +626,15 @@ export class DashboardSopComponent implements OnInit {
       lineStyle: this.yrMarkLineStyle(dark),
     }] : [];
 
-    // Franjas de temporadas configuradas con alternancia neutra/esmeralda muy suave (0.04–0.07)
-    const holidayAreas: any[] = [];
+    // Franjas de temporadas configuradas con índice entero exacto + padding ±bw/2 (evita redondeo OrdinalScale de x.5)
+    interface SeasonBand {
+      startIdx: number;
+      endIdx: number;
+      title: string;
+      showLabel: boolean;
+      style: { color: string; borderColor: string; borderWidth: number };
+    }
+    const seasonBands: SeasonBand[] = [];
     let hStart = -1;
     let hCurr = '';
     let bandIdx = 0;
@@ -635,22 +648,16 @@ export class DashboardSopComponent implements OnInit {
         const esEveryDay = hCurr === 'Every Day';
         const isEmerald = !esEveryDay && bandIdx % 2 === 1;
         bandIdx++;
-        holidayAreas.push([
-          {
-            name: hCurr,
-            xAxis: hStart,
-            itemStyle: this.seasonBandItemStyle(esEveryDay, isEmerald, dark),
-            label: {
-              show: !esEveryDay || span >= 6,
-              position: 'insideTop',
-              color: theme.axisClr,
-              fontSize: 10,
-              fontWeight: 600,
-              distance: 6,
-            },
-          },
-          { xAxis: i - 1 },
-        ]);
+        const semIni = fmtSem(s[hStart].semana_num);
+        const semFin = fmtSem(s[i - 1].semana_num);
+        const bandTitle = !esEveryDay && span >= 2 ? `${hCurr}\n${semIni}–${semFin}` : hCurr;
+        seasonBands.push({
+          startIdx: hStart,
+          endIdx: i - 1,
+          title: bandTitle,
+          showLabel: !esEveryDay || span >= 6,
+          style: this.seasonBandItemStyle(esEveryDay, isEmerald, dark),
+        });
       }
       if (i < s.length) {
         hStart = i;
@@ -668,7 +675,7 @@ export class DashboardSopComponent implements OnInit {
     }
     const minIdx = s.reduce((best, x, i) => (x.oferta_total < s[best].oferta_total ? i : best), 0);
     const maxVal = Math.max(...s.map(x => Math.max(x.oferta_total || 0, x.plan_maestro || 0, x.presupuesto || 0)), 1);
-    const yMax = Math.ceil((maxVal * 1.22) / 50000) * 50000;
+    const yMax = Math.ceil((maxVal * 1.34) / 50000) * 50000;
     const hasPres = Boolean(d.kpis.tiene_presupuesto);
     const legendData = ['Oferta Proyectada', 'Plan de Producción'];
     if (hasPres) legendData.push('Presupuesto');
@@ -678,7 +685,9 @@ export class DashboardSopComponent implements OnInit {
       tooltip: {
         ...crispTooltip(dark, 'axis'),
         formatter: (params: any) => {
-          const items = (Array.isArray(params) ? params : [params]).filter((p: any) => p.seriesName !== '_labels');
+          const items = (Array.isArray(params) ? params : [params]).filter(
+            (p: any) => p.seriesName !== '_labels' && p.seriesName !== '_season_bands',
+          );
           if (!items.length) return '';
           const idx = items[0].dataIndex;
           const hol = s[idx]?.holiday && s[idx].holiday !== 'Every Day' ? ` · <b>${s[idx].holiday}</b>` : '';
@@ -714,6 +723,52 @@ export class DashboardSopComponent implements OnInit {
       },
       series: [
         {
+          name: '_season_bands',
+          type: 'custom',
+          silent: true,
+          tooltip: { show: false },
+          z: 0,
+          encode: { x: -1, y: -1 },
+          data: seasonBands.map((_, idx) => idx),
+          renderItem: (params: any, api: any) => {
+            const band = seasonBands[params.dataIndex];
+            if (!band) return null;
+            const x0 = api.coord([band.startIdx, 0])[0];
+            const x1 = api.coord([band.endIdx, 0])[0];
+            const bw = api.size([1, 0])[0];
+            const left = x0 - bw / 2;
+            const width = (x1 - x0) + bw;
+            const cs = params.coordSys;
+            const children: any[] = [
+              {
+                type: 'rect',
+                shape: { x: left, y: cs.y, width, height: cs.height },
+                style: {
+                  fill: band.style.color,
+                  stroke: band.style.borderColor,
+                  lineWidth: band.style.borderWidth,
+                },
+              },
+            ];
+            if (band.showLabel) {
+              children.push({
+                type: 'text',
+                style: {
+                  text: band.title,
+                  x: left + width / 2,
+                  y: cs.y + 6,
+                  fill: theme.axisClr,
+                  font: '600 10px Inter, system-ui, sans-serif',
+                  textAlign: 'center',
+                  textVerticalAlign: 'top',
+                  lineHeight: 13,
+                },
+              });
+            }
+            return { type: 'group', children };
+          },
+        },
+        {
           name: 'Oferta Proyectada',
           type: 'bar',
           itemStyle: {
@@ -722,7 +777,6 @@ export class DashboardSopComponent implements OnInit {
           },
           data: s.map(x => x.oferta_total),
           markLine: { symbol: 'none', silent: true, animation: false, data: yrMark },
-          markArea: { silent: true, data: holidayAreas },
         },
         {
           name: 'Plan de Producción',
@@ -767,8 +821,8 @@ export class DashboardSopComponent implements OnInit {
               label: {
                 show: true,
                 position: 'top',
-                distance: 8,
-                offset: [0, -6],
+                distance: 4,
+                offset: [0, -2],
                 fontSize: 10,
                 fontWeight: 700,
                 ...crispLabelPill(dark),

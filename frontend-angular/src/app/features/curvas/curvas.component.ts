@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -124,7 +124,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </thead>
                   <tbody>
                     @for (r of d.analisis?.resumen_flor || []; track r.flor) {
-                      <tr class="click-row" [class.sel-row]="florFiltro() === r.flor" (click)="toggleFlorAnalisis(r.flor)">
+                      <tr
+                        class="click-row"
+                        tabindex="0"
+                        [class.sel-row]="florFiltro() === r.flor"
+                        (click)="toggleFlorAnalisis(r.flor)"
+                        (keydown.enter)="toggleFlorAnalisis(r.flor)"
+                        (keydown.space)="$event.preventDefault(); toggleFlorAnalisis(r.flor)">
                         <td><strong>{{ r.flor }}</strong></td>
                         <td class="num">{{ fmtInt(r.ciclos) }}</td>
                         <td class="num">{{ fmtInt(r.plantas) }}</td>
@@ -175,13 +181,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     type="text"
                     class="apex-filter-inp"
                     placeholder="Buscar variedad o color..."
+                    aria-label="Buscar variedad o color"
                     [value]="query()"
                     (input)="onSearch($event)" />
-                  <select class="apex-select" [ngModel]="colorFiltro()" (ngModelChange)="colorFiltro.set($event)">
+                  <select class="apex-select" aria-label="Filtrar catálogo por color" [ngModel]="colorFiltro()" (ngModelChange)="colorFiltro.set($event)">
                     <option value="">Todos los colores</option>
                     @for (c of coloresDisponibles(); track c) { <option [value]="c">{{ c }}</option> }
                   </select>
-                  @if (saveMsg()) { <app-status-badge [label]="saveMsg()" status="optimal" [dot]="true" /> }
+                  @if (saveMsg()) { <app-status-badge [label]="saveMsg()" [status]="saveErr() ? 'critical' : 'optimal'" [dot]="true" /> }
                   <label class="apex-toggle" title="Habilitar / bloquear edición de corte luz">
                     <input type="checkbox" [checked]="catEditMode()" (change)="catEditMode.set($any($event.target).checked)" />
                     <span class="apex-toggle-track"></span>
@@ -271,7 +278,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <tr><th>Bloque</th><th>Nave</th><th>Cama</th><th>Lado</th><th>Variedad</th><th>Fecha Siembra</th><th>Día Desb.</th><th>Fecha Proy.</th><th>Día</th></tr>
                     </thead>
                     <tbody>
-                      @for (r of desbFiltrado(); track $index) {
+                      @for (r of desbFiltrado(); track r.bloque + '|' + r.nave + '|' + r.cama + '|' + r.lado + '|' + r.variedad) {
                         <tr>
                           <td><strong>{{ r.bloque }}</strong></td>
                           <td class="apex-meta-cell">{{ r.nave }}</td>
@@ -283,6 +290,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                           <td>{{ r.fecha_proy }}</td>
                           <td><app-status-badge [label]="r.dia_proy" status="optimal" /></td>
                         </tr>
+                      } @empty {
+                        <tr>
+                          <td colspan="9" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin labores de desbotone para los filtros actuales.</td>
+                        </tr>
                       }
                     </tbody>
                   </table>
@@ -292,7 +303,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <tr><th>Bloque</th><th>Nave</th><th>Cama</th><th>Lado</th><th>Variedad</th><th>Fecha Siembra</th><th>Erradicación</th><th class="num">Plantas</th><th>Estado</th></tr>
                     </thead>
                     <tbody>
-                      @for (r of arrFiltrado(); track $index) {
+                      @for (r of arrFiltrado(); track r.bloque + '|' + r.nave + '|' + r.cama + '|' + r.lado + '|' + r.variedad) {
                         <tr>
                           <td><strong>{{ r.bloque }}</strong></td>
                           <td class="apex-meta-cell">{{ r.nave }}</td>
@@ -303,6 +314,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                           <td>{{ r.fecha_errad }}</td>
                           <td class="num">{{ fmtInt(r.plantas) }}</td>
                           <td><app-status-badge [label]="r.libera_sem ? 'Libera Sem.' : 'En Cosecha'" [status]="r.libera_sem ? 'optimal' : 'warning'" /></td>
+                        </tr>
+                      } @empty {
+                        <tr>
+                          <td colspan="9" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin labores de arranque para los filtros actuales.</td>
                         </tr>
                       }
                     </tbody>
@@ -371,7 +386,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <tr><th>Fecha</th><th>Flor</th><th>Variedad</th><th>Bloque/Cama</th><th class="num">Plantas</th><th class="num">Tallos</th><th class="num">Pérd.</th><th class="num">Aprov.</th></tr>
                     </thead>
                     <tbody>
-                      @for (l of lotesFiltrados(); track $index) {
+                      @for (l of lotesFiltrados(); track l.fecha_cosecha + '|' + l.bloque + '|' + l.cama + '|' + l.variedad + '|' + $index) {
                         <tr>
                           <td class="apex-meta-cell">{{ l.fecha_cosecha }}</td>
                           <td class="apex-meta-cell">{{ l.flor }}</td>
@@ -381,6 +396,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                           <td class="num">{{ fmtInt(l.tallos) }}</td>
                           <td class="num" [class.apex-zero]="!l.perdidas">{{ fmtInt(l.perdidas) }}</td>
                           <td class="num"><strong>{{ fmtDec1(l.aprov_pct) }}%</strong></td>
+                        </tr>
+                      } @empty {
+                        <tr>
+                          <td colspan="8" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin lotes de auditoría piloto para los filtros actuales.</td>
                         </tr>
                       }
                     </tbody>
@@ -410,15 +429,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
     }
-    .subtabs-bar {
-      display: flex; gap: 18px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
-    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1; min-height: 0; }
     .toolbar-card { padding: clamp(6px, 0.8dvh, 8px) 14px; flex-shrink: 0; }
     .fld-inline {
@@ -449,16 +459,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       border-bottom: 1px solid var(--border-subtle);
       flex-shrink: 0;
     }
-    .apex-select {
-      background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
-      border-radius: 6px; padding: 5px 8px; font-size: 12px;
-    }
     .click-row { cursor: pointer; }
     .num-inp { width: 64px; text-align: right; }
     .sel-row { background: color-mix(in srgb, var(--tp-series-secondary) 14%, transparent); }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
-    .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .aprov-bar-wrap { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums lining-nums; }
     .aprov-track { flex: 1; height: 7px; border-radius: 999px; background: var(--apex-muted); overflow: hidden; }
     .aprov-fill { height: 100%; background: var(--ibcs-optimal); border-radius: 999px; }
@@ -489,6 +493,7 @@ export class CurvasComponent implements OnInit {
   readonly catEditMode = signal(false);
   readonly savingCorte = signal(false);
   readonly saveMsg = signal('');
+  readonly saveErr = signal(false);
   private readonly dirtyCorte = new Map<string, number>();
 
   readonly fmtInt = fmtInt;
@@ -581,7 +586,12 @@ export class CurvasComponent implements OnInit {
     }
     const fl = this.florFiltro();
     const byFlor = fl ? rows.filter((v: any) => v.flor === fl) : rows;
-    return Array.from(new Set(byFlor.map((v: any) => v.color).filter(Boolean))).sort() as string[];
+    const seen = new Map<string, string>();
+    for (const v of byFlor) {
+      const norm = normalizeColorLabel(v.color);
+      if (norm && !seen.has(norm.toLowerCase())) seen.set(norm.toLowerCase(), norm);
+    }
+    return Array.from(seen.values()).sort();
   });
 
   readonly catalogoFiltrado = computed(() => {
@@ -592,10 +602,11 @@ export class CurvasComponent implements OnInit {
     }
     const fl = this.florFiltro();
     const c = this.colorFiltro();
+    const cNorm = c ? normalizeColorLabel(c).toLowerCase() : '';
     const q = this.query().trim().toLowerCase();
     return rows.filter((v: any) =>
       (!fl || v.flor === fl) &&
-      (!c || v.color === c) &&
+      (!cNorm || normalizeColorLabel(v.color).toLowerCase() === cNorm) &&
       (!q || String(v.nombre || '').toLowerCase().includes(q) || String(v.color || '').toLowerCase().includes(q))
     );
   });
@@ -813,19 +824,23 @@ export class CurvasComponent implements OnInit {
       this.catEditMode.set(false);
       return;
     }
+    this.saveErr.set(false);
     this.savingCorte.set(true);
     this.api.guardarCorteLuzCurvas(cambios).subscribe({
       next: res => {
         this.savingCorte.set(false);
         this.dirtyCorte.clear();
         this.catEditMode.set(false);
+        this.saveErr.set(false);
         this.saveMsg.set(`Corte luz actualizado (${res?.actualizados || cambios.length})`);
         setTimeout(() => this.saveMsg.set(''), 3000);
         this.cargar();
       },
       error: () => {
         this.savingCorte.set(false);
+        this.saveErr.set(true);
         this.saveMsg.set('Error al guardar');
+        setTimeout(() => this.saveMsg.set(''), 4000);
       },
     });
   }
@@ -833,16 +848,19 @@ export class CurvasComponent implements OnInit {
   exportCatalogoCsv(): void {
     const rows = this.catalogoFiltrado();
     if (!rows.length) return;
-    const hdr = 'Nombre,Flor,Color,Ciclos,Dia_Inicio,Dia_Pico,Dias_Desb,Corte_Luz,Dias_Ciclo,Aprov_Pct\n';
-    const body = rows.map((v: any) => `${v.nombre},${v.flor},${v.color},${v.ciclos_analizados},${v.dia_inicio},${v.dia_pico},${v.dias_desb},${v.corte_luz},${v.dias_ciclo},${v.aprov_pp_pct}`).join('\n');
-    downloadCsv(hdr + body, 'variedades_analizadas_calibracion.csv', true);
+    const hdr = toCsvRow(['Nombre', 'Flor', 'Color', 'Ciclos', 'Dia_Inicio', 'Dia_Pico', 'Dias_Desb', 'Corte_Luz', 'Dias_Ciclo', 'Aprov_Pct']);
+    const body = rows.map((v: any) => toCsvRow([
+      v.nombre, v.flor, v.color, v.ciclos_analizados, v.dia_inicio,
+      v.dia_pico, v.dias_desb, v.corte_luz, v.dias_ciclo, v.aprov_pp_pct,
+    ]));
+    downloadCsv([hdr, ...body].join('\n'), 'variedades_analizadas_calibracion.csv', true);
   }
 
   exportLaboresCsv(): void {
     const rows = this.laborTab() === 'desbotone' ? this.desbFiltrado() : this.arrFiltrado();
     if (!rows.length) return;
     const cols = Object.keys(rows[0]);
-    const csv = [cols.join(','), ...rows.map((r: any) => cols.map(c => `"${String(r[c] ?? '')}"`).join(','))].join('\n');
+    const csv = [toCsvRow(cols), ...rows.map((r: any) => toCsvRow(cols.map(c => r[c] ?? '')))].join('\n');
     downloadCsv(csv, `labores_${this.laborTab()}.csv`, true);
   }
 }

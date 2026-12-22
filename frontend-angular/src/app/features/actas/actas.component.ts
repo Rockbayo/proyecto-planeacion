@@ -94,7 +94,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                     <tr><th>Semana</th><th>Flor</th><th>Color</th><th>Variedad</th><th class="num">Pedidos</th><th class="num">Aprobado</th><th class="num">Dif.</th></tr>
                   </thead>
                   <tbody>
-                    @for (r of planFiltrado(); track $index) {
+                    @for (r of planFiltrado(); track r['Semana'] + '|' + r['Flor'] + '|' + r['Color'] + '|' + r['Variedad']) {
                       <tr>
                         <td><strong>{{ fmtSem(r['Semana']) }}</strong></td>
                         <td class="apex-meta-cell">{{ r['Flor'] }}</td>
@@ -102,9 +102,13 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                         <td><strong>{{ r['Variedad'] }}</strong></td>
                         <td class="num" [class.apex-zero]="!(r['Tallos Pedidos (Plan)'])">{{ fmtInt(r['Tallos Pedidos (Plan)']) }}</td>
                         <td class="num" [class.apex-zero]="!(r['Tallos a Producir (Capacidad)'])"><strong>{{ fmtInt(r['Tallos a Producir (Capacidad)']) }}</strong></td>
-                        <td class="num" [class.apex-zero]="!(r['Tallos a Producir (Capacidad)'] - r['Tallos Pedidos (Plan)'])" [style.color]="(r['Tallos a Producir (Capacidad)'] - r['Tallos Pedidos (Plan)']) >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
+                        <td class="num" [class.apex-zero]="!((r['Tallos a Producir (Capacidad)'] || 0) - (r['Tallos Pedidos (Plan)'] || 0))" [style.color]="((r['Tallos a Producir (Capacidad)'] || 0) - (r['Tallos Pedidos (Plan)'] || 0)) >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
                           {{ fmtSignedInt((r['Tallos a Producir (Capacidad)'] || 0) - (r['Tallos Pedidos (Plan)'] || 0)) }}
                         </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="7" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin líneas del Plan Maestro para los filtros actuales.</td>
                       </tr>
                     }
                   </tbody>
@@ -206,7 +210,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                     <tr><th>Flor</th><th>Color</th><th>Variedad</th><th class="num">Participación %</th></tr>
                   </thead>
                   <tbody>
-                    @for (r of mvaRowsFiltradas(); track $index) {
+                    @for (r of mvaRowsFiltradas(); track r['temporada'] + '|' + r['flor'] + '|' + r['color'] + '|' + r['variedad']) {
                       <tr>
                         <td class="apex-meta-cell">{{ r['flor'] }}</td>
                         <td class="apex-meta-cell">{{ r['color'] }}</td>
@@ -218,6 +222,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                             {{ r['participacion_pct'] }}%
                           }
                         </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="4" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin registros MVA para la selección actual.</td>
                       </tr>
                     }
                   </tbody>
@@ -341,15 +349,6 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
     }
-    .subtabs-bar {
-      display: flex; gap: 18px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
-    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     .act-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .plan-top-grid { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .mva-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 10px; flex: 1; min-height: 0; }
@@ -395,8 +394,6 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       &::-webkit-outer-spin-button, &::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     }
     .txt-inp { width: 145px; }
-    .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); z-index: 1000;
       display: flex; align-items: center; justify-content: center; padding: 20px;
@@ -717,17 +714,27 @@ export class ActasComponent implements OnInit {
   guardarMva(): void {
     const rows = this.mvaTempRows();
     const sumas = new Map<string, { label: string; tot: number }>();
+    let hasInvalid = false;
     for (const r of rows) {
       const fl = String(r['flor'] || '').trim();
       const cl = String(r['color'] || '').trim();
       const k = `${fl.toUpperCase()}|${cl.toUpperCase()}`;
       const cur = sumas.get(k) || { label: `${fl} · ${cl}`, tot: 0 };
-      cur.tot += Number(r['participacion_pct'] || 0);
+      const rawPct = r['participacion_pct'];
+      const numPct = rawPct === '' || rawPct === null || rawPct === undefined ? NaN : Number(rawPct);
+      if (!Number.isFinite(numPct) || numPct < 0) {
+        hasInvalid = true;
+      }
+      cur.tot += Number.isFinite(numPct) ? numPct : NaN;
       sumas.set(k, cur);
     }
+    if (hasInvalid) {
+      this.setStatus('No se puede guardar: hay porcentajes vacíos o inválidos (NaN).', true);
+      return;
+    }
     const desb = Array.from(sumas.values())
-      .filter((v) => Math.abs(v.tot - 100) > 0.1)
-      .map((v) => `${v.label}: ${v.tot.toFixed(1)}%`);
+      .filter((v) => !Number.isFinite(v.tot) || Math.abs(v.tot - 100) > 0.1)
+      .map((v) => `${v.label}: ${Number.isFinite(v.tot) ? v.tot.toFixed(1) + '%' : 'NaN'}`);
     if (desb.length) {
       this.setStatus(`No se puede guardar: cada Flor/Color debe sumar 100% (${desb.slice(0, 3).join(', ')})`, true);
       return;

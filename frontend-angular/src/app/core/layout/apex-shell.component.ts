@@ -39,6 +39,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
             type="button"
             class="collapse-pill"
             (click)="collapsed.set(!collapsed())"
+            [attr.aria-label]="collapsed() ? 'Expandir menú lateral' : 'Colapsar menú lateral'"
             [title]="collapsed() ? 'Expandir menú' : 'Colapsar menú'">
             @if (collapsed()) {
               <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><polyline points="6 3 11 8 6 13"/></svg>
@@ -195,10 +196,10 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
             <div class="topbar-user">
               <div class="avatar">{{ auth.initials() }}</div>
               <span class="u-name" [title]="auth.user()?.nombre || 'Planeación S&OP'">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
-              @if (!(auth.user()?.nombre || '').toLowerCase().includes('super admin')) {
+              @if (!auth.isSuperAdmin()) {
                 <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
               }
-              <button type="button" class="logout-btn" (click)="auth.logout()" title="Cerrar sesión">
+              <button type="button" class="logout-btn" (click)="auth.logout()" aria-label="Cerrar sesión" title="Cerrar sesión">
                 <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M8 1.5v5.5"/><path d="M4.5 3.6a5.5 5.5 0 1 0 7 0"/></svg>
               </button>
             </div>
@@ -209,7 +210,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
           @if (apiCache.globalError(); as gErr) {
             <div class="global-err-banner" role="alert">
               <span>{{ gErr }}</span>
-              <button type="button" (click)="apiCache.clearError()" title="Cerrar">×</button>
+              <button type="button" (click)="apiCache.clearError()" aria-label="Cerrar aviso de error" title="Cerrar">×</button>
             </div>
           }
           <router-outlet></router-outlet>
@@ -238,7 +239,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       border-right: 1px solid var(--apex-sidebar-border);
       display: flex;
       flex-direction: column;
-      padding: 16px 12px;
+      padding: 10px 10px;
       z-index: 20;
     }
 
@@ -247,7 +248,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 4px 6px 18px;
+      padding: 2px 6px 10px;
       border-bottom: 1px solid var(--apex-sidebar-border);
     }
 
@@ -286,10 +287,10 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       min-height: 0;
       overflow-y: auto;
       overflow-x: hidden;
-      padding: 10px 0;
+      padding: 6px 0;
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 1px;
     }
 
     .nav-group-label {
@@ -297,19 +298,19 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       font-weight: 700;
       letter-spacing: 0.04em;
       color: #e2e8f0;
-      padding: 14px 12px 5px;
+      padding: 8px 10px 3px;
     }
 
     .nav-item {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 9px 10px;
+      padding: 6px 10px;
       border-radius: 8px;
       border-left: 3px solid transparent;
       color: #cbd5e1;
       text-decoration: none;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
       transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 
@@ -341,8 +342,8 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     }
 
     .sidebar-brand-footer {
-      padding: 12px 14px;
-      margin-top: 6px;
+      padding: 8px 10px;
+      margin-top: 4px;
       gap: 10px;
     }
 
@@ -398,11 +399,8 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       display: flex;
       flex-direction: column;
       min-width: 0;
-      min-height: 100vh;
       height: 100dvh;
-      overflow-y: auto;
-      overflow-x: hidden;
-      scrollbar-gutter: stable;
+      overflow: hidden;
     }
 
     .brand-watermark {
