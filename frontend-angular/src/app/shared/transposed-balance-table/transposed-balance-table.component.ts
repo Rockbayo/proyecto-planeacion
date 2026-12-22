@@ -20,19 +20,19 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
             </div>
           }
 
-          <div class="row-label"><i class="dot" style="background:#60a5fa"></i> Cushion</div>
+          <div class="row-label"><i class="dot" style="background:var(--tp-series-secondary)"></i> Cushion</div>
           <div class="cell total-col tabular-nums">{{ fmtInt(totales.cushion) }}</div>
           @for (item of series; track item.semana) {
             <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_cushion || 0) }}</div>
           }
 
-          <div class="row-label"><i class="dot" style="background:#f59e0b"></i> Daisy</div>
+          <div class="row-label"><i class="dot" style="background:var(--tp-brand-primary)"></i> Daisy</div>
           <div class="cell total-col tabular-nums">{{ fmtInt(totales.daisy) }}</div>
           @for (item of series; track item.semana) {
             <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_daisy || 0) }}</div>
           }
 
-          <div class="row-label"><i class="dot" style="background:#f97316"></i> Novelty</div>
+          <div class="row-label"><i class="dot" style="background:var(--tp-state-warn)"></i> Novelty</div>
           <div class="cell total-col tabular-nums">{{ fmtInt(totales.novelty) }}</div>
           @for (item of series; track item.semana) {
             <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_novelty || 0) }}</div>
@@ -128,7 +128,7 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
       border-right: 2px solid var(--border-subtle);
     }
     .ref-col-head {
-      background: rgba(16, 185, 129, 0.12);
+      background: color-mix(in srgb, var(--tp-brand-primary) 12%, transparent);
       color: var(--apex-primary);
       font-weight: 700;
       border-left: 2px solid var(--apex-primary);
@@ -139,9 +139,9 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
       gap: 4px;
     }
     .ref-col {
-      background: rgba(16, 185, 129, 0.05);
-      border-left: 2px solid rgba(16, 185, 129, 0.42);
-      border-right: 2px solid rgba(16, 185, 129, 0.42);
+      background: color-mix(in srgb, var(--tp-brand-primary) 5%, transparent);
+      border-left: 2px solid color-mix(in srgb, var(--tp-brand-primary) 42%, transparent);
+      border-right: 2px solid color-mix(in srgb, var(--tp-brand-primary) 42%, transparent);
     }
   `]
 })

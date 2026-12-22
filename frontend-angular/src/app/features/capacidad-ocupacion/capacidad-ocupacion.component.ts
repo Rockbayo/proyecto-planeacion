@@ -6,7 +6,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
-import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, toCsvRow } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -581,7 +581,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       &:disabled { opacity: 0.55; cursor: not-allowed; }
     }
     .pdf-modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      position: fixed; inset: 0; background: var(--modal-backdrop);
       display: grid; place-items: center; z-index: 90; padding: 24px;
     }
     .pdf-modal {
@@ -709,7 +709,7 @@ export class CapacidadOcupacionComponent implements OnInit {
         },
         {
           name: 'Plan de Producción Bruto (Sin Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === picoIdx ? 6 : 0),
-          lineStyle: { color: tpCap, width: 1.5, type: 'dotted' },
+          lineStyle: GOAL_LINE_STYLES.stretch(tpCap),
           itemStyle: { color: tpDanger },
           label: { show: false },
           data: rows.map((r, i) => {
@@ -730,7 +730,7 @@ export class CapacidadOcupacionComponent implements OnInit {
             };
           }),
         },
-        { name: 'Techo Operativo', type: 'line', symbol: 'none', lineStyle: { color: tpCap, width: 2, type: 'dashed' }, data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= (d.resumen_maestro.semana_corte_num || 202648) ? techoPost : techoAct)) },
+        { name: 'Techo Operativo', type: 'line', symbol: 'none', lineStyle: GOAL_LINE_STYLES.cap(tpCap), data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= (d.resumen_maestro.semana_corte_num || 202648) ? techoPost : techoAct)) },
       ],
     };
   });

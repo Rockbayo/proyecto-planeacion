@@ -6,7 +6,7 @@ import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M01DashboardResponse } from '../../core/models/sop.model';
-import { chartTheme, crispLabelPill, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt, withAlpha } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 
 @Component({
@@ -563,20 +563,20 @@ export class DashboardSopComponent implements OnInit {
   readonly semanaMinima = computed(() => this.data()?.estadisticas?.semana_minima ?? '-');
   readonly semanasEnMeta = computed(() => this.data()?.estadisticas?.semanas_en_meta ?? '0 / 0');
 
-  /** Centraliza bandas translúcidas (0.04–0.07) y línea divisoria de año para ECharts markArea/markLine. */
-  private seasonBandItemStyle(esEveryDay: boolean, isEmerald: boolean, dark: boolean) {
+  /** Centraliza bandas translúcidas (0.04–0.07) y línea divisoria de año desde tokens activos. */
+  private seasonBandItemStyle(esEveryDay: boolean, isEmerald: boolean, dark: boolean, tpPrimary: string, tpCap: string) {
     const color = esEveryDay
-      ? (dark ? 'rgba(148, 163, 184, 0.04)' : 'rgba(148, 163, 184, 0.045)')
+      ? withAlpha(tpCap, dark ? 0.04 : 0.045)
       : isEmerald
-        ? (dark ? 'rgba(16, 185, 129, 0.07)' : 'rgba(16, 185, 129, 0.065)')
-        : (dark ? 'rgba(148, 163, 184, 0.06)' : 'rgba(100, 116, 139, 0.055)');
-    const borderColor = isEmerald ? 'rgba(16, 185, 129, 0.18)' : 'rgba(148, 163, 184, 0.16)';
+        ? withAlpha(tpPrimary, dark ? 0.07 : 0.065)
+        : withAlpha(tpCap, dark ? 0.06 : 0.055);
+    const borderColor = isEmerald ? withAlpha(tpPrimary, 0.2) : withAlpha(tpCap, 0.18);
     return { color, borderColor, borderWidth: 1 };
   }
 
-  private yrMarkLineStyle(dark: boolean) {
+  private yrMarkLineStyle(dark: boolean, tpCap: string) {
     return {
-      color: dark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(71, 85, 105, 0.35)',
+      color: withAlpha(tpCap, dark ? 0.35 : 0.38),
       type: 'dashed' as const,
       width: 1.2,
     };
@@ -602,8 +602,8 @@ export class DashboardSopComponent implements OnInit {
         yAxis: { type: 'value', max: yMaxM, axisLabel: { color: axisClr, fontSize: 10, formatter: theme.yAxisFormatCompact }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
         series: [
           { name: 'Oferta S&OP', type: 'bar', itemStyle: { color: theme.tpPrimary, borderRadius: [4, 4, 0, 0] }, data: m.map(x => x.oferta_total) },
-          { name: 'Plan de Producción', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: { color: theme.tpCap, width: 2, type: 'dashed' }, itemStyle: { color: theme.tpCap }, data: m.map(x => x.plan_maestro) },
-          { name: 'Presupuesto', type: 'line', smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: { color: theme.tpSecondary, width: 2.5 }, itemStyle: { color: theme.tpSecondary }, data: m.map(x => x.presupuesto) },
+          { name: 'Plan de Producción', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: GOAL_LINE_STYLES.base(theme.tpCap), itemStyle: { color: theme.tpCap }, data: m.map(x => x.plan_maestro) },
+          { name: 'Presupuesto', type: 'line', smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: GOAL_LINE_STYLES.stretch(theme.tpSecondary), itemStyle: { color: theme.tpSecondary }, data: m.map(x => x.presupuesto) },
         ],
       };
     }
@@ -623,7 +623,7 @@ export class DashboardSopComponent implements OnInit {
         borderRadius: 4,
         padding: [2, 5],
       },
-      lineStyle: this.yrMarkLineStyle(dark),
+      lineStyle: this.yrMarkLineStyle(dark, theme.tpCap),
     }] : [];
 
     // Franjas de temporadas configuradas con índice entero exacto + padding ±bw/2 (evita redondeo OrdinalScale de x.5)
@@ -656,7 +656,7 @@ export class DashboardSopComponent implements OnInit {
           endIdx: i - 1,
           title: bandTitle,
           showLabel: !esEveryDay || span >= 6,
-          style: this.seasonBandItemStyle(esEveryDay, isEmerald, dark),
+          style: this.seasonBandItemStyle(esEveryDay, isEmerald, dark, theme.tpPrimary, theme.tpCap),
         });
       }
       if (i < s.length) {
@@ -675,7 +675,7 @@ export class DashboardSopComponent implements OnInit {
     }
     const minIdx = s.reduce((best, x, i) => (x.oferta_total < s[best].oferta_total ? i : best), 0);
     const maxVal = Math.max(...s.map(x => Math.max(x.oferta_total || 0, x.plan_maestro || 0, x.presupuesto || 0)), 1);
-    const yMax = Math.ceil((maxVal * 1.34) / 50000) * 50000;
+    const yMax = Math.ceil((maxVal * 1.4) / 50000) * 50000;
     const hasPres = Boolean(d.kpis.tiene_presupuesto);
     const legendData = ['Oferta Proyectada', 'Plan de Producción'];
     if (hasPres) legendData.push('Presupuesto');
@@ -699,7 +699,7 @@ export class DashboardSopComponent implements OnInit {
         },
       },
       legend: { top: 0, left: 0, data: legendData, textStyle: { color: axisClr, fontSize: 11 } },
-      grid: { left: 48, right: 14, top: 44, bottom: 26 },
+      grid: { left: 48, right: 14, top: 52, bottom: 26 },
       xAxis: {
         type: 'category',
         data: s.map(x => fmtSem(x.semana_num)),
@@ -783,7 +783,7 @@ export class DashboardSopComponent implements OnInit {
           type: 'line',
           smooth: true,
           symbol: 'none',
-          lineStyle: { color: theme.tpCap, width: 2, type: 'dashed' },
+          lineStyle: GOAL_LINE_STYLES.base(theme.tpCap),
           itemStyle: { color: theme.tpCap },
           data: s.map(x => x.plan_maestro),
         },
@@ -792,7 +792,7 @@ export class DashboardSopComponent implements OnInit {
           type: 'line' as const,
           smooth: true,
           symbol: 'none',
-          lineStyle: { color: theme.tpSecondary, width: 2.4 },
+          lineStyle: GOAL_LINE_STYLES.stretch(theme.tpSecondary),
           itemStyle: { color: theme.tpSecondary },
           data: s.map(x => x.presupuesto || 0),
         }] : []),

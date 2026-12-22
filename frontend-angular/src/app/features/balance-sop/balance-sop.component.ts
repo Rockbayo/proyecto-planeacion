@@ -5,7 +5,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -80,10 +80,10 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
             <div class="ibcs-head">
               <div><h3>Brecha Semanal IBCS (Cobertura y Riesgo Comercial)</h3></div>
               <div class="legend">
-                <span class="leg-item"><i class="sw" style="background:#ef4444"></i> &lt;90% Déficit</span>
-                <span class="leg-item"><i class="sw" style="background:#f59e0b"></i> 90–94% Ajustado</span>
-                <span class="leg-item"><i class="sw" style="background:#10b981"></i> 95–110% En Meta</span>
-                <span class="leg-item"><i class="sw" style="background:#3b82f6"></i> &gt;110% Superávit</span>
+                <span class="leg-item"><i class="sw" style="background:var(--tp-state-danger)"></i> &lt;90% Déficit</span>
+                <span class="leg-item"><i class="sw" style="background:var(--tp-state-warn)"></i> 90–94% Ajustado</span>
+                <span class="leg-item"><i class="sw" style="background:var(--tp-brand-primary)"></i> 95–110% En Meta</span>
+                <span class="leg-item"><i class="sw" style="background:var(--tp-series-secondary)"></i> &gt;110% Superávit</span>
               </div>
             </div>
             <div echarts [options]="ibcsBrechaChart()" [initOpts]="{ renderer: 'svg' }" [autoResize]="true" class="ibcs-chart"></div>
@@ -546,7 +546,7 @@ export class BalanceSopComponent implements OnInit {
           smooth: 0.25,
           symbol: 'none',
           itemStyle: { color: actual },
-          lineStyle: { color: actual, width: 2, type: 'dashed' },
+          lineStyle: GOAL_LINE_STYLES.cap(actual),
           data: s.map((x: any) => x.plan_maestro),
           markLine: { symbol: 'none', silent: true, animation: false, data: yrMark },
         },
@@ -556,7 +556,7 @@ export class BalanceSopComponent implements OnInit {
           smooth: 0.25,
           symbol: 'none',
           itemStyle: { color: tpCap },
-          lineStyle: { color: tpCap, width: 2, type: 'dotted' },
+          lineStyle: GOAL_LINE_STYLES.stretch(tpCap),
           data: s.map((x: any) => x.plan_original ?? x.plan_maestro),
         },
       ],
@@ -569,7 +569,15 @@ export class BalanceSopComponent implements OnInit {
     this.api.palette();
     if (!d) return {};
     const s = d.serie_semanal || [];
-    const { axisClr, gridClr, tpPrimary, yAxisFormatCompact } = chartTheme(dark);
+    const { axisClr, gridClr, tpPrimary, tpSecondary, tpWarn, tpDanger, yAxisFormatCompact } = chartTheme(dark);
+    const ibcsColor = (x: any): string => {
+      const c = String(x.color_ibcs || '').toLowerCase();
+      const cob = Number(x.cobertura_pct ?? 100);
+      if (c === '#ef4444' || cob < 90) return tpDanger;
+      if (c === '#f59e0b' || cob < 95) return tpWarn;
+      if (c === '#3b82f6' || cob > 110) return tpSecondary;
+      return tpPrimary;
+    };
     const gapLabelIdx = new Set<number>();
     const byAbsGap = s.map((x: any, i: number) => ({ v: Math.abs(Number(x.brecha || 0)), i })).sort((a: any, b: any) => b.v - a.v);
     for (const item of byAbsGap) {
@@ -610,7 +618,7 @@ export class BalanceSopComponent implements OnInit {
           name: 'Brecha (Tallos)',
           type: 'bar',
           barWidth: 3,
-          data: s.map((x: any) => ({ value: x.brecha, itemStyle: { color: x.color_ibcs || tpPrimary } })),
+          data: s.map((x: any) => ({ value: x.brecha, itemStyle: { color: ibcsColor(x) } })),
           markLine: { symbol: 'none', silent: true, animation: false, label: { show: false }, lineStyle: { color: axisClr, width: 1.2, type: 'solid' }, data: [{ yAxis: 0 }] },
         },
         {
@@ -625,7 +633,7 @@ export class BalanceSopComponent implements OnInit {
             const k = Math.round(v / 1000);
             return {
               value: x.brecha,
-              itemStyle: { color: x.color_ibcs || tpPrimary },
+              itemStyle: { color: ibcsColor(x) },
               ...(showLbl ? {
                 label: {
                   show: true,

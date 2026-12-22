@@ -101,8 +101,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                 </label>
                 @if (invEditMode() && !bloqueoInventarioAnterior()) {
                   <button type="button" class="apex-btn" (click)="showAddInvExtra.set(!showAddInvExtra())" title="Agregar variedad adicional al inventario">+ Variedad</button>
-                  <button type="button" class="apex-btn" [disabled]="saving()" (click)="copiarRecepcionDelPlano()" title="Llena la columna Recibido igual a Prog. Plano">Recibido = Plan</button>
-                  <button type="button" class="apex-btn" [disabled]="saving()" (click)="cargarPlano(semSel(), true, false)" title="Descarta cambios y reinicia la tabla desde S&amp;OP">Reiniciar Tabla</button>
+                  <div class="tool-group">
+                    <button type="button" class="apex-btn" [disabled]="saving()" (click)="copiarRecepcionDelPlano()" title="Llena la columna Recibido igual a Prog. Plano">Recibido = Plan</button>
+                    <button type="button" class="apex-btn" [disabled]="saving()" (click)="cargarPlano(semSel(), true, false)" title="Descarta cambios y reinicia la tabla desde S&amp;OP">Reiniciar Tabla</button>
+                  </div>
                   <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarInventario()">
                     {{ saving() ? 'Guardando...' : 'Guardar Recepción' }}
                   </button>
@@ -672,23 +674,30 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
     .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
-    .compact-tbl th.sem-col, .compact-tbl td.sem-col { padding-left: 16px; }
-    .estado-cell { max-width: 175px; overflow: hidden; text-overflow: ellipsis; }
+    .compact-tbl th, .compact-tbl td { padding: 5px 6px; font-size: 11.5px; white-space: nowrap; }
+    .compact-tbl td.num, .compact-tbl th.num { font-variant-numeric: tabular-nums; }
+    .compact-tbl th.sem-col, .compact-tbl td.sem-col { padding-left: 12px; }
+    .estado-cell { max-width: 155px; overflow: hidden; text-overflow: ellipsis; }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .head-tools {
-      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-      .apex-toggle { margin-right: 4px; }
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      .apex-toggle { margin-right: 2px; }
+    }
+    .tool-group {
+      display: inline-flex; align-items: center; border: 1px solid var(--border-subtle);
+      border-radius: 8px; overflow: hidden; background: var(--bg-subtle);
+      .apex-btn { border: 0; border-radius: 0; background: transparent; padding: 0 9px; font-size: 11.5px; }
+      .apex-btn + .apex-btn { border-left: 1px solid var(--border-subtle); }
     }
     .apex-select {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 6px; padding: 4px 8px; font-size: 12px;
     }
-    .num-inp { width: 82px; text-align: right; }
-    .num-inp.sm { width: 64px; }
-    .txt-inp { width: 140px; font-size: 11.5px; }
+    .num-inp { width: 68px; text-align: right; font-variant-numeric: tabular-nums; }
+    .num-inp.sm { width: 58px; font-variant-numeric: tabular-nums; }
+    .txt-inp { width: 112px; font-size: 11.5px; }
     .cfg-strip {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
       padding: 8px 10px; margin: 6px 0; border-radius: 8px;
@@ -705,7 +714,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .pdf-modal-backdrop {
-      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); z-index: 1000;
+      position: fixed; inset: 0; background: var(--modal-backdrop); z-index: 1000;
       display: flex; align-items: center; justify-content: center; padding: 20px;
     }
     .pdf-modal {

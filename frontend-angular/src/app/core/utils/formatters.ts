@@ -189,6 +189,30 @@ export function chartTheme(dark: boolean): {
   };
 }
 
+export function withAlpha(hexOrColor: string, alpha: number): string {
+  const c = String(hexOrColor || '').trim();
+  if (c.startsWith('#')) {
+    const raw = c.slice(1);
+    const full = raw.length === 3 ? raw.split('').map(ch => ch + ch).join('') : raw.slice(0, 6);
+    if (full.length === 6) {
+      const r = parseInt(full.slice(0, 2), 16);
+      const g = parseInt(full.slice(2, 4), 16);
+      const b = parseInt(full.slice(4, 6), 16);
+      if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+    }
+  }
+  return c;
+}
+
+export const GOAL_LINE_STYLES = {
+  base: (color: string) => ({ color, width: 2.5, type: 'solid' as const }),
+  min: (color: string) => ({ color, width: 1.75, type: [8, 4] as number[] }),
+  cap: (color: string) => ({ color, width: 1.5, type: [6, 3, 2, 3] as number[] }),
+  stretch: (color: string) => ({ color, width: 1.25, type: [3, 3] as number[] }),
+};
+
 export function crispLabelPill(dark: boolean, color?: string): Record<string, any> {
   return {
     color: color || (dark ? '#e2e8f0' : '#0f172a'),

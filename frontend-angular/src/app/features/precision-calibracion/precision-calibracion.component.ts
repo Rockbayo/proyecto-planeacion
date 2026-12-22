@@ -5,7 +5,7 @@ import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M02PrecisionResponse } from '../../core/models/sop.model';
-import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -480,7 +480,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
       border-radius: 7px; padding: 5px 8px; font-size: 12px;
     }
     .plano-modal-backdrop {
-      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 1200;
+      position: fixed; inset: 0; background: var(--modal-backdrop); z-index: 1200;
       display: flex; align-items: center; justify-content: center; padding: 20px;
     }
     .plano-modal {
@@ -690,7 +690,7 @@ export class PrecisionCalibracionComponent implements OnInit {
               ...crispLabelPill(dark, tpCap),
               padding: [3, 7],
             },
-            lineStyle: { color: tpCap, type: 'dashed', width: 1.5 },
+            lineStyle: GOAL_LINE_STYLES.cap(tpCap),
             data: [{ yAxis: d.meta_wape_pct }],
           },
         },

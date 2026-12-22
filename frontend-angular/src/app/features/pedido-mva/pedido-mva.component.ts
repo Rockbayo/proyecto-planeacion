@@ -422,7 +422,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .empty-prompt { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--apex-muted-fg); font-size: 13px; border: 1px dashed var(--apex-border); border-radius: 8px; padding: 24px; }
     .erp-modal-backdrop {
-      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); z-index: 1000;
+      position: fixed; inset: 0; background: var(--modal-backdrop); z-index: 1000;
       display: flex; align-items: center; justify-content: center; padding: 20px;
     }
     .erp-modal {

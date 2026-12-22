@@ -46,7 +46,7 @@ import { ConfirmModalService } from './confirm-modal.service';
       position: fixed;
       inset: 0;
       z-index: 9999;
-      background: rgba(15, 23, 42, 0.55);
+      background: var(--modal-backdrop);
       backdrop-filter: blur(2px);
       display: grid;
       place-items: center;
@@ -90,7 +90,7 @@ import { ConfirmModalService } from './confirm-modal.service';
     }
     .cm-err {
       font-size: 11.5px;
-      color: var(--ibcs-critical, #ef4444);
+      color: var(--state-danger-fg);
       font-weight: 500;
     }
     .cm-actions {
@@ -100,9 +100,9 @@ import { ConfirmModalService } from './confirm-modal.service';
       margin-top: 4px;
     }
     .cm-danger {
-      background: #dc2626 !important;
-      border-color: #dc2626 !important;
-      color: #ffffff !important;
+      background: var(--tp-state-danger) !important;
+      border-color: var(--tp-state-danger) !important;
+      color: var(--btn-primary-fg) !important;
     }
   `],
 })
