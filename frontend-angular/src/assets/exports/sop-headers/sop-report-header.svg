@@ -6,6 +6,6 @@
   <path d="M53 46 Q53 41 59 41 Q59 46 53 46 Z" fill="#EA580C" />
   <text x="92" y="46" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="700" fill="#18202C">TerraPlan S&amp;OP</text>
   <text x="92" y="67" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" letter-spacing="0.8" fill="#0F766E">REPORTE EJECUTIVO · EDITORIAL AGRO</text>
-  <text x="936" y="46" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="700" fill="#1E3A5F">INGOR</text>
-  <text x="936" y="65" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="500" fill="#64748B">Ingeniería Clara · S&amp;OP</text>
+  <text x="936" y="48" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700" letter-spacing="0.6" fill="#1E3A5F">INGOR</text>
+  <text x="936" y="66" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="500" fill="#334155">Data Science · S&amp;OP</text>
 </svg>

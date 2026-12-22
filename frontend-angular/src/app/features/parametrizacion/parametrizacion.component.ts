@@ -152,7 +152,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                 <img src="/assets/brand/terraplan/logo-primary.svg" alt="TerraPlan Editorial Agro" height="30" />
               </div>
               <div class="ebs-item">
-                <img src="/assets/brand/ingor/logo-engineering-light.svg" alt="INGOR Ingeniería Clara" height="28" />
+                <img src="/assets/brand/ingor/logo-engineering-light.svg" alt="INGOR" height="28" />
               </div>
               <div class="ebs-meta tabular-nums">
                 <span>Acento de precisión: <strong>#EA580C</strong></span>
