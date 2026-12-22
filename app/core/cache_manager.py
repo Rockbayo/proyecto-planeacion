@@ -35,10 +35,14 @@ def invalidate_all_sop_caches() -> None:
     try:
         from app.services.forecast_service import limpiar_cache_curvas_dinamicas
         from app.services.mva_service import limpiar_cache_forecast_3_tramos
+        from app.services.ocupacion_service import limpiar_cache_ocupacion
+        from app.services.fenologia_service import limpiar_cache_fenologia
         limpiar_cache_curvas_dinamicas()
         limpiar_cache_forecast_3_tramos()
+        limpiar_cache_ocupacion()
+        limpiar_cache_fenologia()
     except Exception as e:
-        logger.warning(f"[CACHE_BUS] Advertencia al limpiar cachés de forecast: {e}")
+        logger.warning(f"[CACHE_BUS] Advertencia al limpiar cachés de forecast/ocupación/fenología: {e}")
 
     try:
         from api.routers.m01_m03_router import limpiar_cache_dashboard, limpiar_cache_m02_m03

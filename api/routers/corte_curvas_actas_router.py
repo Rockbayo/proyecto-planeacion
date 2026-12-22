@@ -24,6 +24,12 @@ from api.deps import (
 
 router = APIRouter()
 
+# NOTA ARQUITECTURA MULTI-WORKER (Uvicorn --workers > 1):
+# _ACTAS_PLAN_CACHE vive en memoria por proceso (aislado por actor con TTL 30 min y _CCA_LOCK).
+# Para escalar a múltiples workers, migrar a almacenamiento compartido por clave (actor, session_id):
+#   1) Tabla SQLite/Redis `actas_plan_staging` o archivos Parquet/Pickle temporales en `data/tmp_actas/`
+#      escritos de forma atómica (.tmp + os.replace) con limpieza por TTL.
+#   2) Mantener la misma interfaz _set_actas_plan_cache / _get_actas_plan_cache / _pop_actas_plan_cache.
 _ACTAS_PLAN_CACHE: dict[str, tuple[float, dict]] = {}
 _ACTAS_PLAN_TTL_SEC = 1800.0
 _ACTAS_DATA_CACHE: dict[str, tuple[float, dict]] = {}

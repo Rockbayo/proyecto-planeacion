@@ -278,6 +278,8 @@ def get_pedido_mva_resumen(db: Session, corte_base: str = "") -> dict:
     conciliacion = build_conciliacion(ext_rows, canc_rows)
     mensual = calcular_pedido_mensual(db, corte_base=corte_base, ctx=ctx)
 
+    from app.core.normalizers import build_inv_policy
+
     return {
         "kpis": {
             "ventana_congelada": ctx["sem_firme_default"],
@@ -297,6 +299,7 @@ def get_pedido_mva_resumen(db: Session, corte_base: str = "") -> dict:
         "flores_disponibles": ctx["flores_disp"],
         "mensual": mensual,
         "conciliacion": conciliacion,
+        "inv_policy": build_inv_policy(db=db),
     }
 
 

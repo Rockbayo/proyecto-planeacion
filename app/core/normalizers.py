@@ -118,3 +118,150 @@ def normalizar_color(color: object) -> str:
     if not raw:
         return ""
     return raw.title()
+
+
+def clasificar_cobertura_ibcs_meta(cob: float) -> dict:
+    """Clasifica cobertura % con campos legacy e IBCS V2 ('semantic_role', 'ibcs_tier')."""
+    val = float(cob or 0.0)
+    if val < 90.0:
+        return {
+            "diagnostico": "Déficit (<90%)",
+            "status": "critical",
+            "color_hex": "#ef4444",
+            "semantic_role": "deficit",
+            "ibcs_tier": "danger",
+        }
+    if val < 95.0:
+        return {
+            "diagnostico": "Ajustado (90-94%)",
+            "status": "warning",
+            "color_hex": "#f59e0b",
+            "semantic_role": "tight",
+            "ibcs_tier": "warn",
+        }
+    if val <= 110.0:
+        return {
+            "diagnostico": "En Meta (95-110%)",
+            "status": "optimal",
+            "color_hex": "#10b981",
+            "semantic_role": "target",
+            "ibcs_tier": "ok",
+        }
+    return {
+        "diagnostico": "Superávit (>110%)",
+        "status": "optimal",
+        "color_hex": "#3b82f6",
+        "semantic_role": "surplus",
+        "ibcs_tier": "ok",
+    }
+
+
+def resolver_semantic_role_especie(nombre: object, activa: bool = True) -> tuple[str, str]:
+    """Retorna (semantic_role, ibcs_tier) canónico para catálogo de especies/cultivos."""
+    if not activa:
+        return "inactive", "neutral"
+    low = str(nombre or "").strip().lower()
+    if "inv" in low or "investig" in low:
+        return "research", "inv"
+    if "cushion" in low:
+        return "species_secondary", "ok"
+    if "novelty" in low:
+        return "species_warn", "warn"
+    return "species_primary", "ok"
+
+
+def build_goal_line(
+    line_id: str,
+    label: str,
+    value: float,
+    unit: str,
+    kind: str,
+    scope: str,
+) -> dict:
+    """Construye un descriptor tipado de meta/referencia para consumo aditivo en V2."""
+    return {
+        "id": str(line_id),
+        "label": str(label),
+        "value": float(value),
+        "unit": str(unit),
+        "kind": str(kind),
+        "scope": str(scope),
+    }
+
+
+def build_inv_policy(db=None, ocupacion_fisica: dict | None = None) -> dict:
+    """Construye el bloque aditivo inv_policy reflejando la separación física/comercial/INV."""
+    occ = ocupacion_fisica
+    if occ is None and db is not None:
+        from app.services.capacidad_service import obtener_capacidad_base
+        occ = obtener_capacidad_base(db).get("ocupacion_fisica") or {}
+    occ = occ or {}
+    return {
+        "beds_physical": round(float(occ.get("camas_fisicas_ocupadas") or 0.0), 1),
+        "beds_commercial": round(float(occ.get("camas_comerciales_ocupadas") or 0.0), 1),
+        "beds_inv": round(float(occ.get("camas_inv_ocupadas") or 0.0), 1),
+        "included_in_supply_forecast": True,
+        "excluded_from_commercial_cap": True,
+    }
+
+
+VALID_THEME_MODES = ("light", "dark")
+VALID_PALETTES = ("salvia", "oliva", "botanica")
+DEFAULT_THEME_MODE = "light"
+DEFAULT_PALETTE = "salvia"
+CANONICAL_V2_VOCABULARY = {
+    "semantic_role": ["deficit", "tight", "target", "surplus", "species_primary", "species_secondary", "species_warn", "research", "inactive"],
+    "ibcs_tier": ["ok", "warn", "danger", "neutral", "inv"],
+}
+
+
+def normalizar_theme_mode(val: object) -> str:
+    """Valida theme_mode ('light' | 'dark') con fallback seguro a 'light'."""
+    s = str(val or "").strip().lower()
+    return s if s in VALID_THEME_MODES else DEFAULT_THEME_MODE
+
+
+def normalizar_palette(val: object) -> str:
+    """Valida palette ('salvia' | 'oliva' | 'botanica') con fallback seguro a 'salvia'."""
+    s = str(val or "").strip().lower()
+    return s if s in VALID_PALETTES else DEFAULT_PALETTE
+
+
+def _theme_prefs_path():
+    import pathlib
+    return pathlib.Path("data") / "theme_preferences.json"
+
+
+def obtener_preferencias_tema() -> dict:
+    """Lee preferencias de tema desde disco con fallback seguro a light/salvia."""
+    import json
+    p = _theme_prefs_path()
+    raw = {}
+    if p.exists():
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8")) or {}
+        except Exception:
+            raw = {}
+    return {
+        "theme_mode": normalizar_theme_mode(raw.get("theme_mode")),
+        "palette": normalizar_palette(raw.get("palette")),
+        "brand_accent_locked": True,
+    }
+
+
+def guardar_preferencias_tema(theme_mode: object = None, palette: object = None) -> dict:
+    """Persiste atómicamente (.tmp + os.replace) preferencias de tema validadas."""
+    import json
+    import os
+    curr = obtener_preferencias_tema()
+    data = {
+        "theme_mode": normalizar_theme_mode(theme_mode if theme_mode is not None else curr["theme_mode"]),
+        "palette": normalizar_palette(palette if palette is not None else curr["palette"]),
+        "brand_accent_locked": True,
+    }
+    p = _theme_prefs_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, p)
+    return data

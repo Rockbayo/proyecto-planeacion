@@ -528,6 +528,16 @@ def get_m01_dashboard(
     occ_pct_val = float(ocupacion.get("ocupacion_pct", 0.0) or 0.0)
     status_ocupacion = "optimal" if occ_min_opt <= occ_pct_val <= occ_max_opt else "warning"
 
+    from app.core.normalizers import build_goal_line
+
+    goal_lines = [
+        build_goal_line("plan_maestro_promedio", "Plan de Producción (Promedio)", round(total_plan / max(1, len(serie_filtrada)), 0), "tallos", "base", "serie_semanal"),
+        build_goal_line("umbral_cumplimiento", "Umbral Cumplimiento S&OP", round(float(umb_cumpl), 1), "%", "min", "cobertura"),
+        build_goal_line("meta_productividad_m2", "Meta Productividad Anual", round(float(meta_anual_m2), 1), "tallos/m2", "stretch", "productividad"),
+        build_goal_line("ocupacion_optima_min", "Ocupación Mínima Óptima", round(occ_min_opt, 1), "%", "min", "ocupacion"),
+        build_goal_line("ocupacion_optima_max", "Ocupación Máxima Óptima", round(occ_max_opt, 1), "%", "cap", "ocupacion"),
+    ]
+
     return _clean_val({
         "sede_id": sede_id,
         "horizonte": horizonte,
@@ -575,6 +585,7 @@ def get_m01_dashboard(
         "resumen_holidays": resumen_holidays,
         "mix_flores": mix_flores,
         "cobertura_4w": cobertura_4w,
+        "goal_lines": goal_lines,
     })
 
 
@@ -1198,13 +1209,10 @@ def post_m02_calibrar(payload: dict = Body(default={}), db: Session = Depends(ge
 
 def _clasificar_cobertura_ibcs(cob: float) -> tuple[str, str, str]:
     """Retorna (diagnostico_label, ibcs_status, color_hex) para cobertura %."""
-    if cob < 90.0:
-        return "Déficit (<90%)", "critical", "#ef4444"
-    if cob < 95.0:
-        return "Ajustado (90-94%)", "warning", "#f59e0b"
-    if cob <= 110.0:
-        return "En Meta (95-110%)", "optimal", "#10b981"
-    return "Superávit (>110%)", "optimal", "#3b82f6"
+    from app.core.normalizers import clasificar_cobertura_ibcs_meta
+
+    meta = clasificar_cobertura_ibcs_meta(cob)
+    return meta["diagnostico"], meta["status"], meta["color_hex"]
 
 
 def _obtener_m03_base(db: Session) -> dict:
@@ -1305,7 +1313,8 @@ def get_m03_balance(
         plan_orig_v = float(plan_orig_map.get(sem, 0.0))
         brecha_v = oferta_tot - plan_v
         cob_v = (oferta_tot * 100.0 / plan_v) if plan_v > 0 else 100.0
-        _, _, cob_clr = _clasificar_cobertura_ibcs(cob_v)
+        from app.core.normalizers import clasificar_cobertura_ibcs_meta
+        meta_ibcs = clasificar_cobertura_ibcs_meta(cob_v)
         serie_semanal.append({
             "semana": f"S{sem}",
             "semana_num": sem,
@@ -1320,7 +1329,9 @@ def get_m03_balance(
             "plan_original": round(plan_orig_v, 0),
             "brecha": round(brecha_v, 0),
             "cobertura_pct": round(cob_v, 1),
-            "color_ibcs": cob_clr,
+            "color_ibcs": meta_ibcs["color_hex"],
+            "semantic_role": meta_ibcs["semantic_role"],
+            "ibcs_tier": meta_ibcs["ibcs_tier"],
         })
 
     total_oferta = sum(x["oferta_total"] for x in serie_semanal)
@@ -1331,6 +1342,19 @@ def get_m03_balance(
     for c in cols_ok:
         df_mat_var[c] = pd.to_numeric(df_mat_var[c], errors="coerce").fillna(0).round(0).astype(int)
     df_mat_var["Total"] = df_mat_var[cols_ok].sum(axis=1) if cols_ok else 0
+
+    from app.core.config_provider import get_config
+    from app.core.normalizers import build_goal_line, build_inv_policy
+
+    cfg = get_config(db)
+    umb_cob = round(float(cfg.get_umbral_cumplimiento_pct() or 95.0), 1)
+    techo_sobrecupo = round(100.0 + max(0.0, float(cfg.get_tolerancia_sobrecupo_pct() or 0.0)), 1)
+    goal_lines = [
+        build_goal_line("cobertura_min_optima", "Piso Cobertura Óptima", umb_cob, "%", "min", "cobertura"),
+        build_goal_line("cobertura_objetivo", "Meta Equilibrio (100%)", 100.0, "%", "base", "cobertura"),
+        build_goal_line("cobertura_techo_sobrecupo", "Techo Sobrecupo", techo_sobrecupo, "%", "cap", "cobertura"),
+        build_goal_line("brecha_cero", "Punto de Equilibrio", 0.0, "tallos", "base", "brecha_semanal"),
+    ]
 
     return _clean_val({
         "horizonte": len(cols_ok),
@@ -1345,6 +1369,8 @@ def get_m03_balance(
         "gobernanza": gobernanza,
         "serie_semanal": serie_semanal,
         "matriz_variedades": df_mat_var,
+        "goal_lines": goal_lines,
+        "inv_policy": build_inv_policy(db=db),
     })
 
 
@@ -1422,7 +1448,8 @@ def get_m03_brechas(
         tot_pl += pl_v
         dif_v = of_v - pl_v
         cob = round((of_v * 100.0 / pl_v), 1) if pl_v > 0 else 100.0
-        diag, row_status, _ = _clasificar_cobertura_ibcs(cob)
+        from app.core.normalizers import clasificar_cobertura_ibcs_meta
+        meta_row = clasificar_cobertura_ibcs_meta(cob)
         if cob < 90.0:
             cnt_def += 1
         elif cob < 95.0:
@@ -1439,12 +1466,14 @@ def get_m03_brechas(
             "Plan": pl_v,
             "Diferencia": dif_v,
             "Cobertura_Pct": cob,
-            "Diagnostico": diag,
-            "status": row_status,
+            "Diagnostico": meta_row["diagnostico"],
+            "status": meta_row["status"],
+            "semantic_role": meta_row["semantic_role"],
+            "ibcs_tier": meta_row["ibcs_tier"],
         })
     rows.sort(key=lambda x: x["Diferencia"])
     tot_cob = round((tot_of * 100.0 / tot_pl), 1) if tot_pl > 0 else 100.0
-    tot_diag, tot_status, _ = _clasificar_cobertura_ibcs(tot_cob)
+    tot_meta = clasificar_cobertura_ibcs_meta(tot_cob)
     return _clean_val({
         "kpis": {
             "deficit": cnt_def,
@@ -1458,8 +1487,10 @@ def get_m03_brechas(
             "plan": round(tot_pl, 0),
             "diferencia": round(tot_of - tot_pl, 0),
             "cobertura_pct": tot_cob,
-            "diagnostico": tot_diag,
-            "status": tot_status,
+            "diagnostico": tot_meta["diagnostico"],
+            "status": tot_meta["status"],
+            "semantic_role": tot_meta["semantic_role"],
+            "ibcs_tier": tot_meta["ibcs_tier"],
         },
         "flores": flores_disp,
         "colores": colores_disp,

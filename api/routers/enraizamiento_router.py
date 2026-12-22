@@ -67,6 +67,17 @@ def get_enraizamiento(db: Session = Depends(get_db)):
         "estado": r.estado,
     } for r in rows[:120]]
 
+    from app.core.normalizers import build_goal_line
+
+    cfg = get_config(db)
+    umb_enr = round(float(cfg.get_umbral_cumplimiento_pct() or 95.0), 1)
+    cap_cama = float((cfg.get_constantes_enraizamiento() or {}).get("cap_cama", 5200))
+    goal_lines = [
+        build_goal_line("cumplimiento_minimo", "Cumplimiento Mínimo S&OP", umb_enr, "%", "min", "enraizamiento"),
+        build_goal_line("cumplimiento_objetivo", "Meta Ejecución Plan", 100.0, "%", "base", "enraizamiento"),
+        build_goal_line("capacidad_cama_esquejes", "Capacidad Estándar por Cama", cap_cama, "esquejes", "cap", "enraizamiento"),
+    ]
+
     payload = _clean_val({
         "kpis": {
             "total_registros": len(rows),
@@ -76,6 +87,7 @@ def get_enraizamiento(db: Session = Depends(get_db)):
         },
         "por_semana": sorted(por_semana.values(), key=lambda x: x["semana"])[-12:],
         "detalle": detalle,
+        "goal_lines": goal_lines,
     })
     with _ENRAIZAMIENTO_LOCK:
         _ENRAIZAMIENTO_CACHE["summary"] = (time.monotonic(), payload)

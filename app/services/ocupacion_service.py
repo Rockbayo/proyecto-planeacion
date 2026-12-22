@@ -713,6 +713,12 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
 
 _CACHE_OCUPACION_DICT = {}
 
+
+def limpiar_cache_ocupacion() -> None:
+    """Invalida el caché en memoria de disponibilidad semanal de camas."""
+    global _CACHE_OCUPACION_DICT
+    _CACHE_OCUPACION_DICT = {}
+
 def consultar_camas_disponibles_campo(semana_siembra: str, db: Session = None, refrescar_cache: bool = False) -> dict:
     """
     Retorna la disponibilidad física de camas en campo para una semana de siembra específica.

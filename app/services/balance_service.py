@@ -94,17 +94,22 @@ def obtener_resumen_temporadas_plan_maestro(
     plan_res = obtener_serie_plan_maestro_52w(db, todas_sems, df_plan=df_plan)
     serie_p = plan_res["serie_plan"]
 
+    from app.core.normalizers import clasificar_cobertura_ibcs_meta
+
     out = {}
     for nombre, sems in ventanas.items():
         cols_ok = [s for s in sems if df_fc is not None and not df_fc.empty and s in df_fc.columns]
         oferta = float(df_fc[cols_ok].sum().sum()) if cols_ok else 0.0
         plan = float(sum(serie_p.get(s, 0.0) for s in sems))
         cob = (oferta / plan * 100.0) if plan > 0 else 100.0
+        meta_ibcs = clasificar_cobertura_ibcs_meta(cob)
         out[nombre] = {
             "semanas": sems,
             "oferta": oferta,
             "plan": plan,
             "cobertura_pct": round(cob, 2),
             "diferencia": oferta - plan,
+            "semantic_role": meta_ibcs["semantic_role"],
+            "ibcs_tier": meta_ibcs["ibcs_tier"],
         }
     return out

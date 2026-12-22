@@ -69,6 +69,9 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         raise HTTPException(status_code=404, detail="No hay sedes configuradas en el sistema.")
     g = gc.gobernanza
 
+    from app.core.normalizers import CANONICAL_V2_VOCABULARY, obtener_preferencias_tema
+
+    theme_prefs = obtener_preferencias_tema()
     brand_dict = {
         "razon_social": b.razon_social,
         "nombre_comercial": b.nombre_comercial,
@@ -83,26 +86,36 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         "unidad_propagacion": b.unidad_propagacion,
         "unidad_cosecha": b.unidad_cosecha,
         "unidad_envase": b.unidad_envase,
+        "brand_accent_locked": True,
+        "theme_mode": theme_prefs["theme_mode"],
+        "palette": theme_prefs["palette"],
     }
-    cultivos_list = [{
-        "id": c.id,
-        "nombre": c.nombre,
-        "color_hex": c.color_hex,
-        "activa": bool(c.activa),
-        "densidad_estandar": float(c.densidad_estandar or 5200),
-        "densidad_ponderada_plantas": float(c.densidad_ponderada_plantas or 4639),
-        "densidad_ponderada_esquejes": float(c.densidad_ponderada_esquejes or 4871),
-        "cavidades_por_bandeja": int(c.cavidades_por_bandeja or 112),
-        "bandejas_por_cama": float(c.bandejas_por_cama or 46),
-        "dias_ciclo": int(c.dias_ciclo or 84),
-        "semanas_a_cosecha": int(c.semanas_a_cosecha or 11),
-        "dia_pico": int(c.dia_pico or 70),
-        "dias_desbotone": int(c.dias_desbotone or 35),
-        "semanas_enraizamiento": int(c.semanas_enraizamiento or 3),
-        "alpha_calibrado": float(c.alpha_calibrado or 1.0),
-        "num_ciclos_calibrado": int(c.num_ciclos_calibrado or 6),
-        "wape_pct": float(c.wape_pct) if c.wape_pct is not None else None,
-    } for c in db.query(EspecieCultivoConfig).order_by(EspecieCultivoConfig.id.asc()).all()]
+    from app.core.normalizers import resolver_semantic_role_especie
+
+    cultivos_list = []
+    for c in db.query(EspecieCultivoConfig).order_by(EspecieCultivoConfig.id.asc()).all():
+        sem_role, ibcs_tier = resolver_semantic_role_especie(c.nombre, bool(c.activa))
+        cultivos_list.append({
+            "id": c.id,
+            "nombre": c.nombre,
+            "color_hex": c.color_hex,
+            "semantic_role": sem_role,
+            "ibcs_tier": ibcs_tier,
+            "activa": bool(c.activa),
+            "densidad_estandar": float(c.densidad_estandar or 5200),
+            "densidad_ponderada_plantas": float(c.densidad_ponderada_plantas or 4639),
+            "densidad_ponderada_esquejes": float(c.densidad_ponderada_esquejes or 4871),
+            "cavidades_por_bandeja": int(c.cavidades_por_bandeja or 112),
+            "bandejas_por_cama": float(c.bandejas_por_cama or 46),
+            "dias_ciclo": int(c.dias_ciclo or 84),
+            "semanas_a_cosecha": int(c.semanas_a_cosecha or 11),
+            "dia_pico": int(c.dia_pico or 70),
+            "dias_desbotone": int(c.dias_desbotone or 35),
+            "semanas_enraizamiento": int(c.semanas_enraizamiento or 3),
+            "alpha_calibrado": float(c.alpha_calibrado or 1.0),
+            "num_ciclos_calibrado": int(c.num_ciclos_calibrado or 6),
+            "wape_pct": float(c.wape_pct) if c.wape_pct is not None else None,
+        })
 
     sede_dict = {
         "codigo": s0.codigo,
@@ -233,6 +246,10 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
             "total_siembras": db.query(Siembra).count(),
             "total_pedidos": db.query(PedidoConsolidado).count(),
         },
+        "theme_preferences": {
+            **theme_prefs,
+            "vocabulary": CANONICAL_V2_VOCABULARY,
+        },
     })
     with _ADMIN_LOCK:
         _PARAMETRIZACION_CACHE[cache_key] = (time.monotonic(), payload)
@@ -243,6 +260,7 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
 def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.models.config_models import TenantBrandConfig
     from app.core.cache_manager import invalidate_all_sop_caches
+    from app.core.normalizers import guardar_preferencias_tema, obtener_preferencias_tema
     from app.services.auditoria_service import registrar_evento_auditoria
 
     b = db.query(TenantBrandConfig).first()
@@ -255,16 +273,33 @@ def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depe
     ):
         if k in payload and payload[k] is not None:
             setattr(b, k, str(payload[k]))
+    prefs = (
+        guardar_preferencias_tema(payload.get("theme_mode"), payload.get("palette"))
+        if ("theme_mode" in payload or "palette" in payload)
+        else obtener_preferencias_tema()
+    )
     db.commit()
     invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), f"Actualización Identidad y Marca ({b.nombre_comercial})")
-    return _clean_val({"ok": True})
+    return _clean_val({"ok": True, **prefs})
+
+
+@router.post("/api/parametrizacion/tema")
+def post_parametrizacion_tema(payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.core.normalizers import guardar_preferencias_tema
+
+    prefs = guardar_preferencias_tema(payload.get("theme_mode"), payload.get("palette"))
+    invalidate_all_sop_caches()
+    return _clean_val({"ok": True, **prefs})
 
 
 @router.get("/api/brand")
 def get_public_brand(db: Session = Depends(get_db)):
     from app.models.config_models import SedeConfig, TenantBrandConfig
+    from app.core.normalizers import obtener_preferencias_tema
 
+    prefs = obtener_preferencias_tema()
     b = db.query(TenantBrandConfig).first()
     sedes_map = {}
     try:
@@ -273,7 +308,7 @@ def get_public_brand(db: Session = Depends(get_db)):
     except Exception:
         pass
     if not b:
-        return {"razon_social": "Empresa", "nombre_comercial": "Sede Principal", "app_title": "Planning S&OP", "app_subtitle": "Enterprise", "monogram": "SP", "logo_disponible": False, "logo_url": "", "sedes_map": sedes_map}
+        return {"razon_social": "Empresa", "nombre_comercial": "Sede Principal", "app_title": "Planning S&OP", "app_subtitle": "Enterprise", "monogram": "SP", "logo_disponible": False, "logo_url": "", "sedes_map": sedes_map, **prefs}
     resolved_logo = _resolve_logo_path(b.logo_path)
     has_logo = bool(resolved_logo)
     ver = int(os.path.getmtime(resolved_logo)) if resolved_logo else 0
@@ -286,6 +321,7 @@ def get_public_brand(db: Session = Depends(get_db)):
         "logo_disponible": has_logo,
         "logo_url": f"/api/parametrizacion/logo?v={ver}" if has_logo else "",
         "sedes_map": sedes_map,
+        **prefs,
     })
 
 

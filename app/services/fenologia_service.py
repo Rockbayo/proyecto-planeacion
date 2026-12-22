@@ -35,6 +35,13 @@ logger = logging.getLogger(__name__)
 _CACHE_GDD_REQUERIMIENTOS: Dict[str, Any] = {}
 _CACHE_CLIMA_SERIES: Dict[str, Any] = {}
 
+
+def limpiar_cache_fenologia() -> None:
+    """Invalida los cachés en memoria de GDD y series climáticas."""
+    global _CACHE_GDD_REQUERIMIENTOS, _CACHE_CLIMA_SERIES
+    _CACHE_GDD_REQUERIMIENTOS = {}
+    _CACHE_CLIMA_SERIES = {}
+
 GDD_DIARIO_NORMAL_DEFAULT = 4.35  # Climatología promedio histórica de Chía (Base 10°C)
 
 

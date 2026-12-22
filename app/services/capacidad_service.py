@@ -250,12 +250,23 @@ def obtener_capacidad_base(db: Session) -> dict:
 
 
 def obtener_catalogo_capacidad(db: Session, bloque: Optional[str] = None) -> dict:
+    from app.core.normalizers import build_goal_line, build_inv_policy
+
     base = obtener_capacidad_base(db)
     df_maestro = base["df_maestro"]
     if bloque and isinstance(df_maestro, pd.DataFrame) and not df_maestro.empty and "Bloque" in df_maestro.columns:
         df_cat = df_maestro[df_maestro["Bloque"].astype(str) == str(bloque)]
     else:
         df_cat = df_maestro
+    res_m = base["resumen_maestro"] or {}
+    occ_f = base["ocupacion_fisica"] or {}
+    goal_lines = [
+        build_goal_line("cap_actual", "Techo Operativo Actual", float(res_m.get("camas_comerciales_actual") or occ_f.get("capacidad_camas") or 0), "camas", "cap", "capacidad_52w"),
+        build_goal_line("cap_post_corte", "Techo Post-Corte", float(res_m.get("camas_comerciales_reducida") or occ_f.get("capacidad_camas") or 0), "camas", "cap", "capacidad_52w"),
+        build_goal_line("occ_optima_min", "Ocupación Mínima Óptima", round(float(occ_f.get("ocupacion_min_optima_pct") or 85.0), 1), "%", "min", "ocupacion"),
+        build_goal_line("occ_optima_max", "Ocupación Máxima Óptima", round(float(occ_f.get("ocupacion_max_optima_pct") or 95.0), 1), "%", "cap", "ocupacion"),
+        build_goal_line("camas_inv", "Camas Dedicadas INV", round(float(occ_f.get("camas_inv_ocupadas") or 0.0), 1), "camas", "inv", "ocupacion"),
+    ]
     return {
         "semana_actual": base["semana_actual"],
         "ocupacion_fisica": base["ocupacion_fisica"],
@@ -267,6 +278,8 @@ def obtener_catalogo_capacidad(db: Session, bloque: Optional[str] = None) -> dic
         "ocupacion_52w": base["ocupacion_52w"],
         "catalogo_camas": df_cat,
         "total_catalogo": len(df_cat) if isinstance(df_cat, pd.DataFrame) else 0,
+        "goal_lines": goal_lines,
+        "inv_policy": build_inv_policy(ocupacion_fisica=occ_f),
     }
 
 
