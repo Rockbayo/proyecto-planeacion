@@ -119,8 +119,11 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
             <div class="cat-head" style="margin-bottom: 8px;">
               <div>
                 <h3 class="card-title">Apariencia y Paleta de Gráficas</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Selecciona la paleta cromática agro-IBCS aplicada en vivo a todas las gráficas (guardada en este navegador)</p>
+                <p class="card-sub" style="margin-bottom: 0;">Selecciona la paleta cromática agro-IBCS aplicada en vivo a todas las gráficas (sincronizada con el servidor)</p>
               </div>
+              @if (api.brandAccentLocked()) {
+                <app-status-badge label="Acento INGOR bloqueado" status="sealed" [dot]="true" />
+              }
             </div>
             <div class="palettes-grid">
               @for (p of paletas; track p.id) {
@@ -164,7 +167,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                 <tbody>
                   @for (c of d.cultivos; track c.id) {
                     <tr class="click-row" [class.sel-row]="cultivoEdit.nombre === c.nombre" (click)="seleccionarCultivo(c)">
-                      <td><app-status-badge [label]="c.activa ? 'Activa' : 'Inactiva'" [status]="c.activa ? 'optimal' : 'warning'" /></td>
+                      <td><app-status-badge [label]="c.activa ? 'Activa' : 'Inactiva'" [status]="c.ibcs_tier === 'inv' ? 'sealed' : (c.ibcs_tier === 'warn' || !c.activa ? 'warning' : (c.ibcs_tier === 'danger' ? 'critical' : 'optimal'))" /></td>
                       <td><strong>{{ c.nombre }}</strong></td>
                       <td class="num">{{ fmtInt(c.densidad_estandar) }}</td>
                       <td class="num">{{ fmtInt(c.densidad_ponderada_plantas) }}</td>

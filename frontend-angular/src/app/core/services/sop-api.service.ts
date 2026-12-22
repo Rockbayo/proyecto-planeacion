@@ -4,10 +4,12 @@ import { Observable, tap } from 'rxjs';
 import { ApiCacheService } from './api-cache.service';
 import { AuthService } from './auth.service';
 import {
+  AgroPalette,
   CapacidadOcupacionResponse,
   M01DashboardResponse,
   M02PrecisionResponse,
   M03BalanceResponse,
+  ThemeMode,
 } from '../models/sop.model';
 
 @Injectable({ providedIn: 'root' })
@@ -27,21 +29,32 @@ export class SopApiService {
   // Estado global de presentación (Signals)
   readonly sedeId = signal<string>('CH');
   readonly darkMode = signal<boolean>(SopApiService.readInitialDark());
-  readonly palette = signal<'salvia' | 'oliva' | 'botanica'>(SopApiService.readInitialPalette());
+  readonly palette = signal<AgroPalette>(SopApiService.readInitialPalette());
+  readonly brandAccentLocked = signal<boolean>(true);
+  readonly v2Vocabulary = signal<{ semantic_role: string[]; ibcs_tier: string[] } | null>(null);
   readonly brand = signal<any>(null);
+
+  private static normalizeThemeMode(val: unknown): ThemeMode {
+    const s = String(val ?? '').trim().toLowerCase();
+    return s === 'dark' ? 'dark' : 'light';
+  }
+
+  private static normalizePalette(val: unknown): AgroPalette {
+    const s = String(val ?? '').trim().toLowerCase();
+    return s === 'oliva' || s === 'botanica' ? s : 'salvia';
+  }
 
   private static readInitialDark(): boolean {
     try {
-      return localStorage.getItem(SopApiService.THEME_KEY) === 'dark';
+      return SopApiService.normalizeThemeMode(localStorage.getItem(SopApiService.THEME_KEY)) === 'dark';
     } catch {
       return false;
     }
   }
 
-  private static readInitialPalette(): 'salvia' | 'oliva' | 'botanica' {
+  private static readInitialPalette(): AgroPalette {
     try {
-      const saved = localStorage.getItem(SopApiService.PALETTE_KEY);
-      if (saved === 'salvia' || saved === 'oliva' || saved === 'botanica') return saved;
+      return SopApiService.normalizePalette(localStorage.getItem(SopApiService.PALETTE_KEY));
     } catch { /* ignore */ }
     return 'salvia';
   }
@@ -51,18 +64,51 @@ export class SopApiService {
     document.documentElement.setAttribute('data-palette', this.palette());
   }
 
-  setPalette(p: 'salvia' | 'oliva' | 'botanica'): void {
-    this.palette.set(p);
-    document.documentElement.setAttribute('data-palette', p);
+  private syncThemeFromBackend(prefs: any): void {
+    if (!prefs || typeof prefs !== 'object') return;
+    if ('brand_accent_locked' in prefs) {
+      this.brandAccentLocked.set(prefs.brand_accent_locked !== false);
+    }
+    if (prefs.vocabulary && typeof prefs.vocabulary === 'object') {
+      this.v2Vocabulary.set(prefs.vocabulary);
+    }
+    const hasLocalTheme = (() => { try { return Boolean(localStorage.getItem(SopApiService.THEME_KEY)); } catch { return false; } })();
+    const hasLocalPal = (() => { try { return Boolean(localStorage.getItem(SopApiService.PALETTE_KEY)); } catch { return false; } })();
+    if (!hasLocalTheme && prefs.theme_mode) {
+      const mode = SopApiService.normalizeThemeMode(prefs.theme_mode);
+      this.darkMode.set(mode === 'dark');
+      document.documentElement.setAttribute('data-theme', mode);
+    }
+    if (!hasLocalPal && prefs.palette) {
+      const pal = SopApiService.normalizePalette(prefs.palette);
+      this.palette.set(pal);
+      document.documentElement.setAttribute('data-palette', pal);
+    }
+  }
+
+  private persistThemeToBackend(themeMode: ThemeMode, palette: AgroPalette): void {
+    if (!this.auth.token()) return;
+    this.http.post<any>(`${this.baseUrl}/parametrizacion/tema`, {
+      theme_mode: themeMode,
+      palette,
+    }).subscribe({ error: () => {} });
+  }
+
+  setPalette(p: AgroPalette): void {
+    const pal = SopApiService.normalizePalette(p);
+    this.palette.set(pal);
+    document.documentElement.setAttribute('data-palette', pal);
     try {
-      localStorage.setItem(SopApiService.PALETTE_KEY, p);
+      localStorage.setItem(SopApiService.PALETTE_KEY, pal);
     } catch { /* ignore */ }
+    this.persistThemeToBackend(this.darkMode() ? 'dark' : 'light', pal);
   }
 
   loadBrand(): void {
     this.cachedGet<any>(`${this.baseUrl}/brand`).subscribe({
       next: b => {
         this.brand.set(b);
+        this.syncThemeFromBackend(b);
         if (b) {
           const company = b.nombre_comercial || b.razon_social || 'TerraPlan';
           const appTitle = b.app_title || 'Agro-S&OP Intelligence';
@@ -75,11 +121,13 @@ export class SopApiService {
 
   toggleTheme(): void {
     const next = !this.darkMode();
+    const mode: ThemeMode = next ? 'dark' : 'light';
     this.darkMode.set(next);
-    document.documentElement.setAttribute('data-theme', next ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme', mode);
     try {
-      localStorage.setItem(SopApiService.THEME_KEY, next ? 'dark' : 'light');
+      localStorage.setItem(SopApiService.THEME_KEY, mode);
     } catch {}
+    this.persistThemeToBackend(mode, this.palette());
   }
 
   getM01Dashboard(horizonte = 52, anio?: string, temporada?: string): Observable<M01DashboardResponse> {
@@ -409,7 +457,9 @@ export class SopApiService {
 
   getParametrizacion(sede?: string): Observable<any> {
     const qs = sede ? `?sede=${encodeURIComponent(sede)}` : '';
-    return this.cachedGet<any>(`${this.baseUrl}/parametrizacion${qs}`);
+    return this.cachedGet<any>(`${this.baseUrl}/parametrizacion${qs}`).pipe(
+      tap((res) => this.syncThemeFromBackend(res?.theme_preferences || res?.brand)),
+    );
   }
 
   guardarIdentidadParam(payload: Record<string, any>): Observable<any> {

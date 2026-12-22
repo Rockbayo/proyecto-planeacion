@@ -6,7 +6,7 @@ import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M01DashboardResponse } from '../../core/models/sop.model';
-import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt, withAlpha } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, withAlpha } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 
 @Component({
@@ -609,8 +609,9 @@ export class DashboardSopComponent implements OnInit {
     }
 
     const s = this.serieFiltrada();
+    const glPlanProm = (d.goal_lines || []).find((g) => g.id === 'plan_maestro_promedio');
     const yrIdx = s.findIndex((x, i) => i > 0 && x.semana_num.slice(0, 4) !== s[i - 1].semana_num.slice(0, 4));
-    const yrMark = yrIdx > 0 ? [{
+    const yrMark: any[] = yrIdx > 0 ? [{
       xAxis: yrIdx,
       label: {
         formatter: s[yrIdx].semana_num.slice(0, 4),
@@ -625,6 +626,13 @@ export class DashboardSopComponent implements OnInit {
       },
       lineStyle: this.yrMarkLineStyle(dark, theme.tpCap),
     }] : [];
+    if (glPlanProm && glPlanProm.value > 0) {
+      yrMark.push({
+        yAxis: glPlanProm.value,
+        label: { show: false },
+        lineStyle: goalLineStyleForKind(glPlanProm.kind, withAlpha(theme.tpCap, 0.45)),
+      });
+    }
 
     // Franjas de temporadas configuradas con índice entero exacto + padding ±bw/2 (evita redondeo OrdinalScale de x.5)
     interface SeasonBand {

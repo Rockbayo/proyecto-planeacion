@@ -43,6 +43,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <button type="button" [class.active]="tab() === 'conciliacion'" (click)="selectTab('conciliacion')">Conciliación Neta</button>
         </div>
         <div class="tab-tools">
+          @if (d.inv_policy; as inv) {
+            <span class="tabular-nums" style="font-size:11px; color:var(--apex-muted-fg);" title="Camas dedicadas a investigación incluidas en oferta y excluidas de techo comercial">
+              Fís.: <strong>{{ fmtInt(inv.beds_physical) }}</strong> · Com.: <strong>{{ fmtInt(inv.beds_commercial) }}</strong> · INV: <strong>{{ fmtInt(inv.beds_inv) }}</strong>
+            </span>
+          }
           <select class="apex-select" [ngModel]="corteBase()" (ngModelChange)="cambiarCorte($event)">
             @for (c of d.cortes_disponibles || []; track c) {
               <option [value]="c.split(' ')[0]">{{ c }}</option>

@@ -1,4 +1,35 @@
 export type IbcsStatus = 'optimal' | 'warning' | 'critical' | 'sealed' | 'neutral';
+export type IbcsTier = 'ok' | 'warn' | 'danger' | 'neutral' | 'inv';
+export type GoalLineKind = 'base' | 'min' | 'cap' | 'stretch' | 'inv';
+export type ThemeMode = 'light' | 'dark';
+export type AgroPalette = 'salvia' | 'oliva' | 'botanica';
+
+export interface GoalLineItem {
+  id: string;
+  label: string;
+  value: number;
+  unit: string;
+  kind: GoalLineKind;
+  scope: string;
+}
+
+export interface InvPolicy {
+  beds_physical: number;
+  beds_commercial: number;
+  beds_inv: number;
+  included_in_supply_forecast: boolean;
+  excluded_from_commercial_cap: boolean;
+}
+
+export interface ThemePreferences {
+  theme_mode: ThemeMode;
+  palette: AgroPalette;
+  brand_accent_locked: boolean;
+  vocabulary?: {
+    semantic_role: string[];
+    ibcs_tier: string[];
+  };
+}
 
 export interface SerieSemanalItem {
   semana: string;
@@ -19,6 +50,9 @@ export interface SerieSemanalItem {
   mes?: string;
   brecha: number;
   cobertura_pct: number;
+  color_ibcs?: string;
+  semantic_role?: string;
+  ibcs_tier?: IbcsTier;
 }
 
 export interface MixFlorItem {
@@ -133,6 +167,7 @@ export interface M01DashboardResponse {
   }[];
   mix_flores: MixFlorItem[];
   cobertura_4w: Cobertura4wItem[];
+  goal_lines?: GoalLineItem[];
   per4_actual?: {
     semana_objetivo: string;
     semana_corte: string | null;
@@ -185,6 +220,8 @@ export interface M03BalanceResponse {
   serie_semanal: SerieSemanalItem[];
   matriz_riesgo: Record<string, any>;
   matriz_variedades?: any[];
+  goal_lines?: GoalLineItem[];
+  inv_policy?: InvPolicy;
 }
 
 export interface CapacidadOcupacionResponse {
@@ -223,4 +260,6 @@ export interface CapacidadOcupacionResponse {
   ocupacion_52w: any[];
   catalogo_camas: any[];
   total_catalogo: number;
+  goal_lines?: GoalLineItem[];
+  inv_policy?: InvPolicy;
 }

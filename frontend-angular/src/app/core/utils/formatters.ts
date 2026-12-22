@@ -211,7 +211,36 @@ export const GOAL_LINE_STYLES = {
   min: (color: string) => ({ color, width: 1.75, type: [8, 4] as number[] }),
   cap: (color: string) => ({ color, width: 1.5, type: [6, 3, 2, 3] as number[] }),
   stretch: (color: string) => ({ color, width: 1.25, type: [3, 3] as number[] }),
+  inv: (color: string) => ({ color, width: 1.5, type: [4, 4] as number[] }),
 };
+
+export function goalLineStyleForKind(kind: string | undefined, color: string) {
+  if (kind === 'min') return GOAL_LINE_STYLES.min(color);
+  if (kind === 'cap') return GOAL_LINE_STYLES.cap(color);
+  if (kind === 'stretch') return GOAL_LINE_STYLES.stretch(color);
+  if (kind === 'inv') return GOAL_LINE_STYLES.inv(color);
+  return GOAL_LINE_STYLES.base(color);
+}
+
+export function resolveIbcsColor(
+  item: { ibcs_tier?: string; semantic_role?: string; color_ibcs?: string; cobertura_pct?: number },
+  theme: { tpPrimary: string; tpSecondary: string; tpWarn: string; tpDanger: string; tpCap?: string },
+): string {
+  const role = String(item.semantic_role || '').toLowerCase();
+  const tier = String(item.ibcs_tier || '').toLowerCase();
+  if (role === 'deficit' || tier === 'danger') return theme.tpDanger;
+  if (role === 'tight' || tier === 'warn') return theme.tpWarn;
+  if (role === 'surplus') return theme.tpSecondary;
+  if (role === 'target' || tier === 'ok') return theme.tpPrimary;
+  if (tier === 'inv' || tier === 'neutral') return theme.tpCap || theme.tpSecondary;
+
+  const cob = Number(item.cobertura_pct ?? 100);
+  const legacy = String(item.color_ibcs || '').toLowerCase();
+  if (legacy === '#ef4444' || cob < 90) return theme.tpDanger;
+  if (legacy === '#f59e0b' || cob < 95) return theme.tpWarn;
+  if (legacy === '#3b82f6' || cob > 110) return theme.tpSecondary;
+  return theme.tpPrimary;
+}
 
 export function crispLabelPill(dark: boolean, color?: string): Record<string, any> {
   return {

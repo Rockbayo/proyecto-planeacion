@@ -7,7 +7,7 @@ import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
-import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, goalLineStyleForKind } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -1003,7 +1003,8 @@ export class EnraizamientoComponent implements OnInit {
     this.api.palette();
     if (!d) return {};
     const rows = d.por_semana || [];
-    const { axisClr, gridClr, plan, positive, yAxisFormatCompact } = chartTheme(dark);
+    const { axisClr, gridClr, plan, positive, tpCap, yAxisFormatCompact } = chartTheme(dark);
+    const glCapCama = (d.goal_lines || []).find((g: any) => g.id === 'capacidad_cama_esquejes');
     return {
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr } },
@@ -1011,7 +1012,19 @@ export class EnraizamientoComponent implements OnInit {
       xAxis: { type: 'category', data: rows.map((x: any) => x.semana), axisLabel: { color: axisClr } },
       yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: yAxisFormatCompact }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
-        { name: 'Programado', type: 'bar', itemStyle: { color: plan, borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Math.round(Number(p.value || 0) / 1000)}k` }, data: rows.map((x: any) => Math.round(Number(x.programados ?? 0))) },
+        {
+          name: 'Programado', type: 'bar', itemStyle: { color: plan, borderRadius: [4, 4, 0, 0] },
+          label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Math.round(Number(p.value || 0) / 1000)}k` },
+          data: rows.map((x: any) => Math.round(Number(x.programados ?? 0))),
+          ...(glCapCama ? {
+            markLine: {
+              symbol: 'none', silent: true, animation: false,
+              label: { show: false },
+              lineStyle: goalLineStyleForKind(glCapCama.kind, tpCap),
+              data: [{ yAxis: glCapCama.value }],
+            },
+          } : {}),
+        },
         { name: 'Real', type: 'bar', itemStyle: { color: positive, borderRadius: [4, 4, 0, 0] }, label: { show: true, position: 'top', color: axisClr, fontSize: 9.5, formatter: (p: any) => `${Math.round(Number(p.value || 0) / 1000)}k` }, data: rows.map((x: any) => Math.round(Number(x.reales ?? 0))) },
       ],
     };

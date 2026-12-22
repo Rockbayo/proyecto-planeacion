@@ -6,7 +6,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
-import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, toCsvRow } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, goalLineStyleForKind, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -73,6 +73,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <button type="button" [class.active]="tab() === 'siembra'" (click)="abrirTabSiembra()">Siembra Actual &amp; Cédulas</button>
         </div>
         <div class="tab-tools">
+          @if (d.inv_policy; as inv) {
+            <span class="tab-meta tabular-nums" title="Camas dedicadas a investigación incluidas en oferta y excluidas del techo comercial">
+              Fís.: <strong>{{ fmtDec1(inv.beds_physical) }}</strong> · Com.: <strong>{{ fmtDec1(inv.beds_commercial) }}</strong> · INV: <strong>{{ fmtDec1(inv.beds_inv) }}</strong>
+            </span>
+          }
           <button type="button" class="apex-btn" (click)="abrirBloque07()" title="Registrar siembras manuales en Bloque 07 (8 camas adicionales)">
             Bloque 07 (8 camas)
           </button>
@@ -730,7 +735,7 @@ export class CapacidadOcupacionComponent implements OnInit {
             };
           }),
         },
-        { name: 'Techo Operativo', type: 'line', symbol: 'none', lineStyle: GOAL_LINE_STYLES.cap(tpCap), data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= (d.resumen_maestro.semana_corte_num || 202648) ? techoPost : techoAct)) },
+        { name: 'Techo Operativo', type: 'line', symbol: 'none', lineStyle: goalLineStyleForKind((d.goal_lines || []).find(g => g.id === 'cap_actual')?.kind || 'cap', tpCap), data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= (d.resumen_maestro.semana_corte_num || 202648) ? ((d.goal_lines || []).find(g => g.id === 'cap_post_corte')?.value ?? techoPost) : ((d.goal_lines || []).find(g => g.id === 'cap_actual')?.value ?? techoAct))) },
       ],
     };
   });

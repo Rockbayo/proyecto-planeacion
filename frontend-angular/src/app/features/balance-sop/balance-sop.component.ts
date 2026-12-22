@@ -5,7 +5,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, normalizeColorLabel, resolveIbcsColor, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -78,7 +78,15 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
 
           <div class="apex-card ibcs-strip-card">
             <div class="ibcs-head">
-              <div><h3>Brecha Semanal IBCS (Cobertura y Riesgo Comercial)</h3></div>
+              <div>
+                <h3>Brecha Semanal IBCS (Cobertura y Riesgo Comercial)</h3>
+                @if (d.inv_policy; as inv) {
+                  <span class="inv-strip tabular-nums">
+                    Camas: <strong>{{ fmtInt(inv.beds_physical) }}</strong> fís. · <strong>{{ fmtInt(inv.beds_commercial) }}</strong> com. · <strong>{{ fmtInt(inv.beds_inv) }}</strong> INV
+                    @if (inv.excluded_from_commercial_cap) { (excluido de techo) }
+                  </span>
+                }
+              </div>
               <div class="legend">
                 <span class="leg-item"><i class="sw" style="background:var(--tp-state-danger)"></i> &lt;90% Déficit</span>
                 <span class="leg-item"><i class="sw" style="background:var(--tp-state-warn)"></i> 90–94% Ajustado</span>
@@ -311,6 +319,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; flex-wrap: wrap;
       h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
     }
+    .inv-strip { display: block; margin-top: 2px; font-size: 11px; color: var(--apex-muted-fg); }
     .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--apex-muted-fg); }
     .leg-item { display: inline-flex; align-items: center; gap: 5px; }
     .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
@@ -569,15 +578,10 @@ export class BalanceSopComponent implements OnInit {
     this.api.palette();
     if (!d) return {};
     const s = d.serie_semanal || [];
-    const { axisClr, gridClr, tpPrimary, tpSecondary, tpWarn, tpDanger, yAxisFormatCompact } = chartTheme(dark);
-    const ibcsColor = (x: any): string => {
-      const c = String(x.color_ibcs || '').toLowerCase();
-      const cob = Number(x.cobertura_pct ?? 100);
-      if (c === '#ef4444' || cob < 90) return tpDanger;
-      if (c === '#f59e0b' || cob < 95) return tpWarn;
-      if (c === '#3b82f6' || cob > 110) return tpSecondary;
-      return tpPrimary;
-    };
+    const theme = chartTheme(dark);
+    const { axisClr, gridClr, yAxisFormatCompact } = theme;
+    const glZero = (d.goal_lines || []).find((g: any) => g.id === 'brecha_cero');
+    const ibcsColor = (x: any): string => resolveIbcsColor(x, theme);
     const gapLabelIdx = new Set<number>();
     const byAbsGap = s.map((x: any, i: number) => ({ v: Math.abs(Number(x.brecha || 0)), i })).sort((a: any, b: any) => b.v - a.v);
     for (const item of byAbsGap) {
@@ -619,7 +623,7 @@ export class BalanceSopComponent implements OnInit {
           type: 'bar',
           barWidth: 3,
           data: s.map((x: any) => ({ value: x.brecha, itemStyle: { color: ibcsColor(x) } })),
-          markLine: { symbol: 'none', silent: true, animation: false, label: { show: false }, lineStyle: { color: axisClr, width: 1.2, type: 'solid' }, data: [{ yAxis: 0 }] },
+          markLine: { symbol: 'none', silent: true, animation: false, label: { show: false }, lineStyle: { ...goalLineStyleForKind(glZero?.kind, axisClr), width: 1.2 }, data: [{ yAxis: glZero?.value ?? 0 }] },
         },
         {
           name: 'Pin',
