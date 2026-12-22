@@ -1,12 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="TerraPlan S&amp;OP by INGOR">
   <rect width="1200" height="630" fill="#F8FAFC" />
   <rect x="48" y="48" width="1104" height="534" rx="24" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2" />
-  <rect x="96" y="108" width="84" height="84" rx="20" fill="#18202C" stroke="#0F766E" stroke-width="3" />
-  <path d="M114 134 H140 M127 134 V168" fill="none" stroke="#F8FAFC" stroke-width="7" stroke-linecap="round" />
-  <path d="M144 168 V134 H153 A11 11 0 0 1 153 156 H144" fill="none" stroke="#F8FAFC" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M148 148 Q148 140 158 140 Q158 148 148 148 Z" fill="#EA580C" />
-  <text x="96" y="276" font-family="Inter, system-ui, sans-serif" font-size="60" font-weight="700" letter-spacing="-1.5" fill="#18202C">TerraPlan S&amp;OP</text>
-  <text x="96" y="330" font-family="Inter, system-ui, sans-serif" font-size="26" font-weight="600" fill="#0F766E">Editorial Agro · Planeación de Ventas y Operaciones</text>
+  <g transform="translate(96, 108) scale(1.45)">
+    <path d="M 32 4 L 58 22 V 53 A 6 6 0 0 1 52 59 H 12 A 6 6 0 0 1 6 53 V 22 Z" fill="#0B2922" />
+    <path d="M 32 59 V 33" fill="none" stroke="#F8FAFC" stroke-width="4.4" stroke-linecap="butt" />
+    <path d="M 30 43 C 20 43 16 35 16 28 C 24 28 30 33 30 43 Z" fill="#F8FAFC" />
+    <path d="M 32 39 C 32 25 40 20 49 20 C 49 32 42 39 32 39 Z" fill="#EA580C" />
+  </g>
+  <text x="96" y="282" font-family="Inter, system-ui, sans-serif" font-size="62" font-weight="700" letter-spacing="-1.6" fill="#18202C">Terra<tspan fill="#0B2922">Plan</tspan> S&amp;OP</text>
+  <text x="96" y="336" font-family="Inter, system-ui, sans-serif" font-size="26" font-weight="600" fill="#0F766E">Planeación de Ventas y Operaciones Agroindustriales</text>
   <line x1="96" y1="450" x2="1104" y2="450" stroke="#E2E8F0" stroke-width="2" />
   <text x="96" y="505" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="700" letter-spacing="0.6" fill="#1E3A5F">INGOR</text>
   <circle cx="192" cy="498" r="5" fill="#EA580C" />

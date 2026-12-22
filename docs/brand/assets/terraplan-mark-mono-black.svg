@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="TerraPlan Monocromo Negro">
+  <mask id="cut">
+    <rect width="64" height="64" fill="white" />
+    <path d="M 32 59 V 33" stroke="black" stroke-width="4.4" />
+    <path d="M 30 43 C 20 43 16 35 16 28 C 24 28 30 33 30 43 Z" fill="black" />
+    <path d="M 32 39 C 32 25 40 20 49 20 C 49 32 42 39 32 39 Z" fill="black" stroke="black" stroke-width="1.2" />
+  </mask>
+  <path d="M 32 4 L 58 22 V 53 A 6 6 0 0 1 52 59 H 12 A 6 6 0 0 1 6 53 V 22 Z" fill="#18202C" mask="url(#cut)" />
+</svg>

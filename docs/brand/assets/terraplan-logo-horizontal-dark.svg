@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 72" role="img" aria-label="TerraPlan S&amp;OP">
+  <rect width="320" height="72" rx="12" fill="#0B2922" />
+  <g transform="translate(8, 4)">
+    <path d="M 32 4 L 58 22 V 53 A 6 6 0 0 1 52 59 H 12 A 6 6 0 0 1 6 53 V 22 Z" fill="#0B2922" stroke="#10B981" stroke-opacity="0.45" stroke-width="1.6" />
+    <path d="M 32 59 V 33" fill="none" stroke="#F8FAFC" stroke-width="4.4" stroke-linecap="butt" />
+    <path d="M 30 43 C 20 43 16 35 16 28 C 24 28 30 33 30 43 Z" fill="#F8FAFC" />
+    <path d="M 32 39 C 32 25 40 20 49 20 C 49 32 42 39 32 39 Z" fill="#EA580C" />
+  </g>
+  <text x="84" y="45" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="30" font-weight="700" letter-spacing="-0.8" fill="#F8FAFC">TerraPlan <tspan font-size="18" font-weight="600" fill="#10B981">S&amp;OP</tspan></text>
+</svg>
