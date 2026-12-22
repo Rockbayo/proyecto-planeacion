@@ -408,32 +408,6 @@ def post_enraizamiento_inventario_guardar(payload: dict = Body(...), db: Session
     return _clean_val({"ok": True, "compensado": fue_compensado, "resultado": res})
 
 
-@router.post("/api/enraizamiento/inventario/compensar")
-def post_enraizamiento_inventario_compensar(payload: dict = Body(...), db: Session = Depends(get_db)):
-    from app.services.enraizamiento_service import (
-        ejecutar_compensacion_inventario,
-        guardar_inventario_recepcion,
-        verificar_bloqueo_semana_anterior,
-    )
-
-    sem = str(payload.get("semana") or "").strip()
-    rows = payload.get("rows", [])
-    if not sem or not rows:
-        raise HTTPException(status_code=400, detail="Faltan semana o registros de inventario.")
-    bloq_ant, sem_ant_pend = verificar_bloqueo_semana_anterior(sem, db)
-    if bloq_ant:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Debes registrar y aprobar la ejecución de la semana {sem_ant_pend} antes de compensar el inventario de {sem}.",
-        )
-    df_inv = pd.DataFrame(rows)
-    df_comp, resumen = ejecutar_compensacion_inventario(df_inv, semana_enraizamiento=sem, absorber_excedentes_a_campo=True, db=db)
-    guardar_inventario_recepcion(df_comp, sem, db=db)
-    from app.core.cache_manager import invalidate_all_sop_caches
-    invalidate_all_sop_caches()
-    return _clean_val({"ok": True, "resumen": resumen})
-
-
 @router.post("/api/enraizamiento/plano/fijar")
 def post_enraizamiento_plano_fijar(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.services.enraizamiento_service import (

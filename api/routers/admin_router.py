@@ -13,10 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.models import PresupuestoProduccion, Siembra, Usuario, Variedad
 from app.services.auditoria_service import obtener_historial_auditoria
-from app.services.ocupacion_service import (
-    guardar_config_capacidad,
-    obtener_config_capacidad,
-)
+from app.services.ocupacion_service import obtener_config_capacidad
 from app.services.recepcion_diaria_service import (
     importar_siembras_historicas_excel,
 )
@@ -724,26 +721,6 @@ def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: S
         registrar_evento_auditoria(db, *_current_actor(), f"Actualización usuario '{u.username}': {', '.join(changes)}")
     invalidate_admin_caches()
     return _clean_val({"ok": True, "id": u.id, "rol": u.rol, "activo": bool(u.activo)})
-
-
-@router.post("/api/parametrizacion/capacidad")
-def post_parametrizacion_capacidad(payload: dict = Body(...), db: Session = Depends(get_db)):
-    from app.services.auditoria_service import registrar_evento_auditoria
-
-    cfg = obtener_config_capacidad(db=db)
-    meta = cfg.get("meta_finca", {})
-    for k in ("tallos_m2_anual", "ciclos_anuales_promedio", "ancho_cama_m", "largo_cama_m", "area_neta_cama_m2"):
-        if k in payload and payload[k] is not None:
-            meta[k] = float(payload[k])
-    cfg["meta_finca"] = meta
-    guardar_config_capacidad(cfg, db=db)
-    from app.core.cache_manager import invalidate_all_sop_caches
-    invalidate_all_sop_caches()
-    registrar_evento_auditoria(
-        db, *_current_actor(),
-        f"Actualización parámetros finca: {meta.get('tallos_m2_anual')} t/m², cama {meta.get('area_neta_cama_m2')} m²",
-    )
-    return _clean_val({"ok": True, "config_capacidad": obtener_config_capacidad(db=db)})
 
 
 @router.post("/api/parametrizacion/variedades/upload")
