@@ -21,7 +21,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
 
           <div class="hero-main">
             <div class="hero-brand-mark">
-              <app-terraplan-logo [size]="44" />
+              <img src="/assets/brand/terraplan/mark-square.png" alt="TerraPlan" width="44" height="44" style="border-radius: 10px; flex-shrink: 0;" />
               <div>
                 <h1 class="hero-title">TerraPlan S&amp;OP</h1>
                 <p class="hero-subtitle">Plataforma de Agro-Ingeniería y Planeación de Ventas y Operaciones</p>
@@ -141,6 +141,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
           </form>
 
           <div class="login-credit">
+            <img src="/assets/brand/ingor/mark-precision.png" alt="INGOR" width="15" height="15" style="vertical-align: -3px; margin-right: 5px;" />
             Acceso corporativo cifrado SSL · Respaldado por <strong>INGOR Engineering</strong>
           </div>
         </div>
@@ -153,7 +154,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
       min-height: 100vh; display: grid; grid-template-columns: 1.08fr 0.92fr; background: var(--surface-canvas);
     }
     .login-hero {
-      position: relative; background-image: url('/assets/brand/login-greenhouse.jpg'); background-size: cover;
+      position: relative; background-image: url('/assets/brand/terraplan/banner-hero.jpg'); background-size: cover;
       background-position: center; display: flex; padding: clamp(28px, 4vw, 52px); color: #f8fafc; overflow: hidden;
     }
     .hero-overlay {

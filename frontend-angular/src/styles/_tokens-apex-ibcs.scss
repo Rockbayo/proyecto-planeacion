@@ -89,6 +89,14 @@
   --apex-sidebar-primary: #10b981;
 
   /* Identidad TerraPlan */
+  --tp-editorial-primary: #0F766E;
+  --tp-editorial-slate: #18202C;
+  --tp-editorial-canvas: #F8FAFC;
+  --tp-precision-accent: #EA580C;
+  --ingor-primary: #1E3A5F;
+  --ingor-surface: #F8FAFC;
+  --ingor-accent: var(--tp-precision-accent);
+
   --apex-primary: var(--tp-brand-primary);
   --apex-primary-fg: #ffffff;
   --apex-accent-terracota: var(--tp-state-danger);

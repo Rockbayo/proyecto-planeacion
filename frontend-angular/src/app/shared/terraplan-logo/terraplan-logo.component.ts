@@ -26,10 +26,10 @@ import { Component, Input } from '@angular/core';
   styles: [`
     .tp-logo { display: inline-flex; align-items: center; }
     .tp-svg { display: block; flex-shrink: 0; }
-    .tp-badge-bg { fill: #0b2922; stroke: rgba(16, 185, 129, 0.35); stroke-width: 1.5; }
-    .tp-stroke { stroke: #ffffff; }
-    .tp-sprout { fill: var(--apex-accent-terracota, #ea580c); }
-    :host-context([data-theme='dark']) .tp-badge-bg { fill: #121316; stroke: rgba(16, 185, 129, 0.45); }
+    .tp-badge-bg { fill: var(--tp-editorial-slate, #18202C); stroke: color-mix(in srgb, var(--tp-editorial-primary, #0F766E) 55%, transparent); stroke-width: 1.5; }
+    .tp-stroke { stroke: var(--tp-editorial-canvas, #F8FAFC); }
+    .tp-sprout { fill: var(--tp-precision-accent, #EA580C); }
+    :host-context([data-theme='dark']) .tp-badge-bg { fill: #121316; stroke: color-mix(in srgb, var(--tp-brand-primary) 55%, transparent); }
     :host-context([data-theme='dark']) .tp-stroke { stroke: #f4f4f5; }
     .tp-stacked { flex-direction: column; text-align: center; gap: 8px; padding: 4px 0; }
     .tp-stacked-txt { display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1.2; }

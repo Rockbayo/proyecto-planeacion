@@ -147,6 +147,18 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                 </button>
               }
             </div>
+            <div class="editorial-brand-strip">
+              <div class="ebs-item">
+                <img src="/assets/brand/terraplan/logo-primary.svg" alt="TerraPlan Editorial Agro" height="30" />
+              </div>
+              <div class="ebs-item">
+                <img src="/assets/brand/ingor/logo-engineering-light.svg" alt="INGOR Ingeniería Clara" height="28" />
+              </div>
+              <div class="ebs-meta tabular-nums">
+                <span>Acento de precisión: <strong>#EA580C</strong></span>
+                <span>Paleta: <strong>{{ api.palette() }}</strong> · <strong>{{ api.darkMode() ? 'dark' : 'light' }}</strong></span>
+              </div>
+            </div>
           </div>
         </div>
       } @else if (tab() === 'cultivos') {
@@ -449,13 +461,13 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
     .subtabs-bar { border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; }
     .param-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .auto-card { padding: 12px 16px; flex: 0 0 auto; }
-    .full-card { padding: 12px 16px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .full-card { padding: 12px 16px; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
     .scroll-body {
       flex: 1; min-height: 0; overflow-y: auto;
       thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
     }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; min-height: 0; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: 1; min-height: 0; }
     .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .head-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .btn-backup {
@@ -478,12 +490,13 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
     .fld-hint { font-size: 11px; color: var(--apex-muted-fg); font-variant-numeric: tabular-nums; margin-top: 1px; }
     .chk-inline { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; cursor: pointer; }
     .brand-preview {
-      display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 18px; margin-bottom: 6px; border-radius: 8px;
+      box-sizing: border-box; width: 100%; min-width: 0;
+      display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; margin-bottom: 0; border-radius: 8px;
       background: var(--apex-muted); border: 1px solid var(--apex-border);
     }
-    .bp-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .bp-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; min-width: 0; }
     .bp-units {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px 0;
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 8px 0;
       border-top: 1px solid var(--apex-border); border-bottom: 1px solid var(--apex-border);
       span { display: block; font-size: 10.5px; color: var(--apex-muted-fg); }
       strong { font-size: 12.5px; }
@@ -523,8 +536,14 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
       background: color-mix(in srgb, var(--tp-brand-primary) 8%, transparent);
       box-shadow: 0 2px 8px rgba(15,23,42,.06);
     }
-    .bp-brand-left { display: flex; align-items: center; gap: 10px; }
+    .bp-brand-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
     .bp-logo-img { height: 34px; max-width: 96px; object-fit: contain; border-radius: 6px; background: rgba(255,255,255,.06); padding: 2px; }
+    .editorial-brand-strip {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      margin-top: 10px; padding: 8px 12px; border-radius: 8px;
+      background: var(--tp-editorial-canvas, #F8FAFC); border: 1px solid var(--border-subtle);
+    }
+    .ebs-meta { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--ingor-primary, #1E3A5F); }
     .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .card-sub { margin: 2px 0 8px; font-size: 12px; color: var(--apex-muted-fg); }
   `]

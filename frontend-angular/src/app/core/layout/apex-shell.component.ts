@@ -146,13 +146,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
         </nav>
 
         <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" title="Motor S&amp;OP desarrollado por INGOR · Data Science &amp; Demand Planning">
-          <svg viewBox="0 0 64 64" width="15" height="15" aria-hidden="true" style="flex-shrink:0; opacity:0.75;">
-            <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linejoin="round" />
-            <path d="M 20 42 Q 34 39 46 21" fill="none" stroke="#EA580C" stroke-width="4" stroke-linecap="round" />
-            <circle cx="29" cy="17" r="3.4" fill="#EA580C" />
-            <circle cx="17" cy="39" r="3.2" fill="#EA580C" />
-            <circle cx="38" cy="34" r="3.3" fill="#EA580C" />
-          </svg>
+          <img src="/assets/brand/ingor/mark-precision.png" alt="INGOR" width="15" height="15" style="flex-shrink:0; border-radius:3px;" />
           @if (!collapsed()) {
             <div class="sbf-text" style="opacity:0.78;">
               <span class="sbf-title" style="font-size:10px; font-weight:500;">Powered by <strong style="font-weight:600;">INGOR</strong></span>
