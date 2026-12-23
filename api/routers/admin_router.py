@@ -818,3 +818,102 @@ async def post_parametrizacion_presupuesto_upload(file: UploadFile = File(...), 
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+@router.get("/api/parametrizacion/backup/download")
+def get_parametrizacion_backup_download(db: Session = Depends(get_db)):
+    """Genera y descarga un respaldo consistente en caliente de la base de datos SQLite (SSOT)."""
+    import sqlite3
+    import tempfile
+    from datetime import datetime
+    from pathlib import Path
+    from fastapi import Response
+    from app.core.paths import get_db_path
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    db_path = get_db_path()
+    if not db_path.exists():
+        raise HTTPException(status_code=404, detail="Base de datos SQLite no encontrada")
+
+    tmp_fd, tmp_name = tempfile.mkstemp(suffix=".db")
+    os.close(tmp_fd)
+    tmp_path = Path(tmp_name)
+    try:
+        src = sqlite3.connect(str(db_path), timeout=30)
+        dst = sqlite3.connect(str(tmp_path), timeout=30)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+        payload = tmp_path.read_bytes()
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    ts = datetime.now().strftime("%Y%m%d_%H%M")
+    registrar_evento_auditoria(db, *_current_actor(), f"Descarga respaldo SQLite ({len(payload)} bytes)")
+    return Response(
+        content=payload,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="planeacion_backup_{ts}.db"'},
+    )
+
+
+@router.post("/api/parametrizacion/backup/restore")
+async def post_parametrizacion_backup_restore(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Valida integridad y restaura una copia de respaldo (.db) sobre la base de datos SQLite activa."""
+    import shutil
+    import sqlite3
+    import tempfile
+    from datetime import datetime
+    from pathlib import Path
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.core.database import engine
+    from app.core.paths import get_db_path
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    content = await file.read()
+    if not content or not content.startswith(b"SQLite format 3\x00"):
+        raise HTTPException(status_code=400, detail="El archivo no corresponde a una base de datos SQLite válida (.db).")
+
+    tmp_fd, tmp_name = tempfile.mkstemp(suffix=".db")
+    os.close(tmp_fd)
+    tmp_path = Path(tmp_name)
+    try:
+        tmp_path.write_bytes(content)
+        conn = sqlite3.connect(str(tmp_path), timeout=15)
+        try:
+            chk = conn.execute("PRAGMA integrity_check").fetchone()
+            if not chk or str(chk[0]).lower() != "ok":
+                raise HTTPException(status_code=400, detail="El respaldo falló la verificación de integridad SQLite.")
+            tbls = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            requeridas = {"usuarios", "sedes_config", "variedades"}
+            faltantes = requeridas - tbls
+            if faltantes:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"El respaldo no contiene tablas esenciales de TerraPlan ({', '.join(sorted(faltantes))}).",
+                )
+        finally:
+            conn.close()
+
+        db_path = get_db_path()
+        db.close()
+        engine.dispose()
+
+        if db_path.exists():
+            bak_path = db_path.with_name(f"{db_path.stem}.pre_restore_{datetime.now().strftime('%Y%m%d_%H%M%S')}.bak")
+            shutil.copy2(db_path, bak_path)
+
+        # Limpiar WAL/SHM previos si existen antes de reemplazar
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(f"{db_path}{suffix}")
+            if sidecar.exists():
+                sidecar.unlink(missing_ok=True)
+
+        shutil.copy2(tmp_path, db_path)
+        invalidate_all_sop_caches()
+        registrar_evento_auditoria(db, *_current_actor(), f"Restauración respaldo SQLite: {file.filename}")
+        return _clean_val({"ok": True, "archivo": file.filename, "bytes": len(content)})
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+

@@ -554,4 +554,18 @@ export class SopApiService {
       tap(() => this.cache.invalidateAll()),
     );
   }
+
+  downloadDbBackup(): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/parametrizacion/backup/download`, {
+      responseType: 'blob',
+    });
+  }
+
+  restoreDbBackup(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/backup/restore`, form).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
 }

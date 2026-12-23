@@ -23,10 +23,10 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Organización Activa" [value]="brand.nombre_comercial || 'Finca'" delta="White-Label" [subtitle]="brand.razon_social" icon="◈" accent="var(--tp-series-cap)" status="optimal" />
-        <app-kpi-card label="Capacidad Comercial" [value]="fmtInt(sede.camas_comerciales_actual) + ' camas'" [delta]="'Corte ' + fmtSem(sede.semana_corte_reduccion)" [subtitle]="'Post-reducción: ' + fmtInt(sede.camas_comerciales_reducida) + ' camas'" icon="▦" accent="var(--tp-brand-primary)" status="optimal" />
-        <app-kpi-card label="Catálogo de Cultivos" [value]="fmtInt(cultivosActivos()) + ' tipos'" delta="Dinámico" [subtitle]="cultivosActivosNombres()" icon="✿" accent="var(--tp-series-secondary)" status="optimal" />
-        <app-kpi-card label="Ventana Congelada" [value]="fmtInt(gob.semanas_piedra) + ' semanas'" delta="Piedra S&OP" [subtitle]="'Techo: ' + fmtInt(gob.buffer_cap_pct) + '% capacidad'" icon="⇄" accent="var(--tp-state-warn)" status="warning" />
+        <app-kpi-card label="Organización Activa" [value]="brand.nombre_comercial || 'Finca'" delta="White-Label" [subtitle]="brand.razon_social" icon="layers" accent="var(--tp-series-cap)" status="optimal" />
+        <app-kpi-card label="Capacidad Comercial" [value]="fmtInt(sede.camas_comerciales_actual) + ' camas'" [delta]="'Corte ' + fmtSem(sede.semana_corte_reduccion)" [subtitle]="'Post-reducción: ' + fmtInt(sede.camas_comerciales_reducida) + ' camas'" icon="beds" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Catálogo de Cultivos" [value]="fmtInt(cultivosActivos()) + ' tipos'" delta="Dinámico" [subtitle]="cultivosActivosNombres()" icon="sprout" accent="var(--tp-series-secondary)" status="optimal" />
+        <app-kpi-card label="Ventana Congelada" [value]="fmtInt(gob.semanas_piedra) + ' semanas'" delta="Piedra S&OP" [subtitle]="'Techo: ' + fmtInt(gob.buffer_cap_pct) + '% capacidad'" icon="shield" accent="var(--tp-state-warn)" status="warning" />
       </div>
 
       <div class="subtabs-bar">
@@ -421,6 +421,13 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
               <app-file-dropzone [compact]="true" [title]="'Histórico de Siembras (' + fmtInt(d.maestros?.total_siembras) + ' lotes)'" subtitle="Integra lotes históricos de siembra" (fileSelected)="onUploadHist($event)" />
               <app-file-dropzone [compact]="true" [title]="'Pedido Consolidado (' + fmtInt(d.maestros?.total_pedidos) + ' reg.)'" subtitle="Sincroniza pedidos consolidados MVA" (fileSelected)="onUploadPedido($event)" />
               <app-file-dropzone [compact]="true" title="Presupuesto Producción (Cp_Ingreso)" subtitle="Carga presupuesto semanal y Holidays" (fileSelected)="onUploadPresupuesto($event)" />
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding-top:6px; border-top:1px solid var(--apex-border);">
+                <button type="button" class="apex-btn" (click)="descargarRespaldoDb()">Descargar Respaldo (.db)</button>
+                <label class="apex-btn" style="cursor:pointer;">
+                  Restaurar Respaldo (.db)
+                  <input type="file" accept=".db" (change)="onRestaurarDb($event)" hidden />
+                </label>
+              </div>
               @if (uploadMsg()) {
                 @if (uploadMsg().startsWith('Cargando') || uploadMsg().startsWith('Procesando') || uploadMsg().startsWith('Sincronizando')) {
                   <app-sprout-loader size="sm" [label]="uploadMsg()" />
@@ -819,6 +826,40 @@ export class ParametrizacionComponent implements OnInit {
         this.cargar();
       },
       error: (err) => { this.uploadErr.set(true); this.uploadMsg.set(err?.error?.detail || 'Error procesando presupuesto'); },
+    });
+  }
+
+  descargarRespaldoDb(): void {
+    this.uploadErr.set(false);
+    this.uploadMsg.set('Generando respaldo SQLite...');
+    this.api.downloadDbBackup().subscribe({
+      next: (blob) => {
+        const ts = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+        downloadBlob(blob, `planeacion_backup_${ts}.db`);
+        this.uploadErr.set(false);
+        this.uploadMsg.set('Respaldo SQLite descargado.');
+      },
+      error: () => { this.uploadErr.set(true); this.uploadMsg.set('Error generando respaldo SQLite'); },
+    });
+  }
+
+  onRestaurarDb(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const file = input?.files?.[0];
+    if (!file) return;
+    input.value = '';
+    if (!window.confirm(`¿Restaurar la base de datos desde "${file.name}"? Se guardará una copia previa automática.`)) {
+      return;
+    }
+    this.uploadErr.set(false);
+    this.uploadMsg.set('Verificando y restaurando ' + file.name + '...');
+    this.api.restoreDbBackup(file).subscribe({
+      next: () => {
+        this.uploadErr.set(false);
+        this.uploadMsg.set('Base de datos restaurada correctamente.');
+        this.cargar();
+      },
+      error: (err) => { this.uploadErr.set(true); this.uploadMsg.set(err?.error?.detail || 'Error restaurando respaldo SQLite'); },
     });
   }
 
