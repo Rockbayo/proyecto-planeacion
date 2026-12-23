@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtInt, isNum, normalizeColorLabel } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtInt, fmtSem, isNum, normalizeColorLabel } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -29,7 +29,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         </div>
       }
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Ventana Congelada (S&OP)" [value]="d.kpis.ventana_congelada" delta="+24 sem · Zona Firme" [subtitle]="'Horizonte regular: ' + d.kpis.ventana_congelada + ' en adelante'" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+        <app-kpi-card label="Ventana Congelada (S&OP)" [value]="fmtSem(d.kpis.ventana_congelada)" delta="+24 sem · Zona Firme" [subtitle]="'Horizonte regular: ' + fmtSem(d.kpis.ventana_congelada) + ' en adelante'" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
         <app-kpi-card label="Ritmo Material Vegetal" [value]="fmtInt(d.kpis.ritmo_esq_sem) + ' esq/sem'" delta="Semanal S&OP" [subtitle]="'Base anual: ~' + fmtInt(d.kpis.ritmo_anual_m) + 'M esq/año'" icon="✿" accent="var(--tp-brand-primary)" status="optimal" />
         <app-kpi-card label="Ritmo Siembra Semanal" [value]="fmtInt(d.kpis.ritmo_camas_sem) + ' camas/sem'" delta="En Suelo" [subtitle]="'Capacidad: ' + fmtInt(d.kpis.camas_instaladas) + ' camas'" icon="⇄" accent="var(--tp-series-secondary)" status="optimal" />
         <app-kpi-card label="Estándar Fitosanitario" [value]="fmtInt(d.kpis.estandar_cama) + ' esq/cama'" delta="46 band. 112" subtitle="Cubre mermas fito, descarte y faltantes" icon="◈" accent="var(--tp-brand-primary)" status="optimal" />
@@ -53,7 +53,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               <option [value]="c.split(' ')[0]">{{ c }}</option>
             }
           </select>
-          <app-status-badge [label]="'Ventana ' + (d.meta?.semana_corte || d.kpis.ventana_congelada)" status="sealed" [dot]="true" />
+          <app-status-badge [label]="'Ventana ' + fmtSem(d.meta?.semana_corte || d.kpis.ventana_congelada)" status="sealed" [dot]="true" />
         </div>
       </div>
 
@@ -62,7 +62,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="apex-card full-card">
             <div class="cat-head" style="margin-bottom: 6px;">
               <div>
-                <h3 class="card-title">Pedido Mensual (Horizonte Firme &ge; {{ mensualData()?.kpis?.sem_inicio || d.kpis.ventana_congelada }})</h3>
+                <h3 class="card-title">Pedido Mensual (Horizonte Firme &ge; {{ fmtSem(mensualData()?.kpis?.sem_inicio || d.kpis.ventana_congelada) }})</h3>
                 <p class="card-sub" style="margin-bottom: 0;">
                   Total: <strong>{{ fmtInt(mensualData()?.kpis?.total_esquejes) }} esq.</strong> ({{ fmtInt(mensualData()?.kpis?.total_camas) }} camas · {{ fmtInt(mensualFiltrado().length) }} variedades · {{ fmtInt(mensualData()?.kpis?.semanas) }} semanas)
                 </p>
@@ -471,6 +471,7 @@ export class PedidoMvaComponent implements OnInit {
   readonly erpPreview = signal<any>(null);
 
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
 
   readonly semanasInicioOpciones = computed(() => {
     const def = this.data()?.kpis?.ventana_congelada || '';

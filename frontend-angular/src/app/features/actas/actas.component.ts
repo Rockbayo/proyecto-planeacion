@@ -25,7 +25,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       @if (tab() === 'plan') {
         @if (kpisPlanActivos(); as kp) {
           <div class="apex-kpi-grid">
-            <app-kpi-card label="Semanas en Plan" [value]="fmtInt(kp.num_semanas)" [delta]="grafHorizonte() === 'actual' ? 'Desde S' + d.sem_actual_num + '+' : 'Histórico'" [subtitle]="'Rango: S' + kp.semana_min + ' a S' + kp.semana_max" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
+            <app-kpi-card label="Semanas en Plan" [value]="fmtInt(kp.num_semanas)" [delta]="grafHorizonte() === 'actual' ? 'Desde ' + fmtSem(d.sem_actual_num) + '+' : 'Histórico'" [subtitle]="'Rango: ' + fmtSem(kp.semana_min) + ' a ' + fmtSem(kp.semana_max)" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
             <app-kpi-card label="Plan de Producción (Pedidos)" [value]="fmtInt(kp.total_pedidos)" delta="Solicitado" subtitle="Requerimiento comercial" icon="✿" accent="var(--tp-series-secondary)" status="optimal" />
             <app-kpi-card label="Capacidad Aprobada" [value]="fmtInt(kp.total_capacidad)" delta="Finca Viable" [subtitle]="'San Valentín: ' + fmtInt(kp.sv_capacidad) + ' tallos'" icon="⇄" accent="var(--tp-brand-primary)" status="optimal" />
             <app-kpi-card label="Variación vs Pedido" [value]="fmtSignedInt(kp.variacion)" [delta]="kp.variacion >= 0 ? 'Superávit (+)' : 'Déficit (-)'" [subtitle]="'Alineación: ' + fmtPct(kp.cumplimiento_pct)" icon="◈" [accent]="kp.variacion >= 0 ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="kp.variacion >= 0 ? 'optimal' : 'critical'" />
@@ -65,7 +65,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               <div class="cat-head" style="margin-bottom: 6px;">
                 <h3 class="card-title">Plan de Producción (Pedidos) vs Capacidad Aprobada</h3>
                 <div class="apex-segmented mva-temp-seg">
-                  <button type="button" [class.active]="grafHorizonte() === 'actual'" (click)="grafHorizonte.set('actual')">Desde S{{ d.sem_actual_num }}+</button>
+                  <button type="button" [class.active]="grafHorizonte() === 'actual'" (click)="grafHorizonte.set('actual')">Desde {{ fmtSem(d.sem_actual_num) }}+</button>
                   <button type="button" [class.active]="grafHorizonte() === 'todo'" (click)="grafHorizonte.set('todo')">Histórico Completo</button>
                 </div>
               </div>

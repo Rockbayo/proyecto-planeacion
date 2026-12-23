@@ -93,6 +93,8 @@ export interface Cobertura4wItem {
 
 export interface OcupacionFisica {
   camas_fisicas_ocupadas: number;
+  camas_comerciales_ocupadas?: number;
+  camas_inv_ocupadas?: number;
   total_lotes: number;
   camas_compartidas: number;
   capacidad_camas: number;

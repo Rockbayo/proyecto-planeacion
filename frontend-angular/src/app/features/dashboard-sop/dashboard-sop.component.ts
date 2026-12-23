@@ -84,7 +84,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         <app-kpi-card
           label="Ocupación en Suelo"
           [value]="fmtPct(d.kpis.ocupacion_camas.ocupacion_pct)"
-          [delta]="fmtInt(d.kpis.ocupacion_camas.camas_fisicas_ocupadas) + ' camas'"
+          [delta]="fmtInt(d.kpis.ocupacion_camas.camas_comerciales_ocupadas ?? d.kpis.ocupacion_camas.camas_fisicas_ocupadas) + ' camas'"
           [subtitle]="'de ' + fmtInt(d.kpis.ocupacion_camas.capacidad_camas) + ' · óptimo ' + fmtInt(d.kpis.ocupacion_min_optima_pct || 85) + '–' + fmtInt(d.kpis.ocupacion_max_optima_pct || 95) + '%'"
           icon="▦"
           accent="var(--tp-series-cap)"
@@ -95,7 +95,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       <div class="apex-card clima-strip">
         <div class="cl-item">
           <span class="cl-lbl">Estación</span>
-          <strong>{{ d.clima.municipio_ciudad || 'Sede Principal' }} ({{ d.clima.semana_iso }})</strong>
+          <strong>{{ d.clima.municipio_ciudad || 'Sede Principal' }} ({{ fmtSem(d.clima.semana_iso) }})</strong>
         </div>
         <div class="cl-item">
           <span class="cl-lbl">GDD Semanal</span>
@@ -124,7 +124,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           <strong class="tabular-nums">{{ fmtDec1(d.clima.temp_max_c ?? 22.8) }} °C / {{ fmtDec1(d.clima.temp_min_c ?? 7.8) }} °C</strong>
         </div>
         @if (d.per4_actual; as p4) {
-          <div class="cl-item cl-per4" [title]="p4.tallos !== null && p4.tallos !== undefined ? ('Fijado en ' + p4.semana_corte + (p4.ultimo_objetivo ? ' · Último PER4: ' + p4.ultimo_objetivo + ' (' + fmtInt(p4.ultimo_tallos) + ' tll)' : '')) : 'Sin foto de hace 4 semanas'">
+          <div class="cl-item cl-per4" [title]="p4.tallos !== null && p4.tallos !== undefined ? ('Fijado en ' + fmtSem(p4.semana_corte) + (p4.ultimo_objetivo ? ' · Último PER4: ' + fmtSem(p4.ultimo_objetivo) + ' (' + fmtInt(p4.ultimo_tallos) + ' tll)' : '')) : 'Sin foto de hace 4 semanas'">
             <span class="cl-lbl">PER4</span>
             <strong class="tabular-nums">
               @if (p4.tallos !== null && p4.tallos !== undefined) {
@@ -501,6 +501,7 @@ export class DashboardSopComponent implements OnInit {
   }
 
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
   readonly fmtSignedInt = fmtSignedInt;
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;
@@ -554,7 +555,7 @@ export class DashboardSopComponent implements OnInit {
   splitSemStat(raw: string): { code: string; val: string } {
     const s = String(raw || '-').trim();
     const m = s.match(/^([A-Za-z]?\d{4,6})\s*[·(]\s*([^)]+)\)?$/);
-    if (m) return { code: m[1], val: m[2].trim() };
+    if (m) return { code: fmtSem(m[1]), val: m[2].trim() };
     return { code: '', val: s };
   }
 

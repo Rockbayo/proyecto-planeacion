@@ -5,7 +5,7 @@ import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M02PrecisionResponse } from '../../core/models/sop.model';
-import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -177,7 +177,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
               <h3 class="card-title">Plano de Camas Piloto (Bloques &ge; 90% Sembrados)</h3>
               <p class="card-sub" style="margin-bottom: 0;">
                 @if (planoPiloto(); as pl) {
-                  <span>{{ pl.semana_iso }} · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (&times;2 Top 5 WAPE, &times;1 resto) · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s) [{{ (pl.bloques_aptos || []).join(', ') }}]</span>
+                  <span>{{ fmtSem(pl.semana_iso) }} · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (&times;2 Top 5 WAPE, &times;1 resto) · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s) [{{ (pl.bloques_aptos || []).join(', ') }}]</span>
                 } @else {
                   <span>Selecciona aleatoriamente camas piloto en bloques &ge; 90% sembrados</span>
                 }
@@ -321,7 +321,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
         <div class="plano-modal" (click)="$event.stopPropagation()">
           <div class="plano-modal-head">
             <div>
-              <h3>Previsualización — Plano de Camas Piloto ({{ pl.semana_iso }})</h3>
+              <h3>Previsualización — Plano de Camas Piloto ({{ fmtSem(pl.semana_iso) }})</h3>
               <p>
                 {{ pl.bloque_filtro ? ('Bloque ' + pl.bloque_filtro) : ('Bloques ' + (pl.bloques_aptos || []).join(', ')) }}
                 · <strong>{{ pl.total_camas }} camas</strong>
@@ -521,6 +521,7 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly puedeCalibrar = computed(() => this.pilotoCargado() && this.recepcionCargada());
 
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;
 

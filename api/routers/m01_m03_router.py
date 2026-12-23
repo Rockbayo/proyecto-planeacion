@@ -235,7 +235,13 @@ def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session) -> dict:
             per4_actual["semana_corte"] = r_p4[0]
             per4_actual["tallos"] = int(r_p4[1] or 0)
         r_ult = db.execute(
-            _sqlt("SELECT semana_corte, semana_objetivo, SUM(tallos_proyectados) FROM snapshots_proyeccion_per4 GROUP BY semana_corte, semana_objetivo ORDER BY semana_corte DESC, semana_objetivo ASC LIMIT 1")
+            _sqlt(
+                "SELECT semana_corte, semana_objetivo, SUM(tallos_proyectados) "
+                "FROM snapshots_proyeccion_per4 "
+                "WHERE COALESCE(origen, '') NOT LIKE 'TEST%' "
+                "GROUP BY semana_corte, semana_objetivo "
+                "ORDER BY semana_corte DESC, semana_objetivo ASC LIMIT 1"
+            )
         ).fetchone()
         if r_ult:
             per4_actual["ultimo_corte"] = r_ult[0]

@@ -42,7 +42,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           status="optimal" />
         <app-kpi-card
           label="Ocupación Actual en Suelo"
-          [value]="fmtInt(d.ocupacion_fisica.camas_fisicas_ocupadas) + ' / ' + fmtInt(d.ocupacion_fisica.capacidad_camas)"
+          [value]="fmtInt(d.ocupacion_fisica.camas_comerciales_ocupadas ?? censoTotales().ocupadas) + ' / ' + fmtInt(d.ocupacion_fisica.capacidad_camas)"
           [delta]="fmtPct(d.ocupacion_fisica.ocupacion_pct)"
           [subtitle]="ocupacionSub(d.ocupacion_fisica.camas_fisicas_ocupadas)"
           icon="▦"
@@ -103,7 +103,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="apex-grid-2">
             <app-ibcs-chart-wrapper
               title="Ocupación Semanal Proyectada (52 Semanas)"
-              subtitle="Camas ocupadas vs techo operativo vigente"
+              subtitle="Camas comerciales ocupadas (excl. INV) vs techo operativo vigente"
               [options]="ocupacion52Chart()"
               [height]="235" />
 
@@ -633,7 +633,7 @@ export class CapacidadOcupacionComponent implements OnInit {
   ocupacionSub(totalFisico: number): string {
     const com = this.censoTotales().ocupadas;
     const inv = Math.round((Number(totalFisico || 0) - com) * 10) / 10;
-    return inv > 0 ? `Comercial ${fmtInt(com)} + INV ${fmtInt(inv)}` : 'camas ocupadas';
+    return inv > 0 ? `Comercial ${fmtInt(com)} · INV ${fmtInt(inv)} (aparte)` : 'camas ocupadas';
   }
   readonly bloqueFiltro = signal('');
   readonly tab = signal<'resumen' | 'catalogo' | 'siembra'>('resumen');

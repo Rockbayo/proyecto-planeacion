@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt, downloadBlob } from '../../core/utils/formatters';
+import { fmtDec1, fmtInt, fmtSem, downloadBlob } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
@@ -24,7 +24,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
     @if (data(); as d) {
       <div class="apex-kpi-grid">
         <app-kpi-card label="Organización Activa" [value]="brand.nombre_comercial || 'Finca'" delta="White-Label" [subtitle]="brand.razon_social" icon="◈" accent="var(--tp-series-cap)" status="optimal" />
-        <app-kpi-card label="Capacidad Comercial" [value]="fmtInt(sede.camas_comerciales_actual) + ' camas'" [delta]="'Corte S' + sede.semana_corte_reduccion" [subtitle]="'Post-reducción: ' + fmtInt(sede.camas_comerciales_reducida) + ' camas'" icon="▦" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Capacidad Comercial" [value]="fmtInt(sede.camas_comerciales_actual) + ' camas'" [delta]="'Corte ' + fmtSem(sede.semana_corte_reduccion)" [subtitle]="'Post-reducción: ' + fmtInt(sede.camas_comerciales_reducida) + ' camas'" icon="▦" accent="var(--tp-brand-primary)" status="optimal" />
         <app-kpi-card label="Catálogo de Cultivos" [value]="fmtInt(cultivosActivos()) + ' tipos'" delta="Dinámico" [subtitle]="cultivosActivosNombres()" icon="✿" accent="var(--tp-series-secondary)" status="optimal" />
         <app-kpi-card label="Ventana Congelada" [value]="fmtInt(gob.semanas_piedra) + ' semanas'" delta="Piedra S&OP" [subtitle]="'Techo: ' + fmtInt(gob.buffer_cap_pct) + '% capacidad'" icon="⇄" accent="var(--tp-state-warn)" status="warning" />
       </div>
@@ -578,6 +578,7 @@ export class ParametrizacionComponent implements OnInit {
   cultivoEdit: any = {};
 
   readonly fmtInt = fmtInt;
+  readonly fmtSem = fmtSem;
   readonly fmtDec1 = fmtDec1;
 
   readonly cultivosActivos = computed(() => Number(this.data()?.cultivos_resumen?.activos || 0));

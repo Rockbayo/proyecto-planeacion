@@ -425,13 +425,13 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
             'camas_pedido_ajustado': 0.0,
             'siembra_camas': 0.0,
             'camas_frenadas': 0.0,
-            'por_bloque_vivas': {b: 0.0 for b in ['01', '02', '03', '04', '05', '06', 'INV']}
+            'por_bloque_vivas': {b: 0.0 for b in ['01', '02', '03', '04', '05', '06', '07', 'INV']}
         } for s in semanas_lista
     }
 
     # Tracking de camas físicas únicas por semana para el inventario vivo
     camas_vivas_por_sem = {s: set() for s in semanas_lista}
-    camas_vivas_por_sem_por_bloque = {s: {b: set() for b in ['01', '02', '03', '04', '05', '06', 'INV']} for s in semanas_lista}
+    camas_vivas_por_sem_por_bloque = {s: {b: set() for b in ['01', '02', '03', '04', '05', '06', '07', 'INV']} for s in semanas_lista}
 
     def normalizar_bloque(b_val):
         if b_val is None:
@@ -442,7 +442,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         if len(s) == 1 and s.isdigit():
             return f"0{s}"
         s_upper = s.upper()
-        if s_upper in ['INV', '01', '02', '03', '04', '05', '06']:
+        if s_upper in ['INV', '01', '02', '03', '04', '05', '06', '07']:
             return s_upper
         return '01'
 
@@ -475,7 +475,12 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         bed_id = (b_norm, ubi.nave if ubi else 0, ubi.lado if ubi else '', ubi.cama if ubi else 0)
 
         # Marcar semanas ocupadas según ciclo real de variedad + 3 días de preparación
-        for sem_str in semanas_ocupadas_por_ciclo(siembra.fecha_siembra, dia_ini, dur_corte, DIAS_PREPARACION_CAMA):
+        sems_occ = list(semanas_ocupadas_por_ciclo(siembra.fecha_siembra, dia_ini, dur_corte, DIAS_PREPARACION_CAMA))
+        sem_hoy = isocalendar_to_string(start_date)
+        if sem_hoy in ocupacion_matrix and sem_hoy not in sems_occ:
+            # Mientras siga EN_PRODUCCION (sin arranque registrado), ocupa cama física en la semana actual
+            sems_occ.append(sem_hoy)
+        for sem_str in sems_occ:
             if sem_str in ocupacion_matrix:
                 if b_norm != 'INV':
                     camas_vivas_por_sem[sem_str].add(bed_id)
@@ -483,8 +488,8 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
 
     for s in semanas_lista:
         ocupacion_matrix[s]['camas_vivas'] = min(int(CAMAS_COMERCIALES_TOTALES), len(camas_vivas_por_sem[s]))
-        for b in ['01', '02', '03', '04', '05', '06', 'INV']:
-            cap_b = CAPACIDAD_BLOQUES.get(b, 240.0)
+        for b in ['01', '02', '03', '04', '05', '06', '07', 'INV']:
+            cap_b = CAPACIDAD_BLOQUES.get(b, 8.0 if b == '07' else 240.0)
             ocupacion_matrix[s]['por_bloque_vivas'][b] = min(cap_b, float(len(camas_vivas_por_sem_por_bloque[s][b])))
 
     # 3. Cruzar con el Plan Detallado Aprobado (SQLite plan_aprobado_detallado por semana y variedad)

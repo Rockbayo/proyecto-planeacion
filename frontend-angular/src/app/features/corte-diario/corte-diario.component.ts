@@ -20,7 +20,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <app-kpi-card
           label="Volumen Semanal"
           [value]="fmtInt(d.kpis.tot_vol_sem) + ' tallos'"
-          [delta]="'Semana ' + d.semana_target"
+          [delta]="'Semana ' + fmtSem(d.semana_target)"
           [subtitle]="fmtInt(d.kpis.num_vars_act || 0) + ' variedades con cosecha activa'"
           icon="✿"
           accent="var(--tp-brand-primary)"
