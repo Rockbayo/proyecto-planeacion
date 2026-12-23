@@ -2316,7 +2316,7 @@ def cargar_inventario_recepcion(semana_enraizamiento: str = None, db: Session = 
 cargar_inventario_lunes = cargar_inventario_recepcion
 
 
-def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enraizamiento: str = None, db: Session = None) -> bool:
+def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enraizamiento: str = None, db: Session = None, _commit: bool = True) -> bool:
     """
     Guarda o actualiza los registros de inventario (Cuarto Frío + Recepción - Bajas + Compensación)
     en SQLite (tabla inventario_esquejes) de forma transaccional ACID y sincroniza Recepcion_Inventario_Esquejes.csv como espejo.
@@ -2329,50 +2329,51 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
         df_copy['Semana_Enraizamiento'] = sem
 
         # Persistencia Transaccional en SQLite (Fuente Única de Verdad)
+        session = db if db is not None else SessionLocal()
+        close_sess = db is None
         try:
-            session = db if db is not None else SessionLocal()
-            close_sess = db is None
-            try:
-                # Borrar registros anteriores de la semana para evitar duplicidad
-                session.query(InventarioEsquejes).filter(
-                    InventarioEsquejes.semana_enraizamiento.in_([str(sem), normalizar_codigo_semana(sem)])
-                ).delete(synchronize_session=False)
+            # Borrar registros anteriores de la semana para evitar duplicidad
+            session.query(InventarioEsquejes).filter(
+                InventarioEsquejes.semana_enraizamiento.in_([str(sem), normalizar_codigo_semana(sem)])
+            ).delete(synchronize_session=False)
 
-                for _, row in df_copy.iterrows():
-                    inv_rec = InventarioEsquejes(
-                        semana_enraizamiento=str(sem),
-                        fecha_ingreso=str(row.get('Fecha_Ingreso', '')),
-                        flor=str(row.get('Flor', '')),
-                        color=str(row.get('Color', '')),
-                        variedad=str(row.get('Variedad', '')),
-                        stock_cuarto_frio=_safe_int(row.get('Stock_Cuarto_Frio', 0)),
-                        esquejes_recepcion=_safe_int(row.get('Esquejes_Recepcion', 0)),
-                        diferencia_recepcion=_safe_int(row.get('Diferencia_Recepcion', 0)),
-                        total_disponible=_safe_int(row.get('Total_Disponible', 0)),
-                        esquejes_requeridos=_safe_int(row.get('Esquejes_Requeridos', 0)),
-                        diferencia_saldo=_safe_int(row.get('Diferencia_Saldo', 0)),
-                        bandejas_112_disponibles=_safe_int(row.get('Bandejas_112_Disponibles', 0)),
-                        estado_disponibilidad=str(row.get('Estado_Disponibilidad', 'Disponible')),
-                        observaciones=str(row.get('Observaciones', '')),
-                        bajas_descartes=_safe_int(row.get('Bajas_Descartes', 0)),
-                        compensacion_volumen=_safe_int(row.get('Compensacion_Volumen', 0)),
-                        reprogramado_siguiente_semana=_safe_int(row.get('Reprogramado_Siguiente_Semana', 0)),
-                        esquejes_efectivos_clavar=_safe_int(row.get('Esquejes_Efectivos_Clavar', 0)),
-                        remanente_final=_safe_int(row.get('Remanente_Final', 0)),
-                        estado_aprobacion=str(row.get('Estado_Aprobacion', 'Aprobado')),
-                        bandejas_programadas=_safe_int(row.get('Bandejas_Programadas', 0)),
-                        esquejes_clavados_reales=_safe_int(row.get('Esquejes_Clavados_Reales', 0))
-                    )
-                    session.add(inv_rec)
+            for _, row in df_copy.iterrows():
+                inv_rec = InventarioEsquejes(
+                    semana_enraizamiento=str(sem),
+                    fecha_ingreso=str(row.get('Fecha_Ingreso', '')),
+                    flor=str(row.get('Flor', '')),
+                    color=str(row.get('Color', '')),
+                    variedad=str(row.get('Variedad', '')),
+                    stock_cuarto_frio=_safe_int(row.get('Stock_Cuarto_Frio', 0)),
+                    esquejes_recepcion=_safe_int(row.get('Esquejes_Recepcion', 0)),
+                    diferencia_recepcion=_safe_int(row.get('Diferencia_Recepcion', 0)),
+                    total_disponible=_safe_int(row.get('Total_Disponible', 0)),
+                    esquejes_requeridos=_safe_int(row.get('Esquejes_Requeridos', 0)),
+                    diferencia_saldo=_safe_int(row.get('Diferencia_Saldo', 0)),
+                    bandejas_112_disponibles=_safe_int(row.get('Bandejas_112_Disponibles', 0)),
+                    estado_disponibilidad=str(row.get('Estado_Disponibilidad', 'Disponible')),
+                    observaciones=str(row.get('Observaciones', '')),
+                    bajas_descartes=_safe_int(row.get('Bajas_Descartes', 0)),
+                    compensacion_volumen=_safe_int(row.get('Compensacion_Volumen', 0)),
+                    reprogramado_siguiente_semana=_safe_int(row.get('Reprogramado_Siguiente_Semana', 0)),
+                    esquejes_efectivos_clavar=_safe_int(row.get('Esquejes_Efectivos_Clavar', 0)),
+                    remanente_final=_safe_int(row.get('Remanente_Final', 0)),
+                    estado_aprobacion=str(row.get('Estado_Aprobacion', 'Aprobado')),
+                    bandejas_programadas=_safe_int(row.get('Bandejas_Programadas', 0)),
+                    esquejes_clavados_reales=_safe_int(row.get('Esquejes_Clavados_Reales', 0))
+                )
+                session.add(inv_rec)
+            if _commit:
                 session.commit()
-            except Exception:
-                session.rollback()
-                raise
-            finally:
-                if close_sess:
-                    session.close()
+            else:
+                session.flush()
         except Exception as e_sql:
-            logger.warning(f"Aviso SQLite inventario_esquejes: {e_sql}")
+            session.rollback()
+            logger.error(f"Error SQLite inventario_esquejes: {e_sql}")
+            raise
+        finally:
+            if close_sess:
+                session.close()
 
         # Normalizar nombres Recepción / Recibidos
         if 'Esquejes_Recepcion' not in df_copy.columns and 'Esquejes_Recibidos' in df_copy.columns:
@@ -2420,11 +2421,12 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
         if 'Variedad' in df_to_save.columns:
             df_to_save = df_to_save.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
 
-        # Sincronizar automáticamente con plan_aprobado_detallado en SQLite
-        try:
-            sincronizar_plan_detallado_con_inventario_ajustado(sem, df_to_save, db=db)
-        except Exception:
-            pass
+        # Sincronizar automáticamente con plan_aprobado_detallado en SQLite solo si ya se hizo commit
+        if _commit:
+            try:
+                sincronizar_plan_detallado_con_inventario_ajustado(sem, df_to_save, db=db)
+            except Exception:
+                pass
 
         try:
             from app.core.cache_manager import invalidate_all_sop_caches
@@ -3021,28 +3023,33 @@ def ejecutar_compensacion_inventario(
 def aprobar_ejecucion_y_descontar_inventario(
     semana_enraizamiento: str,
     df_ejecucion_semana: pd.DataFrame,
-    df_inventario_semana: pd.DataFrame
+    df_inventario_semana: pd.DataFrame,
+    db: Session = None,
 ) -> dict:
     """
     Aprueba la ejecución real de clavado y descuenta automáticamente los esquejes reales
-    del inventario disponible de la semana. Guarda el Remanente_Final y lo transfiere
-    automáticamente como Stock_Cuarto_Frio de la siguiente semana (+1w).
-    Persiste de forma atómica y completa en SQLite (tablas ejecucion_enraizamiento y cierre_enraizamiento)
-    y en los archivos CSV downstream.
+    del inventario disponible de la semana en una única transacción ACID. Guarda el
+    Remanente_Final y lo transfiere automáticamente como Stock_Cuarto_Frio de la siguiente semana (+1w).
     """
     if df_inventario_semana is None or df_inventario_semana.empty:
         return {"exito": False, "mensaje": "Inventario vacío"}
-    
+
+    session = db if db is not None else SessionLocal()
+    close_sess = db is None
     try:
+        from app.models.models import CierreEnraizamiento
+
         sem = str(semana_enraizamiento)
         sem_sig = sumar_semanas_iso(sem, 1)
 
         df_inv = df_inventario_semana.copy()
         df_ej = df_ejecucion_semana.copy() if df_ejecucion_semana is not None else pd.DataFrame()
 
-        # 1. Asegurar y persistir la ejecución real de clavado en SQLite y CSV
+        # 1. Persistir ejecución real dentro de la misma transacción
         if not df_ej.empty:
-            guardar_ejecucion_real(df_ej, semana_enraizamiento=sem)
+            ok_ej = guardar_ejecucion_real(df_ej, semana_enraizamiento=sem, db=session, _commit=False)
+            if not ok_ej:
+                raise RuntimeError("No se pudo persistir la ejecución real de enraizamiento.")
 
         # 2. Calcular esquejes reales clavados por variedad
         ejec_por_var = {}
@@ -3058,63 +3065,57 @@ def aprobar_ejecucion_y_descontar_inventario(
             if var_k in ejec_por_var:
                 clavados = int(ejec_por_var[var_k])
             else:
-                clavados = int(df_inv.loc[idx, 'Esquejes_Efectivos_Clavar'])
-            tot_disp = int(df_inv.loc[idx, 'Total_Disponible'])
+                clavados = _safe_int(df_inv.loc[idx, 'Esquejes_Efectivos_Clavar'])
+            tot_disp = _safe_int(df_inv.loc[idx, 'Total_Disponible'])
             rem_final = max(0, tot_disp - clavados)
             df_inv.loc[idx, 'Esquejes_Clavados_Reales'] = clavados
             df_inv.loc[idx, 'Remanente_Final'] = rem_final
             df_inv.loc[idx, 'Estado_Aprobacion'] = "✅ Aprobado y Descontado"
 
-        # 3. Guardar en inventario SQLite
-        guardar_inventario_recepcion(df_inv, semana_enraizamiento=sem)
+        # 3. Guardar inventario dentro de la misma transacción
+        ok_inv = guardar_inventario_recepcion(df_inv, semana_enraizamiento=sem, db=session, _commit=False)
+        if not ok_inv:
+            raise RuntimeError("No se pudo persistir el inventario de enraizamiento.")
 
         sem_norm = normalizar_codigo_semana(sem)
         df_inv['Semana_Enraizamiento'] = sem_norm
         if 'Variedad' in df_inv.columns:
             df_inv = df_inv.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
 
-        # Persistencia en SQLite tabla cierre_enraizamiento + rollover a siguiente semana en inventario_esquejes
+        # 4. Persistencia atómica en cierre_enraizamiento + rollover a siguiente semana en inventario_esquejes
+        sem_int = int(sem_norm)
+        session.query(CierreEnraizamiento).filter(CierreEnraizamiento.semana_enraizamiento == sem_int).delete(synchronize_session=False)
+        for _, r_cierre in df_inv.iterrows():
+            c_obj = CierreEnraizamiento(
+                semana_enraizamiento=sem_int,
+                fecha_ingreso=str(r_cierre.get('Fecha_Ingreso', date.today().strftime('%Y-%m-%d'))),
+                flor=str(r_cierre.get('Flor', '')),
+                color=str(r_cierre.get('Color', '')),
+                variedad=str(r_cierre.get('Variedad', '')),
+                stock_cuarto_frio=_safe_int(r_cierre.get('Stock_Cuarto_Frio', 0)),
+                esquejes_recepcion=_safe_int(r_cierre.get('Esquejes_Recepcion', 0)),
+                bajas_descartes=_safe_int(r_cierre.get('Bajas_Descartes', 0)),
+                total_disponible=_safe_int(r_cierre.get('Total_Disponible', 0)),
+                esquejes_requeridos=_safe_int(r_cierre.get('Esquejes_Requeridos', 0)),
+                diferencia=_safe_int(r_cierre.get('Diferencia_Saldo', 0)),
+                observaciones=str(r_cierre.get('Observaciones', ''))
+            )
+            session.add(c_obj)
+
+        sem_sig_norm = normalizar_codigo_semana(sem_sig)
+        remanentes_dict = df_inv.set_index('Variedad')['Remanente_Final'].to_dict() if 'Variedad' in df_inv.columns else {}
+        inv_sig = session.query(InventarioEsquejes).filter(
+            InventarioEsquejes.semana_enraizamiento == str(sem_sig_norm)
+        ).all()
+        for item_sig in inv_sig:
+            v_s = str(item_sig.variedad or "").strip()
+            if v_s in remanentes_dict:
+                item_sig.stock_cuarto_frio = int(remanentes_dict[v_s])
+                item_sig.total_disponible = int(item_sig.stock_cuarto_frio) + int(item_sig.esquejes_recepcion or 0) - int(item_sig.bajas_descartes or 0)
+
+        session.commit()
         try:
-            from app.models.models import CierreEnraizamiento
-            session = SessionLocal()
-            try:
-                sem_int = int(sem_norm)
-                session.query(CierreEnraizamiento).filter(CierreEnraizamiento.semana_enraizamiento == sem_int).delete(synchronize_session=False)
-                for _, r_cierre in df_inv.iterrows():
-                    c_obj = CierreEnraizamiento(
-                        semana_enraizamiento=sem_int,
-                        fecha_ingreso=str(r_cierre.get('Fecha_Ingreso', date.today().strftime('%Y-%m-%d'))),
-                        flor=str(r_cierre.get('Flor', '')),
-                        color=str(r_cierre.get('Color', '')),
-                        variedad=str(r_cierre.get('Variedad', '')),
-                        stock_cuarto_frio=int(pd.to_numeric(r_cierre.get('Stock_Cuarto_Frio', 0), errors='coerce') or 0),
-                        esquejes_recepcion=int(pd.to_numeric(r_cierre.get('Esquejes_Recepcion', 0), errors='coerce') or 0),
-                        bajas_descartes=int(pd.to_numeric(r_cierre.get('Bajas_Descartes', 0), errors='coerce') or 0),
-                        total_disponible=int(pd.to_numeric(r_cierre.get('Total_Disponible', 0), errors='coerce') or 0),
-                        esquejes_requeridos=int(pd.to_numeric(r_cierre.get('Esquejes_Requeridos', 0), errors='coerce') or 0),
-                        diferencia=int(pd.to_numeric(r_cierre.get('Diferencia_Saldo', 0), errors='coerce') or 0),
-                        observaciones=str(r_cierre.get('Observaciones', ''))
-                    )
-                    session.add(c_obj)
-
-                # Rollover a la siguiente semana en inventario_esquejes (SQLite)
-                sem_sig_norm = normalizar_codigo_semana(sem_sig)
-                remanentes_dict = df_inv.set_index('Variedad')['Remanente_Final'].to_dict() if 'Variedad' in df_inv.columns else {}
-                inv_sig = session.query(InventarioEsquejes).filter(
-                    InventarioEsquejes.semana_enraizamiento == str(sem_sig_norm)
-                ).all()
-                for item_sig in inv_sig:
-                    v_s = str(item_sig.variedad or "").strip()
-                    if v_s in remanentes_dict:
-                        item_sig.stock_cuarto_frio = int(remanentes_dict[v_s])
-                        item_sig.total_disponible = int(item_sig.stock_cuarto_frio) + int(item_sig.esquejes_recepcion or 0) - int(item_sig.bajas_descartes or 0)
-
-                session.commit()
-            except Exception as e_sqlcierre:
-                session.rollback()
-                logger.warning(f"Aviso SQLite cierre_enraizamiento: {e_sqlcierre}")
-            finally:
-                session.close()
+            sincronizar_plan_detallado_con_inventario_ajustado(sem_norm, df_inv, db=session)
         except Exception:
             pass
 
@@ -3128,7 +3129,12 @@ def aprobar_ejecucion_y_descontar_inventario(
             "df_inv_actualizado": df_inv
         }
     except Exception as e:
+        session.rollback()
+        logger.error(f"Error en aprobar_ejecucion_y_descontar_inventario: {e}")
         return {"exito": False, "mensaje": str(e)}
+    finally:
+        if close_sess:
+            session.close()
 
 
 def cargar_ejecucion_real(semana_enraizamiento: str = None, db: Session = None) -> pd.DataFrame:
@@ -3188,7 +3194,7 @@ def cargar_ejecucion_real(semana_enraizamiento: str = None, db: Session = None) 
     ])
 
 
-def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamiento: str = None, db: Session = None) -> bool:
+def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamiento: str = None, db: Session = None, _commit: bool = True) -> bool:
     """
     Guarda o actualiza la ejecución real de enraizamiento en SQLite (tabla ejecucion_enraizamiento) de forma transaccional ACID
     y sincroniza Ejecucion_Real_Enraizamiento.csv como espejo downstream.
@@ -3259,43 +3265,44 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
             df_copy['Semana_Siembra_Proyectada'] = df_copy['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
 
         # 2. Persistencia Transaccional en SQLite (Fuente Única de Verdad)
+        session = db if db is not None else SessionLocal()
+        close_sess = db is None
         try:
-            session = db if db is not None else SessionLocal()
-            close_sess = db is None
-            try:
-                session.query(EjecucionEnraizamiento).filter(
-                    EjecucionEnraizamiento.semana_enraizamiento.in_([str(sem), normalizar_codigo_semana(sem)])
-                ).delete(synchronize_session=False)
+            session.query(EjecucionEnraizamiento).filter(
+                EjecucionEnraizamiento.semana_enraizamiento.in_([str(sem), normalizar_codigo_semana(sem)])
+            ).delete(synchronize_session=False)
 
-                for _, row in df_copy.iterrows():
-                    ej_obj = EjecucionEnraizamiento(
-                        semana_enraizamiento=str(sem),
-                        dia_clavado=str(row.get('Dia_Clavado', 'Lunes')),
-                        fecha_clavado=str(row.get('Fecha_Clavado', '')),
-                        flor=str(row.get('Flor', '')),
-                        color=str(row.get('Color', '')),
-                        variedad=str(row.get('Variedad', '')),
-                        bloque_destino=str(row.get('Bloque_Destino', 'Bloque 01')),
-                        bandejas_programadas=int(row.get('Bandejas_Programadas', 0)),
-                        esquejes_programados=int(row.get('Esquejes_Programados', 0)),
-                        bandejas_reales=int(row.get('Bandejas_Reales', 0)),
-                        esquejes_reales=int(row.get('Esquejes_Reales', 0)),
-                        camas_reales=float(row.get('Camas_Reales', 0.0)),
-                        cumplimiento_pct=float(row.get('Cumplimiento_Pct', 0.0)),
-                        semana_siembra_proyectada=str(row.get('Semana_Siembra_Proyectada', '')),
-                        estado=str(row.get('Estado', '🔴 Pendiente')),
-                        observaciones=str(row.get('Observaciones', ''))
-                    )
-                    session.add(ej_obj)
+            for _, row in df_copy.iterrows():
+                ej_obj = EjecucionEnraizamiento(
+                    semana_enraizamiento=str(sem),
+                    dia_clavado=str(row.get('Dia_Clavado', 'Lunes')),
+                    fecha_clavado=str(row.get('Fecha_Clavado', '')),
+                    flor=str(row.get('Flor', '')),
+                    color=str(row.get('Color', '')),
+                    variedad=str(row.get('Variedad', '')),
+                    bloque_destino=str(row.get('Bloque_Destino', 'Bloque 01')),
+                    bandejas_programadas=int(row.get('Bandejas_Programadas', 0)),
+                    esquejes_programados=int(row.get('Esquejes_Programados', 0)),
+                    bandejas_reales=int(row.get('Bandejas_Reales', 0)),
+                    esquejes_reales=int(row.get('Esquejes_Reales', 0)),
+                    camas_reales=float(row.get('Camas_Reales', 0.0)),
+                    cumplimiento_pct=float(row.get('Cumplimiento_Pct', 0.0)),
+                    semana_siembra_proyectada=str(row.get('Semana_Siembra_Proyectada', '')),
+                    estado=str(row.get('Estado', '🔴 Pendiente')),
+                    observaciones=str(row.get('Observaciones', ''))
+                )
+                session.add(ej_obj)
+            if _commit:
                 session.commit()
-            except Exception:
-                session.rollback()
-                raise
-            finally:
-                if close_sess:
-                    session.close()
+            else:
+                session.flush()
         except Exception as e_sqlej:
-            logger.warning(f"Aviso SQLite ejecucion_enraizamiento: {e_sqlej}")
+            session.rollback()
+            logger.error(f"Error SQLite ejecucion_enraizamiento: {e_sqlej}")
+            raise
+        finally:
+            if close_sess:
+                session.close()
 
         try:
             from app.core.cache_manager import invalidate_all_sop_caches
@@ -3486,13 +3493,25 @@ def cargar_historico_enraizamiento(tipo_registro: str = "cierres", db: Session =
         return pd.DataFrame()
 
 
-def guardar_correccion_historica(tipo_registro: str, df_corregido: pd.DataFrame, semana: str = None) -> bool:
+def guardar_correccion_historica(
+    tipo_registro: str,
+    df_corregido: pd.DataFrame,
+    semana: str = None,
+    db: Session = None,
+    actor: tuple[str, str, str] | None = None,
+) -> bool:
     """
-    Guarda o actualiza registros históricos directamente en SQLite (SSOT) aplicando idempotencia estricta.
+    Guarda o actualiza registros históricos directamente en SQLite (SSOT) aplicando idempotencia estricta,
+    bloqueo sobre semanas aprobadas/cerradas sin reapertura formal y trazabilidad en bitácora de auditoría.
     """
     if df_corregido is None or df_corregido.empty:
         return False
+    session = db if db is not None else SessionLocal()
+    close_sess = db is None
     try:
+        from app.models.models import CierreEnraizamiento
+        from app.services.auditoria_service import registrar_evento_auditoria
+
         df_copy = df_corregido.copy()
         if 'Semana_Enraizamiento' in df_copy.columns:
             df_copy['Semana_Enraizamiento'] = df_copy['Semana_Enraizamiento'].apply(normalizar_codigo_semana)
@@ -3501,48 +3520,63 @@ def guardar_correccion_historica(tipo_registro: str, df_corregido: pd.DataFrame,
         if not sems_target and semana and str(semana).strip() not in ['(Todas las Semanas)', '']:
             sems_target = [normalizar_codigo_semana(semana)]
 
+        for s in sems_target:
+            if not str(s).strip().isdigit():
+                continue
+            tiene_cierre = session.query(CierreEnraizamiento).filter(
+                CierreEnraizamiento.semana_enraizamiento == int(s)
+            ).first() is not None
+            if tiene_cierre or es_semana_aprobada(s, None, session):
+                raise ValueError(f"La semana S{s} está aprobada y cerrada; requiere reapertura formal antes de corregir.")
+
         if "ejecuci" in tipo_registro.lower():
             for s in sems_target:
                 sub = df_copy[df_copy['Semana_Enraizamiento'] == s] if 'Semana_Enraizamiento' in df_copy.columns else df_copy
-                guardar_ejecucion_real(sub, semana_enraizamiento=s)
+                if not guardar_ejecucion_real(sub, semana_enraizamiento=s, db=session, _commit=False):
+                    raise RuntimeError(f"No se pudo corregir ejecución histórica para S{s}")
         elif "inventario" in tipo_registro.lower() or "recepci" in tipo_registro.lower():
             for s in sems_target:
                 sub = df_copy[df_copy['Semana_Enraizamiento'] == s] if 'Semana_Enraizamiento' in df_copy.columns else df_copy
-                guardar_inventario_recepcion(sub, semana_enraizamiento=s)
+                if not guardar_inventario_recepcion(sub, semana_enraizamiento=s, db=session, _commit=False):
+                    raise RuntimeError(f"No se pudo corregir inventario histórico para S{s}")
         else:
-            from app.models.models import CierreEnraizamiento
-            session = SessionLocal()
-            try:
-                for s in sems_target:
-                    if not str(s).strip().isdigit():
-                        continue
-                    sub = df_copy[df_copy['Semana_Enraizamiento'] == s] if 'Semana_Enraizamiento' in df_copy.columns else df_copy
-                    session.query(CierreEnraizamiento).filter(CierreEnraizamiento.semana_enraizamiento == int(s)).delete(synchronize_session=False)
-                    for _, r_c in sub.iterrows():
-                        session.add(CierreEnraizamiento(
-                            semana_enraizamiento=int(s),
-                            fecha_ingreso=str(r_c.get('Fecha_Ingreso', date.today().strftime('%Y-%m-%d'))),
-                            flor=str(r_c.get('Flor', '')),
-                            color=str(r_c.get('Color', '')),
-                            variedad=str(r_c.get('Variedad', '')),
-                            stock_cuarto_frio=int(pd.to_numeric(r_c.get('Stock_Cuarto_Frio', 0), errors='coerce') or 0),
-                            esquejes_recepcion=int(pd.to_numeric(r_c.get('Esquejes_Recepcion', 0), errors='coerce') or 0),
-                            bajas_descartes=int(pd.to_numeric(r_c.get('Bajas_Descartes', 0), errors='coerce') or 0),
-                            total_disponible=int(pd.to_numeric(r_c.get('Total_Disponible', 0), errors='coerce') or 0),
-                            esquejes_requeridos=int(pd.to_numeric(r_c.get('Esquejes_Requeridos', 0), errors='coerce') or 0),
-                            diferencia=int(pd.to_numeric(r_c.get('Diferencia_Saldo', 0), errors='coerce') or 0),
-                            observaciones=str(r_c.get('Observaciones', ''))
-                        ))
-                session.commit()
-            except Exception:
-                session.rollback()
-                raise
-            finally:
-                session.close()
+            for s in sems_target:
+                if not str(s).strip().isdigit():
+                    continue
+                sub = df_copy[df_copy['Semana_Enraizamiento'] == s] if 'Semana_Enraizamiento' in df_copy.columns else df_copy
+                session.query(CierreEnraizamiento).filter(CierreEnraizamiento.semana_enraizamiento == int(s)).delete(synchronize_session=False)
+                for _, r_c in sub.iterrows():
+                    session.add(CierreEnraizamiento(
+                        semana_enraizamiento=int(s),
+                        fecha_ingreso=str(r_c.get('Fecha_Ingreso', date.today().strftime('%Y-%m-%d'))),
+                        flor=str(r_c.get('Flor', '')),
+                        color=str(r_c.get('Color', '')),
+                        variedad=str(r_c.get('Variedad', '')),
+                        stock_cuarto_frio=_safe_int(r_c.get('Stock_Cuarto_Frio', 0)),
+                        esquejes_recepcion=_safe_int(r_c.get('Esquejes_Recepcion', 0)),
+                        bajas_descartes=_safe_int(r_c.get('Bajas_Descartes', 0)),
+                        total_disponible=_safe_int(r_c.get('Total_Disponible', 0)),
+                        esquejes_requeridos=_safe_int(r_c.get('Esquejes_Requeridos', 0)),
+                        diferencia=_safe_int(r_c.get('Diferencia_Saldo', 0)),
+                        observaciones=str(r_c.get('Observaciones', ''))
+                    ))
+        session.commit()
+        registrar_evento_auditoria(
+            session,
+            *(actor or ("sistema", "Sistema", "Sistema")),
+            f"Corrección histórica Enraizamiento ({tipo_registro}) S{','.join(sems_target)}",
+        )
         return True
+    except ValueError:
+        session.rollback()
+        raise
     except Exception as e:
+        session.rollback()
         logger.error(f"Error en guardar_correccion_historica: {e}")
         return False
+    finally:
+        if close_sess:
+            session.close()
 
 
 def obtener_catalogo_variedades_enraizamiento(db: Session = None) -> tuple[list[str], dict[str, tuple[str, str]]]:
@@ -3691,13 +3725,41 @@ def es_semana_aprobada(semana: str, df_inv: pd.DataFrame, db: Session) -> bool:
 def reabrir_semana_aprobada(semana: str, db: Session) -> dict:
     """
     Revierte el estado de cierre/aprobación de una semana de Enraizamiento sin borrar
-    los conteos ni las ejecuciones ya registradas, dejando el plano en estado FIJADO
-    para agregar variedades extemporáneas o corregir bandejas y volver a aprobar.
+    los conteos ni las ejecuciones ya registradas, verificando que W+1 no esté aprobada
+    y revirtiendo el rollover de Stock_Cuarto_Frio transferido a W+1.
     """
     from app.models.models import CierreEnraizamiento, EjecucionEnraizamiento, InventarioEsquejes
 
     sem_norm = normalizar_codigo_semana(semana)
     sem_int = int(sem_norm)
+    sem_sig = normalizar_codigo_semana(sumar_semanas_iso(sem_norm, 1))
+    if sem_sig and es_semana_aprobada(sem_sig, None, db):
+        raise ValueError(f"No se puede reabrir S{sem_norm} porque la semana siguiente S{sem_sig} ya está aprobada.")
+
+    # Calcular remanente transferido previamente a W+1 para revertirlo
+    cierres = db.query(CierreEnraizamiento).filter(CierreEnraizamiento.semana_enraizamiento == sem_int).all()
+    ejec_rows = db.query(EjecucionEnraizamiento).filter(EjecucionEnraizamiento.semana_enraizamiento == sem_norm).all()
+    clavados_map: dict[str, int] = {}
+    for er in ejec_rows:
+        vk = str(er.variedad or "").strip().lower()
+        clavados_map[vk] = clavados_map.get(vk, 0) + int(er.esquejes_reales or 0)
+    rem_revertido: dict[str, int] = {}
+    for cr in cierres:
+        vn = str(cr.variedad or "").strip()
+        rem_val = max(0, int(cr.total_disponible or 0) - int(clavados_map.get(vn.lower(), 0)))
+        if rem_val > 0:
+            rem_revertido[vn] = rem_val
+
+    if sem_sig and rem_revertido:
+        inv_sig = db.query(InventarioEsquejes).filter(
+            InventarioEsquejes.semana_enraizamiento == str(sem_sig)
+        ).all()
+        for item_sig in inv_sig:
+            v_s = str(item_sig.variedad or "").strip()
+            if v_s in rem_revertido:
+                item_sig.stock_cuarto_frio = max(0, int(item_sig.stock_cuarto_frio or 0) - rem_revertido[v_s])
+                item_sig.total_disponible = int(item_sig.stock_cuarto_frio) + int(item_sig.esquejes_recepcion or 0) - int(item_sig.bajas_descartes or 0)
+
     c_del = (
         db.query(CierreEnraizamiento)
         .filter(CierreEnraizamiento.semana_enraizamiento == sem_int)

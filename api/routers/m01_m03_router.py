@@ -32,12 +32,12 @@ from app.services.recepcion_diaria_service import (
 
 logger = logging.getLogger("sop.api")
 from api.deps import (
-    _aplicar_capacidad_operativa,
     _clean_val,
     _enriquecer_clima_semana_actual,
     _extraer_semanas_horizonte,
     _semana_actual_num,
 )
+from app.services.capacidad_service import _aplicar_capacidad_operativa
 
 router = APIRouter()
 
@@ -86,7 +86,12 @@ def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session) -> dict:
     umb_cumpl = cfg.get_umbral_cumplimiento_pct()
     area_actual_m2 = max(1.0, float(getattr(sede_cfg, "area_productiva_actual_m2", 64878) or 64878))
 
-    ocupacion = _aplicar_capacidad_operativa(obtener_ocupacion_fisica_actual(db=db), db=db)
+    sem_corte_num = int(getattr(sede_cfg, "semana_corte_reduccion", 202648) or 202648)
+    ocupacion = _aplicar_capacidad_operativa(
+        obtener_ocupacion_fisica_actual(db=db),
+        db=db,
+        semana_corte=f"S{sem_corte_num}",
+    )
     clima = obtener_metricas_semana_actual_clima(sede_id=sede_id, db=db)
 
     df_fc = generar_forecast_3_tramos(db, horizonte_semanas=max(horizonte, 52))
@@ -1588,7 +1593,10 @@ async def post_m03_plantillas_procesar(
     per4_congelado = False
     try:
         from sqlalchemy import text as _sqlt_p4
-        if sem_w4_col in df_fc.columns and "Variedad" in df_fc.columns:
+        from app.repositories.snapshots_repository import SnapshotsRepository
+        if SnapshotsRepository.obtener_estado_snapshot(db, sem_iso_per4) == "SELLADO_SABADO":
+            logger.info("Snapshot PER4 %s ya está SELLADO_SABADO; se omite sobrescritura.", sem_iso_per4)
+        elif sem_w4_col in df_fc.columns and "Variedad" in df_fc.columns:
             batch_p4 = [
                 {
                     "semana_corte": sem_iso_per4,
@@ -1610,6 +1618,7 @@ async def post_m03_plantillas_procesar(
                         origen = excluded.origen,
                         estado_cierre = 'SELLADO_SABADO',
                         ultima_actualizacion = CURRENT_TIMESTAMP
+                    WHERE COALESCE(snapshots_proyeccion_per4.estado_cierre, '') != 'SELLADO_SABADO'
                 """), batch_p4)
                 db.commit()
                 per4_congelado = True

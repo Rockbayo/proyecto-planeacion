@@ -166,7 +166,7 @@ def procesar_plantillas_plataforma(templates_dict, df_forecast, df_plan=None):
                     df.at[idx, sem] = val_num
                     
             output = io.BytesIO()
-            with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
+            with pd.ExcelWriter(output, engine='openpyxl') as writer:
                 df.to_excel(writer, index=False, sheet_name=sheet_name)
             output.seek(0)
             resultados[filename] = output.getvalue()

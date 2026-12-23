@@ -119,15 +119,8 @@ def ingestar_siembra_actual(file_path: str | None = None) -> int:
 
             ubicacion_cache[loc_key] = ubi_db.id
 
-        # 3. Cargar Siembras (Lotes Físicos) en la misma unidad transaccional
-        logger.info("3. Limpiando inventario anterior y registrando Lotes de Siembra Activos...")
-        ids_b07 = {r[0] for r in db.query(Ubicacion.id).filter(Ubicacion.bloque.in_(["07", "7"])).all()}
-        if ids_b07:
-            db.query(Siembra).filter(~Siembra.ubicacion_id.in_(ids_b07)).delete(synchronize_session=False)
-        else:
-            db.query(Siembra).delete()
-
-        siembras_agregadas = 0
+        # 3. Parsear Lotes Físicos en memoria ANTES de eliminar inventario existente
+        nuevas_siembras = []
         for _, row in df.iterrows():
             if pd.isna(row['Variedad']) or pd.isna(row['Fecha de siembra']) or pd.isna(row.get('Bloque')):
                 continue
@@ -148,13 +141,14 @@ def ingestar_siembra_actual(file_path: str | None = None) -> int:
             fecha_siembra = parse_date(row['Fecha de siembra'])
 
             if var_id and ubi_id and fecha_siembra:
-                plantas_sembradas = int(pd.to_numeric(row.get('Plantas sembradas', 0), errors='coerce') or 0)
-                plantas_muertas = int(pd.to_numeric(row.get('Plantas muertas', 0), errors='coerce') or 0)
-                area_lote = float(pd.to_numeric(row.get('Área (m2)', 0.0), errors='coerce') or 0.0)
-                if pd.isna(area_lote):
-                    area_lote = 0.0
+                p_sem = pd.to_numeric(row.get('Plantas sembradas', 0), errors='coerce')
+                p_mue = pd.to_numeric(row.get('Plantas muertas', 0), errors='coerce')
+                a_lot = pd.to_numeric(row.get('Área (m2)', 0.0), errors='coerce')
+                plantas_sembradas = int(p_sem) if pd.notna(p_sem) else 0
+                plantas_muertas = int(p_mue) if pd.notna(p_mue) else 0
+                area_lote = float(a_lot) if pd.notna(a_lot) else 0.0
 
-                nueva_siembra = Siembra(
+                nuevas_siembras.append(Siembra(
                     ubicacion_id=ubi_id,
                     variedad_id=var_id,
                     fecha_siembra=fecha_siembra,
@@ -162,9 +156,20 @@ def ingestar_siembra_actual(file_path: str | None = None) -> int:
                     plantas_sembradas=plantas_sembradas,
                     plantas_muertas=plantas_muertas,
                     estado=EstadoSiembra.EN_PRODUCCION
-                )
-                db.add(nueva_siembra)
-                siembras_agregadas += 1
+                ))
+
+        if not nuevas_siembras:
+            raise ValueError("El archivo de siembra no contiene filas válidas; se conservó el inventario activo en SQLite.")
+
+        logger.info("3. Limpiando inventario anterior y registrando %d Lotes de Siembra Activos...", len(nuevas_siembras))
+        ids_b07 = {r[0] for r in db.query(Ubicacion.id).filter(Ubicacion.bloque.in_(["07", "7"])).all()}
+        if ids_b07:
+            db.query(Siembra).filter(~Siembra.ubicacion_id.in_(ids_b07)).delete(synchronize_session=False)
+        else:
+            db.query(Siembra).delete()
+
+        db.add_all(nuevas_siembras)
+        siembras_agregadas = len(nuevas_siembras)
 
         db.commit()
         logger.info("Ingesta finalizada: %d Variedades, %d Ubicaciones, %d Lotes sembrados.", len(variedad_cache), len(ubicacion_cache), siembras_agregadas)

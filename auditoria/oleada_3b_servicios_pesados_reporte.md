@@ -1,0 +1,81 @@
+# REPORTE DE AUDITORÍA — OLEADA 3B: CIERRE DE LECTURA DE SERVICIOS PESADOS S&OP (TerraPlan S&OP)
+
+- **Fecha:** 2026-12-23
+- **Rama / Commit base:** `audit/sop-qa-fix-cierre` (`924951b`) · Tag: `pre-audit-sop-2026-12`
+- **Respaldo congelado:** `backups/planeacion_pre_audit_20261223.db` (`22,155,264` bytes)
+- **Restricción absoluta cumplida:** Cero modificaciones a código productivo, `data/planeacion.db` ni `data/seeds/`.
+- **Cobertura:** Lectura integral 100% por bloques contiguos sin huecos de los `4` archivos pendientes de Oleadas 2–3 (`6,164` líneas totales).
+
+---
+
+## 1. Hallazgos línea a línea
+
+| ID | Archivo:Líneas | Severidad | Condición de disparo | Causa raíz literal (máx. 10 líneas) | Efecto observable | Cobertura de prueba | Remediación mínima |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **O3B-01** | `app/services/enraizamiento_service.py:L3079-L3188` | **Blocker** | Aprobación y cierre semanal en Enraizamiento (`aprobar_ejecucion_y_descontar_inventario`) desde `enraizamiento_router.py`. | La función no recibe `db: Session` y ejecuta 3 transacciones separadas (`guardar_ejecucion_real` -> `SessionLocal()`, `guardar_inventario_recepcion` -> `SessionLocal()`, y `SessionLocal()` propio para `CierreEnraizamiento` + rollover `InventarioEsquejes`), además de envolver el bloque de `CierreEnraizamiento` en `except Exception: pass` (`L3181-L3182`). | Pérdida de atomicidad ACID (ejecución puede quedar guardada sin cierre ni rollover a `W+1`), riesgo de `database is locked` por sesiones simultáneas y retorno silencioso `"exito": True` aunque falle `CierreEnraizamiento`. | `test_enraizamiento.py` no prueba `aprobar_ejecucion_y_descontar_inventario` ni fallos parciales. | Inyectar `db: Session` único transaccional en toda la cadena, eliminar `except: pass` (`L3181`) y propagar fallo con `rollback()`. |
+| **O3B-02** | `app/services/enraizamiento_service.py:L2366-L2367, L2434`; `L3417-L3418, L3427` | **Blocker** | Error SQLite (`database is locked`, constraint o esquema) al guardar inventario o ejecución real. | Tanto `guardar_inventario_recepcion` (`L2366-L2367`) como `guardar_ejecucion_real` (`L3417-L3418`) capturan la excepción SQLite con `logger.warning(...)` sin relanzarla, continúan el flujo y retornan `True`. | Falso positivo de persistencia: el router/UI reporta guardado exitoso mientras SQLite descartó la transacción (desincronización silenciosa). | Sin pruebas negativas de fallo DB. | Relanzar la excepción tras `session.rollback()` o retornar `False` explícitamente en fallo SQLite. |
+| **O3B-03** | `app/services/enraizamiento_service.py:L3480-L3590` | **Blocker** | Corrección histórica sobre cierres, inventario o ejecución (`guardar_correccion_historica`). | No recibe `db: Session`, no valida estado de bloqueo/aprobación ni audita cambios; además al corregir `"cierres"` hace `DELETE`+`INSERT` en `CierreEnraizamiento` (`L3557-L3576`) sin recalcular `EjecucionEnraizamiento` ni el rollover de `Stock_Cuarto_Frio` de `W+1`. | Permite mutar cierres históricos aprobados rompiendo trazabilidad y dejando desfasado el stock inicial de la semana siguiente. | No cubierto por tests. | Exigir validación RBAC/auditoría previa, usar sesión única `db` y prohibir mutación directa de cierres aprobados sin reapertura formal. |
+| **O3B-04** | `app/services/enraizamiento_service.py:L3883-L3912` | **Blocker** | Reapertura excepcional de una semana aprobada (`reabrir_semana_aprobada`). | Elimina `CierreEnraizamiento` y cambia estados en `InventarioEsquejes` y `EjecucionEnraizamiento`, pero no revierte ni recalcula el `Stock_Cuarto_Frio` transferido a `sem_sig` (`W+1`) por `aprobar_ejecucion_y_descontar_inventario` (`L3160-L3170`), ni verifica si `W+1` ya fue aprobada. | Remanente fantasma o duplicado en `W+1` si `W` se reabre y modifica tras haber hecho rollover. | Sin pruebas negativas de reapertura. | Bloquear reapertura si `W+1` ya está aprobada y recalcular/revertir `stock_cuarto_frio` de `W+1` al re-aprobar `W`. |
+| **O3B-05** | `app/services/enraizamiento_service.py:L1150-L1203` | **Mayor** | Generación del Plano Operativo cuando existen registros en `cancelaciones_sop`. | `generar_plano_enraizamiento_semanal` abre una conexión cruda `sqlite3.connect(str(get_db_path()))` (`L1152`) por fuera de la sesión ORM `db`, y ante cualquier error (`L1202`) solo loguea sin abortar ni advertir al plano. | Riesgo de lectura fuera de transacción/bloqueo en SQLite y omisión silenciosa de frenos `Cancelación Inminente`. | No cubierto por tests de cancelación en plano. | Consultar `cancelaciones_sop` usando la misma sesión `db` (SQLAlchemy ORM/text). |
+| **O3B-06** | `app/services/enraizamiento_service.py:L1081, L1083-L1084, L1111, L1114, L1125, L1178, L2472, L2536, L2982, L3140-L3149, L3471, L3569` | **Mayor** | Presencia de `NaN` o strings no numéricos en DataFrames de inventario, cancelaciones o cierres. | Se repite `int(pd.to_numeric(..., errors='coerce') or 0)`. En Python `bool(float('nan'))` es `True`, por lo que `NaN or 0` retorna `NaN` e `int(NaN)` lanza `ValueError` (atrapado luego por `except` externos silenciosos). | Caída parcial de loops de inventario/cierre o silenciamiento completo de la fila/función cuando una celda contiene `NaN`. | Sin tests con celdas `NaN`. | Reemplazar todas las ocurrencias por `_safe_int(...)` (`L2086-L2090`). |
+| **O3B-07** | `app/services/enraizamiento_service.py:L2332-L2400` | **Mayor** | Guardado de inventario de recepción (`guardar_inventario_recepcion`). | Persiste en SQLite (`L2332-L2365`) los campos crudos de `df_copy` *antes* de recalcular `Total_Disponible`, `Diferencia_Recepcion`, `Esquejes_Efectivos_Clavar`, `Diferencia_Saldo`, `Remanente_Final` y `Estado_Disponibilidad` (`L2377-L2400`). | SQLite puede almacenar totales/estados desactualizados respecto al recálculo en memoria `df_to_save`. | No cubierto por test de consistencia post-guardado. | Ejecutar la normalización y recálculo (`L2377-L2400`) *antes* de insertar en `InventarioEsquejes`. |
+| **O3B-08** | `app/services/siembra_service.py:L281-L414` | **Mayor** | Error en cálculo de camas libres o bloques no numéricos en `maestro_camas_fisicas` / `ubicaciones` (ej. `"B01"`). | Todo el algoritmo de asignación secuencial física está envuelto en `try: ... except Exception: pass` (`L413-L414`), y hace `int(mc.bloque)` / `int(b_norm)` (`L298`, `L327`). | Si falla una conversión o consulta, asigna silenciosamente `"Bloque 01"` a todos los lotes y deja `camas_libres_finca = 0.0`. | `test_enraizamiento.py` solo verifica JSON válido, no asignación física. | Reemplazar `int(mc.bloque)` por parsing seguro y loguear/propagar errores críticos en lugar de `except: pass`. |
+| **O3B-09** | `app/services/produccion_service.py:L780-L785` | **Mayor** | Error SQLite al guardar Plan Aprobado o Detallado en `sincronizar_plan_maestro_y_detallado`. | `sincronizar_plan_aprobado` y `sincronizar_plan_aprobado_detallado` están dentro de `try: ... except Exception as e_sql: logger.warning(...)` (`L780-L785`), sin relanzar ni indicar fallo en el diccionario retornado. | El endpoint puede responder éxito al usuario aunque SQLite no haya persistido el nuevo Plan Aprobado. | `test_actas_plan_maestro.py` no prueba fallo SQLite. | Propagar el error SQLite para que el endpoint devuelva HTTP 500 y haga rollback. |
+| **O3B-10** | `app/services/enraizamiento_service.py:L113-L124` | **Menor** | Carga del módulo `enraizamiento_service.py`. | `def normalizar_codigo_semana(val)` está definida dos veces seguidas (`L113-L119` y `L121-L124`); la segunda sobrescribe a la primera dejando código muerto e import sin usar (`max_semanas_iso_anio`). | Código muerto sin impacto en runtime. | — | Eliminar la definición duplicada `L113-L119`. |
+| **O3B-11** | `app/services/produccion_service.py:L210-L246, L275, L679, L723, L806` | **Menor** | Uso de `process_plan_produccion` o `obtener_resumen_plan_vigente` en otra sede o con fallos de config. | `finca.in_(["CH", "ALL"])` hardcoded (`L275`); fallback de temporadas (`L210-L216`) usa `Navidad 202647..202650` distinto a `enraizamiento_service.py:L160` (`202648`); `L723` busca `dyn_curves.get(v_nom)` case-sensitive vs `v_norm` lower; `L806` conserva `os.path.getmtime("Plan_Aprobado.csv")` con `except: pass`. | Inconsistencia potencial multi-sede/case-sensitivity y residuo CSV legado. | No cubierto. | Parametrizar `sede_id`, unificar normalización `.lower()` y eliminar referencia a `Plan_Aprobado.csv`. |
+| **O3B-12** | `app/services/cedula_service.py:L30-L39, L63-L65, L104-L107` | **Observación** | Lectura de cédulas con `u.bloque` no numérico o fechas mixtas. | `except Exception: pass` (`L64`) en `parsear_fecha_segura` es benigno (cae a formatos tradicionales `L67-L72`); `LEFT JOIN maestro_camas_fisicas` usa `CAST(... AS INTEGER)` que evalúa a `0` en bloques alfanuméricos, mitigado por `COALESCE(u.nave, mc.nave, 0)`. | Sin pérdida de datos; solo fallback de `nave` a `0` si `u.bloque` no es numérico y `u.nave` es nulo. | Cubierto parcialmente por `test_capacidad_ocupacion.py`. | Mantener; opcionalmente normalizar `mc.bloque` en texto sin `CAST`. |
+
+---
+
+## 2. Inventario de `SessionLocal()` y `except` silenciosos
+
+### A. Instanciaciones de `SessionLocal()` en `app/services/enraizamiento_service.py` (9 ubicaciones)
+*(Nota: `siembra_service.py`, `produccion_service.py` y `cedula_service.py` tienen `0` llamadas a `SessionLocal()`.)*
+
+| Línea | Función | ¿Recibe `db` externo? | ¿Cierra en `finally`? | Riesgo SQLite / atomicidad |
+| :--- | :--- | :--- | :--- | :--- |
+| `L31` | `asegurar_sincronizacion_pedido_y_plan_detallado` | Opcional (`db=None`) | Sí (`if close_db: db.close()`) | Bajo (solo lectura/sync inicial si `plan_aprobado_detallado` está vacío); `except Exception: pass` en `L38`. |
+| `L2188` | `cargar_inventario_recepcion` | Opcional (`db=None`) | Sí (`if close_sess: session.close()`) | Bajo en lectura; `except Exception: pass` (`L2231`) cae a `obtener_inventario_esquejes_df()` sin `db`. |
+| `L2333` | `guardar_inventario_recepcion` | Opcional (`db=None`) | Sí (`rollback` + `close`) | **Alto (`O3B-02`):** `except` externo (`L2366`) solo loguea warning y retorna `True`. |
+| `L3130` *(entorno `L3079–3188`)* | `aprobar_ejecucion_y_descontar_inventario` | **No** (siempre abre `SessionLocal()`) | Sí (`rollback` + `close`) | **Crítico (`O3B-01`):** abre 3 transacciones independientes + `except: pass` en `L3181`. |
+| `L3263` | `cargar_ejecucion_real` | Opcional (`db=None`) | Sí (`if close_sess: session.close()`) | Bajo en lectura; `except Exception: pass` en `L3303`. |
+| `L3386` | `guardar_ejecucion_real` | Opcional (`db=None`) | Sí (`rollback` + `close`) | **Alto (`O3B-02`):** `except` externo (`L3417`) solo loguea warning y retorna `True`. |
+| `L3514` *(entorno `L3386/3514`)* | `cargar_historico_enraizamiento` | Opcional (`db=None`) | Sí (`if close_sess: session.close()`) | Medio: cae a `database_sync_service` sin pasar `db` si falla SQLite (`L3466`). |
+| `L3554` | `guardar_correccion_historica` | **No** (siempre abre `SessionLocal()`) | Sí (`rollback` + `close`) | **Crítico (`O3B-03`):** muta `CierreEnraizamiento` sin validar bloqueo ni actualizar `W+1`. |
+| `L3607` *(entorno `L3554–3630`)* | `obtener_catalogo_variedades_enraizamiento` | Opcional (`db=None`) | Sí (`if close_sess: session.close()`) | Bajo (solo lectura). |
+
+### B. Bloques `except` silenciosos / `pass` / warning-sin-relanzar auditados
+- **`enraizamiento_service.py`:**
+  - `except: pass` o `return` silencioso: `L38`, `L61`, `L154`, `L204`, `L266`, `L367`, `L421`, `L849`, `L879`, `L887`, `L902`, `L916`, `L1055`, `L1246`, `L1855`, `L2005`, `L2026`, `L2231`, `L2303`, `L2426`, `L2432`, `L2471`, `L2521`, `L2563`, `L2696`, `L3118`, `L3181`, `L3303`, `L3424`, `L3943`, `L3989`.
+  - Críticos de escritura/cálculo: `L1202` (cancelaciones S&OP), `L2366` (`guardar_inventario_recepcion`), `L3181` (`CierreEnraizamiento` en aprobación), `L3417` (`guardar_ejecucion_real`).
+- **`siembra_service.py`:** `L119`, `L174`, `L413` (**Mayor `O3B-08`**, asignación física de camas), `L418`, `L522`.
+- **`produccion_service.py`:** `L210` (fallback temporadas), `L784` (**Mayor `O3B-09`**, sync `plan_aprobado`), `L806` (legado `os.path.getmtime` CSV).
+- **`cedula_service.py`:** `L33`, `L38`, `L64` (benignos en parseo/formato de fecha).
+
+---
+
+## 3. Declaración de cierre por bloque y archivo
+
+| Archivo / Bloque | Líneas totales / leídas | SQL / mutaciones DB | Redondeos / nulos / `except` | Hallazgos (IDs) | Estado |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `enraizamiento_service.py` (Bloque 1) | 4,036 / **L1–L700** | Lee `PlanAprobadoDetallado`, `PedidoConsolidado`, `Variedad` (`SessionLocal` L31) | `normalizar_codigo_semana` duplicada (`L113/121`); `round()` bandejas/tallos; `except` en L38, 61, 154, 204, 266, 367, 421 | `O3B-10` | `Con hallazgos` |
+| `enraizamiento_service.py` (Bloque 2) | 4,036 / **L701–L1400** | Lee `Variedad`, `plan_aprobado*`; `sqlite3.connect` crudo a `cancelaciones_sop` (`L1152`) | `pd.to_numeric(...) or 0` (`L1081, 1083-1084, 1111, 1114, 1125, 1178`); `except` L849, 879, 887, 902, 916, 1055, 1202, 1246 | `O3B-05`, `O3B-06` | `Con hallazgos` |
+| `enraizamiento_service.py` (Bloque 3) | 4,036 / **L1401–L2100** | Lee `Siembra`, `plan_aprobado*`, `ejecucion_enraizamiento` | `_safe_int` (`L2086`); `fillna(0)`; `except` L1855, 2005, 2026 | — | `OK` |
+| `enraizamiento_service.py` (Bloque 4) | 4,036 / **L2101–L2800** | Lee/escribe `InventarioEsquejes` (`L2188`, `L2333`), llama `sincronizar_plan_detallado_con_inventario_ajustado` | `pd.to_numeric(...) or 0` (`L2472, 2536`); guarda DB antes de recalcular (`L2332-2400`); `except` L2231, 2303, 2366, 2426, 2432, 2471, 2521, 2563, 2696 | `O3B-02`, `O3B-06`, `O3B-07` | `Con hallazgos` |
+| `enraizamiento_service.py` (Bloque 5) | 4,036 / **L2801–L3450** | Escribe `EjecucionEnraizamiento`, `InventarioEsquejes`, `CierreEnraizamiento` (`L3130`, `L3386`) | `pd.to_numeric(...) or 0` (`L2982, 3140-3149`); 3 sesiones en aprobación; `except` L3118, 3181, 3303, 3417, 3424 | `O3B-01`, `O3B-02`, `O3B-06` | `Con hallazgos` |
+| `enraizamiento_service.py` (Bloque 6) | 4,036 / **L3451–L4036** | Lee/escribe `CierreEnraizamiento`, `PlanoEnraizamientoCongelado`, `InventarioEsquejes`, `EjecucionEnraizamiento` (`L3514, 3554, 3607`) | `pd.to_numeric(...) or 0` (`L3471, 3569`); `reabrir_semana_aprobada` sin revertir `W+1`; `except` L3466, 3943, 3989 | `O3B-03`, `O3B-04`, `O3B-06` | `Con hallazgos` |
+| `app/services/siembra_service.py` | 839 / **L1–L839** | Lee `EjecucionEnraizamiento`, `Variedad`, `MaestroCamaFisica`, `Siembra` (solo lectura) | `fillna(0)`; `round(..., 1)`/`int(round(...))`; `except: pass` en asignación física (`L413`) | `O3B-08` | `Con hallazgos` |
+| `app/services/produccion_service.py` | 838 / **L1–L838** | Lee `DistribucionMVA`, `Variedad`; escribe `plan_aprobado` y `plan_aprobado_detallado` via `database_sync_service` | `fillna(0)`; `.round(0)`; `except` sin propagar en `L784`; `except: pass` CSV legado `L806` | `O3B-09`, `O3B-11` | `Con hallazgos` |
+| `app/services/cedula_service.py` | 451 / **L1–L451** | Solo lectura (`siembras`, `ubicaciones`, `variedades`, `maestro_camas_fisicas`) | `fillna(0)`; `except: pass` benigno en `parsear_fecha_segura` (`L64`) | `O3B-12` | `OK` |
+
+---
+
+## 4. Handoff y veredicto (Oleada 3B)
+
+- **Conteo Oleada 3B:** `Blockers: 4 | Mayores: 5 | Menores: 2 | Observaciones: 1`
+- **Decisión:** **`HOLD`** (`O3B-01`..`O3B-04` comprometen atomicidad de cierre, detección de errores SQLite, inmutabilidad de cierres históricos y consistencia de rollover en reaperturas).
+- **Cierre de cobertura de archivos pesados:** Los `4` archivos marcados como `NO AUDITADO` en Oleadas 2–4 (`enraizamiento_service.py`, `siembra_service.py`, `produccion_service.py`, `cedula_service.py`) quedan **100% leídos y auditados**.
+- ***Callers* arrastrados al lote de parches `qa_fix`:**
+  - `api/routers/enraizamiento_router.py` (inyectar `db` único en `aprobar_ejecucion_y_descontar_inventario`, `guardar_correccion_historica`, `reabrir_semana_aprobada` y propagar fallos SQLite).
+  - `api/routers/corte_curvas_actas_router.py` (manejar error explícito de `sincronizar_plan_maestro_y_detallado`).
+  - `app/services/siembra_service.py` (reemplazar `int(mc.bloque)` y eliminar `except: pass` de `L413`).

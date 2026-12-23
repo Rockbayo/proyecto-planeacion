@@ -2,6 +2,7 @@ import logging
 import os
 import pandas as pd
 from datetime import date, timedelta
+from app.services.forecast_service import isocalendar_to_string
 
 logger = logging.getLogger(__name__)
 
@@ -216,8 +217,7 @@ def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None
         for dia_indice, pct in enumerate(curvas):
             if pct and pct > 0:
                 dt_corte = fecha_inicio_cosecha + timedelta(days=dia_indice)
-                iy, iw, _ = dt_corte.isocalendar()
-                sem_op = f"{iy}{iw:02d}"
+                sem_op = isocalendar_to_string(dt_corte)
                 row_sems[sem_op] = row_sems.get(sem_op, 0.0) + (plantas * pct)
 
     if not data_dict:
@@ -1037,7 +1037,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
             for dia_idx, pct in enumerate(curvas):
                 if pct and pct > 0:
                     f_corte = f_ini + timedelta(days=dia_idx)
-                    sem_corte = f'{f_corte.isocalendar()[0]}{f_corte.isocalendar()[1]:02d}'
+                    sem_corte = isocalendar_to_string(f_corte)
                     tallos = s.plantas_sembradas * pct
                     rec_suelo.append({
                         'Flor': var.flor, 'Color': var.color, 'Variedad': var.nombre,
