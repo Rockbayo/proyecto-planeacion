@@ -5,7 +5,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, normalizeColorLabel, resolveIbcsColor, toCsvRow } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, normalizeColorLabel, resolveIbcsColor, toCsvRow, withAlpha } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -476,11 +476,45 @@ export class BalanceSopComponent implements OnInit {
       if (x.tramo_1_campo > 0) t1End = i;
       if (x.tramo_2_pedidos > 0) t2End = i;
     });
-    const pieces: any[] = [{ lte: 0, color: actual }];
-    if (t1End >= 1) pieces.push({ gt: 0, lte: t1End, color: tpPrimary });
-    if (t2End > t1End) pieces.push({ gt: Math.max(0, t1End), lte: t2End, color: tpWarn });
-    const restStart = Math.max(0, t1End, t2End);
-    pieces.push({ gt: restStart, color: tpSecondary });
+    const tramoAreas: any[] = [];
+    if (t1End >= 0) {
+      tramoAreas.push([
+        {
+          xAxis: 0,
+          name: t1End >= 2 ? 'T1 · Campo' : 'T1',
+          itemStyle: { color: withAlpha(tpPrimary, dark ? 0.14 : 0.10), borderColor: withAlpha(tpPrimary, 0.28), borderWidth: 1 },
+          label: { show: t1End >= 1, position: 'insideTopLeft', fontSize: 10, fontWeight: 600, color: tpPrimary, distance: 4 },
+        },
+        { xAxis: t1End },
+      ]);
+    }
+    if (t2End > t1End && t2End >= 0) {
+      const t2Start = Math.max(0, t1End);
+      const t2Len = t2End - t2Start + 1;
+      tramoAreas.push([
+        {
+          xAxis: t2Start,
+          name: t2Len >= 3 ? 'T2 · Enraiz.' : 'T2',
+          itemStyle: { color: withAlpha(tpWarn, dark ? 0.16 : 0.12), borderColor: withAlpha(tpWarn, 0.34), borderWidth: 1 },
+          label: { show: t2Len >= 2, position: 'insideTopLeft', fontSize: 10, fontWeight: 600, color: tpWarn, distance: 4 },
+        },
+        { xAxis: t2End },
+      ]);
+    }
+    const t3Start = Math.max(0, t1End, t2End);
+    if (s.length - 1 > t3Start || (t1End < 0 && t2End < 0 && s.length > 0)) {
+      const startIdx = (t1End < 0 && t2End < 0) ? 0 : t3Start;
+      const t3Len = s.length - startIdx;
+      tramoAreas.push([
+        {
+          xAxis: startIdx,
+          name: t3Len >= 4 ? 'T3 · Pedido MVA' : 'T3',
+          itemStyle: { color: withAlpha(tpSecondary, dark ? 0.10 : 0.07), borderColor: withAlpha(tpSecondary, 0.22), borderWidth: 1 },
+          label: { show: t3Len >= 2, position: 'insideTopLeft', fontSize: 10, fontWeight: 600, color: tpSecondary, distance: 4 },
+        },
+        { xAxis: s.length - 1 },
+      ]);
+    }
 
     const peakIndices = new Set<number>();
     const sortedByVal = s.map((x: any, i: number) => ({ v: Number(x.oferta_total || 0), i })).sort((a: any, b: any) => b.v - a.v);
@@ -495,12 +529,10 @@ export class BalanceSopComponent implements OnInit {
     const yMax = Math.ceil((maxVal * 1.20) / 50000) * 50000;
 
     return {
-      animationDuration: 260,
-      animationDurationUpdate: 160,
+      animation: false,
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, left: 0, textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 46, right: 16, top: 38, bottom: 24 },
-      visualMap: { show: false, dimension: 0, seriesIndex: 0, pieces },
       xAxis: {
         type: 'category',
         boundaryGap: false,
@@ -527,7 +559,8 @@ export class BalanceSopComponent implements OnInit {
           symbolSize: (_v: any, p: any) => (peakIndices.has(p.dataIndex) || p.dataIndex === minIdx ? 6 : 0),
           itemStyle: { color: tpPrimary },
           lineStyle: { width: 2.5 },
-          areaStyle: { opacity: 0.20 },
+          areaStyle: { opacity: 0.16, color: tpPrimary },
+          ...(tramoAreas.length ? { markArea: { silent: true, data: tramoAreas } } : {}),
           label: { show: false },
           data: s.map((x: any, i: number) => {
             const v = Number(x.oferta_total || 0);
@@ -595,8 +628,7 @@ export class BalanceSopComponent implements OnInit {
     const yMax = Math.ceil((maxPos * 1.28) / 50000) * 50000 || 50000;
     const yMin = Math.floor((minNeg * 1.38) / 50000) * 50000 || -50000;
     return {
-      animationDuration: 260,
-      animationDurationUpdate: 160,
+      animation: false,
       tooltip: crispTooltip(dark, 'axis'),
       grid: { left: 48, right: 28, top: 22, bottom: 28 },
       xAxis: {
