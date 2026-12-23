@@ -146,7 +146,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
         </nav>
 
         <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" title="Motor S&amp;OP desarrollado por INGOR · Data Science &amp; Demand Planning">
-          <img src="/assets/brand/ingor/mark-precision.png" alt="INGOR" width="15" height="15" style="flex-shrink:0; border-radius:3px;" />
+          <img src="/assets/brand/ingor/mark-precision.svg" alt="INGOR" width="16" height="16" style="flex-shrink:0; border-radius:3px;" />
           @if (!collapsed()) {
             <div class="sbf-text" style="opacity:0.78;">
               <span class="sbf-title" style="font-size:10px; font-weight:500;">Powered by <strong style="font-weight:600;">INGOR</strong></span>

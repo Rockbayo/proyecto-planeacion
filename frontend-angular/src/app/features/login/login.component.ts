@@ -141,8 +141,8 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
           </form>
 
           <div class="login-credit">
-            <img src="/assets/brand/ingor/mark-precision.png" alt="INGOR" width="15" height="15" style="vertical-align: -3px; margin-right: 5px;" />
-            Acceso corporativo cifrado SSL · Respaldado por <strong>INGOR Engineering</strong>
+            <img src="/assets/brand/ingor/mark-precision.svg" alt="INGOR" width="16" height="16" style="vertical-align: -3px; margin-right: 5px;" />
+            Acceso corporativo cifrado SSL · Powered by <strong>INGOR</strong>
           </div>
         </div>
       </main>

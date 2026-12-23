@@ -8,6 +8,17 @@
   </g>
   <text x="96" y="47" font-family="Inter, system-ui, sans-serif" font-size="23" font-weight="700" fill="#18202C">Terra<tspan fill="#0B2922">Plan</tspan> S&amp;OP</text>
   <text x="96" y="67" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600" letter-spacing="0.8" fill="#0F766E">REPORTE EJECUTIVO · S&amp;OP</text>
-  <text x="936" y="48" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700" letter-spacing="0.6" fill="#1E3A5F">INGOR</text>
+  <g transform="translate(840, 22) scale(0.72)">
+    <g font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="28" font-weight="700" fill="#1E3A5F" text-anchor="middle">
+      <text x="16" y="32">I</text>
+      <text x="35" y="32">N</text>
+      <text x="60.5" y="32">G</text>
+      <text x="110.5" y="32">R</text>
+    </g>
+    <polygon points="86,11 95.5,16.5 95.5,27.5 86,33 76.5,27.5 76.5,16.5" fill="none" stroke="#1E3A5F" stroke-width="2.5" stroke-linejoin="round" />
+    <line x1="81.5" y1="26.5" x2="81.5" y2="23" stroke="#64748B" stroke-width="2.3" stroke-linecap="round" />
+    <line x1="86" y1="26.5" x2="86" y2="20" stroke="#1E3A5F" stroke-width="2.3" stroke-linecap="round" />
+    <line x1="90.5" y1="26.5" x2="90.5" y2="16.8" stroke="#EA580C" stroke-width="2.3" stroke-linecap="round" />
+  </g>
   <text x="936" y="66" text-anchor="end" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="500" fill="#334155">Data Science · S&amp;OP</text>
 </svg>
