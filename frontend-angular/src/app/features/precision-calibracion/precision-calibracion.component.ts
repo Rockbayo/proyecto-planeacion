@@ -31,7 +31,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
           [value]="fmtDec1(d.pulso_termico?.delta_dias_promedio ?? 0) + ' días'"
           [delta]="d.pulso_estado || 'En Tiempo'"
           [subtitle]="'GDD: ' + fmtDec1(d.clima.gdd_acum_hoy ?? d.clima.gdd_semanal) + ((d.clima.gdd_dias_transcurridos ?? 7) < (d.clima.gdd_dias_total ?? 7) ? ' (' + d.clima.gdd_dias_transcurridos + '/' + (d.clima.gdd_dias_total ?? 7) + 'd · Proy. ' + fmtDec1(d.clima.gdd_semanal) + ')' : '') + ' · ' + fmtDec1(d.clima['lluvia_semanal_mm'] || 0) + ' mm lluvia'"
-          icon="☀"
+          icon="sun"
           accent="var(--tp-series-cap)"
           status="optimal" />
         <app-kpi-card
@@ -39,7 +39,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
           [value]="fmtPct(d.pulso_termico?.pct_adelantados ?? 0)"
           [delta]="fmtInt(d.pulso_termico?.adelantados ?? 0) + ' lotes'"
           subtitle="Abren más de 1,5 días antes"
-          icon="↗"
+          icon="trend"
           accent="var(--tp-brand-primary)"
           status="optimal" />
         <app-kpi-card
@@ -47,7 +47,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
           [value]="fmtPct(d.pulso_termico?.pct_normales ?? 0)"
           [delta]="fmtInt(d.pulso_termico?.normales ?? 0) + ' lotes'"
           [subtitle]="'Atrasados: ' + fmtPct(d.pulso_termico?.pct_atrasados ?? 0) + ' (' + fmtInt(d.pulso_termico?.atrasados ?? 0) + ' lotes)'"
-          icon="✓"
+          icon="check"
           accent="var(--tp-series-secondary)"
           status="optimal" />
         <app-kpi-card
@@ -55,7 +55,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
           [value]="fmtPct(d.calibracion.global['wape_%'] || 0)"
           [delta]="'Bias ' + fmtDec1(d.calibracion.global['bias_%'] || 0) + '%'"
           [subtitle]="'α=' + d.calibracion.global.alpha + ' · ' + fmtInt(d.recepcion_diaria['total_registros'] || d.recepcion_diaria['registros'] || 0) + ' recep.'"
-          icon="◎"
+          icon="target"
           accent="var(--tp-state-warn)"
           [status]="d.status_wape || 'optimal'" />
       </div>

@@ -37,7 +37,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [value]="fmtInt(d.area_resumen?.area_total_m2 || 0) + ' m²'"
           [delta]="fmtInt(d.ocupacion_fisica.capacidad_camas) + ' camas totales'"
           [subtitle]="fmtInt(d.area_resumen?.camas_libres_hoy || 0) + ' camas · ' + fmtInt(d.area_resumen?.area_libre_m2 || 0) + ' m² libres'"
-          icon="◫"
+          icon="area"
           accent="var(--tp-series-cap)"
           status="optimal" />
         <app-kpi-card
@@ -45,7 +45,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [value]="fmtInt(d.ocupacion_fisica.camas_comerciales_ocupadas ?? censoTotales().ocupadas) + ' / ' + fmtInt(d.ocupacion_fisica.capacidad_camas)"
           [delta]="fmtPct(d.ocupacion_fisica.ocupacion_pct)"
           [subtitle]="ocupacionSub(d.ocupacion_fisica.camas_fisicas_ocupadas)"
-          icon="▦"
+          icon="beds"
           accent="var(--tp-brand-primary)"
           [status]="d.ocupacion_fisica.status_ocupacion || 'optimal'" />
         <app-kpi-card
@@ -53,15 +53,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [value]="fmtInt(d.ocupacion_fisica.total_lotes)"
           [delta]="fmtInt(d.ocupacion_fisica.camas_compartidas) + ' compartidas'"
           subtitle="cama compartida = 1,0"
-          icon="✿"
+          icon="layers"
           accent="var(--tp-series-secondary)"
           status="optimal" />
         <app-kpi-card
-          label="Rotación y Ciclos"
-          [value]="fmtDec1(d.rotacion?.ciclos_anuales || 0) + ' ciclos/año'"
+          label="Rotación y Ciclos (ciclos/año)"
+          [value]="fmtDec1(d.rotacion?.ciclos_anuales || 0)"
           [delta]="'Meta: ' + fmtInt(d.rotacion?.meta_tallos_m2 || 0) + ' t/m²'"
           [subtitle]="'Duración media: ~' + fmtDec1(d.rotacion?.duracion_media_sem || 0) + ' sem / ciclo'"
-          icon="↻"
+          icon="cycle"
           accent="var(--tp-state-warn)"
           status="optimal" />
       </div>

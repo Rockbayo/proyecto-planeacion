@@ -9,7 +9,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
 import { ConfirmModalComponent } from '../../shared/confirm-modal/confirm-modal.component';
 
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
-  'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Desempeño vs. presupuesto y plan de producción, ocupación y temporadas' },
+  'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Balance S&OP, ocupación y temporadas' },
   'balance-sop': { title: 'Balance Oferta vs Plan de Producción', subtitle: 'Proyección biológica en 3 tramos, matriz por variedad, brechas (SKU) y plantillas PER13 / PER52' },
   'precision-calibracion': { title: 'Calibración & Precisión', subtitle: 'WAPE vigente por tipo de flor (meta S&OP ≤ 20,0%), telemetría GDD e ingesta por cama' },
   'capacidad-ocupacion': { title: 'Capacidad & Ocupación', subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual' },
@@ -32,7 +32,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       <!-- Sidebar oscuro Apex (260px -> 72px) -->
       <aside class="apex-sidebar">
         <div class="brand-row">
-          <div class="brand-mark brand-terraplan" [title]="api.brand()?.razon_social ? 'TerraPlan S&OP · ' + api.brand()!.razon_social : 'TerraPlan S&OP'">
+          <div class="brand-mark brand-terraplan">
             <app-terraplan-logo [variant]="collapsed() ? 'icon' : 'compact'" [size]="collapsed() ? 34 : 28" />
           </div>
           <button
@@ -189,7 +189,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
             </button>
             <div class="topbar-user">
               <div class="avatar">{{ auth.initials() }}</div>
-              <span class="u-name" [title]="auth.user()?.nombre || 'Planeación S&OP'">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
+              <span class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
               @if (!auth.isSuperAdmin()) {
                 <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
               }

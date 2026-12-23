@@ -1322,3 +1322,149 @@ def conciliar_per4_con_recepcion_diaria(
     finally:
         if close_after:
             db.close()
+
+
+def calcular_aprovechamiento_resumen(db: Session) -> Dict[str, Any]:
+    """
+    Calcula aprovechamiento ponderado usando exactamente la misma fuente y lógica
+    de Curvas Fenológicas (`obtener_historico_curvas_df` + semanas ISO de `FechaInicioProduccion`):
+    - Último mes operativo: últimas 4 semanas ISO registradas (`sems[-4:]`)
+    - Año móvil (52 sem): últimas 52 semanas ISO (`>= int(sh) - 100`)
+    - Año corrido (YTD): año ISO de `sh`
+    - Mismo periodo año pasado: mismas 4 semanas ISO del año anterior (`[sd - 100 .. sh - 100]`)
+    """
+    from collections import defaultdict
+    from app.services.curvas_service import obtener_historico_curvas_df
+
+    empty = {
+        "tiene_datos": False,
+        "mes_codigo": "",
+        "mes_label": "",
+        "mensual_pct": 0.0,
+        "movil_12m_pct": 0.0,
+        "anio_corrido_pct": 0.0,
+        "anio_pasado_mes_pct": None,
+        "anio_pasado_mes_label": None,
+        "delta_yoy_pp": None,
+        "ciclos_mes": 0,
+        "ciclos_12m": 0,
+        "status": "neutral",
+        "serie_12m": [],
+    }
+    try:
+        df_hc = obtener_historico_curvas_df(db)
+        if not isinstance(df_hc, pd.DataFrame) or df_hc.empty:
+            return empty
+
+        df_h = df_hc.copy()
+        cortes_cols = [f"Corte {i}" for i in range(1, 16) if f"Corte {i}" in df_h.columns]
+        if not cortes_cols or "NumeroPlantas" not in df_h.columns:
+            return empty
+
+        for cc in cortes_cols:
+            df_h[cc] = pd.to_numeric(df_h[cc], errors="coerce").fillna(0.0)
+        df_h["NumeroPlantas"] = pd.to_numeric(df_h["NumeroPlantas"], errors="coerce").fillna(0.0)
+        df_h = df_h[df_h["NumeroPlantas"] > 0].copy()
+        if df_h.empty:
+            return empty
+
+        df_h["_tallos"] = df_h[cortes_cols].sum(axis=1)
+        fip = pd.to_datetime(df_h["FechaInicioProduccion"], errors="coerce").dt.normalize()
+        iso = fip.dt.isocalendar()
+        df_h["_sem"] = [
+            f"{int(y)}{int(w):02d}" if pd.notna(y) and pd.notna(w) else None
+            for y, w in zip(iso.year, iso.week)
+        ]
+        df_h = df_h[df_h["_sem"].notna()].copy()
+        if df_h.empty:
+            return empty
+
+        by_sem: Dict[str, list] = defaultdict(lambda: [0.0, 0.0, 0])  # [tallos, plantas, ciclos]
+        for sem, tl, pl in zip(df_h["_sem"], df_h["_tallos"], df_h["NumeroPlantas"]):
+            acc = by_sem[str(sem)]
+            acc[0] += float(tl)
+            acc[1] += float(pl)
+            acc[2] += 1
+
+        sems = sorted(by_sem.keys())
+        if not sems:
+            return empty
+
+        sh = sems[-1]
+        sd = sems[-4] if len(sems) >= 4 else sems[0]
+        sems_4w = [s for s in sems if sd <= s <= sh]
+        tl_m = sum(by_sem[s][0] for s in sems_4w)
+        pl_m = sum(by_sem[s][1] for s in sems_4w)
+        n_m = sum(by_sem[s][2] for s in sems_4w)
+        mensual_pct = round((tl_m * 100.0 / pl_m) if pl_m > 0 else 0.0, 1)
+
+        # Año móvil (52 semanas ISO hasta sh)
+        sem_52_ini = str(int(sh) - 100)
+        sems_52w = [s for s in sems if sem_52_ini <= s <= sh]
+        tl_12 = sum(by_sem[s][0] for s in sems_52w)
+        pl_12 = sum(by_sem[s][1] for s in sems_52w)
+        n_12 = sum(by_sem[s][2] for s in sems_52w)
+        movil_12m_pct = round((tl_12 * 100.0 / pl_12) if pl_12 > 0 else mensual_pct, 1)
+
+        # Año corrido (YTD del año de sh)
+        anio_act = sh[:4]
+        sems_ytd = [s for s in sems if s.startswith(anio_act)]
+        tl_ytd = sum(by_sem[s][0] for s in sems_ytd)
+        pl_ytd = sum(by_sem[s][1] for s in sems_ytd)
+        anio_corrido_pct = round((tl_ytd * 100.0 / pl_ytd) if pl_ytd > 0 else movil_12m_pct, 1)
+
+        # Mismo periodo año pasado (mismas 4 semanas ISO; si hay < 5 ciclos por fin de año, retrocede hasta 2 sem para muestra representativa)
+        yoy_sd_i = int(sd) - 100
+        yoy_sh_i = int(sh) - 100
+        sems_yoy = []
+        yoy_sd_used, yoy_sh_used = str(yoy_sd_i), str(yoy_sh_i)
+        for shift in (0, 1, 2):
+            cand_sd = str(yoy_sd_i - shift)
+            cand_sh = str(yoy_sh_i - shift)
+            cand_sems = [s for s in sems if cand_sd <= s <= cand_sh]
+            cand_n = sum(by_sem[s][2] for s in cand_sems)
+            if cand_n >= 5 or not sems_yoy:
+                sems_yoy = cand_sems
+                yoy_sd_used, yoy_sh_used = cand_sd, cand_sh
+            if cand_n >= 5:
+                break
+
+        tl_yoy = sum(by_sem[s][0] for s in sems_yoy)
+        pl_yoy = sum(by_sem[s][1] for s in sems_yoy)
+        if sems_yoy and pl_yoy > 0:
+            anio_pasado_mes_pct = round(tl_yoy * 100.0 / pl_yoy, 1)
+            anio_pasado_mes_label = f"{yoy_sd_used[-4:]}–{yoy_sh_used[-4:]}"
+            delta_yoy_pp = round(mensual_pct - anio_pasado_mes_pct, 1)
+        else:
+            anio_pasado_mes_pct = None
+            anio_pasado_mes_label = None
+            delta_yoy_pp = None
+
+        if delta_yoy_pp is not None:
+            status = "optimal" if delta_yoy_pp >= -0.5 else ("warning" if delta_yoy_pp >= -3.0 else "critical")
+        else:
+            status = "optimal" if mensual_pct >= 80.0 else ("warning" if mensual_pct >= 72.0 else "critical")
+
+        # Serie para sparkline (últimas 12 semanas registradas)
+        serie_12m = [
+            round((by_sem[s][0] * 100.0 / by_sem[s][1]) if by_sem[s][1] > 0 else 0.0, 1)
+            for s in sems[-12:]
+        ]
+
+        return {
+            "tiene_datos": True,
+            "mes_codigo": f"{sd}-{sh}",
+            "mes_label": f"{sd[-4:]}–{sh[-4:]}",
+            "mensual_pct": mensual_pct,
+            "movil_12m_pct": movil_12m_pct,
+            "anio_corrido_pct": anio_corrido_pct,
+            "anio_pasado_mes_pct": anio_pasado_mes_pct,
+            "anio_pasado_mes_label": anio_pasado_mes_label,
+            "delta_yoy_pp": delta_yoy_pp,
+            "ciclos_mes": n_m,
+            "ciclos_12m": n_12,
+            "status": status,
+            "serie_12m": serie_12m,
+        }
+    except Exception:
+        return empty

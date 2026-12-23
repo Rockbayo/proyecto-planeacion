@@ -29,10 +29,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         </div>
       }
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Ventana Congelada (S&OP)" [value]="fmtSem(d.kpis.ventana_congelada)" delta="+24 sem · Zona Firme" [subtitle]="'Horizonte regular: ' + fmtSem(d.kpis.ventana_congelada) + ' en adelante'" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
-        <app-kpi-card label="Ritmo Material Vegetal" [value]="fmtInt(d.kpis.ritmo_esq_sem) + ' esq/sem'" delta="Semanal S&OP" [subtitle]="'Base anual: ~' + fmtInt(d.kpis.ritmo_anual_m) + 'M esq/año'" icon="✿" accent="var(--tp-brand-primary)" status="optimal" />
-        <app-kpi-card label="Ritmo Siembra Semanal" [value]="fmtInt(d.kpis.ritmo_camas_sem) + ' camas/sem'" delta="En Suelo" [subtitle]="'Capacidad: ' + fmtInt(d.kpis.camas_instaladas) + ' camas'" icon="⇄" accent="var(--tp-series-secondary)" status="optimal" />
-        <app-kpi-card label="Estándar Fitosanitario" [value]="fmtInt(d.kpis.estandar_cama) + ' esq/cama'" delta="46 band. 112" subtitle="Cubre mermas fito, descarte y faltantes" icon="◈" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Ventana Congelada (S&OP)" [value]="fmtSem(d.kpis.ventana_congelada)" delta="+24 sem · Zona Firme" [subtitle]="'Horizonte regular: ' + fmtSem(d.kpis.ventana_congelada) + ' en adelante'" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
+        <app-kpi-card label="Ritmo Material Vegetal (esq/sem)" [value]="fmtInt(d.kpis.ritmo_esq_sem)" delta="Semanal S&OP" [subtitle]="'Base anual: ~' + fmtInt(d.kpis.ritmo_anual_m) + 'M esq/año'" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Ritmo Siembra (camas/sem)" [value]="fmtInt(d.kpis.ritmo_camas_sem)" delta="En Suelo" [subtitle]="'Capacidad: ' + fmtInt(d.kpis.camas_instaladas) + ' camas'" icon="beds" accent="var(--tp-series-secondary)" status="optimal" />
+        <app-kpi-card label="Estándar Fitosanitario (esq/cama)" [value]="fmtInt(d.kpis.estandar_cama)" delta="46 band. 112" subtitle="Cubre mermas fito, descarte y faltantes" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
       </div>
 
       <div class="subtabs-wrap">

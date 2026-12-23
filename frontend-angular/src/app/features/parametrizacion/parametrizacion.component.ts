@@ -277,7 +277,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
               <label class="fld"><span>Área Post-Reducción (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_reducida_m2" /></label>
               <label class="fld"><span>Ancho Cama (m)</span><input type="number" step="0.05" [(ngModel)]="sede.ancho_cama_m" /></label>
               <label class="fld"><span>Largo Cama (m)</span><input type="number" step="0.5" [(ngModel)]="sede.largo_cama_m" /></label>
-              <label class="fld"><span>Meta Productividad (tll/m²/año)</span><input type="number" step="0.5" [(ngModel)]="sede.meta_tallos_m2_anual" /></label>
+              <label class="fld"><span>Meta Productividad (t/m²/año)</span><input type="number" step="0.5" [(ngModel)]="sede.meta_tallos_m2_anual" /></label>
               <label class="fld">
                 <span>Plan Corporativo Anual (tallos)</span>
                 <input type="number" [(ngModel)]="sede.plan_tallos_anual_default" />

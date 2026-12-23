@@ -26,82 +26,94 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           <button type="button" class="apex-btn" (click)="cargar(horizonte())">Reintentar</button>
         </div>
       }
-      <!-- 4 Tarjetas KPI Gerenciales (Presupuesto + Plan + Productividad + Ocupación) -->
-      <div class="apex-kpi-grid">
+      <!-- Tarjetas KPI Gerenciales -->
+      <div class="apex-kpi-grid" [class.kpi-grid-5]="d.kpis.tiene_presupuesto && aprovResumen().tiene_datos">
         @if (d.kpis.tiene_presupuesto) {
           <app-kpi-card
-            label="Oferta vs Presupuesto"
+            label="Oferta vs. Presupuesto"
             [value]="fmtPct(d.kpis.cumplimiento_presupuesto_pct || 0)"
-            [delta]="fmtSignedInt(d.kpis.brecha_vs_presupuesto || 0) + ' tallos'"
+            [delta]="fmtSignedInt(d.kpis.brecha_vs_presupuesto || 0)"
             [subtitle]="'Meta: ' + fmtInt(d.kpis.presupuesto_total || 0)"
-            icon="✿"
+            icon="target"
             accent="var(--tp-state-warn)"
             [status]="d.kpis.status_presupuesto || 'optimal'" />
           <app-kpi-card
-            label="Oferta vs Plan de Producción"
+            label="Oferta vs. Plan"
             [value]="fmtPct(d.kpis.cobertura_pct || 0)"
-            [delta]="fmtSignedInt(d.kpis.brecha_neta || 0) + ' tallos'"
+            [delta]="fmtSignedInt(d.kpis.brecha_neta || 0)"
             [subtitle]="'Plan: ' + fmtInt(d.kpis.plan_maestro_total || 0)"
-            icon="⇄"
+            icon="balance"
             accent="var(--tp-brand-primary)"
             [status]="d.kpis.status_plan || 'optimal'" />
           <app-kpi-card
-            [label]="(prodResumen().es_ytd ? 'Productividad Acum. ' : 'Productividad Proy. ') + prodResumen().anio"
-            [value]="fmtDec1(prodResumen().acumulado_m2) + ' tll/m²'"
+            [label]="(prodResumen().es_ytd ? 'Productividad ' : 'Prod. Proy. ') + prodResumen().anio + ' (t/m²)'"
+            [value]="fmtDec1(prodResumen().acumulado_m2)"
             [valueMeta]="'/ Meta ' + fmtDec1(prodResumen().meta_anio_m2)"
-            [delta]="(prodResumen().brecha_m2 >= 0 ? '+' : '') + fmtDec1(prodResumen().brecha_m2) + ' tll/m²'"
+            [delta]="(prodResumen().brecha_m2 >= 0 ? '+' : '') + fmtDec1(prodResumen().brecha_m2)"
             [subtitle]="fmtPct(prodResumen().avance_pct) + ' · ' + prodResumen().semanas + ' sem'"
-            icon="◈"
+            icon="trend"
             accent="var(--tp-brand-primary)"
             [sparkData]="prodResumen().serie_acum"
             [status]="prodResumen().status" />
         } @else {
           <app-kpi-card
-            label="Oferta vs Plan de Producción"
+            label="Oferta vs. Plan"
             [value]="fmtInt(d.kpis.oferta_total)"
             [delta]="fmtInt(d.kpis.plan_maestro_total)"
             subtitle="tallos plan maestro"
-            icon="✿"
+            icon="balance"
             accent="var(--tp-brand-primary)"
             status="optimal" />
           <app-kpi-card
             label="Cumplimiento Plan S&amp;OP"
             [value]="fmtPct(d.kpis.cobertura_pct)"
-            [delta]="fmtSignedInt(d.kpis.brecha_neta) + ' tallos'"
+            [delta]="fmtSignedInt(d.kpis.brecha_neta)"
             subtitle="brecha neta"
-            icon="⇄"
+            icon="target"
             accent="var(--tp-series-secondary)"
             [status]="d.kpis.brecha_neta >= 0 ? 'optimal' : 'critical'" />
           <app-kpi-card
-            label="Esquejes en Enraizamiento"
+            label="Enraizamiento (esq.)"
             [value]="fmtInt(d.kpis.enraizamiento_3w.esquejes)"
             [delta]="fmtInt(d.kpis.enraizamiento_3w.camas) + ' camas'"
             subtitle="últimas 3 sem · sin sembrar"
-            icon="◉"
+            icon="sprout"
             accent="var(--tp-state-warn)"
             status="warning" />
         }
         <app-kpi-card
-          label="Ocupación en Suelo"
+          label="Ocupación (camas)"
           [value]="fmtPct(d.kpis.ocupacion_camas.ocupacion_pct)"
-          [delta]="fmtInt(d.kpis.ocupacion_camas.camas_comerciales_ocupadas ?? d.kpis.ocupacion_camas.camas_fisicas_ocupadas) + ' camas'"
-          [subtitle]="'de ' + fmtInt(d.kpis.ocupacion_camas.capacidad_camas) + ' · óptimo ' + fmtInt(d.kpis.ocupacion_min_optima_pct || 85) + '–' + fmtInt(d.kpis.ocupacion_max_optima_pct || 95) + '%'"
-          icon="▦"
+          [delta]="fmtInt(d.kpis.ocupacion_camas.camas_comerciales_ocupadas ?? d.kpis.ocupacion_camas.camas_fisicas_ocupadas) + ' / ' + fmtInt(d.kpis.ocupacion_camas.capacidad_camas)"
+          [subtitle]="'óptimo ' + fmtInt(d.kpis.ocupacion_min_optima_pct || 85) + '–' + fmtInt(d.kpis.ocupacion_max_optima_pct || 95) + '%'"
+          icon="beds"
           accent="var(--tp-series-cap)"
           [status]="d.kpis.status_ocupacion || 'optimal'" />
+        @if (aprovResumen().tiene_datos) {
+          <app-kpi-card
+            label="Aprovechamiento"
+            [value]="fmtPct(aprovResumen().mensual_pct)"
+            [valueMeta]="aprovResumen().anio_pasado_mes_pct !== null && aprovResumen().anio_pasado_mes_pct !== undefined ? ('/ ' + fmtPct(aprovResumen().anio_pasado_mes_pct) + ' ant.') : ''"
+            [delta]="aprovResumen().delta_yoy_pp !== null && aprovResumen().delta_yoy_pp !== undefined ? ((aprovResumen().delta_yoy_pp! >= 0 ? '+' : '') + fmtDec1(aprovResumen().delta_yoy_pp!) + ' pp') : ''"
+            [subtitle]="'Año 12M: ' + fmtPct(aprovResumen().movil_12m_pct)"
+            icon="percent"
+            accent="var(--tp-brand-primary)"
+            [sparkData]="aprovResumen().serie_12m"
+            [status]="aprovResumen().status" />
+        }
       </div>
 
-      <!-- Cinta Agroclimática Completa -->
+      <!-- Cinta Agroclimática Compacta -->
       <div class="apex-card clima-strip">
         <div class="cl-item">
           <span class="cl-lbl">Estación</span>
-          <strong>{{ d.clima.municipio_ciudad || 'Sede Principal' }} ({{ fmtSem(d.clima.semana_iso) }})</strong>
+          <strong>{{ (d.clima.municipio_ciudad || 'Sede Principal').split(',')[0] }} ({{ fmtSem(d.clima.semana_iso) }})</strong>
         </div>
-        <div class="cl-item">
-          <span class="cl-lbl">GDD Semanal</span>
+        <div class="cl-item" [title]="d.clima.gdd_acum_hoy !== undefined && (d.clima.gdd_dias_transcurridos ?? 7) < (d.clima.gdd_dias_total ?? 7) ? ('Avance ' + d.clima.gdd_dias_transcurridos + '/' + (d.clima.gdd_dias_total ?? 7) + 'd · Proyección semanal: ' + fmtDec1(d.clima.gdd_semanal) + ' °C·d') : ('GDD semanal: ' + fmtDec1(d.clima.gdd_semanal) + ' °C·d')">
+          <span class="cl-lbl">Grados Día</span>
           <strong class="tabular-nums">
             @if (d.clima.gdd_acum_hoy !== undefined && (d.clima.gdd_dias_transcurridos ?? 7) < (d.clima.gdd_dias_total ?? 7)) {
-              {{ fmtDec1(d.clima.gdd_acum_hoy) }} °C·d ({{ d.clima.gdd_dias_transcurridos }}/{{ d.clima.gdd_dias_total ?? 7 }}d) · Proy. {{ fmtDec1(d.clima.gdd_semanal) }}
+              {{ fmtDec1(d.clima.gdd_acum_hoy) }} °C·d
             } @else {
               {{ fmtDec1(d.clima.gdd_semanal) }} °C·d
             }
@@ -112,23 +124,23 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           <strong class="tabular-nums">{{ fmtDec1(d.clima.radiacion_prom_mj) }} MJ/m²</strong>
         </div>
         <div class="cl-item">
-          <span class="cl-lbl">Lluvia / Humedad</span>
+          <span class="cl-lbl">Lluvia / HR</span>
           <strong class="tabular-nums">{{ fmtDec1(d.clima.lluvia_semanal_mm) }} mm · {{ fmtInt(d.clima.humedad_prom_pct) }}%</strong>
         </div>
         <div class="cl-item">
-          <span class="cl-lbl">Temp. Actual</span>
+          <span class="cl-lbl">Temp.</span>
           <strong class="tabular-nums">{{ fmtDec1(d.clima.temp_actual_c ?? d.clima.temp_max_c ?? 15.0) }} °C</strong>
         </div>
         <div class="cl-item">
-          <span class="cl-lbl">Temp. Máx / Mín</span>
-          <strong class="tabular-nums">{{ fmtDec1(d.clima.temp_max_c ?? 22.8) }} °C / {{ fmtDec1(d.clima.temp_min_c ?? 7.8) }} °C</strong>
+          <span class="cl-lbl">Máx / Mín</span>
+          <strong class="tabular-nums">{{ fmtDec1(d.clima.temp_max_c ?? 22.8) }}° / {{ fmtDec1(d.clima.temp_min_c ?? 7.8) }}°</strong>
         </div>
         @if (d.per4_actual; as p4) {
           <div class="cl-item cl-per4" [title]="p4.tallos !== null && p4.tallos !== undefined ? ('Fijado en ' + fmtSem(p4.semana_corte) + (p4.ultimo_objetivo ? ' · Último PER4: ' + fmtSem(p4.ultimo_objetivo) + ' (' + fmtInt(p4.ultimo_tallos) + ' tll)' : '')) : 'Sin foto de hace 4 semanas'">
             <span class="cl-lbl">PER4</span>
             <strong class="tabular-nums">
               @if (p4.tallos !== null && p4.tallos !== undefined) {
-                {{ fmtInt(p4.tallos) }} tll
+                {{ fmtInt(p4.tallos) }}
               } @else {
                 <span style="color: var(--apex-muted-fg); font-weight: 500;">Sin registro</span>
               }
@@ -143,18 +155,17 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           <div class="apex-card consolidated-card">
             <div class="card-head-row">
               <div>
-                <h3>Desempeño Ejecutivo vs. Presupuesto y Temporadas</h3>
-                <p>Oferta proyectada frente a Plan de Producción y Presupuesto ({{ vista() === 'semanal' ? serieFiltrada().length + ' semanas' : 'Mensual Ene–Dic' }})</p>
+                <h3>Oferta vs. Plan y Presupuesto</h3>
               </div>
               <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                 @if (aniosDisponibles().length > 1) {
-                  <select class="apex-select" [ngModel]="anioFiltro()" (ngModelChange)="onAnioChange($event)" title="Filtrar por año">
+                  <select class="apex-select" [ngModel]="anioFiltro()" (ngModelChange)="onAnioChange($event)">
                     <option value="">Todos los años</option>
                     @for (y of aniosDisponibles(); track y) { <option [value]="y">{{ y }}</option> }
                   </select>
                 }
                 @if (temporadasDisponibles().length > 0) {
-                  <select class="apex-select" [ngModel]="tempFiltro()" (ngModelChange)="onTempChange($event)" title="Filtrar por temporada">
+                  <select class="apex-select" [ngModel]="tempFiltro()" (ngModelChange)="onTempChange($event)">
                     <option value="">Todas las temporadas</option>
                     @for (t of temporadasDisponibles(); track t) { <option [value]="t">{{ t }}</option> }
                   </select>
@@ -209,11 +220,10 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             <div class="apex-card side-card mix-card">
               <div class="side-head-row">
                 <div class="side-head">
-                  <h3>Balance y Mix por Tipo</h3>
-                  <p>Participación sobre oferta proyectada</p>
+                  <h3>Mix por Tipo</h3>
                 </div>
                 <div class="mix-total-pill tabular-nums">
-                  <strong>{{ totalMixM() }}</strong>
+                  <strong>{{ fmtInt(totalMix()) }}</strong>
                   <span>Tallos</span>
                 </div>
               </div>
@@ -241,7 +251,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                         </span>
                       </div>
                       <div class="leg-sub tabular-nums">
-                        <span>{{ (m.tallos / 1e6).toFixed(2) }}M</span>
+                        <span>{{ fmtInt(m.tallos) }}</span>
                         <span class="leg-sep">·</span>
                         <span [class.pos]="(m.cumplimiento_pct || 0) >= 95" [class.neg]="(m.cumplimiento_pct || 0) < 95">
                           {{ fmtInt(m.cumplimiento_pct || 0) }}% plan
@@ -256,16 +266,15 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             @if (d.kpis.tiene_presupuesto && (d.resumen_holidays?.length || 0) > 0) {
               <div class="apex-card side-card">
                 <div class="side-head">
-                  <h3>Cumplimiento por Temporada (Holiday)</h3>
-                  <p>Oferta S&amp;OP vs Presupuesto oficial (Acumulado Temporada)</p>
+                  <h3>Temporadas vs. Presupuesto</h3>
                 </div>
                 <div class="goals-list">
                   @for (h of holidaysFiltrados(); track h.holiday) {
-                    <div class="goal-item">
+                    <div class="goal-item" [title]="h.holiday + ' (' + h.semanas + ' sem.) · Oferta: ' + fmtInt(h.oferta_tallos) + ' · Presupuesto: ' + fmtInt(h.presupuesto_tallos)">
                       <div class="goal-top">
-                        <strong>{{ h.holiday }} <small>({{ h.semanas }} sem.)</small></strong>
+                        <strong>{{ h.holiday }}</strong>
                         <span class="tabular-nums" [class.neg]="h.brecha_presup < 0" [class.pos]="h.brecha_presup >= 0">
-                          {{ fmtPct(h.cumplimiento_presup_pct) }} · {{ fmtSignedInt(h.brecha_presup) }}
+                          {{ fmtPct(h.cumplimiento_presup_pct) }} ({{ fmtSignedInt(h.brecha_presup) }})
                         </span>
                       </div>
                       <div class="goal-line2">
@@ -273,9 +282,6 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                           <div class="goal-fill" [style.width.%]="barPct(h.oferta_tallos, maxHoliday())" style="background: var(--tp-brand-primary);"></div>
                           <span class="goal-target-tick" [style.left.%]="barPct(h.presupuesto_tallos, maxHoliday())" [title]="'Presupuesto: ' + fmtInt(h.presupuesto_tallos)"></span>
                         </div>
-                        <span class="goal-nums tabular-nums">
-                          O: <strong>{{ fmtInt(h.oferta_tallos) }}</strong> · P: <strong>{{ fmtInt(h.presupuesto_tallos) }}</strong>
-                        </span>
                       </div>
                     </div>
                   }
@@ -284,16 +290,15 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             } @else {
               <div class="apex-card side-card">
                 <div class="side-head">
-                  <h3>Cobertura Corto Plazo (W+1 a W+4)</h3>
-                  <p>Oferta vs Plan de Producción por tipo de flor (4 semanas)</p>
+                  <h3>Cobertura 4 Semanas</h3>
                 </div>
                 <div class="goals-list">
                   @for (r of d.cobertura_4w; track r.tipo_flor) {
-                    <div class="goal-item">
+                    <div class="goal-item" [title]="r.tipo_flor + ' · Oferta: ' + fmtInt(r.oferta_tallos || 0) + ' · Plan: ' + fmtInt(r.plan_tallos || 0)">
                       <div class="goal-top">
                         <strong>{{ r.tipo_flor }}</strong>
                         <span class="tabular-nums" [class.neg]="r.brecha_tallos < 0" [class.pos]="r.brecha_tallos >= 0">
-                          {{ fmtPct(r.cobertura_pct) }} · {{ fmtSignedInt(r.brecha_tallos) }}
+                          {{ fmtPct(r.cobertura_pct) }} ({{ fmtSignedInt(r.brecha_tallos) }})
                         </span>
                       </div>
                       <div class="goal-line2">
@@ -301,9 +306,6 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                           <div class="goal-fill" [style.width.%]="barPct(r.oferta_tallos || 0, max4w())" [style.background]="colorFlor(r.tipo_flor)"></div>
                           <span class="goal-target-tick" [style.left.%]="barPct(r.plan_tallos || 0, max4w())" [title]="'Plan Prod.: ' + fmtInt(r.plan_tallos || 0)"></span>
                         </div>
-                        <span class="goal-nums tabular-nums">
-                          O: <strong>{{ fmtInt(r.oferta_tallos || 0) }}</strong> · Plan: <strong>{{ fmtInt(r.plan_tallos || 0) }}</strong>
-                        </span>
                       </div>
                     </div>
                   }
@@ -448,13 +450,11 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     .goal-top {
       display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 1.4;
       strong { color: var(--text-primary); }
-      small { color: var(--text-muted); font-weight: 400; font-size: 11px; }
     }
-    .goal-line2 { display: grid; grid-template-columns: minmax(68px, 1fr) auto; align-items: center; gap: 10px; }
+    .goal-line2 { display: block; }
     .goal-track { position: relative; height: 6px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; }
     .goal-fill { height: 100%; border-radius: 999px; }
-    .goal-target-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text-primary); opacity: 0.55; transform: translateX(-1px); }
-    .goal-nums { font-size: 11px; color: var(--text-secondary); white-space: nowrap; strong { font-weight: 600; color: var(--text-primary); } }
+    .goal-target-tick { position: absolute; top: 0; bottom: 0; width: 2.5px; background: var(--tp-state-warn); opacity: 0.95; transform: translateX(-1px); }
     .neg { color: var(--ibcs-critical); font-weight: 600; }
     .pos { color: var(--ibcs-optimal); font-weight: 600; }
   `]
@@ -501,8 +501,8 @@ export class DashboardSopComponent implements OnInit {
   }
 
   readonly fmtInt = fmtInt;
-  readonly fmtSem = fmtSem;
   readonly fmtSignedInt = fmtSignedInt;
+  readonly fmtSem = fmtSem;
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;
 
@@ -530,10 +530,9 @@ export class DashboardSopComponent implements OnInit {
     [...this.mixFiltrado()].sort((a, b) => (b.tallos || 0) - (a.tallos || 0))
   );
 
-  readonly totalMixM = computed(() => {
-    const tot = this.mixFiltrado().reduce((s, m) => s + (m.tallos || 0), 0);
-    return (tot / 1e6).toFixed(2) + 'M';
-  });
+  readonly totalMix = computed(() =>
+    this.mixFiltrado().reduce((s, m) => s + (m.tallos || 0), 0)
+  );
 
   readonly aniosDisponibles = computed(() => this.data()?.filtros?.anios_disponibles || []);
   readonly temporadasDisponibles = computed(() => this.data()?.filtros?.temporadas_disponibles || []);
@@ -550,6 +549,22 @@ export class DashboardSopComponent implements OnInit {
     ritmo_sem_m2: 0,
     status: 'optimal' as const,
     serie_acum: [] as number[],
+  });
+
+  readonly aprovResumen = computed(() => this.data()?.kpis?.aprovechamiento_resumen ?? {
+    tiene_datos: false,
+    mes_codigo: '',
+    mes_label: '',
+    mensual_pct: 0,
+    movil_12m_pct: 0,
+    anio_corrido_pct: 0,
+    anio_pasado_mes_pct: null,
+    anio_pasado_mes_label: null,
+    delta_yoy_pp: null,
+    ciclos_mes: 0,
+    ciclos_12m: 0,
+    status: 'neutral' as const,
+    serie_12m: [] as number[],
   });
 
   splitSemStat(raw: string): { code: string; val: string } {
@@ -604,7 +619,7 @@ export class DashboardSopComponent implements OnInit {
         series: [
           { name: 'Oferta S&OP', type: 'bar', itemStyle: { color: theme.tpPrimary, borderRadius: [4, 4, 0, 0] }, data: m.map(x => x.oferta_total) },
           { name: 'Plan de Producción', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: GOAL_LINE_STYLES.base(theme.tpCap), itemStyle: { color: theme.tpCap }, data: m.map(x => x.plan_maestro) },
-          { name: 'Presupuesto', type: 'line', smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: GOAL_LINE_STYLES.stretch(theme.tpSecondary), itemStyle: { color: theme.tpSecondary }, data: m.map(x => x.presupuesto) },
+          { name: 'Presupuesto', type: 'line', smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: { ...GOAL_LINE_STYLES.stretch(theme.budget), width: 2.2 }, itemStyle: { color: theme.budget }, data: m.map(x => x.presupuesto) },
         ],
       };
     }
@@ -801,8 +816,8 @@ export class DashboardSopComponent implements OnInit {
           type: 'line' as const,
           smooth: true,
           symbol: 'none',
-          lineStyle: GOAL_LINE_STYLES.stretch(theme.tpSecondary),
-          itemStyle: { color: theme.tpSecondary },
+          lineStyle: { ...GOAL_LINE_STYLES.stretch(theme.budget), width: 2.2 },
+          itemStyle: { color: theme.budget },
           data: s.map(x => x.presupuesto || 0),
         }] : []),
         {

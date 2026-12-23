@@ -23,10 +23,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Total de Cuentas" [value]="fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" delta="Sistema" subtitle="Usuarios registrados en SQLite" icon="◉" accent="var(--tp-series-cap)" status="optimal" />
-        <app-kpi-card label="Cuentas Activas" [value]="fmtInt(d.kpis?.cuentas_activas ?? 0) + ' / ' + fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" [delta]="fmtPct(d.kpis?.pct_activas ?? 100) + ' operativas'" subtitle="Con acceso habilitado" icon="✓" accent="var(--tp-brand-primary)" status="optimal" />
-        <app-kpi-card label="Administradores" [value]="fmtInt(d.kpis?.admins_count ?? 0)" delta="Seguridad" subtitle="Privilegio de control total" icon="◈" accent="var(--tp-state-warn)" status="optimal" />
-        <app-kpi-card label="Roles RBAC" [value]="fmtInt(d.kpis?.roles_count ?? d.roles.length)" delta="Perfiles" subtitle="Configurados en SQLite" icon="▦" accent="var(--tp-series-secondary)" status="optimal" />
+        <app-kpi-card label="Total de Cuentas" [value]="fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" delta="Sistema" subtitle="Usuarios registrados en SQLite" icon="users" accent="var(--tp-series-cap)" status="optimal" />
+        <app-kpi-card label="Cuentas Activas" [value]="fmtInt(d.kpis?.cuentas_activas ?? 0) + ' / ' + fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" [delta]="fmtPct(d.kpis?.pct_activas ?? 100) + ' operativas'" subtitle="Con acceso habilitado" icon="check" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Administradores" [value]="fmtInt(d.kpis?.admins_count ?? 0)" delta="Seguridad" subtitle="Privilegio de control total" icon="shield" accent="var(--tp-state-warn)" status="optimal" />
+        <app-kpi-card label="Roles RBAC" [value]="fmtInt(d.kpis?.roles_count ?? d.roles.length)" delta="Perfiles" subtitle="Configurados en SQLite" icon="layers" accent="var(--tp-series-secondary)" status="optimal" />
       </div>
 
       <div class="subtabs-bar">
@@ -69,7 +69,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               <h3 class="card-title">Bitácora de Auditoría ({{ auditoriaFiltrada().length }})</h3>
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Filtrar usuario, evento..." [ngModel]="audQuery()" (ngModelChange)="audQuery.set($event)" />
-                <button type="button" class="apex-btn" (click)="cargar()" title="Recargar bitácora en vivo">Actualizar</button>
+                <button type="button" class="apex-btn" (click)="cargar()">Actualizar</button>
                 <button type="button" class="apex-btn" (click)="exportAuditoriaCsv()">Exportar CSV</button>
               </div>
             </div>
@@ -218,7 +218,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               <span>Módulos Permitidos ({{ visibleModCount(d.modulos_disponibles, newRoleModules()) }} de {{ d.modulos_disponibles.length }})</span>
               <div class="mod-grid">
                 @for (m of d.modulos_disponibles; track m) {
-                  <label class="mod-chk" [title]="m">
+                  <label class="mod-chk">
                     <input type="checkbox" [checked]="newRoleModules().includes(m)" (change)="toggleNewMod(m)" />
                     <span>{{ moduleLabel(m) }}</span>
                   </label>
@@ -248,7 +248,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               <span>Módulos Habilitados ({{ visibleModCount(d.modulos_disponibles, editRoleModules()) }} de {{ d.modulos_disponibles.length }})</span>
               <div class="mod-grid">
                 @for (m of d.modulos_disponibles; track m) {
-                  <label class="mod-chk" [title]="m">
+                  <label class="mod-chk">
                     <input type="checkbox" [checked]="editRoleModules().includes(m)" (change)="toggleEditMod(m)" />
                     <span>{{ moduleLabel(m) }}</span>
                   </label>

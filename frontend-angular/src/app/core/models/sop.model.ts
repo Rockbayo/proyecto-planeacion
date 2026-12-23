@@ -168,6 +168,21 @@ export interface M01DashboardResponse {
       status: IbcsStatus;
       serie_acum: number[];
     };
+    aprovechamiento_resumen?: {
+      tiene_datos: boolean;
+      mes_codigo: string;
+      mes_label: string;
+      mensual_pct: number;
+      movil_12m_pct: number;
+      anio_corrido_pct: number;
+      anio_pasado_mes_pct: number | null;
+      anio_pasado_mes_label: string | null;
+      delta_yoy_pp: number | null;
+      ciclos_mes: number;
+      ciclos_12m: number;
+      status: IbcsStatus;
+      serie_12m: number[];
+    };
     ocupacion_camas: OcupacionFisica;
     enraizamiento_3w: {
       esquejes: number;

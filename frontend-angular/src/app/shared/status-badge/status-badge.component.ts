@@ -6,7 +6,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span class="ibcs-badge" [class]="'ibcs-' + status" [title]="tooltip || label">
+    <span class="ibcs-badge" [class]="'ibcs-' + status" [attr.title]="tooltip || null">
       @if (dot) { <span class="dot"></span> }
       <span class="ibcs-label">{{ label }}</span>
     </span>

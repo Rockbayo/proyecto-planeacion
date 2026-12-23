@@ -32,10 +32,10 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
         </div>
       }
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Oferta de Cosecha" [value]="fmtInt(d.kpis.oferta_cosecha)" [subtitle]="d.horizonte + ' semanas'" icon="✿" accent="var(--tp-brand-primary)" status="optimal" />
-        <app-kpi-card label="Plan de Producción" [value]="fmtInt(d.kpis.plan_maestro)" subtitle="Meta oficial acordada" icon="⇄" accent="var(--tp-series-secondary)" status="optimal" />
-        <app-kpi-card label="Diferencia Neta" [value]="fmtSignedInt(d.kpis.diferencia_neta)" [delta]="fmtPct(d.kpis.cobertura_pct)" subtitle="cobertura" icon="±" accent="var(--tp-series-cap)" [status]="d.kpis.diferencia_neta >= 0 ? 'optimal' : 'critical'" />
-        <app-kpi-card [label]="'PER4 · ' + (d.gobernanza['semana_objetivo'] ? fmtSem(d.gobernanza['semana_objetivo']) : 'W+4')" [value]="fmtInt(d.gobernanza['tallos_per4'] || d.gobernanza['total_tallos'] || 0)" [delta]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'Congelado · Auto WF' : 'Por congelar al generar WF'" [subtitle]="'corte ' + (d.gobernanza['semana_corte'] ? fmtSem(d.gobernanza['semana_corte']) : 'actual')" icon="◈" accent="var(--tp-state-warn)" [status]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'sealed' : 'warning'" />
+        <app-kpi-card label="Oferta de Cosecha" [value]="fmtInt(d.kpis.oferta_cosecha)" [subtitle]="d.horizonte + ' semanas'" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Plan de Producción" [value]="fmtInt(d.kpis.plan_maestro)" subtitle="Meta oficial acordada" icon="target" accent="var(--tp-series-secondary)" status="optimal" />
+        <app-kpi-card label="Diferencia Neta" [value]="fmtSignedInt(d.kpis.diferencia_neta)" [delta]="fmtPct(d.kpis.cobertura_pct)" subtitle="cobertura" icon="balance" accent="var(--tp-series-cap)" [status]="d.kpis.diferencia_neta >= 0 ? 'optimal' : 'critical'" />
+        <app-kpi-card [label]="'PER4 · ' + (d.gobernanza['semana_objetivo'] ? fmtSem(d.gobernanza['semana_objetivo']) : 'W+4')" [value]="fmtInt(d.gobernanza['tallos_per4'] || d.gobernanza['total_tallos'] || 0)" [delta]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'Congelado · Auto WF' : 'Por congelar al generar WF'" [subtitle]="'corte ' + (d.gobernanza['semana_corte'] ? fmtSem(d.gobernanza['semana_corte']) : 'actual')" icon="shield" accent="var(--tp-state-warn)" [status]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'sealed' : 'warning'" />
       </div>
 
       <div class="subtabs-wrap">

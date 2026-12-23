@@ -283,6 +283,8 @@ def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session) -> dict:
     except Exception as exc:
         logger.warning("No se pudo calcular productividad_ytd: %s", exc)
 
+    from app.services.recepcion_diaria_service import calcular_aprovechamiento_resumen
+
     base = {
         "meta_anual_m2": meta_anual_m2,
         "occ_min_opt": occ_min_opt,
@@ -306,6 +308,7 @@ def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session) -> dict:
         "anio_actual": anio_actual,
         "meta_futuro_m2": cfg.get_meta_productividad_anio("2027", sede_id),
         "prod_ytd": prod_ytd,
+        "aprovechamiento_resumen": calcular_aprovechamiento_resumen(db),
     }
     with _DASHBOARD_CACHE_LOCK:
         _DASHBOARD_BASE_CACHE[key] = (time.monotonic(), base)
@@ -343,6 +346,7 @@ def get_m01_dashboard(
     anio_actual = base["anio_actual"]
     meta_futuro_m2 = base["meta_futuro_m2"]
     prod_ytd = base["prod_ytd"]
+    aprovechamiento_resumen = base["aprovechamiento_resumen"]
 
     # Filtros en cascada y serie filtrada (100% calculado en backend)
     anio_clean = (anio or "").strip()
@@ -585,6 +589,7 @@ def get_m01_dashboard(
             "status_plan": status_plan,
             "status_ocupacion": status_ocupacion,
             "productividad_resumen": productividad_resumen,
+            "aprovechamiento_resumen": aprovechamiento_resumen,
             "ocupacion_camas": ocupacion,
             "enraizamiento_3w": {
                 "esquejes": esq_3w,

@@ -133,6 +133,7 @@ export function chartTheme(dark: boolean): {
   tpSlack: string;
   tpWarn: string;
   tpDanger: string;
+  budget: string;
   palette: string[];
   mixPalette: string[];
   yAxisFormatCompact: (v: number) => string;
@@ -179,6 +180,7 @@ export function chartTheme(dark: boolean): {
     tpSlack,
     tpWarn,
     tpDanger,
+    budget: tpWarn,
     palette: [tpPrimary, tpSecondary, tpCap, tpSlack, '#475569'],
     mixPalette: [tpPrimary, tpSecondary, tpCap, '#475569', '#64748b'],
     yAxisFormatCompact: (v: number) =>

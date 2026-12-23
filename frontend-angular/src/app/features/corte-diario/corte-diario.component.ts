@@ -18,19 +18,19 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     @if (data(); as d) {
       <div class="apex-kpi-grid">
         <app-kpi-card
-          label="Volumen Semanal"
-          [value]="fmtInt(d.kpis.tot_vol_sem) + ' tallos'"
+          label="Volumen Semanal (tallos)"
+          [value]="fmtInt(d.kpis.tot_vol_sem)"
           [delta]="'Semana ' + fmtSem(d.semana_target)"
           [subtitle]="fmtInt(d.kpis.num_vars_act || 0) + ' variedades con cosecha activa'"
-          icon="✿"
+          icon="sprout"
           accent="var(--tp-brand-primary)"
           status="optimal" />
         <app-kpi-card
-          label="Ritmo Promedio Diario"
-          [value]="'~' + fmtInt(d.kpis.ritmo_prom || 0) + ' /día'"
+          label="Ritmo Diario (tallos/día)"
+          [value]="'~' + fmtInt(d.kpis.ritmo_prom || 0)"
           [delta]="fmtInt(d.kpis.dias_con_actividad || 0) + ' días de corte'"
           subtitle="Exigencia media para personal de campo"
-          icon="▦"
+          icon="balance"
           accent="var(--tp-series-cap)"
           status="optimal" />
         <app-kpi-card
@@ -38,15 +38,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           [value]="(d.kpis.dia_pico || 'Lunes') + ' (' + fmtInt(d.kpis.vol_pico || 0) + ')'"
           [delta]="fmtDec1(d.kpis.pct_pico || 0) + '% semanal'"
           subtitle="Máxima concentración de labor"
-          icon="◈"
+          icon="trend"
           accent="var(--tp-state-warn)"
           status="warning" />
         <app-kpi-card
-          label="Capacidad y Jornada"
-          [value]="fmtDec1(d.kpis.total_horas || 0) + ' horas'"
+          label="Capacidad y Jornada (horas)"
+          [value]="fmtDec1(d.kpis.total_horas || 0)"
           [delta]="d.kpis.lbl_jornada || 'Jornada Estándar'"
           [subtitle]="'Req. estimado: ~' + fmtDec1(d.kpis.operarios_req || 0) + ' operarios'"
-          icon="⇄"
+          icon="clock"
           accent="var(--tp-series-secondary)"
           status="optimal" />
       </div>

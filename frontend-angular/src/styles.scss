@@ -93,6 +93,16 @@ div[style*="z-index: 9999999"] {
   gap: clamp(6px, 0.8vw, 12px);
   margin-bottom: clamp(6px, 0.9dvh, 12px);
 
+  &.kpi-grid-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    @media (max-width: 1280px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    @media (max-width: 768px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
   @media (max-width: 900px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

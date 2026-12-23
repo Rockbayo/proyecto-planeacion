@@ -25,18 +25,18 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       @if (tab() === 'plan') {
         @if (kpisPlanActivos(); as kp) {
           <div class="apex-kpi-grid">
-            <app-kpi-card label="Semanas en Plan" [value]="fmtInt(kp.num_semanas)" [delta]="grafHorizonte() === 'actual' ? 'Desde ' + fmtSem(d.sem_actual_num) + '+' : 'Histórico'" [subtitle]="'Rango: ' + fmtSem(kp.semana_min) + ' a ' + fmtSem(kp.semana_max)" icon="▦" accent="var(--tp-series-cap)" status="optimal" />
-            <app-kpi-card label="Plan de Producción (Pedidos)" [value]="fmtInt(kp.total_pedidos)" delta="Solicitado" subtitle="Requerimiento comercial" icon="✿" accent="var(--tp-series-secondary)" status="optimal" />
-            <app-kpi-card label="Capacidad Aprobada" [value]="fmtInt(kp.total_capacidad)" delta="Finca Viable" [subtitle]="'San Valentín: ' + fmtInt(kp.sv_capacidad) + ' tallos'" icon="⇄" accent="var(--tp-brand-primary)" status="optimal" />
-            <app-kpi-card label="Variación vs Pedido" [value]="fmtSignedInt(kp.variacion)" [delta]="kp.variacion >= 0 ? 'Superávit (+)' : 'Déficit (-)'" [subtitle]="'Alineación: ' + fmtPct(kp.cumplimiento_pct)" icon="◈" [accent]="kp.variacion >= 0 ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="kp.variacion >= 0 ? 'optimal' : 'critical'" />
+            <app-kpi-card label="Semanas en Plan" [value]="fmtInt(kp.num_semanas)" [delta]="grafHorizonte() === 'actual' ? 'Desde ' + fmtSem(d.sem_actual_num) + '+' : 'Histórico'" [subtitle]="'Rango: ' + fmtSem(kp.semana_min) + ' a ' + fmtSem(kp.semana_max)" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
+            <app-kpi-card label="Plan de Producción (Pedidos)" [value]="fmtInt(kp.total_pedidos)" delta="Solicitado" subtitle="Requerimiento comercial" icon="target" accent="var(--tp-series-secondary)" status="optimal" />
+            <app-kpi-card label="Capacidad Aprobada" [value]="fmtInt(kp.total_capacidad)" delta="Finca Viable" [subtitle]="'San Valentín: ' + fmtInt(kp.sv_capacidad) + ' tallos'" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
+            <app-kpi-card label="Variación vs Pedido" [value]="fmtSignedInt(kp.variacion)" [delta]="kp.variacion >= 0 ? 'Superávit (+)' : 'Déficit (-)'" [subtitle]="'Alineación: ' + fmtPct(kp.cumplimiento_pct)" icon="balance" [accent]="kp.variacion >= 0 ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="kp.variacion >= 0 ? 'optimal' : 'critical'" />
           </div>
         }
       } @else {
         <div class="apex-kpi-grid">
-          <app-kpi-card label="Temporada Activa" [value]="tempSel()" [delta]="fmtInt(d.mva.kpis.temporadas_count) + ' temporadas'" subtitle="EVERYDAY, FALL, XMASS" icon="◈" accent="var(--tp-series-cap)" status="optimal" />
-          <app-kpi-card label="Variedades en Temporada" [value]="fmtInt(mvaTempRows().length)" [delta]="mvaResumenFlores().length + ' flores'" subtitle="Mezclas comerciales activas" icon="▦" accent="var(--tp-brand-primary)" status="optimal" />
-          <app-kpi-card label="Integridad de Mezclas" [value]="mvaDesbalancesCount() === 0 ? '100% Equilibrado' : fmtInt(mvaDesbalancesCount()) + ' desbalances'" [delta]="mvaDesbalancesCount() === 0 ? 'OK' : 'Revisar'" subtitle="Sumas por Flor/Color = 100%" icon="⇄" [accent]="mvaDesbalancesCount() === 0 ? 'var(--tp-brand-primary)' : 'var(--tp-state-warn)'" [status]="mvaDesbalancesCount() === 0 ? 'optimal' : 'warning'" />
-          <app-kpi-card label="Grupos Flor · Color" [value]="fmtInt(mvaResumenColores().length)" delta="Validados" subtitle="Combinaciones en temporada" icon="✿" accent="var(--tp-series-secondary)" status="optimal" />
+          <app-kpi-card label="Temporada Activa" [value]="tempSel()" [delta]="fmtInt(d.mva.kpis.temporadas_count) + ' temporadas'" subtitle="EVERYDAY, FALL, XMASS" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
+          <app-kpi-card label="Variedades en Temporada" [value]="fmtInt(mvaTempRows().length)" [delta]="mvaResumenFlores().length + ' flores'" subtitle="Mezclas comerciales activas" icon="layers" accent="var(--tp-brand-primary)" status="optimal" />
+          <app-kpi-card label="Integridad de Mezclas" [value]="mvaDesbalancesCount() === 0 ? '100% Equilibrado' : fmtInt(mvaDesbalancesCount()) + ' desbalances'" [delta]="mvaDesbalancesCount() === 0 ? 'OK' : 'Revisar'" subtitle="Sumas por Flor/Color = 100%" icon="check" [accent]="mvaDesbalancesCount() === 0 ? 'var(--tp-brand-primary)' : 'var(--tp-state-warn)'" [status]="mvaDesbalancesCount() === 0 ? 'optimal' : 'warning'" />
+          <app-kpi-card label="Grupos Flor · Color" [value]="fmtInt(mvaResumenColores().length)" delta="Validados" subtitle="Combinaciones en temporada" icon="sprout" accent="var(--tp-series-secondary)" status="optimal" />
         </div>
       }
 
