@@ -70,22 +70,15 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       @if (tab() === 'balance') {
         <div class="bal-flex">
           <app-ibcs-chart-wrapper
-            class="bal-top-chart"
+            class="bal-top-chart stretch-card"
             title="Proyección Biológica 3 Tramos vs Plan de Producción"
-            [subtitle]="'Semana en Ejecución · T1: Inventario · T2: Enraizamiento · T3: Pedido MVA — Horizonte: ' + d.horizonte + ' semanas'"
             [options]="tramosAreaChart()"
-            [height]="175" />
+            [height]="185" />
 
           <div class="apex-card ibcs-strip-card">
             <div class="ibcs-head">
               <div>
                 <h3>Brecha Semanal IBCS (Cobertura y Riesgo Comercial)</h3>
-                @if (d.inv_policy; as inv) {
-                  <span class="inv-strip tabular-nums">
-                    Camas: <strong>{{ fmtInt(inv.beds_physical) }}</strong> fís. · <strong>{{ fmtInt(inv.beds_commercial) }}</strong> com. · <strong>{{ fmtInt(inv.beds_inv) }}</strong> INV
-                    @if (inv.excluded_from_commercial_cap) { (excluido de techo) }
-                  </span>
-                }
               </div>
               <div class="legend">
                 <span class="leg-item"><i class="sw" style="background:var(--tp-state-danger)"></i> &lt;90% Déficit</span>
@@ -313,17 +306,16 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
-    .bal-top-chart { flex-shrink: 0; }
-    .ibcs-strip-card { margin-top: 0; padding: 8px 14px; flex: 1 0 auto; display: flex; flex-direction: column; min-height: clamp(122px, 16dvh, 210px); }
+    .bal-top-chart { flex: 1 1 0; height: auto; min-height: 185px; }
+    .ibcs-strip-card { margin-top: 0; padding: 10px 14px; flex: 1 1 0; display: flex; flex-direction: column; min-height: 185px; }
     .ibcs-head {
       display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; flex-wrap: wrap;
       h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
     }
-    .inv-strip { display: block; margin-top: 2px; font-size: 11px; color: var(--apex-muted-fg); }
     .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--apex-muted-fg); }
     .leg-item { display: inline-flex; align-items: center; gap: 5px; }
     .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-    .ibcs-chart { width: 100%; flex: 1; min-height: clamp(88px, 12dvh, 175px); }
+    .ibcs-chart { width: 100%; flex: 1; min-height: 120px; }
     .section-gap { flex-shrink: 0; }
     .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
     .full-card { padding: 10px 14px; flex: 1; min-height: clamp(260px, 42dvh, 520px); display: flex; flex-direction: column; }
@@ -483,7 +475,7 @@ export class BalanceSopComponent implements OnInit {
           xAxis: 0,
           name: t1End >= 2 ? 'T1 · Campo' : 'T1',
           itemStyle: { color: withAlpha(tpPrimary, dark ? 0.14 : 0.10), borderColor: withAlpha(tpPrimary, 0.28), borderWidth: 1 },
-          label: { show: t1End >= 1, position: 'insideTopLeft', fontSize: 10, fontWeight: 600, color: tpPrimary, distance: 4 },
+          label: { show: t1End >= 1, position: 'insideBottomLeft', fontSize: 10, fontWeight: 600, color: tpPrimary, distance: 6 },
         },
         { xAxis: t1End },
       ]);
@@ -496,7 +488,7 @@ export class BalanceSopComponent implements OnInit {
           xAxis: t2Start,
           name: t2Len >= 3 ? 'T2 · Enraiz.' : 'T2',
           itemStyle: { color: withAlpha(tpWarn, dark ? 0.16 : 0.12), borderColor: withAlpha(tpWarn, 0.34), borderWidth: 1 },
-          label: { show: t2Len >= 2, position: 'insideTopLeft', fontSize: 10, fontWeight: 600, color: tpWarn, distance: 4 },
+          label: { show: t2Len >= 2, position: 'insideBottomLeft', fontSize: 10, fontWeight: 600, color: tpWarn, distance: 6 },
         },
         { xAxis: t2End },
       ]);
@@ -510,7 +502,7 @@ export class BalanceSopComponent implements OnInit {
           xAxis: startIdx,
           name: t3Len >= 4 ? 'T3 · Pedido MVA' : 'T3',
           itemStyle: { color: withAlpha(tpSecondary, dark ? 0.10 : 0.07), borderColor: withAlpha(tpSecondary, 0.22), borderWidth: 1 },
-          label: { show: t3Len >= 2, position: 'insideTopLeft', fontSize: 10, fontWeight: 600, color: tpSecondary, distance: 4 },
+          label: { show: t3Len >= 2, position: 'insideBottomLeft', fontSize: 10, fontWeight: 600, color: tpSecondary, distance: 6 },
         },
         { xAxis: s.length - 1 },
       ]);

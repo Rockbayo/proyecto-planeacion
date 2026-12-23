@@ -478,10 +478,12 @@ def get_m01_dashboard(
         pico_row = max(serie_filtrada, key=lambda r: r["oferta_total"])
         min_row = min(serie_filtrada, key=lambda r: r["oferta_total"])
         sems_meta = sum(1 for r in serie_filtrada if r["cobertura_pct"] >= umb_cumpl)
+        pico_txt = f"{round(pico_row['oferta_total']):,}".replace(",", ".")
+        min_txt = f"{round(min_row['oferta_total']):,}".replace(",", ".")
         estadisticas = {
             "promedio_semanal": prom_sem,
-            "semana_pico": f"{pico_row['semana']} ({round(pico_row['oferta_total'] / 1000)}k)",
-            "semana_minima": f"{min_row['semana']} ({round(min_row['oferta_total'] / 1000)}k)",
+            "semana_pico": f"{pico_row['semana']} ({pico_txt})",
+            "semana_minima": f"{min_row['semana']} ({min_txt})",
             "semanas_en_meta": f"{sems_meta} / {len(serie_filtrada)}",
         }
     else:

@@ -37,7 +37,8 @@ import { SopApiService } from '../../core/services/sop-api.service';
       display: flex;
       flex-direction: column;
       height: 100%;
-      .chart-card { flex: 1; }
+      .chart-card { flex: 1; min-height: 0; }
+      .chart-canvas { flex: 1; min-height: 0; height: auto !important; }
     }
     :host(.fill-chart) {
       display: flex;

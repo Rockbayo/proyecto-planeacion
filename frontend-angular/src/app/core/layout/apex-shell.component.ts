@@ -188,7 +188,16 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
               }
             </button>
             <div class="topbar-user">
-              <div class="avatar">{{ auth.initials() }}</div>
+              <div class="avatar">
+                {{ auth.initials() }}
+                @if (isChristmasSeason) {
+                  <svg class="santa-hat" viewBox="0 0 32 24" aria-hidden="true">
+                    <path d="M5 17 C7 6, 17 2, 26 7 C22 10, 20 13, 21 17 Z" fill="#d62828" stroke="#9b1c1c" stroke-width="0.9" stroke-linejoin="round"/>
+                    <rect x="3" y="15.5" width="20" height="4.5" rx="2.25" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+                    <circle cx="27" cy="7.5" r="2.8" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+                  </svg>
+                }
+              </div>
               <span class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
               @if (!auth.isSuperAdmin()) {
                 <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
@@ -358,6 +367,8 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
     }
 
     .avatar {
+      position: relative;
+      overflow: visible;
       width: 24px;
       height: 24px;
       border-radius: 50%;
@@ -368,6 +379,17 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       display: grid;
       place-items: center;
       flex-shrink: 0;
+    }
+
+    .santa-hat {
+      position: absolute;
+      top: -10px;
+      left: -5px;
+      width: 22px;
+      height: 17px;
+      transform: rotate(-14deg);
+      pointer-events: none;
+      filter: drop-shadow(0 1px 1.5px rgba(15, 23, 42, 0.22));
     }
 
     .u-name {
@@ -496,6 +518,10 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly apiCache = inject(ApiCacheService);
   private readonly router = inject(Router);
   readonly collapsed = signal(false);
+  readonly isChristmasSeason = (() => {
+    const d = new Date();
+    return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+  })();
   readonly currentPath = signal(this.extractPath(this.router.url));
   readonly activeMeta = computed(() => MODULE_META[this.currentPath()] ?? { title: 'Planeación S&OP', subtitle: '' });
   private idleTimer: any = null;
