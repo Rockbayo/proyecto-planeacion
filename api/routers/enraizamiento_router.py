@@ -421,6 +421,8 @@ def post_enraizamiento_inventario_guardar(payload: dict = Body(...), db: Session
         fue_compensado = True
 
     res = guardar_inventario_recepcion(df_inv, sem, db=db)
+    if not res:
+        raise HTTPException(status_code=500, detail="Error persistiendo el inventario de enraizamiento en SQLite.")
     from app.core.cache_manager import invalidate_all_sop_caches
     invalidate_all_sop_caches()
     from app.services.auditoria_service import registrar_evento_auditoria
@@ -519,7 +521,10 @@ def post_enraizamiento_semana_reabrir_aprobada(payload: dict = Body(...), db: Se
     if not es_semana_aprobada(sem, df_inv, db):
         raise HTTPException(status_code=400, detail=f"La semana {sem} no está en estado APROBADO.")
 
-    res = reabrir_semana_aprobada(sem, db)
+    try:
+        res = reabrir_semana_aprobada(sem, db)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     invalidate_all_sop_caches()
     registrar_evento_auditoria(
         db,
@@ -551,6 +556,8 @@ def post_enraizamiento_ejecucion_guardar(payload: dict = Body(...), db: Session 
         raise HTTPException(status_code=400, detail="Esta semana ya fue aprobada y cerrada.")
     df_ejec = pd.DataFrame(rows)
     res = guardar_ejecucion_real(df_ejec, sem, db=db)
+    if not res:
+        raise HTTPException(status_code=500, detail="Error persistiendo la ejecución real en SQLite.")
     from app.core.cache_manager import invalidate_all_sop_caches
     invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resultado": res})
@@ -581,7 +588,7 @@ def post_enraizamiento_ejecucion_aprobar(payload: dict = Body(...), db: Session 
         raise HTTPException(status_code=400, detail="Debes fijar o imprimir el Plano Operativo antes de aprobar y descontar.")
     if es_semana_aprobada(sem, df_inv, db):
         raise HTTPException(status_code=400, detail="Esta semana ya fue aprobada y cerrada.")
-    res = aprobar_ejecucion_y_descontar_inventario(sem, df_ejec, df_inv)
+    res = aprobar_ejecucion_y_descontar_inventario(sem, df_ejec, df_inv, db=db)
     if isinstance(res, dict) and res.get("exito") is False:
         raise HTTPException(status_code=400, detail=str(res.get("mensaje") or "Error al aprobar ejecución."))
     from app.core.cache_manager import invalidate_all_sop_caches
@@ -737,7 +744,7 @@ def get_enraizamiento_historico(
 
 
 @router.post("/api/enraizamiento/historico/corregir")
-def post_enraizamiento_historico_corregir(payload: dict = Body(...)):
+def post_enraizamiento_historico_corregir(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.services.enraizamiento_service import guardar_correccion_historica
 
     tipo_registro = str(payload.get("tipo_registro") or "").strip()
@@ -746,10 +753,21 @@ def post_enraizamiento_historico_corregir(payload: dict = Body(...)):
     if not tipo_registro or not semana or not rows:
         raise HTTPException(status_code=400, detail="Faltan tipo_registro, semana o filas.")
     df_corr = pd.DataFrame(rows)
-    ok = guardar_correccion_historica(tipo_registro=tipo_registro, df_corregido=df_corr, semana=semana)
+    try:
+        ok = guardar_correccion_historica(
+            tipo_registro=tipo_registro,
+            df_corregido=df_corr,
+            semana=semana,
+            db=db,
+            actor=_current_actor(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if not ok:
+        raise HTTPException(status_code=500, detail="No se pudo guardar la corrección histórica en SQLite.")
     from app.core.cache_manager import invalidate_all_sop_caches
     invalidate_all_sop_caches()
-    return _clean_val({"ok": bool(ok), "semana": semana})
+    return _clean_val({"ok": True, "semana": semana})
 
 
 @router.post("/api/enraizamiento/siembra/pdf")

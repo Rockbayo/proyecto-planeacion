@@ -54,6 +54,28 @@ def set_active_session_jti(db: Session, username: str, jti: str | None) -> None:
         _SESSION_JTI_CACHE[uname] = jti
 
 
+def invalidate_session_jti(username: str | None = None, db: Session | None = None) -> None:
+    """Invalida la sesión activa en caché (y opcionalmente en SQLite) para un usuario o para todos."""
+    if username is None:
+        with _SESSION_LOCK:
+            _SESSION_JTI_CACHE.clear()
+        return
+    uname = str(username or "").strip().lower()
+    if not uname:
+        return
+    with _SESSION_LOCK:
+        _SESSION_JTI_CACHE.pop(uname, None)
+    if db is not None:
+        try:
+            ensure_session_jti_column(db)
+            u = db.query(Usuario).filter(Usuario.username == uname).first()
+            if u is not None:
+                u.session_jti = None
+                db.commit()
+        except Exception as exc:
+            logger.warning(f"No se pudo limpiar session_jti en DB para '{uname}': {exc}")
+
+
 def verify_active_session_jti(username: str, token_jti: str) -> bool:
     """Valida que el jti del token coincida con la única sesión activa del usuario."""
     uname = str(username or "").strip().lower()
@@ -69,7 +91,8 @@ def verify_active_session_jti(username: str, token_jti: str) -> bool:
     try:
         ensure_session_jti_column(db)
         u = db.query(Usuario).filter(Usuario.username == uname).first()
-        active_jti = getattr(u, "session_jti", None) if u is not None else None
+        is_active = bool(getattr(u, "activo", True)) if u is not None else False
+        active_jti = getattr(u, "session_jti", None) if (u is not None and is_active) else None
         with _SESSION_LOCK:
             _SESSION_JTI_CACHE[uname] = active_jti
         return bool(active_jti and hmac.compare_digest(active_jti, token_jti))

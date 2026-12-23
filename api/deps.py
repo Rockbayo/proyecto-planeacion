@@ -58,21 +58,6 @@ def _semana_actual_num() -> str:
     return f"{iso[0]}{iso[1]:02d}"
 
 
-def _aplicar_capacidad_operativa(ocupacion_fisica: dict, db: Session, resumen_maestro: Optional[dict] = None) -> dict:
-    if not isinstance(ocupacion_fisica, dict):
-        return ocupacion_fisica
-    if int(_semana_actual_num()) >= 202648:
-        res = resumen_maestro or obtener_resumen_maestro_camas(db=db, semana_corte="S202648")
-        cap_op = float(res.get("post_transicion") or 0)
-        if cap_op > 0:
-            camas_occ = float(ocupacion_fisica.get("camas_fisicas_ocupadas") or 0)
-            ocupacion_fisica = dict(ocupacion_fisica)
-            ocupacion_fisica["capacidad_nominal_camas"] = ocupacion_fisica.get("capacidad_camas", cap_op)
-            ocupacion_fisica["capacidad_camas"] = cap_op
-            ocupacion_fisica["ocupacion_pct"] = round((camas_occ / cap_op) * 100.0, 1)
-    return ocupacion_fisica
-
-
 def _extraer_semanas_horizonte(df_fc: pd.DataFrame, horizonte: int, sem_inicio: Optional[str] = None) -> list[str]:
     sems_cols = sorted([str(c) for c in df_fc.columns if str(c).isdigit() and len(str(c)) == 6])
     inicio = sem_inicio if sem_inicio and len(sem_inicio) == 6 else _semana_actual_num()

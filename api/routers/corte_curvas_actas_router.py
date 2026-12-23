@@ -738,7 +738,7 @@ def get_actas_plan_contrapropuesta_export():
         raise HTTPException(status_code=400, detail="Primero sube y procesa un archivo de plan semanal.")
     df_fmt = generar_contrapropuesta_formato_plan(cached["df_contra"])
     buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine="xlsxwriter") as writer:
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
         df_fmt.to_excel(writer, index=False, sheet_name="CH")
     return Response(
         content=buf.getvalue(),

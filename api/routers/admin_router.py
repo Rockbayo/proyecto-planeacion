@@ -715,7 +715,7 @@ def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depend
 
 @router.patch("/api/parametrizacion/usuarios/{user_id}")
 def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: Session = Depends(get_db)):
-    from app.core.auth import hash_password, validate_password_strength
+    from app.core.auth import hash_password, invalidate_session_jti, validate_password_strength
     from app.services.auditoria_service import registrar_evento_auditoria
 
     u = db.query(Usuario).filter(Usuario.id == user_id).first()
@@ -752,6 +752,8 @@ def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: S
         u.password_hash = hash_password(new_pwd)
         changes.append("clave restablecida")
     db.commit()
+    if not bool(u.activo) or ("rol" in payload and payload["rol"]):
+        invalidate_session_jti(u.username, db=db)
     from app.core.cache_manager import invalidate_admin_caches
     if changes:
         registrar_evento_auditoria(db, *_current_actor(), f"Actualización usuario '{u.username}': {', '.join(changes)}")
@@ -910,8 +912,15 @@ async def post_parametrizacion_backup_restore(file: UploadFile = File(...), db: 
                 sidecar.unlink(missing_ok=True)
 
         shutil.copy2(tmp_path, db_path)
+        from app.core.auth import invalidate_session_jti
+        from app.core.database import SessionLocal
         invalidate_all_sop_caches()
-        registrar_evento_auditoria(db, *_current_actor(), f"Restauración respaldo SQLite: {file.filename}")
+        invalidate_session_jti(None)
+        audit_db = SessionLocal()
+        try:
+            registrar_evento_auditoria(audit_db, *_current_actor(), f"Restauración respaldo SQLite: {file.filename}")
+        finally:
+            audit_db.close()
         return _clean_val({"ok": True, "archivo": file.filename, "bytes": len(content)})
     finally:
         tmp_path.unlink(missing_ok=True)

@@ -115,13 +115,19 @@ async def auth_rbac_middleware(request: Request, call_next):
     rol_low = rol.lower().strip()
     is_super_admin = rol_low in ("super admin", "superadmin", "super administrador")
     is_admin = is_super_admin or rol_low in ("admin", "administrador", "administrator", "root")
+    is_planner_or_admin = is_admin or rol_low in ("planeador", "planner", "planificador")
     if (
         path.startswith("/api/usuarios")
         or path.startswith("/api/parametrizacion/usuarios")
-        or path == "/api/parametrizacion/backup"
-        or (request.method == "POST" and path == "/api/parametrizacion/logo")
+        or path.startswith("/api/parametrizacion/backup")
+        or (request.method in ("POST", "PUT", "PATCH", "DELETE") and path.startswith("/api/parametrizacion/"))
     ) and not is_admin:
         return JSONResponse(status_code=403, content={"detail": "Acceso restringido a rol Administrador"})
+    if (
+        path.startswith("/api/enraizamiento/historico/corregir")
+        or (request.method in ("POST", "PUT", "PATCH", "DELETE") and path.startswith("/api/corte-diario/temporadas"))
+    ) and not is_planner_or_admin:
+        return JSONResponse(status_code=403, content={"detail": "Acceso restringido a rol Planeador o Administrador"})
     if path == "/api/parametrizacion/sedes" and not is_super_admin:
         return JSONResponse(status_code=403, content={"detail": "Solo Super Admin puede crear/administrar fincas globales"})
 

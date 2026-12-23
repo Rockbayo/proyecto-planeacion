@@ -199,7 +199,7 @@ def exportar_matriz_estandar_erp(
         else:
             df_empty = pd.DataFrame(columns=["Flor", "Color", "Variedad"])
         out = io.BytesIO()
-        with pd.ExcelWriter(out, engine="xlsxwriter") as writer:
+        with pd.ExcelWriter(out, engine="openpyxl") as writer:
             df_empty.to_excel(writer, sheet_name="Hoja1", index=False)
         if return_df:
             return out.getvalue(), df_empty
@@ -313,7 +313,7 @@ def exportar_matriz_estandar_erp(
             pass
 
     out = io.BytesIO()
-    with pd.ExcelWriter(out, engine="xlsxwriter") as writer:
+    with pd.ExcelWriter(out, engine="openpyxl") as writer:
         df_pivot.to_excel(writer, sheet_name="Hoja1", index=False)
     if return_df:
         return out.getvalue(), df_pivot

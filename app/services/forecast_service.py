@@ -311,8 +311,7 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
                         for dia_idx, pct in enumerate(curvas_v):
                             if pct and pct > 0:
                                 dt_c = f_ini_c + timedelta(days=dia_idx)
-                                iy, iw, _ = dt_c.isocalendar()
-                                sem_op = f"{iy}{iw:02d}"
+                                sem_op = isocalendar_to_string(dt_c)
                                 tallos_est = esq_reales * pct
                                 if tallos_est > 0:
                                     forecast_records.append({
