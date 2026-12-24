@@ -1,6 +1,6 @@
 import { HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, tap, throwError } from 'rxjs';
+import { catchError, tap, throwError, timeout } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { ApiCacheService } from '../services/api-cache.service';
 
@@ -19,13 +19,16 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     !READONLY_POST_PATHS.some((p) => req.url.includes(p));
 
   return next(cloned).pipe(
+    timeout(120000),
     tap((ev) => {
       if (isMutation && ev instanceof HttpResponse) {
         cache.invalidateAll();
       }
     }),
     catchError((err) => {
-      if (err?.status === 401 && !isAuthLogin) {
+      if (err?.name === 'TimeoutError') {
+        cache.notifyError('Tiempo de espera agotado (120s) al comunicarse con el servidor S&OP.');
+      } else if (err?.status === 401 && !isAuthLogin) {
         cache.invalidateAll();
         auth.logout(false);
       } else if (err?.status === 0 || (err?.status >= 500 && err?.status < 600)) {
