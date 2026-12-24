@@ -18,7 +18,7 @@ import { ToastService } from '../../shared/toast/toast.service';
   imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, ExcelUploadBtnComponent],
   template: `
     @if (msg()) {
-      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+      <div class="u-flex-end u-mb-8">
         <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
       </div>
     }
@@ -69,7 +69,7 @@ import { ToastService } from '../../shared/toast/toast.service';
         <div class="act-flex">
           <div class="plan-top-grid">
             <div class="apex-card chart-box">
-              <div class="cat-head" style="margin-bottom: 6px;">
+              <div class="cat-head u-mb-6">
                 <h3 class="card-title">Plan de Producción (Pedidos) vs Capacidad Aprobada</h3>
                 <div class="apex-segmented mva-temp-seg">
                   <button type="button" [class.active]="grafHorizonte() === 'actual'" (click)="grafHorizonte.set('actual')">Desde {{ fmtSem(d.sem_actual_num) }}+</button>
@@ -80,7 +80,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             </div>
 
             <div class="apex-card full-card">
-              <div class="cat-head" style="margin-bottom: 6px;">
+              <div class="cat-head u-mb-6">
                 <h3 class="card-title">Plan Aprobado Vigente ({{ planFiltrado().length }} líneas)</h3>
                 <div class="head-tools">
                   <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / color..." [ngModel]="planQuery()" (ngModelChange)="planQuery.set($event)" />
@@ -115,7 +115,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="7" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin líneas del Plan Maestro para los filtros actuales.</td>
+                        <td colspan="7" class="u-empty-cell">Sin líneas del Plan Maestro para los filtros actuales.</td>
                       </tr>
                     }
                   </tbody>
@@ -136,7 +136,7 @@ import { ToastService } from '../../shared/toast/toast.service';
         </div>
       } @else {
         <div class="act-flex">
-          <div class="apex-card" style="padding: 8px 14px;">
+          <div class="apex-card u-card-compact">
             <div class="cat-head">
               <div class="head-tools">
                 <div class="apex-segmented mva-temp-seg">
@@ -196,11 +196,11 @@ import { ToastService } from '../../shared/toast/toast.service';
 
           <div class="mva-grid">
             <div class="apex-card full-card">
-              <div class="cat-head" style="margin-bottom: 6px;">
+              <div class="cat-head u-mb-6">
                 <div>
                   <h3 class="card-title">Mezcla Varietal MVA — {{ tempSel() }} ({{ mvaRowsFiltradas().length }} variedades)</h3>
                   @if (mvaGrupoSel(); as mg) {
-                    <p class="card-sub" style="margin: 2px 0 0;">
+                    <p class="card-sub u-m-0">
                       Filtrado: <strong>{{ mg.flor }} · {{ mg.color }}</strong>
                       <button type="button" class="mini-clear" (click)="mvaGrupoSel.set(null)">× Quitar</button>
                     </p>
@@ -232,7 +232,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="4" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin registros MVA para la selección actual.</td>
+                        <td colspan="4" class="u-empty-cell">Sin registros MVA para la selección actual.</td>
                       </tr>
                     }
                   </tbody>
@@ -247,10 +247,10 @@ import { ToastService } from '../../shared/toast/toast.service';
             </div>
 
             <div class="apex-card full-card">
-              <div class="cat-head" style="margin-bottom: 6px;">
+              <div class="cat-head u-mb-6">
                 <div>
                   <h3 class="card-title">Validador de Mezclas — {{ tempSel() }}</h3>
-                  <p class="card-sub" style="margin: 2px 0 0;">
+                  <p class="card-sub u-m-0">
                     @for (f of mvaResumenFlores(); track f.flor; let last = $last) {
                       <span><strong>{{ f.flor }}:</strong> {{ f.count }} var.{{ last ? '' : ' · ' }}</span>
                     }
@@ -302,7 +302,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="modal-head">
               <div>
                 <h3 class="card-title">Contrapropuesta Generada — {{ cd.archivo }}</h3>
-                <p class="card-sub" style="margin: 0;">
+                <p class="card-sub u-m-0">
                   {{ fmtInt(cd.registros_produccion) }} registros · Solicitado: {{ fmtInt(cd.tallos_solicitados) }} · Contrapropuesta: {{ fmtInt(cd.tallos_contrapropuesta) }} tallos
                 </p>
                 <label class="meta-chk">
@@ -320,7 +320,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <button type="button" class="apex-btn" (click)="contraModal.set(false)">Cerrar</button>
               </div>
             </div>
-            <div class="apex-table-wrap scroll-body" style="padding: 10px 14px;">
+            <div class="apex-table-wrap scroll-body u-scroll-padded">
               <table class="apex-table compact-tbl">
                 <thead>
                   <tr>@for (c of cd.columnas || []; track c) { <th>{{ c }}</th> }</tr>
@@ -343,7 +343,7 @@ import { ToastService } from '../../shared/toast/toast.service';
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
@@ -678,6 +678,10 @@ export class ActasComponent implements OnInit {
   private setStatus(text: string, isError = false): void {
     this.msgErr.set(isError);
     this.msg.set(text);
+    if (text && !text.startsWith('Procesando ')) {
+      if (isError) this.toast.error(text);
+      else this.toast.success(text);
+    }
   }
 
 

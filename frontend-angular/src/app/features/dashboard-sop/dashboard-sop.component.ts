@@ -34,7 +34,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             <strong>Actualización de datos:</strong>
             {{ fuentesDesactualizadas().length }} fuente(s) sin datos o pendientes de actualizar:
             @for (f of fuentesDesactualizadas(); track f.nombre; let last = $last) {
-              <a [routerLink]="f.ruta" style="color: var(--tp-brand-primary); font-weight: 600; text-decoration: underline;">{{ f.nombre }}</a>@if (!last) {, }
+              <a [routerLink]="f.ruta" class="u-link-primary">{{ f.nombre }}</a>@if (!last) {, }
             }
           </span>
           <button type="button" class="apex-btn" (click)="freshnessDismissed.set(true)" aria-label="Ocultar aviso">Ocultar</button>
@@ -156,7 +156,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
               @if (p4.tallos !== null && p4.tallos !== undefined) {
                 {{ fmtInt(p4.tallos) }}
               } @else {
-                <span style="color: var(--apex-muted-fg); font-weight: 500;">Sin registro</span>
+                <span class="u-muted-lbl">Sin registro</span>
               }
             </strong>
           </div>
@@ -171,7 +171,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
               <div>
                 <h3>Oferta vs. Plan y Presupuesto</h3>
               </div>
-              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <div class="u-flex-row">
                 @if (aniosDisponibles().length > 1) {
                   <select class="apex-select" [ngModel]="anioFiltro()" (ngModelChange)="onAnioChange($event)">
                     <option value="">Todos los años</option>
@@ -330,7 +330,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         </div>
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargar(horizonte())">Reintentar</button>
       </div>
     } @else {
