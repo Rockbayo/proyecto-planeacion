@@ -699,11 +699,29 @@ def get_actas(db: Session = Depends(get_db)):
     return payload
 
 
+@router.get("/api/ingestas/estado")
+def get_ingestas_estado(db: Session = Depends(get_db)):
+    from app.core.upload_validator import obtener_estado_ingestas
+    return _clean_val({"fuentes": obtener_estado_ingestas(db)})
+
+
+@router.post("/api/ingestas/preview")
+async def post_ingestas_preview(file: UploadFile = File(...)):
+    from app.core.upload_validator import previsualizar_excel, validar_y_leer_upload
+
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
+    try:
+        return _clean_val(previsualizar_excel(content, file.filename or "archivo.xlsx"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @router.post("/api/actas/plan/upload")
 async def post_actas_plan_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.core.upload_validator import validar_y_leer_upload
     from app.services.produccion_service import process_plan_produccion
 
-    content = await file.read()
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
     try:
         df_prod, df_contra, df_backwards = process_plan_produccion(content, db)
         if df_prod.empty:

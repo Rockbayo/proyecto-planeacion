@@ -1183,7 +1183,9 @@ async def post_m02_recepcion_upload(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
-    content = await file.read()
+    from app.core.upload_validator import validar_y_leer_upload
+
+    content = await validar_y_leer_upload(file, (".xls", ".xlsx"))
     buf = io.BytesIO(content)
     buf.name = file.filename or "recepcion.xls"
     try:
@@ -1216,10 +1218,11 @@ async def post_m02_piloto_upload(
     db: Session = Depends(get_db),
 ):
     from app.core.cache_manager import invalidate_all_sop_caches
+    from app.core.upload_validator import validar_y_leer_upload
     from app.services.curvas_service import integrar_lotes_camas_piloto
     from app.services.piloto_service import parsear_y_guardar_reporte_piloto
 
-    content = await file.read()
+    content = await validar_y_leer_upload(file, (".xls", ".xlsx"))
     try:
         res_pil = parsear_y_guardar_reporte_piloto(content, file.filename or "piloto.xlsx", db=db)
         res_his = integrar_lotes_camas_piloto(content, db)
@@ -1580,9 +1583,10 @@ async def post_m03_plantillas_procesar(
     except Exception:
         df_plan = None
 
+    from app.core.upload_validator import validar_y_leer_upload
     templates_dict = {}
     for f in files:
-        templates_dict[f.filename or "plantilla.xlsx"] = await f.read()
+        templates_dict[f.filename or "plantilla.xlsx"] = await validar_y_leer_upload(f, (".xlsx", ".xls"))
 
     resultados = procesar_plantillas_plataforma(templates_dict, df_fc, df_plan)
     if not resultados:

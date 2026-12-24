@@ -812,7 +812,9 @@ def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: S
 
 @router.post("/api/parametrizacion/variedades/upload")
 async def post_parametrizacion_variedades_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    content = await file.read()
+    from app.core.upload_validator import validar_y_leer_upload
+
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
     buf = io.BytesIO(content)
     buf.name = file.filename or "variedades.xlsx"
     try:
@@ -826,7 +828,9 @@ async def post_parametrizacion_variedades_upload(file: UploadFile = File(...), d
 
 @router.post("/api/parametrizacion/siembras-historicas/upload")
 async def post_parametrizacion_siembras_hist(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    content = await file.read()
+    from app.core.upload_validator import validar_y_leer_upload
+
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
     buf = io.BytesIO(content)
     buf.name = file.filename or "siembras_historicas.xlsx"
     try:
@@ -842,8 +846,9 @@ async def post_parametrizacion_siembras_hist(file: UploadFile = File(...), db: S
 async def post_parametrizacion_pedido_upload(file: UploadFile = File(...)):
     from app.services.mva_service import sincronizar_pedido_consolidado_master
     from app.core.cache_manager import invalidate_all_sop_caches
+    from app.core.upload_validator import validar_y_leer_upload
 
-    content = await file.read()
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
     buf = io.BytesIO(content)
     buf.name = file.filename or "PedidoConsolidado.xlsx"
     res = sincronizar_pedido_consolidado_master(buf)
@@ -857,9 +862,10 @@ async def post_parametrizacion_pedido_upload(file: UploadFile = File(...)):
 async def post_parametrizacion_presupuesto_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
     from app.services.presupuesto_service import importar_presupuesto_excel
     from app.core.cache_manager import invalidate_all_sop_caches
+    from app.core.upload_validator import validar_y_leer_upload
     from app.services.auditoria_service import registrar_evento_auditoria
 
-    content = await file.read()
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
     try:
         res = importar_presupuesto_excel(content, db=db, filename=file.filename or "")
         invalidate_all_sop_caches()

@@ -191,6 +191,16 @@ export class SopApiService {
     );
   }
 
+  getEstadoIngestas(): Observable<{ fuentes: any[] }> {
+    return this.http.get<{ fuentes: any[] }>(`${this.baseUrl}/ingestas/estado`);
+  }
+
+  previewExcelUpload(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/ingestas/preview`, form);
+  }
+
   uploadCamasPiloto(file: File): Observable<any> {
     const form = new FormData();
     form.append('file', file);

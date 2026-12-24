@@ -120,11 +120,23 @@ async def auth_rbac_middleware(request: Request, call_next):
     is_super_admin = rol_low in ("super admin", "superadmin", "super administrador")
     is_admin = is_super_admin or rol_low in ("admin", "administrador", "administrator", "root")
     is_planner_or_admin = is_admin or rol_low in ("planeador", "planner", "planificador")
+    _planner_param_uploads = {
+        "/api/parametrizacion/variedades/upload",
+        "/api/parametrizacion/siembras-historicas/upload",
+        "/api/parametrizacion/pedido/upload",
+        "/api/parametrizacion/presupuesto/upload",
+    }
+    if path in _planner_param_uploads and not is_planner_or_admin:
+        return JSONResponse(status_code=403, content={"detail": "Acceso restringido a rol Planeador o Administrador"})
     if (
         path.startswith("/api/usuarios")
         or path.startswith("/api/parametrizacion/usuarios")
         or path.startswith("/api/parametrizacion/backup")
-        or (request.method in ("POST", "PUT", "PATCH", "DELETE") and path.startswith("/api/parametrizacion/"))
+        or (
+            request.method in ("POST", "PUT", "PATCH", "DELETE")
+            and path.startswith("/api/parametrizacion/")
+            and path not in _planner_param_uploads
+        )
     ) and not is_admin:
         return JSONResponse(status_code=403, content={"detail": "Acceso restringido a rol Administrador"})
     if (
