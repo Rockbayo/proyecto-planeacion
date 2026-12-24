@@ -18,7 +18,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 
     @if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin: 0 0 12px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn primary" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
@@ -260,7 +260,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="10" style="text-align: center; padding: 28px; color: var(--apex-muted-fg);">
+                        <td colspan="10" class="u-empty-cell">
                           Sin variedades que coincidan con el filtro actual.
                         </td>
                       </tr>
@@ -318,7 +318,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         </tr>
                       } @empty {
                         <tr>
-                          <td colspan="9" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin labores de desbotone para los filtros actuales.</td>
+                          <td colspan="9" class="u-empty-cell">Sin labores de desbotone para los filtros actuales.</td>
                         </tr>
                       }
                     </tbody>
@@ -343,7 +343,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         </tr>
                       } @empty {
                         <tr>
-                          <td colspan="9" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin labores de arranque para los filtros actuales.</td>
+                          <td colspan="9" class="u-empty-cell">Sin labores de arranque para los filtros actuales.</td>
                         </tr>
                       }
                     </tbody>
@@ -425,7 +425,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         </tr>
                       } @empty {
                         <tr>
-                          <td colspan="8" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin lotes de auditoría piloto para los filtros actuales.</td>
+                          <td colspan="8" class="u-empty-cell">Sin lotes de auditoría piloto para los filtros actuales.</td>
                         </tr>
                       }
                     </tbody>

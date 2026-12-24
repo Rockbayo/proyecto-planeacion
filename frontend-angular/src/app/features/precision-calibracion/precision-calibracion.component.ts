@@ -65,11 +65,11 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
           <button type="button" [class.active]="tab() === 'foco'" (click)="abrirFoco()">Foco de Camas Piloto (WAPE)</button>
         </div>
         <div class="tab-tools">
-          <label class="apex-btn" style="cursor:pointer;" [style.borderColor]="pilotoCargado() ? 'var(--ibcs-optimal)' : ''" title="Cargar Excel de Camas Piloto (.xlsx / .xls)">
+          <label class="apex-btn u-pointer" [style.borderColor]="pilotoCargado() ? 'var(--ibcs-optimal)' : ''" title="Cargar Excel de Camas Piloto (.xlsx / .xls)">
             {{ pilotoCargado() ? '✓ Camas Piloto' : '↑ Camas Piloto' }}
             <input type="file" accept=".xls,.xlsx" (change)="onFileInput($event, 'piloto')" hidden />
           </label>
-          <label class="apex-btn" style="cursor:pointer;" [style.borderColor]="recepcionCargada() ? 'var(--ibcs-optimal)' : ''" title="Cargar Excel de Recepción Diaria (.xls / .xlsx · auto-concilia PER4)">
+          <label class="apex-btn u-pointer" [style.borderColor]="recepcionCargada() ? 'var(--ibcs-optimal)' : ''" title="Cargar Excel de Recepción Diaria (.xls / .xlsx · auto-concilia PER4)">
             {{ recepcionCargada() ? '✓ Recepción Diaria' : '↑ Recepción Diaria' }}
             <input type="file" accept=".xls,.xlsx" (change)="onFileInput($event, 'recepcion')" hidden />
           </label>
@@ -124,7 +124,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="6" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                    <td colspan="6" class="u-empty-cell">
                       Sin parámetros WAPE disponibles para el filtro actual.
                     </td>
                   </tr>
@@ -306,7 +306,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
