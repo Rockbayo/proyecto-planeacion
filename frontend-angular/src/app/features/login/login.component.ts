@@ -13,9 +13,6 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
     <div class="rp-login-shell">
       <header class="rp-login-topbar">
         <app-rp-logo variant="compact" [size]="28" />
-        <span class="rp-cluster-badge">
-          Clúster {{ api.brand()?.cluster_fincas_total || 6 }} Fincas · S&amp;OP Multi-Cultivo
-        </span>
       </header>
 
       <main class="rp-login-center">
@@ -23,11 +20,6 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
           <div class="rp-card-accent"></div>
           <div class="card-brand-row">
             <app-rp-logo variant="stacked" [size]="48" [subtitle]="api.brand()?.app_subtitle || 'PLANEACIÓN S&OP · CLÚSTER'" />
-            @if (api.brand()?.nombre_comercial || api.brand()?.razon_social) {
-              <span class="tenant-pill" [title]="api.brand()?.razon_social || api.brand()?.nombre_comercial || ''">
-                Entorno: {{ api.brand()?.razon_social || api.brand()?.nombre_comercial }}
-              </span>
-            }
           </div>
 
           <div class="form-head">
@@ -118,13 +110,6 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
             Acceso corporativo cifrado SSL · {{ api.brand()?.app_title || 'Regional Planning' }}
           </div>
         </div>
-
-        <div class="rp-pillars-bar" aria-label="Capacidades del Clúster">
-          <span>Balance 3 Tramos</span>
-          <span>Calibración Fenológica</span>
-          <span>Enraizamiento &amp; MVA</span>
-          <span>Gobernanza RBAC</span>
-        </div>
       </main>
     </div>
   `,
@@ -146,14 +131,9 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
       background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(10px); color: #f8fafc;
       border-bottom: 2px solid #1d4ed8;
     }
-    .rp-cluster-badge {
-      font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: #bae6fd;
-      padding: 4px 12px; border-radius: 9999px;
-      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.32);
-    }
     .rp-login-center {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 18px; padding: clamp(20px, 4vw, 44px);
+      padding: clamp(20px, 4vw, 44px);
     }
     .login-card {
       position: relative; overflow: hidden;
@@ -164,14 +144,6 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
     .rp-card-accent {
       position: absolute; top: 0; left: 0; right: 0; height: 4px;
       background: linear-gradient(90deg, #1d4ed8 0%, #0284c7 55%, #38bdf8 100%);
-    }
-    .rp-pillars-bar {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
-      span {
-        font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 9999px;
-        background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(8px);
-        border: 1px solid rgba(148, 163, 184, 0.28); color: #e2e8f0;
-      }
     }
     .card-brand-row {
       display: flex; flex-direction: column; align-items: center; gap: 10px;
