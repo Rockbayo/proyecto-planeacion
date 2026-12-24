@@ -231,19 +231,19 @@ def normalizar_palette(val: object) -> str:
 def obtener_perfil_whitelabel() -> dict:
     """Resuelve identidad white-label por variables de entorno sin acoplar logos propietarios.
 
-    - SOP_BRAND_PROFILE: 'terraplan' (default) | 'cluster_regional'
+    - SOP_BRAND_PROFILE: 'terraplan' (default) | 'regional_planning' | 'cluster_regional'
     - SOP_BRAND_NAME / SOP_APP_TITLE / SOP_APP_SUBTITLE / SOP_BRAND_MONOGRAM / SOP_BRAND_PALETTE
     - SOP_CLUSTER_FINCAS (default '6') / SOP_CLUSTER_CULTIVOS (default multi-cultivo)
     """
     import os
 
     profile = os.environ.get("SOP_BRAND_PROFILE", "terraplan").strip().lower() or "terraplan"
-    is_cluster = profile in ("cluster_regional", "cluster", "whitelabel")
+    is_cluster = profile in ("regional_planning", "cluster_regional", "cluster", "whitelabel")
 
-    default_name = "Clúster Floricultor Regional (6 Fincas)" if is_cluster else ""
-    default_title = "AgroPlan S&OP Multi-Cultivo" if is_cluster else ""
+    default_name = "Regional Planning" if is_cluster else ""
+    default_title = "Regional Planning" if is_cluster else ""
     default_sub = "Planeación S&OP · Clúster 6 Fincas (Rosa, Clavel, Statice)" if is_cluster else ""
-    default_mono = "CR" if is_cluster else ""
+    default_mono = "RP" if is_cluster else ""
     default_palette = "cluster-agro" if is_cluster else ""
 
     cultivos_raw = os.environ.get("SOP_CLUSTER_CULTIVOS", "Rosa,Clavel,Statice,Gypsophila,Crisantemo")
