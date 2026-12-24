@@ -1173,7 +1173,7 @@ export class EnraizamientoComponent implements OnInit {
         this.msg.set(`Corrección histórica guardada (${fmtSem(this.histSem())})`);
         this.cargarHistorico();
       },
-      error: () => { this.saving.set(false); this.msg.set('Error al guardar corrección'); },
+      error: (err) => { this.saving.set(false); this.msg.set(err?.error?.detail || 'Error al guardar corrección'); },
     });
   }
 
@@ -1278,7 +1278,7 @@ export class EnraizamientoComponent implements OnInit {
         this.setMsg('Inventario guardado en SQLite');
         this.cargarPlano(this.semSel());
       },
-      error: () => { this.saving.set(false); this.setMsg('Error al guardar inventario'); },
+      error: (err) => { this.saving.set(false); this.setMsg(err?.error?.detail || 'Error al guardar inventario'); },
     });
   }
 

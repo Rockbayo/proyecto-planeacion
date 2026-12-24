@@ -192,7 +192,11 @@ def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session) -> dict:
             "presupuesto": round(presup_v, 0),
             "holiday": hol_lbl,
             "mes": p_info.get("mes", "") if p_info else "",
-            "area_productiva_m2": float(p_info.get("area_productiva_m2", 61878.0) or 61878.0),
+            "area_productiva_m2": float(
+                (p_info.get("area_productiva_m2") if p_info else None)
+                or getattr(sede_cfg, "area_productiva_reducida_m2", 62212.0)
+                or 62212.0
+            ),
             "unids_m2p": float(p_info.get("unids_m2p", 0.0) or 0.0),
             "brecha": round(brecha_v, 0),
             "cobertura_pct": round(cob_v, 1),

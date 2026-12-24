@@ -410,8 +410,9 @@ def generar_plano_siembra_semanal(
                 if not tiene_blk_explicito:
                     b0 = chunk[0][0]
                     df_plano_detallado.at[idx_l, 'Bloque_Destino'] = f"Bloque {b0:02d}"
-    except Exception:
-        pass
+    except Exception as exc_asig:
+        import logging
+        logging.getLogger(__name__).warning("Aviso en asignación secuencial de camas de siembra S%s: %s", sem_siembra, exc_asig)
 
     # Calcular equivalencia en camas físicas reales según el bloque destino elegido
     try:

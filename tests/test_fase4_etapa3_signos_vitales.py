@@ -16,11 +16,17 @@ def test_signos_vitales_estructura_y_valores():
     # Validar valores específicos de cada dominio
     assert vitals["telemetria"]["gdd_semanal"] > 0
     assert "Chía" in vitals["telemetria"]["municipio"]
-    assert vitals["ml_accuracy"]["wape_ml"] > 0
-    assert vitals["calidad_piloto"]["rendimiento_neto_pct"] > 0
+    assert 0.0 < vitals["ml_accuracy"]["wape_ml"] < 100.0
+    assert 0.0 < vitals["calidad_piloto"]["rendimiento_neto_pct"] <= 100.0
     assert vitals["propagacion"]["cobertura_pct"] >= 0
     assert "semana_iso" in vitals["corte_diario"]
     assert "estado_cierre" in vitals["gobernanza_per4"]
+
+    # Prueba negativa: sede inexistente retorna estructura completa sin excepción
+    vitals_neg = obtener_signos_vitales_plataforma(sede_id="__INEXISTENTE__")
+    assert isinstance(vitals_neg, dict)
+    for k in expected_keys:
+        assert k in vitals_neg, f"Falta clave {k} con sede inexistente"
 
 if __name__ == "__main__":
     test_signos_vitales_estructura_y_valores()

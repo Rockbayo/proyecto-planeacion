@@ -4,8 +4,8 @@ Servicio de Capacidad Finita y Cumplimiento Histórico para Pedido MVA (Tramo 3)
 =============================================================================
 Fase 4.0 — Etapa 5:
 1. Techo Dinámico de Camas de Producción:
-   - Hasta S202647 inclusive: 1,168 camas instaladas.
-   - Desde S202648 en adelante: 1,120 camas instaladas.
+   - Hasta S202647 inclusive: 1,168 camas comerciales instaladas (1,176 físicas incl. Bloque 07).
+   - Desde S202648 en adelante: 1,128 camas comerciales (1,120 en Bloques 01–06 + 8 en Bloque 07).
 2. Ocupación Real por Cama:
    - Ciclo completo de variedad (fecha_siembra + dia_inicio + duracion_corte) + 3 días de preparación.
 3. Índice Histórico de Cumplimiento de Siembra (acotado [0.70, 1.00]):
@@ -175,6 +175,12 @@ def semanas_ocupadas_por_ciclo(
         if s_str not in seen:
             seen.add(s_str)
             sems.append(s_str)
+
+    fecha_fin = fecha_siembra + timedelta(days=total_dias)
+    fin_y, fin_w, _ = fecha_fin.isocalendar()
+    s_fin = f"{fin_y}{fin_w:02d}"
+    if s_fin not in seen:
+        sems.append(s_fin)
 
     return sems
 

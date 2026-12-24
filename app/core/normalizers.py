@@ -229,8 +229,8 @@ def normalizar_palette(val: object) -> str:
 
 
 def _theme_prefs_path():
-    import pathlib
-    return pathlib.Path("data") / "theme_preferences.json"
+    from app.core.paths import get_data_dir
+    return get_data_dir() / "theme_preferences.json"
 
 
 def obtener_preferencias_tema() -> dict:

@@ -199,6 +199,20 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
     Acelera los cálculos precomputando vectores de rendimiento (aprovechamiento y dinámica)
     por variedad en memoria para ejecutar miles de iteraciones en segundos con alta precisión.
     """
+    if df_wf is None or df_wf.empty or 'Semana_Estimada' not in df_wf.columns:
+        return {
+            "status": "empty",
+            "mensaje": "Sin datos de evaluación Webflowers (df_wf vacío).",
+            "por_flor": {},
+            "global": {"alpha": 0.88, "ponderacion_%": 88, "num_ciclos": 6, "wape_%": 0.0, "bias_%": 0.0},
+            "alpha": 0.88,
+            "ponderacion_%": 88,
+            "num_ciclos": 6,
+            "wape_%": 0.0,
+            "wape_anterior_%": 0.0,
+            "reduccion_error_%": 0.0,
+        }
+
     if grid_alphas is None or grid_ciclos is None:
         g_alphas, g_ciclos = generar_grilla_calibracion(2000)
         if grid_alphas is None:
@@ -470,9 +484,16 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
         'alpha': 0.88, 'ponderacion_%': 88, 'num_ciclos': 6, 'wape_%': 15.0, 'bias_%': 0.0
     })
 
-    # Error base previo (alpha=1.0, ciclos=9 a nivel global)
-    base_iter = df_iter_total[(df_iter_total['Flor'] == 'Global') & (df_iter_total['alpha'] == 1.0) & (df_iter_total['num_ciclos'] == 9)]
-    wape_anterior_global = float(base_iter['wape_%'].iloc[0]) if not base_iter.empty else float(df_iter_total['wape_%'].max())
+    # Error base previo (parámetros vigentes o alpha=1.0, ciclos=9 a nivel global)
+    if df_iter_total.empty:
+        wape_anterior_global = float(opt_glob.get('wape_%', 0.0))
+    else:
+        a_prev = float(cal_vigente.get('alpha', 1.0) or 1.0)
+        c_prev = int(cal_vigente.get('num_ciclos', 9) or 9)
+        base_iter = df_iter_total[(df_iter_total['Flor'] == 'Global') & (df_iter_total['alpha'] == a_prev) & (df_iter_total['num_ciclos'] == c_prev)]
+        if base_iter.empty:
+            base_iter = df_iter_total[(df_iter_total['Flor'] == 'Global') & (df_iter_total['alpha'] == 1.0) & (df_iter_total['num_ciclos'] == 9)]
+        wape_anterior_global = float(base_iter['wape_%'].iloc[0]) if not base_iter.empty else float(df_iter_total['wape_%'].max())
 
     resultado = {
         "por_flor": {

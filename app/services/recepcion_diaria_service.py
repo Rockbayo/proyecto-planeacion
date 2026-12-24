@@ -467,6 +467,14 @@ def guardar_recepcion_diaria_sqlite(
         # Recalcular automáticamente el perfil biológico de corte diario
         res_perfil = recalcular_perfil_biologico_m09(db)
 
+        try:
+            import hashlib
+            from app.core.database import registrar_ingesta_manifest
+            sha_r = hashlib.sha256(f"{filename}:{batch_count}:{tallos_tot}".encode("utf-8")).hexdigest()
+            registrar_ingesta_manifest("recepcion_diaria", filename or "recepcion_diaria.xls", sha_r, batch_count)
+        except Exception as exc_man:
+            logger.warning("No se pudo registrar ingestas_manifest (recepcion_diaria): %s", exc_man)
+
         # Invalidar cachés S&OP de forma reactiva
         try:
             from app.core.cache_manager import invalidate_all_sop_caches

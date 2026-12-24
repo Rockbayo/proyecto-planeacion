@@ -375,7 +375,6 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
             <div class="cat-head" style="margin-bottom: 8px;">
               <h3 class="card-title">Reglas de Gobernanza S&amp;OP</h3>
               <div class="head-tools">
-                <button type="button" class="apex-btn btn-backup" [disabled]="saving()" (click)="descargarBackup()">Descargar Backup SQLite (.db)</button>
                 <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarGobernanza()">Guardar Reglas S&amp;OP</button>
               </div>
             </div>
@@ -751,7 +750,7 @@ export class ParametrizacionComponent implements OnInit {
     this.saving.set(true);
     this.api.guardarInfraestructuraParam(this.sede).subscribe({
       next: () => { this.saving.set(false); this.toast('Infraestructura y capacidad guardadas'); this.cargar(); },
-      error: () => { this.saving.set(false); this.toast('Error guardando infraestructura', true); },
+      error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando infraestructura', true); },
     });
   }
 
@@ -760,7 +759,7 @@ export class ParametrizacionComponent implements OnInit {
     this.saving.set(true);
     this.api.guardarManoObraParam(this.gob).subscribe({
       next: () => { this.saving.set(false); this.toast('Jornadas y rendimientos guardados'); this.cargar(); },
-      error: () => { this.saving.set(false); this.toast('Error guardando mano de obra', true); },
+      error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando mano de obra', true); },
     });
   }
 
@@ -769,22 +768,7 @@ export class ParametrizacionComponent implements OnInit {
     this.saving.set(true);
     this.api.guardarGobernanzaParam(this.gob).subscribe({
       next: () => { this.saving.set(false); this.toast('Reglas de gobernanza guardadas'); this.cargar(); },
-      error: () => { this.saving.set(false); this.toast('Error guardando gobernanza', true); },
-    });
-  }
-
-  descargarBackup(): void {
-    if (this.saving()) return;
-    this.saving.set(true);
-    this.api.descargarBackupParam().subscribe({
-      next: (blob) => {
-        this.saving.set(false);
-        downloadBlob(blob, `planeacion_backup_${new Date().toISOString().slice(0, 10)}.db`);
-      },
-      error: () => {
-        this.saving.set(false);
-        this.toast('Error al descargar backup SQLite', true);
-      },
+      error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando gobernanza', true); },
     });
   }
 
@@ -793,7 +777,7 @@ export class ParametrizacionComponent implements OnInit {
     this.uploadMsg.set('Procesando ' + file.name + '...');
     this.api.uploadVariedades(file).subscribe({
       next: () => { this.uploadErr.set(false); this.uploadMsg.set('Catálogo actualizado: ' + file.name); this.cargar(); },
-      error: () => { this.uploadErr.set(true); this.uploadMsg.set('Error procesando catálogo'); },
+      error: (err) => { this.uploadErr.set(true); this.uploadMsg.set(err?.error?.detail || 'Error procesando catálogo'); },
     });
   }
 
@@ -802,7 +786,7 @@ export class ParametrizacionComponent implements OnInit {
     this.uploadMsg.set('Procesando ' + file.name + '...');
     this.api.uploadSiembrasHistoricas(file).subscribe({
       next: () => { this.uploadErr.set(false); this.uploadMsg.set('Histórico integrado: ' + file.name); this.cargar(); },
-      error: () => { this.uploadErr.set(true); this.uploadMsg.set('Error procesando histórico'); },
+      error: (err) => { this.uploadErr.set(true); this.uploadMsg.set(err?.error?.detail || 'Error procesando histórico'); },
     });
   }
 
@@ -811,7 +795,7 @@ export class ParametrizacionComponent implements OnInit {
     this.uploadMsg.set('Sincronizando ' + file.name + '...');
     this.api.uploadPedidoMaster(file).subscribe({
       next: () => { this.uploadErr.set(false); this.uploadMsg.set('Pedido consolidado sincronizado: ' + file.name); this.cargar(); },
-      error: () => { this.uploadErr.set(true); this.uploadMsg.set('Error procesando pedido consolidado'); },
+      error: (err) => { this.uploadErr.set(true); this.uploadMsg.set(err?.error?.detail || 'Error procesando pedido consolidado'); },
     });
   }
 
@@ -839,7 +823,7 @@ export class ParametrizacionComponent implements OnInit {
         this.uploadErr.set(false);
         this.uploadMsg.set('Respaldo SQLite descargado.');
       },
-      error: () => { this.uploadErr.set(true); this.uploadMsg.set('Error generando respaldo SQLite'); },
+      error: (err) => { this.uploadErr.set(true); this.uploadMsg.set(err?.error?.detail || 'Error generando respaldo SQLite'); },
     });
   }
 

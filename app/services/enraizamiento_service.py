@@ -201,8 +201,8 @@ def aplicar_corrimiento_fenologico_a_plan(df_det: pd.DataFrame, db: Session = No
         try:
             vars_db = {v.nombre.strip().lower(): v for v in db.query(Variedad).all()}
             curvas_dyn = calcular_curvas_dinamicas(db=db)
-        except Exception:
-            pass
+        except Exception as exc_curv:
+            logger.warning("Aviso cargando curvas dinámicas en corrimiento fenológico: %s", exc_curv)
 
     records = []
     for _, r in df_det.iterrows():
@@ -1071,11 +1071,11 @@ def generar_plano_enraizamiento_semanal(
                 if v_low in mapa_inv:
                     r_inv = mapa_inv[v_low]
                     variedades_procesadas.add(v_low)
-                    esq_efect_raw = int(pd.to_numeric(r_inv.get('Esquejes_Efectivos_Clavar', lote['Esquejes']), errors='coerce') or 0)
+                    esq_efect_raw = _safe_int(r_inv.get('Esquejes_Efectivos_Clavar', lote['Esquejes']), lote['Esquejes'])
                     cap_cama_lote = int(lote.get('Capacidad_Cama_Bloque') or 5200)
                     esq_efect = modular_esquejes_cama_completa(esq_efect_raw, cap_cama_lote, min_camas=1 if esq_efect_raw >= 2600 else 0)
-                    comp = int(pd.to_numeric(r_inv.get('Compensacion_Volumen', 0), errors='coerce') or 0)
-                    reprog = int(pd.to_numeric(r_inv.get('Reprogramado_Siguiente_Semana', 0), errors='coerce') or 0)
+                    comp = _safe_int(r_inv.get('Compensacion_Volumen', 0))
+                    reprog = _safe_int(r_inv.get('Reprogramado_Siguiente_Semana', 0))
 
                     hubo_cambio = (comp != 0) or (reprog != 0) or (esq_efect != lote['Esquejes'])
                     lote['Esquejes_Originales'] = lote['Esquejes']
@@ -1097,10 +1097,10 @@ def generar_plano_enraizamiento_semanal(
             # Incorporar variedades extemporáneas con volumen efectivo > 0
             for v_low, r_inv in mapa_inv.items():
                 if v_low not in variedades_procesadas:
-                    esq_efect_raw = int(pd.to_numeric(r_inv.get('Esquejes_Efectivos_Clavar', 0), errors='coerce') or 0)
+                    esq_efect_raw = _safe_int(r_inv.get('Esquejes_Efectivos_Clavar', 0))
                     if esq_efect_raw <= 0:
                         # Si no se calculó previamente, los extemporáneos clavan su total disponible físico
-                        esq_efect_raw = int(pd.to_numeric(r_inv.get('Total_Disponible', 0), errors='coerce') or 0)
+                        esq_efect_raw = _safe_int(r_inv.get('Total_Disponible', 0))
                     esq_efect = modular_esquejes_cama_completa(esq_efect_raw, 5200, min_camas=1 if esq_efect_raw >= 2600 else 0)
 
                     if esq_efect > 0:
@@ -1114,7 +1114,7 @@ def generar_plano_enraizamiento_semanal(
                         b_str_ext = f"Bloque {b_code_ext}" if not b_code_ext.startswith("Bloque") else b_code_ext
 
                         nom_real = str(r_inv.get('Variedad') or (v_obj.nombre if v_obj else v_low.capitalize())).strip()
-                        comp_ext = int(pd.to_numeric(r_inv.get('Compensacion_Volumen', 0), errors='coerce') or 0)
+                        comp_ext = _safe_int(r_inv.get('Compensacion_Volumen', 0))
 
                         lotes_raw.append({
                             "Flor": str(r_inv.get('Flor') or (v_obj.flor if v_obj else 'Estándar')),
@@ -1151,19 +1151,14 @@ def generar_plano_enraizamiento_semanal(
     cargas_canceladas = 0
     esquejes_cancelados_total = 0
     try:
-        import sqlite3
-        from app.core.paths import get_db_path
-        conn_canc = sqlite3.connect(str(get_db_path()))
-        try:
-            df_canc_vig = pd.read_sql(
-                "SELECT variedad as Variedad, semana_clavado as Semana_Clavado, semana_cancelacion as Semana_Cancelacion, "
-                "semana_siembra as Semana_Siembra, esquejes_a_cancelar as Esquejes_a_Cancelar, severidad_sop as Severidad_SOP, "
-                "accion_operativa as Accion_Operativa, motivo_gobernanza as Motivo_Gobernanza, descontar_plano as Descontar_Plano "
-                "FROM cancelaciones_sop WHERE estado = 'VIGENTE'",
-                conn_canc
-            )
-        finally:
-            conn_canc.close()
+        from sqlalchemy import text as _sqlt_canc
+        _canc_rows = db.execute(_sqlt_canc(
+            "SELECT variedad as Variedad, semana_clavado as Semana_Clavado, semana_cancelacion as Semana_Cancelacion, "
+            "semana_siembra as Semana_Siembra, esquejes_a_cancelar as Esquejes_a_Cancelar, severidad_sop as Severidad_SOP, "
+            "accion_operativa as Accion_Operativa, motivo_gobernanza as Motivo_Gobernanza, descontar_plano as Descontar_Plano "
+            "FROM cancelaciones_sop WHERE estado = 'VIGENTE'"
+        )).mappings().all()
+        df_canc_vig = pd.DataFrame([dict(r) for r in _canc_rows])
         if not df_canc_vig.empty:
                 sem_e_norm = normalizar_codigo_semana(semana_enraizamiento)
                 
@@ -1182,7 +1177,7 @@ def generar_plano_enraizamiento_semanal(
                     
                     if not match_canc.empty:
                         r_canc = match_canc.iloc[0]
-                        esq_canc = int(pd.to_numeric(r_canc.get('Esquejes_a_Cancelar', 0), errors='coerce') or 0)
+                        esq_canc = _safe_int(r_canc.get('Esquejes_a_Cancelar', 0))
                         descontar = bool(r_canc.get('Descontar_Plano', False)) or ("Inminente" in str(r_canc.get('Severidad_SOP', '')))
                         motivo_gob = str(r_canc.get('Motivo_Gobernanza', 'Gobernanza S&OP'))
                         
@@ -2328,6 +2323,46 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
         sem = normalizar_codigo_semana(semana_enraizamiento if semana_enraizamiento else df_copy['Semana_Enraizamiento'].iloc[0])
         df_copy['Semana_Enraizamiento'] = sem
 
+        # Normalizar nombres Recepción / Recibidos
+        if 'Esquejes_Recepcion' not in df_copy.columns and 'Esquejes_Recibidos' in df_copy.columns:
+            df_copy['Esquejes_Recepcion'] = df_copy['Esquejes_Recibidos']
+        elif 'Esquejes_Recibidos' not in df_copy.columns and 'Esquejes_Recepcion' in df_copy.columns:
+            df_copy['Esquejes_Recibidos'] = df_copy['Esquejes_Recepcion']
+
+        # Conversión y recálculo de campos numéricos ANTES de persistir en SQLite
+        cols_num = [
+            "Stock_Cuarto_Frio", "Esquejes_Recepcion", "Esquejes_Recibidos", "Bajas_Descartes",
+            "Total_Disponible", "Esquejes_Requeridos", "Diferencia_Recepcion", "Compensacion_Volumen",
+            "Reprogramado_Siguiente_Semana", "Esquejes_Efectivos_Clavar", "Diferencia_Saldo",
+            "Bandejas_112_Disponibles", "Esquejes_Clavados_Reales", "Remanente_Final"
+        ]
+        for cn in cols_num:
+            if cn not in df_copy.columns:
+                df_copy[cn] = 0
+            df_copy[cn] = pd.to_numeric(df_copy[cn], errors='coerce').fillna(0).astype(int)
+
+        df_copy['Esquejes_Recibidos'] = df_copy['Esquejes_Recepcion']
+        df_copy['Total_Disponible'] = df_copy['Stock_Cuarto_Frio'] + df_copy['Esquejes_Recepcion'] - df_copy['Bajas_Descartes']
+        df_copy['Diferencia_Recepcion'] = df_copy['Esquejes_Recepcion'] - df_copy['Esquejes_Requeridos']
+        df_copy['Esquejes_Efectivos_Clavar'] = df_copy.apply(calcular_esquejes_efectivos_clavar, axis=1)
+        df_copy['Diferencia_Saldo'] = df_copy['Total_Disponible'] - df_copy['Esquejes_Efectivos_Clavar']
+        df_copy['Remanente_Final'] = df_copy.apply(
+            lambda r: max(0, int(r['Total_Disponible']) - int(r['Esquejes_Clavados_Reales']))
+            if int(r['Esquejes_Clavados_Reales']) > 0
+            else max(0, int(r['Diferencia_Saldo'])),
+            axis=1,
+        )
+        df_copy['Bandejas_112_Disponibles'] = df_copy['Esquejes_Efectivos_Clavar'].apply(calcular_bandejas_redondeadas)
+        df_copy['Estado_Disponibilidad'] = df_copy.apply(calcular_estado_disponibilidad, axis=1)
+
+        cols_str = ["Semana_Enraizamiento", "Fecha_Ingreso", "Flor", "Color", "Variedad", "Estado_Disponibilidad", "Estado_Aprobacion", "Observaciones"]
+        for c in cols_str:
+            if c in df_copy.columns:
+                df_copy[c] = df_copy[c].fillna("").astype(str)
+
+        if 'Variedad' in df_copy.columns:
+            df_copy = df_copy.drop_duplicates(subset=['Semana_Enraizamiento', 'Variedad'], keep='last')
+
         # Persistencia Transaccional en SQLite (Fuente Única de Verdad)
         session = db if db is not None else SessionLocal()
         close_sess = db is None
@@ -2375,38 +2410,6 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
             if close_sess:
                 session.close()
 
-        # Normalizar nombres Recepción / Recibidos
-        if 'Esquejes_Recepcion' not in df_copy.columns and 'Esquejes_Recibidos' in df_copy.columns:
-            df_copy['Esquejes_Recepcion'] = df_copy['Esquejes_Recibidos']
-        elif 'Esquejes_Recibidos' not in df_copy.columns and 'Esquejes_Recepcion' in df_copy.columns:
-            df_copy['Esquejes_Recibidos'] = df_copy['Esquejes_Recepcion']
-        
-        # Conversión y recálculo de campos numéricos
-        cols_num = [
-            "Stock_Cuarto_Frio", "Esquejes_Recepcion", "Esquejes_Recibidos", "Bajas_Descartes",
-            "Total_Disponible", "Esquejes_Requeridos", "Diferencia_Recepcion", "Compensacion_Volumen",
-            "Reprogramado_Siguiente_Semana", "Esquejes_Efectivos_Clavar", "Diferencia_Saldo",
-            "Bandejas_112_Disponibles", "Esquejes_Clavados_Reales", "Remanente_Final"
-        ]
-        for cn in cols_num:
-            if cn not in df_copy.columns:
-                df_copy[cn] = 0
-            df_copy[cn] = pd.to_numeric(df_copy[cn], errors='coerce').fillna(0).astype(int)
-
-        df_copy['Esquejes_Recibidos'] = df_copy['Esquejes_Recepcion']
-        df_copy['Total_Disponible'] = df_copy['Stock_Cuarto_Frio'] + df_copy['Esquejes_Recepcion'] - df_copy['Bajas_Descartes']
-        df_copy['Diferencia_Recepcion'] = df_copy['Esquejes_Recepcion'] - df_copy['Esquejes_Requeridos']
-        df_copy['Esquejes_Efectivos_Clavar'] = df_copy.apply(calcular_esquejes_efectivos_clavar, axis=1)
-        df_copy['Diferencia_Saldo'] = df_copy['Total_Disponible'] - df_copy['Esquejes_Efectivos_Clavar']
-        df_copy['Remanente_Final'] = df_copy['Diferencia_Saldo'].apply(lambda x: max(0, x))
-        df_copy['Bandejas_112_Disponibles'] = df_copy['Esquejes_Efectivos_Clavar'].apply(calcular_bandejas_redondeadas)
-        df_copy['Estado_Disponibilidad'] = df_copy.apply(calcular_estado_disponibilidad, axis=1)
-
-        cols_str = ["Semana_Enraizamiento", "Fecha_Ingreso", "Flor", "Color", "Variedad", "Estado_Disponibilidad", "Estado_Aprobacion", "Observaciones"]
-        for c in cols_str:
-            if c in df_copy.columns:
-                df_copy[c] = df_copy[c].fillna("").astype(str)
-
         cols_order = [
             "Semana_Enraizamiento", "Fecha_Ingreso", "Flor", "Color", "Variedad",
             "Stock_Cuarto_Frio", "Esquejes_Recepcion", "Bajas_Descartes",
@@ -2425,8 +2428,8 @@ def guardar_inventario_recepcion(df_inventario_semana: pd.DataFrame, semana_enra
         if _commit:
             try:
                 sincronizar_plan_detallado_con_inventario_ajustado(sem, df_to_save, db=db)
-            except Exception:
-                pass
+            except Exception as exc_sync:
+                logger.warning("Aviso sincronizando plan detallado tras guardar inventario S%s: %s", sem, exc_sync)
 
         try:
             from app.core.cache_manager import invalidate_all_sop_caches
@@ -2466,12 +2469,12 @@ def _obtener_reprogramados_semana_anterior(sem_actual: str, db: Session = None, 
                             break
                     for _, r_a in df_ant.iterrows():
                         v = str(r_a.get('Variedad', '')).strip()
-                        rep = int(pd.to_numeric(r_a.get('Reprogramado_Siguiente_Semana', 0), errors='coerce') or 0)
+                        rep = _safe_int(r_a.get('Reprogramado_Siguiente_Semana', 0))
                         if rep > 0:
                             reprogramados_previos[v] = max(reprogramados_previos.get(v, 0), rep)
                     break
-    except Exception:
-        pass
+    except Exception as exc_rep:
+        logger.warning("Aviso leyendo reprogramados semana anterior: %s", exc_rep)
     return reprogramados_previos
 
 
@@ -2516,12 +2519,12 @@ def precargar_inventario_desde_plano(res_plano: dict, db: Session = None) -> pd.
                     if ant_aprobada:
                         for _, r_a in df_ant.iterrows():
                             v = str(r_a.get('Variedad', '')).strip()
-                            rem = int(pd.to_numeric(r_a.get('Remanente_Final', r_a.get('Diferencia_Saldo', 0)), errors='coerce') or 0)
+                            rem = _safe_int(r_a.get('Remanente_Final', r_a.get('Diferencia_Saldo', 0)))
                             if rem > 0:
                                 remanentes_previos[v] = max(remanentes_previos.get(v, 0), rem)
                     break
-    except Exception:
-        pass
+    except Exception as exc_rem:
+        logger.warning("Aviso arrastrando remanentes de cuarto frío: %s", exc_rem)
 
     grp['Stock_Cuarto_Frio'] = grp['Variedad'].apply(lambda v: remanentes_previos.get(str(v).strip(), 0))
     # Incorporar reprogramaciones de la semana anterior a la demanda
@@ -2760,7 +2763,7 @@ def sincronizar_plan_detallado_con_inventario_ajustado(
         for _, row in df_inventario.iterrows():
             v_name = str(row['Variedad']).strip()
             var_norm = v_name.lower()
-            esq_efect = int(pd.to_numeric(row.get('Esquejes_Efectivos_Clavar', 0), errors='coerce') or 0)
+            esq_efect = _safe_int(row.get('Esquejes_Efectivos_Clavar', 0))
             if esq_efect <= 0:
                 continue
 
@@ -3341,12 +3344,12 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
                 if not df_ant.empty:
                     for _, r_a in df_ant.iterrows():
                         v = str(r_a.get('Variedad', '')).strip()
-                        rep = int(pd.to_numeric(r_a.get('Reprogramado_Siguiente_Semana', 0), errors='coerce') or 0)
+                        rep = _safe_int(r_a.get('Reprogramado_Siguiente_Semana', 0))
                         if rep > 0:
                             reprogramados_previos[v] = max(reprogramados_previos.get(v, 0), rep)
                     break
-    except Exception:
-        pass
+    except Exception as exc_rep:
+        logger.warning("Aviso leyendo reprogramados semana anterior: %s", exc_rep)
 
     rows = []
     reprog_asignadas = set()

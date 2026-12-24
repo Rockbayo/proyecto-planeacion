@@ -18,16 +18,27 @@ def test_capacidad_ocupacion_integridad_semaforo_y_cache():
         json.dumps(res, allow_nan=False)
 
         assert res["semana_actual"].startswith("S")
-        assert res["ocupacion_fisica"]["status_ocupacion"] in {"optimal", "warning"}
+        assert res["ocupacion_fisica"]["status_ocupacion"] in {"optimal", "warning", "critical"}
         assert "censo_totales" in res
         assert res["censo_totales"]["capacidad"] > 0
         assert res["rotacion"]["duracion_media_sem"] > 0
+        assert res["resumen_maestro"]["total_activas"] in (1168, 1176)
+        assert res["resumen_maestro"]["bajas_programadas"] == 48
+        assert res["resumen_maestro"]["post_transicion"] in (1120, 1128)
+        occ_f = res["ocupacion_fisica"]
+        expected_pct = round((float(occ_f["camas_comerciales_ocupadas"]) / float(occ_f["capacidad_camas"])) * 100.0, 1)
+        assert occ_f["ocupacion_pct"] == expected_pct
 
         t0 = time.perf_counter()
         res_blq = get_capacidad_ocupacion("01", db)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         json.dumps(res_blq, allow_nan=False)
         assert elapsed_ms < 100.0
+
+        # Prueba negativa: bloque inexistente no debe romper y devuelve catálogo vacío
+        res_neg = get_capacidad_ocupacion("99", db)
+        json.dumps(res_neg, allow_nan=False)
+        assert len(res_neg.get("catalogo_camas", [])) == 0
     finally:
         invalidate_all_sop_caches()
         db.close()

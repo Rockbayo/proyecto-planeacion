@@ -68,6 +68,10 @@ Copy-Item -Force (Join-Path $Root "scripts\terraplan_launcher.py") (Join-Path $S
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "data") | Out-Null
 $SeedDb = Join-Path $Root "data\planeacion.db"
 if (Test-Path $SeedDb) { Copy-Item -Force $SeedDb (Join-Path $Stage "data\planeacion.db") }
+$BrandLogo = Join-Path $Root "data\brand_logo.jpg"
+if (Test-Path $BrandLogo) { Copy-Item -Force $BrandLogo (Join-Path $Stage "data\brand_logo.jpg") }
+$SeedsDir = Join-Path $Root "data\seeds"
+if (Test-Path $SeedsDir) { Copy-Item -Recurse -Force $SeedsDir (Join-Path $Stage "data\seeds") }
 
 $DistBrowser = Join-Path $Root "frontend-angular\dist\frontend-angular\browser"
 $TargetDist = Join-Path $Stage "frontend-angular\dist\frontend-angular\browser"

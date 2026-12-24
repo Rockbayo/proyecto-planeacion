@@ -224,6 +224,22 @@ def parsear_y_guardar_reporte_piloto(
 
         db.commit()
 
+        try:
+            import hashlib
+            from pathlib import Path
+            from app.core.database import registrar_ingesta_manifest
+            if isinstance(archivo_o_bytes, (bytes, bytearray)):
+                sha_p = hashlib.sha256(bytes(archivo_o_bytes)).hexdigest()
+            elif isinstance(archivo_o_bytes, str) and Path(archivo_o_bytes).is_file():
+                sha_p = hashlib.sha256(Path(archivo_o_bytes).read_bytes()).hexdigest()
+            elif hasattr(archivo_o_bytes, "getvalue"):
+                sha_p = hashlib.sha256(archivo_o_bytes.getvalue()).hexdigest()
+            else:
+                sha_p = hashlib.sha256(f"{filename}:{len(camas_set)}:{tot_comerciales_acum}".encode("utf-8")).hexdigest()
+            registrar_ingesta_manifest("camas_piloto", filename, sha_p, len(camas_set))
+        except Exception as exc_man:
+            logger.warning("No se pudo registrar ingestas_manifest (camas_piloto): %s", exc_man)
+
         # Invalidar cachés globales de forma reactiva
         try:
             invalidate_all_sop_caches()
