@@ -207,7 +207,7 @@ def build_inv_policy(db=None, ocupacion_fisica: dict | None = None) -> dict:
 
 
 VALID_THEME_MODES = ("light", "dark")
-VALID_PALETTES = ("salvia", "oliva", "botanica")
+VALID_PALETTES = ("salvia", "oliva", "botanica", "cluster-agro")
 DEFAULT_THEME_MODE = "light"
 DEFAULT_PALETTE = "salvia"
 CANONICAL_V2_VOCABULARY = {
@@ -223,9 +223,52 @@ def normalizar_theme_mode(val: object) -> str:
 
 
 def normalizar_palette(val: object) -> str:
-    """Valida palette ('salvia' | 'oliva' | 'botanica') con fallback seguro a 'salvia'."""
+    """Valida palette ('salvia' | 'oliva' | 'botanica' | 'cluster-agro') con fallback seguro a 'salvia'."""
     s = str(val or "").strip().lower()
     return s if s in VALID_PALETTES else DEFAULT_PALETTE
+
+
+def obtener_perfil_whitelabel() -> dict:
+    """Resuelve identidad white-label por variables de entorno sin acoplar logos propietarios.
+
+    - SOP_BRAND_PROFILE: 'terraplan' (default) | 'cluster_regional'
+    - SOP_BRAND_NAME / SOP_APP_TITLE / SOP_APP_SUBTITLE / SOP_BRAND_MONOGRAM / SOP_BRAND_PALETTE
+    - SOP_CLUSTER_FINCAS (default '6') / SOP_CLUSTER_CULTIVOS (default multi-cultivo)
+    """
+    import os
+
+    profile = os.environ.get("SOP_BRAND_PROFILE", "terraplan").strip().lower() or "terraplan"
+    is_cluster = profile in ("cluster_regional", "cluster", "whitelabel")
+
+    default_name = "Clúster Floricultor Regional (6 Fincas)" if is_cluster else ""
+    default_title = "AgroPlan S&OP Multi-Cultivo" if is_cluster else ""
+    default_sub = "Planeación S&OP · Clúster 6 Fincas (Rosa, Clavel, Statice)" if is_cluster else ""
+    default_mono = "CR" if is_cluster else ""
+    default_palette = "cluster-agro" if is_cluster else ""
+
+    cultivos_raw = os.environ.get("SOP_CLUSTER_CULTIVOS", "Rosa,Clavel,Statice,Gypsophila,Crisantemo")
+    cultivos = [c.strip() for c in cultivos_raw.split(",") if c.strip()]
+    try:
+        num_fincas = max(1, int(os.environ.get("SOP_CLUSTER_FINCAS", "6")))
+    except (ValueError, TypeError):
+        num_fincas = 6
+
+    palette_env = os.environ.get("SOP_BRAND_PALETTE", default_palette).strip().lower()
+    return {
+        "profile": profile,
+        "white_label_active": is_cluster or any(
+            bool(os.environ.get(k, "").strip())
+            for k in ("SOP_BRAND_NAME", "SOP_APP_TITLE", "SOP_APP_SUBTITLE", "SOP_BRAND_MONOGRAM")
+        ),
+        "nombre_comercial": os.environ.get("SOP_BRAND_NAME", default_name).strip(),
+        "app_title": os.environ.get("SOP_APP_TITLE", default_title).strip(),
+        "app_subtitle": os.environ.get("SOP_APP_SUBTITLE", default_sub).strip(),
+        "monogram": os.environ.get("SOP_BRAND_MONOGRAM", default_mono).strip(),
+        "palette_override": normalizar_palette(palette_env) if palette_env in VALID_PALETTES else "",
+        "disable_proprietary_logo": is_cluster,
+        "cluster_fincas_total": num_fincas,
+        "cluster_cultivos": cultivos,
+    }
 
 
 def _theme_prefs_path():
