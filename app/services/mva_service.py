@@ -720,9 +720,6 @@ def sincronizar_plan_detallado_desde_pedido_master(
         for c_sem in ['Semana_Siembra', 'Semana_Enraizamiento', 'Semana_Cosecha', 'Semana_Pedido_MV']:
             if c_sem in df_consolidado.columns:
                 df_consolidado[c_sem] = df_consolidado[c_sem].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
-        for c_sem in ['Semana_Siembra', 'Semana_Enraizamiento', 'Semana_Cosecha', 'Semana_Pedido_MV']:
-            if c_sem in df_consolidado.columns:
-                df_consolidado[c_sem] = df_consolidado[c_sem].astype(str).str.replace(r'\.0$', '', regex=True).str.strip()
         df_consolidado = df_consolidado[det_cols].sort_values(['Semana_Siembra', 'Flor', 'Color', 'Variedad']).reset_index(drop=True)
 
         # 5. Sincronizar atómicamente la tabla SQLite plan_aprobado_detallado (SSOT)

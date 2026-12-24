@@ -21,13 +21,46 @@ from app.services.recepcion_diaria_service import (
 RUTA_MOV_REAL = os.path.join(os.path.dirname(__file__), "fixtures", "Reporte mov. recepcion.xls")
 
 
-@pytest.mark.skipif(not os.path.exists(RUTA_MOV_REAL), reason="Fixture opcional Reporte mov. recepcion.xls no presente")
-def test_01_parseo_e_ingesta_real_reporte_mov():
-    assert os.path.exists(RUTA_MOV_REAL), f"No se encontró {RUTA_MOV_REAL}"
+def _crear_fixture_sintetico_mov(ruta_destino: str, fecha_str: str = "2099-11-20") -> str:
+    """Genera un Excel sintético y anonimizado con 33 filas y 19,784 tallos para bloques 01 y 05."""
+    filas = []
+    # 17 camas válidas en bloque 01 (incluyendo 063 B) y 16 en bloque 05
+    camas_b01 = [f"{i:03d} A" for i in range(1, 17)] + ["063 B"]
+    camas_b05 = [f"{i:03d} A" for i in range(1, 17)]
+    variedades = ["VarSinteticaA", "VarSinteticaB", "VarSinteticaC"]
+    col_fecha = fecha_str.replace("-", "/")
+
+    pares = [("01", c) for c in camas_b01] + [("05", c) for c in camas_b05]
+    # 32 filas x 600 + 1 fila x 584 = 19,784 tallos exactos
+    for idx, (bloque, cama) in enumerate(pares):
+        tallos = 584 if idx == len(pares) - 1 else 600
+        filas.append({
+            "Bloque": bloque,
+            "Cama Id": cama,
+            "Variedad": variedades[idx % len(variedades)],
+            col_fecha: tallos,
+        })
+
+    pd.DataFrame(filas).to_excel(ruta_destino, index=False, engine="openpyxl")
+    return ruta_destino
+
+
+@pytest.fixture
+def ruta_mov_recepcion(tmp_path):
+    if os.path.exists(RUTA_MOV_REAL):
+        return RUTA_MOV_REAL, "2026-11-20", False
+    fecha_sintetica = "2099-11-20"
+    ruta = _crear_fixture_sintetico_mov(str(tmp_path / "Reporte mov. recepcion.xls"), fecha_str=fecha_sintetica)
+    return ruta, fecha_sintetica, True
+
+
+def test_01_parseo_e_ingesta_real_reporte_mov(ruta_mov_recepcion):
+    ruta_archivo, fecha_obj, es_sintetico = ruta_mov_recepcion
+    assert os.path.exists(ruta_archivo), f"No se encontró {ruta_archivo}"
     db = SessionLocal()
     try:
         inicializar_o_generar_maestro_camas(db)
-        df = parsear_reporte_recepcion_xls(RUTA_MOV_REAL, filename="Reporte mov. recepcion.xls", db=db)
+        df = parsear_reporte_recepcion_xls(ruta_archivo, filename="Reporte mov. recepcion.xls", db=db)
         assert not df.empty
         assert df.attrs.get("es_granular") is True
         assert len(df) == 33, f"Esperados 33 registros, encontrados {len(df)}"
@@ -42,19 +75,24 @@ def test_01_parseo_e_ingesta_real_reporte_mov():
         assert res["tallos_totales"] == 19784
 
         cnt_db, sum_db = db.execute(
-            text("SELECT COUNT(*), COALESCE(SUM(tallos), 0) FROM recepcion_diaria_cama WHERE fecha = '2026-11-20'")
+            text("SELECT COUNT(*), COALESCE(SUM(tallos), 0) FROM recepcion_diaria_cama WHERE fecha = :f"),
+            {"f": fecha_obj},
         ).fetchone()
         assert cnt_db == 33 and sum_db == 19784
         print("test_01_parseo_e_ingesta_real_reporte_mov PASSED (33 reg, 19,784 tallos)")
     finally:
+        if es_sintetico:
+            db.execute(text("DELETE FROM recepcion_diaria_cama WHERE fecha = :f"), {"f": fecha_obj})
+            db.execute(text("DELETE FROM recepcion_diaria_poscosecha WHERE fecha = :f"), {"f": fecha_obj})
+            db.commit()
         db.close()
 
 
-@pytest.mark.skipif(not os.path.exists(RUTA_MOV_REAL), reason="Fixture opcional Reporte mov. recepcion.xls no presente")
-def test_02_idempotencia_doble_ingesta_y_variantes_formato():
+def test_02_idempotencia_doble_ingesta_y_variantes_formato(ruta_mov_recepcion):
+    ruta_archivo, fecha_obj, es_sintetico = ruta_mov_recepcion
     db = SessionLocal()
     try:
-        df1 = parsear_reporte_recepcion_xls(RUTA_MOV_REAL, filename="Reporte mov. recepcion.xls", db=db)
+        df1 = parsear_reporte_recepcion_xls(ruta_archivo, filename="Reporte mov. recepcion.xls", db=db)
         guardar_recepcion_diaria_sqlite(df1, filename="Reporte mov. recepcion.xls", db=db)
 
         # Segunda ingesta simulando variantes de formato ('1' vs '01', '063B' vs '063 B')
@@ -68,17 +106,23 @@ def test_02_idempotencia_doble_ingesta_y_variantes_formato():
         assert res2["status"] == "success"
 
         cnt_db, sum_db = db.execute(
-            text("SELECT COUNT(*), COALESCE(SUM(tallos), 0) FROM recepcion_diaria_cama WHERE fecha = '2026-11-20'")
+            text("SELECT COUNT(*), COALESCE(SUM(tallos), 0) FROM recepcion_diaria_cama WHERE fecha = :f"),
+            {"f": fecha_obj},
         ).fetchone()
         assert cnt_db == 33, f"Duplicados detectados: {cnt_db}"
         assert sum_db == 19784, f"Suma alterada tras re-ingesta: {sum_db}"
 
         sum_cons = db.execute(
-            text("SELECT COALESCE(SUM(tallos), 0) FROM recepcion_diaria_poscosecha WHERE fecha = '2026-11-20'")
+            text("SELECT COALESCE(SUM(tallos), 0) FROM recepcion_diaria_poscosecha WHERE fecha = :f"),
+            {"f": fecha_obj},
         ).scalar()
         assert sum_cons == 19784, f"Consolidado alterado tras re-ingesta: {sum_cons}"
         print("test_02_idempotencia_doble_ingesta_y_variantes_formato PASSED (0 duplicados, 19,784 tallos)")
     finally:
+        if es_sintetico:
+            db.execute(text("DELETE FROM recepcion_diaria_cama WHERE fecha = :f"), {"f": fecha_obj})
+            db.execute(text("DELETE FROM recepcion_diaria_poscosecha WHERE fecha = :f"), {"f": fecha_obj})
+            db.commit()
         db.close()
 
 
