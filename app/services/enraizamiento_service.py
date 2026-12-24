@@ -51,17 +51,23 @@ from app.services.enraizamiento.sync_plan import (  # noqa: F401
     asegurar_sincronizacion_pedido_y_plan_detallado,
     sincronizar_plan_detallado_con_inventario_ajustado,
 )
-from app.services.enraizamiento.plano_service import (  # noqa: F401
-    aplicar_nivelacion_autonoma_sop,
+from app.services.enraizamiento.mano_obra import (  # noqa: F401
     calcular_mano_obra_enraizamiento,
+    listar_meses_proyeccion_mo,
+    proyectar_mano_obra_semanal,
+)
+from app.services.enraizamiento.comparativos_camas import (  # noqa: F401
+    obtener_datos_comparativos_enraizamiento_y_camas,
+)
+from app.services.enraizamiento.plano_pdf import (  # noqa: F401
     generar_pdf_plano_enraizamiento,
     generar_pdf_proyeccion_mano_obra,
+)
+from app.services.enraizamiento.plano_service import (  # noqa: F401
+    aplicar_nivelacion_autonoma_sop,
     generar_plano_enraizamiento_semanal,
-    listar_meses_proyeccion_mo,
     nivelar_distribucion_diaria,
-    obtener_datos_comparativos_enraizamiento_y_camas,
     obtener_semanas_enraizamiento_disponibles,
-    proyectar_mano_obra_semanal,
 )
 from app.services.enraizamiento.recepcion_repo import (  # noqa: F401
     _obtener_reprogramados_semana_anterior,
