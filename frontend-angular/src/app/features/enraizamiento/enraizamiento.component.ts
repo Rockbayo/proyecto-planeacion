@@ -7,6 +7,7 @@ import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ToastService } from '../../shared/toast/toast.service';
 import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, goalLineStyleForKind } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -175,14 +176,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="15" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td colspan="15" class="u-empty-cell">
                         Sin variedades que coincidan con el filtro actual.
                       </td>
                     </tr>
                   }
                 </tbody>
                 <tfoot>
-                  <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                  <tr class="u-tot-row">
                     <td colspan="3"><strong>Total ({{ invFiltrado().length }} var.)</strong></td>
                     <td class="num">{{ fmtInt(invTotales().req) }}</td>
                     <td class="num">{{ fmtInt(invTotales().cf) }}</td>
@@ -218,8 +219,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   Bloqueo secuencial: debes aprobar la semana <strong>{{ fmtSem(semanaAnteriorPendiente()) }}</strong> y confirmar el inventario de <strong>{{ fmtSem(semSel()) }}</strong> antes de fijar el plano operativo.
                 </div>
               }
-              <div class="cat-head" style="margin-bottom: 6px;">
-                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <div class="cat-head u-mb-6">
+                <div class="u-flex-row">
                   <h3 class="card-title">Plano Operativo &amp; Ejecución ({{ fmtSem(semSel()) }})</h3>
                   <app-status-badge
                     [label]="estadoSemana() === 'APROBADO' ? 'Semana Aprobada' : (estadoSemana() === 'FIJADO' ? 'Plano Fijado 🔒' : 'Borrador')"
@@ -285,7 +286,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       }
                     </tbody>
                     <tfoot>
-                      <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                      <tr class="u-tot-row">
                         <td colspan="5"><strong>Total ({{ planoDetallado().length }} lotes)</strong></td>
                         <td class="num">{{ fmtInt(planoTotales().esq) }}</td>
                         <td class="num">{{ fmtInt(planoTotales().band) }}</td>
@@ -354,7 +355,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       }
                     </tbody>
                     <tfoot>
-                      <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                      <tr class="u-tot-row">
                         <td colspan="4"><strong>Total ({{ ejecEdit().length }} lotes)</strong></td>
                         <td class="num">{{ fmtInt(ejecTotales().bandProg) }}</td>
                         <td class="num">{{ fmtInt(ejecTotales().esqProg) }}</td>
@@ -372,14 +373,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       } @else if (tab() === 'trasplante') {
         <div class="enr-card-flex">
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
+            <div class="cat-head u-mb-6">
               <div>
                 @if (!trasplanteData()?.['error_siembra'] && siembraRows().length > 0) {
                   <h3 class="card-title">Plano Operativo de Siembra a Campo (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
-                  <p class="card-sub" style="margin-bottom: 0;">Hoja de ruta de trasplante programado desde bandejas clavadas en enraizamiento</p>
+                  <p class="card-sub u-mb-0">Hoja de ruta de trasplante programado desde bandejas clavadas en enraizamiento</p>
                 } @else {
                   <h3 class="card-title">Disponibilidad y Liberación de Camas (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
-                  <p class="card-sub" style="margin-bottom: 0;">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>
+                  <p class="card-sub u-mb-0">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>
                 }
               </div>
               <div class="head-tools">
@@ -417,7 +418,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     }
                   </tbody>
                   <tfoot>
-                    <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                    <tr class="u-tot-row">
                       <td colspan="5"><strong>Total ({{ siembraRows().length }} lotes)</strong></td>
                       <td class="num">{{ fmtInt(siembraTotales().band) }}</td>
                       <td class="num">{{ fmtInt(siembraTotales().plantas) }}</td>
@@ -449,7 +450,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="6" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        <td colspan="6" class="u-empty-cell">
                           Sin registros de liberación de camas para esta semana.
                         </td>
                       </tr>
@@ -513,7 +514,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tr>
                   } @empty {
                     <tr>
-                      <td [attr.colspan]="histCols().length || 1" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td [attr.colspan]="histCols().length || 1" class="u-empty-cell">
                         Sin registros históricos para los filtros seleccionados.
                       </td>
                     </tr>
@@ -530,7 +531,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             <div class="pdf-modal-head">
               <div>
                 <h3 class="card-title">Proyección Semanal de Mano de Obra</h3>
-                <p class="card-sub" style="margin: 0;">Totales semanales teóricos S&amp;OP desde {{ fmtSem(semSel()) }} — selecciona uno o varios meses</p>
+                <p class="card-sub u-m-0">Totales semanales teóricos S&amp;OP desde {{ fmtSem(semSel()) }} — selecciona uno o varios meses</p>
               </div>
               <div class="head-tools">
                 <button type="button" class="apex-btn" [disabled]="!moRowsFiltradas().length" (click)="imprimirProyeccionMo()">Imprimir</button>
@@ -587,7 +588,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     }
                   </tbody>
                   <tfoot>
-                    <tr style="border-top: 2px solid var(--border-subtle); background: var(--bg-subtle); font-weight: 700;">
+                    <tr class="u-tot-row">
                       <td colspan="3"><strong>Total ({{ moRowsFiltradas().length }} sem.)</strong></td>
                       <td class="num">{{ fmtInt(moTotales().esq) }}</td>
                       <td class="num">{{ fmtInt(moTotales().band) }}</td>
@@ -618,7 +619,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             <div class="pdf-modal-head">
               <div>
                 <h3 class="card-title">Vista Previa del Documento PDF</h3>
-                <p class="card-sub" style="margin: 0;">{{ pdfTitle() }} — Visualiza antes de imprimir o descargar</p>
+                <p class="card-sub u-m-0">{{ pdfTitle() }} — Visualiza antes de imprimir o descargar</p>
               </div>
               <div class="head-tools">
                 <button type="button" class="apex-btn" (click)="imprimirPdfVisor()">Imprimir</button>
@@ -634,7 +635,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="ngOnInit()">Reintentar</button>
       </div>
     } @else {
@@ -642,49 +643,27 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
   `,
   styles: [`
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
-    .subtabs-bar {
-      display: flex; gap: 18px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
-    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .enr-card-flex {
       display: flex; flex-direction: column; gap: 10px;
       flex: 1; min-height: 0;
     }
     app-ibcs-chart-wrapper { flex-shrink: 0; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: clamp(280px, 44dvh, 540px); display: flex; flex-direction: column; }
+    .full-card { min-height: clamp(280px, 44dvh, 540px); }
     @media (max-width: 960px) {
       :host { height: auto; max-height: none; overflow: visible; }
       .enr-card-flex { overflow: visible; }
       .full-card { min-height: 340px; max-height: 68vh; }
     }
     .scroll-body {
-      flex: 1; min-height: 0; overflow: auto;
       border: 1px solid var(--border-subtle); border-radius: 8px;
       scrollbar-gutter: stable;
-      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
-    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
-    .compact-tbl th, .compact-tbl td { padding: 5px 6px; font-size: 11.5px; white-space: nowrap; }
+    .compact-tbl th, .compact-tbl td { padding: 5px 6px; font-size: 11.5px; }
     .compact-tbl td.num, .compact-tbl th.num { font-variant-numeric: tabular-nums; }
     .compact-tbl th.sem-col, .compact-tbl td.sem-col { padding-left: 12px; }
     .estado-cell { max-width: 155px; overflow: hidden; text-overflow: ellipsis; }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .head-tools {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      .apex-toggle { margin-right: 2px; }
-    }
+    .head-tools .apex-toggle { margin-right: 2px; }
     .tool-group {
       display: inline-flex; align-items: center; border: 1px solid var(--border-subtle);
       border-radius: 8px; overflow: hidden; background: var(--bg-subtle);
@@ -712,7 +691,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       &.err { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-fg); }
     }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .pdf-modal-backdrop {
       position: fixed; inset: 0; background: var(--modal-backdrop); z-index: 1000;
       display: flex; align-items: center; justify-content: center; padding: 20px;
@@ -747,6 +725,7 @@ export class EnraizamientoComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly auth = inject(AuthService);
   private readonly modal = inject(ConfirmModalService);
+  private readonly toastSvc = inject(ToastService);
   readonly canReabrirAprobada = computed(() =>
     ['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'planeador'].includes(
       (this.auth.user()?.rol || '').toLowerCase().trim()
@@ -817,6 +796,10 @@ export class EnraizamientoComponent implements OnInit {
       this.msgTimer = null;
     }
     this.msg.set(text);
+    if (text) {
+      if (text.toLowerCase().includes('error')) this.toastSvc.error(text);
+      else this.toastSvc.success(text);
+    }
     if (text && autoClearMs > 0) {
       this.msgTimer = setTimeout(() => {
         if (this.msg() === text) this.msg.set('');

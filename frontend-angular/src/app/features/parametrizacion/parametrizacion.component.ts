@@ -9,6 +9,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-parametrizacion',
@@ -17,7 +18,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent, SproutLoaderComponent],
   template: `
     @if (msg()) {
-      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+      <div class="u-flex-end u-mb-8">
         <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
       </div>
     }
@@ -76,7 +77,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 
           <div class="grid-2" style="flex: 0.9;">
             <div class="apex-card full-card">
-              <h3 class="card-title" style="margin-bottom: 8px;">Previsualización Membrete Institucional</h3>
+              <h3 class="card-title u-mb-8">Previsualización Membrete Institucional</h3>
               <div class="brand-preview">
                 <div class="bp-top">
                   <div class="bp-brand-left">
@@ -101,7 +102,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             </div>
 
             <div class="apex-card full-card">
-              <h3 class="card-title" style="margin-bottom: 6px;">Factores de Conversión de Dominio</h3>
+              <h3 class="card-title u-mb-6">Factores de Conversión de Dominio</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Parámetro de Dominio</th><th>Valor Oficial</th><th>Unidad</th></tr></thead>
@@ -235,7 +236,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                   <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo Cultivo</button>
                   <button type="button" class="apex-btn primary" (click)="guardarCultivo()">Guardar Parámetros de Cultivo</button>
                   @if (cultivoEdit.id) {
-                    <button type="button" class="apex-btn danger" (click)="confirmarEliminarCultivo.set(true)">Eliminar</button>
+                    <button type="button" class="apex-btn danger" (click)="confirmarBorrarCultivo()">Eliminar</button>
                   }
                 }
               </div>
@@ -421,8 +422,8 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 
           <div class="grid-2">
             <div class="apex-card full-card">
-              <h3 class="card-title" style="margin-bottom: 6px;">Estado de Carga de Archivos y Fuentes</h3>
-              <div class="apex-table-wrap scroll-body" style="margin-bottom: 12px;">
+              <h3 class="card-title u-mb-6">Estado de Carga de Archivos y Fuentes</h3>
+              <div class="apex-table-wrap scroll-body u-mb-12">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Fuente</th><th>Archivo</th><th>Último Dato</th><th class="num">Registros</th><th>Fecha Carga</th></tr></thead>
                   <tbody>
@@ -438,7 +439,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                   </tbody>
                 </table>
               </div>
-              <h3 class="card-title" style="margin-bottom: 6px;">Monitor de Integridad Referencial SQLite</h3>
+              <h3 class="card-title u-mb-6">Monitor de Integridad Referencial SQLite</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Entidad S&amp;OP</th><th>Tabla</th><th class="num">Registros</th><th>Descripción</th></tr></thead>
@@ -457,14 +458,14 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             </div>
 
             <div class="apex-card full-card xlsx-dropzones" style="gap: 10px;">
-              <h3 class="card-title" style="margin-bottom: 0;">Carga de Archivos Maestros (.xlsx)</h3>
+              <h3 class="card-title u-mb-0">Carga de Archivos Maestros (.xlsx)</h3>
               <app-file-dropzone [compact]="true" [title]="'Catálogo de Variedades (' + fmtInt(d.maestros?.total_variedades) + ' reg.)'" subtitle="Actualiza maestro de variedades" (fileSelected)="onUploadVar($event)" />
               <app-file-dropzone [compact]="true" [title]="'Histórico de Siembras (' + fmtInt(d.maestros?.total_siembras) + ' lotes)'" subtitle="Integra lotes históricos de siembra" (fileSelected)="onUploadHist($event)" />
               <app-file-dropzone [compact]="true" [title]="'Pedido Consolidado (' + fmtInt(d.maestros?.total_pedidos) + ' reg.)'" subtitle="Sincroniza pedidos consolidados MVA" (fileSelected)="onUploadPedido($event)" />
               <app-file-dropzone [compact]="true" title="Presupuesto Producción (Cp_Ingreso)" subtitle="Carga presupuesto semanal y Holidays" (fileSelected)="onUploadPresupuesto($event)" />
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding-top:6px; border-top:1px solid var(--apex-border);">
                 <button type="button" class="apex-btn" (click)="descargarRespaldoDb()">Descargar Respaldo (.db)</button>
-                <label class="apex-btn" style="cursor:pointer;">
+                <label class="apex-btn u-pointer">
                   Restaurar Respaldo (.db)
                   <input type="file" accept=".db" (change)="onRestaurarDb($event)" hidden />
                 </label>
@@ -482,7 +483,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
@@ -491,33 +492,14 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       </div>
     }
 
-    @if (confirmarEliminarCultivo()) {
-      <div class="confirm-backdrop" (click)="confirmarEliminarCultivo.set(false)">
-        <div class="confirm-modal" (click)="$event.stopPropagation()">
-          <h3>Confirmar eliminación</h3>
-          <p>¿Realmente deseas eliminar el cultivo <strong>{{ cultivoEdit.nombre }}</strong>? Esta acción no se puede deshacer.</p>
-          <div class="confirm-actions">
-            <button type="button" class="apex-btn" (click)="confirmarEliminarCultivo.set(false)">Cancelar</button>
-            <button type="button" class="apex-btn danger" (click)="eliminarCultivo()">Sí, eliminar</button>
-          </div>
-        </div>
-      </div>
-    }
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .subtabs-bar { border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; }
     .param-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
-    .auto-card { padding: 12px 16px; flex: 0 0 auto; }
-    .full-card { padding: 12px 16px; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-    .scroll-body {
-      flex: 1; min-height: 0; overflow-y: auto;
-      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
-    }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
+    .auto-card { flex: 0 0 auto; }
+    .full-card { min-width: 0; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: 1; min-height: 0; }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .btn-backup {
       background: transparent; border-color: var(--apex-border); color: var(--apex-muted-fg);
       font-weight: 500; font-size: 12px;
@@ -551,7 +533,6 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     }
     .click-row { cursor: pointer; }
     .sel-row { background: color-mix(in srgb, var(--tp-series-secondary) 14%, transparent); }
-    .apex-btn.danger { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
     .confirm-backdrop {
       position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 1200;
       display: flex; align-items: center; justify-content: center; padding: 20px;
@@ -592,8 +573,6 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       background: var(--tp-editorial-canvas, #F8FAFC); border: 1px solid var(--border-subtle);
     }
     .ebs-meta { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--ingor-primary, #1E3A5F); }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 12px; color: var(--apex-muted-fg); }
   `]
 })
 export class ParametrizacionComponent implements OnInit {
@@ -609,8 +588,8 @@ export class ParametrizacionComponent implements OnInit {
   readonly msg = signal('');
   readonly msgErr = signal(false);
   readonly saving = signal(false);
-  readonly confirmarEliminarCultivo = signal(false);
   private readonly modal = inject(ConfirmModalService);
+  private readonly toastSvc = inject(ToastService);
   readonly cultivoEditMode = signal(false);
   readonly sedeSel = signal('');
   readonly showNewSede = signal(false);
@@ -785,9 +764,19 @@ export class ParametrizacionComponent implements OnInit {
     });
   }
 
+  async confirmarBorrarCultivo(): Promise<void> {
+    if (!this.cultivoEdit?.id || this.saving()) return;
+    const ok = await this.modal.confirm({
+      title: 'Confirmar eliminación',
+      message: `¿Realmente deseas eliminar el cultivo "${this.cultivoEdit.nombre}"? Esta acción no se puede deshacer.`,
+      confirmText: 'Sí, eliminar',
+      danger: true,
+    });
+    if (ok) this.eliminarCultivo();
+  }
+
   eliminarCultivo(): void {
     const cid = Number(this.cultivoEdit?.id);
-    this.confirmarEliminarCultivo.set(false);
     if (!cid || this.saving()) return;
     this.saving.set(true);
     this.api.eliminarCultivoParam(cid).subscribe({
@@ -910,6 +899,8 @@ export class ParametrizacionComponent implements OnInit {
   private toast(text: string, err = false): void {
     this.msg.set(text);
     this.msgErr.set(err);
+    if (err) this.toastSvc.error(text);
+    else this.toastSvc.success(text);
     setTimeout(() => this.msg.set(''), 3500);
   }
 }

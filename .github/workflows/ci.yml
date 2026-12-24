@@ -18,6 +18,8 @@ jobs:
           cache-dependency-path: requirements-ci.txt
       - name: Install CI dependencies
         run: pip install -r requirements-ci.txt
+      - name: Check UI Design System consistency
+        run: python scripts/check_ui_consistency.py
       - name: Run pytest against isolated DB clone
         env:
           SOP_AUTH_SECRET: ci-ephemeral-secret

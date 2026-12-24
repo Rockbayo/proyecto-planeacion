@@ -10,6 +10,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { TransposedBalanceTableComponent } from '../../shared/transposed-balance-table/transposed-balance-table.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-balance-sop',
@@ -97,13 +98,13 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       } @else if (tab() === 'matriz') {
         <div class="bal-flex">
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
+            <div class="cat-head u-mb-6">
               <div>
                 <h3 class="card-title">Matriz Cruzada Semanal por Tipo de Flor y Variedad ({{ matrizFiltrada().length }} variedades)</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Oferta biológica proyectada (tallos) por semana operativa</p>
+                <p class="card-sub u-mb-0">Oferta biológica proyectada (tallos) por semana operativa</p>
               </div>
               <div class="header-actions">
-                <label class="rng-lbl" style="cursor:pointer;">
+                <label class="rng-lbl u-pointer">
                   <input type="checkbox" [ngModel]="mostrarInactivas()" (ngModelChange)="mostrarInactivas.set($event)" />
                   Mostrar en 0 ({{ inactivasCount() }})
                 </label>
@@ -142,14 +143,14 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                     </tr>
                   } @empty {
                     <tr>
-                      <td [attr.colspan]="semColsRaw().length + 4" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td [attr.colspan]="semColsRaw().length + 4" class="u-empty-cell">
                         Sin variedades que coincidan con los filtros actuales.
                       </td>
                     </tr>
                   }
                 </tbody>
                 <tfoot>
-                  <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                  <tr class="u-tot-row">
                     <td colspan="3"><strong>Total ({{ matrizFiltrada().length }} var.)</strong></td>
                     @for (s of semColsRaw(); track s) { <td class="num" [class.ref-col]="isActualWeek('S' + s)">{{ fmtInt(matrizTotales()[s] || 0) }}</td> }
                     <td class="num"><strong>{{ fmtInt(matrizTotales()['Total'] || 0) }}</strong></td>
@@ -162,10 +163,10 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       } @else if (tab() === 'brechas') {
         <div class="bal-flex">
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
+            <div class="cat-head u-mb-6">
               <div>
                 <h3 class="card-title">Diagnóstico de Brechas S&amp;OP ({{ brechasData()?.kpis?.total || 0 }} registros)</h3>
-                <p class="card-sub" style="margin-bottom: 0;">
+                <p class="card-sub u-mb-0">
                   Déficit: <strong>{{ fmtInt(brechasData()?.kpis?.deficit) }}</strong> · Ajustado: <strong>{{ fmtInt(brechasData()?.kpis?.ajustado) }}</strong> · En Meta: <strong>{{ fmtInt(brechasData()?.kpis?.en_meta) }}</strong> · Superávit: <strong>{{ fmtInt(brechasData()?.kpis?.superavit) }}</strong>
                 </p>
               </div>
@@ -223,14 +224,14 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
                     </tr>
                   } @empty {
                     <tr>
-                      <td [attr.colspan]="gapGran() === 'sku' ? 8 : (gapGran() === 'flor_color' ? 7 : 6)" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td [attr.colspan]="gapGran() === 'sku' ? 8 : (gapGran() === 'flor_color' ? 7 : 6)" class="u-empty-cell">
                         Sin registros de brechas para los filtros seleccionados.
                       </td>
                     </tr>
                   }
                 </tbody>
                 <tfoot>
-                  <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                  <tr class="u-tot-row">
                     <td><strong>Total</strong></td>
                     @if (gapGran() !== 'flor') { <td>-</td> }
                     @if (gapGran() === 'sku') { <td>-</td> }
@@ -254,10 +255,10 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       } @else {
         <div class="bal-flex">
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 12px;">
+            <div class="cat-head u-mb-12">
               <div>
                 <h3 class="card-title">Plantillas Oficiales Webflowers (PER13 / PER52)</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Sube las plantillas Excel vacías para inyectar automáticamente las proyecciones conservando el formato original</p>
+                <p class="card-sub u-mb-0">Sube las plantillas Excel vacías para inyectar automáticamente las proyecciones conservando el formato original</p>
               </div>
               <div class="apex-segmented">
                 <button type="button" [class.active]="tipoPlantilla() === 'PER13'" (click)="tipoPlantilla.set('PER13')">Webflowers (13 Sem - PER13)</button>
@@ -265,11 +266,11 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
               </div>
             </div>
             <div class="tpl-drop">
-              <label class="apex-btn" style="cursor: pointer;">
+              <label class="apex-btn u-pointer">
                 Seleccionar archivo(s) .xlsx / .xls
-                <input #tplFileInput type="file" multiple accept=".xlsx,.xls" (change)="onTemplatesSelected($event)" style="display: none;" />
+                <input #tplFileInput type="file" multiple accept=".xlsx,.xls" (change)="onTemplatesSelected($event)" class="u-hidden" />
               </label>
-              <p class="card-sub" style="margin: 0;">
+              <p class="card-sub u-m-0">
                 {{ selectedFiles().length ? selectedFiles().length + ' archivo(s) listo(s): ' + selectedFileNames() : 'Ningún archivo seleccionado · Formato ' + tipoPlantilla() }}
               </p>
               <div class="header-actions">
@@ -284,7 +285,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="setHorizonte(horizonteActual(), modo())">Reintentar</button>
       </div>
     } @else {
@@ -294,18 +295,6 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
-    .subtabs-bar {
-      display: flex; gap: 18px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 6px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
     .bal-top-chart { flex: 1 1 0; height: auto; min-height: 185px; }
     .ibcs-strip-card { margin-top: 0; padding: 10px 14px; flex: 1 1 0; display: flex; flex-direction: column; min-height: 185px; }
     .ibcs-head {
@@ -318,22 +307,16 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     .ibcs-chart { width: 100%; flex: 1; min-height: 120px; }
     .section-gap { flex-shrink: 0; }
     .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: clamp(260px, 42dvh, 520px); display: flex; flex-direction: column; }
+    .full-card { min-height: clamp(260px, 42dvh, 520px); }
     @media (max-width: 960px) {
       :host, .bal-flex, .full-card { height: auto; overflow: visible; }
       .scroll-body { max-height: 62vh; }
     }
-    .scroll-body { flex: 1; min-height: 0; overflow: auto; thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; } }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .rng-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
     .tpl-drop {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
       border: 1px dashed var(--apex-border); border-radius: 10px; padding: 24px;
     }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .ref-col-head {
       background: color-mix(in srgb, var(--tp-brand-primary) 12%, transparent);
       color: var(--apex-primary);
@@ -350,6 +333,7 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
 })
 export class BalanceSopComponent implements OnInit {
   private readonly api = inject(SopApiService);
+  private readonly toast = inject(ToastService);
   private readonly loadBalance$ = new Subject<{ horizonte: number; semInicio?: string; semFin?: string }>();
   private readonly loadBrechas$ = new Subject<void>();
 
@@ -817,9 +801,15 @@ export class BalanceSopComponent implements OnInit {
         this.selectedFiles.set([]);
         if (fileInput) fileInput.value = '';
         this.setHorizonte(this.data()?.horizonte ?? 52, this.modo());
-        this.tplMsg.set(`${list.length} plantilla(s) descargadas · PER4 congelado automáticamente`);
+        const msgOk = `${list.length} plantilla(s) descargadas · PER4 congelado automáticamente`;
+        this.tplMsg.set(msgOk);
+        this.toast.success(msgOk);
       },
-      error: () => { this.tplLoading.set(false); this.tplMsg.set('Error al procesar plantillas'); },
+      error: () => {
+        this.tplLoading.set(false);
+        this.tplMsg.set('Error al procesar plantillas');
+        this.toast.error('Error al procesar plantillas');
+      },
     });
   }
 

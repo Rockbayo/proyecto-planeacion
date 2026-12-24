@@ -56,10 +56,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       @if (tab() === 'mensual') {
         <div class="mva-flex">
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
+            <div class="cat-head u-mb-6">
               <div>
                 <h3 class="card-title">Pedido Mensual (Horizonte Firme &ge; {{ fmtSem(mensualData()?.kpis?.sem_inicio || d.kpis.ventana_congelada) }})</h3>
-                <p class="card-sub" style="margin-bottom: 0;">
+                <p class="card-sub u-mb-0">
                   Total: <strong>{{ fmtInt(mensualData()?.kpis?.total_esquejes) }} esq.</strong> ({{ fmtInt(mensualData()?.kpis?.total_camas) }} camas · {{ fmtInt(mensualFiltrado().length) }} variedades · {{ fmtInt(mensualData()?.kpis?.semanas) }} semanas)
                 </p>
               </div>
@@ -93,7 +93,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tr>
                   } @empty {
                     <tr>
-                      <td [attr.colspan]="(mensualData()?.semanas_cols?.length || 0) + 4" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td [attr.colspan]="(mensualData()?.semanas_cols?.length || 0) + 4" class="u-empty-cell">
                         Sin variedades que coincidan con los filtros actuales.
                       </td>
                     </tr>
@@ -116,10 +116,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       } @else if (tab() === 'extemporaneo') {
         <div class="mva-flex">
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
+            <div class="cat-head u-mb-6">
               <div>
                 <h3 class="card-title">Extemporáneos Reactivos (&lt; 24w · Estándar {{ fmtInt(d.kpis.estandar_cama) }})</h3>
-                <p class="card-sub" style="margin-bottom: 0;">
+                <p class="card-sub u-mb-0">
                   {{ fmtInt(extData()?.kpis?.total_esquejes) }} esquejes · {{ fmtInt(extData()?.kpis?.total_camas) }} camas (Directas: {{ fmtInt(extData()?.kpis?.camas_directas) }} · Sustitución: {{ fmtInt(extData()?.kpis?.camas_sustitucion) }})
                 </p>
               </div>
@@ -157,7 +157,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="10" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td colspan="10" class="u-empty-cell">
                         {{ loadingExt() ? 'Calculando pedidos extemporáneos...' : 'Sin pedidos extemporáneos para los filtros seleccionados.' }}
                       </td>
                     </tr>
@@ -179,10 +179,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       } @else if (tab() === 'cancelacion') {
         <div class="mva-flex">
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
+            <div class="cat-head u-mb-6">
               <div>
                 <h3 class="card-title">Cancelaciones S&amp;OP (&gt; 105% Buffer)</h3>
-                <p class="card-sub" style="margin-bottom: 0;">
+                <p class="card-sub u-mb-0">
                   {{ fmtInt(cancData()?.kpis?.total_esquejes) }} esquejes a cancelar · {{ fmtInt(cancData()?.kpis?.total_camas) }} camas · Inminentes: {{ fmtInt(cancData()?.kpis?.inminentes) }} · Negociables: {{ fmtInt(cancData()?.kpis?.negociables) }}
                 </p>
               </div>
@@ -219,14 +219,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td><strong>{{ r['Variedad'] }}</strong></td>
                       <td class="num">{{ fmtInt(r['Esquejes_Confirmados']) }}</td>
                       <td class="num">{{ fmtInt(r['Camas_a_Cancelar']) }}</td>
-                      <td class="num" style="color: var(--ibcs-critical)"><strong>-{{ fmtInt(r['Esquejes_a_Cancelar']) }}</strong></td>
+                      <td class="num u-text-danger"><strong>-{{ fmtInt(r['Esquejes_a_Cancelar']) }}</strong></td>
                       <td><app-status-badge [label]="r['Severidad_SOP']" [status]="r['Severidad_SOP'] === 'Inminente' ? 'critical' : 'warning'" /></td>
                       <td class="apex-meta-cell">{{ r['Accion_Operativa'] }}</td>
                       <td class="apex-meta-cell">{{ r['Motivo_Gobernanza'] }}</td>
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="10" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td colspan="10" class="u-empty-cell">
                         {{ loadingCanc() ? 'Calculando cancelaciones S&OP...' : 'Sin cancelaciones para los filtros seleccionados.' }}
                       </td>
                     </tr>
@@ -237,7 +237,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <td colspan="4"><strong>Total ({{ cancFiltrado().length }} lotes)</strong></td>
                     <td class="num"><strong>{{ fmtInt(cancTotales().confirmados) }}</strong></td>
                     <td class="num"><strong>{{ fmtInt(cancTotales().camas) }}</strong></td>
-                    <td class="num" style="color: var(--ibcs-critical)"><strong>-{{ fmtInt(cancTotales().esquejes) }}</strong></td>
+                    <td class="num u-text-danger"><strong>-{{ fmtInt(cancTotales().esquejes) }}</strong></td>
                     <td colspan="3"></td>
                   </tr>
                 </tfoot>
@@ -254,8 +254,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             [height]="175" />
 
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
-              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div class="cat-head u-mb-6">
+              <div class="u-flex-row">
                 <h3 class="card-title">Registro de Modificaciones en Ventana Congelada ({{ concFiltered().length }})</h3>
                 <app-status-badge
                   [label]="(concData()?.kpis?.conflictos || 0) === 0 ? 'Blindaje Verificado: 0 conflictos' : 'Discrepancia: ' + concData()?.kpis?.conflictos + ' conflictos'"
@@ -295,7 +295,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="9" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td colspan="9" class="u-empty-cell">
                         Sin movimientos en conciliación neta para los filtros actuales.
                       </td>
                     </tr>
@@ -321,14 +321,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             <div class="erp-modal-head">
               <div>
                 <h3 class="card-title">Previsualización Matriz Estándar ERP ({{ erpTipo() === 'extemporaneo' ? 'Extemporáneos' : 'Cancelaciones' }})</h3>
-                <p class="card-sub" style="margin: 0;">Matriz continua de 24 semanas congeladas lista para descarga ERP</p>
+                <p class="card-sub u-m-0">Matriz continua de 24 semanas congeladas lista para descarga ERP</p>
               </div>
               <div class="head-tools">
                 <button type="button" class="apex-btn primary" (click)="descargarExcel(erpTipo())">Confirmar y Descargar Excel</button>
                 <button type="button" class="apex-btn" (click)="erpModalOpen.set(false)">Cerrar</button>
               </div>
             </div>
-            <div class="apex-table-wrap scroll-body" style="padding: 10px 14px;">
+            <div class="apex-table-wrap scroll-body u-scroll-padded">
               <table class="apex-table compact-tbl">
                 <thead>
                   <tr>
@@ -353,7 +353,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargarTodo()">Reintentar</button>
       </div>
     } @else {
@@ -362,47 +362,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
-    .subtabs-bar {
-      display: flex; gap: 18px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
-    .tab-tools {
-      display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 4px;
-      app-status-badge { margin-left: 4px; }
-    }
+    .tab-tools app-status-badge { margin-left: 4px; }
     .estado-cell { color: var(--text-primary); font-size: 12px; font-weight: 600; }
     .mva-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .scroll-body {
-      flex: 1; min-height: 0; overflow: auto;
       border: 1px solid var(--border-subtle); border-radius: 8px;
       scrollbar-gutter: stable;
-      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
-      tfoot tr.tot-row td {
-        position: sticky; bottom: 0; background: var(--bg-subtle); z-index: 2;
-        border-top: 2px solid var(--apex-input);
-        box-shadow: 0 -2px 6px rgba(15, 23, 42, 0.05);
-        font-weight: 700;
-      }
     }
-    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .apex-select {
-      height: var(--apex-ctrl-h);
       background: var(--bg-surface); border: 1px solid var(--apex-input); color: var(--text-primary);
-      border-radius: 8px; padding: 0 8px; font-size: 12px;
     }
     .apex-btn.soft-primary {
       background: color-mix(in srgb, var(--tp-brand-primary) 12%, transparent);
@@ -415,7 +383,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .empty-prompt { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--apex-muted-fg); font-size: 13px; border: 1px dashed var(--apex-border); border-radius: 8px; padding: 24px; }
     .erp-modal-backdrop {
       position: fixed; inset: 0; background: var(--modal-backdrop); z-index: 1000;

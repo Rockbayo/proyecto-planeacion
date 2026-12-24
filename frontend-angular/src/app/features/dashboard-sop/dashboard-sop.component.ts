@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
@@ -15,6 +16,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
+    RouterLink,
     NgxEchartsDirective,
     KpiCardComponent,
   ],
@@ -27,10 +29,13 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         </div>
       }
       @if (!freshnessDismissed() && fuentesDesactualizadas().length > 0) {
-        <div class="retry-banner" role="status" style="background: rgba(245, 158, 11, 0.10); border-color: rgba(245, 158, 11, 0.40); color: var(--apex-fg); margin-bottom: 10px;">
+        <div class="retry-banner warn" role="status">
           <span>
             <strong>Actualización de datos:</strong>
-            {{ fuentesDesactualizadas().length }} fuente(s) sin datos o pendientes de actualizar ({{ fuentesDesactualizadas().join(', ') }}). Revisa en <em>Configuración Finca</em>.
+            {{ fuentesDesactualizadas().length }} fuente(s) sin datos o pendientes de actualizar:
+            @for (f of fuentesDesactualizadas(); track f.nombre; let last = $last) {
+              <a [routerLink]="f.ruta" class="u-link-primary">{{ f.nombre }}</a>@if (!last) {, }
+            }
           </span>
           <button type="button" class="apex-btn" (click)="freshnessDismissed.set(true)" aria-label="Ocultar aviso">Ocultar</button>
         </div>
@@ -151,7 +156,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
               @if (p4.tallos !== null && p4.tallos !== undefined) {
                 {{ fmtInt(p4.tallos) }}
               } @else {
-                <span style="color: var(--apex-muted-fg); font-weight: 500;">Sin registro</span>
+                <span class="u-muted-lbl">Sin registro</span>
               }
             </strong>
           </div>
@@ -166,7 +171,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
               <div>
                 <h3>Oferta vs. Plan y Presupuesto</h3>
               </div>
-              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <div class="u-flex-row">
                 @if (aniosDisponibles().length > 1) {
                   <select class="apex-select" [ngModel]="anioFiltro()" (ngModelChange)="onAnioChange($event)">
                     <option value="">Todos los años</option>
@@ -325,7 +330,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         </div>
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargar(horizonte())">Reintentar</button>
       </div>
     } @else {
@@ -496,7 +501,10 @@ export class DashboardSopComponent implements OnInit {
         const maxAge = clave === 'camas_piloto' ? fourteenDaysMs : sevenDaysMs;
         return Number.isFinite(ts) && (now - ts) > maxAge;
       })
-      .map((f) => String(f?.fuente || f?.clave || 'Fuente').replace(/\s*\(M\d{2}\)\s*/gi, '').trim());
+      .map((f) => ({
+        nombre: String(f?.fuente || f?.clave || 'Fuente').replace(/\s*\(M\d{2}\)\s*/gi, '').trim(),
+        ruta: String(f?.ruta_ui || '/parametrizacion'),
+      }));
   });
   readonly chartInitOpts = { renderer: 'svg' as const };
   readonly data = signal<M01DashboardResponse | null>(null);

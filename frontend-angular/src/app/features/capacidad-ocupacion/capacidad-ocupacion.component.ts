@@ -6,17 +6,18 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
-import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, goalLineStyleForKind, toCsvRow } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, copyTextToClipboard, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, goalLineStyleForKind, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
-import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-capacidad-ocupacion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent],
   template: `
 
     @if (data(); as d) {
@@ -96,10 +97,14 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             @if (uploadMsg()) {
               <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
             }
-            <label class="apex-btn" style="cursor:pointer;" title="Cargar archivo Excel (.xlsx / .xls) de Siembra Actual">
-              ↑ Cargar Siembra Actual
-              <input type="file" accept=".xlsx,.xls" (change)="onSiembraFile($event)" hidden />
-            </label>
+            <app-excel-upload-btn
+              label="↑ Cargar Siembra Actual"
+              busyLabel="Procesando..."
+              tooltip="Cargar archivo Excel (.xlsx / .xls) de Siembra Actual"
+              confirmTitle="Confirmar carga de Siembra Actual"
+              confirmSuffix="¿Procesar e integrar a SQLite?"
+              [busy]="uploadingSiembra()"
+              (fileConfirmed)="onUploadSiembra($event)" />
           }
         </div>
       </div>
@@ -121,7 +126,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           </div>
 
           <div class="apex-card censo-card">
-            <h3 class="card-title" style="margin-bottom: 8px;">Censo Real por Bloque</h3>
+            <h3 class="card-title u-mb-8">Censo Real por Bloque</h3>
             <div class="apex-table-wrap censo-scroll">
               <table class="apex-table censo-table">
                 <thead>
@@ -147,12 +152,12 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="10" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin bloques registrados.</td>
+                      <td colspan="10" class="u-empty-cell">Sin bloques registrados.</td>
                     </tr>
                   }
                 </tbody>
                 <tfoot>
-                  <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                  <tr class="u-tot-row">
                     <td><strong>Total Comercial</strong></td>
                     <td>Comercial</td>
                     <td class="num">{{ fmtInt(censoTotales().naves) }}</td>
@@ -232,7 +237,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="8" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin camas que coincidan con el bloque seleccionado.</td>
+                    <td colspan="8" class="u-empty-cell">Sin camas que coincidan con el bloque seleccionado.</td>
                   </tr>
                 }
               </tbody>
@@ -242,7 +247,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       } @else {
         <div class="siembra-stack">
           <div class="apex-card cedulas-card">
-            <div class="cat-head" style="margin-bottom: 8px;">
+            <div class="cat-head u-mb-8">
               <div>
                 <h3 class="card-title">Emisión de Cédulas de Cama (100×55 mm)</h3>
                 <p class="card-sub">Rollo térmico 203 DPI · {{ fmtInt(cedulasTotales().lotes) }} lotes filtrados · {{ fmtInt(cedulasTotales().plantas) }} plantas</p>
@@ -319,12 +324,12 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="10" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin cédulas para los filtros aplicados.</td>
+                        <td colspan="10" class="u-empty-cell">Sin cédulas para los filtros aplicados.</td>
                       </tr>
                     }
                   </tbody>
                   <tfoot>
-                    <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                    <tr class="u-tot-row">
                       <td><strong>Total Filtrado</strong></td>
                       <td colspan="8">{{ fmtInt(cedulasTotales().lotes) }} lotes</td>
                       <td class="num"><strong>{{ fmtInt(cedulasTotales().plantas) }}</strong></td>
@@ -349,7 +354,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
               <div class="pdf-modal-head">
                 <div>
                   <h3 class="card-title">Visor de Cédulas de Cama (100×55 mm)</h3>
-                  <p class="card-sub" style="margin: 0;">{{ fmtInt(cedulasData()?.total || 0) }} etiquetas listas para impresión en rollo térmico (203 DPI)</p>
+                  <p class="card-sub u-m-0">{{ fmtInt(cedulasData()?.total || 0) }} etiquetas listas para impresión en rollo térmico (203 DPI)</p>
                 </div>
                 <div class="head-tools">
                   <button type="button" class="apex-btn primary" (click)="imprimirVisor()">Imprimir</button>
@@ -388,46 +393,46 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             <div class="b07-form">
               <div class="b07-fld" title="Siembra múltiple: permite compartir una cama">
                 <span>Parcial</span>
-                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:12px; color:var(--apex-fg); height:32px;">
+                <label class="b07-parcial">
                   <input type="checkbox" [checked]="b07Parcial()" (change)="b07Parcial.set($any($event.target).checked)" />
                   <span>Sí</span>
                 </label>
               </div>
               @if (b07Parcial()) {
-                <label class="b07-fld" style="width: 110px;">
+                <label class="b07-fld b07-w-cama">
                   <span>Cama (1–8)</span>
-                  <select class="apex-select" style="width: 100%; height: 32px;" [ngModel]="b07Cama()" (ngModelChange)="b07Cama.set(+$event)">
+                  <select class="apex-select" [ngModel]="b07Cama()" (ngModelChange)="b07Cama.set(+$event)">
                     @for (n of [1,2,3,4,5,6,7,8]; track n) { <option [value]="n">Cama {{ n }}</option> }
                   </select>
                 </label>
               }
-              <label class="b07-fld" style="flex: 1.6; min-width: 180px;">
+              <label class="b07-fld b07-f-var">
                 <span>Variedad</span>
-                <select class="apex-select" style="width: 100%; height: 32px;" [ngModel]="b07VariedadId()" (ngModelChange)="b07VariedadId.set(+$event)">
+                <select class="apex-select" [ngModel]="b07VariedadId()" (ngModelChange)="b07VariedadId.set(+$event)">
                   <option [value]="0">Seleccionar variedad...</option>
                   @for (v of b07Data()?.variedades || []; track v.id) {
                     <option [value]="v.id">{{ v.nombre }} ({{ v.flor }})</option>
                   }
                 </select>
               </label>
-              <label class="b07-fld" style="flex: 1; min-width: 135px;">
+              <label class="b07-fld b07-f-fecha">
                 <span>Fecha Siembra</span>
-                <input type="date" class="apex-input" style="width: 100%; height: 32px;" [ngModel]="b07Fecha()" (ngModelChange)="b07Fecha.set($event)" />
+                <input type="date" class="apex-input" [ngModel]="b07Fecha()" (ngModelChange)="b07Fecha.set($event)" />
               </label>
-              <label class="b07-fld" style="flex: 0.7; min-width: 85px;">
+              <label class="b07-fld b07-f-pl">
                 <span>Plantas</span>
-                <input type="number" min="1" step="100" class="apex-input" style="width: 100%; height: 32px;" [ngModel]="b07Plantas()" (ngModelChange)="b07Plantas.set(+$event)" />
+                <input type="number" min="1" step="100" class="apex-input" [ngModel]="b07Plantas()" (ngModelChange)="b07Plantas.set(+$event)" />
               </label>
-              <label class="b07-fld" style="flex: 0.6; min-width: 75px;">
+              <label class="b07-fld b07-f-area">
                 <span>Área (m²)</span>
-                <input type="number" min="0" step="0.1" class="apex-input" style="width: 100%; height: 32px;" [ngModel]="b07Area()" (ngModelChange)="b07Area.set(+$event)" />
+                <input type="number" min="0" step="0.1" class="apex-input" [ngModel]="b07Area()" (ngModelChange)="b07Area.set(+$event)" />
               </label>
               <button type="button" class="apex-btn primary" [disabled]="b07Saving() || (!b07Parcial() && b07ProximaLibre() === 0)" (click)="registrarSiembraB07()">
                 {{ b07Saving() ? 'Guardando...' : '+ Registrar' }}
               </button>
             </div>
 
-            <div class="apex-table-wrap" style="max-height: 360px; overflow-y: auto;">
+            <div class="apex-table-wrap b07-table-wrap">
               <table class="apex-table censo-table">
                 <thead>
                   <tr>
@@ -463,7 +468,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="8" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin camas registradas en Bloque 07.</td>
+                      <td colspan="8" class="u-empty-cell">Sin camas registradas en Bloque 07.</td>
                     </tr>
                   }
                 </tbody>
@@ -474,7 +479,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargarOcupacion()">Reintentar</button>
       </div>
     } @else {
@@ -483,33 +488,13 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 12px; flex-wrap: wrap;
-    }
-    .subtabs-bar {
-      display: flex; gap: 20px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
-    .tab-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 4px; }
     .tab-meta {
-      font-size: 11.5px;
-      color: var(--text-secondary);
       padding: 4px 10px;
       border-radius: 8px;
       background: var(--bg-subtle);
       border: 1px solid var(--border-subtle);
       margin-right: 2px;
-      strong { color: var(--text-primary); }
     }
-    .card-title { margin: 0; font-size: 14.5px; font-weight: 600; }
-    .card-sub { margin: 2px 0 12px; font-size: 12px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .mini-btn {
       padding: 4px 10px; font-size: 11px; font-weight: 600; border-radius: 6px;
       border: 1px solid var(--border-subtle); background: transparent; color: var(--text-secondary); cursor: pointer;
@@ -541,7 +526,6 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       border-radius: 8px;
       thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .catalogo-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .catalogo-scroll {
       flex: 1;
@@ -626,7 +610,15 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     .b07-fld {
       display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--apex-muted-fg);
       span { font-weight: 600; }
+      select, input.apex-input { width: 100%; height: 32px; }
     }
+    .b07-parcial { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 12px; color: var(--apex-fg); height: 32px; }
+    .b07-w-cama { width: 110px; }
+    .b07-f-var { flex: 1.6; min-width: 180px; }
+    .b07-f-fecha { flex: 1; min-width: 135px; }
+    .b07-f-pl { flex: 0.7; min-width: 85px; }
+    .b07-f-area { flex: 0.6; min-width: 75px; }
+    .b07-table-wrap { max-height: 360px; overflow-y: auto; }
     .cedulas-grid-preview {
       flex: 1; overflow-y: auto; display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
@@ -638,7 +630,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 export class CapacidadOcupacionComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly sanitizer = inject(DomSanitizer);
-  private readonly modal = inject(ConfirmModalService);
+  private readonly toast = inject(ToastService);
   readonly uploadingSiembra = signal(false);
   readonly data = signal<CapacidadOcupacionResponse | null>(null);
   readonly errorMsg = signal<string | null>(null);
@@ -679,8 +671,8 @@ export class CapacidadOcupacionComponent implements OnInit {
     const tsv = rows.length
       ? ['Semana\tArea_Prod_m2', ...rows.map((r: any) => `${String(r['Semana'] || '').replace(/^S/, '')}\t${areaActual}`)].join('\n')
       : `Area_Prod_m2\t${areaActual}`;
-    navigator.clipboard?.writeText(tsv).then(() => {
-      this.copiadoAreaMsg.set('Copiado');
+    copyTextToClipboard(tsv).then((ok) => {
+      this.copiadoAreaMsg.set(ok ? 'Copiado' : 'No disponible');
       setTimeout(() => this.copiadoAreaMsg.set(''), 2500);
     });
   }
@@ -938,47 +930,24 @@ export class CapacidadOcupacionComponent implements OnInit {
     });
   }
 
-  onSiembraFile(ev: Event): void {
-    const inp = ev.target as HTMLInputElement;
-    const file = inp.files?.[0];
-    inp.value = '';
-    if (!file || this.uploadingSiembra()) return;
-    this.onUploadSiembra(file);
-  }
-
   onUploadSiembra(file: File): void {
+    if (this.uploadingSiembra()) return;
     this.uploadingSiembra.set(true);
-    this.uploadMsg.set('Previsualizando ' + file.name + '...');
-    this.api.previewExcelUpload(file).subscribe({
-      next: async (prev) => {
-        const hojas = (prev?.hojas || []).join(', ') || '1';
-        const ok = await this.modal.confirm({
-          title: 'Confirmar carga de Siembra Actual',
-          message: `Archivo: ${prev?.archivo || file.name} (${prev?.tamano_kb ?? 0} KB · ${prev?.filas ?? 0} filas · Hojas: ${hojas}). ¿Procesar e integrar a SQLite?`,
-          confirmText: 'Cargar e integrar',
-        });
-        if (!ok) {
-          this.uploadingSiembra.set(false);
-          this.uploadMsg.set('');
-          return;
-        }
-        this.uploadMsg.set('Procesando ' + file.name + '...');
-        this.api.uploadSiembraActual(file).subscribe({
-          next: res => {
-            this.uploadingSiembra.set(false);
-            this.uploadMsg.set(`Siembra integrada: ${res.archivo}`);
-            this.cargarOcupacion();
-            this.cargarCedulas();
-          },
-          error: (err) => {
-            this.uploadingSiembra.set(false);
-            this.uploadMsg.set(err?.error?.detail || 'Error al procesar archivo de siembra');
-          },
-        });
+    this.uploadMsg.set('Procesando ' + file.name + '...');
+    this.api.uploadSiembraActual(file).subscribe({
+      next: res => {
+        this.uploadingSiembra.set(false);
+        const msg = `Siembra integrada: ${res.archivo}`;
+        this.uploadMsg.set(msg);
+        this.toast.success(msg);
+        this.cargarOcupacion();
+        this.cargarCedulas();
       },
       error: (err) => {
         this.uploadingSiembra.set(false);
-        this.uploadMsg.set(err?.error?.detail || 'Archivo Excel inválido');
+        const msg = err?.error?.detail || 'Error al procesar archivo de siembra';
+        this.uploadMsg.set(msg);
+        this.toast.error(msg);
       },
     });
   }

@@ -4,10 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
+import { chartTheme, copyTextToClipboard, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-curvas',
@@ -18,7 +19,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 
     @if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin: 0 0 12px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn primary" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
@@ -111,7 +112,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 
             <div class="apex-grid-2" style="align-items: stretch;">
               <div class="apex-card auto-card">
-                <div class="cat-head" style="margin-bottom: 6px;">
+                <div class="cat-head u-mb-6">
                   <h3 class="card-title">Resumen por Tipo de Flor ({{ fmtSem(d.analisis?.sem_desde) }} → {{ fmtSem(d.analisis?.sem_hasta) }})</h3>
                 </div>
                 <div class="apex-table-wrap scroll-body">
@@ -168,7 +169,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               </div>
 
               <div class="apex-card auto-card">
-                <div class="cat-head" style="margin-bottom: 6px; gap: 8px; flex-wrap: wrap;">
+                <div class="cat-head u-mb-6 u-flex-row">
                   <div>
                     <h3 class="card-title">Parámetros S&amp;OP para Planeación (Últimas 52 sem.)</h3>
                     @if (d.analisis?.sop_planeacion_52w; as sp) {
@@ -284,7 +285,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="10" style="text-align: center; padding: 28px; color: var(--apex-muted-fg);">
+                        <td colspan="10" class="u-empty-cell">
                           Sin variedades que coincidan con el filtro actual.
                         </td>
                       </tr>
@@ -342,7 +343,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         </tr>
                       } @empty {
                         <tr>
-                          <td colspan="9" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin labores de desbotone para los filtros actuales.</td>
+                          <td colspan="9" class="u-empty-cell">Sin labores de desbotone para los filtros actuales.</td>
                         </tr>
                       }
                     </tbody>
@@ -367,7 +368,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         </tr>
                       } @empty {
                         <tr>
-                          <td colspan="9" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin labores de arranque para los filtros actuales.</td>
+                          <td colspan="9" class="u-empty-cell">Sin labores de arranque para los filtros actuales.</td>
                         </tr>
                       }
                     </tbody>
@@ -449,7 +450,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                         </tr>
                       } @empty {
                         <tr>
-                          <td colspan="8" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin lotes de auditoría piloto para los filtros actuales.</td>
+                          <td colspan="8" class="u-empty-cell">Sin lotes de auditoría piloto para los filtros actuales.</td>
                         </tr>
                       }
                     </tbody>
@@ -475,21 +476,17 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
     .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1; min-height: 0; }
     .toolbar-card { padding: clamp(6px, 0.8dvh, 8px) 14px; flex-shrink: 0; }
+    .gabela-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
+    .gabela-inp { width: 64px; height: 28px; padding: 0 6px; text-align: right; }
     .fld-inline {
       display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
     }
     .full-card {
-      padding: clamp(8px, 1dvh, 10px) 14px; display: flex; flex-direction: column;
-      flex: 1; min-height: clamp(260px, 40dvh, 520px);
+      min-height: clamp(260px, 40dvh, 520px);
       @media (max-width: 960px) { height: auto; max-height: 70vh; }
     }
-    .auto-card { padding: 10px 14px; }
     .scroll-body {
       flex: 1; min-height: 0; overflow-y: auto;
       thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
@@ -497,7 +494,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
     .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
     .tools {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
       .apex-toggle { margin-right: 6px; }
@@ -512,7 +508,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .click-row { cursor: pointer; }
     .num-inp { width: 64px; text-align: right; }
     .sel-row { background: color-mix(in srgb, var(--tp-series-secondary) 14%, transparent); }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .aprov-bar-wrap { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums lining-nums; }
     .aprov-track { flex: 1; height: 7px; border-radius: 999px; background: var(--apex-muted); overflow: hidden; }
     .aprov-fill { height: 100%; background: var(--ibcs-optimal); border-radius: 999px; }
@@ -525,6 +520,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 })
 export class CurvasComponent implements OnInit {
   private readonly api = inject(SopApiService);
+  private readonly toast = inject(ToastService);
   readonly Math = Math;
   readonly data = signal<any>(null);
   readonly tab = signal<'analisis' | 'catalogo' | 'labores' | 'perdidas'>('analisis');
@@ -882,7 +878,9 @@ export class CurvasComponent implements OnInit {
         this.dirtyCorte.clear();
         this.catEditMode.set(false);
         this.saveErr.set(false);
-        this.saveMsg.set(`Corte luz actualizado (${res?.actualizados || cambios.length})`);
+        const msgOk = `Corte luz actualizado (${res?.actualizados || cambios.length})`;
+        this.saveMsg.set(msgOk);
+        this.toast.success(msgOk);
         setTimeout(() => this.saveMsg.set(''), 3000);
         this.cargar();
       },
@@ -890,6 +888,7 @@ export class CurvasComponent implements OnInit {
         this.savingCorte.set(false);
         this.saveErr.set(true);
         this.saveMsg.set('Error al guardar');
+        this.toast.error('Error al guardar corte luz');
         setTimeout(() => this.saveMsg.set(''), 4000);
       },
     });
@@ -912,16 +911,28 @@ export class CurvasComponent implements OnInit {
   });
 
   copiarPlanParaExcel(): void {
+    const rows: any[] = this.data()?.analisis?.sop_planeacion_52w?.resumen_flor || [];
     const ps = this.planSinoDatos();
     const fmt = (n: number | undefined) => (n !== undefined ? n.toFixed(1) : '');
-    const tsv = [
-      ['', 'CU', 'DA', 'NV'].join('\t'),
-      ['CICLO EXACTO', fmt(ps.cu?.ciclo_exacto_sem), fmt(ps.da?.ciclo_exacto_sem), fmt(ps.nv?.ciclo_exacto_sem)].join('\t'),
-      ['CICLO TRABAJADO', fmt(ps.cu?.ciclo_trabajado_sem), fmt(ps.da?.ciclo_trabajado_sem), fmt(ps.nv?.ciclo_trabajado_sem)].join('\t'),
-      ['PRODUCTIVIDAD (m²-Invernadero/ciclo)', fmt(ps.cu?.prod_real_tm2), fmt(ps.da?.prod_real_tm2), fmt(ps.nv?.prod_real_tm2)].join('\t'),
-    ].join('\n');
-    navigator.clipboard?.writeText(tsv).then(() => {
-      this.copiadoPlanMsg.set('Copiado');
+    const esCrisantemo = rows.length === 0 || rows.every((r: any) => ['cushion', 'daisy', 'novelty'].includes(String(r.flor || '').toLowerCase()));
+    let tsv: string;
+    if (esCrisantemo) {
+      tsv = [
+        ['', 'CU', 'DA', 'NV'].join('\t'),
+        ['CICLO EXACTO', fmt(ps.cu?.ciclo_exacto_sem), fmt(ps.da?.ciclo_exacto_sem), fmt(ps.nv?.ciclo_exacto_sem)].join('\t'),
+        ['CICLO TRABAJADO', fmt(ps.cu?.ciclo_trabajado_sem), fmt(ps.da?.ciclo_trabajado_sem), fmt(ps.nv?.ciclo_trabajado_sem)].join('\t'),
+        ['PRODUCTIVIDAD (m²-Invernadero/ciclo)', fmt(ps.cu?.prod_real_tm2), fmt(ps.da?.prod_real_tm2), fmt(ps.nv?.prod_real_tm2)].join('\t'),
+      ].join('\n');
+    } else {
+      tsv = [
+        ['', ...rows.map((r: any) => String(r.flor || '').toUpperCase())].join('\t'),
+        ['CICLO EXACTO', ...rows.map((r: any) => fmt(Number(r.ciclo_exacto_sem || 0)))].join('\t'),
+        ['CICLO TRABAJADO', ...rows.map((r: any) => fmt(Number(r.ciclo_trabajado_sem || 0)))].join('\t'),
+        ['PRODUCTIVIDAD (m²-Invernadero/ciclo)', ...rows.map((r: any) => fmt(Number(r.prod_real_tm2 || 0)))].join('\t'),
+      ].join('\n');
+    }
+    copyTextToClipboard(tsv).then((ok) => {
+      this.copiadoPlanMsg.set(ok ? 'Copiado' : 'No disponible');
       setTimeout(() => this.copiadoPlanMsg.set(''), 2500);
     });
   }

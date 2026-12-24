@@ -5,6 +5,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ToastService } from '../../shared/toast/toast.service';
 import { downloadCsv, fmtInt, fmtPct, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -16,7 +17,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent],
   template: `
     @if (msg()) {
-      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+      <div class="u-flex-end u-mb-8">
         <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
       </div>
     }
@@ -56,7 +57,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="5" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin usuarios registrados.</td>
+                      <td colspan="5" class="u-empty-cell">Sin usuarios registrados.</td>
                     </tr>
                   }
                 </tbody>
@@ -87,7 +88,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="5" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin eventos de auditoría que coincidan con el filtro.</td>
+                      <td colspan="5" class="u-empty-cell">Sin eventos de auditoría que coincidan con el filtro.</td>
                     </tr>
                   }
                 </tbody>
@@ -194,7 +195,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="6" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin usuarios disponibles para administrar.</td>
+                    <td colspan="6" class="u-empty-cell">Sin usuarios disponibles para administrar.</td>
                   </tr>
                 }
               </tbody>
@@ -268,7 +269,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
@@ -278,12 +279,6 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
     .subtabs-bar { border-bottom: 1px solid var(--apex-border); margin-bottom: 12px; }
-    .full-card { padding: 12px 16px; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-    .scroll-body {
-      flex: 1; min-height: 0; overflow: auto;
-      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
-    }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
     .aud-ts { white-space: nowrap; min-width: 132px; font-variant-numeric: tabular-nums lining-nums; }
     .aud-ev { min-width: 185px; line-height: 1.35; }
     :host ::ng-deep .ibcs-badge.ibcs-optimal {
@@ -312,8 +307,6 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       padding: 4px 6px; border-radius: 6px;
       &:hover { background: color-mix(in srgb, var(--tp-brand-primary) 8%, transparent); }
     }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .apex-select {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 6px; padding: 4px 8px; font-size: 12px;
@@ -323,14 +316,13 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       padding: 3px 8px; font-size: 11px; font-weight: 600; border-radius: 6px;
       border: 1px solid var(--apex-border); background: var(--apex-muted); color: var(--apex-fg); cursor: pointer;
     }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 10px; font-size: 12px; color: var(--apex-muted-fg); }
   `]
 })
 export class UsuariosComponent implements OnInit {
   private readonly api = inject(SopApiService);
   readonly auth = inject(AuthService);
   private readonly modal = inject(ConfirmModalService);
+  private readonly toastSvc = inject(ToastService);
   readonly data = signal<any>(null);
   readonly tab = signal<'directorio' | 'crear' | 'editar' | 'roles'>('directorio');
   readonly msg = signal('');
@@ -573,6 +565,8 @@ export class UsuariosComponent implements OnInit {
   private toast(text: string, err = false): void {
     this.msg.set(text);
     this.msgErr.set(err);
+    if (err) this.toastSvc.error(text);
+    else this.toastSvc.success(text);
     setTimeout(() => this.msg.set(''), 3500);
   }
 }

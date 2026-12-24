@@ -7,6 +7,7 @@ import { AuthService } from '../services/auth.service';
 import { ApiCacheService } from '../services/api-cache.service';
 import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
 import { ConfirmModalComponent } from '../../shared/confirm-modal/confirm-modal.component';
+import { ToastHostComponent } from '../../shared/toast/toast-host.component';
 
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Balance S&OP, ocupación y temporadas' },
@@ -26,7 +27,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   selector: 'app-apex-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent, ToastHostComponent],
   template: `
     <div class="apex-shell" [class.collapsed]="collapsed()">
       <!-- Sidebar oscuro Apex (260px -> 72px) -->
@@ -74,29 +75,21 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
             </a>
           }
           @if (auth.hasModule('Balance de Oferta y Demanda S&OP')) {
-            <a routerLink="/balance-sop" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Balance Oferta vs Plan de Producción' : ''">
+            <a routerLink="/balance-sop" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Balance Oferta vs. Plan' : ''">
               <span class="nav-ico">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M2 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>
               </span>
-              @if (!collapsed()) { <span>Balance Oferta vs Plan de Producción</span> }
+              @if (!collapsed()) { <span>Balance Oferta vs. Plan</span> }
             </a>
           }
 
           @if (!collapsed()) { <div class="nav-group-label">OPERACIÓN &amp; PRECISIÓN</div> }
-          @if (auth.hasModule('Precisión y Calibración S&OP')) {
-            <a routerLink="/precision-calibracion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Calibración & Precisión' : ''">
+          @if (auth.hasModule('Abastecimiento de Esquejes')) {
+            <a routerLink="/pedido-mva" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Abastecimiento MVA' : ''">
               <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg>
               </span>
-              @if (!collapsed()) { <span>Calibración &amp; Precisión</span> }
-            </a>
-          }
-          @if (auth.hasModule('Capacidad y Ocupación')) {
-            <a routerLink="/capacidad-ocupacion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Capacidad & Ocupación' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M3 15h18"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Capacidad &amp; Ocupación</span> }
+              @if (!collapsed()) { <span>Abastecimiento MVA</span> }
             </a>
           }
           @if (auth.hasModule('Programación de Enraizamiento')) {
@@ -107,12 +100,12 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
               @if (!collapsed()) { <span>Enraizamiento</span> }
             </a>
           }
-          @if (auth.hasModule('Abastecimiento de Esquejes')) {
-            <a routerLink="/pedido-mva" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Abastecimiento MVA' : ''">
+          @if (auth.hasModule('Capacidad y Ocupación')) {
+            <a routerLink="/capacidad-ocupacion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Capacidad & Ocupación' : ''">
               <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M3 15h18"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>
               </span>
-              @if (!collapsed()) { <span>Abastecimiento MVA</span> }
+              @if (!collapsed()) { <span>Capacidad &amp; Ocupación</span> }
             </a>
           }
           @if (auth.hasModule('Programación y Corte Diario')) {
@@ -121,6 +114,14 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>
               </span>
               @if (!collapsed()) { <span>Cosecha &amp; Corte Diario</span> }
+            </a>
+          }
+          @if (auth.hasModule('Precisión y Calibración S&OP')) {
+            <a routerLink="/precision-calibracion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Calibración & Precisión' : ''">
+              <span class="nav-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+              </span>
+              @if (!collapsed()) { <span>Calibración &amp; Precisión</span> }
             </a>
           }
 
@@ -246,6 +247,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
         </main>
       </div>
     </div>
+    <app-toast-host />
   `,
   styles: [`
     .apex-shell {
@@ -567,7 +569,7 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   readonly apiCache = inject(ApiCacheService);
   private readonly router = inject(Router);
-  readonly collapsed = signal(typeof window !== 'undefined' && window.innerWidth <= 1024);
+  readonly collapsed = signal(typeof window !== 'undefined' && window.innerWidth <= 1180);
   readonly isChristmasSeason = (() => {
     const d = new Date();
     return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);

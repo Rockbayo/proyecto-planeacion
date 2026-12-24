@@ -8,16 +8,17 @@ import { SopApiService } from '../../core/services/sop-api.service';
 import { chartTheme, crispTooltip, downloadBlob, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, isNum, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
-import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-actas',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent],
+  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, ExcelUploadBtnComponent],
   template: `
     @if (msg()) {
-      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+      <div class="u-flex-end u-mb-8">
         <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
       </div>
     }
@@ -51,10 +52,15 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             @if (contraData()) {
               <button type="button" class="apex-btn primary" (click)="contraModal.set(true)">Ver Contrapropuesta</button>
             }
-            <label class="apex-btn" style="cursor:pointer;" title="Cargar Nuevo Plan Semanal (.xlsx / .xls)">
-              ↑ Cargar Plan Semanal
-              <input type="file" accept=".xlsx,.xls" (change)="onPlanFile($event)" hidden />
-            </label>
+            <app-excel-upload-btn
+              label="↑ Cargar Plan Semanal"
+              busyLabel="Procesando..."
+              tooltip="Cargar Nuevo Plan Semanal (.xlsx / .xls)"
+              confirmTitle="Confirmar carga de Plan Semanal"
+              confirmSuffix="¿Generar contrapropuesta?"
+              confirmText="Procesar plan"
+              [busy]="busy()"
+              (fileConfirmed)="onUploadPlan($event)" />
           </div>
         }
       </div>
@@ -63,7 +69,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
         <div class="act-flex">
           <div class="plan-top-grid">
             <div class="apex-card chart-box">
-              <div class="cat-head" style="margin-bottom: 6px;">
+              <div class="cat-head u-mb-6">
                 <h3 class="card-title">Plan de Producción (Pedidos) vs Capacidad Aprobada</h3>
                 <div class="apex-segmented mva-temp-seg">
                   <button type="button" [class.active]="grafHorizonte() === 'actual'" (click)="grafHorizonte.set('actual')">Desde {{ fmtSem(d.sem_actual_num) }}+</button>
@@ -74,7 +80,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             </div>
 
             <div class="apex-card full-card">
-              <div class="cat-head" style="margin-bottom: 6px;">
+              <div class="cat-head u-mb-6">
                 <h3 class="card-title">Plan Aprobado Vigente ({{ planFiltrado().length }} líneas)</h3>
                 <div class="head-tools">
                   <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / color..." [ngModel]="planQuery()" (ngModelChange)="planQuery.set($event)" />
@@ -109,7 +115,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="7" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin líneas del Plan Maestro para los filtros actuales.</td>
+                        <td colspan="7" class="u-empty-cell">Sin líneas del Plan Maestro para los filtros actuales.</td>
                       </tr>
                     }
                   </tbody>
@@ -130,7 +136,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
         </div>
       } @else {
         <div class="act-flex">
-          <div class="apex-card" style="padding: 8px 14px;">
+          <div class="apex-card u-card-compact">
             <div class="cat-head">
               <div class="head-tools">
                 <div class="apex-segmented mva-temp-seg">
@@ -190,11 +196,11 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 
           <div class="mva-grid">
             <div class="apex-card full-card">
-              <div class="cat-head" style="margin-bottom: 6px;">
+              <div class="cat-head u-mb-6">
                 <div>
                   <h3 class="card-title">Mezcla Varietal MVA — {{ tempSel() }} ({{ mvaRowsFiltradas().length }} variedades)</h3>
                   @if (mvaGrupoSel(); as mg) {
-                    <p class="card-sub" style="margin: 2px 0 0;">
+                    <p class="card-sub u-m-0">
                       Filtrado: <strong>{{ mg.flor }} · {{ mg.color }}</strong>
                       <button type="button" class="mini-clear" (click)="mvaGrupoSel.set(null)">× Quitar</button>
                     </p>
@@ -226,7 +232,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="4" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin registros MVA para la selección actual.</td>
+                        <td colspan="4" class="u-empty-cell">Sin registros MVA para la selección actual.</td>
                       </tr>
                     }
                   </tbody>
@@ -241,10 +247,10 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             </div>
 
             <div class="apex-card full-card">
-              <div class="cat-head" style="margin-bottom: 6px;">
+              <div class="cat-head u-mb-6">
                 <div>
                   <h3 class="card-title">Validador de Mezclas — {{ tempSel() }}</h3>
-                  <p class="card-sub" style="margin: 2px 0 0;">
+                  <p class="card-sub u-m-0">
                     @for (f of mvaResumenFlores(); track f.flor; let last = $last) {
                       <span><strong>{{ f.flor }}:</strong> {{ f.count }} var.{{ last ? '' : ' · ' }}</span>
                     }
@@ -296,7 +302,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             <div class="modal-head">
               <div>
                 <h3 class="card-title">Contrapropuesta Generada — {{ cd.archivo }}</h3>
-                <p class="card-sub" style="margin: 0;">
+                <p class="card-sub u-m-0">
                   {{ fmtInt(cd.registros_produccion) }} registros · Solicitado: {{ fmtInt(cd.tallos_solicitados) }} · Contrapropuesta: {{ fmtInt(cd.tallos_contrapropuesta) }} tallos
                 </p>
                 <label class="meta-chk">
@@ -314,7 +320,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                 <button type="button" class="apex-btn" (click)="contraModal.set(false)">Cerrar</button>
               </div>
             </div>
-            <div class="apex-table-wrap scroll-body" style="padding: 10px 14px;">
+            <div class="apex-table-wrap scroll-body u-scroll-padded">
               <table class="apex-table compact-tbl">
                 <thead>
                   <tr>@for (c of cd.columnas || []; track c) { <th>{{ c }}</th> }</tr>
@@ -337,7 +343,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
@@ -346,21 +352,14 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
     .act-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .plan-top-grid { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .mva-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 10px; flex: 1; min-height: 0; }
     .chart-box { padding: 10px 14px; display: flex; flex-direction: column; flex-shrink: 0; }
     .chart-fill { height: 175px; width: 100%; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .scroll-body {
-      flex: 1; min-height: 0; overflow: auto;
       border: 1px solid var(--border-subtle); border-radius: 8px;
       scrollbar-gutter: stable;
-      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
     .mva-temp-seg button.active {
       background: color-mix(in srgb, var(--tp-brand-primary) 14%, transparent);
@@ -376,16 +375,10 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       margin-left: 8px; border: 1px solid var(--apex-border); background: var(--apex-muted);
       color: var(--apex-fg); border-radius: 4px; padding: 1px 6px; font-size: 11px; cursor: pointer;
     }
-    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
     .cfg-strip {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px;
       border-top: 1px solid var(--apex-border);
     }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .apex-select, .txt-inp, .num-inp {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 6px; padding: 5px 8px; font-size: 12px;
@@ -415,7 +408,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 })
 export class ActasComponent implements OnInit {
   private readonly api = inject(SopApiService);
-  private readonly modal = inject(ConfirmModalService);
+  private readonly toast = inject(ToastService);
   readonly data = signal<any>(null);
   readonly tab = signal<'plan' | 'mva'>('plan');
   readonly grafHorizonte = signal<'actual' | 'todo'>('actual');
@@ -650,12 +643,25 @@ export class ActasComponent implements OnInit {
     this.load$.next();
   }
 
-  onPlanFile(ev: Event): void {
-    const inp = ev.target as HTMLInputElement;
-    const file = inp.files?.[0];
-    inp.value = '';
-    if (!file || this.busy()) return;
-    this.onUploadPlan(file);
+  onUploadPlan(file: File): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.setStatus('Procesando ' + file.name + '...');
+    this.api.uploadActasPlan(file).subscribe({
+      next: res => {
+        this.busy.set(false);
+        this.contraData.set(res);
+        this.contraModal.set(true);
+        this.setStatus('Contrapropuesta generada');
+        this.toast.success('Contrapropuesta generada para ' + file.name);
+      },
+      error: (err) => {
+        this.busy.set(false);
+        const msg = err?.error?.detail || 'Error procesando archivo';
+        this.setStatus(msg, true);
+        this.toast.error(msg);
+      },
+    });
   }
 
   focusNextInput(ev: Event): void {
@@ -672,41 +678,13 @@ export class ActasComponent implements OnInit {
   private setStatus(text: string, isError = false): void {
     this.msgErr.set(isError);
     this.msg.set(text);
+    if (text && !text.startsWith('Procesando ')) {
+      if (isError) this.toast.error(text);
+      else this.toast.success(text);
+    }
   }
 
-  onUploadPlan(file: File): void {
-    this.busy.set(true);
-    this.setStatus('Previsualizando ' + file.name + '...');
-    this.api.previewExcelUpload(file).subscribe({
-      next: async (prev) => {
-        const hojas = (prev?.hojas || []).join(', ') || '1';
-        const ok = await this.modal.confirm({
-          title: 'Confirmar carga de Plan Semanal',
-          message: `Archivo: ${prev?.archivo || file.name} (${prev?.tamano_kb ?? 0} KB · ${prev?.filas ?? 0} filas · Hojas: ${hojas}). ¿Generar contrapropuesta?`,
-          confirmText: 'Procesar plan',
-        });
-        if (!ok) {
-          this.busy.set(false);
-          this.setStatus('');
-          return;
-        }
-        this.setStatus('Procesando ' + file.name + '...');
-        this.api.uploadActasPlan(file).subscribe({
-          next: res => {
-            this.busy.set(false);
-            this.contraData.set(res);
-            this.contraModal.set(true);
-            this.setStatus('Contrapropuesta generada');
-          },
-          error: (err) => { this.busy.set(false); this.setStatus(err?.error?.detail || 'Error procesando archivo', true); },
-        });
-      },
-      error: (err) => {
-        this.busy.set(false);
-        this.setStatus(err?.error?.detail || 'Archivo Excel inválido', true);
-      },
-    });
-  }
+
 
   descargarContrapropuestaExcel(): void {
     this.api.exportarContrapropuestaExcel().subscribe({
