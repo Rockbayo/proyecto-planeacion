@@ -7,6 +7,7 @@ efectivamente enraizadas (ejecución real en propagación) y emite el plano ofic
 
 import os
 import io
+import logging
 import pandas as pd
 from datetime import date, timedelta
 from sqlalchemy.orm import Session
@@ -16,12 +17,15 @@ from app.services.enraizamiento_service import (
     CAVIDADES_POR_BANDEJA,
     HORAS_JORNADA,
     TOTAL_HORAS_SEMANA_ESTANDAR,
+    _safe_int,
+    normalizar_codigo_semana,
     sumar_semanas_iso,
     restar_semanas_iso,
     clasificar_temporada_semana,
     obtener_dimensiones_camas_bloques,
 )
 
+logger = logging.getLogger(__name__)
 RENDIMIENTO_SIEMBRA_ESTANDAR = 1700
 
 
@@ -130,7 +134,8 @@ def generar_plano_siembra_semanal(
                     'Observaciones': e.observaciones
                 } for e in query]
                 df_ejec_all = pd.DataFrame(data)
-        except Exception:
+        except Exception as exc_ej:
+            logger.warning(f"Error consultando EjecucionEnraizamiento en generar_plano_siembra_semanal: {exc_ej}")
             df_ejec_all = pd.DataFrame()
 
     if df_ejec_all.empty or 'Semana_Enraizamiento' not in df_ejec_all.columns:
@@ -143,9 +148,10 @@ def generar_plano_siembra_semanal(
             "semana_enraizamiento": sem_enraizamiento
         }
 
-    df_ejec_all['Semana_Enraizamiento'] = df_ejec_all['Semana_Enraizamiento'].astype(str)
+    df_ejec_all['Semana_Enraizamiento'] = df_ejec_all['Semana_Enraizamiento'].astype(str).apply(normalizar_codigo_semana)
+    sem_enr_norm = normalizar_codigo_semana(sem_enraizamiento)
     # Regla agronómica estricta: 3 semanas exactas de enraizamiento (sem_enraizamiento = sem_siembra - 3)
-    df_sem_ejec = df_ejec_all[df_ejec_all['Semana_Enraizamiento'] == str(sem_enraizamiento)].copy()
+    df_sem_ejec = df_ejec_all[df_ejec_all['Semana_Enraizamiento'] == sem_enr_norm].copy()
 
     if df_sem_ejec.empty:
         return {
@@ -181,7 +187,8 @@ def generar_plano_siembra_semanal(
     # 2. Catálogo maestro de BD para enriquecer fenología
     try:
         variedades_db = {v.nombre.strip().lower(): v for v in db.query(Variedad).all()}
-    except Exception:
+    except Exception as exc_var:
+        logger.warning(f"Error consultando catálogo Variedad en generar_plano_siembra_semanal: {exc_var}")
         variedades_db = {}
 
     # 3. Construir lotes de siembra EXCLUSIVAMENTE a partir de los registros ejecutados reales (> 0)
@@ -198,8 +205,8 @@ def generar_plano_siembra_semanal(
         flor = str(r.get('Flor') or (v_obj.flor if v_obj else 'Estándar'))
         color = str(r.get('Color') or (v_obj.color if v_obj else 'Mix'))
 
-        ban_real = int(r['Bandejas_Reales'])
-        esq_real = int(r.get('Esquejes_Reales', ban_real * CAVIDADES_POR_BANDEJA))
+        ban_real = _safe_int(r.get('Bandejas_Reales', 0))
+        esq_real = _safe_int(r.get('Esquejes_Reales', 0))
         if esq_real <= 0:
             esq_real = ban_real * CAVIDADES_POR_BANDEJA
 
@@ -411,13 +418,13 @@ def generar_plano_siembra_semanal(
                     b0 = chunk[0][0]
                     df_plano_detallado.at[idx_l, 'Bloque_Destino'] = f"Bloque {b0:02d}"
     except Exception as exc_asig:
-        import logging
-        logging.getLogger(__name__).warning("Aviso en asignación secuencial de camas de siembra S%s: %s", sem_siembra, exc_asig)
+        logger.warning("Aviso en asignación secuencial de camas de siembra S%s: %s", sem_siembra, exc_asig)
 
     # Calcular equivalencia en camas físicas reales según el bloque destino elegido
     try:
         dict_dim_siembra = obtener_dimensiones_camas_bloques(db=db)
-    except Exception:
+    except Exception as exc_dim:
+        logger.warning(f"Error consultando dimensiones de camas en siembra S{sem_siembra}: {exc_dim}")
         dict_dim_siembra = {}
 
     def _calc_camas_fisicas(row):

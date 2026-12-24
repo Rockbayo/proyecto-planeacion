@@ -5,6 +5,7 @@ para su impresión en rollos de etiquetas en impresoras térmicas de 203 DPI (Ze
 """
 
 import io
+import logging
 import textwrap
 from datetime import datetime, date, timedelta
 import pandas as pd
@@ -16,6 +17,8 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.colors import black, white
 
 from app.services.enraizamiento_service import clasificar_temporada_semana
+
+logger = logging.getLogger(__name__)
 
 MESES_ESP = {
     1: "ene", 2: "feb", 3: "mar", 4: "abr", 5: "may", 6: "jun",
@@ -35,7 +38,8 @@ def formatear_fecha_corta(dt) -> str:
     try:
         mes = MESES_ESP.get(dt.month, "")
         return f"{dt.day}-{mes}.-{str(dt.year)[2:]}"
-    except Exception:
+    except Exception as exc_dt:
+        logger.warning(f"No se pudo formatear fecha corta '{dt}': {exc_dt}")
         return str(dt)
 
 
