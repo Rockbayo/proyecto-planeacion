@@ -26,14 +26,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <div class="apex-kpi-grid">
           @if (tab() === 'analisis') {
             <app-kpi-card label="Ciclos Totales (lotes)" [value]="fmtInt(analisisKpis().ciclos)" [delta]="analisisKpis().scope" icon="layers" accent="var(--tp-series-cap)" status="optimal" />
-            <app-kpi-card label="Plantas Sembradas" [value]="fmtInt(analisisKpis().plantas)" [delta]="analisisKpis().scope" icon="sprout" accent="var(--tp-series-secondary)" status="optimal" />
-            <app-kpi-card label="Tallos Cosechados" [value]="fmtInt(analisisKpis().tallos)" [delta]="analisisKpis().scope" icon="trend" accent="var(--tp-brand-primary)" status="optimal" />
+            <app-kpi-card label="Plantas Sembradas" [value]="fmtInt(analisisKpis().plantas)" [subtitle]="'~' + fmtInt(analisisKpis().ciclos > 0 ? analisisKpis().plantas / analisisKpis().ciclos : 0) + ' / lote'" icon="sprout" accent="var(--tp-series-secondary)" status="optimal" />
+            <app-kpi-card label="Tallos Cosechados" [value]="fmtInt(analisisKpis().tallos)" [subtitle]="'~' + fmtInt(analisisKpis().ciclos > 0 ? analisisKpis().tallos / analisisKpis().ciclos : 0) + ' / lote'" icon="trend" accent="var(--tp-brand-primary)" status="optimal" />
             <app-kpi-card label="Aprovechamiento &amp; Ciclo" [value]="fmtDec1(analisisKpis().aprov_pct) + '%'" [delta]="'Inicio ' + analisisKpis().dia_inicio + 'd · Pico ' + analisisKpis().dia_pico + 'd'" icon="percent" accent="var(--tp-brand-primary)" status="optimal" />
           } @else if (tab() === 'labores') {
             <app-kpi-card label="Semana Operativa" [value]="d.labores?.semana || '-'" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
             <app-kpi-card label="Camas Desbotone" [value]="fmtInt(d.labores?.desbotone?.length || 0)" icon="beds" accent="var(--tp-brand-primary)" status="optimal" />
             <app-kpi-card label="Camas Arranque" [value]="fmtInt(d.labores?.arranques?.length || 0)" icon="beds" accent="var(--tp-state-warn)" status="warning" />
-            <app-kpi-card label="Plantas en Arranque" [value]="fmtInt(plantasArranque())" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
+            <app-kpi-card label="Plantas en Arranque" [value]="fmtInt(plantasArranque())" [subtitle]="'~' + fmtInt((d.labores?.arranques?.length || 0) > 0 ? plantasArranque() / d.labores.arranques.length : 0) + ' / cama'" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
           } @else if (tab() === 'perdidas') {
             <app-kpi-card label="Pérdidas Totales (tallos)" [value]="fmtInt(d.perdidas?.total_perdidas)" [delta]="fmtDec1(d.perdidas?.pct_sobre_plantas) + '% sobre plantas'" icon="trend" accent="var(--tp-state-danger)" status="warning" />
             <app-kpi-card label="Causa Principal" [value]="d.perdidas?.causas?.[0]?.causa || '-'" [delta]="fmtInt(d.perdidas?.causas?.[0]?.tallos || 0) + ' tallos'" [subtitle]="fmtDec1(d.perdidas?.causas?.[0]?.pct_perdida || 0) + '% del total'" icon="target" accent="var(--tp-state-warn)" status="warning" />

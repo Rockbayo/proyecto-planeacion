@@ -35,7 +35,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <app-kpi-card
           label="Área Productiva & Capacidad"
           [value]="fmtInt(d.area_resumen?.area_total_m2 || 0) + ' m²'"
-          [delta]="fmtInt(d.ocupacion_fisica.capacidad_camas) + ' camas totales'"
+          [delta]="fmtInt(d.area_resumen?.area_ocupada_m2 || 0) + ' m² en uso'"
           [subtitle]="fmtInt(d.area_resumen?.camas_libres_hoy || 0) + ' camas · ' + fmtInt(d.area_resumen?.area_libre_m2 || 0) + ' m² libres'"
           icon="area"
           accent="var(--tp-series-cap)"
