@@ -221,12 +221,12 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <span class="apex-toggle-track"></span>
                     <span class="apex-toggle-lbl">Edición</span>
                   </label>
+                  <button type="button" class="apex-btn" (click)="exportCatalogoCsv()">Exportar CSV</button>
                   @if (catEditMode()) {
                     <button type="button" class="apex-btn primary" [disabled]="savingCorte()" (click)="guardarCorteLuz()">
                       {{ savingCorte() ? 'Guardando...' : 'Guardar Corte Luz' }}
                     </button>
                   }
-                  <button type="button" class="apex-btn" (click)="exportCatalogoCsv()">Exportar CSV</button>
                 </div>
               </div>
 
