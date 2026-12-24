@@ -232,8 +232,8 @@ def obtener_datos_comparativos_enraizamiento_y_camas(
                         try:
                             s_clean = str(int(float(s_raw)))
                             plan_prod_dict[s_clean] = int(round(val))
-                        except Exception:
-                            pass
+                        except Exception as exc_s_raw:
+                            logger.warning(f"Semana inválida '{s_raw}' en plan_prod_dict: {exc_s_raw}")
 
             rows_cvp = []
             for sc in cols_sem_c:
