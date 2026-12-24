@@ -32,7 +32,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <app-kpi-card label="Ventana Congelada (S&OP)" [value]="fmtSem(d.kpis.ventana_congelada)" delta="+24 sem · Zona Firme" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
         <app-kpi-card label="Ritmo Material Vegetal (esq/sem)" [value]="fmtInt(d.kpis.ritmo_esq_sem)" [subtitle]="'Base anual: ' + fmtInt(d.kpis.ritmo_esq_sem * 52)" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
         <app-kpi-card label="Ritmo Siembra (camas/sem)" [value]="fmtInt(d.kpis.ritmo_camas_sem)" [subtitle]="'Capacidad: ' + fmtInt(d.kpis.camas_instaladas)" icon="beds" accent="var(--tp-series-secondary)" status="optimal" />
-        <app-kpi-card label="Estándar Fitosanitario (esq/cama)" [value]="fmtInt(d.kpis.estandar_cama)" delta="46 band. 112" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Estándar Fitosanitario (esq/cama)" [value]="fmtInt(d.kpis.estandar_cama)" delta="46 bandejas × 112 alvéolos" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
       </div>
 
       <div class="subtabs-wrap">
