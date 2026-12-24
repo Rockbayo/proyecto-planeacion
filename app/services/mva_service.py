@@ -1048,7 +1048,8 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
             for dia_idx, pct in enumerate(curvas):
                 if pct and pct > 0:
                     f_corte = f_ini + timedelta(days=dia_idx)
-                    sem_corte = isocalendar_to_string(f_corte)
+                    _iso_c = f_corte.isocalendar()
+                    sem_corte = f"{_iso_c[0]}{_iso_c[1]:02d}"
                     tallos = s.plantas_sembradas * pct
                     rec_suelo.append({
                         'Flor': var.flor, 'Color': var.color, 'Variedad': var.nombre,
