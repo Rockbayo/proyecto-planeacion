@@ -490,7 +490,7 @@ export class UsuariosComponent implements OnInit {
         this.toast('Usuario actualizado');
         this.cargar();
       },
-      error: () => { this.saving.set(false); this.toast('Error actualizando usuario', true); },
+      error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error actualizando usuario', true); },
     });
   }
 

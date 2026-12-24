@@ -825,7 +825,18 @@ def _aplicar_nivelacion_y_descarte_tramo3(
         )
 
         g3_adj = g3_f.copy()
-        tallos_cama = float(ESQUEJES_POR_CAMA_ESTANDAR)
+        aprov_vals = []
+        try:
+            from app.models.models import Variedad
+            aprov_vals = [
+                float(v.aprov_pp)
+                for v in db.query(Variedad.aprov_pp).all()
+                if v.aprov_pp is not None and 0.5 <= float(v.aprov_pp) <= 1.0
+            ]
+        except Exception:
+            aprov_vals = []
+        aprov_global = (sum(aprov_vals) / len(aprov_vals)) if aprov_vals else 0.806
+        tallos_cama = float(ESQUEJES_POR_CAMA_ESTANDAR) * aprov_global
 
         for i in range(len(sems_t3) - 1, -1, -1):
             sem = sems_t3[i]
@@ -1156,7 +1167,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
             df_mva_ped['sem_siem_int'] = pd.to_numeric(df_mva_ped['Semana_Siembra'], errors='coerce').fillna(0).astype(int)
             df_ped_fut = df_mva_ped[df_mva_ped['sem_siem_int'] >= sem_siem_umbral].copy()
 
-    # Aplicación de Capacidad Finita (1,168 -> 1,120 camas) e Índice Histórico de Cumplimiento
+    # Aplicación de Capacidad Finita (1,168 -> 1,128 camas incl. B07) e Índice Histórico de Cumplimiento
     resumen_capacidad_finita = {}
     if not df_ped_fut.empty:
         try:

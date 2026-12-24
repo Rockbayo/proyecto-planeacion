@@ -397,7 +397,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
     """
     Calcula la curva dinámica de ocupación semana a semana para las 52 semanas.
     Cruza el pedido real de material vegetal (SQLite pedidos_consolidados) contra la capacidad física
-    de 1,168 camas comerciales (1,120 post-S202648).
+    de 1,168 camas comerciales (1,128 post-S202648 incl. Bloque 07; 1,120 en Bloques 01–06).
     
     Compara:
     1. Plan Original (calculado sobre el área previa de 64,878 m2): Puede superar el 100% de capacidad en picos.
@@ -728,7 +728,7 @@ def consultar_camas_disponibles_campo(semana_siembra: str, db: Session = None, r
     """
     Retorna la disponibilidad física de camas en campo para una semana de siembra específica.
     Permite validar si hay espacio libre para siembras adicionales o absorción de excedentes
-    respetando el techo máximo de 1,120 camas comerciales post-reducción (S202648) o 1,168 pre-reducción.
+    respetando el techo máximo de 1,128 camas comerciales post-reducción (S202648, incl. Bloque 07) o 1,168 pre-reducción.
     """
     global _CACHE_OCUPACION_DICT
     sem_str = str(semana_siembra).strip().replace("S", "")
@@ -971,7 +971,7 @@ def inicializar_o_generar_maestro_camas(db: Session = None, forzar: bool = False
     Genera e inicializa en SQLite (WAL) el catálogo granular `maestro_camas_fisicas`
     con jerarquía Bloque -> Nave -> Lado (A/B) -> Cama (8 camas completas por nave: 4 A y 4 B),
     validando nave = (num_cama - 1) // 4 + 1 y asignando semana_baja='S202648' a las 48 camas / 6 naves
-    que salen de operación (transición 1,168 -> 1,120 camas).
+    que salen de operación (transición 1,168 -> 1,120 en Bloques 01–06 / 1,128 incl. Bloque 07).
     """
     from app.models.models import MaestroCamaFisica
     from app.core.database import SessionLocal
@@ -1060,7 +1060,7 @@ def obtener_maestro_camas_df(db: Session, bloque: str = None) -> pd.DataFrame:
 
 
 def obtener_resumen_maestro_camas(db: Session, semana_corte: str = "S202648") -> dict:
-    """Calcula métricas de infraestructura del maestro (1,168 -> 1,120 en S202648) por bloque."""
+    """Calcula métricas de infraestructura del maestro (1,168 -> 1,120 en B01–06 / 1,128 con B07 en S202648) por bloque."""
     df = obtener_maestro_camas_df(db)
     if df.empty:
         return {"total_activas": 0, "bajas_programadas": 0, "post_transicion": 0, "por_bloque": pd.DataFrame()}

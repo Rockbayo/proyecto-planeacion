@@ -14,15 +14,30 @@ from app.models.models import Variedad, Ubicacion, Siembra, EstadoSiembra
 logger = logging.getLogger(__name__)
 
 def parse_date(date_val):
-    if pd.isna(date_val):
+    if date_val is None or pd.isna(date_val):
         return None
     if isinstance(date_val, datetime):
         return date_val.date()
-    if isinstance(date_val, str):
+    if hasattr(date_val, "date") and not isinstance(date_val, str):
         try:
-            return datetime.strptime(date_val.split()[0], '%Y-%m-%d').date()
-        except:
+            return date_val.date()
+        except Exception:
             pass
+    if isinstance(date_val, str):
+        s = date_val.split()[0].strip()
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%m/%d/%Y"):
+            try:
+                return datetime.strptime(s, fmt).date()
+            except ValueError:
+                continue
+        try:
+            dt = pd.to_datetime(date_val, dayfirst=True, errors="coerce")
+            if pd.notna(dt):
+                return dt.date()
+        except Exception as exc:
+            logger.warning("Fecha de siembra no parseable '%s': %s", date_val, exc)
+            return None
+    logger.warning("Tipo de fecha de siembra no soportado '%r'", date_val)
     return None
 
 SIEMBRA_ACTIVA_FILENAME = "siembra_activa.xlsx"

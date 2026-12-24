@@ -909,7 +909,7 @@ export class CapacidadOcupacionComponent implements OnInit {
         this.cargarOcupacion();
         this.cargarCedulas();
       },
-      error: () => this.uploadMsg.set('Error al procesar archivo de siembra'),
+      error: (err) => this.uploadMsg.set(err?.error?.detail || 'Error al procesar archivo de siembra'),
     });
   }
 

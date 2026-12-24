@@ -12,6 +12,9 @@ temp_plan_mva.xlsx
 *.db-shm
 *.db-wal
 *.bak
+backups/
+tmp/
+logs/
 data/backups/
 data/theme_preferences.json
 data/siembra_upload_meta.json

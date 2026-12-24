@@ -36,6 +36,7 @@ def test_mva_mensual_extemporaneo_y_cancelacion():
         m = post_pedido_mva_mensual({}, db)
         json.dumps(m, allow_nan=False)
         assert "kpis" in m
+        assert int(m["kpis"].get("total_esquejes", 0)) >= 0
 
         ext = post_pedido_mva_extemporaneo({"filtro_flor": "Todas"}, db)
         json.dumps(ext, allow_nan=False)
@@ -44,6 +45,14 @@ def test_mva_mensual_extemporaneo_y_cancelacion():
         canc = post_pedido_mva_cancelacion({"filtro_flor": "Todas", "preaviso_semanas": 4}, db)
         json.dumps(canc, allow_nan=False)
         assert "rows" in canc and "conciliacion" in canc
+        ck = canc["conciliacion"].get("kpis", {})
+        if ck:
+            assert int(ck["net_esq"]) == int(ck["ext_esq"]) - int(ck["canc_esq"])
+
+        # Prueba negativa: corte inexistente no debe romper ni emitir NaN
+        neg = get_pedido_mva("S209999", db)
+        json.dumps(neg, allow_nan=False)
+        assert "kpis" in neg
     finally:
         invalidate_all_sop_caches()
         db.close()

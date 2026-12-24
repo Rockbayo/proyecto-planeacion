@@ -29,21 +29,21 @@ export function fmtSignedInt(value: number | null | undefined): string {
   return '0';
 }
 
-export function roundHalf(n: number): number {
-  const r = Math.round(n * 2) / 2;
+export function roundDec1(n: number): number {
+  const r = Math.round(n * 10) / 10;
   return r === 0 ? 0 : r;
 }
 
 export function fmtPct(value: number | null | undefined): string {
   const n = toFiniteNumber(value);
   if (n === null) return '0,0%';
-  return `${DEC1_FMT.format(roundHalf(n))}%`;
+  return `${DEC1_FMT.format(roundDec1(n))}%`;
 }
 
 export function fmtDec1(value: number | null | undefined): string {
   const n = toFiniteNumber(value);
   if (n === null) return '0,0';
-  return DEC1_FMT.format(roundHalf(n));
+  return DEC1_FMT.format(roundDec1(n));
 }
 
 export function fmtSem(value: unknown): string {

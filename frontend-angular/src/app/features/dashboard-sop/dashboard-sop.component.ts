@@ -83,9 +83,9 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         }
         <app-kpi-card
           label="Ocupación (camas)"
-          [value]="fmtPct(d.kpis.ocupacion_camas.ocupacion_pct)"
+          [value]="fmtPct(ocupacionPctComercial(d.kpis.ocupacion_camas))"
           [delta]="fmtInt(d.kpis.ocupacion_camas.camas_comerciales_ocupadas ?? d.kpis.ocupacion_camas.camas_fisicas_ocupadas) + ' / ' + fmtInt(d.kpis.ocupacion_camas.capacidad_camas)"
-          [subtitle]="'óptimo ' + fmtInt(d.kpis.ocupacion_min_optima_pct || 85) + '–' + fmtInt(d.kpis.ocupacion_max_optima_pct || 95) + '%'"
+          [subtitle]="ocupacionSub(d.kpis)"
           icon="beds"
           accent="var(--tp-series-cap)"
           [status]="d.kpis.status_ocupacion || 'optimal'" />
@@ -505,6 +505,24 @@ export class DashboardSopComponent implements OnInit {
   readonly fmtSem = fmtSem;
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;
+
+  ocupacionPctComercial(occ: any): number {
+    const cap = Number(occ?.capacidad_camas || 0);
+    const com = occ?.camas_comerciales_ocupadas;
+    if (cap > 0 && com !== null && com !== undefined) {
+      return (Number(com) / cap) * 100;
+    }
+    return Number(occ?.ocupacion_pct || 0);
+  }
+
+  ocupacionSub(kpis: any): string {
+    const base = `óptimo ${fmtInt(kpis?.ocupacion_min_optima_pct || 85)}–${fmtInt(kpis?.ocupacion_max_optima_pct || 95)}%`;
+    const occ = kpis?.ocupacion_camas;
+    const fis = Number(occ?.camas_fisicas_ocupadas || 0);
+    const com = Number(occ?.camas_comerciales_ocupadas ?? fis);
+    const inv = Math.round((fis - com) * 10) / 10;
+    return inv > 0 ? `${base} · INV ${fmtInt(inv)}` : base;
+  }
 
   readonly max4w = computed(() => {
     const d = this.data();

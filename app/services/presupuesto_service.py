@@ -101,7 +101,9 @@ def importar_presupuesto_excel(
         v = pd.to_numeric(val, errors="coerce")
         return float(default) if pd.isna(v) else float(v)
 
+    from app.core.config_provider import get_config
     from app.core.normalizers import max_semanas_iso_anio
+    area_default = float(getattr(get_config(db).get_sede(), "area_productiva_reducida_m2", 62212.0) or 62212.0)
     max_sem_anio = max_semanas_iso_anio(anio_det)
     registros = []
     for _, r in df_target.iterrows():
@@ -110,7 +112,7 @@ def importar_presupuesto_excel(
             continue
         sem_iso = f"{anio_det}{sem_num:02d}"
         unids = _num(r.get("Unids Semana"), 0.0)
-        area_p = _num(r.get("Área Productiva"), 61878.0) or 61878.0
+        area_p = _num(r.get("Área Productiva"), area_default) or area_default
         unids_m2p = _num(r.get("UnidsM2P"), unids / area_p if area_p > 0 else 0.0)
         dumps_v = _num(r.get("Dumps"), 0.0)
         holiday = normalizar_holiday(r.get("Holiday", "Everyday"))
@@ -149,6 +151,13 @@ def importar_presupuesto_excel(
         raise
 
     tot_unids = round(sum(x["unidades_semana"] for x in registros), 0)
+    try:
+        import hashlib
+        from app.core.database import registrar_ingesta_manifest
+        sha256 = hashlib.sha256(bytes(raw_bytes)).hexdigest()
+        registrar_ingesta_manifest("presupuesto_produccion", filename or f"presupuesto_{anio_det}.xlsx", sha256, len(registros))
+    except Exception as exc_man:
+        logger.warning("No se pudo registrar ingestas_manifest (presupuesto): %s", exc_man)
     return {"anio": anio_det, "semanas": len(registros), "total_unidades": tot_unids}
 
 
@@ -160,13 +169,15 @@ def obtener_presupuesto_df(db: Session, anio: int = None) -> pd.DataFrame:
     rows = q.order_by(PresupuestoProduccion.semana_iso.asc()).all()
     if not rows:
         return pd.DataFrame()
+    from app.core.config_provider import get_config
+    area_default = float(getattr(get_config(db).get_sede(), "area_productiva_reducida_m2", 62212.0) or 62212.0)
     return pd.DataFrame([{
         "anio": r.anio,
         "semana_num": r.semana_num,
         "semana_iso": r.semana_iso,
         "fechas": r.fechas or "",
         "holiday": r.holiday or "Everyday",
-        "area_productiva_m2": float(r.area_productiva_m2 or 61878.0),
+        "area_productiva_m2": float(r.area_productiva_m2 or area_default),
         "unidades_semana": float(r.unidades_semana or 0.0),
         "unids_m2p": float(r.unids_m2p or 0.0),
         "dumps_presupuesto": float(r.dumps_presupuesto or 0.0),

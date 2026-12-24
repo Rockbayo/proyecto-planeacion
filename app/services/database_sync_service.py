@@ -88,8 +88,8 @@ def sincronizar_plan_aprobado_detallado(db: Session = None, forzar: bool = False
                 semana_siembra=sem_s,
                 semana_enraizamiento=str(int(float(r['Semana_Enraizamiento']))) if pd.notna(r.get('Semana_Enraizamiento')) and str(r.get('Semana_Enraizamiento')).strip() != '' else '',
                 semana_recepcion=sem_rec,
-                esquejes=float(pd.to_numeric(r.get('Esquejes', 0), errors='coerce') or 0.0),
-                camas=float(pd.to_numeric(r.get('Camas', 0), errors='coerce') or 0.0)
+                esquejes=float(_v) if pd.notna(_v := pd.to_numeric(r.get('Esquejes', 0), errors='coerce')) else 0.0,
+                camas=float(_c) if pd.notna(_c := pd.to_numeric(r.get('Camas', 0), errors='coerce')) else 0.0
             ))
         db.bulk_save_objects(objs)
         db.commit()
@@ -124,7 +124,8 @@ def sincronizar_pedidos_consolidados(db: Session = None, forzar: bool = False, f
             col = str(r.get('Color', '')).strip() if pd.notna(r.get('Color')) else ''
             var = str(r.get('Variedad', '')).strip()
             for sem in sem_cols:
-                val = pd.to_numeric(r.get(sem, 0), errors='coerce') or 0.0
+                _vn = pd.to_numeric(r.get(sem, 0), errors='coerce')
+                val = float(_vn) if pd.notna(_vn) else 0.0
                 if val > 0:
                     sem_clean = str(sem).replace('S', '').replace('s', '').strip()
                     objs.append(PedidoConsolidado(

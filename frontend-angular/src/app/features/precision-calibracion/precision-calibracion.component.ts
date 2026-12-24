@@ -843,7 +843,7 @@ export class PrecisionCalibracionComponent implements OnInit {
         this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
         this.cargar();
       },
-      error: () => this.uploadMsg.set('Error al procesar Camas Piloto'),
+      error: (err) => this.uploadMsg.set(err?.error?.detail || 'Error al procesar Camas Piloto'),
     });
   }
 
@@ -857,7 +857,7 @@ export class PrecisionCalibracionComponent implements OnInit {
         this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
         this.cargar();
       },
-      error: () => this.uploadMsg.set('Error al procesar archivo Excel'),
+      error: (err) => this.uploadMsg.set(err?.error?.detail || 'Error al procesar archivo Excel'),
     });
   }
 
@@ -870,9 +870,9 @@ export class PrecisionCalibracionComponent implements OnInit {
         this.uploadMsg.set('Calibración ML guardada en SQLite');
         this.cargar();
       },
-      error: () => {
+      error: (err) => {
         this.calLoading.set(false);
-        this.uploadMsg.set('Error en calibración ML');
+        this.uploadMsg.set(err?.error?.detail || 'Error en calibración ML');
       },
     });
   }

@@ -56,45 +56,55 @@ def test_arquitectura_services_repos_sin_streamlit():
 
 
 def test_ingesta_y_totales_matematicos_piloto():
-    """Verifica con exactitud matemática los totales esperados de Reporte_Camas_Piloto.xlsx."""
-    init_phase4_tables()
-    db = SessionLocal()
-    try:
-        from sqlalchemy import text
-        db.execute(text("DELETE FROM ciclos_piloto;"))
-        db.commit()
+    """Verifica con exactitud matemática los totales esperados de Reporte_Camas_Piloto.xlsx en DB aislada."""
+    import shutil
+    import tempfile
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import sessionmaker
+    from app.core.paths import get_db_path
 
-        res = parsear_y_guardar_reporte_piloto("tests/fixtures/Reporte_Camas_Piloto.xlsx", db=db)
-        assert res["status"] == "success", f"Error en ingesta: {res.get('mensaje')}"
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_db_path = os.path.join(tmp_dir, "piloto_test.db")
+        shutil.copy2(get_db_path(), tmp_db_path)
+        tmp_engine = create_engine(f"sqlite:///{tmp_db_path}", connect_args={"check_same_thread": False})
+        TmpSession = sessionmaker(autocommit=False, autoflush=False, bind=tmp_engine)
+        db = TmpSession()
+        try:
+            db.execute(text("DELETE FROM ciclos_piloto;"))
+            db.commit()
 
-        assert res["camas_procesadas"] == 95, f"Esperado 95 camas, obtenido {res['camas_procesadas']}"
-        assert res["variedades_procesadas"] == 41, f"Esperado 41 variedades, obtenido {res['variedades_procesadas']}"
-        assert res["total_comerciales"] == 350035, f"Esperado 350,035 comerciales, obtenido {res['total_comerciales']}"
-        assert res["total_perdidos"] == 35860, f"Esperado 35,860 perdidos, obtenido {res['total_perdidos']}"
-        assert res["tres_puntos_tallos"] == 23275, f"Esperado 23,275 Tres Puntos, obtenido {res['tres_puntos_tallos']}"
-        assert abs(res["tres_puntos_pct"] - 64.9) < 0.2, f"Esperado 64.9% Tres Puntos, obtenido {res['tres_puntos_pct']}"
+            res = parsear_y_guardar_reporte_piloto("tests/fixtures/Reporte_Camas_Piloto.xlsx", db=db)
+            assert res["status"] == "success", f"Error en ingesta: {res.get('mensaje')}"
 
-        # Resumen ejecutivo
-        resumen = obtener_resumen_ejecutivo_piloto(db=db)
-        assert resumen["tiene_datos"] is True
-        assert resumen["total_camas"] == 95
-        assert resumen["total_comerciales"] == 350035
-        assert resumen["total_perdidos"] == 35860
+            assert res["camas_procesadas"] == 95, f"Esperado 95 camas, obtenido {res['camas_procesadas']}"
+            assert res["variedades_procesadas"] == 41, f"Esperado 41 variedades, obtenido {res['variedades_procesadas']}"
+            assert res["total_comerciales"] == 350035, f"Esperado 350,035 comerciales, obtenido {res['total_comerciales']}"
+            assert res["total_perdidos"] == 35860, f"Esperado 35,860 perdidos, obtenido {res['total_perdidos']}"
+            assert res["tres_puntos_tallos"] == 23275, f"Esperado 23,275 Tres Puntos, obtenido {res['tres_puntos_tallos']}"
+            assert abs(res["tres_puntos_pct"] - 64.9) < 0.2, f"Esperado 64.9% Tres Puntos, obtenido {res['tres_puntos_pct']}"
 
-        # Pareto
-        df_p = obtener_pareto_causales_perdida(db=db)
-        assert not df_p.empty
-        assert df_p.iloc[0]["causal"] == "Tres Puntos"
-        assert df_p.iloc[0]["tallos_perdidos"] == 23275
+            # Resumen ejecutivo
+            resumen = obtener_resumen_ejecutivo_piloto(db=db)
+            assert resumen["tiene_datos"] is True
+            assert resumen["total_camas"] == 95
+            assert resumen["total_comerciales"] == 350035
+            assert resumen["total_perdidos"] == 35860
 
-        # Feature Map ML
-        merma_map = obtener_perfil_merma_para_ml(db=db)
-        assert len(merma_map) > 0
-        sample_v = next(iter(merma_map.values()))
-        assert "merma_historica_var_pct" in sample_v
-        assert "aprov_bruto_var_pct" in sample_v
-    finally:
-        db.close()
+            # Pareto
+            df_p = obtener_pareto_causales_perdida(db=db)
+            assert not df_p.empty
+            assert df_p.iloc[0]["causal"] == "Tres Puntos"
+            assert df_p.iloc[0]["tallos_perdidos"] == 23275
+
+            # Feature Map ML
+            merma_map = obtener_perfil_merma_para_ml(db=db)
+            assert len(merma_map) > 0
+            sample_v = next(iter(merma_map.values()))
+            assert "merma_historica_var_pct" in sample_v
+            assert "aprov_bruto_var_pct" in sample_v
+        finally:
+            db.close()
+            tmp_engine.dispose()
 
 
 def test_gobernanza_snapshots_inmutables():

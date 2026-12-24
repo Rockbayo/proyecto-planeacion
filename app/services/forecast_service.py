@@ -248,7 +248,7 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
                         "Variedad": var.nombre,
                         "Semana_Siembra": isocalendar_to_string(siembra.fecha_siembra),
                         "Semana_Cosecha": semana_operativa,
-                        "Tallos_Proyectados": int(tallos_esperados)
+                        "Tallos_Proyectados": int(round(tallos_esperados))
                     })
                     
     # 2. Incorporar Inventario Vivo en Propagación (Enraizamiento Real Clavado en tránsito a campo)
@@ -323,7 +323,7 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
                                         "Variedad": v_nom,
                                         "Semana_Siembra": sem_siem,
                                         "Semana_Cosecha": sem_op,
-                                        "Tallos_Proyectados": int(tallos_est)
+                                        "Tallos_Proyectados": int(round(tallos_est))
                                     })
                     except Exception:
                         continue
