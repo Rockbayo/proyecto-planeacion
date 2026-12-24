@@ -10,13 +10,14 @@ import { GOAL_LINE_STYLES, chartTheme, copyTextToClipboard, crispLabelPill, cris
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
-import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-capacidad-ocupacion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent],
   template: `
 
     @if (data(); as d) {
@@ -96,10 +97,14 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             @if (uploadMsg()) {
               <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
             }
-            <label class="apex-btn" style="cursor:pointer;" title="Cargar archivo Excel (.xlsx / .xls) de Siembra Actual">
-              ↑ Cargar Siembra Actual
-              <input type="file" accept=".xlsx,.xls" (change)="onSiembraFile($event)" hidden />
-            </label>
+            <app-excel-upload-btn
+              label="↑ Cargar Siembra Actual"
+              busyLabel="Procesando..."
+              tooltip="Cargar archivo Excel (.xlsx / .xls) de Siembra Actual"
+              confirmTitle="Confirmar carga de Siembra Actual"
+              confirmSuffix="¿Procesar e integrar a SQLite?"
+              [busy]="uploadingSiembra()"
+              (fileConfirmed)="onUploadSiembra($event)" />
           }
         </div>
       </div>
@@ -618,7 +623,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 export class CapacidadOcupacionComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly sanitizer = inject(DomSanitizer);
-  private readonly modal = inject(ConfirmModalService);
+  private readonly toast = inject(ToastService);
   readonly uploadingSiembra = signal(false);
   readonly data = signal<CapacidadOcupacionResponse | null>(null);
   readonly errorMsg = signal<string | null>(null);
@@ -918,47 +923,24 @@ export class CapacidadOcupacionComponent implements OnInit {
     });
   }
 
-  onSiembraFile(ev: Event): void {
-    const inp = ev.target as HTMLInputElement;
-    const file = inp.files?.[0];
-    inp.value = '';
-    if (!file || this.uploadingSiembra()) return;
-    this.onUploadSiembra(file);
-  }
-
   onUploadSiembra(file: File): void {
+    if (this.uploadingSiembra()) return;
     this.uploadingSiembra.set(true);
-    this.uploadMsg.set('Previsualizando ' + file.name + '...');
-    this.api.previewExcelUpload(file).subscribe({
-      next: async (prev) => {
-        const hojas = (prev?.hojas || []).join(', ') || '1';
-        const ok = await this.modal.confirm({
-          title: 'Confirmar carga de Siembra Actual',
-          message: `Archivo: ${prev?.archivo || file.name} (${prev?.tamano_kb ?? 0} KB · ${prev?.filas ?? 0} filas · Hojas: ${hojas}). ¿Procesar e integrar a SQLite?`,
-          confirmText: 'Cargar e integrar',
-        });
-        if (!ok) {
-          this.uploadingSiembra.set(false);
-          this.uploadMsg.set('');
-          return;
-        }
-        this.uploadMsg.set('Procesando ' + file.name + '...');
-        this.api.uploadSiembraActual(file).subscribe({
-          next: res => {
-            this.uploadingSiembra.set(false);
-            this.uploadMsg.set(`Siembra integrada: ${res.archivo}`);
-            this.cargarOcupacion();
-            this.cargarCedulas();
-          },
-          error: (err) => {
-            this.uploadingSiembra.set(false);
-            this.uploadMsg.set(err?.error?.detail || 'Error al procesar archivo de siembra');
-          },
-        });
+    this.uploadMsg.set('Procesando ' + file.name + '...');
+    this.api.uploadSiembraActual(file).subscribe({
+      next: res => {
+        this.uploadingSiembra.set(false);
+        const msg = `Siembra integrada: ${res.archivo}`;
+        this.uploadMsg.set(msg);
+        this.toast.success(msg);
+        this.cargarOcupacion();
+        this.cargarCedulas();
       },
       error: (err) => {
         this.uploadingSiembra.set(false);
-        this.uploadMsg.set(err?.error?.detail || 'Archivo Excel inválido');
+        const msg = err?.error?.detail || 'Error al procesar archivo de siembra';
+        this.uploadMsg.set(msg);
+        this.toast.error(msg);
       },
     });
   }

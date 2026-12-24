@@ -7,6 +7,7 @@ import { AuthService } from '../services/auth.service';
 import { ApiCacheService } from '../services/api-cache.service';
 import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
 import { ConfirmModalComponent } from '../../shared/confirm-modal/confirm-modal.component';
+import { ToastHostComponent } from '../../shared/toast/toast-host.component';
 
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Balance S&OP, ocupación y temporadas' },
@@ -26,7 +27,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   selector: 'app-apex-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent, ToastHostComponent],
   template: `
     <div class="apex-shell" [class.collapsed]="collapsed()">
       <!-- Sidebar oscuro Apex (260px -> 72px) -->
@@ -246,6 +247,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
         </main>
       </div>
     </div>
+    <app-toast-host />
   `,
   styles: [`
     .apex-shell {
