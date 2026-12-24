@@ -79,7 +79,6 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                 <span>Histórico ({{ (pd.semanas_disponibles || []).length }})</span>
               </label>
             }
-            <app-status-badge [label]="'Siembra ' + pd.semana_siembra + ' · Cosecha ' + pd.semana_cosecha" status="sealed" [dot]="true" />
             <button type="button" class="apex-btn" (click)="abrirProyeccionManoObra()">Proyección M.O.</button>
           </div>
         }
