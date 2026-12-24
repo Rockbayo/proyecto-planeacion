@@ -467,7 +467,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
     .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
     .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
     .tools {
       display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
       .apex-toggle { margin-right: 6px; }
@@ -482,7 +481,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     .click-row { cursor: pointer; }
     .num-inp { width: 64px; text-align: right; }
     .sel-row { background: color-mix(in srgb, var(--tp-series-secondary) 14%, transparent); }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
     .aprov-bar-wrap { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums lining-nums; }
     .aprov-track { flex: 1; height: 7px; border-radius: 999px; background: var(--apex-muted); overflow: hidden; }
     .aprov-fill { height: 100%; background: var(--ibcs-optimal); border-radius: 999px; }

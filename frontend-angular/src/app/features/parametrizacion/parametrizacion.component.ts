@@ -584,8 +584,6 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       background: var(--tp-editorial-canvas, #F8FAFC); border: 1px solid var(--border-subtle);
     }
     .ebs-meta { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--ingor-primary, #1E3A5F); }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 12px; color: var(--apex-muted-fg); }
   `]
 })
 export class ParametrizacionComponent implements OnInit {

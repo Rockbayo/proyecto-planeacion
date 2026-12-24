@@ -59,7 +59,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
           [status]="d.status_wape || 'optimal'" />
       </div>
 
-      <div class="subtabs-wrap">
+      <div class="subtabs-wrap u-mt-8">
         <div class="subtabs-bar">
           <button type="button" [class.active]="tab() === 'calibracion'" (click)="tab.set('calibracion')">Calibración ML y Telemetría</button>
           <button type="button" [class.active]="tab() === 'foco'" (click)="abrirFoco()">Foco de Camas Piloto (WAPE)</button>
@@ -395,7 +395,6 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
       .foco-card { min-height: 340px; max-height: 68vh; }
       .yoy-echarts { min-height: 220px; }
     }
-    .subtabs-wrap { margin-top: 8px; }
     .m02-mid-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -482,7 +481,6 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
       flex: 1; min-height: 0; overflow-y: auto; padding: 12px 18px 18px;
       thead th { position: sticky; top: 0; z-index: 1; background: var(--apex-card); }
     }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
   `]
 })
 export class PrecisionCalibracionComponent implements OnInit {

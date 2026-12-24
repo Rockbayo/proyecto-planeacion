@@ -642,18 +642,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     }
   `,
   styles: [`
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
-    .subtabs-bar {
-      display: flex; gap: 18px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .enr-card-flex {
       display: flex; flex-direction: column; gap: 10px;
@@ -702,7 +690,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       &.err { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-fg); }
     }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .pdf-modal-backdrop {
       position: fixed; inset: 0; background: var(--modal-backdrop); z-index: 1000;
       display: flex; align-items: center; justify-content: center; padding: 20px;

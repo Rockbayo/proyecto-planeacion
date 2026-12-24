@@ -306,8 +306,6 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       padding: 4px 6px; border-radius: 6px;
       &:hover { background: color-mix(in srgb, var(--tp-brand-primary) 8%, transparent); }
     }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .apex-select {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 6px; padding: 4px 8px; font-size: 12px;
@@ -317,8 +315,6 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       padding: 3px 8px; font-size: 11px; font-weight: 600; border-radius: 6px;
       border: 1px solid var(--apex-border); background: var(--apex-muted); color: var(--apex-fg); cursor: pointer;
     }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 10px; font-size: 12px; color: var(--apex-muted-fg); }
   `]
 })
 export class UsuariosComponent implements OnInit {
