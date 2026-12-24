@@ -529,7 +529,7 @@ export class ApexShellComponent implements OnInit, OnDestroy {
 
   private readonly resetIdle = () => {
     clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(() => this.auth.logout(), 600_000);
+    this.idleTimer = setTimeout(() => this.auth.logout(), 1_800_000);
   };
 
   constructor() {

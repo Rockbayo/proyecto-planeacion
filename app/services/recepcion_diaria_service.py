@@ -391,21 +391,21 @@ def guardar_recepcion_diaria_sqlite(
             ]
             db.execute(upsert_cama_sql, batch_cama)
 
-            # Recalcular limpio el consolidado para cada (variedad, fecha) presente en el cargue granular
-            pares_vf = sorted({(str(r["variedad"]), str(r["fecha"])) for _, r in df_agg.iterrows()})
-            for var_p, fecha_p in pares_vf:
+            # Recalcular limpio el consolidado únicamente para cada (variedad, fecha, bloque) del cargue granular
+            triples_vfb = sorted({(str(r["variedad"]), str(r["fecha"]), str(r["bloque"])) for _, r in df_agg.iterrows()})
+            for var_p, fecha_p, blq_p in triples_vfb:
                 db.execute(
-                    text("DELETE FROM recepcion_diaria_poscosecha WHERE variedad = :v AND fecha = :f"),
-                    {"v": var_p, "f": fecha_p}
+                    text("DELETE FROM recepcion_diaria_poscosecha WHERE variedad = :v AND fecha = :f AND bloque = :b"),
+                    {"v": var_p, "f": fecha_p, "b": blq_p}
                 )
                 rows_sum = db.execute(
                     text("""
                     SELECT fecha, semana_iso, dia_semana, bloque, variedad, SUM(tallos) as sum_tallos
                     FROM recepcion_diaria_cama
-                    WHERE variedad = :v AND fecha = :f
+                    WHERE variedad = :v AND fecha = :f AND bloque = :b
                     GROUP BY fecha, semana_iso, dia_semana, bloque, variedad
                     """),
-                    {"v": var_p, "f": fecha_p}
+                    {"v": var_p, "f": fecha_p, "b": blq_p}
                 ).fetchall()
                 for rs in rows_sum:
                     db.execute(

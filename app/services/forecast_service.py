@@ -15,7 +15,6 @@ def isocalendar_to_string(dt: date) -> str:
 
 # Cache global en memoria para curvas dinámicas suavizadas
 _CACHE_CURVAS_DINAMICAS = {}
-_CACHE_HISTORICO_MTIME = 0
 
 def _get_default_sede() -> str:
     try:
@@ -26,7 +25,6 @@ def _get_default_sede() -> str:
 
 def limpiar_cache_curvas_dinamicas():
     """Invalida la caché en memoria de curvas dinámicas."""
-    global _CACHE_HISTORICO_MTIME
     _CACHE_CURVAS_DINAMICAS.clear()
     _CACHE_HISTORICO_MTIME = 0
 

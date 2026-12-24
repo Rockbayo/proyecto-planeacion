@@ -30,6 +30,11 @@ def test_m03_balance_y_brechas_integridad_y_cache():
         assert br["totales"]["status"] in {"optimal", "warning", "critical"}
         if br["rows"]:
             assert br["rows"][0]["status"] in {"optimal", "warning", "critical"}
+
+        # Prueba negativa: flor inexistente retorna filas vacías sin NaN
+        br_neg = get_m03_brechas(14, None, None, "Consolidado", "__INEXISTENTE__", "Todos", "flor", db)
+        json.dumps(br_neg, allow_nan=False)
+        assert br_neg["rows"] == []
     finally:
         invalidate_all_sop_caches()
         db.close()

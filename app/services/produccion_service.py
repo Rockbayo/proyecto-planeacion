@@ -193,7 +193,7 @@ def _asignar_camas_acumuladas_por_variedad(
 
     return final_records
 
-def process_plan_produccion(plan_bytes: bytes, db):
+def process_plan_produccion(plan_bytes: bytes, db, sede_id: str = "CH"):
     """
     Procesa el archivo del plan de producción, aplica MVA si no hay variedad,
     agrupa por semana, aplica regla de mínimo 2000 tallos (y 2 semanas), 
@@ -262,7 +262,7 @@ def process_plan_produccion(plan_bytes: bytes, db):
         
     # 2.5 Cargar MVA desde Base de Datos SQLite
     # Asumimos finca "CH" por defecto como en la UI
-    mva_records = db.query(DistribucionMVA).filter(DistribucionMVA.finca.in_(["CH", "ALL"])).all()
+    mva_records = db.query(DistribucionMVA).filter(DistribucionMVA.finca.in_([sede_id, "ALL"])).all()
     
     # Crear un diccionario para búsquedas rápidas del MVA
     # key: (Temporada, Flor, Color) -> list of (Variedad, %)
@@ -799,12 +799,6 @@ def obtener_resumen_plan_vigente(plan_file_path: str = "Plan_Aprobado.csv", db =
         df = df[df['Semana'] != ""].copy()
 
         fecha_act = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        if os.path.exists(plan_file_path):
-            try:
-                mtime = os.path.getmtime(plan_file_path)
-                fecha_act = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M:%S")
-            except Exception:
-                pass
 
         tot_ped = float(df['Tallos Pedidos (Plan)'].sum()) if 'Tallos Pedidos (Plan)' in df.columns else 0.0
         tot_cap = float(df['Tallos a Producir (Capacidad)'].sum()) if 'Tallos a Producir (Capacidad)' in df.columns else (float(df['Suma de Tallos'].sum()) if 'Suma de Tallos' in df.columns else 0.0)

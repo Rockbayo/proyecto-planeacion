@@ -8,6 +8,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
+import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
 
 @Component({
   selector: 'app-parametrizacion',
@@ -567,6 +568,7 @@ export class ParametrizacionComponent implements OnInit {
   readonly msgErr = signal(false);
   readonly saving = signal(false);
   readonly confirmarEliminarCultivo = signal(false);
+  private readonly modal = inject(ConfirmModalService);
   readonly cultivoEditMode = signal(false);
   readonly sedeSel = signal('');
   readonly showNewSede = signal(false);
@@ -827,14 +829,18 @@ export class ParametrizacionComponent implements OnInit {
     });
   }
 
-  onRestaurarDb(ev: Event): void {
+  async onRestaurarDb(ev: Event): Promise<void> {
     const input = ev.target as HTMLInputElement;
     const file = input?.files?.[0];
     if (!file) return;
     input.value = '';
-    if (!window.confirm(`¿Restaurar la base de datos desde "${file.name}"? Se guardará una copia previa automática.`)) {
-      return;
-    }
+    const ok = await this.modal.confirm({
+      title: 'Restaurar base de datos SQLite',
+      message: `¿Restaurar la base de datos desde "${file.name}"? Se guardará una copia previa automática.`,
+      confirmText: 'Restaurar',
+      danger: true,
+    });
+    if (!ok) return;
     this.uploadErr.set(false);
     this.uploadMsg.set('Verificando y restaurando ' + file.name + '...');
     this.api.restoreDbBackup(file).subscribe({
