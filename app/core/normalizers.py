@@ -208,8 +208,10 @@ def build_inv_policy(db=None, ocupacion_fisica: dict | None = None) -> dict:
 
 VALID_THEME_MODES = ("light", "dark")
 VALID_PALETTES = ("salvia", "oliva", "botanica", "cluster-agro")
+VALID_BRAND_PROFILES = ("terraplan", "regional_planning")
 DEFAULT_THEME_MODE = "light"
 DEFAULT_PALETTE = "salvia"
+DEFAULT_BRAND_PROFILE = "terraplan"
 CANONICAL_V2_VOCABULARY = {
     "semantic_role": ["deficit", "tight", "target", "surplus", "species_primary", "species_secondary", "species_warn", "research", "inactive"],
     "ibcs_tier": ["ok", "warn", "danger", "neutral", "inv"],
@@ -228,17 +230,21 @@ def normalizar_palette(val: object) -> str:
     return s if s in VALID_PALETTES else DEFAULT_PALETTE
 
 
-def obtener_perfil_whitelabel() -> dict:
-    """Resuelve identidad white-label por variables de entorno sin acoplar logos propietarios.
+def normalizar_brand_profile(val: object) -> str:
+    """Valida perfil de marca ('terraplan' | 'regional_planning') con fallback seguro."""
+    s = str(val or "").strip().lower()
+    if s in ("regional_planning", "cluster_regional", "cluster", "whitelabel"):
+        return "regional_planning"
+    return DEFAULT_BRAND_PROFILE
 
-    - SOP_BRAND_PROFILE: 'terraplan' (default) | 'regional_planning' | 'cluster_regional'
-    - SOP_BRAND_NAME / SOP_APP_TITLE / SOP_APP_SUBTITLE / SOP_BRAND_MONOGRAM / SOP_BRAND_PALETTE
-    - SOP_CLUSTER_FINCAS (default '6') / SOP_CLUSTER_CULTIVOS (default multi-cultivo)
-    """
+
+def obtener_perfil_whitelabel() -> dict:
+    """Resuelve identidad white-label desde preferencias persistidas o variables de entorno."""
     import os
 
-    profile = os.environ.get("SOP_BRAND_PROFILE", "terraplan").strip().lower() or "terraplan"
-    is_cluster = profile in ("regional_planning", "cluster_regional", "cluster", "whitelabel")
+    prefs = obtener_preferencias_tema()
+    profile = prefs.get("brand_profile", DEFAULT_BRAND_PROFILE)
+    is_cluster = profile == "regional_planning"
 
     default_name = "Regional Planning" if is_cluster else ""
     default_title = "Regional Planning" if is_cluster else ""
@@ -277,8 +283,9 @@ def _theme_prefs_path():
 
 
 def obtener_preferencias_tema() -> dict:
-    """Lee preferencias de tema desde disco con fallback seguro a light/salvia."""
+    """Lee preferencias de tema desde disco con fallback seguro a light/salvia/env."""
     import json
+    import os
     p = _theme_prefs_path()
     raw = {}
     if p.exists():
@@ -286,21 +293,29 @@ def obtener_preferencias_tema() -> dict:
             raw = json.loads(p.read_text(encoding="utf-8")) or {}
         except Exception:
             raw = {}
+    env_profile = os.environ.get("SOP_BRAND_PROFILE", DEFAULT_BRAND_PROFILE)
+    raw_profile = raw.get("brand_profile") if "brand_profile" in raw else env_profile
     return {
         "theme_mode": normalizar_theme_mode(raw.get("theme_mode")),
         "palette": normalizar_palette(raw.get("palette")),
+        "brand_profile": normalizar_brand_profile(raw_profile),
         "brand_accent_locked": True,
     }
 
 
-def guardar_preferencias_tema(theme_mode: object = None, palette: object = None) -> dict:
-    """Persiste atómicamente (.tmp + os.replace) preferencias de tema validadas."""
+def guardar_preferencias_tema(
+    theme_mode: object = None,
+    palette: object = None,
+    brand_profile: object = None,
+) -> dict:
+    """Persiste atómicamente (.tmp + os.replace) preferencias de tema y perfil de marca."""
     import json
     import os
     curr = obtener_preferencias_tema()
     data = {
         "theme_mode": normalizar_theme_mode(theme_mode if theme_mode is not None else curr["theme_mode"]),
         "palette": normalizar_palette(palette if palette is not None else curr["palette"]),
+        "brand_profile": normalizar_brand_profile(brand_profile if brand_profile is not None else curr["brand_profile"]),
         "brand_accent_locked": True,
     }
     p = _theme_prefs_path()
