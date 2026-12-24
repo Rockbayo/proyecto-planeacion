@@ -22,7 +22,7 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
         <div class="login-card">
           <div class="rp-card-accent"></div>
           <div class="card-brand-row">
-            <app-rp-logo variant="stacked" [size]="48" [subtitle]="api.brand()?.app_subtitle || 'PLANEACIÓN S&OP · CLÚSTER MULTI-CULTIVO'" />
+            <app-rp-logo variant="stacked" [size]="48" [subtitle]="api.brand()?.app_subtitle || 'PLANEACIÓN S&OP · CLÚSTER'" />
             @if (api.brand()?.nombre_comercial || api.brand()?.razon_social) {
               <span class="tenant-pill" [title]="api.brand()?.razon_social || api.brand()?.nombre_comercial || ''">
                 Entorno: {{ api.brand()?.razon_social || api.brand()?.nombre_comercial }}

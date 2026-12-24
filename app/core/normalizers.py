@@ -245,7 +245,7 @@ def obtener_perfil_whitelabel() -> dict:
 
     default_name = "Regional Planning" if is_cluster else ""
     default_title = "Regional Planning" if is_cluster else ""
-    default_sub = "Planeación S&OP · Clúster 6 Fincas (Rosa, Clavel, Statice)" if is_cluster else ""
+    default_sub = "Planeación S&OP · Clúster" if is_cluster else ""
     default_mono = "RP" if is_cluster else ""
     default_palette = "cluster-agro" if is_cluster else ""
 
