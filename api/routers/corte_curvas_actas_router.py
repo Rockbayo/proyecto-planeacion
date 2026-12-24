@@ -247,6 +247,7 @@ def get_curvas(
 
     vars_all = db.query(Variedad).order_by(Variedad.nombre.asc()).all()
     var_flor_map = {v.nombre: (v.flor or "Otro") for v in vars_all}
+    var_ciclo_map = {v.nombre: int(v.dias_ciclo or 84) for v in vars_all}
     dyn = calcular_curvas_dinamicas(db=db) or {}
 
     analyzed = []
@@ -329,6 +330,8 @@ def get_curvas(
         for cc in cortes_cols:
             df_h[cc] = pd.to_numeric(df_h[cc], errors="coerce").fillna(0.0)
         df_h["NumeroPlantas"] = pd.to_numeric(df_h["NumeroPlantas"], errors="coerce").fillna(0.0)
+        df_h["_dens"] = pd.to_numeric(df_h["DensidadSiembra"] if "DensidadSiembra" in df_h.columns else 0.0, errors="coerce").fillna(0.0)
+        df_h["_area_m2"] = (df_h["NumeroPlantas"] / df_h["_dens"].where(df_h["_dens"] > 0)).fillna(0.0)
         df_h["_tallos"] = df_h[cortes_cols].sum(axis=1) if cortes_cols else 0.0
         df_h["_flor"] = df_h["Variedad"].map(lambda x: var_flor_map.get(str(x), "Otro"))
         df_h["_d_ini"] = (df_h["_fip"] - df_h["_fs"]).dt.days
@@ -355,14 +358,21 @@ def get_curvas(
             sub = df_h[df_h["_flor"] == fl_name]
             pl = int(round(sub["NumeroPlantas"].sum()))
             tl = int(round(sub["_tallos"].sum()))
+            area_m2 = round(float(sub["_area_m2"].sum()), 1)
+            d_ini_mean = float(sub["_d_ini"].mean()) if sub["_d_ini"].notna().any() else 74.0
+            ciclo_trab_dias = sum(var_ciclo_map.get(str(vn), 84) for vn in sub["Variedad"]) / max(1, len(sub))
             resumen_flor.append({
                 "flor": fl_name,
                 "ciclos": int(len(sub)),
                 "plantas": pl,
                 "tallos": tl,
+                "area_m2": area_m2,
+                "prod_real_tm2": round((tl / area_m2) if area_m2 > 0 else 0.0, 1),
                 "aprov_pct": round((tl / pl * 100.0) if pl > 0 else 0.0, 1),
                 "dia_inicio": int(round(sub["_d_ini"].mean())) if sub["_d_ini"].notna().any() else 0,
                 "dia_pico": int(round(sub["_d_pico"].mean())) if sub["_d_pico"].notna().any() else 0,
+                "ciclo_exacto_sem": round((d_ini_mean + 14.0) / 7.0, 2),
+                "ciclo_trabajado_sem": round(ciclo_trab_dias / 7.0, 2),
             })
 
         # Curvas suavizadas por el modelo de calibración agrupadas por Flor y alineadas desde su Día Inicio promedio
