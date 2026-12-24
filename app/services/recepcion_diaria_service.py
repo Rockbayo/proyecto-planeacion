@@ -348,6 +348,10 @@ def guardar_recepcion_diaria_sqlite(
         RecepcionDiariaCama.__table__.create(bind=db.get_bind(), checkfirst=True)
         es_granular = bool("cama_id" in df.columns and df["cama_id"].notna().any())
         alertas_maestro = list(getattr(df, "attrs", {}).get("alertas_maestro", []))
+        batch_count = 0
+        tallos_tot = 0
+        camas_unicas = 0
+        cohorte_res = {}
 
         if es_granular:
             df_work = df.copy()
@@ -426,11 +430,6 @@ def guardar_recepcion_diaria_sqlite(
                     )
 
             db.commit()
-        try:
-            from app.core.cache_manager import invalidate_all_sop_caches
-            invalidate_all_sop_caches()
-        except Exception as exc_cache_p4:
-            logger.warning("No se pudo invalidar caché tras conciliar_per4_con_recepcion_diaria: %s", exc_cache_p4)
             batch_count = len(batch_cama)
             tallos_tot = int(df_agg["tallos"].sum())
             camas_unicas = int(df_agg[["bloque", "cama_id"]].drop_duplicates().shape[0])
@@ -464,11 +463,6 @@ def guardar_recepcion_diaria_sqlite(
             ]
             db.execute(upsert_sql, batch)
             db.commit()
-        try:
-            from app.core.cache_manager import invalidate_all_sop_caches
-            invalidate_all_sop_caches()
-        except Exception as exc_cache_p4:
-            logger.warning("No se pudo invalidar caché tras conciliar_per4_con_recepcion_diaria: %s", exc_cache_p4)
             batch_count = len(batch)
             tallos_tot = int(df_agg["tallos"].sum())
             camas_unicas = 0
@@ -489,8 +483,8 @@ def guardar_recepcion_diaria_sqlite(
         try:
             from app.core.cache_manager import invalidate_all_sop_caches
             invalidate_all_sop_caches()
-        except Exception:
-            pass
+        except Exception as exc_cache_p4:
+            logger.warning("No se pudo invalidar caché tras guardar_recepcion_diaria_sqlite: %s", exc_cache_p4)
 
         return {
             "status": "success",
@@ -638,7 +632,7 @@ def recalcular_perfil_biologico_m09(db: Optional[Session] = None) -> Dict[str, A
             from app.core.cache_manager import invalidate_all_sop_caches
             invalidate_all_sop_caches()
         except Exception as exc_cache_p4:
-            logger.warning("No se pudo invalidar caché tras conciliar_per4_con_recepcion_diaria: %s", exc_cache_p4)
+            logger.warning("No se pudo invalidar caché tras recalcular_perfil_biologico_m09: %s", exc_cache_p4)
         return {"status": "success", "regimenes_actualizados": resultado_pesos}
 
     except Exception as e:
@@ -1068,7 +1062,7 @@ def importar_siembras_historicas_excel(
             from app.core.cache_manager import invalidate_all_sop_caches
             invalidate_all_sop_caches()
         except Exception as exc_cache_p4:
-            logger.warning("No se pudo invalidar caché tras conciliar_per4_con_recepcion_diaria: %s", exc_cache_p4)
+            logger.warning("No se pudo invalidar caché tras importar_siembras_historicas_excel: %s", exc_cache_p4)
 
         return {
             "status": "success",
