@@ -9,12 +9,14 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-corte-diario',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent],
   template: `
     @if (data(); as d) {
       <div class="apex-kpi-grid">
@@ -56,10 +58,14 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           <button type="button" [class.active]="tab() === 'temporadas'" (click)="tab.set('temporadas')">Producción por Temporadas &amp; Config</button>
         </div>
         <div class="tab-tools">
-          <label class="apex-btn" style="cursor:pointer;" title="Cargar reporte de Recepción Diaria (.xls / .xlsx)">
-            {{ uploadingRecep() ? 'Subiendo...' : '↑ Recepción Diaria' }}
-            <input type="file" accept=".xls,.xlsx" (change)="onRecepcionFile($event)" hidden [disabled]="uploadingRecep()" />
-          </label>
+          <app-excel-upload-btn
+            label="↑ Recepción Diaria"
+            busyLabel="Subiendo..."
+            tooltip="Cargar reporte de Recepción Diaria (.xls / .xlsx)"
+            confirmTitle="Confirmar carga de Recepción Diaria"
+            confirmSuffix="¿Procesar e integrar a SQLite?"
+            [busy]="uploadingRecep()"
+            (fileConfirmed)="onRecepcionFile($event)" />
           <select class="apex-select" [ngModel]="semanaSel()" (ngModelChange)="cambiarSemana($event)">
             @for (s of d.semanas; track s) {
               <option [value]="s">{{ fmtSem(s) }}</option>
@@ -521,42 +527,26 @@ export class CorteDiarioComponent implements OnInit {
     downloadCsv([hdr, ...body].join('\n'), `Corte_Diario_S${d.semana_target}.csv`, true);
   }
 
+  private readonly toast = inject(ToastService);
   readonly uploadingRecep = signal(false);
 
-  onRecepcionFile(ev: Event): void {
-    const inp = ev.target as HTMLInputElement;
-    const file = inp.files?.[0];
-    inp.value = '';
-    if (!file || this.uploadingRecep()) return;
+  onRecepcionFile(file: File): void {
+    if (this.uploadingRecep()) return;
     this.uploadingRecep.set(true);
-    this.api.previewExcelUpload(file).subscribe({
-      next: async (prev) => {
-        const hojas = (prev?.hojas || []).join(', ') || '1';
-        const ok = await this.modal.confirm({
-          title: 'Confirmar carga de Recepción Diaria',
-          message: `Archivo: ${prev?.archivo || file.name} (${prev?.tamano_kb ?? 0} KB · ${prev?.filas ?? 0} filas · Hojas: ${hojas}). ¿Procesar e integrar a SQLite?`,
-          confirmText: 'Cargar e integrar',
-        });
-        if (!ok) {
-          this.uploadingRecep.set(false);
-          return;
-        }
-        this.api.uploadRecepcionDiaria(file).subscribe({
-          next: (res) => {
-            this.uploadingRecep.set(false);
-            const reg = res?.resumen?.registros_procesados ?? 0;
-            this.setStatus(`Recepción integrada (${reg} registros)`);
-            this.cargar();
-          },
-          error: (err) => {
-            this.uploadingRecep.set(false);
-            this.setStatus(err?.error?.detail || 'Error al cargar recepción diaria', true);
-          },
-        });
+    this.api.uploadRecepcionDiaria(file).subscribe({
+      next: (res) => {
+        this.uploadingRecep.set(false);
+        const reg = res?.resumen?.registros_procesados ?? 0;
+        const msg = `Recepción integrada (${reg} registros)`;
+        this.setStatus(msg);
+        this.toast.success(msg);
+        this.cargar();
       },
       error: (err) => {
         this.uploadingRecep.set(false);
-        this.setStatus(err?.error?.detail || 'Archivo Excel inválido', true);
+        const msg = err?.error?.detail || 'Error al cargar recepción diaria';
+        this.setStatus(msg, true);
+        this.toast.error(msg);
       },
     });
   }

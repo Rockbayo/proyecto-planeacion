@@ -8,13 +8,14 @@ import { SopApiService } from '../../core/services/sop-api.service';
 import { chartTheme, crispTooltip, downloadBlob, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, isNum, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
-import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-actas',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent],
+  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, ExcelUploadBtnComponent],
   template: `
     @if (msg()) {
       <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
@@ -51,10 +52,15 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             @if (contraData()) {
               <button type="button" class="apex-btn primary" (click)="contraModal.set(true)">Ver Contrapropuesta</button>
             }
-            <label class="apex-btn" style="cursor:pointer;" title="Cargar Nuevo Plan Semanal (.xlsx / .xls)">
-              ↑ Cargar Plan Semanal
-              <input type="file" accept=".xlsx,.xls" (change)="onPlanFile($event)" hidden />
-            </label>
+            <app-excel-upload-btn
+              label="↑ Cargar Plan Semanal"
+              busyLabel="Procesando..."
+              tooltip="Cargar Nuevo Plan Semanal (.xlsx / .xls)"
+              confirmTitle="Confirmar carga de Plan Semanal"
+              confirmSuffix="¿Generar contrapropuesta?"
+              confirmText="Procesar plan"
+              [busy]="busy()"
+              (fileConfirmed)="onUploadPlan($event)" />
           </div>
         }
       </div>
@@ -402,7 +408,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 })
 export class ActasComponent implements OnInit {
   private readonly api = inject(SopApiService);
-  private readonly modal = inject(ConfirmModalService);
+  private readonly toast = inject(ToastService);
   readonly data = signal<any>(null);
   readonly tab = signal<'plan' | 'mva'>('plan');
   readonly grafHorizonte = signal<'actual' | 'todo'>('actual');
@@ -637,12 +643,25 @@ export class ActasComponent implements OnInit {
     this.load$.next();
   }
 
-  onPlanFile(ev: Event): void {
-    const inp = ev.target as HTMLInputElement;
-    const file = inp.files?.[0];
-    inp.value = '';
-    if (!file || this.busy()) return;
-    this.onUploadPlan(file);
+  onUploadPlan(file: File): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.setStatus('Procesando ' + file.name + '...');
+    this.api.uploadActasPlan(file).subscribe({
+      next: res => {
+        this.busy.set(false);
+        this.contraData.set(res);
+        this.contraModal.set(true);
+        this.setStatus('Contrapropuesta generada');
+        this.toast.success('Contrapropuesta generada para ' + file.name);
+      },
+      error: (err) => {
+        this.busy.set(false);
+        const msg = err?.error?.detail || 'Error procesando archivo';
+        this.setStatus(msg, true);
+        this.toast.error(msg);
+      },
+    });
   }
 
   focusNextInput(ev: Event): void {
@@ -661,39 +680,7 @@ export class ActasComponent implements OnInit {
     this.msg.set(text);
   }
 
-  onUploadPlan(file: File): void {
-    this.busy.set(true);
-    this.setStatus('Previsualizando ' + file.name + '...');
-    this.api.previewExcelUpload(file).subscribe({
-      next: async (prev) => {
-        const hojas = (prev?.hojas || []).join(', ') || '1';
-        const ok = await this.modal.confirm({
-          title: 'Confirmar carga de Plan Semanal',
-          message: `Archivo: ${prev?.archivo || file.name} (${prev?.tamano_kb ?? 0} KB · ${prev?.filas ?? 0} filas · Hojas: ${hojas}). ¿Generar contrapropuesta?`,
-          confirmText: 'Procesar plan',
-        });
-        if (!ok) {
-          this.busy.set(false);
-          this.setStatus('');
-          return;
-        }
-        this.setStatus('Procesando ' + file.name + '...');
-        this.api.uploadActasPlan(file).subscribe({
-          next: res => {
-            this.busy.set(false);
-            this.contraData.set(res);
-            this.contraModal.set(true);
-            this.setStatus('Contrapropuesta generada');
-          },
-          error: (err) => { this.busy.set(false); this.setStatus(err?.error?.detail || 'Error procesando archivo', true); },
-        });
-      },
-      error: (err) => {
-        this.busy.set(false);
-        this.setStatus(err?.error?.detail || 'Archivo Excel inválido', true);
-      },
-    });
-  }
+
 
   descargarContrapropuestaExcel(): void {
     this.api.exportarContrapropuestaExcel().subscribe({
