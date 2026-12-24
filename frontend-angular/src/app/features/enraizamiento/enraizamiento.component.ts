@@ -654,37 +654,27 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
       }
     }
-    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .enr-card-flex {
       display: flex; flex-direction: column; gap: 10px;
       flex: 1; min-height: 0;
     }
     app-ibcs-chart-wrapper { flex-shrink: 0; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: clamp(280px, 44dvh, 540px); display: flex; flex-direction: column; }
+    .full-card { min-height: clamp(280px, 44dvh, 540px); }
     @media (max-width: 960px) {
       :host { height: auto; max-height: none; overflow: visible; }
       .enr-card-flex { overflow: visible; }
       .full-card { min-height: 340px; max-height: 68vh; }
     }
     .scroll-body {
-      flex: 1; min-height: 0; overflow: auto;
       border: 1px solid var(--border-subtle); border-radius: 8px;
       scrollbar-gutter: stable;
-      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
-    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
-    .compact-tbl th, .compact-tbl td { padding: 5px 6px; font-size: 11.5px; white-space: nowrap; }
+    .compact-tbl th, .compact-tbl td { padding: 5px 6px; font-size: 11.5px; }
     .compact-tbl td.num, .compact-tbl th.num { font-variant-numeric: tabular-nums; }
     .compact-tbl th.sem-col, .compact-tbl td.sem-col { padding-left: 12px; }
     .estado-cell { max-width: 155px; overflow: hidden; text-overflow: ellipsis; }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .head-tools {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      .apex-toggle { margin-right: 2px; }
-    }
+    .head-tools .apex-toggle { margin-right: 2px; }
     .tool-group {
       display: inline-flex; align-items: center; border: 1px solid var(--border-subtle);
       border-radius: 8px; overflow: hidden; background: var(--bg-subtle);

@@ -451,21 +451,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
     .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1; min-height: 0; }
     .toolbar-card { padding: clamp(6px, 0.8dvh, 8px) 14px; flex-shrink: 0; }
     .fld-inline {
       display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
     }
     .full-card {
-      padding: clamp(8px, 1dvh, 10px) 14px; display: flex; flex-direction: column;
-      flex: 1; min-height: clamp(260px, 40dvh, 520px);
+      min-height: clamp(260px, 40dvh, 520px);
       @media (max-width: 960px) { height: auto; max-height: 70vh; }
     }
-    .auto-card { padding: 10px 14px; }
     .scroll-body {
       flex: 1; min-height: 0; overflow-y: auto;
       thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }

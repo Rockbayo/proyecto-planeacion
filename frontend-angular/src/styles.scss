@@ -52,6 +52,13 @@ div[style*="z-index: 9999999"] {
   background: var(--danger-bg);
   color: var(--danger-text);
   border: 1px solid var(--danger-border);
+
+  &.warn {
+    background: color-mix(in srgb, var(--tp-state-warn) 11%, transparent);
+    border-color: color-mix(in srgb, var(--tp-state-warn) 42%, transparent);
+    color: var(--apex-fg);
+    font-weight: 500;
+  }
 }
 
 .apex-card {
@@ -183,6 +190,23 @@ div[style*="z-index: 9999999"] {
       background: var(--btn-ghost-hover-bg);
       color: var(--text-primary);
     }
+  }
+
+  &.danger,
+  &.apex-btn-danger {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+    border-color: var(--danger-border);
+
+    &:hover:not(:disabled) {
+      filter: brightness(0.96);
+    }
+  }
+
+  &.sm {
+    height: calc(var(--apex-ctrl-h) - 4px);
+    padding: 0 8px;
+    font-size: 11px;
   }
 }
 
@@ -465,6 +489,54 @@ input[type="number"].apex-cell-input,
   thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
 }
 .auto-card .scroll-body { max-height: 55vh; }
+.full-card {
+  padding: clamp(10px, 1dvh, 14px) clamp(12px, 1.1vw, 16px);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.auto-card {
+  padding: clamp(10px, 1dvh, 14px) clamp(12px, 1.1vw, 16px);
+  display: flex;
+  flex-direction: column;
+}
+.cat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.card-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.card-sub {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.tab-meta {
+  font-size: 11.5px;
+  color: var(--apex-muted-fg);
+  strong { color: var(--apex-fg); font-weight: 600; }
+}
+.apex-input {
+  height: var(--apex-ctrl-h);
+  background: var(--bg-subtle);
+  border: 1px solid var(--apex-border);
+  color: var(--apex-fg);
+  border-radius: 7px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: clamp(11px, 1.35dvh, 12px);
+  &:focus { outline: none; border-color: var(--apex-primary); }
+  &::placeholder { color: var(--apex-muted-fg); opacity: 0.65; }
+}
 .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
 .apex-select {
   height: var(--apex-ctrl-h) !important;

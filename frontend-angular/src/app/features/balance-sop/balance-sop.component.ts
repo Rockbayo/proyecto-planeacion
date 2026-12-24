@@ -294,18 +294,6 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
-    .subtabs-bar {
-      display: flex; gap: 18px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 6px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
     .bal-top-chart { flex: 1 1 0; height: auto; min-height: 185px; }
     .ibcs-strip-card { margin-top: 0; padding: 10px 14px; flex: 1 1 0; display: flex; flex-direction: column; min-height: 185px; }
     .ibcs-head {
@@ -318,22 +306,16 @@ import { TransposedBalanceTableComponent } from '../../shared/transposed-balance
     .ibcs-chart { width: 100%; flex: 1; min-height: 120px; }
     .section-gap { flex-shrink: 0; }
     .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: clamp(260px, 42dvh, 520px); display: flex; flex-direction: column; }
+    .full-card { min-height: clamp(260px, 42dvh, 520px); }
     @media (max-width: 960px) {
       :host, .bal-flex, .full-card { height: auto; overflow: visible; }
       .scroll-body { max-height: 62vh; }
     }
-    .scroll-body { flex: 1; min-height: 0; overflow: auto; thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; } }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .rng-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
     .tpl-drop {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
       border: 1px dashed var(--apex-border); border-radius: 10px; padding: 24px;
     }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .ref-col-head {
       background: color-mix(in srgb, var(--tp-brand-primary) 12%, transparent);
       color: var(--apex-primary);
