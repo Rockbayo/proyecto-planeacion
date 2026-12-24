@@ -110,86 +110,110 @@ import { ToastService } from '../../shared/toast/toast.service';
               [options]="analisisChart()"
               [height]="0" />
 
-            <div class="apex-card auto-card">
-              <div class="cat-head u-mb-6">
-                <h3 class="card-title">Resumen Consolidado por Tipo de Flor ({{ fmtSem(d.analisis?.sem_desde) }} → {{ fmtSem(d.analisis?.sem_hasta) }})</h3>
-                <div class="u-flex-row">
-                  <label class="gabela-lbl">
-                    Gabela riesgo (%):
-                    <input
-                      type="number"
-                      min="0"
-                      max="15"
-                      step="0.5"
-                      class="apex-input gabela-inp"
-                      [value]="gabelaPct()"
-                      (input)="setGabela($event)" />
-                  </label>
+            <div class="apex-grid-2" style="align-items: stretch;">
+              <div class="apex-card auto-card">
+                <div class="cat-head u-mb-6">
+                  <h3 class="card-title">Resumen por Tipo de Flor ({{ fmtSem(d.analisis?.sem_desde) }} → {{ fmtSem(d.analisis?.sem_hasta) }})</h3>
+                </div>
+                <div class="apex-table-wrap scroll-body">
+                  <table class="apex-table compact-tbl">
+                    <thead>
+                      <tr>
+                        <th>Flor</th><th class="num">Ciclos</th><th class="num">Plantas</th>
+                        <th class="num">Tallos</th><th style="min-width: 130px;">Aprovechamiento</th>
+                        <th class="num">Inicio</th><th class="num">Pico</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (r of d.analisis?.resumen_flor || []; track r.flor) {
+                        <tr
+                          class="click-row"
+                          tabindex="0"
+                          [class.sel-row]="florFiltro() === r.flor"
+                          (click)="toggleFlorAnalisis(r.flor)"
+                          (keydown.enter)="toggleFlorAnalisis(r.flor)"
+                          (keydown.space)="$event.preventDefault(); toggleFlorAnalisis(r.flor)">
+                          <td><strong>{{ r.flor }}</strong></td>
+                          <td class="num">{{ fmtInt(r.ciclos) }}</td>
+                          <td class="num">{{ fmtInt(r.plantas) }}</td>
+                          <td class="num">{{ fmtInt(r.tallos) }}</td>
+                          <td>
+                            <div class="aprov-bar-wrap">
+                              <div class="aprov-track"><div class="aprov-fill" [style.width.%]="Math.min(100, r.aprov_pct)"></div></div>
+                              <strong>{{ fmtDec1(r.aprov_pct) }}%</strong>
+                            </div>
+                          </td>
+                          <td class="num">{{ fmtInt(r.dia_inicio) }} d</td>
+                          <td class="num"><strong>{{ fmtInt(r.dia_pico) }} d</strong></td>
+                        </tr>
+                      }
+                    </tbody>
+                    <tfoot>
+                      <tr class="tot-row click-row" (click)="setFlor('')">
+                        <td><strong>TOTAL / PROM.</strong></td>
+                        <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.ciclos) }}</strong></td>
+                        <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.plantas) }}</strong></td>
+                        <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.tallos) }}</strong></td>
+                        <td>
+                          <div class="aprov-bar-wrap">
+                            <div class="aprov-track"><div class="aprov-fill" [style.width.%]="Math.min(100, d.analisis?.kpis?.aprov_pct || 0)"></div></div>
+                            <strong>{{ fmtDec1(d.analisis?.kpis?.aprov_pct) }}%</strong>
+                          </div>
+                        </td>
+                        <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.dia_inicio) }} d</strong></td>
+                        <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.dia_pico) }} d</strong></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+
+              <div class="apex-card auto-card">
+                <div class="cat-head u-mb-6 u-flex-row">
+                  <div>
+                    <h3 class="card-title">Parámetros S&amp;OP para Planeación (Últimas 52 sem.)</h3>
+                    @if (d.analisis?.sop_planeacion_52w; as sp) {
+                      <p class="card-sub">{{ fmtSem(sp.sem_desde) }} → {{ fmtSem(sp.sem_hasta) }} · {{ fmtInt(sp.lotes) }} lotes (fijo, independiente del filtro)</p>
+                    }
+                  </div>
                   <button type="button" class="apex-btn" (click)="copiarPlanParaExcel()" title="Copiar matriz CU / DA / NV para pegar en B2:D4 de la plantilla de Planeación">
                     {{ copiadoPlanMsg() || 'Copiar para Excel' }}
                   </button>
                 </div>
-              </div>
-              <div class="apex-table-wrap scroll-body">
-                <table class="apex-table compact-tbl">
-                  <thead>
-                    <tr>
-                      <th>Flor</th><th class="num">Ciclos</th><th class="num">Plantas</th>
-                      <th class="num">Tallos</th><th style="min-width: 110px;">Aprovechamiento</th>
-                      <th class="num">Inicio</th><th class="num">Pico</th>
-                      <th class="num">C. Exacto</th><th class="num">C. Trab.</th>
-                      <th class="num" title="Productividad real (tallos por m²)">Prod. Real</th><th class="num" title="Productividad con gabela de riesgo aplicada">c/ Gabela (-{{ fmtDec1(gabelaPct()) }}%)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (r of d.analisis?.resumen_flor || []; track r.flor) {
-                      <tr
-                        class="click-row"
-                        tabindex="0"
-                        [class.sel-row]="florFiltro() === r.flor"
-                        (click)="toggleFlorAnalisis(r.flor)"
-                        (keydown.enter)="toggleFlorAnalisis(r.flor)"
-                        (keydown.space)="$event.preventDefault(); toggleFlorAnalisis(r.flor)">
-                        <td><strong>{{ r.flor }}</strong></td>
-                        <td class="num">{{ fmtInt(r.ciclos) }}</td>
-                        <td class="num">{{ fmtInt(r.plantas) }}</td>
-                        <td class="num">{{ fmtInt(r.tallos) }}</td>
-                        <td>
-                          <div class="aprov-bar-wrap">
-                            <div class="aprov-track"><div class="aprov-fill" [style.width.%]="Math.min(100, r.aprov_pct)"></div></div>
-                            <strong>{{ fmtDec1(r.aprov_pct) }}%</strong>
-                          </div>
-                        </td>
-                        <td class="num">{{ fmtInt(r.dia_inicio) }} d</td>
-                        <td class="num">{{ fmtInt(r.dia_pico) }} d</td>
-                        <td class="num">{{ fmtDec1(r.ciclo_exacto_sem) }} s</td>
-                        <td class="num">{{ fmtDec1(r.ciclo_trabajado_sem) }} s</td>
-                        <td class="num">{{ fmtDec1(r.prod_real_tm2) }}</td>
-                        <td class="num"><strong>{{ fmtDec1(prodConGabela(r.prod_real_tm2)) }}</strong></td>
+                <div class="apex-table-wrap scroll-body">
+                  <table class="apex-table compact-tbl">
+                    <thead>
+                      <tr>
+                        <th>Parámetro</th>
+                        <th class="num">CU (Cushion)</th>
+                        <th class="num">DA (Daisy)</th>
+                        <th class="num">NV (Novelty)</th>
                       </tr>
-                    }
-                  </tbody>
-                  <tfoot>
-                    <tr class="tot-row click-row" (click)="setFlor('')">
-                      <td><strong>TOTAL / PROMEDIO</strong></td>
-                      <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.ciclos) }}</strong></td>
-                      <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.plantas) }}</strong></td>
-                      <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.tallos) }}</strong></td>
-                      <td>
-                        <div class="aprov-bar-wrap">
-                          <div class="aprov-track"><div class="aprov-fill" [style.width.%]="Math.min(100, d.analisis?.kpis?.aprov_pct || 0)"></div></div>
-                          <strong>{{ fmtDec1(d.analisis?.kpis?.aprov_pct) }}%</strong>
-                        </div>
-                      </td>
-                      <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.dia_inicio) }} d</strong></td>
-                      <td class="num"><strong>{{ fmtInt(d.analisis?.kpis?.dia_pico) }} d</strong></td>
-                      <td class="num"><strong>{{ fmtDec1(resumenTotales().cicloExacto) }} s</strong></td>
-                      <td class="num"><strong>{{ fmtDec1(resumenTotales().cicloTrab) }} s</strong></td>
-                      <td class="num"><strong>{{ fmtDec1(resumenTotales().prodReal) }}</strong></td>
-                      <td class="num"><strong>{{ fmtDec1(prodConGabela(resumenTotales().prodReal)) }}</strong></td>
-                    </tr>
-                  </tfoot>
-                </table>
+                    </thead>
+                    <tbody>
+                      @if (planSinoDatos(); as ps) {
+                        <tr>
+                          <td><strong>Ciclo Exacto (sem)</strong></td>
+                          <td class="num">{{ ps.cu ? fmtDec1(ps.cu.ciclo_exacto_sem) : '-' }}</td>
+                          <td class="num">{{ ps.da ? fmtDec1(ps.da.ciclo_exacto_sem) : '-' }}</td>
+                          <td class="num">{{ ps.nv ? fmtDec1(ps.nv.ciclo_exacto_sem) : '-' }}</td>
+                        </tr>
+                        <tr>
+                          <td><strong>Ciclo Trabajado (sem)</strong></td>
+                          <td class="num">{{ ps.cu ? fmtDec1(ps.cu.ciclo_trabajado_sem) : '-' }}</td>
+                          <td class="num">{{ ps.da ? fmtDec1(ps.da.ciclo_trabajado_sem) : '-' }}</td>
+                          <td class="num">{{ ps.nv ? fmtDec1(ps.nv.ciclo_trabajado_sem) : '-' }}</td>
+                        </tr>
+                        <tr class="tot-row">
+                          <td><strong>Productividad (t/m²/ciclo)</strong></td>
+                          <td class="num"><strong>{{ ps.cu ? fmtDec1(ps.cu.prod_real_tm2) : '-' }}</strong></td>
+                          <td class="num"><strong>{{ ps.da ? fmtDec1(ps.da.prod_real_tm2) : '-' }}</strong></td>
+                          <td class="num"><strong>{{ ps.nv ? fmtDec1(ps.nv.prod_real_tm2) : '-' }}</strong></td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
@@ -871,55 +895,23 @@ export class CurvasComponent implements OnInit {
   }
 
   readonly copiadoPlanMsg = signal('');
-  readonly gabelaPct = signal(3.0);
 
   readonly planSinoDatos = computed(() => {
-    const rows: any[] = this.data()?.analisis?.resumen_flor || [];
-    const factor = Math.max(0, 1 - this.gabelaPct() / 100);
+    const rows: any[] = this.data()?.analisis?.sop_planeacion_52w?.resumen_flor || [];
     const pick = (name: string) => {
       const r = rows.find((x: any) => String(x.flor || '').toLowerCase() === name);
       if (!r) return null;
-      const real = Number(r.prod_real_tm2 || 0);
       return {
         ciclo_exacto_sem: Number(r.ciclo_exacto_sem || 0),
         ciclo_trabajado_sem: Number(r.ciclo_trabajado_sem || 0),
-        prod_real_tm2: real,
-        prod_gabela: Math.round(real * factor * 10) / 10,
+        prod_real_tm2: Number(r.prod_real_tm2 || 0),
       };
     };
     return { cu: pick('cushion'), da: pick('daisy'), nv: pick('novelty') };
   });
 
-  readonly resumenTotales = computed(() => {
-    const rows: any[] = this.data()?.analisis?.resumen_flor || [];
-    const totCiclos = rows.reduce((s, r) => s + Number(r.ciclos || 0), 0);
-    const totTallos = rows.reduce((s, r) => s + Number(r.tallos || 0), 0);
-    const totArea = rows.reduce((s, r) => s + Number(r.area_m2 || 0), 0);
-    const cicloExacto = totCiclos > 0
-      ? rows.reduce((s, r) => s + Number(r.ciclo_exacto_sem || 0) * Number(r.ciclos || 0), 0) / totCiclos
-      : 0;
-    const cicloTrab = totCiclos > 0
-      ? rows.reduce((s, r) => s + Number(r.ciclo_trabajado_sem || 0) * Number(r.ciclos || 0), 0) / totCiclos
-      : 0;
-    return {
-      cicloExacto,
-      cicloTrab,
-      prodReal: totArea > 0 ? totTallos / totArea : 0,
-    };
-  });
-
-  prodConGabela(real: any): number {
-    const factor = Math.max(0, 1 - this.gabelaPct() / 100);
-    return Math.round(Number(real || 0) * factor * 10) / 10;
-  }
-
-  setGabela(ev: Event): void {
-    const val = Number((ev.target as HTMLInputElement).value);
-    this.gabelaPct.set(Number.isFinite(val) ? Math.min(15, Math.max(0, val)) : 0);
-  }
-
   copiarPlanParaExcel(): void {
-    const rows: any[] = this.data()?.analisis?.resumen_flor || [];
+    const rows: any[] = this.data()?.analisis?.sop_planeacion_52w?.resumen_flor || [];
     const ps = this.planSinoDatos();
     const fmt = (n: number | undefined) => (n !== undefined ? n.toFixed(1) : '');
     const esCrisantemo = rows.length === 0 || rows.every((r: any) => ['cushion', 'daisy', 'novelty'].includes(String(r.flor || '').toLowerCase()));
@@ -929,15 +921,14 @@ export class CurvasComponent implements OnInit {
         ['', 'CU', 'DA', 'NV'].join('\t'),
         ['CICLO EXACTO', fmt(ps.cu?.ciclo_exacto_sem), fmt(ps.da?.ciclo_exacto_sem), fmt(ps.nv?.ciclo_exacto_sem)].join('\t'),
         ['CICLO TRABAJADO', fmt(ps.cu?.ciclo_trabajado_sem), fmt(ps.da?.ciclo_trabajado_sem), fmt(ps.nv?.ciclo_trabajado_sem)].join('\t'),
-        ['PRODUCTIVIDAD (m²-Invernadero/ciclo)', fmt(ps.cu?.prod_gabela), fmt(ps.da?.prod_gabela), fmt(ps.nv?.prod_gabela)].join('\t'),
+        ['PRODUCTIVIDAD (m²-Invernadero/ciclo)', fmt(ps.cu?.prod_real_tm2), fmt(ps.da?.prod_real_tm2), fmt(ps.nv?.prod_real_tm2)].join('\t'),
       ].join('\n');
     } else {
-      const factor = Math.max(0, 1 - this.gabelaPct() / 100);
       tsv = [
         ['', ...rows.map((r: any) => String(r.flor || '').toUpperCase())].join('\t'),
         ['CICLO EXACTO', ...rows.map((r: any) => fmt(Number(r.ciclo_exacto_sem || 0)))].join('\t'),
         ['CICLO TRABAJADO', ...rows.map((r: any) => fmt(Number(r.ciclo_trabajado_sem || 0)))].join('\t'),
-        ['PRODUCTIVIDAD (m²-Invernadero/ciclo)', ...rows.map((r: any) => fmt(Math.round(Number(r.prod_real_tm2 || 0) * factor * 10) / 10))].join('\t'),
+        ['PRODUCTIVIDAD (m²-Invernadero/ciclo)', ...rows.map((r: any) => fmt(Number(r.prod_real_tm2 || 0)))].join('\t'),
       ].join('\n');
     }
     copyTextToClipboard(tsv).then((ok) => {

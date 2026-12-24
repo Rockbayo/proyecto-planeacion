@@ -237,6 +237,7 @@ def get_curvas(
     from app.services.forecast_service import calcular_curvas_dinamicas
     from app.services.curvas_service import obtener_historico_curvas_df
     from app.services.variedades_inv_service import obtener_sabanas_labores_semanales
+    from app.services.capacidad_finita_service import DIAS_PREPARACION_CAMA
 
     ckey = (str(flor or ""), str(q or ""), str(sem_desde or ""), str(sem_hasta or ""))
     now = time.monotonic()
@@ -321,10 +322,6 @@ def get_curvas(
             # Predeterminado: último mes (últimas 4 semanas registradas)
             sh = semanas_disp[-1]
             sd = semanas_disp[-4] if len(semanas_disp) >= 4 else semanas_disp[0]
-        if sd:
-            df_h = df_h[df_h["_sem"].notna() & (df_h["_sem"] >= sd)]
-        if sh:
-            df_h = df_h[df_h["_sem"].notna() & (df_h["_sem"] <= sh)]
 
         cortes_cols = [f"Corte {i}" for i in range(1, 16) if f"Corte {i}" in df_h.columns]
         for cc in cortes_cols:
@@ -344,6 +341,49 @@ def get_curvas(
         else:
             df_h["_d_pico"] = df_h["_d_ini"]
 
+        def _build_resumen_flor(df_sub: pd.DataFrame) -> list[dict]:
+            out = []
+            for fl_name in sorted(df_sub["_flor"].unique().tolist()):
+                if fl_name == "Otro":
+                    continue
+                sub = df_sub[df_sub["_flor"] == fl_name]
+                pl = int(round(sub["NumeroPlantas"].sum()))
+                tl = int(round(sub["_tallos"].sum()))
+                sub_area = sub[sub["_area_m2"] > 0]
+                area_m2 = round(float(sub_area["_area_m2"].sum()), 1)
+                tl_area = float(sub_area["_tallos"].sum())
+                d_ini_mean = float(sub["_d_ini"].mean()) if sub["_d_ini"].notna().any() else 74.0
+                ciclo_trab_dias = sum(var_ciclo_map.get(str(vn), 84) for vn in sub["Variedad"]) / max(1, len(sub))
+                out.append({
+                    "flor": fl_name,
+                    "ciclos": int(len(sub)),
+                    "plantas": pl,
+                    "tallos": tl,
+                    "area_m2": area_m2,
+                    "prod_real_tm2": round((tl_area / area_m2) if area_m2 > 0 else 0.0, 1),
+                    "aprov_pct": round((tl / pl * 100.0) if pl > 0 else 0.0, 1),
+                    "dia_inicio": int(round(sub["_d_ini"].mean())) if sub["_d_ini"].notna().any() else 0,
+                    "dia_pico": int(round(sub["_d_pico"].mean())) if sub["_d_pico"].notna().any() else 0,
+                    "ciclo_exacto_sem": round((d_ini_mean + 14.0 + DIAS_PREPARACION_CAMA) / 7.0, 2),
+                    "ciclo_trabajado_sem": round(ciclo_trab_dias / 7.0, 2),
+                })
+            return out
+
+        sem_52_desde = (semanas_disp[-52] if len(semanas_disp) >= 52 else semanas_disp[0]) if semanas_disp else ""
+        sem_52_hasta = semanas_disp[-1] if semanas_disp else ""
+        df_52w = df_h[df_h["_sem"].notna() & (df_h["_sem"] >= sem_52_desde)] if sem_52_desde else df_h.iloc[0:0]
+        sop_planeacion_52w = {
+            "sem_desde": sem_52_desde,
+            "sem_hasta": sem_52_hasta,
+            "lotes": int(len(df_52w)),
+            "resumen_flor": _build_resumen_flor(df_52w),
+        }
+
+        if sd:
+            df_h = df_h[df_h["_sem"].notna() & (df_h["_sem"] >= sd)]
+        if sh:
+            df_h = df_h[df_h["_sem"].notna() & (df_h["_sem"] <= sh)]
+
         tot_ciclos = int(len(df_h))
         tot_plantas = int(round(df_h["NumeroPlantas"].sum()))
         tot_tallos = int(round(df_h["_tallos"].sum()))
@@ -351,29 +391,7 @@ def get_curvas(
         d_ini_glob = int(round(df_h["_d_ini"].mean())) if df_h["_d_ini"].notna().any() else 0
         d_pico_glob = int(round(df_h["_d_pico"].mean())) if df_h["_d_pico"].notna().any() else 0
 
-        resumen_flor = []
-        for fl_name in sorted(df_h["_flor"].unique().tolist()):
-            if fl_name == "Otro":
-                continue
-            sub = df_h[df_h["_flor"] == fl_name]
-            pl = int(round(sub["NumeroPlantas"].sum()))
-            tl = int(round(sub["_tallos"].sum()))
-            area_m2 = round(float(sub["_area_m2"].sum()), 1)
-            d_ini_mean = float(sub["_d_ini"].mean()) if sub["_d_ini"].notna().any() else 74.0
-            ciclo_trab_dias = sum(var_ciclo_map.get(str(vn), 84) for vn in sub["Variedad"]) / max(1, len(sub))
-            resumen_flor.append({
-                "flor": fl_name,
-                "ciclos": int(len(sub)),
-                "plantas": pl,
-                "tallos": tl,
-                "area_m2": area_m2,
-                "prod_real_tm2": round((tl / area_m2) if area_m2 > 0 else 0.0, 1),
-                "aprov_pct": round((tl / pl * 100.0) if pl > 0 else 0.0, 1),
-                "dia_inicio": int(round(sub["_d_ini"].mean())) if sub["_d_ini"].notna().any() else 0,
-                "dia_pico": int(round(sub["_d_pico"].mean())) if sub["_d_pico"].notna().any() else 0,
-                "ciclo_exacto_sem": round((d_ini_mean + 14.0) / 7.0, 2),
-                "ciclo_trabajado_sem": round(ciclo_trab_dias / 7.0, 2),
-            })
+        resumen_flor = _build_resumen_flor(df_h)
 
         # Curvas suavizadas por el modelo de calibración agrupadas por Flor y alineadas desde su Día Inicio promedio
         vars_periodo = set(df_h["Variedad"].dropna().astype(str).tolist())
@@ -437,6 +455,7 @@ def get_curvas(
                 "dia_pico": d_pico_glob,
             },
             "resumen_flor": resumen_flor,
+            "sop_planeacion_52w": sop_planeacion_52w,
             "resumen_variedad": resumen_variedad,
             "dias_eje": dias_eje,
             "curvas_flor": curvas_flor,
