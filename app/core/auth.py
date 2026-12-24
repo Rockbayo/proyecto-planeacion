@@ -14,11 +14,13 @@ from sqlalchemy.orm import Session
 from app.models.models import Usuario, RolUsuario, RolPermiso
 
 logger = logging.getLogger(__name__)
-_TOKEN_SECRET = (
-    os.environ.get("SOP_AUTH_SECRET")
-    or os.environ.get("INGOR_AUTH_SECRET")
-    or "planning-sop-v2-enterprise-secret-2026"
-).encode("utf-8")
+_RAW_SECRET = os.environ.get("SOP_AUTH_SECRET") or os.environ.get("INGOR_AUTH_SECRET")
+if not _RAW_SECRET:
+    if os.environ.get("SOP_ENV", "").strip().lower() in ("prod", "production"):
+        raise RuntimeError("SOP_AUTH_SECRET es obligatorio en entornos de producción.")
+    logger.warning("SOP_AUTH_SECRET no configurado; usando clave de desarrollo local.")
+    _RAW_SECRET = "planning-sop-v2-enterprise-secret-2026"
+_TOKEN_SECRET = _RAW_SECRET.encode("utf-8")
 
 _SESSION_LOCK = threading.Lock()
 _SESSION_JTI_CACHE: dict[str, str | None] = {}

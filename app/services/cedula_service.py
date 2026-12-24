@@ -109,8 +109,14 @@ def obtener_cedulas_inventario_vivo(
         JOIN ubicaciones u ON s.ubicacion_id = u.id
         JOIN variedades v ON s.variedad_id = v.id
         LEFT JOIN maestro_camas_fisicas mc
-          ON mc.bloque = PRINTF('%02d', CAST(REPLACE(u.bloque, '.0', '') AS INTEGER))
-         AND mc.cama = CAST(REPLACE(u.cama, '.0', '') AS INTEGER)
+          ON mc.bloque = CASE
+              WHEN LENGTH(TRIM(REPLACE(u.bloque, '.0', ''))) = 1 THEN '0' || TRIM(REPLACE(u.bloque, '.0', ''))
+              ELSE UPPER(TRIM(REPLACE(u.bloque, '.0', '')))
+          END
+         AND mc.cama = CASE
+              WHEN TRIM(REPLACE(u.cama, '.0', '')) GLOB '[0-9]*' THEN CAST(TRIM(REPLACE(u.cama, '.0', '')) AS INTEGER)
+              ELSE -1
+          END
          AND UPPER(TRIM(mc.lado)) = UPPER(TRIM(u.lado))
         WHERE s.estado = 'EN_PRODUCCION'
         ORDER BY u.bloque, nave, u.lado, u.cama

@@ -14,14 +14,14 @@ from app.services.clima_service import obtener_clima_semanal_sede
 from app.services.ocupacion_service import obtener_resumen_maestro_camas
 
 logger = logging.getLogger("sop.api")
-_CURRENT_ACTOR: ContextVar[dict] = ContextVar("_CURRENT_ACTOR", default={"username": "admin", "nombre": "Administrador S&OP", "rol": "Administrador"})
+_CURRENT_ACTOR: ContextVar[dict] = ContextVar("_CURRENT_ACTOR", default={"username": "system", "nombre": "Sistema S&OP", "rol": "Sistema"})
 
 def _current_actor() -> tuple[str, str, str]:
     u = _CURRENT_ACTOR.get()
     return (
-        str(u.get("username") or "admin"),
-        str(u.get("nombre") or "Administrador S&OP"),
-        str(u.get("rol") or "Administrador"),
+        str(u.get("username") or "system"),
+        str(u.get("nombre") or "Sistema S&OP"),
+        str(u.get("rol") or "Sistema"),
     )
 
 

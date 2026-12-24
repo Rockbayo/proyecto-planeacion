@@ -306,10 +306,10 @@ def existe_ingesta_sha256(modulo: str, sha256: str) -> dict | None:
 
 
 def registrar_ingesta_manifest(modulo: str, filename: str, sha256: str, filas_procesadas: int, uploaded_at: str | None = None) -> str:
-    """Registra una ingesta exitosa en ingestas_manifest y retorna la marca temporal."""
-    from datetime import datetime
+    """Registra una ingesta exitosa en ingestas_manifest y retorna la marca temporal UTC."""
+    from datetime import datetime, timezone
     from sqlalchemy import text
-    ts = uploaded_at or datetime.now().strftime("%Y-%m-%d %H:%M")
+    ts = uploaded_at or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     with engine.begin() as conn:
         conn.execute(
             text(

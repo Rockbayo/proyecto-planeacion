@@ -15,6 +15,8 @@ def test_usuarios_rbac_kpis_y_cache():
 
         assert "kpis" in res
         assert res["kpis"]["total_cuentas"] == len(res["usuarios"])
+        assert res["kpis"]["cuentas_activas"] <= res["kpis"]["total_cuentas"]
+        assert res["kpis"]["roles_count"] == len(res["roles"])
         assert "roles_asignables" in res
 
         t0 = time.perf_counter()
@@ -22,6 +24,16 @@ def test_usuarios_rbac_kpis_y_cache():
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         json.dumps(res2, allow_nan=False)
         assert elapsed_ms < 25.0
+
+        # Prueba negativa: actualizar usuario inexistente debe lanzar 404
+        from fastapi import HTTPException
+        from api.routers.admin_router import patch_parametrizacion_usuario
+        not_found = False
+        try:
+            patch_parametrizacion_usuario(999999, {"activo": False}, db=db)
+        except HTTPException as exc:
+            not_found = exc.status_code == 404
+        assert not_found is True
     finally:
         invalidate_all_sop_caches()
         db.close()

@@ -171,7 +171,7 @@ def obtener_sabanas_labores_semanales(db, semana_target: int, anio_target: int) 
     2. Programa Arranques Semanal Jardines de Chía:
        - Columnas: Bloque, Cama, Lado, Variedad, . (conteo 1), Fecha Erradicación (en blanco para registro en campo).
     """
-    df_inv = obtener_variedades_base()
+    df_inv = obtener_variedades_base(db=db)
     inv_dict = {}
     if not df_inv.empty and "Variedad" in df_inv.columns:
         inv_dict = df_inv.set_index(df_inv["Variedad"].astype(str).str.strip().str.lower()).to_dict("index")

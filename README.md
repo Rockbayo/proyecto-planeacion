@@ -133,16 +133,16 @@ graph TD
 Los reportes formales de validación, logs de ejecución y evidencias gráficas en alta definición se encuentran resguardados en `docs/auditoria/`:
 
 - **Bloque Funcional 1 (M01 a M04):**
-  * Especificación Técnica: [E2E_Bloque1_M01_a_M04_Funcional.md](file:///c:/Users/oscar.robayo/Proyecto_planeacion/docs/auditoria/E2E_Bloque1_M01_a_M04_Funcional.md)
-  * Evidencia Documental: [E2E_Bloque1_M01_a_M04_Evidencia.pdf](file:///c:/Users/oscar.robayo/Proyecto_planeacion/docs/auditoria/E2E_Bloque1_M01_a_M04_Evidencia.pdf)
+  * Especificación Técnica: [E2E_Bloque1_M01_a_M04_Funcional.md](docs/auditoria/E2E_Bloque1_M01_a_M04_Funcional.md)
+  * Evidencia Documental: [E2E_Bloque1_M01_a_M04_Evidencia.pdf](docs/auditoria/E2E_Bloque1_M01_a_M04_Evidencia.pdf)
 - **Bloque Funcional 2 (M05 a M07):**
-  * Especificación Técnica: [E2E_Bloque2_M05_a_M07_Funcional.md](file:///c:/Users/oscar.robayo/Proyecto_planeacion/docs/auditoria/E2E_Bloque2_M05_a_M07_Funcional.md)
-  * Evidencia Documental: [E2E_Bloque2_M05_a_M07_Evidencia.pdf](file:///c:/Users/oscar.robayo/Proyecto_planeacion/docs/auditoria/E2E_Bloque2_M05_a_M07_Evidencia.pdf)
+  * Especificación Técnica: [E2E_Bloque2_M05_a_M07_Funcional.md](docs/auditoria/E2E_Bloque2_M05_a_M07_Funcional.md)
+  * Evidencia Documental: [E2E_Bloque2_M05_a_M07_Evidencia.pdf](docs/auditoria/E2E_Bloque2_M05_a_M07_Evidencia.pdf)
 - **Bloque Funcional 3 (M08 a M11):**
-  * Especificación Técnica: [E2E_Bloque3_M08_a_M11_Funcional.md](file:///c:/Users/oscar.robayo/Proyecto_planeacion/docs/auditoria/E2E_Bloque3_M08_a_M11_Funcional.md)
-  * Evidencia Documental: [E2E_Bloque3_M08_a_M11_Evidencia.pdf](file:///c:/Users/oscar.robayo/Proyecto_planeacion/docs/auditoria/E2E_Bloque3_M08_a_M11_Evidencia.pdf)
+  * Especificación Técnica: [E2E_Bloque3_M08_a_M11_Funcional.md](docs/auditoria/E2E_Bloque3_M08_a_M11_Funcional.md)
+  * Evidencia Documental: [E2E_Bloque3_M08_a_M11_Evidencia.pdf](docs/auditoria/E2E_Bloque3_M08_a_M11_Evidencia.pdf)
 - **Certificación de Identidad de Marca INGOR:**
-  * Dossier Gráfico: [INGOR_Certificacion_Identidad_Marca.pdf](file:///c:/Users/oscar.robayo/Proyecto_planeacion/docs/auditoria/INGOR_Certificacion_Identidad_Marca.pdf)
+  * Dossier Gráfico: [INGOR_Certificacion_Identidad_Marca.pdf](docs/auditoria/INGOR_Certificacion_Identidad_Marca.pdf)
 
 ---
 

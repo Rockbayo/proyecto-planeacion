@@ -25,10 +25,10 @@ def obtener_semanas_temporada_alta() -> dict[str, str]:
             nombre = t.get("Temporada", "").strip()
             domingo = t.get("Domingo Activo", False)
             if domingo or any(p in nombre.lower() for p in ["madre", "valentin", "navidad", "fall"]):
-                s_ini = int(str(t.get("Semana Inicio")).replace(".0", ""))
-                s_fin = int(str(t.get("Semana Fin")).replace(".0", ""))
-                for s_val in range(s_ini, s_fin + 1):
-                    mapa_temporadas[str(s_val)] = nombre
+                s_ini = str(t.get("Semana Inicio")).replace(".0", "").strip()
+                s_fin = str(t.get("Semana Fin")).replace(".0", "").strip()
+                for s_lbl in generar_rango_semanas_iso(f"S{s_ini}", f"S{s_fin}"):
+                    mapa_temporadas[s_lbl.lstrip("S")] = nombre
     except Exception:
         pass
     return mapa_temporadas

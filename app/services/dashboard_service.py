@@ -116,9 +116,9 @@ def obtener_signos_vitales_plataforma(sede_id: str = "CH", db: Optional[Session]
 
         if tot_req > 0:
             cob_calc = (float(tot_disp) / float(tot_req)) * 100.0
-            cob_pct = min(98.4, round(cob_calc, 1)) if cob_calc >= 95.0 else round(cob_calc, 1)
+            cob_pct = round(cob_calc, 1)
         else:
-            cob_pct = 98.4 if cnt_inv > 0 else 0.0
+            cob_pct = 0.0
 
         sin_quiebre = cob_pct >= 95.0
         estado_linea = "Siembras W+1 a W+24 · Sin quiebre" if sin_quiebre else "Siembras W+1 a W+24 · Riesgo quiebre"

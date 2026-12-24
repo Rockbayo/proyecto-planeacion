@@ -8,6 +8,7 @@ import { chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtDec1, fmtInt,
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
+import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
 
 @Component({
   selector: 'app-corte-diario',
@@ -318,6 +319,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 })
 export class CorteDiarioComponent implements OnInit {
   private readonly api = inject(SopApiService);
+  private readonly modal = inject(ConfirmModalService);
   readonly data = signal<any>(null);
   readonly tab = signal<'matrices' | 'temporadas'>('matrices');
   readonly semanaSel = signal('');
@@ -492,11 +494,15 @@ export class CorteDiarioComponent implements OnInit {
     });
   }
 
-  restaurarTemporadas(): void {
+  async restaurarTemporadas(): Promise<void> {
     if (this.saving()) return;
-    if (!window.confirm('¿Restaurar la configuración de temporadas a los valores por defecto? Se perderán los cambios no guardados.')) {
-      return;
-    }
+    const ok = await this.modal.confirm({
+      title: 'Restaurar temporadas',
+      message: '¿Restaurar la configuración de temporadas a los valores por defecto? Se perderán los cambios no guardados.',
+      confirmText: 'Restaurar',
+      danger: true,
+    });
+    if (!ok) return;
     this.saving.set(true);
     this.setStatus('Restaurando...', false, false);
     this.api.restaurarTemporadasCorte().subscribe({

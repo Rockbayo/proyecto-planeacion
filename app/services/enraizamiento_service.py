@@ -105,13 +105,6 @@ HORAS_JORNADA_TEMPORADA = {
 
 def normalizar_codigo_semana(val) -> str:
     """Normaliza cualquier representación de semana (ej. 202640.0, 'S202640', 202640, '2640', 'S2640') al estándar canónico YYYYWW."""
-    if pd.isna(val):
-        return ""
-    from app.core.normalizers import max_semanas_iso_anio, normalizar_codigo_semana as _norm_sem_canon
-    return _norm_sem_canon(val)
-
-
-def normalizar_codigo_semana(val) -> str:
     from app.core.normalizers import normalizar_codigo_semana as _norm_sem_canon
     return _norm_sem_canon(val)
 
@@ -369,7 +362,7 @@ def obtener_semanas_enraizamiento_disponibles(
 
     # Modo plataforma base o fallback consultando SQLite directamente
     try:
-        df_mrp = generar_plan_mva(filepath=None, week_is="Pedido")
+        df_mrp = generar_plan_mva(filepath=None, week_is="Pedido", db=db)
         if df_mrp.empty or 'Semana_Siembra' not in df_mrp.columns:
             return []
 
@@ -850,7 +843,7 @@ def generar_plano_enraizamiento_semanal(
                 pass
 
     if df_sem.empty:
-        df_mrp = generar_plan_mva(filepath=None, week_is="Pedido")
+        df_mrp = generar_plan_mva(filepath=None, week_is="Pedido", db=db)
         if df_mrp.empty or 'Semana_Siembra' not in df_mrp.columns:
             return {"error": "El pedido consolidado no contiene órdenes de siembra válidas en SQLite."}
 
