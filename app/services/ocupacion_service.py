@@ -82,10 +82,10 @@ def guardar_config_capacidad(cfg: dict, db: Session = None):
     """
     Persiste la configuración de capacidad en SQLite (SedeConfig).
     """
+    should_close = False
     try:
         from app.models.config_models import SedeConfig
         from app.core.database import SessionLocal
-        should_close = False
         if db is None:
             db = SessionLocal()
             should_close = True
@@ -105,11 +105,13 @@ def guardar_config_capacidad(cfg: dict, db: Session = None):
             if "capacidad_nominal" in cfg:
                 sede.capacidad_bloques_json = json.dumps(cfg["capacidad_nominal"])
             db.commit()
+            limpiar_cache_ocupacion()
     except Exception as e:
-        db.rollback()
+        if db is not None:
+            db.rollback()
         logger.warning(f"Error guardando config_capacidad en SQLite: {e}")
     finally:
-        if should_close:
+        if should_close and db is not None:
             db.close()
 
 
@@ -174,7 +176,7 @@ def inicializar_o_cargar_capacidad(db: Session) -> pd.DataFrame:
     100% Relacional SQLite SSOT.
     """
     # Asegurar que la tabla exista en la base de datos
-    Base.metadata.create_all(bind=engine, tables=[CapacidadBloque.__table__])
+    Base.metadata.create_all(bind=db.get_bind(), tables=[CapacidadBloque.__table__])
 
     # 1. Consulta directa a SQLite: Si la tabla ya cuenta con registros, retorna sin leer archivos planos
     registros_db = db.query(CapacidadBloque).all()
@@ -496,18 +498,16 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
     siembras_var_sem = []
     try:
         from sqlalchemy import text
-        from app.core.database import engine
-        with engine.connect() as conn:
-            rows_det = conn.execute(text("SELECT semana_siembra, variedad, sum(camas) FROM plan_aprobado_detallado GROUP BY semana_siembra, variedad")).fetchall()
-            if rows_det:
-                siembras_var_sem = [(str(r[0]), str(r[1] or ""), float(r[2] or 0.0)) for r in rows_det]
-    except Exception:
-        pass
+        rows_det = db.execute(text("SELECT semana_siembra, variedad, sum(camas) FROM plan_aprobado_detallado GROUP BY semana_siembra, variedad")).fetchall()
+        if rows_det:
+            siembras_var_sem = [(str(r[0]), str(r[1] or ""), float(r[2] or 0.0)) for r in rows_det]
+    except Exception as exc_det_occ:
+        logger.warning(f"Aviso consultando plan_aprobado_detallado en ocupacion_52w: {exc_det_occ}")
 
     if not siembras_var_sem:
         from app.services.mva_service import generar_plan_mva
         try:
-            df_mrp = generar_plan_mva(filepath=None, week_is="Pedido")
+            df_mrp = generar_plan_mva(filepath=None, week_is="Pedido", db=db)
             if not df_mrp.empty and 'Semana_Siembra' in df_mrp.columns:
                 df_mrp['Camas_Req'] = df_mrp['Esquejes_Para_Siembra (Final)'] / 5200.0
                 col_v = 'Variedad' if 'Variedad' in df_mrp.columns else None
@@ -976,11 +976,11 @@ def inicializar_o_generar_maestro_camas(db: Session = None, forzar: bool = False
     from app.models.models import MaestroCamaFisica
     from app.core.database import SessionLocal
 
-    MaestroCamaFisica.__table__.create(bind=engine, checkfirst=True)
     close_db = False
     if db is None:
         db = SessionLocal()
         close_db = True
+    MaestroCamaFisica.__table__.create(bind=db.get_bind(), checkfirst=True)
 
     try:
         existente = db.query(MaestroCamaFisica).count()
@@ -1114,6 +1114,12 @@ def actualizar_cama_maestro(
         sb = str(semana_baja).strip().upper()
         cama.semana_baja = sb if sb else None
     db.commit()
+    limpiar_cache_ocupacion()
+    try:
+        from app.core.cache_manager import invalidate_all_sop_caches
+        invalidate_all_sop_caches()
+    except Exception as exc_c_ma:
+        logger.warning(f"No se pudo invalidar caché tras actualizar_cama_maestro: {exc_c_ma}")
     return {"status": "success", "cama_id": cama.cama_id, "bloque": cama.bloque}
 
 
@@ -1141,6 +1147,12 @@ def marcar_nave_baja_maestro(
         c.semana_baja = sb
         c.activa = 1 if int(activa) == 1 else 0
     db.commit()
+    limpiar_cache_ocupacion()
+    try:
+        from app.core.cache_manager import invalidate_all_sop_caches
+        invalidate_all_sop_caches()
+    except Exception as exc_c_nv:
+        logger.warning(f"No se pudo invalidar caché tras marcar_nave_baja_maestro: {exc_c_nv}")
     return {"status": "success", "actualizadas": len(camas), "bloque": b_norm, "nave": n_norm}
 
 
