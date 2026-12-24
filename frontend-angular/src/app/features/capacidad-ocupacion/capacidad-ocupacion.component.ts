@@ -81,6 +81,11 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <button type="button" class="apex-btn" (click)="abrirBloque07()" title="Registrar siembras manuales en Bloque 07 (8 camas adicionales)">
             Bloque 07 (8 camas)
           </button>
+          @if (tab() === 'resumen') {
+            <button type="button" class="apex-btn" (click)="copiarArea52s()" title="Copiar Área Productiva Comercial real (52 semanas) para plantilla de Planeación">
+              {{ copiadoAreaMsg() || 'Copiar Área 52s' }}
+            </button>
+          }
           @if (tab() === 'siembra') {
             @if (cedulasData(); as cd) {
               <span class="tab-meta" [title]="'Archivo: ' + (cd.ultima_carga_archivo || '-')">
@@ -661,6 +666,21 @@ export class CapacidadOcupacionComponent implements OnInit {
   readonly cedInitDefault = signal(false);
   readonly pdfLoading = signal(false);
   readonly visorAbierto = signal(false);
+  readonly copiadoAreaMsg = signal('');
+
+  copiarArea52s(): void {
+    const d = this.data();
+    const areaActual = Math.round(Number(d?.area_resumen?.area_total_m2 || 0));
+    const rows = d?.ocupacion_52w || [];
+    if (!rows.length && !areaActual) return;
+    const tsv = rows.length
+      ? ['Semana\tArea_Prod_m2', ...rows.map((r: any) => `${String(r['Semana'] || '').replace(/^S/, '')}\t${areaActual}`)].join('\n')
+      : `Area_Prod_m2\t${areaActual}`;
+    navigator.clipboard?.writeText(tsv).then(() => {
+      this.copiadoAreaMsg.set('Copiado');
+      setTimeout(() => this.copiadoAreaMsg.set(''), 2500);
+    });
+  }
 
   readonly fmtInt = fmtInt;
   readonly fmtPct = fmtPct;
