@@ -1,6 +1,7 @@
-# Manual Operativo Base S&OP — TerraPlan / Clúster Multi-Cultivo
+# Manual Operativo Base S&OP — Regional Planning (Clúster 6 Fincas)
 
 > **Versión:** 4.0 · **Documento listo para exportación a PDF** (encabezados jerárquicos, tablas y pasos numerados).
+> **Nota:** **Regional Planning** es un perfil/vista configurable del clúster de 6 fincas (multi-cultivo) sobre la plataforma, sin titularidad de marca sobre el motor base **TerraPlan**.
 
 ---
 
@@ -68,14 +69,14 @@ Este manual describe los flujos operativos estándar del sistema S&OP sobre SQLi
 
 ## 6. Configuración White-Label del Clúster (6 Fincas, Multi-Cultivo)
 
-Para desplegar la plataforma con identidad neutral del clúster (sin logos propietarios):
+Para desplegar la plataforma con el perfil **Regional Planning** (sin logos propietarios ni titularidad de marca sobre el motor base **TerraPlan**):
 
 ```env
-SOP_BRAND_PROFILE=cluster_regional
-SOP_BRAND_NAME=Clúster Floricultor Regional (6 Fincas)
-SOP_APP_TITLE=AgroPlan S&OP Multi-Cultivo
+SOP_BRAND_PROFILE=regional_planning
+SOP_BRAND_NAME=Regional Planning
+SOP_APP_TITLE=Regional Planning
 SOP_APP_SUBTITLE=Planeación S&OP · Clúster 6 Fincas (Rosa, Clavel, Statice)
-SOP_BRAND_MONOGRAM=CR
+SOP_BRAND_MONOGRAM=RP
 SOP_BRAND_PALETTE=cluster-agro
 SOP_CLUSTER_FINCAS=6
 SOP_CLUSTER_CULTIVOS=Rosa,Clavel,Statice,Gypsophila,Crisantemo
