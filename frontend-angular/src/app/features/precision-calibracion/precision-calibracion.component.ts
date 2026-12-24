@@ -54,8 +54,8 @@ import { ToastService } from '../../shared/toast/toast.service';
         <app-kpi-card
           label="Precisión Modelo Oficial"
           [value]="fmtPct(d.calibracion.global['wape_%'] || 0)"
-          [delta]="'Bias ' + fmtDec1(d.calibracion.global['bias_%'] || 0) + '%'"
-          [subtitle]="'α=' + d.calibracion.global.alpha + ' · ' + fmtInt(d.recepcion_diaria['total_registros'] || d.recepcion_diaria['registros'] || 0) + ' recep.'"
+          [delta]="'Sesgo ' + fmtDec1(d.calibracion.global['bias_%'] || 0) + '%'"
+          [subtitle]="'Peso hist. α=' + d.calibracion.global.alpha + ' · ' + fmtInt(d.recepcion_diaria['total_registros'] || d.recepcion_diaria['registros'] || 0) + ' registros'"
           icon="target"
           accent="var(--tp-state-warn)"
           [status]="d.status_wape || 'optimal'" />
@@ -87,14 +87,14 @@ import { ToastService } from '../../shared/toast/toast.service';
             type="button"
             class="apex-btn primary"
             [disabled]="calLoading() || !puedeCalibrar()"
-            [title]="puedeCalibrar() ? 'Ejecutar calibración ML' : 'Carga primero Camas Piloto y Recepción Diaria para habilitar'"
+            [title]="puedeCalibrar() ? 'Recalibrar modelo de proyección' : 'Carga primero Camas Piloto y Recepción Diaria para habilitar'"
             (click)="calibrar()">
-            {{ calLoading() ? 'Calibrando...' : 'Calibrar ML (2.000 iter.)' }}
+            {{ calLoading() ? 'Recalibrando...' : 'Recalibrar Modelo' }}
           </button>
         </div>
       </div>
 
-      @if (uploadMsg()) {
+      @if ((calLoading() || uploadingPiloto() || uploadingRecep()) && uploadMsg()) {
         <div class="strip-toast">
           <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
         </div>
@@ -157,7 +157,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Comparativo Histórico entre Años ({{ yoy.anio_prev }} vs {{ yoy.anio_curr }})</h3>
-              <p class="card-sub" style="margin-bottom: 0;">
+              <p class="card-sub u-mb-0">
                 {{ yoy.anio_prev }}: <strong>{{ fmtInt(yoy.vol_prev) }}</strong> · {{ yoy.anio_curr }}: <strong>{{ fmtInt(yoy.vol_curr) }}</strong> tallos (ISO 1..{{ yoy.semanas.length }})
               </p>
             </div>
@@ -184,7 +184,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Plano de Camas Piloto (Bloques &ge; 90% Sembrados)</h3>
-              <p class="card-sub" style="margin-bottom: 0;">
+              <p class="card-sub u-mb-0">
                 @if (planoPiloto(); as pl) {
                   <span>{{ fmtSem(pl.semana_iso) }} · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (&times;2 Top 5 WAPE, &times;1 resto) · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s) [{{ (pl.bloques_aptos || []).join(', ') }}]</span>
                 } @else {
@@ -268,7 +268,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Foco de Camas Piloto por Variedad (WAPE últimas 12 sem.)</h3>
-              <p class="card-sub" style="margin-bottom: 0;">
+              <p class="card-sub u-mb-0">
                 Prioriza la captura en variedades de alta dispersión y libera mano de obra en variedades estables
               </p>
             </div>

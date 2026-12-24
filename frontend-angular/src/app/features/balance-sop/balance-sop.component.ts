@@ -41,10 +41,10 @@ import { ToastService } from '../../shared/toast/toast.service';
 
       <div class="subtabs-wrap">
         <div class="subtabs-bar">
-          <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">Balance Semanal (3 Tramos)</button>
-          <button type="button" [class.active]="tab() === 'matriz'" (click)="tab.set('matriz')">Matriz por Tipo y Variedad</button>
-          <button type="button" [class.active]="tab() === 'brechas'" (click)="abrirBrechas()">Diagnóstico de Brechas (SKU)</button>
-          <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">Plantillas Oficiales (PER13 / PER52)</button>
+          <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">Balance 3 Tramos</button>
+          <button type="button" [class.active]="tab() === 'matriz'" (click)="tab.set('matriz')">Matriz Variedades</button>
+          <button type="button" [class.active]="tab() === 'brechas'" (click)="abrirBrechas()">Brechas (SKU)</button>
+          <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">Plantillas PER13/52</button>
         </div>
         <div class="header-actions">
           <div class="apex-segmented">
@@ -258,7 +258,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="cat-head u-mb-12">
               <div>
                 <h3 class="card-title">Plantillas Oficiales Webflowers (PER13 / PER52)</h3>
-                <p class="card-sub u-mb-0">Sube las plantillas Excel vacías para inyectar automáticamente las proyecciones conservando el formato original</p>
+                <p class="card-sub u-mb-0">Sube plantillas Excel vacías para llenarlas con la proyección conservando el formato</p>
               </div>
               <div class="apex-segmented">
                 <button type="button" [class.active]="tipoPlantilla() === 'PER13'" (click)="tipoPlantilla.set('PER13')">Webflowers (13 Sem - PER13)</button>

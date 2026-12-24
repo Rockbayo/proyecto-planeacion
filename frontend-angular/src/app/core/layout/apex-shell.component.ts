@@ -5,7 +5,7 @@ import { filter } from 'rxjs';
 import { SopApiService } from '../services/sop-api.service';
 import { AuthService } from '../services/auth.service';
 import { ApiCacheService } from '../services/api-cache.service';
-import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
+import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
 import { ConfirmModalComponent } from '../../shared/confirm-modal/confirm-modal.component';
 import { ToastHostComponent } from '../../shared/toast/toast-host.component';
 
@@ -20,35 +20,21 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'curvas': { title: 'Curvas Fenológicas', subtitle: 'Curvas calibradas, ficha fenológica y auditoría piloto' },
   'actas': { title: 'Plan Maestro & MVA', subtitle: 'Gobernanza de Plan Maestro y mezclas varietales (MVA)' },
   'parametrizacion': { title: 'Configuración Finca', subtitle: 'Identidad corporativa, cultivos y fenología, infraestructura, mano de obra y reglas S&OP' },
-  'usuarios': { title: 'Usuarios & Roles', subtitle: 'Directorio de cuentas, asignación de credenciales, matriz de permisos y bitácora SSOT' },
+  'usuarios': { title: 'Usuarios & Roles', subtitle: 'Cuentas, roles, permisos y bitácora de actividad' },
 };
 
 @Component({
   selector: 'app-apex-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent, ToastHostComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, RpLogoComponent, ConfirmModalComponent, ToastHostComponent],
   template: `
     <div class="apex-shell" [class.collapsed]="collapsed()">
       <!-- Sidebar oscuro Apex (260px -> 72px) -->
       <aside class="apex-sidebar">
         <div class="brand-row">
-          <div class="brand-mark brand-terraplan">
-            @if (api.isWhiteLabelCluster()) {
-              <div style="display:flex; align-items:center; gap:9px; min-width:0;">
-                <span style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:7px; background:var(--tp-brand-primary, #1f6f8b); color:#fff; font-weight:800; font-size:12px; letter-spacing:0.5px; flex-shrink:0;">
-                  {{ api.brand()?.monogram || 'RP' }}
-                </span>
-                @if (!collapsed()) {
-                  <div style="display:flex; flex-direction:column; min-width:0; line-height:1.15;">
-                    <span style="font-size:13px; font-weight:700; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ api.brand()?.app_title || 'Regional Planning' }}</span>
-                    <span style="font-size:9.5px; color:rgba(248,250,252,0.7); white-space:nowrap;">Clúster Multi-Cultivo</span>
-                  </div>
-                }
-              </div>
-            } @else {
-              <app-terraplan-logo [variant]="collapsed() ? 'icon' : 'compact'" [size]="collapsed() ? 34 : 28" />
-            }
+          <div class="brand-mark">
+            <app-rp-logo [variant]="collapsed() ? 'icon' : 'compact'" [size]="collapsed() ? 34 : 28" />
           </div>
           <button
             type="button"
@@ -160,27 +146,15 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
           }
         </nav>
 
-        @if (api.isWhiteLabelCluster()) {
-          <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" [title]="api.brand()?.app_subtitle || 'Planeación S&amp;OP Multi-Cultivo'">
-            <span style="display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:4px; background:var(--tp-brand-primary, #1f6f8b); color:#fff; font-size:9px; font-weight:800; flex-shrink:0;">{{ api.brand()?.monogram || 'RP' }}</span>
-            @if (!collapsed()) {
-              <div class="sbf-text" style="opacity:0.82;">
-                <span class="sbf-title" style="font-size:10px; font-weight:600;">{{ api.brand()?.app_title || 'Regional Planning' }}</span>
-                <span class="sbf-sub" style="font-size:9px; opacity:0.78;">Clúster {{ api.brand()?.cluster_fincas_total || 6 }} Fincas · S&amp;OP</span>
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" title="Motor S&amp;OP desarrollado por INGOR · Data Science &amp; Demand Planning">
-            <img src="/assets/brand/ingor/mark-precision.svg" alt="INGOR" width="16" height="16" style="flex-shrink:0; border-radius:3px;" />
-            @if (!collapsed()) {
-              <div class="sbf-text" style="opacity:0.78;">
-                <span class="sbf-title" style="font-size:10px; font-weight:500;">Powered by <strong style="font-weight:600;">INGOR</strong></span>
-                <span class="sbf-sub" style="font-size:9px; opacity:0.78;">Data Science · S&amp;OP</span>
-              </div>
-            }
-          </div>
-        }
+        <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" [title]="api.brand()?.app_subtitle || 'Planeación S&amp;OP Multi-Cultivo'">
+          <span style="display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:4px; background:var(--tp-brand-primary, #1f6f8b); color:#fff; font-size:9px; font-weight:800; flex-shrink:0;">{{ api.brand()?.monogram || 'RP' }}</span>
+          @if (!collapsed()) {
+            <div class="sbf-text" style="opacity:0.82;">
+              <span class="sbf-title" style="font-size:10px; font-weight:600;">{{ api.brand()?.app_title || 'Regional Planning' }}</span>
+              <span class="sbf-sub" style="font-size:9px; opacity:0.78;">Clúster {{ api.brand()?.cluster_fincas_total || 6 }} Fincas · S&amp;OP</span>
+            </div>
+          }
+        </div>
       </aside>
 
       <!-- Área derecha: Topbar compacta + Canvas -->

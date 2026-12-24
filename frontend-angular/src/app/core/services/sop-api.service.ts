@@ -57,9 +57,10 @@ export class SopApiService {
 
   private static readInitialPalette(): AgroPalette {
     try {
-      return SopApiService.normalizePalette(localStorage.getItem(SopApiService.PALETTE_KEY));
+      const saved = localStorage.getItem(SopApiService.PALETTE_KEY);
+      if (saved) return SopApiService.normalizePalette(saved);
     } catch { /* ignore */ }
-    return 'salvia';
+    return 'cluster-agro';
   }
 
   constructor() {
@@ -135,8 +136,8 @@ export class SopApiService {
         this.brand.set(b);
         this.syncThemeFromBackend(b);
         if (b) {
-          const company = b.nombre_comercial || b.razon_social || 'TerraPlan';
-          const appTitle = b.app_title || 'Agro-S&OP Intelligence';
+          const company = b.nombre_comercial || b.razon_social || 'Regional Planning';
+          const appTitle = b.app_title || 'Regional Planning';
           if (b.white_label_active) {
             document.title = appTitle === company ? `${appTitle} — S&OP` : `${company} · ${appTitle}`;
             const mono = String(b.monogram || 'RP').slice(0, 3).toUpperCase();

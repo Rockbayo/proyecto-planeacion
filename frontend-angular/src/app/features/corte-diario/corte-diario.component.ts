@@ -85,7 +85,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               <div>
                 <h3 class="card-title">Distribución Porcentual del Corte Diario</h3>
                 <p class="card-sub">
-                  Perfil biológico empírico aprendido de poscosecha (SQLite)
+                  Distribución diaria aprendida del histórico
                   @if (d.festivos_detalle?.length) {
                     <span class="fest-ctrl">
                       · Festivos (marcar si NO hay corte):
@@ -231,7 +231,6 @@ import { ToastService } from '../../shared/toast/toast.service';
               <div class="cat-head u-mb-6">
                 <h3 class="card-title">Configuración de Temporadas</h3>
                 <div class="head-tools">
-                  @if (msg()) { <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" /> }
                   <label class="apex-toggle" title="Habilitar / bloquear edición de temporadas">
                     <input type="checkbox" [checked]="tempEditMode()" (change)="tempEditMode.set($any($event.target).checked)" />
                     <span class="apex-toggle-track"></span>
@@ -470,6 +469,10 @@ export class CorteDiarioComponent implements OnInit {
     if (this.msgTimer) clearTimeout(this.msgTimer);
     this.msgErr.set(isError);
     this.msg.set(text);
+    if (text) {
+      if (isError) this.toast.error(text);
+      else this.toast.success(text);
+    }
     if (autoClear) {
       this.msgTimer = setTimeout(() => this.msg.set(''), 3500);
     }
