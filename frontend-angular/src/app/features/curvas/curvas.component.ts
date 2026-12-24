@@ -110,7 +110,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               [options]="analisisChart()"
               [height]="0" />
 
-            <div class="apex-grid-2" style="align-items: stretch;">
+            <div class="apex-grid-2">
               <div class="apex-card auto-card">
                 <div class="cat-head u-mb-6">
                   <h3 class="card-title">Resumen por Tipo de Flor ({{ fmtSem(d.analisis?.sem_desde) }} → {{ fmtSem(d.analisis?.sem_hasta) }})</h3>
@@ -169,7 +169,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               </div>
 
               <div class="apex-card auto-card">
-                <div class="cat-head u-mb-6 u-flex-row">
+                <div class="cat-head u-mb-6">
                   <div>
                     <h3 class="card-title">Parámetros S&amp;OP para Planeación (Últimas 52 sem.)</h3>
                     @if (d.analisis?.sop_planeacion_52w; as sp) {
