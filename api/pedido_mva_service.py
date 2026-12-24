@@ -53,8 +53,15 @@ def _load_plan_context(db: Session, corte_base: str = ""):
     if not sem_siguiente.startswith("S"):
         sem_siguiente = f"S{sem_siguiente}"
 
-    sem_firme_default = sumar_semanas_iso(sem_siguiente, 24)
-    sem_firme_ant = sumar_semanas_iso(sem_siguiente, 23)
+    from app.core.config_provider import get_config
+    gob_cfg = getattr(get_config(db), "gobernanza", None)
+    semanas_ventana = max(20, int(getattr(gob_cfg, "semanas_piedra", 24) or 24))
+    sem_firme_default = sumar_semanas_iso(sem_siguiente, semanas_ventana)
+    sem_firme_ant = sumar_semanas_iso(sem_siguiente, semanas_ventana - 1)
+    semanas_inicio_opciones = [
+        {"sem": sumar_semanas_iso(sem_siguiente, w), "offset": w}
+        for w in range(20, semanas_ventana + 1)
+    ]
 
     params_cal = cargar_parametros_calibrados()
     dyn_curves, dyn_lower, fc_stats, f_stats, global_stats = obtener_stats_jerarquicos(
@@ -117,6 +124,7 @@ def _load_plan_context(db: Session, corte_base: str = ""):
         "sem_siguiente": sem_siguiente,
         "sem_firme_default": sem_firme_default,
         "sem_firme_ant": sem_firme_ant,
+        "semanas_inicio_opciones": semanas_inicio_opciones,
         "dyn_lower": dyn_lower,
         "fc_stats": fc_stats,
         "f_stats": f_stats,
@@ -307,6 +315,7 @@ def get_pedido_mva_resumen(db: Session, corte_base: str = "") -> dict:
     )
 
     return {
+        "semanas_inicio_opciones": ctx["semanas_inicio_opciones"],
         "kpis": {
             "ventana_congelada": ctx["sem_firme_default"],
             "sem_siguiente": ctx["sem_siguiente"],
@@ -443,6 +452,7 @@ def calcular_pedido_mensual(
     df_piv["Total"] = df_piv[semanas_cols].sum(axis=1)
     tot_esq = int(df_piv["Total"].sum())
     return {
+        "semanas_inicio_opciones": ctx["semanas_inicio_opciones"],
         "kpis": {
             "total_esquejes": tot_esq,
             "total_camas": int(round(tot_esq / cap_cama)),

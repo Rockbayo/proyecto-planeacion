@@ -30,7 +30,6 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           label="Ritmo Diario (tallos/día)"
           [value]="'~' + fmtInt(d.kpis.ritmo_prom || 0)"
           [delta]="fmtInt(d.kpis.dias_con_actividad || 0) + ' días de corte'"
-          subtitle="Exigencia media para personal de campo"
           icon="balance"
           accent="var(--tp-series-cap)"
           status="optimal" />
@@ -38,7 +37,6 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           label="Día Pico de Cosecha"
           [value]="(d.kpis.dia_pico || 'Lunes') + ' (' + fmtInt(d.kpis.vol_pico || 0) + ')'"
           [delta]="fmtDec1(d.kpis.pct_pico || 0) + '% semanal'"
-          subtitle="Máxima concentración de labor"
           icon="trend"
           accent="var(--tp-state-warn)"
           status="warning" />

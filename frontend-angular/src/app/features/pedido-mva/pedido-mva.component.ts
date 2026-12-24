@@ -29,10 +29,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         </div>
       }
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Ventana Congelada (S&OP)" [value]="fmtSem(d.kpis.ventana_congelada)" delta="+24 sem · Zona Firme" [subtitle]="'Horizonte regular: ' + fmtSem(d.kpis.ventana_congelada) + ' en adelante'" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
-        <app-kpi-card label="Ritmo Material Vegetal (esq/sem)" [value]="fmtInt(d.kpis.ritmo_esq_sem)" delta="Semanal S&OP" [subtitle]="'Base anual: ' + fmtInt(d.kpis.ritmo_esq_sem * 52) + ' esq/año'" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
-        <app-kpi-card label="Ritmo Siembra (camas/sem)" [value]="fmtInt(d.kpis.ritmo_camas_sem)" delta="En Suelo" [subtitle]="'Capacidad: ' + fmtInt(d.kpis.camas_instaladas) + ' camas'" icon="beds" accent="var(--tp-series-secondary)" status="optimal" />
-        <app-kpi-card label="Estándar Fitosanitario (esq/cama)" [value]="fmtInt(d.kpis.estandar_cama)" delta="46 band. 112" subtitle="Cubre mermas fito, descarte y faltantes" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Ventana Congelada (S&OP)" [value]="fmtSem(d.kpis.ventana_congelada)" delta="+24 sem · Zona Firme" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
+        <app-kpi-card label="Ritmo Material Vegetal (esq/sem)" [value]="fmtInt(d.kpis.ritmo_esq_sem)" [subtitle]="'Base anual: ' + fmtInt(d.kpis.ritmo_esq_sem * 52)" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Ritmo Siembra (camas/sem)" [value]="fmtInt(d.kpis.ritmo_camas_sem)" [subtitle]="'Capacidad: ' + fmtInt(d.kpis.camas_instaladas)" icon="beds" accent="var(--tp-series-secondary)" status="optimal" />
+        <app-kpi-card label="Estándar Fitosanitario (esq/cama)" [value]="fmtInt(d.kpis.estandar_cama)" delta="46 band. 112" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
       </div>
 
       <div class="subtabs-wrap">
@@ -43,17 +43,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <button type="button" [class.active]="tab() === 'conciliacion'" (click)="selectTab('conciliacion')">Conciliación Neta</button>
         </div>
         <div class="tab-tools">
-          @if (d.inv_policy; as inv) {
-            <span class="tabular-nums" style="font-size:11px; color:var(--apex-muted-fg);" title="Camas dedicadas a investigación incluidas en oferta y excluidas de techo comercial">
-              Fís.: <strong>{{ fmtInt(inv.beds_physical) }}</strong> · Com.: <strong>{{ fmtInt(inv.beds_commercial) }}</strong> · INV: <strong>{{ fmtInt(inv.beds_inv) }}</strong>
-            </span>
+          @if (tab() === 'mensual' && semanasInicioOpciones().length > 0) {
+            <select class="apex-select" [(ngModel)]="semInicioFirme" (ngModelChange)="recalcularMensual()">
+              @for (opt of semanasInicioOpciones(); track opt.sem) {
+                <option [value]="opt.sem">Desde {{ fmtSem(opt.sem) }} (+{{ opt.offset }}s)</option>
+              }
+            </select>
           }
-          <select class="apex-select" [ngModel]="corteBase()" (ngModelChange)="cambiarCorte($event)">
-            @for (c of d.cortes_disponibles || []; track c) {
-              <option [value]="c.split(' ')[0]">{{ c }}</option>
-            }
-          </select>
-          <app-status-badge [label]="'Ventana ' + fmtSem(d.meta?.semana_corte || d.kpis.ventana_congelada)" status="sealed" [dot]="true" />
         </div>
       </div>
 
@@ -69,11 +65,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               </div>
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / flor..." [ngModel]="mensualQuery()" (ngModelChange)="mensualQuery.set($event)" />
-                <select class="apex-select" [(ngModel)]="semInicioFirme" (ngModelChange)="recalcularMensual()" title="Semana de inicio del horizonte firme">
-                  @for (sw of semanasInicioOpciones(); track sw) {
-                    <option [value]="sw">Desde {{ sw }}</option>
-                  }
-                </select>
                 <button type="button" class="apex-btn primary" [disabled]="!(mensualData()?.pivot || []).length" (click)="descargarExcel('mensual')">Descargar Excel ERP</button>
               </div>
             </div>
@@ -473,12 +464,9 @@ export class PedidoMvaComponent implements OnInit {
   readonly fmtInt = fmtInt;
   readonly fmtSem = fmtSem;
 
-  readonly semanasInicioOpciones = computed(() => {
-    const def = this.data()?.kpis?.ventana_congelada || '';
-    const cols: string[] = this.mensualData()?.semanas_cols || [];
-    const set = new Set<string>(def ? [def, ...cols] : cols);
-    return Array.from(set);
-  });
+  readonly semanasInicioOpciones = computed<{ sem: string; offset: number }[]>(() =>
+    this.data()?.semanas_inicio_opciones || []
+  );
 
   readonly mensualFiltrado = computed(() => {
     const rows = this.mensualData()?.pivot || [];
