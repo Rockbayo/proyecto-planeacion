@@ -85,7 +85,7 @@ def entrenar_y_proyectar_hibrido_ml(
         FROM recepcion_diaria_poscosecha
         ORDER BY semana_iso, variedad, dia_semana;
         """)
-        df_rec = pd.read_sql(sql_recep, db.bind)
+        df_rec = pd.read_sql(sql_recep, db.get_bind())
 
         # Validación estricta de umbral: mínimo 4 semanas reales
         n_semanas_recep = df_rec['semana_iso'].nunique() if not df_rec.empty else 0
@@ -107,7 +107,7 @@ def entrenar_y_proyectar_hibrido_ml(
 
         # 2. Catálogo de variedades y parámetros
         sql_var = text("SELECT nombre, flor, corte_luz, dias_ciclo, aprov_pp FROM variedades;")
-        df_var = pd.read_sql(sql_var, db.bind)
+        df_var = pd.read_sql(sql_var, db.get_bind())
         var_info = {str(r['nombre']).strip().lower(): r for r in df_var.to_dict(orient='records')}
 
         # 3. Agregación semanal y cálculo de pendientes diarias de apertura/cierre
@@ -151,7 +151,7 @@ def entrenar_y_proyectar_hibrido_ml(
         df_agg['momentum_prev'] = mom_list
 
         # 4. Enriquecimiento con clima paramétrico de la sede y variables activas
-        cfg = get_config()
+        cfg = get_config(db)
         clima_vars_json = getattr(cfg.gobernanza, 'clima_vars_activas_json', None)
         if clima_vars_json:
             try:
@@ -201,7 +201,7 @@ def entrenar_y_proyectar_hibrido_ml(
         FROM datalake_ejecuciones 
         WHERE estimado_proyectado > 0;
         """)
-        df_dl = pd.read_sql(sql_dl, db.bind)
+        df_dl = pd.read_sql(sql_dl, db.get_bind())
         dl_map = {}
         if not df_dl.empty:
             df_dl['variedad_clean'] = df_dl['variedad'].str.strip().str.lower()
@@ -499,14 +499,14 @@ def obtener_predicciones_hibridas_ml(
             WHERE LOWER(TRIM(variedad)) = LOWER(TRIM(:var))
             ORDER BY semana_iso;
             """)
-            df = pd.read_sql(sql, db.bind, params={"var": variedad})
+            df = pd.read_sql(sql, db.get_bind(), params={"var": variedad})
         else:
             sql = text("""
             SELECT semana_iso, variedad, tallos_biologico, tallos_ml_p50, tallos_ml_p10, tallos_ml_p90, factor_ajuste_ml, wape_bio_backtest, wape_ml_backtest, fecha_entrenamiento
             FROM ml_predicciones_hibridas
             ORDER BY semana_iso, variedad;
             """)
-            df = pd.read_sql(sql, db.bind)
+            df = pd.read_sql(sql, db.get_bind())
         return df
     finally:
         if close_after:
@@ -608,7 +608,7 @@ def obtener_resumen_ml_metricas(sede_id: Any = "CH", db: Optional[Session] = Non
         w_bio_ssot = float(h4_ro.get("wape_bio", row[1] or 0.0))
         w_ml_ssot = float(h4_ro.get("wape_ml", row[2] or 0.0))
         mejora_ssot = float(h4_ro.get("mejora_ml_vs_bio", row[3] or 0.0))
-        bias_ml_ssot = float(h4_ro.get("bias_ml", 5.1))
+        bias_ml_ssot = float(h4_ro.get("bias_ml", 0.0) or 0.0)
 
         return {
             "tiene_datos": True,

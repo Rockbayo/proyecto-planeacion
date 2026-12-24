@@ -85,12 +85,17 @@ export function downloadBlob(blob: Blob, filename: string): void {
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function csvCell(v: unknown): string {
-  const s = v === null || v === undefined ? '' : String(v);
-  return `"${s.replace(/"/g, '""')}"`;
+  const raw = v === null || v === undefined ? '' : String(v);
+  const isNumericNeg = /^-\d+(?:[.,]\d+)?$/.test(raw.trim());
+  const safe =
+    raw.length > 0 && (/^[=+@\t\r]/.test(raw) || (raw.startsWith('-') && !isNumericNeg))
+      ? `'${raw}`
+      : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function toCsvRow(values: unknown[]): string {
@@ -105,8 +110,14 @@ export function normalizeColorLabel(raw: unknown): string {
 }
 
 export function downloadCsv(content: string, filename: string, bom = true): void {
-  const payload = bom ? '\uFEFF' + content : content;
-  downloadBlob(new Blob([payload], { type: 'text/csv;charset=utf-8;' }), filename);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const stampedName =
+    /\.csv$/i.test(filename) && !/_20\d{6}\.csv$/i.test(filename)
+      ? filename.replace(/\.csv$/i, `_${stamp}.csv`)
+      : filename;
+  const body = content.startsWith('sep=,') ? content : `sep=,\r\n${content}`;
+  const payload = bom ? '\uFEFF' + body : body;
+  downloadBlob(new Blob([payload], { type: 'text/csv;charset=utf-8;' }), stampedName);
 }
 
 export function chartTheme(dark: boolean): {

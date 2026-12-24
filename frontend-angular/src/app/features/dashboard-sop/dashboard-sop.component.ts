@@ -26,6 +26,15 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           <button type="button" class="apex-btn" (click)="cargar(horizonte())">Reintentar</button>
         </div>
       }
+      @if (!freshnessDismissed() && fuentesDesactualizadas().length > 0) {
+        <div class="retry-banner" role="status" style="background: rgba(245, 158, 11, 0.10); border-color: rgba(245, 158, 11, 0.40); color: var(--apex-fg); margin-bottom: 10px;">
+          <span>
+            <strong>Actualización de datos:</strong>
+            {{ fuentesDesactualizadas().length }} fuente(s) sin datos o pendientes de actualizar ({{ fuentesDesactualizadas().join(', ') }}). Revisa en <em>Configuración Finca</em>.
+          </span>
+          <button type="button" class="apex-btn" (click)="freshnessDismissed.set(true)" aria-label="Ocultar aviso">Ocultar</button>
+        </div>
+      }
       <!-- Tarjetas KPI Gerenciales -->
       <div class="apex-kpi-grid" [class.kpi-grid-5]="d.kpis.tiene_presupuesto && aprovResumen().tiene_datos">
         @if (d.kpis.tiene_presupuesto) {
@@ -467,6 +476,28 @@ export class DashboardSopComponent implements OnInit {
   readonly vista = signal<'semanal' | 'mensual'>('semanal');
   readonly anioFiltro = signal('');
   readonly tempFiltro = signal('');
+  readonly freshnessDismissed = signal(false);
+  readonly fuentesIngesta = signal<any[]>([]);
+  readonly fuentesDesactualizadas = computed(() => {
+    const now = Date.now();
+    const sevenDaysMs = 7 * 86400 * 1000;
+    const fourteenDaysMs = 14 * 86400 * 1000;
+    return this.fuentesIngesta()
+      .filter((f) => {
+        const clave = String(f?.clave ?? '').trim();
+        const reg = Number(f?.registros ?? 0);
+        if (reg <= 0) return true;
+        // Presupuesto es anual (Oct-Dic) y Pedido Consolidado depende de aprobación de propagación:
+        // si ya tienen datos, no se marcan como vencidos a los 7 días.
+        if (clave === 'presupuesto' || clave === 'pedido_consolidado') return false;
+        const fc = String(f?.fecha_carga ?? '').trim();
+        if (!fc || fc === '-') return false;
+        const ts = Date.parse(fc.replace(' ', 'T'));
+        const maxAge = clave === 'camas_piloto' ? fourteenDaysMs : sevenDaysMs;
+        return Number.isFinite(ts) && (now - ts) > maxAge;
+      })
+      .map((f) => String(f?.fuente || f?.clave || 'Fuente').replace(/\s*\(M\d{2}\)\s*/gi, '').trim());
+  });
   readonly chartInitOpts = { renderer: 'svg' as const };
   readonly data = signal<M01DashboardResponse | null>(null);
   readonly errorMsg = signal<string | null>(null);
@@ -879,6 +910,10 @@ export class DashboardSopComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargar(52);
+    this.api.getEstadoIngestas().subscribe({
+      next: (r) => this.fuentesIngesta.set(r?.fuentes || []),
+      error: () => {},
+    });
   }
 
   onAnioChange(y: string): void {

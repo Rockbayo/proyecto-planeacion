@@ -5,9 +5,10 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, downloadBlob, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, isNum } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, downloadBlob, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, isNum, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
 
 @Component({
   selector: 'app-actas',
@@ -85,7 +86,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                     <option value="">Todas las flores</option>
                     @for (fl of d.flores || []; track fl) { <option [value]="fl">{{ fl }}</option> }
                   </select>
-                  <button type="button" class="apex-btn" (click)="exportCsv(planFiltrado(), 'Plan_Aprobado_Vigente')">Exportar CSV</button>
+                  <button type="button" class="apex-btn" [disabled]="!planFiltrado().length" (click)="exportCsv(planFiltrado(), 'Plan_Aprobado_Vigente')">Exportar CSV</button>
                 </div>
               </div>
               <div class="apex-table-wrap scroll-body">
@@ -201,7 +202,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                 </div>
                 <div class="head-tools">
                   <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / color..." [ngModel]="mvaQuery()" (ngModelChange)="mvaQuery.set($event)" />
-                  <button type="button" class="apex-btn" (click)="exportCsv(mvaRowsFiltradas(), 'Matriz_MVA_' + tempSel())">Exportar CSV</button>
+                  <button type="button" class="apex-btn" [disabled]="!mvaRowsFiltradas().length" (click)="exportCsv(mvaRowsFiltradas(), 'Matriz_MVA_' + tempSel())">Exportar CSV</button>
                 </div>
               </div>
               <div class="apex-table-wrap scroll-body">
@@ -414,6 +415,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 })
 export class ActasComponent implements OnInit {
   private readonly api = inject(SopApiService);
+  private readonly modal = inject(ConfirmModalService);
   readonly data = signal<any>(null);
   readonly tab = signal<'plan' | 'mva'>('plan');
   readonly grafHorizonte = signal<'actual' | 'todo'>('actual');
@@ -651,9 +653,9 @@ export class ActasComponent implements OnInit {
   onPlanFile(ev: Event): void {
     const inp = ev.target as HTMLInputElement;
     const file = inp.files?.[0];
-    if (!file) return;
-    this.onUploadPlan(file);
     inp.value = '';
+    if (!file || this.busy()) return;
+    this.onUploadPlan(file);
   }
 
   focusNextInput(ev: Event): void {
@@ -674,15 +676,35 @@ export class ActasComponent implements OnInit {
 
   onUploadPlan(file: File): void {
     this.busy.set(true);
-    this.setStatus('Procesando ' + file.name + '...');
-    this.api.uploadActasPlan(file).subscribe({
-      next: res => {
-        this.busy.set(false);
-        this.contraData.set(res);
-        this.contraModal.set(true);
-        this.setStatus('Contrapropuesta generada');
+    this.setStatus('Previsualizando ' + file.name + '...');
+    this.api.previewExcelUpload(file).subscribe({
+      next: async (prev) => {
+        const hojas = (prev?.hojas || []).join(', ') || '1';
+        const ok = await this.modal.confirm({
+          title: 'Confirmar carga de Plan Semanal',
+          message: `Archivo: ${prev?.archivo || file.name} (${prev?.tamano_kb ?? 0} KB · ${prev?.filas ?? 0} filas · Hojas: ${hojas}). ¿Generar contrapropuesta?`,
+          confirmText: 'Procesar plan',
+        });
+        if (!ok) {
+          this.busy.set(false);
+          this.setStatus('');
+          return;
+        }
+        this.setStatus('Procesando ' + file.name + '...');
+        this.api.uploadActasPlan(file).subscribe({
+          next: res => {
+            this.busy.set(false);
+            this.contraData.set(res);
+            this.contraModal.set(true);
+            this.setStatus('Contrapropuesta generada');
+          },
+          error: (err) => { this.busy.set(false); this.setStatus(err?.error?.detail || 'Error procesando archivo', true); },
+        });
       },
-      error: (err) => { this.busy.set(false); this.setStatus(err?.error?.detail || 'Error procesando archivo', true); },
+      error: (err) => {
+        this.busy.set(false);
+        this.setStatus(err?.error?.detail || 'Archivo Excel inválido', true);
+      },
     });
   }
 
@@ -825,7 +847,7 @@ export class ActasComponent implements OnInit {
   exportCsv(rows: any[], baseName: string): void {
     if (!rows || !rows.length) return;
     const cols = Object.keys(rows[0]);
-    const csv = [cols.join(','), ...rows.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
+    const csv = [toCsvRow(cols), ...rows.map(r => toCsvRow(cols.map(c => r[c])))].join('\n');
     downloadCsv(csv, `${baseName}.csv`, true);
   }
 }

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -94,7 +94,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                 </p>
               </div>
               <div class="head-tools">
-                <button type="button" class="apex-btn" (click)="exportCsv()">Exportar CSV</button>
+                <button type="button" class="apex-btn" [disabled]="!matrizFiltrada().length" (click)="exportCsv()">Exportar CSV</button>
               </div>
             </div>
 
@@ -526,10 +526,9 @@ export class CorteDiarioComponent implements OnInit {
     if (!d || !rows.length) return;
     const dias = d.dias_nombres || [];
     const cols = ['Flor', 'Color', 'Variedad', 'Vol. Semanal', ...dias, 'Total Tallos'];
-    const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const hdr = cols.join(',') + '\n';
-    const body = rows.map((r: any) => cols.map(c => esc(r[c])).join(',')).join('\n');
-    downloadCsv(hdr + body, `Corte_Diario_S${d.semana_target}.csv`, true);
+    const hdr = toCsvRow(cols);
+    const body = rows.map((r: any) => toCsvRow(cols.map(c => r[c])));
+    downloadCsv([hdr, ...body].join('\n'), `Corte_Diario_S${d.semana_target}.csv`, true);
   }
 
   readonly uploadingRecep = signal(false);
