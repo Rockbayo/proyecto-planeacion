@@ -29,10 +29,10 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       @if (!freshnessDismissed() && fuentesDesactualizadas().length > 0) {
         <div class="retry-banner" role="status" style="background: rgba(245, 158, 11, 0.10); border-color: rgba(245, 158, 11, 0.40); color: var(--apex-fg); margin-bottom: 10px;">
           <span>
-            <strong>Alerta de frescura S&OP:</strong>
-            {{ fuentesDesactualizadas().length }} fuente(s) sin datos o con más de 7 días ({{ fuentesDesactualizadas().join(', ') }}). Revisa en <em>Configuración Finca</em>.
+            <strong>Actualización de datos:</strong>
+            {{ fuentesDesactualizadas().length }} fuente(s) sin datos o pendientes de actualizar ({{ fuentesDesactualizadas().join(', ') }}). Revisa en <em>Configuración Finca</em>.
           </span>
-          <button type="button" class="apex-btn" (click)="freshnessDismissed.set(true)" aria-label="Ocultar alerta">Ocultar</button>
+          <button type="button" class="apex-btn" (click)="freshnessDismissed.set(true)" aria-label="Ocultar aviso">Ocultar</button>
         </div>
       }
       <!-- Tarjetas KPI Gerenciales -->
@@ -481,15 +481,22 @@ export class DashboardSopComponent implements OnInit {
   readonly fuentesDesactualizadas = computed(() => {
     const now = Date.now();
     const sevenDaysMs = 7 * 86400 * 1000;
+    const fourteenDaysMs = 14 * 86400 * 1000;
     return this.fuentesIngesta()
       .filter((f) => {
+        const clave = String(f?.clave ?? '').trim();
         const reg = Number(f?.registros ?? 0);
+        if (reg <= 0) return true;
+        // Presupuesto es anual (Oct-Dic) y Pedido Consolidado depende de aprobación de propagación:
+        // si ya tienen datos, no se marcan como vencidos a los 7 días.
+        if (clave === 'presupuesto' || clave === 'pedido_consolidado') return false;
         const fc = String(f?.fecha_carga ?? '').trim();
-        if (reg <= 0 || !fc || fc === '-') return true;
+        if (!fc || fc === '-') return false;
         const ts = Date.parse(fc.replace(' ', 'T'));
-        return Number.isFinite(ts) && (now - ts) > sevenDaysMs;
+        const maxAge = clave === 'camas_piloto' ? fourteenDaysMs : sevenDaysMs;
+        return Number.isFinite(ts) && (now - ts) > maxAge;
       })
-      .map((f) => String(f?.fuente || f?.clave || 'Fuente'));
+      .map((f) => String(f?.fuente || f?.clave || 'Fuente').replace(/\s*\(M\d{2}\)\s*/gi, '').trim());
   });
   readonly chartInitOpts = { renderer: 'svg' as const };
   readonly data = signal<M01DashboardResponse | null>(null);
