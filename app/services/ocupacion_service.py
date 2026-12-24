@@ -171,7 +171,7 @@ FACTOR_AJUSTE_AREA = CAMAS_COMERCIALES_REDUCIDAS / CAMAS_COMERCIALES_TOTALES
 def inicializar_o_cargar_capacidad(db: Session) -> pd.DataFrame:
     """
     Inicializa o sincroniza la tabla 'capacidad_bloques' a partir de SQLite (Fuente Única de Verdad).
-    Mantiene el área bruta física de cada bloque según infraestructura y calcula el área productiva normalizada a 61,878 m2
+    Mantiene el área bruta física de cada bloque según infraestructura y calcula el área productiva normalizada a 62,212.0 m2 (`AREA_PRODUCTIVA_TOTAL_M2` desde `SedeConfig`)
     para los bloques comerciales (01 a 06), separando el bloque INV como Investigación (2,835.02 m2).
     100% Relacional SQLite SSOT.
     """
@@ -789,7 +789,7 @@ def obtener_dimensiones_camas_bloques(db: Session = None, base_area: str = "prod
     Retorna el dimensionamiento físico de camas para cada bloque comercial (01 a 06),
     el promedio ponderado de la finca y el estándar de 5,200.
     
-    base_area: 'productiva' (normalizada a 61,878 m2) o 'bruta' (planos físicos)
+    base_area: 'productiva' (normalizada a 62,212.0 m2 / `AREA_PRODUCTIVA_TOTAL_M2` desde `SedeConfig`) o 'bruta' (planos físicos)
     densidad_pl_m2: Densidad agronómica de siembra (default 87.1 plantas / m2)
     pct_buffer: Margen de seguridad para cubrir pérdidas de enraizamiento/transporte (default 5.0%)
     """

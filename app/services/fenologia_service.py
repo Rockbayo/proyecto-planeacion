@@ -315,7 +315,8 @@ def calcular_desplazamiento_gdd_lote(
     gdd_catalogo: Optional[Dict[str, Any]] = None,
     clima_pack: Optional[Dict[str, Any]] = None,
     solo_fase_reproductiva: bool = False,
-    alpha_calibracion: float = 0.0
+    alpha_calibracion: float = 0.0,
+    db: Optional[Session] = None
 ) -> Dict[str, Any]:
     """
     Calcula el adelanto o atraso térmico continuo en días para un lote en suelo:
@@ -325,9 +326,9 @@ def calcular_desplazamiento_gdd_lote(
       curvas ya calibradas recientemente (alpha = 1.0).
     """
     if gdd_catalogo is None:
-        gdd_catalogo = calcular_requerimiento_gdd_variedades()
+        gdd_catalogo = calcular_requerimiento_gdd_variedades(db=db)
     if clima_pack is None:
-        clima_pack = obtener_serie_clima_gdd()
+        clima_pack = obtener_serie_clima_gdd(db=db)
 
     if fecha_referencia is None:
         fecha_referencia = date.today()
