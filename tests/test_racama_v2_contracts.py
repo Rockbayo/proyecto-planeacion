@@ -100,10 +100,13 @@ def test_03_contrato_inv_policy():
 
 
 def test_04_preferencias_tema_y_fallback(tmp_path):
+    from app.core.cache_manager import invalidate_all_sop_caches
+
     client = TestClient(app)
     tmp_prefs = tmp_path / "theme_preferences.json"
     p1, p2 = _auth_patches()
     with p1, p2, patch("app.core.normalizers._theme_prefs_path", return_value=tmp_prefs):
+        invalidate_all_sop_caches()
         param = client.get("/api/parametrizacion", headers=_HEADERS).json()
         assert param["brand"]["brand_accent_locked"] is True
         assert param["brand"]["theme_mode"] == "light"
