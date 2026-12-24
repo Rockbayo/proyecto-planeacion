@@ -777,6 +777,7 @@ def ejecutar_backtesting_rolling_origin(
             db.execute(sql_upd, {"json_data": json.dumps(res_final), "sede": sede_id})
             db.commit()
         except Exception as e_pers:
+            db.rollback()
             logger.warning(f"Aviso persistiendo rolling_metrics_json: {e_pers}")
 
         return res_final
