@@ -6,6 +6,8 @@ import { AuthService } from './auth.service';
 import {
   AgroPalette,
   CapacidadOcupacionResponse,
+  EstadoIngestasResponse,
+  ExcelPreviewResponse,
   M01DashboardResponse,
   M02PrecisionResponse,
   M03BalanceResponse,
@@ -191,14 +193,14 @@ export class SopApiService {
     );
   }
 
-  getEstadoIngestas(): Observable<{ fuentes: any[] }> {
-    return this.http.get<{ fuentes: any[] }>(`${this.baseUrl}/ingestas/estado`);
+  getEstadoIngestas(): Observable<EstadoIngestasResponse> {
+    return this.http.get<EstadoIngestasResponse>(`${this.baseUrl}/ingestas/estado`);
   }
 
-  previewExcelUpload(file: File): Observable<any> {
+  previewExcelUpload(file: File): Observable<ExcelPreviewResponse> {
     const form = new FormData();
     form.append('file', file);
-    return this.http.post<any>(`${this.baseUrl}/ingestas/preview`, form);
+    return this.http.post<ExcelPreviewResponse>(`${this.baseUrl}/ingestas/preview`, form);
   }
 
   uploadCamasPiloto(file: File): Observable<any> {

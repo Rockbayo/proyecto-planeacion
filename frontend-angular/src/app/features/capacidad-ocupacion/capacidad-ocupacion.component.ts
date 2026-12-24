@@ -526,7 +526,6 @@ import { ToastService } from '../../shared/toast/toast.service';
       border-radius: 8px;
       thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .catalogo-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .catalogo-scroll {
       flex: 1;

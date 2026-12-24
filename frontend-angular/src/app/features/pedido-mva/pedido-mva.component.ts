@@ -383,7 +383,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
-    .loading-box { text-align: center; color: var(--apex-muted-fg); padding: 48px; }
     .empty-prompt { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--apex-muted-fg); font-size: 13px; border: 1px dashed var(--apex-border); border-radius: 8px; padding: 24px; }
     .erp-modal-backdrop {
       position: fixed; inset: 0; background: var(--modal-backdrop); z-index: 1000;

@@ -265,6 +265,29 @@ export interface M03BalanceResponse {
   plan_header?: PlanHeader;
 }
 
+export interface IngestaFuenteEstado {
+  fuente: string;
+  clave: string;
+  archivo: string;
+  fecha_carga: string;
+  ultimo_dato: string;
+  registros: number;
+  ruta_ui: string;
+}
+
+export interface EstadoIngestasResponse {
+  fuentes: IngestaFuenteEstado[];
+}
+
+export interface ExcelPreviewResponse {
+  archivo: string;
+  tamano_kb: number;
+  hojas: string[];
+  filas: number;
+  columnas: string[];
+  muestra?: Record<string, any>[];
+}
+
 export interface CapacidadOcupacionResponse {
   semana_actual?: string;
   ocupacion_fisica: OcupacionFisica & { status_ocupacion?: IbcsStatus };
@@ -305,4 +328,27 @@ export interface CapacidadOcupacionResponse {
   inv_policy?: InvPolicy;
   meta?: PlanMeta;
   plan_header?: PlanHeader;
+}
+
+export interface IngestaFuenteEstado {
+  fuente: string;
+  clave: string;
+  archivo: string;
+  fecha_carga: string;
+  ultimo_dato: string;
+  registros: number;
+  ruta_ui: string;
+}
+
+export interface EstadoIngestasResponse {
+  fuentes: IngestaFuenteEstado[];
+}
+
+export interface ExcelPreviewResponse {
+  archivo: string;
+  tamano_kb: number;
+  hojas: string[];
+  filas: number;
+  columnas: string[];
+  muestra?: Record<string, any>[];
 }
