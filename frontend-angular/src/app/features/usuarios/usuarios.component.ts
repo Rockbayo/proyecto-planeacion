@@ -99,7 +99,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       } @else if (tab() === 'crear') {
         <div class="apex-card full-card">
           <h3 class="card-title">Registrar Nuevo Usuario</h3>
-          <p class="card-sub">Crea una cuenta nueva con hash bcrypt y rol asignado en SQLite SSOT</p>
+          <p class="card-sub">Crea una cuenta y asigna su rol de acceso</p>
           <div class="form-grid-3">
             <label class="fld">
               <span>Usuario (login)</span>
@@ -144,7 +144,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           <div class="cat-head" style="margin-bottom: 8px;">
             <div>
               <h3 class="card-title">Modificar Rol, Estado y Credenciales</h3>
-              <p class="card-sub" style="margin-bottom: 0;">Cambia el rol asignado, activa/desactiva cuentas o restablece contraseñas</p>
+              <p class="card-sub u-mb-0">Cambia el rol asignado, activa/desactiva cuentas o restablece contraseñas</p>
             </div>
           </div>
           <div class="apex-table-wrap scroll-body">
@@ -235,7 +235,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
             <div class="cat-head" style="margin-bottom: 8px;">
               <div>
                 <h3 class="card-title">Modificar Accesos de Rol Existente</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Selecciona un rol y ajusta sus permisos por módulo</p>
+                <p class="card-sub u-mb-0">Selecciona un rol y ajusta sus permisos por módulo</p>
               </div>
               <select class="apex-select" [ngModel]="editRoleName()" (ngModelChange)="seleccionarRol($event)">
                 @for (r of d.roles; track r.id) { <option [value]="r.nombre">{{ r.nombre }}</option> }

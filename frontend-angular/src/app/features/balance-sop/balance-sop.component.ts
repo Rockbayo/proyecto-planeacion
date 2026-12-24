@@ -258,7 +258,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="cat-head u-mb-12">
               <div>
                 <h3 class="card-title">Plantillas Oficiales Webflowers (PER13 / PER52)</h3>
-                <p class="card-sub u-mb-0">Sube las plantillas Excel vacías para inyectar automáticamente las proyecciones conservando el formato original</p>
+                <p class="card-sub u-mb-0">Sube plantillas Excel vacías para llenarlas con la proyección conservando el formato</p>
               </div>
               <div class="apex-segmented">
                 <button type="button" [class.active]="tipoPlantilla() === 'PER13'" (click)="tipoPlantilla.set('PER13')">Webflowers (13 Sem - PER13)</button>

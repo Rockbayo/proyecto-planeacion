@@ -157,7 +157,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Comparativo Histórico entre Años ({{ yoy.anio_prev }} vs {{ yoy.anio_curr }})</h3>
-              <p class="card-sub" style="margin-bottom: 0;">
+              <p class="card-sub u-mb-0">
                 {{ yoy.anio_prev }}: <strong>{{ fmtInt(yoy.vol_prev) }}</strong> · {{ yoy.anio_curr }}: <strong>{{ fmtInt(yoy.vol_curr) }}</strong> tallos (ISO 1..{{ yoy.semanas.length }})
               </p>
             </div>
@@ -184,7 +184,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Plano de Camas Piloto (Bloques &ge; 90% Sembrados)</h3>
-              <p class="card-sub" style="margin-bottom: 0;">
+              <p class="card-sub u-mb-0">
                 @if (planoPiloto(); as pl) {
                   <span>{{ fmtSem(pl.semana_iso) }} · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (&times;2 Top 5 WAPE, &times;1 resto) · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s) [{{ (pl.bloques_aptos || []).join(', ') }}]</span>
                 } @else {
@@ -268,7 +268,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="yoy-head">
             <div>
               <h3 class="card-title">Foco de Camas Piloto por Variedad (WAPE últimas 12 sem.)</h3>
-              <p class="card-sub" style="margin-bottom: 0;">
+              <p class="card-sub u-mb-0">
                 Prioriza la captura en variedades de alta dispersión y libera mano de obra en variedades estables
               </p>
             </div>

@@ -46,7 +46,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="cat-head" style="margin-bottom: 8px;">
               <div>
                 <h3 class="card-title">Identidad Corporativa y White-Labeling</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Configura razón social, marca, versión y unidades de dominio de la empresa</p>
+                <p class="card-sub u-mb-0">Configura razón social, marca, versión y unidades de dominio de la empresa</p>
               </div>
               <button type="button" class="apex-btn primary" (click)="guardarIdentidad()">Guardar Identidad y Marca</button>
             </div>
@@ -122,7 +122,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="cat-head" style="margin-bottom: 10px;">
               <div>
                 <h3 class="card-title">Perfil Visual de Marca</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Alterna en vivo entre la identidad estándar TerraPlan y el perfil white-label Regional Planning (persistido en servidor)</p>
+                <p class="card-sub u-mb-0">Alterna entre la identidad TerraPlan y el perfil white-label Regional Planning</p>
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button
@@ -144,7 +144,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="cat-head" style="margin-bottom: 8px; padding-top: 8px; border-top: 1px solid var(--border-subtle, #e2e8f0);">
               <div>
                 <h3 class="card-title">Apariencia y Paleta de Gráficas</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Selecciona la paleta cromática agro-IBCS aplicada en vivo a todas las gráficas (sincronizada con el servidor)</p>
+                <p class="card-sub u-mb-0">Paleta de colores aplicada a las gráficas del sistema</p>
               </div>
               @if (api.brandAccentLocked()) {
                 <app-status-badge label="Acento INGOR bloqueado" status="sealed" [dot]="true" />
@@ -266,7 +266,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="cat-head" style="margin-bottom: 8px;">
             <div>
               <h3 class="card-title">Infraestructura Física, Capacidad Nominal, Geolocalización &amp; Semáforos</h3>
-              <p class="card-sub" style="margin-bottom: 0;">Transición de camas, dimensiones estándar, metas presupuestales y umbrales de ocupación</p>
+              <p class="card-sub u-mb-0">Transición de camas, dimensiones estándar, metas presupuestales y umbrales de ocupación</p>
             </div>
             <div class="head-tools">
               @if ((d.sedes || []).length) {

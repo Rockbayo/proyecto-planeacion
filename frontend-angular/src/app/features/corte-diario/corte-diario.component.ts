@@ -85,7 +85,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               <div>
                 <h3 class="card-title">Distribución Porcentual del Corte Diario</h3>
                 <p class="card-sub">
-                  Perfil biológico empírico aprendido de poscosecha (SQLite)
+                  Distribución diaria aprendida del histórico
                   @if (d.festivos_detalle?.length) {
                     <span class="fest-ctrl">
                       · Festivos (marcar si NO hay corte):
