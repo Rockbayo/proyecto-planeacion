@@ -16,7 +16,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent],
   template: `
     @if (msg()) {
-      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+      <div class="u-flex-end u-mb-8">
         <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
       </div>
     }
@@ -56,7 +56,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="5" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin usuarios registrados.</td>
+                      <td colspan="5" class="u-empty-cell">Sin usuarios registrados.</td>
                     </tr>
                   }
                 </tbody>
@@ -87,7 +87,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="5" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin eventos de auditoría que coincidan con el filtro.</td>
+                      <td colspan="5" class="u-empty-cell">Sin eventos de auditoría que coincidan con el filtro.</td>
                     </tr>
                   }
                 </tbody>
@@ -194,7 +194,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="6" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin usuarios disponibles para administrar.</td>
+                    <td colspan="6" class="u-empty-cell">Sin usuarios disponibles para administrar.</td>
                   </tr>
                 }
               </tbody>
@@ -268,7 +268,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {

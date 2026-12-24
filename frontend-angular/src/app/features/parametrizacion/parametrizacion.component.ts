@@ -17,7 +17,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent, SproutLoaderComponent],
   template: `
     @if (msg()) {
-      <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+      <div class="u-flex-end u-mb-8">
         <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
       </div>
     }
@@ -76,7 +76,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 
           <div class="grid-2" style="flex: 0.9;">
             <div class="apex-card full-card">
-              <h3 class="card-title" style="margin-bottom: 8px;">Previsualización Membrete Institucional</h3>
+              <h3 class="card-title u-mb-8">Previsualización Membrete Institucional</h3>
               <div class="brand-preview">
                 <div class="bp-top">
                   <div class="bp-brand-left">
@@ -101,7 +101,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             </div>
 
             <div class="apex-card full-card">
-              <h3 class="card-title" style="margin-bottom: 6px;">Factores de Conversión de Dominio</h3>
+              <h3 class="card-title u-mb-6">Factores de Conversión de Dominio</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Parámetro de Dominio</th><th>Valor Oficial</th><th>Unidad</th></tr></thead>
@@ -421,8 +421,8 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 
           <div class="grid-2">
             <div class="apex-card full-card">
-              <h3 class="card-title" style="margin-bottom: 6px;">Estado de Carga de Archivos y Fuentes</h3>
-              <div class="apex-table-wrap scroll-body" style="margin-bottom: 12px;">
+              <h3 class="card-title u-mb-6">Estado de Carga de Archivos y Fuentes</h3>
+              <div class="apex-table-wrap scroll-body u-mb-12">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Fuente</th><th>Archivo</th><th>Último Dato</th><th class="num">Registros</th><th>Fecha Carga</th></tr></thead>
                   <tbody>
@@ -438,7 +438,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                   </tbody>
                 </table>
               </div>
-              <h3 class="card-title" style="margin-bottom: 6px;">Monitor de Integridad Referencial SQLite</h3>
+              <h3 class="card-title u-mb-6">Monitor de Integridad Referencial SQLite</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Entidad S&amp;OP</th><th>Tabla</th><th class="num">Registros</th><th>Descripción</th></tr></thead>
@@ -457,14 +457,14 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             </div>
 
             <div class="apex-card full-card xlsx-dropzones" style="gap: 10px;">
-              <h3 class="card-title" style="margin-bottom: 0;">Carga de Archivos Maestros (.xlsx)</h3>
+              <h3 class="card-title u-mb-0">Carga de Archivos Maestros (.xlsx)</h3>
               <app-file-dropzone [compact]="true" [title]="'Catálogo de Variedades (' + fmtInt(d.maestros?.total_variedades) + ' reg.)'" subtitle="Actualiza maestro de variedades" (fileSelected)="onUploadVar($event)" />
               <app-file-dropzone [compact]="true" [title]="'Histórico de Siembras (' + fmtInt(d.maestros?.total_siembras) + ' lotes)'" subtitle="Integra lotes históricos de siembra" (fileSelected)="onUploadHist($event)" />
               <app-file-dropzone [compact]="true" [title]="'Pedido Consolidado (' + fmtInt(d.maestros?.total_pedidos) + ' reg.)'" subtitle="Sincroniza pedidos consolidados MVA" (fileSelected)="onUploadPedido($event)" />
               <app-file-dropzone [compact]="true" title="Presupuesto Producción (Cp_Ingreso)" subtitle="Carga presupuesto semanal y Holidays" (fileSelected)="onUploadPresupuesto($event)" />
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding-top:6px; border-top:1px solid var(--apex-border);">
                 <button type="button" class="apex-btn" (click)="descargarRespaldoDb()">Descargar Respaldo (.db)</button>
-                <label class="apex-btn" style="cursor:pointer;">
+                <label class="apex-btn u-pointer">
                   Restaurar Respaldo (.db)
                   <input type="file" accept=".db" (change)="onRestaurarDb($event)" hidden />
                 </label>
@@ -482,7 +482,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
