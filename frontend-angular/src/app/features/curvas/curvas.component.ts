@@ -173,7 +173,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   <div>
                     <h3 class="card-title">Parámetros S&amp;OP para Planeación (Últimas 52 sem.)</h3>
                     @if (d.analisis?.sop_planeacion_52w; as sp) {
-                      <p class="card-sub">{{ fmtSem(sp.sem_desde) }} → {{ fmtSem(sp.sem_hasta) }} · {{ fmtInt(sp.lotes) }} lotes (fijo, independiente del filtro)</p>
+                      <p class="card-sub">{{ fmtSem(sp.sem_desde) }} → {{ fmtSem(sp.sem_hasta) }} · {{ fmtInt(sp.lotes) }} lotes (ventana fija)</p>
                     }
                   </div>
                   <button type="button" class="apex-btn" (click)="copiarPlanParaExcel()" title="Copiar matriz CU / DA / NV para pegar en B2:D4 de la plantilla de Planeación">

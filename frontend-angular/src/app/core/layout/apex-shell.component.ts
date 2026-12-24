@@ -20,7 +20,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'curvas': { title: 'Curvas Fenológicas', subtitle: 'Curvas calibradas, ficha fenológica y auditoría piloto' },
   'actas': { title: 'Plan Maestro & MVA', subtitle: 'Gobernanza de Plan Maestro y mezclas varietales (MVA)' },
   'parametrizacion': { title: 'Configuración Finca', subtitle: 'Identidad corporativa, cultivos y fenología, infraestructura, mano de obra y reglas S&OP' },
-  'usuarios': { title: 'Usuarios & Roles', subtitle: 'Directorio de cuentas, asignación de credenciales, matriz de permisos y bitácora SSOT' },
+  'usuarios': { title: 'Usuarios & Roles', subtitle: 'Cuentas, roles, permisos y bitácora de actividad' },
 };
 
 @Component({
