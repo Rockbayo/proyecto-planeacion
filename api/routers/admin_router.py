@@ -300,11 +300,22 @@ def post_parametrizacion_identidad(payload: dict = Body(...), db: Session = Depe
 @router.post("/api/parametrizacion/tema")
 def post_parametrizacion_tema(payload: dict = Body(default={}), db: Session = Depends(get_db)):
     from app.core.cache_manager import invalidate_all_sop_caches
-    from app.core.normalizers import guardar_preferencias_tema
+    from app.core.normalizers import guardar_preferencias_tema, obtener_perfil_whitelabel
 
-    prefs = guardar_preferencias_tema(payload.get("theme_mode"), payload.get("palette"))
+    prefs = guardar_preferencias_tema(
+        payload.get("theme_mode"),
+        payload.get("palette"),
+        payload.get("brand_profile"),
+    )
+    wl = obtener_perfil_whitelabel()
     invalidate_all_sop_caches()
-    return _clean_val({"ok": True, **prefs})
+    return _clean_val({
+        "ok": True,
+        **prefs,
+        "white_label_active": wl["white_label_active"],
+        "palette": wl["palette_override"] or prefs["palette"],
+        "brand_accent_locked": not wl["white_label_active"],
+    })
 
 
 @router.get("/api/brand")

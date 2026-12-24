@@ -105,6 +105,28 @@ export class SopApiService {
     this.persistThemeToBackend(this.darkMode() ? 'dark' : 'light', pal);
   }
 
+  setBrandProfile(profile: 'terraplan' | 'regional_planning', onDone?: () => void): void {
+    const nextPalette: AgroPalette = profile === 'regional_planning' ? 'cluster-agro' : 'salvia';
+    this.palette.set(nextPalette);
+    document.documentElement.setAttribute('data-palette', nextPalette);
+    try {
+      localStorage.setItem(SopApiService.PALETTE_KEY, nextPalette);
+    } catch { /* ignore */ }
+    if (!this.auth.token()) return;
+    this.http.post<any>(`${this.baseUrl}/parametrizacion/tema`, {
+      theme_mode: this.darkMode() ? 'dark' : 'light',
+      palette: nextPalette,
+      brand_profile: profile,
+    }).subscribe({
+      next: () => {
+        this.cache.invalidateAll();
+        this.loadBrand();
+        if (onDone) onDone();
+      },
+      error: () => {},
+    });
+  }
+
   loadBrand(): void {
     this.cachedGet<any>(`${this.baseUrl}/brand`).subscribe({
       next: b => {
