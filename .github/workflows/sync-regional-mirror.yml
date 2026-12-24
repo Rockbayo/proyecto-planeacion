@@ -1,0 +1,43 @@
+name: Sync Regional Planning Mirror
+
+on:
+  push:
+    branches: [deploy/regional-planning]
+  workflow_dispatch:
+
+jobs:
+  sync-mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout deploy/regional-planning
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verificar configuración de repositorio espejo
+        id: check
+        env:
+          MIRROR_REPO: ${{ vars.MIRROR_REPO }}
+          MIRROR_SSH_KEY: ${{ secrets.MIRROR_SSH_KEY }}
+        run: |
+          if [ -z "$MIRROR_REPO" ] || [ -z "$MIRROR_SSH_KEY" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Configura la variable MIRROR_REPO y el secreto MIRROR_SSH_KEY en GitHub Settings para activar la sincronización automática hacia el repositorio espejo."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sincronizar deploy/regional-planning hacia repositorio espejo
+        if: steps.check.outputs.configured == 'true'
+        env:
+          MIRROR_REPO: ${{ vars.MIRROR_REPO }}
+          MIRROR_SSH_KEY: ${{ secrets.MIRROR_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$MIRROR_SSH_KEY" > ~/.ssh/mirror_deploy_key
+          chmod 600 ~/.ssh/mirror_deploy_key
+          ssh-keyscan -H github.com >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_deploy_key -o IdentitiesOnly=yes"
+          git remote add mirror "$MIRROR_REPO"
+          git push mirror HEAD:refs/heads/deploy/regional-planning
+          git push mirror HEAD:refs/heads/main

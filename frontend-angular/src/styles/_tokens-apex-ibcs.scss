@@ -18,29 +18,29 @@
   /* Tipografía Apex */
   --apex-font-sans: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
 
-  /* Superficies TerraPlan S&OP — Light Default */
-  --bg-app: #f3f5f8;
+  /* Superficies Regional Planning — Light Corporate Slate */
+  --bg-app: #eef2f7;
   --bg-surface: #ffffff;
-  --bg-subtle: #f8fafc;
+  --bg-subtle: #f1f5f9;
   --surface-canvas: var(--bg-app);
   --surface-card: var(--bg-surface);
   --surface-subtle: var(--bg-subtle);
   --surface-sidebar: var(--apex-sidebar);
-  --surface-nav-active: rgba(16, 185, 129, 0.14);
+  --surface-nav-active: rgba(56, 189, 248, 0.16);
   --border-hairline: rgba(15, 23, 42, 0.06);
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --border-subtle: #cbd5e1;
+  --border-strong: #94a3b8;
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --text-muted: #64748b;
   --radius-card: 12px;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
-  --shadow-popover: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-popover: 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
 
   /* Estados Semánticos (AA legible) */
-  --state-ok-fg: #065f46;
-  --state-ok-bg: #ecfdf5;
-  --state-ok-border: #10b981;
+  --state-ok-fg: #0369a1;
+  --state-ok-bg: #e0f2fe;
+  --state-ok-border: #38bdf8;
   --state-warn-fg: #78350f;
   --state-warn-bg: #fffbeb;
   --state-warn-border: #f59e0b;
@@ -80,21 +80,21 @@
   --apex-fg: var(--text-primary);
   --apex-muted-fg: var(--text-secondary);
 
-  /* Sidebar Institucional */
-  --apex-sidebar: #0b2922;
-  --apex-sidebar-fg: #d6e4de;
-  --apex-sidebar-muted: #7fa093;
-  --apex-sidebar-accent: #123b31;
-  --apex-sidebar-border: #194a3e;
-  --apex-sidebar-primary: #10b981;
+  /* Sidebar Institucional Regional Planning (Navy-Slate) */
+  --apex-sidebar: #0f172a;
+  --apex-sidebar-fg: #e2e8f0;
+  --apex-sidebar-muted: #94a3b8;
+  --apex-sidebar-accent: #1e293b;
+  --apex-sidebar-border: #1e293b;
+  --apex-sidebar-primary: #38bdf8;
 
-  /* Identidad TerraPlan */
-  --tp-editorial-primary: #0F766E;
-  --tp-editorial-slate: #18202C;
-  --tp-editorial-canvas: #F8FAFC;
-  --tp-precision-accent: #EA580C;
-  --ingor-primary: #1E3A5F;
-  --ingor-surface: #F8FAFC;
+  /* Identidad Regional Planning */
+  --tp-editorial-primary: #1d4ed8;
+  --tp-editorial-slate: #0f172a;
+  --tp-editorial-canvas: #eef2f7;
+  --tp-precision-accent: #0284c7;
+  --ingor-primary: #1e293b;
+  --ingor-surface: #f1f5f9;
   --ingor-accent: var(--tp-precision-accent);
 
   --apex-primary: var(--tp-brand-primary);
@@ -105,8 +105,8 @@
 
   /* Semáforos IBCS */
   --ibcs-optimal: var(--tp-brand-primary);
-  --ibcs-optimal-bg: #ecfdf5;
-  --ibcs-optimal-border: #a7f3d0;
+  --ibcs-optimal-bg: #e0f2fe;
+  --ibcs-optimal-border: #bae6fd;
   --ibcs-warning: var(--tp-state-warn);
   --ibcs-warning-bg: #fffbeb;
   --ibcs-warning-border: #fde68a;
@@ -120,24 +120,24 @@
   /* Gráficos ECharts IBCS */
   --chart-actual: #0f172a;
   --chart-plan: #64748b;
-  --chart-target: #2563eb;
-  --chart-positive: #0e9f6e;
+  --chart-target: #1d4ed8;
+  --chart-positive: #0284c7;
   --chart-warn: #d97706;
-  --chart-negative: #ea580c;
-  --chart-mix-palette: #0e9f6e, #2563eb, #475569, #0f766e, #6366f1;
-  --chart-grid: rgba(148, 163, 184, 0.14);
+  --chart-negative: #dc2626;
+  --chart-mix-palette: #1d4ed8, #0284c7, #6366f1, #0ea5e9, #475569;
+  --chart-grid: rgba(148, 163, 184, 0.16);
   --chart-axis: #334155;
   --chart-zero-line: rgba(15, 23, 42, 0.32);
   --modal-backdrop: rgba(15, 23, 42, 0.58);
 
-  /* Paleta Canónica TerraPlan — Default: Salvia & Piedra */
-  --tp-brand-primary: #3b7a68;
+  /* Paleta Canónica Regional Planning — Azul Cobalto & Pizarra */
+  --tp-brand-primary: #1d4ed8;
   --tp-series-primary: var(--tp-brand-primary);
-  --tp-series-secondary: #7a96a3;
-  --tp-series-cap: #8c969e;
-  --tp-series-slack: #e2e8e5;
-  --tp-state-warn: #d99026;
-  --tp-state-danger: #cf6743;
+  --tp-series-secondary: #475569;
+  --tp-series-cap: #64748b;
+  --tp-series-slack: #dbeafe;
+  --tp-state-warn: #d97706;
+  --tp-state-danger: #dc2626;
 }
 
 [data-theme='dark'] {
@@ -149,7 +149,7 @@
   --surface-card: var(--bg-surface);
   --surface-subtle: var(--bg-subtle);
   --surface-sidebar: var(--apex-sidebar);
-  --surface-nav-active: rgba(16, 185, 129, 0.14);
+  --surface-nav-active: rgba(56, 189, 248, 0.16);
   --border-hairline: rgba(255, 255, 255, 0.06);
   --border-subtle: #27272a;
   --border-strong: #3f3f46;
@@ -202,12 +202,12 @@
   --apex-fg: var(--text-primary);
   --apex-muted-fg: var(--text-secondary);
 
-  --apex-sidebar: #07080a;
-  --apex-sidebar-fg: #d4d4d8;
-  --apex-sidebar-muted: #71717a;
-  --apex-sidebar-accent: #181a20;
-  --apex-sidebar-border: #27272a;
-  --apex-sidebar-primary: var(--tp-brand-primary);
+  --apex-sidebar: #090d16;
+  --apex-sidebar-fg: #e2e8f0;
+  --apex-sidebar-muted: #94a3b8;
+  --apex-sidebar-accent: #182235;
+  --apex-sidebar-border: #1e293b;
+  --apex-sidebar-primary: #38bdf8;
 
   --apex-primary: var(--tp-brand-primary);
   --apex-primary-fg: #ffffff;
@@ -232,22 +232,22 @@
   --chart-actual: #f8fafc;
   --chart-plan: #94a3b8;
   --chart-target: #60a5fa;
-  --chart-positive: #10b981;
+  --chart-positive: #38bdf8;
   --chart-warn: #fbbf24;
-  --chart-negative: #fb923c;
-  --chart-mix-palette: #10b981, #60a5fa, #475569, #0f766e, #6366f1;
+  --chart-negative: #f87171;
+  --chart-mix-palette: #38bdf8, #818cf8, #60a5fa, #0ea5e9, #94a3b8;
   --chart-grid: rgba(148, 163, 184, 0.14);
   --chart-axis: #94a3b8;
   --chart-zero-line: rgba(255, 255, 255, 0.25);
 
-  /* Paleta Canónica TerraPlan — Default: Salvia & Piedra (Dark Edition) */
-  --tp-brand-primary: #5cb89e;
+  /* Paleta Canónica Regional Planning — Azul Cobalto (Dark Edition) */
+  --tp-brand-primary: #60a5fa;
   --tp-series-primary: var(--tp-brand-primary);
-  --tp-series-secondary: #9cb4bf;
+  --tp-series-secondary: #94a3b8;
   --tp-series-cap: #cbd5e1;
-  --tp-series-slack: #2a3330;
-  --tp-state-warn: #ebb359;
-  --tp-state-danger: #e68967;
+  --tp-series-slack: #1e293b;
+  --tp-state-warn: #fbbf24;
+  --tp-state-danger: #f87171;
 }
 
 /* Paleta: Oliva & Arena */
@@ -294,26 +294,26 @@
   --tp-state-danger: #eb8c67;
 }
 
-/* Paleta White-Label: Clúster Agro Multi-Cultivo (6 Fincas) */
+/* Paleta Regional Planning: Clúster Agro (Azul Cobalto & Pizarra) */
 :root[data-palette='cluster-agro'],
 [data-theme='light'][data-palette='cluster-agro'] {
-  --tp-brand-primary: #1f6f8b;
+  --tp-brand-primary: #1d4ed8;
   --tp-series-primary: var(--tp-brand-primary);
-  --tp-series-secondary: #5e738b;
-  --tp-series-cap: #6b7d8e;
-  --tp-series-slack: #dfe5ea;
-  --tp-state-warn: #d48c2a;
-  --tp-state-danger: #c85a3a;
+  --tp-series-secondary: #475569;
+  --tp-series-cap: #64748b;
+  --tp-series-slack: #dbeafe;
+  --tp-state-warn: #d97706;
+  --tp-state-danger: #dc2626;
 }
 
 [data-theme='dark'][data-palette='cluster-agro'] {
-  --tp-brand-primary: #4ea5c4;
+  --tp-brand-primary: #60a5fa;
   --tp-series-primary: var(--tp-brand-primary);
-  --tp-series-secondary: #93a7bd;
-  --tp-series-cap: #9db0c2;
-  --tp-series-slack: #2a343d;
-  --tp-state-warn: #ebb052;
-  --tp-state-danger: #e87e60;
+  --tp-series-secondary: #94a3b8;
+  --tp-series-cap: #cbd5e1;
+  --tp-series-slack: #1e293b;
+  --tp-state-warn: #fbbf24;
+  --tp-state-danger: #f87171;
 }
 
 @media (max-width: 1024px) {

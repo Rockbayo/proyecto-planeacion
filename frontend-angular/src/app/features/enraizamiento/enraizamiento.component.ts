@@ -377,7 +377,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
               <div>
                 @if (!trasplanteData()?.['error_siembra'] && siembraRows().length > 0) {
                   <h3 class="card-title">Plano Operativo de Siembra a Campo (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
-                  <p class="card-sub u-mb-0">Hoja de ruta de trasplante programado desde bandejas clavadas en enraizamiento</p>
+                  <p class="card-sub u-mb-0">Trasplante programado desde bandejas en enraizamiento</p>
                 } @else {
                   <h3 class="card-title">Disponibilidad y Liberación de Camas (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
                   <p class="card-sub u-mb-0">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>

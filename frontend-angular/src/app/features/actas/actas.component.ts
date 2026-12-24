@@ -17,19 +17,13 @@ import { ToastService } from '../../shared/toast/toast.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, ExcelUploadBtnComponent],
   template: `
-    @if (msg()) {
-      <div class="u-flex-end u-mb-8">
-        <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
-      </div>
-    }
-
     @if (data(); as d) {
       @if (tab() === 'plan') {
         @if (kpisPlanActivos(); as kp) {
           <div class="apex-kpi-grid">
             <app-kpi-card label="Semanas en Plan" [value]="fmtInt(kp.num_semanas)" [delta]="grafHorizonte() === 'actual' ? 'Desde ' + fmtSem(d.sem_actual_num) + '+' : 'Histórico'" [subtitle]="fmtSem(kp.semana_min) + ' a ' + fmtSem(kp.semana_max)" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
-            <app-kpi-card label="Plan de Producción (Pedidos)" [value]="fmtInt(kp.total_pedidos)" [subtitle]="'Prom/sem: ' + fmtInt(kp.num_semanas > 0 ? kp.total_pedidos / kp.num_semanas : 0)" icon="target" accent="var(--tp-series-secondary)" status="optimal" />
-            <app-kpi-card label="Capacidad Aprobada" [value]="fmtInt(kp.total_capacidad)" [subtitle]="'San Valentín: ' + fmtInt(kp.sv_capacidad)" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
+            <app-kpi-card label="Plan de Producción (Pedidos)" [value]="fmtInt(kp.total_pedidos)" [subtitle]="'Prom/sem: ' + fmtInt(kp.num_semanas > 0 ? kp.total_pedidos / kp.num_semanas : 0) + ' tallos'" icon="target" accent="var(--tp-series-secondary)" status="optimal" />
+            <app-kpi-card label="Capacidad Aprobada" [value]="fmtInt(kp.total_capacidad)" [subtitle]="'San Valentín: ' + fmtInt(kp.sv_capacidad) + ' tallos'" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
             <app-kpi-card label="Variación vs Pedido" [value]="fmtSignedInt(kp.variacion)" [delta]="fmtPct(kp.cumplimiento_pct) + ' alineación'" icon="balance" [accent]="kp.variacion >= 0 ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="kp.variacion >= 0 ? 'optimal' : 'critical'" />
           </div>
         }
@@ -256,10 +250,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                     }
                   </p>
                 </div>
-                <app-status-badge
-                  [label]="mvaDesbalancesCount() === 0 ? '100% Equilibrado' : mvaDesbalancesCount() + ' desbalance(s)'"
-                  [status]="mvaDesbalancesCount() === 0 ? 'optimal' : 'critical'"
-                  [dot]="true" />
               </div>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">

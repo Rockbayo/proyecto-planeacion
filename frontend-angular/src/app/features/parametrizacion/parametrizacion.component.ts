@@ -18,12 +18,6 @@ import { ToastService } from '../../shared/toast/toast.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, RouterLink, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent, SproutLoaderComponent],
   template: `
-    @if (msg()) {
-      <div class="u-flex-end u-mb-8">
-        <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
-      </div>
-    }
-
     @if (data(); as d) {
       <div class="apex-kpi-grid">
         <app-kpi-card label="Organización Activa" [value]="brand.nombre_comercial || 'Finca'" delta="White-Label" [subtitle]="brand.razon_social" icon="layers" accent="var(--tp-series-cap)" status="optimal" />
@@ -46,7 +40,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="cat-head" style="margin-bottom: 8px;">
               <div>
                 <h3 class="card-title">Identidad Corporativa y White-Labeling</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Configura razón social, marca, versión y unidades de dominio de la empresa</p>
+                <p class="card-sub u-mb-0">Configura razón social, marca, versión y unidades de dominio de la empresa</p>
               </div>
               <button type="button" class="apex-btn primary" (click)="guardarIdentidad()">Guardar Identidad y Marca</button>
             </div>
@@ -116,76 +110,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </table>
               </div>
             </div>
-          </div>
-
-          <div class="apex-card auto-card">
-            <div class="cat-head" style="margin-bottom: 10px;">
-              <div>
-                <h3 class="card-title">Perfil Visual de Marca</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Alterna en vivo entre la identidad estándar TerraPlan y el perfil white-label Regional Planning (persistido en servidor)</p>
-              </div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button
-                  type="button"
-                  class="apex-btn"
-                  [class.apex-btn-primary]="!api.isWhiteLabelCluster()"
-                  (click)="cambiarPerfilMarca('terraplan')">
-                  TerraPlan (Estándar)
-                </button>
-                <button
-                  type="button"
-                  class="apex-btn"
-                  [class.apex-btn-primary]="api.isWhiteLabelCluster()"
-                  (click)="cambiarPerfilMarca('regional_planning')">
-                  Regional Planning (Clúster)
-                </button>
-              </div>
-            </div>
-            <div class="cat-head" style="margin-bottom: 8px; padding-top: 8px; border-top: 1px solid var(--border-subtle, #e2e8f0);">
-              <div>
-                <h3 class="card-title">Apariencia y Paleta de Gráficas</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Selecciona la paleta cromática agro-IBCS aplicada en vivo a todas las gráficas (sincronizada con el servidor)</p>
-              </div>
-              @if (api.brandAccentLocked()) {
-                <app-status-badge label="Acento INGOR bloqueado" status="sealed" [dot]="true" />
-              }
-            </div>
-            <div class="palettes-grid">
-              @for (p of paletas; track p.id) {
-                <button
-                  type="button"
-                  class="palette-card"
-                  [class.active]="api.palette() === p.id"
-                  [attr.aria-pressed]="api.palette() === p.id"
-                  (click)="api.setPalette(p.id)">
-                  <div class="pal-head">
-                    <strong>{{ p.name }}</strong>
-                    @if (api.palette() === p.id) {
-                      <span class="pal-active-tag">Activa</span>
-                    }
-                  </div>
-                  <div class="pal-swatches">
-                    @for (c of (api.darkMode() ? p.dark : p.light); track $index) {
-                      <span class="pal-swatch" [style.background]="c"></span>
-                    }
-                  </div>
-                </button>
-              }
-            </div>
-            @if (!api.isWhiteLabelCluster()) {
-              <div class="editorial-brand-strip">
-                <div class="ebs-item">
-                  <img src="/assets/brand/terraplan/logo-primary.svg" alt="TerraPlan Editorial Agro" height="30" />
-                </div>
-                <div class="ebs-item">
-                  <img src="/assets/brand/ingor/logo-engineering-light.svg" alt="INGOR" height="28" />
-                </div>
-                <div class="ebs-meta tabular-nums">
-                  <span>Acento de precisión: <strong>#EA580C</strong></span>
-                  <span>Paleta: <strong>{{ api.palette() }}</strong> · <strong>{{ api.darkMode() ? 'dark' : 'light' }}</strong></span>
-                </div>
-              </div>
-            }
           </div>
         </div>
       } @else if (tab() === 'cultivos') {
@@ -266,7 +190,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="cat-head" style="margin-bottom: 8px;">
             <div>
               <h3 class="card-title">Infraestructura Física, Capacidad Nominal, Geolocalización &amp; Semáforos</h3>
-              <p class="card-sub" style="margin-bottom: 0;">Transición de camas, dimensiones estándar, metas presupuestales y umbrales de ocupación</p>
+              <p class="card-sub u-mb-0">Transición de camas, dimensiones estándar, metas presupuestales y umbrales de ocupación</p>
             </div>
             <div class="head-tools">
               @if ((d.sedes || []).length) {
@@ -579,12 +503,6 @@ import { ToastService } from '../../shared/toast/toast.service';
 })
 export class ParametrizacionComponent implements OnInit {
   readonly api = inject(SopApiService);
-  readonly paletas: ReadonlyArray<{ id: 'salvia' | 'oliva' | 'botanica' | 'cluster-agro'; name: string; light: string[]; dark: string[] }> = [
-    { id: 'salvia', name: 'Salvia & Piedra', light: ['#3b7a68', '#7a96a3', '#8c969e', '#e2e8e5', '#d99026', '#cf6743'], dark: ['#5cb89e', '#9cb4bf', '#cbd5e1', '#2a3330', '#ebb359', '#e68967'] },
-    { id: 'oliva', name: 'Oliva & Arena', light: ['#5c7a52', '#a39883', '#6f776e', '#eae7e0', '#d49a3a', '#c9623e'], dark: ['#85a879', '#c2b7a3', '#a4ada3', '#32302b', '#e6b560', '#e38564'] },
-    { id: 'botanica', name: 'Botánica Mineral', light: ['#2e8577', '#687d8c', '#7b93a8', '#dde3e6', '#d9922b', '#d46941'], dark: ['#4fb3a3', '#97aab8', '#a6bac9', '#2d363d', '#edb055', '#eb8c67'] },
-    { id: 'cluster-agro', name: 'Clúster Agro', light: ['#1f6f8b', '#5e738b', '#6b7d8e', '#dfe5ea', '#d48c2a', '#c85a3a'], dark: ['#4ea5c4', '#93a7bd', '#9db0c2', '#2a343d', '#ebb052', '#e87e60'] },
-  ];
   readonly data = signal<any>(null);
   readonly tab = signal<'identidad' | 'cultivos' | 'infra' | 'mano' | 'gobernanza'>('identidad');
   readonly msg = signal('');
@@ -723,13 +641,6 @@ export class ParametrizacionComponent implements OnInit {
       cavidades_por_bandeja: 112, bandejas_por_cama: 46, dias_ciclo: 84, semanas_a_cosecha: 11,
       dia_pico: 70, dias_desbotone: 35, semanas_enraizamiento: 3, alpha_calibrado: 1.0,
     };
-  }
-
-  cambiarPerfilMarca(profile: 'terraplan' | 'regional_planning'): void {
-    this.api.setBrandProfile(profile, () => {
-      this.toast(profile === 'regional_planning' ? 'Perfil Regional Planning activado' : 'Perfil TerraPlan activado');
-      this.cargar();
-    });
   }
 
   guardarIdentidad(): void {

@@ -110,7 +110,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               [options]="analisisChart()"
               [height]="0" />
 
-            <div class="apex-grid-2" style="align-items: stretch;">
+            <div class="apex-grid-2">
               <div class="apex-card auto-card">
                 <div class="cat-head u-mb-6">
                   <h3 class="card-title">Resumen por Tipo de Flor ({{ fmtSem(d.analisis?.sem_desde) }} → {{ fmtSem(d.analisis?.sem_hasta) }})</h3>
@@ -169,11 +169,11 @@ import { ToastService } from '../../shared/toast/toast.service';
               </div>
 
               <div class="apex-card auto-card">
-                <div class="cat-head u-mb-6 u-flex-row">
+                <div class="cat-head u-mb-6">
                   <div>
                     <h3 class="card-title">Parámetros S&amp;OP para Planeación (Últimas 52 sem.)</h3>
                     @if (d.analisis?.sop_planeacion_52w; as sp) {
-                      <p class="card-sub">{{ fmtSem(sp.sem_desde) }} → {{ fmtSem(sp.sem_hasta) }} · {{ fmtInt(sp.lotes) }} lotes (fijo, independiente del filtro)</p>
+                      <p class="card-sub">{{ fmtSem(sp.sem_desde) }} → {{ fmtSem(sp.sem_hasta) }} · {{ fmtInt(sp.lotes) }} lotes (ventana fija)</p>
                     }
                   </div>
                   <button type="button" class="apex-btn" (click)="copiarPlanParaExcel()" title="Copiar matriz CU / DA / NV para pegar en B2:D4 de la plantilla de Planeación">
@@ -239,7 +239,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <option value="">Todos los colores</option>
                     @for (c of coloresDisponibles(); track c) { <option [value]="c">{{ c }}</option> }
                   </select>
-                  @if (saveMsg()) { <app-status-badge [label]="saveMsg()" [status]="saveErr() ? 'critical' : 'optimal'" [dot]="true" /> }
                   <label class="apex-toggle" title="Habilitar / bloquear edición de corte luz">
                     <input type="checkbox" [checked]="catEditMode()" (change)="catEditMode.set($any($event.target).checked)" />
                     <span class="apex-toggle-track"></span>

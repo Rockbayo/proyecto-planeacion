@@ -16,18 +16,12 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent],
   template: `
-    @if (msg()) {
-      <div class="u-flex-end u-mb-8">
-        <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
-      </div>
-    }
-
     @if (data(); as d) {
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Total de Cuentas" [value]="fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" [subtitle]="'Inactivas: ' + fmtInt((d.kpis?.total_cuentas ?? d.usuarios.length) - (d.kpis?.cuentas_activas ?? 0))" icon="users" accent="var(--tp-series-cap)" status="optimal" />
         <app-kpi-card label="Cuentas Activas" [value]="fmtInt(d.kpis?.cuentas_activas ?? 0) + ' / ' + fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" [delta]="fmtPct(d.kpis?.pct_activas ?? 100) + ' operativas'" icon="check" accent="var(--tp-brand-primary)" status="optimal" />
         <app-kpi-card label="Administradores" [value]="fmtInt(d.kpis?.admins_count ?? 0)" [subtitle]="fmtPct((d.kpis?.total_cuentas || d.usuarios.length) > 0 ? ((d.kpis?.admins_count ?? 0) * 100 / (d.kpis?.total_cuentas || d.usuarios.length)) : 0) + ' del total'" icon="shield" accent="var(--tp-state-warn)" status="optimal" />
         <app-kpi-card label="Roles RBAC" [value]="fmtInt(d.kpis?.roles_count ?? d.roles.length)" icon="layers" accent="var(--tp-series-secondary)" status="optimal" />
+        <app-kpi-card label="Eventos de Auditoría" [value]="fmtInt(d.auditoria?.length ?? 0)" subtitle="Bitácora de acciones" icon="activity" accent="var(--tp-series-cap)" status="optimal" />
       </div>
 
       <div class="subtabs-bar">
@@ -66,11 +60,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           </div>
 
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 8px;">
+            <div class="cat-head u-mb-8">
               <h3 class="card-title">Bitácora de Auditoría ({{ auditoriaFiltrada().length }})</h3>
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Filtrar usuario, evento..." [ngModel]="audQuery()" (ngModelChange)="audQuery.set($event)" />
-                <button type="button" class="apex-btn" (click)="cargar()">Actualizar</button>
                 <button type="button" class="apex-btn" [disabled]="!auditoriaFiltrada().length" (click)="exportAuditoriaCsv()">Exportar CSV</button>
               </div>
             </div>
@@ -99,7 +92,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
       } @else if (tab() === 'crear') {
         <div class="apex-card full-card">
           <h3 class="card-title">Registrar Nuevo Usuario</h3>
-          <p class="card-sub">Crea una cuenta nueva con hash bcrypt y rol asignado en SQLite SSOT</p>
+          <p class="card-sub">Crea una cuenta y asigna su rol de acceso</p>
           <div class="form-grid-3">
             <label class="fld">
               <span>Usuario (login)</span>
@@ -144,7 +137,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           <div class="cat-head" style="margin-bottom: 8px;">
             <div>
               <h3 class="card-title">Modificar Rol, Estado y Credenciales</h3>
-              <p class="card-sub" style="margin-bottom: 0;">Cambia el rol asignado, activa/desactiva cuentas o restablece contraseñas</p>
+              <p class="card-sub u-mb-0">Cambia el rol asignado, activa/desactiva cuentas o restablece contraseñas</p>
             </div>
           </div>
           <div class="apex-table-wrap scroll-body">
@@ -235,7 +228,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
             <div class="cat-head" style="margin-bottom: 8px;">
               <div>
                 <h3 class="card-title">Modificar Accesos de Rol Existente</h3>
-                <p class="card-sub" style="margin-bottom: 0;">Selecciona un rol y ajusta sus permisos por módulo</p>
+                <p class="card-sub u-mb-0">Selecciona un rol y ajusta sus permisos por módulo</p>
               </div>
               <select class="apex-select" [ngModel]="editRoleName()" (ngModelChange)="seleccionarRol($event)">
                 @for (r of d.roles; track r.id) { <option [value]="r.nombre">{{ r.nombre }}</option> }

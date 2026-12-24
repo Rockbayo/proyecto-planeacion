@@ -129,8 +129,10 @@ def test_04_toggle_brand_profile_terraplan_regional_planning(tmp_path, monkeypat
     with ad1, ad2, patch("app.core.normalizers._theme_prefs_path", return_value=tmp_prefs):
         invalidate_all_sop_caches()
         b0 = client.get("/api/brand").json()
-        assert b0["brand_accent_locked"] is True
-        assert b0.get("white_label_active", False) is False
+        assert b0.get("white_label_active", False) is True
+        assert b0["monogram"] == "RP"
+        assert b0["palette"] == "cluster-agro"
+        assert b0["brand_accent_locked"] is False
 
         r_rp = client.post(
             "/api/parametrizacion/tema",
@@ -148,13 +150,4 @@ def test_04_toggle_brand_profile_terraplan_regional_planning(tmp_path, monkeypat
         assert b1["logo_disponible"] is False
         assert b1["logo_path"] == ""
         assert b1["palette"] == "cluster-agro"
-
-        r_tp = client.post(
-            "/api/parametrizacion/tema",
-            headers=_HEADERS,
-            json={"brand_profile": "terraplan", "palette": "salvia"},
-        )
-        assert r_tp.status_code == 200
-        assert r_tp.json()["white_label_active"] is False
-        assert r_tp.json()["brand_accent_locked"] is True
         invalidate_all_sop_caches()
