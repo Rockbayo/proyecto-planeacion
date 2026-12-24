@@ -12,18 +12,17 @@ import { Component, Input } from '@angular/core';
             <stop offset="100%" stop-color="#1D4ED8" />
           </linearGradient>
         </defs>
-        <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#rpBgGrad)" class="rp-badge-bg" />
-        <!-- Red de clúster multi-finca (3 nodos conectados) -->
-        <path d="M 19 42 L 32 22 L 45 42" fill="none" stroke="#93C5FD" stroke-opacity="0.55" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-        <path d="M 19 42 H 45" fill="none" stroke="#93C5FD" stroke-opacity="0.4" stroke-width="2.2" stroke-linecap="round" />
-        <!-- Tallo y hoja estilizada de cultivo -->
-        <path d="M 32 48 V 25" fill="none" stroke="#F8FAFC" stroke-width="3.6" stroke-linecap="round" />
-        <path d="M 32 37 C 23 37 19 31 19 25 C 26 25 32 29 32 37 Z" fill="#F8FAFC" />
-        <path d="M 32 33 C 32 22 39 18 46 18 C 46 28 40 33 32 33 Z" fill="#38BDF8" />
-        <!-- Nodos del clúster -->
-        <circle cx="32" cy="20" r="3.4" fill="#F8FAFC" />
-        <circle cx="19" cy="43" r="3.2" fill="#38BDF8" />
-        <circle cx="45" cy="43" r="3.2" fill="#60A5FA" />
+        <!-- Escudo circular/octagonal de coordinación regional -->
+        <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#rpBgGrad)" class="rp-badge-bg" />
+        <!-- Anillo orbital de clúster regional -->
+        <circle cx="32" cy="32" r="19" fill="none" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="18 7" />
+        <!-- Barras de proyección S&OP ascendentes (sin tallo ni hoja) -->
+        <rect x="19" y="34" width="6" height="12" rx="2" fill="#93C5FD" />
+        <rect x="29" y="25" width="6" height="21" rx="2" fill="#F8FAFC" />
+        <rect x="39" y="18" width="6" height="28" rx="2" fill="#38BDF8" />
+        <!-- Vector de trayectoria / balance -->
+        <path d="M 18 28 L 32 20 L 45 15" fill="none" stroke="#F8FAFC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="45" cy="15" r="2.6" fill="#F8FAFC" />
       </svg>
       @if (variant === 'stacked') {
         <div class="rp-stacked-txt">
@@ -38,11 +37,11 @@ import { Component, Input } from '@angular/core';
   styles: [`
     .rp-logo { display: inline-flex; align-items: center; }
     .rp-svg { display: block; flex-shrink: 0; }
-    .rp-badge-bg { stroke: rgba(56, 189, 248, 0.35); stroke-width: 1.5; }
+    .rp-badge-bg { stroke: rgba(56, 189, 248, 0.4); stroke-width: 1.5; }
     .rp-stacked { flex-direction: column; text-align: center; gap: 8px; padding: 4px 0; }
     .rp-stacked-txt { display: flex; flex-direction: column; align-items: center; gap: 4px; line-height: 1.2; }
     .rp-wordmark { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: var(--text-primary); }
-    .rp-tagline { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--tp-brand-primary, #1F6F8B); text-transform: uppercase; }
+    .rp-tagline { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--tp-brand-primary, #1D4ED8); text-transform: uppercase; }
     .rp-compact { gap: 8px; white-space: nowrap; }
     .rp-compact-txt { font-size: 13px; font-weight: 700; letter-spacing: -0.01em; color: inherit; }
     .rp-sop { font-weight: 600; color: #38BDF8; }
