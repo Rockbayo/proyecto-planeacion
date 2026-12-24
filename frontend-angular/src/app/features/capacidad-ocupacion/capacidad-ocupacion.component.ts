@@ -126,7 +126,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   </tr>
                 </thead>
                 <tbody>
-                  @for (b of d.censo_bloques; track b['Bloque']) {
+                  @for (b of censoComercial(); track b['Bloque']) {
                     <tr>
                       <td><strong>Bloque {{ b['Bloque'] }}</strong></td>
                       <td class="apex-meta-cell">{{ b['Uso'] }}</td>
@@ -158,6 +158,20 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <td class="num">{{ fmtInt(censoTotales().compartidas) }}</td>
                     <td class="num">{{ fmtInt(censoTotales().area_m2) }}</td>
                   </tr>
+                  @for (b of censoInv(); track b['Bloque']) {
+                    <tr style="border-top: 2px dashed var(--apex-border); background: color-mix(in srgb, var(--apex-muted) 45%, transparent); color: var(--apex-muted-fg);">
+                      <td><strong>Bloque {{ b['Bloque'] }}</strong></td>
+                      <td class="apex-meta-cell">{{ b['Uso'] }} · <span style="font-size:0.75em;opacity:0.85;">Fuera de techo</span></td>
+                      <td class="num">{{ fmtInt(b['Naves']) }}</td>
+                      <td class="num">{{ fmtInt(b['Camas_Capacidad']) }}</td>
+                      <td class="num" [class.apex-zero]="!(b['Camas_Ocupadas_Hoy'])">{{ fmtInt(b['Camas_Ocupadas_Hoy']) }}</td>
+                      <td class="num" [class.apex-zero]="!(b['Camas_Libres_Hoy'])">{{ fmtInt(b['Camas_Libres_Hoy']) }}</td>
+                      <td class="num" [class.apex-zero]="!(b['Ocupacion_%'])"><strong>{{ fmtPct(b['Ocupacion_%']) }}</strong></td>
+                      <td class="num" [class.apex-zero]="!(b['Lotes_Sembrados'])">{{ fmtInt(b['Lotes_Sembrados']) }}</td>
+                      <td class="num" [class.apex-zero]="!(b['Camas_Compartidas'])">{{ fmtInt(b['Camas_Compartidas']) }}</td>
+                      <td class="num">{{ fmtInt(b['Area_Productiva_m2']) }}</td>
+                    </tr>
+                  }
                 </tfoot>
               </table>
             </div>
@@ -651,6 +665,14 @@ export class CapacidadOcupacionComponent implements OnInit {
   readonly fmtInt = fmtInt;
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;
+
+  readonly censoComercial = computed(() =>
+    (this.data()?.censo_bloques ?? []).filter(b => b['Uso'] !== 'Investigación')
+  );
+
+  readonly censoInv = computed(() =>
+    (this.data()?.censo_bloques ?? []).filter(b => b['Uso'] === 'Investigación')
+  );
 
   readonly censoTotales = computed(() => this.data()?.censo_totales ?? {
     naves: 0,
