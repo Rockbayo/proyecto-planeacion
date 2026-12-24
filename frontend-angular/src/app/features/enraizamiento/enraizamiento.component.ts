@@ -12,12 +12,13 @@ import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, goalLineStyl
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
+import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-preview-modal.component';
 
 @Component({
   selector: 'app-enraizamiento',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, PdfPreviewModalComponent],
   template: `
     @if (data(); as d) {
       @if (errorMsg()) {
@@ -613,26 +614,17 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           </div>
         </div>
       }
-      @if (pdfModalOpen()) {
-        <div class="pdf-modal-backdrop" (click)="cerrarPdfVisor()">
-          <div class="pdf-modal" (click)="$event.stopPropagation()">
-            <div class="pdf-modal-head">
-              <div>
-                <h3 class="card-title">Vista Previa del Documento PDF</h3>
-                <p class="card-sub u-m-0">{{ pdfTitle() }} — Visualiza antes de imprimir o descargar</p>
-              </div>
-              <div class="head-tools">
-                <button type="button" class="apex-btn" (click)="imprimirPdfVisor()">Imprimir</button>
-                <button type="button" class="apex-btn primary" (click)="confirmarDescargaPdf()">Descargar PDF</button>
-                <button type="button" class="apex-btn" (click)="cerrarPdfVisor()">Cerrar</button>
-              </div>
-            </div>
-            @if (pdfSafeUrl(); as safeUrl) {
-              <iframe #pdfFrame class="pdf-frame" [src]="safeUrl" title="Vista Previa PDF"></iframe>
-            }
-          </div>
-        </div>
-      }
+      <app-pdf-preview-modal
+        [open]="pdfModalOpen()"
+        title="Vista Previa del Documento PDF"
+        [subtitle]="pdfTitle() + ' — Visualiza antes de imprimir o descargar'"
+        (printed)="imprimirPdfVisor()"
+        (downloaded)="confirmarDescargaPdf()"
+        (closed)="cerrarPdfVisor()">
+        @if (pdfSafeUrl(); as safeUrl) {
+          <iframe #pdfFrame class="pdf-frame" [src]="safeUrl" title="Vista Previa PDF"></iframe>
+        }
+      </app-pdf-preview-modal>
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
         <p class="u-err-msg">{{ errorMsg() }}</p>

@@ -11,13 +11,14 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
+import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-preview-modal.component';
 import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-capacidad-ocupacion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent, PdfPreviewModalComponent],
   template: `
 
     @if (data(); as d) {
@@ -94,18 +95,15 @@ import { ToastService } from '../../shared/toast/toast.service';
                 Últ. carga: <strong>{{ cd.ultima_carga_fecha || '-' }}</strong>
               </span>
             }
-            @if (uploadMsg()) {
-              <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
-            }
-            <app-excel-upload-btn
-              label="↑ Cargar Siembra Actual"
-              busyLabel="Procesando..."
-              tooltip="Cargar archivo Excel (.xlsx / .xls) de Siembra Actual"
-              confirmTitle="Confirmar carga de Siembra Actual"
-              confirmSuffix="¿Procesar e integrar a SQLite?"
-              [busy]="uploadingSiembra()"
-              (fileConfirmed)="onUploadSiembra($event)" />
           }
+          <app-excel-upload-btn
+            label="↑ Cargar Siembra Actual"
+            busyLabel="Procesando..."
+            tooltip="Cargar archivo Excel (.xlsx / .xls) de Siembra Actual"
+            confirmTitle="Confirmar carga de Siembra Actual"
+            confirmSuffix="¿Procesar e integrar a SQLite?"
+            [busy]="uploadingSiembra()"
+            (fileConfirmed)="onUploadSiembra($event)" />
         </div>
       </div>
 
@@ -348,30 +346,21 @@ import { ToastService } from '../../shared/toast/toast.service';
           </div>
         </div>
 
-        @if (visorAbierto()) {
-          <div class="pdf-modal-backdrop" (click)="cerrarVisor()">
-            <div class="pdf-modal" (click)="$event.stopPropagation()">
-              <div class="pdf-modal-head">
-                <div>
-                  <h3 class="card-title">Visor de Cédulas de Cama (100×55 mm)</h3>
-                  <p class="card-sub u-m-0">{{ fmtInt(cedulasData()?.total || 0) }} etiquetas listas para impresión en rollo térmico (203 DPI)</p>
-                </div>
-                <div class="head-tools">
-                  <button type="button" class="apex-btn primary" (click)="imprimirVisor()">Imprimir</button>
-                  <button type="button" class="apex-btn" [disabled]="pdfLoading()" (click)="descargarDesdeVisor()">
-                    {{ pdfLoading() ? 'Generando PDF...' : 'Descargar PDF' }}
-                  </button>
-                  <button type="button" class="apex-btn" (click)="cerrarVisor()">Cerrar</button>
-                </div>
-              </div>
-              <div class="cedulas-grid-preview">
-                @for (c of cedulasData()?.cedulas || []; track c['id']) {
-                  <div class="ced-card-wrap" [innerHTML]="safeHtml(c['html_card'])"></div>
-                }
-              </div>
-            </div>
+        <app-pdf-preview-modal
+          [open]="visorAbierto()"
+          title="Visor de Cédulas de Cama (100×55 mm)"
+          [subtitle]="fmtInt(cedulasData()?.total || 0) + ' etiquetas listas para impresión en rollo térmico (203 DPI)'"
+          [printPrimary]="true"
+          [loading]="pdfLoading()"
+          (printed)="imprimirVisor()"
+          (downloaded)="descargarDesdeVisor()"
+          (closed)="cerrarVisor()">
+          <div class="cedulas-grid-preview">
+            @for (c of cedulasData()?.cedulas || []; track c['id']) {
+              <div class="ced-card-wrap" [innerHTML]="safeHtml(c['html_card'])"></div>
+            }
           </div>
-        }
+        </app-pdf-preview-modal>
       }
 
       @if (b07ModalOpen()) {
