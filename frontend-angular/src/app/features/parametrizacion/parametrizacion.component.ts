@@ -113,36 +113,11 @@ import { ToastService } from '../../shared/toast/toast.service';
           </div>
 
           <div class="apex-card auto-card">
-            <div class="cat-head" style="margin-bottom: 10px;">
-              <div>
-                <h3 class="card-title">Perfil Visual de Marca</h3>
-                <p class="card-sub u-mb-0">Alterna entre la identidad TerraPlan y el perfil white-label Regional Planning</p>
-              </div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button
-                  type="button"
-                  class="apex-btn"
-                  [class.apex-btn-primary]="!api.isWhiteLabelCluster()"
-                  (click)="cambiarPerfilMarca('terraplan')">
-                  TerraPlan (Estándar)
-                </button>
-                <button
-                  type="button"
-                  class="apex-btn"
-                  [class.apex-btn-primary]="api.isWhiteLabelCluster()"
-                  (click)="cambiarPerfilMarca('regional_planning')">
-                  Regional Planning (Clúster)
-                </button>
-              </div>
-            </div>
-            <div class="cat-head" style="margin-bottom: 8px; padding-top: 8px; border-top: 1px solid var(--border-subtle, #e2e8f0);">
+            <div class="cat-head" style="margin-bottom: 8px;">
               <div>
                 <h3 class="card-title">Apariencia y Paleta de Gráficas</h3>
-                <p class="card-sub u-mb-0">Paleta de colores aplicada a las gráficas del sistema</p>
+                <p class="card-sub u-mb-0">Paleta de colores aplicada a las gráficas del sistema Regional Planning</p>
               </div>
-              @if (api.brandAccentLocked()) {
-                <app-status-badge label="Acento INGOR bloqueado" status="sealed" [dot]="true" />
-              }
             </div>
             <div class="palettes-grid">
               @for (p of paletas; track p.id) {
@@ -166,20 +141,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </button>
               }
             </div>
-            @if (!api.isWhiteLabelCluster()) {
-              <div class="editorial-brand-strip">
-                <div class="ebs-item">
-                  <img src="/assets/brand/terraplan/logo-primary.svg" alt="TerraPlan Editorial Agro" height="30" />
-                </div>
-                <div class="ebs-item">
-                  <img src="/assets/brand/ingor/logo-engineering-light.svg" alt="INGOR" height="28" />
-                </div>
-                <div class="ebs-meta tabular-nums">
-                  <span>Acento de precisión: <strong>#EA580C</strong></span>
-                  <span>Paleta: <strong>{{ api.palette() }}</strong> · <strong>{{ api.darkMode() ? 'dark' : 'light' }}</strong></span>
-                </div>
-              </div>
-            }
           </div>
         </div>
       } @else if (tab() === 'cultivos') {
@@ -717,13 +678,6 @@ export class ParametrizacionComponent implements OnInit {
       cavidades_por_bandeja: 112, bandejas_por_cama: 46, dias_ciclo: 84, semanas_a_cosecha: 11,
       dia_pico: 70, dias_desbotone: 35, semanas_enraizamiento: 3, alpha_calibrado: 1.0,
     };
-  }
-
-  cambiarPerfilMarca(profile: 'terraplan' | 'regional_planning'): void {
-    this.api.setBrandProfile(profile, () => {
-      this.toast(profile === 'regional_planning' ? 'Perfil Regional Planning activado' : 'Perfil TerraPlan activado');
-      this.cargar();
-    });
   }
 
   guardarIdentidad(): void {

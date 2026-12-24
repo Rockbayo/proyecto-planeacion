@@ -3,41 +3,31 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
+import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormsModule, TerraPlanLogoComponent],
+  imports: [FormsModule, RpLogoComponent],
   template: `
     <div class="login-split">
-      <!-- Panel Izquierdo: Editorial / Agroindustrial Multi-Cultivo -->
-      <aside class="login-hero" [class.whitelabel-hero]="api.isWhiteLabelCluster()" [attr.aria-label]="api.isWhiteLabelCluster() ? 'Presentación Regional Planning' : 'Presentación TerraPlan S&OP'">
+      <!-- Panel Izquierdo: Clúster Regional Planning -->
+      <aside class="login-hero whitelabel-hero" aria-label="Presentación Regional Planning">
         <div class="hero-overlay"></div>
         <div class="hero-content">
           <div class="hero-top">
             <span class="version-pill">
-              {{ api.isWhiteLabelCluster() ? ((api.brand()?.app_title || 'Regional Planning') + ' · Clúster ' + (api.brand()?.cluster_fincas_total || 6) + ' Fincas') : 'TerraPlan S&OP · White-Label' }}
+              {{ (api.brand()?.app_title || 'Regional Planning') + ' · Clúster ' + (api.brand()?.cluster_fincas_total || 6) + ' Fincas' }}
             </span>
           </div>
 
           <div class="hero-main">
             <div class="hero-brand-mark">
-              @if (api.isWhiteLabelCluster()) {
-                <span class="wl-badge wl-badge-lg">
-                  {{ api.brand()?.monogram || 'RP' }}
-                </span>
-                <div>
-                  <h1 class="hero-title">{{ api.brand()?.app_title || 'Regional Planning' }}</h1>
-                  <p class="hero-subtitle">{{ api.brand()?.app_subtitle || 'Planeación S&OP · Clúster 6 Fincas (Rosa, Clavel, Statice)' }}</p>
-                </div>
-              } @else {
-                <img src="/assets/brand/terraplan/mark-square.png" alt="TerraPlan" width="44" height="44" style="border-radius: 10px; flex-shrink: 0;" />
-                <div>
-                  <h1 class="hero-title">TerraPlan S&amp;OP</h1>
-                  <p class="hero-subtitle">Plataforma de Agro-Ingeniería y Planeación de Ventas y Operaciones</p>
-                </div>
-              }
+              <app-rp-logo variant="icon" [size]="44" />
+              <div>
+                <h1 class="hero-title">{{ api.brand()?.app_title || 'Regional Planning' }}</h1>
+                <p class="hero-subtitle">{{ api.brand()?.app_subtitle || 'Planeación S&OP · Clúster 6 Fincas (Rosa, Clavel, Statice)' }}</p>
+              </div>
             </div>
             <p class="hero-desc">
               Arquitectura unificada para conectar demanda comercial, capacidad biológica e infraestructura agrícola en operaciones multi-sede y multi-cultivo.
@@ -60,19 +50,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
       <main class="login-panel">
         <div class="login-card">
           <div class="card-brand-row">
-            @if (api.isWhiteLabelCluster()) {
-              <div class="wl-card-brand">
-                <span class="wl-badge">
-                  {{ api.brand()?.monogram || 'RP' }}
-                </span>
-                <div>
-                  <div class="wl-card-title">{{ api.brand()?.app_title || 'Regional Planning' }}</div>
-                  <div class="wl-card-sub">{{ api.brand()?.app_subtitle || 'Planeación S&OP · Multi-Cultivo' }}</div>
-                </div>
-              </div>
-            } @else {
-              <app-terraplan-logo variant="stacked" [size]="40" />
-            }
+            <app-rp-logo variant="stacked" [size]="42" [subtitle]="api.brand()?.app_subtitle || 'S&OP · CLÚSTER MULTI-CULTIVO'" />
             @if (api.brand()?.nombre_comercial || api.brand()?.razon_social) {
               <span class="tenant-pill" [title]="api.brand()?.razon_social || api.brand()?.nombre_comercial || ''">
                 Entorno: {{ api.brand()?.razon_social || api.brand()?.nombre_comercial }}
@@ -164,16 +142,9 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
             </button>
           </form>
 
-          @if (api.isWhiteLabelCluster()) {
-            <div class="login-credit">
-              Acceso corporativo cifrado SSL · {{ api.brand()?.app_title || 'Regional Planning' }}
-            </div>
-          } @else {
-            <div class="login-credit">
-              <img src="/assets/brand/ingor/mark-precision.svg" alt="INGOR" width="16" height="16" style="vertical-align: -3px; margin-right: 5px;" />
-              Acceso corporativo cifrado SSL · Powered by <strong>INGOR</strong>
-            </div>
-          }
+          <div class="login-credit">
+            Acceso corporativo cifrado SSL · {{ api.brand()?.app_title || 'Regional Planning' }}
+          </div>
         </div>
       </main>
     </div>
@@ -184,15 +155,12 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
       min-height: 100vh; display: grid; grid-template-columns: 1.08fr 0.92fr; background: var(--surface-canvas);
     }
     .login-hero {
-      position: relative; background-image: url('/assets/brand/terraplan/banner-hero.jpg'); background-size: cover;
-      background-position: center; display: flex; padding: clamp(28px, 4vw, 52px); color: #f8fafc; overflow: hidden;
-    }
-    .login-hero.whitelabel-hero {
-      background-image: linear-gradient(135deg, #123c4d 0%, #1f6f8b 55%, #2f5e73 100%);
+      position: relative; background-image: linear-gradient(135deg, #0F2E3D 0%, #1F6F8B 55%, #2A9D8F 100%);
+      background-size: cover; background-position: center; display: flex; padding: clamp(28px, 4vw, 52px); color: #f8fafc; overflow: hidden;
     }
     .hero-overlay {
       position: absolute; inset: 0; z-index: 1;
-      background: linear-gradient(155deg, rgba(6, 28, 22, 0.88) 0%, rgba(11, 41, 34, 0.72) 52%, rgba(7, 19, 16, 0.92) 100%);
+      background: radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.14) 0%, rgba(10, 32, 43, 0.58) 60%, rgba(7, 22, 31, 0.82) 100%);
     }
     .hero-content {
       position: relative; z-index: 2; display: flex; flex-direction: column; justify-content: space-between; width: 100%; max-width: 560px;
