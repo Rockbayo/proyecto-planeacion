@@ -126,7 +126,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           </div>
 
           <div class="apex-card censo-card">
-            <h3 class="card-title" style="margin-bottom: 8px;">Censo Real por Bloque</h3>
+            <h3 class="card-title u-mb-8">Censo Real por Bloque</h3>
             <div class="apex-table-wrap censo-scroll">
               <table class="apex-table censo-table">
                 <thead>
@@ -152,12 +152,12 @@ import { ToastService } from '../../shared/toast/toast.service';
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="10" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin bloques registrados.</td>
+                      <td colspan="10" class="u-empty-cell">Sin bloques registrados.</td>
                     </tr>
                   }
                 </tbody>
                 <tfoot>
-                  <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                  <tr class="u-tot-row">
                     <td><strong>Total Comercial</strong></td>
                     <td>Comercial</td>
                     <td class="num">{{ fmtInt(censoTotales().naves) }}</td>
@@ -237,7 +237,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="8" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin camas que coincidan con el bloque seleccionado.</td>
+                    <td colspan="8" class="u-empty-cell">Sin camas que coincidan con el bloque seleccionado.</td>
                   </tr>
                 }
               </tbody>
@@ -247,7 +247,7 @@ import { ToastService } from '../../shared/toast/toast.service';
       } @else {
         <div class="siembra-stack">
           <div class="apex-card cedulas-card">
-            <div class="cat-head" style="margin-bottom: 8px;">
+            <div class="cat-head u-mb-8">
               <div>
                 <h3 class="card-title">Emisión de Cédulas de Cama (100×55 mm)</h3>
                 <p class="card-sub">Rollo térmico 203 DPI · {{ fmtInt(cedulasTotales().lotes) }} lotes filtrados · {{ fmtInt(cedulasTotales().plantas) }} plantas</p>
@@ -324,12 +324,12 @@ import { ToastService } from '../../shared/toast/toast.service';
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="10" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin cédulas para los filtros aplicados.</td>
+                        <td colspan="10" class="u-empty-cell">Sin cédulas para los filtros aplicados.</td>
                       </tr>
                     }
                   </tbody>
                   <tfoot>
-                    <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                    <tr class="u-tot-row">
                       <td><strong>Total Filtrado</strong></td>
                       <td colspan="8">{{ fmtInt(cedulasTotales().lotes) }} lotes</td>
                       <td class="num"><strong>{{ fmtInt(cedulasTotales().plantas) }}</strong></td>
@@ -354,7 +354,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               <div class="pdf-modal-head">
                 <div>
                   <h3 class="card-title">Visor de Cédulas de Cama (100×55 mm)</h3>
-                  <p class="card-sub" style="margin: 0;">{{ fmtInt(cedulasData()?.total || 0) }} etiquetas listas para impresión en rollo térmico (203 DPI)</p>
+                  <p class="card-sub u-m-0">{{ fmtInt(cedulasData()?.total || 0) }} etiquetas listas para impresión en rollo térmico (203 DPI)</p>
                 </div>
                 <div class="head-tools">
                   <button type="button" class="apex-btn primary" (click)="imprimirVisor()">Imprimir</button>
@@ -468,7 +468,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="8" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">Sin camas registradas en Bloque 07.</td>
+                      <td colspan="8" class="u-empty-cell">Sin camas registradas en Bloque 07.</td>
                     </tr>
                   }
                 </tbody>
@@ -479,7 +479,7 @@ import { ToastService } from '../../shared/toast/toast.service';
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargarOcupacion()">Reintentar</button>
       </div>
     } @else {

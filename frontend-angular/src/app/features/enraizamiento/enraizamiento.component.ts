@@ -175,14 +175,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="15" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td colspan="15" class="u-empty-cell">
                         Sin variedades que coincidan con el filtro actual.
                       </td>
                     </tr>
                   }
                 </tbody>
                 <tfoot>
-                  <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                  <tr class="u-tot-row">
                     <td colspan="3"><strong>Total ({{ invFiltrado().length }} var.)</strong></td>
                     <td class="num">{{ fmtInt(invTotales().req) }}</td>
                     <td class="num">{{ fmtInt(invTotales().cf) }}</td>
@@ -218,8 +218,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   Bloqueo secuencial: debes aprobar la semana <strong>{{ fmtSem(semanaAnteriorPendiente()) }}</strong> y confirmar el inventario de <strong>{{ fmtSem(semSel()) }}</strong> antes de fijar el plano operativo.
                 </div>
               }
-              <div class="cat-head" style="margin-bottom: 6px;">
-                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <div class="cat-head u-mb-6">
+                <div class="u-flex-row">
                   <h3 class="card-title">Plano Operativo &amp; Ejecución ({{ fmtSem(semSel()) }})</h3>
                   <app-status-badge
                     [label]="estadoSemana() === 'APROBADO' ? 'Semana Aprobada' : (estadoSemana() === 'FIJADO' ? 'Plano Fijado 🔒' : 'Borrador')"
@@ -285,7 +285,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       }
                     </tbody>
                     <tfoot>
-                      <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                      <tr class="u-tot-row">
                         <td colspan="5"><strong>Total ({{ planoDetallado().length }} lotes)</strong></td>
                         <td class="num">{{ fmtInt(planoTotales().esq) }}</td>
                         <td class="num">{{ fmtInt(planoTotales().band) }}</td>
@@ -354,7 +354,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       }
                     </tbody>
                     <tfoot>
-                      <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                      <tr class="u-tot-row">
                         <td colspan="4"><strong>Total ({{ ejecEdit().length }} lotes)</strong></td>
                         <td class="num">{{ fmtInt(ejecTotales().bandProg) }}</td>
                         <td class="num">{{ fmtInt(ejecTotales().esqProg) }}</td>
@@ -372,14 +372,14 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       } @else if (tab() === 'trasplante') {
         <div class="enr-card-flex">
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
+            <div class="cat-head u-mb-6">
               <div>
                 @if (!trasplanteData()?.['error_siembra'] && siembraRows().length > 0) {
                   <h3 class="card-title">Plano Operativo de Siembra a Campo (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
-                  <p class="card-sub" style="margin-bottom: 0;">Hoja de ruta de trasplante programado desde bandejas clavadas en enraizamiento</p>
+                  <p class="card-sub u-mb-0">Hoja de ruta de trasplante programado desde bandejas clavadas en enraizamiento</p>
                 } @else {
                   <h3 class="card-title">Disponibilidad y Liberación de Camas (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
-                  <p class="card-sub" style="margin-bottom: 0;">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>
+                  <p class="card-sub u-mb-0">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>
                 }
               </div>
               <div class="head-tools">
@@ -417,7 +417,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     }
                   </tbody>
                   <tfoot>
-                    <tr style="border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700;">
+                    <tr class="u-tot-row">
                       <td colspan="5"><strong>Total ({{ siembraRows().length }} lotes)</strong></td>
                       <td class="num">{{ fmtInt(siembraTotales().band) }}</td>
                       <td class="num">{{ fmtInt(siembraTotales().plantas) }}</td>
@@ -449,7 +449,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="6" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                        <td colspan="6" class="u-empty-cell">
                           Sin registros de liberación de camas para esta semana.
                         </td>
                       </tr>
@@ -513,7 +513,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     </tr>
                   } @empty {
                     <tr>
-                      <td [attr.colspan]="histCols().length || 1" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td [attr.colspan]="histCols().length || 1" class="u-empty-cell">
                         Sin registros históricos para los filtros seleccionados.
                       </td>
                     </tr>
@@ -530,7 +530,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             <div class="pdf-modal-head">
               <div>
                 <h3 class="card-title">Proyección Semanal de Mano de Obra</h3>
-                <p class="card-sub" style="margin: 0;">Totales semanales teóricos S&amp;OP desde {{ fmtSem(semSel()) }} — selecciona uno o varios meses</p>
+                <p class="card-sub u-m-0">Totales semanales teóricos S&amp;OP desde {{ fmtSem(semSel()) }} — selecciona uno o varios meses</p>
               </div>
               <div class="head-tools">
                 <button type="button" class="apex-btn" [disabled]="!moRowsFiltradas().length" (click)="imprimirProyeccionMo()">Imprimir</button>
@@ -618,7 +618,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
             <div class="pdf-modal-head">
               <div>
                 <h3 class="card-title">Vista Previa del Documento PDF</h3>
-                <p class="card-sub" style="margin: 0;">{{ pdfTitle() }} — Visualiza antes de imprimir o descargar</p>
+                <p class="card-sub u-m-0">{{ pdfTitle() }} — Visualiza antes de imprimir o descargar</p>
               </div>
               <div class="head-tools">
                 <button type="button" class="apex-btn" (click)="imprimirPdfVisor()">Imprimir</button>
@@ -634,7 +634,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="ngOnInit()">Reintentar</button>
       </div>
     } @else {

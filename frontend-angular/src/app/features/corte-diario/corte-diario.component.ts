@@ -127,10 +127,10 @@ import { ToastService } from '../../shared/toast/toast.service';
           </div>
 
           <div class="apex-card mat-card">
-            <div class="cat-head" style="margin-bottom: 6px;">
+            <div class="cat-head u-mb-6">
               <div>
                 <h3 class="card-title">Matriz de Tallos Diarios por Variedad ({{ fmtSem(d.semana_target) }})</h3>
-                <p class="card-sub" style="margin-bottom: 0;">{{ matrizFiltrada().length }} de {{ d.matriz_diaria.length }} variedades · Asignación entera exacta al 100% del volumen semanal</p>
+                <p class="card-sub u-mb-0">{{ matrizFiltrada().length }} de {{ d.matriz_diaria.length }} variedades · Asignación entera exacta al 100% del volumen semanal</p>
               </div>
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / color..." [ngModel]="matQuery()" (ngModelChange)="matQuery.set($event)" />
@@ -162,7 +162,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                     </tr>
                   } @empty {
                     <tr>
-                      <td [attr.colspan]="(d.dias_nombres?.length || 0) + 5" style="text-align:center;padding:24px;color:var(--apex-muted-fg);">
+                      <td [attr.colspan]="(d.dias_nombres?.length || 0) + 5" class="u-empty-cell">
                         Sin variedades que coincidan con el filtro actual.
                       </td>
                     </tr>
@@ -228,7 +228,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             </div>
 
             <div class="apex-card temp-card">
-              <div class="cat-head" style="margin-bottom: 6px;">
+              <div class="cat-head u-mb-6">
                 <h3 class="card-title">Configuración de Temporadas</h3>
                 <div class="head-tools">
                   @if (msg()) { <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" /> }
@@ -273,7 +273,7 @@ import { ToastService } from '../../shared/toast/toast.service';
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
-        <p style="margin:0 0 10px;">{{ errorMsg() }}</p>
+        <p class="u-err-msg">{{ errorMsg() }}</p>
         <button type="button" class="apex-btn" (click)="cargar()">Reintentar</button>
       </div>
     } @else {
