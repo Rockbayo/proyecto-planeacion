@@ -17,12 +17,6 @@ import { ToastService } from '../../shared/toast/toast.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, ExcelUploadBtnComponent],
   template: `
-    @if (msg()) {
-      <div class="u-flex-end u-mb-8">
-        <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
-      </div>
-    }
-
     @if (data(); as d) {
       @if (tab() === 'plan') {
         @if (kpisPlanActivos(); as kp) {
@@ -256,10 +250,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                     }
                   </p>
                 </div>
-                <app-status-badge
-                  [label]="mvaDesbalancesCount() === 0 ? '100% Equilibrado' : mvaDesbalancesCount() + ' desbalance(s)'"
-                  [status]="mvaDesbalancesCount() === 0 ? 'optimal' : 'critical'"
-                  [dot]="true" />
               </div>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
