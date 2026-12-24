@@ -195,7 +195,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               </div>
               <input class="apex-input" style="width: 78px;" placeholder="Nave (ej. 1)" aria-label="Número de nave para dar de baja" [(ngModel)]="naveBajaInput" />
               <button type="button" class="apex-btn" [disabled]="!bloqueFiltro() || !naveBajaInput.trim() || mutSaving()" (click)="darBajaNave()">Baja Nave</button>
-              <button type="button" class="apex-btn" (click)="exportCsv()">Exportar CSV</button>
+              <button type="button" class="apex-btn" [disabled]="!catalogoFiltrado().length" (click)="exportCsv()">Exportar CSV</button>
             </div>
           </div>
 

@@ -70,7 +70,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Filtrar usuario, evento..." [ngModel]="audQuery()" (ngModelChange)="audQuery.set($event)" />
                 <button type="button" class="apex-btn" (click)="cargar()">Actualizar</button>
-                <button type="button" class="apex-btn" (click)="exportAuditoriaCsv()">Exportar CSV</button>
+                <button type="button" class="apex-btn" [disabled]="!auditoriaFiltrada().length" (click)="exportAuditoriaCsv()">Exportar CSV</button>
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">
