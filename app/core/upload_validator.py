@@ -74,7 +74,7 @@ def obtener_estado_ingestas(db: Session) -> list[dict]:
         rows = db.execute(
             text(
                 """
-                SELECT tipo_fuente, nombre_archivo, filas, fecha_carga
+                SELECT modulo, filename, filas_procesadas, uploaded_at
                 FROM ingestas_manifest
                 ORDER BY id DESC
                 """
@@ -101,12 +101,16 @@ def obtener_estado_ingestas(db: Session) -> list[dict]:
     cnt_siem, max_siem = _query_stat("SELECT COUNT(*), COALESCE(MAX(fecha_siembra), '-') FROM siembras")
     cnt_rec_cama, max_rec_cama = _query_stat("SELECT COUNT(*), COALESCE(MAX(fecha), '-') FROM recepcion_diaria_cama")
     cnt_rec_pos, max_rec_pos = _query_stat("SELECT COUNT(*), COALESCE(MAX(fecha), '-') FROM recepcion_diaria_poscosecha")
-    cnt_ped, max_ped = _query_stat("SELECT COUNT(*), COALESCE(MAX(semana_siembra), '-') FROM pedido_consolidado")
-    cnt_pres, max_pres = _query_stat("SELECT COUNT(*), COALESCE(MAX(anio), '-') FROM presupuesto")
+    cnt_pil, max_pil = _query_stat("SELECT COUNT(*), COALESCE(MAX(fecha_siembra), '-') FROM ciclos_piloto")
+    cnt_ped, max_ped = _query_stat("SELECT COUNT(*), COALESCE(MAX(semana_pedido), '-') FROM pedidos_consolidados")
+    cnt_pres, max_pres = _query_stat("SELECT COUNT(*), COALESCE(MAX(anio), '-') FROM presupuesto_produccion")
+    _, pres_updated = _query_stat("SELECT COUNT(*), COALESCE(MAX(updated_at), '-') FROM presupuesto_produccion")
 
     m_siem = manifest_map.get("siembra_activa", {})
     m_rec = manifest_map.get("recepcion_diaria", {})
     m_pil = manifest_map.get("camas_piloto", {})
+    m_ped = manifest_map.get("pedido_consolidado", {})
+    m_pres = manifest_map.get("presupuesto", {})
 
     return [
         {
@@ -132,15 +136,15 @@ def obtener_estado_ingestas(db: Session) -> list[dict]:
             "clave": "camas_piloto",
             "archivo": m_pil.get("archivo", "-"),
             "fecha_carga": m_pil.get("fecha_carga", "-"),
-            "ultimo_dato": "-",
-            "registros": m_pil.get("filas", 0),
+            "ultimo_dato": max_pil,
+            "registros": cnt_pil or m_pil.get("filas", 0),
             "ruta_ui": "/precision-calibracion",
         },
         {
             "fuente": "Pedido Consolidado MVA",
             "clave": "pedido_consolidado",
-            "archivo": manifest_map.get("pedido_consolidado", {}).get("archivo", "SQLite SSOT"),
-            "fecha_carga": manifest_map.get("pedido_consolidado", {}).get("fecha_carga", "-"),
+            "archivo": m_ped.get("archivo", "SQLite SSOT"),
+            "fecha_carga": m_ped.get("fecha_carga", "-"),
             "ultimo_dato": max_ped,
             "registros": cnt_ped,
             "ruta_ui": "/pedido-mva",
@@ -148,8 +152,8 @@ def obtener_estado_ingestas(db: Session) -> list[dict]:
         {
             "fuente": "Presupuesto Comercial",
             "clave": "presupuesto",
-            "archivo": manifest_map.get("presupuesto", {}).get("archivo", "SQLite SSOT"),
-            "fecha_carga": manifest_map.get("presupuesto", {}).get("fecha_carga", "-"),
+            "archivo": m_pres.get("archivo", "SQLite SSOT"),
+            "fecha_carga": m_pres.get("fecha_carga") or pres_updated or "-",
             "ultimo_dato": max_pres,
             "registros": cnt_pres,
             "ruta_ui": "/dashboard-sop",
