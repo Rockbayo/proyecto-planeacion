@@ -1,12 +1,26 @@
 @echo off
 setlocal EnableDelayedExpansion
-title TerraPlan S^&OP - Servidor Produccion
+title Regional Planning S^&OP - Servidor Produccion
 cd /d "%~dp0"
+
+if exist ".git" (
+    where git >nul 2>&1
+    if not errorlevel 1 (
+        for /f "delims=" %%r in ('git rev-parse --abbrev-ref HEAD 2^>nul') do set "CUR_BRANCH=%%r"
+        if not "!CUR_BRANCH!"=="deploy/regional-planning" (
+            echo [BLOQUEADO] Rama actual: "!CUR_BRANCH!".
+            echo Los servicios solo pueden levantarse desde "deploy/regional-planning".
+            echo Ejecuta: git checkout deploy/regional-planning ^&^& git pull origin deploy/regional-planning
+            pause
+            exit /b 1
+        )
+    )
+)
 
 if "%SOP_PORT%"=="" set SOP_PORT=8000
 
 echo =======================================================
-echo   Iniciando TerraPlan S^&OP (API + Frontend Unificado)
+echo   Iniciando Regional Planning S^&OP (API + Frontend)
 echo =======================================================
 
 set "PY_EXE=%~dp0.venv\Scripts\python.exe"
