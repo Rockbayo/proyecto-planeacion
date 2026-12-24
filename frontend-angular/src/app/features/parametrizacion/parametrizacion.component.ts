@@ -18,12 +18,6 @@ import { ToastService } from '../../shared/toast/toast.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, RouterLink, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent, SproutLoaderComponent],
   template: `
-    @if (msg()) {
-      <div class="u-flex-end u-mb-8">
-        <app-status-badge [label]="msg()" [status]="msgErr() ? 'critical' : 'optimal'" [dot]="true" />
-      </div>
-    }
-
     @if (data(); as d) {
       <div class="apex-kpi-grid">
         <app-kpi-card label="Organización Activa" [value]="brand.nombre_comercial || 'Finca'" delta="White-Label" [subtitle]="brand.razon_social" icon="layers" accent="var(--tp-series-cap)" status="optimal" />

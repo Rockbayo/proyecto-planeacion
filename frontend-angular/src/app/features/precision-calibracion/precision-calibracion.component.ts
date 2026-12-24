@@ -94,7 +94,7 @@ import { ToastService } from '../../shared/toast/toast.service';
         </div>
       </div>
 
-      @if (uploadMsg()) {
+      @if ((calLoading() || uploadingPiloto() || uploadingRecep()) && uploadMsg()) {
         <div class="strip-toast">
           <app-status-badge [label]="uploadMsg()" status="optimal" [dot]="true" />
         </div>

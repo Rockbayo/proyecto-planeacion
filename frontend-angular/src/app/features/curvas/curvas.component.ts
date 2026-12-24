@@ -239,7 +239,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <option value="">Todos los colores</option>
                     @for (c of coloresDisponibles(); track c) { <option [value]="c">{{ c }}</option> }
                   </select>
-                  @if (saveMsg()) { <app-status-badge [label]="saveMsg()" [status]="saveErr() ? 'critical' : 'optimal'" [dot]="true" /> }
                   <label class="apex-toggle" title="Habilitar / bloquear edición de corte luz">
                     <input type="checkbox" [checked]="catEditMode()" (change)="catEditMode.set($any($event.target).checked)" />
                     <span class="apex-toggle-track"></span>
