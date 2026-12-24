@@ -21,7 +21,7 @@ jobs:
           SOP_AUTH_SECRET: ci-ephemeral-secret
         run: |
           cp data/planeacion.db /tmp/planeacion_ci.db
-          SOP_DB_PATH=/tmp/planeacion_ci.db INGOR_DB_PATH=/tmp/planeacion_ci.db pytest tests/
+          PYTHONPATH=. SOP_DB_PATH=/tmp/planeacion_ci.db INGOR_DB_PATH=/tmp/planeacion_ci.db python -m pytest tests/
 
   frontend-build:
     runs-on: ubuntu-latest
