@@ -679,8 +679,8 @@ def _calcular_foco_piloto_variedades(db: Session) -> list[dict]:
                         "accion": accion,
                     })
                 foco_piloto.sort(key=lambda x: (-{"PRIORITARIA": 2, "VIGILANCIA": 1, "ESTABLE": 0}[x["nivel"]], -x["wape_pct"]))
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("No se pudo calcular foco piloto en M02: %s", exc)
     return foco_piloto
 
 
@@ -1173,6 +1173,8 @@ def _registrar_carga_y_autocalibrar(tipo: str, db: Session) -> dict:
             cal_res = _ejecutar_calibracion_ml(db)
             return {"ejecutada": True, "iteraciones": cal_res["iteraciones"]}
         except Exception as exc:
+            db.rollback()
+            logger.warning("Auto-calibración ML falló: %s", exc)
             return {"ejecutada": False, "error": str(exc)}
     faltante = "recepcion" if not _M02_AUTO_CAL_PENDING["recepcion"] else "piloto"
     return {"ejecutada": False, "pendiente": faltante}
@@ -1199,6 +1201,8 @@ async def post_m02_recepcion_upload(
             for sem in (res.get("semanas_detectadas") or []):
                 conciliaciones.append(conciliar_per4_con_recepcion_diaria(str(sem), db=db))
         except Exception as exc_c:
+            db.rollback()
+            logger.warning("Conciliación PER4 falló tras carga de recepción: %s", exc_c)
             conciliaciones = [{"status": "warning", "mensaje": str(exc_c)}]
         cal_auto = _registrar_carga_y_autocalibrar("recepcion", db)
         return _clean_val({
@@ -1631,6 +1635,7 @@ async def post_m03_plantillas_procesar(
                 db.commit()
                 per4_congelado = True
     except Exception as exc_per4:
+        db.rollback()
         logger.warning("No se pudo congelar PER4 %s: %s", sem_iso_per4, exc_per4)
 
     if formato == "json":
