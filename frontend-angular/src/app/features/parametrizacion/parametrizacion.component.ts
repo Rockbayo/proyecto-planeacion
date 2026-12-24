@@ -111,37 +111,6 @@ import { ToastService } from '../../shared/toast/toast.service';
               </div>
             </div>
           </div>
-
-          <div class="apex-card auto-card">
-            <div class="cat-head" style="margin-bottom: 8px;">
-              <div>
-                <h3 class="card-title">Apariencia y Paleta de Gráficas</h3>
-                <p class="card-sub u-mb-0">Paleta de colores aplicada a las gráficas del sistema Regional Planning</p>
-              </div>
-            </div>
-            <div class="palettes-grid">
-              @for (p of paletas; track p.id) {
-                <button
-                  type="button"
-                  class="palette-card"
-                  [class.active]="api.palette() === p.id"
-                  [attr.aria-pressed]="api.palette() === p.id"
-                  (click)="api.setPalette(p.id)">
-                  <div class="pal-head">
-                    <strong>{{ p.name }}</strong>
-                    @if (api.palette() === p.id) {
-                      <span class="pal-active-tag">Activa</span>
-                    }
-                  </div>
-                  <div class="pal-swatches">
-                    @for (c of (api.darkMode() ? p.dark : p.light); track $index) {
-                      <span class="pal-swatch" [style.background]="c"></span>
-                    }
-                  </div>
-                </button>
-              }
-            </div>
-          </div>
         </div>
       } @else if (tab() === 'cultivos') {
         <div class="param-flex">
@@ -534,12 +503,6 @@ import { ToastService } from '../../shared/toast/toast.service';
 })
 export class ParametrizacionComponent implements OnInit {
   readonly api = inject(SopApiService);
-  readonly paletas: ReadonlyArray<{ id: 'salvia' | 'oliva' | 'botanica' | 'cluster-agro'; name: string; light: string[]; dark: string[] }> = [
-    { id: 'salvia', name: 'Salvia & Piedra', light: ['#3b7a68', '#7a96a3', '#8c969e', '#e2e8e5', '#d99026', '#cf6743'], dark: ['#5cb89e', '#9cb4bf', '#cbd5e1', '#2a3330', '#ebb359', '#e68967'] },
-    { id: 'oliva', name: 'Oliva & Arena', light: ['#5c7a52', '#a39883', '#6f776e', '#eae7e0', '#d49a3a', '#c9623e'], dark: ['#85a879', '#c2b7a3', '#a4ada3', '#32302b', '#e6b560', '#e38564'] },
-    { id: 'botanica', name: 'Botánica Mineral', light: ['#2e8577', '#687d8c', '#7b93a8', '#dde3e6', '#d9922b', '#d46941'], dark: ['#4fb3a3', '#97aab8', '#a6bac9', '#2d363d', '#edb055', '#eb8c67'] },
-    { id: 'cluster-agro', name: 'Clúster Agro', light: ['#1f6f8b', '#5e738b', '#6b7d8e', '#dfe5ea', '#d48c2a', '#c85a3a'], dark: ['#4ea5c4', '#93a7bd', '#9db0c2', '#2a343d', '#ebb052', '#e87e60'] },
-  ];
   readonly data = signal<any>(null);
   readonly tab = signal<'identidad' | 'cultivos' | 'infra' | 'mano' | 'gobernanza'>('identidad');
   readonly msg = signal('');

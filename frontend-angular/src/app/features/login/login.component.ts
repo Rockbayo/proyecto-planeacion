@@ -10,47 +10,19 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
   standalone: true,
   imports: [FormsModule, RpLogoComponent],
   template: `
-    <div class="login-split">
-      <!-- Panel Izquierdo: Clúster Regional Planning -->
-      <aside class="login-hero whitelabel-hero" aria-label="Presentación Regional Planning">
-        <div class="hero-overlay"></div>
-        <div class="hero-content">
-          <div class="hero-top">
-            <span class="version-pill">
-              {{ (api.brand()?.app_title || 'Regional Planning') + ' · Clúster ' + (api.brand()?.cluster_fincas_total || 6) + ' Fincas' }}
-            </span>
-          </div>
+    <div class="rp-login-shell">
+      <header class="rp-login-topbar">
+        <app-rp-logo variant="compact" [size]="28" />
+        <span class="rp-cluster-badge">
+          Clúster {{ api.brand()?.cluster_fincas_total || 6 }} Fincas · S&amp;OP Multi-Cultivo
+        </span>
+      </header>
 
-          <div class="hero-main">
-            <div class="hero-brand-mark">
-              <app-rp-logo variant="icon" [size]="44" />
-              <div>
-                <h1 class="hero-title">{{ api.brand()?.app_title || 'Regional Planning' }}</h1>
-                <p class="hero-subtitle">{{ api.brand()?.app_subtitle || 'Planeación S&OP · Clúster 6 Fincas (Rosa, Clavel, Statice)' }}</p>
-              </div>
-            </div>
-            <p class="hero-desc">
-              Arquitectura unificada para conectar demanda comercial, capacidad biológica e infraestructura agrícola en operaciones multi-sede y multi-cultivo.
-            </p>
-            <div class="hero-pillars">
-              <span>Balance Oferta vs. Plan</span>
-              <span>Calibración Fenológica</span>
-              <span>Operación &amp; MVA</span>
-              <span>Gobernanza RBAC</span>
-            </div>
-          </div>
-
-          <div class="hero-foot">
-            <span>v2.6 · White-Label Enterprise Architecture · Multi-Sede &amp; Multi-Cultivo</span>
-          </div>
-        </div>
-      </aside>
-
-      <!-- Panel Derecho: Formulario de Acceso -->
-      <main class="login-panel">
+      <main class="rp-login-center">
         <div class="login-card">
+          <div class="rp-card-accent"></div>
           <div class="card-brand-row">
-            <app-rp-logo variant="stacked" [size]="42" [subtitle]="api.brand()?.app_subtitle || 'S&OP · CLÚSTER MULTI-CULTIVO'" />
+            <app-rp-logo variant="stacked" [size]="48" [subtitle]="api.brand()?.app_subtitle || 'PLANEACIÓN S&OP · CLÚSTER MULTI-CULTIVO'" />
             @if (api.brand()?.nombre_comercial || api.brand()?.razon_social) {
               <span class="tenant-pill" [title]="api.brand()?.razon_social || api.brand()?.nombre_comercial || ''">
                 Entorno: {{ api.brand()?.razon_social || api.brand()?.nombre_comercial }}
@@ -59,8 +31,8 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
           </div>
 
           <div class="form-head">
-            <h2>Iniciar Sesión</h2>
-            <p>Ingresa tus credenciales corporativas para acceder al tablero S&amp;OP.</p>
+            <h2>Acceso Operativo S&amp;OP</h2>
+            <p>Ingresa tus credenciales del clúster para consultar proyección, capacidad y balance.</p>
           </div>
 
           <form (ngSubmit)="submit()" class="login-form">
@@ -146,50 +118,58 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
             Acceso corporativo cifrado SSL · {{ api.brand()?.app_title || 'Regional Planning' }}
           </div>
         </div>
+
+        <div class="rp-pillars-bar" aria-label="Capacidades del Clúster">
+          <span>Balance 3 Tramos</span>
+          <span>Calibración Fenológica</span>
+          <span>Enraizamiento &amp; MVA</span>
+          <span>Gobernanza RBAC</span>
+        </div>
       </main>
     </div>
   `,
   styles: [`
     :host { display: block; min-height: 100vh; }
-    .login-split {
-      min-height: 100vh; display: grid; grid-template-columns: 1.08fr 0.92fr; background: var(--surface-canvas);
+    .rp-login-shell {
+      min-height: 100vh; display: flex; flex-direction: column;
+      background-color: var(--surface-canvas);
+      background-image:
+        radial-gradient(circle at 18% 12%, rgba(29, 78, 216, 0.10) 0%, transparent 42%),
+        radial-gradient(circle at 82% 88%, rgba(2, 132, 199, 0.10) 0%, transparent 42%),
+        linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
     }
-    .login-hero {
-      position: relative; background-image: linear-gradient(135deg, #0F2E3D 0%, #1F6F8B 55%, #2A9D8F 100%);
-      background-size: cover; background-position: center; display: flex; padding: clamp(28px, 4vw, 52px); color: #f8fafc; overflow: hidden;
+    .rp-login-topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px clamp(20px, 4vw, 48px);
+      background: rgba(15, 23, 42, 0.96); color: #f8fafc;
+      border-bottom: 2px solid #1d4ed8;
     }
-    .hero-overlay {
-      position: absolute; inset: 0; z-index: 1;
-      background: radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.14) 0%, rgba(10, 32, 43, 0.58) 60%, rgba(7, 22, 31, 0.82) 100%);
+    .rp-cluster-badge {
+      font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: #bae6fd;
+      padding: 4px 12px; border-radius: 9999px;
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.32);
     }
-    .hero-content {
-      position: relative; z-index: 2; display: flex; flex-direction: column; justify-content: space-between; width: 100%; max-width: 560px;
-    }
-    .version-pill {
-      display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 9999px;
-      font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: #a7f3d0;
-      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.38);
-    }
-    .hero-main { display: flex; flex-direction: column; gap: 18px; }
-    .hero-brand-mark { display: flex; align-items: center; gap: 14px; }
-    .hero-title { margin: 0; font-size: clamp(26px, 2.4vw, 34px); font-weight: 700; letter-spacing: -0.02em; color: #fff; line-height: 1.15; }
-    .hero-subtitle { margin: 4px 0 0; font-size: 13px; font-weight: 500; color: #cbd5e1; }
-    .hero-desc { margin: 0; font-size: 14.5px; line-height: 1.6; color: #e2e8f0; max-width: 490px; }
-    .hero-pillars {
-      display: flex; flex-wrap: wrap; gap: 8px;
-      span {
-        font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 6px;
-        background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.16); color: #f1f5f9;
-      }
-    }
-    .hero-foot { font-size: 12px; color: #94a3b8; }
-    .login-panel {
-      display: flex; align-items: center; justify-content: center;
-      padding: clamp(24px, 4vw, 48px); background: var(--surface-canvas);
+    .rp-login-center {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 18px; padding: clamp(20px, 4vw, 44px);
     }
     .login-card {
-      width: 100%; max-width: 460px; background: var(--surface-card);
-      border: 1px solid var(--border-subtle); border-radius: 14px; padding: 28px 30px; box-shadow: var(--shadow-popover);
+      position: relative; overflow: hidden;
+      width: 100%; max-width: 440px; background: var(--surface-card);
+      border: 1px solid var(--border-subtle); border-radius: 14px; padding: 30px 30px 26px; box-shadow: var(--shadow-popover);
+    }
+    .rp-card-accent {
+      position: absolute; top: 0; left: 0; right: 0; height: 4px;
+      background: linear-gradient(90deg, #1d4ed8 0%, #0284c7 55%, #38bdf8 100%);
+    }
+    .rp-pillars-bar {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+      span {
+        font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 9999px;
+        background: var(--surface-card); border: 1px solid var(--border-subtle); color: var(--text-secondary);
+      }
     }
     .card-brand-row {
       display: flex; flex-direction: column; align-items: center; gap: 10px;
