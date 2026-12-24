@@ -87,7 +87,7 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         "monogram": wl["monogram"] or b.monogram,
         "logo_path": "" if wl["disable_proprietary_logo"] else (b.logo_path or ""),
         "logo_disponible": logo_disponible,
-        "copyright_text": b.copyright_text,
+        "copyright_text": f"© 2026 {wl['nombre_comercial'] or 'Regional Planning'}" if wl["white_label_active"] else b.copyright_text,
         "unidad_area": b.unidad_area,
         "unidad_propagacion": b.unidad_propagacion,
         "unidad_cosecha": b.unidad_cosecha,
@@ -258,6 +258,9 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         },
         "theme_preferences": {
             **theme_prefs,
+            "palette": wl["palette_override"] or theme_prefs["palette"],
+            "brand_accent_locked": not wl["white_label_active"],
+            "white_label_active": wl["white_label_active"],
             "vocabulary": CANONICAL_V2_VOCABULARY,
         },
     })
@@ -307,9 +310,10 @@ def post_parametrizacion_tema(payload: dict = Body(default={}), db: Session = De
 @router.get("/api/brand")
 def get_public_brand(db: Session = Depends(get_db)):
     from app.models.config_models import SedeConfig, TenantBrandConfig
-    from app.core.normalizers import obtener_preferencias_tema
+    from app.core.normalizers import obtener_preferencias_tema, obtener_perfil_whitelabel
 
     prefs = obtener_preferencias_tema()
+    wl = obtener_perfil_whitelabel()
     b = db.query(TenantBrandConfig).first()
     sedes_map = {}
     try:
@@ -318,20 +322,44 @@ def get_public_brand(db: Session = Depends(get_db)):
     except Exception:
         pass
     if not b:
-        return {"razon_social": "Empresa", "nombre_comercial": "Sede Principal", "app_title": "Planning S&OP", "app_subtitle": "Enterprise", "monogram": "SP", "logo_disponible": False, "logo_url": "", "sedes_map": sedes_map, **prefs}
-    resolved_logo = _resolve_logo_path(b.logo_path)
+        return _clean_val({
+            "razon_social": wl["nombre_comercial"] or "Empresa",
+            "nombre_comercial": wl["nombre_comercial"] or "Sede Principal",
+            "app_title": wl["app_title"] or "Planning S&OP",
+            "app_subtitle": wl["app_subtitle"] or "Enterprise",
+            "monogram": wl["monogram"] or "SP",
+            "logo_disponible": False,
+            "logo_path": "",
+            "logo_url": "",
+            "sedes_map": sedes_map,
+            **prefs,
+            "brand_accent_locked": not wl["white_label_active"],
+            "palette": wl["palette_override"] or prefs["palette"],
+            "brand_profile": wl["profile"],
+            "white_label_active": wl["white_label_active"],
+            "cluster_fincas_total": wl["cluster_fincas_total"],
+            "cluster_cultivos": wl["cluster_cultivos"],
+        })
+    resolved_logo = None if wl["disable_proprietary_logo"] else _resolve_logo_path(b.logo_path)
     has_logo = bool(resolved_logo)
     ver = int(os.path.getmtime(resolved_logo)) if resolved_logo else 0
     return _clean_val({
-        "razon_social": b.razon_social,
-        "nombre_comercial": b.nombre_comercial,
-        "app_title": b.app_title,
-        "app_subtitle": b.app_subtitle,
-        "monogram": b.monogram,
+        "razon_social": wl["nombre_comercial"] or b.razon_social,
+        "nombre_comercial": wl["nombre_comercial"] or b.nombre_comercial,
+        "app_title": wl["app_title"] or b.app_title,
+        "app_subtitle": wl["app_subtitle"] or b.app_subtitle,
+        "monogram": wl["monogram"] or b.monogram,
         "logo_disponible": has_logo,
+        "logo_path": "" if wl["disable_proprietary_logo"] else (b.logo_path or ""),
         "logo_url": f"/api/parametrizacion/logo?v={ver}" if has_logo else "",
         "sedes_map": sedes_map,
         **prefs,
+        "brand_accent_locked": not wl["white_label_active"],
+        "palette": wl["palette_override"] or prefs["palette"],
+        "brand_profile": wl["profile"],
+        "white_label_active": wl["white_label_active"],
+        "cluster_fincas_total": wl["cluster_fincas_total"],
+        "cluster_cultivos": wl["cluster_cultivos"],
     })
 
 
