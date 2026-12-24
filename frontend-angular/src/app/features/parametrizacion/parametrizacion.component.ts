@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtDec1, fmtInt, fmtSem, downloadBlob } from '../../core/utils/formatters';
@@ -15,7 +16,7 @@ import { ToastService } from '../../shared/toast/toast.service';
   selector: 'app-parametrizacion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent, SproutLoaderComponent],
+  imports: [FormsModule, RouterLink, KpiCardComponent, StatusBadgeComponent, FileDropzoneComponent, SproutLoaderComponent],
   template: `
     @if (msg()) {
       <div class="u-flex-end u-mb-8">
@@ -425,7 +426,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               <h3 class="card-title u-mb-6">Estado de Carga de Archivos y Fuentes</h3>
               <div class="apex-table-wrap scroll-body u-mb-12">
                 <table class="apex-table compact-tbl">
-                  <thead><tr><th>Fuente</th><th>Archivo</th><th>Último Dato</th><th class="num">Registros</th><th>Fecha Carga</th></tr></thead>
+                  <thead><tr><th>Fuente</th><th>Archivo</th><th>Último Dato</th><th class="num">Registros</th><th>Fecha Carga</th><th>Módulo</th></tr></thead>
                   <tbody>
                     @for (f of fuentesIngesta(); track f.clave) {
                       <tr>
@@ -434,6 +435,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                         <td class="tabular-nums">{{ f.ultimo_dato }}</td>
                         <td class="num"><strong>{{ fmtInt(f.registros) }}</strong></td>
                         <td class="apex-meta-cell tabular-nums">{{ f.fecha_carga }}</td>
+                        <td><a [routerLink]="f.ruta_ui" class="u-link-primary">Ir →</a></td>
                       </tr>
                     }
                   </tbody>

@@ -103,7 +103,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <h3 class="card-title">Matriz Cruzada Semanal por Tipo de Flor y Variedad ({{ matrizFiltrada().length }} variedades)</h3>
                 <p class="card-sub u-mb-0">Oferta biológica proyectada (tallos) por semana operativa</p>
               </div>
-              <div class="header-actions">
+              <div class="head-tools">
                 <label class="rng-lbl u-pointer">
                   <input type="checkbox" [ngModel]="mostrarInactivas()" (ngModelChange)="mostrarInactivas.set($event)" />
                   Mostrar en 0 ({{ inactivasCount() }})
@@ -118,7 +118,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   <option value="">Todas las flores</option>
                   @for (fl of floresMatriz(); track fl) { <option [value]="fl">{{ fl }}</option> }
                 </select>
-                <button type="button" class="apex-btn" (click)="exportMatrizCsv()">Exportar Excel/CSV</button>
+                <button type="button" class="apex-btn" (click)="exportMatrizCsv()">Exportar CSV</button>
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">
@@ -170,7 +170,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   Déficit: <strong>{{ fmtInt(brechasData()?.kpis?.deficit) }}</strong> · Ajustado: <strong>{{ fmtInt(brechasData()?.kpis?.ajustado) }}</strong> · En Meta: <strong>{{ fmtInt(brechasData()?.kpis?.en_meta) }}</strong> · Superávit: <strong>{{ fmtInt(brechasData()?.kpis?.superavit) }}</strong>
                 </p>
               </div>
-              <div class="header-actions">
+              <div class="head-tools">
                 <select class="apex-select" [(ngModel)]="gapSem" (ngModelChange)="cargarBrechas()">
                   <option value="Consolidado">Consolidado Horizonte</option>
                   @for (s of d.semanas || []; track s) { <option [value]="s">{{ s }}</option> }
@@ -273,7 +273,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               <p class="card-sub u-m-0">
                 {{ selectedFiles().length ? selectedFiles().length + ' archivo(s) listo(s): ' + selectedFileNames() : 'Ningún archivo seleccionado · Formato ' + tipoPlantilla() }}
               </p>
-              <div class="header-actions">
+              <div class="head-tools">
                 <button type="button" class="apex-btn apex-btn-primary" [disabled]="!selectedFiles().length || tplLoading()" (click)="procesarPlantillas(tplFileInput)">
                   {{ tplLoading() ? 'Procesando Plantillas...' : 'Procesar y Descargar Plantillas ' + tipoPlantilla() }}
                 </button>
@@ -294,7 +294,6 @@ import { ToastService } from '../../shared/toast/toast.service';
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .bal-top-chart { flex: 1 1 0; height: auto; min-height: 185px; }
     .ibcs-strip-card { margin-top: 0; padding: 10px 14px; flex: 1 1 0; display: flex; flex-direction: column; min-height: 185px; }
     .ibcs-head {
