@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
@@ -15,6 +16,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
+    RouterLink,
     NgxEchartsDirective,
     KpiCardComponent,
   ],
@@ -30,7 +32,10 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         <div class="retry-banner" role="status" style="background: rgba(245, 158, 11, 0.10); border-color: rgba(245, 158, 11, 0.40); color: var(--apex-fg); margin-bottom: 10px;">
           <span>
             <strong>Actualización de datos:</strong>
-            {{ fuentesDesactualizadas().length }} fuente(s) sin datos o pendientes de actualizar ({{ fuentesDesactualizadas().join(', ') }}). Revisa en <em>Configuración Finca</em>.
+            {{ fuentesDesactualizadas().length }} fuente(s) sin datos o pendientes de actualizar:
+            @for (f of fuentesDesactualizadas(); track f.nombre; let last = $last) {
+              <a [routerLink]="f.ruta" style="color: var(--tp-brand-primary); font-weight: 600; text-decoration: underline;">{{ f.nombre }}</a>@if (!last) {, }
+            }
           </span>
           <button type="button" class="apex-btn" (click)="freshnessDismissed.set(true)" aria-label="Ocultar aviso">Ocultar</button>
         </div>
@@ -496,7 +501,10 @@ export class DashboardSopComponent implements OnInit {
         const maxAge = clave === 'camas_piloto' ? fourteenDaysMs : sevenDaysMs;
         return Number.isFinite(ts) && (now - ts) > maxAge;
       })
-      .map((f) => String(f?.fuente || f?.clave || 'Fuente').replace(/\s*\(M\d{2}\)\s*/gi, '').trim());
+      .map((f) => ({
+        nombre: String(f?.fuente || f?.clave || 'Fuente').replace(/\s*\(M\d{2}\)\s*/gi, '').trim(),
+        ruta: String(f?.ruta_ui || '/parametrizacion'),
+      }));
   });
   readonly chartInitOpts = { renderer: 'svg' as const };
   readonly data = signal<M01DashboardResponse | null>(null);
