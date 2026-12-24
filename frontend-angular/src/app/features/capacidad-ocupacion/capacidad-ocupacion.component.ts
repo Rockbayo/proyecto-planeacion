@@ -393,46 +393,46 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="b07-form">
               <div class="b07-fld" title="Siembra múltiple: permite compartir una cama">
                 <span>Parcial</span>
-                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:12px; color:var(--apex-fg); height:32px;">
+                <label class="b07-parcial">
                   <input type="checkbox" [checked]="b07Parcial()" (change)="b07Parcial.set($any($event.target).checked)" />
                   <span>Sí</span>
                 </label>
               </div>
               @if (b07Parcial()) {
-                <label class="b07-fld" style="width: 110px;">
+                <label class="b07-fld b07-w-cama">
                   <span>Cama (1–8)</span>
-                  <select class="apex-select" style="width: 100%; height: 32px;" [ngModel]="b07Cama()" (ngModelChange)="b07Cama.set(+$event)">
+                  <select class="apex-select" [ngModel]="b07Cama()" (ngModelChange)="b07Cama.set(+$event)">
                     @for (n of [1,2,3,4,5,6,7,8]; track n) { <option [value]="n">Cama {{ n }}</option> }
                   </select>
                 </label>
               }
-              <label class="b07-fld" style="flex: 1.6; min-width: 180px;">
+              <label class="b07-fld b07-f-var">
                 <span>Variedad</span>
-                <select class="apex-select" style="width: 100%; height: 32px;" [ngModel]="b07VariedadId()" (ngModelChange)="b07VariedadId.set(+$event)">
+                <select class="apex-select" [ngModel]="b07VariedadId()" (ngModelChange)="b07VariedadId.set(+$event)">
                   <option [value]="0">Seleccionar variedad...</option>
                   @for (v of b07Data()?.variedades || []; track v.id) {
                     <option [value]="v.id">{{ v.nombre }} ({{ v.flor }})</option>
                   }
                 </select>
               </label>
-              <label class="b07-fld" style="flex: 1; min-width: 135px;">
+              <label class="b07-fld b07-f-fecha">
                 <span>Fecha Siembra</span>
-                <input type="date" class="apex-input" style="width: 100%; height: 32px;" [ngModel]="b07Fecha()" (ngModelChange)="b07Fecha.set($event)" />
+                <input type="date" class="apex-input" [ngModel]="b07Fecha()" (ngModelChange)="b07Fecha.set($event)" />
               </label>
-              <label class="b07-fld" style="flex: 0.7; min-width: 85px;">
+              <label class="b07-fld b07-f-pl">
                 <span>Plantas</span>
-                <input type="number" min="1" step="100" class="apex-input" style="width: 100%; height: 32px;" [ngModel]="b07Plantas()" (ngModelChange)="b07Plantas.set(+$event)" />
+                <input type="number" min="1" step="100" class="apex-input" [ngModel]="b07Plantas()" (ngModelChange)="b07Plantas.set(+$event)" />
               </label>
-              <label class="b07-fld" style="flex: 0.6; min-width: 75px;">
+              <label class="b07-fld b07-f-area">
                 <span>Área (m²)</span>
-                <input type="number" min="0" step="0.1" class="apex-input" style="width: 100%; height: 32px;" [ngModel]="b07Area()" (ngModelChange)="b07Area.set(+$event)" />
+                <input type="number" min="0" step="0.1" class="apex-input" [ngModel]="b07Area()" (ngModelChange)="b07Area.set(+$event)" />
               </label>
               <button type="button" class="apex-btn primary" [disabled]="b07Saving() || (!b07Parcial() && b07ProximaLibre() === 0)" (click)="registrarSiembraB07()">
                 {{ b07Saving() ? 'Guardando...' : '+ Registrar' }}
               </button>
             </div>
 
-            <div class="apex-table-wrap" style="max-height: 360px; overflow-y: auto;">
+            <div class="apex-table-wrap b07-table-wrap">
               <table class="apex-table censo-table">
                 <thead>
                   <tr>
@@ -610,7 +610,15 @@ import { ToastService } from '../../shared/toast/toast.service';
     .b07-fld {
       display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--apex-muted-fg);
       span { font-weight: 600; }
+      select, input.apex-input { width: 100%; height: 32px; }
     }
+    .b07-parcial { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 12px; color: var(--apex-fg); height: 32px; }
+    .b07-w-cama { width: 110px; }
+    .b07-f-var { flex: 1.6; min-width: 180px; }
+    .b07-f-fecha { flex: 1; min-width: 135px; }
+    .b07-f-pl { flex: 0.7; min-width: 85px; }
+    .b07-f-area { flex: 0.6; min-width: 75px; }
+    .b07-table-wrap { max-height: 360px; overflow-y: auto; }
     .cedulas-grid-preview {
       flex: 1; overflow-y: auto; display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));

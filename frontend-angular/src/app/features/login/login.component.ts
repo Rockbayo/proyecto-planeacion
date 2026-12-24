@@ -24,7 +24,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
           <div class="hero-main">
             <div class="hero-brand-mark">
               @if (api.isWhiteLabelCluster()) {
-                <span style="display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:10px; background:var(--tp-brand-primary, #1f6f8b); color:#fff; font-weight:800; font-size:17px; flex-shrink:0;">
+                <span class="wl-badge wl-badge-lg">
                   {{ api.brand()?.monogram || 'RP' }}
                 </span>
                 <div>
@@ -61,13 +61,13 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
         <div class="login-card">
           <div class="card-brand-row">
             @if (api.isWhiteLabelCluster()) {
-              <div style="display:flex; align-items:center; gap:10px;">
-                <span style="display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:9px; background:var(--tp-brand-primary, #1f6f8b); color:#fff; font-weight:800; font-size:15px; flex-shrink:0;">
+              <div class="wl-card-brand">
+                <span class="wl-badge">
                   {{ api.brand()?.monogram || 'RP' }}
                 </span>
                 <div>
-                  <div style="font-size:15px; font-weight:700; color:var(--text-primary, #0f172a);">{{ api.brand()?.app_title || 'Regional Planning' }}</div>
-                  <div style="font-size:11px; color:var(--text-secondary, #64748b);">{{ api.brand()?.app_subtitle || 'Planeación S&OP · Multi-Cultivo' }}</div>
+                  <div class="wl-card-title">{{ api.brand()?.app_title || 'Regional Planning' }}</div>
+                  <div class="wl-card-sub">{{ api.brand()?.app_subtitle || 'Planeación S&OP · Multi-Cultivo' }}</div>
                 </div>
               </div>
             } @else {
@@ -285,6 +285,9 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
       .login-hero { min-height: 240px; padding: 24px; }
       .hero-pillars { display: none; }
     }
+    .wl-card-brand { display: flex; align-items: center; gap: 10px; }
+    .wl-card-title { font-size: 15px; font-weight: 700; color: var(--text-primary, #0f172a); }
+    .wl-card-sub { font-size: 11px; color: var(--text-secondary, #64748b); }
   `]
 })
 export class LoginComponent implements OnInit {

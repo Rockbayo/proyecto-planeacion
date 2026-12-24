@@ -9,6 +9,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 import { FileDropzoneComponent } from '../../shared/file-dropzone/file-dropzone.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-parametrizacion',
@@ -235,7 +236,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                   <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo Cultivo</button>
                   <button type="button" class="apex-btn primary" (click)="guardarCultivo()">Guardar Parámetros de Cultivo</button>
                   @if (cultivoEdit.id) {
-                    <button type="button" class="apex-btn danger" (click)="confirmarEliminarCultivo.set(true)">Eliminar</button>
+                    <button type="button" class="apex-btn danger" (click)="confirmarBorrarCultivo()">Eliminar</button>
                   }
                 }
               </div>
@@ -491,18 +492,6 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       </div>
     }
 
-    @if (confirmarEliminarCultivo()) {
-      <div class="confirm-backdrop" (click)="confirmarEliminarCultivo.set(false)">
-        <div class="confirm-modal" (click)="$event.stopPropagation()">
-          <h3>Confirmar eliminación</h3>
-          <p>¿Realmente deseas eliminar el cultivo <strong>{{ cultivoEdit.nombre }}</strong>? Esta acción no se puede deshacer.</p>
-          <div class="confirm-actions">
-            <button type="button" class="apex-btn" (click)="confirmarEliminarCultivo.set(false)">Cancelar</button>
-            <button type="button" class="apex-btn danger" (click)="eliminarCultivo()">Sí, eliminar</button>
-          </div>
-        </div>
-      </div>
-    }
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -599,8 +588,8 @@ export class ParametrizacionComponent implements OnInit {
   readonly msg = signal('');
   readonly msgErr = signal(false);
   readonly saving = signal(false);
-  readonly confirmarEliminarCultivo = signal(false);
   private readonly modal = inject(ConfirmModalService);
+  private readonly toastSvc = inject(ToastService);
   readonly cultivoEditMode = signal(false);
   readonly sedeSel = signal('');
   readonly showNewSede = signal(false);
@@ -775,9 +764,19 @@ export class ParametrizacionComponent implements OnInit {
     });
   }
 
+  async confirmarBorrarCultivo(): Promise<void> {
+    if (!this.cultivoEdit?.id || this.saving()) return;
+    const ok = await this.modal.confirm({
+      title: 'Confirmar eliminación',
+      message: `¿Realmente deseas eliminar el cultivo "${this.cultivoEdit.nombre}"? Esta acción no se puede deshacer.`,
+      confirmText: 'Sí, eliminar',
+      danger: true,
+    });
+    if (ok) this.eliminarCultivo();
+  }
+
   eliminarCultivo(): void {
     const cid = Number(this.cultivoEdit?.id);
-    this.confirmarEliminarCultivo.set(false);
     if (!cid || this.saving()) return;
     this.saving.set(true);
     this.api.eliminarCultivoParam(cid).subscribe({
@@ -900,6 +899,8 @@ export class ParametrizacionComponent implements OnInit {
   private toast(text: string, err = false): void {
     this.msg.set(text);
     this.msgErr.set(err);
+    if (err) this.toastSvc.error(text);
+    else this.toastSvc.success(text);
     setTimeout(() => this.msg.set(''), 3500);
   }
 }

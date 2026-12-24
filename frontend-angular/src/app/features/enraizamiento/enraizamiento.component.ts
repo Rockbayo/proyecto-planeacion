@@ -7,6 +7,7 @@ import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ToastService } from '../../shared/toast/toast.service';
 import { chartTheme, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, goalLineStyleForKind } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -587,7 +588,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     }
                   </tbody>
                   <tfoot>
-                    <tr style="border-top: 2px solid var(--border-subtle); background: var(--bg-subtle); font-weight: 700;">
+                    <tr class="u-tot-row">
                       <td colspan="3"><strong>Total ({{ moRowsFiltradas().length }} sem.)</strong></td>
                       <td class="num">{{ fmtInt(moTotales().esq) }}</td>
                       <td class="num">{{ fmtInt(moTotales().band) }}</td>
@@ -724,6 +725,7 @@ export class EnraizamientoComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly auth = inject(AuthService);
   private readonly modal = inject(ConfirmModalService);
+  private readonly toastSvc = inject(ToastService);
   readonly canReabrirAprobada = computed(() =>
     ['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'planeador'].includes(
       (this.auth.user()?.rol || '').toLowerCase().trim()
@@ -794,6 +796,10 @@ export class EnraizamientoComponent implements OnInit {
       this.msgTimer = null;
     }
     this.msg.set(text);
+    if (text) {
+      if (text.toLowerCase().includes('error')) this.toastSvc.error(text);
+      else this.toastSvc.success(text);
+    }
     if (text && autoClearMs > 0) {
       this.msgTimer = setTimeout(() => {
         if (this.msg() === text) this.msg.set('');

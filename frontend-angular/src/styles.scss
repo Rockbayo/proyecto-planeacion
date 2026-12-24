@@ -647,8 +647,15 @@ body {
 .u-pointer { cursor: pointer; }
 .u-hidden { display: none; }
 .u-muted-lbl { color: var(--apex-muted-fg); font-weight: 500; }
+.u-text-danger { color: var(--ibcs-critical); }
 .u-link-primary { color: var(--tp-brand-primary); font-weight: 600; text-decoration: underline; }
 .u-empty-cell { text-align: center !important; padding: 24px !important; color: var(--apex-muted-fg); }
 .u-tot-row { border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700; }
 .u-card-compact { padding: 8px 14px; }
 .u-scroll-padded { padding: 10px 14px; }
+.wl-badge {
+  display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
+  border-radius: 9px; background: var(--tp-brand-primary, #1f6f8b); color: #fff;
+  font-weight: 800; font-size: 15px; flex-shrink: 0;
+}
+.wl-badge-lg { width: 44px; height: 44px; border-radius: 10px; font-size: 17px; }
