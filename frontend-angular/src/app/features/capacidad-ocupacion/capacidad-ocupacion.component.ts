@@ -6,7 +6,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
-import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, goalLineStyleForKind, toCsvRow } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, copyTextToClipboard, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, goalLineStyleForKind, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -679,8 +679,8 @@ export class CapacidadOcupacionComponent implements OnInit {
     const tsv = rows.length
       ? ['Semana\tArea_Prod_m2', ...rows.map((r: any) => `${String(r['Semana'] || '').replace(/^S/, '')}\t${areaActual}`)].join('\n')
       : `Area_Prod_m2\t${areaActual}`;
-    navigator.clipboard?.writeText(tsv).then(() => {
-      this.copiadoAreaMsg.set('Copiado');
+    copyTextToClipboard(tsv).then((ok) => {
+      this.copiadoAreaMsg.set(ok ? 'Copiado' : 'No disponible');
       setTimeout(() => this.copiadoAreaMsg.set(''), 2500);
     });
   }

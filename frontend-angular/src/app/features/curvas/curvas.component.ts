@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
+import { chartTheme, copyTextToClipboard, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -134,10 +134,10 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <thead>
                     <tr>
                       <th>Flor</th><th class="num">Ciclos</th><th class="num">Plantas</th>
-                      <th class="num">Tallos</th><th style="min-width: 140px;">Aprovechamiento</th>
+                      <th class="num">Tallos</th><th style="min-width: 110px;">Aprovechamiento</th>
                       <th class="num">Inicio</th><th class="num">Pico</th>
                       <th class="num">C. Exacto</th><th class="num">C. Trab.</th>
-                      <th class="num">Prod. Real (t/m²)</th><th class="num">c/ Gabela (-{{ fmtDec1(gabelaPct()) }}%)</th>
+                      <th class="num" title="Productividad real (tallos por m²)">Prod. Real</th><th class="num" title="Productividad con gabela de riesgo aplicada">c/ Gabela (-{{ fmtDec1(gabelaPct()) }}%)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -920,16 +920,29 @@ export class CurvasComponent implements OnInit {
   }
 
   copiarPlanParaExcel(): void {
+    const rows: any[] = this.data()?.analisis?.resumen_flor || [];
     const ps = this.planSinoDatos();
     const fmt = (n: number | undefined) => (n !== undefined ? n.toFixed(1) : '');
-    const tsv = [
-      ['', 'CU', 'DA', 'NV'].join('\t'),
-      ['CICLO EXACTO', fmt(ps.cu?.ciclo_exacto_sem), fmt(ps.da?.ciclo_exacto_sem), fmt(ps.nv?.ciclo_exacto_sem)].join('\t'),
-      ['CICLO TRABAJADO', fmt(ps.cu?.ciclo_trabajado_sem), fmt(ps.da?.ciclo_trabajado_sem), fmt(ps.nv?.ciclo_trabajado_sem)].join('\t'),
-      ['PRODUCTIVIDAD (m²-Invernadero/ciclo)', fmt(ps.cu?.prod_gabela), fmt(ps.da?.prod_gabela), fmt(ps.nv?.prod_gabela)].join('\t'),
-    ].join('\n');
-    navigator.clipboard?.writeText(tsv).then(() => {
-      this.copiadoPlanMsg.set('Copiado');
+    const esCrisantemo = rows.length === 0 || rows.every((r: any) => ['cushion', 'daisy', 'novelty'].includes(String(r.flor || '').toLowerCase()));
+    let tsv: string;
+    if (esCrisantemo) {
+      tsv = [
+        ['', 'CU', 'DA', 'NV'].join('\t'),
+        ['CICLO EXACTO', fmt(ps.cu?.ciclo_exacto_sem), fmt(ps.da?.ciclo_exacto_sem), fmt(ps.nv?.ciclo_exacto_sem)].join('\t'),
+        ['CICLO TRABAJADO', fmt(ps.cu?.ciclo_trabajado_sem), fmt(ps.da?.ciclo_trabajado_sem), fmt(ps.nv?.ciclo_trabajado_sem)].join('\t'),
+        ['PRODUCTIVIDAD (m²-Invernadero/ciclo)', fmt(ps.cu?.prod_gabela), fmt(ps.da?.prod_gabela), fmt(ps.nv?.prod_gabela)].join('\t'),
+      ].join('\n');
+    } else {
+      const factor = Math.max(0, 1 - this.gabelaPct() / 100);
+      tsv = [
+        ['', ...rows.map((r: any) => String(r.flor || '').toUpperCase())].join('\t'),
+        ['CICLO EXACTO', ...rows.map((r: any) => fmt(Number(r.ciclo_exacto_sem || 0)))].join('\t'),
+        ['CICLO TRABAJADO', ...rows.map((r: any) => fmt(Number(r.ciclo_trabajado_sem || 0)))].join('\t'),
+        ['PRODUCTIVIDAD (m²-Invernadero/ciclo)', ...rows.map((r: any) => fmt(Math.round(Number(r.prod_real_tm2 || 0) * factor * 10) / 10))].join('\t'),
+      ].join('\n');
+    }
+    copyTextToClipboard(tsv).then((ok) => {
+      this.copiadoPlanMsg.set(ok ? 'Copiado' : 'No disponible');
       setTimeout(() => this.copiadoPlanMsg.set(''), 2500);
     });
   }
