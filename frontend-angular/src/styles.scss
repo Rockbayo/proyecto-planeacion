@@ -257,22 +257,28 @@ div[style*="z-index: 9999999"] {
 .apex-segmented {
   display: inline-flex;
   align-items: center;
-  height: var(--apex-ctrl-h);
+  min-height: var(--apex-ctrl-h);
+  max-width: 100%;
   padding: 2px;
   border-radius: 8px;
   background: var(--bg-subtle);
   border: 1px solid var(--border-subtle);
   gap: 2px;
 
+  @media (max-width: 640px) {
+    flex-wrap: wrap;
+    height: auto;
+  }
+
   button {
-    height: 100%;
+    min-height: calc(var(--apex-ctrl-h) - 6px);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border: 1px solid transparent;
     background: transparent;
     color: var(--apex-muted-fg);
-    padding: 0 10px;
+    padding: 4px 10px;
     border-radius: 5px;
     font-size: clamp(11px, 1.35dvh, 12px);
     font-weight: 600;
