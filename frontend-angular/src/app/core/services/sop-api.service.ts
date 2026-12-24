@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 import { ApiCacheService } from './api-cache.service';
 import { AuthService } from './auth.service';
@@ -33,6 +33,7 @@ export class SopApiService {
   readonly brandAccentLocked = signal<boolean>(true);
   readonly v2Vocabulary = signal<{ semantic_role: string[]; ibcs_tier: string[] } | null>(null);
   readonly brand = signal<any>(null);
+  readonly isWhiteLabelCluster = computed(() => Boolean(this.brand()?.white_label_active));
 
   private static normalizeThemeMode(val: unknown): ThemeMode {
     const s = String(val ?? '').trim().toLowerCase();
@@ -41,7 +42,7 @@ export class SopApiService {
 
   private static normalizePalette(val: unknown): AgroPalette {
     const s = String(val ?? '').trim().toLowerCase();
-    return s === 'oliva' || s === 'botanica' ? s : 'salvia';
+    return s === 'oliva' || s === 'botanica' || s === 'cluster-agro' ? s : 'salvia';
   }
 
   private static readInitialDark(): boolean {
@@ -79,7 +80,7 @@ export class SopApiService {
       this.darkMode.set(mode === 'dark');
       document.documentElement.setAttribute('data-theme', mode);
     }
-    if (!hasLocalPal && prefs.palette) {
+    if ((!hasLocalPal || prefs.white_label_active) && prefs.palette) {
       const pal = SopApiService.normalizePalette(prefs.palette);
       this.palette.set(pal);
       document.documentElement.setAttribute('data-palette', pal);
@@ -112,7 +113,17 @@ export class SopApiService {
         if (b) {
           const company = b.nombre_comercial || b.razon_social || 'TerraPlan';
           const appTitle = b.app_title || 'Agro-S&OP Intelligence';
-          document.title = `${company} · ${appTitle}`;
+          if (b.white_label_active) {
+            document.title = appTitle === company ? `${appTitle} — S&OP` : `${company} · ${appTitle}`;
+            const mono = String(b.monogram || 'RP').slice(0, 3).toUpperCase();
+            const fav = document.getElementById('app-favicon') as HTMLLinkElement | null;
+            if (fav) {
+              const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1f6f8b"/><text x="32" y="42" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="26" fill="#ffffff">${mono}</text></svg>`;
+              fav.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+            }
+          } else {
+            document.title = `${company} · ${appTitle}`;
+          }
         }
       },
       error: () => {},

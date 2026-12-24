@@ -148,18 +148,20 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                 </button>
               }
             </div>
-            <div class="editorial-brand-strip">
-              <div class="ebs-item">
-                <img src="/assets/brand/terraplan/logo-primary.svg" alt="TerraPlan Editorial Agro" height="30" />
+            @if (!api.isWhiteLabelCluster()) {
+              <div class="editorial-brand-strip">
+                <div class="ebs-item">
+                  <img src="/assets/brand/terraplan/logo-primary.svg" alt="TerraPlan Editorial Agro" height="30" />
+                </div>
+                <div class="ebs-item">
+                  <img src="/assets/brand/ingor/logo-engineering-light.svg" alt="INGOR" height="28" />
+                </div>
+                <div class="ebs-meta tabular-nums">
+                  <span>Acento de precisión: <strong>#EA580C</strong></span>
+                  <span>Paleta: <strong>{{ api.palette() }}</strong> · <strong>{{ api.darkMode() ? 'dark' : 'light' }}</strong></span>
+                </div>
               </div>
-              <div class="ebs-item">
-                <img src="/assets/brand/ingor/logo-engineering-light.svg" alt="INGOR" height="28" />
-              </div>
-              <div class="ebs-meta tabular-nums">
-                <span>Acento de precisión: <strong>#EA580C</strong></span>
-                <span>Paleta: <strong>{{ api.palette() }}</strong> · <strong>{{ api.darkMode() ? 'dark' : 'light' }}</strong></span>
-              </div>
-            </div>
+            }
           </div>
         </div>
       } @else if (tab() === 'cultivos') {
@@ -557,10 +559,11 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 })
 export class ParametrizacionComponent implements OnInit {
   readonly api = inject(SopApiService);
-  readonly paletas: ReadonlyArray<{ id: 'salvia' | 'oliva' | 'botanica'; name: string; light: string[]; dark: string[] }> = [
+  readonly paletas: ReadonlyArray<{ id: 'salvia' | 'oliva' | 'botanica' | 'cluster-agro'; name: string; light: string[]; dark: string[] }> = [
     { id: 'salvia', name: 'Salvia & Piedra', light: ['#3b7a68', '#7a96a3', '#8c969e', '#e2e8e5', '#d99026', '#cf6743'], dark: ['#5cb89e', '#9cb4bf', '#cbd5e1', '#2a3330', '#ebb359', '#e68967'] },
     { id: 'oliva', name: 'Oliva & Arena', light: ['#5c7a52', '#a39883', '#6f776e', '#eae7e0', '#d49a3a', '#c9623e'], dark: ['#85a879', '#c2b7a3', '#a4ada3', '#32302b', '#e6b560', '#e38564'] },
     { id: 'botanica', name: 'Botánica Mineral', light: ['#2e8577', '#687d8c', '#7b93a8', '#dde3e6', '#d9922b', '#d46941'], dark: ['#4fb3a3', '#97aab8', '#a6bac9', '#2d363d', '#edb055', '#eb8c67'] },
+    { id: 'cluster-agro', name: 'Clúster Agro', light: ['#1f6f8b', '#5e738b', '#6b7d8e', '#dfe5ea', '#d48c2a', '#c85a3a'], dark: ['#4ea5c4', '#93a7bd', '#9db0c2', '#2a343d', '#ebb052', '#e87e60'] },
   ];
   readonly data = signal<any>(null);
   readonly tab = signal<'identidad' | 'cultivos' | 'infra' | 'mano' | 'gobernanza'>('identidad');

@@ -12,20 +12,32 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
   template: `
     <div class="login-split">
       <!-- Panel Izquierdo: Editorial / Agroindustrial Multi-Cultivo -->
-      <aside class="login-hero" aria-label="Presentación TerraPlan S&OP">
+      <aside class="login-hero" [class.whitelabel-hero]="api.isWhiteLabelCluster()" [attr.aria-label]="api.isWhiteLabelCluster() ? 'Presentación Regional Planning' : 'Presentación TerraPlan S&OP'">
         <div class="hero-overlay"></div>
         <div class="hero-content">
           <div class="hero-top">
-            <span class="version-pill">TerraPlan S&amp;OP · White-Label</span>
+            <span class="version-pill">
+              {{ api.isWhiteLabelCluster() ? ((api.brand()?.app_title || 'Regional Planning') + ' · Clúster ' + (api.brand()?.cluster_fincas_total || 6) + ' Fincas') : 'TerraPlan S&OP · White-Label' }}
+            </span>
           </div>
 
           <div class="hero-main">
             <div class="hero-brand-mark">
-              <img src="/assets/brand/terraplan/mark-square.png" alt="TerraPlan" width="44" height="44" style="border-radius: 10px; flex-shrink: 0;" />
-              <div>
-                <h1 class="hero-title">TerraPlan S&amp;OP</h1>
-                <p class="hero-subtitle">Plataforma de Agro-Ingeniería y Planeación de Ventas y Operaciones</p>
-              </div>
+              @if (api.isWhiteLabelCluster()) {
+                <span style="display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:10px; background:var(--tp-brand-primary, #1f6f8b); color:#fff; font-weight:800; font-size:17px; flex-shrink:0;">
+                  {{ api.brand()?.monogram || 'RP' }}
+                </span>
+                <div>
+                  <h1 class="hero-title">{{ api.brand()?.app_title || 'Regional Planning' }}</h1>
+                  <p class="hero-subtitle">{{ api.brand()?.app_subtitle || 'Planeación S&OP · Clúster 6 Fincas (Rosa, Clavel, Statice)' }}</p>
+                </div>
+              } @else {
+                <img src="/assets/brand/terraplan/mark-square.png" alt="TerraPlan" width="44" height="44" style="border-radius: 10px; flex-shrink: 0;" />
+                <div>
+                  <h1 class="hero-title">TerraPlan S&amp;OP</h1>
+                  <p class="hero-subtitle">Plataforma de Agro-Ingeniería y Planeación de Ventas y Operaciones</p>
+                </div>
+              }
             </div>
             <p class="hero-desc">
               Arquitectura unificada para conectar demanda comercial, capacidad biológica e infraestructura agrícola en operaciones multi-sede y multi-cultivo.
@@ -48,10 +60,22 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
       <main class="login-panel">
         <div class="login-card">
           <div class="card-brand-row">
-            <app-terraplan-logo variant="stacked" [size]="40" />
+            @if (api.isWhiteLabelCluster()) {
+              <div style="display:flex; align-items:center; gap:10px;">
+                <span style="display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:9px; background:var(--tp-brand-primary, #1f6f8b); color:#fff; font-weight:800; font-size:15px; flex-shrink:0;">
+                  {{ api.brand()?.monogram || 'RP' }}
+                </span>
+                <div>
+                  <div style="font-size:15px; font-weight:700; color:var(--text-primary, #0f172a);">{{ api.brand()?.app_title || 'Regional Planning' }}</div>
+                  <div style="font-size:11px; color:var(--text-secondary, #64748b);">{{ api.brand()?.app_subtitle || 'Planeación S&OP · Multi-Cultivo' }}</div>
+                </div>
+              </div>
+            } @else {
+              <app-terraplan-logo variant="stacked" [size]="40" />
+            }
             @if (api.brand()?.nombre_comercial || api.brand()?.razon_social) {
               <span class="tenant-pill" [title]="api.brand()?.razon_social || api.brand()?.nombre_comercial || ''">
-                Entorno: {{ api.brand()?.razon_social || api.brand()?.nombre_comercial }} · Planta Principal
+                Entorno: {{ api.brand()?.razon_social || api.brand()?.nombre_comercial }}
               </span>
             }
           </div>
@@ -140,10 +164,16 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
             </button>
           </form>
 
-          <div class="login-credit">
-            <img src="/assets/brand/ingor/mark-precision.svg" alt="INGOR" width="16" height="16" style="vertical-align: -3px; margin-right: 5px;" />
-            Acceso corporativo cifrado SSL · Powered by <strong>INGOR</strong>
-          </div>
+          @if (api.isWhiteLabelCluster()) {
+            <div class="login-credit">
+              Acceso corporativo cifrado SSL · {{ api.brand()?.app_title || 'Regional Planning' }}
+            </div>
+          } @else {
+            <div class="login-credit">
+              <img src="/assets/brand/ingor/mark-precision.svg" alt="INGOR" width="16" height="16" style="vertical-align: -3px; margin-right: 5px;" />
+              Acceso corporativo cifrado SSL · Powered by <strong>INGOR</strong>
+            </div>
+          }
         </div>
       </main>
     </div>
@@ -156,6 +186,9 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
     .login-hero {
       position: relative; background-image: url('/assets/brand/terraplan/banner-hero.jpg'); background-size: cover;
       background-position: center; display: flex; padding: clamp(28px, 4vw, 52px); color: #f8fafc; overflow: hidden;
+    }
+    .login-hero.whitelabel-hero {
+      background-image: linear-gradient(135deg, #123c4d 0%, #1f6f8b 55%, #2f5e73 100%);
     }
     .hero-overlay {
       position: absolute; inset: 0; z-index: 1;

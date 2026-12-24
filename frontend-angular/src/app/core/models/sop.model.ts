@@ -2,7 +2,7 @@ export type IbcsStatus = 'optimal' | 'warning' | 'critical' | 'sealed' | 'neutra
 export type IbcsTier = 'ok' | 'warn' | 'danger' | 'neutral' | 'inv';
 export type GoalLineKind = 'base' | 'min' | 'cap' | 'stretch' | 'inv';
 export type ThemeMode = 'light' | 'dark';
-export type AgroPalette = 'salvia' | 'oliva' | 'botanica';
+export type AgroPalette = 'salvia' | 'oliva' | 'botanica' | 'cluster-agro';
 
 export interface GoalLineItem {
   id: string;
