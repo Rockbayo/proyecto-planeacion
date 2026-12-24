@@ -1093,38 +1093,46 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
                 for s in siembras if s.fecha_siembra and s.variedad
             ])
 
-            # Calcular roll-over técnico con ventana máxima de 1 semana (TTL = 1 semana, merma 2%).
-            # Evita acumular remanentes históricos indefinidamente hacia la semana actual.
+            # Empalme limpio T1 (suelo) <-> T2 (enraizamiento) en la semana de transición (semana_actual - 1):
+            # Si la siembra física registrada en semana_actual - 1 aún es parcial frente al enraizamiento
+            # ejecutado para ese mismo ciclo, se proyecta el remanente pendiente en esa misma semana de siembra
+            # para que los hombros de T1 y T2 se solapen sin desplazar la oferta +1 semana ni generar huecos.
             from app.services.enraizamiento_service import restar_semanas_iso
             sem_ant_inmediata = restar_semanas_iso(semana_actual, 1)
-            saldo_carry = {} # var_norm -> float
             enr_ant = df_enr_activos[df_enr_activos['sem_siembra_proy'] == sem_ant_inmediata].groupby('var_norm')['Esquejes_Reales'].sum().to_dict()
             suelo_ant = df_s_aux[df_s_aux['sem_siembra'] == sem_ant_inmediata].groupby('var_norm')['plantas'].sum().to_dict()
-            for vn in set(enr_ant.keys()):
-                rem = float(enr_ant.get(vn, 0.0)) - float(suelo_ant.get(vn, 0.0))
-                if rem > 10.0: # tolerancia técnica mínima
-                    saldo_carry[vn] = rem * 0.98 # -2% merma máximo 1 semana
 
             # Construir registros para la proyección de enraizamiento
             recs_enr_proj = []
-            
+
+            # A0. Empalme de transición en semana_actual - 1 (enraizamiento pendiente del mismo ciclo):
+            for vn in set(enr_ant.keys()):
+                pend_ant = max(0.0, float(enr_ant.get(vn, 0.0)) - float(suelo_ant.get(vn, 0.0)))
+                if pend_ant > 10.0 and vn in var_dict:
+                    vo = var_dict[vn]
+                    recs_enr_proj.append({
+                        'Variedad': vo.nombre,
+                        'Flor': vo.flor,
+                        'Color': vo.color,
+                        'Semana_Siembra': sem_ant_inmediata,
+                        'Esquejes_Para_Siembra (Final)': pend_ant
+                    })
+
             # A. Para la semana actual (en proceso de siembra operativa):
             e_act = df_enr_activos[df_enr_activos['sem_siembra_proy'] == semana_actual].groupby('var_norm')['Esquejes_Reales'].sum().to_dict()
             s_act = df_s_aux[df_s_aux['sem_siembra'] == semana_actual].groupby('var_norm')['plantas'].sum().to_dict()
-            todas_vars_act = set(e_act.keys()).union(set(s_act.keys())).union(set(saldo_carry.keys()))
-            
+            todas_vars_act = set(e_act.keys()).union(set(s_act.keys()))
+
             for vn in todas_vars_act:
                 pend_sembrar = max(0.0, e_act.get(vn, 0.0) - s_act.get(vn, 0.0))
-                c_in = saldo_carry.get(vn, 0.0)
-                tot_sembrar = pend_sembrar + c_in
-                if tot_sembrar > 0 and vn in var_dict:
+                if pend_sembrar > 0 and vn in var_dict:
                     vo = var_dict[vn]
                     recs_enr_proj.append({
                         'Variedad': vo.nombre,
                         'Flor': vo.flor,
                         'Color': vo.color,
                         'Semana_Siembra': semana_actual,
-                        'Esquejes_Para_Siembra (Final)': tot_sembrar
+                        'Esquejes_Para_Siembra (Final)': pend_sembrar
                     })
 
             # B. Para las semanas futuras de bancos (que aún no tienen siembra en suelo, ej. S47, S48):
