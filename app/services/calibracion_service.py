@@ -48,7 +48,7 @@ def inicializar_o_cargar_datalake(db: Session = None) -> pd.DataFrame:
                 'Fuente', 'Fecha_Registro'
             ])
     except Exception as e:
-        print(f"Error cargando Data Lake desde SQLite: {e}")
+        logger.warning(f"Error cargando Data Lake desde SQLite: {e}")
         return pd.DataFrame(columns=[
             'Semana', 'Flor', 'Color', 'Variedad', 
             'Real_Recepcionado', 'Estimado_Proyectado', 'Balance_%', 
@@ -61,7 +61,7 @@ def inicializar_o_cargar_datalake(db: Session = None) -> pd.DataFrame:
 
 
 
-def cargar_parametros_calibrados():
+def cargar_parametros_calibrados(db=None):
     """
     Carga los parámetros óptimos calculados directamente desde SQLite (SSOT).
     Lee desde config_provider (EspecieCultivoConfig y OperacionGobernanzaConfig).
@@ -69,7 +69,7 @@ def cargar_parametros_calibrados():
     try:
         from app.core.config_provider import get_config, invalidate_config_cache
         invalidate_config_cache()
-        cfg = get_config()
+        cfg = get_config(db)
         por_flor_cfg = {}
         for esp_name, esp_obj in cfg.especies.items():
             if not esp_obj.activa and esp_name == 'Prueba':
@@ -104,7 +104,7 @@ def cargar_parametros_calibrados():
                 "origen": "Parametros SQLite (Gobernanza)"
             }
     except Exception as e:
-        print(f"Error cargando parámetros calibrados desde SQLite: {e}")
+        logger.warning(f"Error cargando parámetros calibrados desde SQLite: {e}")
 
     return {
         "por_flor": {
@@ -123,19 +123,23 @@ def cargar_parametros_calibrados():
     }
 
 
-def guardar_parametros_calibrados(resultado: dict):
+def guardar_parametros_calibrados(resultado: dict, db: Session = None):
     """
     Persiste los parámetros óptimos calibrados directamente en la base de datos relacional SQLite
     (tablas especies_cultivo_config y operacion_gobernanza_config).
     Invalida atómicamente la caché de configuración para reflejar cambios en toda la plataforma.
     100 por ciento SSOT sin archivos JSON intermedios.
     """
-    from datetime import datetime
     from app.core.database import SessionLocal
     from app.models.config_models import EspecieCultivoConfig, OperacionGobernanzaConfig
     from app.core.config_provider import invalidate_config_cache
+    from app.core.cache_manager import invalidate_all_sop_caches
 
-    db_cal = SessionLocal()
+    close_cal = False
+    db_cal = db
+    if db_cal is None:
+        db_cal = SessionLocal()
+        close_cal = True
     try:
         por_flor = resultado.get("por_flor", {})
         for fl_name, fl_data in por_flor.items():
@@ -163,11 +167,13 @@ def guardar_parametros_calibrados(resultado: dict):
 
         db_cal.commit()
         invalidate_config_cache()
+        invalidate_all_sop_caches()
     except Exception as e:
         db_cal.rollback()
-        print(f"Error al guardar parámetros calibrados en SQLite: {e}")
+        logger.warning(f"Error al guardar parámetros calibrados en SQLite: {e}")
     finally:
-        db_cal.close()
+        if close_cal:
+            db_cal.close()
 
 
 
