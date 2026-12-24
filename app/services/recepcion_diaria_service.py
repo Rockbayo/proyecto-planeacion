@@ -345,7 +345,7 @@ def guardar_recepcion_diaria_sqlite(
         close_after = True
 
     try:
-        RecepcionDiariaCama.__table__.create(bind=engine, checkfirst=True)
+        RecepcionDiariaCama.__table__.create(bind=db.get_bind(), checkfirst=True)
         es_granular = bool("cama_id" in df.columns and df["cama_id"].notna().any())
         alertas_maestro = list(getattr(df, "attrs", {}).get("alertas_maestro", []))
 
@@ -426,6 +426,11 @@ def guardar_recepcion_diaria_sqlite(
                     )
 
             db.commit()
+        try:
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
+        except Exception as exc_cache_p4:
+            logger.warning("No se pudo invalidar caché tras conciliar_per4_con_recepcion_diaria: %s", exc_cache_p4)
             batch_count = len(batch_cama)
             tallos_tot = int(df_agg["tallos"].sum())
             camas_unicas = int(df_agg[["bloque", "cama_id"]].drop_duplicates().shape[0])
@@ -459,6 +464,11 @@ def guardar_recepcion_diaria_sqlite(
             ]
             db.execute(upsert_sql, batch)
             db.commit()
+        try:
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
+        except Exception as exc_cache_p4:
+            logger.warning("No se pudo invalidar caché tras conciliar_per4_con_recepcion_diaria: %s", exc_cache_p4)
             batch_count = len(batch)
             tallos_tot = int(df_agg["tallos"].sum())
             camas_unicas = 0
@@ -624,6 +634,11 @@ def recalcular_perfil_biologico_m09(db: Optional[Session] = None) -> Dict[str, A
             })
 
         db.commit()
+        try:
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
+        except Exception as exc_cache_p4:
+            logger.warning("No se pudo invalidar caché tras conciliar_per4_con_recepcion_diaria: %s", exc_cache_p4)
         return {"status": "success", "regimenes_actualizados": resultado_pesos}
 
     except Exception as e:
@@ -728,7 +743,7 @@ def calibrar_cohorte_camas_granulares(
         close_after = True
 
     try:
-        RecepcionDiariaCama.__table__.create(bind=engine, checkfirst=True)
+        RecepcionDiariaCama.__table__.create(bind=db.get_bind(), checkfirst=True)
         if registros_cohorte is None:
             sql_g = text("""
             SELECT bloque, cama_id, variedad, MIN(fecha) as f_min, MAX(fecha) as f_max, SUM(tallos) as tot_tallos
@@ -846,7 +861,7 @@ def obtener_metricas_recepcion_diaria(db: Optional[Session] = None) -> Dict[str,
         close_after = True
 
     try:
-        RecepcionDiariaCama.__table__.create(bind=engine, checkfirst=True)
+        RecepcionDiariaCama.__table__.create(bind=db.get_bind(), checkfirst=True)
         sql = text("""
         SELECT 
             MIN(fecha) as f_min,
@@ -912,7 +927,7 @@ def reconstruir_ciclos_cerrados_desde_recepcion(
         close_after = True
 
     try:
-        RecepcionDiariaCama.__table__.create(bind=engine, checkfirst=True)
+        RecepcionDiariaCama.__table__.create(bind=db.get_bind(), checkfirst=True)
         rows = db.execute(
             text("""
             SELECT bloque, cama_id, variedad, fecha, tallos
@@ -1049,6 +1064,11 @@ def importar_siembras_historicas_excel(
         if nuevas:
             db.bulk_save_objects(nuevas)
             db.commit()
+        try:
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
+        except Exception as exc_cache_p4:
+            logger.warning("No se pudo invalidar caché tras conciliar_per4_con_recepcion_diaria: %s", exc_cache_p4)
 
         return {
             "status": "success",
@@ -1316,6 +1336,11 @@ def conciliar_per4_con_recepcion_diaria(
                 insertados += 1
 
         db.commit()
+        try:
+            from app.core.cache_manager import invalidate_all_sop_caches
+            invalidate_all_sop_caches()
+        except Exception as exc_cache_p4:
+            logger.warning("No se pudo invalidar caché tras conciliar_per4_con_recepcion_diaria: %s", exc_cache_p4)
         return {
             "status": "success",
             "semana": sem_tag,
@@ -1474,5 +1499,6 @@ def calcular_aprovechamiento_resumen(db: Session) -> Dict[str, Any]:
             "status": status,
             "serie_12m": serie_12m,
         }
-    except Exception:
+    except Exception as exc_aprov:
+        logger.warning("Error calculando aprovechamiento resumen: %s", exc_aprov)
         return empty

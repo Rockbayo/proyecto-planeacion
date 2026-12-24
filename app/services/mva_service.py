@@ -86,7 +86,7 @@ def generar_plan_mva(filepath=None, week_is="Pedido", db=None):
     from app.core.database import SessionLocal
     from app.core.normalizers import normalizar_color, normalizar_nombre_variedad, normalizar_tipo_flor
     from app.models.models import Variedad
-    _db = SessionLocal()
+    _db = db if db is not None else SessionLocal()
     try:
         _vars_db = _db.query(Variedad).all()
         v_map = {
@@ -94,7 +94,8 @@ def generar_plan_mva(filepath=None, week_is="Pedido", db=None):
             for v in _vars_db
         }
     finally:
-        _db.close()
+        if db is None:
+            _db.close()
 
     records = []
     
@@ -569,6 +570,7 @@ def sincronizar_pedido_consolidado_master(
             # 6. Sincronizar Plan Detallado dentro de la misma transacción atómica
             sincronizar_plan_detallado_desde_pedido_master(db=db_sync, commit=False)
             db_sync.commit()
+            limpiar_cache_forecast_3_tramos()
         except Exception as e_pc:
             db_sync.rollback()
             logger.exception("Error persistiendo PedidoConsolidado y Plan Detallado en SQLite: %s", e_pc)
@@ -743,6 +745,7 @@ def sincronizar_plan_detallado_desde_pedido_master(
             db.bulk_save_objects(objs_pad)
             if commit:
                 db.commit()
+                limpiar_cache_forecast_3_tramos()
             else:
                 db.flush()
         except Exception as e_sdet:
