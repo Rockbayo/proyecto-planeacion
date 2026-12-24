@@ -633,7 +633,7 @@ export class CapacidadOcupacionComponent implements OnInit {
   ocupacionSub(totalFisico: number): string {
     const com = this.censoTotales().ocupadas;
     const inv = Math.round((Number(totalFisico || 0) - com) * 10) / 10;
-    return inv > 0 ? `Comercial ${fmtInt(com)} · INV ${fmtInt(inv)} (aparte)` : 'camas ocupadas';
+    return inv > 0 ? `+ ${fmtInt(inv)} INV` : 'camas ocupadas';
   }
   readonly bloqueFiltro = signal('');
   readonly tab = signal<'resumen' | 'catalogo' | 'siembra'>('resumen');

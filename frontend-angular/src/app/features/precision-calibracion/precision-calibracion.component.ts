@@ -27,10 +27,10 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
       }
       <div class="apex-kpi-grid">
         <app-kpi-card
-          label="Ritmo por Clima"
-          [value]="fmtDec1(d.pulso_termico?.delta_dias_promedio ?? 0) + ' días'"
+          label="Ritmo por Clima (días)"
+          [value]="fmtDec1(d.pulso_termico?.delta_dias_promedio ?? 0)"
           [delta]="d.pulso_estado || 'En Tiempo'"
-          [subtitle]="'GDD: ' + fmtDec1(d.clima.gdd_acum_hoy ?? d.clima.gdd_semanal) + ((d.clima.gdd_dias_transcurridos ?? 7) < (d.clima.gdd_dias_total ?? 7) ? ' (' + d.clima.gdd_dias_transcurridos + '/' + (d.clima.gdd_dias_total ?? 7) + 'd · Proy. ' + fmtDec1(d.clima.gdd_semanal) + ')' : '') + ' · ' + fmtDec1(d.clima['lluvia_semanal_mm'] || 0) + ' mm lluvia'"
+          [subtitle]="'GDD ' + fmtDec1(d.clima.gdd_acum_hoy ?? d.clima.gdd_semanal) + ' · ' + fmtDec1(d.clima['lluvia_semanal_mm'] || 0) + ' mm'"
           icon="sun"
           accent="var(--tp-series-cap)"
           status="optimal" />
@@ -38,7 +38,6 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
           label="Lotes Adelantados"
           [value]="fmtPct(d.pulso_termico?.pct_adelantados ?? 0)"
           [delta]="fmtInt(d.pulso_termico?.adelantados ?? 0) + ' lotes'"
-          subtitle="Abren más de 1,5 días antes"
           icon="trend"
           accent="var(--tp-brand-primary)"
           status="optimal" />
@@ -46,7 +45,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
           label="Lotes en Tiempo"
           [value]="fmtPct(d.pulso_termico?.pct_normales ?? 0)"
           [delta]="fmtInt(d.pulso_termico?.normales ?? 0) + ' lotes'"
-          [subtitle]="'Atrasados: ' + fmtPct(d.pulso_termico?.pct_atrasados ?? 0) + ' (' + fmtInt(d.pulso_termico?.atrasados ?? 0) + ' lotes)'"
+          [subtitle]="'Atrasados: ' + fmtPct(d.pulso_termico?.pct_atrasados ?? 0)"
           icon="check"
           accent="var(--tp-series-secondary)"
           status="optimal" />
