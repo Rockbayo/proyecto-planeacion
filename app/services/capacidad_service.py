@@ -139,9 +139,11 @@ def obtener_capacidad_base(db: Session) -> dict:
                 b_code = str(r.get("Bloque", "")).strip()
                 if b_code in op_map and str(r.get("Uso", "")) == "Comercial":
                     cap_op = op_map[b_code]
+                    cap_orig = float(r.get("Camas_Capacidad") or 0.0)
                     occ = min(float(cap_op), float(r.get("Camas_Ocupadas_Hoy") or 0.0))
-                    m2_cama = float(r.get("m2_Por_Cama_Planos") or 0.0)
-                    area_op = round(cap_op * m2_cama, 1) if m2_cama > 0 else float(r.get("Area_Productiva_m2") or 0.0)
+                    area_orig = float(r.get("Area_Productiva_m2") or 0.0)
+                    m2_cama_prod = (area_orig / cap_orig) if (cap_orig > 0 and area_orig > 0) else float(r.get("m2_Por_Cama_Planos") or 0.0)
+                    area_op = round(cap_op * m2_cama_prod, 1) if m2_cama_prod > 0 else area_orig
                     area_occ_b = float(r.get("Area_Ocupada_m2") or 0.0)
                     df_censo.at[idx, "Camas_Capacidad"] = cap_op
                     df_censo.at[idx, "Camas_Ocupadas_Hoy"] = round(occ, 1)
