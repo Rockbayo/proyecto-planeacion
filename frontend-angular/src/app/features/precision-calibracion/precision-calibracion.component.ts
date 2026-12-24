@@ -395,19 +395,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
       .foco-card { min-height: 340px; max-height: 68vh; }
       .yoy-echarts { min-height: 220px; }
     }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin: 8px 0 10px; flex-wrap: wrap;
-    }
-    .subtabs-bar {
-      display: flex; gap: 18px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
-    .tab-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
+    .subtabs-wrap { margin-top: 8px; }
     .m02-mid-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -415,10 +403,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
       align-items: stretch;
       @media (max-width: 1100px) { grid-template-columns: 1fr; }
     }
-    .card-title { margin: 0; font-size: 14.5px; font-weight: 600; }
-    .card-sub { margin: 2px 0 10px; font-size: 12px; color: var(--apex-muted-fg); }
     .strip-toast { display: flex; justify-content: flex-end; margin: 0 0 8px; }
-    .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .yoy-card {
       margin-top: 10px;
       padding: 10px 14px 8px;

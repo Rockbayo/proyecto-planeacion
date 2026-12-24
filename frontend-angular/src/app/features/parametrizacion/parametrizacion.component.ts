@@ -508,16 +508,9 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .subtabs-bar { border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; }
     .param-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
-    .auto-card { padding: 12px 16px; flex: 0 0 auto; }
-    .full-card { padding: 12px 16px; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-    .scroll-body {
-      flex: 1; min-height: 0; overflow-y: auto;
-      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
-    }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
+    .auto-card { flex: 0 0 auto; }
+    .full-card { min-width: 0; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: 1; min-height: 0; }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .btn-backup {
       background: transparent; border-color: var(--apex-border); color: var(--apex-muted-fg);
       font-weight: 500; font-size: 12px;
@@ -551,7 +544,6 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     }
     .click-row { cursor: pointer; }
     .sel-row { background: color-mix(in srgb, var(--tp-series-secondary) 14%, transparent); }
-    .apex-btn.danger { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
     .confirm-backdrop {
       position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 1200;
       display: flex; align-items: center; justify-content: center; padding: 20px;

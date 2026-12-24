@@ -346,21 +346,14 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
     .act-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .plan-top-grid { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
     .mva-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 10px; flex: 1; min-height: 0; }
     .chart-box { padding: 10px 14px; display: flex; flex-direction: column; flex-shrink: 0; }
     .chart-fill { height: 175px; width: 100%; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .scroll-body {
-      flex: 1; min-height: 0; overflow: auto;
       border: 1px solid var(--border-subtle); border-radius: 8px;
       scrollbar-gutter: stable;
-      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
     .mva-temp-seg button.active {
       background: color-mix(in srgb, var(--tp-brand-primary) 14%, transparent);
@@ -376,16 +369,10 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       margin-left: 8px; border: 1px solid var(--apex-border); background: var(--apex-muted);
       color: var(--apex-fg); border-radius: 4px; padding: 1px 6px; font-size: 11px; cursor: pointer;
     }
-    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
     .cfg-strip {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px;
       border-top: 1px solid var(--apex-border);
     }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .apex-select, .txt-inp, .num-inp {
       background: var(--apex-muted); border: 1px solid var(--apex-border); color: var(--apex-fg);
       border-radius: 6px; padding: 5px 8px; font-size: 12px;

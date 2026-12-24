@@ -29,7 +29,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         </div>
       }
       @if (!freshnessDismissed() && fuentesDesactualizadas().length > 0) {
-        <div class="retry-banner" role="status" style="background: rgba(245, 158, 11, 0.10); border-color: rgba(245, 158, 11, 0.40); color: var(--apex-fg); margin-bottom: 10px;">
+        <div class="retry-banner warn" role="status">
           <span>
             <strong>Actualización de datos:</strong>
             {{ fuentesDesactualizadas().length }} fuente(s) sin datos o pendientes de actualizar:

@@ -276,10 +276,6 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
     .corte-flex, .temp-flex {
       display: flex; flex-direction: column; gap: 10px;
       flex: 1; min-height: 0;
@@ -300,16 +296,10 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       scrollbar-gutter: stable;
       thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
     }
-    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
     .compact-tbl .apex-zero { opacity: 0.58; color: var(--text-secondary); }
     .sem-range-cell { color: var(--text-primary); font-weight: 500; }
     .diff-cell { font-weight: 600; }
     .dom-col { text-align: center !important; padding-right: 16px !important; min-width: 56px; color: var(--text-primary); font-weight: 500; }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 8px; }
     .fest-ctrl { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: 4px; }
     .fest-pill {
       display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;

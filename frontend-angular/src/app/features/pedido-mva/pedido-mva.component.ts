@@ -362,47 +362,15 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .subtabs-wrap {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      border-bottom: 1px solid var(--apex-border); margin-bottom: 10px; flex-wrap: wrap;
-    }
-    .subtabs-bar {
-      display: flex; gap: 18px; flex-wrap: wrap;
-      button {
-        background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 4px 2px 8px;
-        font-size: 13px; font-weight: 600; color: var(--apex-muted-fg); cursor: pointer;
-        &.active { color: var(--apex-fg); border-bottom-color: var(--apex-primary); }
-      }
-    }
-    .tab-tools {
-      display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 4px;
-      app-status-badge { margin-left: 4px; }
-    }
+    .tab-tools app-status-badge { margin-left: 4px; }
     .estado-cell { color: var(--text-primary); font-size: 12px; font-weight: 600; }
     .mva-flex { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
-    .full-card { padding: 10px 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .scroll-body {
-      flex: 1; min-height: 0; overflow: auto;
       border: 1px solid var(--border-subtle); border-radius: 8px;
       scrollbar-gutter: stable;
-      thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
-      tfoot tr.tot-row td {
-        position: sticky; bottom: 0; background: var(--bg-subtle); z-index: 2;
-        border-top: 2px solid var(--apex-input);
-        box-shadow: 0 -2px 6px rgba(15, 23, 42, 0.05);
-        font-weight: 700;
-      }
     }
-    .compact-tbl { font-variant-numeric: tabular-nums lining-nums; }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; white-space: nowrap; }
-    .card-title { margin: 0; font-size: 14px; font-weight: 600; }
-    .card-sub { margin: 2px 0 8px; font-size: 11.5px; color: var(--apex-muted-fg); }
-    .cat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .head-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .apex-select {
-      height: var(--apex-ctrl-h);
       background: var(--bg-surface); border: 1px solid var(--apex-input); color: var(--text-primary);
-      border-radius: 8px; padding: 0 8px; font-size: 12px;
     }
     .apex-btn.soft-primary {
       background: color-mix(in srgb, var(--tp-brand-primary) 12%, transparent);

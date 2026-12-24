@@ -278,12 +278,6 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
     .subtabs-bar { border-bottom: 1px solid var(--apex-border); margin-bottom: 12px; }
-    .full-card { padding: 12px 16px; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-    .scroll-body {
-      flex: 1; min-height: 0; overflow: auto;
-      thead th { position: sticky; top: 0; background: var(--apex-card); z-index: 2; }
-    }
-    .compact-tbl th, .compact-tbl td { padding: 6px 8px; font-size: 12px; }
     .aud-ts { white-space: nowrap; min-width: 132px; font-variant-numeric: tabular-nums lining-nums; }
     .aud-ev { min-width: 185px; line-height: 1.35; }
     :host ::ng-deep .ibcs-badge.ibcs-optimal {
