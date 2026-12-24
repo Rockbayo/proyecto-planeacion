@@ -496,11 +496,6 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/gobernanza`, payload);
   }
 
-  getBackupUrl(): string {
-    const tok = this.auth.token() || '';
-    return tok ? `${this.baseUrl}/parametrizacion/backup?token=${encodeURIComponent(tok)}` : `${this.baseUrl}/parametrizacion/backup`;
-  }
-
   descargarBackupParam(): Observable<Blob> {
     return this.http.get(`${this.baseUrl}/parametrizacion/backup`, { responseType: 'blob' });
   }
