@@ -15,7 +15,8 @@ try:
     else:
         DENSIDAD_PONDERADA_FINCA_PLANTAS = 4639.0
         DENSIDAD_PONDERADA_FINCA_ESQUEJES = 4871.0
-except Exception:
+except Exception as exc_cfg_prod:
+    logger.warning(f"Usando densidad ponderada fallback en produccion_service: {exc_cfg_prod}")
     DENSIDAD_PONDERADA_FINCA_PLANTAS = 4639.0
     DENSIDAD_PONDERADA_FINCA_ESQUEJES = 4871.0
 
@@ -221,7 +222,8 @@ def process_plan_produccion(plan_bytes: bytes, db, sede_id: str = "CH"):
         seasons_config = cfg.get_temporadas()
         if not seasons_config:
             raise ValueError("Sin temporadas en config")
-    except Exception:
+    except Exception as exc_temp:
+        logger.warning(f"Usando temporadas fallback en process_plan_produccion: {exc_temp}")
         seasons_config = [
             {"Temporada": "Fall", "Semana Inicio": 202632, "Semana Fin": 202646},
             {"Temporada": "Navidad", "Semana Inicio": 202647, "Semana Fin": 202650},
@@ -760,6 +762,8 @@ def sincronizar_plan_maestro_y_detallado(
         if actualizar_detallado:
             sincronizar_plan_aprobado_detallado(db=db, forzar=True, df=df_det_consolidado)
     except Exception as e_sql:
+        if db is not None:
+            db.rollback()
         logger.warning(f"Aviso sync SQLite plan_aprobado: {e_sql}")
 
     return {
@@ -829,4 +833,5 @@ def obtener_resumen_plan_vigente(plan_file_path: str = "Plan_Aprobado.csv", db =
             "sv_semanas": sv_sems
         }
     except Exception as e:
+        logger.warning(f"Error en obtener_resumen_plan_vigente: {e}")
         return {"activo": False, "error": str(e)}
