@@ -69,26 +69,36 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         raise HTTPException(status_code=404, detail="No hay sedes configuradas en el sistema.")
     g = gc.gobernanza
 
-    from app.core.normalizers import CANONICAL_V2_VOCABULARY, obtener_preferencias_tema
+    from app.core.normalizers import (
+        CANONICAL_V2_VOCABULARY,
+        obtener_preferencias_tema,
+        obtener_perfil_whitelabel,
+    )
 
     theme_prefs = obtener_preferencias_tema()
+    wl = obtener_perfil_whitelabel()
+    logo_disponible = False if wl["disable_proprietary_logo"] else bool(_resolve_logo_path(b.logo_path))
     brand_dict = {
-        "razon_social": b.razon_social,
-        "nombre_comercial": b.nombre_comercial,
-        "app_title": b.app_title,
-        "app_subtitle": b.app_subtitle,
+        "razon_social": wl["nombre_comercial"] or b.razon_social,
+        "nombre_comercial": wl["nombre_comercial"] or b.nombre_comercial,
+        "app_title": wl["app_title"] or b.app_title,
+        "app_subtitle": wl["app_subtitle"] or b.app_subtitle,
         "app_version": b.app_version,
-        "monogram": b.monogram,
-        "logo_path": b.logo_path or "",
-        "logo_disponible": bool(_resolve_logo_path(b.logo_path)),
+        "monogram": wl["monogram"] or b.monogram,
+        "logo_path": "" if wl["disable_proprietary_logo"] else (b.logo_path or ""),
+        "logo_disponible": logo_disponible,
         "copyright_text": b.copyright_text,
         "unidad_area": b.unidad_area,
         "unidad_propagacion": b.unidad_propagacion,
         "unidad_cosecha": b.unidad_cosecha,
         "unidad_envase": b.unidad_envase,
-        "brand_accent_locked": True,
+        "brand_accent_locked": not wl["white_label_active"],
         "theme_mode": theme_prefs["theme_mode"],
-        "palette": theme_prefs["palette"],
+        "palette": wl["palette_override"] or theme_prefs["palette"],
+        "brand_profile": wl["profile"],
+        "white_label_active": wl["white_label_active"],
+        "cluster_fincas_total": wl["cluster_fincas_total"],
+        "cluster_cultivos": wl["cluster_cultivos"],
     }
     from app.core.normalizers import resolver_semantic_role_especie
 

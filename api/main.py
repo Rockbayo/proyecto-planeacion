@@ -3,6 +3,7 @@ Capa delgada REST API (FastAPI) para el frontend Angular Planning S&OP.
 REGLA INVIOLABLE: 0 logica de negocio duplicada, 0 SQL directo.
 Cada endpoint delega 100% a app/services/* y serializa los resultados a JSON.
 """
+from contextlib import asynccontextmanager
 import logging
 import os
 from pathlib import Path
@@ -24,32 +25,9 @@ from api.routers import (
 
 logger = logging.getLogger("sop.api")
 
-app = FastAPI(
-    title="Planning S&OP API",
-    description="Capa REST delegada 100% a app/services/ sin alterar logica Fase 4.0.",
-    version="4.0.0",
-)
 
-app.add_middleware(GZipMiddleware, minimum_size=1000)
-
-_default_origins = "http://localhost:4200,http://127.0.0.1:4200,http://localhost:8000,http://127.0.0.1:8000"
-_cors_origins = [
-    o.strip()
-    for o in os.environ.get("SOP_CORS_ORIGINS", _default_origins).split(",")
-    if o.strip()
-]
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-@app.on_event("startup")
-def _warmup_forecast_cache():
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
     import threading
 
     def _run():
@@ -80,6 +58,32 @@ def _warmup_forecast_cache():
             logger.warning("Warmup forecast_3_tramos omitido: %s", exc)
 
     threading.Thread(target=_run, name="sop-warmup", daemon=True).start()
+    yield
+
+
+app = FastAPI(
+    title="Planning S&OP API",
+    description="Capa REST delegada 100% a app/services/ sin alterar logica Fase 4.0.",
+    version="4.0.0",
+    lifespan=_lifespan,
+)
+
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+_default_origins = "http://localhost:4200,http://127.0.0.1:4200,http://localhost:8000,http://127.0.0.1:8000"
+_cors_origins = [
+    o.strip()
+    for o in os.environ.get("SOP_CORS_ORIGINS", _default_origins).split(",")
+    if o.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.middleware("http")

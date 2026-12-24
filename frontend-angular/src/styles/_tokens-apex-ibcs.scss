@@ -294,6 +294,28 @@
   --tp-state-danger: #eb8c67;
 }
 
+/* Paleta White-Label: Clúster Agro Multi-Cultivo (6 Fincas) */
+:root[data-palette='cluster-agro'],
+[data-theme='light'][data-palette='cluster-agro'] {
+  --tp-brand-primary: #1f6f8b;
+  --tp-series-primary: var(--tp-brand-primary);
+  --tp-series-secondary: #5e738b;
+  --tp-series-cap: #6b7d8e;
+  --tp-series-slack: #dfe5ea;
+  --tp-state-warn: #d48c2a;
+  --tp-state-danger: #c85a3a;
+}
+
+[data-theme='dark'][data-palette='cluster-agro'] {
+  --tp-brand-primary: #4ea5c4;
+  --tp-series-primary: var(--tp-brand-primary);
+  --tp-series-secondary: #93a7bd;
+  --tp-series-cap: #9db0c2;
+  --tp-series-slack: #2a343d;
+  --tp-state-warn: #ebb052;
+  --tp-state-danger: #e87e60;
+}
+
 @media (max-width: 1024px) {
   :root {
     --apex-sidebar-width: 68px;

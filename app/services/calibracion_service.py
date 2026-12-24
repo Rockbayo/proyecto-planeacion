@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 import pandas as pd
 from sqlalchemy.orm import Session
 
@@ -149,7 +149,7 @@ def guardar_parametros_calibrados(resultado: dict):
                     esp_row.wape_pct = round(float(fl_data["wape_%"]), 2)
                 if "bias_%" in fl_data and fl_data["bias_%"] is not None:
                     esp_row.bias_pct = round(float(fl_data["bias_%"]), 2)
-                esp_row.updated_at = datetime.utcnow()
+                esp_row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         glob_data = resultado.get("global", {})
         if glob_data:
@@ -159,7 +159,7 @@ def guardar_parametros_calibrados(resultado: dict):
                     gob_row.alpha_global_default = float(glob_data["alpha"])
                 if "num_ciclos" in glob_data:
                     gob_row.num_ciclos_global_default = int(glob_data["num_ciclos"])
-                gob_row.updated_at = datetime.utcnow()
+                gob_row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         db_cal.commit()
         invalidate_config_cache()
