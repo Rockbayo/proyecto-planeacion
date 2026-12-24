@@ -41,10 +41,10 @@ import { ToastService } from '../../shared/toast/toast.service';
 
       <div class="subtabs-wrap">
         <div class="subtabs-bar">
-          <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">Balance Semanal (3 Tramos)</button>
-          <button type="button" [class.active]="tab() === 'matriz'" (click)="tab.set('matriz')">Matriz por Tipo y Variedad</button>
-          <button type="button" [class.active]="tab() === 'brechas'" (click)="abrirBrechas()">Diagnóstico de Brechas (SKU)</button>
-          <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">Plantillas Oficiales (PER13 / PER52)</button>
+          <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">Balance 3 Tramos</button>
+          <button type="button" [class.active]="tab() === 'matriz'" (click)="tab.set('matriz')">Matriz Variedades</button>
+          <button type="button" [class.active]="tab() === 'brechas'" (click)="abrirBrechas()">Brechas (SKU)</button>
+          <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">Plantillas PER13/52</button>
         </div>
         <div class="header-actions">
           <div class="apex-segmented">
