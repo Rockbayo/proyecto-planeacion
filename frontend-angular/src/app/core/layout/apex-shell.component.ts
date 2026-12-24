@@ -494,11 +494,20 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       gap: 12px;
     }
 
-    .topbar-left, .topbar-right {
+    .topbar-left {
       display: flex;
       align-items: center;
       gap: 8px;
+      flex: 1;
       min-width: 0;
+      overflow: hidden;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
     }
 
     .topbar-title-wrap {
@@ -507,6 +516,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       align-items: flex-start;
       gap: 1px;
       min-width: 0;
+      max-width: 100%;
     }
     .topbar-title {
       margin: 0;
@@ -515,7 +525,9 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       line-height: 1.2;
       color: var(--text-primary);
       white-space: nowrap;
-      flex-shrink: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
     }
     .topbar-sub {
       margin: 0;
@@ -525,6 +537,18 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    @media (max-width: 960px) {
+      .u-role { display: none; }
+      .u-name { max-width: 110px; }
+    }
+
+    @media (max-width: 640px) {
+      .apex-topbar { padding: 6px 10px; gap: 8px; }
+      .topbar-sub, .u-name { display: none; }
+      .topbar-title { font-size: 13px; }
     }
 
     .apex-canvas {
@@ -543,7 +567,7 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   readonly apiCache = inject(ApiCacheService);
   private readonly router = inject(Router);
-  readonly collapsed = signal(false);
+  readonly collapsed = signal(typeof window !== 'undefined' && window.innerWidth <= 1024);
   readonly isChristmasSeason = (() => {
     const d = new Date();
     return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
