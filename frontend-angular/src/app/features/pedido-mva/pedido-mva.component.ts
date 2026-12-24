@@ -219,7 +219,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                       <td><strong>{{ r['Variedad'] }}</strong></td>
                       <td class="num">{{ fmtInt(r['Esquejes_Confirmados']) }}</td>
                       <td class="num">{{ fmtInt(r['Camas_a_Cancelar']) }}</td>
-                      <td class="num" style="color: var(--ibcs-critical)"><strong>-{{ fmtInt(r['Esquejes_a_Cancelar']) }}</strong></td>
+                      <td class="num u-text-danger"><strong>-{{ fmtInt(r['Esquejes_a_Cancelar']) }}</strong></td>
                       <td><app-status-badge [label]="r['Severidad_SOP']" [status]="r['Severidad_SOP'] === 'Inminente' ? 'critical' : 'warning'" /></td>
                       <td class="apex-meta-cell">{{ r['Accion_Operativa'] }}</td>
                       <td class="apex-meta-cell">{{ r['Motivo_Gobernanza'] }}</td>
@@ -237,7 +237,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                     <td colspan="4"><strong>Total ({{ cancFiltrado().length }} lotes)</strong></td>
                     <td class="num"><strong>{{ fmtInt(cancTotales().confirmados) }}</strong></td>
                     <td class="num"><strong>{{ fmtInt(cancTotales().camas) }}</strong></td>
-                    <td class="num" style="color: var(--ibcs-critical)"><strong>-{{ fmtInt(cancTotales().esquejes) }}</strong></td>
+                    <td class="num u-text-danger"><strong>-{{ fmtInt(cancTotales().esquejes) }}</strong></td>
                     <td colspan="3"></td>
                   </tr>
                 </tfoot>

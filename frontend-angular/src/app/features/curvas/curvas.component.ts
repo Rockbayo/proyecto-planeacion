@@ -8,6 +8,7 @@ import { chartTheme, copyTextToClipboard, crispTooltip, downloadCsv, fmtDec1, fm
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-curvas',
@@ -110,19 +111,19 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               [height]="0" />
 
             <div class="apex-card auto-card">
-              <div class="cat-head" style="margin-bottom: 6px; gap: 10px; flex-wrap: wrap;">
+              <div class="cat-head u-mb-6">
                 <h3 class="card-title">Resumen Consolidado por Tipo de Flor ({{ fmtSem(d.analisis?.sem_desde) }} → {{ fmtSem(d.analisis?.sem_hasta) }})</h3>
-                <div class="tools" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--apex-muted-fg);">
+                <div class="u-flex-row">
+                  <label class="gabela-lbl">
                     Gabela riesgo (%):
                     <input
                       type="number"
                       min="0"
                       max="15"
                       step="0.5"
+                      class="apex-input gabela-inp"
                       [value]="gabelaPct()"
-                      (input)="setGabela($event)"
-                      style="width:64px; padding:3px 6px; border:1px solid var(--apex-border); border-radius:6px; background:var(--apex-surface); color:var(--apex-fg); font-size:12px;" />
+                      (input)="setGabela($event)" />
                   </label>
                   <button type="button" class="apex-btn" (click)="copiarPlanParaExcel()" title="Copiar matriz CU / DA / NV para pegar en B2:D4 de la plantilla de Planeación">
                     {{ copiadoPlanMsg() || 'Copiar para Excel' }}
@@ -453,6 +454,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1; min-height: 0; }
     .toolbar-card { padding: clamp(6px, 0.8dvh, 8px) 14px; flex-shrink: 0; }
+    .gabela-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
+    .gabela-inp { width: 64px; height: 28px; padding: 0 6px; text-align: right; }
     .fld-inline {
       display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
     }
@@ -493,6 +496,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 })
 export class CurvasComponent implements OnInit {
   private readonly api = inject(SopApiService);
+  private readonly toast = inject(ToastService);
   readonly Math = Math;
   readonly data = signal<any>(null);
   readonly tab = signal<'analisis' | 'catalogo' | 'labores' | 'perdidas'>('analisis');
@@ -850,7 +854,9 @@ export class CurvasComponent implements OnInit {
         this.dirtyCorte.clear();
         this.catEditMode.set(false);
         this.saveErr.set(false);
-        this.saveMsg.set(`Corte luz actualizado (${res?.actualizados || cambios.length})`);
+        const msgOk = `Corte luz actualizado (${res?.actualizados || cambios.length})`;
+        this.saveMsg.set(msgOk);
+        this.toast.success(msgOk);
         setTimeout(() => this.saveMsg.set(''), 3000);
         this.cargar();
       },
@@ -858,6 +864,7 @@ export class CurvasComponent implements OnInit {
         this.savingCorte.set(false);
         this.saveErr.set(true);
         this.saveMsg.set('Error al guardar');
+        this.toast.error('Error al guardar corte luz');
         setTimeout(() => this.saveMsg.set(''), 4000);
       },
     });

@@ -10,12 +10,14 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
+import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
+import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-precision-calibracion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, SproutLoaderComponent],
+  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, SproutLoaderComponent, ExcelUploadBtnComponent],
   template: `
 
     @if (data(); as d) {
@@ -65,14 +67,22 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
           <button type="button" [class.active]="tab() === 'foco'" (click)="abrirFoco()">Foco de Camas Piloto (WAPE)</button>
         </div>
         <div class="tab-tools">
-          <label class="apex-btn u-pointer" [style.borderColor]="pilotoCargado() ? 'var(--ibcs-optimal)' : ''" title="Cargar Excel de Camas Piloto (.xlsx / .xls)">
-            {{ pilotoCargado() ? '✓ Camas Piloto' : '↑ Camas Piloto' }}
-            <input type="file" accept=".xls,.xlsx" (change)="onFileInput($event, 'piloto')" hidden />
-          </label>
-          <label class="apex-btn u-pointer" [style.borderColor]="recepcionCargada() ? 'var(--ibcs-optimal)' : ''" title="Cargar Excel de Recepción Diaria (.xls / .xlsx · auto-concilia PER4)">
-            {{ recepcionCargada() ? '✓ Recepción Diaria' : '↑ Recepción Diaria' }}
-            <input type="file" accept=".xls,.xlsx" (change)="onFileInput($event, 'recepcion')" hidden />
-          </label>
+          <app-excel-upload-btn
+            [label]="pilotoCargado() ? '✓ Camas Piloto' : '↑ Camas Piloto'"
+            busyLabel="Integrando..."
+            tooltip="Cargar Excel de Camas Piloto (.xlsx / .xls)"
+            confirmTitle="Confirmar carga de Camas Piloto"
+            confirmSuffix="¿Integrar camas piloto?"
+            [busy]="uploadingPiloto()"
+            (fileConfirmed)="onUploadPiloto($event)" />
+          <app-excel-upload-btn
+            [label]="recepcionCargada() ? '✓ Recepción Diaria' : '↑ Recepción Diaria'"
+            busyLabel="Procesando..."
+            tooltip="Cargar Excel de Recepción Diaria (.xls / .xlsx · auto-concilia PER4)"
+            confirmTitle="Confirmar carga de Recepción Diaria"
+            confirmSuffix="¿Procesar e integrar a SQLite?"
+            [busy]="uploadingRecep()"
+            (fileConfirmed)="onUpload($event)" />
           <button
             type="button"
             class="apex-btn primary"
@@ -807,39 +817,52 @@ export class PrecisionCalibracionComponent implements OnInit {
     return base;
   }
 
-  onFileInput(ev: Event, kind: 'piloto' | 'recepcion'): void {
-    const inp = ev.target as HTMLInputElement;
-    const file = inp.files?.[0];
-    if (!file) return;
-    if (kind === 'piloto') this.onUploadPiloto(file);
-    else this.onUpload(file);
-    inp.value = '';
-  }
+  private readonly toast = inject(ToastService);
+  readonly uploadingPiloto = signal(false);
+  readonly uploadingRecep = signal(false);
 
   onUploadPiloto(file: File): void {
+    this.uploadingPiloto.set(true);
     this.uploadMsg.set('Integrando Camas Piloto ' + file.name + '...');
     this.api.uploadCamasPiloto(file).subscribe({
       next: res => {
+        this.uploadingPiloto.set(false);
         this.pilotoCargado.set(true);
         const base = res.mensaje || `Camas Piloto integradas: ${res.archivo}`;
-        this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
+        const msg = this.formatCalAutoMsg(base, res.calibracion_auto);
+        this.uploadMsg.set(msg);
+        this.toast.success(msg);
         this.cargar();
       },
-      error: (err) => this.uploadMsg.set(err?.error?.detail || 'Error al procesar Camas Piloto'),
+      error: (err) => {
+        this.uploadingPiloto.set(false);
+        const msg = err?.error?.detail || 'Error al procesar Camas Piloto';
+        this.uploadMsg.set(msg);
+        this.toast.error(msg);
+      },
     });
   }
 
   onUpload(file: File): void {
+    this.uploadingRecep.set(true);
     this.uploadMsg.set('Procesando ' + file.name + '...');
     this.api.uploadRecepcionDiaria(file).subscribe({
       next: res => {
+        this.uploadingRecep.set(false);
         this.recepcionCargada.set(true);
         const concOk = Array.isArray(res.conciliacion_per4) && res.conciliacion_per4.some((c: any) => c?.status === 'success');
         const base = concOk ? `Ingesta completada: ${res.archivo} · PER4 conciliado` : `Ingesta completada: ${res.archivo}`;
-        this.uploadMsg.set(this.formatCalAutoMsg(base, res.calibracion_auto));
+        const msg = this.formatCalAutoMsg(base, res.calibracion_auto);
+        this.uploadMsg.set(msg);
+        this.toast.success(msg);
         this.cargar();
       },
-      error: (err) => this.uploadMsg.set(err?.error?.detail || 'Error al procesar archivo Excel'),
+      error: (err) => {
+        this.uploadingRecep.set(false);
+        const msg = err?.error?.detail || 'Error al procesar archivo Excel';
+        this.uploadMsg.set(msg);
+        this.toast.error(msg);
+      },
     });
   }
 
@@ -849,12 +872,16 @@ export class PrecisionCalibracionComponent implements OnInit {
     this.api.calibrarMl(2000).subscribe({
       next: () => {
         this.calLoading.set(false);
-        this.uploadMsg.set('Calibración ML guardada en SQLite');
+        const msg = 'Calibración ML guardada en SQLite';
+        this.uploadMsg.set(msg);
+        this.toast.success(msg);
         this.cargar();
       },
       error: (err) => {
         this.calLoading.set(false);
-        this.uploadMsg.set(err?.error?.detail || 'Error en calibración ML');
+        const msg = err?.error?.detail || 'Error en calibración ML';
+        this.uploadMsg.set(msg);
+        this.toast.error(msg);
       },
     });
   }

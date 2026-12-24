@@ -5,6 +5,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
+import { ToastService } from '../../shared/toast/toast.service';
 import { downloadCsv, fmtInt, fmtPct, toCsvRow } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -321,6 +322,7 @@ export class UsuariosComponent implements OnInit {
   private readonly api = inject(SopApiService);
   readonly auth = inject(AuthService);
   private readonly modal = inject(ConfirmModalService);
+  private readonly toastSvc = inject(ToastService);
   readonly data = signal<any>(null);
   readonly tab = signal<'directorio' | 'crear' | 'editar' | 'roles'>('directorio');
   readonly msg = signal('');
@@ -563,6 +565,8 @@ export class UsuariosComponent implements OnInit {
   private toast(text: string, err = false): void {
     this.msg.set(text);
     this.msgErr.set(err);
+    if (err) this.toastSvc.error(text);
+    else this.toastSvc.success(text);
     setTimeout(() => this.msg.set(''), 3500);
   }
 }
