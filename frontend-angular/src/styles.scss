@@ -632,3 +632,22 @@ body {
   outline: 2px solid var(--tp-brand-primary);
   outline-offset: 2px;
 }
+
+/* Utilidades estructurales compartidas (evita style="" inline) */
+.u-m-0 { margin: 0 !important; }
+.u-mb-0 { margin-bottom: 0 !important; }
+.u-mb-6 { margin-bottom: 6px !important; }
+.u-mb-8 { margin-bottom: 8px !important; }
+.u-mb-10 { margin-bottom: 10px !important; }
+.u-mb-12 { margin-bottom: 12px !important; }
+.u-err-msg { margin: 0 0 10px; }
+.u-flex-end { display: flex; justify-content: flex-end; }
+.u-flex-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.u-pointer { cursor: pointer; }
+.u-hidden { display: none; }
+.u-muted-lbl { color: var(--apex-muted-fg); font-weight: 500; }
+.u-link-primary { color: var(--tp-brand-primary); font-weight: 600; text-decoration: underline; }
+.u-empty-cell { text-align: center !important; padding: 24px !important; color: var(--apex-muted-fg); }
+.u-tot-row { border-top: 2px solid var(--apex-border); background: var(--apex-muted); font-weight: 700; }
+.u-card-compact { padding: 8px 14px; }
+.u-scroll-padded { padding: 10px 14px; }
