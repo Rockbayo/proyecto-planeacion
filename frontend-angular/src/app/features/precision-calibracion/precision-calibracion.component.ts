@@ -87,9 +87,9 @@ import { ToastService } from '../../shared/toast/toast.service';
             type="button"
             class="apex-btn primary"
             [disabled]="calLoading() || !puedeCalibrar()"
-            [title]="puedeCalibrar() ? 'Ejecutar calibración ML' : 'Carga primero Camas Piloto y Recepción Diaria para habilitar'"
+            [title]="puedeCalibrar() ? 'Recalibrar modelo de proyección' : 'Carga primero Camas Piloto y Recepción Diaria para habilitar'"
             (click)="calibrar()">
-            {{ calLoading() ? 'Calibrando...' : 'Calibrar ML (2.000 iter.)' }}
+            {{ calLoading() ? 'Recalibrando...' : 'Recalibrar Modelo' }}
           </button>
         </div>
       </div>

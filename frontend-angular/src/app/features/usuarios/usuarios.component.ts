@@ -60,11 +60,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
           </div>
 
           <div class="apex-card full-card">
-            <div class="cat-head" style="margin-bottom: 8px;">
+            <div class="cat-head u-mb-8">
               <h3 class="card-title">Bitácora de Auditoría ({{ auditoriaFiltrada().length }})</h3>
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Filtrar usuario, evento..." [ngModel]="audQuery()" (ngModelChange)="audQuery.set($event)" />
-                <button type="button" class="apex-btn" (click)="cargar()">Actualizar</button>
                 <button type="button" class="apex-btn" [disabled]="!auditoriaFiltrada().length" (click)="exportAuditoriaCsv()">Exportar CSV</button>
               </div>
             </div>
