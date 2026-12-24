@@ -10,6 +10,7 @@ import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlo
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
+import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
 
 @Component({
   selector: 'app-capacidad-ocupacion',
@@ -632,6 +633,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 export class CapacidadOcupacionComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly modal = inject(ConfirmModalService);
+  readonly uploadingSiembra = signal(false);
   readonly data = signal<CapacidadOcupacionResponse | null>(null);
   readonly errorMsg = signal<string | null>(null);
   readonly cedulasErr = signal<string | null>(null);
@@ -918,20 +921,45 @@ export class CapacidadOcupacionComponent implements OnInit {
   onSiembraFile(ev: Event): void {
     const inp = ev.target as HTMLInputElement;
     const file = inp.files?.[0];
-    if (!file) return;
-    this.onUploadSiembra(file);
     inp.value = '';
+    if (!file || this.uploadingSiembra()) return;
+    this.onUploadSiembra(file);
   }
 
   onUploadSiembra(file: File): void {
-    this.uploadMsg.set('Procesando ' + file.name + '...');
-    this.api.uploadSiembraActual(file).subscribe({
-      next: res => {
-        this.uploadMsg.set(`Siembra integrada: ${res.archivo}`);
-        this.cargarOcupacion();
-        this.cargarCedulas();
+    this.uploadingSiembra.set(true);
+    this.uploadMsg.set('Previsualizando ' + file.name + '...');
+    this.api.previewExcelUpload(file).subscribe({
+      next: async (prev) => {
+        const hojas = (prev?.hojas || []).join(', ') || '1';
+        const ok = await this.modal.confirm({
+          title: 'Confirmar carga de Siembra Actual',
+          message: `Archivo: ${prev?.archivo || file.name} (${prev?.tamano_kb ?? 0} KB · ${prev?.filas ?? 0} filas · Hojas: ${hojas}). ¿Procesar e integrar a SQLite?`,
+          confirmText: 'Cargar e integrar',
+        });
+        if (!ok) {
+          this.uploadingSiembra.set(false);
+          this.uploadMsg.set('');
+          return;
+        }
+        this.uploadMsg.set('Procesando ' + file.name + '...');
+        this.api.uploadSiembraActual(file).subscribe({
+          next: res => {
+            this.uploadingSiembra.set(false);
+            this.uploadMsg.set(`Siembra integrada: ${res.archivo}`);
+            this.cargarOcupacion();
+            this.cargarCedulas();
+          },
+          error: (err) => {
+            this.uploadingSiembra.set(false);
+            this.uploadMsg.set(err?.error?.detail || 'Error al procesar archivo de siembra');
+          },
+        });
       },
-      error: (err) => this.uploadMsg.set(err?.error?.detail || 'Error al procesar archivo de siembra'),
+      error: (err) => {
+        this.uploadingSiembra.set(false);
+        this.uploadMsg.set(err?.error?.detail || 'Archivo Excel inválido');
+      },
     });
   }
 
