@@ -11,7 +11,7 @@
 
 | Mejora | Archivo | Detalle |
 | :--- | :--- | :--- |
-| Alerta de frescura en M01 (`Resumen Ejecutivo`) | `frontend-angular/src/app/features/dashboard-sop/dashboard-sop.component.ts` | Consulta `getEstadoIngestas()` al iniciar, detecta fuentes con `registros <= 0`, `fecha_carga === '-'` o antigüedad mayor a 7 días, y muestra un banner compacto descartable sobre el grid de KPIs. |
+| Aviso de actualización de datos en Resumen Ejecutivo | `frontend-angular/src/app/features/dashboard-sop/dashboard-sop.component.ts`, `app/core/upload_validator.py`, `frontend-angular/src/app/features/parametrizacion/parametrizacion.component.ts` | Consulta `getEstadoIngestas()` al iniciar y muestra un banner compacto descartable solo cuando faltan registros o vencen las fuentes operativas (`siembra_activa`/`recepcion_diaria` > 7 días, `camas_piloto` > 14 días). `Presupuesto Comercial` (anual Oct–Dic) y `Pedido Consolidado MVA` (post-aprobación propagación) solo alertan si no tienen datos; se elimina jerga técnica (`M02`, `frescura`, `SSOT`). |
 | Vista previa previa a carga en `Capacidad & Ocupación` | `frontend-angular/src/app/features/capacidad-ocupacion/capacidad-ocupacion.component.ts` | Integra `previewExcelUpload(file)` + `ConfirmModalService` antes de `uploadSiembraActual(file)` (mostrando nombre, tamaño KB, filas y hojas). |
 | Vista previa previa a carga en `Plan Maestro & MVA (Actas)` | `frontend-angular/src/app/features/actas/actas.component.ts` | Integra `previewExcelUpload(file)` + `ConfirmModalService` antes de `uploadActasPlan(file)` (mostrando nombre, tamaño KB, filas y hojas). |
 

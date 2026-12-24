@@ -128,7 +128,7 @@ def obtener_estado_ingestas(db: Session) -> list[dict]:
             "ruta_ui": "/corte-diario",
         },
         {
-            "fuente": "Camas Piloto (M02)",
+            "fuente": "Camas Piloto",
             "clave": "camas_piloto",
             "archivo": m_pil.get("archivo", "-"),
             "fecha_carga": m_pil.get("fecha_carga", "-"),

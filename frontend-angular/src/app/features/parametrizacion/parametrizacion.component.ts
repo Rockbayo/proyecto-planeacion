@@ -421,7 +421,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 
           <div class="grid-2">
             <div class="apex-card full-card">
-              <h3 class="card-title" style="margin-bottom: 6px;">Frescura de Fuentes e Ingestas Activas (SSOT)</h3>
+              <h3 class="card-title" style="margin-bottom: 6px;">Estado de Carga de Archivos y Fuentes</h3>
               <div class="apex-table-wrap scroll-body" style="margin-bottom: 12px;">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Fuente</th><th>Archivo</th><th>Último Dato</th><th class="num">Registros</th><th>Fecha Carga</th></tr></thead>
