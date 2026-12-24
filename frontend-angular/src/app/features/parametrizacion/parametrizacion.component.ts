@@ -421,6 +421,23 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 
           <div class="grid-2">
             <div class="apex-card full-card">
+              <h3 class="card-title" style="margin-bottom: 6px;">Frescura de Fuentes e Ingestas Activas (SSOT)</h3>
+              <div class="apex-table-wrap scroll-body" style="margin-bottom: 12px;">
+                <table class="apex-table compact-tbl">
+                  <thead><tr><th>Fuente</th><th>Archivo</th><th>Último Dato</th><th class="num">Registros</th><th>Fecha Carga</th></tr></thead>
+                  <tbody>
+                    @for (f of fuentesIngesta(); track f.clave) {
+                      <tr>
+                        <td><strong>{{ f.fuente }}</strong></td>
+                        <td class="apex-meta-cell">{{ f.archivo }}</td>
+                        <td class="tabular-nums">{{ f.ultimo_dato }}</td>
+                        <td class="num"><strong>{{ fmtInt(f.registros) }}</strong></td>
+                        <td class="apex-meta-cell tabular-nums">{{ f.fecha_carga }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
               <h3 class="card-title" style="margin-bottom: 6px;">Monitor de Integridad Referencial SQLite</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
@@ -604,6 +621,7 @@ export class ParametrizacionComponent implements OnInit {
   readonly logoPreviewUrl = () => `/api/parametrizacion/logo?v=${this.logoVer()}`;
   readonly uploadMsg = signal('');
   readonly uploadErr = signal(false);
+  readonly fuentesIngesta = signal<any[]>([]);
 
   brand: any = {};
   sede: any = {};
@@ -671,6 +689,10 @@ export class ParametrizacionComponent implements OnInit {
         if ((res.cultivos || []).length && !this.cultivoEdit.nombre) {
           this.seleccionarCultivo(res.cultivos[0]);
         }
+        this.api.getEstadoIngestas().subscribe({
+          next: (r) => this.fuentesIngesta.set(r?.fuentes || []),
+          error: () => {},
+        });
       });
   }
 

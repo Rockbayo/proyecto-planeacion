@@ -56,6 +56,10 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           <button type="button" [class.active]="tab() === 'temporadas'" (click)="tab.set('temporadas')">Producción por Temporadas &amp; Config</button>
         </div>
         <div class="tab-tools">
+          <label class="apex-btn" style="cursor:pointer;" title="Cargar reporte de Recepción Diaria (.xls / .xlsx)">
+            {{ uploadingRecep() ? 'Subiendo...' : '↑ Recepción Diaria' }}
+            <input type="file" accept=".xls,.xlsx" (change)="onRecepcionFile($event)" hidden [disabled]="uploadingRecep()" />
+          </label>
           <select class="apex-select" [ngModel]="semanaSel()" (ngModelChange)="cambiarSemana($event)">
             @for (s of d.semanas; track s) {
               <option [value]="s">{{ fmtSem(s) }}</option>
@@ -526,5 +530,45 @@ export class CorteDiarioComponent implements OnInit {
     const hdr = cols.join(',') + '\n';
     const body = rows.map((r: any) => cols.map(c => esc(r[c])).join(',')).join('\n');
     downloadCsv(hdr + body, `Corte_Diario_S${d.semana_target}.csv`, true);
+  }
+
+  readonly uploadingRecep = signal(false);
+
+  onRecepcionFile(ev: Event): void {
+    const inp = ev.target as HTMLInputElement;
+    const file = inp.files?.[0];
+    inp.value = '';
+    if (!file || this.uploadingRecep()) return;
+    this.uploadingRecep.set(true);
+    this.api.previewExcelUpload(file).subscribe({
+      next: async (prev) => {
+        const hojas = (prev?.hojas || []).join(', ') || '1';
+        const ok = await this.modal.confirm({
+          title: 'Confirmar carga de Recepción Diaria',
+          message: `Archivo: ${prev?.archivo || file.name} (${prev?.tamano_kb ?? 0} KB · ${prev?.filas ?? 0} filas · Hojas: ${hojas}). ¿Procesar e integrar a SQLite?`,
+          confirmText: 'Cargar e integrar',
+        });
+        if (!ok) {
+          this.uploadingRecep.set(false);
+          return;
+        }
+        this.api.uploadRecepcionDiaria(file).subscribe({
+          next: (res) => {
+            this.uploadingRecep.set(false);
+            const reg = res?.resumen?.registros_procesados ?? 0;
+            this.setStatus(`Recepción integrada (${reg} registros)`);
+            this.cargar();
+          },
+          error: (err) => {
+            this.uploadingRecep.set(false);
+            this.setStatus(err?.error?.detail || 'Error al cargar recepción diaria', true);
+          },
+        });
+      },
+      error: (err) => {
+        this.uploadingRecep.set(false);
+        this.setStatus(err?.error?.detail || 'Archivo Excel inválido', true);
+      },
+    });
   }
 }

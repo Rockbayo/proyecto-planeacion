@@ -103,7 +103,9 @@ def post_capacidad_cedulas_pdf(
 
 @router.post("/api/capacidad/siembra/upload")
 async def post_capacidad_siembra_upload(file: UploadFile = File(...)):
-    content = await file.read()
+    from app.core.upload_validator import validar_y_leer_upload
+
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
     try:
         res = validar_y_persistir_siembra_upload(file.filename or "siembra_activa.xlsx", content)
         invalidate_all_sop_caches()
