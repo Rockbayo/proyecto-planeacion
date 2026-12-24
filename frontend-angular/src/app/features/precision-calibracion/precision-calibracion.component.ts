@@ -54,8 +54,8 @@ import { ToastService } from '../../shared/toast/toast.service';
         <app-kpi-card
           label="Precisión Modelo Oficial"
           [value]="fmtPct(d.calibracion.global['wape_%'] || 0)"
-          [delta]="'Bias ' + fmtDec1(d.calibracion.global['bias_%'] || 0) + '%'"
-          [subtitle]="'α=' + d.calibracion.global.alpha + ' · ' + fmtInt(d.recepcion_diaria['total_registros'] || d.recepcion_diaria['registros'] || 0) + ' recep.'"
+          [delta]="'Sesgo ' + fmtDec1(d.calibracion.global['bias_%'] || 0) + '%'"
+          [subtitle]="'Peso hist. α=' + d.calibracion.global.alpha + ' · ' + fmtInt(d.recepcion_diaria['total_registros'] || d.recepcion_diaria['registros'] || 0) + ' registros'"
           icon="target"
           accent="var(--tp-state-warn)"
           [status]="d.status_wape || 'optimal'" />

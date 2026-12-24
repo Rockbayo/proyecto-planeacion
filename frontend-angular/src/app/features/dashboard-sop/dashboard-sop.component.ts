@@ -47,7 +47,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             label="Oferta vs. Presupuesto"
             [value]="fmtPct(d.kpis.cumplimiento_presupuesto_pct || 0)"
             [delta]="fmtSignedInt(d.kpis.brecha_vs_presupuesto || 0)"
-            [subtitle]="'Meta: ' + fmtInt(d.kpis.presupuesto_total || 0)"
+            [subtitle]="'Meta: ' + fmtInt(d.kpis.presupuesto_total || 0) + ' tallos'"
             icon="target"
             accent="var(--tp-state-warn)"
             [status]="d.kpis.status_presupuesto || 'optimal'" />
@@ -55,7 +55,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             label="Oferta vs. Plan"
             [value]="fmtPct(d.kpis.cobertura_pct || 0)"
             [delta]="fmtSignedInt(d.kpis.brecha_neta || 0)"
-            [subtitle]="'Plan: ' + fmtInt(d.kpis.plan_maestro_total || 0)"
+            [subtitle]="'Plan: ' + fmtInt(d.kpis.plan_maestro_total || 0) + ' tallos'"
             icon="balance"
             accent="var(--tp-brand-primary)"
             [status]="d.kpis.status_plan || 'optimal'" />

@@ -24,10 +24,10 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 
     @if (data(); as d) {
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Total de Cuentas" [value]="fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" [subtitle]="'Inactivas: ' + fmtInt((d.kpis?.total_cuentas ?? d.usuarios.length) - (d.kpis?.cuentas_activas ?? 0))" icon="users" accent="var(--tp-series-cap)" status="optimal" />
         <app-kpi-card label="Cuentas Activas" [value]="fmtInt(d.kpis?.cuentas_activas ?? 0) + ' / ' + fmtInt(d.kpis?.total_cuentas ?? d.usuarios.length)" [delta]="fmtPct(d.kpis?.pct_activas ?? 100) + ' operativas'" icon="check" accent="var(--tp-brand-primary)" status="optimal" />
         <app-kpi-card label="Administradores" [value]="fmtInt(d.kpis?.admins_count ?? 0)" [subtitle]="fmtPct((d.kpis?.total_cuentas || d.usuarios.length) > 0 ? ((d.kpis?.admins_count ?? 0) * 100 / (d.kpis?.total_cuentas || d.usuarios.length)) : 0) + ' del total'" icon="shield" accent="var(--tp-state-warn)" status="optimal" />
         <app-kpi-card label="Roles RBAC" [value]="fmtInt(d.kpis?.roles_count ?? d.roles.length)" icon="layers" accent="var(--tp-series-secondary)" status="optimal" />
+        <app-kpi-card label="Eventos de Auditoría" [value]="fmtInt(d.auditoria?.length ?? 0)" subtitle="Bitácora de acciones" icon="activity" accent="var(--tp-series-cap)" status="optimal" />
       </div>
 
       <div class="subtabs-bar">
