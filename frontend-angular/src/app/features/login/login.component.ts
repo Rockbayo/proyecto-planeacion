@@ -132,18 +132,18 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
     :host { display: block; min-height: 100vh; }
     .rp-login-shell {
       min-height: 100vh; display: flex; flex-direction: column;
-      background-color: var(--surface-canvas);
+      background-color: #0f172a;
       background-image:
-        radial-gradient(circle at 18% 12%, rgba(29, 78, 216, 0.10) 0%, transparent 42%),
-        radial-gradient(circle at 82% 88%, rgba(2, 132, 199, 0.10) 0%, transparent 42%),
-        linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+        linear-gradient(155deg, rgba(15, 23, 42, 0.72) 0%, rgba(29, 78, 216, 0.42) 50%, rgba(15, 23, 42, 0.84) 100%),
+        url('/assets/brand/regional-planning/login-bg.jpg');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
     }
     .rp-login-topbar {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       padding: 14px clamp(20px, 4vw, 48px);
-      background: rgba(15, 23, 42, 0.96); color: #f8fafc;
+      background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(10px); color: #f8fafc;
       border-bottom: 2px solid #1d4ed8;
     }
     .rp-cluster-badge {
@@ -158,7 +158,8 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
     .login-card {
       position: relative; overflow: hidden;
       width: 100%; max-width: 440px; background: var(--surface-card);
-      border: 1px solid var(--border-subtle); border-radius: 14px; padding: 30px 30px 26px; box-shadow: var(--shadow-popover);
+      border: 1px solid rgba(203, 213, 225, 0.65); border-radius: 14px; padding: 30px 30px 26px;
+      box-shadow: 0 22px 45px -10px rgba(15, 23, 42, 0.45);
     }
     .rp-card-accent {
       position: absolute; top: 0; left: 0; right: 0; height: 4px;
@@ -167,8 +168,9 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
     .rp-pillars-bar {
       display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
       span {
-        font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 9999px;
-        background: var(--surface-card); border: 1px solid var(--border-subtle); color: var(--text-secondary);
+        font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 9999px;
+        background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(8px);
+        border: 1px solid rgba(148, 163, 184, 0.28); color: #e2e8f0;
       }
     }
     .card-brand-row {
