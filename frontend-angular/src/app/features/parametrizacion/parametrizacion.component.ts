@@ -207,36 +207,63 @@ import { ToastService } from '../../shared/toast/toast.service';
             </div>
           </div>
           @if (d.actor_is_super && showNewSede()) {
-            <div class="cfg-strip" style="margin-bottom: 10px; flex-wrap: wrap;">
-              <input type="text" class="apex-filter-inp" style="width: 105px;" placeholder="Código (ej. S2)" [(ngModel)]="newSede.codigo" />
-              <input type="text" class="apex-filter-inp" style="width: 175px;" placeholder="Nombre de la Sede" [(ngModel)]="newSede.nombre" />
-              <select class="apex-filter-inp" style="width: 125px;" [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
-                <option value="ciclo_corto">Ciclo corto</option>
-                <option value="perenne">Perenne</option>
-              </select>
-              <select class="apex-filter-inp" style="width: 125px;" [ngModel]="newSede.pais" (ngModelChange)="onNewSedePaisChange($event)" aria-label="País">
-                @for (p of geoPaises(); track p) {
-                  <option [value]="p">{{ p }}</option>
-                }
-              </select>
+            <div class="cfg-strip" style="margin-bottom: 10px; flex-wrap: wrap; align-items: flex-end; gap: 8px;">
+              <label class="fld" style="width: 105px;">
+                <span>Código</span>
+                <input type="text" class="apex-filter-inp" placeholder="Ej. S2" [(ngModel)]="newSede.codigo" />
+              </label>
+              <label class="fld" style="width: 175px;">
+                <span>Nombre de la Sede</span>
+                <input type="text" class="apex-filter-inp" placeholder="Ej. Finca Norte" [(ngModel)]="newSede.nombre" />
+              </label>
+              <label class="fld" style="width: 125px;">
+                <span>Tipo de cultivo</span>
+                <select class="apex-filter-inp" [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
+                  <option value="ciclo_corto">Ciclo corto</option>
+                  <option value="perenne">Perenne</option>
+                </select>
+              </label>
+              <label class="fld" style="width: 125px;">
+                <span>País</span>
+                <select class="apex-filter-inp" [ngModel]="newSede.pais" (ngModelChange)="onNewSedePaisChange($event)" aria-label="País">
+                  @for (p of geoPaises(); track p) {
+                    <option [value]="p">{{ p }}</option>
+                  }
+                </select>
+              </label>
               @if (newSede.pais === 'Colombia' && geoDepartamentos().length) {
-                <select class="apex-filter-inp" style="width: 165px;" [ngModel]="newSede.departamento" (ngModelChange)="onNewSedeDptoChange($event)" aria-label="Departamento">
-                  <option value="">Departamento...</option>
-                  @for (dp of geoDepartamentos(); track dp.codigo) {
-                    <option [value]="dp.nombre">{{ dp.nombre }}</option>
-                  }
-                </select>
-                <select class="apex-filter-inp" style="width: 165px;" [ngModel]="newSede.municipio_ciudad" (ngModelChange)="onNewSedeMpioChange($event)" [disabled]="!newSede.departamento" aria-label="Municipio">
-                  <option value="">Municipio...</option>
-                  @for (mp of municipiosParaDpto(newSede.departamento); track mp.codigo) {
-                    <option [value]="mp.nombre">{{ mp.nombre }}</option>
-                  }
-                </select>
+                <label class="fld" style="width: 165px;">
+                  <span>Departamento</span>
+                  <select class="apex-filter-inp" [ngModel]="newSede.departamento" (ngModelChange)="onNewSedeDptoChange($event)" aria-label="Departamento">
+                    <option value="">Departamento...</option>
+                    @for (dp of geoDepartamentos(); track dp.codigo) {
+                      <option [value]="dp.nombre">{{ dp.nombre }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="fld" style="width: 165px;">
+                  <span>Municipio</span>
+                  <select class="apex-filter-inp" [ngModel]="newSede.municipio_ciudad" (ngModelChange)="onNewSedeMpioChange($event)" [disabled]="!newSede.departamento" aria-label="Municipio">
+                    <option value="">Municipio...</option>
+                    @for (mp of municipiosParaDpto(newSede.departamento); track mp.codigo) {
+                      <option [value]="mp.nombre">{{ mp.nombre }}</option>
+                    }
+                  </select>
+                </label>
               } @else {
-                <input type="text" class="apex-filter-inp" style="width: 145px;" placeholder="Departamento / Estado" [(ngModel)]="newSede.departamento" />
-                <input type="text" class="apex-filter-inp" style="width: 145px;" placeholder="Municipio / Ciudad" [(ngModel)]="newSede.municipio_ciudad" />
+                <label class="fld" style="width: 145px;">
+                  <span>Departamento</span>
+                  <input type="text" class="apex-filter-inp" placeholder="Departamento" [(ngModel)]="newSede.departamento" />
+                </label>
+                <label class="fld" style="width: 145px;">
+                  <span>Municipio / Ciudad</span>
+                  <input type="text" class="apex-filter-inp" placeholder="Municipio" [(ngModel)]="newSede.municipio_ciudad" />
+                </label>
               }
-              <input type="number" class="apex-filter-inp" style="width: 105px;" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
+              <label class="fld" style="width: 120px;">
+                <span>Camas comerciales</span>
+                <input type="number" class="apex-filter-inp" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
+              </label>
               <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="crearSede()">Crear Sede</button>
               <button type="button" class="apex-btn" (click)="showNewSede.set(false)">Cancelar</button>
             </div>
