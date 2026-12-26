@@ -39,7 +39,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card full-card" style="flex: 1.2;">
             <div class="cat-head" style="margin-bottom: 8px;">
               <div>
-                <h3 class="card-title">Identidad Corporativa y White-Labeling</h3>
+                <h3 class="card-title">Identidad Corporativa</h3>
                 <p class="card-sub u-mb-0">Configura razón social, marca, versión y unidades de dominio de la empresa</p>
               </div>
               <div class="head-tools">
@@ -106,15 +106,15 @@ import { ToastService } from '../../shared/toast/toast.service';
             </div>
 
             <div class="apex-card full-card">
-              <h3 class="card-title u-mb-6">Factores de Conversión de Dominio</h3>
+              <h3 class="card-title u-mb-6">Factores de Conversión</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
-                  <thead><tr><th>Parámetro de Dominio</th><th>Valor Oficial</th><th>Unidad</th></tr></thead>
+                  <thead><tr><th>Parámetro</th><th>Valor Oficial</th><th>Unidad</th></tr></thead>
                   <tbody>
                     <tr><td>Densidad Estándar por Cama</td><td><strong>{{ fmtInt(gob.minimo_compensacion_esquejes) }} esquejes / cama</strong></td><td class="apex-meta-cell">{{ brand.unidad_area }} física</td></tr>
                     <tr><td>Capacidad Bandeja Propagación</td><td><strong>112 alvéolos / bandeja</strong></td><td class="apex-meta-cell">{{ brand.unidad_envase }} 112</td></tr>
-                    <tr><td>Jornada Ordinaria Semanal</td><td><strong>{{ fmtDec1(gob.jornada_corte_estandar_h) }} h/semana</strong></td><td class="apex-meta-cell">Ley 2101</td></tr>
-                    <tr><td>Ventana Congelada (Piedra)</td><td><strong>{{ fmtInt(gob.semanas_piedra) }} semanas continuas</strong></td><td class="apex-meta-cell">Horizonte S&amp;OP</td></tr>
+                    <tr><td>Jornada Ordinaria Semanal</td><td><strong>{{ fmtDec1(gob.jornada_corte_estandar_h) }} h/semana</strong></td><td class="apex-meta-cell">Jornada vigente</td></tr>
+                    <tr><td>Ventana Congelada</td><td><strong>{{ fmtInt(gob.semanas_piedra) }} semanas continuas</strong></td><td class="apex-meta-cell">Horizonte S&amp;OP</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -176,16 +176,14 @@ import { ToastService } from '../../shared/toast/toast.service';
 
           <div class="apex-card full-card" style="flex: 1;">
             <div class="cat-head" style="margin-bottom: 8px;">
-              <h3 class="card-title">Edición o Incorporación de Cultivo</h3>
+              <h3 class="card-title">Detalle de Cultivo / Producto</h3>
               <div class="head-tools">
-                <label class="apex-toggle" title="Habilitar / bloquear acciones de edición y eliminación de cultivo">
-                  <input type="checkbox" [checked]="cultivoEditMode()" (change)="cultivoEditMode.set($any($event.target).checked)" />
-                  <span class="apex-toggle-track"></span>
-                  <span class="apex-toggle-lbl">Edición</span>
-                </label>
-                @if (cultivoEditMode()) {
-                  <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo Cultivo</button>
-                  <button type="button" class="apex-btn primary" (click)="guardarCultivo()">Guardar Parámetros de Cultivo</button>
+                @if (!cultivoEditMode()) {
+                  <button type="button" class="apex-btn" (click)="cultivoEditMode.set(true)">Editar</button>
+                } @else {
+                  <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo</button>
+                  <button type="button" class="apex-btn" (click)="cultivoEditMode.set(false)">Cancelar</button>
+                  <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarCultivo()">Guardar</button>
                   @if (cultivoEdit.id) {
                     <button type="button" class="apex-btn danger" (click)="confirmarBorrarCultivo()">Eliminar</button>
                   }
@@ -193,6 +191,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               </div>
             </div>
             <div class="scroll-body">
+              <fieldset class="form-lock-fs" [disabled]="!cultivoEditMode()">
               <div class="form-grid-4">
                 <label class="fld"><span>Nombre del Tipo</span><input type="text" [(ngModel)]="cultivoEdit.nombre" /></label>
                 <label class="fld"><span>Densidad Estándar (esq/cama)</span><input type="number" [(ngModel)]="cultivoEdit.densidad_estandar" /></label>
@@ -208,6 +207,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <label class="fld"><span>Alpha Calibrado</span><input type="number" step="0.05" [(ngModel)]="cultivoEdit.alpha_calibrado" /></label>
               </div>
               <label class="chk-inline"><input type="checkbox" [(ngModel)]="cultivoEdit.activa" /><span>Tipo Activo en Operaciones</span></label>
+              </fieldset>
             </div>
           </div>
         </div>
@@ -478,13 +478,13 @@ import { ToastService } from '../../shared/toast/toast.service';
               <label class="fld"><span>Corto Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_corto_plazo_semanas" /></label>
               <label class="fld"><span>Mediano Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_mediano_plazo_semanas" /></label>
               <label class="fld"><span>Largo Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_largo_plazo_semanas" /></label>
-              <label class="fld"><span>Semanas en Piedra</span><input type="number" [(ngModel)]="gob.semanas_piedra" /></label>
+              <label class="fld"><span>Ventana Congelada (sem)</span><input type="number" [(ngModel)]="gob.semanas_piedra" /></label>
               <label class="fld"><span>Techo Asignación (%)</span><input type="number" [(ngModel)]="gob.buffer_cap_pct" /></label>
               <label class="fld"><span>Tolerancia Canc. (%)</span><input type="number" [(ngModel)]="gob.tolerancia_cancelacion_pct" /></label>
               <label class="fld"><span>Margen Exceso Plan (%)</span><input type="number" step="1" min="0" max="50" [(ngModel)]="gob.tolerancia_sobrecupo_pct" /></label>
-              <label class="fld"><span>Dif. Despreciable (esq)</span><input type="number" [(ngModel)]="gob.umbral_diferencia_despreciable" /></label>
+              <label class="fld"><span>Diferencia Mínima (unid.)</span><input type="number" [(ngModel)]="gob.umbral_diferencia_despreciable" /></label>
               <label class="fld"><span>Mín. Cama Completa</span><input type="number" [(ngModel)]="gob.minimo_compensacion_esquejes" /></label>
-              <label class="fld"><span>Alpha Respaldo</span><input type="number" step="0.05" [(ngModel)]="gob.alpha_global_default" /></label>
+              <label class="fld"><span>Factor Calibración Base</span><input type="number" step="0.05" [(ngModel)]="gob.alpha_global_default" /></label>
               <label class="fld"><span>Iteraciones ML</span><input type="number" [(ngModel)]="gob.iteraciones_calibracion" /></label>
               <label class="fld"><span>Meta WAPE (%)</span><input type="number" step="0.5" [(ngModel)]="gob.meta_wape_pct" /></label>
             </div>
@@ -511,7 +511,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   </tbody>
                 </table>
               </div>
-              <h3 class="card-title u-mb-6">Monitor de Integridad Referencial SQLite</h3>
+              <h3 class="card-title u-mb-6">Estado de Tablas Maestras</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Entidad S&amp;OP</th><th>Tabla</th><th class="num">Registros</th><th>Descripción</th></tr></thead>
