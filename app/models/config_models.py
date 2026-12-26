@@ -32,21 +32,6 @@ class TenantBrandConfig(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
-class GeoMunicipioColombia(Base):
-    """Catálogo oficial DANE (DIVIPOLA) de departamentos y municipios de Colombia."""
-    __tablename__ = "geo_municipios_colombia"
-    __table_args__ = {"keep_existing": True}
-
-    id = Column(Integer, primary_key=True)
-    pais = Column(String(80), nullable=False, default="Colombia", index=True)
-    cod_dpto = Column(String(10), nullable=False, index=True)
-    departamento = Column(String(100), nullable=False, index=True)
-    cod_mpio = Column(String(10), unique=True, nullable=False, index=True)
-    municipio = Column(String(150), nullable=False, index=True)
-    latitud = Column(Float, nullable=False, default=0.0)
-    longitud = Column(Float, nullable=False, default=0.0)
-
-
 class SedeConfig(Base):
     """Configuración Física, Capacidad Instalada e Infraestructura por Sede."""
     __tablename__ = "sedes_config"
