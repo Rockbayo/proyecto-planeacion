@@ -204,7 +204,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <label class="fld"><span>Día Pico</span><input type="number" [(ngModel)]="cultivoEdit.dia_pico" /></label>
                 <label class="fld"><span>Días al Desbotone</span><input type="number" [(ngModel)]="cultivoEdit.dias_desbotone" /></label>
                 <label class="fld"><span>Sem. Enraizamiento</span><input type="number" [(ngModel)]="cultivoEdit.semanas_enraizamiento" /></label>
-                <label class="fld"><span>Alpha Calibrado</span><input type="number" step="0.05" [(ngModel)]="cultivoEdit.alpha_calibrado" /></label>
+                <label class="fld"><span>Alpha Calibrado</span><input type="number" step="0.01" [(ngModel)]="cultivoEdit.alpha_calibrado" /></label>
               </div>
               <label class="chk-inline"><input type="checkbox" [(ngModel)]="cultivoEdit.activa" /><span>Tipo Activo en Operaciones</span></label>
               </fieldset>
@@ -333,8 +333,8 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <label class="fld"><span>Departamento / Estado</span><input type="text" [(ngModel)]="sede.departamento" /></label>
                 <label class="fld"><span>Municipio / Ciudad</span><input type="text" [(ngModel)]="sede.municipio_ciudad" /></label>
               }
-              <label class="fld"><span>Latitud</span><input type="number" step="0.01" [(ngModel)]="sede.latitud" /></label>
-              <label class="fld"><span>Longitud</span><input type="number" step="0.01" [(ngModel)]="sede.longitud" /></label>
+              <label class="fld"><span>Latitud</span><input type="number" step="any" [(ngModel)]="sede.latitud" /></label>
+              <label class="fld"><span>Longitud</span><input type="number" step="any" [(ngModel)]="sede.longitud" /></label>
               <label class="fld"><span>Zona Horaria IANA</span><input type="text" [(ngModel)]="sede.timezone" /></label>
             </div>
             </fieldset>
@@ -405,7 +405,7 @@ import { ToastService } from '../../shared/toast/toast.service';
 
           <div class="grid-2">
             <div class="apex-card full-card">
-              <h3 class="card-title" style="margin-bottom: 6px;">Calendario Oficial de Festivos ({{ gob.festivos?.length || 0 }})</h3>
+              <h3 class="card-title" style="margin-bottom: 6px;">Calendario Oficial de Festivos ({{ festivosList().length }})</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Fecha</th><th>Festividad</th></tr></thead>
@@ -484,7 +484,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               <label class="fld"><span>Margen Exceso Plan (%)</span><input type="number" step="1" min="0" max="50" [(ngModel)]="gob.tolerancia_sobrecupo_pct" /></label>
               <label class="fld"><span>Diferencia Mínima (unid.)</span><input type="number" [(ngModel)]="gob.umbral_diferencia_despreciable" /></label>
               <label class="fld"><span>Mín. Cama Completa</span><input type="number" [(ngModel)]="gob.minimo_compensacion_esquejes" /></label>
-              <label class="fld"><span>Factor Calibración Base</span><input type="number" step="0.05" [(ngModel)]="gob.alpha_global_default" /></label>
+              <label class="fld"><span>Factor Calibración Base</span><input type="number" step="0.01" [(ngModel)]="gob.alpha_global_default" /></label>
               <label class="fld"><span>Iteraciones ML</span><input type="number" [(ngModel)]="gob.iteraciones_calibracion" /></label>
               <label class="fld"><span>Meta WAPE (%)</span><input type="number" step="0.5" [(ngModel)]="gob.meta_wape_pct" /></label>
             </div>
@@ -504,7 +504,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                         <td class="apex-meta-cell">{{ f.archivo }}</td>
                         <td class="tabular-nums">{{ f.ultimo_dato }}</td>
                         <td class="num"><strong>{{ fmtInt(f.registros) }}</strong></td>
-                        <td class="apex-meta-cell tabular-nums">{{ f.fecha_carga }}</td>
+                        <td class="apex-meta-cell tabular-nums">{{ fmtFechaCarga(f.fecha_carga) }}</td>
                         <td><a [routerLink]="f.ruta_ui" class="u-link-primary">Ir →</a></td>
                       </tr>
                     }
@@ -712,10 +712,16 @@ export class ParametrizacionComponent implements OnInit {
     for (const k of keys) {
       const n = Number(out[k]);
       if (out[k] !== null && out[k] !== undefined && out[k] !== '' && Number.isFinite(n)) {
-        out[k] = Math.round(n * 1e6) / 1e6;
+        out[k] = Math.round(n * 1e4) / 1e4;
       }
     }
     return out;
+  }
+
+  fmtFechaCarga(val: unknown): string {
+    const s = String(val || '-').trim();
+    const m = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+    return m ? `${m[1]} ${m[2]}` : s;
   }
 
   constructor() {
