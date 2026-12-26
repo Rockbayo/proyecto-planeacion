@@ -32,6 +32,21 @@ class TenantBrandConfig(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class GeoMunicipioColombia(Base):
+    """Catálogo oficial DANE (DIVIPOLA) de departamentos y municipios de Colombia."""
+    __tablename__ = "geo_municipios_colombia"
+    __table_args__ = {"keep_existing": True}
+
+    id = Column(Integer, primary_key=True)
+    pais = Column(String(80), nullable=False, default="Colombia", index=True)
+    cod_dpto = Column(String(10), nullable=False, index=True)
+    departamento = Column(String(100), nullable=False, index=True)
+    cod_mpio = Column(String(10), unique=True, nullable=False, index=True)
+    municipio = Column(String(150), nullable=False, index=True)
+    latitud = Column(Float, nullable=False, default=0.0)
+    longitud = Column(Float, nullable=False, default=0.0)
+
+
 class SedeConfig(Base):
     """Configuración Física, Capacidad Instalada e Infraestructura por Sede."""
     __tablename__ = "sedes_config"
@@ -75,6 +90,8 @@ class SedeConfig(Base):
     capacidad_bloques_json = Column(Text, nullable=True)
 
     # Geolocalización y Telemetría Satelital por Sede (Open-Meteo)
+    pais = Column(String(80), nullable=False, default="Colombia")
+    departamento = Column(String(100), nullable=False, default="")
     municipio_ciudad = Column(String(150), nullable=False, default="Ciudad Principal")
     latitud = Column(Float, nullable=False, default=4.86)
     longitud = Column(Float, nullable=False, default=-74.06)
@@ -165,3 +182,18 @@ class OperacionGobernanzaConfig(Base):
     clima_vars_activas_json = Column(Text, nullable=False, default='["gdd_semanal", "radiacion_prom_mj", "lluvia_semanal_mm", "humedad_prom_pct", "amplitud_termica"]')
 
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class GeoMunicipioColombia(Base):
+    """Catálogo oficial DANE (DIVIPOLA) de departamentos y municipios de Colombia."""
+    __tablename__ = "geo_municipios_colombia"
+    __table_args__ = {"keep_existing": True}
+
+    id = Column(Integer, primary_key=True)
+    pais = Column(String(80), nullable=False, default="Colombia", index=True)
+    cod_dpto = Column(String(10), nullable=False, index=True)
+    departamento = Column(String(100), nullable=False, index=True)
+    cod_mpio = Column(String(10), unique=True, nullable=False, index=True)
+    municipio = Column(String(150), nullable=False, index=True)
+    latitud = Column(Float, nullable=False, default=0.0)
+    longitud = Column(Float, nullable=False, default=0.0)

@@ -478,6 +478,37 @@ def delete_parametrizacion_cultivo(cultivo_id: int, db: Session = Depends(get_db
     return _clean_val({"ok": True, "nombre": nombre})
 
 
+@router.get("/api/geo/ubicaciones")
+def get_geo_ubicaciones():
+    """Catálogo geográfico en cascada (País -> Departamento -> Municipio) desde geo_municipios_colombia."""
+    from app.core.database import unit_of_work
+    from app.models.config_models import GeoMunicipioColombia
+
+    paises = ["Colombia", "Ecuador", "México", "Perú", "Chile", "Estados Unidos", "Otro"]
+    with unit_of_work("CH") as cluster_db:
+        rows = cluster_db.query(GeoMunicipioColombia).order_by(
+            GeoMunicipioColombia.departamento.asc(),
+            GeoMunicipioColombia.municipio.asc(),
+        ).all()
+        dptos: dict[str, dict] = {}
+        for r in rows:
+            d = dptos.setdefault(
+                r.cod_dpto,
+                {"codigo": r.cod_dpto, "nombre": r.departamento, "municipios": []},
+            )
+            d["municipios"].append({
+                "codigo": r.cod_mpio,
+                "nombre": r.municipio,
+                "latitud": float(r.latitud or 0.0),
+                "longitud": float(r.longitud or 0.0),
+            })
+        return _clean_val({
+            "pais_default": "Colombia",
+            "paises": paises,
+            "departamentos": sorted(dptos.values(), key=lambda x: x["nombre"]),
+        })
+
+
 @router.get("/api/sedes")
 def get_sedes_disponibles():
     """Lista las fincas activas del cluster autorizadas para el actor actual."""
@@ -534,17 +565,36 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
             raise HTTPException(status_code=400, detail=f"Ya existe una finca con código '{codigo}'")
 
         base_s = cluster_db.query(SedeConfig).first()
+        pais = str(payload.get("pais") or "Colombia").strip() or "Colombia"
+        departamento = str(payload.get("departamento") or "").strip()
         municipio = str(payload.get("municipio_ciudad") or (base_s.municipio_ciudad if base_s else "Ciudad Principal"))
         tz = str(payload.get("timezone") or (base_s.timezone if base_s else "America/Bogota"))
         camas_act = _parse_num(payload.get("camas_comerciales_actual", 0), "camas_comerciales_actual")
         area_act = _parse_num(payload.get("area_productiva_actual_m2", 0), "area_productiva_actual_m2")
-        lat = _parse_num(payload.get("latitud", base_s.latitud if base_s else 4.86), "latitud")
-        lon = _parse_num(payload.get("longitud", base_s.longitud if base_s else -74.06), "longitud")
+        lat_raw = payload.get("latitud")
+        lon_raw = payload.get("longitud")
+        if (lat_raw is None or lon_raw is None) and pais.lower() == "colombia" and municipio:
+            from app.models.config_models import GeoMunicipioColombia
+            q_geo = cluster_db.query(GeoMunicipioColombia).filter(GeoMunicipioColombia.municipio.ilike(municipio))
+            if departamento:
+                q_geo = q_geo.filter(GeoMunicipioColombia.departamento.ilike(departamento))
+            g_match = q_geo.first()
+            if g_match:
+                if lat_raw is None:
+                    lat_raw = g_match.latitud
+                if lon_raw is None:
+                    lon_raw = g_match.longitud
+                if not departamento:
+                    departamento = g_match.departamento
+        lat = _parse_num(lat_raw if lat_raw is not None else (base_s.latitud if base_s else 4.86), "latitud")
+        lon = _parse_num(lon_raw if lon_raw is not None else (base_s.longitud if base_s else -74.06), "longitud")
 
         s = SedeConfig(
             codigo=codigo,
             nombre=nombre,
             tipo_cultivo=tipo_cultivo,
+            pais=pais,
+            departamento=departamento,
             municipio_ciudad=municipio,
             timezone=tz,
             camas_comerciales_actual=camas_act,
@@ -566,6 +616,8 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
                     codigo=codigo,
                     nombre=nombre,
                     tipo_cultivo=tipo_cultivo,
+                    pais=pais,
+                    departamento=departamento,
                     municipio_ciudad=municipio,
                     timezone=tz,
                     camas_comerciales_actual=camas_act,
@@ -607,7 +659,7 @@ def post_parametrizacion_infraestructura(payload: dict = Body(...), db: Session 
     for ik in ("semana_corte_reduccion", "naves_reducidas"):
         if ik in payload and payload[ik] is not None:
             setattr(s, ik, _parse_num(payload[ik], ik, as_int=True))
-    for sk in ("municipio_ciudad", "timezone"):
+    for sk in ("pais", "departamento", "municipio_ciudad", "timezone"):
         if sk in payload and payload[sk] is not None:
             setattr(s, sk, str(payload[sk]))
     db.commit()

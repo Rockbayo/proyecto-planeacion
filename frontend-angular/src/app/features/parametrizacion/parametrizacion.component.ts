@@ -224,15 +224,36 @@ import { ToastService } from '../../shared/toast/toast.service';
             </div>
           </div>
           @if (d.actor_is_super && showNewSede()) {
-            <div class="cfg-strip" style="margin-bottom: 10px;">
-              <input type="text" class="apex-filter-inp" style="width: 110px;" placeholder="Código (ej. S2)" [(ngModel)]="newSede.codigo" />
-              <input type="text" class="apex-filter-inp" style="width: 190px;" placeholder="Nombre de la Sede" [(ngModel)]="newSede.nombre" />
-              <select class="apex-filter-inp" style="width: 135px;" [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
+            <div class="cfg-strip" style="margin-bottom: 10px; flex-wrap: wrap;">
+              <input type="text" class="apex-filter-inp" style="width: 105px;" placeholder="Código (ej. S2)" [(ngModel)]="newSede.codigo" />
+              <input type="text" class="apex-filter-inp" style="width: 175px;" placeholder="Nombre de la Sede" [(ngModel)]="newSede.nombre" />
+              <select class="apex-filter-inp" style="width: 125px;" [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
                 <option value="ciclo_corto">Ciclo corto</option>
                 <option value="perenne">Perenne</option>
               </select>
-              <input type="text" class="apex-filter-inp" style="width: 150px;" placeholder="Municipio" [(ngModel)]="newSede.municipio_ciudad" />
-              <input type="number" class="apex-filter-inp" style="width: 120px;" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
+              <select class="apex-filter-inp" style="width: 125px;" [ngModel]="newSede.pais" (ngModelChange)="onNewSedePaisChange($event)" aria-label="País">
+                @for (p of geoPaises(); track p) {
+                  <option [value]="p">{{ p }}</option>
+                }
+              </select>
+              @if (newSede.pais === 'Colombia' && geoDepartamentos().length) {
+                <select class="apex-filter-inp" style="width: 165px;" [ngModel]="newSede.departamento" (ngModelChange)="onNewSedeDptoChange($event)" aria-label="Departamento">
+                  <option value="">Departamento...</option>
+                  @for (dp of geoDepartamentos(); track dp.codigo) {
+                    <option [value]="dp.nombre">{{ dp.nombre }}</option>
+                  }
+                </select>
+                <select class="apex-filter-inp" style="width: 165px;" [ngModel]="newSede.municipio_ciudad" (ngModelChange)="onNewSedeMpioChange($event)" [disabled]="!newSede.departamento" aria-label="Municipio">
+                  <option value="">Municipio...</option>
+                  @for (mp of municipiosParaDpto(newSede.departamento); track mp.codigo) {
+                    <option [value]="mp.nombre">{{ mp.nombre }}</option>
+                  }
+                </select>
+              } @else {
+                <input type="text" class="apex-filter-inp" style="width: 145px;" placeholder="Departamento / Estado" [(ngModel)]="newSede.departamento" />
+                <input type="text" class="apex-filter-inp" style="width: 145px;" placeholder="Municipio / Ciudad" [(ngModel)]="newSede.municipio_ciudad" />
+              }
+              <input type="number" class="apex-filter-inp" style="width: 105px;" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
               <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="crearSede()">Crear Sede</button>
               <button type="button" class="apex-btn" (click)="showNewSede.set(false)">Cancelar</button>
             </div>
@@ -256,7 +277,37 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <small class="fld-hint">{{ fmtInt(sede.plan_tallos_anual_default || 0) }} tallos/año</small>
               </label>
               <label class="fld"><span>Rotación Promedio (ciclos/año)</span><input type="number" step="0.1" [(ngModel)]="sede.ciclos_anuales_promedio" /></label>
-              <label class="fld"><span>Municipio / Ciudad</span><input type="text" [(ngModel)]="sede.municipio_ciudad" /></label>
+              <label class="fld">
+                <span>País</span>
+                <select [ngModel]="sede.pais || 'Colombia'" (ngModelChange)="onSedePaisChange($event)">
+                  @for (p of geoPaises(); track p) {
+                    <option [value]="p">{{ p }}</option>
+                  }
+                </select>
+              </label>
+              @if ((sede.pais || 'Colombia') === 'Colombia' && geoDepartamentos().length) {
+                <label class="fld">
+                  <span>Departamento</span>
+                  <select [ngModel]="sede.departamento || ''" (ngModelChange)="onSedeDptoChange($event)">
+                    <option value="">Seleccionar departamento...</option>
+                    @for (dp of geoDepartamentos(); track dp.codigo) {
+                      <option [value]="dp.nombre">{{ dp.nombre }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="fld">
+                  <span>Municipio / Ciudad</span>
+                  <select [ngModel]="sede.municipio_ciudad || ''" (ngModelChange)="onSedeMpioChange($event)" [disabled]="!sede.departamento">
+                    <option value="">Seleccionar municipio...</option>
+                    @for (mp of municipiosParaDpto(sede.departamento); track mp.codigo) {
+                      <option [value]="mp.nombre">{{ mp.nombre }}</option>
+                    }
+                  </select>
+                </label>
+              } @else {
+                <label class="fld"><span>Departamento / Estado</span><input type="text" [(ngModel)]="sede.departamento" /></label>
+                <label class="fld"><span>Municipio / Ciudad</span><input type="text" [(ngModel)]="sede.municipio_ciudad" /></label>
+              }
               <label class="fld"><span>Latitud</span><input type="number" step="0.01" [(ngModel)]="sede.latitud" /></label>
               <label class="fld"><span>Longitud</span><input type="number" step="0.01" [(ngModel)]="sede.longitud" /></label>
               <label class="fld"><span>Zona Horaria IANA</span><input type="text" [(ngModel)]="sede.timezone" /></label>
@@ -534,7 +585,11 @@ export class ParametrizacionComponent implements OnInit {
   readonly cultivoEditMode = signal(false);
   readonly sedeSel = signal('');
   readonly showNewSede = signal(false);
-  newSede = { codigo: '', nombre: '', tipo_cultivo: 'ciclo_corto', municipio_ciudad: '', camas_comerciales_actual: 500 };
+  readonly geoPaises = signal<string[]>(['Colombia', 'Ecuador', 'México', 'Perú', 'Chile', 'Estados Unidos', 'Otro']);
+  readonly geoDepartamentos = signal<Array<{ codigo: string; nombre: string; municipios: Array<{ codigo: string; nombre: string; latitud: number; longitud: number }> }>>([]);
+  newSede: { codigo: string; nombre: string; tipo_cultivo: string; pais: string; departamento: string; municipio_ciudad: string; camas_comerciales_actual: number; latitud?: number; longitud?: number } = {
+    codigo: '', nombre: '', tipo_cultivo: 'ciclo_corto', pais: 'Colombia', departamento: '', municipio_ciudad: '', camas_comerciales_actual: 500,
+  };
   readonly errorMsg = signal<string | null>(null);
   private readonly load$ = new Subject<string | undefined>();
   readonly logoVer = signal(Date.now());
@@ -600,6 +655,8 @@ export class ParametrizacionComponent implements OnInit {
         this.sede = this.cleanFloats(res.sede || {}, [
           'ancho_cama_m', 'largo_cama_m', 'area_cama_m2', 'latitud', 'longitud',
         ]);
+        if (!this.sede.pais) this.sede.pais = 'Colombia';
+        this.resolverDepartamentoInicial();
         if (res.sede?.codigo) this.sedeSel.set(res.sede.codigo);
         this.gob = this.cleanFloats(res.gobernanza || {}, [
           'alpha_global_default', 'meta_wape_pct', 'jornada_prop_estandar_h',
@@ -617,7 +674,76 @@ export class ParametrizacionComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.api.getGeoUbicaciones().subscribe({
+      next: (g) => {
+        if (Array.isArray(g?.paises) && g.paises.length) this.geoPaises.set(g.paises);
+        if (Array.isArray(g?.departamentos)) {
+          this.geoDepartamentos.set(g.departamentos);
+          this.resolverDepartamentoInicial();
+        }
+      },
+      error: () => {},
+    });
     this.cargar();
+  }
+
+  municipiosParaDpto(dptoNombre: string): Array<{ codigo: string; nombre: string; latitud: number; longitud: number }> {
+    const key = (dptoNombre || '').trim().toLowerCase();
+    if (!key) return [];
+    const found = this.geoDepartamentos().find(d => d.nombre.trim().toLowerCase() === key);
+    return found?.municipios || [];
+  }
+
+  private resolverDepartamentoInicial(): void {
+    if (!this.sede || this.sede.departamento || (this.sede.pais || 'Colombia') !== 'Colombia') return;
+    const mpio = String(this.sede.municipio_ciudad || '').trim().toLowerCase();
+    if (!mpio) return;
+    for (const d of this.geoDepartamentos()) {
+      if (d.municipios.some(m => m.nombre.trim().toLowerCase() === mpio)) {
+        this.sede.departamento = d.nombre;
+        break;
+      }
+    }
+  }
+
+  onNewSedePaisChange(pais: string): void {
+    this.newSede.pais = pais || 'Colombia';
+    this.newSede.departamento = '';
+    this.newSede.municipio_ciudad = '';
+  }
+
+  onNewSedeDptoChange(dpto: string): void {
+    this.newSede.departamento = dpto || '';
+    this.newSede.municipio_ciudad = '';
+  }
+
+  onNewSedeMpioChange(mpio: string): void {
+    this.newSede.municipio_ciudad = mpio || '';
+    const match = this.municipiosParaDpto(this.newSede.departamento).find(m => m.nombre === mpio);
+    if (match) {
+      this.newSede.latitud = match.latitud;
+      this.newSede.longitud = match.longitud;
+    }
+  }
+
+  onSedePaisChange(pais: string): void {
+    this.sede.pais = pais || 'Colombia';
+    this.sede.departamento = '';
+    this.sede.municipio_ciudad = '';
+  }
+
+  onSedeDptoChange(dpto: string): void {
+    this.sede.departamento = dpto || '';
+    this.sede.municipio_ciudad = '';
+  }
+
+  onSedeMpioChange(mpio: string): void {
+    this.sede.municipio_ciudad = mpio || '';
+    const match = this.municipiosParaDpto(this.sede.departamento || '').find(m => m.nombre === mpio);
+    if (match) {
+      this.sede.latitud = match.latitud;
+      this.sede.longitud = match.longitud;
+    }
   }
 
   cargar(): void {
@@ -639,7 +765,9 @@ export class ParametrizacionComponent implements OnInit {
       next: (r) => {
         this.saving.set(false);
         this.showNewSede.set(false);
-        this.newSede = { codigo: '', nombre: '', tipo_cultivo: 'ciclo_corto', municipio_ciudad: '', camas_comerciales_actual: 500 };
+        this.newSede = {
+          codigo: '', nombre: '', tipo_cultivo: 'ciclo_corto', pais: 'Colombia', departamento: '', municipio_ciudad: '', camas_comerciales_actual: 500,
+        };
         this.sedeSel.set(r?.codigo || '');
         this.api.cargarSedes();
         this.toast(`Sede ${r?.codigo} creada`);
