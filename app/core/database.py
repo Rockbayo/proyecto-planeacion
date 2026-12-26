@@ -131,10 +131,20 @@ def _ensure_sede_schema(target_engine) -> None:
             cols = [r[1] for r in res]
             if cols and "tipo_cultivo" not in cols:
                 conn.execute(text("ALTER TABLE sedes_config ADD COLUMN tipo_cultivo VARCHAR(30) NOT NULL DEFAULT 'ciclo_corto';"))
+            if cols and "finca_grupo" not in cols:
+                conn.execute(text("ALTER TABLE sedes_config ADD COLUMN finca_grupo VARCHAR(120) NOT NULL DEFAULT 'Principal';"))
             if cols and "pais" not in cols:
                 conn.execute(text("ALTER TABLE sedes_config ADD COLUMN pais VARCHAR(80) NOT NULL DEFAULT 'Colombia';"))
             if cols and "departamento" not in cols:
                 conn.execute(text("ALTER TABLE sedes_config ADD COLUMN departamento VARCHAR(100) NOT NULL DEFAULT '';"))
+            res_esp = conn.execute(text("PRAGMA table_info(especies_cultivo_config);")).fetchall()
+            cols_esp = [r[1] for r in res_esp]
+            if cols_esp and "tipo_ciclo" not in cols_esp:
+                conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN tipo_ciclo VARCHAR(30) NOT NULL DEFAULT 'ciclo_corto';"))
+            if cols_esp and "unidad_produccion" not in cols_esp:
+                conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN unidad_produccion VARCHAR(30) NOT NULL DEFAULT 'tallos';"))
+            if cols_esp and "dias_preparacion_cama" not in cols_esp:
+                conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN dias_preparacion_cama INTEGER NOT NULL DEFAULT 3;"))
     except Exception as exc:
         logger.warning(f"Aviso migrando sedes_config: {exc}")
     init_phase3_tables(target_engine)
