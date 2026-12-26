@@ -685,3 +685,24 @@ body {
   font-weight: 600;
   white-space: nowrap;
 }
+.geo-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.85fr) minmax(145px, 1.15fr) minmax(145px, 1.15fr) minmax(88px, 0.65fr) minmax(88px, 0.65fr) minmax(130px, 1fr);
+  gap: 10px;
+}
+.new-sede-row {
+  display: grid;
+  grid-template-columns: minmax(78px, 0.55fr) minmax(140px, 1.15fr) minmax(110px, 0.8fr) minmax(105px, 0.75fr) minmax(135px, 1fr) minmax(135px, 1fr) minmax(90px, 0.65fr) auto auto;
+  gap: 8px;
+  align-items: end;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: var(--bg-subtle, var(--apex-muted));
+  border: 1px solid var(--apex-border);
+  input, select { background: var(--bg-surface, var(--apex-card)); }
+}
+@media (max-width: 1200px) {
+  .geo-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .new-sede-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

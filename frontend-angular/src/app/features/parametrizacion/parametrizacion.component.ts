@@ -225,43 +225,43 @@ import { ToastService } from '../../shared/toast/toast.service';
               </div>
             </div>
             @if (d.actor_is_super && showNewSede()) {
-              <div class="cfg-strip" style="margin-bottom: 10px; flex-wrap: wrap; align-items: flex-end; gap: 8px;">
-                <label class="fld" style="width: 105px;">
+              <div class="new-sede-row">
+                <label class="fld">
                   <span>Código</span>
-                  <input type="text" class="apex-filter-inp" placeholder="Ej. S2" [(ngModel)]="newSede.codigo" />
+                  <input type="text" placeholder="Ej. S2" [(ngModel)]="newSede.codigo" />
                 </label>
-                <label class="fld" style="width: 175px;">
+                <label class="fld">
                   <span>Nombre de la Sede</span>
-                  <input type="text" class="apex-filter-inp" placeholder="Ej. Finca Norte" [(ngModel)]="newSede.nombre" />
+                  <input type="text" placeholder="Ej. Finca Norte" [(ngModel)]="newSede.nombre" />
                 </label>
-                <label class="fld" style="width: 125px;">
+                <label class="fld">
                   <span>Tipo de cultivo</span>
-                  <select class="apex-filter-inp" [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
+                  <select [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
                     <option value="ciclo_corto">Ciclo corto</option>
                     <option value="perenne">Perenne</option>
                   </select>
                 </label>
-                <label class="fld" style="width: 125px;">
+                <label class="fld">
                   <span>País</span>
-                  <select class="apex-filter-inp" [ngModel]="newSede.pais" (ngModelChange)="onNewSedePaisChange($event)" aria-label="País">
+                  <select [ngModel]="newSede.pais" (ngModelChange)="onNewSedePaisChange($event)" aria-label="País">
                     @for (p of geoPaises(); track p) {
                       <option [value]="p">{{ p }}</option>
                     }
                   </select>
                 </label>
                 @if (newSede.pais === 'Colombia' && geoDepartamentos().length) {
-                  <label class="fld" style="width: 165px;">
+                  <label class="fld">
                     <span>Departamento</span>
-                    <select class="apex-filter-inp" [ngModel]="newSede.departamento" (ngModelChange)="onNewSedeDptoChange($event)" aria-label="Departamento">
+                    <select [ngModel]="newSede.departamento" (ngModelChange)="onNewSedeDptoChange($event)" aria-label="Departamento">
                       <option value="">Departamento...</option>
                       @for (dp of geoDepartamentos(); track dp.codigo) {
                         <option [value]="dp.nombre">{{ dp.nombre }}</option>
                       }
                     </select>
                   </label>
-                  <label class="fld" style="width: 165px;">
+                  <label class="fld">
                     <span>Municipio</span>
-                    <select class="apex-filter-inp" [ngModel]="newSede.municipio_ciudad" (ngModelChange)="onNewSedeMpioChange($event)" [disabled]="!newSede.departamento" aria-label="Municipio">
+                    <select [ngModel]="newSede.municipio_ciudad" (ngModelChange)="onNewSedeMpioChange($event)" [disabled]="!newSede.departamento" aria-label="Municipio">
                       <option value="">Municipio...</option>
                       @for (mp of municipiosParaDpto(newSede.departamento); track mp.codigo) {
                         <option [value]="mp.nombre">{{ mp.nombre }}</option>
@@ -269,21 +269,21 @@ import { ToastService } from '../../shared/toast/toast.service';
                     </select>
                   </label>
                 } @else {
-                  <label class="fld" style="width: 145px;">
+                  <label class="fld">
                     <span>Departamento</span>
-                    <input type="text" class="apex-filter-inp" placeholder="Departamento" [(ngModel)]="newSede.departamento" />
+                    <input type="text" placeholder="Departamento" [(ngModel)]="newSede.departamento" />
                   </label>
-                  <label class="fld" style="width: 145px;">
+                  <label class="fld">
                     <span>Municipio / Ciudad</span>
-                    <input type="text" class="apex-filter-inp" placeholder="Municipio" [(ngModel)]="newSede.municipio_ciudad" />
+                    <input type="text" placeholder="Municipio" [(ngModel)]="newSede.municipio_ciudad" />
                   </label>
                 }
-                <label class="fld" style="width: 120px;">
-                  <span>Camas comerciales</span>
-                  <input type="number" class="apex-filter-inp" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
+                <label class="fld">
+                  <span>Camas com.</span>
+                  <input type="number" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
                 </label>
-                <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="crearSede()">Crear Sede</button>
-                <button type="button" class="apex-btn" (click)="showNewSede.set(false)">Cancelar</button>
+                <button type="button" class="apex-btn primary" style="height:32px;" [disabled]="saving()" (click)="crearSede()">Crear Sede</button>
+                <button type="button" class="apex-btn" style="height:32px;" (click)="showNewSede.set(false)">Cancelar</button>
               </div>
             }
             <div class="geo-row">
@@ -545,12 +545,6 @@ import { ToastService } from '../../shared/toast/toast.service';
     }
     .form-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .form-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-    .geo-row {
-      display: grid;
-      grid-template-columns: minmax(110px, 0.85fr) minmax(145px, 1.15fr) minmax(145px, 1.15fr) minmax(88px, 0.65fr) minmax(88px, 0.65fr) minmax(130px, 1fr);
-      gap: 10px;
-    }
-    @media (max-width: 1100px) { .geo-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     .fld {
       display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--apex-muted-fg);
       input, select {
