@@ -30,7 +30,11 @@
    - Actualizar con `git pull origin deploy/regional-planning`.
    - Desarrollar, probar y subir commits directamente a `deploy/regional-planning` (`git push origin deploy/regional-planning`).
    - `iniciar_servidor.bat` solo permite levantar servicios desde `deploy/regional-planning`.
-3. **Prohibido mezclar marcas:**
+4. **Regla de Freno y Alcance Estricto (Prohibido crear por crear):**
+   - **Ningún agente debe implementar módulos, fases futuras, endpoints ni cambios fuera de lo solicitado explícitamente por el usuario.**
+   - Las hojas de ruta (`docs/ROADMAP_COMERCIAL_TERRAPLAN.md`, `docs/DESACOPLAMIENTO_REGLAS_POR_SEDE_Y_CULTIVO.md`, `laboratorio/hoja_ruta_multifinca.md`) son **solo referencia**, nunca una orden de implementación automática.
+   - Se puede **proponer o sugerir** en texto, pero **jamás codificar** funcionalidades no aprobadas ni adelantarse a la siguiente fase sin autorización expresa.
+5. **Prohibido mezclar marcas:**
    - No introducir en `deploy/regional-planning` textos, logotipos, imágenes o selectores de `TerraPlan` o `INGOR`.
    - No introducir en `main` activos o estilos exclusivos de `Regional Planning`.
    - Los archivos de datos locales (`data/planeacion.db`, `data/siembra_upload_meta.json`, `data/siembra_activa.xlsx`) no se versionan ni se modifican en commits de código.
