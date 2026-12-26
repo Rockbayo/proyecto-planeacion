@@ -11,6 +11,7 @@
   - Catálogo de **labores por cultivo** (`siembra`, `riego`, `aspersión`, `desbotone`, `tutorado`, `poda`, `cosecha`, `poscosecha`, etc.).
   - Parámetros por labor: **rendimiento nominal** (unidades/hora o m²/hora), **frecuencia fenológica** (días/semanas del ciclo) y **jornada laboral vigente** por sede.
   - Cálculo automático de **requerimiento de horas y personas** con vista **semanal, mensual y anual**, comparando capacidad disponible vs. demanda operativa y picos de temporada.
+  - **Generación de planes y programas de aspersión (fitosanidad):** programación semanal/por ciclo de aplicaciones preventivas y correctivas por cultivo, bloque y edad fenológica (cruzada con clima/humedad), rotación de ingredientes activos, cálculo de mezcla/volumen por área y vínculo directo con las horas de mano de obra requeridas.
 
 ---
 
