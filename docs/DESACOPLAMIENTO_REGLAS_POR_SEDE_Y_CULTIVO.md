@@ -29,5 +29,5 @@ La plataforma nació dedicada a un entorno específico, pero su evolución hacia
 ## 3. Reglas de Desarrollo para Todo Nuevo Código
 
 1. **Cero constantes de una finca en servicios:** si una regla aplica solo a `CH` (o a un bloque/fecha puntual), se modela como dato/evento en BD, nunca como `if` o constante global en Python/Angular.
-2. **Parametrización por cultivo (`EspecieCultivoConfig`):** cada especie/producto define su `tipo_ciclo` (`ciclo_corto` | `perenne`), unidad de medida (`tallos`, `kg`, `manojos`, `ramos`), días de preparación, temperatura base GDD y curva/flujo de cosecha.
+2. **Parametrización por cultivo (`EspecieCultivoConfig`):** cada especie/producto define su `tipo_ciclo` (`ciclo_corto` | `perenne`), unidad de medida (`tallos`, `kg`, `manojos`, `ramos`), **granularidad de curva** (`diaria` | `semanal`, ya que no todos los cultivos tienen curvas diarias y varios operan por semanas), días de preparación, temperatura base GDD y curva/flujo de cosecha.
 3. **Módulos adaptativos en UI:** ocultar o adaptar en frontend únicamente los módulos que no apliquen a los cultivos activos de la sede (ej. en una finca solo de Vainilla o Aromáticas perennes, no exigir plano semanal de esqueje `W+3` ni arranques).
