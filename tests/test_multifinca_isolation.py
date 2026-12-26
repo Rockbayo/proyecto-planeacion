@@ -91,3 +91,25 @@ def test_multifinca_api_sedes_y_seguridad_x_sede_id(tmp_path: Path, monkeypatch)
 
         r_unknown = client.get("/api/parametrizacion", headers={**headers_auth, "X-Sede-Id": "NO_EXISTE_99"})
         assert r_unknown.status_code == 404
+
+
+def test_geo_ubicaciones_colombia_divipola():
+    client = TestClient(app)
+    super_claims = {"sub": "superadmin", "nombre": "Super Admin", "rol": "Super Administrador", "jti": "test-jti"}
+    headers_auth = {"Authorization": "Bearer test-token"}
+
+    with (
+        patch("app.core.auth.decode_access_token", return_value=super_claims),
+        patch("app.core.auth.verify_active_session_jti", return_value=True),
+    ):
+        r = client.get("/api/geo/ubicaciones", headers=headers_auth)
+        assert r.status_code == 200
+        data = r.json()
+        assert data["pais_default"] == "Colombia"
+        dptos = data["departamentos"]
+        assert len(dptos) == 33
+        total_mpios = sum(len(d["municipios"]) for d in dptos)
+        assert total_mpios >= 1120
+        cund = next((d for d in dptos if "Cundinamarca" in d["nombre"]), None)
+        assert cund is not None
+        assert any("Chía" in m["nombre"] for m in cund["municipios"])

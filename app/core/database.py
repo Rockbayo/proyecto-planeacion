@@ -72,6 +72,49 @@ def _normalize_sede_id(sede_id: Optional[str]) -> str:
     return "CH" if cod == "ALL" else cod
 
 
+def _seed_geo_municipios(target_engine) -> None:
+    """Puebla geo_municipios_colombia de forma idempotente desde data/seeds/divipola_colombia.json."""
+    import json
+    from sqlalchemy import text
+    from app.core.paths import get_bundle_dir, get_resource_path
+    try:
+        with target_engine.begin() as conn:
+            cnt = conn.execute(text("SELECT COUNT(*) FROM geo_municipios_colombia")).scalar() or 0
+            if cnt > 0:
+                return
+            seed_path = get_resource_path("seeds/divipola_colombia.json")
+            if not seed_path.exists():
+                seed_path = get_bundle_dir() / "data" / "seeds" / "divipola_colombia.json"
+            if not seed_path.exists():
+                return
+            raw = json.loads(seed_path.read_text(encoding="utf-8"))
+            rows = []
+            for dpto in raw.get("departamentos", []):
+                cd = str(dpto.get("codigo") or "")
+                dn = str(dpto.get("nombre") or "")
+                for mp in dpto.get("municipios", []):
+                    rows.append({
+                        "pais": "Colombia",
+                        "cod_dpto": cd,
+                        "departamento": dn,
+                        "cod_mpio": str(mp.get("codigo") or ""),
+                        "municipio": str(mp.get("nombre") or ""),
+                        "latitud": float(mp.get("latitud") or 0.0),
+                        "longitud": float(mp.get("longitud") or 0.0),
+                    })
+            if rows:
+                conn.execute(
+                    text(
+                        "INSERT OR IGNORE INTO geo_municipios_colombia "
+                        "(pais, cod_dpto, departamento, cod_mpio, municipio, latitud, longitud) "
+                        "VALUES (:pais, :cod_dpto, :departamento, :cod_mpio, :municipio, :latitud, :longitud)"
+                    ),
+                    rows,
+                )
+    except Exception as exc:
+        logger.warning(f"Aviso poblando geo_municipios_colombia: {exc}")
+
+
 def _ensure_sede_schema(target_engine) -> None:
     """Crea tablas base e índices idempotentes en la BD de una finca."""
     from sqlalchemy import text
@@ -82,11 +125,17 @@ def _ensure_sede_schema(target_engine) -> None:
             cols = [r[1] for r in res]
             if cols and "tipo_cultivo" not in cols:
                 conn.execute(text("ALTER TABLE sedes_config ADD COLUMN tipo_cultivo VARCHAR(30) NOT NULL DEFAULT 'ciclo_corto';"))
+            if cols and "pais" not in cols:
+                conn.execute(text("ALTER TABLE sedes_config ADD COLUMN pais VARCHAR(80) NOT NULL DEFAULT 'Colombia';"))
+            if cols and "departamento" not in cols:
+                conn.execute(text("ALTER TABLE sedes_config ADD COLUMN departamento VARCHAR(100) NOT NULL DEFAULT '';"))
     except Exception as exc:
-        logger.warning(f"Aviso migrando sedes_config.tipo_cultivo: {exc}")
+        logger.warning(f"Aviso migrando sedes_config: {exc}")
     init_phase3_tables(target_engine)
     init_phase4_tables(target_engine)
     init_ingestas_manifest_table(target_engine)
+    if target_engine is engine:
+        _seed_geo_municipios(target_engine)
 
 
 def get_engine_for_sede(sede_id: Optional[str] = None):

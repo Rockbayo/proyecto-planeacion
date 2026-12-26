@@ -539,6 +539,10 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/actas/temporada/crear`, { nueva, base });
   }
 
+  getGeoUbicaciones(): Observable<any> {
+    return this.cachedGet<any>(`${this.baseUrl}/geo/ubicaciones`);
+  }
+
   getParametrizacion(sede?: string): Observable<any> {
     const qs = sede ? `?sede=${encodeURIComponent(sede)}` : '';
     return this.cachedGet<any>(`${this.baseUrl}/parametrizacion${qs}`).pipe(
