@@ -147,7 +147,34 @@ async def auth_rbac_middleware(request: Request, call_next):
     if path == "/api/parametrizacion/sedes" and not is_super_admin:
         return JSONResponse(status_code=403, content={"detail": "Solo Super Admin puede crear/administrar fincas globales"})
 
+    from app.core.database import unit_of_work, set_active_sede_id, reset_active_sede_id
+    from app.core.paths import normalize_sede_code
+    from app.models.config_models import SedeConfig
+    from app.models.models import Usuario
+
+    raw_sede = request.headers.get("X-Sede-Id") or request.query_params.get("sede_id") or "CH"
+    try:
+        sede_req = normalize_sede_code(raw_sede)
+    except ValueError:
+        return JSONResponse(status_code=400, content={"detail": "Identificador de finca (X-Sede-Id) inválido"})
+
+    if sede_req not in ("CH", "ALL") or not is_super_admin:
+        with unit_of_work("CH") as cluster_db:
+            if not is_super_admin:
+                u = cluster_db.query(Usuario).filter(Usuario.username == claims.get("sub")).first()
+                u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").strip().upper() if u else "ALL"
+                if u_sede != "ALL" and sede_req not in ("ALL", u_sede):
+                    return JSONResponse(status_code=403, content={"detail": f"Sin autorización para operar en la finca '{sede_req}'"})
+            if sede_req not in ("CH", "ALL"):
+                s_row = cluster_db.query(SedeConfig).filter(
+                    SedeConfig.codigo == sede_req,
+                    SedeConfig.activa == True,
+                ).first()
+                if not s_row:
+                    return JSONResponse(status_code=404, content={"detail": f"Finca '{sede_req}' no registrada o inactiva"})
+
     tok_ctx = _CURRENT_ACTOR.set({"username": claims.get("sub"), "nombre": claims.get("nombre"), "rol": rol})
+    tok_sede = set_active_sede_id("CH" if sede_req == "ALL" else sede_req)
     try:
         response = await call_next(request)
         if used_query_token:
@@ -155,6 +182,7 @@ async def auth_rbac_middleware(request: Request, call_next):
             response.headers["X-Token-Deprecated"] = "Use Authorization: Bearer header instead of ?token= query parameter"
         return response
     finally:
+        reset_active_sede_id(tok_sede)
         _CURRENT_ACTOR.reset(tok_ctx)
 
 

@@ -1,10 +1,16 @@
 """
 Pruebas de aislamiento Multi-BD por Finca (Fase 1 Multi-Finca).
-Verifica que cada finca (CH vs F2) opere sobre su propia base SQLite aislada.
+Verifica que cada finca (CH vs F2) opere sobre su propia base SQLite aislada,
+y que el enrutamiento X-Sede-Id / /api/sedes valide seguridad, path traversal y RBAC.
 """
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
+import pytest
+from fastapi.testclient import TestClient
+
+from api.main import app
 from app.core import database as db_mod
 from app.core.paths import get_sede_db_path
 from app.models.config_models import SedeConfig
@@ -20,7 +26,6 @@ def test_multifinca_isolated_sqlite_dbs(tmp_path: Path, monkeypatch):
     assert p_f2 == tmp_path / "fincas" / "F2" / "planeacion.db"
     assert p_ch != p_f2
 
-    # Limpiar cache de engines solo para la sede sintética F2_TEST
     sede_test = "F2_TEST"
     p_test = get_sede_db_path(sede_test)
     assert p_test == tmp_path / "fincas" / sede_test / "planeacion.db"
@@ -30,7 +35,6 @@ def test_multifinca_isolated_sqlite_dbs(tmp_path: Path, monkeypatch):
             f2_db.add(SedeConfig(codigo=sede_test, nombre="Finca Perenne Test", tipo_cultivo="perenne"))
             f2_db.add(Variedad(nombre="VAINILLA_TEST_ISO", flor="Vainilla", color="Verde", activo=True))
 
-        # Verificar que en F2_TEST existe la sede y la variedad con tipo_cultivo='perenne'
         with db_mod.unit_of_work(sede_test) as f2_db:
             s = f2_db.query(SedeConfig).filter(SedeConfig.codigo == sede_test).first()
             v = f2_db.query(Variedad).filter(Variedad.nombre == "VAINILLA_TEST_ISO").first()
@@ -38,9 +42,36 @@ def test_multifinca_isolated_sqlite_dbs(tmp_path: Path, monkeypatch):
             assert s.tipo_cultivo == "perenne"
             assert v is not None
 
-        # Verificar que en CH (BD principal) NO aparece la variedad de F2_TEST
         with db_mod.unit_of_work("CH") as ch_db:
             v_ch = ch_db.query(Variedad).filter(Variedad.nombre == "VAINILLA_TEST_ISO").first()
             assert v_ch is None
     finally:
         db_mod._SEDE_ENGINES.pop(sede_test, None)
+
+
+def test_multifinca_path_traversal_rejected():
+    for bad in ("../evil", "F2/hack", "..\\secret", "A B", "FINCA$1"):
+        with pytest.raises(ValueError):
+            get_sede_db_path(bad)
+
+
+def test_multifinca_api_sedes_y_seguridad_x_sede_id(tmp_path: Path, monkeypatch):
+    client = TestClient(app)
+    super_claims = {"sub": "superadmin", "nombre": "Super Admin", "rol": "Super Administrador", "jti": "test-jti"}
+    headers_auth = {"Authorization": "Bearer test-token"}
+
+    with (
+        patch("app.core.auth.decode_access_token", return_value=super_claims),
+        patch("app.core.auth.verify_active_session_jti", return_value=True),
+    ):
+        r_sedes = client.get("/api/sedes", headers=headers_auth)
+        assert r_sedes.status_code == 200
+        body = r_sedes.json()
+        assert body["sede_asignada"] == "ALL"
+        assert any(s["codigo"] == "CH" for s in body["sedes"])
+
+        r_bad = client.get("/api/parametrizacion", headers={**headers_auth, "X-Sede-Id": "../evil"})
+        assert r_bad.status_code == 400
+
+        r_unknown = client.get("/api/parametrizacion", headers={**headers_auth, "X-Sede-Id": "NO_EXISTE_99"})
+        assert r_unknown.status_code == 404
