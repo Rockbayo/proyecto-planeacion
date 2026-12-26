@@ -43,13 +43,19 @@ def set_sqlite_pragma(dbapi_connection, connection_record):
     cursor.execute("PRAGMA cache_size = -64000;")
     cursor.close()
 
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+_CH_SESSION_LOCAL = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
 
 _SEDE_LOCK = threading.Lock()
-_SEDE_ENGINES: dict[str, tuple[object, sessionmaker]] = {"CH": (engine, SessionLocal)}
+_SEDE_ENGINES: dict[str, tuple[object, sessionmaker]] = {"CH": (engine, _CH_SESSION_LOCAL)}
 _ACTIVE_SEDE_ID: ContextVar[str] = ContextVar("_ACTIVE_SEDE_ID", default="CH")
+
+
+def SessionLocal() -> Session:
+    """Retorna una sesión SQLAlchemy aislada para la finca activa en ContextVar."""
+    _, sm = get_engine_for_sede(get_active_sede_id())
+    return sm()
 
 
 def get_active_sede_id() -> str:

@@ -74,7 +74,8 @@ def _aplicar_capacidad_operativa(
 
 
 def _obtener_meta_siembra() -> dict:
-    from app.core.database import obtener_ultima_ingesta_manifest
+    from app.core.database import get_active_sede_id, obtener_ultima_ingesta_manifest
+    from app.core.paths import get_sede_data_dir
 
     manifest = obtener_ultima_ingesta_manifest("siembra_activa")
     if manifest:
@@ -84,7 +85,7 @@ def _obtener_meta_siembra() -> dict:
             "sha256": manifest["sha256"],
             "filas_procesadas": manifest["filas_procesadas"],
         }
-    meta_p = get_data_dir() / "siembra_upload_meta.json"
+    meta_p = get_sede_data_dir(get_active_sede_id()) / "siembra_upload_meta.json"
     if meta_p.exists():
         try:
             with open(meta_p, "r", encoding="utf-8") as fh:

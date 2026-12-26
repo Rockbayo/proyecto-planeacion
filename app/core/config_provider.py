@@ -28,7 +28,7 @@ COLORES_ESPECIES_DEFAULT = {
     "Daisy": "#0D9488"
 }
 
-# Cache en memoria particionada por BD/sede
+# Cache en memoria particionada por BD/finca
 _CONFIG_CACHE: Dict[str, "GlobalConfig"] = {}
 
 
@@ -477,25 +477,25 @@ _CONFIG_LOCK = threading.RLock()
 
 def get_config(db: Optional[Session] = None) -> GlobalConfig:
     """
-    Retorna el objeto GlobalConfig cacheado en memoria por BD/sede (< 1ms).
-    Si no existe o fue invalidado, lo consulta en SQLite de la finca activa.
+    Retorna el objeto GlobalConfig cacheado en memoria por BD/finca (< 1ms).
+    Si no existe o fue invalidado, lo consulta en SQLite (creando tablas y seed si es necesario).
     """
-    from app.core.database import db_sede_key
-
-    sede_key = get_active_sede_id()
-    ckey = db_sede_key(db) if db is not None else sede_key
+    from app.core.database import SessionLocal, db_sede_key
 
     with _CONFIG_LOCK:
-        cached = _CONFIG_CACHE.get(ckey)
-        if cached is not None:
-            return cached
-
         owns_db = False
         if db is None:
-            target_engine, sm = get_engine_for_sede(sede_key)
-            Base.metadata.create_all(bind=target_engine)
-            db = sm()
+            db = SessionLocal()
             owns_db = True
+
+        ckey = db_sede_key(db)
+        if ckey in _CONFIG_CACHE:
+            if owns_db:
+                db.close()
+            return _CONFIG_CACHE[ckey]
+
+        if owns_db:
+            init_config_tables()
         else:
             try:
                 Base.metadata.create_all(bind=db.get_bind())
@@ -540,9 +540,12 @@ def invalidate_config_cache(sede_id: Optional[str] = None):
     """Limpia el caché en memoria (de una sede o de todas) para forzar recarga inmediata."""
     with _CONFIG_LOCK:
         if sede_id:
-            norm = sede_id.strip().upper()
-            for k in [k for k in _CONFIG_CACHE if k == norm or norm in k]:
+            needle = f"/{sede_id.strip().upper()}/"
+            keys = [k for k in _CONFIG_CACHE if needle in k or k == sede_id.strip().upper()]
+            for k in keys:
                 _CONFIG_CACHE.pop(k, None)
+            if not keys:
+                _CONFIG_CACHE.clear()
         else:
             _CONFIG_CACHE.clear()
     logger.info("Cache de configuración global invalidado.")
