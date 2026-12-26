@@ -28,13 +28,8 @@ COLORES_ESPECIES_DEFAULT = {
     "Daisy": "#0D9488"
 }
 
-<<<<<<< HEAD
-# Cache en memoria particionada por sede_id
+# Cache en memoria particionada por BD/finca
 _CONFIG_CACHE: Dict[str, "GlobalConfig"] = {}
-=======
-# Cache en memoria singleton
-_CONFIG_CACHE: dict[str, "GlobalConfig"] = {}
->>>>>>> 83a31f3 (feat(multifinca): phase 2 partition all TTL caches and config_provider by sede DB)
 
 
 @dataclass
@@ -534,29 +529,23 @@ def get_config(db: Optional[Session] = None) -> GlobalConfig:
                 especies=especies_dict,
                 gobernanza=gob_row
             )
-<<<<<<< HEAD
-            _CONFIG_CACHE[sede_key] = cfg
-=======
             _CONFIG_CACHE[ckey] = cfg
->>>>>>> 83a31f3 (feat(multifinca): phase 2 partition all TTL caches and config_provider by sede DB)
             return cfg
         finally:
             if owns_db:
                 db.close()
 
 
-<<<<<<< HEAD
 def invalidate_config_cache(sede_id: Optional[str] = None):
     """Limpia el caché en memoria (de una sede o de todas) para forzar recarga inmediata."""
     with _CONFIG_LOCK:
         if sede_id:
-            _CONFIG_CACHE.pop(sede_id.strip().upper(), None)
+            needle = f"/{sede_id.strip().upper()}/"
+            keys = [k for k in _CONFIG_CACHE if needle in k or k == sede_id.strip().upper()]
+            for k in keys:
+                _CONFIG_CACHE.pop(k, None)
+            if not keys:
+                _CONFIG_CACHE.clear()
         else:
             _CONFIG_CACHE.clear()
-=======
-def invalidate_config_cache():
-    """Limpia el caché en memoria para forzar recarga inmediata de la base de datos."""
-    with _CONFIG_LOCK:
-        _CONFIG_CACHE.clear()
->>>>>>> 83a31f3 (feat(multifinca): phase 2 partition all TTL caches and config_provider by sede DB)
     logger.info("Cache de configuración global invalidado.")
