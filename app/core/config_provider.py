@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Any, Optional
 from sqlalchemy.orm import Session
 
-from app.core.database import engine, Base, SessionLocal
+from app.core.database import engine, Base, get_active_sede_id, get_engine_for_sede
 from app.models.config_models import (
     TenantBrandConfig,
     SedeConfig,
@@ -28,8 +28,8 @@ COLORES_ESPECIES_DEFAULT = {
     "Daisy": "#0D9488"
 }
 
-# Cache en memoria singleton
-_CONFIG_CACHE: dict[str, "GlobalConfig"] = {}
+# Cache en memoria particionada por BD/sede
+_CONFIG_CACHE: Dict[str, "GlobalConfig"] = {}
 
 
 @dataclass
@@ -477,25 +477,25 @@ _CONFIG_LOCK = threading.RLock()
 
 def get_config(db: Optional[Session] = None) -> GlobalConfig:
     """
-    Retorna el objeto GlobalConfig cacheado en memoria por BD/finca (< 1ms).
-    Si no existe o fue invalidado, lo consulta en SQLite (creando tablas y seed si es necesario).
+    Retorna el objeto GlobalConfig cacheado en memoria por BD/sede (< 1ms).
+    Si no existe o fue invalidado, lo consulta en SQLite de la finca activa.
     """
     from app.core.database import db_sede_key
 
+    sede_key = get_active_sede_id()
+    ckey = db_sede_key(db) if db is not None else sede_key
+
     with _CONFIG_LOCK:
+        cached = _CONFIG_CACHE.get(ckey)
+        if cached is not None:
+            return cached
+
         owns_db = False
         if db is None:
-            db = SessionLocal()
+            target_engine, sm = get_engine_for_sede(sede_key)
+            Base.metadata.create_all(bind=target_engine)
+            db = sm()
             owns_db = True
-
-        ckey = db_sede_key(db)
-        if ckey in _CONFIG_CACHE:
-            if owns_db:
-                db.close()
-            return _CONFIG_CACHE[ckey]
-
-        if owns_db:
-            init_config_tables()
         else:
             try:
                 Base.metadata.create_all(bind=db.get_bind())
@@ -536,8 +536,13 @@ def get_config(db: Optional[Session] = None) -> GlobalConfig:
                 db.close()
 
 
-def invalidate_config_cache():
-    """Limpia el caché en memoria para forzar recarga inmediata de la base de datos."""
+def invalidate_config_cache(sede_id: Optional[str] = None):
+    """Limpia el caché en memoria (de una sede o de todas) para forzar recarga inmediata."""
     with _CONFIG_LOCK:
-        _CONFIG_CACHE.clear()
+        if sede_id:
+            norm = sede_id.strip().upper()
+            for k in [k for k in _CONFIG_CACHE if k == norm or norm in k]:
+                _CONFIG_CACHE.pop(k, None)
+        else:
+            _CONFIG_CACHE.clear()
     logger.info("Cache de configuración global invalidado.")

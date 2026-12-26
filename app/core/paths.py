@@ -4,9 +4,12 @@ Evita escribir en Program Files o depender del directorio de trabajo actual (cwd
 """
 
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
+
+_SEDE_ID_RE = re.compile(r"^[A-Z0-9_-]{1,20}$")
 
 
 def is_frozen() -> bool:
@@ -50,13 +53,21 @@ def get_db_path() -> Path:
     return db_path
 
 
+def normalize_sede_code(sede_id: str | None) -> str:
+    """Normaliza y valida el código de finca contra path traversal."""
+    cod = (sede_id or "CH").strip().upper() or "CH"
+    if not _SEDE_ID_RE.match(cod):
+        raise ValueError(f"Identificador de finca inválido: {sede_id!r}")
+    return cod
+
+
 def get_sede_db_path(sede_id: str | None = None) -> Path:
     """
     Resuelve la ruta SQLite aislada por finca:
     - CH (o vacío / ALL): usa la BD principal data/planeacion.db.
     - Otras fincas (ej. F2, F3): usa data/fincas/<SEDE>/planeacion.db.
     """
-    cod = (sede_id or "CH").strip().upper() or "CH"
+    cod = normalize_sede_code(sede_id)
     if cod in ("CH", "ALL"):
         return get_db_path()
     sede_dir = get_data_dir() / "fincas" / cod

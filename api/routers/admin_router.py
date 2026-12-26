@@ -492,7 +492,7 @@ def get_sedes_disponibles():
         u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").strip().upper()
         if "super" in str(rol or "").lower():
             u_sede = "ALL"
-        q = cluster_db.query(SedeConfig).filter(SedeConfig.activo == True).order_by(SedeConfig.id.asc())
+        q = cluster_db.query(SedeConfig).filter(SedeConfig.activa == True).order_by(SedeConfig.id.asc())
         if u_sede != "ALL":
             q = q.filter(SedeConfig.codigo == u_sede)
         rows = q.all()
@@ -510,18 +510,25 @@ def get_sedes_disponibles():
 @router.post("/api/parametrizacion/sedes")
 def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.core.database import unit_of_work
+    from app.core.paths import normalize_sede_code
     from app.core.auth import inicializar_usuarios_base
     from app.models.config_models import SedeConfig, OperacionGobernanzaConfig, TenantBrandConfig
     from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
-    codigo = str(payload.get("codigo") or "").strip().upper()
+    raw_codigo = str(payload.get("codigo") or "").strip().upper()
     nombre = str(payload.get("nombre") or "").strip()
     tipo_cultivo = str(payload.get("tipo_cultivo") or "ciclo_corto").strip().lower()
     if tipo_cultivo not in ("ciclo_corto", "perenne"):
         tipo_cultivo = "ciclo_corto"
-    if not codigo or not nombre:
+    if not raw_codigo or not nombre:
         raise HTTPException(status_code=400, detail="Código y nombre de finca son requeridos")
+    try:
+        codigo = normalize_sede_code(raw_codigo)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if codigo == "ALL":
+        raise HTTPException(status_code=400, detail="Código de finca 'ALL' está reservado")
 
     with unit_of_work("CH") as cluster_db:
         if cluster_db.query(SedeConfig).filter(SedeConfig.codigo == codigo).first():

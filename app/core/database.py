@@ -1,14 +1,15 @@
 import logging
 import threading
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Generator, Optional
-from fastapi import Request
+from fastapi import HTTPException, Request
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import NullPool
 
-from app.core.paths import get_db_path, get_sede_db_path
+from app.core.paths import get_db_path, get_sede_db_path, normalize_sede_code
 
 logger = logging.getLogger(__name__)
 
@@ -48,10 +49,26 @@ Base = declarative_base()
 
 _SEDE_LOCK = threading.Lock()
 _SEDE_ENGINES: dict[str, tuple[object, sessionmaker]] = {"CH": (engine, SessionLocal)}
+_ACTIVE_SEDE_ID: ContextVar[str] = ContextVar("_ACTIVE_SEDE_ID", default="CH")
+
+
+def get_active_sede_id() -> str:
+    return _ACTIVE_SEDE_ID.get()
+
+
+def set_active_sede_id(sede_id: Optional[str]):
+    return _ACTIVE_SEDE_ID.set(_normalize_sede_id(sede_id))
+
+
+def reset_active_sede_id(token) -> None:
+    try:
+        _ACTIVE_SEDE_ID.reset(token)
+    except ValueError:
+        _ACTIVE_SEDE_ID.set("CH")
 
 
 def _normalize_sede_id(sede_id: Optional[str]) -> str:
-    cod = (sede_id or "CH").strip().upper() or "CH"
+    cod = normalize_sede_code(sede_id)
     return "CH" if cod == "ALL" else cod
 
 
@@ -98,16 +115,18 @@ def unit_of_work(sede_id: Optional[str] = None) -> Generator[Session, None, None
     Garantiza cumplimiento ACID estricto en la BD de la finca indicada.
     """
     _, sm = get_engine_for_sede(sede_id)
+    tok = set_active_sede_id(sede_id)
     session: Session = sm()
     try:
         yield session
         session.commit()
     except (DBAPIError, Exception) as exc:
         session.rollback()
-        logger.error(f"[ACID ROLLBACK] Transacción abortada por error: {exc}", exc_info=True)
+        logger.error(f"[ACID ROLLBACK] Transacción abortada por error (sede={sede_id or 'CH'}): {exc}", exc_info=True)
         raise exc
     finally:
         session.close()
+        reset_active_sede_id(tok)
 
 
 def db_sede_key(db: Optional[Session]) -> str:
@@ -126,7 +145,13 @@ def get_db(request: Request = None, sede_id: Optional[str] = None):
     """Generador de sesión para FastAPI con soporte multi-finca vía query ?sede_id= o header X-Sede-Id."""
     resolved = sede_id
     if not resolved and request is not None:
-        resolved = request.headers.get("X-Sede-Id")
+        resolved = request.headers.get("X-Sede-Id") or get_active_sede_id()
+    if not resolved:
+        resolved = get_active_sede_id()
+    try:
+        _normalize_sede_id(resolved)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     with unit_of_work(resolved) as session:
         yield session
 

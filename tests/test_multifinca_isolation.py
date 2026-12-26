@@ -1,10 +1,16 @@
 """
 Pruebas de aislamiento Multi-BD y Cachés TTL por Finca (Fases 1 y 2 Multi-Finca).
-Verifica que cada finca (CH vs F2) opere sobre su propia base SQLite y cachés TTL aisladas.
+Verifica que cada finca (CH vs F2) opere sobre su propia base SQLite y cachés TTL aisladas,
+y que el enrutamiento X-Sede-Id / /api/sedes valide seguridad, path traversal y RBAC.
 """
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
+import pytest
+from fastapi.testclient import TestClient
+
+from api.main import app
 from app.core import database as db_mod
 from app.core.config_provider import get_config, invalidate_config_cache
 from app.core.paths import get_sede_db_path
@@ -57,3 +63,31 @@ def test_multifinca_isolated_sqlite_dbs_and_caches(tmp_path: Path, monkeypatch):
     finally:
         invalidate_config_cache()
         db_mod._SEDE_ENGINES.pop(sede_test, None)
+
+
+def test_multifinca_path_traversal_rejected():
+    for bad in ("../evil", "F2/hack", "..\\secret", "A B", "FINCA$1"):
+        with pytest.raises(ValueError):
+            get_sede_db_path(bad)
+
+
+def test_multifinca_api_sedes_y_seguridad_x_sede_id(tmp_path: Path, monkeypatch):
+    client = TestClient(app)
+    super_claims = {"sub": "superadmin", "nombre": "Super Admin", "rol": "Super Administrador", "jti": "test-jti"}
+    headers_auth = {"Authorization": "Bearer test-token"}
+
+    with (
+        patch("app.core.auth.decode_access_token", return_value=super_claims),
+        patch("app.core.auth.verify_active_session_jti", return_value=True),
+    ):
+        r_sedes = client.get("/api/sedes", headers=headers_auth)
+        assert r_sedes.status_code == 200
+        body = r_sedes.json()
+        assert body["sede_asignada"] == "ALL"
+        assert any(s["codigo"] == "CH" for s in body["sedes"])
+
+        r_bad = client.get("/api/parametrizacion", headers={**headers_auth, "X-Sede-Id": "../evil"})
+        assert r_bad.status_code == 400
+
+        r_unknown = client.get("/api/parametrizacion", headers={**headers_auth, "X-Sede-Id": "NO_EXISTE_99"})
+        assert r_unknown.status_code == 404
