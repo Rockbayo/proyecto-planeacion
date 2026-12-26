@@ -706,3 +706,10 @@ body {
   .geo-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .new-sede-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+.form-lock-fs {
+  border: 0; padding: 0; margin: 0; min-width: 0;
+  &:disabled input, &:disabled select {
+    opacity: 0.78;
+    cursor: not-allowed;
+  }
+}

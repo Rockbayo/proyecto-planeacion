@@ -42,9 +42,17 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <h3 class="card-title">Identidad Corporativa y White-Labeling</h3>
                 <p class="card-sub u-mb-0">Configura razón social, marca, versión y unidades de dominio de la empresa</p>
               </div>
-              <button type="button" class="apex-btn primary" (click)="guardarIdentidad()">Guardar Identidad y Marca</button>
+              <div class="head-tools">
+                @if (!editIdentidad()) {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('identidad', true)">Editar</button>
+                } @else {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('identidad', false)">Cancelar</button>
+                  <button type="button" class="apex-btn primary" [disabled]="saving() || !isDirty('identidad')" (click)="guardarIdentidad()">Guardar</button>
+                }
+              </div>
             </div>
             <div class="scroll-body">
+              <fieldset class="form-lock-fs" [disabled]="!editIdentidad()">
               <div class="form-grid-4">
                 <label class="fld"><span>Razón Social Legal</span><input type="text" [(ngModel)]="brand.razon_social" /></label>
                 <label class="fld"><span>Nombre Comercial / Sede</span><input type="text" [(ngModel)]="brand.nombre_comercial" /></label>
@@ -67,6 +75,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <label class="fld"><span>Unidad Cosecha</span><input type="text" [(ngModel)]="brand.unidad_cosecha" /></label>
                 <label class="fld"><span>Unidad Envase/Empaque</span><input type="text" [(ngModel)]="brand.unidad_envase" /></label>
               </div>
+              </fieldset>
             </div>
           </div>
 
@@ -221,7 +230,12 @@ import { ToastService } from '../../shared/toast/toast.service';
                 @if (d.actor_is_super) {
                   <button type="button" class="apex-btn" (click)="showNewSede.set(!showNewSede())">+ Nueva Sede</button>
                 }
-                <button type="button" class="apex-btn primary" (click)="guardarInfraestructura()">Guardar</button>
+                @if (!editInfra()) {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('infra', true)">Editar</button>
+                } @else {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('infra', false)">Cancelar</button>
+                  <button type="button" class="apex-btn primary" [disabled]="saving() || !isDirty('infra')" (click)="guardarInfraestructura()">Guardar</button>
+                }
               </div>
             </div>
             @if (d.actor_is_super && showNewSede()) {
@@ -286,6 +300,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <button type="button" class="apex-btn" style="height:32px;" (click)="showNewSede.set(false)">Cancelar</button>
               </div>
             }
+            <fieldset class="form-lock-fs" [disabled]="!editInfra()">
             <div class="geo-row">
               <label class="fld">
                 <span>País</span>
@@ -322,6 +337,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               <label class="fld"><span>Longitud</span><input type="number" step="0.01" [(ngModel)]="sede.longitud" /></label>
               <label class="fld"><span>Zona Horaria IANA</span><input type="text" [(ngModel)]="sede.timezone" /></label>
             </div>
+            </fieldset>
           </div>
 
           <div class="apex-card full-card">
@@ -332,6 +348,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               </div>
             </div>
             <div class="scroll-body">
+              <fieldset class="form-lock-fs" [disabled]="!editInfra()">
               <div class="form-grid-4">
                 <label class="fld"><span>Camas Comerciales Vigentes</span><input type="number" [(ngModel)]="sede.camas_comerciales_actual" /></label>
                 <label class="fld"><span>Camas Post-Reducción</span><input type="number" [(ngModel)]="sede.camas_comerciales_reducida" /></label>
@@ -354,6 +371,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <label class="fld"><span>Semáforo Máx. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_max_optima_pct" /></label>
                 <label class="fld"><span>Capacidad Techo Buffer (%)</span><input type="number" [(ngModel)]="sede.capacidad_techo_pct" /></label>
               </div>
+              </fieldset>
             </div>
           </div>
         </div>
@@ -362,8 +380,16 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card auto-card">
             <div class="cat-head" style="margin-bottom: 8px;">
               <h3 class="card-title">Jornadas Laborales Semanales &amp; Rendimientos Nominales</h3>
-              <button type="button" class="apex-btn primary" (click)="guardarManoObra()">Guardar Jornadas y Rendimientos</button>
+              <div class="head-tools">
+                @if (!editMano()) {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('mano', true)">Editar</button>
+                } @else {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('mano', false)">Cancelar</button>
+                  <button type="button" class="apex-btn primary" [disabled]="saving() || !isDirty('mano')" (click)="guardarManoObra()">Guardar</button>
+                }
+              </div>
             </div>
+            <fieldset class="form-lock-fs" [disabled]="!editMano()">
             <div class="form-grid-4">
               <label class="fld"><span>Propagación Estándar (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_prop_estandar_h" /></label>
               <label class="fld"><span>Propagación Temp. Alta (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_prop_temporada_h" /></label>
@@ -374,6 +400,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               <label class="fld"><span>Operario Aprendizaje (esq/h)</span><input type="number" [(ngModel)]="gob.rend_prop_aprendizaje" /></label>
               <label class="fld"><span>Cuadrilla Siembra Campo</span><input type="number" [(ngModel)]="gob.rend_siembra_campo" /></label>
             </div>
+            </fieldset>
           </div>
 
           <div class="grid-2">
@@ -438,9 +465,15 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="cat-head" style="margin-bottom: 8px;">
               <h3 class="card-title">Reglas de Gobernanza S&amp;OP</h3>
               <div class="head-tools">
-                <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarGobernanza()">Guardar Reglas S&amp;OP</button>
+                @if (!editGobernanza()) {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('gobernanza', true)">Editar</button>
+                } @else {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('gobernanza', false)">Cancelar</button>
+                  <button type="button" class="apex-btn primary" [disabled]="saving() || !isDirty('gobernanza')" (click)="guardarGobernanza()">Guardar</button>
+                }
               </div>
             </div>
+            <fieldset class="form-lock-fs" [disabled]="!editGobernanza()">
             <div class="form-grid-5">
               <label class="fld"><span>Corto Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_corto_plazo_semanas" /></label>
               <label class="fld"><span>Mediano Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_mediano_plazo_semanas" /></label>
@@ -455,6 +488,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               <label class="fld"><span>Iteraciones ML</span><input type="number" [(ngModel)]="gob.iteraciones_calibracion" /></label>
               <label class="fld"><span>Meta WAPE (%)</span><input type="number" step="0.5" [(ngModel)]="gob.meta_wape_pct" /></label>
             </div>
+            </fieldset>
           </div>
 
           <div class="grid-2">
@@ -622,6 +656,14 @@ export class ParametrizacionComponent implements OnInit {
   readonly msg = signal('');
   readonly msgErr = signal(false);
   readonly saving = signal(false);
+  readonly editIdentidad = signal(false);
+  readonly editInfra = signal(false);
+  readonly editMano = signal(false);
+  readonly editGobernanza = signal(false);
+  private snapIdentidad = '';
+  private snapInfra = '';
+  private snapMano = '';
+  private snapGob = '';
   private readonly modal = inject(ConfirmModalService);
   private readonly toastSvc = inject(ToastService);
   readonly cultivoEditMode = signal(false);
@@ -835,11 +877,38 @@ export class ParametrizacionComponent implements OnInit {
     };
   }
 
+  isDirty(sec: 'identidad' | 'infra' | 'mano' | 'gobernanza'): boolean {
+    if (sec === 'identidad') return JSON.stringify(this.brand) !== this.snapIdentidad;
+    if (sec === 'infra') return JSON.stringify(this.sede) !== this.snapInfra;
+    if (sec === 'mano') return JSON.stringify(this.gob) !== this.snapMano;
+    return JSON.stringify(this.gob) !== this.snapGob;
+  }
+
+  toggleEdit(sec: 'identidad' | 'infra' | 'mano' | 'gobernanza', enable: boolean): void {
+    if (sec === 'identidad') {
+      if (enable) this.snapIdentidad = JSON.stringify(this.brand);
+      else if (this.snapIdentidad) this.brand = JSON.parse(this.snapIdentidad);
+      this.editIdentidad.set(enable);
+    } else if (sec === 'infra') {
+      if (enable) this.snapInfra = JSON.stringify(this.sede);
+      else if (this.snapInfra) this.sede = JSON.parse(this.snapInfra);
+      this.editInfra.set(enable);
+    } else if (sec === 'mano') {
+      if (enable) this.snapMano = JSON.stringify(this.gob);
+      else if (this.snapMano) this.gob = JSON.parse(this.snapMano);
+      this.editMano.set(enable);
+    } else {
+      if (enable) this.snapGob = JSON.stringify(this.gob);
+      else if (this.snapGob) this.gob = JSON.parse(this.snapGob);
+      this.editGobernanza.set(enable);
+    }
+  }
+
   guardarIdentidad(): void {
-    if (this.saving()) return;
+    if (this.saving() || !this.isDirty('identidad')) return;
     this.saving.set(true);
     this.api.guardarIdentidadParam(this.brand).subscribe({
-      next: () => { this.saving.set(false); this.toast('Identidad y marca guardadas'); this.api.loadBrand(); this.cargar(); },
+      next: () => { this.saving.set(false); this.editIdentidad.set(false); this.toast('Identidad y marca guardadas'); this.api.loadBrand(); this.cargar(); },
       error: () => { this.saving.set(false); this.toast('Error guardando identidad', true); },
     });
   }
@@ -895,29 +964,41 @@ export class ParametrizacionComponent implements OnInit {
     });
   }
 
-  guardarInfraestructura(): void {
-    if (this.saving()) return;
+  async guardarInfraestructura(): Promise<void> {
+    if (this.saving() || !this.isDirty('infra')) return;
+    const ok = await this.modal.confirm({
+      title: 'Confirmar cambios de Infraestructura',
+      message: `¿Guardar los cambios de capacidad, ubicación y semáforos para la sede ${this.sede.codigo || ''}?`,
+      confirmText: 'Sí, guardar',
+    });
+    if (!ok) return;
     this.saving.set(true);
     this.api.guardarInfraestructuraParam(this.sede).subscribe({
-      next: () => { this.saving.set(false); this.toast('Infraestructura y capacidad guardadas'); this.cargar(); },
+      next: () => { this.saving.set(false); this.editInfra.set(false); this.toast('Infraestructura y capacidad guardadas'); this.cargar(); },
       error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando infraestructura', true); },
     });
   }
 
   guardarManoObra(): void {
-    if (this.saving()) return;
+    if (this.saving() || !this.isDirty('mano')) return;
     this.saving.set(true);
     this.api.guardarManoObraParam(this.gob).subscribe({
-      next: () => { this.saving.set(false); this.toast('Jornadas y rendimientos guardados'); this.cargar(); },
+      next: () => { this.saving.set(false); this.editMano.set(false); this.toast('Jornadas y rendimientos guardados'); this.cargar(); },
       error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando mano de obra', true); },
     });
   }
 
-  guardarGobernanza(): void {
-    if (this.saving()) return;
+  async guardarGobernanza(): Promise<void> {
+    if (this.saving() || !this.isDirty('gobernanza')) return;
+    const ok = await this.modal.confirm({
+      title: 'Confirmar reglas S&OP',
+      message: '¿Guardar los cambios en horizontes, tolerancias y parámetros de calibración S&OP?',
+      confirmText: 'Sí, guardar',
+    });
+    if (!ok) return;
     this.saving.set(true);
     this.api.guardarGobernanzaParam(this.gob).subscribe({
-      next: () => { this.saving.set(false); this.toast('Reglas de gobernanza guardadas'); this.cargar(); },
+      next: () => { this.saving.set(false); this.editGobernanza.set(false); this.toast('Reglas de gobernanza guardadas'); this.cargar(); },
       error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando gobernanza', true); },
     });
   }
