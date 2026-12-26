@@ -202,6 +202,20 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
           </div>
 
           <div class="topbar-right">
+            @if (api.sedesDisponibles().length > 1) {
+              <select
+                class="topbar-sede-sel"
+                aria-label="Finca activa"
+                title="Cambiar finca activa"
+                [value]="api.sedeId()"
+                (change)="onCambiarSede($any($event.target).value)">
+                @for (s of api.sedesDisponibles(); track s.codigo) {
+                  <option [value]="s.codigo">{{ s.codigo }} · {{ s.nombre }}</option>
+                }
+              </select>
+            } @else if (api.sedesDisponibles().length === 1) {
+              <span class="u-role" [title]="api.sedesDisponibles()[0].nombre">{{ api.sedesDisponibles()[0].codigo }}</span>
+            }
             <button
               type="button"
               class="topbar-theme-btn"
@@ -606,12 +620,23 @@ export class ApexShellComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.api.loadBrand();
+    this.api.cargarSedes();
     this.auth.checkSession();
     this.heartbeatTimer = setInterval(() => this.auth.checkSession(), 10_000);
     this.resetIdle();
     for (const ev of ['mousemove', 'keydown', 'click', 'scroll']) {
       window.addEventListener(ev, this.resetIdle, { passive: true });
     }
+  }
+
+  onCambiarSede(cod: string): void {
+    if (!cod || cod === this.api.sedeId()) return;
+    this.api.setSedeId(cod);
+    this.api.loadBrand();
+    const cur = this.router.url;
+    this.router.navigateByUrl('/', { skipLocationChange: true }).then(() => {
+      this.router.navigateByUrl(cur);
+    });
   }
 
   ngOnDestroy(): void {

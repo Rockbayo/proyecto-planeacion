@@ -11,9 +11,17 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const cache = inject(ApiCacheService);
   const tok = auth.token();
   const isAuthLogin = req.url.includes('/api/auth/login');
-  const cloned = tok && req.url.includes('/api') && !isAuthLogin
-    ? req.clone({ setHeaders: { Authorization: `Bearer ${tok}` } })
-    : req;
+  let sedeHdr = 'CH';
+  try {
+    sedeHdr = (localStorage.getItem('tp_sede_id') || 'CH').trim().toUpperCase() || 'CH';
+  } catch { /* ignore */ }
+  const isApi = req.url.includes('/api');
+  const headers: Record<string, string> = {};
+  if (isApi && !isAuthLogin) {
+    headers['X-Sede-Id'] = sedeHdr;
+    if (tok) headers['Authorization'] = `Bearer ${tok}`;
+  }
+  const cloned = Object.keys(headers).length ? req.clone({ setHeaders: headers }) : req;
 
   const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
     !READONLY_POST_PATHS.some((p) => req.url.includes(p));

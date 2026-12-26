@@ -478,36 +478,105 @@ def delete_parametrizacion_cultivo(cultivo_id: int, db: Session = Depends(get_db
     return _clean_val({"ok": True, "nombre": nombre})
 
 
+@router.get("/api/sedes")
+def get_sedes_disponibles():
+    """Lista las fincas activas del cluster autorizadas para el actor actual."""
+    from app.core.database import unit_of_work
+    from app.models.config_models import SedeConfig
+    from app.models.models import Usuario
+
+    un, _, rol = _current_actor()
+    with unit_of_work("CH") as cluster_db:
+        u = cluster_db.query(Usuario).filter(Usuario.username == un).first()
+        u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").strip().upper()
+        if "super" in str(rol or "").lower():
+            u_sede = "ALL"
+        q = cluster_db.query(SedeConfig).filter(SedeConfig.activo == True).order_by(SedeConfig.id.asc())
+        if u_sede != "ALL":
+            q = q.filter(SedeConfig.codigo == u_sede)
+        rows = q.all()
+        return _clean_val({
+            "sede_asignada": u_sede,
+            "sedes": [{
+                "codigo": str(s.codigo).upper(),
+                "nombre": str(s.nombre),
+                "tipo_cultivo": str(getattr(s, "tipo_cultivo", "ciclo_corto") or "ciclo_corto"),
+                "municipio_ciudad": str(getattr(s, "municipio_ciudad", "") or ""),
+            } for s in rows],
+        })
+
+
 @router.post("/api/parametrizacion/sedes")
 def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(get_db)):
-    from app.models.config_models import SedeConfig
+    from app.core.database import unit_of_work
+    from app.core.auth import inicializar_usuarios_base
+    from app.models.config_models import SedeConfig, OperacionGobernanzaConfig, TenantBrandConfig
     from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
     codigo = str(payload.get("codigo") or "").strip().upper()
     nombre = str(payload.get("nombre") or "").strip()
+    tipo_cultivo = str(payload.get("tipo_cultivo") or "ciclo_corto").strip().lower()
+    if tipo_cultivo not in ("ciclo_corto", "perenne"):
+        tipo_cultivo = "ciclo_corto"
     if not codigo or not nombre:
         raise HTTPException(status_code=400, detail="Código y nombre de finca son requeridos")
-    if db.query(SedeConfig).filter(SedeConfig.codigo == codigo).first():
-        raise HTTPException(status_code=400, detail=f"Ya existe una finca con código '{codigo}'")
 
-    base_s = db.query(SedeConfig).first()
-    s = SedeConfig(
-        codigo=codigo,
-        nombre=nombre,
-        municipio_ciudad=str(payload.get("municipio_ciudad") or (base_s.municipio_ciudad if base_s else "Ciudad Principal")),
-        timezone=str(payload.get("timezone") or (base_s.timezone if base_s else "America/Bogota")),
-        camas_comerciales_actual=_parse_num(payload.get("camas_comerciales_actual", 0), "camas_comerciales_actual"),
-        area_productiva_actual_m2=_parse_num(payload.get("area_productiva_actual_m2", 0), "area_productiva_actual_m2"),
-        latitud=_parse_num(payload.get("latitud", base_s.latitud if base_s else 4.86), "latitud"),
-        longitud=_parse_num(payload.get("longitud", base_s.longitud if base_s else -74.06), "longitud"),
-    )
-    db.add(s)
-    db.commit()
-    db.refresh(s)
+    with unit_of_work("CH") as cluster_db:
+        if cluster_db.query(SedeConfig).filter(SedeConfig.codigo == codigo).first():
+            raise HTTPException(status_code=400, detail=f"Ya existe una finca con código '{codigo}'")
+
+        base_s = cluster_db.query(SedeConfig).first()
+        municipio = str(payload.get("municipio_ciudad") or (base_s.municipio_ciudad if base_s else "Ciudad Principal"))
+        tz = str(payload.get("timezone") or (base_s.timezone if base_s else "America/Bogota"))
+        camas_act = _parse_num(payload.get("camas_comerciales_actual", 0), "camas_comerciales_actual")
+        area_act = _parse_num(payload.get("area_productiva_actual_m2", 0), "area_productiva_actual_m2")
+        lat = _parse_num(payload.get("latitud", base_s.latitud if base_s else 4.86), "latitud")
+        lon = _parse_num(payload.get("longitud", base_s.longitud if base_s else -74.06), "longitud")
+
+        s = SedeConfig(
+            codigo=codigo,
+            nombre=nombre,
+            tipo_cultivo=tipo_cultivo,
+            municipio_ciudad=municipio,
+            timezone=tz,
+            camas_comerciales_actual=camas_act,
+            camas_comerciales_reducida=camas_act,
+            area_productiva_actual_m2=area_act,
+            area_productiva_reducida_m2=area_act,
+            latitud=lat,
+            longitud=lon,
+        )
+        cluster_db.add(s)
+        cluster_db.flush()
+        sede_id_new = s.id
+
+    # Inicializar la BD SQLite aislada para la nueva finca
+    if codigo != "CH":
+        with unit_of_work(codigo) as finca_db:
+            if not finca_db.query(SedeConfig).filter(SedeConfig.codigo == codigo).first():
+                finca_db.add(SedeConfig(
+                    codigo=codigo,
+                    nombre=nombre,
+                    tipo_cultivo=tipo_cultivo,
+                    municipio_ciudad=municipio,
+                    timezone=tz,
+                    camas_comerciales_actual=camas_act,
+                    camas_comerciales_reducida=camas_act,
+                    area_productiva_actual_m2=area_act,
+                    area_productiva_reducida_m2=area_act,
+                    latitud=lat,
+                    longitud=lon,
+                ))
+            if not finca_db.query(OperacionGobernanzaConfig).first():
+                finca_db.add(OperacionGobernanzaConfig())
+            if not finca_db.query(TenantBrandConfig).first():
+                finca_db.add(TenantBrandConfig(nombre_comercial=nombre))
+            inicializar_usuarios_base(finca_db)
+
     invalidate_all_sop_caches()
-    registrar_evento_auditoria(db, *_current_actor(), f"Creación finca '{s.codigo} - {s.nombre}'")
-    return _clean_val({"ok": True, "id": s.id, "codigo": s.codigo, "nombre": s.nombre})
+    registrar_evento_auditoria(db, *_current_actor(), f"Creación finca '{codigo} - {nombre}' ({tipo_cultivo})")
+    return _clean_val({"ok": True, "id": sede_id_new, "codigo": codigo, "nombre": nombre, "tipo_cultivo": tipo_cultivo})
 
 
 @router.post("/api/parametrizacion/infraestructura")

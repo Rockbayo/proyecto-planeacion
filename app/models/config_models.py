@@ -39,6 +39,7 @@ class SedeConfig(Base):
     id = Column(Integer, primary_key=True)
     codigo = Column(String(20), unique=True, index=True, nullable=False, default="CH")
     nombre = Column(String(150), nullable=False, default="Sede Principal")
+    tipo_cultivo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne"
     activa = Column(Boolean, nullable=False, default=True)
 
     # Capacidad Física de Camas

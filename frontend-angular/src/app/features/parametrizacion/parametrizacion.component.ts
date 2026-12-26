@@ -227,6 +227,10 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="cfg-strip" style="margin-bottom: 10px;">
               <input type="text" class="apex-filter-inp" style="width: 110px;" placeholder="Código (ej. S2)" [(ngModel)]="newSede.codigo" />
               <input type="text" class="apex-filter-inp" style="width: 190px;" placeholder="Nombre de la Sede" [(ngModel)]="newSede.nombre" />
+              <select class="apex-filter-inp" style="width: 135px;" [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
+                <option value="ciclo_corto">Ciclo corto</option>
+                <option value="perenne">Perenne</option>
+              </select>
               <input type="text" class="apex-filter-inp" style="width: 150px;" placeholder="Municipio" [(ngModel)]="newSede.municipio_ciudad" />
               <input type="number" class="apex-filter-inp" style="width: 120px;" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
               <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="crearSede()">Crear Sede</button>
@@ -530,7 +534,7 @@ export class ParametrizacionComponent implements OnInit {
   readonly cultivoEditMode = signal(false);
   readonly sedeSel = signal('');
   readonly showNewSede = signal(false);
-  newSede = { codigo: '', nombre: '', municipio_ciudad: '', camas_comerciales_actual: 500 };
+  newSede = { codigo: '', nombre: '', tipo_cultivo: 'ciclo_corto', municipio_ciudad: '', camas_comerciales_actual: 500 };
   readonly errorMsg = signal<string | null>(null);
   private readonly load$ = new Subject<string | undefined>();
   readonly logoVer = signal(Date.now());
@@ -635,8 +639,9 @@ export class ParametrizacionComponent implements OnInit {
       next: (r) => {
         this.saving.set(false);
         this.showNewSede.set(false);
-        this.newSede = { codigo: '', nombre: '', municipio_ciudad: '', camas_comerciales_actual: 500 };
+        this.newSede = { codigo: '', nombre: '', tipo_cultivo: 'ciclo_corto', municipio_ciudad: '', camas_comerciales_actual: 500 };
         this.sedeSel.set(r?.codigo || '');
+        this.api.cargarSedes();
         this.toast(`Sede ${r?.codigo} creada`);
         this.cargar();
       },
