@@ -186,107 +186,90 @@ import { ToastService } from '../../shared/toast/toast.service';
           </div>
         </div>
       } @else if (tab() === 'infra') {
-        <div class="apex-card full-card">
-          <div class="cat-head" style="margin-bottom: 8px;">
-            <div>
-              <h3 class="card-title">Infraestructura Física, Capacidad Nominal, Geolocalización &amp; Semáforos</h3>
-              <p class="card-sub u-mb-0">Transición de camas, dimensiones estándar, metas presupuestales y umbrales de ocupación</p>
+        <div class="param-flex">
+          <div class="apex-card auto-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <div>
+                <h3 class="card-title">Ubicación &amp; Sede</h3>
+                <p class="card-sub u-mb-0">Selección de sede, alta de nuevas fincas y geolocalización satelital (Open-Meteo)</p>
+              </div>
+              <div class="head-tools">
+                @if ((d.sedes || []).length) {
+                  <select class="apex-select" [ngModel]="sedeSel()" (ngModelChange)="cambiarSede($event)" title="Sede / Finca activa">
+                    @for (sd of d.sedes || []; track sd.codigo) {
+                      <option [value]="sd.codigo">{{ sd.codigo }} · {{ sd.nombre }}</option>
+                    }
+                  </select>
+                }
+                @if (d.actor_is_super) {
+                  <button type="button" class="apex-btn" (click)="showNewSede.set(!showNewSede())">+ Nueva Sede</button>
+                }
+                <button type="button" class="apex-btn primary" (click)="guardarInfraestructura()">Guardar Infraestructura y Capacidad</button>
+              </div>
             </div>
-            <div class="head-tools">
-              @if ((d.sedes || []).length) {
-                <select class="apex-select" [ngModel]="sedeSel()" (ngModelChange)="cambiarSede($event)" title="Sede / Finca activa">
-                  @for (sd of d.sedes || []; track sd.codigo) {
-                    <option [value]="sd.codigo">{{ sd.codigo }} · {{ sd.nombre }}</option>
-                  }
-                </select>
-              }
-              @if (d.actor_is_super) {
-                <button type="button" class="apex-btn" (click)="showNewSede.set(!showNewSede())">+ Nueva Sede</button>
-              }
-              <button type="button" class="apex-btn primary" (click)="guardarInfraestructura()">Guardar Infraestructura y Capacidad</button>
-            </div>
-          </div>
-          @if (d.actor_is_super && showNewSede()) {
-            <div class="cfg-strip" style="margin-bottom: 10px; flex-wrap: wrap; align-items: flex-end; gap: 8px;">
-              <label class="fld" style="width: 105px;">
-                <span>Código</span>
-                <input type="text" class="apex-filter-inp" placeholder="Ej. S2" [(ngModel)]="newSede.codigo" />
-              </label>
-              <label class="fld" style="width: 175px;">
-                <span>Nombre de la Sede</span>
-                <input type="text" class="apex-filter-inp" placeholder="Ej. Finca Norte" [(ngModel)]="newSede.nombre" />
-              </label>
-              <label class="fld" style="width: 125px;">
-                <span>Tipo de cultivo</span>
-                <select class="apex-filter-inp" [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
-                  <option value="ciclo_corto">Ciclo corto</option>
-                  <option value="perenne">Perenne</option>
-                </select>
-              </label>
-              <label class="fld" style="width: 125px;">
-                <span>País</span>
-                <select class="apex-filter-inp" [ngModel]="newSede.pais" (ngModelChange)="onNewSedePaisChange($event)" aria-label="País">
-                  @for (p of geoPaises(); track p) {
-                    <option [value]="p">{{ p }}</option>
-                  }
-                </select>
-              </label>
-              @if (newSede.pais === 'Colombia' && geoDepartamentos().length) {
-                <label class="fld" style="width: 165px;">
-                  <span>Departamento</span>
-                  <select class="apex-filter-inp" [ngModel]="newSede.departamento" (ngModelChange)="onNewSedeDptoChange($event)" aria-label="Departamento">
-                    <option value="">Departamento...</option>
-                    @for (dp of geoDepartamentos(); track dp.codigo) {
-                      <option [value]="dp.nombre">{{ dp.nombre }}</option>
+            @if (d.actor_is_super && showNewSede()) {
+              <div class="cfg-strip" style="margin-bottom: 10px; flex-wrap: wrap; align-items: flex-end; gap: 8px;">
+                <label class="fld" style="width: 105px;">
+                  <span>Código</span>
+                  <input type="text" class="apex-filter-inp" placeholder="Ej. S2" [(ngModel)]="newSede.codigo" />
+                </label>
+                <label class="fld" style="width: 175px;">
+                  <span>Nombre de la Sede</span>
+                  <input type="text" class="apex-filter-inp" placeholder="Ej. Finca Norte" [(ngModel)]="newSede.nombre" />
+                </label>
+                <label class="fld" style="width: 125px;">
+                  <span>Tipo de cultivo</span>
+                  <select class="apex-filter-inp" [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
+                    <option value="ciclo_corto">Ciclo corto</option>
+                    <option value="perenne">Perenne</option>
+                  </select>
+                </label>
+                <label class="fld" style="width: 125px;">
+                  <span>País</span>
+                  <select class="apex-filter-inp" [ngModel]="newSede.pais" (ngModelChange)="onNewSedePaisChange($event)" aria-label="País">
+                    @for (p of geoPaises(); track p) {
+                      <option [value]="p">{{ p }}</option>
                     }
                   </select>
                 </label>
-                <label class="fld" style="width: 165px;">
-                  <span>Municipio</span>
-                  <select class="apex-filter-inp" [ngModel]="newSede.municipio_ciudad" (ngModelChange)="onNewSedeMpioChange($event)" [disabled]="!newSede.departamento" aria-label="Municipio">
-                    <option value="">Municipio...</option>
-                    @for (mp of municipiosParaDpto(newSede.departamento); track mp.codigo) {
-                      <option [value]="mp.nombre">{{ mp.nombre }}</option>
-                    }
-                  </select>
+                @if (newSede.pais === 'Colombia' && geoDepartamentos().length) {
+                  <label class="fld" style="width: 165px;">
+                    <span>Departamento</span>
+                    <select class="apex-filter-inp" [ngModel]="newSede.departamento" (ngModelChange)="onNewSedeDptoChange($event)" aria-label="Departamento">
+                      <option value="">Departamento...</option>
+                      @for (dp of geoDepartamentos(); track dp.codigo) {
+                        <option [value]="dp.nombre">{{ dp.nombre }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="fld" style="width: 165px;">
+                    <span>Municipio</span>
+                    <select class="apex-filter-inp" [ngModel]="newSede.municipio_ciudad" (ngModelChange)="onNewSedeMpioChange($event)" [disabled]="!newSede.departamento" aria-label="Municipio">
+                      <option value="">Municipio...</option>
+                      @for (mp of municipiosParaDpto(newSede.departamento); track mp.codigo) {
+                        <option [value]="mp.nombre">{{ mp.nombre }}</option>
+                      }
+                    </select>
+                  </label>
+                } @else {
+                  <label class="fld" style="width: 145px;">
+                    <span>Departamento</span>
+                    <input type="text" class="apex-filter-inp" placeholder="Departamento" [(ngModel)]="newSede.departamento" />
+                  </label>
+                  <label class="fld" style="width: 145px;">
+                    <span>Municipio / Ciudad</span>
+                    <input type="text" class="apex-filter-inp" placeholder="Municipio" [(ngModel)]="newSede.municipio_ciudad" />
+                  </label>
+                }
+                <label class="fld" style="width: 120px;">
+                  <span>Camas comerciales</span>
+                  <input type="number" class="apex-filter-inp" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
                 </label>
-              } @else {
-                <label class="fld" style="width: 145px;">
-                  <span>Departamento</span>
-                  <input type="text" class="apex-filter-inp" placeholder="Departamento" [(ngModel)]="newSede.departamento" />
-                </label>
-                <label class="fld" style="width: 145px;">
-                  <span>Municipio / Ciudad</span>
-                  <input type="text" class="apex-filter-inp" placeholder="Municipio" [(ngModel)]="newSede.municipio_ciudad" />
-                </label>
-              }
-              <label class="fld" style="width: 120px;">
-                <span>Camas comerciales</span>
-                <input type="number" class="apex-filter-inp" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
-              </label>
-              <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="crearSede()">Crear Sede</button>
-              <button type="button" class="apex-btn" (click)="showNewSede.set(false)">Cancelar</button>
-            </div>
-          }
-          <div class="scroll-body">
+                <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="crearSede()">Crear Sede</button>
+                <button type="button" class="apex-btn" (click)="showNewSede.set(false)">Cancelar</button>
+              </div>
+            }
             <div class="form-grid-4">
-              <label class="fld"><span>Camas Comerciales Vigentes</span><input type="number" [(ngModel)]="sede.camas_comerciales_actual" /></label>
-              <label class="fld"><span>Camas Post-Reducción</span><input type="number" [(ngModel)]="sede.camas_comerciales_reducida" /></label>
-              <label class="fld"><span>Camas Reservadas I+D</span><input type="number" [(ngModel)]="sede.camas_inv" /></label>
-              <label class="fld"><span>Semana Corte Reducción</span><input type="number" [(ngModel)]="sede.semana_corte_reduccion" /></label>
-              <label class="fld"><span>Camas Dadas de Baja</span><input type="number" [(ngModel)]="sede.camas_reducidas" /></label>
-              <label class="fld"><span>Naves Dadas de Baja</span><input type="number" [(ngModel)]="sede.naves_reducidas" /></label>
-              <label class="fld"><span>Área Productiva Vigente (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_actual_m2" /></label>
-              <label class="fld"><span>Área Post-Reducción (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_reducida_m2" /></label>
-              <label class="fld"><span>Ancho Cama (m)</span><input type="number" step="0.05" [(ngModel)]="sede.ancho_cama_m" /></label>
-              <label class="fld"><span>Largo Cama (m)</span><input type="number" step="0.5" [(ngModel)]="sede.largo_cama_m" /></label>
-              <label class="fld"><span>Meta Productividad (t/m²/año)</span><input type="number" step="0.5" [(ngModel)]="sede.meta_tallos_m2_anual" /></label>
-              <label class="fld">
-                <span>Plan Corporativo Anual (tallos)</span>
-                <input type="number" [(ngModel)]="sede.plan_tallos_anual_default" />
-                <small class="fld-hint">{{ fmtInt(sede.plan_tallos_anual_default || 0) }} tallos/año</small>
-              </label>
-              <label class="fld"><span>Rotación Promedio (ciclos/año)</span><input type="number" step="0.1" [(ngModel)]="sede.ciclos_anuales_promedio" /></label>
               <label class="fld">
                 <span>País</span>
                 <select [ngModel]="sede.pais || 'Colombia'" (ngModelChange)="onSedePaisChange($event)">
@@ -321,9 +304,39 @@ import { ToastService } from '../../shared/toast/toast.service';
               <label class="fld"><span>Latitud</span><input type="number" step="0.01" [(ngModel)]="sede.latitud" /></label>
               <label class="fld"><span>Longitud</span><input type="number" step="0.01" [(ngModel)]="sede.longitud" /></label>
               <label class="fld"><span>Zona Horaria IANA</span><input type="text" [(ngModel)]="sede.timezone" /></label>
-              <label class="fld"><span>Semáforo Mín. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_min_optima_pct" /></label>
-              <label class="fld"><span>Semáforo Máx. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_max_optima_pct" /></label>
-              <label class="fld"><span>Capacidad Techo Buffer (%)</span><input type="number" [(ngModel)]="sede.capacidad_techo_pct" /></label>
+            </div>
+          </div>
+
+          <div class="apex-card full-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <div>
+                <h3 class="card-title">Capacidad Física, Dimensiones &amp; Semáforos</h3>
+                <p class="card-sub u-mb-0">Transición de camas, dimensiones estándar, metas presupuestales y umbrales de ocupación</p>
+              </div>
+            </div>
+            <div class="scroll-body">
+              <div class="form-grid-4">
+                <label class="fld"><span>Camas Comerciales Vigentes</span><input type="number" [(ngModel)]="sede.camas_comerciales_actual" /></label>
+                <label class="fld"><span>Camas Post-Reducción</span><input type="number" [(ngModel)]="sede.camas_comerciales_reducida" /></label>
+                <label class="fld"><span>Camas Reservadas I+D</span><input type="number" [(ngModel)]="sede.camas_inv" /></label>
+                <label class="fld"><span>Semana Corte Reducción</span><input type="number" [(ngModel)]="sede.semana_corte_reduccion" /></label>
+                <label class="fld"><span>Camas Dadas de Baja</span><input type="number" [(ngModel)]="sede.camas_reducidas" /></label>
+                <label class="fld"><span>Naves Dadas de Baja</span><input type="number" [(ngModel)]="sede.naves_reducidas" /></label>
+                <label class="fld"><span>Área Productiva Vigente (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_actual_m2" /></label>
+                <label class="fld"><span>Área Post-Reducción (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_reducida_m2" /></label>
+                <label class="fld"><span>Ancho Cama (m)</span><input type="number" step="0.05" [(ngModel)]="sede.ancho_cama_m" /></label>
+                <label class="fld"><span>Largo Cama (m)</span><input type="number" step="0.5" [(ngModel)]="sede.largo_cama_m" /></label>
+                <label class="fld"><span>Meta Productividad (t/m²/año)</span><input type="number" step="0.5" [(ngModel)]="sede.meta_tallos_m2_anual" /></label>
+                <label class="fld">
+                  <span>Plan Corporativo Anual (tallos)</span>
+                  <input type="number" [(ngModel)]="sede.plan_tallos_anual_default" />
+                  <small class="fld-hint">{{ fmtInt(sede.plan_tallos_anual_default || 0) }} tallos/año</small>
+                </label>
+                <label class="fld"><span>Rotación Promedio (ciclos/año)</span><input type="number" step="0.1" [(ngModel)]="sede.ciclos_anuales_promedio" /></label>
+                <label class="fld"><span>Semáforo Mín. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_min_optima_pct" /></label>
+                <label class="fld"><span>Semáforo Máx. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_max_optima_pct" /></label>
+                <label class="fld"><span>Capacidad Techo Buffer (%)</span><input type="number" [(ngModel)]="sede.capacidad_techo_pct" /></label>
+              </div>
             </div>
           </div>
         </div>

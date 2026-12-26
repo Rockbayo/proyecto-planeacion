@@ -19,7 +19,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'corte-diario': { title: 'Cosecha & Corte Diario', subtitle: 'Programación diaria de cosecha y balance estacional (52 semanas)' },
   'curvas': { title: 'Curvas Fenológicas', subtitle: 'Curvas calibradas, ficha fenológica y auditoría piloto' },
   'actas': { title: 'Plan Maestro & MVA', subtitle: 'Gobernanza de Plan Maestro y mezclas varietales (MVA)' },
-  'parametrizacion': { title: 'Configuración Finca', subtitle: 'Identidad corporativa, cultivos y fenología, infraestructura, mano de obra y reglas S&OP' },
+  'parametrizacion': { title: 'Configuración Finca', subtitle: 'Parámetros, sedes y gobernanza S&OP' },
   'usuarios': { title: 'Usuarios & Roles', subtitle: 'Cuentas, roles, permisos y bitácora de actividad' },
 };
 
@@ -188,7 +188,10 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
                 }
               </select>
             } @else if (api.sedesDisponibles().length === 1) {
-              <span class="u-role" [title]="api.sedesDisponibles()[0].nombre">{{ api.sedesDisponibles()[0].codigo }}</span>
+              <span class="topbar-sede-chip" [title]="'Finca activa: ' + api.sedesDisponibles()[0].nombre">
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s5-4.4 5-8A5 5 0 1 0 3 6c0 3.6 5 8 5 8z"/><circle cx="8" cy="6" r="1.6"/></svg>
+                <span>{{ api.sedesDisponibles()[0].codigo }} · {{ api.sedesDisponibles()[0].nombre }}</span>
+              </span>
             }
             <button
               type="button"
@@ -203,16 +206,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
               }
             </button>
             <div class="topbar-user">
-              <div class="avatar">
-                {{ auth.initials() }}
-                @if (isChristmasSeason) {
-                  <svg class="santa-hat" viewBox="0 0 32 24" aria-hidden="true">
-                    <path d="M5 17 C7 6, 17 2, 26 7 C22 10, 20 13, 21 17 Z" fill="#d62828" stroke="#9b1c1c" stroke-width="0.9" stroke-linejoin="round"/>
-                    <rect x="3" y="15.5" width="20" height="4.5" rx="2.25" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
-                    <circle cx="27" cy="7.5" r="2.8" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
-                  </svg>
-                }
-              </div>
+              <div class="avatar">{{ auth.initials() }}</div>
               <span class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
               @if (!auth.isSuperAdmin()) {
                 <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
