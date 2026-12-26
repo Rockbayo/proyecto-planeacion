@@ -41,13 +41,27 @@ def get_data_dir() -> Path:
 
 
 def get_db_path() -> Path:
-    """Ruta absoluta a planeacion.db, copiando la semilla del bundle si aún no existe en SOP_DATA_DIR o modo empaquetado."""
+    """Ruta absoluta a planeacion.db (sede principal CH), copiando la semilla del bundle si aún no existe."""
     db_path = get_data_dir() / "planeacion.db"
     if not db_path.exists():
         seed_db = (get_bundle_dir() / "data" / "planeacion.db").resolve()
         if seed_db.exists() and seed_db != db_path.resolve():
             shutil.copy2(seed_db, db_path)
     return db_path
+
+
+def get_sede_db_path(sede_id: str | None = None) -> Path:
+    """
+    Resuelve la ruta SQLite aislada por finca:
+    - CH (o vacío / ALL): usa la BD principal data/planeacion.db.
+    - Otras fincas (ej. F2, F3): usa data/fincas/<SEDE>/planeacion.db.
+    """
+    cod = (sede_id or "CH").strip().upper() or "CH"
+    if cod in ("CH", "ALL"):
+        return get_db_path()
+    sede_dir = get_data_dir() / "fincas" / cod
+    sede_dir.mkdir(parents=True, exist_ok=True)
+    return sede_dir / "planeacion.db"
 
 
 def get_resource_path(relative_path: str) -> Path:

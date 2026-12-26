@@ -27,15 +27,53 @@ export class SopApiService {
 
   private static readonly THEME_KEY = 'terraplan_theme';
   private static readonly PALETTE_KEY = 'tp-palette';
+  static readonly SEDE_KEY = 'tp_sede_id';
 
   // Estado global de presentación (Signals)
-  readonly sedeId = signal<string>('CH');
+  readonly sedeId = signal<string>(SopApiService.readInitialSede());
+  readonly sedesDisponibles = signal<Array<{ codigo: string; nombre: string; tipo_cultivo: string; municipio_ciudad?: string }>>([]);
+  readonly tipoCultivoActivo = computed(() => {
+    const cod = this.sedeId();
+    const found = this.sedesDisponibles().find(s => s.codigo === cod);
+    return found?.tipo_cultivo || 'ciclo_corto';
+  });
   readonly darkMode = signal<boolean>(SopApiService.readInitialDark());
   readonly palette = signal<AgroPalette>(SopApiService.readInitialPalette());
   readonly brandAccentLocked = signal<boolean>(true);
   readonly v2Vocabulary = signal<{ semantic_role: string[]; ibcs_tier: string[] } | null>(null);
   readonly brand = signal<any>(null);
   readonly isWhiteLabelCluster = computed(() => Boolean(this.brand()?.white_label_active));
+
+  private static readInitialSede(): string {
+    try {
+      const saved = (localStorage.getItem(SopApiService.SEDE_KEY) || '').trim().toUpperCase();
+      return saved || 'CH';
+    } catch {
+      return 'CH';
+    }
+  }
+
+  cargarSedes(): void {
+    this.http.get<any>(`${this.baseUrl}/sedes`).subscribe({
+      next: (r) => {
+        const list = Array.isArray(r?.sedes) ? r.sedes : [];
+        this.sedesDisponibles.set(list);
+        if (list.length && !list.some((s: any) => s.codigo === this.sedeId())) {
+          this.setSedeId(list[0].codigo, false);
+        }
+      },
+      error: () => {},
+    });
+  }
+
+  setSedeId(cod: string, invalidate = true): void {
+    const norm = (cod || 'CH').trim().toUpperCase() || 'CH';
+    try { localStorage.setItem(SopApiService.SEDE_KEY, norm); } catch { /* ignore */ }
+    this.sedeId.set(norm);
+    if (invalidate) {
+      this.cache.invalidateAll();
+    }
+  }
 
   private static normalizeThemeMode(val: unknown): ThemeMode {
     const s = String(val ?? '').trim().toLowerCase();

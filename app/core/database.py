@@ -1,12 +1,14 @@
 import logging
+import threading
 from contextlib import contextmanager
-from typing import Generator
+from typing import Generator, Optional
+from fastapi import Request
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import NullPool
 
-from app.core.paths import get_db_path
+from app.core.paths import get_db_path, get_sede_db_path
 
 logger = logging.getLogger(__name__)
 
@@ -44,14 +46,59 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
 
+_SEDE_LOCK = threading.Lock()
+_SEDE_ENGINES: dict[str, tuple[object, sessionmaker]] = {"CH": (engine, SessionLocal)}
+
+
+def _normalize_sede_id(sede_id: Optional[str]) -> str:
+    cod = (sede_id or "CH").strip().upper() or "CH"
+    return "CH" if cod == "ALL" else cod
+
+
+def _ensure_sede_schema(target_engine) -> None:
+    """Crea tablas base e índices idempotentes en la BD de una finca."""
+    from sqlalchemy import text
+    Base.metadata.create_all(bind=target_engine)
+    try:
+        with target_engine.begin() as conn:
+            res = conn.execute(text("PRAGMA table_info(sedes_config);")).fetchall()
+            cols = [r[1] for r in res]
+            if cols and "tipo_cultivo" not in cols:
+                conn.execute(text("ALTER TABLE sedes_config ADD COLUMN tipo_cultivo VARCHAR(30) NOT NULL DEFAULT 'ciclo_corto';"))
+    except Exception as exc:
+        logger.warning(f"Aviso migrando sedes_config.tipo_cultivo: {exc}")
+    init_phase3_tables(target_engine)
+    init_phase4_tables(target_engine)
+    init_ingestas_manifest_table(target_engine)
+
+
+def get_engine_for_sede(sede_id: Optional[str] = None):
+    """Retorna (engine, sessionmaker) aislado para la finca indicada."""
+    cod = _normalize_sede_id(sede_id)
+    with _SEDE_LOCK:
+        if cod in _SEDE_ENGINES:
+            return _SEDE_ENGINES[cod]
+        db_url = f"sqlite:///{get_sede_db_path(cod).as_posix()}"
+        eng = create_engine(
+            db_url,
+            connect_args={"check_same_thread": False, "timeout": 45},
+            poolclass=NullPool,
+        )
+        event.listen(eng, "connect", set_sqlite_pragma)
+        sm = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+        _SEDE_ENGINES[cod] = (eng, sm)
+    _ensure_sede_schema(eng)
+    return eng, sm
+
+
 @contextmanager
-def unit_of_work() -> Generator[Session, None, None]:
+def unit_of_work(sede_id: Optional[str] = None) -> Generator[Session, None, None]:
     """
-    PATRÓN UNIT OF WORK / TRANSACCIÓN ATÓMICA:
-    Garantiza cumplimiento ACID estricto. Si cualquier operación falla,
-    ejecuta rollback de inmediato, previene sesiones huérfanas y garantiza db.close().
+    PATRÓN UNIT OF WORK / TRANSACCIÓN ATÓMICA (Multi-BD por Finca):
+    Garantiza cumplimiento ACID estricto en la BD de la finca indicada.
     """
-    session: Session = SessionLocal()
+    _, sm = get_engine_for_sede(sede_id)
+    session: Session = sm()
     try:
         yield session
         session.commit()
@@ -62,17 +109,22 @@ def unit_of_work() -> Generator[Session, None, None]:
     finally:
         session.close()
 
-def get_db():
-    """Generador de sesión para FastAPI."""
-    with unit_of_work() as session:
+
+def get_db(request: Request = None, sede_id: Optional[str] = None):
+    """Generador de sesión para FastAPI con soporte multi-finca vía query ?sede_id= o header X-Sede-Id."""
+    resolved = sede_id
+    if not resolved and request is not None:
+        resolved = request.headers.get("X-Sede-Id")
+    with unit_of_work(resolved) as session:
         yield session
 
 
-def init_phase3_tables():
+def init_phase3_tables(target_engine=None):
     """
     Garantiza idempotencia absoluta creando las tablas e índices de Fase 3.0 Etapa 1
-    si aún no existen en data/planeacion.db.
+    si aún no existen en la BD indicada (por defecto data/planeacion.db).
     """
+    eng = target_engine or engine
     from sqlalchemy import text
     ddl = """
     CREATE TABLE IF NOT EXISTS recepcion_diaria_poscosecha (
@@ -165,7 +217,7 @@ def init_phase3_tables():
     );
     """
     try:
-        with engine.begin() as conn:
+        with eng.begin() as conn:
             for stmt in ddl.strip().split(';'):
                 s = stmt.strip()
                 if s:
@@ -176,7 +228,7 @@ def init_phase3_tables():
         logger.warning(f"Error verificando tablas de Fase 3: {e}")
 
 
-def init_phase4_tables():
+def init_phase4_tables(target_engine=None):
     """
     Garantiza idempotencia creando las tablas relacionales de Fase 4.0 Etapa 1:
     - ciclos_piloto
@@ -226,8 +278,9 @@ def init_phase4_tables():
         FOREIGN KEY (ciclo_id) REFERENCES ciclos_piloto(id) ON DELETE CASCADE
     );
     """
+    eng = target_engine or engine
     try:
-        with engine.begin() as conn:
+        with eng.begin() as conn:
             for stmt in ddl_f4.strip().split(';'):
                 s = stmt.strip()
                 if s:
@@ -253,8 +306,9 @@ def init_phase4_tables():
     except Exception as e:
         logger.warning(f"Error verificando tablas de Fase 4: {e}")
 
-def init_ingestas_manifest_table():
+def init_ingestas_manifest_table(target_engine=None):
     """Garantiza idempotencia creando la tabla de auditoría e idempotencia ingestas_manifest."""
+    eng = target_engine or engine
     from sqlalchemy import text
     ddl_manifest = """
     CREATE TABLE IF NOT EXISTS ingestas_manifest (
@@ -269,7 +323,7 @@ def init_ingestas_manifest_table():
     CREATE INDEX IF NOT EXISTS idx_ingestas_manifest_mod_sha ON ingestas_manifest(modulo, sha256);
     """
     try:
-        with engine.begin() as conn:
+        with eng.begin() as conn:
             for stmt in ddl_manifest.strip().split(';'):
                 s = stmt.strip()
                 if s:
@@ -353,6 +407,7 @@ def obtener_ultima_ingesta_manifest(modulo: str) -> dict | None:
 
 
 # Asegurar tablas al iniciar el módulo
+_ensure_sede_schema(engine)
 init_phase3_tables()
 init_phase4_tables()
 init_ingestas_manifest_table()
