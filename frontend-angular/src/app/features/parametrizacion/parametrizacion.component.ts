@@ -221,7 +221,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 @if (d.actor_is_super) {
                   <button type="button" class="apex-btn" (click)="showNewSede.set(!showNewSede())">+ Nueva Sede</button>
                 }
-                <button type="button" class="apex-btn primary" (click)="guardarInfraestructura()">Guardar Infraestructura y Capacidad</button>
+                <button type="button" class="apex-btn primary" (click)="guardarInfraestructura()">Guardar</button>
               </div>
             </div>
             @if (d.actor_is_super && showNewSede()) {
