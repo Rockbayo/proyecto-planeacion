@@ -43,7 +43,7 @@ router = APIRouter()
 
 _M02_AUTO_CAL_PENDING = {"piloto": False, "recepcion": False}
 _M02_LAST_CAL_FINGERPRINT: Optional[tuple] = None
-_DASHBOARD_BASE_CACHE: dict[tuple[str, int], tuple[float, dict]] = {}
+_DASHBOARD_BASE_CACHE: dict[tuple[str, str, int], tuple[float, dict]] = {}
 _DASHBOARD_CACHE_LOCK = threading.Lock()
 _DASHBOARD_CACHE_TTL_SEC = 120.0
 _M02_BASE_CACHE: dict[str, tuple[float, dict]] = {}
@@ -66,7 +66,8 @@ def limpiar_cache_m02_m03() -> None:
 
 def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session) -> dict:
     """Calcula o reutiliza desde caché TTL la proyección base (52/55 sem) del Dashboard."""
-    key = (str(sede_id or "CH"), int(horizonte))
+    from app.core.database import db_sede_key
+    key = (db_sede_key(db), str(sede_id or "CH"), int(horizonte))
     now = time.monotonic()
     with _DASHBOARD_CACHE_LOCK:
         hit = _DASHBOARD_BASE_CACHE.get(key)
@@ -902,7 +903,8 @@ def _generar_plano_camas_piloto(
 
 def _obtener_m02_base(sede_id: str, db: Session) -> dict:
     """Calcula o reutiliza desde caché TTL la telemetría y datalake base de M02."""
-    key = str(sede_id or "CH")
+    from app.core.database import db_sede_key
+    key = f"{db_sede_key(db)}:{sede_id or 'CH'}"
     now = time.monotonic()
     with _M02_M03_CACHE_LOCK:
         hit = _M02_BASE_CACHE.get(key)
@@ -1260,7 +1262,8 @@ def _clasificar_cobertura_ibcs(cob: float) -> tuple[str, str, str]:
 
 def _obtener_m03_base(db: Session) -> dict:
     """Calcula o reutiliza desde caché TTL el forecast 52w, plan aprobado y gobernanza de M03."""
-    key = "default"
+    from app.core.database import db_sede_key
+    key = f"{db_sede_key(db)}:default"
     now = time.monotonic()
     with _M02_M03_CACHE_LOCK:
         hit = _M03_BASE_CACHE.get(key)

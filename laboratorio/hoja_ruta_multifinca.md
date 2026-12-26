@@ -2,7 +2,7 @@
 
 - **Fecha:** 2026-12-24
 - **Rama base:** `lab/prod-sop`
-- **Estado:** Solo contexto y diseño (sin implementación iniciada).
+- **Estado:** Fases 1 y 2 implementadas (Multi-BD aislada + Cachés TTL particionadas por `sede_id`). Pendiente: Fase 3 (adaptación UI/motor `perenne` y vista consolidada `ALL`).
 - **Principio rector:** **Cada finca tiene su propia base de datos SQLite** (`data/fincas/<SEDE>/planeacion.db`), porque manejan productos diferentes, variedades distintas y lógicas agronómicas diferentes (cultivos de **ciclo corto** vs. cultivos **perennes**).
 
 ---

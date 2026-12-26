@@ -730,25 +730,23 @@ def consultar_camas_disponibles_campo(semana_siembra: str, db: Session = None, r
     Permite validar si hay espacio libre para siembras adicionales o absorción de excedentes
     respetando el techo máximo de 1,128 camas comerciales post-reducción (S202648, incl. Bloque 07) o 1,168 pre-reducción.
     """
-    global _CACHE_OCUPACION_DICT
+    from app.core.database import db_sede_key, SessionLocal
     sem_str = str(semana_siembra).strip().replace("S", "")
     sem_int = int(sem_str) if sem_str.isdigit() else 202640
     techo_camas = CAMAS_COMERCIALES_REDUCIDAS if sem_int >= SEMANA_CORTE_REDUCCION_AREA else CAMAS_COMERCIALES_TOTALES
 
-    if refrescar_cache or not _CACHE_OCUPACION_DICT:
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    sede_key = db_sede_key(db)
+    sede_cache = _CACHE_OCUPACION_DICT.get(sede_key)
+
+    if refrescar_cache or not sede_cache:
         try:
-            close_db = False
-            if db is None:
-                from app.core.database import SessionLocal
-                db = SessionLocal()
-                close_db = True
-            try:
-                df_sem, _ = calcular_ocupacion_semanal_52w(db)
-            finally:
-                if close_db and db:
-                    db.close()
+            df_sem, _ = calcular_ocupacion_semanal_52w(db)
             if not df_sem.empty:
-                _CACHE_OCUPACION_DICT = {
+                sede_cache = {
                     str(r['Semana']).strip(): {
                         'camas_ocupadas': float(r['Camas_Ocupadas']),
                         'camas_libres': float(r['Camas_Libres']),
@@ -757,11 +755,16 @@ def consultar_camas_disponibles_campo(semana_siembra: str, db: Session = None, r
                     }
                     for _, r in df_sem.iterrows()
                 }
+                _CACHE_OCUPACION_DICT[sede_key] = sede_cache
+            else:
+                sede_cache = {}
         except Exception as e:
             logger.error(f"Error consultando ocupación de campo: {e}")
-            _CACHE_OCUPACION_DICT = {}
+            sede_cache = {}
+    if close_db and db:
+        db.close()
 
-    info = _CACHE_OCUPACION_DICT.get(sem_str)
+    info = (sede_cache or {}).get(sem_str)
     if info:
         c_ocup = info['camas_ocupadas']
         c_lib = max(0.0, round(techo_camas - c_ocup, 1))

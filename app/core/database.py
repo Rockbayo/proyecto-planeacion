@@ -178,6 +178,18 @@ def unit_of_work(sede_id: Optional[str] = None) -> Generator[Session, None, None
         reset_active_sede_id(tok)
 
 
+def db_sede_key(db: Optional[Session]) -> str:
+    """Identificador estable de la BD SQLite vinculada a la sesión (aislamiento de caché multi-finca)."""
+    if db is None:
+        return "CH"
+    try:
+        bind = db.get_bind()
+        url_str = str(getattr(bind, "url", "") or "")
+        return url_str or "CH"
+    except Exception:
+        return "CH"
+
+
 def get_db(request: Request = None, sede_id: Optional[str] = None):
     """Generador de sesión para FastAPI con soporte multi-finca vía query ?sede_id= o header X-Sede-Id."""
     resolved = sede_id

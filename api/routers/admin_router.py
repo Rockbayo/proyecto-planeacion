@@ -29,7 +29,7 @@ from api.deps import (
 
 router = APIRouter()
 
-_PARAMETRIZACION_CACHE: dict[tuple[str, str], tuple[float, dict]] = {}
+_PARAMETRIZACION_CACHE: dict[tuple[str, str, str], tuple[float, dict]] = {}
 _USUARIOS_CACHE: dict[str, tuple[float, dict]] = {}
 _ADMIN_LOCK = threading.Lock()
 _ADMIN_TTL_SEC = 120.0
@@ -52,9 +52,10 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         HistoricoCurva, EjecucionEnraizamiento, AuditoriaEventoSOP, RolPermiso,
     )
 
+    from app.core.database import db_sede_key
     actor_name = str(_current_actor()[0] or "")
     sede_key = (sede or "").strip().upper()
-    cache_key = (sede_key, actor_name)
+    cache_key = (db_sede_key(db), sede_key, actor_name)
     now = time.monotonic()
     with _ADMIN_LOCK:
         hit = _PARAMETRIZACION_CACHE.get(cache_key)
@@ -726,10 +727,12 @@ def get_usuarios_rbac(db: Session = Depends(get_db)):
     from app.core.auth import ALL_SOP_MODULES
     from app.models.config_models import SedeConfig
 
+    from app.core.database import db_sede_key
     actor_name = str(_current_actor()[0] or "")
+    ukey = f"{db_sede_key(db)}:{actor_name}"
     now = time.monotonic()
     with _ADMIN_LOCK:
-        hit = _USUARIOS_CACHE.get(actor_name)
+        hit = _USUARIOS_CACHE.get(ukey)
         if hit and (now - hit[0]) < _USUARIOS_TTL_SEC:
             return hit[1]
 
@@ -807,7 +810,7 @@ def get_usuarios_rbac(db: Session = Depends(get_db)):
         "auditoria": auditoria,
     })
     with _ADMIN_LOCK:
-        _USUARIOS_CACHE[actor_name] = (time.monotonic(), payload)
+        _USUARIOS_CACHE[ukey] = (time.monotonic(), payload)
     return payload
 
 

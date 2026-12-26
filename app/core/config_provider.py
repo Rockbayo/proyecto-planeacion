@@ -28,8 +28,13 @@ COLORES_ESPECIES_DEFAULT = {
     "Daisy": "#0D9488"
 }
 
+<<<<<<< HEAD
 # Cache en memoria particionada por sede_id
 _CONFIG_CACHE: Dict[str, "GlobalConfig"] = {}
+=======
+# Cache en memoria singleton
+_CONFIG_CACHE: dict[str, "GlobalConfig"] = {}
+>>>>>>> 83a31f3 (feat(multifinca): phase 2 partition all TTL caches and config_provider by sede DB)
 
 
 @dataclass
@@ -477,23 +482,30 @@ _CONFIG_LOCK = threading.RLock()
 
 def get_config(db: Optional[Session] = None) -> GlobalConfig:
     """
-    Retorna el objeto GlobalConfig cacheado en memoria por sede (< 1ms).
-    Si no existe o fue invalidado, lo consulta en SQLite de la finca activa.
+    Retorna el objeto GlobalConfig cacheado en memoria por BD/finca (< 1ms).
+    Si no existe o fue invalidado, lo consulta en SQLite (creando tablas y seed si es necesario).
     """
-    sede_key = get_active_sede_id()
+    from app.core.database import SessionLocal, db_sede_key
 
     with _CONFIG_LOCK:
-        cached = _CONFIG_CACHE.get(sede_key)
-        if cached is not None:
-            return cached
-
-        target_engine, sm = get_engine_for_sede(sede_key)
-        Base.metadata.create_all(bind=target_engine)
-
         owns_db = False
         if db is None:
-            db = sm()
+            db = SessionLocal()
             owns_db = True
+
+        ckey = db_sede_key(db)
+        if ckey in _CONFIG_CACHE:
+            if owns_db:
+                db.close()
+            return _CONFIG_CACHE[ckey]
+
+        if owns_db:
+            init_config_tables()
+        else:
+            try:
+                Base.metadata.create_all(bind=db.get_bind())
+            except Exception:
+                pass
 
         try:
             # Verificar si se necesita poblar con datos por defecto
@@ -522,13 +534,18 @@ def get_config(db: Optional[Session] = None) -> GlobalConfig:
                 especies=especies_dict,
                 gobernanza=gob_row
             )
+<<<<<<< HEAD
             _CONFIG_CACHE[sede_key] = cfg
+=======
+            _CONFIG_CACHE[ckey] = cfg
+>>>>>>> 83a31f3 (feat(multifinca): phase 2 partition all TTL caches and config_provider by sede DB)
             return cfg
         finally:
             if owns_db:
                 db.close()
 
 
+<<<<<<< HEAD
 def invalidate_config_cache(sede_id: Optional[str] = None):
     """Limpia el caché en memoria (de una sede o de todas) para forzar recarga inmediata."""
     with _CONFIG_LOCK:
@@ -536,4 +553,10 @@ def invalidate_config_cache(sede_id: Optional[str] = None):
             _CONFIG_CACHE.pop(sede_id.strip().upper(), None)
         else:
             _CONFIG_CACHE.clear()
+=======
+def invalidate_config_cache():
+    """Limpia el caché en memoria para forzar recarga inmediata de la base de datos."""
+    with _CONFIG_LOCK:
+        _CONFIG_CACHE.clear()
+>>>>>>> 83a31f3 (feat(multifinca): phase 2 partition all TTL caches and config_provider by sede DB)
     logger.info("Cache de configuración global invalidado.")

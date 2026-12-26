@@ -33,8 +33,8 @@ router = APIRouter()
 _ACTAS_PLAN_CACHE: dict[str, tuple[float, dict]] = {}
 _ACTAS_PLAN_TTL_SEC = 1800.0
 _ACTAS_DATA_CACHE: dict[str, tuple[float, dict]] = {}
-_CORTE_DIARIO_CACHE: dict[tuple[str, str, str], tuple[float, dict]] = {}
-_CURVAS_CACHE: dict[tuple[str, str, str, str], tuple[float, dict]] = {}
+_CORTE_DIARIO_CACHE: dict[tuple[str, str, str, str], tuple[float, dict]] = {}
+_CURVAS_CACHE: dict[tuple[str, str, str, str, str], tuple[float, dict]] = {}
 _CCA_LOCK = threading.Lock()
 _CCA_TTL_SEC = 120.0
 
@@ -104,8 +104,9 @@ def get_corte_diario(
         obtener_info_temporada,
     )
 
+    from app.core.database import db_sede_key
     festivos_key = (festivos or "").strip() if festivos is not None else "__default__"
-    cache_key = (str(semana or ""), str(modo), festivos_key)
+    cache_key = (db_sede_key(db), str(semana or ""), str(modo), festivos_key)
     now = time.monotonic()
     with _CCA_LOCK:
         hit = _CORTE_DIARIO_CACHE.get(cache_key)
@@ -239,7 +240,8 @@ def get_curvas(
     from app.services.variedades_inv_service import obtener_sabanas_labores_semanales
     from app.services.capacidad_finita_service import DIAS_PREPARACION_CAMA
 
-    ckey = (str(flor or ""), str(q or ""), str(sem_desde or ""), str(sem_hasta or ""))
+    from app.core.database import db_sede_key
+    ckey = (db_sede_key(db), str(flor or ""), str(q or ""), str(sem_desde or ""), str(sem_hasta or ""))
     now = time.monotonic()
     with _CCA_LOCK:
         hit = _CURVAS_CACHE.get(ckey)
@@ -594,9 +596,11 @@ def get_actas(db: Session = Depends(get_db)):
     from app.services.enraizamiento_service import clasificar_temporada_semana
     from app.services.produccion_service import obtener_resumen_plan_vigente
 
+    from app.core.database import db_sede_key
+    akey = f"{db_sede_key(db)}:summary"
     now = time.monotonic()
     with _CCA_LOCK:
-        hit = _ACTAS_DATA_CACHE.get("summary")
+        hit = _ACTAS_DATA_CACHE.get(akey)
         if hit and (now - hit[0]) < _CCA_TTL_SEC:
             return hit[1]
 
@@ -724,7 +728,7 @@ def get_actas(db: Session = Depends(get_db)):
         },
     })
     with _CCA_LOCK:
-        _ACTAS_DATA_CACHE["summary"] = (time.monotonic(), payload)
+        _ACTAS_DATA_CACHE[akey] = (time.monotonic(), payload)
     return payload
 
 

@@ -96,9 +96,11 @@ def _obtener_meta_siembra() -> dict:
 
 def obtener_capacidad_base(db: Session) -> dict:
     """Calcula o reutiliza desde caché TTL el snapshot completo de capacidad y ocupación."""
+    from app.core.database import db_sede_key
+    ckey = f"{db_sede_key(db)}:base"
     now = time.monotonic()
     with _CAPACIDAD_LOCK:
-        hit = _CAPACIDAD_CACHE.get("base")
+        hit = _CAPACIDAD_CACHE.get(ckey)
         if hit and (now - hit[0]) < _CAPACIDAD_TTL_SEC:
             return hit[1]
 
@@ -257,7 +259,7 @@ def obtener_capacidad_base(db: Session) -> dict:
         "df_maestro": df_maestro,
     }
     with _CAPACIDAD_LOCK:
-        _CAPACIDAD_CACHE["base"] = (time.monotonic(), base)
+        _CAPACIDAD_CACHE[ckey] = (time.monotonic(), base)
     return base
 
 
@@ -306,14 +308,16 @@ def _fecha_iso(val: Any) -> str:
 
 
 def _obtener_todas_cedulas(db: Session) -> list[dict]:
+    from app.core.database import db_sede_key
+    ckey = f"{db_sede_key(db)}:all"
     now = time.monotonic()
     with _CAPACIDAD_LOCK:
-        hit_ced = _CEDULAS_CACHE.get("all")
+        hit_ced = _CEDULAS_CACHE.get(ckey)
         if hit_ced and (now - hit_ced[0]) < _CAPACIDAD_TTL_SEC:
             return hit_ced[1]
     todas = obtener_cedulas_inventario_vivo(db)
     with _CAPACIDAD_LOCK:
-        _CEDULAS_CACHE["all"] = (time.monotonic(), todas)
+        _CEDULAS_CACHE[ckey] = (time.monotonic(), todas)
     return todas
 
 
