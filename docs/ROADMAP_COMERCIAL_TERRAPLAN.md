@@ -1,6 +1,7 @@
 # Roadmap Estratégico — Evolución Comercial de TerraPlan S&OP
 
-> **Objetivo:** Convertir la plataforma en una solución S&OP agrícola integral, independiente de sistemas heredados externos y adaptable a cualquier cultivo y tamaño de operación.
+> **Objetivo:** Convertir la plataforma en una solución S&OP agrícola integral, independiente de sistemas heredados externos y adaptable a cualquier cultivo y tamaño de operación.  
+> **Freno de alcance:** Este documento es **exclusivamente un backlog de visión futura**. **PROHIBIDO** implementar cualquiera de estas fases sin instrucción explícita y puntual del usuario para cada módulo.
 
 ---
 
