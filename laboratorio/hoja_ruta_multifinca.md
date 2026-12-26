@@ -2,7 +2,7 @@
 
 - **Fecha:** 2026-12-24
 - **Rama base:** `lab/prod-sop`
-- **Estado:** Fases 1, 2 y 3 implementadas (Multi-BD aislada + Cachés TTL particionadas + `finca_grupo` / `mixto` / `EspecieCultivoConfig.tipo_ciclo` + `/api/cluster/resumen` + adaptación UI). Pendiente: revisión de auditoría.
+- **Estado:** Fases 1–4 implementadas (Multi-BD aislada + Cachés TTL particionadas + `finca_grupo`/`mixto`/perenne + `/api/cluster/resumen` + desacoplamiento de Bloque 07, bajas `CH`, `dias_preparacion_cama` por especie, temporadas desde BD y fallback `Novelty`). Pendiente: revisión de auditoría.
 - **Principio rector:** **Cada finca tiene su propia base de datos SQLite** (`data/fincas/<SEDE>/planeacion.db`), porque manejan productos diferentes, variedades distintas y lógicas agronómicas diferentes (cultivos de **ciclo corto** vs. cultivos **perennes**).
 
 ---

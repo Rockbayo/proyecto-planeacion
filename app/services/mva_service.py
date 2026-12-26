@@ -207,7 +207,7 @@ def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None
         fecha_inicio_cosecha = fecha_siembra + timedelta(days=dia_inicio)
 
         var_obj = var_dict.get(var_norm)
-        flor_val = var_obj.flor if (var_obj and var_obj.flor) else (row[idx_flor] if idx_flor is not None else 'Novelty')
+        flor_val = var_obj.flor if (var_obj and var_obj.flor) else (row[idx_flor] if idx_flor is not None else 'General')
         color_val = var_obj.color if (var_obj and var_obj.color) else (row[idx_color] if idx_color is not None else 'Mix')
         key = (flor_val, color_val, var_orig)
 

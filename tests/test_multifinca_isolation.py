@@ -60,6 +60,23 @@ def test_multifinca_isolated_sqlite_dbs_and_caches(tmp_path: Path, monkeypatch):
             assert curvas_ch["total_catalogo"] != 1 or any(
                 x["nombre"] != "VAINILLA_TEST_ISO" for x in curvas_ch["catalogo"]
             )
+
+            # Fase 4: Verificar desacoplamiento de Bloque 07 / bajas de CH en finca nueva
+            from app.services.ocupacion_service import inicializar_o_cargar_capacidad
+            from app.services.capacidad_service import obtener_capacidad_base
+            s_f2 = f2_db.query(SedeConfig).filter(SedeConfig.codigo == sede_test).first()
+            s_f2.camas_comerciales_actual = 500.0
+            s_f2.camas_comerciales_reducida = 500.0
+            s_f2.area_productiva_actual_m2 = 25000.0
+            s_f2.area_productiva_reducida_m2 = 25000.0
+            f2_db.flush()
+            invalidate_config_cache(sede_test)
+            df_blq_f2 = inicializar_o_cargar_capacidad(f2_db)
+            assert int(df_blq_f2["camas"].sum()) == 500
+            assert "07" not in df_blq_f2["bloque"].astype(str).tolist()
+            cap_f2 = obtener_capacidad_base(f2_db)
+            assert "07" not in cap_f2["censo_bloques"]["Bloque"].astype(str).tolist()
+            assert cap_f2["censo_totales"]["capacidad"] == 500
     finally:
         invalidate_config_cache()
         db_mod._SEDE_ENGINES.pop(sede_test, None)

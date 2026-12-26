@@ -180,7 +180,7 @@ def inicializar_o_cargar_capacidad(db: Session) -> pd.DataFrame:
 
     # 1. Consulta directa a SQLite: Si la tabla ya cuenta con registros, retorna sin leer archivos planos
     registros_db = db.query(CapacidadBloque).all()
-    if registros_db and len(registros_db) >= 7:
+    if registros_db:
         return pd.DataFrame([
             {
                 'bloque': cb.bloque,
@@ -193,6 +193,35 @@ def inicializar_o_cargar_capacidad(db: Session) -> pd.DataFrame:
             }
             for cb in registros_db
         ])
+
+    # Para sedes nuevas (distintas a CH), derivar e inicializar bloque base desde su propia SedeConfig
+    sede_cfg = get_config(db).get_sede()
+    sede_cod = str(getattr(sede_cfg, "codigo", "CH") or "CH").strip().upper()
+    if sede_cod != "CH":
+        camas_s = int(round(float(getattr(sede_cfg, "camas_comerciales_actual", 0) or 0)))
+        area_s = float(getattr(sede_cfg, "area_productiva_actual_m2", 0) or 0.0)
+        if camas_s <= 0:
+            return pd.DataFrame(columns=['bloque', 'naves', 'camas', 'area_bruta_m2', 'area_productiva_m2', 'es_comercial', 'observaciones'])
+        cb_init = CapacidadBloque(
+            bloque='01',
+            naves=max(1, camas_s // 8),
+            camas=camas_s,
+            area_bruta_m2=area_s,
+            area_productiva_m2=area_s,
+            es_comercial=True,
+            observaciones=f'Capacidad base {sede_cod}',
+        )
+        db.add(cb_init)
+        db.flush()
+        return pd.DataFrame([{
+            'bloque': cb_init.bloque,
+            'naves': cb_init.naves,
+            'camas': cb_init.camas,
+            'area_bruta_m2': cb_init.area_bruta_m2,
+            'area_productiva_m2': cb_init.area_productiva_m2,
+            'es_comercial': cb_init.es_comercial,
+            'observaciones': cb_init.observaciones,
+        }])
 
     datos_default = [
         {"bloque": "INV", "naves": 8, "camas": 48, "area_bruta_m2": 2835.024, "es_comercial": False, "obs": "Investigación / I+D"},
@@ -575,12 +604,19 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
 
     try:
         from app.services.corte_service import cargar_config_temporadas
-        saved_seasons_cache = cargar_config_temporadas()
+        saved_seasons_cache = cargar_config_temporadas(db=db)
     except Exception:
         saved_seasons_cache = None
 
     def clasificar_temporada(sem_int):
         return clasificar_temporada_oficial_sop(sem_int, saved_seasons_cache)
+
+    _s_cfg = get_config(db).get_sede()
+    _s_corte = int(getattr(_s_cfg, "semana_corte_reduccion", SEMANA_CORTE_REDUCCION_AREA) or SEMANA_CORTE_REDUCCION_AREA)
+    _s_cam_act = float(getattr(_s_cfg, "camas_comerciales_actual", CAMAS_COMERCIALES_TOTALES) or CAMAS_COMERCIALES_TOTALES)
+    _s_cam_red = float(getattr(_s_cfg, "camas_comerciales_reducida", _s_cam_act) or _s_cam_act)
+    _s_area_act = float(getattr(_s_cfg, "area_productiva_actual_m2", AREA_PRODUCTIVA_ACTUAL_M2) or AREA_PRODUCTIVA_ACTUAL_M2)
+    _s_area_red = float(getattr(_s_cfg, "area_productiva_reducida_m2", _s_area_act) or _s_area_act)
 
     for sem in sorted(semanas_lista):
         info = ocupacion_matrix[sem]
@@ -595,19 +631,19 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         sem_int = int(sem) if sem.isdigit() else 202640
         temp = clasificar_temporada(sem_int)
 
-        if sem_int < SEMANA_CORTE_REDUCCION_AREA:
-            area_cap_sem = AREA_PRODUCTIVA_ACTUAL_M2
-            camas_cap_sem = CAMAS_COMERCIALES_TOTALES
-            regimen_area = "Base Actual (64,878 m² - 1,168 camas)"
+        if sem_int < _s_corte or abs(_s_cam_act - _s_cam_red) < 0.5:
+            area_cap_sem = _s_area_act
+            camas_cap_sem = _s_cam_act
+            regimen_area = f"Base Actual ({int(round(_s_area_act)):,} m² - {int(round(_s_cam_act)):,} camas)"
         else:
-            area_cap_sem = AREA_PRODUCTIVA_REDUCIDA_M2
-            camas_cap_sem = CAMAS_COMERCIALES_REDUCIDAS
-            regimen_area = "Base Operativa (62,212 m² - 1,128 camas incl. Bloque 07)"
+            area_cap_sem = _s_area_red
+            camas_cap_sem = _s_cam_red
+            regimen_area = f"Base Operativa ({int(round(_s_area_red)):,} m² - {int(round(_s_cam_red)):,} camas)"
 
-        m2_cama_sem = area_cap_sem / camas_cap_sem
+        m2_cama_sem = (area_cap_sem / camas_cap_sem) if camas_cap_sem > 0 else 0.0
 
-        # Métricas del Plan Original (Base 64,878 m2 / 1,168 camas)
-        pct_orig = round((camas_tot_orig / CAMAS_COMERCIALES_TOTALES) * 100.0, 1)
+        # Métricas del Plan Original
+        pct_orig = round((camas_tot_orig / _s_cam_act) * 100.0, 1) if _s_cam_act > 0 else 0.0
 
         # Métricas del Plan Ajustado al régimen vigente de la semana (sin ocultar sobrecupo)
         c_adj_real = round(camas_tot_adj, 1)
@@ -733,12 +769,17 @@ def consultar_camas_disponibles_campo(semana_siembra: str, db: Session = None, r
     from app.core.database import db_sede_key, SessionLocal
     sem_str = str(semana_siembra).strip().replace("S", "")
     sem_int = int(sem_str) if sem_str.isdigit() else 202640
-    techo_camas = CAMAS_COMERCIALES_REDUCIDAS if sem_int >= SEMANA_CORTE_REDUCCION_AREA else CAMAS_COMERCIALES_TOTALES
 
     close_db = False
     if db is None:
         db = SessionLocal()
         close_db = True
+    _s_cfg = get_config(db).get_sede()
+    _s_corte = int(getattr(_s_cfg, "semana_corte_reduccion", SEMANA_CORTE_REDUCCION_AREA) or SEMANA_CORTE_REDUCCION_AREA)
+    _s_cam_act = float(getattr(_s_cfg, "camas_comerciales_actual", CAMAS_COMERCIALES_TOTALES) or CAMAS_COMERCIALES_TOTALES)
+    _s_cam_red = float(getattr(_s_cfg, "camas_comerciales_reducida", _s_cam_act) or _s_cam_act)
+    techo_camas = _s_cam_red if sem_int >= _s_corte else _s_cam_act
+
     sede_key = db_sede_key(db)
     sede_cache = _CACHE_OCUPACION_DICT.get(sede_key)
 
@@ -993,6 +1034,36 @@ def inicializar_o_generar_maestro_camas(db: Session = None, forzar: bool = False
         if forzar and existente > 0:
             db.query(MaestroCamaFisica).delete()
             db.commit()
+
+        sede_cfg = get_config(db).get_sede()
+        sede_cod = str(getattr(sede_cfg, "codigo", "CH") or "CH").strip().upper()
+        if sede_cod != "CH":
+            camas_tot = int(round(float(getattr(sede_cfg, "camas_comerciales_actual", 0) or 0)))
+            area_tot = float(getattr(sede_cfg, "area_productiva_actual_m2", 0) or 0.0)
+            area_cama = round(area_tot / camas_tot, 3) if (camas_tot > 0 and area_tot > 0) else 36.0
+            registros = []
+            for idx in range(camas_tot):
+                nave_num = (idx // 8) + 1
+                pos = idx % 8
+                lado = "A" if pos < 4 else "B"
+                cama_num = pos + 1
+                cama_str = f"{cama_num:02d}"
+                nave_str = f"{nave_num:02d}"
+                registros.append(MaestroCamaFisica(
+                    sede=sede_cod,
+                    bloque="01",
+                    nave=nave_str,
+                    lado=lado,
+                    cama=cama_str,
+                    cama_id=f"01-{nave_str}-{lado}-{cama_str}",
+                    area_m2=area_cama,
+                    activa=True,
+                    semana_baja=None,
+                ))
+            if registros:
+                db.bulk_save_objects(registros)
+                db.commit()
+            return {"status": "ok", "total": len(registros), "generadas": len(registros)}
 
         # Consultar áreas reales promedio o puntuales de siembra activa si existen en `camas_fisicas`
         registros = []
