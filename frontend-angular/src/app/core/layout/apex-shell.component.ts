@@ -11,8 +11,8 @@ import { ToastHostComponent } from '../../shared/toast/toast-host.component';
 
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Balance S&OP, ocupación y temporadas' },
-  'balance-sop': { title: 'Balance Oferta vs Plan de Producción', subtitle: 'Proyección biológica en 3 tramos, matriz por variedad, brechas (SKU) y plantillas PER13 / PER52' },
-  'precision-calibracion': { title: 'Calibración & Precisión', subtitle: 'WAPE vigente por tipo de flor (meta S&OP ≤ 20,0%), telemetría GDD e ingesta por cama' },
+  'balance-sop': { title: 'Balance Oferta vs Plan de Producción', subtitle: 'Proyección en 3 tramos, matriz por variedad y brechas semanales' },
+  'precision-calibracion': { title: 'Calibración & Precisión', subtitle: 'WAPE vigente por producto / cultivo (meta S&OP ≤ 20,0%), telemetría GDD e ingesta por cama' },
   'capacidad-ocupacion': { title: 'Capacidad & Ocupación', subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual' },
   'enraizamiento': { title: 'Enraizamiento', subtitle: 'Control semanal de recepción, plano operativo, clavado real y trasplante' },
   'pedido-mva': { title: 'Abastecimiento MVA', subtitle: 'Gestión de pedidos firmes (+24 sem), ajustes reactivos y conciliación S&OP' },
