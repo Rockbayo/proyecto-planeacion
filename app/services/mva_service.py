@@ -950,13 +950,14 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     from app.models.models import Variedad, Siembra, EstadoSiembra
     from app.services.database_sync_service import obtener_ejecucion_enraizamiento_df
 
+    from app.core.database import db_sede_key
     hoy = date.today()
     total_sems = horizonte_semanas if horizonte_semanas else 52
     try:
         params_key = json.dumps(params_por_flor, sort_keys=True) if params_por_flor else None
     except Exception:
         params_key = str(params_por_flor)
-    cache_key = (alpha, num_ciclos, params_key, total_sems, bool(usar_ajuste_gdd), hoy.isoformat())
+    cache_key = (db_sede_key(db), alpha, num_ciclos, params_key, total_sems, bool(usar_ajuste_gdd), hoy.isoformat())
     cached_df = _CACHE_FORECAST_3_TRAMOS.get(cache_key)
     if cached_df is not None:
         df_copy = cached_df.copy(deep=True)

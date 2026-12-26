@@ -29,7 +29,7 @@ COLORES_ESPECIES_DEFAULT = {
 }
 
 # Cache en memoria singleton
-_CONFIG_CACHE: Optional["GlobalConfig"] = None
+_CONFIG_CACHE: dict[str, "GlobalConfig"] = {}
 
 
 @dataclass
@@ -477,21 +477,30 @@ _CONFIG_LOCK = threading.RLock()
 
 def get_config(db: Optional[Session] = None) -> GlobalConfig:
     """
-    Retorna el objeto GlobalConfig cacheado en memoria de alta velocidad (< 1ms).
+    Retorna el objeto GlobalConfig cacheado en memoria por BD/finca (< 1ms).
     Si no existe o fue invalidado, lo consulta en SQLite (creando tablas y seed si es necesario).
     """
-    global _CONFIG_CACHE
+    from app.core.database import db_sede_key
 
     with _CONFIG_LOCK:
-        if _CONFIG_CACHE is not None:
-            return _CONFIG_CACHE
-
-        init_config_tables()
-
         owns_db = False
         if db is None:
             db = SessionLocal()
             owns_db = True
+
+        ckey = db_sede_key(db)
+        if ckey in _CONFIG_CACHE:
+            if owns_db:
+                db.close()
+            return _CONFIG_CACHE[ckey]
+
+        if owns_db:
+            init_config_tables()
+        else:
+            try:
+                Base.metadata.create_all(bind=db.get_bind())
+            except Exception:
+                pass
 
         try:
             # Verificar si se necesita poblar con datos por defecto
@@ -514,13 +523,14 @@ def get_config(db: Optional[Session] = None) -> GlobalConfig:
                     _ = obj.__dict__
             db.expunge_all()
 
-            _CONFIG_CACHE = GlobalConfig(
+            cfg = GlobalConfig(
                 brand=brand_row,
                 sedes=sedes_dict,
                 especies=especies_dict,
                 gobernanza=gob_row
             )
-            return _CONFIG_CACHE
+            _CONFIG_CACHE[ckey] = cfg
+            return cfg
         finally:
             if owns_db:
                 db.close()
@@ -528,7 +538,6 @@ def get_config(db: Optional[Session] = None) -> GlobalConfig:
 
 def invalidate_config_cache():
     """Limpia el caché en memoria para forzar recarga inmediata de la base de datos."""
-    global _CONFIG_CACHE
     with _CONFIG_LOCK:
-        _CONFIG_CACHE = None
+        _CONFIG_CACHE.clear()
     logger.info("Cache de configuración global invalidado.")

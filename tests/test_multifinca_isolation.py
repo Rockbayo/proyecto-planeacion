@@ -1,17 +1,18 @@
 """
-Pruebas de aislamiento Multi-BD por Finca (Fase 1 Multi-Finca).
-Verifica que cada finca (CH vs F2) opere sobre su propia base SQLite aislada.
+Pruebas de aislamiento Multi-BD y Cachés TTL por Finca (Fases 1 y 2 Multi-Finca).
+Verifica que cada finca (CH vs F2) opere sobre su propia base SQLite y cachés TTL aisladas.
 """
 from __future__ import annotations
 
 from pathlib import Path
 from app.core import database as db_mod
+from app.core.config_provider import get_config, invalidate_config_cache
 from app.core.paths import get_sede_db_path
-from app.models.config_models import SedeConfig
+from app.models.config_models import SedeConfig, TenantBrandConfig
 from app.models.models import Variedad
 
 
-def test_multifinca_isolated_sqlite_dbs(tmp_path: Path, monkeypatch):
+def test_multifinca_isolated_sqlite_dbs_and_caches(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("SOP_DATA_DIR", str(tmp_path))
 
     p_ch = get_sede_db_path("CH")
@@ -20,27 +21,39 @@ def test_multifinca_isolated_sqlite_dbs(tmp_path: Path, monkeypatch):
     assert p_f2 == tmp_path / "fincas" / "F2" / "planeacion.db"
     assert p_ch != p_f2
 
-    # Limpiar cache de engines solo para la sede sintética F2_TEST
     sede_test = "F2_TEST"
     p_test = get_sede_db_path(sede_test)
     assert p_test == tmp_path / "fincas" / sede_test / "planeacion.db"
 
+    invalidate_config_cache()
     try:
         with db_mod.unit_of_work(sede_test) as f2_db:
             f2_db.add(SedeConfig(codigo=sede_test, nombre="Finca Perenne Test", tipo_cultivo="perenne"))
-            f2_db.add(Variedad(nombre="VAINILLA_TEST_ISO", flor="Vainilla", color="Verde", activo=True))
+            f2_db.add(TenantBrandConfig(nombre_comercial="Finca Perenne Test"))
+            f2_db.add(Variedad(nombre="VAINILLA_TEST_ISO", flor="Vainilla", color="Verde", activo=True, c1=1.0))
 
-        # Verificar que en F2_TEST existe la sede y la variedad con tipo_cultivo='perenne'
-        with db_mod.unit_of_work(sede_test) as f2_db:
-            s = f2_db.query(SedeConfig).filter(SedeConfig.codigo == sede_test).first()
-            v = f2_db.query(Variedad).filter(Variedad.nombre == "VAINILLA_TEST_ISO").first()
-            assert s is not None
-            assert s.tipo_cultivo == "perenne"
-            assert v is not None
+        # Verificar aislamiento de datos y get_config() entre CH y F2_TEST
+        with db_mod.unit_of_work(sede_test) as f2_db, db_mod.unit_of_work("CH") as ch_db:
+            cfg_f2 = get_config(f2_db)
+            cfg_ch = get_config(ch_db)
+            assert cfg_f2.brand.nombre_comercial == "Finca Perenne Test"
+            assert cfg_ch.brand.nombre_comercial != "Finca Perenne Test"
+            assert sede_test in cfg_f2.sedes
+            assert cfg_f2.sedes[sede_test].tipo_cultivo == "perenne"
 
-        # Verificar que en CH (BD principal) NO aparece la variedad de F2_TEST
-        with db_mod.unit_of_work("CH") as ch_db:
+            v_f2 = f2_db.query(Variedad).filter(Variedad.nombre == "VAINILLA_TEST_ISO").first()
             v_ch = ch_db.query(Variedad).filter(Variedad.nombre == "VAINILLA_TEST_ISO").first()
+            assert v_f2 is not None
             assert v_ch is None
+
+            # Verificar aislamiento de caché en get_curvas
+            from api.routers.corte_curvas_actas_router import get_curvas
+            curvas_f2 = get_curvas(flor=None, q=None, sem_desde=None, sem_hasta=None, db=f2_db)
+            curvas_ch = get_curvas(flor=None, q=None, sem_desde=None, sem_hasta=None, db=ch_db)
+            assert curvas_f2["total_catalogo"] == 1
+            assert curvas_ch["total_catalogo"] != 1 or any(
+                x["nombre"] != "VAINILLA_TEST_ISO" for x in curvas_ch["catalogo"]
+            )
     finally:
+        invalidate_config_cache()
         db_mod._SEDE_ENGINES.pop(sede_test, None)

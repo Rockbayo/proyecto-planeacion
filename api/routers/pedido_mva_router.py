@@ -27,8 +27,9 @@ def limpiar_cache_mva() -> None:
 @router.get("/api/pedido-mva")
 def get_pedido_mva(corte_base: Optional[str] = Query(None), db: Session = Depends(get_db)):
     from api.pedido_mva_service import get_pedido_mva_resumen
+    from app.core.database import db_sede_key
 
-    key = str(corte_base or "").strip()
+    key = f"{db_sede_key(db)}:{str(corte_base or '').strip()}"
     now = time.monotonic()
     with _MVA_CACHE_LOCK:
         hit = _MVA_RESUMEN_CACHE.get(key)
