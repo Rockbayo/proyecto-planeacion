@@ -29,14 +29,15 @@ def get_pedido_mva(corte_base: Optional[str] = Query(None), db: Session = Depend
     from api.pedido_mva_service import get_pedido_mva_resumen
     from app.core.database import db_sede_key
 
-    key = f"{db_sede_key(db)}:{str(corte_base or '').strip()}"
+    corte_clean = str(corte_base or "").strip()
+    key = f"{db_sede_key(db)}:{corte_clean}"
     now = time.monotonic()
     with _MVA_CACHE_LOCK:
         hit = _MVA_RESUMEN_CACHE.get(key)
         if hit and (now - hit[0]) < _MVA_CACHE_TTL_SEC:
             return hit[1]
 
-    payload = _clean_val(get_pedido_mva_resumen(db, corte_base=key))
+    payload = _clean_val(get_pedido_mva_resumen(db, corte_base=corte_clean))
     with _MVA_CACHE_LOCK:
         _MVA_RESUMEN_CACHE[key] = (time.monotonic(), payload)
     return payload
