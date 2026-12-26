@@ -33,6 +33,25 @@ En la operación actual observada:
    - Compara `Plan` vs. `Producción` / `Exportable` a lo largo de 53 semanas (`202601`–`202653`), con pestañas `Plan y producción` y `Plan y despachos`, resaltando picos estacionales (San Valentín S03–S04, Madres S16–S17) y alertas visuales en desviaciones altas.
 3. **`Consolidado Producción`:**
    - Desglose de `Recepción`, `Nacional`, `Exportable` y `% Nacional` por `Año-Mes`, `Semana`, `Día`, `Bloque-nave-cama`, `Grupos de trabajo`, `Temporada`, `Curvas` y `Tendencia 7 días`.
+4. **`Estimados Producción Finca`:**
+   - Pestañas `Detalle por emisión`, `Diferencias entre emisiones` y `52 Semanas`; matriz `Semana emisión × Semanas estimadas` para auditar cómo evoluciona cada emisión semanal del pronóstico.
+5. **`Ranking Estimados Producción` (95–110):**
+   - Evalúa a cada finca/sede por `Per` y `Flor` midiendo el `% de semanas dentro de la banda objetivo 95–110%` vs. `<95%` en ventanas móviles de **17 y 52 semanas** contra el periodo anterior, además de vistas de `MAPE` y `Desempeño por PER`.
+   - Semáforos direccionales de evolución: **Verde ↑** (mejora), **Amarilla →** (neutro), **Roja ↓** (deterioro).
+6. **`Cumplimiento Planes Prod` y `Cierre Planeación UP`:**
+   - `Cumplimiento Planes Prod`: mezcla por `Grupo Color`, cumplimiento por `Sede × Semana (YYYYWW)` y tabla resumen (`Exportable`, `Plan`, `Diferencia`, `% Cump.`).
+   - `Cierre Planeación UP`: consolida planes finales aprobados por Unidad Productiva en horizonte multianual (`2025`–`2028`) y su distribución porcentual por color.
+7. **`Siembra actual` y `Propiedades de la siembra`:**
+   - `Siembra actual`: KPIs físicos (`Bloques`, `Camas`, `Productos`, `Variedades`) y variación YoY de `Área (m²)` y `Plantas` por flor.
+   - `Propiedades de la siembra` (11 pestañas): confirma atributos agronómicos multi-cultivo (`Breeder - Desinfección`, `Formación, patrón, tipo planta`, `Pinch`, `Gypso-Poda`, `Noches Luz`, `Esquejes`, `Grupos`, `Ocupaciones`, `Fiestas`).
+8. **`Productividad exportable` y `Aprovechamientos`:**
+   - `Productividad exportable`: **tallos exportables / m² / año** (`Final` vs `Inicial`, `Variación %`, `Área m²`), segmentado por `Tipo cama` (`Suelo contenida`, `Suelo no contenida`), `Tipo contenedor`, `Sustrato` y `Bloque`.
+   - `Aprovechamientos`: relación porcentual entre plantas sembradas y tallos recibidos por semana de recepción y ciclo.
+9. **`Aseguramiento OFEX` y `Consolidado Poscosecha`:**
+   - `Aseguramiento OFEX`: compara `Ofex Original` vs `Ofex Ejecutado` (`Ajuste OFEX %`), con **6 medidores de avance acumulado diario (`Lun`–`Sab`)** y `% Cumplimiento` diario.
+   - `Consolidado Poscosecha`: `Recepción`, `Clasificación`, `Tallos Nacional`, `% Nacional`, `Boncheo`, `Indicador Procesos`, `Seguimiento Órdenes` (`Total Cajas` y `Total Tallos`).
+10. **`Acomp_Superv` (Transformación Digital → MG):**
+    - Seguimiento de acompañamientos/coaching a supervisores de campo por `Sede`, `Proceso` (`ALZ`, `ALY`, etc.) y semana.
 
 ---
 
@@ -151,3 +170,5 @@ Para que una finca sin ERP ni herramientas externas opere su ciclo completo, est
 4. **Descomposición de Oferta Exportable y Alertas de Desviación:** Incorporar `% Nacional`, `% Corte Diario`, `% Grados`, `Desperdicio Guarde`, `Días Apertura` e inventarios de poscosecha, junto con alertas visuales cuando la variación `Plan vs. Proyección` supere ±15–20% en temporadas pico.
 5. **Taxonomía Estándar Compatible:** Mantener claves `YYYYWW` / `YYYYMM` y jerarquías `Zona → Sede (UP) → Bloque-Nave-Cama` y `Flor Familia → Flor Tipo → Color → Variedad → Grado` para garantizar compatibilidad tanto con fincas que migran desde WebFlowers/Verdad Única como con fincas independientes.
 6. **Unificación Nativa de Labores (CRP), Aspersión y MIPE (Sin Wipest):** Combinar la programación fenológica por `Semana de vida` (`CRP RULES`) con el catálogo de `Blancos Biológicos` / `Grados de Severidad` y rendimientos de `Mano de Obra` por departamento/labor en una sola experiencia dentro de TerraPlan, eliminando la fragmentación en herramientas externas.
+7. **Ranking de Precisión (Banda 95–110% / MAPE) y Aseguramiento Diario OFEX:** Incorporar el indicador de calidad de pronóstico al estilo `Ranking 95–110` (ventanas móviles 17 y 52 semanas con semáforo de tendencia `↑ / → / ↓`) y el seguimiento acumulado diario (`Lun`–`Sab`) de `Ofex Original vs. Ejecutado`.
+8. **Propiedades Agronómicas Multi-Cultivo Configurables:** Modelar de forma parametrizable por especie los atributos observados en `Propiedades de la siembra` (`Noches Luz` para Crisantemo, `Formación/Patrón` para Rosa, `Pinch` para Clavel, `Poda` para Gypsophila, `Tipo cama/Sustrato`), evitando quemar reglas de un solo cultivo.
