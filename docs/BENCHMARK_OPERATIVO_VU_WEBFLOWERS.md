@@ -1,6 +1,7 @@
 # Benchmark Operativo — Verdad Única & WebFlowers (Guía para Finca Autónoma sin ERP)
 
 > **Propósito:** Documentar los hallazgos de la exploración de **solo lectura** realizada sobre **Verdad Única** (`verdadunica.ghtcorp.com`) y **WebFlowers** (`webflowersch.azurewebsites.net`), y servir como **guía de referencia arquitectónica** para que TerraPlan S&OP pueda implementarse en fincas que **no cuentan con ERP ni herramienta de gestión previa**.  
+> **Separación por producto:** Los módulos autónomos derivados de este benchmark aplican **exclusivamente al producto comercial TerraPlan** (`main` / `staging/terraplan`), **nunca** a `deploy/regional-planning` (donde la operación ya utiliza WebFlowers y Verdad Única).  
 > **Freno de alcance:** Documento exclusivamente de referencia estratégica y diseño. **PROHIBIDO** implementar módulos o cambios derivados de este documento sin instrucción explícita del usuario.
 
 ---
