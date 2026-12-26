@@ -286,7 +286,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <button type="button" class="apex-btn" (click)="showNewSede.set(false)">Cancelar</button>
               </div>
             }
-            <div class="form-grid-4">
+            <div class="geo-row">
               <label class="fld">
                 <span>País</span>
                 <select [ngModel]="sede.pais || 'Colombia'" (ngModelChange)="onSedePaisChange($event)">
@@ -545,12 +545,20 @@ import { ToastService } from '../../shared/toast/toast.service';
     }
     .form-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .form-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    .geo-row {
+      display: grid;
+      grid-template-columns: minmax(110px, 0.85fr) minmax(145px, 1.15fr) minmax(145px, 1.15fr) minmax(88px, 0.65fr) minmax(88px, 0.65fr) minmax(130px, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 1100px) { .geo-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     .fld {
       display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--apex-muted-fg);
-      input {
+      input, select {
         height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--apex-border);
         background: var(--apex-muted); color: var(--apex-fg); font-size: 12.5px; font-weight: 600;
-        font-variant-numeric: tabular-nums lining-nums;
+        font-variant-numeric: tabular-nums lining-nums; width: 100%; box-sizing: border-box;
+      }
+      input {
         -webkit-appearance: textfield; appearance: textfield;
         &::-webkit-outer-spin-button, &::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
       }
