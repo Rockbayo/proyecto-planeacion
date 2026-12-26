@@ -54,13 +54,13 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="scroll-body">
               <fieldset class="form-lock-fs" [disabled]="!editIdentidad()">
               <div class="form-grid-4">
-                <label class="fld"><span>Razón Social Legal</span><input type="text" [(ngModel)]="brand.razon_social" /></label>
-                <label class="fld"><span>Nombre Comercial / Sede</span><input type="text" [(ngModel)]="brand.nombre_comercial" /></label>
-                <label class="fld"><span>Título Top Bar</span><input type="text" [(ngModel)]="brand.app_title" /></label>
-                <label class="fld"><span>Subtítulo</span><input type="text" [(ngModel)]="brand.app_subtitle" /></label>
-                <label class="fld"><span>Monograma (2-4 car.)</span><input type="text" [(ngModel)]="brand.monogram" /></label>
-                <label class="fld"><span>Versión del Sistema</span><input type="text" [(ngModel)]="brand.app_version" /></label>
-                <label class="fld"><span>Derechos de Autor</span><input type="text" [(ngModel)]="brand.copyright_text" /></label>
+                <label class="fld"><span>Razón Social Legal</span><input name="brand_razon_social" type="text" [(ngModel)]="brand.razon_social" /></label>
+                <label class="fld"><span>Nombre Comercial / Sede</span><input name="brand_nombre_comercial" type="text" [(ngModel)]="brand.nombre_comercial" /></label>
+                <label class="fld"><span>Título Top Bar</span><input name="brand_app_title" type="text" [(ngModel)]="brand.app_title" /></label>
+                <label class="fld"><span>Subtítulo</span><input name="brand_app_subtitle" type="text" [(ngModel)]="brand.app_subtitle" /></label>
+                <label class="fld"><span>Monograma (2-4 car.)</span><input name="brand_monogram" type="text" [(ngModel)]="brand.monogram" /></label>
+                <label class="fld"><span>Versión del Sistema</span><input name="brand_app_version" type="text" [(ngModel)]="brand.app_version" /></label>
+                <label class="fld"><span>Derechos de Autor</span><input name="brand_copyright_text" type="text" [(ngModel)]="brand.copyright_text" /></label>
                 <label class="fld"><span>Logotipo Corporativo</span>
                   <div class="logo-up-row">
                     <label class="apex-btn logo-btn">
@@ -70,10 +70,10 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <span class="logo-status">{{ brand.logo_disponible ? 'Guardado en servidor' : 'Sin logotipo' }}</span>
                   </div>
                 </label>
-                <label class="fld"><span>Unidad de Área</span><input type="text" [(ngModel)]="brand.unidad_area" /></label>
-                <label class="fld"><span>Unidad Propagación</span><input type="text" [(ngModel)]="brand.unidad_propagacion" /></label>
-                <label class="fld"><span>Unidad Cosecha</span><input type="text" [(ngModel)]="brand.unidad_cosecha" /></label>
-                <label class="fld"><span>Unidad Envase/Empaque</span><input type="text" [(ngModel)]="brand.unidad_envase" /></label>
+                <label class="fld"><span>Unidad de Área</span><input name="brand_unidad_area" type="text" [(ngModel)]="brand.unidad_area" /></label>
+                <label class="fld"><span>Unidad Propagación</span><input name="brand_unidad_propagacion" type="text" [(ngModel)]="brand.unidad_propagacion" /></label>
+                <label class="fld"><span>Unidad Cosecha</span><input name="brand_unidad_cosecha" type="text" [(ngModel)]="brand.unidad_cosecha" /></label>
+                <label class="fld"><span>Unidad Envase/Empaque</span><input name="brand_unidad_envase" type="text" [(ngModel)]="brand.unidad_envase" /></label>
               </div>
               </fieldset>
             </div>
@@ -193,20 +193,20 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="scroll-body">
               <fieldset class="form-lock-fs" [disabled]="!cultivoEditMode()">
               <div class="form-grid-4">
-                <label class="fld"><span>Nombre del Tipo</span><input type="text" [(ngModel)]="cultivoEdit.nombre" /></label>
-                <label class="fld"><span>Densidad Estándar (esq/cama)</span><input type="number" [(ngModel)]="cultivoEdit.densidad_estandar" /></label>
-                <label class="fld"><span>Densidad Real Plantas</span><input type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_plantas" /></label>
-                <label class="fld"><span>Densidad Real Esquejes</span><input type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_esquejes" /></label>
-                <label class="fld"><span>Cavidades / Bandeja</span><input type="number" [(ngModel)]="cultivoEdit.cavidades_por_bandeja" /></label>
-                <label class="fld"><span>Bandejas / Cama</span><input type="number" [(ngModel)]="cultivoEdit.bandejas_por_cama" /></label>
-                <label class="fld"><span>Días de Ciclo</span><input type="number" [(ngModel)]="cultivoEdit.dias_ciclo" /></label>
-                <label class="fld"><span>Semanas a Cosecha</span><input type="number" [(ngModel)]="cultivoEdit.semanas_a_cosecha" /></label>
-                <label class="fld"><span>Día Pico</span><input type="number" [(ngModel)]="cultivoEdit.dia_pico" /></label>
-                <label class="fld"><span>Días al Desbotone</span><input type="number" [(ngModel)]="cultivoEdit.dias_desbotone" /></label>
-                <label class="fld"><span>Sem. Enraizamiento</span><input type="number" [(ngModel)]="cultivoEdit.semanas_enraizamiento" /></label>
-                <label class="fld"><span>Alpha Calibrado</span><input type="number" step="0.01" [(ngModel)]="cultivoEdit.alpha_calibrado" /></label>
+                <label class="fld"><span>Nombre del Tipo</span><input name="cultivo_nombre" type="text" [(ngModel)]="cultivoEdit.nombre" /></label>
+                <label class="fld"><span>Densidad Estándar (esq/cama)</span><input name="cultivo_densidad_estandar" type="number" [(ngModel)]="cultivoEdit.densidad_estandar" /></label>
+                <label class="fld"><span>Densidad Real Plantas</span><input name="cultivo_densidad_plantas" type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_plantas" /></label>
+                <label class="fld"><span>Densidad Real Esquejes</span><input name="cultivo_densidad_esquejes" type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_esquejes" /></label>
+                <label class="fld"><span>Cavidades / Bandeja</span><input name="cultivo_cavidades" type="number" [(ngModel)]="cultivoEdit.cavidades_por_bandeja" /></label>
+                <label class="fld"><span>Bandejas / Cama</span><input name="cultivo_bandejas" type="number" [(ngModel)]="cultivoEdit.bandejas_por_cama" /></label>
+                <label class="fld"><span>Días de Ciclo</span><input name="cultivo_dias_ciclo" type="number" [(ngModel)]="cultivoEdit.dias_ciclo" /></label>
+                <label class="fld"><span>Semanas a Cosecha</span><input name="cultivo_semanas_cosecha" type="number" [(ngModel)]="cultivoEdit.semanas_a_cosecha" /></label>
+                <label class="fld"><span>Día Pico</span><input name="cultivo_dia_pico" type="number" [(ngModel)]="cultivoEdit.dia_pico" /></label>
+                <label class="fld"><span>Días al Desbotone</span><input name="cultivo_dias_desbotone" type="number" [(ngModel)]="cultivoEdit.dias_desbotone" /></label>
+                <label class="fld"><span>Sem. Enraizamiento</span><input name="cultivo_sem_enraiz" type="number" [(ngModel)]="cultivoEdit.semanas_enraizamiento" /></label>
+                <label class="fld"><span>Alpha Calibrado</span><input name="cultivo_alpha" type="number" step="0.01" [(ngModel)]="cultivoEdit.alpha_calibrado" /></label>
               </div>
-              <label class="chk-inline"><input type="checkbox" [(ngModel)]="cultivoEdit.activa" /><span>Tipo Activo en Operaciones</span></label>
+              <label class="chk-inline"><input name="cultivo_activa" type="checkbox" [(ngModel)]="cultivoEdit.activa" /><span>Tipo Activo en Operaciones</span></label>
               </fieldset>
             </div>
           </div>
@@ -350,26 +350,26 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="scroll-body">
               <fieldset class="form-lock-fs" [disabled]="!editInfra()">
               <div class="form-grid-4">
-                <label class="fld"><span>Camas Comerciales Vigentes</span><input type="number" [(ngModel)]="sede.camas_comerciales_actual" /></label>
-                <label class="fld"><span>Camas Post-Reducción</span><input type="number" [(ngModel)]="sede.camas_comerciales_reducida" /></label>
-                <label class="fld"><span>Camas Reservadas I+D</span><input type="number" [(ngModel)]="sede.camas_inv" /></label>
-                <label class="fld"><span>Semana Corte Reducción</span><input type="number" [(ngModel)]="sede.semana_corte_reduccion" /></label>
-                <label class="fld"><span>Camas Dadas de Baja</span><input type="number" [(ngModel)]="sede.camas_reducidas" /></label>
-                <label class="fld"><span>Naves Dadas de Baja</span><input type="number" [(ngModel)]="sede.naves_reducidas" /></label>
-                <label class="fld"><span>Área Productiva Vigente (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_actual_m2" /></label>
-                <label class="fld"><span>Área Post-Reducción (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_reducida_m2" /></label>
-                <label class="fld"><span>Ancho Cama (m)</span><input type="number" step="0.05" [(ngModel)]="sede.ancho_cama_m" /></label>
-                <label class="fld"><span>Largo Cama (m)</span><input type="number" step="0.5" [(ngModel)]="sede.largo_cama_m" /></label>
-                <label class="fld"><span>Meta Productividad (t/m²/año)</span><input type="number" step="0.5" [(ngModel)]="sede.meta_tallos_m2_anual" /></label>
+                <label class="fld"><span>Camas Comerciales Vigentes</span><input name="sede_camas_act" type="number" [(ngModel)]="sede.camas_comerciales_actual" /></label>
+                <label class="fld"><span>Camas Post-Reducción</span><input name="sede_camas_red" type="number" [(ngModel)]="sede.camas_comerciales_reducida" /></label>
+                <label class="fld"><span>Camas Reservadas I+D</span><input name="sede_camas_inv" type="number" [(ngModel)]="sede.camas_inv" /></label>
+                <label class="fld"><span>Semana Corte Reducción</span><input name="sede_sem_corte" type="number" [(ngModel)]="sede.semana_corte_reduccion" /></label>
+                <label class="fld"><span>Camas Dadas de Baja</span><input name="sede_camas_baja" type="number" [(ngModel)]="sede.camas_reducidas" /></label>
+                <label class="fld"><span>Naves Dadas de Baja</span><input name="sede_naves_baja" type="number" [(ngModel)]="sede.naves_reducidas" /></label>
+                <label class="fld"><span>Área Productiva Vigente (m²)</span><input name="sede_area_act" type="number" [(ngModel)]="sede.area_productiva_actual_m2" /></label>
+                <label class="fld"><span>Área Post-Reducción (m²)</span><input name="sede_area_red" type="number" [(ngModel)]="sede.area_productiva_reducida_m2" /></label>
+                <label class="fld"><span>Ancho Cama (m)</span><input name="sede_ancho_cama" type="number" step="0.05" [(ngModel)]="sede.ancho_cama_m" /></label>
+                <label class="fld"><span>Largo Cama (m)</span><input name="sede_largo_cama" type="number" step="0.5" [(ngModel)]="sede.largo_cama_m" /></label>
+                <label class="fld"><span>Meta Productividad (t/m²/año)</span><input name="sede_meta_prod" type="number" step="0.5" [(ngModel)]="sede.meta_tallos_m2_anual" /></label>
                 <label class="fld">
                   <span>Plan Corporativo Anual (tallos)</span>
-                  <input type="number" [(ngModel)]="sede.plan_tallos_anual_default" />
+                  <input name="sede_plan_anual" type="number" [(ngModel)]="sede.plan_tallos_anual_default" />
                   <small class="fld-hint">{{ fmtInt(sede.plan_tallos_anual_default || 0) }} tallos/año</small>
                 </label>
-                <label class="fld"><span>Rotación Promedio (ciclos/año)</span><input type="number" step="0.1" [(ngModel)]="sede.ciclos_anuales_promedio" /></label>
-                <label class="fld"><span>Semáforo Mín. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_min_optima_pct" /></label>
-                <label class="fld"><span>Semáforo Máx. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_max_optima_pct" /></label>
-                <label class="fld"><span>Capacidad Techo Buffer (%)</span><input type="number" [(ngModel)]="sede.capacidad_techo_pct" /></label>
+                <label class="fld"><span>Rotación Promedio (ciclos/año)</span><input name="sede_rotacion" type="number" step="0.1" [(ngModel)]="sede.ciclos_anuales_promedio" /></label>
+                <label class="fld"><span>Semáforo Mín. Óptimo (%)</span><input name="sede_occ_min" type="number" [(ngModel)]="sede.ocupacion_min_optima_pct" /></label>
+                <label class="fld"><span>Semáforo Máx. Óptimo (%)</span><input name="sede_occ_max" type="number" [(ngModel)]="sede.ocupacion_max_optima_pct" /></label>
+                <label class="fld"><span>Capacidad Techo Buffer (%)</span><input name="sede_cap_techo" type="number" [(ngModel)]="sede.capacidad_techo_pct" /></label>
               </div>
               </fieldset>
             </div>
@@ -391,14 +391,14 @@ import { ToastService } from '../../shared/toast/toast.service';
             </div>
             <fieldset class="form-lock-fs" [disabled]="!editMano()">
             <div class="form-grid-4">
-              <label class="fld"><span>Propagación Estándar (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_prop_estandar_h" /></label>
-              <label class="fld"><span>Propagación Temp. Alta (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_prop_temporada_h" /></label>
-              <label class="fld"><span>Cosecha Estándar (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_corte_estandar_h" /></label>
-              <label class="fld"><span>Cosecha Temp. Alta (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_corte_temporada_h" /></label>
-              <label class="fld"><span>Operario Estándar (esq/h)</span><input type="number" [(ngModel)]="gob.rend_prop_normal" /></label>
-              <label class="fld"><span>Operario Refuerzo (esq/h)</span><input type="number" [(ngModel)]="gob.rend_prop_refuerzo" /></label>
-              <label class="fld"><span>Operario Aprendizaje (esq/h)</span><input type="number" [(ngModel)]="gob.rend_prop_aprendizaje" /></label>
-              <label class="fld"><span>Cuadrilla Siembra Campo</span><input type="number" [(ngModel)]="gob.rend_siembra_campo" /></label>
+              <label class="fld"><span>Propagación Estándar (h/sem)</span><input name="gob_j_prop_est" type="number" step="0.5" [(ngModel)]="gob.jornada_prop_estandar_h" /></label>
+              <label class="fld"><span>Propagación Temp. Alta (h/sem)</span><input name="gob_j_prop_temp" type="number" step="0.5" [(ngModel)]="gob.jornada_prop_temporada_h" /></label>
+              <label class="fld"><span>Cosecha Estándar (h/sem)</span><input name="gob_j_corte_est" type="number" step="0.5" [(ngModel)]="gob.jornada_corte_estandar_h" /></label>
+              <label class="fld"><span>Cosecha Temp. Alta (h/sem)</span><input name="gob_j_corte_temp" type="number" step="0.5" [(ngModel)]="gob.jornada_corte_temporada_h" /></label>
+              <label class="fld"><span>Operario Estándar (esq/h)</span><input name="gob_rend_normal" type="number" [(ngModel)]="gob.rend_prop_normal" /></label>
+              <label class="fld"><span>Operario Refuerzo (esq/h)</span><input name="gob_rend_refuerzo" type="number" [(ngModel)]="gob.rend_prop_refuerzo" /></label>
+              <label class="fld"><span>Operario Aprendizaje (esq/h)</span><input name="gob_rend_aprendizaje" type="number" [(ngModel)]="gob.rend_prop_aprendizaje" /></label>
+              <label class="fld"><span>Cuadrilla Siembra Campo</span><input name="gob_rend_siembra" type="number" [(ngModel)]="gob.rend_siembra_campo" /></label>
             </div>
             </fieldset>
           </div>
@@ -475,18 +475,18 @@ import { ToastService } from '../../shared/toast/toast.service';
             </div>
             <fieldset class="form-lock-fs" [disabled]="!editGobernanza()">
             <div class="form-grid-5">
-              <label class="fld"><span>Corto Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_corto_plazo_semanas" /></label>
-              <label class="fld"><span>Mediano Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_mediano_plazo_semanas" /></label>
-              <label class="fld"><span>Largo Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_largo_plazo_semanas" /></label>
-              <label class="fld"><span>Ventana Congelada (sem)</span><input type="number" [(ngModel)]="gob.semanas_piedra" /></label>
-              <label class="fld"><span>Techo Asignación (%)</span><input type="number" [(ngModel)]="gob.buffer_cap_pct" /></label>
-              <label class="fld"><span>Tolerancia Canc. (%)</span><input type="number" [(ngModel)]="gob.tolerancia_cancelacion_pct" /></label>
-              <label class="fld"><span>Margen Exceso Plan (%)</span><input type="number" step="1" min="0" max="50" [(ngModel)]="gob.tolerancia_sobrecupo_pct" /></label>
-              <label class="fld"><span>Diferencia Mínima (unid.)</span><input type="number" [(ngModel)]="gob.umbral_diferencia_despreciable" /></label>
-              <label class="fld"><span>Mín. Cama Completa</span><input type="number" [(ngModel)]="gob.minimo_compensacion_esquejes" /></label>
-              <label class="fld"><span>Factor Calibración Base</span><input type="number" step="0.01" [(ngModel)]="gob.alpha_global_default" /></label>
-              <label class="fld"><span>Iteraciones ML</span><input type="number" [(ngModel)]="gob.iteraciones_calibracion" /></label>
-              <label class="fld"><span>Meta WAPE (%)</span><input type="number" step="0.5" [(ngModel)]="gob.meta_wape_pct" /></label>
+              <label class="fld"><span>Corto Plazo (sem)</span><input name="gob_h_corto" type="number" [(ngModel)]="gob.horizonte_corto_plazo_semanas" /></label>
+              <label class="fld"><span>Mediano Plazo (sem)</span><input name="gob_h_mediano" type="number" [(ngModel)]="gob.horizonte_mediano_plazo_semanas" /></label>
+              <label class="fld"><span>Largo Plazo (sem)</span><input name="gob_h_largo" type="number" [(ngModel)]="gob.horizonte_largo_plazo_semanas" /></label>
+              <label class="fld"><span>Ventana Congelada (sem)</span><input name="gob_sem_piedra" type="number" [(ngModel)]="gob.semanas_piedra" /></label>
+              <label class="fld"><span>Techo Asignación (%)</span><input name="gob_buffer_cap" type="number" [(ngModel)]="gob.buffer_cap_pct" /></label>
+              <label class="fld"><span>Tolerancia Canc. (%)</span><input name="gob_tol_canc" type="number" [(ngModel)]="gob.tolerancia_cancelacion_pct" /></label>
+              <label class="fld"><span>Margen Exceso Plan (%)</span><input name="gob_tol_sobrecupo" type="number" step="1" min="0" max="50" [(ngModel)]="gob.tolerancia_sobrecupo_pct" /></label>
+              <label class="fld"><span>Diferencia Mínima (unid.)</span><input name="gob_umbral_dif" type="number" [(ngModel)]="gob.umbral_diferencia_despreciable" /></label>
+              <label class="fld"><span>Mín. Cama Completa</span><input name="gob_min_comp" type="number" [(ngModel)]="gob.minimo_compensacion_esquejes" /></label>
+              <label class="fld"><span>Factor Calibración Base</span><input name="gob_alpha_def" type="number" step="0.01" [(ngModel)]="gob.alpha_global_default" /></label>
+              <label class="fld"><span>Iteraciones ML</span><input name="gob_iter_ml" type="number" [(ngModel)]="gob.iteraciones_calibracion" /></label>
+              <label class="fld"><span>Meta WAPE (%)</span><input name="gob_meta_wape" type="number" step="0.5" [(ngModel)]="gob.meta_wape_pct" /></label>
             </div>
             </fieldset>
           </div>
