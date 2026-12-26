@@ -66,6 +66,10 @@ export class SopApiService {
     });
   }
 
+  getClusterResumen(): Observable<any> {
+    return this.cachedGet<any>(`${this.baseUrl}/cluster/resumen`);
+  }
+
   setSedeId(cod: string, invalidate = true): void {
     const norm = (cod || 'CH').trim().toUpperCase() || 'CH';
     try { localStorage.setItem(SopApiService.SEDE_KEY, norm); } catch { /* ignore */ }

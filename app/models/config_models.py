@@ -54,7 +54,8 @@ class SedeConfig(Base):
     id = Column(Integer, primary_key=True)
     codigo = Column(String(20), unique=True, index=True, nullable=False, default="CH")
     nombre = Column(String(150), nullable=False, default="Sede Principal")
-    tipo_cultivo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne"
+    finca_grupo = Column(String(120), nullable=False, default="Principal")
+    tipo_cultivo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne" | "mixto"
     activa = Column(Boolean, nullable=False, default=True)
 
     # Capacidad Física de Camas
@@ -107,6 +108,9 @@ class EspecieCultivoConfig(Base):
     id = Column(Integer, primary_key=True)
     nombre = Column(String(100), unique=True, index=True, nullable=False) # 'Cushion', 'Daisy', 'Novelty'
     color_hex = Column(String(20), nullable=False, default="#3B82F6")
+    tipo_ciclo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne"
+    unidad_produccion = Column(String(30), nullable=False, default="tallos")  # "tallos" | "kg" | "manojos" | "ramos"
+    dias_preparacion_cama = Column(Integer, nullable=False, default=3)
     activa = Column(Boolean, nullable=False, default=True)
 
     # Factores de Conversión y Densidades Agronómicas

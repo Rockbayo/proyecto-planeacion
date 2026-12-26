@@ -178,6 +178,23 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="scroll-body">
               <div class="form-grid-4">
                 <label class="fld"><span>Nombre del Tipo</span><input type="text" [(ngModel)]="cultivoEdit.nombre" /></label>
+                <label class="fld">
+                  <span>Tipo de Ciclo</span>
+                  <select [(ngModel)]="cultivoEdit.tipo_ciclo">
+                    <option value="ciclo_corto">Ciclo corto</option>
+                    <option value="perenne">Perenne</option>
+                  </select>
+                </label>
+                <label class="fld">
+                  <span>Unidad Producción</span>
+                  <select [(ngModel)]="cultivoEdit.unidad_produccion">
+                    <option value="tallos">Tallos</option>
+                    <option value="kg">Kg</option>
+                    <option value="manojos">Manojos</option>
+                    <option value="ramos">Ramos</option>
+                  </select>
+                </label>
+                <label class="fld"><span>Días Prep. Cama</span><input type="number" min="0" [(ngModel)]="cultivoEdit.dias_preparacion_cama" /></label>
                 <label class="fld"><span>Densidad Estándar (esq/cama)</span><input type="number" [(ngModel)]="cultivoEdit.densidad_estandar" /></label>
                 <label class="fld"><span>Densidad Real Plantas</span><input type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_plantas" /></label>
                 <label class="fld"><span>Densidad Real Esquejes</span><input type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_esquejes" /></label>
@@ -232,10 +249,15 @@ import { ToastService } from '../../shared/toast/toast.service';
                   <input type="text" placeholder="Ej. Finca Norte" [(ngModel)]="newSede.nombre" />
                 </label>
                 <label class="fld">
+                  <span>Finca / Grupo</span>
+                  <input type="text" placeholder="Ej. Finca Norte" [(ngModel)]="newSede.finca_grupo" />
+                </label>
+                <label class="fld">
                   <span>Tipo de cultivo</span>
                   <select [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
                     <option value="ciclo_corto">Ciclo corto</option>
                     <option value="perenne">Perenne</option>
+                    <option value="mixto">Mixto</option>
                   </select>
                 </label>
                 <label class="fld">
@@ -285,6 +307,18 @@ import { ToastService } from '../../shared/toast/toast.service';
             }
             <fieldset class="form-lock-fs" [disabled]="!editInfra()">
             <div class="geo-row">
+              <label class="fld">
+                <span>Finca / Grupo</span>
+                <input type="text" [(ngModel)]="sede.finca_grupo" />
+              </label>
+              <label class="fld">
+                <span>Perfil Cultivo</span>
+                <select [(ngModel)]="sede.tipo_cultivo">
+                  <option value="ciclo_corto">Ciclo corto</option>
+                  <option value="perenne">Perenne</option>
+                  <option value="mixto">Mixto</option>
+                </select>
+              </label>
               <label class="fld">
                 <span>País</span>
                 <select [ngModel]="sede.pais || 'Colombia'" (ngModelChange)="onSedePaisChange($event)">
@@ -654,8 +688,8 @@ export class ParametrizacionComponent implements OnInit {
   readonly showNewSede = signal(false);
   readonly geoPaises = signal<string[]>(['Colombia', 'Ecuador', 'México', 'Perú', 'Chile', 'Estados Unidos', 'Otro']);
   readonly geoDepartamentos = signal<Array<{ codigo: string; nombre: string; municipios: Array<{ codigo: string; nombre: string; latitud: number; longitud: number }> }>>([]);
-  newSede: { codigo: string; nombre: string; tipo_cultivo: string; pais: string; departamento: string; municipio_ciudad: string; camas_comerciales_actual: number; latitud?: number; longitud?: number } = {
-    codigo: '', nombre: '', tipo_cultivo: 'ciclo_corto', pais: 'Colombia', departamento: '', municipio_ciudad: '', camas_comerciales_actual: 500,
+  newSede: { codigo: string; nombre: string; finca_grupo: string; tipo_cultivo: string; pais: string; departamento: string; municipio_ciudad: string; camas_comerciales_actual: number; latitud?: number; longitud?: number } = {
+    codigo: '', nombre: '', finca_grupo: '', tipo_cultivo: 'ciclo_corto', pais: 'Colombia', departamento: '', municipio_ciudad: '', camas_comerciales_actual: 500,
   };
   readonly errorMsg = signal<string | null>(null);
   private readonly load$ = new Subject<string | undefined>();
@@ -833,7 +867,7 @@ export class ParametrizacionComponent implements OnInit {
         this.saving.set(false);
         this.showNewSede.set(false);
         this.newSede = {
-          codigo: '', nombre: '', tipo_cultivo: 'ciclo_corto', pais: 'Colombia', departamento: '', municipio_ciudad: '', camas_comerciales_actual: 500,
+          codigo: '', nombre: '', finca_grupo: '', tipo_cultivo: 'ciclo_corto', pais: 'Colombia', departamento: '', municipio_ciudad: '', camas_comerciales_actual: 500,
         };
         this.sedeSel.set(r?.codigo || '');
         this.api.cargarSedes();

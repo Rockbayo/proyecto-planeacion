@@ -110,6 +110,9 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
             "id": c.id,
             "nombre": c.nombre,
             "color_hex": c.color_hex,
+            "tipo_ciclo": str(getattr(c, "tipo_ciclo", "ciclo_corto") or "ciclo_corto"),
+            "unidad_produccion": str(getattr(c, "unidad_produccion", "tallos") or "tallos"),
+            "dias_preparacion_cama": int(getattr(c, "dias_preparacion_cama", 3) if getattr(c, "dias_preparacion_cama", None) is not None else 3),
             "semantic_role": sem_role,
             "ibcs_tier": ibcs_tier,
             "activa": bool(c.activa),
@@ -131,6 +134,8 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
     sede_dict = {
         "codigo": s0.codigo,
         "nombre": s0.nombre,
+        "finca_grupo": str(getattr(s0, "finca_grupo", "Principal") or "Principal"),
+        "tipo_cultivo": str(getattr(s0, "tipo_cultivo", "ciclo_corto") or "ciclo_corto"),
         "camas_comerciales_actual": float(s0.camas_comerciales_actual or 1168),
         "camas_comerciales_reducida": float(s0.camas_comerciales_reducida or 1128),
         "camas_inv": float(s0.camas_inv or 48),
@@ -447,10 +452,16 @@ def post_parametrizacion_cultivo(payload: dict = Body(...), db: Session = Depend
     c.nombre = nombre
     if "color_hex" in payload: c.color_hex = str(payload["color_hex"])
     if "activa" in payload: c.activa = bool(payload["activa"])
+    if "tipo_ciclo" in payload and payload["tipo_ciclo"] is not None:
+        tc = str(payload["tipo_ciclo"]).strip().lower()
+        if tc in ("ciclo_corto", "perenne"):
+            c.tipo_ciclo = tc
+    if "unidad_produccion" in payload and payload["unidad_produccion"] is not None:
+        c.unidad_produccion = str(payload["unidad_produccion"]).strip()[:30] or "tallos"
     for fk in ("densidad_estandar", "densidad_ponderada_plantas", "densidad_ponderada_esquejes", "bandejas_por_cama", "alpha_calibrado"):
         if fk in payload and payload[fk] is not None:
             setattr(c, fk, _parse_num(payload[fk], fk))
-    for ik in ("cavidades_por_bandeja", "dias_ciclo", "semanas_a_cosecha", "dia_pico", "dias_desbotone", "semanas_enraizamiento"):
+    for ik in ("cavidades_por_bandeja", "dias_ciclo", "semanas_a_cosecha", "dia_pico", "dias_desbotone", "semanas_enraizamiento", "dias_preparacion_cama"):
         if ik in payload and payload[ik] is not None:
             setattr(c, ik, _parse_num(payload[ik], ik, as_int=True))
     db.commit()
@@ -532,10 +543,105 @@ def get_sedes_disponibles():
             "sedes": [{
                 "codigo": str(s.codigo).upper(),
                 "nombre": str(s.nombre),
+                "finca_grupo": str(getattr(s, "finca_grupo", "Principal") or "Principal"),
                 "tipo_cultivo": str(getattr(s, "tipo_cultivo", "ciclo_corto") or "ciclo_corto"),
                 "municipio_ciudad": str(getattr(s, "municipio_ciudad", "") or ""),
             } for s in rows],
         })
+
+
+@router.get("/api/cluster/resumen")
+def get_cluster_resumen():
+    """Resumen consolidado multi-finca y multi-sede (solo lectura) consultando la BD aislada de cada sede autorizada."""
+    from app.core.database import unit_of_work
+    from app.models.config_models import SedeConfig
+    from app.models.models import Usuario, Siembra, EstadoSiembra, Variedad
+
+    un, _, rol = _current_actor()
+    with unit_of_work("CH") as cluster_db:
+        u = cluster_db.query(Usuario).filter(Usuario.username == un).first()
+        u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").strip().upper()
+        if "super" in str(rol or "").lower():
+            u_sede = "ALL"
+        q = cluster_db.query(SedeConfig).filter(SedeConfig.activa == True).order_by(SedeConfig.id.asc())
+        if u_sede != "ALL":
+            q = q.filter(SedeConfig.codigo == u_sede)
+        sedes_meta = [{
+            "codigo": str(s.codigo).upper(),
+            "nombre": str(s.nombre),
+            "finca_grupo": str(getattr(s, "finca_grupo", "Principal") or "Principal"),
+            "tipo_cultivo": str(getattr(s, "tipo_cultivo", "ciclo_corto") or "ciclo_corto"),
+            "municipio_ciudad": str(getattr(s, "municipio_ciudad", "") or ""),
+            "camas_cap": float(s.camas_comerciales_reducida or s.camas_comerciales_actual or 0.0),
+            "area_m2": float(s.area_productiva_reducida_m2 or s.area_productiva_actual_m2 or 0.0),
+        } for s in q.all()]
+
+    sedes_out = []
+    fincas_acc: dict[str, dict] = {}
+    for sm in sedes_meta:
+        cod = sm["codigo"]
+        lotes_activos = 0
+        camas_ocupadas = 0
+        variedades_activas = 0
+        try:
+            with unit_of_work(cod) as f_db:
+                s_loc = f_db.query(SedeConfig).filter(SedeConfig.codigo == cod).first() or f_db.query(SedeConfig).first()
+                if s_loc:
+                    sm["camas_cap"] = float(s_loc.camas_comerciales_reducida or s_loc.camas_comerciales_actual or sm["camas_cap"])
+                    sm["area_m2"] = float(s_loc.area_productiva_reducida_m2 or s_loc.area_productiva_actual_m2 or sm["area_m2"])
+                siems = f_db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
+                lotes_activos = len(siems)
+                camas_ocupadas = len({s.ubicacion_id for s in siems if s.ubicacion_id})
+                variedades_activas = f_db.query(Variedad).filter(Variedad.activo == True).count()
+        except Exception as exc:
+            logger.warning(f"No se pudo leer resumen de sede {cod}: {exc}")
+
+        cap = sm["camas_cap"]
+        occ_pct = round((camas_ocupadas / cap * 100.0) if cap > 0 else 0.0, 1)
+        row = {
+            **sm,
+            "lotes_activos": lotes_activos,
+            "camas_ocupadas": camas_ocupadas,
+            "ocupacion_pct": occ_pct,
+            "variedades_activas": variedades_activas,
+        }
+        sedes_out.append(row)
+
+        fg = sm["finca_grupo"]
+        acc = fincas_acc.setdefault(fg, {
+            "finca_grupo": fg,
+            "sedes_count": 0,
+            "camas_cap": 0.0,
+            "camas_ocupadas": 0,
+            "area_m2": 0.0,
+            "lotes_activos": 0,
+        })
+        acc["sedes_count"] += 1
+        acc["camas_cap"] += cap
+        acc["camas_ocupadas"] += camas_ocupadas
+        acc["area_m2"] += sm["area_m2"]
+        acc["lotes_activos"] += lotes_activos
+
+    fincas_out = [{
+        **f,
+        "ocupacion_pct": round((f["camas_ocupadas"] / f["camas_cap"] * 100.0) if f["camas_cap"] > 0 else 0.0, 1),
+    } for f in fincas_acc.values()]
+
+    tot_cap = sum(s["camas_cap"] for s in sedes_out)
+    tot_occ = sum(s["camas_ocupadas"] for s in sedes_out)
+    return _clean_val({
+        "totales": {
+            "fincas": len(fincas_out),
+            "sedes": len(sedes_out),
+            "camas_cap": round(tot_cap, 1),
+            "camas_ocupadas": tot_occ,
+            "ocupacion_pct": round((tot_occ / tot_cap * 100.0) if tot_cap > 0 else 0.0, 1),
+            "area_m2": round(sum(s["area_m2"] for s in sedes_out), 1),
+            "lotes_activos": sum(s["lotes_activos"] for s in sedes_out),
+        },
+        "por_finca": fincas_out,
+        "por_sede": sedes_out,
+    })
 
 
 @router.post("/api/parametrizacion/sedes")
@@ -549,8 +655,9 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
 
     raw_codigo = str(payload.get("codigo") or "").strip().upper()
     nombre = str(payload.get("nombre") or "").strip()
+    finca_grupo = str(payload.get("finca_grupo") or nombre or "Principal").strip()[:120]
     tipo_cultivo = str(payload.get("tipo_cultivo") or "ciclo_corto").strip().lower()
-    if tipo_cultivo not in ("ciclo_corto", "perenne"):
+    if tipo_cultivo not in ("ciclo_corto", "perenne", "mixto"):
         tipo_cultivo = "ciclo_corto"
     if not raw_codigo or not nombre:
         raise HTTPException(status_code=400, detail="Código y nombre de finca son requeridos")
@@ -593,6 +700,7 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
         s = SedeConfig(
             codigo=codigo,
             nombre=nombre,
+            finca_grupo=finca_grupo,
             tipo_cultivo=tipo_cultivo,
             pais=pais,
             departamento=departamento,
@@ -616,6 +724,7 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
                 finca_db.add(SedeConfig(
                     codigo=codigo,
                     nombre=nombre,
+                    finca_grupo=finca_grupo,
                     tipo_cultivo=tipo_cultivo,
                     pais=pais,
                     departamento=departamento,
@@ -660,9 +769,13 @@ def post_parametrizacion_infraestructura(payload: dict = Body(...), db: Session 
     for ik in ("semana_corte_reduccion", "naves_reducidas"):
         if ik in payload and payload[ik] is not None:
             setattr(s, ik, _parse_num(payload[ik], ik, as_int=True))
-    for sk in ("pais", "departamento", "municipio_ciudad", "timezone"):
+    for sk in ("finca_grupo", "pais", "departamento", "municipio_ciudad", "timezone"):
         if sk in payload and payload[sk] is not None:
             setattr(s, sk, str(payload[sk]))
+    if "tipo_cultivo" in payload and payload["tipo_cultivo"] is not None:
+        tc = str(payload["tipo_cultivo"]).strip().lower()
+        if tc in ("ciclo_corto", "perenne", "mixto"):
+            setattr(s, "tipo_cultivo", tc)
     db.commit()
     invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), f"Actualización Infraestructura sede {s.codigo}")

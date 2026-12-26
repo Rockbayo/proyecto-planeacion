@@ -92,6 +92,13 @@ def test_multifinca_api_sedes_y_seguridad_x_sede_id(tmp_path: Path, monkeypatch)
         r_unknown = client.get("/api/parametrizacion", headers={**headers_auth, "X-Sede-Id": "NO_EXISTE_99"})
         assert r_unknown.status_code == 404
 
+        r_cluster = client.get("/api/cluster/resumen", headers=headers_auth)
+        assert r_cluster.status_code == 200
+        cl_body = r_cluster.json()
+        assert cl_body["totales"]["sedes"] >= 1
+        assert len(cl_body["por_finca"]) >= 1
+        assert any(s["codigo"] == "CH" for s in cl_body["por_sede"])
+
 
 def test_geo_ubicaciones_colombia_divipola():
     client = TestClient(app)
