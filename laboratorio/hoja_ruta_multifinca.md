@@ -35,3 +35,7 @@ Cada finca tiene su esquema operativo completo e independiente:
 ### 4. Selector Global y Consolidado Gerencial (`ALL`)
 - **Topbar:** selector de finca para usuarios globales; al cambiar de finca, cambia el `sede_id` activo y recarga los datos desde la `.db` de esa finca.
 - **Modo `Todas (Consolidado)`:** solo lectura; consulta en paralelo un resumen ligero de cada `.db` autorizada (área productiva, ocupación %, cumplimiento de plan/presupuesto) para comparativa lado a lado sin mezclar tablas operativas.
+
+### 5. Requerimientos Adicionales Incorporados para Fase 2
+- **Fincas multi-producto y mixtas (`ciclo_corto` + `perenne` en la misma sede):** agregar `tipo_ciclo` (`ciclo_corto` | `perenne`) por producto/especie en `EspecieCultivoConfig` (y soportar `mixto` en `SedeConfig.tipo_cultivo`), de modo que dentro de una misma finca puedan convivir cultivos de ciclo corto y cultivos perennes con su propia lógica fenológica.
+- **Fincas con más de una sede física (`Finca -> N Sedes`):** agregar campo padre `finca_nombre` (o `finca_grupo`) en `SedeConfig` manteniendo una BD SQLite aislada por cada sede (por su municipio/clima Open-Meteo, bloques y siembras propios), permitiendo filtrar o consolidar tanto por **Sede**, por **Finca** (agrupando sus sedes) y por **Clúster completo**.
