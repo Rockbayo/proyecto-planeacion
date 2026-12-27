@@ -395,8 +395,9 @@ def calcular_ocupacion_suelo_y_bancos(
                 f_siem = lunes_de_semana_iso(sem_siem)
                 lunes_cache[sem_siem] = f_siem
             camas_b = esq / plantas_por_cama
+            dias_prep_b = _dias_prep_flor(getattr(var_obj, "flor", None) or r.get("Flor"), especies_cfg)
 
-            for sem in _sems_cached(f_siem, dia_ini, dur_corte):
+            for sem in _sems_cached(f_siem, dia_ini, dur_corte, dias_prep_b):
                 camas_ocupadas[sem] = camas_ocupadas.get(sem, 0.0) + camas_b
 
     return camas_ocupadas
