@@ -274,7 +274,7 @@ import { ToastService } from '../../shared/toast/toast.service';
     .pp-filters { select, input[type="text"] { height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; } }
     .chk-inline { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
     .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
-    .pp-tbl-wrap { max-height: 400px; overflow: auto; }
+    .pp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 260px; overflow: auto; }
     .muted-txt { color: var(--text-muted); font-size: 11px; }
     .qr-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop); display: grid; place-items: center; padding: 16px; }
     .qr-modal { width: min(760px, 94vw); max-height: 85vh; overflow-y: auto; }
