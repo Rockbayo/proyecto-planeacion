@@ -18,7 +18,7 @@ from api.main import app
 from app.core import database as db_mod
 from app.core.cache_manager import invalidate_all_sop_caches
 from app.core.config_provider import invalidate_config_cache
-from app.models.config_models import EspecieCultivoConfig, SedeConfig, TenantBrandConfig
+from app.models.config_models import EspecieCultivoConfig, OperacionGobernanzaConfig, SedeConfig, TenantBrandConfig
 from app.models.models import EstadoSiembra, Siembra, Ubicacion, Usuario, Variedad
 
 
@@ -221,3 +221,84 @@ def test_03_chaos_cargas_excel_corruptas_sin_500():
                     files={"file": (fname, payload, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
                 )
                 assert resp.status_code < 500, f"HTTP 500 en {ep} con {fname}: {resp.text}"
+
+
+def test_04_temporadas_personalizadas_por_finca_clavel(tmp_path: Path, monkeypatch):
+    """Valida que una finca de Clavel defina temporadas propias sin afectar a CH."""
+    monkeypatch.setenv("SOP_DATA_DIR", str(tmp_path))
+    sede_clv = "CLVQA"
+    invalidate_config_cache()
+    invalidate_all_sop_caches()
+
+    try:
+        with db_mod.unit_of_work("CH") as ch_db:
+            if not ch_db.query(SedeConfig).filter(SedeConfig.codigo == sede_clv).first():
+                ch_db.add(
+                    SedeConfig(
+                        codigo=sede_clv,
+                        nombre="Finca Clavel QA",
+                        finca_grupo="Grupo Clavel",
+                        tipo_cultivo="perenne",
+                        camas_comerciales_actual=400.0,
+                        camas_comerciales_reducida=400.0,
+                        area_productiva_actual_m2=20000.0,
+                        area_productiva_reducida_m2=20000.0,
+                        activa=True,
+                    )
+                )
+
+        with db_mod.unit_of_work(sede_clv) as clv_db:
+            clv_db.add(
+                SedeConfig(
+                    codigo=sede_clv,
+                    nombre="Finca Clavel QA",
+                    finca_grupo="Grupo Clavel",
+                    tipo_cultivo="perenne",
+                    camas_comerciales_actual=400.0,
+                    camas_comerciales_reducida=400.0,
+                    area_productiva_actual_m2=20000.0,
+                    area_productiva_reducida_m2=20000.0,
+                    activa=True,
+                )
+            )
+            clv_db.add(OperacionGobernanzaConfig())
+            clv_db.add(EspecieCultivoConfig(nombre="Clavel", tipo_ciclo="perenne", activa=True))
+
+        client = TestClient(app)
+        super_claims = {"sub": "superadmin", "nombre": "Super Admin", "rol": "Super Administrador", "jti": "t-clv"}
+        headers = {"Authorization": "Bearer t", "X-Sede-Id": sede_clv}
+        temps_clavel = [
+            {"Temporada": "San Patricio", "Semana Inicio": 202710, "Semana Fin": 202711, "Domingo Activo": False},
+            {"Temporada": "Easter", "Semana Inicio": 202713, "Semana Fin": 202714, "Domingo Activo": True},
+            {"Temporada": "Madres Rusas", "Semana Inicio": 202746, "Semana Fin": 202748, "Domingo Activo": True},
+            {"Temporada": "Todos los Santos", "Semana Inicio": 202742, "Semana Fin": 202744, "Domingo Activo": False},
+        ]
+
+        with (
+            patch("app.core.auth.decode_access_token", return_value=super_claims),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+        ):
+            r_save = client.post("/api/corte-diario/temporadas", headers=headers, json={"temporadas": temps_clavel})
+            assert r_save.status_code == 200
+            assert r_save.json()["ok"] is True
+
+            r_corte = client.get("/api/corte-diario", headers=headers)
+            assert r_corte.status_code == 200
+            body_corte = r_corte.json()
+            nombres_clv = {t["Temporada"] for t in body_corte.get("temporadas", [])}
+            assert {"San Patricio", "Easter", "Madres Rusas", "Todos los Santos"} <= nombres_clv
+
+            r_ch = client.get("/api/corte-diario", headers={"Authorization": "Bearer t", "X-Sede-Id": "CH"})
+            assert r_ch.status_code == 200
+            nombres_ch = {t["Temporada"] for t in r_ch.json().get("temporadas", [])}
+            assert "San Patricio" not in nombres_ch
+            assert "Madres Rusas" not in nombres_ch
+    finally:
+        invalidate_all_sop_caches()
+        invalidate_config_cache()
+        with db_mod.unit_of_work("CH") as ch_db:
+            ch_db.query(SedeConfig).filter(SedeConfig.codigo == sede_clv).delete(synchronize_session=False)
+        entry = db_mod._SEDE_ENGINES.pop(sede_clv, None)
+        if entry is not None:
+            eng = entry[0] if isinstance(entry, tuple) else entry
+            eng.dispose()
