@@ -50,6 +50,8 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             [subtitle]="'Meta: ' + fmtInt(d.kpis.presupuesto_total || 0) + ' tallos'"
             icon="target"
             accent="var(--tp-state-warn)"
+            [sparkData]="sparkOferta12w()"
+            sparkLabel="Tendencia oferta 12 semanas"
             [status]="d.kpis.status_presupuesto || 'optimal'" />
           <app-kpi-card
             label="Oferta vs. Plan"
@@ -58,6 +60,8 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             [subtitle]="'Plan: ' + fmtInt(d.kpis.plan_maestro_total || 0) + ' tallos'"
             icon="balance"
             accent="var(--tp-brand-primary)"
+            [sparkData]="sparkCobertura12w()"
+            sparkLabel="Tendencia cobertura 12 semanas"
             [status]="d.kpis.status_plan || 'optimal'" />
           <app-kpi-card
             [label]="(prodResumen().es_ytd ? 'Productividad ' : 'Prod. Proy. ') + prodResumen().anio + ' (t/m²)'"
@@ -77,6 +81,8 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             subtitle="tallos plan maestro"
             icon="balance"
             accent="var(--tp-brand-primary)"
+            [sparkData]="sparkOferta12w()"
+            sparkLabel="Tendencia oferta 12 semanas"
             status="optimal" />
           <app-kpi-card
             label="Cumplimiento Plan S&amp;OP"
@@ -85,6 +91,8 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             subtitle="brecha neta"
             icon="target"
             accent="var(--tp-series-secondary)"
+            [sparkData]="sparkCobertura12w()"
+            sparkLabel="Tendencia cobertura 12 semanas"
             [status]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? 'neutral' : (d.kpis.brecha_neta >= 0 ? 'optimal' : 'critical')" />
           @if (api.tipoCultivoActivo() !== 'perenne') {
             <app-kpi-card
@@ -700,6 +708,12 @@ export class DashboardSopComponent implements OnInit {
   readonly aniosDisponibles = computed(() => this.data()?.filtros?.anios_disponibles || []);
   readonly temporadasDisponibles = computed(() => this.data()?.filtros?.temporadas_disponibles || []);
   readonly serieFiltrada = computed(() => this.data()?.serie_semanal || []);
+  readonly sparkOferta12w = computed(() =>
+    this.serieFiltrada().slice(0, 12).map((r: any) => Number(r?.oferta_total || 0)),
+  );
+  readonly sparkCobertura12w = computed(() =>
+    this.serieFiltrada().slice(0, 12).map((r: any) => Number(r?.cobertura_pct || 0)),
+  );
 
   readonly prodResumen = computed(() => this.data()?.kpis?.productividad_resumen ?? {
     anio: '',

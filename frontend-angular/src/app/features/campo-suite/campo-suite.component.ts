@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, effect, inject,
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt } from '../../core/utils/formatters';
+import { downloadBlob, fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
@@ -27,7 +27,10 @@ import { ToastService } from '../../shared/toast/toast.service';
             Planes Aspersión &amp; MIPE
           </button>
         </div>
-        <span class="cs-sede">Finca: <strong>{{ api.sedeId() }}</strong></span>
+        <div class="act-btns">
+          <button type="button" class="apex-btn" (click)="exportarExcel()">Exportar .xlsx</button>
+          <span class="cs-sede">Finca: <strong>{{ api.sedeId() }}</strong></span>
+        </div>
       </div>
 
       @if (loading()) {
@@ -476,6 +479,14 @@ export class CampoSuiteComponent implements OnInit {
     this.api.actualizarEstadoMipe(id, estado).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => { this.toast.success(`Orden marcada como ${estado}`); this.cargarMipe(); },
       error: () => this.toast.error('Error actualizando orden MIPE'),
+    });
+  }
+
+  exportarExcel(): void {
+    const mod = this.tab();
+    this.api.exportCampoSuiteExcel(mod).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (blob) => downloadBlob(blob, `Suite_Campo_${mod}_${this.api.sedeId()}.xlsx`),
+      error: () => this.toast.error('No se pudo exportar Excel de Campo'),
     });
   }
 }

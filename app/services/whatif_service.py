@@ -285,3 +285,21 @@ def obtener_auditoria_per_banda(db: Session, limite: int = 24) -> dict[str, Any]
         },
         "registros": per_rows,
     }
+
+
+def exportar_per_auditoria_excel(db: Session, limite: int = 24) -> bytes:
+    """Genera un Excel .xlsx con la auditoría semanal PER 4 / PER 1 y resumen de Banda 95-110%."""
+    import io
+    import pandas as pd
+
+    data = obtener_auditoria_per_banda(db, limite=limite)
+    df_reg = pd.DataFrame(data.get("registros") or [], columns=[
+        "semana_objetivo", "corte_per4", "tallos_per4", "corte_per1", "tallos_per1",
+        "tallos_reales", "cumplimiento_per4_pct", "en_banda_95_110", "diagnostico", "estado_cierre",
+    ])
+    df_kpi = pd.DataFrame([data.get("kpis") or {}])
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df_reg.to_excel(writer, index=False, sheet_name="Auditoria_PER4_PER1")
+        df_kpi.to_excel(writer, index=False, sheet_name="Resumen_KPIs")
+    return buf.getvalue()
