@@ -144,7 +144,7 @@ async def auth_rbac_middleware(request: Request, call_next):
         or (request.method in ("POST", "PUT", "PATCH", "DELETE") and path.startswith("/api/corte-diario/temporadas"))
     ) and not is_planner_or_admin:
         return JSONResponse(status_code=403, content={"detail": "Acceso restringido a rol Planeador o Administrador"})
-    if path == "/api/parametrizacion/sedes" and not is_super_admin:
+    if path.startswith("/api/parametrizacion/sedes") and not is_super_admin:
         return JSONResponse(status_code=403, content={"detail": "Solo Super Admin puede crear/administrar fincas globales"})
 
     from app.core.database import unit_of_work, set_active_sede_id, reset_active_sede_id
@@ -163,7 +163,7 @@ async def auth_rbac_middleware(request: Request, call_next):
             if not is_super_admin:
                 u = cluster_db.query(Usuario).filter(Usuario.username == claims.get("sub")).first()
                 u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").strip().upper() if u else "ALL"
-                if u_sede != "ALL" and sede_req not in ("ALL", u_sede):
+                if u_sede != "ALL" and sede_req != u_sede:
                     return JSONResponse(status_code=403, content={"detail": f"Sin autorización para operar en la finca '{sede_req}'"})
             if sede_req not in ("CH", "ALL"):
                 s_row = cluster_db.query(SedeConfig).filter(
