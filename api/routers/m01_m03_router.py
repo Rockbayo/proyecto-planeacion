@@ -1675,4 +1675,31 @@ async def post_m03_plantillas_procesar(
     )
 
 
+@router.post("/api/m03/what-if/simular")
+def post_m03_whatif_simular(payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    """Simula escenarios What-If en memoria (±°C, % camas, mezcla por flor) sobre el Balance vigente."""
+    from app.services.whatif_service import ejecutar_simulacion_whatif
+
+    horizonte = int(payload.get("horizonte") or 24)
+    delta_temp_c = float(payload.get("delta_temp_c") or 0.0)
+    ajuste_camas_pct = float(payload.get("ajuste_camas_pct") or 0.0)
+    mix_flor_deltas = payload.get("mix_flor_deltas") or {}
+    return _clean_val(ejecutar_simulacion_whatif(
+        db,
+        horizonte=horizonte,
+        delta_temp_c=delta_temp_c,
+        ajuste_camas_pct=ajuste_camas_pct,
+        mix_flor_deltas=mix_flor_deltas,
+    ))
+
+
+@router.get("/api/m03/per-auditoria")
+def get_m03_per_auditoria(limite: int = Query(24, ge=4, le=52), db: Session = Depends(get_db)):
+    """Retorna auditoría semanal PER 4 / PER 1 y cumplimiento de Banda 95-110%."""
+    from app.services.whatif_service import obtener_auditoria_per_banda
+
+    return _clean_val(obtener_auditoria_per_banda(db, limite=limite))
+
+
+
 
