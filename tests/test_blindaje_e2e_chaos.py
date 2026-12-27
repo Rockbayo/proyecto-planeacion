@@ -268,10 +268,10 @@ def test_04_temporadas_personalizadas_por_finca_clavel(tmp_path: Path, monkeypat
         super_claims = {"sub": "superadmin", "nombre": "Super Admin", "rol": "Super Administrador", "jti": "t-clv"}
         headers = {"Authorization": "Bearer t", "X-Sede-Id": sede_clv}
         temps_clavel = [
-            {"Temporada": "San Patricio", "Semana Inicio": 202710, "Semana Fin": 202711, "Domingo Activo": False},
-            {"Temporada": "Easter", "Semana Inicio": 202713, "Semana Fin": 202714, "Domingo Activo": True},
-            {"Temporada": "Madres Rusas", "Semana Inicio": 202746, "Semana Fin": 202748, "Domingo Activo": True},
-            {"Temporada": "Todos los Santos", "Semana Inicio": 202742, "Semana Fin": 202744, "Domingo Activo": False},
+            {"Temporada": "San Patricio", "Flor": "Clavel", "Semana Inicio": 202710, "Semana Fin": 202711, "Domingo Activo": False},
+            {"Temporada": "Easter", "Flor": "Todas", "Semana Inicio": 202713, "Semana Fin": 202714, "Domingo Activo": True},
+            {"Temporada": "Madres Rusas", "Flor": "Rosa", "Semana Inicio": 202746, "Semana Fin": 202748, "Domingo Activo": True},
+            {"Temporada": "Todos los Santos", "Flor": "Clavel", "Semana Inicio": 202742, "Semana Fin": 202744, "Domingo Activo": False},
         ]
 
         with (
@@ -287,6 +287,9 @@ def test_04_temporadas_personalizadas_por_finca_clavel(tmp_path: Path, monkeypat
             body_corte = r_corte.json()
             nombres_clv = {t["Temporada"] for t in body_corte.get("temporadas", [])}
             assert {"San Patricio", "Easter", "Madres Rusas", "Todos los Santos"} <= nombres_clv
+            bal_map = {b["Temporada"]: b.get("Flor") for b in body_corte.get("balance_temporadas", [])}
+            assert bal_map.get("San Patricio") == "Clavel"
+            assert bal_map.get("Madres Rusas") == "Rosa"
 
             r_ch = client.get("/api/corte-diario", headers={"Authorization": "Bearer t", "X-Sede-Id": "CH"})
             assert r_ch.status_code == 200
