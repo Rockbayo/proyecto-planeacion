@@ -729,4 +729,44 @@ export class SopApiService {
       responseType: 'blob',
     });
   }
+
+  getPlanoVivo(bloque = '', q = '', soloActivas = true): Observable<any> {
+    const params = new URLSearchParams();
+    if (bloque) params.set('bloque', bloque);
+    if (q) params.set('q', q);
+    params.set('solo_activas', String(soloActivas));
+    return this.http.get<any>(`${this.baseUrl}/campo/plano-vivo?${params.toString()}`);
+  }
+
+  crearSiembraPlanoVivo(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/plano-vivo`, payload).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  editarSiembraPlanoVivo(siembraId: number, payload: Record<string, any>): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/campo/plano-vivo/${siembraId}`, payload).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  cerrarSiembraPlanoVivo(siembraId: number): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/plano-vivo/${siembraId}/cerrar`, {}).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  getPoscosechaOperativa(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/poscosecha`);
+  }
+
+  registrarPoscosechaDiaria(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/poscosecha`, payload);
+  }
+
+  exportPoscosechaExcel(): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/campo/poscosecha/export`, {
+      responseType: 'blob',
+    });
+  }
 }

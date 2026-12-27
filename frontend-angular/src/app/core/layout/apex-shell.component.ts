@@ -92,6 +92,13 @@ const NAV_DOMAINS: NavDomain[] = [
         subtitle: 'Mano de Obra, planes de aspersión MIPE y captura móvil en invernadero',
       },
       {
+        path: 'plano-poscosecha',
+        route: '/plano-poscosecha',
+        label: 'Plano Vivo & Poscosecha',
+        moduleKey: 'Capacidad y Ocupación',
+        subtitle: 'CRUD de siembras por cama y clasificación Exportable vs. Nacional',
+      },
+      {
         path: 'corte-diario',
         route: '/corte-diario',
         label: 'Cosecha & Corte Diario',
