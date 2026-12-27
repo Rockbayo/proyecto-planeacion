@@ -71,7 +71,7 @@ app = FastAPI(
 
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-_default_origins = "http://localhost:4200,http://127.0.0.1:4200,http://localhost:8000,http://127.0.0.1:8000"
+_default_origins = "http://localhost:4200,http://127.0.0.1:4200,http://localhost:8000,http://127.0.0.1:8000,https://localhost,http://localhost,capacitor://localhost"
 _cors_origins = [
     o.strip()
     for o in os.environ.get("SOP_CORS_ORIGINS", _default_origins).split(",")

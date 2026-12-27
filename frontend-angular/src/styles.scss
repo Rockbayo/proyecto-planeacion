@@ -853,6 +853,9 @@ body {
   color: var(--text-muted);
   margin-bottom: 4px;
 }
+.srv-details { margin-top: 12px; font-size: 11.5px; color: var(--text-muted); summary { cursor: pointer; font-weight: 600; } }
+.srv-row { display: flex; gap: 6px; margin-top: 6px; input { flex: 1; height: 32px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--surface-subtle); color: var(--text-primary); font-size: 12px; } }
+.srv-ok { display: block; margin-top: 4px; color: var(--apex-primary); font-weight: 600; }
 .mob-links { display: flex; flex-wrap: wrap; gap: 6px; }
 .mob-link {
   padding: 5px 10px;

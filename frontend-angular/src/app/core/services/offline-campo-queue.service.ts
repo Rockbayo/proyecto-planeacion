@@ -27,11 +27,21 @@ export class OfflineCampoQueueService implements OnDestroy {
   readonly syncing = signal<boolean>(false);
   readonly queue = signal<OfflineCapturaItem[]>(this.readStorage());
   readonly pendingCount = computed(() => this.queue().length);
+  readonly lastSyncedAt = signal<number>(0);
 
   private readonly onOnline = () => {
     this.online.set(true);
     if (this.queue().length > 0) {
       void this.syncAll();
+    }
+  };
+
+  private readonly onVisibility = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible' && navigator.onLine) {
+      this.online.set(true);
+      if (this.queue().length > 0) {
+        void this.syncAll();
+      }
     }
   };
 
@@ -43,6 +53,7 @@ export class OfflineCampoQueueService implements OnDestroy {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', this.onOnline);
       window.addEventListener('offline', this.onOffline);
+      document.addEventListener('visibilitychange', this.onVisibility);
     }
   }
 
@@ -50,6 +61,7 @@ export class OfflineCampoQueueService implements OnDestroy {
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', this.onOnline);
       window.removeEventListener('offline', this.onOffline);
+      document.removeEventListener('visibilitychange', this.onVisibility);
     }
   }
 
@@ -87,6 +99,9 @@ export class OfflineCampoQueueService implements OnDestroy {
     this.queue.set(remaining);
     this.writeStorage(remaining);
     this.syncing.set(false);
+    if (synced > 0) {
+      this.lastSyncedAt.set(Date.now());
+    }
     return { synced, failed: remaining.length };
   }
 

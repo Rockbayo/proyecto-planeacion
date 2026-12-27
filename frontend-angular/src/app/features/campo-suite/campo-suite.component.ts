@@ -322,6 +322,7 @@ export class CampoSuiteComponent implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private lastSedeId = '';
+  private lastSyncedSeen = 0;
   @ViewChild('qrVideo') qrVideo?: ElementRef<HTMLVideoElement>;
 
   readonly fmtInt = fmtInt;
@@ -389,6 +390,15 @@ export class CampoSuiteComponent implements OnInit, OnDestroy {
         if (t === 'movil') this.cargarMovil();
         else if (t === 'mo') this.cargarMo();
         else this.cargarMipe();
+      }
+    });
+    effect(() => {
+      const ts = this.offlineQueue.lastSyncedAt();
+      if (ts > 0 && ts !== this.lastSyncedSeen) {
+        this.lastSyncedSeen = ts;
+        if (this.tab() === 'movil') {
+          this.cargarMovil();
+        }
       }
     });
   }
