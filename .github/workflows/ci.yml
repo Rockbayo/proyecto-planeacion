@@ -23,6 +23,7 @@ jobs:
       - name: Run pytest against isolated DB clone
         env:
           SOP_AUTH_SECRET: ci-ephemeral-secret
+          TZ: America/Bogota
         run: |
           cp data/planeacion.db /tmp/planeacion_ci.db
           PYTHONPATH=. SOP_DB_PATH=/tmp/planeacion_ci.db INGOR_DB_PATH=/tmp/planeacion_ci.db python -m pytest tests/
