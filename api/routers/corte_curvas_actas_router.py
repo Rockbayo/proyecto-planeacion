@@ -187,6 +187,10 @@ def get_corte_diario(
         "cobertura": round((tot_temp_oferta * 100.0 / tot_temp_plan) if tot_temp_plan > 0 else 0.0, 1),
     }
 
+    from app.core.config_provider import get_config
+    flores_esp = [str(k).strip() for k in (get_config(db).especies or {}).keys() if str(k).strip()]
+    flores_disp_out = sorted(set(flores_db) | set(flores_esp))
+
     payload = _clean_val({
         "semana_target": semana_target,
         "semanas": sems_h[:24],
@@ -203,7 +207,7 @@ def get_corte_diario(
         "totales_temporadas": totales_temporadas,
         "kpis_temporadas": kpis_t,
         "temporadas": temporadas,
-        "flores_disponibles": flores_db,
+        "flores_disponibles": flores_disp_out,
     })
     with _CCA_LOCK:
         _CORTE_DIARIO_CACHE[cache_key] = (time.monotonic(), payload)
