@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtDec1, fmtInt } from '../../core/utils/formatters';
@@ -283,6 +284,8 @@ import { ToastService } from '../../shared/toast/toast.service';
 export class CampoSuiteComponent implements OnInit {
   readonly api = inject(SopApiService);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  private lastSedeId = '';
 
   readonly fmtInt = fmtInt;
   readonly fmtDec1 = fmtDec1;
@@ -329,6 +332,26 @@ export class CampoSuiteComponent implements OnInit {
     responsable: '',
   };
 
+  constructor() {
+    effect(() => {
+      const sede = this.api.sedeId();
+      if (!this.lastSedeId) {
+        this.lastSedeId = sede;
+        return;
+      }
+      if (sede !== this.lastSedeId) {
+        this.lastSedeId = sede;
+        this.movilData.set(null);
+        this.moData.set(null);
+        this.mipeData.set(null);
+        const t = this.tab();
+        if (t === 'movil') this.cargarMovil();
+        else if (t === 'mo') this.cargarMo();
+        else this.cargarMipe();
+      }
+    });
+  }
+
   ngOnInit(): void {
     this.cargarMovil();
   }
@@ -342,33 +365,42 @@ export class CampoSuiteComponent implements OnInit {
 
   cargarMovil(): void {
     this.loading.set(true);
-    this.api.getCampoCapturaMovil().subscribe({
+    this.api.getCampoCapturaMovil().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => {
         this.movilData.set(r);
         if (r?.bloques?.length) this.capForm.bloque = r.bloques[0];
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.loading.set(false);
+        this.toast.error(err?.error?.detail || 'Error cargando capturas móviles');
+      },
     });
   }
 
   cargarMo(): void {
     this.loading.set(true);
-    this.api.getCampoManoObra().subscribe({
+    this.api.getCampoManoObra().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => { this.moData.set(r); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.loading.set(false);
+        this.toast.error(err?.error?.detail || 'Error cargando mano de obra');
+      },
     });
   }
 
   cargarMipe(): void {
     this.loading.set(true);
-    this.api.getCampoMipe().subscribe({
+    this.api.getCampoMipe().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => {
         this.mipeData.set(r);
         if (r?.bloques?.length) this.mipeForm.bloque = r.bloques[0];
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.loading.set(false);
+        this.toast.error(err?.error?.detail || 'Error cargando órdenes MIPE');
+      },
     });
   }
 
@@ -378,7 +410,7 @@ export class CampoSuiteComponent implements OnInit {
       return;
     }
     this.saving.set(true);
-    this.api.registrarCapturaMovil(this.capForm).subscribe({
+    this.api.registrarCapturaMovil(this.capForm).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.saving.set(false);
         this.toast.success('Captura de campo registrada');
@@ -399,7 +431,7 @@ export class CampoSuiteComponent implements OnInit {
       return;
     }
     this.saving.set(true);
-    this.api.guardarCampoManoObra(this.moForm).subscribe({
+    this.api.guardarCampoManoObra(this.moForm).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.saving.set(false);
         this.toast.success('Programación de mano de obra guardada');
@@ -413,7 +445,7 @@ export class CampoSuiteComponent implements OnInit {
   }
 
   eliminarMo(id: number): void {
-    this.api.eliminarCampoManoObra(id).subscribe({
+    this.api.eliminarCampoManoObra(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => { this.toast.success('Registro eliminado'); this.cargarMo(); },
       error: () => this.toast.error('No se pudo eliminar el registro'),
     });
@@ -425,7 +457,7 @@ export class CampoSuiteComponent implements OnInit {
       return;
     }
     this.saving.set(true);
-    this.api.crearOrdenMipe(this.mipeForm).subscribe({
+    this.api.crearOrdenMipe(this.mipeForm).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.saving.set(false);
         this.toast.success('Orden MIPE programada');
@@ -441,7 +473,7 @@ export class CampoSuiteComponent implements OnInit {
   }
 
   cambiarEstadoMipe(id: number, estado: 'APLICADA' | 'CANCELADA'): void {
-    this.api.actualizarEstadoMipe(id, estado).subscribe({
+    this.api.actualizarEstadoMipe(id, estado).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => { this.toast.success(`Orden marcada como ${estado}`); this.cargarMipe(); },
       error: () => this.toast.error('Error actualizando orden MIPE'),
     });
