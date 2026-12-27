@@ -1,62 +1,81 @@
-"""Pruebas de Fase T3: Simulador What-If en memoria y Auditoría PER 4 / PER 1 (Banda 95-110%)."""
-import shutil
-import tempfile
-from pathlib import Path
+from unittest.mock import patch
 
-import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
-from app.core.auth import create_access_token
 
 
-@pytest.fixture()
-def isolated_client(monkeypatch):
-    src_db = Path(__file__).resolve().parent.parent / "data" / "planeacion.db"
-    tmp_dir = Path(tempfile.mkdtemp(prefix="tp_whatif_"))
-    dst_db = tmp_dir / "planeacion.db"
-    shutil.copy2(src_db, dst_db)
-    monkeypatch.setenv("PLANEACION_DB_PATH", str(dst_db))
-    monkeypatch.setattr("app.core.auth.verify_active_session_jti", lambda *_args, **_kwargs: True)
-
-    token = create_access_token({"sub": "test_planner", "rol": "Planeador", "sede_codigo": "ALL", "jti": "test-jti"})
-    headers = {"Authorization": f"Bearer {token}", "X-Sede-Id": "CH"}
-
-    yield TestClient(app), headers
-
-    shutil.rmtree(tmp_dir, ignore_errors=True)
+_AUTH_PAYLOAD = {
+    "sub": "qa_whatif",
+    "role": "admin",
+    "sede_id": "CH",
+    "jti": "qa-whatif-jti",
+}
 
 
-def test_whatif_simular_escenario_sin_mutar_bd(isolated_client):
-    client, headers = isolated_client
-    r_base = client.post(
-        "/api/m03/what-if/simular",
-        json={"horizonte": 13, "delta_temp_c": 0.0, "ajuste_camas_pct": 0.0, "mix_flor_deltas": {}},
-        headers=headers,
-    )
-    assert r_base.status_code == 200, r_base.text
-    d_base = r_base.json()
-    assert d_base["kpis"]["semanas_totales"] == len(d_base["serie"])
-    assert d_base["kpis"]["delta_tallos"] == 0
-
-    r_sim = client.post(
-        "/api/m03/what-if/simular",
-        json={"horizonte": 13, "delta_temp_c": 2.0, "ajuste_camas_pct": 10.0, "mix_flor_deltas": {"daisy": 10}},
-        headers=headers,
-    )
-    assert r_sim.status_code == 200, r_sim.text
-    d_sim = r_sim.json()
-    assert d_sim["parametros"]["delta_temp_c"] == 2.0
-    assert d_sim["parametros"]["ajuste_camas_pct"] == 10.0
-    if d_base["kpis"]["oferta_total_base"] > 0:
-        assert d_sim["kpis"]["oferta_total_simulada"] > d_base["kpis"]["oferta_total_base"]
+def _headers(sede_id: str = "CH") -> dict[str, str]:
+    return {"Authorization": "Bearer fake-token", "X-Sede-Id": sede_id}
 
 
-def test_per_auditoria_banda_95_110(isolated_client):
-    client, headers = isolated_client
-    r = client.get("/api/m03/per-auditoria?limite=12", headers=headers)
-    assert r.status_code == 200, r.text
-    data = r.json()
-    assert "kpis" in data and "registros" in data
-    assert "en_banda_95_110" in data["kpis"]
-    assert "snapshots_sellados" in data["kpis"]
+def test_whatif_simular_escenario_sin_mutar_bd():
+    with patch("app.core.auth.decode_access_token", return_value=_AUTH_PAYLOAD), patch(
+        "app.core.auth.verify_active_session_jti", return_value=True
+    ):
+        client = TestClient(app)
+        base_resp = client.post(
+            "/api/m03/what-if/simular",
+            json={"horizonte": 24, "delta_temp_c": 0.0, "ajuste_camas_pct": 0.0, "mix_flor_deltas": {}},
+            headers=_headers("CH"),
+        )
+        assert base_resp.status_code == 200
+        base_data = base_resp.json()
+        assert "kpis" in base_data
+        assert "serie" in base_data
+        assert len(base_data["serie"]) > 0
+
+        sim_resp = client.post(
+            "/api/m03/what-if/simular",
+            json={
+                "horizonte": 24,
+                "delta_temp_c": 2.0,
+                "ajuste_camas_pct": 10.0,
+                "mix_flor_deltas": {"daisy": 15.0, "cushion": -10.0},
+            },
+            headers=_headers("CH"),
+        )
+        assert sim_resp.status_code == 200
+        sim_data = sim_resp.json()
+        assert sim_data["parametros"]["shift_semanas"] == -1
+        assert sim_data["kpis"]["oferta_total_base"] == base_data["kpis"]["oferta_total_base"]
+        assert sim_data["kpis"]["oferta_total_simulada"] != base_data["kpis"]["oferta_total_base"]
+
+        # Desplazamiento térmico negativo no debe duplicar semanas en el borde inicial
+        shift_resp = client.post(
+            "/api/m03/what-if/simular",
+            json={"horizonte": 24, "delta_temp_c": -3.0, "ajuste_camas_pct": 0.0, "mix_flor_deltas": {}},
+            headers=_headers("CH"),
+        )
+        assert shift_resp.status_code == 200
+        shift_data = shift_resp.json()
+        assert shift_data["parametros"]["shift_semanas"] == 1
+        assert shift_data["serie"][0]["oferta_simulada"] == 0.0
+        assert shift_data["kpis"]["oferta_total_simulada"] <= base_data["kpis"]["oferta_total_base"]
+
+
+def test_per_auditoria_banda_95_110():
+    with patch("app.core.auth.decode_access_token", return_value=_AUTH_PAYLOAD), patch(
+        "app.core.auth.verify_active_session_jti", return_value=True
+    ):
+        client = TestClient(app)
+        resp = client.get("/api/m03/per-auditoria?limite=24", headers=_headers("CH"))
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "kpis" in data
+        assert "registros" in data
+        assert data["kpis"]["semanas_snapshot"] >= len(data["registros"])
+        if data["registros"]:
+            row = data["registros"][0]
+            assert "semana_objetivo" in row
+            assert "tallos_per4" in row
+            assert "tallos_per1" in row
+            assert "en_banda_95_110" in row

@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtDec1, fmtInt } from '../../core/utils/formatters';
@@ -262,6 +264,8 @@ import { ToastService } from '../../shared/toast/toast.service';
 export class SimuladorWhatIfComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly simTrigger$ = new Subject<void>();
 
   readonly fmtInt = fmtInt;
   readonly fmtDec1 = fmtDec1;
@@ -301,6 +305,33 @@ export class SimuladorWhatIfComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.simTrigger$.pipe(
+      debounceTime(160),
+      switchMap(() =>
+        this.api.simularWhatIf({
+          horizonte: this.horizonte,
+          delta_temp_c: this.deltaTemp,
+          ajuste_camas_pct: this.ajusteCamas,
+          mix_flor_deltas: {
+            daisy: this.mixDaisy,
+            cushion: this.mixCushion,
+            novelty: this.mixNovelty,
+          },
+        }).pipe(
+          catchError((err) => {
+            this.loadingSim.set(false);
+            this.toast.error(err?.error?.detail || 'Error ejecutando simulación What-If');
+            return of(null);
+          }),
+        ),
+      ),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((r) => {
+      if (r) {
+        this.simData.set(r);
+        this.loadingSim.set(false);
+      }
+    });
     this.simular();
   }
 
@@ -315,32 +346,14 @@ export class SimuladorWhatIfComponent implements OnInit {
 
   simular(): void {
     this.loadingSim.set(true);
-    this.api.simularWhatIf({
-      horizonte: this.horizonte,
-      delta_temp_c: this.deltaTemp,
-      ajuste_camas_pct: this.ajusteCamas,
-      mix_flor_deltas: {
-        daisy: this.mixDaisy,
-        cushion: this.mixCushion,
-        novelty: this.mixNovelty,
-      },
-    }).subscribe({
-      next: (r) => {
-        this.simData.set(r);
-        this.loadingSim.set(false);
-      },
-      error: (err) => {
-        this.loadingSim.set(false);
-        this.toast.error(err?.error?.detail || 'Error ejecutando simulación What-If');
-      },
-    });
+    this.simTrigger$.next();
   }
 
   abrirPer(): void {
     this.tab.set('per');
     if (this.perData()) return;
     this.loadingPer.set(true);
-    this.api.getPerAuditoria(24).subscribe({
+    this.api.getPerAuditoria(24).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => {
         this.perData.set(r);
         this.loadingPer.set(false);

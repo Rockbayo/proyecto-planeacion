@@ -89,7 +89,7 @@ def ejecutar_simulacion_whatif(
             flor_tot_sim["otros"] += of_sim_sem
         raw_sim_ofertas.append(max(0.0, of_sim_sem))
 
-    # Aplicar desplazamiento térmico entre semanas dentro de la ventana
+    # Aplicar desplazamiento térmico entre semanas dentro de la ventana (sin duplicar bordes)
     n = len(cols_ok)
     sim_ofertas = [0.0] * n
     for i in range(n):
@@ -97,7 +97,7 @@ def ejecutar_simulacion_whatif(
         if 0 <= src_idx < n:
             sim_ofertas[i] = raw_sim_ofertas[src_idx]
         else:
-            sim_ofertas[i] = raw_sim_ofertas[i]
+            sim_ofertas[i] = 0.0
 
     serie = []
     tot_base = 0.0
@@ -224,15 +224,18 @@ def obtener_auditoria_per_banda(db: Session, limite: int = 24) -> dict[str, Any]
         rec_rows = db.execute(
             text(
                 """
-                SELECT strftime('%Y%W', fecha) AS yw, SUM(COALESCE(tallos_reales, 0))
+                SELECT semana_iso, SUM(COALESCE(tallos, 0))
                 FROM recepcion_diaria_poscosecha
-                GROUP BY yw
+                GROUP BY semana_iso
                 """
             )
         ).fetchall()
-        for yw, tot in rec_rows:
-            if yw:
-                reales_map[f"S{yw}"] = float(tot or 0.0)
+        for sem_iso, tot in rec_rows:
+            lbl = str(sem_iso or "").strip().upper()
+            if lbl:
+                if not lbl.startswith("S"):
+                    lbl = f"S{lbl}"
+                reales_map[lbl] = float(tot or 0.0)
     except Exception:
         pass
 
