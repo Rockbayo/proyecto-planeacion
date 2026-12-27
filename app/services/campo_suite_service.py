@@ -356,3 +356,35 @@ def _listar_bloques_sede(db: Session) -> list[str]:
         return blqs or ["01"]
     except Exception:
         return ["01"]
+
+
+def exportar_campo_suite_excel(db: Session, modulo: str = "movil", sede_id: str = "CH") -> tuple[bytes, str]:
+    """Exporta a .xlsx los registros de Captura Móvil, Mano de Obra o MIPE de la sede activa."""
+    import io
+    import pandas as pd
+
+    mod = str(modulo or "movil").strip().lower()
+    sede = (sede_id or "CH").strip().upper()
+    if mod == "mo":
+        data = listar_mano_obra_campo(db, sede_id=sede)
+        sheet = "Mano_de_Obra"
+        fname = f"Suite_Campo_MO_{sede}.xlsx"
+        cols = ["semana", "labor", "operarios_requeridos", "operarios_asignados", "brecha_operarios", "horas_totales", "costo_hora", "costo_estimado", "observaciones"]
+    elif mod == "mipe":
+        data = listar_mipe_campo(db, sede_id=sede)
+        sheet = "Aspersion_MIPE"
+        fname = f"Suite_Campo_MIPE_{sede}.xlsx"
+        cols = ["fecha_programada", "bloque", "objetivo_plaga", "producto_ingrediente", "dosis_ha", "volumen_agua_l", "responsable", "estado", "fecha_ejecucion"]
+    else:
+        data = listar_capturas_movil(db, sede_id=sede)
+        sheet = "Captura_Movil"
+        fname = f"Suite_Campo_Captura_{sede}.xlsx"
+        cols = ["fecha", "tipo", "bloque", "nave", "lado", "cama", "variedad", "tallos_cosechados", "tallos_descarte", "causal_merma", "registrado_por"]
+
+    df_items = pd.DataFrame(data.get("items") or [], columns=cols)
+    df_kpis = pd.DataFrame([data.get("kpis") or {}])
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df_items.to_excel(writer, index=False, sheet_name=sheet)
+        df_kpis.to_excel(writer, index=False, sheet_name="Resumen_KPIs")
+    return buf.getvalue(), fname

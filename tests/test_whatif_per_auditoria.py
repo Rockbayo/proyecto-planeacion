@@ -79,3 +79,7 @@ def test_per_auditoria_banda_95_110():
             assert "tallos_per4" in row
             assert "tallos_per1" in row
             assert "en_banda_95_110" in row
+
+        r_exp = client.get("/api/m03/per-auditoria/export?limite=12", headers=_headers("CH"))
+        assert r_exp.status_code == 200
+        assert len(r_exp.content) > 100

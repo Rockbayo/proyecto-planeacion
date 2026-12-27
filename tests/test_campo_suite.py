@@ -95,3 +95,8 @@ def test_campo_mipe_y_captura_movil():
         r_list = client.get("/api/campo/captura-movil", headers=headers)
         assert r_list.status_code == 200
         assert r_list.json()["kpis"]["tallos_cosechados"] >= 1200
+
+        for mod in ("movil", "mo", "mipe"):
+            r_exp = client.get(f"/api/campo/export?modulo={mod}", headers=headers)
+            assert r_exp.status_code == 200
+            assert len(r_exp.content) > 100

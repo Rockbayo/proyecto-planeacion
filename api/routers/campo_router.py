@@ -1,5 +1,5 @@
 """Router HTTP de la Suite Autónoma de Campo: Mano de Obra (MO), MIPE/Aspersión y Captura Móvil."""
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from api.deps import _clean_val, _current_actor
@@ -9,6 +9,7 @@ from app.services.campo_suite_service import (
     actualizar_estado_mipe,
     crear_orden_mipe,
     eliminar_mano_obra_campo,
+    exportar_campo_suite_excel,
     guardar_mano_obra_campo,
     listar_capturas_movil,
     listar_mano_obra_campo,
@@ -17,6 +18,16 @@ from app.services.campo_suite_service import (
 )
 
 router = APIRouter()
+
+
+@router.get("/api/campo/export")
+def get_campo_export(modulo: str = Query("movil"), db: Session = Depends(get_db)):
+    xlsx_bytes, fname = exportar_campo_suite_excel(db, modulo=modulo, sede_id=get_active_sede_id())
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={fname}"},
+    )
 
 
 @router.get("/api/campo/mano-obra")

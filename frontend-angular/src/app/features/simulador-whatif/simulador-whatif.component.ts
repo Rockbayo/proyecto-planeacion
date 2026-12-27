@@ -5,7 +5,7 @@ import { RouterLink } from '@angular/router';
 import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt } from '../../core/utils/formatters';
+import { downloadBlob, fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
@@ -185,7 +185,10 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card">
             <div class="tbl-head">
               <strong>Auditoría Semanal PER 4 (W+4) vs. PER 1 vs. Recepción Real</strong>
-              <a routerLink="/actas" class="apex-btn">Ir a Negociación P–C–A</a>
+              <div class="sim-links">
+                <button type="button" class="apex-btn" (click)="exportarPerExcel()">Exportar .xlsx</button>
+                <a routerLink="/actas" class="apex-btn">Ir a Negociación P–C–A</a>
+              </div>
             </div>
             <div class="apex-table-wrap sim-tbl-wrap">
               <table class="apex-table compact-tbl">
@@ -362,6 +365,13 @@ export class SimuladorWhatIfComponent implements OnInit {
         this.loadingPer.set(false);
         this.toast.error(err?.error?.detail || 'Error consultando auditoría PER 4 / PER 1');
       },
+    });
+  }
+
+  exportarPerExcel(): void {
+    this.api.exportPerAuditoriaExcel(24).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (blob) => downloadBlob(blob, 'Auditoria_PER4_PER1.xlsx'),
+      error: () => this.toast.error('No se pudo exportar Auditoría PER 4 / PER 1'),
     });
   }
 }

@@ -84,6 +84,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
 
       @if (sparkData.length >= 2) {
         <svg class="kpi-spark" viewBox="0 0 240 42" preserveAspectRatio="none" aria-hidden="true">
+          @if (sparkLabel) { <title>{{ sparkLabel }}</title> }
           <defs>
             <linearGradient [attr.id]="'grad-' + gradId" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" [attr.stop-color]="accent" stop-opacity="0.32" />
@@ -196,6 +197,7 @@ export class KpiCardComponent implements OnChanges {
   @Input() icon = '◈';
   @Input() accent = 'var(--tp-brand-primary, #10b981)';
   @Input() sparkData: number[] = [];
+  @Input() sparkLabel = '';
 
   readonly gradId = Math.random().toString(36).slice(2, 8);
   linePath = '';

@@ -1701,5 +1701,18 @@ def get_m03_per_auditoria(limite: int = Query(24, ge=4, le=52), db: Session = De
     return _clean_val(obtener_auditoria_per_banda(db, limite=limite))
 
 
+@router.get("/api/m03/per-auditoria/export")
+def get_m03_per_auditoria_export(limite: int = Query(24, ge=4, le=52), db: Session = Depends(get_db)):
+    """Exporta a .xlsx la auditoría semanal PER 4 / PER 1 y Banda 95-110%."""
+    from app.services.whatif_service import exportar_per_auditoria_excel
+
+    xlsx_bytes = exportar_per_auditoria_excel(db, limite=limite)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=Auditoria_PER4_PER1.xlsx"},
+    )
+
+
 
 

@@ -717,4 +717,16 @@ export class SopApiService {
   registrarCapturaMovil(payload: Record<string, any>): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/campo/captura-movil`, payload);
   }
+
+  exportPerAuditoriaExcel(limite = 24): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/m03/per-auditoria/export?limite=${limite}`, {
+      responseType: 'blob',
+    });
+  }
+
+  exportCampoSuiteExcel(modulo: 'movil' | 'mo' | 'mipe'): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/campo/export?modulo=${modulo}`, {
+      responseType: 'blob',
+    });
+  }
 }
