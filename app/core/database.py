@@ -43,13 +43,19 @@ def set_sqlite_pragma(dbapi_connection, connection_record):
     cursor.execute("PRAGMA cache_size = -64000;")
     cursor.close()
 
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+_CH_SESSION_LOCAL = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
 
 _SEDE_LOCK = threading.Lock()
-_SEDE_ENGINES: dict[str, tuple[object, sessionmaker]] = {"CH": (engine, SessionLocal)}
+_SEDE_ENGINES: dict[str, tuple[object, sessionmaker]] = {"CH": (engine, _CH_SESSION_LOCAL)}
 _ACTIVE_SEDE_ID: ContextVar[str] = ContextVar("_ACTIVE_SEDE_ID", default="CH")
+
+
+def SessionLocal() -> Session:
+    """Retorna una sesión SQLAlchemy aislada para la finca activa en ContextVar."""
+    _, sm = get_engine_for_sede(get_active_sede_id())
+    return sm()
 
 
 def get_active_sede_id() -> str:
@@ -72,6 +78,49 @@ def _normalize_sede_id(sede_id: Optional[str]) -> str:
     return "CH" if cod == "ALL" else cod
 
 
+def _seed_geo_municipios(target_engine) -> None:
+    """Puebla geo_municipios_colombia de forma idempotente desde data/seeds/divipola_colombia.json."""
+    import json
+    from sqlalchemy import text
+    from app.core.paths import get_bundle_dir, get_resource_path
+    try:
+        with target_engine.begin() as conn:
+            cnt = conn.execute(text("SELECT COUNT(*) FROM geo_municipios_colombia")).scalar() or 0
+            if cnt > 0:
+                return
+            seed_path = get_resource_path("seeds/divipola_colombia.json")
+            if not seed_path.exists():
+                seed_path = get_bundle_dir() / "data" / "seeds" / "divipola_colombia.json"
+            if not seed_path.exists():
+                return
+            raw = json.loads(seed_path.read_text(encoding="utf-8"))
+            rows = []
+            for dpto in raw.get("departamentos", []):
+                cd = str(dpto.get("codigo") or "")
+                dn = str(dpto.get("nombre") or "")
+                for mp in dpto.get("municipios", []):
+                    rows.append({
+                        "pais": "Colombia",
+                        "cod_dpto": cd,
+                        "departamento": dn,
+                        "cod_mpio": str(mp.get("codigo") or ""),
+                        "municipio": str(mp.get("nombre") or ""),
+                        "latitud": float(mp.get("latitud") or 0.0),
+                        "longitud": float(mp.get("longitud") or 0.0),
+                    })
+            if rows:
+                conn.execute(
+                    text(
+                        "INSERT OR IGNORE INTO geo_municipios_colombia "
+                        "(pais, cod_dpto, departamento, cod_mpio, municipio, latitud, longitud) "
+                        "VALUES (:pais, :cod_dpto, :departamento, :cod_mpio, :municipio, :latitud, :longitud)"
+                    ),
+                    rows,
+                )
+    except Exception as exc:
+        logger.warning(f"Aviso poblando geo_municipios_colombia: {exc}")
+
+
 def _ensure_sede_schema(target_engine) -> None:
     """Crea tablas base e índices idempotentes en la BD de una finca."""
     from sqlalchemy import text
@@ -82,11 +131,27 @@ def _ensure_sede_schema(target_engine) -> None:
             cols = [r[1] for r in res]
             if cols and "tipo_cultivo" not in cols:
                 conn.execute(text("ALTER TABLE sedes_config ADD COLUMN tipo_cultivo VARCHAR(30) NOT NULL DEFAULT 'ciclo_corto';"))
+            if cols and "finca_grupo" not in cols:
+                conn.execute(text("ALTER TABLE sedes_config ADD COLUMN finca_grupo VARCHAR(120) NOT NULL DEFAULT 'Principal';"))
+            if cols and "pais" not in cols:
+                conn.execute(text("ALTER TABLE sedes_config ADD COLUMN pais VARCHAR(80) NOT NULL DEFAULT 'Colombia';"))
+            if cols and "departamento" not in cols:
+                conn.execute(text("ALTER TABLE sedes_config ADD COLUMN departamento VARCHAR(100) NOT NULL DEFAULT '';"))
+            res_esp = conn.execute(text("PRAGMA table_info(especies_cultivo_config);")).fetchall()
+            cols_esp = [r[1] for r in res_esp]
+            if cols_esp and "tipo_ciclo" not in cols_esp:
+                conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN tipo_ciclo VARCHAR(30) NOT NULL DEFAULT 'ciclo_corto';"))
+            if cols_esp and "unidad_produccion" not in cols_esp:
+                conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN unidad_produccion VARCHAR(30) NOT NULL DEFAULT 'tallos';"))
+            if cols_esp and "dias_preparacion_cama" not in cols_esp:
+                conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN dias_preparacion_cama INTEGER NOT NULL DEFAULT 3;"))
     except Exception as exc:
-        logger.warning(f"Aviso migrando sedes_config.tipo_cultivo: {exc}")
+        logger.warning(f"Aviso migrando sedes_config: {exc}")
     init_phase3_tables(target_engine)
     init_phase4_tables(target_engine)
     init_ingestas_manifest_table(target_engine)
+    if target_engine is engine:
+        _seed_geo_municipios(target_engine)
 
 
 def get_engine_for_sede(sede_id: Optional[str] = None):
@@ -127,6 +192,18 @@ def unit_of_work(sede_id: Optional[str] = None) -> Generator[Session, None, None
     finally:
         session.close()
         reset_active_sede_id(tok)
+
+
+def db_sede_key(db: Optional[Session]) -> str:
+    """Identificador estable de la BD SQLite vinculada a la sesión (aislamiento de caché multi-finca)."""
+    if db is None:
+        return "CH"
+    try:
+        bind = db.get_bind()
+        url_str = str(getattr(bind, "url", "") or "")
+        return url_str or "CH"
+    except Exception:
+        return "CH"
 
 
 def get_db(request: Request = None, sede_id: Optional[str] = None):

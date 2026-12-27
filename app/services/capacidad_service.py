@@ -74,7 +74,8 @@ def _aplicar_capacidad_operativa(
 
 
 def _obtener_meta_siembra() -> dict:
-    from app.core.database import obtener_ultima_ingesta_manifest
+    from app.core.database import get_active_sede_id, obtener_ultima_ingesta_manifest
+    from app.core.paths import get_sede_data_dir
 
     manifest = obtener_ultima_ingesta_manifest("siembra_activa")
     if manifest:
@@ -84,7 +85,7 @@ def _obtener_meta_siembra() -> dict:
             "sha256": manifest["sha256"],
             "filas_procesadas": manifest["filas_procesadas"],
         }
-    meta_p = get_data_dir() / "siembra_upload_meta.json"
+    meta_p = get_sede_data_dir(get_active_sede_id()) / "siembra_upload_meta.json"
     if meta_p.exists():
         try:
             with open(meta_p, "r", encoding="utf-8") as fh:
@@ -96,9 +97,11 @@ def _obtener_meta_siembra() -> dict:
 
 def obtener_capacidad_base(db: Session) -> dict:
     """Calcula o reutiliza desde caché TTL el snapshot completo de capacidad y ocupación."""
+    from app.core.database import db_sede_key
+    ckey = f"{db_sede_key(db)}:base"
     now = time.monotonic()
     with _CAPACIDAD_LOCK:
-        hit = _CAPACIDAD_CACHE.get("base")
+        hit = _CAPACIDAD_CACHE.get(ckey)
         if hit and (now - hit[0]) < _CAPACIDAD_TTL_SEC:
             return hit[1]
 
@@ -130,7 +133,13 @@ def obtener_capacidad_base(db: Session) -> dict:
     sem_actual_int = int(_semana_actual_num())
     sem_actual_lbl = f"S{sem_actual_int}"
 
-    if isinstance(df_censo, pd.DataFrame) and not df_censo.empty and isinstance(resumen_maestro, dict):
+    sede_cod = str(getattr(sede_info, "codigo", "CH") or "CH").strip().upper()
+    if (
+        isinstance(df_censo, pd.DataFrame)
+        and not df_censo.empty
+        and isinstance(resumen_maestro, dict)
+        and (sede_cod == "CH" or (isinstance(df_maestro, pd.DataFrame) and not df_maestro.empty))
+    ):
         df_pb = resumen_maestro.get("por_bloque")
         if isinstance(df_pb, pd.DataFrame) and not df_pb.empty and "Camas_Post_S202648" in df_pb.columns:
             op_map = {str(r["Bloque"]).strip(): int(r["Camas_Post_S202648"]) for _, r in df_pb.iterrows()}
@@ -153,48 +162,50 @@ def obtener_capacidad_base(db: Session) -> dict:
                     df_censo.at[idx, "Area_Libre_m2"] = round(max(0.0, area_op - area_occ_b), 1)
                     df_censo.at[idx, "Bajas_Programadas"] = baja_map.get(b_code, 0)
 
+    sede_cod = str(getattr(sede_info, "codigo", "CH") or "CH").strip().upper()
     if isinstance(df_censo, pd.DataFrame):
         ubis_07 = db.query(Ubicacion).filter(Ubicacion.bloque == "07").all()
-        ubi_07_ids = [u.id for u in ubis_07]
-        siem_07 = (
-            db.query(Siembra)
-            .filter(Siembra.ubicacion_id.in_(ubi_07_ids), Siembra.estado == EstadoSiembra.EN_PRODUCCION)
-            .all()
-            if ubi_07_ids
-            else []
-        )
-        camas_occ_07 = len({s.ubicacion_id for s in siem_07})
-        area_07_raw = round(sum(float(u.area_m2 or 0.0) for u in ubis_07), 1)
-        area_occ_07_raw = round(sum(float(s.area_m2 or 0.0) for s in siem_07), 1)
-        area_07 = area_07_raw if (len(ubis_07) >= 8 and area_07_raw > 0) else round(AREA_BLOQUE_07_PROVISIONAL * 8, 1)
-        area_occ_07 = (
-            area_occ_07_raw
-            if (len(ubis_07) >= 8 and area_occ_07_raw > 0)
-            else round(AREA_BLOQUE_07_PROVISIONAL * min(8, camas_occ_07), 1)
-        )
-        fila_07 = {
-            "Bloque": "07",
-            "Uso": "Comercial",
-            "Naves": 1,
-            "Camas_Capacidad": 8,
-            "Camas_Ocupadas_Hoy": float(min(8, camas_occ_07)),
-            "Camas_Libres_Hoy": float(max(0, 8 - camas_occ_07)),
-            "Ocupacion_%": round(min(8, camas_occ_07) / 8.0 * 100.0, 1),
-            "Lotes_Sembrados": len(siem_07),
-            "Camas_Compartidas": max(0, len(siem_07) - camas_occ_07),
-            "Area_Planos_m2": area_07,
-            "m2_Por_Cama_Planos": round(area_07 / 8.0, 2) if area_07 > 0 else 0.0,
-            "Area_Productiva_m2": area_07,
-            "Area_Ocupada_m2": area_occ_07,
-            "Area_Libre_m2": round(max(0.0, area_07 - area_occ_07), 1),
-            "Densidad_pl_m2": (
-                round(sum(int(s.plantas_sembradas or 0) for s in siem_07) / area_occ_07, 1)
-                if area_occ_07 > 0
-                else 0.0
-            ),
-        }
-        if "Bloque" not in df_censo.columns or "07" not in df_censo["Bloque"].astype(str).values:
-            df_censo = pd.concat([df_censo, pd.DataFrame([fila_07])], ignore_index=True)
+        if ubis_07 or sede_cod == "CH":
+            ubi_07_ids = [u.id for u in ubis_07]
+            siem_07 = (
+                db.query(Siembra)
+                .filter(Siembra.ubicacion_id.in_(ubi_07_ids), Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+                .all()
+                if ubi_07_ids
+                else []
+            )
+            camas_occ_07 = len({s.ubicacion_id for s in siem_07})
+            area_07_raw = round(sum(float(u.area_m2 or 0.0) for u in ubis_07), 1)
+            area_occ_07_raw = round(sum(float(s.area_m2 or 0.0) for s in siem_07), 1)
+            area_07 = area_07_raw if (len(ubis_07) >= 8 and area_07_raw > 0) else round(AREA_BLOQUE_07_PROVISIONAL * 8, 1)
+            area_occ_07 = (
+                area_occ_07_raw
+                if (len(ubis_07) >= 8 and area_occ_07_raw > 0)
+                else round(AREA_BLOQUE_07_PROVISIONAL * min(8, camas_occ_07), 1)
+            )
+            fila_07 = {
+                "Bloque": "07",
+                "Uso": "Comercial",
+                "Naves": 1,
+                "Camas_Capacidad": 8,
+                "Camas_Ocupadas_Hoy": float(min(8, camas_occ_07)),
+                "Camas_Libres_Hoy": float(max(0, 8 - camas_occ_07)),
+                "Ocupacion_%": round(min(8, camas_occ_07) / 8.0 * 100.0, 1),
+                "Lotes_Sembrados": len(siem_07),
+                "Camas_Compartidas": max(0, len(siem_07) - camas_occ_07),
+                "Area_Planos_m2": area_07,
+                "m2_Por_Cama_Planos": round(area_07 / 8.0, 2) if area_07 > 0 else 0.0,
+                "Area_Productiva_m2": area_07,
+                "Area_Ocupada_m2": area_occ_07,
+                "Area_Libre_m2": round(max(0.0, area_07 - area_occ_07), 1),
+                "Densidad_pl_m2": (
+                    round(sum(int(s.plantas_sembradas or 0) for s in siem_07) / area_occ_07, 1)
+                    if area_occ_07 > 0
+                    else 0.0
+                ),
+            }
+            if "Bloque" not in df_censo.columns or "07" not in df_censo["Bloque"].astype(str).values:
+                df_censo = pd.concat([df_censo, pd.DataFrame([fila_07])], ignore_index=True)
 
     if isinstance(df_52w, pd.DataFrame) and not df_52w.empty and "Semana" in df_52w.columns:
         from app.core.normalizers import normalizar_codigo_semana
@@ -257,7 +268,7 @@ def obtener_capacidad_base(db: Session) -> dict:
         "df_maestro": df_maestro,
     }
     with _CAPACIDAD_LOCK:
-        _CAPACIDAD_CACHE["base"] = (time.monotonic(), base)
+        _CAPACIDAD_CACHE[ckey] = (time.monotonic(), base)
     return base
 
 
@@ -306,14 +317,16 @@ def _fecha_iso(val: Any) -> str:
 
 
 def _obtener_todas_cedulas(db: Session) -> list[dict]:
+    from app.core.database import db_sede_key
+    ckey = f"{db_sede_key(db)}:all"
     now = time.monotonic()
     with _CAPACIDAD_LOCK:
-        hit_ced = _CEDULAS_CACHE.get("all")
+        hit_ced = _CEDULAS_CACHE.get(ckey)
         if hit_ced and (now - hit_ced[0]) < _CAPACIDAD_TTL_SEC:
             return hit_ced[1]
     todas = obtener_cedulas_inventario_vivo(db)
     with _CAPACIDAD_LOCK:
-        _CEDULAS_CACHE["all"] = (time.monotonic(), todas)
+        _CEDULAS_CACHE[ckey] = (time.monotonic(), todas)
     return todas
 
 

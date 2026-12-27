@@ -80,20 +80,22 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             status="optimal" />
           <app-kpi-card
             label="Cumplimiento Plan S&amp;OP"
-            [value]="fmtPct(d.kpis.cobertura_pct)"
+            [value]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? '—' : fmtPct(d.kpis.cobertura_pct)"
             [delta]="fmtSignedInt(d.kpis.brecha_neta)"
             subtitle="brecha neta"
             icon="target"
             accent="var(--tp-series-secondary)"
-            [status]="d.kpis.brecha_neta >= 0 ? 'optimal' : 'critical'" />
-          <app-kpi-card
-            label="Enraizamiento (esq.)"
-            [value]="fmtInt(d.kpis.enraizamiento_3w.esquejes)"
-            [delta]="fmtInt(d.kpis.enraizamiento_3w.camas) + ' camas'"
-            subtitle="últimas 3 sem · sin sembrar"
-            icon="sprout"
-            accent="var(--tp-state-warn)"
-            status="warning" />
+            [status]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? 'neutral' : (d.kpis.brecha_neta >= 0 ? 'optimal' : 'critical')" />
+          @if (api.tipoCultivoActivo() !== 'perenne') {
+            <app-kpi-card
+              label="Enraizamiento (esq.)"
+              [value]="fmtInt(d.kpis.enraizamiento_3w.esquejes)"
+              [delta]="fmtInt(d.kpis.enraizamiento_3w.camas) + ' camas'"
+              subtitle="últimas 3 sem · sin sembrar"
+              icon="sprout"
+              accent="var(--tp-state-warn)"
+              status="warning" />
+          }
         }
         <app-kpi-card
           label="Ocupación (camas)"
@@ -328,6 +330,40 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             }
           </div>
         </div>
+
+        @if (apiSedesCount() > 1 && clusterResumen(); as cr) {
+          <div class="apex-card u-mt-12">
+            <div class="card-head-row u-mb-6">
+              <div>
+                <h3>Comparativa Clúster &amp; Fincas</h3>
+                <p>{{ cr.totales?.fincas || 0 }} fincas · {{ cr.totales?.sedes || 0 }} sedes · {{ fmtInt(cr.totales?.area_m2 || 0) }} m² totales</p>
+              </div>
+              <span class="tabular-nums"><strong>{{ fmtPct(cr.totales?.ocupacion_pct || 0) }}</strong> ocupación regional</span>
+            </div>
+            <div class="apex-table-wrap">
+              <table class="apex-table compact-tbl">
+                <thead>
+                  <tr>
+                    <th>Sede</th><th>Finca</th><th>Perfil</th><th class="num">Camas</th><th class="num">Ocupación %</th><th class="num">Área m²</th><th class="num">Lotes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of cr.por_sede || []; track s.codigo) {
+                    <tr>
+                      <td><strong>{{ s.codigo }}</strong> · {{ s.nombre }}</td>
+                      <td>{{ s.finca_grupo }}</td>
+                      <td>{{ s.tipo_cultivo }}</td>
+                      <td class="num">{{ fmtInt(s.camas_ocupadas) }} / {{ fmtInt(s.camas_cap) }}</td>
+                      <td class="num"><strong>{{ fmtPct(s.ocupacion_pct) }}</strong></td>
+                      <td class="num">{{ fmtInt(s.area_m2) }}</td>
+                      <td class="num">{{ fmtInt(s.lotes_activos) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
         <p class="u-err-msg">{{ errorMsg() }}</p>
@@ -474,7 +510,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
   `]
 })
 export class DashboardSopComponent implements OnInit {
-  private readonly api = inject(SopApiService);
+  readonly api = inject(SopApiService);
   private readonly load$ = new Subject<{ horizonte: number; anio: string; temporada: string }>();
 
   readonly horizonte = signal(52);
@@ -508,6 +544,8 @@ export class DashboardSopComponent implements OnInit {
   });
   readonly chartInitOpts = { renderer: 'svg' as const };
   readonly data = signal<M01DashboardResponse | null>(null);
+  readonly clusterResumen = signal<any>(null);
+  readonly apiSedesCount = computed(() => this.api.sedesDisponibles().length);
   readonly errorMsg = signal<string | null>(null);
 
   constructor() {
@@ -527,6 +565,10 @@ export class DashboardSopComponent implements OnInit {
       .subscribe((res) => {
         if (res) this.data.set(res);
       });
+    this.api.getClusterResumen().pipe(takeUntilDestroyed()).subscribe({
+      next: (r) => this.clusterResumen.set(r),
+      error: () => {},
+    });
   }
 
   colorFlor(flor: string): string {
@@ -634,7 +676,12 @@ export class DashboardSopComponent implements OnInit {
   readonly promedioSemanal = computed(() => this.data()?.estadisticas?.promedio_semanal ?? 0);
   readonly semanaPico = computed(() => this.data()?.estadisticas?.semana_pico ?? '-');
   readonly semanaMinima = computed(() => this.data()?.estadisticas?.semana_minima ?? '-');
-  readonly semanasEnMeta = computed(() => this.data()?.estadisticas?.semanas_en_meta ?? '0 / 0');
+  readonly semanasEnMeta = computed(() => {
+    const d = this.data();
+    if (!d) return '0 / 0';
+    if ((d.kpis?.oferta_total ?? 0) === 0 && (d.kpis?.plan_maestro_total ?? 0) === 0) return '0 / 0';
+    return d.estadisticas?.semanas_en_meta ?? '0 / 0';
+  });
 
   /** Centraliza bandas translúcidas (0.04–0.07) y línea divisoria de año desde tokens activos. */
   private seasonBandItemStyle(esEveryDay: boolean, isEmerald: boolean, dark: boolean, tpPrimary: string, tpCap: string) {

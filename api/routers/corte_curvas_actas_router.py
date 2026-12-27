@@ -33,8 +33,8 @@ router = APIRouter()
 _ACTAS_PLAN_CACHE: dict[str, tuple[float, dict]] = {}
 _ACTAS_PLAN_TTL_SEC = 1800.0
 _ACTAS_DATA_CACHE: dict[str, tuple[float, dict]] = {}
-_CORTE_DIARIO_CACHE: dict[tuple[str, str, str], tuple[float, dict]] = {}
-_CURVAS_CACHE: dict[tuple[str, str, str, str], tuple[float, dict]] = {}
+_CORTE_DIARIO_CACHE: dict[tuple[str, str, str, str], tuple[float, dict]] = {}
+_CURVAS_CACHE: dict[tuple[str, str, str, str, str], tuple[float, dict]] = {}
 _CCA_LOCK = threading.Lock()
 _CCA_TTL_SEC = 120.0
 
@@ -104,8 +104,9 @@ def get_corte_diario(
         obtener_info_temporada,
     )
 
+    from app.core.database import db_sede_key
     festivos_key = (festivos or "").strip() if festivos is not None else "__default__"
-    cache_key = (str(semana or ""), str(modo), festivos_key)
+    cache_key = (db_sede_key(db), str(semana or ""), str(modo), festivos_key)
     now = time.monotonic()
     with _CCA_LOCK:
         hit = _CORTE_DIARIO_CACHE.get(cache_key)
@@ -239,7 +240,8 @@ def get_curvas(
     from app.services.variedades_inv_service import obtener_sabanas_labores_semanales
     from app.services.capacidad_finita_service import DIAS_PREPARACION_CAMA
 
-    ckey = (str(flor or ""), str(q or ""), str(sem_desde or ""), str(sem_hasta or ""))
+    from app.core.database import db_sede_key
+    ckey = (db_sede_key(db), str(flor or ""), str(q or ""), str(sem_desde or ""), str(sem_hasta or ""))
     now = time.monotonic()
     with _CCA_LOCK:
         hit = _CURVAS_CACHE.get(ckey)
@@ -341,6 +343,9 @@ def get_curvas(
         else:
             df_h["_d_pico"] = df_h["_d_ini"]
 
+        from app.core.config_provider import get_config
+        especies_cfg = get_config(db).especies or {}
+
         def _build_resumen_flor(df_sub: pd.DataFrame) -> list[dict]:
             out = []
             for fl_name in sorted(df_sub["_flor"].unique().tolist()):
@@ -354,6 +359,8 @@ def get_curvas(
                 tl_area = float(sub_area["_tallos"].sum())
                 d_ini_mean = float(sub["_d_ini"].mean()) if sub["_d_ini"].notna().any() else 74.0
                 ciclo_trab_dias = sum(var_ciclo_map.get(str(vn), 84) for vn in sub["Variedad"]) / max(1, len(sub))
+                esp_obj = especies_cfg.get(fl_name)
+                dias_prep = int(getattr(esp_obj, "dias_preparacion_cama", DIAS_PREPARACION_CAMA) if esp_obj is not None and getattr(esp_obj, "dias_preparacion_cama", None) is not None else DIAS_PREPARACION_CAMA)
                 out.append({
                     "flor": fl_name,
                     "ciclos": int(len(sub)),
@@ -364,7 +371,7 @@ def get_curvas(
                     "aprov_pct": round((tl / pl * 100.0) if pl > 0 else 0.0, 1),
                     "dia_inicio": int(round(sub["_d_ini"].mean())) if sub["_d_ini"].notna().any() else 0,
                     "dia_pico": int(round(sub["_d_pico"].mean())) if sub["_d_pico"].notna().any() else 0,
-                    "ciclo_exacto_sem": round((d_ini_mean + 14.0 + DIAS_PREPARACION_CAMA) / 7.0, 2),
+                    "ciclo_exacto_sem": round((d_ini_mean + 14.0 + dias_prep) / 7.0, 2),
                     "ciclo_trabajado_sem": round(ciclo_trab_dias / 7.0, 2),
                 })
             return out
@@ -594,9 +601,11 @@ def get_actas(db: Session = Depends(get_db)):
     from app.services.enraizamiento_service import clasificar_temporada_semana
     from app.services.produccion_service import obtener_resumen_plan_vigente
 
+    from app.core.database import db_sede_key
+    akey = f"{db_sede_key(db)}:summary"
     now = time.monotonic()
     with _CCA_LOCK:
-        hit = _ACTAS_DATA_CACHE.get("summary")
+        hit = _ACTAS_DATA_CACHE.get(akey)
         if hit and (now - hit[0]) < _CCA_TTL_SEC:
             return hit[1]
 
@@ -724,7 +733,7 @@ def get_actas(db: Session = Depends(get_db)):
         },
     })
     with _CCA_LOCK:
-        _ACTAS_DATA_CACHE["summary"] = (time.monotonic(), payload)
+        _ACTAS_DATA_CACHE[akey] = (time.monotonic(), payload)
     return payload
 
 

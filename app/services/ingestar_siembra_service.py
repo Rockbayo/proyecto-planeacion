@@ -210,10 +210,10 @@ def persistir_siembra_actual_upload(filename: str, content: bytes) -> dict:
     """Persiste de forma atómica el Excel de siembra activa, controla duplicados por SHA-256 e ingesta en SQLite."""
     import hashlib
     import json
-    from app.core.database import existe_ingesta_sha256, registrar_ingesta_manifest
-    from app.core.paths import get_data_dir
+    from app.core.database import existe_ingesta_sha256, get_active_sede_id, registrar_ingesta_manifest
+    from app.core.paths import get_sede_data_dir
 
-    data_dir = get_data_dir()
+    data_dir = get_sede_data_dir(get_active_sede_id())
     siembra_path = str(data_dir / SIEMBRA_ACTIVA_FILENAME)
     sha256 = hashlib.sha256(content).hexdigest()
     prev = existe_ingesta_sha256("siembra_activa", sha256)

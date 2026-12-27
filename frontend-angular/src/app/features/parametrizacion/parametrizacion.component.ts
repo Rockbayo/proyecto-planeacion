@@ -39,20 +39,28 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card full-card" style="flex: 1.2;">
             <div class="cat-head" style="margin-bottom: 8px;">
               <div>
-                <h3 class="card-title">Identidad Corporativa y White-Labeling</h3>
+                <h3 class="card-title">Identidad Corporativa</h3>
                 <p class="card-sub u-mb-0">Configura razón social, marca, versión y unidades de dominio de la empresa</p>
               </div>
-              <button type="button" class="apex-btn primary" (click)="guardarIdentidad()">Guardar Identidad y Marca</button>
+              <div class="head-tools">
+                @if (!editIdentidad()) {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('identidad', true)">Editar</button>
+                } @else {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('identidad', false)">Cancelar</button>
+                  <button type="button" class="apex-btn primary" [disabled]="saving() || !isDirty('identidad')" (click)="guardarIdentidad()">Guardar</button>
+                }
+              </div>
             </div>
             <div class="scroll-body">
+              <fieldset class="form-lock-fs" [disabled]="!editIdentidad()">
               <div class="form-grid-4">
-                <label class="fld"><span>Razón Social Legal</span><input type="text" [(ngModel)]="brand.razon_social" /></label>
-                <label class="fld"><span>Nombre Comercial / Sede</span><input type="text" [(ngModel)]="brand.nombre_comercial" /></label>
-                <label class="fld"><span>Título Top Bar</span><input type="text" [(ngModel)]="brand.app_title" /></label>
-                <label class="fld"><span>Subtítulo</span><input type="text" [(ngModel)]="brand.app_subtitle" /></label>
-                <label class="fld"><span>Monograma (2-4 car.)</span><input type="text" [(ngModel)]="brand.monogram" /></label>
-                <label class="fld"><span>Versión del Sistema</span><input type="text" [(ngModel)]="brand.app_version" /></label>
-                <label class="fld"><span>Derechos de Autor</span><input type="text" [(ngModel)]="brand.copyright_text" /></label>
+                <label class="fld"><span>Razón Social Legal</span><input name="brand_razon_social" type="text" [(ngModel)]="brand.razon_social" /></label>
+                <label class="fld"><span>Nombre Comercial / Sede</span><input name="brand_nombre_comercial" type="text" [(ngModel)]="brand.nombre_comercial" /></label>
+                <label class="fld"><span>Título Top Bar</span><input name="brand_app_title" type="text" [(ngModel)]="brand.app_title" /></label>
+                <label class="fld"><span>Subtítulo</span><input name="brand_app_subtitle" type="text" [(ngModel)]="brand.app_subtitle" /></label>
+                <label class="fld"><span>Monograma (2-4 car.)</span><input name="brand_monogram" type="text" [(ngModel)]="brand.monogram" /></label>
+                <label class="fld"><span>Versión del Sistema</span><input name="brand_app_version" type="text" [(ngModel)]="brand.app_version" /></label>
+                <label class="fld"><span>Derechos de Autor</span><input name="brand_copyright_text" type="text" [(ngModel)]="brand.copyright_text" /></label>
                 <label class="fld"><span>Logotipo Corporativo</span>
                   <div class="logo-up-row">
                     <label class="apex-btn logo-btn">
@@ -62,11 +70,12 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <span class="logo-status">{{ brand.logo_disponible ? 'Guardado en servidor' : 'Sin logotipo' }}</span>
                   </div>
                 </label>
-                <label class="fld"><span>Unidad de Área</span><input type="text" [(ngModel)]="brand.unidad_area" /></label>
-                <label class="fld"><span>Unidad Propagación</span><input type="text" [(ngModel)]="brand.unidad_propagacion" /></label>
-                <label class="fld"><span>Unidad Cosecha</span><input type="text" [(ngModel)]="brand.unidad_cosecha" /></label>
-                <label class="fld"><span>Unidad Envase/Empaque</span><input type="text" [(ngModel)]="brand.unidad_envase" /></label>
+                <label class="fld"><span>Unidad de Área</span><input name="brand_unidad_area" type="text" [(ngModel)]="brand.unidad_area" /></label>
+                <label class="fld"><span>Unidad Propagación</span><input name="brand_unidad_propagacion" type="text" [(ngModel)]="brand.unidad_propagacion" /></label>
+                <label class="fld"><span>Unidad Cosecha</span><input name="brand_unidad_cosecha" type="text" [(ngModel)]="brand.unidad_cosecha" /></label>
+                <label class="fld"><span>Unidad Envase/Empaque</span><input name="brand_unidad_envase" type="text" [(ngModel)]="brand.unidad_envase" /></label>
               </div>
+              </fieldset>
             </div>
           </div>
 
@@ -97,15 +106,15 @@ import { ToastService } from '../../shared/toast/toast.service';
             </div>
 
             <div class="apex-card full-card">
-              <h3 class="card-title u-mb-6">Factores de Conversión de Dominio</h3>
+              <h3 class="card-title u-mb-6">Factores de Conversión</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
-                  <thead><tr><th>Parámetro de Dominio</th><th>Valor Oficial</th><th>Unidad</th></tr></thead>
+                  <thead><tr><th>Parámetro</th><th>Valor Oficial</th><th>Unidad</th></tr></thead>
                   <tbody>
                     <tr><td>Densidad Estándar por Cama</td><td><strong>{{ fmtInt(gob.minimo_compensacion_esquejes) }} esquejes / cama</strong></td><td class="apex-meta-cell">{{ brand.unidad_area }} física</td></tr>
                     <tr><td>Capacidad Bandeja Propagación</td><td><strong>112 alvéolos / bandeja</strong></td><td class="apex-meta-cell">{{ brand.unidad_envase }} 112</td></tr>
-                    <tr><td>Jornada Ordinaria Semanal</td><td><strong>{{ fmtDec1(gob.jornada_corte_estandar_h) }} h/semana</strong></td><td class="apex-meta-cell">Ley 2101</td></tr>
-                    <tr><td>Ventana Congelada (Piedra)</td><td><strong>{{ fmtInt(gob.semanas_piedra) }} semanas continuas</strong></td><td class="apex-meta-cell">Horizonte S&amp;OP</td></tr>
+                    <tr><td>Jornada Ordinaria Semanal</td><td><strong>{{ fmtDec1(gob.jornada_corte_estandar_h) }} h/semana</strong></td><td class="apex-meta-cell">Jornada vigente</td></tr>
+                    <tr><td>Ventana Congelada</td><td><strong>{{ fmtInt(gob.semanas_piedra) }} semanas continuas</strong></td><td class="apex-meta-cell">Horizonte S&amp;OP</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -167,16 +176,14 @@ import { ToastService } from '../../shared/toast/toast.service';
 
           <div class="apex-card full-card" style="flex: 1;">
             <div class="cat-head" style="margin-bottom: 8px;">
-              <h3 class="card-title">Edición o Incorporación de Cultivo</h3>
+              <h3 class="card-title">Detalle de Cultivo / Producto</h3>
               <div class="head-tools">
-                <label class="apex-toggle" title="Habilitar / bloquear acciones de edición y eliminación de cultivo">
-                  <input type="checkbox" [checked]="cultivoEditMode()" (change)="cultivoEditMode.set($any($event.target).checked)" />
-                  <span class="apex-toggle-track"></span>
-                  <span class="apex-toggle-lbl">Edición</span>
-                </label>
-                @if (cultivoEditMode()) {
-                  <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo Cultivo</button>
-                  <button type="button" class="apex-btn primary" (click)="guardarCultivo()">Guardar Parámetros de Cultivo</button>
+                @if (!cultivoEditMode()) {
+                  <button type="button" class="apex-btn" (click)="cultivoEditMode.set(true)">Editar</button>
+                } @else {
+                  <button type="button" class="apex-btn" (click)="nuevoCultivo()">+ Nuevo</button>
+                  <button type="button" class="apex-btn" (click)="cultivoEditMode.set(false)">Cancelar</button>
+                  <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarCultivo()">Guardar</button>
                   @if (cultivoEdit.id) {
                     <button type="button" class="apex-btn danger" (click)="confirmarBorrarCultivo()">Eliminar</button>
                   }
@@ -184,85 +191,221 @@ import { ToastService } from '../../shared/toast/toast.service';
               </div>
             </div>
             <div class="scroll-body">
+              <fieldset class="form-lock-fs" [disabled]="!cultivoEditMode()">
               <div class="form-grid-4">
-                <label class="fld"><span>Nombre del Tipo</span><input type="text" [(ngModel)]="cultivoEdit.nombre" /></label>
-                <label class="fld"><span>Densidad Estándar (esq/cama)</span><input type="number" [(ngModel)]="cultivoEdit.densidad_estandar" /></label>
-                <label class="fld"><span>Densidad Real Plantas</span><input type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_plantas" /></label>
-                <label class="fld"><span>Densidad Real Esquejes</span><input type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_esquejes" /></label>
-                <label class="fld"><span>Cavidades / Bandeja</span><input type="number" [(ngModel)]="cultivoEdit.cavidades_por_bandeja" /></label>
-                <label class="fld"><span>Bandejas / Cama</span><input type="number" [(ngModel)]="cultivoEdit.bandejas_por_cama" /></label>
-                <label class="fld"><span>Días de Ciclo</span><input type="number" [(ngModel)]="cultivoEdit.dias_ciclo" /></label>
-                <label class="fld"><span>Semanas a Cosecha</span><input type="number" [(ngModel)]="cultivoEdit.semanas_a_cosecha" /></label>
-                <label class="fld"><span>Día Pico</span><input type="number" [(ngModel)]="cultivoEdit.dia_pico" /></label>
-                <label class="fld"><span>Días al Desbotone</span><input type="number" [(ngModel)]="cultivoEdit.dias_desbotone" /></label>
-                <label class="fld"><span>Sem. Enraizamiento</span><input type="number" [(ngModel)]="cultivoEdit.semanas_enraizamiento" /></label>
-                <label class="fld"><span>Alpha Calibrado</span><input type="number" step="0.05" [(ngModel)]="cultivoEdit.alpha_calibrado" /></label>
+                <label class="fld"><span>Nombre del Tipo</span><input name="cultivo_nombre" type="text" [(ngModel)]="cultivoEdit.nombre" /></label>
+                <label class="fld">
+                  <span>Tipo de Ciclo</span>
+                  <select name="cultivo_tipo_ciclo" [(ngModel)]="cultivoEdit.tipo_ciclo">
+                    <option value="ciclo_corto">Ciclo corto</option>
+                    <option value="perenne">Perenne</option>
+                  </select>
+                </label>
+                <label class="fld">
+                  <span>Unidad Producción</span>
+                  <select name="cultivo_unidad_produccion" [(ngModel)]="cultivoEdit.unidad_produccion">
+                    <option value="tallos">Tallos</option>
+                    <option value="kg">Kg</option>
+                    <option value="manojos">Manojos</option>
+                    <option value="ramos">Ramos</option>
+                  </select>
+                </label>
+                <label class="fld"><span>Días Prep. Cama</span><input name="cultivo_dias_prep" type="number" min="0" [(ngModel)]="cultivoEdit.dias_preparacion_cama" /></label>
+                <label class="fld"><span>Densidad Estándar (esq/cama)</span><input name="cultivo_densidad_estandar" type="number" [(ngModel)]="cultivoEdit.densidad_estandar" /></label>
+                <label class="fld"><span>Densidad Real Plantas</span><input name="cultivo_densidad_plantas" type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_plantas" /></label>
+                <label class="fld"><span>Densidad Real Esquejes</span><input name="cultivo_densidad_esquejes" type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_esquejes" /></label>
+                <label class="fld"><span>Cavidades / Bandeja</span><input name="cultivo_cavidades" type="number" [(ngModel)]="cultivoEdit.cavidades_por_bandeja" /></label>
+                <label class="fld"><span>Bandejas / Cama</span><input name="cultivo_bandejas" type="number" [(ngModel)]="cultivoEdit.bandejas_por_cama" /></label>
+                <label class="fld"><span>Días de Ciclo</span><input name="cultivo_dias_ciclo" type="number" [(ngModel)]="cultivoEdit.dias_ciclo" /></label>
+                <label class="fld"><span>Semanas a Cosecha</span><input name="cultivo_semanas_cosecha" type="number" [(ngModel)]="cultivoEdit.semanas_a_cosecha" /></label>
+                <label class="fld"><span>Día Pico</span><input name="cultivo_dia_pico" type="number" [(ngModel)]="cultivoEdit.dia_pico" /></label>
+                <label class="fld"><span>Días al Desbotone</span><input name="cultivo_dias_desbotone" type="number" [(ngModel)]="cultivoEdit.dias_desbotone" /></label>
+                <label class="fld"><span>Sem. Enraizamiento</span><input name="cultivo_sem_enraiz" type="number" [(ngModel)]="cultivoEdit.semanas_enraizamiento" /></label>
+                <label class="fld"><span>Alpha Calibrado</span><input name="cultivo_alpha" type="number" step="0.01" [(ngModel)]="cultivoEdit.alpha_calibrado" /></label>
               </div>
-              <label class="chk-inline"><input type="checkbox" [(ngModel)]="cultivoEdit.activa" /><span>Tipo Activo en Operaciones</span></label>
+              <label class="chk-inline"><input name="cultivo_activa" type="checkbox" [(ngModel)]="cultivoEdit.activa" /><span>Tipo Activo en Operaciones</span></label>
+              </fieldset>
             </div>
           </div>
         </div>
       } @else if (tab() === 'infra') {
-        <div class="apex-card full-card">
-          <div class="cat-head" style="margin-bottom: 8px;">
-            <div>
-              <h3 class="card-title">Infraestructura Física, Capacidad Nominal, Geolocalización &amp; Semáforos</h3>
-              <p class="card-sub u-mb-0">Transición de camas, dimensiones estándar, metas presupuestales y umbrales de ocupación</p>
+        <div class="param-flex">
+          <div class="apex-card auto-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <div>
+                <h3 class="card-title">Ubicación &amp; Sede</h3>
+                <p class="card-sub u-mb-0">Selección de sede, alta de nuevas fincas y geolocalización satelital (Open-Meteo)</p>
+              </div>
+              <div class="head-tools">
+                @if ((d.sedes || []).length) {
+                  <select class="apex-select" [ngModel]="sedeSel()" (ngModelChange)="cambiarSede($event)" title="Sede / Finca activa">
+                    @for (sd of d.sedes || []; track sd.codigo) {
+                      <option [value]="sd.codigo">{{ sd.codigo }} · {{ sd.nombre }}</option>
+                    }
+                  </select>
+                }
+                @if (d.actor_is_super) {
+                  <button type="button" class="apex-btn" (click)="showNewSede.set(!showNewSede())">+ Nueva Sede</button>
+                }
+                @if (!editInfra()) {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('infra', true)">Editar</button>
+                } @else {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('infra', false)">Cancelar</button>
+                  <button type="button" class="apex-btn primary" [disabled]="saving() || !isDirty('infra')" (click)="guardarInfraestructura()">Guardar</button>
+                }
+              </div>
             </div>
-            <div class="head-tools">
-              @if ((d.sedes || []).length) {
-                <select class="apex-select" [ngModel]="sedeSel()" (ngModelChange)="cambiarSede($event)" title="Sede / Finca activa">
-                  @for (sd of d.sedes || []; track sd.codigo) {
-                    <option [value]="sd.codigo">{{ sd.codigo }} · {{ sd.nombre }}</option>
+            @if (d.actor_is_super && showNewSede()) {
+              <div class="new-sede-row">
+                <label class="fld">
+                  <span>Código</span>
+                  <input type="text" placeholder="Ej. S2" [(ngModel)]="newSede.codigo" />
+                </label>
+                <label class="fld">
+                  <span>Nombre de la Sede</span>
+                  <input type="text" placeholder="Ej. Finca Norte" [(ngModel)]="newSede.nombre" />
+                </label>
+                <label class="fld">
+                  <span>Finca / Grupo</span>
+                  <input type="text" placeholder="Ej. Finca Norte" [(ngModel)]="newSede.finca_grupo" />
+                </label>
+                <label class="fld">
+                  <span>Tipo de cultivo</span>
+                  <select [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
+                    <option value="ciclo_corto">Ciclo corto</option>
+                    <option value="perenne">Perenne</option>
+                    <option value="mixto">Mixto</option>
+                  </select>
+                </label>
+                <label class="fld">
+                  <span>País</span>
+                  <select [ngModel]="newSede.pais" (ngModelChange)="onNewSedePaisChange($event)" aria-label="País">
+                    @for (p of geoPaises(); track p) {
+                      <option [value]="p">{{ p }}</option>
+                    }
+                  </select>
+                </label>
+                @if (newSede.pais === 'Colombia' && geoDepartamentos().length) {
+                  <label class="fld">
+                    <span>Departamento</span>
+                    <select [ngModel]="newSede.departamento" (ngModelChange)="onNewSedeDptoChange($event)" aria-label="Departamento">
+                      <option value="">Departamento...</option>
+                      @for (dp of geoDepartamentos(); track dp.codigo) {
+                        <option [value]="dp.nombre">{{ dp.nombre }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="fld">
+                    <span>Municipio</span>
+                    <select [ngModel]="newSede.municipio_ciudad" (ngModelChange)="onNewSedeMpioChange($event)" [disabled]="!newSede.departamento" aria-label="Municipio">
+                      <option value="">Municipio...</option>
+                      @for (mp of municipiosParaDpto(newSede.departamento); track mp.codigo) {
+                        <option [value]="mp.nombre">{{ mp.nombre }}</option>
+                      }
+                    </select>
+                  </label>
+                } @else {
+                  <label class="fld">
+                    <span>Departamento</span>
+                    <input type="text" placeholder="Departamento" [(ngModel)]="newSede.departamento" />
+                  </label>
+                  <label class="fld">
+                    <span>Municipio / Ciudad</span>
+                    <input type="text" placeholder="Municipio" [(ngModel)]="newSede.municipio_ciudad" />
+                  </label>
+                }
+                <label class="fld">
+                  <span>Camas com.</span>
+                  <input type="number" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
+                </label>
+                <button type="button" class="apex-btn primary" style="height:32px;" [disabled]="saving()" (click)="crearSede()">Crear Sede</button>
+                <button type="button" class="apex-btn" style="height:32px;" (click)="showNewSede.set(false)">Cancelar</button>
+              </div>
+            }
+            <fieldset class="form-lock-fs" [disabled]="!editInfra()">
+            <div class="geo-row">
+              <label class="fld">
+                <span>Finca / Grupo</span>
+                <input type="text" [(ngModel)]="sede.finca_grupo" />
+              </label>
+              <label class="fld">
+                <span>Perfil Cultivo</span>
+                <select [(ngModel)]="sede.tipo_cultivo">
+                  <option value="ciclo_corto">Ciclo corto</option>
+                  <option value="perenne">Perenne</option>
+                  <option value="mixto">Mixto</option>
+                </select>
+              </label>
+              <label class="fld">
+                <span>País</span>
+                <select [ngModel]="sede.pais || 'Colombia'" (ngModelChange)="onSedePaisChange($event)">
+                  @for (p of geoPaises(); track p) {
+                    <option [value]="p">{{ p }}</option>
                   }
                 </select>
-              }
-              @if (d.actor_is_super) {
-                <button type="button" class="apex-btn" (click)="showNewSede.set(!showNewSede())">+ Nueva Sede</button>
-              }
-              <button type="button" class="apex-btn primary" (click)="guardarInfraestructura()">Guardar Infraestructura y Capacidad</button>
-            </div>
-          </div>
-          @if (d.actor_is_super && showNewSede()) {
-            <div class="cfg-strip" style="margin-bottom: 10px;">
-              <input type="text" class="apex-filter-inp" style="width: 110px;" placeholder="Código (ej. S2)" [(ngModel)]="newSede.codigo" />
-              <input type="text" class="apex-filter-inp" style="width: 190px;" placeholder="Nombre de la Sede" [(ngModel)]="newSede.nombre" />
-              <select class="apex-filter-inp" style="width: 135px;" [(ngModel)]="newSede.tipo_cultivo" aria-label="Tipo de cultivo">
-                <option value="ciclo_corto">Ciclo corto</option>
-                <option value="perenne">Perenne</option>
-              </select>
-              <input type="text" class="apex-filter-inp" style="width: 150px;" placeholder="Municipio" [(ngModel)]="newSede.municipio_ciudad" />
-              <input type="number" class="apex-filter-inp" style="width: 120px;" placeholder="Camas" [(ngModel)]="newSede.camas_comerciales_actual" />
-              <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="crearSede()">Crear Sede</button>
-              <button type="button" class="apex-btn" (click)="showNewSede.set(false)">Cancelar</button>
-            </div>
-          }
-          <div class="scroll-body">
-            <div class="form-grid-4">
-              <label class="fld"><span>Camas Comerciales Vigentes</span><input type="number" [(ngModel)]="sede.camas_comerciales_actual" /></label>
-              <label class="fld"><span>Camas Post-Reducción</span><input type="number" [(ngModel)]="sede.camas_comerciales_reducida" /></label>
-              <label class="fld"><span>Camas Reservadas I+D</span><input type="number" [(ngModel)]="sede.camas_inv" /></label>
-              <label class="fld"><span>Semana Corte Reducción</span><input type="number" [(ngModel)]="sede.semana_corte_reduccion" /></label>
-              <label class="fld"><span>Camas Dadas de Baja</span><input type="number" [(ngModel)]="sede.camas_reducidas" /></label>
-              <label class="fld"><span>Naves Dadas de Baja</span><input type="number" [(ngModel)]="sede.naves_reducidas" /></label>
-              <label class="fld"><span>Área Productiva Vigente (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_actual_m2" /></label>
-              <label class="fld"><span>Área Post-Reducción (m²)</span><input type="number" [(ngModel)]="sede.area_productiva_reducida_m2" /></label>
-              <label class="fld"><span>Ancho Cama (m)</span><input type="number" step="0.05" [(ngModel)]="sede.ancho_cama_m" /></label>
-              <label class="fld"><span>Largo Cama (m)</span><input type="number" step="0.5" [(ngModel)]="sede.largo_cama_m" /></label>
-              <label class="fld"><span>Meta Productividad (t/m²/año)</span><input type="number" step="0.5" [(ngModel)]="sede.meta_tallos_m2_anual" /></label>
-              <label class="fld">
-                <span>Plan Corporativo Anual (tallos)</span>
-                <input type="number" [(ngModel)]="sede.plan_tallos_anual_default" />
-                <small class="fld-hint">{{ fmtInt(sede.plan_tallos_anual_default || 0) }} tallos/año</small>
               </label>
-              <label class="fld"><span>Rotación Promedio (ciclos/año)</span><input type="number" step="0.1" [(ngModel)]="sede.ciclos_anuales_promedio" /></label>
-              <label class="fld"><span>Municipio / Ciudad</span><input type="text" [(ngModel)]="sede.municipio_ciudad" /></label>
-              <label class="fld"><span>Latitud</span><input type="number" step="0.01" [(ngModel)]="sede.latitud" /></label>
-              <label class="fld"><span>Longitud</span><input type="number" step="0.01" [(ngModel)]="sede.longitud" /></label>
+              @if ((sede.pais || 'Colombia') === 'Colombia' && geoDepartamentos().length) {
+                <label class="fld">
+                  <span>Departamento</span>
+                  <select [ngModel]="sede.departamento || ''" (ngModelChange)="onSedeDptoChange($event)">
+                    <option value="">Seleccionar departamento...</option>
+                    @for (dp of geoDepartamentos(); track dp.codigo) {
+                      <option [value]="dp.nombre">{{ dp.nombre }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="fld">
+                  <span>Municipio / Ciudad</span>
+                  <select [ngModel]="sede.municipio_ciudad || ''" (ngModelChange)="onSedeMpioChange($event)" [disabled]="!sede.departamento">
+                    <option value="">Seleccionar municipio...</option>
+                    @for (mp of municipiosParaDpto(sede.departamento); track mp.codigo) {
+                      <option [value]="mp.nombre">{{ mp.nombre }}</option>
+                    }
+                  </select>
+                </label>
+              } @else {
+                <label class="fld"><span>Departamento / Estado</span><input type="text" [(ngModel)]="sede.departamento" /></label>
+                <label class="fld"><span>Municipio / Ciudad</span><input type="text" [(ngModel)]="sede.municipio_ciudad" /></label>
+              }
+              <label class="fld"><span>Latitud</span><input type="number" step="any" [(ngModel)]="sede.latitud" /></label>
+              <label class="fld"><span>Longitud</span><input type="number" step="any" [(ngModel)]="sede.longitud" /></label>
               <label class="fld"><span>Zona Horaria IANA</span><input type="text" [(ngModel)]="sede.timezone" /></label>
-              <label class="fld"><span>Semáforo Mín. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_min_optima_pct" /></label>
-              <label class="fld"><span>Semáforo Máx. Óptimo (%)</span><input type="number" [(ngModel)]="sede.ocupacion_max_optima_pct" /></label>
-              <label class="fld"><span>Capacidad Techo Buffer (%)</span><input type="number" [(ngModel)]="sede.capacidad_techo_pct" /></label>
+            </div>
+            </fieldset>
+          </div>
+
+          <div class="apex-card full-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <div>
+                <h3 class="card-title">Capacidad Física, Dimensiones &amp; Semáforos</h3>
+                <p class="card-sub u-mb-0">Transición de camas, dimensiones estándar, metas presupuestales y umbrales de ocupación</p>
+              </div>
+            </div>
+            <div class="scroll-body">
+              <fieldset class="form-lock-fs" [disabled]="!editInfra()">
+              <div class="form-grid-4">
+                <label class="fld"><span>Camas Comerciales Vigentes</span><input name="sede_camas_act" type="number" [(ngModel)]="sede.camas_comerciales_actual" /></label>
+                <label class="fld"><span>Camas Post-Reducción</span><input name="sede_camas_red" type="number" [(ngModel)]="sede.camas_comerciales_reducida" /></label>
+                <label class="fld"><span>Camas Reservadas I+D</span><input name="sede_camas_inv" type="number" [(ngModel)]="sede.camas_inv" /></label>
+                <label class="fld"><span>Semana Corte Reducción</span><input name="sede_sem_corte" type="number" [(ngModel)]="sede.semana_corte_reduccion" /></label>
+                <label class="fld"><span>Camas Dadas de Baja</span><input name="sede_camas_baja" type="number" [(ngModel)]="sede.camas_reducidas" /></label>
+                <label class="fld"><span>Naves Dadas de Baja</span><input name="sede_naves_baja" type="number" [(ngModel)]="sede.naves_reducidas" /></label>
+                <label class="fld"><span>Área Productiva Vigente (m²)</span><input name="sede_area_act" type="number" [(ngModel)]="sede.area_productiva_actual_m2" /></label>
+                <label class="fld"><span>Área Post-Reducción (m²)</span><input name="sede_area_red" type="number" [(ngModel)]="sede.area_productiva_reducida_m2" /></label>
+                <label class="fld"><span>Ancho Cama (m)</span><input name="sede_ancho_cama" type="number" step="0.05" [(ngModel)]="sede.ancho_cama_m" /></label>
+                <label class="fld"><span>Largo Cama (m)</span><input name="sede_largo_cama" type="number" step="0.5" [(ngModel)]="sede.largo_cama_m" /></label>
+                <label class="fld"><span>Meta Productividad (t/m²/año)</span><input name="sede_meta_prod" type="number" step="0.5" [(ngModel)]="sede.meta_tallos_m2_anual" /></label>
+                <label class="fld">
+                  <span>Plan Corporativo Anual (tallos)</span>
+                  <input name="sede_plan_anual" type="number" [(ngModel)]="sede.plan_tallos_anual_default" />
+                  <small class="fld-hint">{{ fmtInt(sede.plan_tallos_anual_default || 0) }} tallos/año</small>
+                </label>
+                <label class="fld"><span>Rotación Promedio (ciclos/año)</span><input name="sede_rotacion" type="number" step="0.1" [(ngModel)]="sede.ciclos_anuales_promedio" /></label>
+                <label class="fld"><span>Semáforo Mín. Óptimo (%)</span><input name="sede_occ_min" type="number" [(ngModel)]="sede.ocupacion_min_optima_pct" /></label>
+                <label class="fld"><span>Semáforo Máx. Óptimo (%)</span><input name="sede_occ_max" type="number" [(ngModel)]="sede.ocupacion_max_optima_pct" /></label>
+                <label class="fld"><span>Capacidad Techo Buffer (%)</span><input name="sede_cap_techo" type="number" [(ngModel)]="sede.capacidad_techo_pct" /></label>
+              </div>
+              </fieldset>
             </div>
           </div>
         </div>
@@ -271,23 +414,32 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card auto-card">
             <div class="cat-head" style="margin-bottom: 8px;">
               <h3 class="card-title">Jornadas Laborales Semanales &amp; Rendimientos Nominales</h3>
-              <button type="button" class="apex-btn primary" (click)="guardarManoObra()">Guardar Jornadas y Rendimientos</button>
+              <div class="head-tools">
+                @if (!editMano()) {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('mano', true)">Editar</button>
+                } @else {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('mano', false)">Cancelar</button>
+                  <button type="button" class="apex-btn primary" [disabled]="saving() || !isDirty('mano')" (click)="guardarManoObra()">Guardar</button>
+                }
+              </div>
             </div>
+            <fieldset class="form-lock-fs" [disabled]="!editMano()">
             <div class="form-grid-4">
-              <label class="fld"><span>Propagación Estándar (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_prop_estandar_h" /></label>
-              <label class="fld"><span>Propagación Temp. Alta (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_prop_temporada_h" /></label>
-              <label class="fld"><span>Cosecha Estándar (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_corte_estandar_h" /></label>
-              <label class="fld"><span>Cosecha Temp. Alta (h/sem)</span><input type="number" step="0.5" [(ngModel)]="gob.jornada_corte_temporada_h" /></label>
-              <label class="fld"><span>Operario Estándar (esq/h)</span><input type="number" [(ngModel)]="gob.rend_prop_normal" /></label>
-              <label class="fld"><span>Operario Refuerzo (esq/h)</span><input type="number" [(ngModel)]="gob.rend_prop_refuerzo" /></label>
-              <label class="fld"><span>Operario Aprendizaje (esq/h)</span><input type="number" [(ngModel)]="gob.rend_prop_aprendizaje" /></label>
-              <label class="fld"><span>Cuadrilla Siembra Campo</span><input type="number" [(ngModel)]="gob.rend_siembra_campo" /></label>
+              <label class="fld"><span>Propagación Estándar (h/sem)</span><input name="gob_j_prop_est" type="number" step="0.5" [(ngModel)]="gob.jornada_prop_estandar_h" /></label>
+              <label class="fld"><span>Propagación Temp. Alta (h/sem)</span><input name="gob_j_prop_temp" type="number" step="0.5" [(ngModel)]="gob.jornada_prop_temporada_h" /></label>
+              <label class="fld"><span>Cosecha Estándar (h/sem)</span><input name="gob_j_corte_est" type="number" step="0.5" [(ngModel)]="gob.jornada_corte_estandar_h" /></label>
+              <label class="fld"><span>Cosecha Temp. Alta (h/sem)</span><input name="gob_j_corte_temp" type="number" step="0.5" [(ngModel)]="gob.jornada_corte_temporada_h" /></label>
+              <label class="fld"><span>Operario Estándar (esq/h)</span><input name="gob_rend_normal" type="number" [(ngModel)]="gob.rend_prop_normal" /></label>
+              <label class="fld"><span>Operario Refuerzo (esq/h)</span><input name="gob_rend_refuerzo" type="number" [(ngModel)]="gob.rend_prop_refuerzo" /></label>
+              <label class="fld"><span>Operario Aprendizaje (esq/h)</span><input name="gob_rend_aprendizaje" type="number" [(ngModel)]="gob.rend_prop_aprendizaje" /></label>
+              <label class="fld"><span>Cuadrilla Siembra Campo</span><input name="gob_rend_siembra" type="number" [(ngModel)]="gob.rend_siembra_campo" /></label>
             </div>
+            </fieldset>
           </div>
 
           <div class="grid-2">
             <div class="apex-card full-card">
-              <h3 class="card-title" style="margin-bottom: 6px;">Calendario Oficial de Festivos ({{ gob.festivos?.length || 0 }})</h3>
+              <h3 class="card-title" style="margin-bottom: 6px;">Calendario Oficial de Festivos ({{ festivosList().length }})</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Fecha</th><th>Festividad</th></tr></thead>
@@ -347,23 +499,30 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="cat-head" style="margin-bottom: 8px;">
               <h3 class="card-title">Reglas de Gobernanza S&amp;OP</h3>
               <div class="head-tools">
-                <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarGobernanza()">Guardar Reglas S&amp;OP</button>
+                @if (!editGobernanza()) {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('gobernanza', true)">Editar</button>
+                } @else {
+                  <button type="button" class="apex-btn" (click)="toggleEdit('gobernanza', false)">Cancelar</button>
+                  <button type="button" class="apex-btn primary" [disabled]="saving() || !isDirty('gobernanza')" (click)="guardarGobernanza()">Guardar</button>
+                }
               </div>
             </div>
+            <fieldset class="form-lock-fs" [disabled]="!editGobernanza()">
             <div class="form-grid-5">
-              <label class="fld"><span>Corto Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_corto_plazo_semanas" /></label>
-              <label class="fld"><span>Mediano Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_mediano_plazo_semanas" /></label>
-              <label class="fld"><span>Largo Plazo (sem)</span><input type="number" [(ngModel)]="gob.horizonte_largo_plazo_semanas" /></label>
-              <label class="fld"><span>Semanas en Piedra</span><input type="number" [(ngModel)]="gob.semanas_piedra" /></label>
-              <label class="fld"><span>Techo Asignación (%)</span><input type="number" [(ngModel)]="gob.buffer_cap_pct" /></label>
-              <label class="fld"><span>Tolerancia Canc. (%)</span><input type="number" [(ngModel)]="gob.tolerancia_cancelacion_pct" /></label>
-              <label class="fld"><span>Margen Exceso Plan (%)</span><input type="number" step="1" min="0" max="50" [(ngModel)]="gob.tolerancia_sobrecupo_pct" /></label>
-              <label class="fld"><span>Dif. Despreciable (esq)</span><input type="number" [(ngModel)]="gob.umbral_diferencia_despreciable" /></label>
-              <label class="fld"><span>Mín. Cama Completa</span><input type="number" [(ngModel)]="gob.minimo_compensacion_esquejes" /></label>
-              <label class="fld"><span>Alpha Respaldo</span><input type="number" step="0.05" [(ngModel)]="gob.alpha_global_default" /></label>
-              <label class="fld"><span>Iteraciones ML</span><input type="number" [(ngModel)]="gob.iteraciones_calibracion" /></label>
-              <label class="fld"><span>Meta WAPE (%)</span><input type="number" step="0.5" [(ngModel)]="gob.meta_wape_pct" /></label>
+              <label class="fld"><span>Corto Plazo (sem)</span><input name="gob_h_corto" type="number" [(ngModel)]="gob.horizonte_corto_plazo_semanas" /></label>
+              <label class="fld"><span>Mediano Plazo (sem)</span><input name="gob_h_mediano" type="number" [(ngModel)]="gob.horizonte_mediano_plazo_semanas" /></label>
+              <label class="fld"><span>Largo Plazo (sem)</span><input name="gob_h_largo" type="number" [(ngModel)]="gob.horizonte_largo_plazo_semanas" /></label>
+              <label class="fld"><span>Ventana Congelada (sem)</span><input name="gob_sem_piedra" type="number" [(ngModel)]="gob.semanas_piedra" /></label>
+              <label class="fld"><span>Techo Asignación (%)</span><input name="gob_buffer_cap" type="number" [(ngModel)]="gob.buffer_cap_pct" /></label>
+              <label class="fld"><span>Tolerancia Canc. (%)</span><input name="gob_tol_canc" type="number" [(ngModel)]="gob.tolerancia_cancelacion_pct" /></label>
+              <label class="fld"><span>Margen Exceso Plan (%)</span><input name="gob_tol_sobrecupo" type="number" step="1" min="0" max="50" [(ngModel)]="gob.tolerancia_sobrecupo_pct" /></label>
+              <label class="fld"><span>Diferencia Mínima (unid.)</span><input name="gob_umbral_dif" type="number" [(ngModel)]="gob.umbral_diferencia_despreciable" /></label>
+              <label class="fld"><span>Mín. Cama Completa</span><input name="gob_min_comp" type="number" [(ngModel)]="gob.minimo_compensacion_esquejes" /></label>
+              <label class="fld"><span>Factor Calibración Base</span><input name="gob_alpha_def" type="number" step="0.01" [(ngModel)]="gob.alpha_global_default" /></label>
+              <label class="fld"><span>Iteraciones ML</span><input name="gob_iter_ml" type="number" [(ngModel)]="gob.iteraciones_calibracion" /></label>
+              <label class="fld"><span>Meta WAPE (%)</span><input name="gob_meta_wape" type="number" step="0.5" [(ngModel)]="gob.meta_wape_pct" /></label>
             </div>
+            </fieldset>
           </div>
 
           <div class="grid-2">
@@ -379,14 +538,14 @@ import { ToastService } from '../../shared/toast/toast.service';
                         <td class="apex-meta-cell">{{ f.archivo }}</td>
                         <td class="tabular-nums">{{ f.ultimo_dato }}</td>
                         <td class="num"><strong>{{ fmtInt(f.registros) }}</strong></td>
-                        <td class="apex-meta-cell tabular-nums">{{ f.fecha_carga }}</td>
+                        <td class="apex-meta-cell tabular-nums">{{ fmtFechaCarga(f.fecha_carga) }}</td>
                         <td><a [routerLink]="f.ruta_ui" class="u-link-primary">Ir →</a></td>
                       </tr>
                     }
                   </tbody>
                 </table>
               </div>
-              <h3 class="card-title u-mb-6">Monitor de Integridad Referencial SQLite</h3>
+              <h3 class="card-title u-mb-6">Estado de Tablas Maestras</h3>
               <div class="apex-table-wrap scroll-body">
                 <table class="apex-table compact-tbl">
                   <thead><tr><th>Entidad S&amp;OP</th><th>Tabla</th><th class="num">Registros</th><th>Descripción</th></tr></thead>
@@ -456,10 +615,12 @@ import { ToastService } from '../../shared/toast/toast.service';
     .form-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
     .fld {
       display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--apex-muted-fg);
-      input {
+      input, select {
         height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--apex-border);
         background: var(--apex-muted); color: var(--apex-fg); font-size: 12.5px; font-weight: 600;
-        font-variant-numeric: tabular-nums lining-nums;
+        font-variant-numeric: tabular-nums lining-nums; width: 100%; box-sizing: border-box;
+      }
+      input {
         -webkit-appearance: textfield; appearance: textfield;
         &::-webkit-outer-spin-button, &::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
       }
@@ -529,12 +690,24 @@ export class ParametrizacionComponent implements OnInit {
   readonly msg = signal('');
   readonly msgErr = signal(false);
   readonly saving = signal(false);
+  readonly editIdentidad = signal(false);
+  readonly editInfra = signal(false);
+  readonly editMano = signal(false);
+  readonly editGobernanza = signal(false);
+  private snapIdentidad = '';
+  private snapInfra = '';
+  private snapMano = '';
+  private snapGob = '';
   private readonly modal = inject(ConfirmModalService);
   private readonly toastSvc = inject(ToastService);
   readonly cultivoEditMode = signal(false);
   readonly sedeSel = signal('');
   readonly showNewSede = signal(false);
-  newSede = { codigo: '', nombre: '', tipo_cultivo: 'ciclo_corto', municipio_ciudad: '', camas_comerciales_actual: 500 };
+  readonly geoPaises = signal<string[]>(['Colombia', 'Ecuador', 'México', 'Perú', 'Chile', 'Estados Unidos', 'Otro']);
+  readonly geoDepartamentos = signal<Array<{ codigo: string; nombre: string; municipios: Array<{ codigo: string; nombre: string; latitud: number; longitud: number }> }>>([]);
+  newSede: { codigo: string; nombre: string; finca_grupo: string; tipo_cultivo: string; pais: string; departamento: string; municipio_ciudad: string; camas_comerciales_actual: number; latitud?: number; longitud?: number } = {
+    codigo: '', nombre: '', finca_grupo: '', tipo_cultivo: 'ciclo_corto', pais: 'Colombia', departamento: '', municipio_ciudad: '', camas_comerciales_actual: 500,
+  };
   readonly errorMsg = signal<string | null>(null);
   private readonly load$ = new Subject<string | undefined>();
   readonly logoVer = signal(Date.now());
@@ -573,10 +746,16 @@ export class ParametrizacionComponent implements OnInit {
     for (const k of keys) {
       const n = Number(out[k]);
       if (out[k] !== null && out[k] !== undefined && out[k] !== '' && Number.isFinite(n)) {
-        out[k] = Math.round(n * 1e6) / 1e6;
+        out[k] = Math.round(n * 1e4) / 1e4;
       }
     }
     return out;
+  }
+
+  fmtFechaCarga(val: unknown): string {
+    const s = String(val || '-').trim();
+    const m = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+    return m ? `${m[1]} ${m[2]}` : s;
   }
 
   constructor() {
@@ -600,6 +779,8 @@ export class ParametrizacionComponent implements OnInit {
         this.sede = this.cleanFloats(res.sede || {}, [
           'ancho_cama_m', 'largo_cama_m', 'area_cama_m2', 'latitud', 'longitud',
         ]);
+        if (!this.sede.pais) this.sede.pais = 'Colombia';
+        this.resolverDepartamentoInicial();
         if (res.sede?.codigo) this.sedeSel.set(res.sede.codigo);
         this.gob = this.cleanFloats(res.gobernanza || {}, [
           'alpha_global_default', 'meta_wape_pct', 'jornada_prop_estandar_h',
@@ -617,7 +798,76 @@ export class ParametrizacionComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.api.getGeoUbicaciones().subscribe({
+      next: (g) => {
+        if (Array.isArray(g?.paises) && g.paises.length) this.geoPaises.set(g.paises);
+        if (Array.isArray(g?.departamentos)) {
+          this.geoDepartamentos.set(g.departamentos);
+          this.resolverDepartamentoInicial();
+        }
+      },
+      error: () => {},
+    });
     this.cargar();
+  }
+
+  municipiosParaDpto(dptoNombre: string): Array<{ codigo: string; nombre: string; latitud: number; longitud: number }> {
+    const key = (dptoNombre || '').trim().toLowerCase();
+    if (!key) return [];
+    const found = this.geoDepartamentos().find(d => d.nombre.trim().toLowerCase() === key);
+    return found?.municipios || [];
+  }
+
+  private resolverDepartamentoInicial(): void {
+    if (!this.sede || this.sede.departamento || (this.sede.pais || 'Colombia') !== 'Colombia') return;
+    const mpio = String(this.sede.municipio_ciudad || '').trim().toLowerCase();
+    if (!mpio) return;
+    for (const d of this.geoDepartamentos()) {
+      if (d.municipios.some(m => m.nombre.trim().toLowerCase() === mpio)) {
+        this.sede.departamento = d.nombre;
+        break;
+      }
+    }
+  }
+
+  onNewSedePaisChange(pais: string): void {
+    this.newSede.pais = pais || 'Colombia';
+    this.newSede.departamento = '';
+    this.newSede.municipio_ciudad = '';
+  }
+
+  onNewSedeDptoChange(dpto: string): void {
+    this.newSede.departamento = dpto || '';
+    this.newSede.municipio_ciudad = '';
+  }
+
+  onNewSedeMpioChange(mpio: string): void {
+    this.newSede.municipio_ciudad = mpio || '';
+    const match = this.municipiosParaDpto(this.newSede.departamento).find(m => m.nombre === mpio);
+    if (match) {
+      this.newSede.latitud = match.latitud;
+      this.newSede.longitud = match.longitud;
+    }
+  }
+
+  onSedePaisChange(pais: string): void {
+    this.sede.pais = pais || 'Colombia';
+    this.sede.departamento = '';
+    this.sede.municipio_ciudad = '';
+  }
+
+  onSedeDptoChange(dpto: string): void {
+    this.sede.departamento = dpto || '';
+    this.sede.municipio_ciudad = '';
+  }
+
+  onSedeMpioChange(mpio: string): void {
+    this.sede.municipio_ciudad = mpio || '';
+    const match = this.municipiosParaDpto(this.sede.departamento || '').find(m => m.nombre === mpio);
+    if (match) {
+      this.sede.latitud = match.latitud;
+      this.sede.longitud = match.longitud;
+    }
   }
 
   cargar(): void {
@@ -639,8 +889,13 @@ export class ParametrizacionComponent implements OnInit {
       next: (r) => {
         this.saving.set(false);
         this.showNewSede.set(false);
-        this.newSede = { codigo: '', nombre: '', tipo_cultivo: 'ciclo_corto', municipio_ciudad: '', camas_comerciales_actual: 500 };
+        this.newSede = {
+          codigo: '', nombre: '', finca_grupo: '', tipo_cultivo: 'ciclo_corto', pais: 'Colombia', departamento: '', municipio_ciudad: '', camas_comerciales_actual: 500,
+        };
         this.sedeSel.set(r?.codigo || '');
+        if (r?.codigo) {
+          this.api.setSedeId(r.codigo, false);
+        }
         this.api.cargarSedes();
         this.toast(`Sede ${r?.codigo} creada`);
         this.cargar();
@@ -665,11 +920,38 @@ export class ParametrizacionComponent implements OnInit {
     };
   }
 
+  isDirty(sec: 'identidad' | 'infra' | 'mano' | 'gobernanza'): boolean {
+    if (sec === 'identidad') return JSON.stringify(this.brand) !== this.snapIdentidad;
+    if (sec === 'infra') return JSON.stringify(this.sede) !== this.snapInfra;
+    if (sec === 'mano') return JSON.stringify(this.gob) !== this.snapMano;
+    return JSON.stringify(this.gob) !== this.snapGob;
+  }
+
+  toggleEdit(sec: 'identidad' | 'infra' | 'mano' | 'gobernanza', enable: boolean): void {
+    if (sec === 'identidad') {
+      if (enable) this.snapIdentidad = JSON.stringify(this.brand);
+      else if (this.snapIdentidad) this.brand = JSON.parse(this.snapIdentidad);
+      this.editIdentidad.set(enable);
+    } else if (sec === 'infra') {
+      if (enable) this.snapInfra = JSON.stringify(this.sede);
+      else if (this.snapInfra) this.sede = JSON.parse(this.snapInfra);
+      this.editInfra.set(enable);
+    } else if (sec === 'mano') {
+      if (enable) this.snapMano = JSON.stringify(this.gob);
+      else if (this.snapMano) this.gob = JSON.parse(this.snapMano);
+      this.editMano.set(enable);
+    } else {
+      if (enable) this.snapGob = JSON.stringify(this.gob);
+      else if (this.snapGob) this.gob = JSON.parse(this.snapGob);
+      this.editGobernanza.set(enable);
+    }
+  }
+
   guardarIdentidad(): void {
-    if (this.saving()) return;
+    if (this.saving() || !this.isDirty('identidad')) return;
     this.saving.set(true);
     this.api.guardarIdentidadParam(this.brand).subscribe({
-      next: () => { this.saving.set(false); this.toast('Identidad y marca guardadas'); this.api.loadBrand(); this.cargar(); },
+      next: () => { this.saving.set(false); this.editIdentidad.set(false); this.toast('Identidad y marca guardadas'); this.api.loadBrand(); this.cargar(); },
       error: () => { this.saving.set(false); this.toast('Error guardando identidad', true); },
     });
   }
@@ -725,29 +1007,41 @@ export class ParametrizacionComponent implements OnInit {
     });
   }
 
-  guardarInfraestructura(): void {
-    if (this.saving()) return;
+  async guardarInfraestructura(): Promise<void> {
+    if (this.saving() || !this.isDirty('infra')) return;
+    const ok = await this.modal.confirm({
+      title: 'Confirmar cambios de Infraestructura',
+      message: `¿Guardar los cambios de capacidad, ubicación y semáforos para la sede ${this.sede.codigo || ''}?`,
+      confirmText: 'Sí, guardar',
+    });
+    if (!ok) return;
     this.saving.set(true);
     this.api.guardarInfraestructuraParam(this.sede).subscribe({
-      next: () => { this.saving.set(false); this.toast('Infraestructura y capacidad guardadas'); this.cargar(); },
+      next: () => { this.saving.set(false); this.editInfra.set(false); this.toast('Infraestructura y capacidad guardadas'); this.cargar(); },
       error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando infraestructura', true); },
     });
   }
 
   guardarManoObra(): void {
-    if (this.saving()) return;
+    if (this.saving() || !this.isDirty('mano')) return;
     this.saving.set(true);
     this.api.guardarManoObraParam(this.gob).subscribe({
-      next: () => { this.saving.set(false); this.toast('Jornadas y rendimientos guardados'); this.cargar(); },
+      next: () => { this.saving.set(false); this.editMano.set(false); this.toast('Jornadas y rendimientos guardados'); this.cargar(); },
       error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando mano de obra', true); },
     });
   }
 
-  guardarGobernanza(): void {
-    if (this.saving()) return;
+  async guardarGobernanza(): Promise<void> {
+    if (this.saving() || !this.isDirty('gobernanza')) return;
+    const ok = await this.modal.confirm({
+      title: 'Confirmar reglas S&OP',
+      message: '¿Guardar los cambios en horizontes, tolerancias y parámetros de calibración S&OP?',
+      confirmText: 'Sí, guardar',
+    });
+    if (!ok) return;
     this.saving.set(true);
     this.api.guardarGobernanzaParam(this.gob).subscribe({
-      next: () => { this.saving.set(false); this.toast('Reglas de gobernanza guardadas'); this.cargar(); },
+      next: () => { this.saving.set(false); this.editGobernanza.set(false); this.toast('Reglas de gobernanza guardadas'); this.cargar(); },
       error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando gobernanza', true); },
     });
   }

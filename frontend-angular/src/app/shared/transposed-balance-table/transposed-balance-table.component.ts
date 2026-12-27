@@ -20,22 +20,24 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
             </div>
           }
 
-          <div class="row-label"><i class="dot" style="background:var(--tp-series-secondary)"></i> Cushion</div>
-          <div class="cell total-col tabular-nums">{{ fmtInt(totales.cushion) }}</div>
-          @for (item of series; track item.semana) {
-            <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_cushion || 0) }}</div>
-          }
+          @if (totales.cushion > 0 || totales.daisy > 0 || totales.novelty > 0) {
+            <div class="row-label"><i class="dot" style="background:var(--tp-series-secondary)"></i> Cushion</div>
+            <div class="cell total-col tabular-nums">{{ fmtInt(totales.cushion) }}</div>
+            @for (item of series; track item.semana) {
+              <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_cushion || 0) }}</div>
+            }
 
-          <div class="row-label"><i class="dot" style="background:var(--tp-brand-primary)"></i> Daisy</div>
-          <div class="cell total-col tabular-nums">{{ fmtInt(totales.daisy) }}</div>
-          @for (item of series; track item.semana) {
-            <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_daisy || 0) }}</div>
-          }
+            <div class="row-label"><i class="dot" style="background:var(--tp-brand-primary)"></i> Daisy</div>
+            <div class="cell total-col tabular-nums">{{ fmtInt(totales.daisy) }}</div>
+            @for (item of series; track item.semana) {
+              <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_daisy || 0) }}</div>
+            }
 
-          <div class="row-label"><i class="dot" style="background:var(--tp-state-warn)"></i> Novelty</div>
-          <div class="cell total-col tabular-nums">{{ fmtInt(totales.novelty) }}</div>
-          @for (item of series; track item.semana) {
-            <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_novelty || 0) }}</div>
+            <div class="row-label"><i class="dot" style="background:var(--tp-state-warn)"></i> Novelty</div>
+            <div class="cell total-col tabular-nums">{{ fmtInt(totales.novelty) }}</div>
+            @for (item of series; track item.semana) {
+              <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_novelty || 0) }}</div>
+            }
           }
 
           <div class="row-label strong">Oferta Total</div>

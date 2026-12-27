@@ -182,15 +182,17 @@ def _parse_num(val: Any, field: str, as_int: bool = False) -> Any:
 
 
 def _obtener_meta_siembra() -> dict:
-    from app.core.paths import get_data_dir, get_db_path
-    meta_path = get_data_dir() / "siembra_upload_meta.json"
+    from app.core.database import get_active_sede_id
+    from app.core.paths import get_sede_data_dir, get_sede_db_path
+    sede_id = get_active_sede_id()
+    meta_path = get_sede_data_dir(sede_id) / "siembra_upload_meta.json"
     if meta_path.exists():
         try:
             with open(meta_path, "r", encoding="utf-8") as fh:
                 return json.load(fh)
         except Exception:
             pass
-    db_path = get_db_path()
+    db_path = get_sede_db_path(sede_id)
     ts = datetime.fromtimestamp(db_path.stat().st_mtime).strftime("%Y-%m-%d %H:%M") if db_path.exists() else "-"
     return {"archivo": "Base SSOT (planeacion.db)", "fecha_carga": ts}
 

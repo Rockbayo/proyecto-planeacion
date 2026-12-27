@@ -61,6 +61,20 @@ def normalize_sede_code(sede_id: str | None) -> str:
     return cod
 
 
+def get_sede_data_dir(sede_id: str | None = None) -> Path:
+    """
+    Resuelve el directorio de datos aislado por finca:
+    - CH (o vacío / ALL): usa la raíz data/.
+    - Otras fincas (ej. F2, F3): usa data/fincas/<SEDE>/.
+    """
+    cod = normalize_sede_code(sede_id)
+    if cod in ("CH", "ALL"):
+        return get_data_dir()
+    sede_dir = get_data_dir() / "fincas" / cod
+    sede_dir.mkdir(parents=True, exist_ok=True)
+    return sede_dir
+
+
 def get_sede_db_path(sede_id: str | None = None) -> Path:
     """
     Resuelve la ruta SQLite aislada por finca:
@@ -70,9 +84,7 @@ def get_sede_db_path(sede_id: str | None = None) -> Path:
     cod = normalize_sede_code(sede_id)
     if cod in ("CH", "ALL"):
         return get_db_path()
-    sede_dir = get_data_dir() / "fincas" / cod
-    sede_dir.mkdir(parents=True, exist_ok=True)
-    return sede_dir / "planeacion.db"
+    return get_sede_data_dir(cod) / "planeacion.db"
 
 
 def get_resource_path(relative_path: str) -> Path:

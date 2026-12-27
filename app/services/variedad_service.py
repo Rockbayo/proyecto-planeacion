@@ -93,7 +93,7 @@ def procesar_archivos_variedades(archivos_o_rutas, db: Session):
             dia_inicio = max(dia_pico - 7, 0)
             nueva_var = Variedad(
                 nombre=nombre_orig,
-                flor=flor if flor != 'Desconocida' else 'Novelty',
+                flor=flor if flor != 'Desconocida' else 'General',
                 color=color if color != 'Genérico' else 'Mix',
                 dia_pico=dia_pico,
                 dia_inicio=dia_inicio,

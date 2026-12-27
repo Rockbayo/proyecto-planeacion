@@ -39,7 +39,7 @@ async def _lifespan(_app: FastAPI):
                 _obtener_m02_base,
                 _obtener_m03_base,
             )
-            from api.routers.capacidad_router import _obtener_capacidad_base
+            from app.services.capacidad_service import obtener_capacidad_base
 
             with SessionLocal() as db:
                 generar_forecast_3_tramos(db, horizonte_semanas=52)
@@ -47,7 +47,7 @@ async def _lifespan(_app: FastAPI):
                     lambda: _obtener_dashboard_base(52, "CH", db),
                     lambda: _obtener_m03_base(db),
                     lambda: _obtener_m02_base("CH", db),
-                    lambda: _obtener_capacidad_base(db),
+                    lambda: obtener_capacidad_base(db),
                 ):
                     try:
                         fn()

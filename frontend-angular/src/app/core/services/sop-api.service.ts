@@ -66,6 +66,10 @@ export class SopApiService {
     });
   }
 
+  getClusterResumen(): Observable<any> {
+    return this.cachedGet<any>(`${this.baseUrl}/cluster/resumen`);
+  }
+
   setSedeId(cod: string, invalidate = true): void {
     const norm = (cod || 'CH').trim().toUpperCase() || 'CH';
     try { localStorage.setItem(SopApiService.SEDE_KEY, norm); } catch { /* ignore */ }
@@ -536,6 +540,10 @@ export class SopApiService {
 
   crearTemporadaActas(nueva: string, base: string): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/actas/temporada/crear`, { nueva, base });
+  }
+
+  getGeoUbicaciones(): Observable<any> {
+    return this.cachedGet<any>(`${this.baseUrl}/geo/ubicaciones`);
   }
 
   getParametrizacion(sede?: string): Observable<any> {

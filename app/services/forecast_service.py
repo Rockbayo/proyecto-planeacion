@@ -33,11 +33,12 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
     # { 'VariedadA': { 'aprov': 0.85, 'dia_inicio': 60, 'c1': ..., 'c15': ..., 'flor': 'Cushion' }, ... }
     # Clave de cache (serializada de forma segura como JSON hashable, invalidada por invalidate_all_sop_caches)
     import json
+    from app.core.database import db_sede_key
     try:
         params_key = json.dumps(params_por_flor, sort_keys=True) if params_por_flor else None
     except Exception:
         params_key = str(params_por_flor)
-    cache_key = (alpha, num_ciclos, params_key)
+    cache_key = (db_sede_key(db), alpha, num_ciclos, params_key)
     if cache_key in _CACHE_CURVAS_DINAMICAS:
         return _CACHE_CURVAS_DINAMICAS[cache_key]
 

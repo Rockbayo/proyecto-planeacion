@@ -32,9 +32,11 @@ def limpiar_cache_enraizamiento() -> None:
 
 @router.get("/api/enraizamiento")
 def get_enraizamiento(db: Session = Depends(get_db)):
+    from app.core.database import db_sede_key
+    ekey = f"{db_sede_key(db)}:summary"
     now = time.monotonic()
     with _ENRAIZAMIENTO_LOCK:
-        hit = _ENRAIZAMIENTO_CACHE.get("summary")
+        hit = _ENRAIZAMIENTO_CACHE.get(ekey)
         if hit and (now - hit[0]) < _ENRAIZAMIENTO_TTL_SEC:
             return hit[1]
 
@@ -93,7 +95,7 @@ def get_enraizamiento(db: Session = Depends(get_db)):
         "goal_lines": goal_lines,
     })
     with _ENRAIZAMIENTO_LOCK:
-        _ENRAIZAMIENTO_CACHE["summary"] = (time.monotonic(), payload)
+        _ENRAIZAMIENTO_CACHE[ekey] = (time.monotonic(), payload)
     return payload
 
 

@@ -81,9 +81,11 @@ import { ToastService } from '../../shared/toast/toast.service';
               Fís.: <strong>{{ fmtInt(inv.beds_physical) }}</strong> · Com.: <strong>{{ fmtInt(inv.beds_commercial) }}</strong> · INV: <strong>{{ fmtInt(inv.beds_inv) }}</strong>
             </span>
           }
-          <button type="button" class="apex-btn" (click)="abrirBloque07()" title="Registrar siembras manuales en Bloque 07 (8 camas adicionales)">
-            Bloque 07 (8 camas)
-          </button>
+          @if (api.sedeId() === 'CH') {
+            <button type="button" class="apex-btn" (click)="abrirBloque07()" title="Registrar siembras manuales en Bloque 07 (8 camas adicionales)">
+              Bloque 07 (8 camas)
+            </button>
+          }
           @if (tab() === 'resumen') {
             <button type="button" class="apex-btn" (click)="copiarArea52s()" title="Copiar Área Productiva Comercial real (52 semanas) para plantilla de Planeación">
               {{ copiadoAreaMsg() || 'Copiar Área 52s' }}
@@ -617,7 +619,7 @@ import { ToastService } from '../../shared/toast/toast.service';
   `]
 })
 export class CapacidadOcupacionComponent implements OnInit {
-  private readonly api = inject(SopApiService);
+  readonly api = inject(SopApiService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly toast = inject(ToastService);
   readonly uploadingSiembra = signal(false);

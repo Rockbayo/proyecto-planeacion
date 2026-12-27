@@ -39,7 +39,8 @@ class SedeConfig(Base):
     id = Column(Integer, primary_key=True)
     codigo = Column(String(20), unique=True, index=True, nullable=False, default="CH")
     nombre = Column(String(150), nullable=False, default="Sede Principal")
-    tipo_cultivo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne"
+    finca_grupo = Column(String(120), nullable=False, default="Principal")
+    tipo_cultivo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne" | "mixto"
     activa = Column(Boolean, nullable=False, default=True)
 
     # Capacidad Física de Camas
@@ -75,6 +76,8 @@ class SedeConfig(Base):
     capacidad_bloques_json = Column(Text, nullable=True)
 
     # Geolocalización y Telemetría Satelital por Sede (Open-Meteo)
+    pais = Column(String(80), nullable=False, default="Colombia")
+    departamento = Column(String(100), nullable=False, default="")
     municipio_ciudad = Column(String(150), nullable=False, default="Ciudad Principal")
     latitud = Column(Float, nullable=False, default=4.86)
     longitud = Column(Float, nullable=False, default=-74.06)
@@ -90,6 +93,9 @@ class EspecieCultivoConfig(Base):
     id = Column(Integer, primary_key=True)
     nombre = Column(String(100), unique=True, index=True, nullable=False) # 'Cushion', 'Daisy', 'Novelty'
     color_hex = Column(String(20), nullable=False, default="#3B82F6")
+    tipo_ciclo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne"
+    unidad_produccion = Column(String(30), nullable=False, default="tallos")  # "tallos" | "kg" | "manojos" | "ramos"
+    dias_preparacion_cama = Column(Integer, nullable=False, default=3)
     activa = Column(Boolean, nullable=False, default=True)
 
     # Factores de Conversión y Densidades Agronómicas
@@ -165,3 +171,18 @@ class OperacionGobernanzaConfig(Base):
     clima_vars_activas_json = Column(Text, nullable=False, default='["gdd_semanal", "radiacion_prom_mj", "lluvia_semanal_mm", "humedad_prom_pct", "amplitud_termica"]')
 
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class GeoMunicipioColombia(Base):
+    """Catálogo oficial DANE (DIVIPOLA) de departamentos y municipios de Colombia."""
+    __tablename__ = "geo_municipios_colombia"
+    __table_args__ = {"keep_existing": True}
+
+    id = Column(Integer, primary_key=True)
+    pais = Column(String(80), nullable=False, default="Colombia", index=True)
+    cod_dpto = Column(String(10), nullable=False, index=True)
+    departamento = Column(String(100), nullable=False, index=True)
+    cod_mpio = Column(String(10), unique=True, nullable=False, index=True)
+    municipio = Column(String(150), nullable=False, index=True)
+    latitud = Column(Float, nullable=False, default=0.0)
+    longitud = Column(Float, nullable=False, default=0.0)

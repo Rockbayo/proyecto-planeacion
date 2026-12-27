@@ -207,7 +207,7 @@ def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None
         fecha_inicio_cosecha = fecha_siembra + timedelta(days=dia_inicio)
 
         var_obj = var_dict.get(var_norm)
-        flor_val = var_obj.flor if (var_obj and var_obj.flor) else (row[idx_flor] if idx_flor is not None else 'Novelty')
+        flor_val = var_obj.flor if (var_obj and var_obj.flor) else (row[idx_flor] if idx_flor is not None else 'General')
         color_val = var_obj.color if (var_obj and var_obj.color) else (row[idx_color] if idx_color is not None else 'Mix')
         key = (flor_val, color_val, var_orig)
 
@@ -950,13 +950,14 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     from app.models.models import Variedad, Siembra, EstadoSiembra
     from app.services.database_sync_service import obtener_ejecucion_enraizamiento_df
 
+    from app.core.database import db_sede_key
     hoy = date.today()
     total_sems = horizonte_semanas if horizonte_semanas else 52
     try:
         params_key = json.dumps(params_por_flor, sort_keys=True) if params_por_flor else None
     except Exception:
         params_key = str(params_por_flor)
-    cache_key = (alpha, num_ciclos, params_key, total_sems, bool(usar_ajuste_gdd), hoy.isoformat())
+    cache_key = (db_sede_key(db), alpha, num_ciclos, params_key, total_sems, bool(usar_ajuste_gdd), hoy.isoformat())
     cached_df = _CACHE_FORECAST_3_TRAMOS.get(cache_key)
     if cached_df is not None:
         df_copy = cached_df.copy(deep=True)

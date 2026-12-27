@@ -295,6 +295,21 @@ def calcular_fraccion_cama_lotes(siembras: List[Any]) -> Dict[int, float]:
     return fracciones
 
 
+def _cargar_especies_cfg() -> dict:
+    """Carga el mapa de especies configuradas para la sede activa sin exigir Session explícita."""
+    try:
+        from app.core.config_provider import get_config
+        return get_config().especies or {}
+    except Exception:
+        return {}
+
+
+def _dias_prep_flor(flor_nom, especies_cfg: dict) -> int:
+    esp = especies_cfg.get(str(flor_nom)) if flor_nom and especies_cfg else None
+    val = getattr(esp, "dias_preparacion_cama", None) if esp is not None else None
+    return int(val) if val is not None else DIAS_PREPARACION_CAMA
+
+
 def calcular_ocupacion_suelo_y_bancos(
     siembras: List[Any],
     df_bancos: pd.DataFrame,
@@ -320,19 +335,21 @@ def calcular_ocupacion_suelo_y_bancos(
         else siembras
     )
     fracciones_cama = calcular_fraccion_cama_lotes(siembras_eval)
-    sems_cache: Dict[Tuple[date, int, int], List[str]] = {}
+    especies_cfg = _cargar_especies_cfg()
+
+    sems_cache: Dict[Tuple[date, int, int, int], List[str]] = {}
     dur_cache: Dict[str, int] = {}
     lunes_cache: Dict[str, date] = {}
 
-    def _sems_cached(f_siem: date, d_ini: int, d_corte: int) -> List[str]:
-        k = (f_siem, d_ini, d_corte)
+    def _sems_cached(f_siem: date, d_ini: int, d_corte: int, dias_prep: int) -> List[str]:
+        k = (f_siem, d_ini, d_corte, dias_prep)
         res = sems_cache.get(k)
         if res is None:
             res = semanas_ocupadas_por_ciclo(
                 fecha_siembra=f_siem,
                 dia_inicio=d_ini,
                 duracion_corte=d_corte,
-                dias_prep=DIAS_PREPARACION_CAMA,
+                dias_prep=dias_prep,
             )
             sems_cache[k] = res
         return res
@@ -349,7 +366,8 @@ def calcular_ocupacion_suelo_y_bancos(
         if dur_corte is None:
             dur_corte = obtener_duracion_corte_real(v_dyn, var)
             dur_cache[v_nom] = dur_corte
-        sems_occ = _sems_cached(s.fecha_siembra, dia_ini, dur_corte)
+        dias_prep_v = _dias_prep_flor(getattr(var, "flor", None), especies_cfg)
+        sems_occ = _sems_cached(s.fecha_siembra, dia_ini, dur_corte, dias_prep_v)
         frac_cama = fracciones_cama.get(id(s), 1.0)
         for sem in sems_occ:
             camas_ocupadas[sem] = camas_ocupadas.get(sem, 0.0) + frac_cama
@@ -377,8 +395,9 @@ def calcular_ocupacion_suelo_y_bancos(
                 f_siem = lunes_de_semana_iso(sem_siem)
                 lunes_cache[sem_siem] = f_siem
             camas_b = esq / plantas_por_cama
+            dias_prep_b = _dias_prep_flor(getattr(var_obj, "flor", None) or r.get("Flor"), especies_cfg)
 
-            for sem in _sems_cached(f_siem, dia_ini, dur_corte):
+            for sem in _sems_cached(f_siem, dia_ini, dur_corte, dias_prep_b):
                 camas_ocupadas[sem] = camas_ocupadas.get(sem, 0.0) + camas_b
 
     return camas_ocupadas
@@ -436,7 +455,8 @@ def aplicar_capacidad_finita_pedido_mva(
 
     lunes_cache: Dict[str, date] = {}
     dur_cache: Dict[str, int] = {}
-    sems_cache: Dict[Tuple[date, int, int], List[str]] = {}
+    sems_cache: Dict[Tuple[date, int, int, int], List[str]] = {}
+    especies_cfg = _cargar_especies_cfg()
 
     df_in = df_ped_fut.copy()
     col_esq = "Esquejes_Para_Siembra (Final)" if "Esquejes_Para_Siembra (Final)" in df_in.columns else "Esquejes"
@@ -487,14 +507,15 @@ def aplicar_capacidad_finita_pedido_mva(
             sem_cos_col = f"{f_cos.isocalendar()[0]}{f_cos.isocalendar()[1]:02d}"
 
         es_temp = sem_cos_col in sems_cosecha_protegidas
-        k_blk = (f_siem_w, dia_ini, dur_corte)
+        dias_prep_v = _dias_prep_flor(getattr(var_obj, "flor", None) or row.get("Flor"), especies_cfg)
+        k_blk = (f_siem_w, dia_ini, dur_corte, dias_prep_v)
         sems_bloqueo = sems_cache.get(k_blk)
         if sems_bloqueo is None:
             sems_bloqueo = semanas_ocupadas_por_ciclo(
                 fecha_siembra=f_siem_w,
                 dia_inicio=dia_ini,
                 duracion_corte=dur_corte,
-                dias_prep=DIAS_PREPARACION_CAMA
+                dias_prep=dias_prep_v,
             )
             sems_cache[k_blk] = sems_bloqueo
 

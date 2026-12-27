@@ -11,15 +11,15 @@ import { ToastHostComponent } from '../../shared/toast/toast-host.component';
 
 const MODULE_META: Record<string, { title: string; subtitle: string }> = {
   'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Balance S&OP, ocupación y temporadas' },
-  'balance-sop': { title: 'Balance Oferta vs Plan de Producción', subtitle: 'Proyección biológica en 3 tramos, matriz por variedad, brechas (SKU) y plantillas PER13 / PER52' },
-  'precision-calibracion': { title: 'Calibración & Precisión', subtitle: 'WAPE vigente por tipo de flor (meta S&OP ≤ 20,0%), telemetría GDD e ingesta por cama' },
+  'balance-sop': { title: 'Balance Oferta vs Plan de Producción', subtitle: 'Proyección en 3 tramos, matriz por variedad y brechas semanales' },
+  'precision-calibracion': { title: 'Calibración & Precisión', subtitle: 'WAPE vigente por producto / cultivo (meta S&OP ≤ 20,0%), telemetría GDD e ingesta por cama' },
   'capacidad-ocupacion': { title: 'Capacidad & Ocupación', subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual' },
   'enraizamiento': { title: 'Enraizamiento', subtitle: 'Control semanal de recepción, plano operativo, clavado real y trasplante' },
   'pedido-mva': { title: 'Abastecimiento MVA', subtitle: 'Gestión de pedidos firmes (+24 sem), ajustes reactivos y conciliación S&OP' },
   'corte-diario': { title: 'Cosecha & Corte Diario', subtitle: 'Programación diaria de cosecha y balance estacional (52 semanas)' },
   'curvas': { title: 'Curvas Fenológicas', subtitle: 'Curvas calibradas, ficha fenológica y auditoría piloto' },
   'actas': { title: 'Plan Maestro & MVA', subtitle: 'Gobernanza de Plan Maestro y mezclas varietales (MVA)' },
-  'parametrizacion': { title: 'Configuración Finca', subtitle: 'Identidad corporativa, cultivos y fenología, infraestructura, mano de obra y reglas S&OP' },
+  'parametrizacion': { title: 'Configuración Finca', subtitle: 'Parámetros, sedes y gobernanza S&OP' },
   'usuarios': { title: 'Usuarios & Roles', subtitle: 'Cuentas, roles, permisos y bitácora de actividad' },
 };
 
@@ -92,7 +92,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
               @if (!collapsed()) { <span>Abastecimiento MVA</span> }
             </a>
           }
-          @if (auth.hasModule('Programación de Enraizamiento')) {
+          @if (auth.hasModule('Programación de Enraizamiento') && api.tipoCultivoActivo() !== 'perenne') {
             <a routerLink="/enraizamiento" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Enraizamiento' : ''">
               <span class="nav-ico">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8Z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2Z"/></svg>
@@ -210,11 +210,14 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
                 [value]="api.sedeId()"
                 (change)="onCambiarSede($any($event.target).value)">
                 @for (s of api.sedesDisponibles(); track s.codigo) {
-                  <option [value]="s.codigo">{{ s.codigo }} · {{ s.nombre }}</option>
+                  <option [value]="s.codigo" [selected]="s.codigo === api.sedeId()">{{ s.codigo }} · {{ s.nombre }}</option>
                 }
               </select>
             } @else if (api.sedesDisponibles().length === 1) {
-              <span class="u-role" [title]="api.sedesDisponibles()[0].nombre">{{ api.sedesDisponibles()[0].codigo }}</span>
+              <span class="topbar-sede-chip" [title]="'Finca activa: ' + api.sedesDisponibles()[0].nombre">
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s5-4.4 5-8A5 5 0 1 0 3 6c0 3.6 5 8 5 8z"/><circle cx="8" cy="6" r="1.6"/></svg>
+                <span>{{ api.sedesDisponibles()[0].codigo }} · {{ api.sedesDisponibles()[0].nombre }}</span>
+              </span>
             }
             <button
               type="button"
@@ -229,16 +232,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
               }
             </button>
             <div class="topbar-user">
-              <div class="avatar">
-                {{ auth.initials() }}
-                @if (isChristmasSeason) {
-                  <svg class="santa-hat" viewBox="0 0 32 24" aria-hidden="true">
-                    <path d="M5 17 C7 6, 17 2, 26 7 C22 10, 20 13, 21 17 Z" fill="#d62828" stroke="#9b1c1c" stroke-width="0.9" stroke-linejoin="round"/>
-                    <rect x="3" y="15.5" width="20" height="4.5" rx="2.25" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
-                    <circle cx="27" cy="7.5" r="2.8" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
-                  </svg>
-                }
-              </div>
+              <div class="avatar">{{ auth.initials() }}</div>
               <span class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
               @if (!auth.isSuperAdmin()) {
                 <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
