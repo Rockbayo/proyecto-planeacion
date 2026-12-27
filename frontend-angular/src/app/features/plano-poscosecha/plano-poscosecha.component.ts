@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import QRCode from 'qrcode';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { downloadBlob, fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
@@ -26,6 +27,7 @@ import { ToastService } from '../../shared/toast/toast.service';
         </div>
         <div class="pp-tools">
           @if (tab() === 'plano') {
+            <button type="button" class="apex-btn" (click)="imprimirQrLote()">Imprimir QR Lote</button>
             <button type="button" class="apex-btn primary" (click)="abrirNueva()">+ Nueva Siembra</button>
           } @else {
             <button type="button" class="apex-btn" (click)="exportarPoscosecha()">Exportar .xlsx</button>
@@ -144,6 +146,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                           [status]="r.estado === 'Terminado' ? 'neutral' : 'optimal'" />
                       </td>
                       <td class="pp-actions">
+                        <button type="button" class="apex-btn" (click)="generarQrFila(r)">QR</button>
                         <button type="button" class="apex-btn" (click)="abrirEdicion(r)">Editar</button>
                         @if (r.estado !== 'Terminado') {
                           <button type="button" class="apex-btn" (click)="erradicar(r.id)">Erradicar</button>
@@ -227,6 +230,30 @@ import { ToastService } from '../../shared/toast/toast.service';
           </div>
         }
       }
+
+      @if (qrEtiquetas().length) {
+        <div class="qr-modal-bg" (click)="qrEtiquetas.set([])" role="dialog" aria-modal="true" aria-label="Etiquetas QR de Camas">
+          <div class="apex-card qr-modal" (click)="$event.stopPropagation()">
+            <div class="sec-head">
+              <h3>Etiquetas QR · Camas Piloto ({{ qrEtiquetas().length }})</h3>
+              <div class="pp-actions">
+                <button type="button" class="apex-btn primary" (click)="imprimirVentanaQr()">Imprimir</button>
+                <button type="button" class="apex-btn" (click)="qrEtiquetas.set([])">Cerrar</button>
+              </div>
+            </div>
+            <div class="qr-labels-grid">
+              @for (et of qrEtiquetas(); track et.uri) {
+                <div class="qr-label-card">
+                  <img [src]="et.dataUrl" [alt]="et.titulo" width="132" height="132" />
+                  <strong>{{ et.titulo }}</strong>
+                  <small>{{ et.variedad }}</small>
+                  <code>{{ et.uri }}</code>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -249,6 +276,14 @@ import { ToastService } from '../../shared/toast/toast.service';
     .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
     .pp-tbl-wrap { max-height: 400px; overflow: auto; }
     .muted-txt { color: var(--text-muted); font-size: 11px; }
+    .qr-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop); display: grid; place-items: center; padding: 16px; }
+    .qr-modal { width: min(760px, 94vw); max-height: 85vh; overflow-y: auto; }
+    .qr-labels-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+    .qr-label-card {
+      display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; border-radius: 9px;
+      background: var(--bg-subtle); border: 1px solid var(--border-subtle); text-align: center;
+      code { font-size: 9.5px; color: var(--text-muted); word-break: break-all; }
+    }
     @media (max-width: 980px) { .pp-grid-4, .pp-grid-2, .pp-split { grid-template-columns: 1fr; } .span-2 { grid-column: span 1; } }
   `],
 })
@@ -268,6 +303,7 @@ export class PlanoPoscosechaComponent implements OnInit {
   readonly editRow = signal<any>(null);
   readonly planoData = signal<any>(null);
   readonly poscData = signal<any>(null);
+  readonly qrEtiquetas = signal<Array<{ titulo: string; variedad: string; uri: string; dataUrl: string }>>([]);
 
   filtroBloque = '';
   filtroQ = '';
@@ -435,5 +471,61 @@ export class PlanoPoscosechaComponent implements OnInit {
       next: (blob) => downloadBlob(blob, `Poscosecha_Operativa_${this.api.sedeId()}.xlsx`),
       error: () => this.toast.error('No se pudo exportar Excel de poscosecha'),
     });
+  }
+
+  async generarQrFila(row: any): Promise<void> {
+    await this.construirEtiquetasQr([row]);
+  }
+
+  async imprimirQrLote(): Promise<void> {
+    const rows = (this.planoData()?.items || []).slice(0, 12);
+    if (!rows.length) {
+      this.toast.error('No hay camas visibles para generar etiquetas QR.');
+      return;
+    }
+    await this.construirEtiquetasQr(rows);
+  }
+
+  private async construirEtiquetasQr(rows: any[]): Promise<void> {
+    const out: Array<{ titulo: string; variedad: string; uri: string; dataUrl: string }> = [];
+    for (const r of rows) {
+      const params = new URLSearchParams({
+        b: String(r.bloque || ''),
+        n: String(r.nave || ''),
+        l: String(r.lado || ''),
+        c: String(r.cama || ''),
+        v: String(r.variedad || ''),
+      });
+      const uri = `terraplan://cama?${params.toString()}`;
+      const dataUrl = await QRCode.toDataURL(uri, { width: 160, margin: 1 });
+      out.push({
+        titulo: `B${r.bloque} · N${r.nave} · ${r.lado}${r.cama}`,
+        variedad: String(r.variedad || ''),
+        uri,
+        dataUrl,
+      });
+    }
+    this.qrEtiquetas.set(out);
+  }
+
+  imprimirVentanaQr(): void {
+    const items = this.qrEtiquetas();
+    if (!items.length) return;
+    const win = window.open('', '_blank', 'width=820,height=640');
+    if (!win) {
+      window.print();
+      return;
+    }
+    const cards = items.map(et =>
+      `<div style="border:1px solid #ccc;padding:10px;border-radius:8px;text-align:center;width:185px;font-family:sans-serif;">
+        <img src="${et.dataUrl}" width="140" height="140"/>
+        <div style="font-weight:700;font-size:13px;margin-top:4px;">${et.titulo}</div>
+        <div style="font-size:11px;color:#444;">${et.variedad}</div>
+      </div>`
+    ).join('');
+    win.document.write(`<html><body style="display:flex;flex-wrap:wrap;gap:12px;padding:16px;">${cards}</body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
   }
 }
