@@ -1,0 +1,358 @@
+"""Servicio de Suite Autónoma de Campo: Mano de Obra (MO), Aspersión/MIPE y Captura Móvil."""
+from datetime import date
+from typing import Any, Optional
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+
+def ensure_campo_suite_tables(db: Session) -> None:
+    """Crea de forma idempotente las tablas de la Suite Autónoma de Campo en la sede activa."""
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS campo_mano_obra_plan (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sede_id VARCHAR(20) NOT NULL DEFAULT 'CH',
+            semana VARCHAR(16) NOT NULL,
+            labor VARCHAR(60) NOT NULL,
+            operarios_requeridos INTEGER NOT NULL DEFAULT 0,
+            operarios_asignados INTEGER NOT NULL DEFAULT 0,
+            horas_totales REAL NOT NULL DEFAULT 0.0,
+            costo_hora REAL NOT NULL DEFAULT 0.0,
+            observaciones TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    """))
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS campo_aspersion_mipe (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sede_id VARCHAR(20) NOT NULL DEFAULT 'CH',
+            fecha_programada VARCHAR(20) NOT NULL,
+            bloque VARCHAR(20) NOT NULL,
+            objetivo_plaga VARCHAR(120) NOT NULL,
+            producto_ingrediente VARCHAR(160) NOT NULL,
+            dosis_ha VARCHAR(60) DEFAULT '',
+            volumen_agua_l REAL NOT NULL DEFAULT 0.0,
+            responsable VARCHAR(100) DEFAULT '',
+            estado VARCHAR(24) NOT NULL DEFAULT 'PROGRAMADA',
+            fecha_ejecucion VARCHAR(20) DEFAULT '',
+            observaciones TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    """))
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS campo_captura_movil (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sede_id VARCHAR(20) NOT NULL DEFAULT 'CH',
+            tipo VARCHAR(24) NOT NULL DEFAULT 'CORTE_DIARIO',
+            fecha VARCHAR(20) NOT NULL,
+            bloque VARCHAR(20) NOT NULL,
+            nave VARCHAR(20) DEFAULT '',
+            lado VARCHAR(10) DEFAULT '',
+            cama VARCHAR(20) DEFAULT '',
+            variedad VARCHAR(120) NOT NULL,
+            tallos_cosechados INTEGER NOT NULL DEFAULT 0,
+            tallos_descarte INTEGER NOT NULL DEFAULT 0,
+            causal_merma VARCHAR(80) DEFAULT '',
+            registrado_por VARCHAR(80) DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    """))
+    db.commit()
+
+
+# ---------------------------------------------------------------------------
+# 1. Mano de Obra (MO)
+# ---------------------------------------------------------------------------
+
+def listar_mano_obra_campo(db: Session, sede_id: str = "CH") -> dict[str, Any]:
+    ensure_campo_suite_tables(db)
+    sede = (sede_id or "CH").strip().upper()
+    rows = db.execute(text("""
+        SELECT id, semana, labor, operarios_requeridos, operarios_asignados, horas_totales, costo_hora, observaciones
+        FROM campo_mano_obra_plan
+        WHERE sede_id = :sede
+        ORDER BY semana DESC, id DESC
+        LIMIT 100
+    """), {"sede": sede}).fetchall()
+
+    items = []
+    tot_horas = 0.0
+    tot_req = 0
+    tot_asig = 0
+    tot_costo = 0.0
+    for rid, sem, lab, op_req, op_asig, hrs, ch, obs in rows:
+        h = float(hrs or 0.0)
+        c = float(ch or 0.0)
+        req = int(op_req or 0)
+        asig = int(op_asig or 0)
+        tot_horas += h
+        tot_req += req
+        tot_asig += asig
+        tot_costo += h * c
+        items.append({
+            "id": rid,
+            "semana": sem,
+            "labor": lab,
+            "operarios_requeridos": req,
+            "operarios_asignados": asig,
+            "brecha_operarios": asig - req,
+            "horas_totales": round(h, 1),
+            "costo_hora": round(c, 2),
+            "costo_estimado": round(h * c, 0),
+            "observaciones": obs or "",
+        })
+
+    return {
+        "kpis": {
+            "registros": len(items),
+            "horas_totales": round(tot_horas, 1),
+            "operarios_requeridos": tot_req,
+            "operarios_asignados": tot_asig,
+            "brecha_operarios": tot_asig - tot_req,
+            "costo_estimado": round(tot_costo, 0),
+        },
+        "items": items,
+    }
+
+
+def guardar_mano_obra_campo(db: Session, payload: dict[str, Any], sede_id: str = "CH") -> int:
+    ensure_campo_suite_tables(db)
+    sede = (sede_id or "CH").strip().upper()
+    semana = str(payload.get("semana") or "").strip().upper()
+    labor = str(payload.get("labor") or "").strip()
+    if not semana or not labor:
+        raise ValueError("Semana y labor son requeridos.")
+
+    op_req = max(0, int(payload.get("operarios_requeridos") or 0))
+    op_asig = max(0, int(payload.get("operarios_asignados") or 0))
+    horas = max(0.0, float(payload.get("horas_totales") or 0.0))
+    costo_h = max(0.0, float(payload.get("costo_hora") or 0.0))
+    obs = str(payload.get("observaciones") or "").strip()
+
+    res = db.execute(text("""
+        INSERT INTO campo_mano_obra_plan (
+            sede_id, semana, labor, operarios_requeridos, operarios_asignados, horas_totales, costo_hora, observaciones
+        ) VALUES (:sede, :sem, :lab, :req, :asig, :hrs, :ch, :obs)
+    """), {
+        "sede": sede, "sem": semana, "lab": labor,
+        "req": op_req, "asig": op_asig, "hrs": horas, "ch": costo_h, "obs": obs,
+    })
+    db.commit()
+    return int(res.lastrowid or 0)
+
+
+def eliminar_mano_obra_campo(db: Session, item_id: int, sede_id: str = "CH") -> bool:
+    ensure_campo_suite_tables(db)
+    sede = (sede_id or "CH").strip().upper()
+    res = db.execute(
+        text("DELETE FROM campo_mano_obra_plan WHERE id = :id AND sede_id = :sede"),
+        {"id": int(item_id), "sede": sede},
+    )
+    db.commit()
+    return (res.rowcount or 0) > 0
+
+
+# ---------------------------------------------------------------------------
+# 2. Planes de Aspersión / MIPE
+# ---------------------------------------------------------------------------
+
+def listar_mipe_campo(db: Session, sede_id: str = "CH") -> dict[str, Any]:
+    ensure_campo_suite_tables(db)
+    sede = (sede_id or "CH").strip().upper()
+    rows = db.execute(text("""
+        SELECT id, fecha_programada, bloque, objetivo_plaga, producto_ingrediente,
+               dosis_ha, volumen_agua_l, responsable, estado, fecha_ejecucion, observaciones
+        FROM campo_aspersion_mipe
+        WHERE sede_id = :sede
+        ORDER BY fecha_programada DESC, id DESC
+        LIMIT 120
+    """), {"sede": sede}).fetchall()
+
+    items = []
+    prog = apl = canc = 0
+    for rid, fp, blq, plaga, prod, dosis, vol, resp, est, fe, obs in rows:
+        est_u = str(est or "PROGRAMADA").upper()
+        if est_u == "APLICADA":
+            apl += 1
+        elif est_u == "CANCELADA":
+            canc += 1
+        else:
+            prog += 1
+        items.append({
+            "id": rid,
+            "fecha_programada": fp,
+            "bloque": blq,
+            "objetivo_plaga": plaga,
+            "producto_ingrediente": prod,
+            "dosis_ha": dosis or "",
+            "volumen_agua_l": float(vol or 0.0),
+            "responsable": resp or "",
+            "estado": est_u,
+            "fecha_ejecucion": fe or "",
+            "observaciones": obs or "",
+        })
+
+    activas = prog + apl
+    cumpl = round((apl * 100.0 / activas), 1) if activas > 0 else 100.0
+    bloques = _listar_bloques_sede(db)
+
+    return {
+        "kpis": {
+            "total": len(items),
+            "programadas": prog,
+            "aplicadas": apl,
+            "canceladas": canc,
+            "cumplimiento_pct": cumpl,
+        },
+        "bloques": bloques,
+        "items": items,
+    }
+
+
+def crear_orden_mipe(db: Session, payload: dict[str, Any], sede_id: str = "CH") -> int:
+    ensure_campo_suite_tables(db)
+    sede = (sede_id or "CH").strip().upper()
+    fecha_prog = str(payload.get("fecha_programada") or date.today().isoformat()).strip()
+    bloque = str(payload.get("bloque") or "").strip().upper()
+    plaga = str(payload.get("objetivo_plaga") or "").strip()
+    producto = str(payload.get("producto_ingrediente") or "").strip()
+    if not bloque or not plaga or not producto:
+        raise ValueError("Bloque, objetivo/plaga y producto son requeridos.")
+
+    dosis = str(payload.get("dosis_ha") or "").strip()
+    vol = max(0.0, float(payload.get("volumen_agua_l") or 0.0))
+    resp = str(payload.get("responsable") or "").strip()
+    obs = str(payload.get("observaciones") or "").strip()
+
+    res = db.execute(text("""
+        INSERT INTO campo_aspersion_mipe (
+            sede_id, fecha_programada, bloque, objetivo_plaga, producto_ingrediente,
+            dosis_ha, volumen_agua_l, responsable, estado, observaciones
+        ) VALUES (:sede, :fp, :blq, :plaga, :prod, :dosis, :vol, :resp, 'PROGRAMADA', :obs)
+    """), {
+        "sede": sede, "fp": fecha_prog, "blq": bloque, "plaga": plaga,
+        "prod": producto, "dosis": dosis, "vol": vol, "resp": resp, "obs": obs,
+    })
+    db.commit()
+    return int(res.lastrowid or 0)
+
+
+def actualizar_estado_mipe(db: Session, orden_id: int, estado: str, sede_id: str = "CH") -> bool:
+    ensure_campo_suite_tables(db)
+    sede = (sede_id or "CH").strip().upper()
+    est_u = str(estado or "").strip().upper()
+    if est_u not in ("PROGRAMADA", "APLICADA", "CANCELADA"):
+        raise ValueError("Estado MIPE inválido.")
+    fe = date.today().isoformat() if est_u == "APLICADA" else ""
+    res = db.execute(text("""
+        UPDATE campo_aspersion_mipe
+        SET estado = :est, fecha_ejecucion = :fe
+        WHERE id = :id AND sede_id = :sede
+    """), {"est": est_u, "fe": fe, "id": int(orden_id), "sede": sede})
+    db.commit()
+    return (res.rowcount or 0) > 0
+
+
+# ---------------------------------------------------------------------------
+# 3. Captura Móvil (Camas Piloto & Corte Diario)
+# ---------------------------------------------------------------------------
+
+def listar_capturas_movil(db: Session, sede_id: str = "CH") -> dict[str, Any]:
+    from app.models.models import Variedad
+    from app.repositories.piloto_repository import CAUSALES_OFICIALES
+
+    ensure_campo_suite_tables(db)
+    sede = (sede_id or "CH").strip().upper()
+    rows = db.execute(text("""
+        SELECT id, tipo, fecha, bloque, nave, lado, cama, variedad,
+               tallos_cosechados, tallos_descarte, causal_merma, registrado_por
+        FROM campo_captura_movil
+        WHERE sede_id = :sede
+        ORDER BY fecha DESC, id DESC
+        LIMIT 100
+    """), {"sede": sede}).fetchall()
+
+    items = []
+    tot_cos = 0
+    tot_desc = 0
+    for rid, tp, fch, blq, nav, lad, cam, var, cos, desc, caus, usr in rows:
+        c_int = int(cos or 0)
+        d_int = int(desc or 0)
+        tot_cos += c_int
+        tot_desc += d_int
+        items.append({
+            "id": rid,
+            "tipo": tp,
+            "fecha": fch,
+            "bloque": blq,
+            "nave": nav or "",
+            "lado": lad or "",
+            "cama": cam or "",
+            "variedad": var,
+            "tallos_cosechados": c_int,
+            "tallos_descarte": d_int,
+            "causal_merma": caus or "",
+            "registrado_por": usr or "",
+        })
+
+    tot_bruto = tot_cos + tot_desc
+    merma_pct = round((tot_desc * 100.0 / tot_bruto), 1) if tot_bruto > 0 else 0.0
+    variedades = [
+        v.nombre for v in db.query(Variedad).filter(Variedad.activo == True).order_by(Variedad.nombre.asc()).limit(150).all()
+    ]
+
+    return {
+        "kpis": {
+            "capturas": len(items),
+            "tallos_cosechados": tot_cos,
+            "tallos_descarte": tot_desc,
+            "merma_pct": merma_pct,
+        },
+        "bloques": _listar_bloques_sede(db),
+        "variedades": variedades,
+        "causales": CAUSALES_OFICIALES,
+        "items": items,
+    }
+
+
+def registrar_captura_movil(db: Session, payload: dict[str, Any], sede_id: str = "CH", actor: str = "") -> int:
+    ensure_campo_suite_tables(db)
+    sede = (sede_id or "CH").strip().upper()
+    tipo = str(payload.get("tipo") or "CORTE_DIARIO").strip().upper()
+    if tipo not in ("CORTE_DIARIO", "PILOTO_CORTE"):
+        tipo = "CORTE_DIARIO"
+    fecha_str = str(payload.get("fecha") or date.today().isoformat()).strip()
+    bloque = str(payload.get("bloque") or "").strip().upper()
+    variedad = str(payload.get("variedad") or "").strip()
+    if not bloque or not variedad:
+        raise ValueError("Bloque y variedad son requeridos.")
+
+    nave = str(payload.get("nave") or "").strip()
+    lado = str(payload.get("lado") or "").strip().upper()
+    cama = str(payload.get("cama") or "").strip()
+    tallos_cos = max(0, int(payload.get("tallos_cosechados") or 0))
+    tallos_desc = max(0, int(payload.get("tallos_descarte") or 0))
+    causal = str(payload.get("causal_merma") or "").strip()
+
+    res = db.execute(text("""
+        INSERT INTO campo_captura_movil (
+            sede_id, tipo, fecha, bloque, nave, lado, cama, variedad,
+            tallos_cosechados, tallos_descarte, causal_merma, registrado_por
+        ) VALUES (:sede, :tp, :fch, :blq, :nav, :lad, :cam, :var, :cos, :desc, :caus, :usr)
+    """), {
+        "sede": sede, "tp": tipo, "fch": fecha_str, "blq": bloque,
+        "nav": nave, "lad": lado, "cam": cama, "var": variedad,
+        "cos": tallos_cos, "desc": tallos_desc, "caus": causal, "usr": actor or "Campo",
+    })
+    db.commit()
+    return int(res.lastrowid or 0)
+
+
+def _listar_bloques_sede(db: Session) -> list[str]:
+    from app.models.models import CapacidadBloque
+    try:
+        rows = db.query(CapacidadBloque.bloque).order_by(CapacidadBloque.bloque.asc()).all()
+        blqs = [str(r[0]).strip() for r in rows if r[0]]
+        return blqs or ["01"]
+    except Exception:
+        return ["01"]
