@@ -556,9 +556,9 @@ def get_sedes_disponibles():
 
 @router.get("/api/cluster/resumen")
 def get_cluster_resumen():
-    """Resumen consolidado multi-finca y multi-sede (solo lectura) consultando la BD aislada de cada sede autorizada."""
+    """Resumen consolidado multi-finca, por sede y comparativo objetivo por producto (solo lectura)."""
     from app.core.database import unit_of_work
-    from app.models.config_models import SedeConfig
+    from app.models.config_models import SedeConfig, EspecieCultivoConfig
     from app.models.models import Usuario, Siembra, EstadoSiembra, Variedad
 
     un, _, rol = _current_actor()
@@ -582,11 +582,15 @@ def get_cluster_resumen():
 
     sedes_out = []
     fincas_acc: dict[str, dict] = {}
+    productos_acc: dict[str, dict] = {}
+
     for sm in sedes_meta:
         cod = sm["codigo"]
         lotes_activos = 0
         camas_ocupadas = 0
         variedades_activas = 0
+        cultivos_sede: list[str] = []
+        wape_global_pct = None
         try:
             with unit_of_work(cod) as f_db:
                 s_loc = f_db.query(SedeConfig).filter(SedeConfig.codigo == cod).first() or f_db.query(SedeConfig).first()
@@ -596,7 +600,52 @@ def get_cluster_resumen():
                 siems = f_db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
                 lotes_activos = len(siems)
                 camas_ocupadas = len({s.ubicacion_id for s in siems if s.ubicacion_id})
-                variedades_activas = f_db.query(Variedad).filter(Variedad.activo == True).count()
+                vars_all = f_db.query(Variedad).filter(Variedad.activo == True).all()
+                variedades_activas = len(vars_all)
+                var_flor_by_id = {v.id: str(v.flor or "").strip() for v in vars_all if v.id}
+
+                lotes_por_flor: dict[str, int] = {}
+                plantas_por_flor: dict[str, int] = {}
+                for s in siems:
+                    fl_nom = var_flor_by_id.get(s.variedad_id, "")
+                    if not fl_nom and getattr(s, "variedad", None):
+                        fl_nom = str(s.variedad.flor or "").strip()
+                    if fl_nom:
+                        lotes_por_flor[fl_nom] = lotes_por_flor.get(fl_nom, 0) + 1
+                        plantas_por_flor[fl_nom] = plantas_por_flor.get(fl_nom, 0) + int(s.plantas_sembradas or 0)
+
+                especies = f_db.query(EspecieCultivoConfig).filter(EspecieCultivoConfig.activa == True).all()
+                esp_map = {str(e.nombre).strip(): e for e in especies if str(e.nombre or "").strip()}
+                all_flores = sorted(set(esp_map.keys()) | set(lotes_por_flor.keys()))
+                cultivos_sede = all_flores
+
+                wapes_esp = [
+                    float(e.wape_pct) for e in especies
+                    if e.wape_pct is not None
+                ]
+                if wapes_esp:
+                    wape_global_pct = round(sum(wapes_esp) / len(wapes_esp), 1)
+
+                for fl_nom in all_flores:
+                    esp = esp_map.get(fl_nom)
+                    fl_key = fl_nom.lower()
+                    p_acc = productos_acc.setdefault(fl_key, {
+                        "producto": fl_nom,
+                        "sedes": [],
+                    })
+                    w_val = round(float(esp.wape_pct), 1) if (esp is not None and esp.wape_pct is not None) else None
+                    a_val = round(float(esp.alpha_calibrado), 2) if (esp is not None and esp.alpha_calibrado is not None) else None
+                    p_acc["sedes"].append({
+                        "codigo": cod,
+                        "nombre": sm["nombre"],
+                        "finca_grupo": sm["finca_grupo"],
+                        "tipo_ciclo": str(getattr(esp, "tipo_ciclo", sm["tipo_cultivo"]) or sm["tipo_cultivo"]),
+                        "unidad_produccion": str(getattr(esp, "unidad_produccion", "tallos") or "tallos"),
+                        "lotes_activos": lotes_por_flor.get(fl_nom, 0),
+                        "plantas_activas": plantas_por_flor.get(fl_nom, 0),
+                        "wape_pct": w_val,
+                        "alpha_calibrado": a_val,
+                    })
         except Exception as exc:
             logger.warning(f"No se pudo leer resumen de sede {cod}: {exc}")
 
@@ -608,6 +657,8 @@ def get_cluster_resumen():
             "camas_ocupadas": camas_ocupadas,
             "ocupacion_pct": occ_pct,
             "variedades_activas": variedades_activas,
+            "cultivos": cultivos_sede,
+            "wape_global_pct": wape_global_pct,
         }
         sedes_out.append(row)
 
@@ -631,12 +682,27 @@ def get_cluster_resumen():
         "ocupacion_pct": round((f["camas_ocupadas"] / f["camas_cap"] * 100.0) if f["camas_cap"] > 0 else 0.0, 1),
     } for f in fincas_acc.values()]
 
+    productos_out = []
+    for p in productos_acc.values():
+        s_list = p["sedes"]
+        wapes = [s["wape_pct"] for s in s_list if s["wape_pct"] is not None]
+        productos_out.append({
+            "producto": p["producto"],
+            "sedes_count": len(s_list),
+            "total_lotes": sum(s["lotes_activos"] for s in s_list),
+            "total_plantas": sum(s["plantas_activas"] for s in s_list),
+            "wape_promedio_pct": round(sum(wapes) / len(wapes), 1) if wapes else None,
+            "sedes": s_list,
+        })
+    productos_out.sort(key=lambda x: (-x["sedes_count"], -x["total_lotes"], x["producto"]))
+
     tot_cap = sum(s["camas_cap"] for s in sedes_out)
     tot_occ = sum(s["camas_ocupadas"] for s in sedes_out)
     return _clean_val({
         "totales": {
             "fincas": len(fincas_out),
             "sedes": len(sedes_out),
+            "productos": len(productos_out),
             "camas_cap": round(tot_cap, 1),
             "camas_ocupadas": tot_occ,
             "ocupacion_pct": round((tot_occ / tot_cap * 100.0) if tot_cap > 0 else 0.0, 1),
@@ -645,6 +711,7 @@ def get_cluster_resumen():
         },
         "por_finca": fincas_out,
         "por_sede": sedes_out,
+        "por_producto": productos_out,
     })
 
 
