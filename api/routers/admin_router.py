@@ -499,7 +499,7 @@ def get_geo_ubicaciones():
     paises = ["Colombia", "Ecuador", "México", "Perú", "Chile", "Estados Unidos", "Otro"]
     with _CH_SESSION_LOCAL() as seed_db:
         if seed_db.query(GeoMunicipioColombia).count() == 0:
-            _seed_geo_municipios(seed_db)
+            _seed_geo_municipios(seed_db.get_bind())
 
     with unit_of_work("CH") as cluster_db:
         rows = cluster_db.query(GeoMunicipioColombia).order_by(
