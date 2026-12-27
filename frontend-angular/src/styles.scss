@@ -35,7 +35,9 @@ div[style*="z-index: 9999999"] {
   will-change: auto !important;
 }
 
-.tabular-nums {
+.tabular-nums,
+.font-mono {
+  font-family: var(--apex-font-mono);
   font-variant-numeric: tabular-nums lining-nums;
 }
 

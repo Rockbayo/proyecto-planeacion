@@ -15,38 +15,39 @@
   --apex-radius-pill: 9999px;
   --apex-ctrl-h: clamp(26px, 3.1dvh, 30px);
 
-  /* Tipografía Apex */
-  --apex-font-sans: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  /* Tipografía Botanical Precision */
+  --apex-font-sans: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --apex-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Superficies TerraPlan S&OP — Light Default */
-  --bg-app: #f3f5f8;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f8fafc;
+  /* Superficies TerraPlan Premium — Editorial Agro-Tech (Warm Alabaster) */
+  --bg-app: #FAF9F6;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3F1EA;
   --surface-canvas: var(--bg-app);
   --surface-card: var(--bg-surface);
   --surface-subtle: var(--bg-subtle);
   --surface-sidebar: var(--apex-sidebar);
-  --surface-nav-active: rgba(16, 185, 129, 0.14);
-  --border-hairline: rgba(15, 23, 42, 0.06);
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --surface-nav-active: rgba(29, 111, 82, 0.12);
+  --border-hairline: rgba(17, 66, 50, 0.08);
+  --border-subtle: #E6E4DD;
+  --border-strong: #D5D2C8;
+  --text-primary: #111C18;
+  --text-secondary: #43544D;
+  --text-muted: #65756E;
   --radius-card: 12px;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
-  --shadow-popover: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+  --shadow-card: 0 1px 2px rgba(17, 28, 24, 0.04), 0 1px 3px rgba(17, 28, 24, 0.03);
+  --shadow-popover: 0 12px 28px -6px rgba(17, 28, 24, 0.14), 0 4px 10px -4px rgba(17, 28, 24, 0.06);
 
   /* Estados Semánticos (AA legible) */
-  --state-ok-fg: #065f46;
-  --state-ok-bg: #ecfdf5;
-  --state-ok-border: #10b981;
-  --state-warn-fg: #78350f;
-  --state-warn-bg: #fffbeb;
-  --state-warn-border: #f59e0b;
-  --state-danger-fg: #991b1b;
-  --state-danger-bg: #fef2f2;
-  --state-danger-border: #ef4444;
+  --state-ok-fg: #114232;
+  --state-ok-bg: #ECFDF5;
+  --state-ok-border: #1D6F52;
+  --state-warn-fg: #92400E;
+  --state-warn-bg: #FFFBEB;
+  --state-warn-border: #D97706;
+  --state-danger-fg: #991B1B;
+  --state-danger-bg: #FEF2F2;
+  --state-danger-border: #DC2626;
   --ok-bg: var(--state-ok-bg);
   --ok-border: var(--state-ok-border);
   --ok-text: var(--state-ok-fg);
@@ -80,21 +81,22 @@
   --apex-fg: var(--text-primary);
   --apex-muted-fg: var(--text-secondary);
 
-  /* Sidebar Institucional */
-  --apex-sidebar: #0b2922;
-  --apex-sidebar-fg: #d6e4de;
-  --apex-sidebar-muted: #7fa093;
-  --apex-sidebar-accent: #123b31;
-  --apex-sidebar-border: #194a3e;
-  --apex-sidebar-primary: #10b981;
+  /* Sidebar / Header Institucional */
+  --apex-sidebar: #114232;
+  --apex-sidebar-fg: #DCE8E2;
+  --apex-sidebar-muted: #8FB3A4;
+  --apex-sidebar-accent: #185743;
+  --apex-sidebar-border: #1E664F;
+  --apex-sidebar-primary: #1D6F52;
 
-  /* Identidad TerraPlan */
-  --tp-editorial-primary: #0F766E;
-  --tp-editorial-slate: #18202C;
-  --tp-editorial-canvas: #F8FAFC;
+  /* Identidad TerraPlan — Botanical Precision */
+  --tp-editorial-primary: #114232;
+  --tp-botanical-emerald: #1D6F52;
+  --tp-editorial-slate: #111C18;
+  --tp-editorial-canvas: #FAF9F6;
   --tp-precision-accent: #EA580C;
   --ingor-primary: #1E3A5F;
-  --ingor-surface: #F8FAFC;
+  --ingor-surface: #FAF9F6;
   --ingor-accent: var(--tp-precision-accent);
 
   --apex-primary: var(--tp-brand-primary);
@@ -130,46 +132,46 @@
   --chart-zero-line: rgba(15, 23, 42, 0.32);
   --modal-backdrop: rgba(15, 23, 42, 0.58);
 
-  /* Paleta Canónica TerraPlan — Default: Salvia & Piedra */
-  --tp-brand-primary: #3b7a68;
-  --tp-series-primary: var(--tp-brand-primary);
-  --tp-series-secondary: #7a96a3;
-  --tp-series-cap: #8c969e;
-  --tp-series-slack: #e2e8e5;
-  --tp-state-warn: #d99026;
-  --tp-state-danger: #cf6743;
+  /* Paleta Canónica TerraPlan — Botanical Precision (Deep Forest & Emerald) */
+  --tp-brand-primary: #114232;
+  --tp-series-primary: #1D6F52;
+  --tp-series-secondary: #647D73;
+  --tp-series-cap: #85928C;
+  --tp-series-slack: #E6E4DD;
+  --tp-state-warn: #D97706;
+  --tp-state-danger: #DC2626;
 }
 
 [data-theme='dark'] {
-  /* Superficies TerraPlan S&OP — Carbón Neutro (Dark Edition) */
-  --bg-app: #09090b;
-  --bg-surface: #121316;
-  --bg-subtle: #1b1d22;
+  /* Superficies TerraPlan Premium — Executive Night (Obsidian) */
+  --bg-app: #0B1210;
+  --bg-surface: #121C18;
+  --bg-subtle: #192621;
   --surface-canvas: var(--bg-app);
   --surface-card: var(--bg-surface);
   --surface-subtle: var(--bg-subtle);
   --surface-sidebar: var(--apex-sidebar);
-  --surface-nav-active: rgba(16, 185, 129, 0.14);
+  --surface-nav-active: rgba(29, 111, 82, 0.22);
   --border-hairline: rgba(255, 255, 255, 0.06);
-  --border-subtle: #27272a;
-  --border-strong: #3f3f46;
-  --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-popover: 0 12px 28px -4px rgba(0, 0, 0, 0.55);
-  --modal-backdrop: rgba(2, 6, 23, 0.76);
+  --border-subtle: #22352E;
+  --border-strong: #2E473E;
+  --text-primary: #F1F5F3;
+  --text-secondary: #A7B8B0;
+  --text-muted: #7B8E85;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-popover: 0 14px 32px -4px rgba(0, 0, 0, 0.65);
+  --modal-backdrop: rgba(4, 10, 8, 0.78);
 
-  /* Estados Semánticos (Dark Edition) */
-  --state-ok-fg: #34d399;
-  --state-ok-bg: rgba(16, 185, 129, 0.16);
-  --state-ok-border: rgba(16, 185, 129, 0.42);
-  --state-warn-fg: #fbbf24;
-  --state-warn-bg: rgba(245, 158, 11, 0.16);
+  /* Estados Semánticos (Executive Night) */
+  --state-ok-fg: #34D399;
+  --state-ok-bg: rgba(29, 111, 82, 0.20);
+  --state-ok-border: rgba(52, 211, 153, 0.42);
+  --state-warn-fg: #FBBF24;
+  --state-warn-bg: rgba(217, 119, 6, 0.18);
   --state-warn-border: rgba(245, 158, 11, 0.42);
-  --state-danger-fg: #f87171;
-  --state-danger-bg: rgba(239, 68, 68, 0.16);
-  --state-danger-border: rgba(239, 68, 68, 0.42);
+  --state-danger-fg: #F87171;
+  --state-danger-bg: rgba(220, 38, 38, 0.18);
+  --state-danger-border: rgba(248, 113, 113, 0.42);
   --ok-bg: var(--state-ok-bg);
   --ok-border: var(--state-ok-border);
   --ok-text: var(--state-ok-fg);
@@ -180,10 +182,10 @@
   --danger-border: var(--state-danger-border);
   --danger-text: var(--state-danger-fg);
 
-  /* Botones Semánticos (Dark Edition) */
-  --btn-primary-bg: var(--apex-primary);
+  /* Botones Semánticos (Executive Night) */
+  --btn-primary-bg: #1D6F52;
   --btn-primary-fg: #ffffff;
-  --btn-primary-border: var(--apex-primary);
+  --btn-primary-border: #1D6F52;
   --btn-secondary-bg: var(--bg-surface);
   --btn-secondary-fg: var(--text-primary);
   --btn-secondary-border: var(--border-subtle);
@@ -198,16 +200,16 @@
   --apex-card: var(--bg-surface);
   --apex-muted: var(--bg-subtle);
   --apex-border: var(--border-subtle);
-  --apex-input: #3f3f46;
+  --apex-input: #2E473E;
   --apex-fg: var(--text-primary);
   --apex-muted-fg: var(--text-secondary);
 
-  --apex-sidebar: #07080a;
-  --apex-sidebar-fg: #d4d4d8;
-  --apex-sidebar-muted: #71717a;
-  --apex-sidebar-accent: #181a20;
-  --apex-sidebar-border: #27272a;
-  --apex-sidebar-primary: var(--tp-brand-primary);
+  --apex-sidebar: #09100E;
+  --apex-sidebar-fg: #DCE8E2;
+  --apex-sidebar-muted: #7B8E85;
+  --apex-sidebar-accent: #16241F;
+  --apex-sidebar-border: #22352E;
+  --apex-sidebar-primary: #34D399;
 
   --apex-primary: var(--tp-brand-primary);
   --apex-primary-fg: #ffffff;
@@ -216,38 +218,38 @@
   --apex-data-blue: #3b82f6;
 
   --ibcs-optimal: var(--tp-brand-primary);
-  --ibcs-optimal-bg: rgba(16, 185, 129, 0.14);
-  --ibcs-optimal-border: rgba(16, 185, 129, 0.35);
+  --ibcs-optimal-bg: rgba(29, 111, 82, 0.18);
+  --ibcs-optimal-border: rgba(52, 211, 153, 0.35);
   --ibcs-warning: var(--tp-state-warn);
-  --ibcs-warning-bg: rgba(245, 158, 11, 0.14);
+  --ibcs-warning-bg: rgba(217, 119, 6, 0.16);
   --ibcs-warning-border: rgba(245, 158, 11, 0.35);
   --ibcs-critical: var(--tp-state-danger);
-  --ibcs-critical-bg: rgba(239, 68, 68, 0.14);
-  --ibcs-critical-border: rgba(239, 68, 68, 0.35);
-  --ibcs-sealed: #a1a1aa;
-  --ibcs-sealed-bg: rgba(161, 161, 170, 0.14);
-  --ibcs-sealed-border: rgba(161, 161, 170, 0.3);
+  --ibcs-critical-bg: rgba(220, 38, 38, 0.16);
+  --ibcs-critical-border: rgba(248, 113, 113, 0.35);
+  --ibcs-sealed: #A7B8B0;
+  --ibcs-sealed-bg: rgba(167, 184, 176, 0.14);
+  --ibcs-sealed-border: rgba(167, 184, 176, 0.3);
 
-  /* Gráficos ECharts IBCS (Dark Edition) */
-  --chart-actual: #f8fafc;
-  --chart-plan: #94a3b8;
+  /* Gráficos ECharts IBCS (Executive Night) */
+  --chart-actual: #F1F5F3;
+  --chart-plan: #A7B8B0;
   --chart-target: #60a5fa;
-  --chart-positive: #10b981;
-  --chart-warn: #fbbf24;
-  --chart-negative: #fb923c;
-  --chart-mix-palette: #10b981, #60a5fa, #475569, #0f766e, #6366f1;
-  --chart-grid: rgba(148, 163, 184, 0.14);
-  --chart-axis: #94a3b8;
-  --chart-zero-line: rgba(255, 255, 255, 0.25);
+  --chart-positive: #34D399;
+  --chart-warn: #FBBF24;
+  --chart-negative: #F87171;
+  --chart-mix-palette: #34D399, #60a5fa, #647D73, #1D6F52, #6366f1;
+  --chart-grid: rgba(167, 184, 176, 0.12);
+  --chart-axis: #A7B8B0;
+  --chart-zero-line: rgba(241, 245, 243, 0.25);
 
-  /* Paleta Canónica TerraPlan — Default: Salvia & Piedra (Dark Edition) */
-  --tp-brand-primary: #5cb89e;
-  --tp-series-primary: var(--tp-brand-primary);
-  --tp-series-secondary: #9cb4bf;
-  --tp-series-cap: #cbd5e1;
-  --tp-series-slack: #2a3330;
-  --tp-state-warn: #ebb359;
-  --tp-state-danger: #e68967;
+  /* Paleta Canónica TerraPlan — Botanical Precision (Executive Night) */
+  --tp-brand-primary: #2AA379;
+  --tp-series-primary: #34D399;
+  --tp-series-secondary: #8AA89C;
+  --tp-series-cap: #CBD5E1;
+  --tp-series-slack: #1F302A;
+  --tp-state-warn: #F59E0B;
+  --tp-state-danger: #EF4444;
 }
 
 /* Paleta: Oliva & Arena */
