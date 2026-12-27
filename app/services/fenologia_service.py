@@ -623,8 +623,10 @@ def ejecutar_backtesting_rolling_origin(
             # Modelo 1: Proyección Biológica Calendario (media estacional / curvas dinámicas)
             # Modelo 2: Proyección Biológica + Ajuste GDD (adelanto/atraso por anomalía térmica acumulada en Chía)
             # Modelo 3: Ajuste ML Gradient Boosting entrenado en t <= t_0
-            gdd_ult_4sem = sum(clima_map.get(s, {}).get("gdd_semanal", 25.2) for s in sems_disponibles[-4:])
-            gdd_norm_4sem = 4.35 * 7 * 4.0  # ~121.8 GDD
+            gdd_diario_base = float(obtener_serie_clima_gdd(db=db, sede_id=sede_id).get("gdd_global_avg") or GDD_DIARIO_NORMAL_DEFAULT)
+            gdd_diario_base = gdd_diario_base if gdd_diario_base > 0 else GDD_DIARIO_NORMAL_DEFAULT
+            gdd_ult_4sem = sum(clima_map.get(s, {}).get("gdd_semanal", gdd_diario_base * 7.0) for s in sems_disponibles[-4:])
+            gdd_norm_4sem = gdd_diario_base * 7.0 * 4.0
             # Entrenar un modelo Gradient Boosting ligero en historia <= t_0
             # Features: woy_sin, woy_cos, gdd_sem, rad_sem, tallos_prev_avg
             train_rows = []
@@ -674,7 +676,7 @@ def ejecutar_backtesting_rolling_origin(
 
                     # Modelo 2: Desplazamiento térmico continuo acotado [-5, +5] días con sensibilidad 0.45
                     # Desplaza la fase estacional sin inflar el volumen total (conservación de masa)
-                    delta_dias_ro = float(np.clip(-0.45 * (gdd_ult_4sem - gdd_norm_4sem) / 4.35, -5.0, 5.0))
+                    delta_dias_ro = float(np.clip(-0.45 * (gdd_ult_4sem - gdd_norm_4sem) / gdd_diario_base, -5.0, 5.0))
                     woy_shifted = woy_t - (delta_dias_ro / 7.0)
                     ciclo_gdd = 1.0 + 0.09 * np.sin(2.0 * np.pi * woy_shifted / 52.0)
                     y_bio2 = base_est * ciclo_gdd

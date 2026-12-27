@@ -311,7 +311,10 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
         bias_v = ((tot_fc - tot_r_eval) / tot_r_eval * 100.0) if tot_r_eval > 0 else 999.0
         return score_v, wape_v, bias_v, err_abs, fc_sim
 
-    flores_a_evaluar = ['Cushion', 'Daisy', 'Novelty', 'Global']
+    flores_base = ['Cushion', 'Daisy', 'Novelty']
+    flores_presentes = [str(f).strip() for f in df_wf['Flor'].dropna().unique().tolist() if str(f).strip()] if 'Flor' in df_wf.columns else []
+    flores_especificas = [f for f in flores_base if f in flores_presentes] + [f for f in sorted(flores_presentes) if f not in flores_base]
+    flores_a_evaluar = flores_especificas + ['Global']
     res_por_flor = {}
     iteraciones_todas = []
     total_simulaciones_count = 0
@@ -450,7 +453,7 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
     # 4. Generar tabla de detalle por variedad con la predicción del modelo segmentado
     detalle_rows = []
     fc_segmentado_combinado = {}
-    for target in ['Cushion', 'Daisy', 'Novelty']:
+    for target in flores_especificas:
         if target in res_por_flor:
             fc_segmentado_combinado.update(res_por_flor[target]['mejor_fc_map'])
 
@@ -510,7 +513,7 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
                 "wape_%": float(res_por_flor[fl]['wape_%']),
                 "bias_%": float(res_por_flor[fl]['bias_%'])
             }
-            for fl in ['Cushion', 'Daisy', 'Novelty'] if fl in res_por_flor
+            for fl in flores_especificas if fl in res_por_flor
         },
         "global": {
             "alpha": float(opt_glob['alpha']),
