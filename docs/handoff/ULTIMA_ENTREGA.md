@@ -1,38 +1,38 @@
-# Informe de Entrega — Fase T2 (Onboarding Wizard & Plantillas Oficiales)
+# Informe de Entrega — Fase T3 (Simulador What-If & Auditoría PER 4 / PER 1)
 
 - **Rama:** `feat/terraplan-premium`
-- **Commit de implementación:** `d58a5ff`
-- **Fase / Alcance:** **Fase T2 — Onboarding Wizard & Plantillas Oficiales Propias** (según `docs/BLUEPRINT_TERRAPLAN_PREMIUM.md`), manteniendo intactas las ramas `main` y `deploy/regional-planning`.
+- **Commit de implementación:** `46f4f13`
+- **Fase / Alcance:** **Fase T3 — Simulador "What-If" + `PER 4 / PER 1` (`Banda 95–110%`)** (según `docs/BLUEPRINT_TERRAPLAN_PREMIUM.md`), sin mutar tablas de producción ni tocar `main` o `deploy/regional-planning`.
 
 ---
 
 ## 1. Resumen de Cambios Implementados
 
-1. **Generador de Plantillas Oficiales & Carga de Estructura (`app/services/plantillas_service.py`, `api/routers/admin_router.py`, `api/main.py`):**
-   - `GET /api/plantillas/{tipo}/download`: genera y descarga `.xlsx` limpios con hoja de datos + hoja `Instrucciones` para los 4 tipos: `bloques_camas`, `variedades`, `siembra_actual` (`Export`) y `presupuesto`.
-   - `POST /api/parametrizacion/estructura/upload`: importa una plantilla Excel de bloques, naves, lados, camas y áreas (`Area_m2`) hacia `maestro_camas_fisicas`, `capacidad_bloques` y totales en `SedeConfig` de la sede activa (`X-Sede-Id`). Habilitado en `api/main.py` para roles `Planeador` y `Administrador`.
-   - `GET /api/onboarding/salud`: retorna el diagnóstico de preparación de la sede activa (identidad/clima Open-Meteo, cultivos activos, bloques/camas, variedades, siembras, presupuesto y temporadas).
-2. **Asistente de Onboarding en 4 Pasos (`frontend-angular/src/app/features/onboarding/onboarding-wizard.component.ts`):**
-   - **Paso 1 — Identidad & Clima Satelital:** creación de nueva sede (Super Admin) o edición de la finca activa con selector geográfico DIVIPOLA y coordenadas automáticas para Open-Meteo.
-   - **Paso 2 — Cultivos, Ciclos & Temporadas:** listado y alta/actualización de especies (`tipo_ciclo`, `unidad_produccion`, `dias_preparacion_cama`, `dias_ciclo`, `semanas_enraizamiento`) y creación de temporadas.
-   - **Paso 3 — Estructura & Datos (Plantillas Oficiales):** descarga de las 4 plantillas `.xlsx`, previsualización previa en pantalla vía `POST /api/ingestas/preview` (hojas, filas y columnas) y confirmación de carga.
-   - **Paso 4 — Primer Balance S&OP:** semáforo de salud de datos (`/api/onboarding/salud`) y acceso directo al *Resumen Ejecutivo* (`/dashboard-sop`).
-3. **Integración de Navegación & API (`sop-api.service.ts`, `app.routes.ts`, `apex-shell.component.ts`, `parametrizacion.component.ts`):**
-   - Ruta `/onboarding` registrada bajo permiso `Parametrización y Gobernanza`, enlace en `Inteligencia & Maestros` + `Ctrl+K` Command Palette y botón **"Asistente 4 Pasos"** en `Parametrización`.
+1. **Motor de Simulación What-If en Memoria & Auditoría PER (`app/services/whatif_service.py`, `api/routers/m01_m03_router.py`):**
+   - `POST /api/m03/what-if/simular`: clona en memoria la proyección vigente de `_obtener_m03_base` y `obtener_serie_plan_maestro_52w` y simula en tiempo real el impacto de:
+     - **Anomalía térmica (`delta_temp_c` de `-5.0` a `+5.0 °C`):** desplazamiento fenológico de curvas y ajuste marginal.
+     - **Ajuste de camas (`ajuste_camas_pct` de `-50%` a `+50%`):** escalado de capacidad en Tramo 2 y Tramo 3 (y 25% en Tramo 1).
+     - **Cambio de mezcla por flor (`mix_flor_deltas`):** variación porcentual sobre `Daisy`, `Cushion`, `Novelty`.
+     - Retorna KPIs comparativos (*Oferta Base vs. Simulada*, *Cobertura Global*, *Semanas en Banda 95–110%*, *Brecha Neta*) y serie semanal completa sin escribir en SQLite.
+   - `GET /api/m03/per-auditoria`: consolida por `semana_objetivo` los snapshots `PER 4` (corte W+4) y `PER 1` (corte más reciente) frente a la recepción real (`recepcion_diaria_poscosecha`), evaluando la **Banda 95–110%** y el estado de cierre (`SELLADO_SABADO` / `PROVISIONAL`).
+2. **Componente Standalone `SimuladorWhatIfComponent` (`frontend-angular/src/app/features/simulador-whatif/simulador-whatif.component.ts`):**
+   - Construido 100% con variables CSS semánticas (`--bg-surface`, `--bg-subtle`, `--tp-brand-primary`, `--tp-series-primary`, `--tp-series-secondary`, `--tp-state-warn`, `.apex-card`, `.apex-btn`).
+   - **Sub-vista 1 (Simulador What-If):** panel de sliders (`±°C`, `% camas`, mezcla por flor, horizonte `13/24/36/52` sem), 4 KPIs comparativos, gráfica ECharts (`Oferta Simulada` vs `Oferta Base` vs `Plan Maestro`) y tabla semanal con semáforo de banda `95–110%`.
+   - **Sub-vista 2 (Auditoría PER 4 / PER 1):** KPIs de precisión semanal, acceso directo a *Negociación P–C–A* (`/actas`) y tabla semanal de cumplimiento `PER 4` vs `PER 1` vs `Real`.
+3. **Integración (`sop-api.service.ts`, `app.routes.ts`, `apex-shell.component.ts`):**
+   - Ruta `/simulador-whatif` bajo permiso `Balance de Oferta y Demanda S&OP`, visible en `Planeación S&OP` y en `Ctrl+K` Command Palette.
 
 ---
 
 ## 2. Archivos Modificados / Creados
 
-- `app/services/plantillas_service.py` *(creado)*
-- `api/routers/admin_router.py` *(modificado)*
-- `api/main.py` *(modificado)*
+- `app/services/whatif_service.py` *(creado)*
+- `api/routers/m01_m03_router.py` *(modificado)*
 - `frontend-angular/src/app/core/services/sop-api.service.ts` *(modificado)*
-- `frontend-angular/src/app/features/onboarding/onboarding-wizard.component.ts` *(creado)*
+- `frontend-angular/src/app/features/simulador-whatif/simulador-whatif.component.ts` *(creado)*
 - `frontend-angular/src/app/app.routes.ts` *(modificado)*
 - `frontend-angular/src/app/core/layout/apex-shell.component.ts` *(modificado)*
-- `frontend-angular/src/app/features/parametrizacion/parametrizacion.component.ts` *(modificado)*
-- `tests/test_onboarding_plantillas.py` *(creado)*
+- `tests/test_whatif_per_auditoria.py` *(creado)*
 
 ---
 
@@ -40,18 +40,17 @@
 
 | Verificación | Comando | Resultado |
 |---|---|---|
-| Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`; `onboarding-wizard-component` compilado sin warnings; persisten únicamente los 2 warnings previos de Fase T1 en `apex-shell` y `login`) |
+| Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`; `simulador-whatif-component` sin warnings; persisten únicamente los 2 warnings previos de Fase T1 en `apex-shell` y `login`) |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Pruebas Backend (aisladas en `tmp/`) | `pytest tests/test_onboarding_plantillas.py tests/test_racama_v2_contracts.py tests/test_parametrizacion.py -q` | **8 passed** in `5.41s` |
+| Pruebas Backend (aisladas en `tmp/`) | `pytest tests/test_whatif_per_auditoria.py tests/test_onboarding_plantillas.py tests/test_racama_v2_contracts.py -q` | **9 passed** in `6.87s` |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
 1. **Portabilidad hacia RP (`cherry-pick` selectivo):**
-   - **Portables a RP (si se desea):** `app/services/plantillas_service.py`, los 3 endpoints en `api/routers/admin_router.py`, el permiso en `api/main.py`, `sop-api.service.ts` y `onboarding-wizard.component.ts` (construido 100% con variables CSS semánticas `--bg-surface`, `--bg-subtle`, `--tp-brand-primary`, `.apex-card`, `.apex-btn`).
-   - **Exclusivo de TerraPlan (NO portar):** los cambios en `apex-shell.component.ts` heredados de Fase T1.
-2. **Validación funcional en navegador:**
-   - Abrir `/onboarding` desde `Parametrización → Asistente 4 Pasos` o `Ctrl+K → Asistente de Finca`.
-   - Probar descarga de las 4 plantillas `.xlsx`, seleccionar un Excel para verificar el preview de columnas/filas y confirmar carga de `bloques_camas` sobre una finca de prueba.
-   - Verificar que el Paso 4 refleje los conteos actualizados y navegue correctamente a `/dashboard-sop`.
+   - **Portables a RP (si se desea):** `app/services/whatif_service.py`, los endpoints en `api/routers/m01_m03_router.py`, `sop-api.service.ts`, `simulador-whatif.component.ts` y `app.routes.ts`.
+   - **Exclusivo de TerraPlan (NO portar):** los cambios de shell en `apex-shell.component.ts`.
+2. **Validación visual y funcional en navegador:**
+   - Abrir `/simulador-whatif` (desde `Planeación S&OP` o `Ctrl+K`), mover los sliders de temperatura (`±°C`), ajuste de camas (`%`) y mezcla por flor, y comprobar actualización inmediata de KPIs, gráfica ECharts y tabla semanal sin alterar el Balance oficial.
+   - Cambiar a la pestaña **Auditoría PER 4 / PER 1 · Banda 95–110%** y verificar la tabla de snapshots y el enlace a `/actas`.
