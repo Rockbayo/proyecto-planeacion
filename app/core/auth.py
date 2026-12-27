@@ -88,8 +88,8 @@ def verify_active_session_jti(username: str, token_jti: str) -> bool:
             active_jti = _SESSION_JTI_CACHE[uname]
             return bool(active_jti and hmac.compare_digest(active_jti, token_jti))
 
-    from app.core.database import SessionLocal
-    db = SessionLocal()
+    from app.core.database import _CH_SESSION_LOCAL
+    db = _CH_SESSION_LOCAL()
     try:
         ensure_session_jti_column(db)
         u = db.query(Usuario).filter(Usuario.username == uname).first()
