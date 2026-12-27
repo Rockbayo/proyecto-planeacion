@@ -121,6 +121,7 @@ async def auth_rbac_middleware(request: Request, call_next):
     is_admin = is_super_admin or rol_low in ("admin", "administrador", "administrator", "root")
     is_planner_or_admin = is_admin or rol_low in ("planeador", "planner", "planificador")
     _planner_param_uploads = {
+        "/api/parametrizacion/estructura/upload",
         "/api/parametrizacion/variedades/upload",
         "/api/parametrizacion/siembras-historicas/upload",
         "/api/parametrizacion/pedido/upload",

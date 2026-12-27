@@ -74,6 +74,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/parametrizacion/parametrizacion.component').then(m => m.ParametrizacionComponent),
       },
       {
+        path: 'onboarding',
+        canActivate: [authGuard],
+        data: { module: 'Parametrización y Gobernanza' },
+        loadComponent: () => import('./features/onboarding/onboarding-wizard.component').then(m => m.OnboardingWizardComponent),
+      },
+      {
         path: 'usuarios',
         canActivate: [authGuard],
         data: { module: 'Gestión de Usuarios' },
