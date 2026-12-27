@@ -1007,8 +1007,8 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
             logger.warning(f"Aviso inicializando fenología GDD en mva_service: {e_gdd}")
             usar_ajuste_gdd = False
 
-    hoy_iso = date.today().isocalendar()
-    fecha_inicio_proyeccion = date.fromisocalendar(hoy_iso[0], hoy_iso[1], 1)
+    # Lunes ISO de `semana_actual` (el desplazamiento GDD usa isocalendar() lun-dom, y el domingo ya pertenece a la semana entrante)
+    fecha_inicio_proyeccion = (hoy + timedelta(days=1)) if hoy.weekday() == 6 else (hoy - timedelta(days=hoy.weekday()))
 
     for s in siembras:
         var = s.variedad
