@@ -493,23 +493,19 @@ def delete_parametrizacion_cultivo(cultivo_id: int, db: Session = Depends(get_db
 @router.get("/api/geo/ubicaciones")
 def get_geo_ubicaciones():
     """Catálogo geográfico en cascada (País -> Departamento -> Municipio) desde geo_municipios_colombia."""
-    from app.core.database import unit_of_work
+    from app.core.database import unit_of_work, _CH_SESSION_LOCAL, _seed_geo_municipios
     from app.models.config_models import GeoMunicipioColombia
 
     paises = ["Colombia", "Ecuador", "México", "Perú", "Chile", "Estados Unidos", "Otro"]
+    with _CH_SESSION_LOCAL() as seed_db:
+        if seed_db.query(GeoMunicipioColombia).count() == 0:
+            _seed_geo_municipios(seed_db)
+
     with unit_of_work("CH") as cluster_db:
         rows = cluster_db.query(GeoMunicipioColombia).order_by(
             GeoMunicipioColombia.departamento.asc(),
             GeoMunicipioColombia.municipio.asc(),
         ).all()
-        if not rows:
-            from app.core.database import _seed_geo_municipios
-            _seed_geo_municipios(cluster_db)
-            cluster_db.flush()
-            rows = cluster_db.query(GeoMunicipioColombia).order_by(
-                GeoMunicipioColombia.departamento.asc(),
-                GeoMunicipioColombia.municipio.asc(),
-            ).all()
         dptos: dict[str, dict] = {}
         for r in rows:
             d = dptos.setdefault(
