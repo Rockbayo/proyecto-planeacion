@@ -483,6 +483,8 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       display: flex;
       flex-direction: column;
       gap: 4px;
+      min-width: 0;
+      overflow: hidden;
       min-height: clamp(320px, 48dvh, 640px);
     }
     .card-head-row {
@@ -493,7 +495,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
       p { margin: 2px 0 0; font-size: 11.5px; color: var(--apex-muted-fg); }
     }
-    .main-chart { width: 100%; flex: 1; min-height: 205px; }
+    .main-chart { width: 100%; max-width: 100%; min-width: 0; overflow: hidden; flex: 1; min-height: 205px; }
 
     .overview-footer {
       margin-top: 16px;
@@ -548,10 +550,10 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     .mix-bar-wrap { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
     .mix-bar-track { height: 26px; width: 100%; border-radius: 8px; overflow: hidden; display: flex; gap: 0; background: var(--bg-subtle); }
     .mix-bar-seg { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; transition: width 0.25s ease; }
-    .donut-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 6px; border-top: 1px solid var(--apex-border); }
-    .leg-row { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px; padding: 2px 0; font-size: 12px; }
+    .donut-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 6px; border-top: 1px solid var(--apex-border); }
+    .leg-row { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 2px 0; font-size: 12px; min-width: 0; }
     .leg-top { display: flex; align-items: center; justify-content: center; gap: 6px; }
-    .leg-sub { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 10.5px; color: var(--apex-muted-fg); white-space: nowrap; }
+    .leg-sub { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 4px; font-size: 10px; line-height: 1.25; color: var(--apex-muted-fg); white-space: normal; }
     .leg-sep { opacity: 0.5; }
     .leg-left { display: inline-flex; align-items: center; gap: 8px; color: var(--apex-fg); font-weight: 500; }
     .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }

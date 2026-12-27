@@ -167,12 +167,12 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
 
             <nav class="tp-domain-nav" aria-label="Dominios de decisión">
               @for (dom of visibleDomains(); track dom.id) {
-                <div class="tp-domain-wrap">
+                <div class="tp-domain-wrap" [class.force-closed]="closedDomainId() === dom.id" (mouseleave)="closedDomainId.set(null)">
                   <button
                     type="button"
                     class="tp-domain-btn"
                     [class.active]="activeDomainId() === dom.id"
-                    (click)="onDomainClick(dom)">
+                    (click)="onDomainClick(dom, $event)">
                     <span>{{ dom.label }}</span>
                     @if (dom.items.length > 1) {
                       <svg class="chev" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -187,7 +187,8 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
                           [routerLink]="item.route"
                           routerLinkActive="active"
                           class="tp-drop-item"
-                          role="menuitem">
+                          role="menuitem"
+                          (click)="blurActive($event, dom.id)">
                           <span class="di-title">{{ item.label }}</span>
                           <span class="di-sub">{{ item.subtitle }}</span>
                         </a>
@@ -411,8 +412,8 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
     .tp-domain-wrap {
       position: relative;
 
-      &:hover .tp-domain-dropdown,
-      &:focus-within .tp-domain-dropdown {
+      &:not(.force-closed):hover .tp-domain-dropdown,
+      &:not(.force-closed):focus-within .tp-domain-dropdown {
         opacity: 1;
         pointer-events: auto;
         transform: translateY(0);
@@ -541,6 +542,23 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
 
     .tp-topbar .u-name { color: #f8fafc; }
     .tp-topbar .u-role { color: rgba(241, 245, 243, 0.74); }
+    .tp-topbar .logout-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.14s ease, border-color 0.14s ease;
+      &:hover {
+        background: rgba(220, 38, 38, 0.85);
+        border-color: rgba(254, 202, 202, 0.65);
+      }
+    }
 
     .avatar {
       width: 24px;
@@ -724,12 +742,9 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
       }
     }
 
-    @media (max-width: 1160px) {
+    @media (max-width: 1180px) {
       .cmd-placeholder, .cmd-kbd { display: none; }
       .topbar-sub, .topbar-sep { display: none; }
-    }
-
-    @media (max-width: 960px) {
       .tp-domain-nav, .u-role { display: none; }
       .tp-mobile-toggle { display: inline-flex; }
       .tp-mobile-drawer { display: flex; }
@@ -753,6 +768,7 @@ export class ApexShellComponent implements OnInit, OnDestroy {
 
   readonly currentPath = signal(this.extractPath(this.router.url));
   readonly mobileNavOpen = signal(false);
+  readonly closedDomainId = signal<string | null>(null);
 
   readonly visibleDomains = computed(() => {
     const isPerenne = this.api.tipoCultivoActivo() === 'perenne';
@@ -846,10 +862,18 @@ export class ApexShellComponent implements OnInit, OnDestroy {
       });
   }
 
-  onDomainClick(dom: NavDomain): void {
+  onDomainClick(dom: NavDomain, ev?: Event): void {
+    (ev?.currentTarget as HTMLElement | undefined)?.blur();
+    this.closedDomainId.set(dom.id);
     if (dom.items.length > 0) {
       this.router.navigateByUrl(dom.items[0].route);
     }
+  }
+
+  blurActive(ev?: Event, domId?: string): void {
+    if (domId) this.closedDomainId.set(domId);
+    (ev?.currentTarget as HTMLElement | undefined)?.blur();
+    (document.activeElement as HTMLElement | undefined)?.blur();
   }
 
   private extractPath(url: string): string {
