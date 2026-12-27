@@ -11,13 +11,21 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
   imports: [FormsModule, TerraPlanLogoComponent],
   template: `
     <div class="login-split">
-      <!-- Panel Izquierdo: Editorial / Agroindustrial Multi-Cultivo -->
-      <aside class="login-hero" [class.whitelabel-hero]="api.isWhiteLabelCluster()" [attr.aria-label]="api.isWhiteLabelCluster() ? 'Presentación Regional Planning' : 'Presentación TerraPlan S&OP'">
+      <!-- Panel Izquierdo: Posicionamiento Comercial SaaS (Botanical Precision) -->
+      <aside
+        class="login-hero"
+        [class.whitelabel-hero]="api.isWhiteLabelCluster()"
+        [attr.aria-label]="api.isWhiteLabelCluster() ? 'Presentación Regional Planning' : 'Presentación TerraPlan'">
         <div class="hero-overlay"></div>
+        <div class="hero-grid-pattern" aria-hidden="true"></div>
         <div class="hero-content">
           <div class="hero-top">
             <span class="version-pill">
-              {{ api.isWhiteLabelCluster() ? ((api.brand()?.app_title || 'Regional Planning') + ' · Clúster ' + (api.brand()?.cluster_fincas_total || 6) + ' Fincas') : 'TerraPlan S&OP · White-Label' }}
+              {{
+                api.isWhiteLabelCluster()
+                  ? ((api.brand()?.app_title || 'Regional Planning') + ' · Clúster ' + (api.brand()?.cluster_fincas_total || 6) + ' Fincas')
+                  : 'TerraPlan · Agro S&OP & Execution Cloud'
+              }}
             </span>
           </div>
 
@@ -29,29 +37,52 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
                 </span>
                 <div>
                   <h1 class="hero-title">{{ api.brand()?.app_title || 'Regional Planning' }}</h1>
-                  <p class="hero-subtitle">{{ api.brand()?.app_subtitle || 'Planeación S&OP · Clúster 6 Fincas (Rosa, Clavel, Statice)' }}</p>
+                  <p class="hero-subtitle">{{ api.brand()?.app_subtitle || 'Planeación S&OP · Clúster 6 Fincas' }}</p>
                 </div>
               } @else {
-                <img src="/assets/brand/terraplan/mark-square.png" alt="TerraPlan" width="44" height="44" style="border-radius: 10px; flex-shrink: 0;" />
+                <img src="/assets/brand/terraplan/mark-square.png" alt="TerraPlan" width="46" height="46" class="hero-mark-img" />
                 <div>
-                  <h1 class="hero-title">TerraPlan S&amp;OP</h1>
-                  <p class="hero-subtitle">Plataforma de Agro-Ingeniería y Planeación de Ventas y Operaciones</p>
+                  <h1 class="hero-title">TerraPlan</h1>
+                  <p class="hero-subtitle">Agro S&amp;OP &amp; Execution Cloud · Multi-Finca &amp; Multi-Cultivo</p>
                 </div>
               }
             </div>
+
             <p class="hero-desc">
-              Arquitectura unificada para conectar demanda comercial, capacidad biológica e infraestructura agrícola en operaciones multi-sede y multi-cultivo.
+              @if (api.isWhiteLabelCluster()) {
+                Arquitectura unificada para conectar demanda comercial, capacidad biológica e infraestructura agrícola en operaciones multi-sede y multi-cultivo.
+              } @else {
+                El cerebro S&amp;OP que convierte datos de campo y clima satelital en oferta exportable precisa — listo para conectarse a tu ERP actual o para operar 100% autónomo.
+              }
             </p>
-            <div class="hero-pillars">
-              <span>Balance Oferta vs. Plan</span>
-              <span>Calibración Fenológica</span>
-              <span>Operación &amp; MVA</span>
-              <span>Gobernanza RBAC</span>
+
+            <!-- Vista previa limpia de capacidades (sin prometer módulos no implementados) -->
+            <div class="hero-preview-grid">
+              <div class="preview-card">
+                <span class="pc-kicker">Planeación S&amp;OP</span>
+                <strong class="pc-title">Balance en 3 Tramos</strong>
+                <span class="pc-sub">Campo vivo, pedidos firmes y plan maestro</span>
+              </div>
+              <div class="preview-card">
+                <span class="pc-kicker">Inteligencia Agronómica</span>
+                <strong class="pc-title">Calibración &amp; Clima GDD</strong>
+                <span class="pc-sub">Curvas fenológicas ajustadas por sede</span>
+              </div>
+              <div class="preview-card">
+                <span class="pc-kicker">Operación &amp; Campo</span>
+                <strong class="pc-title">Capacidad &amp; Enraizamiento</strong>
+                <span class="pc-sub">Control por bloque, nave y cama física</span>
+              </div>
+              <div class="preview-card">
+                <span class="pc-kicker">Gobernanza</span>
+                <strong class="pc-title">Clúster Multi-Finca</strong>
+                <span class="pc-sub">Aislamiento por sede y control RBAC</span>
+              </div>
             </div>
           </div>
 
           <div class="hero-foot">
-            <span>v2.6 · White-Label Enterprise Architecture · Multi-Sede &amp; Multi-Cultivo</span>
+            <span>Botanical Precision UI · Multi-Sede &amp; Multi-Cultivo</span>
           </div>
         </div>
       </aside>
@@ -71,7 +102,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
                 </div>
               </div>
             } @else {
-              <app-terraplan-logo variant="stacked" [size]="40" />
+              <app-terraplan-logo variant="stacked" [size]="42" />
             }
             @if (api.brand()?.nombre_comercial || api.brand()?.razon_social) {
               <span class="tenant-pill" [title]="api.brand()?.razon_social || api.brand()?.nombre_comercial || ''">
@@ -82,7 +113,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
 
           <div class="form-head">
             <h2>Iniciar Sesión</h2>
-            <p>Ingresa tus credenciales corporativas para acceder al tablero S&amp;OP.</p>
+            <p>Ingresa tus credenciales para acceder a la nube S&amp;OP.</p>
           </div>
 
           <form (ngSubmit)="submit()" class="login-form">
@@ -142,7 +173,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
             <div class="form-opts">
               <label class="remember-chk">
                 <input type="checkbox" name="remember" [(ngModel)]="rememberSession" />
-                <span>Recordar sesión en este equipo</span>
+                <span>Recordar usuario</span>
               </label>
               <button type="button" class="forgot-link" (click)="forgotOpen.set(!forgotOpen())">
                 ¿Olvidaste tu contraseña?
@@ -160,7 +191,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
             }
 
             <button type="submit" class="apex-btn apex-btn-primary login-btn" [disabled]="loading()">
-              {{ loading() ? 'Validando acceso...' : 'Ingresar al Sistema S&OP' }}
+              {{ loading() ? 'Validando acceso...' : 'Ingresar a TerraPlan S&OP' }}
             </button>
           </form>
 
@@ -170,8 +201,8 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
             </div>
           } @else {
             <div class="login-credit">
-              <img src="/assets/brand/ingor/mark-precision.svg" alt="INGOR" width="16" height="16" style="vertical-align: -3px; margin-right: 5px;" />
-              Acceso corporativo cifrado SSL · Powered by <strong>INGOR</strong>
+              <img src="/assets/brand/ingor/mark-precision.svg" alt="INGOR" width="16" height="16" class="credit-ico" />
+              Acceso cifrado SSL · Powered by <strong>INGOR</strong>
             </div>
           }
         </div>
@@ -180,72 +211,71 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
   `,
   styles: [`
     :host { display: block; min-height: 100vh; }
-    .login-split {
-      min-height: 100vh; display: grid; grid-template-columns: 1.08fr 0.92fr; background: var(--surface-canvas);
-    }
+    .login-split { min-height: 100vh; display: grid; grid-template-columns: 1.12fr 0.88fr; background: var(--surface-canvas); }
     .login-hero {
-      position: relative; background-image: url('/assets/brand/terraplan/banner-hero.jpg'); background-size: cover;
-      background-position: center; display: flex; padding: clamp(28px, 4vw, 52px); color: #f8fafc; overflow: hidden;
+      position: relative; background: url('/assets/brand/terraplan/banner-hero.jpg') center/cover no-repeat;
+      display: flex; padding: clamp(28px, 4vw, 52px); color: #f8fafc; overflow: hidden;
     }
-    .login-hero.whitelabel-hero {
-      background-image: linear-gradient(135deg, #123c4d 0%, #1f6f8b 55%, #2f5e73 100%);
-    }
+    .login-hero.whitelabel-hero { background: linear-gradient(135deg, #123c4d 0%, #1f6f8b 55%, #2f5e73 100%); }
     .hero-overlay {
       position: absolute; inset: 0; z-index: 1;
-      background: linear-gradient(155deg, rgba(6, 28, 22, 0.88) 0%, rgba(11, 41, 34, 0.72) 52%, rgba(7, 19, 16, 0.92) 100%);
+      background: linear-gradient(150deg, rgba(11, 18, 16, 0.90) 0%, rgba(17, 66, 50, 0.82) 55%, rgba(11, 18, 16, 0.94) 100%);
+    }
+    .hero-grid-pattern {
+      position: absolute; inset: 0; z-index: 1; opacity: 0.14;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.45) 1px, transparent 1px); background-size: 24px 24px;
     }
     .hero-content {
-      position: relative; z-index: 2; display: flex; flex-direction: column; justify-content: space-between; width: 100%; max-width: 560px;
+      position: relative; z-index: 2; display: flex; flex-direction: column;
+      justify-content: space-between; width: 100%; max-width: 600px; gap: 24px;
     }
     .version-pill {
       display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 9999px;
       font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: #a7f3d0;
-      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.38);
+      background: rgba(29, 111, 82, 0.28); border: 1px solid rgba(52, 211, 153, 0.35);
     }
-    .hero-main { display: flex; flex-direction: column; gap: 18px; }
+    .hero-main { display: flex; flex-direction: column; gap: 20px; }
     .hero-brand-mark { display: flex; align-items: center; gap: 14px; }
-    .hero-title { margin: 0; font-size: clamp(26px, 2.4vw, 34px); font-weight: 700; letter-spacing: -0.02em; color: #fff; line-height: 1.15; }
+    .hero-mark-img { border-radius: 11px; flex-shrink: 0; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+    .hero-title { margin: 0; font-size: clamp(28px, 2.5vw, 36px); font-weight: 800; letter-spacing: -0.025em; color: #fff; line-height: 1.1; }
     .hero-subtitle { margin: 4px 0 0; font-size: 13px; font-weight: 500; color: #cbd5e1; }
-    .hero-desc { margin: 0; font-size: 14.5px; line-height: 1.6; color: #e2e8f0; max-width: 490px; }
-    .hero-pillars {
-      display: flex; flex-wrap: wrap; gap: 8px;
-      span {
-        font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 6px;
-        background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.16); color: #f1f5f9;
-      }
+    .hero-desc { margin: 0; font-size: 14.5px; line-height: 1.6; color: #e2e8f0; max-width: 520px; }
+    .hero-preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
+    .preview-card {
+      display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 11px;
+      background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(6px);
     }
-    .hero-foot { font-size: 12px; color: #94a3b8; }
-    .login-panel {
-      display: flex; align-items: center; justify-content: center;
-      padding: clamp(24px, 4vw, 48px); background: var(--surface-canvas);
-    }
+    .pc-kicker { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #6ee7b7; }
+    .pc-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .pc-sub { font-size: 11.5px; color: #cbd5e1; line-height: 1.35; }
+    .hero-foot { font-size: 11.5px; color: #94a3b8; }
+    .login-panel { display: flex; align-items: center; justify-content: center; padding: clamp(24px, 4vw, 48px); background: var(--surface-canvas); }
     .login-card {
-      width: 100%; max-width: 460px; background: var(--surface-card);
-      border: 1px solid var(--border-subtle); border-radius: 14px; padding: 28px 30px; box-shadow: var(--shadow-popover);
+      width: 100%; max-width: 440px; background: var(--surface-card);
+      border: 1px solid var(--border-subtle); border-radius: 16px; padding: 30px 32px; box-shadow: var(--shadow-popover);
     }
     .card-brand-row {
       display: flex; flex-direction: column; align-items: center; gap: 10px;
       padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--border-hairline);
     }
     .tenant-pill {
-      font-size: 11.5px; font-weight: 600; color: var(--text-secondary);
-      background: var(--surface-subtle); border: 1px solid var(--border-subtle);
-      border-radius: 9999px; padding: 3px 10px; max-width: 100%;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-size: 11.5px; font-weight: 600; color: var(--text-secondary); background: var(--surface-subtle);
+      border: 1px solid var(--border-subtle); border-radius: 9999px; padding: 3px 10px;
+      max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .form-head {
       margin-bottom: 16px;
-      h2 { margin: 0; font-size: 19px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.015em; }
-      p { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
+      h2 { margin: 0; font-size: 20px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.015em; }
+      p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
     }
     .login-form { display: flex; flex-direction: column; gap: 13px; }
     .fld { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
     .inp-wrap {
       position: relative; display: flex; align-items: center;
       input {
-        width: 100%; height: 38px; background: var(--surface-subtle); border: 1px solid var(--border-strong);
-        color: var(--text-primary); border-radius: 8px; padding: 0 36px; font-size: 13.5px; outline: none;
-        &:focus { border-color: var(--apex-primary); box-shadow: 0 0 0 3px rgba(14, 159, 110, 0.14); }
+        width: 100%; height: 40px; background: var(--surface-subtle); border: 1px solid var(--border-strong);
+        color: var(--text-primary); border-radius: 9px; padding: 0 36px; font-size: 13.5px; outline: none;
+        &:focus { border-color: var(--apex-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--apex-primary) 18%, transparent); }
       }
     }
     .inp-ico { position: absolute; left: 11px; width: 16px; height: 16px; color: var(--text-muted); pointer-events: none; }
@@ -261,33 +291,28 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
       input { accent-color: var(--apex-primary); cursor: pointer; }
     }
     .forgot-link {
-      background: transparent; border: 0; padding: 0; font-size: 12px; font-weight: 600; color: var(--apex-primary); cursor: pointer;
-      white-space: nowrap; flex-shrink: 0;
+      background: transparent; border: 0; padding: 0; font-size: 12px; font-weight: 600; color: var(--apex-primary);
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
       &:hover { text-decoration: underline; }
     }
-    .info-box {
-      padding: 9px 11px; border-radius: 8px; font-size: 12px; line-height: 1.45;
-      background: var(--surface-subtle); border: 1px solid var(--border-subtle); color: var(--text-secondary);
-    }
-    .err-box {
-      padding: 9px 11px; border-radius: 8px; font-size: 12px; font-weight: 500;
-      background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-text);
-    }
-    .login-btn { width: 100%; height: 40px; font-size: 13.5px; margin-top: 2px; justify-content: center; }
+    .info-box, .err-box { padding: 9px 11px; border-radius: 8px; font-size: 12px; line-height: 1.45; }
+    .info-box { background: var(--surface-subtle); border: 1px solid var(--border-subtle); color: var(--text-secondary); }
+    .err-box { font-weight: 500; background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-text); }
+    .login-btn { width: 100%; height: 42px; font-size: 13.5px; margin-top: 2px; justify-content: center; }
     .login-credit {
-      text-align: center; font-size: 11.5px; color: var(--text-muted);
-      margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--border-hairline);
+      text-align: center; font-size: 11.5px; color: var(--text-muted); margin-top: 16px;
+      padding-top: 13px; border-top: 1px solid var(--border-hairline);
       strong { color: var(--text-secondary); font-weight: 600; }
     }
-
+    .credit-ico { vertical-align: -3px; margin-right: 5px; }
+    .wl-card-brand { display: flex; align-items: center; gap: 10px; }
+    .wl-card-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+    .wl-card-sub { font-size: 11px; color: var(--text-secondary); }
     @media (max-width: 960px) {
       .login-split { grid-template-columns: 1fr; }
       .login-hero { min-height: 240px; padding: 24px; }
-      .hero-pillars { display: none; }
+      .hero-preview-grid { display: none; }
     }
-    .wl-card-brand { display: flex; align-items: center; gap: 10px; }
-    .wl-card-title { font-size: 15px; font-weight: 700; color: var(--text-primary, #0f172a); }
-    .wl-card-sub { font-size: 11px; color: var(--text-secondary, #64748b); }
   `]
 })
 export class LoginComponent implements OnInit {
