@@ -196,12 +196,13 @@ import { ToastService } from '../../shared/toast/toast.service';
               <div class="apex-table-wrap temp-scroll">
                 <table class="apex-table compact-tbl">
                   <thead>
-                    <tr><th>Temporada</th><th>Semanas</th><th class="num">Plan Prod.</th><th class="num">Oferta Bio.</th><th class="num">Diferencia</th><th class="num">Cobertura</th></tr>
+                    <tr><th>Temporada</th><th>Flor</th><th>Semanas</th><th class="num">Plan Prod.</th><th class="num">Oferta Bio.</th><th class="num">Diferencia</th><th class="num">Cobertura</th></tr>
                   </thead>
                   <tbody>
-                    @for (b of d.balance_temporadas; track b['Temporada']) {
+                    @for (b of d.balance_temporadas; track b['Temporada'] + '|' + $index) {
                       <tr>
                         <td><strong>{{ b['Temporada'] }}</strong></td>
+                        <td>{{ b['Flor'] || 'Todas' }}</td>
                         <td class="sem-range-cell">{{ b['Semanas'] }}</td>
                         <td class="num">{{ fmtInt(b['Plan de Producción']) }}</td>
                         <td class="num">{{ fmtInt(b['Oferta Biológica']) }}</td>
@@ -214,7 +215,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   </tbody>
                   <tfoot>
                     <tr class="tot-row">
-                      <td colspan="2"><strong>Total ({{ d.balance_temporadas.length }} temp.)</strong></td>
+                      <td colspan="3"><strong>Total ({{ d.balance_temporadas.length }} temp.)</strong></td>
                       <td class="num"><strong>{{ fmtInt(temporadasTotales().plan) }}</strong></td>
                       <td class="num"><strong>{{ fmtInt(temporadasTotales().oferta) }}</strong></td>
                       <td class="num" [style.color]="temporadasTotales().diff >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
@@ -245,18 +246,27 @@ import { ToastService } from '../../shared/toast/toast.service';
               <div class="apex-table-wrap temp-scroll">
                 <table class="apex-table compact-tbl">
                   <thead>
-                    <tr><th>Temporada</th><th>Inicio</th><th>Fin</th><th class="dom-col">Dom.</th></tr>
+                    <tr><th>Temporada</th><th>Flor</th><th>Inicio</th><th>Fin</th><th class="dom-col">Dom.</th></tr>
                   </thead>
                   <tbody>
                     @for (t of temporadasEdit(); track t['Temporada'] + '|' + $index) {
                       <tr>
                         @if (tempEditMode()) {
-                          <td><input type="text" class="apex-cell-input" [(ngModel)]="t['Temporada']" style="width: 130px; font-weight: 600;" /></td>
-                          <td><input type="number" class="apex-cell-input" [(ngModel)]="t['Semana Inicio']" style="width: 82px;" /></td>
-                          <td><input type="number" class="apex-cell-input" [(ngModel)]="t['Semana Fin']" style="width: 82px;" /></td>
+                          <td><input type="text" class="apex-cell-input" [(ngModel)]="t['Temporada']" style="width: 118px; font-weight: 600;" /></td>
+                          <td>
+                            <select class="apex-cell-input" [(ngModel)]="t['Flor']" aria-label="Flor de temporada">
+                              <option value="Todas">Todas</option>
+                              @for (fl of floresDisponibles(); track fl) {
+                                <option [value]="fl">{{ fl }}</option>
+                              }
+                            </select>
+                          </td>
+                          <td><input type="number" class="apex-cell-input" [(ngModel)]="t['Semana Inicio']" style="width: 78px;" /></td>
+                          <td><input type="number" class="apex-cell-input" [(ngModel)]="t['Semana Fin']" style="width: 78px;" /></td>
                           <td class="dom-col"><input type="checkbox" [(ngModel)]="t['Domingo Activo']" /></td>
                         } @else {
                           <td><strong>{{ t['Temporada'] }}</strong></td>
+                          <td>{{ t['Flor'] || 'Todas' }}</td>
                           <td class="num">{{ t['Semana Inicio'] }}</td>
                           <td class="num">{{ t['Semana Fin'] }}</td>
                           <td class="dom-col">{{ t['Domingo Activo'] ? 'Sí' : 'No' }}</td>
@@ -361,6 +371,7 @@ export class CorteDiarioComponent implements OnInit {
   });
 
   readonly temporadasTotales = computed(() => this.data()?.totales_temporadas ?? { plan: 0, oferta: 0, diff: 0, cobertura: 0 });
+  readonly floresDisponibles = computed<string[]>(() => this.data()?.flores_disponibles || []);
   readonly fmtInt = fmtInt;
   readonly fmtSem = fmtSem;
   readonly fmtDec1 = fmtDec1;
@@ -429,7 +440,7 @@ export class CorteDiarioComponent implements OnInit {
         if (this.festivosSel() === null && Array.isArray(res?.dias_festivos)) {
           this.festivosSel.set([...res.dias_festivos]);
         }
-        this.temporadasEdit.set((res?.temporadas || []).map((t: any) => ({ ...t })));
+        this.temporadasEdit.set((res?.temporadas || []).map((t: any) => ({ ...t, Flor: t?.Flor || 'Todas' })));
       });
   }
 

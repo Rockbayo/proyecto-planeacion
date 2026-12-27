@@ -141,12 +141,15 @@ def get_corte_diario(
             pesos_reg = {k: (float(v or 0.0) / tot_p * 100.0) for k, v in pesos_raw.items()} if tot_p > 0 else {}
         else:
             pesos_reg = {}
-        if pesos_reg and sum(pesos_reg.values()) > 0:
+        if pesos_reg and sum(pesos_reg.values()) > 0 and flores_db:
             p_ent = ajustar_porcentajes_enteros(pesos_reg)
             p_ent["Total"] = sum(p_ent.values())
             config_diario = {fl: p_ent.copy() for fl in flores_db}
             df_config = pd.DataFrame(config_diario).T.reset_index().rename(columns={"index": "Flor"})
-            df_config = df_config[["Flor"] + DIAS_SEMANA_NOMBRES + ["Total"]]
+            df_config = df_config.reindex(columns=["Flor"] + DIAS_SEMANA_NOMBRES + ["Total"], fill_value=0)
+        elif pesos_reg and sum(pesos_reg.values()) > 0:
+            config_diario = {}
+            df_config = pd.DataFrame(columns=["Flor"] + DIAS_SEMANA_NOMBRES + ["Total"])
         else:
             config_diario, df_config = calcular_distribucion_diaria_porcentual(info_temp, horas, total_horas, flores_db)
     else:
@@ -184,6 +187,10 @@ def get_corte_diario(
         "cobertura": round((tot_temp_oferta * 100.0 / tot_temp_plan) if tot_temp_plan > 0 else 0.0, 1),
     }
 
+    from app.core.config_provider import get_config
+    flores_esp = [str(k).strip() for k in (get_config(db).especies or {}).keys() if str(k).strip()]
+    flores_disp_out = sorted(set(flores_db) | set(flores_esp))
+
     payload = _clean_val({
         "semana_target": semana_target,
         "semanas": sems_h[:24],
@@ -200,6 +207,7 @@ def get_corte_diario(
         "totales_temporadas": totales_temporadas,
         "kpis_temporadas": kpis_t,
         "temporadas": temporadas,
+        "flores_disponibles": flores_disp_out,
     })
     with _CCA_LOCK:
         _CORTE_DIARIO_CACHE[cache_key] = (time.monotonic(), payload)
