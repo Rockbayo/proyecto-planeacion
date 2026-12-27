@@ -16,6 +16,7 @@ from api.deps import _CURRENT_ACTOR
 from api.routers import (
     admin_router,
     auth_router,
+    campo_router,
     capacidad_router,
     corte_curvas_actas_router,
     enraizamiento_router,
@@ -194,6 +195,7 @@ app.include_router(enraizamiento_router.router)
 app.include_router(pedido_mva_router.router)
 app.include_router(corte_curvas_actas_router.router)
 app.include_router(admin_router.router)
+app.include_router(campo_router.router)
 
 _DIST_BASE = Path(__file__).resolve().parent.parent / "frontend-angular" / "dist" / "frontend-angular"
 _FRONTEND_DIST = (_DIST_BASE / "browser") if (_DIST_BASE / "browser" / "index.html").is_file() else _DIST_BASE

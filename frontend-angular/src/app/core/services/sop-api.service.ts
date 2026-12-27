@@ -685,4 +685,36 @@ export class SopApiService {
   getPerAuditoria(limite = 24): Observable<any> {
     return this.cachedGet<any>(`${this.baseUrl}/m03/per-auditoria?limite=${limite}`);
   }
+
+  getCampoManoObra(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/mano-obra`);
+  }
+
+  guardarCampoManoObra(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/mano-obra`, payload);
+  }
+
+  eliminarCampoManoObra(id: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/campo/mano-obra/${id}`);
+  }
+
+  getCampoMipe(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe`);
+  }
+
+  crearOrdenMipe(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe`, payload);
+  }
+
+  actualizarEstadoMipe(id: number, estado: 'PROGRAMADA' | 'APLICADA' | 'CANCELADA'): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/campo/mipe/${id}/estado`, { estado });
+  }
+
+  getCampoCapturaMovil(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/captura-movil`);
+  }
+
+  registrarCapturaMovil(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/captura-movil`, payload);
+  }
 }

@@ -85,6 +85,13 @@ const NAV_DOMAINS: NavDomain[] = [
         subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual',
       },
       {
+        path: 'campo-suite',
+        route: '/campo-suite',
+        label: 'Suite de Campo (MO & MIPE)',
+        moduleKey: 'Capacidad y Ocupación',
+        subtitle: 'Mano de Obra, planes de aspersión MIPE y captura móvil en invernadero',
+      },
+      {
         path: 'corte-diario',
         route: '/corte-diario',
         label: 'Cosecha & Corte Diario',

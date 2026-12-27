@@ -44,6 +44,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/capacidad-ocupacion/capacidad-ocupacion.component').then(m => m.CapacidadOcupacionComponent),
       },
       {
+        path: 'campo-suite',
+        canActivate: [authGuard],
+        data: { module: 'Capacidad y Ocupación' },
+        loadComponent: () => import('./features/campo-suite/campo-suite.component').then(m => m.CampoSuiteComponent),
+      },
+      {
         path: 'enraizamiento',
         canActivate: [authGuard],
         data: { module: 'Programación de Enraizamiento' },
