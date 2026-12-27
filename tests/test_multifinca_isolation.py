@@ -115,6 +115,8 @@ def test_multifinca_api_sedes_y_seguridad_x_sede_id(tmp_path: Path, monkeypatch)
         assert cl_body["totales"]["sedes"] >= 1
         assert len(cl_body["por_finca"]) >= 1
         assert any(s["codigo"] == "CH" for s in cl_body["por_sede"])
+        assert isinstance(cl_body.get("por_producto"), list)
+        assert all("cultivos" in s for s in cl_body["por_sede"])
 
     # Usuario restringido a sede F2 no puede escapar a CH usando X-Sede-Id: ALL
     class _FakeUser:
