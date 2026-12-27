@@ -26,6 +26,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/balance-sop/balance-sop.component').then(m => m.BalanceSopComponent),
       },
       {
+        path: 'simulador-whatif',
+        canActivate: [authGuard],
+        data: { module: 'Balance de Oferta y Demanda S&OP' },
+        loadComponent: () => import('./features/simulador-whatif/simulador-whatif.component').then(m => m.SimuladorWhatIfComponent),
+      },
+      {
         path: 'precision-calibracion',
         canActivate: [authGuard],
         data: { module: 'Precisión y Calibración S&OP' },

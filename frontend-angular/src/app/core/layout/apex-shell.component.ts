@@ -51,6 +51,13 @@ const NAV_DOMAINS: NavDomain[] = [
         subtitle: 'Proyección en 3 tramos, matriz por variedad y brechas semanales',
       },
       {
+        path: 'simulador-whatif',
+        route: '/simulador-whatif',
+        label: 'Simulador What-If & PER',
+        moduleKey: 'Balance de Oferta y Demanda S&OP',
+        subtitle: 'Escenarios ±°C / % camas / mezcla y auditoría PER 4 / PER 1 (95–110%)',
+      },
+      {
         path: 'actas',
         route: '/actas',
         label: 'Plan Maestro & MVA',
