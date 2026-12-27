@@ -210,7 +210,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = {
                 [value]="api.sedeId()"
                 (change)="onCambiarSede($any($event.target).value)">
                 @for (s of api.sedesDisponibles(); track s.codigo) {
-                  <option [value]="s.codigo">{{ s.codigo }} · {{ s.nombre }}</option>
+                  <option [value]="s.codigo" [selected]="s.codigo === api.sedeId()">{{ s.codigo }} · {{ s.nombre }}</option>
                 }
               </select>
             } @else if (api.sedesDisponibles().length === 1) {
