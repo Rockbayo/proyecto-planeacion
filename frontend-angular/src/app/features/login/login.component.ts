@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { SopApiService } from '../../core/services/sop-api.service';
+import { getApiBaseUrl, setApiBaseUrl } from '../../core/interceptors/api-base.interceptor';
 import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
 
 @Component({
@@ -195,6 +196,19 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
             </button>
           </form>
 
+          <details class="srv-details">
+            <summary>Servidor API (Móvil / APK)</summary>
+            <div class="srv-row">
+              <input
+                type="url"
+                name="apiServerUrl"
+                [(ngModel)]="apiServerUrl"
+                placeholder="http://192.168.1.X:8000" />
+              <button type="button" class="apex-btn" (click)="aplicarServidor()">Aplicar</button>
+            </div>
+            @if (srvSavedMsg()) { <small class="srv-ok">{{ srvSavedMsg() }}</small> }
+          </details>
+
           @if (api.isWhiteLabelCluster()) {
             <div class="login-credit">
               Acceso corporativo cifrado SSL · {{ api.brand()?.app_title || 'Regional Planning' }}
@@ -269,10 +283,12 @@ export class LoginComponent implements OnInit {
   username = '';
   password = '';
   rememberSession = false;
+  apiServerUrl = getApiBaseUrl();
   readonly showPwd = signal(false);
   readonly forgotOpen = signal(false);
   readonly loading = signal(false);
   readonly errorMsg = signal('');
+  readonly srvSavedMsg = signal('');
 
   ngOnInit(): void {
     this.api.loadBrand();
@@ -309,5 +325,12 @@ export class LoginComponent implements OnInit {
         this.errorMsg.set(err?.error?.detail || 'Credenciales incorrectas');
       },
     });
+  }
+
+  aplicarServidor(): void {
+    const clean = setApiBaseUrl(this.apiServerUrl);
+    this.apiServerUrl = clean;
+    this.srvSavedMsg.set(clean ? `Conectado a ${clean}` : 'Usando origen local por defecto');
+    this.api.loadBrand();
   }
 }
