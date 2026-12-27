@@ -50,6 +50,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/campo-suite/campo-suite.component').then(m => m.CampoSuiteComponent),
       },
       {
+        path: 'plano-poscosecha',
+        canActivate: [authGuard],
+        data: { module: 'Capacidad y Ocupación' },
+        loadComponent: () => import('./features/plano-poscosecha/plano-poscosecha.component').then(m => m.PlanoPoscosechaComponent),
+      },
+      {
         path: 'enraizamiento',
         canActivate: [authGuard],
         data: { module: 'Programación de Enraizamiento' },
