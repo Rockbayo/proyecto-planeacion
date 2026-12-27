@@ -425,10 +425,16 @@ def consolidar_balance_temporadas(
     """
     cols_hz = [col for col in df_forecast_52.columns if str(col).startswith('202')]
     df_proj_tot = df_forecast_52[cols_hz].sum()
+    has_fc_flor = 'Flor' in df_forecast_52.columns
 
     plan_series_s = pd.Series(0.0, index=cols_hz)
+    has_plan_flor = False
+    col_cap_s = None
+    col_flor_p = None
     if not df_plan_app.empty and 'Semana' in df_plan_app.columns:
         col_cap_s = 'Tallos a Producir (Capacidad)' if 'Tallos a Producir (Capacidad)' in df_plan_app.columns else 'Suma de Tallos'
+        col_flor_p = next((c for c in ('Flor', 'Tipo_Flor', 'Tipo') if c in df_plan_app.columns), None)
+        has_plan_flor = col_flor_p is not None
         if col_cap_s in df_plan_app.columns:
             df_plan_app['Sem_Clean'] = df_plan_app['Semana'].astype(str).str.split('.').str[0].str.strip()
             grp_plan = df_plan_app.groupby('Sem_Clean')[col_cap_s].sum()
@@ -442,6 +448,7 @@ def consolidar_balance_temporadas(
 
     for s in saved_seasons:
         s_name = s.get("Temporada", "Sin nombre")
+        s_flor = str(s.get("Flor") or "Todas").strip() or "Todas"
         s_ini = int(float(s.get("Semana Inicio", 0)))
         s_fin = int(float(s.get("Semana Fin", 0)))
 
@@ -449,15 +456,31 @@ def consolidar_balance_temporadas(
             c for c in cols_hz
             if s_ini <= int(float(str(c).split('.')[0].strip())) <= s_fin
         ]
-        semanas_cubiertas.update(sems_in_s)
+        if s_flor.lower() in ("todas", "all"):
+            semanas_cubiertas.update(sems_in_s)
 
-        demanda_t = float(plan_series_s[sems_in_s].sum()) if sems_in_s else 0.0
-        oferta_t = float(df_proj_tot[sems_in_s].sum()) if sems_in_s else 0.0
+        if s_flor.lower() not in ("todas", "all") and has_fc_flor:
+            sub_fc = df_forecast_52[df_forecast_52['Flor'].astype(str).str.strip().str.lower() == s_flor.lower()]
+            oferta_t = float(sub_fc[sems_in_s].sum().sum()) if (sems_in_s and not sub_fc.empty) else 0.0
+        else:
+            oferta_t = float(df_proj_tot[sems_in_s].sum()) if sems_in_s else 0.0
+
+        if s_flor.lower() not in ("todas", "all") and has_plan_flor and col_cap_s in df_plan_app.columns:
+            sub_pl = df_plan_app[df_plan_app[col_flor_p].astype(str).str.strip().str.lower() == s_flor.lower()]
+            if sems_in_s and not sub_pl.empty:
+                grp_sub = sub_pl.groupby('Sem_Clean')[col_cap_s].sum()
+                demanda_t = float(sum(grp_sub.get(str(c).split('.')[0].strip(), 0.0) for c in sems_in_s))
+            else:
+                demanda_t = 0.0
+        else:
+            demanda_t = float(plan_series_s[sems_in_s].sum()) if sems_in_s else 0.0
+
         dif_t = oferta_t - demanda_t
         pct_t = (oferta_t / demanda_t * 100.0) if demanda_t > 0 else (100.0 if oferta_t > 0 else 0.0)
 
         season_records.append({
             "Temporada": s_name,
+            "Flor": s_flor,
             "Semanas": f"{s_ini} - {s_fin}" if s_ini > 0 else "N/A",
             "Num Sem": len(sems_in_s),
             "Plan de Producción": demanda_t,
@@ -475,6 +498,7 @@ def consolidar_balance_temporadas(
         pct_r = (oferta_r / demanda_r * 100.0) if demanda_r > 0 else (100.0 if oferta_r > 0 else 0.0)
         season_records.append({
             "Temporada": "Every Day",
+            "Flor": "Todas",
             "Semanas": f"{len(sems_resto)} semanas",
             "Num Sem": len(sems_resto),
             "Plan de Producción": demanda_r,

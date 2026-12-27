@@ -203,6 +203,7 @@ def get_corte_diario(
         "totales_temporadas": totales_temporadas,
         "kpis_temporadas": kpis_t,
         "temporadas": temporadas,
+        "flores_disponibles": flores_db,
     })
     with _CCA_LOCK:
         _CORTE_DIARIO_CACHE[cache_key] = (time.monotonic(), payload)
