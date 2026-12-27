@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -256,6 +256,7 @@ export class PlanoPoscosechaComponent implements OnInit {
   readonly api = inject(SopApiService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private lastSedeId = '';
 
   readonly fmtInt = fmtInt;
   readonly fmtDec1 = fmtDec1;
@@ -289,6 +290,25 @@ export class PlanoPoscosechaComponent implements OnInit {
     tallos_recepcion: 0, tallos_exportables: 0, tallos_nacional: null, observaciones: '',
   };
 
+  constructor() {
+    effect(() => {
+      const sede = this.api.sedeId();
+      if (!this.lastSedeId) {
+        this.lastSedeId = sede;
+        return;
+      }
+      if (sede !== this.lastSedeId) {
+        this.lastSedeId = sede;
+        this.planoData.set(null);
+        this.poscData.set(null);
+        this.editRow.set(null);
+        this.showNewForm.set(false);
+        if (this.tab() === 'plano') this.cargarPlano();
+        else this.cargarPoscosecha();
+      }
+    });
+  }
+
   ngOnInit(): void {
     this.cargarPlano();
   }
@@ -307,7 +327,10 @@ export class PlanoPoscosechaComponent implements OnInit {
         if (r?.bloques?.length && !this.newForm.bloque) this.newForm.bloque = r.bloques[0];
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.loading.set(false);
+        this.toast.error(err?.error?.detail || 'Error cargando plano de siembras');
+      },
     });
   }
 
@@ -319,7 +342,10 @@ export class PlanoPoscosechaComponent implements OnInit {
         if (r?.bloques?.length) this.poscForm.bloque = r.bloques[0];
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.loading.set(false);
+        this.toast.error(err?.error?.detail || 'Error cargando poscosecha operativa');
+      },
     });
   }
 

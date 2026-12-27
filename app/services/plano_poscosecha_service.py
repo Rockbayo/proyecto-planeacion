@@ -75,6 +75,8 @@ def listar_plano_vivo(
         .join(Ubicacion, Siembra.ubicacion_id == Ubicacion.id)
         .join(Variedad, Siembra.variedad_id == Variedad.id)
     )
+    if sede != "ALL":
+        query = query.filter(Ubicacion.sede == sede)
     if solo_activas:
         query = query.filter(Siembra.estado != EstadoSiembra.TERMINADO)
     if bloque and bloque.strip().upper() not in ("", "TODOS", "TODAS"):
