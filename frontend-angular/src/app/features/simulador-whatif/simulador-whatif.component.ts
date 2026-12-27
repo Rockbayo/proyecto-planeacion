@@ -121,9 +121,9 @@ import { ToastService } from '../../shared/toast/toast.service';
                 title="Comparativo What-If: Oferta Base vs. Simulada vs. Plan Maestro"
                 subtitle="Clonación en memoria sin alterar la proyección oficial"
                 [options]="chartOptions()"
-                fluidHeight="clamp(250px, 34vh, 360px)" />
+                fluidHeight="clamp(200px, 26vh, 280px)" />
 
-              <div class="apex-card">
+              <div class="apex-card sim-tbl-card">
                 <div class="tbl-head">
                   <strong>Detalle Semanal &amp; Banda 95–110%</strong>
                   <span class="hint-txt">Desplazamiento térmico aplicado: {{ d.parametros.shift_semanas }} semana(s)</span>
@@ -182,7 +182,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <app-kpi-card label="Snapshots Sellados" [value]="fmtInt(p.kpis.snapshots_sellados)" delta="SELLADO_SABADO" status="sealed" />
           </div>
 
-          <div class="apex-card">
+          <div class="apex-card sim-tbl-card">
             <div class="tbl-head">
               <strong>Auditoría Semanal PER 4 (W+4) vs. PER 1 vs. Recepción Real</strong>
               <div class="sim-links">
@@ -235,11 +235,12 @@ import { ToastService } from '../../shared/toast/toast.service';
     </div>
   `,
   styles: [`
-    .sim-page { display: flex; flex-direction: column; gap: 12px; }
-    .sim-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    :host { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
+    .sim-page { display: flex; flex-direction: column; gap: 10px; flex: 1 1 0%; min-height: 0; }
+    .sim-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
     .sim-tabs, .sim-links { display: flex; gap: 6px; flex-wrap: wrap; }
-    .sim-layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 12px; align-items: start; }
-    .sim-controls { display: flex; flex-direction: column; gap: 14px; }
+    .sim-layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 12px; align-items: stretch; flex: 1 1 0%; min-height: 0; }
+    .sim-controls { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; max-height: 100%; }
     .ctrl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
     .ctrl-fld {
       display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-secondary);
@@ -256,12 +257,13 @@ import { ToastService } from '../../shared/toast/toast.service';
       background: var(--bg-subtle); border: 1px solid var(--border-subtle);
     }
     .mix-title { font-size: 11.5px; font-weight: 700; color: var(--text-primary); }
-    .sim-results { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .sim-results { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; height: 100%; }
     .sim-loader { display: flex; justify-content: center; padding: 36px; }
-    .tbl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+    .sim-tbl-card { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 190px; }
+    .tbl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; flex-shrink: 0; }
     .hint-txt { font-size: 11.5px; color: var(--text-muted); }
-    .sim-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 260px; overflow: auto; }
-    @media (max-width: 980px) { .sim-layout { grid-template-columns: 1fr; } }
+    .sim-tbl-wrap { flex: 1 1 0%; min-height: 0; overflow: auto; }
+    @media (max-width: 980px) { :host, .sim-page, .sim-layout, .sim-results { height: auto; min-height: auto; } .sim-layout { grid-template-columns: 1fr; } .sim-tbl-wrap { max-height: 420px; } }
   `],
 })
 export class SimuladorWhatIfComponent implements OnInit {
