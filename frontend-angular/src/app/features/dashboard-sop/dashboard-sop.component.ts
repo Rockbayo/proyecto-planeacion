@@ -336,32 +336,93 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             <div class="card-head-row u-mb-6">
               <div>
                 <h3>Comparativa Clúster &amp; Fincas</h3>
-                <p>{{ cr.totales?.fincas || 0 }} fincas · {{ cr.totales?.sedes || 0 }} sedes · {{ fmtInt(cr.totales?.area_m2 || 0) }} m² totales</p>
+                <p>{{ cr.totales?.fincas || 0 }} fincas · {{ cr.totales?.sedes || 0 }} sedes · {{ cr.totales?.productos || 0 }} productos · {{ fmtInt(cr.totales?.area_m2 || 0) }} m² totales</p>
               </div>
-              <span class="tabular-nums"><strong>{{ fmtPct(cr.totales?.ocupacion_pct || 0) }}</strong> ocupación regional</span>
+              <div class="cluster-head-actions">
+                <span class="tabular-nums"><strong>{{ fmtPct(cr.totales?.ocupacion_pct || 0) }}</strong> ocupación regional</span>
+                <div class="cluster-seg" role="tablist" aria-label="Vista comparativa de clúster">
+                  <button type="button" [class.active]="clusterModo() === 'sede'" (click)="clusterModo.set('sede')">Por Sede</button>
+                  <button type="button" [class.active]="clusterModo() === 'producto'" (click)="clusterModo.set('producto')">Por Producto</button>
+                </div>
+              </div>
             </div>
-            <div class="apex-table-wrap">
-              <table class="apex-table compact-tbl">
-                <thead>
-                  <tr>
-                    <th>Sede</th><th>Finca</th><th>Perfil</th><th class="num">Camas</th><th class="num">Ocupación %</th><th class="num">Área m²</th><th class="num">Lotes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (s of cr.por_sede || []; track s.codigo) {
+
+            @if (clusterModo() === 'sede') {
+              <div class="apex-table-wrap">
+                <table class="apex-table compact-tbl">
+                  <thead>
                     <tr>
-                      <td><strong>{{ s.codigo }}</strong> · {{ s.nombre }}</td>
-                      <td>{{ s.finca_grupo }}</td>
-                      <td>{{ s.tipo_cultivo }}</td>
-                      <td class="num">{{ fmtInt(s.camas_ocupadas) }} / {{ fmtInt(s.camas_cap) }}</td>
-                      <td class="num"><strong>{{ fmtPct(s.ocupacion_pct) }}</strong></td>
-                      <td class="num">{{ fmtInt(s.area_m2) }}</td>
-                      <td class="num">{{ fmtInt(s.lotes_activos) }}</td>
+                      <th>Sede</th><th>Finca</th><th>Perfil</th><th>Cultivos</th><th class="num">Camas</th><th class="num">Ocupación %</th><th class="num">Área m²</th><th class="num">Lotes</th><th class="num">WAPE %</th>
                     </tr>
+                  </thead>
+                  <tbody>
+                    @for (s of cr.por_sede || []; track s.codigo) {
+                      <tr>
+                        <td><strong>{{ s.codigo }}</strong> · {{ s.nombre }}</td>
+                        <td>{{ s.finca_grupo }}</td>
+                        <td>{{ s.tipo_cultivo }}</td>
+                        <td>{{ (s.cultivos || []).join(', ') || '—' }}</td>
+                        <td class="num">{{ fmtInt(s.camas_ocupadas) }} / {{ fmtInt(s.camas_cap) }}</td>
+                        <td class="num"><strong>{{ fmtPct(s.ocupacion_pct) }}</strong></td>
+                        <td class="num">{{ fmtInt(s.area_m2) }}</td>
+                        <td class="num">{{ fmtInt(s.lotes_activos) }}</td>
+                        <td class="num">{{ s.wape_global_pct !== null && s.wape_global_pct !== undefined ? fmtPct(s.wape_global_pct) : '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              @if ((cr.por_producto || []).length === 0) {
+                <p class="u-empty-cell">Sin productos configurados en las sedes activas.</p>
+              } @else {
+                <div class="cluster-prod-list">
+                  @for (p of cr.por_producto || []; track p.producto) {
+                    <div class="cluster-prod-block">
+                      <div class="cluster-prod-head">
+                        <div class="cluster-prod-title">
+                          <strong>{{ p.producto }}</strong>
+                          @if (p.sedes_count > 1) {
+                            <span class="cluster-badge">Comparativa directa · {{ p.sedes_count }} sedes</span>
+                          } @else {
+                            <span class="cluster-badge muted">{{ p.sedes_count }} sede</span>
+                          }
+                        </div>
+                        <span class="tabular-nums cluster-prod-meta">
+                          {{ fmtInt(p.total_lotes) }} lotes · {{ fmtInt(p.total_plantas) }} pl
+                          @if (p.wape_promedio_pct !== null && p.wape_promedio_pct !== undefined) {
+                            · WAPE prom. {{ fmtPct(p.wape_promedio_pct) }}
+                          }
+                        </span>
+                      </div>
+                      <div class="apex-table-wrap">
+                        <table class="apex-table compact-tbl">
+                          <thead>
+                            <tr>
+                              <th>Sede</th><th>Finca</th><th>Ciclo</th><th>Unidad</th><th class="num">Lotes</th><th class="num">Plantas</th><th class="num">WAPE %</th><th class="num">α</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (ps of p.sedes || []; track ps.codigo) {
+                              <tr>
+                                <td><strong>{{ ps.codigo }}</strong> · {{ ps.nombre }}</td>
+                                <td>{{ ps.finca_grupo }}</td>
+                                <td>{{ ps.tipo_ciclo }}</td>
+                                <td>{{ ps.unidad_produccion }}</td>
+                                <td class="num">{{ fmtInt(ps.lotes_activos) }}</td>
+                                <td class="num">{{ fmtInt(ps.plantas_activas) }}</td>
+                                <td class="num">{{ ps.wape_pct !== null && ps.wape_pct !== undefined ? fmtPct(ps.wape_pct) : '—' }}</td>
+                                <td class="num">{{ ps.alpha_calibrado !== null && ps.alpha_calibrado !== undefined ? ps.alpha_calibrado : '—' }}</td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
                   }
-                </tbody>
-              </table>
-            </div>
+                </div>
+              }
+            }
           </div>
         }
     } @else if (errorMsg()) {
@@ -379,6 +440,73 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       flex-direction: column;
       flex: 1;
       min-height: 0;
+    }
+    .cluster-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .cluster-seg {
+      display: inline-flex;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      overflow: hidden;
+      button {
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 10px;
+        cursor: pointer;
+        &.active {
+          background: var(--tp-brand-primary);
+          color: #fff;
+        }
+      }
+    }
+    .cluster-prod-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cluster-prod-block {
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--bg-subtle);
+    }
+    .cluster-prod-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .cluster-prod-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .cluster-prod-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .cluster-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--tp-brand-primary) 14%, transparent);
+      color: var(--tp-brand-primary);
+      &.muted {
+        background: var(--bg-card);
+        color: var(--text-muted);
+        border: 1px solid var(--border-subtle);
+      }
     }
     .clima-strip {
       display: flex;
@@ -545,6 +673,7 @@ export class DashboardSopComponent implements OnInit {
   readonly chartInitOpts = { renderer: 'svg' as const };
   readonly data = signal<M01DashboardResponse | null>(null);
   readonly clusterResumen = signal<any>(null);
+  readonly clusterModo = signal<'sede' | 'producto'>('sede');
   readonly apiSedesCount = computed(() => this.api.sedesDisponibles().length);
   readonly errorMsg = signal<string | null>(null);
 
