@@ -77,3 +77,12 @@ Para cualquier cliente nuevo sin ERP, al crear una sede se activa un **Asistente
 - **Fase T2 — Onboarding Wizard & Plantillas Oficiales Propias:** Flujo guiado de alta de fincas en 4 pasos + generador/validador de plantillas descargables (*Bloques/Camas*, *Variedades*, *Siembras*, *Plan*).
 - **Fase T3 — Simulador *"What-If"* + `PER 4 / PER 1` (`Banda 95–110%`):** Capa analítica de alto impacto para demos comerciales y gerencia.
 - **Fase T4 — Suite Autónoma de Campo:** Mano de Obra (MO), Planes de Aspersión/MIPE y Captura móvil de camas piloto y corte.
+
+---
+
+## 7. Regla de Portabilidad de Módulos (`TerraPlan` ↔ `RP`)
+
+Para que cualquier módulo nuevo pueda subirse a **Regional Planning** con un simple `git cherry-pick` y se adapte automáticamente a su interfaz:
+1. **Capa de Marca/Shell aislada:** solo cambian por rama el shell (`apex-shell`), el `login`, los logos y el archivo de tokens CSS (`_tokens-*.scss`).
+2. **Módulos 100% agnósticos a marca y layout:** todo componente en `features/*` y `shared/*` consume exclusivamente variables semánticas (`--bg-card`, `--bg-subtle`, `--tp-brand-primary`, `--border-subtle`, `--text-main`, `.apex-card`, `.apex-btn`, `.apex-table`), sin colores hexadecimales quemados ni supuestos sobre sidebar vs. topbar.
+3. **Validación continua:** `scripts/check_ui_consistency.py` garantiza que se cumpla esta regla en cada commit.
