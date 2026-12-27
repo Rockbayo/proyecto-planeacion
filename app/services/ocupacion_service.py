@@ -552,7 +552,19 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         try:
             df_mrp = generar_plan_mva(filepath=None, week_is="Pedido", db=db)
             if not df_mrp.empty and 'Semana_Siembra' in df_mrp.columns:
-                df_mrp['Camas_Req'] = df_mrp['Esquejes_Para_Siembra (Final)'] / 5200.0
+                def _dens_fila(r_m) -> float:
+                    fl_m = str(r_m.get('Flor') or '').strip()
+                    esp_m = _especies_cfg.get(fl_m)
+                    d_m = float(getattr(esp_m, "densidad_estandar", 5200.0) or 5200.0) if esp_m is not None else 5200.0
+                    return d_m if d_m > 0 else 5200.0
+
+                if 'Flor' in df_mrp.columns:
+                    dens_series = df_mrp.apply(_dens_fila, axis=1)
+                else:
+                    first_esp = next(iter(_especies_cfg.values()), None)
+                    d_def = float(getattr(first_esp, "densidad_estandar", 5200.0) or 5200.0) if first_esp is not None else 5200.0
+                    dens_series = d_def if d_def > 0 else 5200.0
+                df_mrp['Camas_Req'] = df_mrp['Esquejes_Para_Siembra (Final)'] / dens_series
                 col_v = 'Variedad' if 'Variedad' in df_mrp.columns else None
                 if col_v:
                     g = df_mrp.groupby(['Semana_Siembra', col_v])['Camas_Req'].sum().reset_index()
