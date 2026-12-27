@@ -491,6 +491,19 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         curvas_dyn = {}
     curvas_dyn_lower = {str(k).strip().lower(): v for k, v in curvas_dyn.items()}
     var_map = {str(v.nombre).strip().lower(): v for v in db.query(Variedad).all() if v.nombre}
+    _cfg_sede = get_config(db)
+    _especies_cfg = _cfg_sede.especies or {}
+    _s_cfg = _cfg_sede.get_sede()
+    _s_corte = int(getattr(_s_cfg, "semana_corte_reduccion", SEMANA_CORTE_REDUCCION_AREA) or SEMANA_CORTE_REDUCCION_AREA)
+    _s_cam_act = float(getattr(_s_cfg, "camas_comerciales_actual", CAMAS_COMERCIALES_TOTALES) or CAMAS_COMERCIALES_TOTALES)
+    _s_cam_red = float(getattr(_s_cfg, "camas_comerciales_reducida", _s_cam_act) or _s_cam_act)
+    _s_area_act = float(getattr(_s_cfg, "area_productiva_actual_m2", AREA_PRODUCTIVA_ACTUAL_M2) or AREA_PRODUCTIVA_ACTUAL_M2)
+    _s_area_red = float(getattr(_s_cfg, "area_productiva_reducida_m2", _s_area_act) or _s_area_act)
+
+    def _dias_prep_flor(flor_nombre) -> int:
+        esp = _especies_cfg.get(str(flor_nombre)) if flor_nombre else None
+        val = getattr(esp, "dias_preparacion_cama", None) if esp is not None else None
+        return int(val) if val is not None else DIAS_PREPARACION_CAMA
 
     for siembra in siembras_vivas:
         if isocalendar_to_string(siembra.fecha_siembra) > sem_corte_bd:
@@ -505,8 +518,9 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         b_norm = normalizar_bloque(ubi.bloque if ubi else None)
         bed_id = (b_norm, ubi.nave if ubi else 0, ubi.lado if ubi else '', ubi.cama if ubi else 0)
 
-        # Marcar semanas ocupadas según ciclo real de variedad + 3 días de preparación
-        sems_occ = list(semanas_ocupadas_por_ciclo(siembra.fecha_siembra, dia_ini, dur_corte, DIAS_PREPARACION_CAMA))
+        # Marcar semanas ocupadas según ciclo real de variedad + días de preparación por especie
+        dias_prep_s = _dias_prep_flor(getattr(var, "flor", None))
+        sems_occ = list(semanas_ocupadas_por_ciclo(siembra.fecha_siembra, dia_ini, dur_corte, dias_prep_s))
         sem_hoy = isocalendar_to_string(start_date)
         if sem_hoy in ocupacion_matrix and sem_hoy not in sems_occ:
             # Mientras siga EN_PRODUCCION (sin arranque registrado), ocupa cama física en la semana actual
@@ -518,7 +532,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
                 camas_vivas_por_sem_por_bloque[sem_str][b_norm].add(bed_id)
 
     for s in semanas_lista:
-        ocupacion_matrix[s]['camas_vivas'] = min(int(CAMAS_COMERCIALES_TOTALES), len(camas_vivas_por_sem[s]))
+        ocupacion_matrix[s]['camas_vivas'] = min(int(round(_s_cam_act)), len(camas_vivas_por_sem[s]))
         for b in ['01', '02', '03', '04', '05', '06', '07', 'INV']:
             cap_b = CAPACIDAD_BLOQUES.get(b, 8.0 if b == '07' else 240.0)
             ocupacion_matrix[s]['por_bloque_vivas'][b] = min(cap_b, float(len(camas_vivas_por_sem_por_bloque[s][b])))
@@ -567,8 +581,9 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
                 dia_ini = int((v_dyn or {}).get("dia_inicio") or (var_obj.dia_inicio if (var_obj and var_obj.dia_inicio and var_obj.dia_inicio > 0) else 70))
                 dur_corte = obtener_duracion_corte_real(v_dyn, var_obj)
 
+                dias_prep_p = _dias_prep_flor(getattr(var_obj, "flor", None))
                 footprint_weeks = [
-                    s_occ for s_occ in semanas_ocupadas_por_ciclo(dt_s, dia_ini, dur_corte, DIAS_PREPARACION_CAMA)
+                    s_occ for s_occ in semanas_ocupadas_por_ciclo(dt_s, dia_ini, dur_corte, dias_prep_p)
                     if s_occ in ocupacion_matrix
                 ]
                 for s_occ in footprint_weeks:
@@ -610,13 +625,6 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
 
     def clasificar_temporada(sem_int):
         return clasificar_temporada_oficial_sop(sem_int, saved_seasons_cache)
-
-    _s_cfg = get_config(db).get_sede()
-    _s_corte = int(getattr(_s_cfg, "semana_corte_reduccion", SEMANA_CORTE_REDUCCION_AREA) or SEMANA_CORTE_REDUCCION_AREA)
-    _s_cam_act = float(getattr(_s_cfg, "camas_comerciales_actual", CAMAS_COMERCIALES_TOTALES) or CAMAS_COMERCIALES_TOTALES)
-    _s_cam_red = float(getattr(_s_cfg, "camas_comerciales_reducida", _s_cam_act) or _s_cam_act)
-    _s_area_act = float(getattr(_s_cfg, "area_productiva_actual_m2", AREA_PRODUCTIVA_ACTUAL_M2) or AREA_PRODUCTIVA_ACTUAL_M2)
-    _s_area_red = float(getattr(_s_cfg, "area_productiva_reducida_m2", _s_area_act) or _s_area_act)
 
     for sem in sorted(semanas_lista):
         info = ocupacion_matrix[sem]
@@ -792,7 +800,7 @@ def consultar_camas_disponibles_campo(semana_siembra: str, db: Session = None, r
                         'camas_ocupadas': float(r['Camas_Ocupadas']),
                         'camas_libres': float(r['Camas_Libres']),
                         'ocupacion_pct': float(r['Ocupacion_%']),
-                        'capacidad_techo': float(CAMAS_COMERCIALES_REDUCIDAS if (int(str(r['Semana'])) if str(r['Semana']).isdigit() else 202640) >= SEMANA_CORTE_REDUCCION_AREA else CAMAS_COMERCIALES_TOTALES)
+                        'capacidad_techo': float(_s_cam_red if (int(str(r['Semana'])) if str(r['Semana']).isdigit() else 202640) >= _s_corte else _s_cam_act)
                     }
                     for _, r in df_sem.iterrows()
                 }
