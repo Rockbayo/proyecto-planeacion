@@ -80,20 +80,22 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             status="optimal" />
           <app-kpi-card
             label="Cumplimiento Plan S&amp;OP"
-            [value]="fmtPct(d.kpis.cobertura_pct)"
+            [value]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? '—' : fmtPct(d.kpis.cobertura_pct)"
             [delta]="fmtSignedInt(d.kpis.brecha_neta)"
             subtitle="brecha neta"
             icon="target"
             accent="var(--tp-series-secondary)"
-            [status]="d.kpis.brecha_neta >= 0 ? 'optimal' : 'critical'" />
-          <app-kpi-card
-            label="Enraizamiento (esq.)"
-            [value]="fmtInt(d.kpis.enraizamiento_3w.esquejes)"
-            [delta]="fmtInt(d.kpis.enraizamiento_3w.camas) + ' camas'"
-            subtitle="últimas 3 sem · sin sembrar"
-            icon="sprout"
-            accent="var(--tp-state-warn)"
-            status="warning" />
+            [status]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? 'neutral' : (d.kpis.brecha_neta >= 0 ? 'optimal' : 'critical')" />
+          @if (api.tipoCultivoActivo() !== 'perenne') {
+            <app-kpi-card
+              label="Enraizamiento (esq.)"
+              [value]="fmtInt(d.kpis.enraizamiento_3w.esquejes)"
+              [delta]="fmtInt(d.kpis.enraizamiento_3w.camas) + ' camas'"
+              subtitle="últimas 3 sem · sin sembrar"
+              icon="sprout"
+              accent="var(--tp-state-warn)"
+              status="warning" />
+          }
         }
         <app-kpi-card
           label="Ocupación (camas)"
@@ -508,7 +510,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
   `]
 })
 export class DashboardSopComponent implements OnInit {
-  private readonly api = inject(SopApiService);
+  readonly api = inject(SopApiService);
   private readonly load$ = new Subject<{ horizonte: number; anio: string; temporada: string }>();
 
   readonly horizonte = signal(52);
@@ -674,7 +676,12 @@ export class DashboardSopComponent implements OnInit {
   readonly promedioSemanal = computed(() => this.data()?.estadisticas?.promedio_semanal ?? 0);
   readonly semanaPico = computed(() => this.data()?.estadisticas?.semana_pico ?? '-');
   readonly semanaMinima = computed(() => this.data()?.estadisticas?.semana_minima ?? '-');
-  readonly semanasEnMeta = computed(() => this.data()?.estadisticas?.semanas_en_meta ?? '0 / 0');
+  readonly semanasEnMeta = computed(() => {
+    const d = this.data();
+    if (!d) return '0 / 0';
+    if ((d.kpis?.oferta_total ?? 0) === 0 && (d.kpis?.plan_maestro_total ?? 0) === 0) return '0 / 0';
+    return d.estadisticas?.semanas_en_meta ?? '0 / 0';
+  });
 
   /** Centraliza bandas translúcidas (0.04–0.07) y línea divisoria de año desde tokens activos. */
   private seasonBandItemStyle(esEveryDay: boolean, isEmerald: boolean, dark: boolean, tpPrimary: string, tpCap: string) {

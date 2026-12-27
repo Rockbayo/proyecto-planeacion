@@ -502,6 +502,14 @@ def get_geo_ubicaciones():
             GeoMunicipioColombia.departamento.asc(),
             GeoMunicipioColombia.municipio.asc(),
         ).all()
+        if not rows:
+            from app.core.database import _seed_geo_municipios
+            _seed_geo_municipios(cluster_db)
+            cluster_db.flush()
+            rows = cluster_db.query(GeoMunicipioColombia).order_by(
+                GeoMunicipioColombia.departamento.asc(),
+                GeoMunicipioColombia.municipio.asc(),
+            ).all()
         dptos: dict[str, dict] = {}
         for r in rows:
             d = dptos.setdefault(
