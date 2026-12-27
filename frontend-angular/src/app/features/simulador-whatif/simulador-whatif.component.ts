@@ -260,7 +260,7 @@ import { ToastService } from '../../shared/toast/toast.service';
     .sim-loader { display: flex; justify-content: center; padding: 36px; }
     .tbl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
     .hint-txt { font-size: 11.5px; color: var(--text-muted); }
-    .sim-tbl-wrap { max-height: 360px; overflow: auto; }
+    .sim-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 260px; overflow: auto; }
     @media (max-width: 980px) { .sim-layout { grid-template-columns: 1fr; } }
   `],
 })

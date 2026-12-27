@@ -308,7 +308,7 @@ import { ToastService } from '../../shared/toast/toast.service';
     }
     .act-end { display: flex; justify-content: flex-end; margin-top: 12px; }
     .touch-submit { min-height: 40px; padding: 0 16px; }
-    .cs-tbl-wrap { max-height: 400px; overflow: auto; }
+    .cs-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 260px; overflow: auto; }
     .qr-bar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
     .qr-inp { flex: 1; min-width: 180px; height: 34px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; }
     .qr-cam-box { margin-bottom: 10px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-subtle); max-height: 220px; }
