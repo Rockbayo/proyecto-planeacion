@@ -1,0 +1,132 @@
+import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { SopApiService } from './sop-api.service';
+
+export interface OfflineCapturaItem {
+  localId: string;
+  sedeId: string;
+  queuedAt: string;
+  payload: Record<string, any>;
+}
+
+export interface QrCamaParsed {
+  bloque: string;
+  nave: string;
+  lado: string;
+  cama: string;
+  variedad: string;
+}
+
+const STORAGE_KEY = 'terraplan_offline_campo_queue_v1';
+
+@Injectable({ providedIn: 'root' })
+export class OfflineCampoQueueService implements OnDestroy {
+  private readonly api = inject(SopApiService);
+
+  readonly online = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  readonly syncing = signal<boolean>(false);
+  readonly queue = signal<OfflineCapturaItem[]>(this.readStorage());
+  readonly pendingCount = computed(() => this.queue().length);
+
+  private readonly onOnline = () => {
+    this.online.set(true);
+    if (this.queue().length > 0) {
+      void this.syncAll();
+    }
+  };
+
+  private readonly onOffline = () => {
+    this.online.set(false);
+  };
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', this.onOnline);
+      window.addEventListener('offline', this.onOffline);
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.onOnline);
+      window.removeEventListener('offline', this.onOffline);
+    }
+  }
+
+  enqueue(payload: Record<string, any>): OfflineCapturaItem {
+    const item: OfflineCapturaItem = {
+      localId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      sedeId: this.api.sedeId(),
+      queuedAt: new Date().toISOString(),
+      payload: { ...payload },
+    };
+    const next = [item, ...this.queue()];
+    this.queue.set(next);
+    this.writeStorage(next);
+    return item;
+  }
+
+  async syncAll(): Promise<{ synced: number; failed: number }> {
+    const current = [...this.queue()];
+    if (!current.length || this.syncing() || !this.online()) {
+      return { synced: 0, failed: 0 };
+    }
+    this.syncing.set(true);
+    let synced = 0;
+    const remaining: OfflineCapturaItem[] = [];
+
+    for (const item of current) {
+      try {
+        await firstValueFrom(this.api.registrarCapturaMovil(item.payload));
+        synced += 1;
+      } catch {
+        remaining.push(item);
+      }
+    }
+
+    this.queue.set(remaining);
+    this.writeStorage(remaining);
+    this.syncing.set(false);
+    return { synced, failed: remaining.length };
+  }
+
+  clearQueue(): void {
+    this.queue.set([]);
+    this.writeStorage([]);
+  }
+
+  parseQrCama(raw: string): QrCamaParsed | null {
+    const txt = String(raw || '').trim();
+    if (!txt) return null;
+    try {
+      const qIdx = txt.indexOf('?');
+      const qs = qIdx >= 0 ? txt.slice(qIdx + 1) : txt;
+      const params = new URLSearchParams(qs);
+      const b = (params.get('b') || params.get('bloque') || '').trim().toUpperCase();
+      const n = (params.get('n') || params.get('nave') || '').trim();
+      const l = (params.get('l') || params.get('lado') || 'A').trim().toUpperCase().slice(0, 1) || 'A';
+      const c = (params.get('c') || params.get('cama') || '').trim();
+      const v = (params.get('v') || params.get('variedad') || '').trim();
+      if (!b && !c && !v) return null;
+      return { bloque: b, nave: n, lado: l, cama: c, variedad: v };
+    } catch {
+      return null;
+    }
+  }
+
+  private readStorage(): OfflineCapturaItem[] {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private writeStorage(items: OfflineCapturaItem[]): void {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch { /* ignore quota errors */ }
+  }
+}
