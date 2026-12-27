@@ -876,6 +876,9 @@ export class ParametrizacionComponent implements OnInit {
           codigo: '', nombre: '', finca_grupo: '', tipo_cultivo: 'ciclo_corto', pais: 'Colombia', departamento: '', municipio_ciudad: '', camas_comerciales_actual: 500,
         };
         this.sedeSel.set(r?.codigo || '');
+        if (r?.codigo) {
+          this.api.setSedeId(r.codigo, false);
+        }
         this.api.cargarSedes();
         this.toast(`Sede ${r?.codigo} creada`);
         this.cargar();
