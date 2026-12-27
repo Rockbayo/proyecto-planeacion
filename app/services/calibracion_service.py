@@ -103,6 +103,25 @@ def cargar_parametros_calibrados(db=None):
                 "bias_%": global_bias,
                 "origen": "Parametros SQLite (Gobernanza)"
             }
+        sede_cod = str(getattr(cfg.get_sede(), "codigo", "CH") or "CH").strip().upper()
+        if sede_cod != "CH":
+            return {
+                "por_flor": {},
+                "global": {
+                    "alpha": cfg.gobernanza.alpha_global_default,
+                    "ponderacion_%": int(cfg.gobernanza.alpha_global_default * 100),
+                    "num_ciclos": cfg.gobernanza.num_ciclos_global_default,
+                    "wape_%": 0.0,
+                    "bias_%": 0.0,
+                },
+                "alpha": cfg.gobernanza.alpha_global_default,
+                "ponderacion_%": int(cfg.gobernanza.alpha_global_default * 100),
+                "num_ciclos": cfg.gobernanza.num_ciclos_global_default,
+                "fecha_calibracion": "Sin datos aún",
+                "wape_%": 0.0,
+                "bias_%": 0.0,
+                "origen": f"Sede {sede_cod} sin especies configuradas",
+            }
     except Exception as e:
         logger.warning(f"Error cargando parámetros calibrados desde SQLite: {e}")
 

@@ -181,38 +181,75 @@ import { ToastService } from '../../shared/toast/toast.service';
                   </button>
                 </div>
                 <div class="apex-table-wrap scroll-body">
-                  <table class="apex-table compact-tbl">
-                    <thead>
-                      <tr>
-                        <th>Parámetro</th>
-                        <th class="num">CU (Cushion)</th>
-                        <th class="num">DA (Daisy)</th>
-                        <th class="num">NV (Novelty)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @if (planSinoDatos(); as ps) {
+                  @if (planSinoEsCrisantemo()) {
+                    <table class="apex-table compact-tbl">
+                      <thead>
                         <tr>
-                          <td><strong>Ciclo Exacto (sem)</strong></td>
-                          <td class="num">{{ ps.cu ? fmtDec1(ps.cu.ciclo_exacto_sem) : '-' }}</td>
-                          <td class="num">{{ ps.da ? fmtDec1(ps.da.ciclo_exacto_sem) : '-' }}</td>
-                          <td class="num">{{ ps.nv ? fmtDec1(ps.nv.ciclo_exacto_sem) : '-' }}</td>
+                          <th>Parámetro</th>
+                          <th class="num">CU (Cushion)</th>
+                          <th class="num">DA (Daisy)</th>
+                          <th class="num">NV (Novelty)</th>
                         </tr>
+                      </thead>
+                      <tbody>
+                        @if (planSinoDatos(); as ps) {
+                          <tr>
+                            <td><strong>Ciclo Exacto (sem)</strong></td>
+                            <td class="num">{{ ps.cu ? fmtDec1(ps.cu.ciclo_exacto_sem) : '-' }}</td>
+                            <td class="num">{{ ps.da ? fmtDec1(ps.da.ciclo_exacto_sem) : '-' }}</td>
+                            <td class="num">{{ ps.nv ? fmtDec1(ps.nv.ciclo_exacto_sem) : '-' }}</td>
+                          </tr>
+                          <tr>
+                            <td><strong>Ciclo Trabajado (sem)</strong></td>
+                            <td class="num">{{ ps.cu ? fmtDec1(ps.cu.ciclo_trabajado_sem) : '-' }}</td>
+                            <td class="num">{{ ps.da ? fmtDec1(ps.da.ciclo_trabajado_sem) : '-' }}</td>
+                            <td class="num">{{ ps.nv ? fmtDec1(ps.nv.ciclo_trabajado_sem) : '-' }}</td>
+                          </tr>
+                          <tr class="tot-row">
+                            <td><strong>Productividad (t/m²/ciclo)</strong></td>
+                            <td class="num"><strong>{{ ps.cu ? fmtDec1(ps.cu.prod_real_tm2) : '-' }}</strong></td>
+                            <td class="num"><strong>{{ ps.da ? fmtDec1(ps.da.prod_real_tm2) : '-' }}</strong></td>
+                            <td class="num"><strong>{{ ps.nv ? fmtDec1(ps.nv.prod_real_tm2) : '-' }}</strong></td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  } @else {
+                    <table class="apex-table compact-tbl">
+                      <thead>
                         <tr>
-                          <td><strong>Ciclo Trabajado (sem)</strong></td>
-                          <td class="num">{{ ps.cu ? fmtDec1(ps.cu.ciclo_trabajado_sem) : '-' }}</td>
-                          <td class="num">{{ ps.da ? fmtDec1(ps.da.ciclo_trabajado_sem) : '-' }}</td>
-                          <td class="num">{{ ps.nv ? fmtDec1(ps.nv.ciclo_trabajado_sem) : '-' }}</td>
+                          <th>Parámetro</th>
+                          @for (r of planSinoRows(); track r.flor) {
+                            <th class="num">{{ r.flor }}</th>
+                          }
                         </tr>
-                        <tr class="tot-row">
-                          <td><strong>Productividad (t/m²/ciclo)</strong></td>
-                          <td class="num"><strong>{{ ps.cu ? fmtDec1(ps.cu.prod_real_tm2) : '-' }}</strong></td>
-                          <td class="num"><strong>{{ ps.da ? fmtDec1(ps.da.prod_real_tm2) : '-' }}</strong></td>
-                          <td class="num"><strong>{{ ps.nv ? fmtDec1(ps.nv.prod_real_tm2) : '-' }}</strong></td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        @if (planSinoRows().length === 0) {
+                          <tr><td colspan="2" class="u-empty-cell">Sin curvas históricas en esta sede aún.</td></tr>
+                        } @else {
+                          <tr>
+                            <td><strong>Ciclo Exacto (sem)</strong></td>
+                            @for (r of planSinoRows(); track r.flor) {
+                              <td class="num">{{ fmtDec1(r.ciclo_exacto_sem || 0) }}</td>
+                            }
+                          </tr>
+                          <tr>
+                            <td><strong>Ciclo Trabajado (sem)</strong></td>
+                            @for (r of planSinoRows(); track r.flor) {
+                              <td class="num">{{ fmtDec1(r.ciclo_trabajado_sem || 0) }}</td>
+                            }
+                          </tr>
+                          <tr class="tot-row">
+                            <td><strong>Productividad (t/m²/ciclo)</strong></td>
+                            @for (r of planSinoRows(); track r.flor) {
+                              <td class="num"><strong>{{ fmtDec1(r.prod_real_tm2 || 0) }}</strong></td>
+                            }
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  }
                 </div>
               </div>
             </div>
@@ -894,6 +931,14 @@ export class CurvasComponent implements OnInit {
   }
 
   readonly copiadoPlanMsg = signal('');
+
+  readonly planSinoRows = computed<any[]>(() => this.data()?.analisis?.sop_planeacion_52w?.resumen_flor || []);
+
+  readonly planSinoEsCrisantemo = computed(() => {
+    const rows = this.planSinoRows();
+    if (rows.length === 0) return this.api.sedeId() === 'CH';
+    return rows.every((r: any) => ['cushion', 'daisy', 'novelty'].includes(String(r.flor || '').toLowerCase()));
+  });
 
   readonly planSinoDatos = computed(() => {
     const rows: any[] = this.data()?.analisis?.sop_planeacion_52w?.resumen_flor || [];

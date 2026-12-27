@@ -913,7 +913,7 @@ def _obtener_m02_base(sede_id: str, db: Session) -> dict:
 
     from app.services.calibracion_service import inicializar_o_cargar_datalake
 
-    cal = cargar_parametros_calibrados()
+    cal = cargar_parametros_calibrados(db=db)
     recep = obtener_metricas_recepcion_diaria(db=db)
     clima = _enriquecer_clima_semana_actual(obtener_metricas_semana_actual_clima(sede_id=sede_id, db=db), sede_id, db)
     try:
