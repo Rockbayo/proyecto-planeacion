@@ -1,40 +1,38 @@
-# Informe de Entrega — Fase T1 (TerraPlan Premium)
+# Informe de Entrega — Fase T2 (Onboarding Wizard & Plantillas Oficiales)
 
 - **Rama:** `feat/terraplan-premium`
-- **Commit de implementación:** `ce3b7c1`
-- **Fase / Alcance:** **Fase T1 — Rebranding & Shell Premium de TerraPlan** (según `docs/BLUEPRINT_TERRAPLAN_PREMIUM.md`), sin tocar lógica backend ni ramas `main` / `deploy/regional-planning`.
+- **Commit de implementación:** `d58a5ff`
+- **Fase / Alcance:** **Fase T2 — Onboarding Wizard & Plantillas Oficiales Propias** (según `docs/BLUEPRINT_TERRAPLAN_PREMIUM.md`), manteniendo intactas las ramas `main` y `deploy/regional-planning`.
 
 ---
 
 ## 1. Resumen de Cambios Implementados
 
-1. **Paleta *Botanical Precision* y Tipografía (`index.html`, `_tokens-apex-ibcs.scss`, `styles.scss`):**
-   - Tipografía `Plus Jakarta Sans` + `Inter` + `JetBrains Mono` (`.tabular-nums` / `.font-mono` con `tabular-nums lining-nums`).
-   - Modo claro (*Editorial Agro-Tech*): fondo `#FAF9F6` (*Warm Alabaster*), tarjetas `#FFFFFF`, borde `#E6E4DD`, primario `#114232` (*Deep Forest*), acento `#1D6F52` (*Botanical Emerald*), alertas `#D97706` / `#DC2626`.
-   - Modo oscuro (*Executive Night*): fondo `#0B1210` (*Obsidian*), superficies `#121C18` y `#192621`, bordes `#22352E` / `#2E473E`.
-   - Se conservan intactas todas las variables CSS semánticas (`--bg-app`, `--bg-surface`, `--bg-subtle`, `--border-subtle`, `--text-primary`, `--tp-brand-primary`, `.apex-card`, `.apex-btn`, etc.) y las paletas alternativas (`oliva`, `botanica`, `cluster-agro`).
-2. **Shell Superior por Dominios & Command Palette (`apex-shell.component.ts`, `command-palette.component.ts`):**
-   - Reemplazo del sidebar lateral por navegación superior unificada en 4 dominios de decisión:
-     - `Clúster & Dirección` (`Resumen Ejecutivo`)
-     - `Planeación S&OP` (`Balance Oferta vs. Plan`, `Plan Maestro & MVA`, `Abastecimiento MVA`)
-     - `Operación & Campo` (`Capacidad & Ocupación`, `Cosecha & Corte Diario`, `Enraizamiento` oculto si `tipoCultivoActivo() === 'perenne'`)
-     - `Inteligencia & Maestros` (`Calibración & Precisión`, `Curvas Fenológicas`, `Configuración Finca`, `Usuarios & Roles`)
-   - Sub-barra contextual con título/subtítulo del módulo activo y acceso directo en 1 clic a los submódulos del dominio, más drawer móvil para `< 960px`.
-   - **Command Palette (`Ctrl+K` / `Cmd+K`):** buscador universal para saltar a módulos autorizados, cambiar de finca/sede (`api.sedesDisponibles()`), alternar tema claro/oscuro o cerrar sesión.
-3. **Login Comercial Split-Screen (`login.component.ts`):**
-   - Panel izquierdo *Botanical Precision* con posicionamiento **TerraPlan · Agro S&OP & Execution Cloud** y grilla de capacidades vigentes (respetando modo white-label cuando `api.isWhiteLabelCluster()` está activo).
-   - Panel derecho limpio con recordar usuario, visibilidad de contraseña y validaciones de acceso.
+1. **Generador de Plantillas Oficiales & Carga de Estructura (`app/services/plantillas_service.py`, `api/routers/admin_router.py`, `api/main.py`):**
+   - `GET /api/plantillas/{tipo}/download`: genera y descarga `.xlsx` limpios con hoja de datos + hoja `Instrucciones` para los 4 tipos: `bloques_camas`, `variedades`, `siembra_actual` (`Export`) y `presupuesto`.
+   - `POST /api/parametrizacion/estructura/upload`: importa una plantilla Excel de bloques, naves, lados, camas y áreas (`Area_m2`) hacia `maestro_camas_fisicas`, `capacidad_bloques` y totales en `SedeConfig` de la sede activa (`X-Sede-Id`). Habilitado en `api/main.py` para roles `Planeador` y `Administrador`.
+   - `GET /api/onboarding/salud`: retorna el diagnóstico de preparación de la sede activa (identidad/clima Open-Meteo, cultivos activos, bloques/camas, variedades, siembras, presupuesto y temporadas).
+2. **Asistente de Onboarding en 4 Pasos (`frontend-angular/src/app/features/onboarding/onboarding-wizard.component.ts`):**
+   - **Paso 1 — Identidad & Clima Satelital:** creación de nueva sede (Super Admin) o edición de la finca activa con selector geográfico DIVIPOLA y coordenadas automáticas para Open-Meteo.
+   - **Paso 2 — Cultivos, Ciclos & Temporadas:** listado y alta/actualización de especies (`tipo_ciclo`, `unidad_produccion`, `dias_preparacion_cama`, `dias_ciclo`, `semanas_enraizamiento`) y creación de temporadas.
+   - **Paso 3 — Estructura & Datos (Plantillas Oficiales):** descarga de las 4 plantillas `.xlsx`, previsualización previa en pantalla vía `POST /api/ingestas/preview` (hojas, filas y columnas) y confirmación de carga.
+   - **Paso 4 — Primer Balance S&OP:** semáforo de salud de datos (`/api/onboarding/salud`) y acceso directo al *Resumen Ejecutivo* (`/dashboard-sop`).
+3. **Integración de Navegación & API (`sop-api.service.ts`, `app.routes.ts`, `apex-shell.component.ts`, `parametrizacion.component.ts`):**
+   - Ruta `/onboarding` registrada bajo permiso `Parametrización y Gobernanza`, enlace en `Inteligencia & Maestros` + `Ctrl+K` Command Palette y botón **"Asistente 4 Pasos"** en `Parametrización`.
 
 ---
 
 ## 2. Archivos Modificados / Creados
 
-- `frontend-angular/src/index.html` *(modificado)*
-- `frontend-angular/src/styles/_tokens-apex-ibcs.scss` *(modificado)*
-- `frontend-angular/src/styles.scss` *(modificado)*
+- `app/services/plantillas_service.py` *(creado)*
+- `api/routers/admin_router.py` *(modificado)*
+- `api/main.py` *(modificado)*
+- `frontend-angular/src/app/core/services/sop-api.service.ts` *(modificado)*
+- `frontend-angular/src/app/features/onboarding/onboarding-wizard.component.ts` *(creado)*
+- `frontend-angular/src/app/app.routes.ts` *(modificado)*
 - `frontend-angular/src/app/core/layout/apex-shell.component.ts` *(modificado)*
-- `frontend-angular/src/app/core/layout/command-palette.component.ts` *(creado)*
-- `frontend-angular/src/app/features/login/login.component.ts` *(modificado)*
+- `frontend-angular/src/app/features/parametrizacion/parametrizacion.component.ts` *(modificado)*
+- `tests/test_onboarding_plantillas.py` *(creado)*
 
 ---
 
@@ -42,18 +40,18 @@
 
 | Verificación | Comando | Resultado |
 |---|---|---|
-| Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`; 2 warnings de presupuesto CSS `anyComponentStyle` > 5 kB en `apex-shell.component.ts` [6.61 kB] y `login.component.ts` [5.40 kB], por debajo del límite de error de 8 kB) |
+| Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`; `onboarding-wizard-component` compilado sin warnings; persisten únicamente los 2 warnings previos de Fase T1 en `apex-shell` y `login`) |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Pruebas Backend (aisladas en `tmp/`) | `pytest tests/test_racama_v2_contracts.py -q` (sobre copia en `tmp/planeacion_test.db`) | **5 passed** in `7.54s` |
+| Pruebas Backend (aisladas en `tmp/`) | `pytest tests/test_onboarding_plantillas.py tests/test_racama_v2_contracts.py tests/test_parametrizacion.py -q` | **8 passed** in `5.41s` |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
-1. **Exclusividad de marca (NO portar a RP):** Toda esta **Fase T1** (`apex-shell`, `command-palette`, `login`, `_tokens-apex-ibcs.scss`, `index.html`) es **exclusiva de TerraPlan** (`feat/terraplan-premium` / `staging/terraplan` / `main`) y **NO debe** llevarse a `deploy/regional-planning`.
-2. **Portabilidad preservada:** Ningún módulo en `features/*` (salvo `login`) ni `shared/*` fue modificado; las variables CSS semánticas se mantuvieron compatibles.
-3. **Validación visual en navegador (claro y oscuro):**
-   - Revisar en desktop (`> 1160px`), tablet (`960px–1160px`) y móvil (`< 960px`) la barra superior de dominios, dropdowns, sub-barra contextual y el footer.
-   - Probar `Ctrl+K` / `Cmd+K` (navegación con flechas, `Enter`, `Esc`, cambio de finca y cambio de tema).
-   - Revisar `login` en modo estándar TerraPlan y en modo `white_label_active` (si aplica) y comprobar contraste en ambos temas (`Warm Alabaster` y `Obsidian`).
-4. **Decisión opcional:** Si el Auditor prefiere 0 warnings en `ng build`, ajustar el presupuesto de `anyComponentStyle` o mover reglas auxiliares de `apex-shell` / `login`.
+1. **Portabilidad hacia RP (`cherry-pick` selectivo):**
+   - **Portables a RP (si se desea):** `app/services/plantillas_service.py`, los 3 endpoints en `api/routers/admin_router.py`, el permiso en `api/main.py`, `sop-api.service.ts` y `onboarding-wizard.component.ts` (construido 100% con variables CSS semánticas `--bg-surface`, `--bg-subtle`, `--tp-brand-primary`, `.apex-card`, `.apex-btn`).
+   - **Exclusivo de TerraPlan (NO portar):** los cambios en `apex-shell.component.ts` heredados de Fase T1.
+2. **Validación funcional en navegador:**
+   - Abrir `/onboarding` desde `Parametrización → Asistente 4 Pasos` o `Ctrl+K → Asistente de Finca`.
+   - Probar descarga de las 4 plantillas `.xlsx`, seleccionar un Excel para verificar el preview de columnas/filas y confirmar carga de `bloques_camas` sobre una finca de prueba.
+   - Verificar que el Paso 4 refleje los conteos actualizados y navegue correctamente a `/dashboard-sop`.
