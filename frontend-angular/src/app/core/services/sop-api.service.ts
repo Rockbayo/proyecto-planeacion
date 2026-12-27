@@ -654,4 +654,22 @@ export class SopApiService {
       tap(() => this.cache.invalidateAll()),
     );
   }
+
+  downloadPlantillaOficial(tipo: 'bloques_camas' | 'variedades' | 'siembra_actual' | 'presupuesto'): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/plantillas/${tipo}/download`, {
+      responseType: 'blob',
+    });
+  }
+
+  uploadEstructuraBloques(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/estructura/upload`, form).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  getOnboardingSalud(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/onboarding/salud`);
+  }
 }

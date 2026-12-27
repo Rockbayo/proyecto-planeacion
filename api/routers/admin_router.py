@@ -1190,6 +1190,58 @@ async def post_parametrizacion_presupuesto_upload(file: UploadFile = File(...), 
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+@router.get("/api/plantillas/{tipo}/download")
+def get_plantilla_download(tipo: str, db: Session = Depends(get_db)):
+    """Descarga una plantilla oficial .xlsx de TerraPlan para onboarding y cargas masivas."""
+    from fastapi import Response
+    from app.core.database import get_active_sede_id
+    from app.services.plantillas_service import generar_plantilla_excel
+
+    try:
+        xlsx_bytes, filename = generar_plantilla_excel(tipo, sede_codigo=get_active_sede_id())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+@router.post("/api/parametrizacion/estructura/upload")
+async def post_parametrizacion_estructura_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Importa Bloques, Naves, Camas y Áreas desde plantilla Excel a SQLite de la sede activa."""
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.core.database import get_active_sede_id
+    from app.core.upload_validator import validar_y_leer_upload
+    from app.services.auditoria_service import registrar_evento_auditoria
+    from app.services.plantillas_service import importar_estructura_excel
+
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
+    try:
+        res = importar_estructura_excel(content, db=db, sede_codigo=get_active_sede_id())
+        invalidate_all_sop_caches()
+        registrar_evento_auditoria(
+            db,
+            *_current_actor(),
+            f"Carga Estructura Bloques/Camas ({res.get('bloques')} bloques, {res.get('camas_totales')} camas)",
+        )
+        return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/onboarding/salud")
+def get_onboarding_salud(db: Session = Depends(get_db)):
+    """Retorna diagnóstico de preparación de la sede activa para el Asistente de Onboarding."""
+    from app.core.database import get_active_sede_id
+    from app.services.plantillas_service import obtener_salud_onboarding
+
+    return _clean_val(obtener_salud_onboarding(db, sede_codigo=get_active_sede_id()))
+
+
 @router.get("/api/parametrizacion/backup/download")
 def get_parametrizacion_backup_download(db: Session = Depends(get_db)):
     """Genera y descarga un respaldo consistente en caliente de la base de datos SQLite (SSOT)."""

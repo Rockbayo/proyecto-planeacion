@@ -247,6 +247,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 @if (d.actor_is_super) {
                   <button type="button" class="apex-btn" (click)="showNewSede.set(!showNewSede())">+ Nueva Sede</button>
                 }
+                <a routerLink="/onboarding" class="apex-btn">Asistente 4 Pasos</a>
                 @if (!editInfra()) {
                   <button type="button" class="apex-btn" (click)="toggleEdit('infra', true)">Editar</button>
                 } @else {

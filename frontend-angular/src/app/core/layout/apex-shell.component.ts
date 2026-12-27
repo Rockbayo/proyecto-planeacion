@@ -120,6 +120,13 @@ const NAV_DOMAINS: NavDomain[] = [
         subtitle: 'Parámetros, sedes y gobernanza S&OP',
       },
       {
+        path: 'onboarding',
+        route: '/onboarding',
+        label: 'Asistente de Finca',
+        moduleKey: 'Parametrización y Gobernanza',
+        subtitle: 'Alta guiada en 4 pasos y plantillas oficiales',
+      },
+      {
         path: 'usuarios',
         route: '/usuarios',
         label: 'Usuarios & Roles',
