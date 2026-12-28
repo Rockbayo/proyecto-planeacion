@@ -246,28 +246,37 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
               <button type="button" class="apex-btn primary btn-xs" (click)="imprimirCalendario()">Imprimir Calendario</button>
             </div>
           </div>
+          @if (calModo() === 'mes') {
+            <div class="cal-weekdays" aria-hidden="true">
+              <span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span>
+            </div>
+          }
           <div class="cal-grid" [class.cal-month]="calModo() === 'mes'">
             @for (d of calendarioDias(); track d.fecha) {
-              <div class="cal-day" [class.has-items]="d.tanques.length > 0">
-                <div class="cal-day-hdr">
-                  <strong>{{ d.diaCorto }} {{ d.fecha.slice(5) }}</strong>
-                  <small>S{{ fechaInfo(d.fecha).yyww }}</small>
-                </div>
-                <div class="cal-items">
-                  @for (t of d.tanques; track t.mezcla_id) {
-                    <div class="cal-item" [class.done]="t.estado === 'APLICADA'">
-                      <div class="cal-item-top">
-                        <strong>B{{ t.bloque }} · {{ t.hora_programada }}</strong>
-                        <span>{{ fmtDec1(t.volumen_agua_l) }}L</span>
+              @if (d.isPad) {
+                <div class="cal-day cal-pad" aria-hidden="true"></div>
+              } @else {
+                <div class="cal-day" [class.has-items]="d.tanques.length > 0">
+                  <div class="cal-day-hdr">
+                    <strong>{{ d.diaCorto }} {{ d.fecha.slice(5) }}</strong>
+                    <small>S{{ fechaInfo(d.fecha).yyww }}</small>
+                  </div>
+                  <div class="cal-items">
+                    @for (t of d.tanques; track t.mezcla_id) {
+                      <div class="cal-item" [class.done]="t.estado === 'APLICADA'">
+                        <div class="cal-item-top">
+                          <strong>B{{ t.bloque }} · {{ t.hora_programada }}</strong>
+                          <span>{{ fmtDec1(t.volumen_agua_l) }}L</span>
+                        </div>
+                        <div class="cal-item-prods">{{ resProductos(t) }}</div>
+                        <small>Re-ent: {{ t.reentrada_segura_hora }} · {{ t.estado }}</small>
                       </div>
-                      <div class="cal-item-prods">{{ resProductos(t) }}</div>
-                      <small>Re-ent: {{ t.reentrada_segura_hora }} · {{ t.estado }}</small>
-                    </div>
-                  } @empty {
-                    <div class="cal-empty">Sin aplicaciones</div>
-                  }
+                    } @empty {
+                      <div class="cal-empty">Sin aplicaciones</div>
+                    }
+                  </div>
                 </div>
-              </div>
+              }
             }
           </div>
         </div>
@@ -493,40 +502,41 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     </div>
   `,
   styles: [`
-    .mp-wrap { display: flex; flex-direction: column; gap: 10px; }
-    .mp-subtabs, .act-btns, .lru-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .mp-wrap, .mp-split > .apex-card, .mix-lines, .cal-items, .lru-box, .cal-day, .cal-item { display: flex; flex-direction: column; }
+    .mp-wrap { gap: 10px; }
+    .mp-subtabs, .act-btns, .lru-chips, .prod-line { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .mp-loader { display: flex; justify-content: center; padding: 36px; }
-    .mp-split { display: grid; grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.28fr); gap: 12px; align-items: stretch; }
-    .mp-split > .apex-card { display: flex; flex-direction: column; min-width: 0; }
+    .mp-split { display: grid; grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.28fr); gap: 12px; align-items: stretch; > .apex-card { min-width: 0; } }
     .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin-bottom: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
     .mp-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
     .mp-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .fld { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-secondary);
-      input, select { height: 31px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; width: 100%; min-width: 0; box-sizing: border-box; }
-    }
+    .fld { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+    .fld input, .fld select, .mix-row input, .sm-inp { height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; box-sizing: border-box; }
+    .fld input, .fld select, .mix-row input { width: 100%; min-width: 0; }
     .vol-pill { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px; padding: 6px 10px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 12px; strong { color: var(--tp-brand-primary); } }
     .sobr-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-secondary); input { width: 56px; height: 26px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text-primary); font-size: 11.5px; text-align: right; } }
-    .mix-lines, .cal-items { display: flex; flex-direction: column; gap: 5px; }
-    .mix-hdr, .mix-row { display: grid; grid-template-columns: 1.55fr 1fr 0.68fr 0.58fr 0.58fr auto; gap: 5px; }
+    .mix-lines, .cal-items, .lru-box, .cal-day { gap: 5px; }
+    .mix-hdr, .mix-row { display: grid; grid-template-columns: 1.55fr 1fr 0.68fr 0.58fr 0.58fr auto; gap: 5px; align-items: center; }
     .mix-hdr { font-size: 10.5px; font-weight: 700; color: var(--text-muted); padding: 0 2px; }
-    .mix-row { align-items: center; input { height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 11.5px; min-width: 0; width: 100%; box-sizing: border-box; } }
-    .lru-box { margin-bottom: 8px; padding: 8px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 5px; small { font-size: 11px; color: var(--text-secondary); font-weight: 600; } }
+    .lru-box { margin-bottom: 8px; padding: 8px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); small { font-size: 11px; color: var(--text-secondary); font-weight: 600; } }
     .act-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
     .mp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 200px; overflow: auto; margin-top: 4px; }
     .mp-tbl-tanques { max-height: calc(100dvh - 395px); }
     .mp-tbl-tall { max-height: calc(100dvh - 275px); }
-    .prod-line { font-size: 11.5px; line-height: 1.4; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .frac-pill { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; background: var(--bg-subtle); border: 1px solid var(--border-subtle); color: var(--tp-brand-primary); }
+    .prod-line { font-size: 11.5px; line-height: 1.4; gap: 5px; }
+    .frac-pill { padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; background: var(--bg-subtle); border: 1px solid var(--border-subtle); color: var(--tp-brand-primary); }
     .tbl-acts { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
     .btn-xs { height: 26px !important; padding: 0 8px !important; font-size: 11px !important; }
-    .sm-inp { height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; }
     .file-btn { cursor: pointer; }
     .sem-tag { color: var(--tp-brand-primary); font-weight: 700; }
-    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 4px; height: calc(100dvh - 275px); overflow: auto; }
-    .cal-day { border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-subtle); padding: 6px; min-height: 120px; display: flex; flex-direction: column; gap: 5px; &.has-items { background: var(--bg-card); border-color: var(--border-strong); } }
+    .cal-weekdays, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+    .cal-weekdays { font-size: 11px; font-weight: 700; color: var(--text-muted); text-align: center; }
+    .cal-grid { height: calc(100dvh - 275px); overflow: auto; }
+    .cal-grid.cal-month { height: calc(100dvh - 302px); align-content: start; grid-auto-rows: 138px; .cal-day { height: 138px; min-height: 138px; overflow: hidden; } .cal-items { flex: 1; min-height: 0; overflow-y: auto; } }
+    .cal-day { border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-subtle); padding: 6px; min-height: 120px; &.has-items { background: var(--bg-card); border-color: var(--border-strong); } &.cal-pad { background: transparent; border-style: dashed; opacity: 0.35; } }
     .cal-day-hdr, .cal-item-top, .bn-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
     .cal-day-hdr { font-size: 11.5px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 4px; small { color: var(--text-muted); } }
-    .cal-item { padding: 5px 6px; border-radius: 6px; border-left: 3px solid #d97706; background: var(--bg-subtle); font-size: 11px; display: flex; flex-direction: column; gap: 2px; &.done { border-left-color: #16a34a; } }
+    .cal-item { padding: 5px 6px; border-radius: 6px; border-left: 3px solid #d97706; background: var(--bg-subtle); font-size: 11px; gap: 2px; &.done { border-left-color: #16a34a; } }
     .cal-item-prods { font-weight: 600; color: var(--text-primary); }
     .cal-empty { font-size: 11px; color: var(--text-muted); text-align: center; padding: 12px 4px; }
     .mp-modal-back { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; z-index: 1200; padding: 16px; }
@@ -1230,7 +1240,7 @@ export class MipeProPanelComponent implements OnInit {
 
   readonly calendarioDias = computed(() => {
     const ref = new Date(`${(this.calFechaRef() || this.hoy).slice(0, 10)}T12:00:00`);
-    const days: Array<{ fecha: string; diaCorto: string; tanques: any[] }> = [];
+    const days: Array<{ fecha: string; diaCorto: string; tanques: any[]; isPad?: boolean }> = [];
     const byDate = new Map<string, any[]>();
     for (const t of this.tanques()) {
       if (t.estado === 'CANCELADA') continue;
@@ -1248,6 +1258,11 @@ export class MipeProPanelComponent implements OnInit {
       }
     } else {
       const y = ref.getFullYear(), m = ref.getMonth();
+      const firstDow = new Date(y, m, 1).getDay();
+      const offset = firstDow === 0 ? 6 : firstDow - 1;
+      for (let i = 0; i < offset; i++) {
+        days.push({ fecha: `pad-${i}`, diaCorto: '', tanques: [], isPad: true });
+      }
       const total = new Date(y, m + 1, 0).getDate();
       for (let day = 1; day <= total; day++) {
         const f = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -1259,6 +1274,7 @@ export class MipeProPanelComponent implements OnInit {
 
   imprimirCalendario(): void {
     const cards = this.calendarioDias().map(d => {
+      if (d.isPad) return '<div style="border:1px dashed #e5e7eb;border-radius:4px;min-height:90px;"></div>';
       const items = d.tanques.map(t =>
         `<div style="border-left:3px solid #1b4332;padding:3px 5px;margin-bottom:4px;background:#f9fafb;font-size:10.5px;">
           <b>B${t.bloque} · ${t.hora_programada}</b> (${this.fmtDec1(t.volumen_agua_l)}L)<br/>
