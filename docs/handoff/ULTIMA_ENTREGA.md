@@ -1,39 +1,35 @@
-# Informe de Entrega — Temporadas por Flor Padre y Cero Fallbacks de CH
+# Informe de Entrega — Vista Regional del Clúster (`/cluster-regional`)
 
 - **Rama:** `feat/terraplan-premium`
-- **Commit de implementación:** `870b245`
-- **Alcance:** Gestión de **Temporadas Comerciales por Flor Padre (`especie_padre`)** en Administración/Parametrización + resolución dinámica en Dashboard S&OP/Balance, y **eliminación de fallbacks quemados de Chía (`CH`)** cuando una sede o especie aún no ha sido parametrizada.
+- **Commit de implementación:** `c653266`
+- **Alcance:** Separación de la vista del Gerente Regional (Clúster) respecto al Resumen Ejecutivo por finca individual, con métricas comparables normalizadas en `/api/cluster/resumen`, nueva vista `/cluster-regional` con drill-down a finca y limpieza de `/dashboard-sop`.
 
 ---
 
 ## 1. Resumen de Cambios Implementados
 
-1. **Temporadas por Flor Padre (`especie_padre`) en BD, ConfigProvider y Administración:**
-   - `app/models/config_models.py`: Nuevo modelo `TemporadaFlorConfig` (`temporadas_flor_config`) con `sede_codigo`, `especie_padre` (ej. `Pompón`, `Rosa`, `Clavel`, `*`), `temporada`, `semana_inicio`, `semana_fin`, `domingo_activo`, `color_hex`, `activa`.
-   - `api/routers/admin_router.py`: Endpoints `GET/POST /api/parametrizacion/temporadas` y `DELETE /api/parametrizacion/temporadas/{temp_id}` para CRUD por sede y `especie_padre`, e inclusión de `temporadas_flor` y `pendientes_parametrizacion` en `GET /api/parametrizacion`.
-   - `frontend-angular/src/app/features/parametrizacion/parametrizacion.component.ts` y `sop-api.service.ts`: Sección CRUD de **Temporadas Comerciales por Flor Padre** en la pestaña Gobernanza / Parametrización y visualización de parámetros pendientes.
-2. **Resolución en Dashboard S&OP y Helpers:**
-   - `api/routers/m01_m03_router.py`: `GET /api/m01/dashboard` acepta `especie_padre` (o resuelve por especie activa), clasifica semanas con `clasificar_temporada_semana(..., especie_padre=...)`, deja `holiday=""` cuando no hay temporadas configuradas y expone `especie_padre`, `especies_disponibles` y `temporadas_pendientes` en `filtros`.
-   - `frontend-angular/src/app/features/dashboard-sop/dashboard-sop.component.ts`: Selector de **Flor Padre** conectado a `getM01Dashboard`.
-3. **Eliminación de Fallbacks Quemados de `CH`:**
-   - `app/services/enraizamiento/helpers.py` (`cargar_temporadas_config`, `clasificar_temporada_semana`) y `app/services/corte_service.py` (`cargar_config_temporadas`): Sin temporadas configuradas en BD devuelven `[]` / `""` (eliminado el fallback quemado `Fall`, `Navidad`, `San valentin`, `Madres`, `Summer`).
-   - `app/models/config_models.py`, `app/core/config_provider.py`, `api/routers/admin_router.py`, `app/services/plantillas_service.py`: Campos de metas, rangos de ocupación y coordenadas en `SedeConfig` ahora son `nullable` (`None` / pendiente en sedes nuevas `codigo != "CH"`), `post_parametrizacion_sede` no copia coordenadas/metas de `CH`, `get_capacidad_bloques` limita el fallback de 6 bloques únicamente a `CH`, y `obtener_salud_onboarding` reporta estado pendiente si faltan temporadas o metas.
+1. **Backend `/api/cluster/resumen` (`api/routers/admin_router.py`, `app/core/database.py`):**
+   - En cada entrada de `por_sede` y `por_producto` (agrupado por `especie_padre`), se calculan e incluyen métricas normalizadas comparables (retornando `null` cuando una sede aún no tiene datos cargados, sin inventar valores):
+     - `cumplimiento_presupuesto_pct`, `per4_cumplimiento_pct`, `per1_cumplimiento_pct` (banda referencia 95–110%), `productividad_pct` (vs. `meta_tallos_m2_anual`), `aprovechamiento_pct` (desde `poscosecha_clasificacion_diaria`), manteniendo `ocupacion_pct`, `wape_pct`, `camas_ocupadas`, `capacidad_camas`, `area_m2` y `cultivos`.
+   - En `totales`, se consolidan KPIs regionales comparables: `cumplimiento_presupuesto_pct`, `per4_cumplimiento_pct`, `per1_cumplimiento_pct`, `productividad_pct`, `aprovechamiento_pct`, `wape_promedio_pct`, `sedes_en_banda_per` y `sedes_con_per`.
+   - `app/core/database.py`: Migración SQLite idempotente para convertir columnas de `sedes_config` a `nullable` en bases existentes preservando índices y datos.
+2. **Frontend — Nueva Vista Regional (`/cluster-regional`):**
+   - `frontend-angular/src/app/features/cluster-regional/cluster-regional.component.ts`: Componente standalone con KPIs regionales, gráfica ECharts comparativa de cumplimientos (%) por finca (con banda PER 95–110%), toggle `Por Sede` / `Por Flor Padre`, layout `100dvh` con scroll interno de tabla y drill-down (`api.setSedeId(...)` + navegación a `/dashboard-sop`).
+   - Registrada en `NAV_DOMAINS` bajo `Clúster & Dirección` (`apex-shell.component.ts`) y en `app.routes.ts`.
+3. **Frontend — Limpieza de Resumen Ejecutivo (`/dashboard-sop`):**
+   - Retirada la tarjeta inferior `Comparativa Clúster & Fincas` y la llamada a `getClusterResumen()` de `dashboard-sop.component.ts`.
 
 ---
 
 ## 2. Archivos Modificados / Creados
 
-- `app/models/config_models.py` *(modificado)*
-- `app/core/config_provider.py` *(modificado)*
-- `app/services/enraizamiento/helpers.py` *(modificado)*
-- `app/services/corte_service.py` *(modificado)*
-- `app/services/plantillas_service.py` *(modificado)*
 - `api/routers/admin_router.py` *(modificado)*
-- `api/routers/m01_m03_router.py` *(modificado)*
-- `frontend-angular/src/app/core/services/sop-api.service.ts` *(modificado)*
+- `app/core/database.py` *(modificado)*
+- `frontend-angular/src/app/features/cluster-regional/cluster-regional.component.ts` *(creado)*
+- `frontend-angular/src/app/app.routes.ts` *(modificado)*
+- `frontend-angular/src/app/core/layout/apex-shell.component.ts` *(modificado)*
 - `frontend-angular/src/app/features/dashboard-sop/dashboard-sop.component.ts` *(modificado)*
-- `frontend-angular/src/app/features/parametrizacion/parametrizacion.component.ts` *(modificado)*
-- `tests/test_temporadas_flor_y_cerofallbacks.py` *(creado)*
+- `tests/test_multifinca_isolation.py` *(modificado)*
 
 ---
 
@@ -43,12 +39,12 @@
 |---|---|---|
 | Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**) |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Pruebas Backend (aisladas en `tmp_path`) | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_temporadas_flor_y_cerofallbacks.py tests/test_mipe_pro.py tests/test_plano_poscosecha.py -q` | **7 passed** in `7.11s` |
+| Pruebas Backend (aisladas en `tmp_path`) | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_multifinca_isolation.py tests/test_temporadas_flor_y_cerofallbacks.py -q` | **11 passed** in `8.08s` |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
-1. **Temporadas por Flor Padre:** Crear ventanas distintas de *San Valentín* para `Pompón` vs `Rosa` en `/api/parametrizacion/temporadas` y verificar en `/api/m01/dashboard?especie_padre=...` que cada especie refleja su propia banda comercial.
-2. **Cero Fallbacks de CH:** Verificar que una sede nueva (`codigo != "CH"`) sin temporadas ni metas configuradas retorna `[]` en temporadas, `holiday=""` en serie semanal y `null` en metas/rangos/coordenadas sin heredar valores de `CH`.
-3. **Portabilidad a RP:** Los cambios de UI usan exclusivamente variables CSS semánticas existentes y `check_ui_consistency.py` pasa en `0`.
+1. **Vista Regional (`/cluster-regional`):** Verificar KPIs regionales, gráfica comparativa por finca, toggle `Por Sede` / `Por Flor Padre`, valores `—` en sedes sin datos y drill-down al hacer clic en una finca hacia `/dashboard-sop`.
+2. **Resumen Ejecutivo (`/dashboard-sop`):** Confirmar que no muestra la tarjeta inferior de clúster y usa la altura para la finca activa.
+3. **Portabilidad a RP:** `ClusterRegionalComponent` usa 100% variables CSS semánticas y `check_ui_consistency.py` pasa en `0`.
