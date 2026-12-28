@@ -513,9 +513,11 @@ def obtener_estado_bloque07(db: Session) -> dict:
                     "area_m2": float(s.area_m2 or 0.0),
                 })
 
+    from app.services.variedad_service import obtener_variedades_operativas_sede
+
     variedades = [
         {"id": v.id, "nombre": v.nombre, "flor": v.flor, "color": v.color}
-        for v in db.query(Variedad).order_by(Variedad.nombre.asc()).all()
+        for v in obtener_variedades_operativas_sede(db)
     ]
     return {
         "camas": camas,
