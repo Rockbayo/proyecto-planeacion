@@ -93,11 +93,18 @@ const NAV_DOMAINS: NavDomain[] = [
         subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual',
       },
       {
-        path: 'campo-suite',
-        route: '/campo-suite',
-        label: 'Suite de Campo (MO & MIPE)',
+        path: 'campo',
+        route: '/campo',
+        label: 'Aspersión, MIPE & MO',
         moduleKey: 'Capacidad y Ocupación',
-        subtitle: 'Mano de Obra, planes de aspersión MIPE y captura móvil en invernadero',
+        subtitle: 'Programación de aspersión MIPE Pro, mezclas y mano de obra',
+      },
+      {
+        path: 'movil',
+        route: '/movil',
+        label: 'App Móvil (Campo)',
+        moduleKey: 'App Móvil / Captura en Campo (APK)',
+        subtitle: 'Captura móvil de camas piloto, MIPE, poscosecha y alertas',
       },
       {
         path: 'plano-poscosecha',
@@ -565,6 +572,7 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly closedDomainId = signal<string | null>(null);
 
   readonly visibleDomains = computed(() => {
+    if (this.auth.isMovilOnly()) return [];
     const isPerenne = this.api.tipoCultivoActivo() === 'perenne';
     return NAV_DOMAINS
       .map(dom => ({

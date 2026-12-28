@@ -318,7 +318,7 @@ export class LoginComponent implements OnInit {
     this.auth.login(this.username.trim(), this.password.trim()).subscribe({
       next: () => {
         this.loading.set(false);
-        this.router.navigateByUrl('/dashboard-sop');
+        this.router.navigateByUrl(this.auth.isMovilOnly() ? '/movil' : '/dashboard-sop');
       },
       error: err => {
         this.loading.set(false);

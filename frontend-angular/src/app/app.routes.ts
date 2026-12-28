@@ -8,6 +8,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/login/login.component').then(m => m.LoginComponent),
   },
   {
+    path: 'movil',
+    canActivate: [authGuard],
+    data: { module: 'App Móvil / Captura en Campo (APK)' },
+    loadComponent: () => import('./features/movil-campo/movil-campo.component').then(m => m.MovilCampoComponent),
+  },
+  {
     path: '',
     component: ApexShellComponent,
     canActivate: [authGuard],
@@ -48,6 +54,12 @@ export const routes: Routes = [
         canActivate: [authGuard],
         data: { module: 'Capacidad y Ocupación' },
         loadComponent: () => import('./features/capacidad-ocupacion/capacidad-ocupacion.component').then(m => m.CapacidadOcupacionComponent),
+      },
+      {
+        path: 'campo',
+        canActivate: [authGuard],
+        data: { module: 'Capacidad y Ocupación' },
+        loadComponent: () => import('./features/campo-suite/campo-suite.component').then(m => m.CampoSuiteComponent),
       },
       {
         path: 'campo-suite',
