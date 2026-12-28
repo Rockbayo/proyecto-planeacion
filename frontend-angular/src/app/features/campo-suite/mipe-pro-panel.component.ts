@@ -339,8 +339,9 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     .mp-wrap { display: flex; flex-direction: column; gap: 10px; }
     .mp-subtabs, .act-btns, .lru-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .mp-loader { display: flex; justify-content: center; padding: 36px; }
-    .mp-split { display: grid; grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.28fr); gap: 12px; align-items: start; }
-    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
+    .mp-split { display: grid; grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.28fr); gap: 12px; align-items: stretch; }
+    .mp-split > .apex-card { display: flex; flex-direction: column; min-width: 0; }
+    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin-bottom: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
     .mp-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
     .fld {
       display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-secondary);
