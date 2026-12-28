@@ -52,7 +52,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
         } @else {
           <app-kpi-card label="Esquejes (Últimas 3 Sem)" [value]="fmtInt(d.kpis.esquejes_3w)" [delta]="fmtInt(d.kpis.camas_3w) + ' camas'" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
           <app-kpi-card label="Cumplimiento Global" [value]="fmtInt(d.kpis.cumplimiento_global_pct) + '%'" icon="check" accent="var(--tp-series-secondary)" status="optimal" />
-          <app-kpi-card label="Programado Semana" [value]="fmtInt(totalEsquejesPlano())" [delta]="fmtInt(totalBandejasPlano()) + ' bandejas'" [subtitle]="'S' + semSel()" icon="calendar" accent="var(--tp-state-warn)" status="warning" />
+          <app-kpi-card label="Programado Semana" [value]="fmtInt(totalEsquejesPlano())" [delta]="fmtInt(totalBandejasPlano()) + ' bandejas'" [subtitle]="semSel() ? ('S' + semSel()) : 'Cargando...'" icon="calendar" accent="var(--tp-state-warn)" status="warning" />
           <app-kpi-card label="Lotes Registrados" [value]="fmtInt(d.kpis.total_registros)" icon="layers" accent="var(--tp-series-cap)" status="optimal" />
         }
       </div>

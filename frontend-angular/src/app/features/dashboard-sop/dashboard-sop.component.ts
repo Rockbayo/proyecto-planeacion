@@ -635,7 +635,14 @@ export class DashboardSopComponent implements OnInit {
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
-        if (res) this.data.set(res);
+        if (!res) return;
+        const temps: string[] = res?.filtros?.temporadas_disponibles || [];
+        if (this.tempFiltro() && !temps.includes(this.tempFiltro())) {
+          this.tempFiltro.set('');
+          this.load$.next({ horizonte: this.horizonte(), anio: this.anioFiltro(), temporada: '' });
+          return;
+        }
+        this.data.set(res);
       });
     this.api.getClusterResumen().pipe(takeUntilDestroyed()).subscribe({
       next: (r) => this.clusterResumen.set(r),
@@ -1062,6 +1069,9 @@ export class DashboardSopComponent implements OnInit {
 
   cargar(h: number): void {
     this.horizonte.set(h);
+    if (h <= 14 && this.anioFiltro()) {
+      this.anioFiltro.set('');
+    }
     this.load$.next({ horizonte: h, anio: this.anioFiltro(), temporada: this.tempFiltro() });
   }
 }
