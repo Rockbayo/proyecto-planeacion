@@ -31,6 +31,13 @@ const NAV_DOMAINS: NavDomain[] = [
     label: 'Clúster & Dirección',
     items: [
       {
+        path: 'cluster-regional',
+        route: '/cluster-regional',
+        label: 'Vista Regional',
+        moduleKey: 'Inicio / Dashboard S&OP',
+        subtitle: 'Comparativa consolidada de fincas y flores padre del clúster',
+      },
+      {
         path: 'dashboard-sop',
         route: '/dashboard-sop',
         label: 'Resumen Ejecutivo',

@@ -137,6 +137,20 @@ def _ensure_sede_schema(target_engine) -> None:
                 conn.execute(text("ALTER TABLE sedes_config ADD COLUMN pais VARCHAR(80) NOT NULL DEFAULT 'Colombia';"))
             if cols and "departamento" not in cols:
                 conn.execute(text("ALTER TABLE sedes_config ADD COLUMN departamento VARCHAR(100) NOT NULL DEFAULT '';"))
+            # Migrar columnas que pasaron a nullable (Cero Fallbacks CH) en BDs SQLite existentes
+            if any(r[1] == "meta_tallos_m2_anual" and r[3] == 1 for r in res):
+                from app.models.config_models import SedeConfig
+                res_curr = conn.execute(text("PRAGMA table_info(sedes_config);")).fetchall()
+                curr_cols = ", ".join(r[1] for r in res_curr)
+                idxs = conn.execute(text("PRAGMA index_list(sedes_config);")).fetchall()
+                for idx_row in idxs:
+                    idx_name = str(idx_row[1] or "")
+                    if idx_name and not idx_name.startswith("sqlite_autoindex_"):
+                        conn.execute(text(f'DROP INDEX IF EXISTS "{idx_name}";'))
+                conn.execute(text("ALTER TABLE sedes_config RENAME TO sedes_config_legacy_nn;"))
+                SedeConfig.__table__.create(bind=conn)
+                conn.execute(text(f"INSERT INTO sedes_config ({curr_cols}) SELECT {curr_cols} FROM sedes_config_legacy_nn;"))
+                conn.execute(text("DROP TABLE sedes_config_legacy_nn;"))
             res_esp = conn.execute(text("PRAGMA table_info(especies_cultivo_config);")).fetchall()
             cols_esp = [r[1] for r in res_esp]
             if cols_esp and "tipo_ciclo" not in cols_esp:

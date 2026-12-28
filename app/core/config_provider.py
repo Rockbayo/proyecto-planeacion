@@ -8,7 +8,7 @@ import json
 import os
 import logging
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, List, Any, Optional
 from sqlalchemy.orm import Session
 
@@ -17,7 +17,8 @@ from app.models.config_models import (
     TenantBrandConfig,
     SedeConfig,
     EspecieCultivoConfig,
-    OperacionGobernanzaConfig
+    OperacionGobernanzaConfig,
+    TemporadaFlorConfig,
 )
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,7 @@ class GlobalConfig:
     sedes: Dict[str, SedeConfig]
     especies: Dict[str, EspecieCultivoConfig]
     gobernanza: OperacionGobernanzaConfig
+    temporadas_flor: List[TemporadaFlorConfig] = field(default_factory=list)
 
     def get_sede(self, codigo: str = "CH") -> SedeConfig:
         """Obtiene la configuración de una sede por código, fallback a la primera o default."""
@@ -103,8 +105,9 @@ class GlobalConfig:
             except Exception as e:
                 logger.warning(f"Error parseando capacidad_bloques_json: {e}")
 
-        # Fallback a bloques estándar si el JSON está vacío
-        if not bloques_data:
+        # Fallback a bloques estándar SOLO para sede CH si el JSON está vacío
+        sede_cod_u = str(getattr(sede, "codigo", codigo_sede) or codigo_sede).strip().upper()
+        if not bloques_data and sede_cod_u == "CH":
             bloques_data = {
                 "01": {"camas_actual": 240.0, "camas_reducida": 224.0},
                 "02": {"camas_actual": 160.0, "camas_reducida": 144.0},
@@ -171,11 +174,43 @@ class GlobalConfig:
                 pass
         return {}
 
-    def get_temporadas(self) -> List[Dict[str, Any]]:
-        """Retorna la lista de temporadas y reglas de corte dominical."""
-        if self.gobernanza.temporadas_json:
+    def get_temporadas(self, especie_padre: Optional[str] = None, db: Optional[Session] = None) -> List[Dict[str, Any]]:
+        """Retorna temporadas resueltas por especie_padre (o globales '*'). Sin fallback quemado."""
+        rows = list(self.temporadas_flor or [])
+        if db is not None and not rows:
             try:
-                return json.loads(self.gobernanza.temporadas_json)
+                rows = db.query(TemporadaFlorConfig).filter(TemporadaFlorConfig.activa == True).order_by(TemporadaFlorConfig.semana_inicio.asc()).all()
+            except Exception:
+                rows = []
+
+        esp_norm = str(especie_padre or "").strip().lower()
+        if rows:
+            if esp_norm and esp_norm not in ("all", "*"):
+                especificas = [r for r in rows if str(r.especie_padre or "").strip().lower() == esp_norm]
+                seleccion = especificas if especificas else [r for r in rows if str(r.especie_padre or "").strip() == "*"]
+            else:
+                seleccion = rows
+            return [
+                {
+                    "id": int(t.id),
+                    "especie_padre": t.especie_padre,
+                    "Temporada": t.temporada,
+                    "Semana Inicio": int(t.semana_inicio),
+                    "Semana Fin": int(t.semana_fin),
+                    "Domingo Activo": bool(t.domingo_activo),
+                    "color_hex": t.color_hex or "",
+                }
+                for t in seleccion
+            ]
+
+        if self.gobernanza and self.gobernanza.temporadas_json:
+            try:
+                raw = json.loads(self.gobernanza.temporadas_json)
+                if isinstance(raw, list):
+                    if esp_norm and esp_norm not in ("all", "*"):
+                        esp_list = [r for r in raw if str(r.get("especie_padre") or "").strip().lower() == esp_norm]
+                        return esp_list if esp_list else [r for r in raw if str(r.get("especie_padre") or "*").strip() == "*"]
+                    return raw
             except Exception:
                 pass
         return []
@@ -206,11 +241,16 @@ class GlobalConfig:
         return self.gobernanza
 
     def get_meta_productividad_anio(self, anio: str, codigo_sede: str = "CH") -> float:
-        """Retorna la meta presupuestal de productividad (tll/m²) por año calendario."""
+        """Retorna la meta presupuestal de productividad (tll/m²) por año calendario (0.0 si no parametrizada en sede nueva)."""
         sede = self.get_sede(codigo_sede)
-        meta_base = float(getattr(sede, "meta_tallos_m2_anual", 267.0) or 267.0)
-        metas_por_anio = {"2026": 265.0}
-        return float(metas_por_anio.get(str(anio).strip(), meta_base))
+        sede_cod_u = str(getattr(sede, "codigo", codigo_sede) or codigo_sede).strip().upper()
+        raw_meta = getattr(sede, "meta_tallos_m2_anual", None)
+        if raw_meta is None:
+            return 265.0 if (sede_cod_u == "CH" and str(anio).strip() == "2026") else (267.0 if sede_cod_u == "CH" else 0.0)
+        meta_base = float(raw_meta)
+        if sede_cod_u == "CH" and str(anio).strip() == "2026":
+            return 265.0
+        return meta_base
 
     def get_umbral_cumplimiento_pct(self) -> float:
         """Retorna el umbral mínimo (%) para considerar cumplimiento óptimo/en meta."""
@@ -516,9 +556,13 @@ def get_config(db: Optional[Session] = None) -> GlobalConfig:
             especies_dict = {e.nombre: e for e in especies_rows}
 
             gob_row = db.query(OperacionGobernanzaConfig).first()
+            try:
+                temp_flor_rows = db.query(TemporadaFlorConfig).filter(TemporadaFlorConfig.activa == True).order_by(TemporadaFlorConfig.semana_inicio.asc()).all()
+            except Exception:
+                temp_flor_rows = []
 
             # Desacoplar instancias con atributos ya materializados para evitar DetachedInstanceError en hilos
-            for obj in [brand_row, gob_row, *sedes_rows, *especies_rows]:
+            for obj in [brand_row, gob_row, *sedes_rows, *especies_rows, *temp_flor_rows]:
                 if obj is not None:
                     _ = obj.__dict__
             db.expunge_all()
@@ -527,7 +571,8 @@ def get_config(db: Optional[Session] = None) -> GlobalConfig:
                 brand=brand_row,
                 sedes=sedes_dict,
                 especies=especies_dict,
-                gobernanza=gob_row
+                gobernanza=gob_row,
+                temporadas_flor=temp_flor_rows,
             )
             _CONFIG_CACHE[ckey] = cfg
             return cfg

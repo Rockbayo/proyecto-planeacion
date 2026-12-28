@@ -14,6 +14,12 @@ export const routes: Routes = [
     children: [
       { path: '', redirectTo: 'dashboard-sop', pathMatch: 'full' },
       {
+        path: 'cluster-regional',
+        canActivate: [authGuard],
+        data: { module: 'Inicio / Dashboard S&OP' },
+        loadComponent: () => import('./features/cluster-regional/cluster-regional.component').then(m => m.ClusterRegionalComponent),
+      },
+      {
         path: 'dashboard-sop',
         canActivate: [authGuard],
         data: { module: 'Inicio / Dashboard S&OP' },

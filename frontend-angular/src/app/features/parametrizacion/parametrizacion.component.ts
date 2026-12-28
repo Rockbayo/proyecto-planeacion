@@ -592,6 +592,35 @@ import { ToastService } from '../../shared/toast/toast.service';
 
           <div class="grid-2">
             <div class="apex-card full-card">
+              <h3 class="card-title u-mb-6">Temporadas Comerciales por Flor Padre</h3>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+                <select class="apex-select" [(ngModel)]="newTempFlor.especie_padre" aria-label="Flor padre">
+                  <option value="*">Global (*)</option>
+                  @for (c of d.cultivos || []; track c.id) { <option [value]="c.nombre">{{ c.nombre }}</option> }
+                </select>
+                <input type="text" placeholder="Temporada (ej. San Valentín)" [(ngModel)]="newTempFlor.temporada" style="height:30px; padding:0 8px; border-radius:6px; border:1px solid var(--apex-border);" />
+                <input type="number" placeholder="Sem. Ini" [(ngModel)]="newTempFlor.semana_inicio" style="width:92px; height:30px; padding:0 8px; border-radius:6px; border:1px solid var(--apex-border);" />
+                <input type="number" placeholder="Sem. Fin" [(ngModel)]="newTempFlor.semana_fin" style="width:92px; height:30px; padding:0 8px; border-radius:6px; border:1px solid var(--apex-border);" />
+                <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarTempFlor()">+ Temporada</button>
+              </div>
+              <div class="apex-table-wrap scroll-body u-mb-12">
+                <table class="apex-table compact-tbl">
+                  <thead><tr><th>Flor Padre</th><th>Temporada</th><th>Inicio</th><th>Fin</th><th></th></tr></thead>
+                  <tbody>
+                    @for (tf of temporadasFlor(); track tf.id) {
+                      <tr>
+                        <td><strong>{{ tf.especie_padre }}</strong></td>
+                        <td>{{ tf.temporada }}</td>
+                        <td class="tabular-nums">S{{ tf.semana_inicio }}</td>
+                        <td class="tabular-nums">S{{ tf.semana_fin }}</td>
+                        <td><button type="button" class="apex-btn" (click)="eliminarTempFlor(tf.id)">×</button></td>
+                      </tr>
+                    } @empty {
+                      <tr><td colspan="5" class="u-empty-cell">Sin temporadas configuradas para esta finca/especie.</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
               <h3 class="card-title u-mb-6">Estado de Carga de Archivos y Fuentes</h3>
               <div class="apex-table-wrap scroll-body u-mb-12">
                 <table class="apex-table compact-tbl">
@@ -796,6 +825,9 @@ export class ParametrizacionComponent implements OnInit {
 
   readonly cultivosActivos = computed(() => Number(this.data()?.cultivos_resumen?.activos || 0));
   readonly cultivosActivosNombres = computed(() => String(this.data()?.cultivos_resumen?.nombres || '-'));
+  readonly temporadasFlor = computed<any[]>(() => this.data()?.temporadas_flor || []);
+  readonly pendientesParam = computed<string[]>(() => this.data()?.pendientes_parametrizacion || []);
+  newTempFlor = { especie_padre: '*', temporada: '', semana_inicio: 202703, semana_fin: 202705, domingo_activo: false };
   readonly festivosList = computed<any[]>(() => this.toArray(this.data()?.gobernanza?.festivos, true));
   readonly jornadasList = computed<any[]>(() => this.toArray(this.data()?.jornadas_laborales));
   readonly tablasSsotList = computed<any[]>(() => this.toArray(this.data()?.tablas_ssot));
@@ -1134,6 +1166,36 @@ export class ParametrizacionComponent implements OnInit {
     this.api.guardarManoObraParam(this.gob).subscribe({
       next: () => { this.saving.set(false); this.editMano.set(false); this.toast('Jornadas y rendimientos guardados'); this.cargar(); },
       error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando mano de obra', true); },
+    });
+  }
+
+  guardarTempFlor(): void {
+    if (!this.newTempFlor.temporada.trim()) {
+      this.toast('Ingresa el nombre de la temporada', true);
+      return;
+    }
+    this.saving.set(true);
+    this.api.guardarTemporadaFlor(this.newTempFlor).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.newTempFlor.temporada = '';
+        this.toast('Temporada por Flor Padre guardada');
+        this.cargar();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast(err?.error?.detail || 'Error guardando temporada', true);
+      },
+    });
+  }
+
+  eliminarTempFlor(id: number): void {
+    this.api.eliminarTemporadaFlor(id).subscribe({
+      next: () => {
+        this.toast('Temporada eliminada');
+        this.cargar();
+      },
+      error: () => this.toast('No se pudo eliminar temporada', true),
     });
   }
 

@@ -182,6 +182,12 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                 <h3>Oferta vs. Plan y Presupuesto</h3>
               </div>
               <div class="u-flex-row">
+                @if (especiesDisponibles().length > 1) {
+                  <select class="apex-select" [ngModel]="especieFiltro()" (ngModelChange)="onEspecieChange($event)">
+                    <option value="">Todas las especies</option>
+                    @for (e of especiesDisponibles(); track e) { <option [value]="e">{{ e }}</option> }
+                  </select>
+                }
                 @if (aniosDisponibles().length > 1) {
                   <select class="apex-select" [ngModel]="anioFiltro()" (ngModelChange)="onAnioChange($event)">
                     <option value="">Todos los años</option>
@@ -338,101 +344,6 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
             }
           </div>
         </div>
-
-        @if (apiSedesCount() > 1 && clusterResumen(); as cr) {
-          <div class="apex-card u-mt-12">
-            <div class="card-head-row u-mb-6">
-              <div>
-                <h3>Comparativa Clúster &amp; Fincas</h3>
-                <p>{{ cr.totales?.fincas || 0 }} fincas · {{ cr.totales?.sedes || 0 }} sedes · {{ cr.totales?.productos || 0 }} productos · {{ fmtInt(cr.totales?.area_m2 || 0) }} m² totales</p>
-              </div>
-              <div class="cluster-head-actions">
-                <span class="tabular-nums"><strong>{{ fmtPct(cr.totales?.ocupacion_pct || 0) }}</strong> ocupación regional</span>
-                <div class="cluster-seg" role="tablist" aria-label="Vista comparativa de clúster">
-                  <button type="button" [class.active]="clusterModo() === 'sede'" (click)="clusterModo.set('sede')">Por Sede</button>
-                  <button type="button" [class.active]="clusterModo() === 'producto'" (click)="clusterModo.set('producto')">Por Producto</button>
-                </div>
-              </div>
-            </div>
-
-            @if (clusterModo() === 'sede') {
-              <div class="apex-table-wrap">
-                <table class="apex-table compact-tbl">
-                  <thead>
-                    <tr>
-                      <th>Sede</th><th>Finca</th><th>Perfil</th><th>Cultivos</th><th class="num">Camas</th><th class="num">Ocupación %</th><th class="num">Área m²</th><th class="num">Lotes</th><th class="num">WAPE %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (s of cr.por_sede || []; track s.codigo) {
-                      <tr>
-                        <td><strong>{{ s.codigo }}</strong> · {{ s.nombre }}</td>
-                        <td>{{ s.finca_grupo }}</td>
-                        <td>{{ s.tipo_cultivo }}</td>
-                        <td>{{ (s.cultivos || []).join(', ') || '—' }}</td>
-                        <td class="num">{{ fmtInt(s.camas_ocupadas) }} / {{ fmtInt(s.camas_cap) }}</td>
-                        <td class="num"><strong>{{ fmtPct(s.ocupacion_pct) }}</strong></td>
-                        <td class="num">{{ fmtInt(s.area_m2) }}</td>
-                        <td class="num">{{ fmtInt(s.lotes_activos) }}</td>
-                        <td class="num">{{ s.wape_global_pct !== null && s.wape_global_pct !== undefined ? fmtPct(s.wape_global_pct) : '—' }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            } @else {
-              @if ((cr.por_producto || []).length === 0) {
-                <p class="u-empty-cell">Sin productos configurados en las sedes activas.</p>
-              } @else {
-                <div class="cluster-prod-list">
-                  @for (p of cr.por_producto || []; track p.producto) {
-                    <div class="cluster-prod-block">
-                      <div class="cluster-prod-head">
-                        <div class="cluster-prod-title">
-                          <strong>{{ p.producto }}</strong>
-                          @if (p.sedes_count > 1) {
-                            <span class="cluster-badge">Comparativa directa · {{ p.sedes_count }} sedes</span>
-                          } @else {
-                            <span class="cluster-badge muted">{{ p.sedes_count }} sede</span>
-                          }
-                        </div>
-                        <span class="tabular-nums cluster-prod-meta">
-                          {{ fmtInt(p.total_lotes) }} lotes · {{ fmtInt(p.total_plantas) }} pl
-                          @if (p.wape_promedio_pct !== null && p.wape_promedio_pct !== undefined) {
-                            · WAPE prom. {{ fmtPct(p.wape_promedio_pct) }}
-                          }
-                        </span>
-                      </div>
-                      <div class="apex-table-wrap">
-                        <table class="apex-table compact-tbl">
-                          <thead>
-                            <tr>
-                              <th>Sede</th><th>Finca</th><th>Ciclo</th><th>Unidad</th><th class="num">Lotes</th><th class="num">Plantas</th><th class="num">WAPE %</th><th class="num">α</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            @for (ps of p.sedes || []; track ps.codigo) {
-                              <tr>
-                                <td><strong>{{ ps.codigo }}</strong> · {{ ps.nombre }}</td>
-                                <td>{{ ps.finca_grupo }}</td>
-                                <td>{{ ps.tipo_ciclo }}</td>
-                                <td>{{ ps.unidad_produccion }}</td>
-                                <td class="num">{{ fmtInt(ps.lotes_activos) }}</td>
-                                <td class="num">{{ fmtInt(ps.plantas_activas) }}</td>
-                                <td class="num">{{ ps.wape_pct !== null && ps.wape_pct !== undefined ? fmtPct(ps.wape_pct) : '—' }}</td>
-                                <td class="num">{{ ps.alpha_calibrado !== null && ps.alpha_calibrado !== undefined ? ps.alpha_calibrado : '—' }}</td>
-                              </tr>
-                            }
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  }
-                </div>
-              }
-            }
-          </div>
-        }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
         <p class="u-err-msg">{{ errorMsg() }}</p>
@@ -582,7 +493,9 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 })
 export class DashboardSopComponent implements OnInit {
   readonly api = inject(SopApiService);
-  private readonly load$ = new Subject<{ horizonte: number; anio: string; temporada: string }>();
+  private readonly load$ = new Subject<{ horizonte: number; anio: string; temporada: string; especie?: string }>();
+  readonly especieFiltro = signal<string>('');
+  readonly especiesDisponibles = computed<string[]>(() => (this.data()?.filtros as any)?.especies_disponibles || []);
 
   readonly horizonte = signal(52);
   readonly vista = signal<'semanal' | 'mensual'>('semanal');
@@ -615,9 +528,6 @@ export class DashboardSopComponent implements OnInit {
   });
   readonly chartInitOpts = { renderer: 'svg' as const };
   readonly data = signal<M01DashboardResponse | null>(null);
-  readonly clusterResumen = signal<any>(null);
-  readonly clusterModo = signal<'sede' | 'producto'>('sede');
-  readonly apiSedesCount = computed(() => this.api.sedesDisponibles().length);
   readonly errorMsg = signal<string | null>(null);
 
   constructor() {
@@ -625,7 +535,7 @@ export class DashboardSopComponent implements OnInit {
       .pipe(
         switchMap((req) => {
           this.errorMsg.set(null);
-          return this.api.getM01Dashboard(req.horizonte, req.anio, req.temporada).pipe(
+          return this.api.getM01Dashboard(req.horizonte, req.anio, req.temporada, req.especie).pipe(
             catchError(() => {
               this.errorMsg.set('No se pudo cargar Resumen Ejecutivo. Verifica la conexión con el servidor.');
               return of(null);
@@ -644,10 +554,6 @@ export class DashboardSopComponent implements OnInit {
         }
         this.data.set(res);
       });
-    this.api.getClusterResumen().pipe(takeUntilDestroyed()).subscribe({
-      next: (r) => this.clusterResumen.set(r),
-      error: () => {},
-    });
   }
 
   colorFlor(flor: string): string {
@@ -1067,11 +973,16 @@ export class DashboardSopComponent implements OnInit {
     this.cargar(this.horizonte());
   }
 
+  onEspecieChange(e: string): void {
+    this.especieFiltro.set(e);
+    this.cargar(this.horizonte());
+  }
+
   cargar(h: number): void {
     this.horizonte.set(h);
     if (h <= 14 && this.anioFiltro()) {
       this.anioFiltro.set('');
     }
-    this.load$.next({ horizonte: h, anio: this.anioFiltro(), temporada: this.tempFiltro() });
+    this.load$.next({ horizonte: h, anio: this.anioFiltro(), temporada: this.tempFiltro(), especie: this.especieFiltro() });
   }
 }
