@@ -95,7 +95,10 @@ class EspecieCultivoConfig(Base):
     color_hex = Column(String(20), nullable=False, default="#3B82F6")
     tipo_ciclo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne"
     unidad_produccion = Column(String(30), nullable=False, default="tallos")  # "tallos" | "kg" | "manojos" | "ramos"
+    granularidad_curva = Column(String(20), nullable=False, default="diaria")  # "diaria" | "semanal"
     dias_preparacion_cama = Column(Integer, nullable=False, default=3)
+    temp_base_gdd = Column(Float, nullable=False, default=10.0)
+    pct_fase_vegetativa = Column(Float, nullable=False, default=0.62)
     activa = Column(Boolean, nullable=False, default=True)
 
     # Factores de Conversión y Densidades Agronómicas

@@ -53,9 +53,9 @@ def obtener_serie_clima_gdd(db: Optional[Session] = None, sede_id: str = "CH") -
     - 'normal_by_woy': dict[int -> float] con promedio histórico por semana del año.
     - 'gdd_global_avg': float con el promedio general.
     """
-    global _CACHE_CLIMA_SERIES
-    if _CACHE_CLIMA_SERIES and _CACHE_CLIMA_SERIES.get("sede_id") == sede_id:
-        return _CACHE_CLIMA_SERIES
+    sede_key = str(sede_id or "CH").strip().upper()
+    if sede_key in _CACHE_CLIMA_SERIES:
+        return _CACHE_CLIMA_SERIES[sede_key]
 
     close_after = False
     if db is None:
@@ -110,7 +110,7 @@ def obtener_serie_clima_gdd(db: Optional[Session] = None, sede_id: str = "CH") -
             "min_fecha": min(lookup.keys()) if lookup else date(2025, 5, 1),
             "max_fecha": max(lookup.keys()) if lookup else date(2026, 12, 31)
         }
-        _CACHE_CLIMA_SERIES = res
+        _CACHE_CLIMA_SERIES[sede_key] = res
         return res
     finally:
         if close_after:
@@ -160,9 +160,9 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
     diferenciando Fase Vegetativa (siembra -> desbotone) y Fase Reproductiva (desbotone -> inicio corte).
     Aplica respaldo jerárquico por Tipo de Flor si la variedad tiene menos de 5 ciclos válidos.
     """
-    global _CACHE_GDD_REQUERIMIENTOS
-    if _CACHE_GDD_REQUERIMIENTOS and _CACHE_GDD_REQUERIMIENTOS.get("sede_id") == sede_id:
-        return _CACHE_GDD_REQUERIMIENTOS
+    sede_key = str(sede_id or "CH").strip().upper()
+    if sede_key in _CACHE_GDD_REQUERIMIENTOS:
+        return _CACHE_GDD_REQUERIMIENTOS[sede_key]
 
     close_after = False
     if db is None:
@@ -180,10 +180,20 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
         """)
         df_curvas = pd.read_sql(sql_curvas, db.bind)
 
-        # Mapeo de variedades a flor
+        # Mapeo de variedades a flor y proporción vegetativa por especie
         sql_var = text("SELECT nombre, flor, dia_inicio, corte_luz, dias_ciclo FROM variedades;")
         df_var = pd.read_sql(sql_var, db.bind)
         var_to_flor = {str(r['nombre']).strip().lower(): str(r['flor']).strip().capitalize() for _, r in df_var.iterrows()}
+
+        pct_veg_por_flor: Dict[str, float] = {}
+        try:
+            esp_rows = db.execute(text("SELECT nombre, pct_fase_vegetativa FROM especies_cultivo_config;")).fetchall()
+            for er in esp_rows:
+                nom_f = str(er[0] or "").strip().lower()
+                if nom_f and er[1] is not None:
+                    pct_veg_por_flor[nom_f] = max(0.05, min(0.95, float(er[1])))
+        except Exception:
+            pass
 
         # 2. Integrar GDD para cada ciclo histórico
         records = []
@@ -219,11 +229,13 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
                 dias_veg = (fd - fs).days
                 dias_rep = (fp - fd).days
             else:
-                # Proporción fisiológica estándar de crisantemo en Chía (~62% vegetativo, ~38% reproductivo)
-                gdd_veg = gdd_tot * 0.62
-                gdd_rep = gdd_tot * 0.38
+                # Proporción fisiológica configurable por especie en EspecieCultivoConfig (default 0.62)
+                pct_veg = pct_veg_por_flor.get(fl.lower(), 0.62)
+                pct_rep = 1.0 - pct_veg
+                gdd_veg = gdd_tot * pct_veg
+                gdd_rep = gdd_tot * pct_rep
                 d_tot = (fp - fs).days
-                dias_veg = int(round(d_tot * 0.62))
+                dias_veg = int(round(d_tot * pct_veg))
                 dias_rep = d_tot - dias_veg
 
             records.append({
@@ -300,7 +312,7 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
             "global": global_fallback,
             "fecha_calculo": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
-        _CACHE_GDD_REQUERIMIENTOS = resultado
+        _CACHE_GDD_REQUERIMIENTOS[sede_key] = resultado
         return resultado
     finally:
         if close_after:
