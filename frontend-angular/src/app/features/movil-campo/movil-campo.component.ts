@@ -198,6 +198,7 @@ import { ToastService } from '../../shared/toast/toast.service';
   styles: [`
     :host { display: block; min-height: 100dvh; background: var(--bg-app); color: var(--text-main); }
     .mv-shell { width: 100%; max-width: 960px; margin: 0 auto; padding: 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; min-height: 100dvh; }
+    .mv-shell > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
     .mv-header {
       display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
       padding: 10px 12px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border-subtle); box-sizing: border-box;
