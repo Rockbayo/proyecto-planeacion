@@ -130,7 +130,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           <!-- Lista de Tanques & Orden de Campo -->
           <div class="apex-card">
             <div class="sec-head"><h3>Tanques Programados ({{ tanques().length }})</h3></div>
-            <div class="apex-table-wrap mp-tbl-wrap">
+            <div class="apex-table-wrap mp-tbl-wrap mp-tbl-tanques">
               <table class="apex-table compact-tbl">
                 <thead>
                   <tr><th>Fecha/Hora</th><th>Bloque</th><th>Mezcla &amp; Dosis</th><th class="num">Agua</th><th>Re-entrada</th><th>Estado</th><th>Acciones</th></tr>
@@ -238,7 +238,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 
           <div class="apex-card">
             <div class="sec-head"><h3>Histórico de Incidencia por Bloque</h3></div>
-            <div class="apex-table-wrap mp-tbl-wrap">
+            <div class="apex-table-wrap mp-tbl-wrap mp-tbl-tanques">
               <table class="apex-table compact-tbl">
                 <thead>
                   <tr><th>Fecha</th><th>Bloque</th><th class="num">Edad</th><th class="num">% Trips</th><th class="num">% RB</th><th class="num">% BOT</th><th>Estadio</th></tr>
@@ -380,8 +380,9 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     }
     .lru-box { margin-bottom: 8px; padding: 8px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 5px; small { font-size: 11px; color: var(--text-secondary); font-weight: 600; } }
     .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
-    .mp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 240px; overflow: auto; margin-top: 4px; }
-    .mp-tbl-tall { max-height: calc(100dvh - 268px); }
+    .mp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 200px; overflow: auto; margin-top: 4px; }
+    .mp-tbl-tanques { max-height: calc(100dvh - 395px); }
+    .mp-tbl-tall { max-height: calc(100dvh - 275px); }
     .prod-line { font-size: 11.5px; line-height: 1.4; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .frac-pill {
       display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
