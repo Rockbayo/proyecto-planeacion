@@ -322,7 +322,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
           </div>
         </div>
 
-        <!-- Sub-barra Contextual de Dominio & Título -->
+        <!-- Franja Contextual de Título -->
         <div class="tp-context-bar">
           <div class="tp-context-inner">
             <div class="topbar-title-wrap">
@@ -332,15 +332,6 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
                 <p class="topbar-sub">{{ activeMeta().subtitle }}</p>
               }
             </div>
-            @if (activeDomainItems().length > 1) {
-              <nav class="tp-subnav" aria-label="Módulos del dominio activo">
-                @for (sub of activeDomainItems(); track sub.path) {
-                  <a [routerLink]="sub.route" routerLinkActive="active" class="tp-subnav-link">
-                    {{ sub.label }}
-                  </a>
-                }
-              </nav>
-            }
           </div>
         </div>
 
