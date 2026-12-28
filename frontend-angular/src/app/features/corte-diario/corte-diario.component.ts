@@ -238,6 +238,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <span class="apex-toggle-lbl">Edición</span>
                   </label>
                   @if (tempEditMode()) {
+                    <button type="button" class="apex-btn" [disabled]="saving()" (click)="agregarTemporada()">+ Nueva</button>
                     <button type="button" class="apex-btn" [disabled]="saving()" (click)="restaurarTemporadas()">Restaurar</button>
                     <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarTemporadas()">Guardar</button>
                   }
@@ -246,10 +247,10 @@ import { ToastService } from '../../shared/toast/toast.service';
               <div class="apex-table-wrap temp-scroll">
                 <table class="apex-table compact-tbl">
                   <thead>
-                    <tr><th>Temporada</th><th>Flor</th><th>Inicio</th><th>Fin</th><th class="dom-col">Dom.</th></tr>
+                    <tr><th>Temporada</th><th>Flor</th><th>Inicio</th><th>Fin</th><th class="dom-col">Dom.</th>@if (tempEditMode()) { <th></th> }</tr>
                   </thead>
                   <tbody>
-                    @for (t of temporadasEdit(); track t['Temporada'] + '|' + $index) {
+                    @for (t of temporadasEdit(); track $index) {
                       <tr>
                         @if (tempEditMode()) {
                           <td><input type="text" class="apex-cell-input" [(ngModel)]="t['Temporada']" style="width: 118px; font-weight: 600;" /></td>
@@ -264,6 +265,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                           <td><input type="number" class="apex-cell-input" [(ngModel)]="t['Semana Inicio']" style="width: 78px;" /></td>
                           <td><input type="number" class="apex-cell-input" [(ngModel)]="t['Semana Fin']" style="width: 78px;" /></td>
                           <td class="dom-col"><input type="checkbox" [(ngModel)]="t['Domingo Activo']" /></td>
+                          <td><button type="button" class="apex-btn" title="Eliminar temporada" (click)="eliminarTemporada($index)">✕</button></td>
                         } @else {
                           <td><strong>{{ t['Temporada'] }}</strong></td>
                           <td>{{ t['Flor'] || 'Todas' }}</td>
@@ -487,6 +489,25 @@ export class CorteDiarioComponent implements OnInit {
     if (autoClear) {
       this.msgTimer = setTimeout(() => this.msg.set(''), 3500);
     }
+  }
+
+  agregarTemporada(): void {
+    const cur = this.temporadasEdit();
+    this.temporadasEdit.set([
+      ...cur,
+      {
+        Temporada: 'Nueva Temporada',
+        Flor: 'Todas',
+        'Semana Inicio': 202701,
+        'Semana Fin': 202702,
+        'Domingo Activo': false,
+      },
+    ]);
+  }
+
+  eliminarTemporada(idx: number): void {
+    const cur = this.temporadasEdit();
+    this.temporadasEdit.set(cur.filter((_, i) => i !== idx));
   }
 
   guardarTemporadas(): void {
