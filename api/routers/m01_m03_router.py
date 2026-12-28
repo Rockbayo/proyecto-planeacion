@@ -1757,6 +1757,7 @@ def post_m03_whatif_simular(payload: dict = Body(default={}), db: Session = Depe
             variedad_resiembra=str(payload.get("variedad_resiembra") or ""),
             siembra_ids=payload.get("siembra_ids") or None,
             semana_pedido=str(payload.get("semana_pedido") or ""),
+            semana_pedido_hasta=str(payload.get("semana_pedido_hasta") or ""),
             camas_descarte=float(payload.get("camas_descarte") or 0.0),
             esquejes_descarte=int(payload.get("esquejes_descarte") or 0),
         ))

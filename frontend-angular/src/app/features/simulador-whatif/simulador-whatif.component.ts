@@ -227,19 +227,41 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <input type="text" list="sim-vars-list" [(ngModel)]="arrVarResiembra" (ngModelChange)="simular()" placeholder="Misma u otra" />
               </label>
             } @else {
+              <div class="arr-subfilters">
+                <label class="ctrl-fld">
+                  <div class="ctrl-lbl"><span>Desde Semana</span></div>
+                  <select [(ngModel)]="nsSemanaPedido" (ngModelChange)="simular()">
+                    <option value="">Sem. actual</option>
+                    @for (s of opciones()?.semanas_horizonte || []; track s) {
+                      <option [value]="s">S{{ s }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="ctrl-fld">
+                  <div class="ctrl-lbl"><span>Hasta (opc.)</span></div>
+                  <select [(ngModel)]="nsSemanaHasta" (ngModelChange)="simular()">
+                    <option value="">Solo 1 sem.</option>
+                    @for (s of opciones()?.semanas_horizonte || []; track s) {
+                      <option [value]="s">S{{ s }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+
               <label class="ctrl-fld">
-                <div class="ctrl-lbl"><span>Semana Pedido / Siembra (Tramo 2)</span></div>
-                <input type="text" [(ngModel)]="nsSemanaPedido" (ngModelChange)="simular()" placeholder="Ej. 202710" />
+                <div class="ctrl-lbl"><span>Variedad a no sembrar</span></div>
+                <select [(ngModel)]="nsVariedad" (ngModelChange)="simular()">
+                  <option value="">Selecciona variedad...</option>
+                  @for (v of opciones()?.variedades || []; track v.nombre) {
+                    <option [value]="v.nombre">{{ v.nombre }} · {{ v.flor }} {{ v.color }}</option>
+                  }
+                </select>
               </label>
 
               <label class="ctrl-fld">
-                <div class="ctrl-lbl"><span>Variedad / Flor a descartar</span></div>
-                <input type="text" list="sim-vars-list" [(ngModel)]="nsVariedad" (ngModelChange)="simular()" placeholder="Ej. Phoenix Eagle" />
-              </label>
-
-              <label class="ctrl-fld">
-                <div class="ctrl-lbl"><span>Camas a descartar (no sembrar)</span><strong>{{ nsCamas }}</strong></div>
+                <div class="ctrl-lbl"><span>Camas/sem a descartar</span><strong>{{ nsCamas === 0 && nsVariedad ? 'Auto (100% var.)' : nsCamas }}</strong></div>
                 <input type="number" min="0" max="500" step="1" [(ngModel)]="nsCamas" (ngModelChange)="simular()" />
+                <small>Deja en 0 para simular no sembrar toda la participación de esa variedad.</small>
               </label>
 
               <label class="ctrl-fld">
@@ -481,6 +503,7 @@ export class SimuladorWhatIfComponent implements OnInit {
   arrVarResiembra = '';
 
   nsSemanaPedido = '';
+  nsSemanaHasta = '';
   nsVariedad = '';
   nsCamas = 0;
   nsEsquejes = 0;
@@ -538,6 +561,7 @@ export class SimuladorWhatIfComponent implements OnInit {
           variedad_resiembra: this.arrVarResiembra,
           siembra_ids: this.selectedSiembraIds(),
           semana_pedido: this.nsSemanaPedido,
+          semana_pedido_hasta: this.nsSemanaHasta,
           camas_descarte: this.nsCamas,
           esquejes_descarte: this.nsEsquejes,
         }).pipe(

@@ -209,6 +209,15 @@ def obtener_opciones_whatif(db: Session) -> dict[str, Any]:
     except Exception:
         pass
 
+    from datetime import date, timedelta
+    hoy = date.today()
+    sems_hz: list[str] = []
+    for w in range(0, 26):
+        iso_w = (hoy + timedelta(weeks=w)).isocalendar()
+        s_w = f"{iso_w[0]}{iso_w[1]:02d}"
+        if s_w not in sems_hz:
+            sems_hz.append(s_w)
+
     return {
         "contexto_sede": {
             "tipo_cultivo": ctx["tipo_cultivo"],
@@ -223,6 +232,7 @@ def obtener_opciones_whatif(db: Session) -> dict[str, Any]:
         "variedades": variedades,
         "mva_participaciones": mva_participaciones,
         "bloques": bloques,
+        "semanas_horizonte": sems_hz,
         "siembras_activas": obtener_siembras_activas_whatif(db),
     }
 
@@ -299,6 +309,7 @@ def ejecutar_simulacion_whatif(
     siembra_ids: Optional[list[int]] = None,
     # Modo 4: No Siembra / Descarte de Material Pedido (Tramo 2)
     semana_pedido: str = "",
+    semana_pedido_hasta: str = "",
     camas_descarte: float = 0.0,
     esquejes_descarte: int = 0,
 ) -> dict[str, Any]:
@@ -562,25 +573,68 @@ def ejecutar_simulacion_whatif(
         elif esq_desc <= 0 and c_desc > 0:
             esq_desc = int(round(c_desc * f_ns["esquejes_cama"]))
 
+        auto_var = False
+        if c_desc <= 0.0 and esq_desc <= 0 and str(variedad or "").strip():
+            auto_var = True
+            from app.models.models import EstadoSiembra, Siembra, Variedad
+            tot_act = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).count()
+            var_act = (
+                db.query(Siembra)
+                .join(Variedad, Siembra.variedad_id == Variedad.id)
+                .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION, Variedad.nombre.ilike(f"%{str(variedad).strip()}%"))
+                .count()
+            )
+            share = (var_act / tot_act) if tot_act > 0 and var_act > 0 else 0.05
+            ciclo_sem_est = max(4, int(round(f_ns["dias_ciclo"] / 7.0)))
+            camas_finca = sum(1 for _ in db.query(Siembra.id).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()) or 200
+            c_desc = max(1.0, round((camas_finca * share) / ciclo_sem_est, 1))
+            esq_desc = int(round(c_desc * f_ns["esquejes_cama"]))
+
         sem_ped_norm = str(semana_pedido or "").strip().upper().lstrip("S")
-        ped_idx = next((i for i, s in enumerate(cols_ok) if str(s) >= sem_ped_norm), 0) if sem_ped_norm else 0
+        sem_hasta_norm = str(semana_pedido_hasta or "").strip().upper().lstrip("S")
+        if sem_ped_norm and sem_hasta_norm and sem_hasta_norm >= sem_ped_norm:
+            ped_indices = [i for i, s in enumerate(cols_ok) if sem_ped_norm <= str(s) <= sem_hasta_norm]
+            if not ped_indices:
+                ped_indices = [next((i for i, s in enumerate(cols_ok) if str(s) >= sem_ped_norm), 0)]
+        else:
+            ped_indices = [next((i for i, s in enumerate(cols_ok) if str(s) >= sem_ped_norm), 0) if sem_ped_norm else 0]
+
         ciclo_sem = max(4, int(round(f_ns["dias_ciclo"] / 7.0)))
-        cos_idx = ped_idx + ciclo_sem
-        sem_cos_lbl = f"S{cols_ok[cos_idx]}" if 0 <= cos_idx < n else None
-        tot_desc_tallos = c_desc * f_ns["tallos_cama"]
+        tot_desc_tallos_sem = c_desc * f_ns["tallos_cama"]
         recorte_ns = 0.0
-        for offset, w in ((-1, 0.25), (0, 0.50), (1, 0.25)):
-            j = cos_idx + offset
-            if 0 <= j < n:
-                cut = min(sim_ofertas[j], tot_desc_tallos * w)
-                sim_ofertas[j] = max(0.0, sim_ofertas[j] - cut)
-                recorte_ns += cut
+        cos_indices: list[int] = []
+        for p_idx in ped_indices:
+            c_idx = p_idx + ciclo_sem
+            cos_indices.append(c_idx)
+            for offset, w in ((-1, 0.25), (0, 0.50), (1, 0.25)):
+                j = c_idx + offset
+                if 0 <= j < n:
+                    cut = min(sim_ofertas[j], tot_desc_tallos_sem * w)
+                    sim_ofertas[j] = max(0.0, sim_ofertas[j] - cut)
+                    recorte_ns += cut
+
+        num_sems_ns = max(1, len(ped_indices))
+        first_cos = min(cos_indices) if cos_indices else None
+        last_cos = max(cos_indices) if cos_indices else None
+        if first_cos is not None and 0 <= first_cos < n:
+            if last_cos is not None and last_cos != first_cos and 0 <= last_cos < n:
+                sem_cos_lbl = f"S{cols_ok[first_cos]}–S{cols_ok[last_cos]}"
+            else:
+                sem_cos_lbl = f"S{cols_ok[first_cos]}"
+        else:
+            sem_cos_lbl = None
+
+        sem_ped_lbl = f"S{cols_ok[ped_indices[0]]}" if cols_ok else (f"S{sem_ped_norm}" if sem_ped_norm else "")
+        if len(ped_indices) > 1 and cols_ok:
+            sem_ped_lbl = f"S{cols_ok[ped_indices[0]]}–S{cols_ok[ped_indices[-1]]}"
 
         no_siembra_resumen = {
-            "semana_pedido": f"S{cols_ok[ped_idx]}" if cols_ok else (f"S{sem_ped_norm}" if sem_ped_norm else ""),
+            "semana_pedido": sem_ped_lbl,
             "variedad": f_ns["nombre"] or variedad or "TODAS",
-            "camas_liberadas": round(c_desc, 1),
-            "esquejes_descartados": esq_desc,
+            "camas_liberadas": round(c_desc * num_sems_ns, 1),
+            "esquejes_descartados": esq_desc * num_sems_ns,
+            "auto_estimado_variedad": auto_var,
+            "semanas_afectadas": num_sems_ns,
             "semana_cosecha_impactada": sem_cos_lbl,
             "impacto_tallos": round(recorte_ns, 0),
         }
