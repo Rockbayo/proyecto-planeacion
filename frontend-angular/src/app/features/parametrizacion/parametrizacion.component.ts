@@ -191,9 +191,19 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <option value="kg">Kg</option>
                     <option value="manojos">Manojos</option>
                     <option value="ramos">Ramos</option>
+                    <option value="vainas">Vainas</option>
+                  </select>
+                </label>
+                <label class="fld">
+                  <span>Granularidad Curva</span>
+                  <select [(ngModel)]="cultivoEdit.granularidad_curva">
+                    <option value="diaria">Diaria</option>
+                    <option value="semanal">Semanal</option>
                   </select>
                 </label>
                 <label class="fld"><span>Días Prep. Cama</span><input type="number" min="0" [(ngModel)]="cultivoEdit.dias_preparacion_cama" /></label>
+                <label class="fld"><span>Temp. Base GDD (°C)</span><input type="number" step="0.5" min="0" max="30" [(ngModel)]="cultivoEdit.temp_base_gdd" /></label>
+                <label class="fld"><span>% Fase Vegetativa</span><input type="number" step="0.01" min="0.05" max="0.95" [(ngModel)]="cultivoEdit.pct_fase_vegetativa" /></label>
                 <label class="fld"><span>Densidad Estándar (esq/cama)</span><input type="number" [(ngModel)]="cultivoEdit.densidad_estandar" /></label>
                 <label class="fld"><span>Densidad Real Plantas</span><input type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_plantas" /></label>
                 <label class="fld"><span>Densidad Real Esquejes</span><input type="number" [(ngModel)]="cultivoEdit.densidad_ponderada_esquejes" /></label>
@@ -389,6 +399,60 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <label class="fld"><span>Capacidad Techo Buffer (%)</span><input type="number" [(ngModel)]="sede.capacidad_techo_pct" /></label>
               </div>
               </fieldset>
+            </div>
+          </div>
+
+          <div class="apex-card auto-card">
+            <div class="cat-head" style="margin-bottom: 8px;">
+              <div>
+                <h3 class="card-title">Eventos Programados de Capacidad (Altas / Bajas)</h3>
+                <p class="card-sub u-mb-0">Ampliaciones o reducciones programadas por semana ISO y bloque para esta sede</p>
+              </div>
+            </div>
+            <div class="geo-row" style="margin-bottom: 10px;">
+              <label class="fld"><span>Semana (YYYYWW)</span><input type="number" placeholder="202710" [(ngModel)]="newEventoCap.semana_inicio" /></label>
+              <label class="fld"><span>Bloque</span><input type="text" placeholder="03 / GENERAL" [(ngModel)]="newEventoCap.bloque" /></label>
+              <label class="fld">
+                <span>Tipo</span>
+                <select [(ngModel)]="newEventoCap.tipo_evento">
+                  <option value="alta">Alta (+ capacidad)</option>
+                  <option value="baja">Baja (- capacidad)</option>
+                </select>
+              </label>
+              <label class="fld"><span>Delta Camas</span><input type="number" min="0" step="1" [(ngModel)]="newEventoCap.delta_camas" /></label>
+              <label class="fld"><span>Delta Área (m²)</span><input type="number" min="0" step="1" [(ngModel)]="newEventoCap.delta_area_m2" /></label>
+              <label class="fld"><span>Motivo</span><input type="text" placeholder="Ampliación / Baja" [(ngModel)]="newEventoCap.motivo" /></label>
+              <button type="button" class="apex-btn primary" style="height:32px; align-self:end;" [disabled]="saving()" (click)="agregarEventoCapacidad()">+ Agregar Evento</button>
+            </div>
+            <div class="apex-table-wrap">
+              <table class="apex-table compact-tbl">
+                <thead>
+                  <tr>
+                    <th>Semana</th>
+                    <th>Bloque</th>
+                    <th>Tipo</th>
+                    <th class="num">Δ Camas</th>
+                    <th class="num">Δ Área (m²)</th>
+                    <th>Motivo</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (ev of eventosCapacidad(); track ev.id) {
+                    <tr>
+                      <td class="apex-meta-cell">S{{ ev.semana_inicio }}</td>
+                      <td>{{ ev.bloque }}</td>
+                      <td><span class="badge" [class.ok]="ev.tipo_evento === 'alta'" [class.warn]="ev.tipo_evento === 'baja'">{{ ev.tipo_evento === 'alta' ? 'ALTA' : 'BAJA' }}</span></td>
+                      <td class="num">{{ ev.tipo_evento === 'alta' ? '+' : '-' }}{{ fmtInt(ev.delta_camas) }}</td>
+                      <td class="num">{{ ev.tipo_evento === 'alta' ? '+' : '-' }}{{ fmtInt(ev.delta_area_m2) }}</td>
+                      <td>{{ ev.motivo || '-' }}</td>
+                      <td class="num"><button type="button" class="apex-btn danger" (click)="eliminarEventoCapacidad(ev.id)">Eliminar</button></td>
+                    </tr>
+                  } @empty {
+                    <tr class="empty-row"><td colspan="7" class="empty-tbl-cell">Sin eventos programados adicionales en esta sede.</td></tr>
+                  }
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -698,6 +762,10 @@ export class ParametrizacionComponent implements OnInit {
   readonly uploadMsg = signal('');
   readonly uploadErr = signal(false);
   readonly fuentesIngesta = signal<any[]>([]);
+  readonly eventosCapacidad = signal<any[]>([]);
+  newEventoCap: { semana_inicio: number; bloque: string; tipo_evento: 'alta' | 'baja'; delta_camas: number; delta_area_m2: number; motivo: string } = {
+    semana_inicio: 202710, bloque: 'GENERAL', tipo_evento: 'alta', delta_camas: 0, delta_area_m2: 0, motivo: '',
+  };
 
   brand: any = {};
   sede: any = {};
@@ -777,6 +845,7 @@ export class ParametrizacionComponent implements OnInit {
           next: (r) => this.fuentesIngesta.set(r?.fuentes || []),
           error: () => {},
         });
+        this.cargarEventosCapacidad();
       });
   }
 
@@ -896,11 +965,47 @@ export class ParametrizacionComponent implements OnInit {
 
   nuevoCultivo(): void {
     this.cultivoEdit = {
-      nombre: '', color_hex: '#2563EB', activa: true,
+      nombre: '', color_hex: '#2563EB', tipo_ciclo: 'ciclo_corto', unidad_produccion: 'tallos',
+      granularidad_curva: 'diaria', dias_preparacion_cama: 3, temp_base_gdd: 10.0, pct_fase_vegetativa: 0.62,
+      activa: true,
       densidad_estandar: 5200, densidad_ponderada_plantas: 4639, densidad_ponderada_esquejes: 4871,
       cavidades_por_bandeja: 112, bandejas_por_cama: 46, dias_ciclo: 84, semanas_a_cosecha: 11,
       dia_pico: 70, dias_desbotone: 35, semanas_enraizamiento: 3, alpha_calibrado: 1.0,
     };
+  }
+
+  cargarEventosCapacidad(): void {
+    this.api.getEventosCapacidadParam().subscribe({
+      next: (r) => this.eventosCapacidad.set(Array.isArray(r?.eventos) ? r.eventos : []),
+      error: () => this.eventosCapacidad.set([]),
+    });
+  }
+
+  agregarEventoCapacidad(): void {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.api.guardarEventoCapacidadParam(this.newEventoCap).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.toast('Evento de capacidad guardado');
+        this.newEventoCap = { semana_inicio: 202710, bloque: 'GENERAL', tipo_evento: 'alta', delta_camas: 0, delta_area_m2: 0, motivo: '' };
+        this.cargarEventosCapacidad();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast(err?.error?.detail || 'Error guardando evento de capacidad', true);
+      },
+    });
+  }
+
+  eliminarEventoCapacidad(id: number): void {
+    this.api.eliminarEventoCapacidadParam(id).subscribe({
+      next: () => {
+        this.toast('Evento eliminado');
+        this.cargarEventosCapacidad();
+      },
+      error: () => this.toast('Error eliminando evento', true),
+    });
   }
 
   isDirty(sec: 'identidad' | 'infra' | 'mano' | 'gobernanza'): boolean {

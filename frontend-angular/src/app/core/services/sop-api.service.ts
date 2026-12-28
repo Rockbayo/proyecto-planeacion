@@ -572,6 +572,18 @@ export class SopApiService {
     return this.http.delete<any>(`${this.baseUrl}/parametrizacion/cultivo/${cultivoId}`);
   }
 
+  getEventosCapacidadParam(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/parametrizacion/eventos-capacidad`);
+  }
+
+  guardarEventoCapacidadParam(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/eventos-capacidad`, payload);
+  }
+
+  eliminarEventoCapacidadParam(eventoId: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/parametrizacion/eventos-capacidad/${eventoId}`);
+  }
+
   crearSedeParam(payload: Record<string, any>): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/sedes`, payload);
   }
