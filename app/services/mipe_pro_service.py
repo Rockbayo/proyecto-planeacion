@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 import io
 import json
 import re
+import threading
 from typing import Any, Optional
 
 import pandas as pd
@@ -28,74 +29,88 @@ _CAMPOS_EXTRA_MIPE = {
 }
 
 
-def ensure_mipe_pro_tables(db: Session) -> None:
-    """Crea tablas MIPE Pro y amplía campo_aspersion_mipe de forma idempotente."""
-    ensure_campo_suite_tables(db)
-    cols = {
-        r[1]
-        for r in db.execute(text("PRAGMA table_info(campo_aspersion_mipe);")).fetchall()
-    }
-    for col_name, col_def in _CAMPOS_EXTRA_MIPE.items():
-        if col_name not in cols:
-            db.execute(text(f"ALTER TABLE campo_aspersion_mipe ADD COLUMN {col_name} {col_def};"))
+_MIPE_DDL_LOCK = threading.Lock()
+_MIPE_DDL_DONE: set[str] = set()
 
-    db.execute(text("""
-        CREATE TABLE IF NOT EXISTS mipe_productos_catalogo (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            sede_id VARCHAR(20) NOT NULL DEFAULT 'CH',
-            tipo_producto VARCHAR(40) NOT NULL DEFAULT 'INSECTICIDA',
-            producto_comercial VARCHAR(160) NOT NULL,
-            casa_comercial VARCHAR(120) DEFAULT '',
-            ingrediente_activo VARCHAR(160) DEFAULT '',
-            formulacion VARCHAR(60) DEFAULT '',
-            densidad_g_cc REAL NOT NULL DEFAULT 1.0,
-            dosis_litro REAL NOT NULL DEFAULT 0.0,
-            dosis_cama REAL NOT NULL DEFAULT 0.0,
-            unidad_dosis VARCHAR(20) DEFAULT 'cc/L',
-            frac_irac VARCHAR(40) DEFAULT '',
-            registro_ica VARCHAR(60) DEFAULT '',
-            cultivos_registrados TEXT DEFAULT '',
-            blancos_biologicos TEXT DEFAULT '',
-            categoria_toxicologica VARCHAR(16) DEFAULT 'III',
-            periodo_reentrada_horas REAL NOT NULL DEFAULT 4.0,
-            activo INTEGER NOT NULL DEFAULT 1,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-    """))
-    db.execute(text("""
-        CREATE TABLE IF NOT EXISTS mipe_rotacion_matriz (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            sede_id VARCHAR(20) NOT NULL DEFAULT 'CH',
-            semana_cultivo INTEGER NOT NULL DEFAULT 1,
-            blanco_plaga VARCHAR(100) NOT NULL,
-            estadio VARCHAR(60) DEFAULT '',
-            producto_sugerido VARCHAR(160) NOT NULL,
-            producto_alternativo VARCHAR(160) DEFAULT '',
-            frac_irac VARCHAR(40) DEFAULT '',
-            metodo VARCHAR(60) DEFAULT 'Foliar',
-            observaciones TEXT DEFAULT '',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-    """))
-    db.execute(text("""
-        CREATE TABLE IF NOT EXISTS mipe_monitoreo_incidencia (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            sede_id VARCHAR(20) NOT NULL DEFAULT 'CH',
-            fecha VARCHAR(20) NOT NULL,
-            semana_monitoreo VARCHAR(16) NOT NULL,
-            bloque VARCHAR(20) NOT NULL,
-            semana_cultivo INTEGER NOT NULL DEFAULT 1,
-            num_camas INTEGER NOT NULL DEFAULT 0,
-            pct_trips REAL NOT NULL DEFAULT 0.0,
-            pct_rb REAL NOT NULL DEFAULT 0.0,
-            pct_bot REAL NOT NULL DEFAULT 0.0,
-            estadio_predominante VARCHAR(60) DEFAULT '',
-            observaciones TEXT DEFAULT '',
-            registrado_por VARCHAR(80) DEFAULT '',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-    """))
-    db.commit()
+
+def ensure_mipe_pro_tables(db: Session) -> None:
+    """Crea tablas MIPE Pro y amplía campo_aspersion_mipe de forma idempotente y thread-safe."""
+    bind_key = str(getattr(db.get_bind(), "url", "default"))
+    if bind_key in _MIPE_DDL_DONE:
+        return
+    with _MIPE_DDL_LOCK:
+        if bind_key in _MIPE_DDL_DONE:
+            return
+        ensure_campo_suite_tables(db)
+        cols = {
+            r[1]
+            for r in db.execute(text("PRAGMA table_info(campo_aspersion_mipe);")).fetchall()
+        }
+        for col_name, col_def in _CAMPOS_EXTRA_MIPE.items():
+            if col_name not in cols:
+                try:
+                    db.execute(text(f"ALTER TABLE campo_aspersion_mipe ADD COLUMN {col_name} {col_def};"))
+                except Exception:
+                    pass
+
+        db.execute(text("""
+            CREATE TABLE IF NOT EXISTS mipe_productos_catalogo (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sede_id VARCHAR(20) NOT NULL DEFAULT 'CH',
+                tipo_producto VARCHAR(40) NOT NULL DEFAULT 'INSECTICIDA',
+                producto_comercial VARCHAR(160) NOT NULL,
+                casa_comercial VARCHAR(120) DEFAULT '',
+                ingrediente_activo VARCHAR(160) DEFAULT '',
+                formulacion VARCHAR(60) DEFAULT '',
+                densidad_g_cc REAL NOT NULL DEFAULT 1.0,
+                dosis_litro REAL NOT NULL DEFAULT 0.0,
+                dosis_cama REAL NOT NULL DEFAULT 0.0,
+                unidad_dosis VARCHAR(20) DEFAULT 'cc/L',
+                frac_irac VARCHAR(40) DEFAULT '',
+                registro_ica VARCHAR(60) DEFAULT '',
+                cultivos_registrados TEXT DEFAULT '',
+                blancos_biologicos TEXT DEFAULT '',
+                categoria_toxicologica VARCHAR(16) DEFAULT 'III',
+                periodo_reentrada_horas REAL NOT NULL DEFAULT 4.0,
+                activo INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """))
+        db.execute(text("""
+            CREATE TABLE IF NOT EXISTS mipe_rotacion_matriz (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sede_id VARCHAR(20) NOT NULL DEFAULT 'CH',
+                semana_cultivo INTEGER NOT NULL DEFAULT 1,
+                blanco_plaga VARCHAR(100) NOT NULL,
+                estadio VARCHAR(60) DEFAULT '',
+                producto_sugerido VARCHAR(160) NOT NULL,
+                producto_alternativo VARCHAR(160) DEFAULT '',
+                frac_irac VARCHAR(40) DEFAULT '',
+                metodo VARCHAR(60) DEFAULT 'Foliar',
+                observaciones TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """))
+        db.execute(text("""
+            CREATE TABLE IF NOT EXISTS mipe_monitoreo_incidencia (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sede_id VARCHAR(20) NOT NULL DEFAULT 'CH',
+                fecha VARCHAR(20) NOT NULL,
+                semana_monitoreo VARCHAR(16) NOT NULL,
+                bloque VARCHAR(20) NOT NULL,
+                semana_cultivo INTEGER NOT NULL DEFAULT 1,
+                num_camas INTEGER NOT NULL DEFAULT 0,
+                pct_trips REAL NOT NULL DEFAULT 0.0,
+                pct_rb REAL NOT NULL DEFAULT 0.0,
+                pct_bot REAL NOT NULL DEFAULT 0.0,
+                estadio_predominante VARCHAR(60) DEFAULT '',
+                observaciones TEXT DEFAULT '',
+                registrado_por VARCHAR(80) DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """))
+        db.commit()
+        _MIPE_DDL_DONE.add(bind_key)
 
 
 def _to_float(val: Any, default: float = 0.0) -> float:
@@ -276,48 +291,64 @@ def importar_catalogo_archivo(db: Session, filename: str, content: bytes, sede_i
         for r in rows:
             if not isinstance(r, dict):
                 continue
-            prod = str(r.get("producto_comercial") or r.get("producto") or r.get("nombre") or "").strip()
+            rn = {str(k).replace("\xa0", " ").strip().upper(): v for k, v in r.items()}
+            prod = str(
+                rn.get("PRODUCTO_COMERCIAL")
+                or rn.get("PRODUCTO (NOMBRE COMERCIAL)")
+                or rn.get("PRODUCTO")
+                or rn.get("NOMBRE")
+                or ""
+            ).strip()
             if not prod:
                 continue
             registros.append({
-                "tipo_producto": r.get("tipo_producto") or r.get("tipo") or "INSECTICIDA",
+                "tipo_producto": rn.get("TIPO_PRODUCTO") or rn.get("TIPO DE AGROQUIMICO") or rn.get("TIPO") or "INSECTICIDA",
                 "producto_comercial": prod,
-                "casa_comercial": r.get("casa_comercial") or r.get("casa") or "",
-                "ingrediente_activo": r.get("ingrediente_activo") or r.get("ingrediente") or "",
-                "formulacion": r.get("formulacion") or "",
-                "densidad_g_cc": _to_float(r.get("densidad_g_cc") or r.get("densidad"), 1.0),
-                "dosis_litro": _to_float(r.get("dosis_litro") or r.get("dosis_l") or r.get("dosis"), 0.0),
-                "dosis_cama": _to_float(r.get("dosis_cama"), 0.0),
-                "unidad_dosis": r.get("unidad_dosis") or "cc/L",
-                "frac_irac": r.get("frac_irac") or r.get("frac") or r.get("irac") or "",
-                "registro_ica": r.get("registro_ica") or r.get("ica") or "",
-                "cultivos_registrados": r.get("cultivos_registrados") or r.get("cultivos") or "",
-                "blancos_biologicos": r.get("blancos_biologicos") or r.get("blancos") or r.get("plaga") or "",
-                "categoria_toxicologica": r.get("categoria_toxicologica") or r.get("categoria") or "III",
-                "periodo_reentrada_horas": _to_float(r.get("periodo_reentrada_horas") or r.get("reentrada"), 4.0),
+                "casa_comercial": rn.get("CASA_COMERCIAL") or rn.get("CASA COMERCIAL") or rn.get("CASA") or "",
+                "ingrediente_activo": rn.get("INGREDIENTE_ACTIVO") or rn.get("INGREDIENTE ACTIVO") or rn.get("INGREDIENTE") or "",
+                "formulacion": rn.get("FORMULACION") or "",
+                "densidad_g_cc": _to_float(rn.get("DENSIDAD_G_CC") or rn.get("DENSIDAD G/CC") or rn.get("DENSIDAD"), 1.0),
+                "dosis_litro": _to_float(rn.get("DOSIS_LITRO") or rn.get("DOSIS / LITRO") or rn.get("DOSIS_L") or rn.get("DOSIS"), 0.0),
+                "dosis_cama": _to_float(rn.get("DOSIS_CAMA"), 0.0),
+                "unidad_dosis": rn.get("UNIDAD_DOSIS") or "cc/L",
+                "frac_irac": rn.get("FRAC_IRAC") or rn.get("FRAC/IRAC") or rn.get("FRAC") or rn.get("IRAC") or "",
+                "registro_ica": rn.get("REGISTRO_ICA") or rn.get("REGISTRO VENTA ICA O REGISTRO NACIONAL ICA") or rn.get("ICA") or "",
+                "cultivos_registrados": rn.get("CULTIVOS_REGISTRADOS") or rn.get("CULTIVOS REGISTRADOS") or rn.get("CULTIVOS") or "",
+                "blancos_biologicos": rn.get("BLANCOS_BIOLOGICOS") or rn.get("BLANCOS BIOLOGICOS DE REGISTRO") or rn.get("BLANCOS") or rn.get("PLAGA") or "",
+                "categoria_toxicologica": rn.get("CATEGORIA_TOXICOLOGICA") or rn.get("CATEGORIA TOXICOLOGICA") or rn.get("CATEGORIA") or "III",
+                "periodo_reentrada_horas": _to_float(rn.get("PERIODO_REENTRADA_HORAS") or rn.get("PERIODO DE RE-ENTRADA") or rn.get("REENTRADA"), 4.0),
             })
     else:
         xl = pd.ExcelFile(io.BytesIO(content))
         sheet = next((s for s in xl.sheet_names if "dosis" in s.lower()), xl.sheet_names[0])
-        df = xl.parse(sheet)
+        raw_df = xl.parse(sheet, header=None)
+        if raw_df.empty:
+            raise ValueError("La hoja de catálogo está vacía.")
+        header_idx = 0
+        for idx in range(min(12, len(raw_df))):
+            row_txt = " ".join(str(x).upper() for x in raw_df.iloc[idx].tolist() if pd.notna(x))
+            if "PRODUCTO" in row_txt and ("TIPO" in row_txt or "ING" in row_txt or "DOSIS" in row_txt):
+                header_idx = idx
+                break
+        df = xl.parse(sheet, header=header_idx)
         if df.empty:
             raise ValueError("La hoja de catálogo está vacía.")
         col_map: dict[str, str] = {}
         for c in df.columns:
             cl = str(c).strip().lower().replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o")
-            if "producto" in cl and "comercial" in cl or cl in ("producto", "nombre"):
+            if ("producto" in cl and "comercial" in cl) or cl in ("producto", "nombre"):
                 col_map[c] = "producto_comercial"
-            elif "tipo" in cl:
+            elif "tipo" in cl and "registrado" not in cl:
                 col_map[c] = "tipo_producto"
             elif "casa" in cl:
                 col_map[c] = "casa_comercial"
-            elif "ingrediente" in cl:
+            elif "ingrediente" in cl or "ing activo" in cl:
                 col_map[c] = "ingrediente_activo"
             elif "formul" in cl:
                 col_map[c] = "formulacion"
             elif "densidad" in cl:
                 col_map[c] = "densidad_g_cc"
-            elif "dosis" in cl and "cama" in cl:
+            elif "dosis" in cl and "cama" in cl and "litro" not in cl:
                 col_map[c] = "dosis_cama"
             elif "dosis" in cl:
                 col_map[c] = "dosis_litro"
@@ -436,34 +467,98 @@ def importar_rotacion_excel(db: Session, content: bytes, sede_id: str = "CH") ->
             col_map[c] = "frac_irac"
         elif "metodo" in cl:
             col_map[c] = "metodo"
-    df = df.rename(columns=col_map)
-    if "blanco_plaga" not in df.columns or "producto_sugerido" not in df.columns:
-        raise ValueError("La hoja de Rotación requiere columnas 'Blanco/Plaga' y 'Producto Sugerido'.")
+    df_plan = df.rename(columns=col_map)
+
+    if "blanco_plaga" in df_plan.columns and "producto_sugerido" in df_plan.columns:
+        db.execute(text("DELETE FROM mipe_rotacion_matriz WHERE sede_id = :sede"), {"sede": sede})
+        cnt = 0
+        for _, row in df_plan.iterrows():
+            if pd.isna(row["blanco_plaga"]) or pd.isna(row["producto_sugerido"]):
+                continue
+            sem_raw = str(row.get("semana_cultivo") or "1")
+            m_sem = re.search(r"\d+", sem_raw)
+            sem_num = int(m_sem.group(0)) if m_sem else 1
+            db.execute(text("""
+                INSERT INTO mipe_rotacion_matriz (
+                    sede_id, semana_cultivo, blanco_plaga, estadio, producto_sugerido,
+                    producto_alternativo, frac_irac, metodo
+                ) VALUES (:sede, :sem, :bl, :est, :ps, :pa, :frac, :met)
+            """), {
+                "sede": sede,
+                "sem": sem_num,
+                "bl": str(row["blanco_plaga"]).strip(),
+                "est": str(row.get("estadio") or "") if pd.notna(row.get("estadio")) else "",
+                "ps": str(row["producto_sugerido"]).strip(),
+                "pa": str(row.get("producto_alternativo") or "") if pd.notna(row.get("producto_alternativo")) else "",
+                "frac": str(row.get("frac_irac") or "").strip().upper() if pd.notna(row.get("frac_irac")) else "",
+                "met": str(row.get("metodo") or "Foliar") if pd.notna(row.get("metodo")) else "Foliar",
+            })
+            cnt += 1
+        db.commit()
+        return {"ok": True, "importados": cnt}
+
+    # Formato matriz corporativa (ej. Rotación Crisantemo: fila 'SEM' + fila estadios)
+    raw_mat = xl.parse(sheet, header=None)
+    sem_row_idx = None
+    sem_col_idx = 0
+    for idx in range(min(15, len(raw_mat))):
+        for c_idx, val in enumerate(raw_mat.iloc[idx].tolist()):
+            if pd.notna(val) and str(val).strip().upper() in ("SEM", "SEMANA"):
+                sem_row_idx = idx
+                sem_col_idx = c_idx
+                break
+        if sem_row_idx is not None:
+            break
+
+    if sem_row_idx is None:
+        raise ValueError("La hoja de Rotación requiere columnas 'Blanco/Plaga' y 'Producto Sugerido' o matriz 'SEM'.")
+
+    plagas_row = raw_mat.iloc[sem_row_idx].tolist()
+    est_row = raw_mat.iloc[sem_row_idx + 1].tolist() if sem_row_idx + 1 < len(raw_mat) else []
+    col_headers: list[tuple[int, str, str]] = []
+    last_plaga = ""
+    for c_idx in range(sem_col_idx + 1, len(plagas_row)):
+        p_val = str(plagas_row[c_idx]).strip() if pd.notna(plagas_row[c_idx]) else ""
+        if p_val:
+            last_plaga = re.sub(r"\s+", " ", p_val).strip()
+        e_val = str(est_row[c_idx]).strip() if (c_idx < len(est_row) and pd.notna(est_row[c_idx])) else ""
+        e_val = re.sub(r"\s+", " ", e_val).strip()
+        if last_plaga:
+            col_headers.append((c_idx, last_plaga, e_val))
 
     db.execute(text("DELETE FROM mipe_rotacion_matriz WHERE sede_id = :sede"), {"sede": sede})
     cnt = 0
-    for _, row in df.iterrows():
-        if pd.isna(row["blanco_plaga"]) or pd.isna(row["producto_sugerido"]):
+    for r_idx in range(sem_row_idx + 2, len(raw_mat)):
+        sem_cell = raw_mat.iloc[r_idx, sem_col_idx]
+        if pd.isna(sem_cell):
             continue
-        sem_raw = str(row.get("semana_cultivo") or "1")
-        m_sem = re.search(r"\d+", sem_raw)
-        sem_num = int(m_sem.group(0)) if m_sem else 1
-        db.execute(text("""
-            INSERT INTO mipe_rotacion_matriz (
-                sede_id, semana_cultivo, blanco_plaga, estadio, producto_sugerido,
-                producto_alternativo, frac_irac, metodo
-            ) VALUES (:sede, :sem, :bl, :est, :ps, :pa, :frac, :met)
-        """), {
-            "sede": sede,
-            "sem": sem_num,
-            "bl": str(row["blanco_plaga"]).strip(),
-            "est": str(row.get("estadio") or "") if pd.notna(row.get("estadio")) else "",
-            "ps": str(row["producto_sugerido"]).strip(),
-            "pa": str(row.get("producto_alternativo") or "") if pd.notna(row.get("producto_alternativo")) else "",
-            "frac": str(row.get("frac_irac") or "").strip().upper() if pd.notna(row.get("frac_irac")) else "",
-            "met": str(row.get("metodo") or "Foliar") if pd.notna(row.get("metodo")) else "Foliar",
-        })
-        cnt += 1
+        m_sem = re.search(r"\d+", str(sem_cell))
+        if not m_sem:
+            continue
+        sem_num = int(m_sem.group(0))
+        for c_idx, plaga_nom, est_nom in col_headers:
+            cell = raw_mat.iloc[r_idx, c_idx]
+            if pd.isna(cell):
+                continue
+            txt = re.sub(r"\s+", " ", str(cell)).strip()
+            if not txt:
+                continue
+            partes = [p.strip() for p in re.split(r"\s+o\s+", txt, maxsplit=1, flags=re.IGNORECASE) if p.strip()]
+            prod_sug = partes[0] if partes else txt
+            prod_alt = partes[1] if len(partes) > 1 else ""
+            m_frac = re.search(r"\(([A-Za-z0-9+/.-]{1,16})\)", prod_sug)
+            frac_code = m_frac.group(1).upper() if m_frac else ""
+            metodo = "Drench" if "drench" in est_nom.lower() else "Foliar"
+            db.execute(text("""
+                INSERT INTO mipe_rotacion_matriz (
+                    sede_id, semana_cultivo, blanco_plaga, estadio, producto_sugerido,
+                    producto_alternativo, frac_irac, metodo
+                ) VALUES (:sede, :sem, :bl, :est, :ps, :pa, :frac, :met)
+            """), {
+                "sede": sede, "sem": sem_num, "bl": plaga_nom, "est": est_nom,
+                "ps": prod_sug, "pa": prod_alt, "frac": frac_code, "met": metodo,
+            })
+            cnt += 1
     db.commit()
     return {"ok": True, "importados": cnt}
 

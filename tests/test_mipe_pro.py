@@ -150,3 +150,73 @@ def test_mipe_mezcla_lru_alerta_frac_monitoreo_y_almacen(isolated_client):
     r_exp = client.get("/api/campo/mipe/almacen/export?semana=202653", headers=headers)
     assert r_exp.status_code == 200
     assert len(r_exp.content) > 100
+
+
+def test_mipe_importacion_formatos_reales_json_y_matriz(isolated_client):
+    client, headers = isolated_client
+
+    # 1. JSON estilo Backup_Fumigacion (claves MAYÚSCULAS + NBSP)
+    json_real = json.dumps({
+        "excelDB": [{
+            "TIPO DE AGROQUIMICO": "ACARICIDAS ",
+            "PRODUCTO (NOMBRE COMERCIAL)": "IMPERIUS",
+            "CASA\xa0COMERCIAL": "INTEROC S.A",
+            "INGREDIENTE ACTIVO": "DIAFENTHIURION 312.5 + TETRADIFON 160",
+            "DOSIS / LITRO": "0.8",
+            "FRAC/IRAC": "12A+12D",
+            "REGISTRO VENTA ICA O REGISTRO NACIONAL ICA": "PL00003682022",
+            "CULTIVOS REGISTRADOS": "ORNAMENTALES",
+            "BLANCOS BIOLOGICOS DE REGISTRO": "ACAROS",
+            "CATEGORIA TOXICOLOGICA": "IV",
+            "PERIODO DE RE-ENTRADA": "12 HORAS\xa0",
+        }]
+    }).encode("utf-8")
+    r_j = client.post(
+        "/api/campo/mipe/catalogo/importar",
+        files={"file": ("Backup.json", json_real, "application/json")},
+        headers=headers,
+    )
+    assert r_j.status_code == 200
+    assert r_j.json()["importados"] == 1
+    cat_items = client.get("/api/campo/mipe/catalogo", headers=headers).json()["items"]
+    assert cat_items[0]["producto_comercial"] == "IMPERIUS"
+    assert cat_items[0]["periodo_reentrada_horas"] == 12.0
+
+    # 2. Excel estilo Rotacion corporativa (encabezado Dosis en fila 5 y matriz SEM en filas 7-8)
+    df_dosis_real = pd.DataFrame([
+        ["ROTACION PLAGUICIDAS", "", "", "", ""],
+        ["", "", "", "", ""],
+        ["", "", "", "", ""],
+        ["TIPO PRODUCTO", "PRODUCTO (NOMBRE COMERCIAL)", "DOSIS / LITRO o DOSIS/CAMA (DRENCH)", "FRAC / IRAC", "PERIODO RE-ENTRADA"],
+        ["ACARICIDA", "ARACNIUM PRO", "0.3", "20D", "4 HORAS"],
+    ])
+    buf_d = io.BytesIO()
+    with pd.ExcelWriter(buf_d, engine="openpyxl") as w:
+        df_dosis_real.to_excel(w, index=False, header=False, sheet_name="Dosis")
+    r_xd = client.post(
+        "/api/campo/mipe/catalogo/importar",
+        files={"file": ("Rotacion_Real.xlsx", buf_d.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=headers,
+    )
+    assert r_xd.status_code == 200, r_xd.text
+    assert r_xd.json()["importados"] == 1
+
+    df_rot_real = pd.DataFrame([
+        ["TITULO", "", "", ""],
+        ["SEM", "ACAROS", "", "TRIPS"],
+        ["", "ADULTO", "HUEVO", "DRENCH"],
+        [1, "IMPERIUS (12A+12D) o POLO 500 SC (12A)", "", "ACUAFIN 440 EW (1B)"],
+    ])
+    buf_r = io.BytesIO()
+    with pd.ExcelWriter(buf_r, engine="openpyxl") as w:
+        df_rot_real.to_excel(w, index=False, header=False, sheet_name="Rotación")
+    r_xr = client.post(
+        "/api/campo/mipe/rotacion/importar",
+        files={"file": ("Rotacion_Real.xlsx", buf_r.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=headers,
+    )
+    assert r_xr.status_code == 200, r_xr.text
+    assert r_xr.json()["importados"] == 2
+    rot_items = client.get("/api/campo/mipe/rotacion", headers=headers).json()["items"]
+    assert any(x["blanco_plaga"] == "ACAROS" and x["frac_irac"] == "12A+12D" for x in rot_items)
+    assert any(x["blanco_plaga"] == "TRIPS" and x["metodo"] == "Drench" for x in rot_items)
