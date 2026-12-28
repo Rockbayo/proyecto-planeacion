@@ -61,9 +61,9 @@ const NAV_DOMAINS: NavDomain[] = [
       {
         path: 'simulador-whatif',
         route: '/simulador-whatif',
-        label: 'Simulador What-If & PER',
+        label: 'Simulador What-If',
         moduleKey: 'Balance de Oferta y Demanda S&OP',
-        subtitle: 'Escenarios ±°C / % camas / mezcla y auditoría PER 4 / PER 1 (95–110%)',
+        subtitle: 'Escenarios de clima, demanda, contingencia MVA, arranque y no siembra',
       },
       {
         path: 'actas',
