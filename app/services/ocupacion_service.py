@@ -503,6 +503,43 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
     _s_area_act = float(getattr(_s_cfg, "area_productiva_actual_m2", AREA_PRODUCTIVA_ACTUAL_M2) or AREA_PRODUCTIVA_ACTUAL_M2)
     _s_area_red = float(getattr(_s_cfg, "area_productiva_reducida_m2", _s_area_act) or _s_area_act)
 
+    _eventos_cap = []
+    try:
+        from app.models.config_models import EventoCapacidadSede
+        _sede_cod_ev = str(getattr(_s_cfg, "codigo", "CH") or "CH").strip().upper()
+        _eventos_cap = (
+            db.query(EventoCapacidadSede)
+            .filter(EventoCapacidadSede.activo == True, EventoCapacidadSede.sede_codigo == _sede_cod_ev)
+            .order_by(EventoCapacidadSede.semana_inicio.asc(), EventoCapacidadSede.id.asc())
+            .all()
+        )
+    except Exception:
+        _eventos_cap = []
+
+    def _capacidad_efectiva_semana(sem_int_val: int) -> tuple:
+        if sem_int_val < _s_corte or abs(_s_cam_act - _s_cam_red) < 0.5:
+            cam_w = _s_cam_act
+            area_w = _s_area_act
+            base_lbl = "Base Actual"
+        else:
+            cam_w = _s_cam_red
+            area_w = _s_area_red
+            base_lbl = "Base Operativa"
+
+        n_ev = 0
+        for ev in _eventos_cap:
+            if int(ev.semana_inicio or 0) <= sem_int_val:
+                signo = 1.0 if str(ev.tipo_evento or "").strip().lower() == "alta" else -1.0
+                cam_w += signo * abs(float(ev.delta_camas or 0.0))
+                area_w += signo * abs(float(ev.delta_area_m2 or 0.0))
+                n_ev += 1
+
+        cam_w = max(1.0, cam_w)
+        area_w = max(1.0, area_w)
+        if n_ev > 0:
+            base_lbl = f"{base_lbl} + {n_ev} ev."
+        return area_w, cam_w, f"{base_lbl} ({int(round(area_w)):,} m² - {int(round(cam_w)):,} camas)"
+
     def _dias_prep_flor(flor_nombre) -> int:
         esp = _especies_cfg.get(str(flor_nombre)) if flor_nombre else None
         if esp is not None and str(getattr(esp, "tipo_ciclo", "ciclo_corto") or "").strip().lower() == "perenne":
@@ -629,7 +666,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
                     cap_disp = min(
                         max(
                             0.0,
-                            (_s_cam_red if (int(s_occ) if str(s_occ).isdigit() else 202640) >= _s_corte else _s_cam_act)
+                            _capacidad_efectiva_semana(int(s_occ) if str(s_occ).isdigit() else 202640)[1]
                             - (ocupacion_matrix[s_occ]['camas_vivas'] + ocupacion_matrix[s_occ]['camas_pedido_ajustado'])
                         )
                         for s_occ in footprint_weeks
@@ -674,14 +711,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         sem_int = int(sem) if sem.isdigit() else 202640
         temp = clasificar_temporada(sem_int)
 
-        if sem_int < _s_corte or abs(_s_cam_act - _s_cam_red) < 0.5:
-            area_cap_sem = _s_area_act
-            camas_cap_sem = _s_cam_act
-            regimen_area = f"Base Actual ({int(round(_s_area_act)):,} m² - {int(round(_s_cam_act)):,} camas)"
-        else:
-            area_cap_sem = _s_area_red
-            camas_cap_sem = _s_cam_red
-            regimen_area = f"Base Operativa ({int(round(_s_area_red)):,} m² - {int(round(_s_cam_red)):,} camas)"
+        area_cap_sem, camas_cap_sem, regimen_area = _capacidad_efectiva_semana(sem_int)
 
         m2_cama_sem = (area_cap_sem / camas_cap_sem) if camas_cap_sem > 0 else 0.0
 

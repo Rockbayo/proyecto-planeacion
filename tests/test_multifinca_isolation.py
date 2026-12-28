@@ -316,3 +316,87 @@ def test_lote2_motor_perenne_mixto_y_granularidad_semanal(tmp_path: Path, monkey
         limpiar_cache_ocupacion()
         limpiar_cache_curvas_dinamicas()
         db_mod._SEDE_ENGINES.pop(sede_mix, None)
+
+
+def test_lote3_eventos_capacidad_sede_crud_y_calculo(tmp_path: Path, monkeypatch):
+    """Lote 3 Fase 5: CRUD de eventos de capacidad (alta/baja) por sede y aplicación en ocupación 52w."""
+    from datetime import date, timedelta
+    from fastapi.testclient import TestClient
+    from app.core import database as db_mod
+    from app.core.config_provider import invalidate_config_cache
+    from app.models.config_models import SedeConfig
+    from app.services.ocupacion_service import calcular_ocupacion_semanal_52w, limpiar_cache_ocupacion
+
+    monkeypatch.setenv("SOP_DATA_DIR", str(tmp_path))
+    db_mod._SEDE_ENGINES.clear()
+    invalidate_config_cache()
+    limpiar_cache_ocupacion()
+    sede_ev = "L3EV"
+    try:
+        with db_mod.unit_of_work("CH") as ch_db:
+            if not ch_db.query(SedeConfig).filter_by(codigo=sede_ev).first():
+                ch_db.add(SedeConfig(
+                    codigo=sede_ev, nombre="Finca Eventos L3",
+                    camas_comerciales_actual=500.0, camas_comerciales_reducida=500.0,
+                    area_productiva_actual_m2=25000.0, area_productiva_reducida_m2=25000.0,
+                ))
+        with db_mod.unit_of_work(sede_ev) as ev_db:
+            if not ev_db.query(SedeConfig).filter_by(codigo=sede_ev).first():
+                ev_db.add(SedeConfig(
+                    codigo=sede_ev, nombre="Finca Eventos L3",
+                    camas_comerciales_actual=500.0, camas_comerciales_reducida=500.0,
+                    area_productiva_actual_m2=25000.0, area_productiva_reducida_m2=25000.0,
+                ))
+
+        hoy = date.today()
+        sem_futura_dt = hoy + timedelta(weeks=10)
+        sem_ev = int(f"{sem_futura_dt.isocalendar()[0]}{sem_futura_dt.isocalendar()[1]:02d}")
+
+        client = TestClient(app)
+        super_claims = {"sub": "superadmin", "nombre": "Super Admin", "rol": "Super Administrador", "jti": "test-jti-l3"}
+        headers_auth = {"Authorization": "Bearer test-token", "X-Sede-Id": sede_ev}
+
+        with (
+            patch("app.core.auth.decode_access_token", return_value=super_claims),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+        ):
+            r_alta = client.post(
+                "/api/parametrizacion/eventos-capacidad",
+                json={
+                    "semana_inicio": sem_ev,
+                    "bloque": "03",
+                    "tipo_evento": "alta",
+                    "delta_camas": 120,
+                    "delta_area_m2": 6000,
+                    "naves_afectadas": 4,
+                    "motivo": "Ampliación Bloque 03",
+                },
+                headers=headers_auth,
+            )
+            assert r_alta.status_code == 200
+            ev_id = r_alta.json()["id"]
+
+            r_list = client.get("/api/parametrizacion/eventos-capacidad", headers=headers_auth)
+            assert r_list.status_code == 200
+            assert len(r_list.json()["eventos"]) == 1
+            assert r_list.json()["eventos"][0]["delta_camas"] == 120.0
+
+        _, sm_ev = db_mod.get_engine_for_sede(sede_ev)
+        with sm_ev() as db:
+            df_occ, _ = calcular_ocupacion_semanal_52w(db=db, start_date=hoy)
+            # Antes del evento: 25,000 m2; después del evento: 31,000 m2
+            assert float(df_occ.iloc[0]["Area_Capacidad_m2"]) == 25000.0
+            assert float(df_occ.iloc[-1]["Area_Capacidad_m2"]) == 31000.0
+
+        with (
+            patch("app.core.auth.decode_access_token", return_value=super_claims),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+        ):
+            r_del = client.delete(f"/api/parametrizacion/eventos-capacidad/{ev_id}", headers=headers_auth)
+            assert r_del.status_code == 200
+            r_list2 = client.get("/api/parametrizacion/eventos-capacidad", headers=headers_auth)
+            assert len(r_list2.json()["eventos"]) == 0
+    finally:
+        invalidate_config_cache()
+        limpiar_cache_ocupacion()
+        db_mod._SEDE_ENGINES.pop(sede_ev, None)
