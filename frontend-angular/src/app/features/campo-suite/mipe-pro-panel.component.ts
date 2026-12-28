@@ -239,6 +239,9 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             <div class="act-btns">
               <button type="button" class="apex-btn btn-xs" [class.primary]="calModo() === 'semana'" (click)="calModo.set('semana')">Semanal</button>
               <button type="button" class="apex-btn btn-xs" [class.primary]="calModo() === 'mes'" (click)="calModo.set('mes')">Mensual</button>
+              <button type="button" class="apex-btn btn-xs" (click)="moverCalendario(-1)" title="Periodo anterior">◀</button>
+              <button type="button" class="apex-btn btn-xs" (click)="irHoyCalendario()">Hoy</button>
+              <button type="button" class="apex-btn btn-xs" (click)="moverCalendario(1)" title="Periodo siguiente">▶</button>
               <input type="date" class="sm-inp" [ngModel]="calFechaRef()" (ngModelChange)="calFechaRef.set($event)" />
               <button type="button" class="apex-btn primary btn-xs" (click)="imprimirCalendario()">Imprimir Calendario</button>
             </div>
@@ -1209,6 +1212,20 @@ export class MipeProPanelComponent implements OnInit {
 
   resProductos(t: any): string {
     return (t?.productos || []).map((p: any) => String(p?.producto || '').trim()).filter(Boolean).join(' + ') || t?.mezcla_id || '-';
+  }
+
+  moverCalendario(dir: -1 | 1): void {
+    const ref = new Date(`${(this.calFechaRef() || this.hoy).slice(0, 10)}T12:00:00`);
+    if (this.calModo() === 'semana') {
+      ref.setDate(ref.getDate() + dir * 7);
+    } else {
+      ref.setMonth(ref.getMonth() + dir);
+    }
+    this.calFechaRef.set(ref.toISOString().slice(0, 10));
+  }
+
+  irHoyCalendario(): void {
+    this.calFechaRef.set(this.hoy);
   }
 
   readonly calendarioDias = computed(() => {
