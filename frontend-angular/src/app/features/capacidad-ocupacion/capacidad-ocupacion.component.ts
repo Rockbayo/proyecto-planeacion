@@ -76,22 +76,17 @@ import { ToastService } from '../../shared/toast/toast.service';
           <button type="button" [class.active]="tab() === 'siembra'" (click)="abrirTabSiembra()">Siembra Actual &amp; Cédulas</button>
         </div>
         <div class="tab-tools">
-          @if (d.inv_policy; as inv) {
-            <span class="tab-meta tabular-nums" title="Camas dedicadas a investigación incluidas en oferta y excluidas del techo comercial">
-              Fís.: <strong>{{ fmtInt(inv.beds_physical) }}</strong> · Com.: <strong>{{ fmtInt(inv.beds_commercial) }}</strong> · INV: <strong>{{ fmtInt(inv.beds_inv) }}</strong>
-            </span>
-          }
-          @if (api.sedeId() === 'CH') {
-            <button type="button" class="apex-btn" (click)="abrirBloque07()" title="Registrar siembras manuales en Bloque 07 (8 camas adicionales)">
-              Bloque 07 (8 camas)
-            </button>
-          }
           @if (tab() === 'resumen') {
             <button type="button" class="apex-btn" (click)="copiarArea52s()" title="Copiar Área Productiva Comercial real (52 semanas) para plantilla de Planeación">
               {{ copiadoAreaMsg() || 'Copiar Área 52s' }}
             </button>
           }
           @if (tab() === 'siembra') {
+            @if (api.sedeId() === 'CH') {
+              <button type="button" class="apex-btn" (click)="abrirBloque07()" title="Registrar siembras manuales en Bloque 07 (8 camas adicionales)">
+                Bloque 07 (8 camas)
+              </button>
+            }
             @if (cedulasData(); as cd) {
               <span class="tab-meta" [title]="'Archivo: ' + (cd.ultima_carga_archivo || '-')">
                 Últ. carga: <strong>{{ cd.ultima_carga_fecha || '-' }}</strong>
