@@ -1,7 +1,10 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
+import QRCode from 'qrcode';
 import { SopApiService } from '../services/sop-api.service';
 import { AuthService } from '../services/auth.service';
 import { ApiCacheService } from '../services/api-cache.service';
@@ -189,7 +192,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
   selector: 'app-apex-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent, ToastHostComponent, CommandPaletteComponent, ClickOutsideDirective],
+  imports: [FormsModule, RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent, ToastHostComponent, CommandPaletteComponent, ClickOutsideDirective],
   template: `
     <div class="tp-shell">
       <app-confirm-modal />
@@ -302,6 +305,12 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
                     <span>{{ api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro' }}</span>
                     <span>{{ api.darkMode() ? '☀️' : '🌙' }}</span>
                   </button>
+                  @if (auth.isAdmin()) {
+                    <button type="button" class="tp-um-item" role="menuitem" (click)="abrirQrApk(); userMenuOpen.set(false)">
+                      <span>QR Conexión APK Móvil</span>
+                      <span>📱</span>
+                    </button>
+                  }
                   <button type="button" class="tp-um-item danger" role="menuitem" (click)="userMenuOpen.set(false); auth.logout()">
                     <span>Cerrar sesión</span>
                     <span>⏻</span>
@@ -382,6 +391,25 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
 
     <app-command-palette [commands]="allCommands()" />
     <app-toast-host />
+
+    @if (qrApkOpen()) {
+      <div class="qr-apk-backdrop" (click)="qrApkOpen.set(false)">
+        <div class="qr-apk-modal" (click)="$event.stopPropagation()">
+          <div class="qr-apk-head">
+            <h3>Vincular App Móvil (APK)</h3>
+            <button type="button" class="apex-btn" (click)="qrApkOpen.set(false)">Cerrar</button>
+          </div>
+          <p class="qr-apk-sub">Escanea este código QR desde la pantalla de inicio de sesión en la APK para conectar sin escribir URL ni puerto.</p>
+          @if (qrApkImg()) {
+            <img [src]="qrApkImg()" alt="QR conexión servidor TerraPlan" class="qr-apk-img" width="220" height="220" />
+          }
+          <div class="qr-apk-url-row">
+            <input type="text" [(ngModel)]="qrApkUrl" (ngModelChange)="regenerarQrApk($event)" />
+          </div>
+          <small class="qr-apk-hint">Payload: <code>terraplan://connect?api={{ qrApkUrl }}</code></small>
+        </div>
+      </div>
+    }
   `,
   styles: [`
     .tp-shell {
@@ -561,12 +589,20 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
       .tp-context-bar { padding: 6px 10px; }
       .u-name { display: none; }
     }
+    .qr-apk-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 95; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .qr-apk-modal { width: 100%; max-width: 360px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; box-shadow: var(--shadow-popover); }
+    .qr-apk-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; h3 { margin: 0; font-size: 15px; } }
+    .qr-apk-sub { margin: 0; font-size: 12px; color: var(--text-secondary); text-align: center; }
+    .qr-apk-img { border-radius: 10px; border: 1px solid var(--border-subtle); background: #fff; padding: 6px; }
+    .qr-apk-url-row { width: 100%; input { width: 100%; height: 34px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; box-sizing: border-box; } }
+    .qr-apk-hint { font-size: 11px; color: var(--text-muted); word-break: break-all; text-align: center; }
   `]
 })
 export class ApexShellComponent implements OnInit, OnDestroy {
   readonly api = inject(SopApiService);
   readonly auth = inject(AuthService);
   readonly apiCache = inject(ApiCacheService);
+  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
 
   @ViewChild(CommandPaletteComponent) palette?: CommandPaletteComponent;
@@ -575,6 +611,9 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly mobileNavOpen = signal(false);
   readonly closedDomainId = signal<string | null>(null);
   readonly userMenuOpen = signal(false);
+  readonly qrApkOpen = signal(false);
+  readonly qrApkImg = signal('');
+  qrApkUrl = '';
 
   readonly visibleDomains = computed(() => {
     if (this.auth.isMovilOnly()) return [];
@@ -719,6 +758,38 @@ export class ApexShellComponent implements OnInit, OnDestroy {
     this.router.navigateByUrl('/_refresh', { skipLocationChange: true }).then(() => {
       this.router.navigateByUrl(cur);
     });
+  }
+
+  abrirQrApk(): void {
+    this.qrApkOpen.set(true);
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const isLocal = /localhost|127\.0\.0\.1/i.test(origin);
+    if (!isLocal && origin) {
+      this.qrApkUrl = origin;
+      void this.regenerarQrApk(origin);
+      return;
+    }
+    this.http.get<{ suggested_url: string }>('/api/system/lan-info').subscribe({
+      next: (r) => {
+        this.qrApkUrl = r?.suggested_url || origin;
+        void this.regenerarQrApk(this.qrApkUrl);
+      },
+      error: () => {
+        this.qrApkUrl = origin;
+        void this.regenerarQrApk(origin);
+      },
+    });
+  }
+
+  async regenerarQrApk(url: string): Promise<void> {
+    const clean = String(url || '').trim().replace(/\/+$/, '');
+    if (!clean) { this.qrApkImg.set(''); return; }
+    try {
+      const dataUrl = await QRCode.toDataURL(`terraplan://connect?api=${clean}`, { width: 220, margin: 1 });
+      this.qrApkImg.set(dataUrl);
+    } catch {
+      this.qrApkImg.set('');
+    }
   }
 
   ngOnDestroy(): void {

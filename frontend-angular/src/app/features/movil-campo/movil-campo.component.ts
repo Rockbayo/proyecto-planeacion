@@ -331,6 +331,10 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    const cached = this.offlineQueue.readCatalogCache();
+    if (cached.bloques.length) this.bloques.set(cached.bloques);
+    if (cached.variedades.length) this.variedades.set(cached.variedades);
+    if (cached.ordenesMipe.length) this.ordenesProgramadas.set(cached.ordenesMipe);
     const first = this.allowedTabs()[0]?.id;
     if (first) {
       this.tab.set(first);
@@ -340,6 +344,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   }
 
   cargarCatalogos(): void {
+    if (!this.offlineQueue.online()) return;
     this.api.getCampoCapturaMovil().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => {
         if (r?.bloques?.length) {
@@ -349,6 +354,10 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
           this.alertaForm.bloque = r.bloques[0];
         }
         if (r?.variedades?.length) this.variedades.set(r.variedades);
+        this.offlineQueue.saveCatalogCache({
+          bloques: r?.bloques || this.bloques(),
+          variedades: r?.variedades || this.variedades(),
+        });
       },
       error: () => {},
     });
@@ -362,16 +371,29 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   }
 
   cargarMipe(): void {
+    if (!this.offlineQueue.online()) return;
     this.api.getCampoMipe().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => {
         const items = (r?.items || []).filter((x: any) => String(x.estado || '').toUpperCase() === 'PROGRAMADA');
         this.ordenesProgramadas.set(items);
+        this.offlineQueue.saveCatalogCache({ ordenesMipe: items });
       },
-      error: () => this.toast.error('No se pudieron cargar órdenes MIPE'),
+      error: () => this.toast.error('Sin red: mostrando órdenes cacheadas'),
     });
   }
 
   marcarAplicada(id: number): void {
+    const removerLocal = () => {
+      const next = this.ordenesProgramadas().filter(o => o.id !== id);
+      this.ordenesProgramadas.set(next);
+      this.offlineQueue.saveCatalogCache({ ordenesMipe: next });
+    };
+    if (!this.offlineQueue.online()) {
+      this.offlineQueue.enqueue({ id }, 'mipe_aplicada');
+      removerLocal();
+      this.toast.success('Sin red: orden MIPE encolada para sincronizar.');
+      return;
+    }
     this.saving.set(true);
     this.api.actualizarEstadoMipe(id, 'APLICADA').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
@@ -381,7 +403,9 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.saving.set(false);
-        this.toast.error('Error actualizando orden MIPE');
+        this.offlineQueue.enqueue({ id }, 'mipe_aplicada');
+        removerLocal();
+        this.toast.success('Error de red: orden MIPE encolada offline.');
       },
     });
   }
@@ -502,6 +526,13 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       this.toast.error('La variedad es requerida');
       return;
     }
+    if (!this.offlineQueue.online()) {
+      this.offlineQueue.enqueue({ ...this.posForm }, 'poscosecha');
+      this.posForm.tallos_recepcion = 0;
+      this.posForm.tallos_exportables = 0;
+      this.toast.success('Sin red: recepción poscosecha encolada offline.');
+      return;
+    }
     this.saving.set(true);
     this.api.registrarPoscosechaDiaria(this.posForm).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
@@ -510,14 +541,23 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         this.posForm.tallos_recepcion = 0;
         this.posForm.tallos_exportables = 0;
       },
-      error: (err) => {
+      error: () => {
         this.saving.set(false);
-        this.toast.error(err?.error?.detail || 'Error registrando poscosecha');
+        this.offlineQueue.enqueue({ ...this.posForm }, 'poscosecha');
+        this.posForm.tallos_recepcion = 0;
+        this.posForm.tallos_exportables = 0;
+        this.toast.success('Error de red: poscosecha encolada offline.');
       },
     });
   }
 
   guardarAlerta(): void {
+    if (!this.offlineQueue.online()) {
+      this.offlineQueue.enqueue({ ...this.alertaForm }, 'alerta');
+      this.alertaForm.observaciones = '';
+      this.toast.success('Sin red: alerta fitosanitaria encolada offline.');
+      return;
+    }
     this.saving.set(true);
     this.api.registrarMipeMonitoreo(this.alertaForm).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
@@ -525,9 +565,11 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         this.toast.success('Alerta enviada a Monitoreo Semanal');
         this.alertaForm.observaciones = '';
       },
-      error: (err) => {
+      error: () => {
         this.saving.set(false);
-        this.toast.error(err?.error?.detail || 'Error enviando alerta fitosanitaria');
+        this.offlineQueue.enqueue({ ...this.alertaForm }, 'alerta');
+        this.alertaForm.observaciones = '';
+        this.toast.success('Error de red: alerta encolada offline.');
       },
     });
   }

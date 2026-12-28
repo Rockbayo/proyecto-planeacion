@@ -1957,4 +1957,23 @@ def exportar_tabla_excel(payload: dict[str, Any] = Body(...)):
     )
 
 
+@router.get("/api/system/lan-info")
+def obtener_lan_info():
+    """Detecta la IP LAN local del servidor para generar el QR de vinculación APK."""
+    import socket
+
+    lan_ip = "127.0.0.1"
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            lan_ip = s.getsockname()[0]
+    except Exception:
+        try:
+            lan_ip = socket.gethostbyname(socket.gethostname())
+        except Exception:
+            lan_ip = "127.0.0.1"
+    port = int(os.getenv("PORT", "8000") or 8000)
+    return {"lan_ip": lan_ip, "port": port, "suggested_url": f"http://{lan_ip}:{port}"}
+
+
 

@@ -30,7 +30,11 @@ export class AuthService {
     const rol = (this.user()?.rol || '').toLowerCase().trim();
     return ['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'administrator', 'root'].includes(rol);
   });
+  readonly isNativeApk = computed(() =>
+    typeof window !== 'undefined' && !!(window as any).Capacitor?.isNativePlatform?.()
+  );
   readonly isMovilOnly = computed(() => {
+    if (this.isNativeApk()) return true;
     if (this.isAdmin()) return false;
     const mods = this.user()?.modulos || [];
     return mods.length > 0 && mods.every(m => m === 'App Móvil / Captura en Campo (APK)' || m.startsWith('App Móvil:'));

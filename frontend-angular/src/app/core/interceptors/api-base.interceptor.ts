@@ -10,8 +10,24 @@ export function getApiBaseUrl(): string {
   }
 }
 
+export function parseServerQrPayload(raw: string): string {
+  const txt = String(raw || '').trim();
+  if (!txt) return '';
+  if (txt.toLowerCase().startsWith('terraplan://')) {
+    try {
+      const qIdx = txt.indexOf('?');
+      if (qIdx >= 0) {
+        const params = new URLSearchParams(txt.slice(qIdx + 1));
+        const api = (params.get('api') || params.get('url') || '').trim();
+        if (api) return api.replace(/\/+$/, '');
+      }
+    } catch { /* fallback below */ }
+  }
+  return txt.replace(/\/+$/, '');
+}
+
 export function setApiBaseUrl(url: string): string {
-  const clean = String(url || '').trim().replace(/\/+$/, '');
+  const clean = parseServerQrPayload(url);
   try {
     if (clean) {
       localStorage.setItem(API_BASE_KEY, clean);

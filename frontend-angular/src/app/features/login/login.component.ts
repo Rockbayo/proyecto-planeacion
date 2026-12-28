@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
@@ -196,16 +196,22 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
             </button>
           </form>
 
-          <details class="srv-details">
-            <summary>Servidor API (Móvil / APK)</summary>
+          <details class="srv-details" [open]="auth.isNativeApk()">
+            <summary>Vincular Servidor (QR / Móvil)</summary>
             <div class="srv-row">
+              <button type="button" class="apex-btn primary" (click)="toggleQrCam()">
+                {{ qrScanning() ? 'Detener Cámara' : 'Escanear QR del Servidor' }}
+              </button>
               <input
                 type="url"
                 name="apiServerUrl"
                 [(ngModel)]="apiServerUrl"
-                placeholder="http://192.168.1.X:8000" />
+                placeholder="Pega el QR o URL del servidor" />
               <button type="button" class="apex-btn" (click)="aplicarServidor()">Aplicar</button>
             </div>
+            @if (qrScanning()) {
+              <video #qrVideo autoplay playsinline muted class="srv-qr-video"></video>
+            }
             @if (srvSavedMsg()) { <small class="srv-ok">{{ srvSavedMsg() }}</small> }
           </details>
 
@@ -272,13 +278,21 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
     .credit-ico { vertical-align: -3px; margin-right: 5px; }
     .wl-card-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
     .wl-card-sub { font-size: 11px; color: var(--text-secondary); }
+    .srv-details { margin-top: 12px; font-size: 12px; color: var(--text-secondary); summary { cursor: pointer; font-weight: 600; } }
+    .srv-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; input { flex: 1 1 150px; min-width: 0; height: 34px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--surface-subtle); color: var(--text-primary); font-size: 12px; } }
+    .srv-qr-video { width: 100%; max-height: 180px; margin-top: 8px; border-radius: 8px; object-fit: cover; background: var(--surface-subtle); }
+    .srv-ok { display: block; margin-top: 6px; color: var(--tp-brand-primary); font-weight: 600; }
     @media (max-width: 960px) { .login-split { grid-template-columns: 1fr; } .login-hero { min-height: 220px; padding: 20px; } .hero-preview-grid { display: none; } }
   `]
 })
-export class LoginComponent implements OnInit {
-  private readonly auth = inject(AuthService);
+export class LoginComponent implements OnInit, OnDestroy {
+  readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   readonly api = inject(SopApiService);
+
+  @ViewChild('qrVideo') qrVideo?: ElementRef<HTMLVideoElement>;
+  private qrStream: MediaStream | null = null;
+  private qrTimer: any = null;
 
   username = '';
   password = '';
@@ -289,6 +303,7 @@ export class LoginComponent implements OnInit {
   readonly loading = signal(false);
   readonly errorMsg = signal('');
   readonly srvSavedMsg = signal('');
+  readonly qrScanning = signal(false);
 
   ngOnInit(): void {
     this.api.loadBrand();
@@ -332,5 +347,56 @@ export class LoginComponent implements OnInit {
     this.apiServerUrl = clean;
     this.srvSavedMsg.set(clean ? `Conectado a ${clean}` : 'Usando origen local por defecto');
     this.api.loadBrand();
+  }
+
+  async toggleQrCam(): Promise<void> {
+    if (this.qrScanning()) {
+      this.stopQrCam();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.srvSavedMsg.set('Cámara no disponible; pega el enlace QR arriba.');
+      return;
+    }
+    try {
+      this.qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      this.qrScanning.set(true);
+      setTimeout(() => {
+        const videoEl = this.qrVideo?.nativeElement;
+        if (videoEl && this.qrStream) {
+          videoEl.srcObject = this.qrStream;
+          const Detector = (window as any).BarcodeDetector;
+          if (!Detector) return;
+          const detector = new Detector({ formats: ['qr_code'] });
+          this.qrTimer = setInterval(async () => {
+            if (!this.qrScanning() || videoEl.readyState < 2) return;
+            try {
+              const codes = await detector.detect(videoEl);
+              if (codes?.length && codes[0]?.rawValue) {
+                this.stopQrCam();
+                this.apiServerUrl = codes[0].rawValue;
+                this.aplicarServidor();
+              }
+            } catch {}
+          }, 350);
+        }
+      }, 50);
+    } catch {
+      this.srvSavedMsg.set('No se pudo acceder a la cámara.');
+    }
+  }
+
+  private stopQrCam(): void {
+    clearInterval(this.qrTimer);
+    this.qrTimer = null;
+    if (this.qrStream) {
+      this.qrStream.getTracks().forEach(t => t.stop());
+      this.qrStream = null;
+    }
+    this.qrScanning.set(false);
+  }
+
+  ngOnDestroy(): void {
+    this.stopQrCam();
   }
 }

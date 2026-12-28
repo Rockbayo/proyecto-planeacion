@@ -6,16 +6,27 @@
 
 ## 0. Generación Oficial desde Git (GitHub Actions — Flujo Estándar)
 
-1. Confirmar y subir los cambios a la rama (`git push origin staging/terraplan`).
-2. Disparar el workflow:
-   ```bash
+> **Checklist obligatorio en cada entrega de APK:** no saltarse ningún paso.
+
+1. Verificar build y consistencia antes de subir:
+   ```powershell
+   python scripts/check_ui_consistency.py
+   cd frontend-angular && npx ng build --configuration production
+   ```
+2. Confirmar y subir los cambios a la rama (`git push origin staging/terraplan`).
+3. Disparar el workflow en GitHub Actions:
+   ```powershell
    gh workflow run android-apk.yml --ref staging/terraplan
-   gh run watch --exit-status
+   gh run list --workflow=android-apk.yml --limit 1
+   gh run watch <RUN_ID> --exit-status
    ```
-3. Descargar el artefacto `terraplan-campo-debug-apk` (`app-debug.apk`):
-   ```bash
-   gh run download <RUN_ID> -n terraplan-campo-debug-apk -D "$HOME/Downloads/terraplan-campo-debug-apk"
+4. Descargar el artefacto `terraplan-campo-debug-apk` (`app-debug.apk`) directo a Descargas:
+   ```powershell
+   gh run download <RUN_ID> -n terraplan-campo-debug-apk -D "$HOME\Downloads\terraplan-campo-debug-apk"
    ```
+5. **Seguridad y conexión de la APK:**
+   - En plataforma nativa Capacitor (`isNativeApk`), **cualquier usuario (incluyendo Super Admin)** queda restringido exclusivamente a `/movil`.
+   - Para vincular el servidor sin escribir IP/puerto, en la web abre **Menú Usuario → QR Conexión APK Móvil** y escanéalo desde **Vincular Servidor (QR / Móvil)** en el login de la APK.
 
 ---
 

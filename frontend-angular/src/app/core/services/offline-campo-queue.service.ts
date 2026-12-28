@@ -2,9 +2,12 @@ import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SopApiService } from './sop-api.service';
 
+export type OfflineQueueKind = 'piloto' | 'poscosecha' | 'alerta' | 'mipe_aplicada';
+
 export interface OfflineCapturaItem {
   localId: string;
   sedeId: string;
+  kind: OfflineQueueKind;
   queuedAt: string;
   payload: Record<string, any>;
 }
@@ -17,7 +20,14 @@ export interface QrCamaParsed {
   variedad: string;
 }
 
+export interface OfflineCatalogCache {
+  bloques: string[];
+  variedades: string[];
+  ordenesMipe: any[];
+}
+
 const STORAGE_KEY = 'terraplan_offline_campo_queue_v1';
+const CACHE_KEY = 'terraplan_offline_catalogos_v1';
 
 @Injectable({ providedIn: 'root' })
 export class OfflineCampoQueueService implements OnDestroy {
@@ -65,10 +75,11 @@ export class OfflineCampoQueueService implements OnDestroy {
     }
   }
 
-  enqueue(payload: Record<string, any>): OfflineCapturaItem {
+  enqueue(payload: Record<string, any>, kind: OfflineQueueKind = 'piloto'): OfflineCapturaItem {
     const item: OfflineCapturaItem = {
       localId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       sedeId: this.api.sedeId(),
+      kind,
       queuedAt: new Date().toISOString(),
       payload: { ...payload },
     };
@@ -89,7 +100,16 @@ export class OfflineCampoQueueService implements OnDestroy {
 
     for (const item of current) {
       try {
-        await firstValueFrom(this.api.registrarCapturaMovil(item.payload));
+        const k = item.kind || 'piloto';
+        if (k === 'poscosecha') {
+          await firstValueFrom(this.api.registrarPoscosechaDiaria(item.payload));
+        } else if (k === 'alerta') {
+          await firstValueFrom(this.api.registrarMipeMonitoreo(item.payload));
+        } else if (k === 'mipe_aplicada') {
+          await firstValueFrom(this.api.actualizarEstadoMipe(Number(item.payload['id']), 'APLICADA'));
+        } else {
+          await firstValueFrom(this.api.registrarCapturaMovil(item.payload));
+        }
         synced += 1;
       } catch {
         remaining.push(item);
@@ -103,6 +123,28 @@ export class OfflineCampoQueueService implements OnDestroy {
       this.lastSyncedAt.set(Date.now());
     }
     return { synced, failed: remaining.length };
+  }
+
+  saveCatalogCache(patch: Partial<OfflineCatalogCache>): void {
+    try {
+      const prev = this.readCatalogCache();
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ ...prev, ...patch }));
+    } catch {}
+  }
+
+  readCatalogCache(): OfflineCatalogCache {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          bloques: Array.isArray(parsed?.bloques) ? parsed.bloques : ['01'],
+          variedades: Array.isArray(parsed?.variedades) ? parsed.variedades : [],
+          ordenesMipe: Array.isArray(parsed?.ordenesMipe) ? parsed.ordenesMipe : [],
+        };
+      }
+    } catch {}
+    return { bloques: ['01'], variedades: [], ordenesMipe: [] };
   }
 
   clearQueue(): void {
@@ -142,6 +184,6 @@ export class OfflineCampoQueueService implements OnDestroy {
   private writeStorage(items: OfflineCapturaItem[]): void {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    } catch { /* ignore quota errors */ }
+    } catch {}
   }
 }

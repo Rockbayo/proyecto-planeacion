@@ -9,7 +9,7 @@ export const authGuard: CanActivateFn = (route) => {
     return router.createUrlTree(['/login']);
   }
   const targetPath = route.routeConfig?.path || '';
-  if (auth.isMovilOnly() && targetPath !== 'movil') {
+  if ((auth.isNativeApk() || auth.isMovilOnly()) && targetPath !== 'movil') {
     return router.createUrlTree(['/movil']);
   }
   const mod = route.data?.['module'] as string | undefined;
