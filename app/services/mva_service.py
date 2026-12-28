@@ -159,6 +159,15 @@ def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None
         variedades_db = db.query(Variedad).all()
         var_dict = {v.nombre.strip().lower(): v for v in variedades_db}
 
+    from app.models.config_models import EspecieCultivoConfig
+    _esp_map = {}
+    try:
+        for _e in db.query(EspecieCultivoConfig).all():
+            if _e.nombre:
+                _esp_map[str(_e.nombre).strip().lower()] = _e
+    except Exception:
+        pass
+
     data_dict = {}
     col_idx = {name: i for i, name in enumerate(df_mrp.columns)}
     idx_var = col_idx.get('Variedad')
@@ -214,10 +223,13 @@ def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None
         if key not in data_dict:
             data_dict[key] = {}
         row_sems = data_dict[key]
+        _esp_obj = _esp_map.get(str(flor_val or "").strip().lower())
+        _gran = str(getattr(_esp_obj, "granularidad_curva", "diaria") or "diaria").strip().lower()
+        step_days = 7 if _gran == "semanal" else 1
 
         for dia_indice, pct in enumerate(curvas):
             if pct and pct > 0:
-                dt_corte = fecha_inicio_cosecha + timedelta(days=dia_indice)
+                dt_corte = fecha_inicio_cosecha + timedelta(days=dia_indice * step_days)
                 sem_op = isocalendar_to_string(dt_corte)
                 row_sems[sem_op] = row_sems.get(sem_op, 0.0) + (plantas * pct)
 

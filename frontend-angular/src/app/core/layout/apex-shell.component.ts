@@ -70,6 +70,7 @@ const NAV_DOMAINS: NavDomain[] = [
         label: 'Abastecimiento MVA',
         moduleKey: 'Abastecimiento de Esquejes',
         subtitle: 'Gestión de pedidos firmes (+24 sem), ajustes reactivos y conciliación S&OP',
+        hideOnPerenne: true,
       },
     ],
   },

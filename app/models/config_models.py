@@ -95,7 +95,10 @@ class EspecieCultivoConfig(Base):
     color_hex = Column(String(20), nullable=False, default="#3B82F6")
     tipo_ciclo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne"
     unidad_produccion = Column(String(30), nullable=False, default="tallos")  # "tallos" | "kg" | "manojos" | "ramos"
+    granularidad_curva = Column(String(20), nullable=False, default="diaria")  # "diaria" | "semanal"
     dias_preparacion_cama = Column(Integer, nullable=False, default=3)
+    temp_base_gdd = Column(Float, nullable=False, default=10.0)
+    pct_fase_vegetativa = Column(Float, nullable=False, default=0.62)
     activa = Column(Boolean, nullable=False, default=True)
 
     # Factores de Conversión y Densidades Agronómicas
@@ -186,3 +189,21 @@ class GeoMunicipioColombia(Base):
     municipio = Column(String(150), nullable=False, index=True)
     latitud = Column(Float, nullable=False, default=0.0)
     longitud = Column(Float, nullable=False, default=0.0)
+
+
+class EventoCapacidadSede(Base):
+    """Eventos programados de alta o baja de capacidad (camas/m2) por bloque y semana ISO en la sede."""
+    __tablename__ = "eventos_capacidad_sede"
+
+    id = Column(Integer, primary_key=True)
+    sede_codigo = Column(String(20), nullable=False, index=True, default="CH")
+    semana_inicio = Column(Integer, nullable=False, index=True)  # Formato YYYYWW, ej: 202710
+    bloque = Column(String(20), nullable=False, default="GENERAL")  # Ej: '07', '03', 'GENERAL'
+    tipo_evento = Column(String(20), nullable=False, default="baja")  # 'alta' | 'baja'
+    delta_camas = Column(Float, nullable=False, default=0.0)
+    delta_area_m2 = Column(Float, nullable=False, default=0.0)
+    naves_afectadas = Column(Integer, nullable=False, default=0)
+    motivo = Column(String(255), nullable=False, default="")
+    activo = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

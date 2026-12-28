@@ -199,6 +199,16 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
     ).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
 
     
+    from app.models.config_models import EspecieCultivoConfig
+    _esp_map = {}
+    try:
+        for _e in db.query(EspecieCultivoConfig).all():
+            if _e.nombre:
+                _esp_map[str(_e.nombre).strip().lower()] = _e
+    except Exception:
+        pass
+
+    horizon_end = start_date + timedelta(weeks=13)
     forecast_records = []
     
     for siembra in siembras:
@@ -221,22 +231,51 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
             suma_c = sum([c for c in curvas if c])
             if abs(suma_c - 1.0) < 0.01 and var.aprov_pp and var.aprov_pp != 1.0:
                 curvas = [c * var.aprov_pp if c else 0.0 for c in curvas]
+
+        _esp_obj = _esp_map.get(str(getattr(var, "flor", "") or "").strip().lower())
+        _granularidad = str(getattr(_esp_obj, "granularidad_curva", "diaria") or "diaria").strip().lower()
+        _tipo_ciclo_esp = str(getattr(_esp_obj, "tipo_ciclo", "ciclo_corto") or "ciclo_corto").strip().lower()
+        step_days = 7 if _granularidad == "semanal" else 1
         
         # 1. Cuándo empieza a botar flor este lote?
         fecha_inicio_cosecha = siembra.fecha_siembra + timedelta(days=dia_inicio_var)
-        
-        # 2. Distribuir la cosecha a lo largo de los 15 días de corte
-        for dia_indice, porcentaje_cosecha in enumerate(curvas):
-            if porcentaje_cosecha and porcentaje_cosecha > 0:
-                # Calcular la fecha exacta de ese día de cosecha
-                fecha_corte_dia = fecha_inicio_cosecha + timedelta(days=dia_indice)
-                
-                # Convertirla al formato operativo de planeacion
+        fecha_fin_cosecha = getattr(siembra, "fecha_fin_cosecha", None)
+
+        # 2. Distribuir la cosecha según granularidad (diaria/semanal) y perfil (ciclo_corto vs perenne)
+        active_buckets = [(idx, pct) for idx, pct in enumerate(curvas) if pct and pct > 0]
+        if _tipo_ciclo_esp == "perenne" and active_buckets:
+            max_idx = max(idx for idx, _ in active_buckets)
+            ciclo_span_days = max(step_days, (max_idx + 1) * step_days)
+            cycle_offset = 0
+            # Avanzar rápidamente hasta el inicio de la ventana útil si el lote lleva tiempo sembrado
+            if fecha_inicio_cosecha + timedelta(days=ciclo_span_days) < start_date:
+                k_skip = (start_date - fecha_inicio_cosecha).days // ciclo_span_days
+                cycle_offset = max(0, k_skip * ciclo_span_days)
+            while fecha_inicio_cosecha + timedelta(days=cycle_offset) <= horizon_end:
+                for dia_indice, porcentaje_cosecha in active_buckets:
+                    fecha_corte_dia = fecha_inicio_cosecha + timedelta(days=cycle_offset + (dia_indice * step_days))
+                    if fecha_corte_dia > horizon_end or (fecha_fin_cosecha and fecha_corte_dia > fecha_fin_cosecha):
+                        continue
+                    semana_operativa = isocalendar_to_string(fecha_corte_dia)
+                    tallos_esperados = siembra.plantas_sembradas * porcentaje_cosecha
+                    if tallos_esperados > 0:
+                        forecast_records.append({
+                            "Sede": ubi.sede,
+                            "Bloque": ubi.bloque,
+                            "Cama": ubi.cama,
+                            "Flor": var.flor,
+                            "Color": var.color,
+                            "Variedad": var.nombre,
+                            "Semana_Siembra": isocalendar_to_string(siembra.fecha_siembra),
+                            "Semana_Cosecha": semana_operativa,
+                            "Tallos_Proyectados": int(round(tallos_esperados))
+                        })
+                cycle_offset += ciclo_span_days
+        else:
+            for dia_indice, porcentaje_cosecha in active_buckets:
+                fecha_corte_dia = fecha_inicio_cosecha + timedelta(days=dia_indice * step_days)
                 semana_operativa = isocalendar_to_string(fecha_corte_dia)
-                
-                # 3. Lógica Core de S&OP
                 tallos_esperados = siembra.plantas_sembradas * porcentaje_cosecha
-                
                 if tallos_esperados > 0:
                     forecast_records.append({
                         "Sede": ubi.sede,
