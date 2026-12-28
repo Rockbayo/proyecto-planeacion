@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, Input, OnInit, effect, 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { SopApiService } from '../../core/services/sop-api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { downloadBlob, fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -361,6 +362,7 @@ import { ToastService } from '../../shared/toast/toast.service';
 })
 export class MipeProPanelComponent implements OnInit {
   private readonly api = inject(SopApiService);
+  private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private lastSedeId = '';
@@ -548,9 +550,14 @@ export class MipeProPanelComponent implements OnInit {
     });
   }
 
+  private nombreUsuario(): string {
+    return (this.auth.user()?.nombre || this.auth.user()?.username || 'Usuario S&OP').trim();
+  }
+
   imprimirOrdenCampo(t: any): void {
     const win = window.open('', '_blank', 'width=720,height=560');
     if (!win) { window.print(); return; }
+    const actor = this.nombreUsuario();
     const rows = (t.productos || []).map((p: any) =>
       `<tr><td>${p.producto}</td><td>${p.objetivo_plaga}</td><td>${p.dosis}</td><td>${p.cantidad_producto}</td><td>${p.frac_irac || '-'}</td></tr>`
     ).join('');
@@ -558,7 +565,11 @@ export class MipeProPanelComponent implements OnInit {
       <h2>Orden de Campo MIPE · ${t.mezcla_id}</h2>
       <p><b>Fecha:</b> ${t.fecha_programada} ${t.hora_programada} · <b>Bloque:</b> ${t.bloque} (${t.num_camas} camas) · <b>Agua:</b> ${t.volumen_agua_l} L</p>
       <p><b>Equipo:</b> ${t.equipo} · <b>Dirección:</b> ${t.direccion} · <b>Bombero:</b> ${t.bombero || '-'} · <b>Re-entrada segura:</b> ${t.reentrada_segura_hora}</p>
-      <table border="1" cellspacing="0" cellpadding="6" width="100%"><thead><tr><th>Producto</th><th>Blanco</th><th>Dosis</th><th>Cantidad</th><th>FRAC</th></tr></thead><tbody>${rows}</tbody></table>
+      <table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-collapse:collapse;"><thead><tr><th>Producto</th><th>Blanco</th><th>Dosis</th><th>Cantidad</th><th>FRAC</th></tr></thead><tbody>${rows}</tbody></table>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:32px;font-size:12px;">
+        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Emitido por:</b> ${actor}</div>
+        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Recibe / Ejecuta:</b> ${t.bombero || 'Operario de Campo'}</div>
+      </div>
     </body></html>`);
     win.document.close();
     win.focus();
@@ -568,6 +579,7 @@ export class MipeProPanelComponent implements OnInit {
   imprimirOrdenAlmacen(): void {
     const items = this.almacenItems();
     if (!items.length) return;
+    const actor = this.nombreUsuario();
     const tanquesProg = this.tanques().filter((t: any) => t.estado === 'PROGRAMADA');
     const win = window.open('', '_blank', 'width=840,height=680');
     if (!win) { window.print(); return; }
@@ -596,7 +608,7 @@ export class MipeProPanelComponent implements OnInit {
       <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1b4332;padding-bottom:8px;margin-bottom:14px;">
         <div>
           <h2 style="margin:0;color:#1b4332;">Orden Consolidada de Almacén · MIPE</h2>
-          <p style="margin:4px 0 0;font-size:12px;color:#4b5563;">Finca: <b>${this.api.sedeId()}</b>${semTxt} · Emisión: ${new Date().toLocaleDateString('es-CO')}</p>
+          <p style="margin:4px 0 0;font-size:12px;color:#4b5563;">Finca: <b>${this.api.sedeId()}</b>${semTxt} · Emisión: ${new Date().toLocaleDateString('es-CO')} · Generado por: <b>${actor}</b></p>
         </div>
         <span style="font-size:11px;font-weight:700;padding:3px 8px;border:1px solid #1b4332;border-radius:4px;color:#1b4332;">ÓRDENES PROGRAMADAS</span>
       </div>
@@ -611,8 +623,8 @@ export class MipeProPanelComponent implements OnInit {
         <tbody>${rowsTan}</tbody>
       </table>` : ''}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:28px;font-size:12px;">
-        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;">Solicita (Dirección de Producción)</div>
-        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;">Entrega (Almacén / Bodega)</div>
+        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Solicita:</b> ${actor}<br/><span style="color:#6b7280;font-size:11px;">Dirección de Producción</span></div>
+        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Entrega:</b> Almacén / Bodega</div>
       </div>
     </body></html>`);
     win.document.close();

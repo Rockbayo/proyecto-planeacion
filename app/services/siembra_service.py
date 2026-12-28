@@ -483,7 +483,7 @@ def generar_plano_siembra_semanal(
     }
 
 
-def generar_pdf_plano_siembra(res_siembra: dict) -> bytes:
+def generar_pdf_plano_siembra(res_siembra: dict, generado_por: str = "") -> bytes:
     """
     Genera el documento PDF oficial en orientación Horizontal (Landscape)
     con el Plano Operativo de Siembra Semanal para entrega al equipo de campo.
@@ -819,6 +819,10 @@ def generar_pdf_plano_siembra(res_siembra: dict) -> bytes:
             x1 = x0 + col_w
             cx = (x0 + x1) / 2.0
             c.line(x0, 34, x1, 34)
+            if i == 0 and generado_por:
+                c.setFillColor(colors.HexColor('#0f172a'))
+                c.setFont('Helvetica-Bold', 7.2)
+                c.drawCentredString(cx, 37, str(generado_por).strip())
             c.setFillColor(colors.HexColor('#334155'))
             c.setFont('Helvetica-Bold', 7.0)
             w_b = c.stringWidth(bold_t, 'Helvetica-Bold', 7.0)

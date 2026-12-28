@@ -786,7 +786,8 @@ def post_enraizamiento_siembra_pdf(payload: dict = Body(default={}), db: Session
 
     sem_siembra = str(payload.get("semana") or _semana_actual_num()).strip()
     plano = generar_plano_siembra_semanal(db=db, semana_siembra=sem_siembra)
-    pdf_bytes = generar_pdf_plano_siembra(plano)
+    usuario, nombre, _rol = _current_actor()
+    pdf_bytes = generar_pdf_plano_siembra(plano, generado_por=(nombre or usuario))
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -815,11 +816,12 @@ def post_enraizamiento_plano_pdf(payload: dict = Body(default={}), db: Session =
     df_inv = cargar_inventario_recepcion(semana_enraizamiento=sem, db=db)
     if df_inv is None or df_inv.empty:
         raise HTTPException(status_code=400, detail="Debes guardar primero el inventario de la semana en Recepción e Inventario antes de generar el PDF del plano.")
+    usuario, nombre, _rol = _current_actor()
     plano = obtener_plano_congelado(sem, db)
     if plano is None:
         plano = generar_plano_enraizamiento_semanal(db=db, semana_enraizamiento=sem, df_inventario_ajustado=df_inv)
-        guardar_plano_congelado(sem, plano, _current_actor()[1], db)
-    pdf_bytes = generar_pdf_plano_enraizamiento(plano)
+        guardar_plano_congelado(sem, plano, nombre or usuario, db)
+    pdf_bytes = generar_pdf_plano_enraizamiento(plano, generado_por=(nombre or usuario))
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
