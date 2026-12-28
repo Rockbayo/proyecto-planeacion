@@ -2,7 +2,7 @@
 
 - **Fecha del informe:** 2026-12-28
 - **Rama actual:** `deploy/regional-planning` (commit base local: `7c35c3c`)
-- **Estado de sincronización:** Local está 14 commits por detrás de `origin/deploy/regional-planning` (sin `pull` ejecutado por solicitud de no modificar el entorno).
+- **Estado de sincronización:** Sincronizada mediante rebase sobre `ba9bd0e`. **Fase 5 (Lotes 1–5) implementada, probada y en proceso de cierre.**
 - **Documentos de referencia:** `laboratorio/hoja_ruta_multifinca.md`, `docs/DESACOPLAMIENTO_REGLAS_POR_SEDE_Y_CULTIVO.md`
 
 ---

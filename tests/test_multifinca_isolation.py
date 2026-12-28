@@ -388,3 +388,87 @@ def test_lote3_eventos_capacidad_sede_crud_y_calculo(tmp_path: Path, monkeypatch
         invalidate_config_cache()
         limpiar_cache_ocupacion()
         db_mod._SEDE_ENGINES.pop(sede_ev, None)
+
+
+def test_lote5_e2e_multifinca_cluster_resumen_3_perfiles(tmp_path: Path, monkeypatch):
+    """Lote 5 Fase 5: E2E 3 perfiles aislados (ciclo_corto, perenne, mixto) + /api/cluster/resumen."""
+    from datetime import date
+    from fastapi.testclient import TestClient
+    from app.core import database as db_mod
+    from app.core.config_provider import invalidate_config_cache
+    from app.models.config_models import EspecieCultivoConfig, SedeConfig, EventoCapacidadSede
+    from app.models.models import Variedad, Ubicacion, Siembra, EstadoSiembra
+
+    monkeypatch.setenv("SOP_DATA_DIR", str(tmp_path))
+    db_mod._SEDE_ENGINES.clear()
+    invalidate_config_cache()
+    sedes_extra = ["L5PER", "L5MIX"]
+    try:
+        hoy = date.today()
+        with db_mod.unit_of_work("CH") as ch_db:
+            for cod, nom, grp, tc in [
+                ("L5PER", "Finca Vainilla Perenne", "Grupo Tropical", "perenne"),
+                ("L5MIX", "Finca Mixta Sabana", "Grupo Sabana", "mixto"),
+            ]:
+                if not ch_db.query(SedeConfig).filter_by(codigo=cod).first():
+                    ch_db.add(SedeConfig(
+                        codigo=cod, nombre=nom, finca_grupo=grp, tipo_cultivo=tc,
+                        camas_comerciales_actual=300.0, camas_comerciales_reducida=300.0,
+                        area_productiva_actual_m2=15000.0, area_productiva_reducida_m2=15000.0,
+                    ))
+
+        with db_mod.unit_of_work("L5PER") as db_p:
+            if not db_p.query(SedeConfig).filter_by(codigo="L5PER").first():
+                db_p.add(SedeConfig(codigo="L5PER", nombre="Finca Vainilla Perenne", finca_grupo="Grupo Tropical", tipo_cultivo="perenne"))
+            db_p.add(EspecieCultivoConfig(
+                nombre="Vainilla", tipo_ciclo="perenne", unidad_produccion="vainas",
+                granularidad_curva="semanal", dias_preparacion_cama=0, temp_base_gdd=14.0, pct_fase_vegetativa=0.45, activa=True,
+            ))
+            db_p.add(EventoCapacidadSede(
+                sede_codigo="L5PER", semana_inicio=202710, bloque="01",
+                tipo_evento="alta", delta_camas=50.0, delta_area_m2=2500.0, motivo="Expansión L5",
+            ))
+            u = Ubicacion(sede="L5PER", bloque="01", nave="1", lado="A", cama="1", area_m2=50.0, capacidad_plantas=1000)
+            v = Variedad(nombre="VAINILLA_PLANIFOLIA", flor="Vainilla", color="Verde", activo=True, dia_inicio=7, dias_ciclo=14, c1=0.5, c2=0.5)
+            db_p.add_all([u, v])
+            db_p.flush()
+            db_p.add(Siembra(ubicacion_id=u.id, variedad_id=v.id, fecha_siembra=hoy, plantas_sembradas=1000, estado=EstadoSiembra.EN_PRODUCCION))
+
+        with db_mod.unit_of_work("L5MIX") as db_m:
+            if not db_m.query(SedeConfig).filter_by(codigo="L5MIX").first():
+                db_m.add(SedeConfig(codigo="L5MIX", nombre="Finca Mixta Sabana", finca_grupo="Grupo Sabana", tipo_cultivo="mixto"))
+            db_m.add(EspecieCultivoConfig(
+                nombre="Aromaticas", tipo_ciclo="perenne", unidad_produccion="kg",
+                granularidad_curva="semanal", dias_preparacion_cama=0, activa=True,
+            ))
+
+        client = TestClient(app)
+        super_claims = {"sub": "superadmin", "nombre": "Super Admin", "rol": "Super Administrador", "jti": "test-jti-l5"}
+        headers_auth = {"Authorization": "Bearer test-token"}
+
+        with (
+            patch("app.core.auth.decode_access_token", return_value=super_claims),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+        ):
+            r_cl = client.get("/api/cluster/resumen", headers=headers_auth)
+            assert r_cl.status_code == 200
+            cl = r_cl.json()
+            cods = {s["codigo"] for s in cl["por_sede"]}
+            assert {"CH", "L5PER", "L5MIX"}.issubset(cods)
+
+            r_param_per = client.get("/api/parametrizacion", headers={**headers_auth, "X-Sede-Id": "L5PER"})
+            assert r_param_per.status_code == 200
+            cult_per = r_param_per.json()["cultivos"]
+            v_cfg = next(c for c in cult_per if c["nombre"] == "Vainilla")
+            assert v_cfg["unidad_produccion"] == "vainas"
+            assert v_cfg["granularidad_curva"] == "semanal"
+            assert v_cfg["dias_preparacion_cama"] == 0
+
+            r_ev_per = client.get("/api/parametrizacion/eventos-capacidad", headers={**headers_auth, "X-Sede-Id": "L5PER"})
+            assert r_ev_per.status_code == 200
+            assert len(r_ev_per.json()["eventos"]) == 1
+            assert r_ev_per.json()["eventos"][0]["motivo"] == "Expansión L5"
+    finally:
+        invalidate_config_cache()
+        for c in sedes_extra:
+            db_mod._SEDE_ENGINES.pop(c, None)

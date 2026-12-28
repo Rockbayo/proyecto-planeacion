@@ -1,8 +1,8 @@
 # Hoja de Ruta — Arquitectura Multi-Finca (BD por Finca + Ciclo Corto / Perenne)
 
-- **Fecha:** 2026-12-24
-- **Rama base:** `lab/prod-sop`
-- **Estado:** Fases 1–4 implementadas (Multi-BD aislada + Cachés TTL particionadas + `finca_grupo`/`mixto`/perenne + `/api/cluster/resumen` + desacoplamiento de Bloque 07, bajas `CH`, `dias_preparacion_cama` por especie, temporadas desde BD y fallback `Novelty`). Pendiente: revisión de auditoría.
+- **Fecha:** 2026-12-28
+- **Rama base:** `deploy/regional-planning`
+- **Estado:** **Fases 1–5 implementadas y verificadas** (Multi-BD aislada + Cachés TTL particionadas + `finca_grupo`/`mixto`/perenne + `/api/cluster/resumen` + desacoplamiento `CH` + Fase 5 Lotes 1–5: `granularidad_curva`/`temp_base_gdd`/`pct_fase_vegetativa`, motor perenne/mixto, `EventoCapacidadSede` CRUD, UI adaptativa y validación E2E 3 perfiles).
 - **Principio rector:** **Cada finca tiene su propia base de datos SQLite** (`data/fincas/<SEDE>/planeacion.db`), porque manejan productos diferentes, variedades distintas y lógicas agronómicas diferentes (cultivos de **ciclo corto** vs. cultivos **perennes**).
 
 ---
