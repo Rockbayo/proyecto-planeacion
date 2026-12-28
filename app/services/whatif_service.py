@@ -93,13 +93,24 @@ def obtener_siembras_activas_whatif(
             continue
         aprov = float(v.aprov_pp or 0.9)
         tallos_est = int(round(float(s.plantas_sembradas or 0) * aprov))
+        nave_str = str(u.nave or "").strip().removesuffix(".0")
+        lado_str = str(u.lado or "").strip()
+        cama_raw = str(u.cama or "").strip()
+        try:
+            cama_num = int(float(cama_raw))
+            cama_str = str(cama_num)
+        except Exception:
+            cama_num = 0
+            cama_str = cama_raw.removesuffix(".0")
+        cama_fisica = f"Cama {cama_str}" + (f" · Lado {lado_str}" if lado_str else "")
         out.append({
             "siembra_id": int(s.id),
             "bloque": str(u.bloque),
-            "nave": str(u.nave),
-            "lado": str(u.lado),
-            "cama": str(u.cama),
-            "cama_label": f"B{u.bloque}-N{u.nave}{u.lado}-C{u.cama}",
+            "nave": nave_str,
+            "lado": lado_str,
+            "cama": cama_str,
+            "cama_num": cama_num,
+            "cama_label": cama_fisica,
             "variedad": str(v.nombre),
             "flor": str(v.flor or ""),
             "fecha_siembra": str(s.fecha_siembra),
@@ -108,6 +119,7 @@ def obtener_siembras_activas_whatif(
             "tallos_estimados": tallos_est,
             "dias_ciclo": int(v.dias_ciclo or 84),
         })
+    out.sort(key=lambda x: (str(x["bloque"]), str(x["lado"]), int(x.get("cama_num") or 0), str(x["cama"])))
     return out
 
 

@@ -146,32 +146,62 @@ import { ToastService } from '../../shared/toast/toast.service';
               <label class="ctrl-fld">
                 <div class="ctrl-lbl"><span>Bloque afectado</span></div>
                 <select [(ngModel)]="arrBloque" (ngModelChange)="cargarSiembrasBloque()">
-                  <option value="">Todos los bloques</option>
+                  <option value="">Selecciona un bloque...</option>
                   @for (b of opciones()?.bloques || []; track b) {
                     <option [value]="b">Bloque {{ b }}</option>
                   }
                 </select>
               </label>
 
-              <label class="ctrl-fld">
-                <div class="ctrl-lbl"><span>Semana Siembra (filtro opcional)</span></div>
-                <input type="text" [(ngModel)]="arrSemSiembraFlt" (ngModelChange)="cargarSiembrasBloque()" placeholder="Ej. 202701" />
-              </label>
+              @if (arrBloque) {
+                <div class="arr-subfilters">
+                  <label class="ctrl-fld">
+                    <div class="ctrl-lbl"><span>Lado (opc.)</span></div>
+                    <select [(ngModel)]="arrLadoFlt" (ngModelChange)="limpiarCamasSel()">
+                      <option value="">Todos</option>
+                      @for (ld of ladosDisponibles(); track ld) {
+                        <option [value]="ld">Lado {{ ld }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label class="ctrl-fld">
+                    <div class="ctrl-lbl"><span>Sem. Siembra (opc.)</span></div>
+                    <select [(ngModel)]="arrSemSiembraFlt" (ngModelChange)="cargarSiembrasBloque()">
+                      <option value="">Todas</option>
+                      @for (ss of semanasSiembraBloque(); track ss) {
+                        <option [value]="ss">S{{ ss }}</option>
+                      }
+                    </select>
+                  </label>
+                </div>
+              }
 
-              @if (siembrasBloque().length > 0) {
+              @if (arrBloque && siembrasBloque().length > 0) {
                 <div class="mix-box">
                   <div class="ctrl-lbl">
-                    <span class="mix-title">Camas Activas ({{ selectedSiembraIds().length }} sel.)</span>
-                    @if (selectedSiembraIds().length > 0) {
-                      <button type="button" class="mini-lnk" (click)="limpiarCamasSel()">Limpiar</button>
-                    }
+                    <span class="mix-title">Camas ({{ selectedSiembraIds().length }}/{{ siembrasFiltradas().length }})</span>
+                    <div class="bed-actions">
+                      @if (selectedSiembraIds().length < siembrasFiltradas().length && siembrasFiltradas().length > 0) {
+                        <button type="button" class="mini-lnk" (click)="seleccionarTodasCamas()">Todas</button>
+                      }
+                      @if (selectedSiembraIds().length > 0) {
+                        <button type="button" class="mini-lnk" (click)="limpiarCamasSel()">Limpiar</button>
+                      }
+                    </div>
+                  </div>
+                  <div class="bed-range-row">
+                    <input type="number" min="1" placeholder="Desde cama" [(ngModel)]="arrCamaDesde" (ngModelChange)="aplicarRangoCamas()" />
+                    <span>a</span>
+                    <input type="number" min="1" placeholder="Hasta cama" [(ngModel)]="arrCamaHasta" (ngModelChange)="aplicarRangoCamas()" />
                   </div>
                   <div class="beds-list">
-                    @for (sb of siembrasBloque(); track sb.siembra_id) {
+                    @for (sb of siembrasFiltradas(); track sb.siembra_id) {
                       <label class="bed-item">
                         <input type="checkbox" [checked]="isBedSelected(sb.siembra_id)" (change)="toggleBed(sb.siembra_id)" />
-                        <span><strong>{{ sb.cama_label }}</strong> · {{ sb.variedad }} ({{ fmtInt(sb.tallos_estimados) }} t · S{{ sb.semana_siembra }})</span>
+                        <span><strong>Cama {{ sb.cama }}</strong>@if (!arrLadoFlt && sb.lado) { · Lado {{ sb.lado }} } <small class="bed-meta">· {{ sb.variedad }}</small></span>
                       </label>
+                    } @empty {
+                      <span class="bed-meta">Sin camas para ese filtro.</span>
                     }
                   </div>
                 </div>
@@ -384,7 +414,13 @@ import { ToastService } from '../../shared/toast/toast.service';
     }
     .mix-title { font-size: 11.5px; font-weight: 700; color: var(--text-primary); }
     .beds-list { max-height: 140px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-    .bed-item { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; cursor: pointer; color: var(--text-secondary); }
+    .bed-item { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; cursor: pointer; color: var(--text-secondary); line-height: 1.3; }
+    .bed-meta { color: var(--text-muted); font-size: 10.5px; }
+    .arr-subfilters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .bed-actions { display: flex; gap: 8px; align-items: center; }
+    .bed-range-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: center; font-size: 11px; color: var(--text-muted);
+      input { width: 100%; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: 6px; padding: 4px 7px; font-size: 11px; }
+    }
     .mini-lnk { border: 0; background: transparent; color: var(--tp-brand-primary); font-size: 11px; cursor: pointer; padding: 0; }
     .overcap-alert {
       display: flex; gap: 8px; align-items: center; padding: 8px 12px; font-size: 12px; flex-shrink: 0;
@@ -433,6 +469,9 @@ export class SimuladorWhatIfComponent implements OnInit {
   mvaPctReemplazo = 100;
 
   arrBloque = '';
+  arrLadoFlt = '';
+  arrCamaDesde: number | null = null;
+  arrCamaHasta: number | null = null;
   arrSemSiembraFlt = '';
   arrVariedad = '';
   arrSemSiembra = '';
@@ -592,8 +631,58 @@ export class SimuladorWhatIfComponent implements OnInit {
     this.simular();
   }
 
+  ladosDisponibles(): string[] {
+    const set = new Set<string>();
+    for (const s of this.siembrasBloque()) {
+      const ld = String(s.lado || '').trim();
+      if (ld) set.add(ld);
+    }
+    return Array.from(set).sort();
+  }
+
+  semanasSiembraBloque(): string[] {
+    const set = new Set<string>();
+    for (const s of this.siembrasBloque()) {
+      const sem = String(s.semana_siembra || '').trim();
+      if (sem) set.add(sem);
+    }
+    return Array.from(set).sort();
+  }
+
+  siembrasFiltradas(): any[] {
+    const ld = (this.arrLadoFlt || '').trim().toUpperCase();
+    return this.siembrasBloque().filter((s) => !ld || String(s.lado || '').trim().toUpperCase() === ld);
+  }
+
+  aplicarRangoCamas(): void {
+    const d = this.arrCamaDesde;
+    const h = this.arrCamaHasta;
+    if (d == null && h == null) return;
+    const minC = d != null ? Number(d) : 1;
+    const maxC = h != null ? Number(h) : minC;
+    const ids = this.siembrasFiltradas()
+      .filter((s) => {
+        const cn = Number(s.cama_num ?? s.cama ?? 0);
+        return cn >= minC && cn <= maxC;
+      })
+      .map((s) => Number(s.siembra_id));
+    this.selectedSiembraIds.set(ids);
+    this.simular();
+  }
+
+  seleccionarTodasCamas(): void {
+    this.selectedSiembraIds.set(this.siembrasFiltradas().map((s) => Number(s.siembra_id)));
+    this.simular();
+  }
+
   cargarSiembrasBloque(): void {
     this.selectedSiembraIds.set([]);
+    if (!this.arrBloque) {
+      this.arrLadoFlt = '';
+      this.siembrasBloque.set([]);
+      this.simular();
+      return;
+    }
     this.api.getWhatIfSiembrasActivas(this.arrBloque || undefined, this.arrSemSiembraFlt || undefined)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -631,6 +720,14 @@ export class SimuladorWhatIfComponent implements OnInit {
 
   cambiarEscenario(modo: 'clima_capacidad' | 'contingencia_mva' | 'arranque_fitosanitario' | 'no_siembra_tramo2'): void {
     this.tipoEscenario.set(modo);
+    if (modo === 'arranque_fitosanitario' && !this.arrBloque) {
+      const firstBloque = this.opciones()?.bloques?.[0];
+      if (firstBloque) {
+        this.arrBloque = String(firstBloque);
+        this.cargarSiembrasBloque();
+        return;
+      }
+    }
     this.simular();
   }
 
