@@ -195,6 +195,7 @@ def listar_mipe_campo(db: Session, sede_id: str = "CH") -> dict[str, Any]:
     activas = prog + apl
     cumpl = round((apl * 100.0 / activas), 1) if activas > 0 else 100.0
     bloques = _listar_bloques_sede(db)
+    bloques_info = _resumen_bloques_siembra(db, sede, bloques)
 
     return {
         "kpis": {
@@ -205,8 +206,51 @@ def listar_mipe_campo(db: Session, sede_id: str = "CH") -> dict[str, Any]:
             "cumplimiento_pct": cumpl,
         },
         "bloques": bloques,
+        "bloques_info": bloques_info,
         "items": items,
     }
+
+
+def _resumen_bloques_siembra(db: Session, sede: str, bloques: list[str]) -> dict[str, dict[str, Any]]:
+    """Conecta el Plano de Siembras Vivo (Siembra + Ubicacion) y CapacidadBloque con MIPE."""
+    out: dict[str, dict[str, Any]] = {b: {"camas_sembradas": 0, "edad_sem": 4} for b in bloques}
+    try:
+        from app.models.models import CapacidadBloque, EstadoSiembra, Siembra, Ubicacion
+        for b_row in db.query(CapacidadBloque.bloque, CapacidadBloque.camas_totales).all():
+            b_k = str(b_row[0] or "").strip().upper()
+            if b_k in out and b_row[1]:
+                out[b_k]["camas_totales"] = int(b_row[1])
+
+        q = (
+            db.query(Ubicacion.bloque, Ubicacion.nave, Ubicacion.lado, Ubicacion.cama, Siembra.fecha_siembra)
+            .join(Siembra, Siembra.ubicacion_id == Ubicacion.id)
+            .filter(Siembra.estado != EstadoSiembra.ERRADICADA)
+        )
+        if sede and sede != "ALL":
+            q = q.filter(Ubicacion.sede == sede)
+
+        hoy = date.today()
+        por_blq: dict[str, dict[str, Any]] = {}
+        for blq, nav, lad, cam, fs in q.all():
+            bk = str(blq or "").strip().upper()
+            if not bk:
+                continue
+            acc = por_blq.setdefault(bk, {"camas": set(), "dias": []})
+            acc["camas"].add(f"{nav}-{lad}-{cam}")
+            if fs is not None:
+                delta = (hoy - fs).days
+                if 0 <= delta <= 365:
+                    acc["dias"].append(delta)
+
+        for bk, acc in por_blq.items():
+            info = out.setdefault(bk, {"camas_sembradas": 0, "edad_sem": 4})
+            info["camas_sembradas"] = len(acc["camas"])
+            if acc["dias"]:
+                avg_d = sum(acc["dias"]) / len(acc["dias"])
+                info["edad_sem"] = max(1, int(round(avg_d / 7.0)))
+    except Exception as exc:
+        logger.debug(f"Resumen bloques siembra MIPE fallback: {exc}")
+    return out
 
 
 def crear_orden_mipe(db: Session, payload: dict[str, Any], sede_id: str = "CH") -> int:

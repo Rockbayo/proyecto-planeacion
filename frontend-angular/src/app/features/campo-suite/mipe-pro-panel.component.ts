@@ -62,7 +62,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
               <label class="fld"><span>Hora</span><input type="time" [(ngModel)]="tanqueForm.hora_programada" /></label>
               <label class="fld">
                 <span>Bloque *</span>
-                <select [(ngModel)]="tanqueForm.bloque">
+                <select [(ngModel)]="tanqueForm.bloque" (ngModelChange)="onBloqueChange($event, 'tanque')">
                   @for (b of bloques(); track b) { <option [value]="b">{{ b }}</option> }
                 </select>
               </label>
@@ -151,6 +151,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                       </td>
                       <td>
                         <div class="tbl-acts">
+                          <button type="button" class="apex-btn btn-xs" (click)="copiarMezcla(t)" title="Copiar mezcla al formulario">Copiar</button>
                           <button type="button" class="apex-btn btn-xs" (click)="imprimirOrdenCampo(t)">Orden</button>
                           @if (t.estado === 'PROGRAMADA') {
                             <button type="button" class="apex-btn primary btn-xs" (click)="cambiarEstadoTanque(t.ids, 'APLICADA')">Aplicada</button>
@@ -215,7 +216,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
               <label class="fld"><span>Fecha</span><input type="date" [(ngModel)]="monForm.fecha" /></label>
               <label class="fld">
                 <span>Bloque *</span>
-                <select [(ngModel)]="monForm.bloque">
+                <select [(ngModel)]="monForm.bloque" (ngModelChange)="onBloqueChange($event, 'mon')">
                   @for (b of bloques(); track b) { <option [value]="b">{{ b }}</option> }
                 </select>
               </label>
@@ -517,6 +518,8 @@ export class MipeProPanelComponent implements OnInit {
           this.bloques.set(r.bloques);
           this.tanqueForm.bloque = r.bloques[0];
           this.monForm.bloque = r.bloques[0];
+          this.onBloqueChange(r.bloques[0], 'tanque');
+          this.onBloqueChange(r.bloques[0], 'mon');
         }
         this.loading.set(false);
       },
@@ -556,6 +559,43 @@ export class MipeProPanelComponent implements OnInit {
       next: (r) => this.monData.set(r),
       error: () => {},
     });
+  }
+
+  onBloqueChange(bloque: string, target: 'tanque' | 'mon'): void {
+    const info = this.mipeBase()?.bloques_info?.[String(bloque || '').trim().toUpperCase()];
+    if (!info) return;
+    const camas = Number(info.camas_sembradas || info.camas_totales || 0);
+    const edad = Number(info.edad_sem || 0);
+    if (target === 'tanque') {
+      if (camas > 0) this.tanqueForm.num_camas = camas;
+      if (edad > 0) this.tanqueForm.edad_cultivo_sem = edad;
+    } else {
+      if (camas > 0) this.monForm.num_camas = camas;
+      if (edad > 0) this.monForm.semana_cultivo = edad;
+    }
+  }
+
+  copiarMezcla(t: any): void {
+    const prods = (t?.productos || []) as any[];
+    if (!prods.length) return;
+    if (t.equipo) this.tanqueForm.equipo = t.equipo;
+    if (t.direccion) this.tanqueForm.direccion = t.direccion;
+    if (t.bombero) this.tanqueForm.bombero = t.bombero;
+    this.mezclaLineas.set(
+      prods.map((p) => {
+        const found = this.catalogo().find(
+          c => c.producto_comercial.toLowerCase() === String(p.producto || '').toLowerCase()
+        );
+        return {
+          producto_ingrediente: p.producto || '',
+          objetivo_plaga: p.objetivo_plaga || found?.blancos_biologicos || '',
+          dosis_litro: Number(found?.dosis_litro ?? 1.0),
+          frac_irac: p.frac_irac || found?.frac_irac || '',
+          periodo_reentrada_h: Number(found?.periodo_reentrada_horas ?? 4),
+        };
+      })
+    );
+    this.toast.success(`Mezcla de Bloque ${t.bloque} copiada al formulario`);
   }
 
   pedirSugerenciaLru(): void {
