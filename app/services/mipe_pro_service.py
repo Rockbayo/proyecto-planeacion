@@ -908,7 +908,7 @@ def listar_tanques_mipe(db: Session, sede_id: str = "CH") -> dict[str, Any]:
         FROM campo_aspersion_mipe
         WHERE sede_id = :sede
         ORDER BY fecha_programada DESC, id DESC
-        LIMIT 200
+        LIMIT 2500
     """), {"sede": sede}).fetchall()
 
     cat_meta = _load_cat_meta(db, sede)
