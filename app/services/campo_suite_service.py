@@ -213,10 +213,11 @@ def listar_mipe_campo(db: Session, sede_id: str = "CH") -> dict[str, Any]:
 
 def _resumen_bloques_siembra(db: Session, sede: str, bloques: list[str]) -> dict[str, dict[str, Any]]:
     """Conecta el Plano de Siembras Vivo (Siembra + Ubicacion) y CapacidadBloque con MIPE."""
+    import logging
     out: dict[str, dict[str, Any]] = {b: {"camas_sembradas": 0, "edad_sem": 4} for b in bloques}
     try:
         from app.models.models import CapacidadBloque, EstadoSiembra, Siembra, Ubicacion
-        for b_row in db.query(CapacidadBloque.bloque, CapacidadBloque.camas_totales).all():
+        for b_row in db.query(CapacidadBloque.bloque, CapacidadBloque.camas).all():
             b_k = str(b_row[0] or "").strip().upper()
             if b_k in out and b_row[1]:
                 out[b_k]["camas_totales"] = int(b_row[1])
@@ -232,9 +233,12 @@ def _resumen_bloques_siembra(db: Session, sede: str, bloques: list[str]) -> dict
         hoy = date.today()
         por_blq: dict[str, dict[str, Any]] = {}
         for blq, nav, lad, cam, fs in q.all():
-            bk = str(blq or "").strip().upper()
-            if not bk:
+            raw_b = str(blq or "").strip().upper()
+            if not raw_b or raw_b == "NAN":
                 continue
+            if raw_b.endswith(".0") and raw_b[:-2].isdigit():
+                raw_b = raw_b[:-2]
+            bk = raw_b.zfill(2) if raw_b.isdigit() else raw_b
             acc = por_blq.setdefault(bk, {"camas": set(), "dias": []})
             acc["camas"].add(f"{nav}-{lad}-{cam}")
             if fs is not None:
@@ -249,7 +253,7 @@ def _resumen_bloques_siembra(db: Session, sede: str, bloques: list[str]) -> dict
                 avg_d = sum(acc["dias"]) / len(acc["dias"])
                 info["edad_sem"] = max(1, int(round(avg_d / 7.0)))
     except Exception as exc:
-        logger.debug(f"Resumen bloques siembra MIPE fallback: {exc}")
+        logging.getLogger("sop.api").debug(f"Resumen bloques siembra MIPE fallback: {exc}")
     return out
 
 

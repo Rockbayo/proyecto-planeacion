@@ -659,9 +659,10 @@ def sugerir_rotacion_lru(
             "frac_repetido": bool(f_up and f_up in frac_last),
         })
 
-    # Orden LRU: nunca usado primero, luego fecha más antigua, evitando FRAC repetido
+    # Orden LRU: Matriz de Rotación primero, evitando FRAC repetido, nunca usado primero
     candidatos.sort(key=lambda c: (
         1 if c["frac_repetido"] else 0,
+        0 if c.get("fuente") == "Matriz de Rotación" else 1,
         1 if c["ultimo_uso_bloque"] else 0,
         c["ultimo_uso_bloque"] or "",
         c["producto"],
