@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ViewChild, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { downloadBlob } from '../../core/utils/formatters';
@@ -45,8 +45,13 @@ export class CampoSuiteComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly mipeSub = signal<'tanques' | 'almacen' | 'monitoreo' | 'catalogo'>('tanques');
+  @ViewChild(MipeProPanelComponent) mipePanel?: MipeProPanelComponent;
 
   exportarExcel(): void {
+    if (this.mipeSub() === 'almacen' && this.mipePanel) {
+      this.mipePanel.exportarAlmacen();
+      return;
+    }
     this.api.exportCampoSuiteExcel('mipe').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (blob) => downloadBlob(blob, `Aspersion_MIPE_${this.api.sedeId()}.xlsx`),
       error: () => this.toast.error('No se pudo exportar MIPE a Excel'),

@@ -160,7 +160,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="act-btns">
               <input type="text" class="sm-inp" placeholder="Semana YYYYWW (opcional)" [(ngModel)]="semanaAlmacen" (keyup.enter)="cargarAlmacen()" />
               <button type="button" class="apex-btn" (click)="cargarAlmacen()">Filtrar</button>
-              <button type="button" class="apex-btn primary" (click)="exportarAlmacen()">Exportar .xlsx</button>
+              <button type="button" class="apex-btn primary" [disabled]="!almacenItems().length" (click)="imprimirOrdenAlmacen()">Imprimir Orden</button>
             </div>
           </div>
           <div class="apex-table-wrap mp-tbl-wrap">
@@ -559,6 +559,61 @@ export class MipeProPanelComponent implements OnInit {
       <p><b>Fecha:</b> ${t.fecha_programada} ${t.hora_programada} · <b>Bloque:</b> ${t.bloque} (${t.num_camas} camas) · <b>Agua:</b> ${t.volumen_agua_l} L</p>
       <p><b>Equipo:</b> ${t.equipo} · <b>Dirección:</b> ${t.direccion} · <b>Bombero:</b> ${t.bombero || '-'} · <b>Re-entrada segura:</b> ${t.reentrada_segura_hora}</p>
       <table border="1" cellspacing="0" cellpadding="6" width="100%"><thead><tr><th>Producto</th><th>Blanco</th><th>Dosis</th><th>Cantidad</th><th>FRAC</th></tr></thead><tbody>${rows}</tbody></table>
+    </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  imprimirOrdenAlmacen(): void {
+    const items = this.almacenItems();
+    if (!items.length) return;
+    const tanquesProg = this.tanques().filter((t: any) => t.estado === 'PROGRAMADA');
+    const win = window.open('', '_blank', 'width=840,height=680');
+    if (!win) { window.print(); return; }
+    const rowsAlm = items.map((a: any) =>
+      `<tr>
+        <td><b>${a.producto}</b></td>
+        <td>${a.frac_irac || '-'}</td>
+        <td style="text-align:right;font-weight:700">${this.fmtDec1(a.cantidad_total)}</td>
+        <td style="text-align:right">${a.ordenes}</td>
+        <td>${a.bloques || '-'}</td>
+        <td>${a.fechas || '-'}</td>
+      </tr>`
+    ).join('');
+    const rowsTan = tanquesProg.map((t: any) => {
+      const prods = (t.productos || []).map((p: any) => `${p.producto} (${p.dosis} · ${this.fmtDec1(p.cantidad_producto)})`).join(' + ');
+      return `<tr>
+        <td>${t.fecha_programada} ${t.hora_programada || ''}</td>
+        <td>${t.bloque} (${t.num_camas} cam.)</td>
+        <td style="text-align:right">${this.fmtDec1(t.volumen_agua_l)} L</td>
+        <td>${t.equipo || '-'}</td>
+        <td>${prods}</td>
+      </tr>`;
+    }).join('');
+    const semTxt = this.semanaAlmacen ? ` · Semana ${this.semanaAlmacen}` : '';
+    win.document.write(`<html><head><title>Orden de Almacén MIPE</title></head><body style="font-family:Arial,sans-serif;padding:22px;color:#111827;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1b4332;padding-bottom:8px;margin-bottom:14px;">
+        <div>
+          <h2 style="margin:0;color:#1b4332;">Orden Consolidada de Almacén · MIPE</h2>
+          <p style="margin:4px 0 0;font-size:12px;color:#4b5563;">Finca: <b>${this.api.sedeId()}</b>${semTxt} · Emisión: ${new Date().toLocaleDateString('es-CO')}</p>
+        </div>
+        <span style="font-size:11px;font-weight:700;padding:3px 8px;border:1px solid #1b4332;border-radius:4px;color:#1b4332;">ÓRDENES PROGRAMADAS</span>
+      </div>
+      <h4 style="margin:0 0 6px;">1. Consolidado de Insumos a Despachar</h4>
+      <table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-collapse:collapse;font-size:12px;margin-bottom:16px;">
+        <thead style="background:#f3f4f6;"><tr><th>Producto Comercial</th><th>FRAC / IRAC</th><th>Cantidad Total</th><th>Órdenes</th><th>Bloques</th><th>Fechas</th></tr></thead>
+        <tbody>${rowsAlm}</tbody>
+      </table>
+      ${rowsTan ? `<h4 style="margin:0 0 6px;">2. Detalle de Tanques Programados</h4>
+      <table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-collapse:collapse;font-size:11.5px;margin-bottom:22px;">
+        <thead style="background:#f3f4f6;"><tr><th>Fecha / Hora</th><th>Bloque</th><th>Agua</th><th>Equipo</th><th>Mezcla</th></tr></thead>
+        <tbody>${rowsTan}</tbody>
+      </table>` : ''}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:28px;font-size:12px;">
+        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;">Solicita (Dirección de Producción)</div>
+        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;">Entrega (Almacén / Bodega)</div>
+      </div>
     </body></html>`);
     win.document.close();
     win.focus();
