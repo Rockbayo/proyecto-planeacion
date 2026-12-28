@@ -446,7 +446,10 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         semanas_lista.append(isocalendar_to_string(d_iter))
         d_iter += timedelta(days=7)
 
-    # 2. Rastrear permanencia en cama del inventario vivo
+    # 2. Asegurar configuración de sede antes de consultar ORM (evita expiración si get_config hace seed/commit)
+    _cfg_sede = get_config(db)
+
+    # Rastrear permanencia en cama del inventario vivo
     siembras_vivas = db.query(Siembra).options(joinedload(Siembra.variedad), joinedload(Siembra.ubicacion)).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
     sem_corte_bd = max([isocalendar_to_string(s.fecha_siembra) for s in siembras_vivas] or ['202641'])
     ocupacion_matrix = {
@@ -502,8 +505,14 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
 
     def _dias_prep_flor(flor_nombre) -> int:
         esp = _especies_cfg.get(str(flor_nombre)) if flor_nombre else None
+        if esp is not None and str(getattr(esp, "tipo_ciclo", "ciclo_corto") or "").strip().lower() == "perenne":
+            return 0
         val = getattr(esp, "dias_preparacion_cama", None) if esp is not None else None
         return int(val) if val is not None else DIAS_PREPARACION_CAMA
+
+    def _es_flor_perenne(flor_nombre) -> bool:
+        esp = _especies_cfg.get(str(flor_nombre)) if flor_nombre else None
+        return str(getattr(esp, "tipo_ciclo", "ciclo_corto") or "ciclo_corto").strip().lower() == "perenne"
 
     for siembra in siembras_vivas:
         if isocalendar_to_string(siembra.fecha_siembra) > sem_corte_bd:
@@ -518,9 +527,19 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
         b_norm = normalizar_bloque(ubi.bloque if ubi else None)
         bed_id = (b_norm, ubi.nave if ubi else 0, ubi.lado if ubi else '', ubi.cama if ubi else 0)
 
-        # Marcar semanas ocupadas según ciclo real de variedad + días de preparación por especie
-        dias_prep_s = _dias_prep_flor(getattr(var, "flor", None))
-        sems_occ = list(semanas_ocupadas_por_ciclo(siembra.fecha_siembra, dia_ini, dur_corte, dias_prep_s))
+        # Marcar semanas ocupadas según ciclo real de variedad + días de preparación por especie (perennes: ocupación continua)
+        flor_s = getattr(var, "flor", None)
+        if _es_flor_perenne(flor_s):
+            sem_s_str = isocalendar_to_string(siembra.fecha_siembra)
+            f_fin_s = getattr(siembra, "fecha_fin_cosecha", None)
+            sem_fin_str = isocalendar_to_string(f_fin_s) if f_fin_s else None
+            sems_occ = [
+                s_w for s_w in semanas_lista
+                if s_w >= sem_s_str and (sem_fin_str is None or s_w <= sem_fin_str)
+            ]
+        else:
+            dias_prep_s = _dias_prep_flor(flor_s)
+            sems_occ = list(semanas_ocupadas_por_ciclo(siembra.fecha_siembra, dia_ini, dur_corte, dias_prep_s))
         sem_hoy = isocalendar_to_string(start_date)
         if sem_hoy in ocupacion_matrix and sem_hoy not in sems_occ:
             # Mientras siga EN_PRODUCCION (sin arranque registrado), ocupa cama física en la semana actual
@@ -593,11 +612,15 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
                 dia_ini = int((v_dyn or {}).get("dia_inicio") or (var_obj.dia_inicio if (var_obj and var_obj.dia_inicio and var_obj.dia_inicio > 0) else 70))
                 dur_corte = obtener_duracion_corte_real(v_dyn, var_obj)
 
-                dias_prep_p = _dias_prep_flor(getattr(var_obj, "flor", None))
-                footprint_weeks = [
-                    s_occ for s_occ in semanas_ocupadas_por_ciclo(dt_s, dia_ini, dur_corte, dias_prep_p)
-                    if s_occ in ocupacion_matrix
-                ]
+                flor_p = getattr(var_obj, "flor", None)
+                if _es_flor_perenne(flor_p):
+                    footprint_weeks = [s_occ for s_occ in semanas_lista if s_occ >= s_str]
+                else:
+                    dias_prep_p = _dias_prep_flor(flor_p)
+                    footprint_weeks = [
+                        s_occ for s_occ in semanas_ocupadas_por_ciclo(dt_s, dia_ini, dur_corte, dias_prep_p)
+                        if s_occ in ocupacion_matrix
+                    ]
                 for s_occ in footprint_weeks:
                     ocupacion_matrix[s_occ]['camas_pedido_original'] += camas_req
 
@@ -606,7 +629,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
                     cap_disp = min(
                         max(
                             0.0,
-                            (CAMAS_COMERCIALES_REDUCIDAS if (int(s_occ) if str(s_occ).isdigit() else 202640) >= SEMANA_CORTE_REDUCCION_AREA else CAMAS_COMERCIALES_TOTALES)
+                            (_s_cam_red if (int(s_occ) if str(s_occ).isdigit() else 202640) >= _s_corte else _s_cam_act)
                             - (ocupacion_matrix[s_occ]['camas_vivas'] + ocupacion_matrix[s_occ]['camas_pedido_ajustado'])
                         )
                         for s_occ in footprint_weeks
