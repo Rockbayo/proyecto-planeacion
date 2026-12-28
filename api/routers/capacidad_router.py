@@ -31,12 +31,14 @@ def get_capacidad_ocupacion(
 
 @router.post("/api/capacidad/cama/estado")
 def post_capacidad_cama_estado(payload: dict = Body(...), db: Session = Depends(get_db)):
-    cama_id = str(payload.get("cama_id", "")).strip()
+    cama_ref = str(payload.get("cama_id") or payload.get("id") or "").strip()
     activa = bool(payload.get("activa", True))
     semana_baja = str(payload.get("semana_baja", "") or "")
-    if not cama_id:
+    if not cama_ref:
         raise HTTPException(status_code=400, detail="cama_id es requerido")
-    res = actualizar_cama_maestro(db, cama_id=cama_id, activa=activa, semana_baja=semana_baja)
+    res = actualizar_cama_maestro(db, cama_pk=cama_ref, activa=1 if activa else 0, semana_baja=semana_baja)
+    if res.get("status") == "error":
+        raise HTTPException(status_code=404, detail=res.get("message") or "Cama no encontrada")
     invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resultado": res})
 
@@ -45,10 +47,11 @@ def post_capacidad_cama_estado(payload: dict = Body(...), db: Session = Depends(
 def post_capacidad_nave_baja(payload: dict = Body(...), db: Session = Depends(get_db)):
     bloque = str(payload.get("bloque", "")).strip()
     nave = str(payload.get("nave", "")).strip()
-    semana_baja = str(payload.get("semana_baja", "S202648")).strip()
+    semana_baja = str(payload.get("semana_baja", "") or "").strip() or None
+    activa = int(payload.get("activa", 0))
     if not bloque or not nave:
         raise HTTPException(status_code=400, detail="bloque y nave son requeridos")
-    res = marcar_nave_baja_maestro(db, bloque=bloque, nave=nave, semana_baja=semana_baja)
+    res = marcar_nave_baja_maestro(db, bloque=bloque, nave=nave, semana_baja=semana_baja, activa=activa)
     invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resultado": res})
 

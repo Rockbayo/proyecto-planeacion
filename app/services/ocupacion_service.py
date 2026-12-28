@@ -1243,14 +1243,22 @@ def obtener_resumen_maestro_camas(db: Session, semana_corte: str = "S202648") ->
 
 def actualizar_cama_maestro(
     db: Session,
-    cama_pk: int,
+    cama_pk: int | str = None,
     area_m2: float = None,
     activa: int = None,
     semana_baja: str = None,
+    cama_id: str = None,
 ) -> dict:
-    """Actualiza una cama puntual en maestro_camas_fisicas."""
+    """Actualiza una cama puntual en maestro_camas_fisicas (por id numérico o cama_id)."""
     from app.models.models import MaestroCamaFisica
-    cama = db.query(MaestroCamaFisica).filter(MaestroCamaFisica.id == int(cama_pk)).first()
+    ref = cama_pk if cama_pk is not None else cama_id
+    cama = None
+    if ref is not None:
+        ref_str = str(ref).strip()
+        if ref_str.isdigit():
+            cama = db.query(MaestroCamaFisica).filter(MaestroCamaFisica.id == int(ref_str)).first()
+        if cama is None:
+            cama = db.query(MaestroCamaFisica).filter(MaestroCamaFisica.cama_id == ref_str).first()
     if not cama:
         return {"status": "error", "message": "Cama no encontrada."}
     if area_m2 is not None and float(area_m2) > 0:
