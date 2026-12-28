@@ -143,8 +143,14 @@ def _ensure_sede_schema(target_engine) -> None:
                 conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN tipo_ciclo VARCHAR(30) NOT NULL DEFAULT 'ciclo_corto';"))
             if cols_esp and "unidad_produccion" not in cols_esp:
                 conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN unidad_produccion VARCHAR(30) NOT NULL DEFAULT 'tallos';"))
+            if cols_esp and "granularidad_curva" not in cols_esp:
+                conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN granularidad_curva VARCHAR(20) NOT NULL DEFAULT 'diaria';"))
             if cols_esp and "dias_preparacion_cama" not in cols_esp:
                 conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN dias_preparacion_cama INTEGER NOT NULL DEFAULT 3;"))
+            if cols_esp and "temp_base_gdd" not in cols_esp:
+                conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN temp_base_gdd FLOAT NOT NULL DEFAULT 10.0;"))
+            if cols_esp and "pct_fase_vegetativa" not in cols_esp:
+                conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN pct_fase_vegetativa FLOAT NOT NULL DEFAULT 0.62;"))
     except Exception as exc:
         logger.warning(f"Aviso migrando sedes_config: {exc}")
     init_phase3_tables(target_engine)

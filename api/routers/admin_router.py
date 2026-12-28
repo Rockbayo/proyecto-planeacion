@@ -112,7 +112,10 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
             "color_hex": c.color_hex,
             "tipo_ciclo": str(getattr(c, "tipo_ciclo", "ciclo_corto") or "ciclo_corto"),
             "unidad_produccion": str(getattr(c, "unidad_produccion", "tallos") or "tallos"),
+            "granularidad_curva": str(getattr(c, "granularidad_curva", "diaria") or "diaria"),
             "dias_preparacion_cama": int(getattr(c, "dias_preparacion_cama", 3) if getattr(c, "dias_preparacion_cama", None) is not None else 3),
+            "temp_base_gdd": float(getattr(c, "temp_base_gdd", 10.0) if getattr(c, "temp_base_gdd", None) is not None else 10.0),
+            "pct_fase_vegetativa": float(getattr(c, "pct_fase_vegetativa", 0.62) if getattr(c, "pct_fase_vegetativa", None) is not None else 0.62),
             "semantic_role": sem_role,
             "ibcs_tier": ibcs_tier,
             "activa": bool(c.activa),
@@ -458,6 +461,16 @@ def post_parametrizacion_cultivo(payload: dict = Body(...), db: Session = Depend
             c.tipo_ciclo = tc
     if "unidad_produccion" in payload and payload["unidad_produccion"] is not None:
         c.unidad_produccion = str(payload["unidad_produccion"]).strip()[:30] or "tallos"
+    if "granularidad_curva" in payload and payload["granularidad_curva"] is not None:
+        gc = str(payload["granularidad_curva"]).strip().lower()
+        if gc in ("diaria", "semanal"):
+            c.granularidad_curva = gc
+    if "temp_base_gdd" in payload and payload["temp_base_gdd"] is not None:
+        tbg = _parse_num(payload["temp_base_gdd"], "temp_base_gdd")
+        c.temp_base_gdd = max(0.0, min(30.0, tbg))
+    if "pct_fase_vegetativa" in payload and payload["pct_fase_vegetativa"] is not None:
+        pfv = _parse_num(payload["pct_fase_vegetativa"], "pct_fase_vegetativa")
+        c.pct_fase_vegetativa = max(0.05, min(0.95, pfv))
     for fk in ("densidad_estandar", "densidad_ponderada_plantas", "densidad_ponderada_esquejes", "bandejas_por_cama", "alpha_calibrado"):
         if fk in payload and payload[fk] is not None:
             setattr(c, fk, _parse_num(payload[fk], fk))

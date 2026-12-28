@@ -152,3 +152,89 @@ def test_geo_ubicaciones_colombia_divipola():
         cund = next((d for d in dptos if "Cundinamarca" in d["nombre"]), None)
         assert cund is not None
         assert any("Chía" in m["nombre"] for m in cund["municipios"])
+
+
+def test_lote1_especie_granularidad_y_cache_clima_por_sede(tmp_path: Path, monkeypatch):
+    """Lote 1 Fase 5: granularidad_curva, temp_base_gdd, pct_fase_vegetativa y caché climática particionada por sede."""
+    from fastapi.testclient import TestClient
+    from sqlalchemy import text
+    from app.core import database as db_mod
+    from app.core.config_provider import invalidate_config_cache
+    from app.services.fenologia_service import obtener_serie_clima_gdd, limpiar_cache_fenologia
+
+    limpiar_cache_fenologia()
+    monkeypatch.setenv("SOP_DATA_DIR", str(tmp_path))
+    sede_ch = "CH"
+    sede_f2 = "L1F2"
+    try:
+        with db_mod.unit_of_work(sede_ch) as ch_db:
+            ch_db.add(SedeConfig(codigo=sede_f2, nombre="Finca L1 F2", tipo_cultivo="perenne"))
+        with db_mod.unit_of_work(sede_f2) as f2_db:
+            f2_db.add(SedeConfig(codigo=sede_f2, nombre="Finca L1 F2", tipo_cultivo="perenne"))
+
+        _, sm_ch = db_mod.get_engine_for_sede(sede_ch)
+        _, sm_f2 = db_mod.get_engine_for_sede(sede_f2)
+
+        client = TestClient(app)
+        super_claims = {"sub": "superadmin", "nombre": "Super Admin", "rol": "Super Administrador", "jti": "test-jti-l1"}
+        headers_auth = {"Authorization": "Bearer test-token", "X-Sede-Id": sede_f2}
+
+        with (
+            patch("app.core.auth.decode_access_token", return_value=super_claims),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+        ):
+            # 1. Crear cultivo perenne con granularidad semanal y parámetros térmicos propios en sede_f2
+            res_post = client.post(
+                "/api/parametrizacion/cultivo",
+                json={
+                    "nombre": "Vainilla",
+                    "tipo_ciclo": "perenne",
+                    "unidad_produccion": "kg",
+                    "granularidad_curva": "semanal",
+                    "dias_preparacion_cama": 0,
+                    "temp_base_gdd": 14.5,
+                    "pct_fase_vegetativa": 0.45,
+                },
+                headers=headers_auth,
+            )
+            assert res_post.status_code == 200
+            assert res_post.json()["ok"] is True
+
+            res_get = client.get("/api/parametrizacion", headers=headers_auth)
+            assert res_get.status_code == 200
+            cultivos = res_get.json()["cultivos"]
+            vainilla = next(c for c in cultivos if c["nombre"] == "Vainilla")
+            assert vainilla["granularidad_curva"] == "semanal"
+            assert vainilla["temp_base_gdd"] == 14.5
+            assert vainilla["pct_fase_vegetativa"] == 0.45
+            assert vainilla["dias_preparacion_cama"] == 0
+
+        # 2. Verificar que la caché de obtener_serie_clima_gdd no se sobreescribe entre sedes
+        with sm_ch() as db_ch:
+            db_ch.execute(text("DELETE FROM clima_diario_sede WHERE sede_id = :s"), {"s": sede_ch})
+            db_ch.execute(
+                text("INSERT INTO clima_diario_sede (sede_id, fecha, semana_iso, gdd_base, tipo_dato) VALUES (:s, '2026-06-01', '202623', 4.2, 'REAL')"),
+                {"s": sede_ch},
+            )
+            db_ch.commit()
+            pack_ch = obtener_serie_clima_gdd(db=db_ch, sede_id=sede_ch)
+
+        with sm_f2() as db_f2:
+            db_f2.execute(text("DELETE FROM clima_diario_sede WHERE sede_id = :s"), {"s": sede_f2})
+            db_f2.execute(
+                text("INSERT INTO clima_diario_sede (sede_id, fecha, semana_iso, gdd_base, tipo_dato) VALUES (:s, '2026-06-01', '202623', 8.9, 'REAL')"),
+                {"s": sede_f2},
+            )
+            db_f2.commit()
+            pack_f2 = obtener_serie_clima_gdd(db=db_f2, sede_id=sede_f2)
+
+        assert pack_ch["gdd_global_avg"] == 4.2
+        assert pack_f2["gdd_global_avg"] == 8.9
+        # Re-consulta desde caché sin tocar BD debe mantener valores aislados
+        assert obtener_serie_clima_gdd(db=None, sede_id=sede_ch)["gdd_global_avg"] == 4.2
+        assert obtener_serie_clima_gdd(db=None, sede_id=sede_f2)["gdd_global_avg"] == 8.9
+    finally:
+        invalidate_config_cache()
+        limpiar_cache_fenologia()
+        db_mod._SEDE_ENGINES.pop(sede_ch, None)
+        db_mod._SEDE_ENGINES.pop(sede_f2, None)
