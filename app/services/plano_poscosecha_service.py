@@ -124,10 +124,12 @@ def listar_plano_vivo(
             "observaciones": m_info["observaciones"],
         })
 
+    from app.services.variedad_service import obtener_nombres_variedades_operativas_sede
+
     bloques = [str(r[0]) for r in db.query(CapacidadBloque.bloque).order_by(CapacidadBloque.bloque.asc()).all() if r[0]]
     if not bloques:
         bloques = sorted({str(u.bloque) for _, u, _ in rows if u.bloque}) or ["01"]
-    variedades = [v.nombre for v in db.query(Variedad).filter(Variedad.activo == True).order_by(Variedad.nombre.asc()).limit(200).all()]
+    variedades = obtener_nombres_variedades_operativas_sede(db, sede)
 
     return {
         "kpis": {
@@ -323,8 +325,10 @@ def listar_poscosecha_operativa(db: Session, sede_id: str = "CH") -> dict[str, A
     dias_unicos = max(1, len(fechas))
     prod_exp_anual = round(((tot_exp / dias_unicos) * 365.0 / area_m2), 1) if (area_m2 > 0 and tot_exp > 0) else 0.0
 
+    from app.services.variedad_service import obtener_nombres_variedades_operativas_sede
+
     bloques = [str(r[0]) for r in db.query(CapacidadBloque.bloque).order_by(CapacidadBloque.bloque.asc()).all() if r[0]] or ["01"]
-    variedades = [v.nombre for v in db.query(Variedad).filter(Variedad.activo == True).order_by(Variedad.nombre.asc()).limit(200).all()]
+    variedades = obtener_nombres_variedades_operativas_sede(db, sede)
 
     return {
         "kpis": {

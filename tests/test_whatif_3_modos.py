@@ -345,3 +345,73 @@ def test_no_siembra_tramo2_y_bloqueo_en_perenne(isolated_whatif):
             assert r_err.status_code == 400
     finally:
         eng_p.dispose()
+
+
+def test_variedades_operativas_sede_filtra_historicas_y_fallback(isolated_whatif):
+    from app.services.campo_suite_service import listar_capturas_movil
+    from app.services.capacidad_service import obtener_estado_bloque07
+    from app.services.plano_poscosecha_service import listar_plano_vivo, listar_poscosecha_operativa
+    from app.services.variedad_service import obtener_nombres_variedades_operativas_sede
+
+    eng, uow, auth_payload = isolated_whatif("ciclo_corto")
+    try:
+        with uow("CH") as db:
+            # Redbone tiene activo=False y no está sembrada ni en MVA; HIST_999 tiene activo=True pero nunca sembrada ni en MVA
+            v_hist = Variedad(nombre="HIST_999", flor="Daisy", color="Yellow", activo=True, c1=1.0)
+            v_mva = Variedad(nombre="MVA_ACTIVE", flor="Daisy", color="White", activo=True, c1=1.0)
+            db.add_all([v_hist, v_mva])
+            db.flush()
+
+            v_pe = db.query(Variedad).filter_by(nombre="Phoenix Eagle").first()
+            u1 = Ubicacion(sede="CH", bloque="01", nave="1", lado="A", cama="10", area_m2=36.0, capacidad_plantas=5200)
+            db.add(u1)
+            db.flush()
+            db.add(Siembra(
+                ubicacion_id=u1.id, variedad_id=v_pe.id, fecha_siembra=date(2027, 1, 4),
+                area_m2=36.0, plantas_sembradas=5200, estado=EstadoSiembra.EN_PRODUCCION,
+            ))
+            db.add(DistribucionMVA(
+                finca="CH", temporada="EVERYDAY", flor="Daisy", color="White",
+                variedad_nombre="MVA_ACTIVE", porcentaje=0.5,
+            ))
+            # MVA_ZERO tiene porcentaje 0 -> no debe incluirse
+            db.add(DistribucionMVA(
+                finca="CH", temporada="EVERYDAY", flor="Daisy", color="Yellow",
+                variedad_nombre="HIST_999", porcentaje=0.0,
+            ))
+
+        with uow("CH") as db:
+            nombres = obtener_nombres_variedades_operativas_sede(db, "CH")
+            assert set(nombres) == {"MVA_ACTIVE", "Phoenix Eagle"}
+            assert "HIST_999" not in nombres
+            assert "Redbone" not in nombres
+
+            assert set(listar_plano_vivo(db, sede_id="CH")["variedades"]) == {"MVA_ACTIVE", "Phoenix Eagle"}
+            assert set(listar_poscosecha_operativa(db, "CH")["variedades"]) == {"MVA_ACTIVE", "Phoenix Eagle"}
+            assert set(listar_capturas_movil(db, "CH")["variedades"]) == {"MVA_ACTIVE", "Phoenix Eagle"}
+            b07_vars = {v["nombre"] for v in obtener_estado_bloque07(db)["variedades"]}
+            assert b07_vars == {"MVA_ACTIVE", "Phoenix Eagle"}
+
+        with (
+            patch("app.core.auth.decode_access_token", return_value=auth_payload),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", uow),
+        ):
+            client = TestClient(app)
+            r_op = client.get("/api/simulador/whatif/opciones", headers={"Authorization": "Bearer t"})
+            assert r_op.status_code == 200
+            op_vars = {v["nombre"] for v in r_op.json()["variedades"]}
+            assert op_vars == {"MVA_ACTIVE", "Phoenix Eagle"}
+    finally:
+        eng.dispose()
+
+    # Fallback seguro en finca nueva vacía sin siembras ni MVA: retorna Variedad.activo == True
+    eng_new, uow_new, _ = isolated_whatif("perenne")
+    try:
+        with uow_new("CH") as db_n:
+            db_n.add(Variedad(nombre="ROSA_ACTIVA", flor="Rosa", color="Red", activo=True))
+            db_n.add(Variedad(nombre="ROSA_INACTIVA", flor="Rosa", color="Pink", activo=False))
+        with uow_new("CH") as db_n:
+            assert obtener_nombres_variedades_operativas_sede(db_n, "S_NEW") == ["ROSA_ACTIVA"]
+    finally:
+        eng_new.dispose()

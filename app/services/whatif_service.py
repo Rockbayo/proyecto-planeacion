@@ -112,11 +112,12 @@ def obtener_siembras_activas_whatif(
 
 
 def obtener_opciones_whatif(db: Session) -> dict[str, Any]:
-    """Retorna opciones dinámicas de la sede activa para los 3 modos del Simulador What-If."""
-    from app.models.models import CapacidadBloque, DistribucionMVA, Variedad, VariedadINV
+    """Retorna opciones dinámicas de la sede activa para los 4 modos del Simulador What-If."""
+    from app.models.models import CapacidadBloque, DistribucionMVA, VariedadINV
+    from app.services.variedad_service import obtener_variedades_operativas_sede
 
     ctx = _obtener_contexto_sede_whatif(db)
-    vars_rows = db.query(Variedad).order_by(Variedad.nombre.asc()).all()
+    vars_rows = obtener_variedades_operativas_sede(db)
     inv_map = {
         str(v.variedad).strip().lower(): v
         for v in db.query(VariedadINV).all()

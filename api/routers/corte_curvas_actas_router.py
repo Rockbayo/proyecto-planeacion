@@ -387,13 +387,16 @@ def get_curvas(
         if hit and (now - hit[0]) < _CCA_TTL_SEC:
             return hit[1]
 
+    from app.services.variedad_service import obtener_variedades_operativas_sede
+
     vars_all = db.query(Variedad).order_by(Variedad.nombre.asc()).all()
     var_flor_map = {v.nombre: (v.flor or "Otro") for v in vars_all}
     var_ciclo_map = {v.nombre: int(v.dias_ciclo or 84) for v in vars_all}
+    vars_operativas = obtener_variedades_operativas_sede(db)
     dyn = calcular_curvas_dinamicas(db=db) or {}
 
     analyzed = []
-    for v in vars_all:
+    for v in vars_operativas:
         d_info = dyn.get(v.nombre)
         if d_info:
             curva = [round(float(d_info.get(f"c{i}", 0.0) or 0.0) * 100.0, 2) for i in range(1, 16)]
@@ -809,11 +812,13 @@ def get_actas(db: Session = Depends(get_db)):
         "participacion_pct": round(float(r.porcentaje or 0.0) * 100.0, 2),
     } for r in dist_records], key=lambda x: (str(x["flor"] or "").lower(), str(x["color"] or "").lower(), str(x["variedad"] or "").lower()))
 
+    from app.services.variedad_service import obtener_variedades_operativas_sede
+
     vars_catalogo = [{
         "nombre": str(v.nombre or "").strip(),
         "flor": str(v.flor or "").strip(),
         "color": str(v.color or "").strip(),
-    } for v in db.query(Variedad).filter(Variedad.activo == True).order_by(Variedad.nombre.asc()).all() if v.nombre]
+    } for v in obtener_variedades_operativas_sede(db) if v.nombre]
 
     sv_semanas = [
         s for s in sems_disp

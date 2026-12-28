@@ -295,11 +295,11 @@ def listar_capturas_movil(db: Session, sede_id: str = "CH") -> dict[str, Any]:
             "registrado_por": usr or "",
         })
 
+    from app.services.variedad_service import obtener_nombres_variedades_operativas_sede
+
     tot_bruto = tot_cos + tot_desc
     merma_pct = round((tot_desc * 100.0 / tot_bruto), 1) if tot_bruto > 0 else 0.0
-    variedades = [
-        v.nombre for v in db.query(Variedad).filter(Variedad.activo == True).order_by(Variedad.nombre.asc()).limit(150).all()
-    ]
+    variedades = obtener_nombres_variedades_operativas_sede(db, sede)
 
     return {
         "kpis": {

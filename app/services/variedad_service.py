@@ -1,4 +1,5 @@
 import logging
+from typing import Optional
 import pandas as pd
 from sqlalchemy.orm import Session
 from app.core.normalizers import normalizar_color, normalizar_tipo_flor
@@ -129,4 +130,73 @@ def procesar_archivos_variedades(archivos_o_rutas, db: Session):
         "actualizadas": actualizadas,
         "total_leidas": len(df_total)
     }
+
+
+def obtener_ids_variedades_en_operacion(db: Session, sede_id: Optional[str] = None) -> set[int]:
+    """Retorna los IDs de variedades con siembra activa EN_PRODUCCION o participación > 0 en MVA."""
+    from sqlalchemy import func
+    from app.core.database import get_active_sede_id
+    from app.models.models import DistribucionMVA, EstadoSiembra, Siembra, Variedad
+
+    sede_norm = str(sede_id or get_active_sede_id() or "CH").strip().upper()
+    siembra_ids = {
+        int(r[0])
+        for r in db.query(Siembra.variedad_id)
+        .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION, Siembra.variedad_id.isnot(None))
+        .distinct()
+        .all()
+        if r[0] is not None
+    }
+    mva_names = {
+        str(r[0]).strip().lower()
+        for r in db.query(DistribucionMVA.variedad_nombre)
+        .filter(
+            DistribucionMVA.porcentaje > 0,
+            DistribucionMVA.finca.in_([sede_norm, "ALL"]),
+            DistribucionMVA.variedad_nombre.isnot(None),
+        )
+        .distinct()
+        .all()
+        if str(r[0] or "").strip()
+    }
+    if mva_names:
+        mva_ids = {
+            int(r[0])
+            for r in db.query(Variedad.id)
+            .filter(func.lower(Variedad.nombre).in_(mva_names))
+            .all()
+        }
+        siembra_ids |= mva_ids
+    return siembra_ids
+
+
+def obtener_variedades_operativas_sede(db: Session, sede_id: Optional[str] = None) -> list[Variedad]:
+    """
+    Fuente única de variedades operativas activas por sede:
+    unión de variedades con Siembra EN_PRODUCCION y variedades con porcentaje > 0 en DistribucionMVA.
+    Fallback seguro: si la sede aún no tiene siembras ni MVA configurados, retorna Variedad.activo == True.
+    """
+    from app.models.models import Variedad
+
+    en_op_ids = obtener_ids_variedades_en_operacion(db, sede_id=sede_id)
+    if en_op_ids:
+        rows = (
+            db.query(Variedad)
+            .filter(Variedad.id.in_(en_op_ids))
+            .order_by(Variedad.nombre.asc())
+            .all()
+        )
+        if rows:
+            return rows
+    return (
+        db.query(Variedad)
+        .filter(Variedad.activo == True)
+        .order_by(Variedad.nombre.asc())
+        .all()
+    )
+
+
+def obtener_nombres_variedades_operativas_sede(db: Session, sede_id: Optional[str] = None) -> list[str]:
+    """Retorna los nombres ordenados de variedades operativas activas de la sede."""
+    return [str(v.nombre) for v in obtener_variedades_operativas_sede(db, sede_id=sede_id) if v.nombre]
 
