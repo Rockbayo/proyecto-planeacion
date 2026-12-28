@@ -696,7 +696,20 @@ def ejecutar_simulacion_whatif(
             if 0 <= src_idx < n:
                 sim_ofertas[i] = raw_sim_ofertas[src_idx]
 
-    # Camas ocupadas reales en producción (excluyendo INV) para anclar % Ocupación base real
+    # Ocupación real semanal desde motor de ocupación (52w) + fallback a camas activas
+    occ_semanal_map: dict[str, float] = {}
+    try:
+        from app.services.ocupacion_service import calcular_ocupacion_semanal_52w
+        res_occ = calcular_ocupacion_semanal_52w(db)
+        if res_occ and hasattr(res_occ[0], "iterrows"):
+            df_occ = res_occ[0]
+            for _, row_o in df_occ.iterrows():
+                s_o = str(row_o.get("Semana") or "").strip().lstrip("S")
+                if s_o:
+                    occ_semanal_map[s_o] = float(row_o.get("Camas_Ocupadas") or 0.0)
+    except Exception:
+        occ_semanal_map = {}
+
     camas_ocupadas_base = 0.0
     try:
         from app.models.models import EstadoSiembra, Siembra, Ubicacion
@@ -728,7 +741,10 @@ def ejecutar_simulacion_whatif(
         pl_base = float(plan_map.get(sem, 0.0))
         pl_v = round(pl_base * (1.0 + (d_demanda / 100.0)) if modo == "clima_capacidad" else pl_base, 0)
         factor_dem = (pl_v / pl_base) if pl_base > 0 else (1.0 + (d_demanda / 100.0))
-        camas_req = round(camas_ocupadas_base * factor_dem, 1) if (camas_ocupadas_base > 0 and pl_v > 0) else 0.0
+        camas_base_sem = occ_semanal_map.get(str(sem).lstrip("S"), camas_ocupadas_base)
+        if camas_base_sem <= 0.0:
+            camas_base_sem = camas_ocupadas_base
+        camas_req = round(camas_base_sem * factor_dem, 1) if (camas_base_sem > 0 and pl_v > 0) else 0.0
         occ_req = round((camas_req * 100.0 / cap_camas_inst), 1) if (cap_camas_inst > 0 and camas_req > 0) else None
         sobrecap = bool(occ_req is not None and occ_req > 100.0)
         if camas_req > camas_req_pico:
