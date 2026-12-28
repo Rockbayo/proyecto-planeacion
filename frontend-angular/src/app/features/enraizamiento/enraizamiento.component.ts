@@ -376,10 +376,10 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
             <div class="cat-head u-mb-6">
               <div>
                 @if (!trasplanteData()?.['error_siembra'] && siembraRows().length > 0) {
-                  <h3 class="card-title">Plano Operativo de Siembra a Campo (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
+                  <h3 class="card-title">Plano Operativo de Siembra a Campo (W+3{{ (trasplanteData()?.semana_siembra || semSel()) ? ' · ' + fmtSem(trasplanteData()?.semana_siembra || semSel()) : '' }})</h3>
                   <p class="card-sub u-mb-0">Trasplante programado desde bandejas en enraizamiento</p>
                 } @else {
-                  <h3 class="card-title">Disponibilidad y Liberación de Camas (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
+                  <h3 class="card-title">Disponibilidad y Liberación de Camas (W+3{{ (trasplanteData()?.semana_siembra || semSel()) ? ' · ' + fmtSem(trasplanteData()?.semana_siembra || semSel()) : '' }})</h3>
                   <p class="card-sub u-mb-0">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>
                 }
               </div>
@@ -507,7 +507,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                           @if (histEditMode() && histSem() && (col === 'Bandejas_Reales' || col === 'Stock_Cuarto_Frio' || col === 'Esquejes_Recepcion' || col === 'Bajas_Descartes')) {
                             <input type="number" class="apex-cell-input num-inp sm" [(ngModel)]="r[col]" />
                           } @else {
-                            {{ r[col] }}
+                            {{ formatHistCell(col, r[col]) }}
                           }
                         </td>
                       }
@@ -852,7 +852,19 @@ export class EnraizamientoComponent implements OnInit {
   }
 
   isHistNumCol(col: string): boolean {
-    return /esqueje|bandeja|stock|bajas|cumplimiento|pct|saldo|total|camas/i.test(col);
+    return /esqueje|bandeja|stock|bajas|cumplimiento|pct|saldo|total|camas|diferencia/i.test(col);
+  }
+
+  formatHistCell(col: string, val: unknown): string {
+    if (val === null || val === undefined || val === '') return '-';
+    if (/^semana_/i.test(col)) return this.fmtSem(String(val));
+    if (this.isHistNumCol(col)) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return String(val);
+      if (/cumplimiento|pct/i.test(col)) return `${n.toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+      return this.fmtInt(n);
+    }
+    return String(val);
   }
   readonly pdfLoading = signal(false);
   readonly pdfModalOpen = signal(false);
