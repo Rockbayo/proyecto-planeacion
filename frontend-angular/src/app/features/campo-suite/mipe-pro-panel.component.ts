@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, Input, OnInit, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -15,15 +15,6 @@ import { ToastService } from '../../shared/toast/toast.service';
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent],
   template: `
     <div class="mp-wrap">
-      <div class="apex-card mp-subbar">
-        <div class="mp-subtabs">
-          <button type="button" class="apex-btn" [class.primary]="sub() === 'tanques'" (click)="irSub('tanques')">Programación &amp; Tanques</button>
-          <button type="button" class="apex-btn" [class.primary]="sub() === 'almacen'" (click)="irSub('almacen')">Orden de Almacén</button>
-          <button type="button" class="apex-btn" [class.primary]="sub() === 'monitoreo'" (click)="irSub('monitoreo')">Monitoreo Semanal</button>
-          <button type="button" class="apex-btn" [class.primary]="sub() === 'catalogo'" (click)="irSub('catalogo')">Catálogo ICA &amp; Rotación</button>
-        </div>
-      </div>
-
       @if (loading()) {
         <div class="apex-card mp-loader"><app-sprout-loader size="md" label="Cargando MIPE Pro..." /></div>
       } @else if (sub() === 'tanques') {
@@ -87,6 +78,14 @@ import { ToastService } from '../../shared/toast/toast.service';
             </div>
 
             <div class="mix-lines">
+              <div class="mix-hdr">
+                <span>Producto comercial *</span>
+                <span>Plaga / Blanco</span>
+                <span>Dosis/L</span>
+                <span>FRAC</span>
+                <span>PR (h)</span>
+                <span></span>
+              </div>
               @for (ln of mezclaLineas(); track $index) {
                 <div class="mix-row">
                   <input type="text" list="mp-cat-list" placeholder="Producto comercial *" [(ngModel)]="ln.producto_ingrediente" (ngModelChange)="onProductoSelect(ln, $event)" />
@@ -126,7 +125,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                       <td><strong>{{ t.bloque }}</strong><br /><small>{{ t.num_camas }} cam.</small></td>
                       <td>
                         @for (p of t.productos; track p.id) {
-                          <div class="prod-line">{{ p.producto }} ({{ p.dosis }} · {{ fmtDec1(p.cantidad_producto) }}) @if (p.frac_irac) { <code>{{ p.frac_irac }}</code> }</div>
+                          <div class="prod-line">{{ p.producto }} ({{ p.dosis }} · {{ fmtDec1(p.cantidad_producto) }}) @if (p.frac_irac) { <span class="frac-pill">FRAC {{ p.frac_irac }}</span> }</div>
                         }
                       </td>
                       <td class="num tabular-nums">{{ fmtDec1(t.volumen_agua_l) }} L</td>
@@ -136,12 +135,14 @@ import { ToastService } from '../../shared/toast/toast.service';
                           [label]="t.estado"
                           [status]="t.estado === 'APLICADA' ? 'optimal' : (t.estado === 'CANCELADA' ? 'neutral' : 'warning')" />
                       </td>
-                      <td class="act-btns">
-                        <button type="button" class="apex-btn" (click)="imprimirOrdenCampo(t)">Orden</button>
-                        @if (t.estado === 'PROGRAMADA') {
-                          <button type="button" class="apex-btn primary" (click)="cambiarEstadoTanque(t.ids, 'APLICADA')">Aplicada</button>
-                          <button type="button" class="apex-btn" (click)="cambiarEstadoTanque(t.ids, 'CANCELADA')">Cancelar</button>
-                        }
+                      <td>
+                        <div class="tbl-acts">
+                          <button type="button" class="apex-btn btn-xs" (click)="imprimirOrdenCampo(t)">Orden</button>
+                          @if (t.estado === 'PROGRAMADA') {
+                            <button type="button" class="apex-btn primary btn-xs" (click)="cambiarEstadoTanque(t.ids, 'APLICADA')">Aplicada</button>
+                            <button type="button" class="apex-btn btn-xs" (click)="cambiarEstadoTanque(t.ids, 'CANCELADA')">Cancelar</button>
+                          }
+                        </div>
                       </td>
                     </tr>
                   } @empty {
@@ -318,33 +319,44 @@ import { ToastService } from '../../shared/toast/toast.service';
     </div>
   `,
   styles: [`
-    .mp-wrap { display: flex; flex-direction: column; gap: 12px; }
+    .mp-wrap { display: flex; flex-direction: column; gap: 10px; }
     .mp-subtabs, .act-btns, .lru-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .mp-loader { display: flex; justify-content: center; padding: 36px; }
-    .mp-split { display: grid; grid-template-columns: 1fr 1.15fr; gap: 12px; align-items: start; }
-    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
-    .mp-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .mp-split { display: grid; grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.28fr); gap: 12px; align-items: start; }
+    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
+    .mp-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
     .fld {
       display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-secondary);
-      input, select { height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; }
+      input, select { height: 31px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; width: 100%; min-width: 0; box-sizing: border-box; }
     }
     .vol-pill {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 8px; padding: 7px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 6px; padding: 6px 10px;
       border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 12px;
       strong { color: var(--tp-brand-primary); }
     }
-    .mix-lines { display: flex; flex-direction: column; gap: 6px; }
-    .mix-row {
-      display: grid; grid-template-columns: 1.5fr 1fr 0.7fr 0.6fr 0.6fr auto; gap: 5px;
-      input { height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 11.5px; min-width: 0; }
+    .mix-lines { display: flex; flex-direction: column; gap: 5px; }
+    .mix-hdr {
+      display: grid; grid-template-columns: 1.55fr 1fr 0.68fr 0.58fr 0.58fr auto; gap: 5px;
+      font-size: 10.5px; font-weight: 700; color: var(--text-muted); padding: 0 2px;
     }
-    .lru-box { margin-bottom: 10px; padding: 8px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 5px; small { font-size: 11px; color: var(--text-secondary); font-weight: 600; } }
+    .mix-row {
+      display: grid; grid-template-columns: 1.55fr 1fr 0.68fr 0.58fr 0.58fr auto; gap: 5px; align-items: center;
+      input { height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 11.5px; min-width: 0; width: 100%; box-sizing: border-box; }
+    }
+    .lru-box { margin-bottom: 8px; padding: 8px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 5px; small { font-size: 11px; color: var(--text-secondary); font-weight: 600; } }
     .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
-    .mp-tbl-wrap { max-height: 360px; overflow: auto; margin-top: 8px; }
-    .prod-line { font-size: 11.5px; line-height: 1.35; code { font-size: 10px; color: var(--tp-brand-primary); } }
+    .mp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 280px; overflow: auto; margin-top: 4px; }
+    .prod-line { font-size: 11.5px; line-height: 1.4; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .frac-pill {
+      display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; background: var(--bg-subtle); border: 1px solid var(--border-subtle); color: var(--tp-brand-primary);
+    }
+    .tbl-acts { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
+    .btn-xs { height: 26px !important; padding: 0 8px !important; font-size: 11px !important; }
     .sm-inp { height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; }
     .file-btn { cursor: pointer; }
-    @media (max-width: 1024px) { .mp-split, .mp-grid-3, .mix-row { grid-template-columns: 1fr; } }
+    @media (max-width: 1120px) { .mp-split { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) { .mp-grid-3, .mix-row { grid-template-columns: 1fr; } .mix-hdr { display: none; } }
   `],
 })
 export class MipeProPanelComponent implements OnInit {
@@ -357,6 +369,10 @@ export class MipeProPanelComponent implements OnInit {
   readonly fmtDec1 = fmtDec1;
 
   readonly sub = signal<'tanques' | 'almacen' | 'monitoreo' | 'catalogo'>('tanques');
+
+  @Input() set subTab(v: 'tanques' | 'almacen' | 'monitoreo' | 'catalogo') {
+    if (v && v !== this.sub()) this.irSub(v);
+  }
   readonly loading = signal(false);
   readonly saving = signal(false);
 

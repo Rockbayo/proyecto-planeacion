@@ -16,15 +16,24 @@ import { MipeProPanelComponent } from './mipe-pro-panel.component';
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent, MipeProPanelComponent],
   template: `
     <div class="cs-page">
-      <div class="apex-card cs-toolbar">
-        <div class="cs-tabs">
-          <button type="button" class="apex-btn" [class.primary]="tab() === 'mipe'" (click)="seleccionarTab('mipe')">
-            Planes Aspersión &amp; MIPE
+      <div class="subtabs-wrap">
+        <nav class="subtabs-bar" aria-label="Vistas de Aspersión, MIPE y Mano de Obra">
+          <button type="button" [class.active]="tab() === 'mipe' && mipeSub() === 'tanques'" (click)="seleccionarMipe('tanques')">
+            Programación &amp; Tanques
           </button>
-          <button type="button" class="apex-btn" [class.primary]="tab() === 'mo'" (click)="seleccionarTab('mo')">
+          <button type="button" [class.active]="tab() === 'mipe' && mipeSub() === 'almacen'" (click)="seleccionarMipe('almacen')">
+            Orden de Almacén
+          </button>
+          <button type="button" [class.active]="tab() === 'mipe' && mipeSub() === 'monitoreo'" (click)="seleccionarMipe('monitoreo')">
+            Monitoreo Semanal
+          </button>
+          <button type="button" [class.active]="tab() === 'mipe' && mipeSub() === 'catalogo'" (click)="seleccionarMipe('catalogo')">
+            Catálogo ICA &amp; Rotación
+          </button>
+          <button type="button" [class.active]="tab() === 'mo'" (click)="seleccionarTab('mo')">
             Mano de Obra (MO)
           </button>
-        </div>
+        </nav>
         <div class="act-btns">
           <button type="button" class="apex-btn" (click)="exportarExcel()">Exportar .xlsx</button>
         </div>
@@ -101,7 +110,7 @@ import { MipeProPanelComponent } from './mipe-pro-panel.component';
           </div>
         }
       } @else {
-        <app-mipe-pro-panel />
+        <app-mipe-pro-panel [subTab]="mipeSub()" />
       }
     </div>
   `,
@@ -141,6 +150,7 @@ export class CampoSuiteComponent implements OnInit {
   readonly fmtDec1 = fmtDec1;
 
   readonly tab = signal<'mo' | 'mipe'>('mipe');
+  readonly mipeSub = signal<'tanques' | 'almacen' | 'monitoreo' | 'catalogo'>('tanques');
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly moData = signal<any>(null);
@@ -187,6 +197,11 @@ export class CampoSuiteComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargarMipe();
+  }
+
+  seleccionarMipe(s: 'tanques' | 'almacen' | 'monitoreo' | 'catalogo'): void {
+    this.tab.set('mipe');
+    this.mipeSub.set(s);
   }
 
   seleccionarTab(t: 'mo' | 'mipe'): void {
