@@ -546,9 +546,8 @@ export class PedidoMvaComponent implements OnInit {
       itemStyle: { color, borderRadius: val >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4] },
       label: {
         show: true,
-        position: val >= 0 ? ('top' as const) : ('bottom' as const),
-        distance: 4,
-        offset: [0, val >= 0 ? -2 : 2],
+        position: 'top' as const,
+        distance: 5,
         fontSize: 10,
         fontWeight: 700,
         ...crispLabelPill(dark),
@@ -557,8 +556,8 @@ export class PedidoMvaComponent implements OnInit {
     });
     return {
       tooltip: crispTooltip(dark, 'axis'),
-      grid: { left: 52, right: 20, top: 34, bottom: 36 },
-      xAxis: { type: 'category', data: ['Extemporáneos', 'Cancelaciones', 'Balance Neto'], axisLabel: { color: axisClr, fontSize: 11 } },
+      grid: { left: 52, right: 20, top: 34, bottom: 38 },
+      xAxis: { type: 'category', data: ['Extemporáneos', 'Cancelaciones', 'Balance Neto'], axisLabel: { color: axisClr, fontSize: 11, margin: 10 } },
       yAxis: {
         type: 'value',
         min: yMin,
