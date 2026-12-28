@@ -71,10 +71,6 @@ import { ToastService } from '../../shared/toast/toast.service';
               <option [value]="s">{{ fmtSem(s) }}</option>
             }
           </select>
-          <app-status-badge
-            [label]="'Semana ' + fmtSem(d.semana_target) + ' · ' + d.kpis.lbl_jornada"
-            status="optimal"
-            [dot]="true" />
         </div>
       </div>
 
