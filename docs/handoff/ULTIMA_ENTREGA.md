@@ -1,34 +1,38 @@
-# Informe de Entrega — Unificación de Variedades Operativas Activas por Sede
+# Informe de Entrega — Separación Oficina (`/campo`) vs. App Móvil (`/movil`) y Permiso RBAC APK
 
 - **Rama:** `feat/terraplan-premium`
-- **Commit de implementación:** `75762cf`
-- **Alcance:** Centralización en `obtener_variedades_operativas_sede(db)` de la fuente única de variedades activas en operación por sede (`Siembra` `EN_PRODUCCION` ∪ `DistribucionMVA` con `porcentaje > 0`, con fallback seguro a `Variedad.activo == True` en fincas nuevas vacías) y conexión de todos los módulos operativos.
+- **Commit de implementación:** `467845a`
+- **Alcance:** Implementación de `docs/ROADMAP_CAMPO_MOVIL_Y_MIPE.md`: módulo RBAC `"App Móvil / Captura en Campo (APK)"` y rol `"Operador Móvil (APK)"`, protección de endpoints `/api/campo/captura-movil`, ruta mobile-first `/movil` sin sidebar gerencial S&OP, redirección automática para usuarios exclusivamente móviles y separación de `/campo` (solo Oficina: `Planes Aspersión & MIPE` + `Mano de Obra (MO)`).
 
 ---
 
 ## 1. Resumen de Cambios Implementados
 
-1. **Helper Central (`app/services/variedad_service.py`):**
-   - `obtener_ids_variedades_en_operacion(db, sede_id)`: retorna IDs de variedades con al menos 1 registro en `Siembra` (`EN_PRODUCCION`) o participación `> 0` en `DistribucionMVA` (`finca.in_([sede_id, "ALL"])`).
-   - `obtener_variedades_operativas_sede(db, sede_id)` y `obtener_nombres_variedades_operativas_sede(db, sede_id)`: retornan las variedades operativas de la sede con fallback seguro a `Variedad.activo == True` cuando la sede aún no tiene siembras ni MVA.
-2. **Conexión en Módulos Operativos:**
-   - `app/services/plano_poscosecha_service.py`: `listar_plano_vivo` y `listar_poscosecha_operativa` usan `obtener_nombres_variedades_operativas_sede(db, sede)`.
-   - `app/services/campo_suite_service.py`: `listar_capturas_movil` usa `obtener_nombres_variedades_operativas_sede(db, sede)`.
-   - `app/services/capacidad_service.py`: `obtener_estado_bloque07` usa `obtener_variedades_operativas_sede(db)`.
-   - `api/routers/corte_curvas_actas_router.py`: `get_curvas` y `get_actas` (`catalogo_variedades`) usan `obtener_variedades_operativas_sede(db)` sin restringir `Parametrización`.
-   - `app/services/whatif_service.py`: `obtener_opciones_whatif` reutiliza `obtener_variedades_operativas_sede(db)`.
+1. **RBAC & Permiso APK (`app/core/auth.py`, `api/main.py`):**
+   - Agregado `"App Móvil / Captura en Campo (APK)"` a `ALL_SOP_MODULES` (expuesto automáticamente en `modulos_disponibles` de `/api/usuarios` para activación/desactivación desde `Usuarios & Roles`).
+   - Creado rol predefinido `"Operador Móvil (APK)"` en `ROLE_PERMISSIONS` con únicamente `"App Móvil / Captura en Campo (APK)"` y siembra idempotente por nombre en `asegurar_roles_base`.
+   - Middleware en `api/main.py` valida el permiso `"App Móvil / Captura en Campo (APK)"` en `/api/campo/captura-movil*` retornando `403` si el rol/usuario no lo tiene.
+2. **Rutas, Guard y Shell (`app.routes.ts`, `auth.guard.ts`, `auth.service.ts`, `login.component.ts`, `apex-shell.component.ts`):**
+   - Ruta dedicada `/movil` sin sidebar S&OP protegida por `authGuard` exigiendo `"App Móvil / Captura en Campo (APK)"`, más ruta `/campo` (manteniendo `/campo-suite`).
+   - `AuthService.isMovilOnly` redirige automáticamente a `/movil` al iniciar sesión o intentar entrar a rutas S&OP, y oculta la navegación S&OP en `ApexShellComponent`.
+3. **Separación de Superficies reutilizando `/api/campo/*`:**
+   - **Oficina (`/campo` — `campo-suite.component.ts`):** conserva exclusivamente `Planes Aspersión & MIPE` (`MipeProPanelComponent`) y `Mano de Obra (MO)`.
+   - **App Móvil (`/movil` — `movil-campo.component.ts`):** 4 flujos táctiles de campo: *Camas Piloto (QR + cola Offline)*, *Órdenes MIPE `PROGRAMADA` (reentrada segura + Marcar APLICADA)*, *Poscosecha (QR / Barras WF)* y *Alerta Fitosanitaria hacia Monitoreo Semanal*.
 
 ---
 
-## 2. Archivos Modificados
+## 2. Archivos Modificados / Creados
 
-- `app/services/variedad_service.py` *(modificado)*
-- `app/services/plano_poscosecha_service.py` *(modificado)*
-- `app/services/campo_suite_service.py` *(modificado)*
-- `app/services/capacidad_service.py` *(modificado)*
-- `api/routers/corte_curvas_actas_router.py` *(modificado)*
-- `app/services/whatif_service.py` *(modificado)*
-- `tests/test_whatif_3_modos.py` *(modificado)*
+- `app/core/auth.py` *(modificado)*
+- `api/main.py` *(modificado)*
+- `frontend-angular/src/app/core/services/auth.service.ts` *(modificado)*
+- `frontend-angular/src/app/core/guards/auth.guard.ts` *(modificado)*
+- `frontend-angular/src/app/features/login/login.component.ts` *(modificado)*
+- `frontend-angular/src/app/core/layout/apex-shell.component.ts` *(modificado)*
+- `frontend-angular/src/app/app.routes.ts` *(modificado)*
+- `frontend-angular/src/app/features/campo-suite/campo-suite.component.ts` *(modificado)*
+- `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts` *(creado)*
+- `tests/test_rbac_movil_apk.py` *(creado)*
 
 ---
 
@@ -36,12 +40,15 @@
 
 | Verificación | Comando | Resultado |
 |---|---|---|
+| Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**) |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Pruebas Backend (aisladas en `tmp_path`) | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_whatif_3_modos.py tests/test_multifinca_isolation.py -q` | **16 passed** in `12.57s` |
+| Pruebas Backend (aisladas en `tmp_path`) | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_rbac_movil_apk.py tests/test_mipe_pro.py tests/test_plano_poscosecha.py -q` | **7 passed** in `8.19s` |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
-1. **Filtrado en `CH`:** Confirmar que Plano Vivo, Poscosecha, Campo Suite, Bloque 07, Curvas/Actas y Simulador What-If muestran únicamente variedades sembradas (`EN_PRODUCCION`) o activas en MVA (`> 0%`), excluyendo códigos históricos sin operación.
-2. **Fallback en finca nueva:** Confirmar que una sede sin siembras ni MVA cae de forma segura a `Variedad.activo == True`.
+1. **RBAC APK:** Verificar en `Usuarios & Roles` el check `"App Móvil / Captura en Campo (APK)"` y el rol `"Operador Móvil (APK)"`; confirmar `403` en `/api/campo/captura-movil` sin permiso.
+2. **Redirección & Shell:** Iniciar sesión con un usuario exclusivamente móvil y verificar redirección automática a `/movil` sin sidebar S&OP.
+3. **Separación Oficina vs. Móvil:** Confirmar que `/campo` muestra solo `Planes Aspersión & MIPE` y `Mano de Obra (MO)`, y `/movil` los 4 flujos de campo.
+4. **Portabilidad a RP:** 100% variables CSS semánticas y `check_ui_consistency.py` en `0`.
