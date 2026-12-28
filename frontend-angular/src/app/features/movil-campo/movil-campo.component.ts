@@ -196,11 +196,11 @@ import { ToastService } from '../../shared/toast/toast.service';
     </div>
   `,
   styles: [`
-    :host { display: block; min-height: 100dvh; background: var(--bg-app); color: var(--text-main); overflow-x: clip; }
+    :host { display: block; min-height: 100dvh; background: var(--bg-app); color: var(--text-main); }
     .mv-shell { width: 100%; max-width: 960px; margin: 0 auto; padding: 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; min-height: 100dvh; }
     .mv-header {
       display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-      padding: 10px 12px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border-subtle);
+      padding: 10px 12px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border-subtle); box-sizing: border-box;
     }
     .mv-brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; strong { font-size: 15px; } }
     .mv-sub { font-size: 11px; color: var(--text-muted); word-break: break-word; }
@@ -209,14 +209,18 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
     .mv-tabs button {
       border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-muted);
-      border-radius: 8px; padding: 10px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;
-      min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      border-radius: 8px; padding: 8px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+      min-width: 0; line-height: 1.2; text-align: center; white-space: normal;
     }
-    .mv-tabs button.active { background: var(--tp-brand-primary); color: var(--text-inverse); border-color: var(--tp-brand-primary); }
+    .mv-tabs button.active {
+      background: var(--btn-primary-bg, var(--tp-brand-primary));
+      color: var(--btn-primary-fg, #ffffff);
+      border-color: var(--btn-primary-border, var(--tp-brand-primary));
+    }
     .mv-body { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-    .mv-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-width: 0; }
-    .mv-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; } }
-    .mv-qr-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; input { flex: 1; min-width: 180px; height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12.5px; box-sizing: border-box; } }
+    .mv-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-width: 0; width: 100%; box-sizing: border-box; }
+    .mv-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; min-width: 0; overflow-wrap: anywhere; } }
+    .mv-qr-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; input { flex: 1 1 140px; min-width: 0; width: 100%; height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12.5px; box-sizing: border-box; } }
     .mv-video { width: 100%; max-height: 220px; border-radius: 8px; background: var(--bg-subtle); object-fit: cover; }
     .mv-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .mv-span2 { grid-column: 1 / -1; }
