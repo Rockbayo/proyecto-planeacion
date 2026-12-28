@@ -2,7 +2,7 @@ from fastapi import APIRouter
 from datetime import datetime
 import logging
 import uuid
-from fastapi import Body, Depends, HTTPException
+from fastapi import Body, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 
@@ -68,12 +68,18 @@ def get_auth_me(db: Session = Depends(get_db)):
 
 
 @router.post("/api/auth/logout")
-def post_auth_logout(db: Session = Depends(get_db)):
-    from app.core.auth import set_active_session_jti
+def post_auth_logout(request: Request, db: Session = Depends(get_db)):
+    from app.core.auth import decode_access_token, set_active_session_jti
     from app.services.auditoria_service import registrar_evento_auditoria
     un, nom, rol = _current_actor()
+    token_jti = None
+    auth_hdr = request.headers.get("Authorization") or ""
+    if auth_hdr.lower().startswith("bearer "):
+        claims = decode_access_token(auth_hdr.split(" ", 1)[1].strip())
+        if claims:
+            token_jti = claims.get("jti")
     try:
-        set_active_session_jti(db, un, None)
+        set_active_session_jti(db, un, None, remove_jti=token_jti)
         registrar_evento_auditoria(db, un, nom, rol, "Cierre de Sesión V2", estado_token="Sesión Cerrada", origen="Angular V2")
     except Exception as exc:
         logger.warning(f"Error registrando cierre de sesión/auditoría: {exc}")

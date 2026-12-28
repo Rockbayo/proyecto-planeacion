@@ -23,8 +23,30 @@ if not _RAW_SECRET:
 _TOKEN_SECRET = _RAW_SECRET.encode("utf-8")
 
 _SESSION_LOCK = threading.Lock()
-_SESSION_JTI_CACHE: dict[str, str | None] = {}
+_SESSION_JTI_CACHE: dict[str, list[str]] = {}
+_MAX_ACTIVE_SESSIONS_PER_USER = 4
 _SCHEMA_CHECKED = False
+
+
+def _parse_jtis(raw: str | None) -> list[str]:
+    txt = str(raw or "").strip()
+    if not txt:
+        return []
+    if txt.startswith("["):
+        try:
+            arr = json.loads(txt)
+            if isinstance(arr, list):
+                return [str(x).strip() for x in arr if str(x).strip()]
+        except Exception:
+            pass
+    return [p.strip() for p in txt.split(",") if p.strip()]
+
+
+def _dump_jtis(jtis: list[str]) -> str | None:
+    clean = [str(x).strip() for x in jtis if str(x).strip()]
+    if not clean:
+        return None
+    return json.dumps(clean[-_MAX_ACTIVE_SESSIONS_PER_USER:])
 
 
 def ensure_session_jti_column(db: Session) -> None:
@@ -42,22 +64,37 @@ def ensure_session_jti_column(db: Session) -> None:
         logger.warning(f"No se pudo verificar columna session_jti: {exc}")
 
 
-def set_active_session_jti(db: Session, username: str, jti: str | None) -> None:
-    """Registra el token activo único del usuario (invalida cualquier sesión previa)."""
+def set_active_session_jti(
+    db: Session,
+    username: str,
+    jti: str | None,
+    remove_jti: str | None = None,
+) -> None:
+    """Registra una sesión activa del usuario (soporta PC + APK simultáneos, máx 4 sesiones)."""
     uname = str(username or "").strip().lower()
     if not uname:
         return
     ensure_session_jti_column(db)
     u = db.query(Usuario).filter(Usuario.username == uname).first()
+    current = _parse_jtis(getattr(u, "session_jti", None)) if u is not None else list(_SESSION_JTI_CACHE.get(uname, []))
+
+    if jti:
+        next_jtis = [x for x in current if x != jti] + [jti]
+        next_jtis = next_jtis[-_MAX_ACTIVE_SESSIONS_PER_USER:]
+    elif remove_jti:
+        next_jtis = [x for x in current if not hmac.compare_digest(x, remove_jti)]
+    else:
+        next_jtis = []
+
     if u is not None:
-        u.session_jti = jti
+        u.session_jti = _dump_jtis(next_jtis)
         db.commit()
     with _SESSION_LOCK:
-        _SESSION_JTI_CACHE[uname] = jti
+        _SESSION_JTI_CACHE[uname] = next_jtis
 
 
 def invalidate_session_jti(username: str | None = None, db: Session | None = None) -> None:
-    """Invalida la sesión activa en caché (y opcionalmente en SQLite) para un usuario o para todos."""
+    """Invalida todas las sesiones activas en caché (y opcionalmente en SQLite) para un usuario o para todos."""
     if username is None:
         with _SESSION_LOCK:
             _SESSION_JTI_CACHE.clear()
@@ -79,14 +116,14 @@ def invalidate_session_jti(username: str | None = None, db: Session | None = Non
 
 
 def verify_active_session_jti(username: str, token_jti: str) -> bool:
-    """Valida que el jti del token coincida con la única sesión activa del usuario."""
+    """Valida que el jti del token esté entre las sesiones activas del usuario (PC + APK)."""
     uname = str(username or "").strip().lower()
     if not uname or not token_jti:
         return False
     with _SESSION_LOCK:
         if uname in _SESSION_JTI_CACHE:
-            active_jti = _SESSION_JTI_CACHE[uname]
-            return bool(active_jti and hmac.compare_digest(active_jti, token_jti))
+            jtis = _SESSION_JTI_CACHE[uname]
+            return any(hmac.compare_digest(x, token_jti) for x in jtis)
 
     from app.core.database import _CH_SESSION_LOCAL
     db = _CH_SESSION_LOCAL()
@@ -94,10 +131,10 @@ def verify_active_session_jti(username: str, token_jti: str) -> bool:
         ensure_session_jti_column(db)
         u = db.query(Usuario).filter(Usuario.username == uname).first()
         is_active = bool(getattr(u, "activo", True)) if u is not None else False
-        active_jti = getattr(u, "session_jti", None) if (u is not None and is_active) else None
+        jtis = _parse_jtis(getattr(u, "session_jti", None)) if (u is not None and is_active) else []
         with _SESSION_LOCK:
-            _SESSION_JTI_CACHE[uname] = active_jti
-        return bool(active_jti and hmac.compare_digest(active_jti, token_jti))
+            _SESSION_JTI_CACHE[uname] = jtis
+        return any(hmac.compare_digest(x, token_jti) for x in jtis)
     finally:
         db.close()
 

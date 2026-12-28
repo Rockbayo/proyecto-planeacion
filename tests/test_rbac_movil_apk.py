@@ -133,3 +133,31 @@ def test_permisos_granulares_movil_camas_piloto(isolated_rbac_movil):
             "/api/campo/mipe",
             headers={"Authorization": "Bearer t"},
         ).status_code == 403
+
+
+def test_sesiones_simultaneas_pc_y_apk(tmp_path):
+    from app.core.auth import (
+        asegurar_roles_base,
+        inicializar_usuarios_base,
+        set_active_session_jti,
+        verify_active_session_jti,
+    )
+
+    db_file = tmp_path / "multi_sess.db"
+    eng = create_engine(f"sqlite:///{db_file.as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    SessionTest = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    with SessionTest() as db:
+        asegurar_roles_base(db)
+        inicializar_usuarios_base(db)
+        set_active_session_jti(db, "admin", "jti-pc-1")
+        set_active_session_jti(db, "admin", "jti-apk-2")
+        assert verify_active_session_jti("admin", "jti-pc-1") is True
+        assert verify_active_session_jti("admin", "jti-apk-2") is True
+
+        # Cerrar sesión solo en APK no cierra la del PC
+        set_active_session_jti(db, "admin", None, remove_jti="jti-apk-2")
+        assert verify_active_session_jti("admin", "jti-pc-1") is True
+        assert verify_active_session_jti("admin", "jti-apk-2") is False
+    eng.dispose()
