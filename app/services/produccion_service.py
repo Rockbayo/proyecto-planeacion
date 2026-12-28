@@ -101,6 +101,22 @@ def _asignar_camas_acumuladas_por_variedad(
         def _sum_q() -> float:
             return sum(it[2] for it in q)
 
+        def _elegir_sem_ancla(extra_sem: str = "", extra_frac: float = 0.0) -> str:
+            """Elige la semana con mayor aporte fraccionario sin sobre-asignar semanas ya cubiertas >=100%."""
+            candidatos = [(it[0], it[2]) for it in q]
+            if extra_sem and extra_frac > 0:
+                candidatos.append((extra_sem, extra_frac))
+            if not candidatos:
+                return extra_sem
+            # Priorizar semanas en la cubeta que aún están por debajo de su demanda requerida
+            def _score(item: tuple[str, float]) -> tuple[int, float]:
+                s_lbl, frac = item
+                emitido = camas_emitidas.get(s_lbl, 0) * tallos_por_cama
+                req_s = tallos_req_map.get(s_lbl, 0.0)
+                necesita = 1 if emitido < (req_s - 1e-6) else 0
+                return (necesita, frac)
+            return max(candidatos, key=_score)[0]
+
         for _, row in grp.iterrows():
             sem_cosecha = str(row['Semana_Cosecha']).strip()
             tallos = float(row['Tallos'] or 0.0)
@@ -116,16 +132,16 @@ def _asignar_camas_acumuladas_por_variedad(
             # 1. Cerrar ventanas anteriores que ya superaron las 3 semanas calendario respecto a sem_idx
             while q and (sem_idx - q[0][1]) >= ventana_semanas:
                 if _sum_q() >= (umbral_min_cama - 1e-9):
-                    sem_ancla = q[0][0]
+                    sem_ancla = _elegir_sem_ancla()
                     camas_emitidas[sem_ancla] = camas_emitidas.get(sem_ancla, 0) + 1
                     q.clear()
                 else:
                     q.pop(0)
 
-            # 2. Si hay saldo previo en bolsa y sumado con c_req completa >= 1.0 cama, emitir en la semana ancla
+            # 2. Si hay saldo previo en bolsa y sumado con c_req completa >= 1.0 cama, emitir en la semana más necesitada/mayor aporte
             while q and (_sum_q() + c_req) >= (1.0 - 1e-9):
                 faltante = max(0.0, 1.0 - _sum_q())
-                sem_ancla = q[0][0]
+                sem_ancla = _elegir_sem_ancla(sem_cosecha, faltante)
                 camas_emitidas[sem_ancla] = camas_emitidas.get(sem_ancla, 0) + 1
                 q.clear()
                 c_req = max(0.0, c_req - faltante)
@@ -143,7 +159,7 @@ def _asignar_camas_acumuladas_por_variedad(
             # 5. Si la bolsa cumplió su 3ra semana calendario (span == 2), evaluar umbral de 0.5 cama
             while q and (sem_idx - q[0][1]) >= (ventana_semanas - 1):
                 if _sum_q() >= (umbral_min_cama - 1e-9):
-                    sem_ancla = q[0][0]
+                    sem_ancla = _elegir_sem_ancla()
                     camas_emitidas[sem_ancla] = camas_emitidas.get(sem_ancla, 0) + 1
                     q.clear()
                 else:
@@ -152,7 +168,7 @@ def _asignar_camas_acumuladas_por_variedad(
         # 6. Cierre al finalizar el horizonte de la variedad
         while q:
             if _sum_q() >= (umbral_min_cama - 1e-9):
-                sem_ancla = q[0][0]
+                sem_ancla = _elegir_sem_ancla()
                 camas_emitidas[sem_ancla] = camas_emitidas.get(sem_ancla, 0) + 1
                 q.clear()
             else:
