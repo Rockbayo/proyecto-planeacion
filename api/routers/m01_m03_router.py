@@ -1708,21 +1708,38 @@ async def post_m03_plantillas_procesar(
     )
 
 
+@router.get("/api/m03/what-if/opciones")
+@router.get("/api/simulador/whatif/opciones")
+def get_m03_whatif_opciones(db: Session = Depends(get_db)):
+    """Retorna especies activas, regla 2 vs 3 tramos, variedades, temporadas y bloques de la sede."""
+    from app.services.whatif_service import obtener_opciones_whatif
+    return _clean_val(obtener_opciones_whatif(db))
+
+
 @router.post("/api/m03/what-if/simular")
+@router.post("/api/simulador/whatif")
 def post_m03_whatif_simular(payload: dict = Body(default={}), db: Session = Depends(get_db)):
-    """Simula escenarios What-If en memoria (±°C, % camas, mezcla por flor) sobre el Balance vigente."""
+    """Simula escenarios What-If en memoria (Clima/Capacidad, Contingencia MVA, Arranque/Fitosanitario)."""
     from app.services.whatif_service import ejecutar_simulacion_whatif
 
-    horizonte = int(payload.get("horizonte") or 24)
-    delta_temp_c = float(payload.get("delta_temp_c") or 0.0)
-    ajuste_camas_pct = float(payload.get("ajuste_camas_pct") or 0.0)
-    mix_flor_deltas = payload.get("mix_flor_deltas") or {}
     return _clean_val(ejecutar_simulacion_whatif(
         db,
-        horizonte=horizonte,
-        delta_temp_c=delta_temp_c,
-        ajuste_camas_pct=ajuste_camas_pct,
-        mix_flor_deltas=mix_flor_deltas,
+        tipo_escenario=str(payload.get("tipo_escenario") or "clima_capacidad"),
+        horizonte=int(payload.get("horizonte") or 24),
+        delta_temp_c=float(payload.get("delta_temp_c") or 0.0),
+        ajuste_camas_pct=float(payload.get("ajuste_camas_pct") or 0.0),
+        mix_flor_deltas=payload.get("mix_flor_deltas") or {},
+        temporada=str(payload.get("temporada") or "EVERYDAY"),
+        grupo_color=str(payload.get("grupo_color") or ""),
+        variedad_saliente=str(payload.get("variedad_saliente") or ""),
+        variedad_entrante=str(payload.get("variedad_entrante") or ""),
+        pct_reemplazo=float(payload.get("pct_reemplazo") if payload.get("pct_reemplazo") is not None else 100.0),
+        bloque=str(payload.get("bloque") or ""),
+        variedad=str(payload.get("variedad") or ""),
+        camas_arranque=float(payload.get("camas_arranque") or 0.0),
+        semana_arranque=str(payload.get("semana_arranque") or ""),
+        semana_resiembra=str(payload.get("semana_resiembra") or ""),
+        variedad_resiembra=str(payload.get("variedad_resiembra") or ""),
     ))
 
 

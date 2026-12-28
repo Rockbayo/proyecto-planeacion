@@ -534,6 +534,16 @@ export class SopApiService {
     });
   }
 
+  descartarContrapropuesta(): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/actas/plan/contrapropuesta`);
+  }
+
+  uploadPlanAprobadoFinal(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/actas/plan/aprobado/upload`, form);
+  }
+
   guardarMvaDistribucion(rows: any[]): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/actas/mva/guardar`, { rows });
   }
@@ -689,12 +699,11 @@ export class SopApiService {
     return this.http.get<any>(`${this.baseUrl}/onboarding/salud`);
   }
 
-  simularWhatIf(payload: {
-    horizonte: number;
-    delta_temp_c: number;
-    ajuste_camas_pct: number;
-    mix_flor_deltas: Record<string, number>;
-  }): Observable<any> {
+  getWhatIfOpciones(): Observable<any> {
+    return this.cachedGet<any>(`${this.baseUrl}/m03/what-if/opciones`);
+  }
+
+  simularWhatIf(payload: Record<string, any>): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/m03/what-if/simular`, payload);
   }
 

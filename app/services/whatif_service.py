@@ -11,20 +11,186 @@ def _clamp(val: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, float(val)))
 
 
+def _obtener_contexto_sede_whatif(db: Session) -> dict[str, Any]:
+    """Obtiene tipo_cultivo, regla de 2 vs 3 tramos y especies activas reales de la sede."""
+    from app.core.config_provider import get_config
+    from app.core.database import get_active_sede_id
+    from app.models.config_models import EspecieCultivoConfig, SedeConfig
+
+    cfg = get_config(db)
+    sede_act = get_active_sede_id()
+    sede_obj = (
+        (cfg.sedes.get(sede_act) if cfg.sedes else None)
+        or db.query(SedeConfig).filter(SedeConfig.codigo == sede_act).first()
+        or db.query(SedeConfig).first()
+    )
+
+    tipo_cultivo = str(getattr(sede_obj, "tipo_cultivo", "ciclo_corto") or "ciclo_corto").strip().lower()
+    especies_rows = (
+        db.query(EspecieCultivoConfig)
+        .filter(EspecieCultivoConfig.activa == True)
+        .order_by(EspecieCultivoConfig.id.asc())
+        .all()
+    )
+    especies_activas = [
+        {
+            "nombre": str(e.nombre).strip(),
+            "tipo_ciclo": str(getattr(e, "tipo_ciclo", tipo_cultivo) or tipo_cultivo).strip().lower(),
+            "unidad_produccion": str(getattr(e, "unidad_produccion", "tallos") or "tallos"),
+            "densidad_estandar": float(getattr(e, "densidad_estandar", 5200.0) or 5200.0),
+            "densidad_ponderada_esquejes": float(getattr(e, "densidad_ponderada_esquejes", 4871.0) or 4871.0),
+            "dias_ciclo": int(getattr(e, "dias_ciclo", 84) or 84),
+        }
+        for e in especies_rows
+        if str(getattr(e, "nombre", "") or "").strip()
+    ]
+    es_perenne = (tipo_cultivo == "perenne") or (
+        bool(especies_activas) and all(e["tipo_ciclo"] == "perenne" for e in especies_activas)
+    )
+    tramos_disp = (
+        ["T1 Campo / Siembras", "T2 Pedidos / Plan"]
+        if es_perenne
+        else ["T1 Campo", "T2 Enraizamiento / Pedidos", "T3 Plan"]
+    )
+    return {
+        "tipo_cultivo": tipo_cultivo,
+        "es_perenne": es_perenne,
+        "num_tramos": 2 if es_perenne else 3,
+        "tramos_disponibles": tramos_disp,
+        "especies_activas": especies_activas,
+    }
+
+
+def obtener_opciones_whatif(db: Session) -> dict[str, Any]:
+    """Retorna opciones dinámicas de la sede activa para los 3 modos del Simulador What-If."""
+    from app.models.models import CapacidadBloque, DistribucionMVA, Variedad, VariedadINV
+
+    ctx = _obtener_contexto_sede_whatif(db)
+    vars_rows = db.query(Variedad).order_by(Variedad.nombre.asc()).all()
+    inv_map = {
+        str(v.variedad).strip().lower(): v
+        for v in db.query(VariedadINV).all()
+        if str(getattr(v, "variedad", "") or "").strip()
+    }
+    variedades = []
+    grupos_set: set[str] = set()
+    for v in vars_rows:
+        fl = str(v.flor or "").strip()
+        col = str(v.color or "").strip()
+        if fl and col:
+            grupos_set.add(f"{fl} · {col}")
+        inv = inv_map.get(str(v.nombre or "").strip().lower())
+        variedades.append({
+            "nombre": str(v.nombre),
+            "flor": fl,
+            "color": col,
+            "dias_ciclo": int(v.dias_ciclo or (inv.dias_ciclo if inv else 84) or 84),
+            "corte_luz": int(v.corte_luz or (inv.corte_luz if inv else 16) or 16),
+            "aprov_pct": round(float(v.aprov_pp or (inv.aprovechamiento if inv else 0.9) or 0.9) * 100.0, 1),
+            "status": "Comercial" if bool(v.activo) else "BackUp",
+        })
+
+    mva_rows = db.query(DistribucionMVA.temporada, DistribucionMVA.flor, DistribucionMVA.color).distinct().all()
+    temporadas = sorted({str(r[0]).strip() for r in mva_rows if r[0]}) or ["EVERYDAY"]
+    for _t, fl, col in mva_rows:
+        if fl and col:
+            grupos_set.add(f"{str(fl).strip()} · {str(col).strip()}")
+
+    bloques = [
+        str(b.bloque).strip()
+        for b in db.query(CapacidadBloque).filter(CapacidadBloque.es_comercial == True).order_by(CapacidadBloque.bloque.asc()).all()
+        if str(b.bloque or "").strip()
+    ]
+
+    return {
+        "contexto_sede": {
+            "tipo_cultivo": ctx["tipo_cultivo"],
+            "es_perenne": ctx["es_perenne"],
+            "num_tramos": ctx["num_tramos"],
+            "tramos_disponibles": ctx["tramos_disponibles"],
+            "especies_activas": [e["nombre"] for e in ctx["especies_activas"]],
+        },
+        "temporadas": temporadas,
+        "grupos_color": sorted(grupos_set),
+        "variedades": variedades,
+        "bloques": bloques,
+    }
+
+
+def _lookup_variedad_fenologia(db: Session, nombre: str, especies_activas: list[dict[str, Any]]) -> dict[str, Any]:
+    """Obtiene parámetros fenológicos reales desde Variedad / VariedadINV / EspecieCultivoConfig."""
+    from app.models.models import Variedad, VariedadINV
+
+    nom_clean = str(nombre or "").strip()
+    v = db.query(Variedad).filter(Variedad.nombre.ilike(nom_clean)).first() if nom_clean else None
+    inv = db.query(VariedadINV).filter(VariedadINV.variedad.ilike(nom_clean)).first() if nom_clean else None
+    esp_def = especies_activas[0] if especies_activas else {"densidad_estandar": 5200.0, "densidad_ponderada_esquejes": 4871.0, "dias_ciclo": 84}
+
+    dias_ciclo = float(
+        (v.dias_ciclo if v and v.dias_ciclo else None)
+        or (inv.dias_ciclo if inv and inv.dias_ciclo else None)
+        or esp_def.get("dias_ciclo", 84)
+    )
+    aprov_pp = float(
+        (v.aprov_pp if v and v.aprov_pp else None)
+        or (inv.aprovechamiento if inv and inv.aprovechamiento else None)
+        or 0.90
+    )
+    if aprov_pp > 1.5:
+        aprov_pp = aprov_pp / 100.0
+    corte_luz = int(
+        (v.corte_luz if v and v.corte_luz is not None else None)
+        or (inv.corte_luz if inv and inv.corte_luz is not None else None)
+        or 16
+    )
+    densidad = float(esp_def.get("densidad_estandar", 5200.0) or 5200.0)
+    dens_esq = float(esp_def.get("densidad_ponderada_esquejes", 4871.0) or 4871.0)
+    area_cama = 36.0
+    prod_m2 = round((densidad * aprov_pp) / area_cama, 2)
+    status = "Comercial" if (v and bool(v.activo)) else "BackUp"
+    return {
+        "nombre": v.nombre if v else (inv.variedad if inv else nom_clean),
+        "flor": str((v.flor if v else (inv.flor if inv else "")) or ""),
+        "color": str((v.color if v else (inv.color if inv else "")) or ""),
+        "dias_ciclo": dias_ciclo,
+        "aprov_pp": aprov_pp,
+        "aprov_pct": round(aprov_pp * 100.0, 1),
+        "corte_luz": corte_luz,
+        "prod_m2": prod_m2,
+        "tallos_cama": densidad * aprov_pp,
+        "esquejes_cama": dens_esq,
+        "status": status,
+    }
+
+
 def ejecutar_simulacion_whatif(
     db: Session,
     *,
+    tipo_escenario: str = "clima_capacidad",
     horizonte: int = 24,
     delta_temp_c: float = 0.0,
     ajuste_camas_pct: float = 0.0,
     mix_flor_deltas: Optional[dict[str, float]] = None,
+    # Modo 2: Contingencia de Variedad / MVA
+    temporada: str = "EVERYDAY",
+    grupo_color: str = "",
+    variedad_saliente: str = "",
+    variedad_entrante: str = "",
+    pct_reemplazo: float = 100.0,
+    # Modo 3: Arranque Anticipado / Fitosanitario
+    bloque: str = "",
+    variedad: str = "",
+    camas_arranque: float = 0.0,
+    semana_arranque: str = "",
+    semana_resiembra: str = "",
+    variedad_resiembra: str = "",
 ) -> dict[str, Any]:
     """
-    Clona en memoria la proyección vigente de Balance M03 y simula el impacto de:
-    - Anomalía térmica (±°C): desplaza el calendario fenológico ~0.35 semanas por °C
-      y ajusta el rendimiento marginal (~1.5% por °C).
-    - Ajuste de camas (%): escala capacidad futura (Tramo 2 y Tramo 3 al 100%, Tramo 1 al 25%).
-    - Cambio de mezcla por flor (%): escala oferta por especie (Daisy, Cushion, Novelty, otras).
+    Clona en memoria la proyección vigente de Balance M03 y simula 3 tipos de escenario:
+    1) clima_capacidad: Anomalía térmica (±°C), ajuste de camas (%) y mezcla dinámica por especie activa.
+    2) contingencia_mva: Reemplazo de variedad saliente -> entrante (BackUp/Comercial) con impacto fenológico y S&OP.
+    3) arranque_fitosanitario: Arranque anticipado en T1 Campo y recuperación opcional por resiembra.
+    Respeta la regla de 2 tramos para cultivos perennes vs 3 tramos para ciclo corto/mixto.
     """
     from api.routers.m01_m03_router import (
         _extraer_semanas_horizonte,
@@ -32,10 +198,17 @@ def ejecutar_simulacion_whatif(
         obtener_serie_plan_maestro_52w,
     )
 
+    modo = str(tipo_escenario or "clima_capacidad").strip().lower()
     h = int(_clamp(horizonte, 4, 52))
     d_temp = _clamp(delta_temp_c, -5.0, 5.0)
     d_camas = _clamp(ajuste_camas_pct, -50.0, 50.0)
     mix = {str(k).strip().lower(): _clamp(float(v or 0.0), -50.0, 50.0) for k, v in (mix_flor_deltas or {}).items()}
+
+    ctx_sede = _obtener_contexto_sede_whatif(db)
+    es_perenne = ctx_sede["es_perenne"]
+    especies_activas = ctx_sede["especies_activas"]
+    especies_nombres = [e["nombre"] for e in especies_activas]
+    especies_lower = {e["nombre"].lower(): e["nombre"] for e in especies_activas}
 
     base = _obtener_m03_base(db)
     df_fc = base["df_fc"]
@@ -49,7 +222,7 @@ def ejecutar_simulacion_whatif(
     sems_t2 = set(str(s) for s in tramos_meta.get("sems_t2", []))
     if not sems_t1 and not sems_t2:
         sems_t1 = set(cols_ok[:10])
-        sems_t2 = set(cols_ok[10:14])
+        sems_t2 = set(cols_ok[10:14]) if not es_perenne else set()
 
     col_flor = next((c for c in ["Flor", "Tipo_Flor", "Tipo", "tipo_flor"] if c in df_fc.columns), None)
     by_flor_cols: dict[str, dict[str, float]] = {}
@@ -58,46 +231,185 @@ def ejecutar_simulacion_whatif(
         df_tmp["_flor_norm"] = df_tmp[col_flor].astype(str).str.strip().str.lower()
         by_flor_cols = df_tmp.groupby("_flor_norm")[cols_ok].sum().to_dict()
 
-    # Desplazamiento fenológico por anomalía térmica: +°C adelanta cosecha, -°C retrasa
-    shift_semanas = int(round(-d_temp * 0.4))
-    factor_termico = 1.0 + (d_temp * 0.012)
+    # Inicializar acumuladores dinámicos según especies activas de la sede
+    flor_keys_order = [e.lower() for e in especies_nombres]
+    for fl_k in by_flor_cols.values():
+        for k in fl_k:
+            if k not in especies_lower and "otros" not in flor_keys_order:
+                flor_keys_order.append("otros")
+    if not flor_keys_order:
+        flor_keys_order = ["otros"]
+    flor_tot_base: dict[str, float] = {k: 0.0 for k in flor_keys_order}
+    flor_tot_sim: dict[str, float] = {k: 0.0 for k in flor_keys_order}
 
-    base_ofertas: list[float] = []
-    raw_sim_ofertas: list[float] = []
-    flor_tot_base: dict[str, float] = {"daisy": 0.0, "cushion": 0.0, "novelty": 0.0, "otros": 0.0}
-    flor_tot_sim: dict[str, float] = {"daisy": 0.0, "cushion": 0.0, "novelty": 0.0, "otros": 0.0}
-
-    for sem in cols_ok:
-        of_base = float(df_fc[sem].sum()) if not df_fc.empty else 0.0
-        base_ofertas.append(of_base)
-
-        camas_mult = 1.0 + (d_camas / 100.0) * (0.25 if sem in sems_t1 else 1.0)
-        if col_flor:
-            by_f = by_flor_cols.get(sem, {})
-            of_sim_sem = 0.0
-            for fl_key, fl_val in by_f.items():
-                v = float(fl_val or 0.0)
-                bucket = fl_key if fl_key in ("daisy", "cushion", "novelty") else "otros"
-                flor_tot_base[bucket] += v
-                fl_mult = 1.0 + (mix.get(fl_key, mix.get(bucket, 0.0)) / 100.0)
-                v_sim = v * camas_mult * factor_termico * fl_mult
-                flor_tot_sim[bucket] += v_sim
-                of_sim_sem += v_sim
-        else:
-            flor_tot_base["otros"] += of_base
-            of_sim_sem = of_base * camas_mult * factor_termico
-            flor_tot_sim["otros"] += of_sim_sem
-        raw_sim_ofertas.append(max(0.0, of_sim_sem))
-
-    # Aplicar desplazamiento térmico entre semanas dentro de la ventana (sin duplicar bordes)
+    base_ofertas: list[float] = [float(df_fc[sem].sum()) if (not df_fc.empty and sem in df_fc.columns) else 0.0 for sem in cols_ok]
     n = len(cols_ok)
-    sim_ofertas = [0.0] * n
-    for i in range(n):
-        src_idx = i - shift_semanas
-        if 0 <= src_idx < n:
-            sim_ofertas[i] = raw_sim_ofertas[src_idx]
-        else:
-            sim_ofertas[i] = 0.0
+    sim_ofertas: list[float] = list(base_ofertas)
+    shift_semanas = 0
+    comparativo_tecnico: Optional[dict[str, Any]] = None
+    impacto_sop: Optional[dict[str, Any]] = None
+    mva_propuesta: Optional[dict[str, Any]] = None
+    arranque_resumen: Optional[dict[str, Any]] = None
+
+    if modo == "contingencia_mva":
+        pct_reemp = _clamp(pct_reemplazo, 0.0, 100.0) / 100.0
+        f_out = _lookup_variedad_fenologia(db, variedad_saliente, especies_activas)
+        f_in = _lookup_variedad_fenologia(db, variedad_entrante, especies_activas)
+        delta_ciclo = round(f_in["dias_ciclo"] - f_out["dias_ciclo"], 1)
+        shift_semanas = int(round(delta_ciclo / 7.0))
+        ratio_aprov = (f_in["aprov_pp"] / f_out["aprov_pp"]) if f_out["aprov_pp"] > 0 else 1.0
+        delta_prod = round(f_in["prod_m2"] - f_out["prod_m2"], 2)
+        delta_aprov = round(f_in["aprov_pct"] - f_out["aprov_pct"], 1)
+        delta_luces = int(f_in["corte_luz"] - f_out["corte_luz"])
+
+        comparativo_tecnico = {
+            "variedad_saliente": f_out["nombre"] or variedad_saliente,
+            "variedad_entrante": f_in["nombre"] or variedad_entrante,
+            "status_entrante": f_in["status"],
+            "dias_ciclo_saliente": f_out["dias_ciclo"],
+            "dias_ciclo_entrante": f_in["dias_ciclo"],
+            "delta_dias_ciclo": delta_ciclo,
+            "productividad_m2_saliente": f_out["prod_m2"],
+            "productividad_m2_entrante": f_in["prod_m2"],
+            "delta_productividad_m2": delta_prod,
+            "aprovechamiento_saliente_pct": f_out["aprov_pct"],
+            "aprovechamiento_entrante_pct": f_in["aprov_pct"],
+            "delta_aprovechamiento_pct": delta_aprov,
+            "dias_luces_saliente": f_out["corte_luz"],
+            "dias_luces_entrante": f_in["corte_luz"],
+            "delta_dias_luces": delta_luces,
+            "distribucion_grados": {
+                "Select_pct": round(_clamp(55.0 + delta_aprov * 0.6, 20.0, 85.0), 1),
+                "Fancy_pct": round(_clamp(30.0 - delta_aprov * 0.2, 10.0, 60.0), 1),
+                "Standard_pct": round(_clamp(15.0 - delta_aprov * 0.4, 5.0, 40.0), 1),
+            },
+        }
+
+        # Serie específica de la variedad saliente (o fracción del grupo/flor)
+        col_var = next((c for c in ["Variedad", "variedad"] if c in df_fc.columns), None)
+        var_serie = [0.0] * n
+        if col_var and variedad_saliente and not df_fc.empty:
+            mask_v = df_fc[col_var].astype(str).str.strip().str.lower() == variedad_saliente.strip().lower()
+            if mask_v.any():
+                var_serie = [float(df_fc.loc[mask_v, sem].sum()) for sem in cols_ok]
+        if sum(var_serie) == 0.0:
+            # Si no viene desagregada por variedad en df_fc, usar peso MVA o 20% de la flor objetivo
+            flor_obj = (grupo_color.split("·")[0].strip().lower() if "·" in grupo_color else f_out["flor"].lower())
+            frac = 0.25
+            for i, sem in enumerate(cols_ok):
+                if col_flor and flor_obj and flor_obj in by_flor_cols.get(sem, {}):
+                    var_serie[i] = float(by_flor_cols[sem][flor_obj]) * frac
+                else:
+                    var_serie[i] = base_ofertas[i] * frac
+
+        sim_ofertas = [0.0] * n
+        for i in range(n):
+            v_reemp = var_serie[i] * pct_reemp
+            keep = base_ofertas[i] - v_reemp
+            sim_ofertas[i] += max(0.0, keep)
+            dst_idx = i + shift_semanas
+            if 0 <= dst_idx < n:
+                sim_ofertas[dst_idx] += v_reemp * ratio_aprov
+
+        tot_var_reemp = sum(var_serie) * pct_reemp
+        delta_tallos_mva = round(sum(sim_ofertas) - sum(base_ofertas), 0)
+        camas_base_reemp = (tot_var_reemp / f_out["tallos_cama"]) if f_out["tallos_cama"] > 0 else 0.0
+        camas_req_in = (tot_var_reemp / f_in["tallos_cama"]) if f_in["tallos_cama"] > 0 else camas_base_reemp
+        delta_camas_req = round(camas_req_in - camas_base_reemp, 1)
+        delta_esquejes = 0 if es_perenne else int(round(delta_camas_req * f_in["esquejes_cama"]))
+        impacto_sop = {
+            "delta_tallos": delta_tallos_mva,
+            "delta_camas_requeridas": delta_camas_req,
+            "delta_esquejes_propagacion": delta_esquejes,
+            "pct_reemplazo": round(pct_reemp * 100.0, 1),
+        }
+        mva_propuesta = {
+            "temporada": temporada or "EVERYDAY",
+            "grupo_color": grupo_color or f"{f_out['flor']} · {f_out['color']}".strip(" ·"),
+            "variedad_saliente": comparativo_tecnico["variedad_saliente"],
+            "variedad_entrante": comparativo_tecnico["variedad_entrante"],
+            "pct_reemplazo": round(pct_reemp * 100.0, 1),
+        }
+
+    elif modo == "arranque_fitosanitario":
+        c_arr = max(0.0, float(camas_arranque or 0.0))
+        sem_arr_norm = str(semana_arranque or "").strip().upper().lstrip("S")
+        sem_res_norm = str(semana_resiembra or "").strip().upper().lstrip("S")
+        f_res = _lookup_variedad_fenologia(db, variedad_resiembra or variedad, especies_activas)
+        tallos_cama = f_res["tallos_cama"]
+        recorte_semanal = c_arr * (tallos_cama / 3.0) if c_arr > 0 else 0.0
+
+        arr_idx = next((i for i, s in enumerate(cols_ok) if str(s) >= sem_arr_norm), 0) if sem_arr_norm else 0
+        recorte_t1_tot = 0.0
+        for i in range(arr_idx, min(n, arr_idx + 3)):
+            if cols_ok[i] in sems_t1 or arr_idx == i:
+                cut = min(sim_ofertas[i], recorte_semanal)
+                sim_ofertas[i] = max(0.0, sim_ofertas[i] - cut)
+                recorte_t1_tot += cut
+
+        recup_tot = 0.0
+        sem_pico_recup = None
+        if sem_res_norm and c_arr > 0:
+            res_idx = next((i for i, s in enumerate(cols_ok) if str(s) >= sem_res_norm), None)
+            if res_idx is not None:
+                ciclo_sem = max(4, int(round(f_res["dias_ciclo"] / 7.0)))
+                pico_idx = res_idx + ciclo_sem
+                if 0 <= pico_idx < n:
+                    sem_pico_recup = f"S{cols_ok[pico_idx]}"
+                tot_res_tallos = c_arr * tallos_cama
+                for offset, w in ((-1, 0.25), (0, 0.50), (1, 0.25)):
+                    j = pico_idx + offset
+                    if 0 <= j < n:
+                        add_v = tot_res_tallos * w
+                        sim_ofertas[j] += add_v
+                        recup_tot += add_v
+
+        arranque_resumen = {
+            "bloque": bloque or "TODOS",
+            "variedad": variedad or "TODAS",
+            "camas_arranque": round(c_arr, 1),
+            "semana_arranque": f"S{cols_ok[arr_idx]}" if cols_ok else "",
+            "recorte_t1_tallos": round(recorte_t1_tot, 0),
+            "semana_resiembra": f"S{sem_res_norm}" if sem_res_norm else None,
+            "variedad_resiembra": f_res["nombre"] or variedad_resiembra or None,
+            "semana_pico_recuperacion": sem_pico_recup,
+            "recuperacion_tallos": round(recup_tot, 0),
+        }
+
+    else:
+        # Modo 1: Clima & Capacidad con mezcla dinámica por especies activas
+        shift_semanas = int(round(-d_temp * 0.4))
+        factor_termico = 1.0 + (d_temp * 0.012)
+        raw_sim_ofertas: list[float] = []
+
+        for idx_s, sem in enumerate(cols_ok):
+            of_base = base_ofertas[idx_s]
+            camas_mult = 1.0 + (d_camas / 100.0) * (0.25 if sem in sems_t1 else 1.0)
+            if col_flor:
+                by_f = by_flor_cols.get(sem, {})
+                of_sim_sem = 0.0
+                for fl_key, fl_val in by_f.items():
+                    v = float(fl_val or 0.0)
+                    bucket = fl_key if fl_key in especies_lower else "otros"
+                    if bucket not in flor_tot_base:
+                        flor_tot_base[bucket] = 0.0
+                        flor_tot_sim[bucket] = 0.0
+                    flor_tot_base[bucket] += v
+                    fl_mult = 1.0 + (mix.get(fl_key, mix.get(bucket, 0.0)) / 100.0)
+                    v_sim = v * camas_mult * factor_termico * fl_mult
+                    flor_tot_sim[bucket] += v_sim
+                    of_sim_sem += v_sim
+            else:
+                flor_tot_base[flor_keys_order[0]] += of_base
+                of_sim_sem = of_base * camas_mult * factor_termico
+                flor_tot_sim[flor_keys_order[0]] += of_sim_sem
+            raw_sim_ofertas.append(max(0.0, of_sim_sem))
+
+        sim_ofertas = [0.0] * n
+        for i in range(n):
+            src_idx = i - shift_semanas
+            if 0 <= src_idx < n:
+                sim_ofertas[i] = raw_sim_ofertas[src_idx]
 
     serie = []
     tot_base = 0.0
@@ -124,11 +436,16 @@ def ejecutar_simulacion_whatif(
         tot_sim += of_s
         tot_plan += pl_v
 
+        if es_perenne:
+            tramo_lbl = "T1 Campo / Siembras" if sem in sems_t1 else "T2 Pedidos / Plan"
+        else:
+            tramo_lbl = "T1 Campo" if sem in sems_t1 else ("T2 Enraizamiento / Pedidos" if sem in sems_t2 else "T3 Plan")
+
         meta_sim = clasificar_cobertura_ibcs_meta(cob_s)
         serie.append({
             "semana": f"S{sem}",
             "semana_num": sem,
-            "tramo": "T1 Campo" if sem in sems_t1 else ("T2 Pedidos" if sem in sems_t2 else "T3 Plan"),
+            "tramo": tramo_lbl,
             "oferta_base": of_b,
             "oferta_simulada": of_s,
             "plan_maestro": pl_v,
@@ -148,6 +465,14 @@ def ejecutar_simulacion_whatif(
     cob_glob_sim = round((tot_sim * 100.0 / tot_plan) if tot_plan > 0 else 100.0, 1)
 
     return {
+        "tipo_escenario": modo,
+        "contexto_sede": {
+            "tipo_cultivo": ctx_sede["tipo_cultivo"],
+            "es_perenne": es_perenne,
+            "num_tramos": ctx_sede["num_tramos"],
+            "tramos_disponibles": ctx_sede["tramos_disponibles"],
+            "especies_activas": especies_nombres,
+        },
         "parametros": {
             "horizonte": h,
             "delta_temp_c": round(d_temp, 1),
@@ -171,14 +496,18 @@ def ejecutar_simulacion_whatif(
         },
         "por_flor": [
             {
-                "flor": k.capitalize(),
+                "flor": especies_lower.get(k, k.capitalize()),
                 "base": round(flor_tot_base[k], 0),
                 "simulada": round(flor_tot_sim[k], 0),
                 "delta": round(flor_tot_sim[k] - flor_tot_base[k], 0),
             }
-            for k in ("daisy", "cushion", "novelty", "otros")
-            if flor_tot_base[k] > 0 or flor_tot_sim[k] > 0
+            for k in flor_keys_order
+            if flor_tot_base.get(k, 0.0) > 0 or flor_tot_sim.get(k, 0.0) > 0
         ],
+        "comparativo_tecnico": comparativo_tecnico,
+        "impacto_sop": impacto_sop,
+        "mva_propuesta": mva_propuesta,
+        "arranque_resumen": arranque_resumen,
         "serie": serie,
     }
 

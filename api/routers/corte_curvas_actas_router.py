@@ -74,6 +74,137 @@ def _pop_actas_plan_cache() -> None:
         _ACTAS_PLAN_CACHE.pop(key, None)
 
 
+def _ensure_actas_staging_table(db: Session) -> None:
+    """Crea de forma idempotente la tabla de staging para contrapropuestas EN_REVISION."""
+    from sqlalchemy import text as _sqlt
+    db.execute(_sqlt("""
+        CREATE TABLE IF NOT EXISTS actas_contrapropuesta_staging (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sede_id VARCHAR(20) NOT NULL DEFAULT 'CH',
+            estado VARCHAR(30) NOT NULL DEFAULT 'EN_REVISION',
+            archivo VARCHAR(255) NOT NULL DEFAULT '',
+            fecha_generacion VARCHAR(40) NOT NULL DEFAULT '',
+            tallos_solicitados FLOAT NOT NULL DEFAULT 0.0,
+            tallos_contrapropuesta FLOAT NOT NULL DEFAULT 0.0,
+            registros_produccion INTEGER NOT NULL DEFAULT 0,
+            payload_json TEXT NOT NULL,
+            actor VARCHAR(100) NOT NULL DEFAULT ''
+        )
+    """))
+    db.flush()
+
+
+def _df_to_split_dict(df: Optional[pd.DataFrame]) -> Optional[dict]:
+    if df is None or not isinstance(df, pd.DataFrame):
+        return None
+    clean = df.where(pd.notnull(df), None)
+    return {
+        "columns": [str(c) for c in clean.columns],
+        "data": clean.values.tolist(),
+    }
+
+
+def _split_dict_to_df(obj: Optional[dict]) -> Optional[pd.DataFrame]:
+    if not obj or not isinstance(obj, dict):
+        return None
+    return pd.DataFrame(obj.get("data") or [], columns=obj.get("columns") or [])
+
+
+def _save_actas_staging(
+    db: Session,
+    *,
+    sede_id: str,
+    archivo: str,
+    tallos_solicitados: float,
+    tallos_contrapropuesta: float,
+    df_prod: pd.DataFrame,
+    df_contra: pd.DataFrame,
+    df_backwards: Optional[pd.DataFrame],
+) -> dict:
+    import json as _json
+    from datetime import datetime as _dt
+    from sqlalchemy import text as _sqlt
+
+    _ensure_actas_staging_table(db)
+    sede_norm = str(sede_id or "CH").strip().upper()
+    fecha_gen = _dt.now().isoformat(timespec="seconds")
+    payload_str = _json.dumps({
+        "df_prod": _df_to_split_dict(df_prod),
+        "df_contra": _df_to_split_dict(df_contra),
+        "df_backwards": _df_to_split_dict(df_backwards),
+    }, default=str)
+    db.execute(
+        _sqlt("UPDATE actas_contrapropuesta_staging SET estado = 'DESCARTADA' WHERE sede_id = :sede AND estado = 'EN_REVISION'"),
+        {"sede": sede_norm},
+    )
+    db.execute(
+        _sqlt("""
+            INSERT INTO actas_contrapropuesta_staging
+            (sede_id, estado, archivo, fecha_generacion, tallos_solicitados, tallos_contrapropuesta, registros_produccion, payload_json, actor)
+            VALUES (:sede, 'EN_REVISION', :arch, :fgen, :tsol, :tcon, :reg, :pay, :act)
+        """),
+        {
+            "sede": sede_norm,
+            "arch": str(archivo or "plan.xlsx"),
+            "fgen": fecha_gen,
+            "tsol": float(tallos_solicitados or 0.0),
+            "tcon": float(tallos_contrapropuesta or 0.0),
+            "reg": int(len(df_prod)),
+            "pay": payload_str,
+            "act": _actas_actor_key(),
+        },
+    )
+    db.commit()
+    return {"fecha_generacion": fecha_gen, "estado": "EN_REVISION"}
+
+
+def _load_actas_staging(db: Session, sede_id: Optional[str] = None) -> Optional[dict]:
+    import json as _json
+    from sqlalchemy import text as _sqlt
+    from app.core.database import get_active_sede_id
+
+    _ensure_actas_staging_table(db)
+    sede_norm = str(sede_id or get_active_sede_id() or "CH").strip().upper()
+    row = db.execute(
+        _sqlt("""
+            SELECT id, estado, archivo, fecha_generacion, tallos_solicitados, tallos_contrapropuesta, registros_produccion, payload_json
+            FROM actas_contrapropuesta_staging
+            WHERE sede_id = :sede AND estado = 'EN_REVISION'
+            ORDER BY id DESC LIMIT 1
+        """),
+        {"sede": sede_norm},
+    ).fetchone()
+    if not row:
+        return None
+    raw = _json.loads(row[7])
+    return {
+        "id": int(row[0]),
+        "estado": str(row[1]),
+        "archivo": str(row[2]),
+        "fecha_generacion": str(row[3]),
+        "tallos_solicitados": float(row[4] or 0.0),
+        "tallos_contrapropuesta": float(row[5] or 0.0),
+        "registros_produccion": int(row[6] or 0),
+        "df_prod": _split_dict_to_df(raw.get("df_prod")),
+        "df_contra": _split_dict_to_df(raw.get("df_contra")),
+        "df_backwards": _split_dict_to_df(raw.get("df_backwards")),
+    }
+
+
+def _update_actas_staging_estado(db: Session, nuevo_estado: str, sede_id: Optional[str] = None) -> int:
+    from sqlalchemy import text as _sqlt
+    from app.core.database import get_active_sede_id
+
+    _ensure_actas_staging_table(db)
+    sede_norm = str(sede_id or get_active_sede_id() or "CH").strip().upper()
+    res = db.execute(
+        _sqlt("UPDATE actas_contrapropuesta_staging SET estado = :est WHERE sede_id = :sede AND estado = 'EN_REVISION'"),
+        {"est": nuevo_estado, "sede": sede_norm},
+    )
+    db.commit()
+    return int(res.rowcount or 0)
+
+
 def limpiar_cache_corte_curvas_actas() -> None:
     """Invalida los cachés en memoria de Corte Diario, Curvas y Actas."""
     with _CCA_LOCK:
@@ -704,7 +835,24 @@ def get_actas(db: Session = Depends(get_db)):
         goal_lines=goal_lines,
     )
 
+    staging = _load_actas_staging(db)
+    contra_pendiente = None
+    if staging and staging.get("df_contra") is not None:
+        df_c = staging["df_contra"]
+        contra_pendiente = {
+            "id": staging["id"],
+            "estado": staging["estado"],
+            "archivo": staging["archivo"],
+            "fecha_generacion": staging["fecha_generacion"],
+            "tallos_solicitados": staging["tallos_solicitados"],
+            "tallos_contrapropuesta": staging["tallos_contrapropuesta"],
+            "registros_produccion": staging["registros_produccion"],
+            "columnas": list(df_c.columns),
+            "contrapropuesta": df_c,
+        }
+
     payload = _clean_val({
+        "contrapropuesta_pendiente": contra_pendiente,
         "sem_actual_num": sem_actual_num,
         "sv_semanas": sv_semanas,
         "goal_lines": goal_lines,
@@ -764,28 +912,46 @@ async def post_ingestas_preview(file: UploadFile = File(...)):
 
 @router.post("/api/actas/plan/upload")
 async def post_actas_plan_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.core.database import get_active_sede_id
     from app.core.upload_validator import validar_y_leer_upload
     from app.services.produccion_service import process_plan_produccion
 
     content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
+    sede_cod = str(get_active_sede_id() or "CH").strip().upper()
     try:
-        df_prod, df_contra, df_backwards = process_plan_produccion(content, db)
+        df_prod, df_contra, df_backwards = process_plan_produccion(content, db, sede_id=sede_cod)
         if df_prod.empty:
             raise HTTPException(status_code=400, detail="No se generaron registros válidos del archivo.")
+        t_sol = round(float(df_contra["Tallos Solicitados (Plan)"].sum()), 0) if "Tallos Solicitados (Plan)" in df_contra.columns else 0.0
+        t_con = round(float(df_contra["Suma de Tallos"].sum()), 0) if "Suma de Tallos" in df_contra.columns else 0.0
+        st_meta = _save_actas_staging(
+            db,
+            sede_id=sede_cod,
+            archivo=file.filename or "plan.xlsx",
+            tallos_solicitados=t_sol,
+            tallos_contrapropuesta=t_con,
+            df_prod=df_prod,
+            df_contra=df_contra,
+            df_backwards=df_backwards,
+        )
         _set_actas_plan_cache({
             "df_prod": df_prod,
             "df_contra": df_contra,
             "df_backwards": df_backwards,
             "filename": file.filename,
         })
+        with _CCA_LOCK:
+            _ACTAS_DATA_CACHE.clear()
         return _clean_val({
             "ok": True,
+            "estado": st_meta["estado"],
+            "fecha_generacion": st_meta["fecha_generacion"],
             "archivo": file.filename,
             "contrapropuesta": df_contra,
             "columnas": list(df_contra.columns),
             "registros_produccion": len(df_prod),
-            "tallos_solicitados": round(float(df_contra["Tallos Solicitados (Plan)"].sum()), 0) if "Tallos Solicitados (Plan)" in df_contra.columns else 0,
-            "tallos_contrapropuesta": round(float(df_contra["Suma de Tallos"].sum()), 0) if "Suma de Tallos" in df_contra.columns else 0,
+            "tallos_solicitados": t_sol,
+            "tallos_contrapropuesta": t_con,
         })
     except HTTPException:
         raise
@@ -794,36 +960,46 @@ async def post_actas_plan_upload(file: UploadFile = File(...), db: Session = Dep
 
 
 @router.get("/api/actas/plan/contrapropuesta/export")
-def get_actas_plan_contrapropuesta_export():
+def get_actas_plan_contrapropuesta_export(db: Session = Depends(get_db)):
+    from app.core.database import get_active_sede_id
     from app.services.produccion_service import generar_contrapropuesta_formato_plan
 
-    cached = _get_actas_plan_cache()
-    if not cached or cached.get("df_contra") is None:
+    sede_cod = str(get_active_sede_id() or "CH").strip().upper()
+    staging = _load_actas_staging(db, sede_id=sede_cod)
+    df_contra = staging.get("df_contra") if staging else None
+    if df_contra is None:
+        cached = _get_actas_plan_cache()
+        df_contra = cached.get("df_contra") if cached else None
+    if df_contra is None:
         raise HTTPException(status_code=400, detail="Primero sube y procesa un archivo de plan semanal.")
-    df_fmt = generar_contrapropuesta_formato_plan(cached["df_contra"])
+    df_fmt = generar_contrapropuesta_formato_plan(df_contra)
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-        df_fmt.to_excel(writer, index=False, sheet_name="CH")
+        df_fmt.to_excel(writer, index=False, sheet_name=sede_cod[:31])
     return Response(
         content=buf.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename=Contrapropuesta_{date.today()}.xlsx"},
+        headers={"Content-Disposition": f"attachment; filename=Contrapropuesta_{sede_cod}_{date.today()}.xlsx"},
     )
 
 
 @router.post("/api/actas/plan/guardar")
 def post_actas_plan_guardar(payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    from app.core.database import get_active_sede_id
     from app.services.produccion_service import (
         aplicar_meta_productividad_plan,
         sincronizar_plan_maestro_y_detallado,
     )
 
-    cached = _get_actas_plan_cache()
-    if not cached:
-        raise HTTPException(status_code=400, detail="Primero sube y procesa un archivo de plan semanal.")
+    sede_cod = str(get_active_sede_id() or "CH").strip().upper()
+    staging = _load_actas_staging(db, sede_id=sede_cod)
+    if not staging or staging.get("df_prod") is None:
+        staging = _get_actas_plan_cache()
+    if not staging or staging.get("df_prod") is None:
+        raise HTTPException(status_code=400, detail="No hay contrapropuesta en revisión para guardar en firme.")
 
-    df_prod = cached["df_prod"]
-    df_bw = cached.get("df_backwards")
+    df_prod = staging["df_prod"]
+    df_bw = staging.get("df_backwards")
     resumen_meta = {"aplicado": False}
     if bool(payload.get("aplicar_meta_productividad", False)):
         pct_extra = float(payload.get("pct_extra", 0.10) or 0.10)
@@ -835,10 +1011,81 @@ def post_actas_plan_guardar(payload: dict = Body(default={}), db: Session = Depe
         db=db,
         actualizar_detallado=False,
     )
+    _update_actas_staging_estado(db, "APROBADA", sede_id=sede_cod)
     _pop_actas_plan_cache()
     from app.core.cache_manager import invalidate_all_sop_caches
     invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resultado": res_sync, "resumen_meta": resumen_meta})
+
+
+@router.delete("/api/actas/plan/contrapropuesta")
+@router.post("/api/actas/plan/descartar")
+def delete_actas_plan_contrapropuesta(db: Session = Depends(get_db)):
+    """Descarta el borrador EN_REVISION de contrapropuesta de la sede activa."""
+    from app.core.database import get_active_sede_id
+
+    sede_cod = str(get_active_sede_id() or "CH").strip().upper()
+    n = _update_actas_staging_estado(db, "DESCARTADA", sede_id=sede_cod)
+    _pop_actas_plan_cache()
+    with _CCA_LOCK:
+        _ACTAS_DATA_CACHE.clear()
+    return {"ok": True, "descartados": n}
+
+
+@router.post("/api/actas/plan/aprobado/upload")
+async def post_actas_plan_aprobado_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Carga directa de Plan Aprobado Final (.xlsx) devuelto por Planeación sin recalcular contrapropuesta."""
+    from app.core.database import get_active_sede_id
+    from app.core.upload_validator import validar_y_leer_upload
+    from app.services.produccion_service import sincronizar_plan_maestro_y_detallado
+
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
+    sede_cod = str(get_active_sede_id() or "CH").strip().upper()
+    try:
+        df_raw = pd.read_excel(io.BytesIO(content))
+        if df_raw.empty:
+            raise ValueError("El archivo Excel está vacío.")
+        col_flor = next((c for c in ["Flor", "Flower"] if c in df_raw.columns), None)
+        col_ped = next((c for c in ["Tallos Pedidos (Plan)", "Tallos Solicitados (Plan)", "Suma de Tallos"] if c in df_raw.columns), None)
+        col_cap = next((c for c in ["Tallos a Producir (Capacidad)", "Suma de Tallos", "Tallos Pedidos (Plan)"] if c in df_raw.columns), None)
+        for req_name, found in (("Flor/Flower", col_flor), ("Semana", "Semana" if "Semana" in df_raw.columns else None), ("Color", "Color" if "Color" in df_raw.columns else None), ("Variedad", "Variedad" if "Variedad" in df_raw.columns else None), ("Tallos", col_cap)):
+            if not found:
+                raise ValueError(f"Falta la columna requerida '{req_name}' en el Plan Aprobado Final.")
+
+        df_aprob = pd.DataFrame({
+            "Semana": df_raw["Semana"],
+            "Flor": df_raw[col_flor].astype(str).str.strip(),
+            "Color": df_raw["Color"].astype(str).str.strip(),
+            "Variedad": df_raw["Variedad"].astype(str).str.strip(),
+            "Tallos Pedidos (Plan)": pd.to_numeric(df_raw[col_ped], errors="coerce").fillna(0.0),
+            "Tallos a Producir (Capacidad)": pd.to_numeric(df_raw[col_cap], errors="coerce").fillna(0.0),
+        })
+        df_aprob["Diferencia"] = df_aprob["Tallos a Producir (Capacidad)"] - df_aprob["Tallos Pedidos (Plan)"]
+        df_aprob = df_aprob[df_aprob["Tallos a Producir (Capacidad)"] > 0].copy()
+        if df_aprob.empty:
+            raise ValueError("El archivo no contiene filas con tallos > 0.")
+
+        res_sync = sincronizar_plan_maestro_y_detallado(
+            df_aprob,
+            df_backwards=None,
+            db=db,
+            actualizar_detallado=False,
+        )
+        _update_actas_staging_estado(db, "APROBADA", sede_id=sede_cod)
+        _pop_actas_plan_cache()
+        from app.core.cache_manager import invalidate_all_sop_caches
+        invalidate_all_sop_caches()
+        return _clean_val({
+            "ok": True,
+            "archivo": file.filename,
+            "registros_cargados": len(df_aprob),
+            "tallos_aprobados": round(float(df_aprob["Tallos a Producir (Capacidad)"].sum()), 0),
+            "resultado": res_sync,
+        })
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/api/actas/mva/guardar")
