@@ -33,7 +33,6 @@ import { ToastService } from '../../shared/toast/toast.service';
           } @else {
             <button type="button" class="apex-btn" (click)="exportarPoscosecha()">Exportar .xlsx</button>
           }
-          <span class="pp-sede">Finca: <strong>{{ api.sedeId() }}</strong></span>
         </div>
       </div>
 
