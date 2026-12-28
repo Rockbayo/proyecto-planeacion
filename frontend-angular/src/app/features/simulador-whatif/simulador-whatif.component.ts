@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { fmtDec1, fmtInt } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
@@ -536,21 +536,24 @@ export class SimuladorWhatIfComponent implements OnInit {
 
   readonly chartOptions = computed<EChartsOption>(() => {
     const d = this.simData();
+    const dark = this.api.darkMode();
+    this.api.palette();
+    const { tpSecondary, tpWarn, tpCap } = chartTheme(dark);
     const serie = d?.serie || [];
     const cats = serie.map((r: any) => r.semana);
     const base = serie.map((r: any) => r.oferta_base);
     const sim = serie.map((r: any) => r.oferta_simulada);
     const plan = serie.map((r: any) => r.plan_maestro);
     return {
-      tooltip: { trigger: 'axis' },
+      tooltip: { ...crispTooltip(dark, 'axis') },
       legend: { data: ['Oferta Simulada', 'Oferta Base', 'Meta / Plan'], bottom: 0 },
       grid: { left: 56, right: 20, top: 24, bottom: 40 },
       xAxis: { type: 'category', data: cats },
       yAxis: { type: 'value', axisLabel: { formatter: (v: number) => fmtInt(v) } },
       series: [
-        { name: 'Oferta Simulada', type: 'bar', data: sim, itemStyle: { color: 'var(--tp-series-primary)' } },
-        { name: 'Oferta Base', type: 'line', data: base, lineStyle: { type: 'dashed', width: 2 }, itemStyle: { color: 'var(--tp-series-secondary)' } },
-        { name: 'Meta / Plan', type: 'line', data: plan, lineStyle: { width: 2.2 }, itemStyle: { color: 'var(--tp-state-warn)' } },
+        { name: 'Oferta Simulada', type: 'bar', z: 1, data: sim, itemStyle: { color: tpCap }, emphasis: { focus: 'none' } },
+        { name: 'Oferta Base', type: 'line', z: 3, data: base, lineStyle: { type: 'dashed', width: 2, color: tpSecondary }, itemStyle: { color: tpSecondary }, emphasis: { focus: 'none' } },
+        { name: 'Meta / Plan', type: 'line', z: 4, data: plan, lineStyle: { width: 2.2, color: tpWarn }, itemStyle: { color: tpWarn }, emphasis: { focus: 'none' } },
       ],
     };
   });
