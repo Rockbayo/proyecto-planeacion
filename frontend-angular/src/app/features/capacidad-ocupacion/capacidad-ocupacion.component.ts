@@ -518,6 +518,10 @@ import { ToastService } from '../../shared/toast/toast.service';
     .censo-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
     .inv-badges { display: flex; gap: 6px; flex-wrap: wrap; }
     .inv-pill { font-size: 11px; color: var(--text-secondary); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: 999px; padding: 3px 10px; }
+    .flt-pop-wrap { position: relative; display: inline-flex; }
+    .flt-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px; background: var(--tp-brand-primary); color: #fff; font-size: 10px; font-weight: 700; margin-left: 4px; }
+    .flt-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 45; width: 260px; padding: 12px; border-radius: 10px; background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; gap: 10px; }
+    .flt-fld { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
     .censo-table { font-variant-numeric: tabular-nums lining-nums; }
     .censo-table th, .censo-table td { padding: 5px 10px; font-size: 12px; }
     .censo-scroll {
