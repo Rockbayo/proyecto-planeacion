@@ -1,5 +1,6 @@
 """Router HTTP de la Suite Autónoma de Campo, Plano de Siembras Vivo y Poscosecha Operativa."""
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from typing import Optional
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from api.deps import _clean_val, _current_actor
@@ -25,6 +26,21 @@ from app.services.plano_poscosecha_service import (
     listar_plano_vivo,
     listar_poscosecha_operativa,
     registrar_poscosecha_diaria,
+)
+from app.services.mipe_pro_service import (
+    crear_mezcla_tanque_mipe,
+    eliminar_producto_catalogo,
+    exportar_almacen_mipe_excel,
+    generar_orden_almacen_mipe,
+    guardar_producto_catalogo,
+    importar_catalogo_archivo,
+    importar_rotacion_excel,
+    listar_catalogo_mipe,
+    listar_monitoreo_mipe,
+    listar_rotacion_mipe,
+    listar_tanques_mipe,
+    registrar_monitoreo_mipe,
+    sugerir_rotacion_lru,
 )
 
 router = APIRouter()
@@ -180,6 +196,126 @@ def post_campo_poscosecha(payload: dict = Body(...), db: Session = Depends(get_d
 @router.get("/api/campo/poscosecha/export")
 def get_campo_poscosecha_export(db: Session = Depends(get_db)):
     xlsx_bytes, fname = exportar_poscosecha_excel(db, sede_id=get_active_sede_id())
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={fname}"},
+    )
+
+
+# ---------------------------------------------------------------------------
+# MIPE Pro: Catálogo ICA, Matriz de Rotación, LRU, Monitoreo, Tanques, Almacén
+# ---------------------------------------------------------------------------
+
+@router.get("/api/campo/mipe/catalogo")
+def get_campo_mipe_catalogo(q: str = Query(""), tipo: str = Query(""), db: Session = Depends(get_db)):
+    return _clean_val(listar_catalogo_mipe(db, sede_id=get_active_sede_id(), q=q, tipo=tipo))
+
+
+@router.post("/api/campo/mipe/catalogo")
+def post_campo_mipe_catalogo(payload: dict = Body(...), db: Session = Depends(get_db)):
+    try:
+        pid = guardar_producto_catalogo(db, payload, sede_id=get_active_sede_id())
+        return _clean_val({"ok": True, "id": pid})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.delete("/api/campo/mipe/catalogo/{prod_id}")
+def delete_campo_mipe_catalogo(prod_id: int, db: Session = Depends(get_db)):
+    if not eliminar_producto_catalogo(db, prod_id, sede_id=get_active_sede_id()):
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    return _clean_val({"ok": True})
+
+
+@router.post("/api/campo/mipe/catalogo/importar")
+async def post_campo_mipe_catalogo_importar(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.core.upload_validator import validar_y_leer_upload
+
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls", ".json"))
+    try:
+        res = importar_catalogo_archivo(db, file.filename or "catalogo.xlsx", content, sede_id=get_active_sede_id())
+        registrar_evento_auditoria(db, *_current_actor(), f"Importación catálogo MIPE ({res.get('importados')} productos)")
+        return _clean_val(res)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/campo/mipe/rotacion")
+def get_campo_mipe_rotacion(
+    blanco: str = Query(""),
+    semana_cultivo: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+):
+    return _clean_val(listar_rotacion_mipe(db, sede_id=get_active_sede_id(), blanco=blanco, semana_cultivo=semana_cultivo))
+
+
+@router.post("/api/campo/mipe/rotacion/importar")
+async def post_campo_mipe_rotacion_importar(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    from app.core.upload_validator import validar_y_leer_upload
+
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
+    try:
+        res = importar_rotacion_excel(db, content, sede_id=get_active_sede_id())
+        registrar_evento_auditoria(db, *_current_actor(), f"Importación matriz rotación MIPE ({res.get('importados')} reglas)")
+        return _clean_val(res)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/campo/mipe/sugerir")
+def get_campo_mipe_sugerir(
+    bloque: str = Query("01"),
+    edad_sem: Optional[int] = Query(None),
+    blanco: str = Query(""),
+    frac_check: str = Query(""),
+    db: Session = Depends(get_db),
+):
+    return _clean_val(sugerir_rotacion_lru(
+        db, sede_id=get_active_sede_id(), bloque=bloque, edad_sem=edad_sem, blanco=blanco, frac_check=frac_check,
+    ))
+
+
+@router.get("/api/campo/mipe/monitoreo")
+def get_campo_mipe_monitoreo(db: Session = Depends(get_db)):
+    return _clean_val(listar_monitoreo_mipe(db, sede_id=get_active_sede_id()))
+
+
+@router.post("/api/campo/mipe/monitoreo")
+def post_campo_mipe_monitoreo(payload: dict = Body(...), db: Session = Depends(get_db)):
+    try:
+        actor = _current_actor()
+        rid = registrar_monitoreo_mipe(db, payload, sede_id=get_active_sede_id(), actor=actor[0])
+        return _clean_val({"ok": True, "id": rid})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/campo/mipe/tanques")
+def get_campo_mipe_tanques(db: Session = Depends(get_db)):
+    return _clean_val(listar_tanques_mipe(db, sede_id=get_active_sede_id()))
+
+
+@router.post("/api/campo/mipe/mezcla")
+def post_campo_mipe_mezcla(payload: dict = Body(...), db: Session = Depends(get_db)):
+    try:
+        res = crear_mezcla_tanque_mipe(db, payload, sede_id=get_active_sede_id())
+        registrar_evento_auditoria(db, *_current_actor(), f"Tanque MIPE {res.get('mezcla_id')} Bloque {payload.get('bloque')}")
+        return _clean_val(res)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/campo/mipe/almacen")
+def get_campo_mipe_almacen(semana: str = Query(""), db: Session = Depends(get_db)):
+    return _clean_val(generar_orden_almacen_mipe(db, sede_id=get_active_sede_id(), semana=semana))
+
+
+@router.get("/api/campo/mipe/almacen/export")
+def get_campo_mipe_almacen_export(semana: str = Query(""), db: Session = Depends(get_db)):
+    xlsx_bytes, fname = exportar_almacen_mipe_excel(db, sede_id=get_active_sede_id(), semana=semana)
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

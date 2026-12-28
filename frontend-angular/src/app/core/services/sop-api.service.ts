@@ -769,4 +769,74 @@ export class SopApiService {
       responseType: 'blob',
     });
   }
+
+  getMipeCatalogo(q = '', tipo = ''): Observable<any> {
+    const p = new URLSearchParams();
+    if (q) p.set('q', q);
+    if (tipo) p.set('tipo', tipo);
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/catalogo?${p.toString()}`);
+  }
+
+  guardarMipeProducto(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe/catalogo`, payload);
+  }
+
+  eliminarMipeProducto(id: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/campo/mipe/catalogo/${id}`);
+  }
+
+  importarMipeCatalogo(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe/catalogo/importar`, form);
+  }
+
+  getMipeRotacion(blanco = '', semanaCultivo?: number): Observable<any> {
+    const p = new URLSearchParams();
+    if (blanco) p.set('blanco', blanco);
+    if (semanaCultivo != null) p.set('semana_cultivo', String(semanaCultivo));
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/rotacion?${p.toString()}`);
+  }
+
+  importarMipeRotacion(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe/rotacion/importar`, form);
+  }
+
+  sugerirMipeLru(bloque: string, edadSem?: number, blanco = '', fracCheck = ''): Observable<any> {
+    const p = new URLSearchParams({ bloque });
+    if (edadSem != null) p.set('edad_sem', String(edadSem));
+    if (blanco) p.set('blanco', blanco);
+    if (fracCheck) p.set('frac_check', fracCheck);
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/sugerir?${p.toString()}`);
+  }
+
+  getMipeMonitoreo(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/monitoreo`);
+  }
+
+  registrarMipeMonitoreo(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe/monitoreo`, payload);
+  }
+
+  getMipeTanques(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/tanques`);
+  }
+
+  crearMipeMezcla(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe/mezcla`, payload);
+  }
+
+  getMipeAlmacen(semana = ''): Observable<any> {
+    const q = semana ? `?semana=${encodeURIComponent(semana)}` : '';
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/almacen${q}`);
+  }
+
+  exportMipeAlmacenExcel(semana = ''): Observable<Blob> {
+    const q = semana ? `?semana=${encodeURIComponent(semana)}` : '';
+    return this.http.get(`${this.baseUrl}/campo/mipe/almacen/export${q}`, {
+      responseType: 'blob',
+    });
+  }
 }
