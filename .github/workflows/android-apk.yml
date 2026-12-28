@@ -38,6 +38,11 @@ jobs:
             sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA" />\n    <application|' "$MANIFEST"
           fi
 
+      - name: Generate TerraPlan launcher icons
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 scripts/generate_android_icons.py
+
       - name: Build Debug APK
         working-directory: frontend-angular/android
         run: |
