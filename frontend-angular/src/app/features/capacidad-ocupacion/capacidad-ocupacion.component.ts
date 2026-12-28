@@ -121,7 +121,20 @@ import { ToastService } from '../../shared/toast/toast.service';
           </div>
 
           <div class="apex-card censo-card">
-            <h3 class="card-title u-mb-8">Censo Real por Bloque</h3>
+            <div class="censo-head">
+              <h3 class="card-title">Censo Real por Bloque</h3>
+              @if (censoInv().length > 0) {
+                <div class="inv-badges">
+                  @for (b of censoInv(); track b['Bloque']) {
+                    <span class="inv-pill" title="Bloque de investigación fuera del techo comercial">
+                      Bloque {{ b['Bloque'] }} (Investigación · fuera de techo):
+                      <strong>{{ fmtInt(b['Camas_Ocupadas_Hoy']) }} / {{ fmtInt(b['Camas_Capacidad']) }}</strong> camas
+                      ({{ fmtPct(b['Ocupacion_%']) }}) · {{ fmtInt(b['Area_Productiva_m2']) }} m²
+                    </span>
+                  }
+                </div>
+              }
+            </div>
             <div class="apex-table-wrap censo-scroll">
               <table class="apex-table censo-table">
                 <thead>
@@ -164,20 +177,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <td class="num">{{ fmtInt(censoTotales().compartidas) }}</td>
                     <td class="num">{{ fmtInt(censoTotales().area_m2) }}</td>
                   </tr>
-                  @for (b of censoInv(); track b['Bloque']) {
-                    <tr style="border-top: 2px dashed var(--apex-border); background: color-mix(in srgb, var(--apex-muted) 45%, transparent); color: var(--apex-muted-fg);">
-                      <td><strong>Bloque {{ b['Bloque'] }}</strong></td>
-                      <td class="apex-meta-cell">{{ b['Uso'] }} · <span style="font-size:0.75em;opacity:0.85;">Fuera de techo</span></td>
-                      <td class="num">{{ fmtInt(b['Naves']) }}</td>
-                      <td class="num">{{ fmtInt(b['Camas_Capacidad']) }}</td>
-                      <td class="num" [class.apex-zero]="!(b['Camas_Ocupadas_Hoy'])">{{ fmtInt(b['Camas_Ocupadas_Hoy']) }}</td>
-                      <td class="num" [class.apex-zero]="!(b['Camas_Libres_Hoy'])">{{ fmtInt(b['Camas_Libres_Hoy']) }}</td>
-                      <td class="num" [class.apex-zero]="!(b['Ocupacion_%'])"><strong>{{ fmtPct(b['Ocupacion_%']) }}</strong></td>
-                      <td class="num" [class.apex-zero]="!(b['Lotes_Sembrados'])">{{ fmtInt(b['Lotes_Sembrados']) }}</td>
-                      <td class="num" [class.apex-zero]="!(b['Camas_Compartidas'])">{{ fmtInt(b['Camas_Compartidas']) }}</td>
-                      <td class="num">{{ fmtInt(b['Area_Productiva_m2']) }}</td>
-                    </tr>
-                  }
                 </tfoot>
               </table>
             </div>
@@ -501,6 +500,9 @@ import { ToastService } from '../../shared/toast/toast.service';
       display: flex;
       flex-direction: column;
     }
+    .censo-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .inv-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+    .inv-pill { font-size: 11px; color: var(--text-secondary); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: 999px; padding: 3px 10px; }
     .censo-table { font-variant-numeric: tabular-nums lining-nums; }
     .censo-table th, .censo-table td { padding: 5px 10px; font-size: 12px; }
     .censo-scroll {
