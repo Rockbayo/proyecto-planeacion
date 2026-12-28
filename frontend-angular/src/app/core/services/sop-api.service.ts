@@ -531,6 +531,16 @@ export class SopApiService {
     });
   }
 
+  descartarContrapropuesta(): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/actas/plan/contrapropuesta`);
+  }
+
+  uploadPlanAprobadoFinal(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/actas/plan/aprobado/upload`, form);
+  }
+
   guardarMvaDistribucion(rows: any[]): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/actas/mva/guardar`, { rows });
   }

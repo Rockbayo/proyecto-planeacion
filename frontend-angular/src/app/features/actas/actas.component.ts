@@ -44,7 +44,12 @@ import { ToastService } from '../../shared/toast/toast.service';
         @if (tab() === 'plan') {
           <div class="tab-tools">
             @if (contraData()) {
-              <button type="button" class="apex-btn primary" (click)="contraModal.set(true)">Ver Contrapropuesta</button>
+              <button type="button" class="apex-btn primary" (click)="contraModal.set(true)">
+                Ver Contrapropuesta (En Revisión)
+              </button>
+              <button type="button" class="apex-btn" [disabled]="busy()" (click)="descartarContrapropuesta()">
+                Descartar Borrador
+              </button>
             }
             <app-excel-upload-btn
               label="↑ Cargar Plan Semanal"
@@ -55,6 +60,15 @@ import { ToastService } from '../../shared/toast/toast.service';
               confirmText="Procesar plan"
               [busy]="busy()"
               (fileConfirmed)="onUploadPlan($event)" />
+            <app-excel-upload-btn
+              label="↑ Cargar Plan Aprobado Final"
+              busyLabel="Cargando..."
+              tooltip="Cargar Plan Aprobado Final devuelto por Planeación (.xlsx / .xls)"
+              confirmTitle="Confirmar Plan Aprobado Final"
+              confirmSuffix="¿Cargar directo al Plan Aprobado sin recalcular contrapropuesta?"
+              confirmText="Cargar Plan Aprobado"
+              [busy]="busy()"
+              (fileConfirmed)="onUploadPlanAprobadoFinal($event)" />
           </div>
         }
       </div>
@@ -300,7 +314,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   <span>Aplicar <strong>+10% Productividad Finca</strong> (Meta 265 tallos/m² · tope 1.128 camas) al guardar Plan Aprobado para pedidos MVA</span>
                 </label>
               </div>
-              <div class="head-tools">
+              <div class="head-tools modal-head-actions">
                 <button type="button" class="apex-btn" [disabled]="busy()" (click)="descargarContrapropuestaExcel()">
                   Descargar Contrapropuesta (.xlsx)
                 </button>
@@ -389,6 +403,10 @@ import { ToastService } from '../../shared/toast/toast.service';
     .modal-head {
       padding: 12px 16px; border-bottom: 1px solid var(--apex-border);
       display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .modal-head-actions {
+      display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; flex-shrink: 0;
+      button { white-space: nowrap; }
     }
     .meta-chk {
       display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
@@ -618,6 +636,9 @@ export class ActasComponent implements OnInit {
       .subscribe((res) => {
         if (!res) return;
         this.data.set(res);
+        if (res?.contrapropuesta_pendiente) {
+          this.contraData.set(res.contrapropuesta_pendiente);
+        }
         const temps = res?.mva?.temporadas || [];
         if (temps.length && !temps.includes(this.tempSel())) this.tempSel.set(temps[0]);
         this.ntBase = this.tempSel();
@@ -650,6 +671,44 @@ export class ActasComponent implements OnInit {
         const msg = err?.error?.detail || 'Error procesando archivo';
         this.setStatus(msg, true);
         this.toast.error(msg);
+      },
+    });
+  }
+
+  onUploadPlanAprobadoFinal(file: File): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.setStatus('Cargando Plan Aprobado Final ' + file.name + '...');
+    this.api.uploadPlanAprobadoFinal(file).subscribe({
+      next: (res) => {
+        this.busy.set(false);
+        this.contraData.set(null);
+        this.contraModal.set(false);
+        this.setStatus(`Plan Aprobado Final cargado (${fmtInt(res?.registros_cargados || 0)} líneas)`);
+        this.cargar();
+      },
+      error: (err) => {
+        this.busy.set(false);
+        const msg = err?.error?.detail || 'Error cargando Plan Aprobado Final';
+        this.setStatus(msg, true);
+        this.toast.error(msg);
+      },
+    });
+  }
+
+  descartarContrapropuesta(): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.api.descartarContrapropuesta().subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.contraData.set(null);
+        this.contraModal.set(false);
+        this.setStatus('Borrador de contrapropuesta descartado');
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.setStatus(err?.error?.detail || 'Error descartando borrador', true);
       },
     });
   }
