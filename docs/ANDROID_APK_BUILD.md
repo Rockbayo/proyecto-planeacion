@@ -1,10 +1,25 @@
 # Compilación de APK Android — TerraPlan Campo Mobile (Capacitor)
 
-> Guía rápida para empaquetar **TerraPlan Campo** (`com.terraplan.campo`) como aplicación Android `.apk` desde `frontend-angular/` usando **Capacitor** y **Android Studio / Gradle**.
+> **REGLA OFICIAL:** Los `.apk` de **TerraPlan Campo** (`com.terraplan.campo`) **siempre** deben generarse desde **Git (GitHub Actions)** mediante `.github/workflows/android-apk.yml` (`gh workflow run android-apk.yml --ref staging/terraplan`), y nunca como entregables compilados manualmente en local. Esto garantiza trazabilidad por commit, generación automática de íconos (`scripts/generate_android_icons.py`) y permisos (`CAMERA`), y descarga reproducible del artefacto `terraplan-campo-debug-apk`.
 
 ---
 
-## 1. Requisitos Previos
+## 0. Generación Oficial desde Git (GitHub Actions — Flujo Estándar)
+
+1. Confirmar y subir los cambios a la rama (`git push origin staging/terraplan`).
+2. Disparar el workflow:
+   ```bash
+   gh workflow run android-apk.yml --ref staging/terraplan
+   gh run watch --exit-status
+   ```
+3. Descargar el artefacto `terraplan-campo-debug-apk` (`app-debug.apk`):
+   ```bash
+   gh run download <RUN_ID> -n terraplan-campo-debug-apk -D "$HOME/Downloads/terraplan-campo-debug-apk"
+   ```
+
+---
+
+## 1. Requisitos Previos (Solo para debug local de Android Studio)
 
 - **Node.js >= 20** y **npm** (instalados en el entorno).
 - **Android Studio** (con **Android SDK 34+** y **Platform Tools**).

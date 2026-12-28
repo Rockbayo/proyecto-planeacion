@@ -39,6 +39,8 @@
    - No introducir en `deploy/regional-planning` textos, logotipos, imágenes o selectores de `TerraPlan` o `INGOR`.
    - No introducir en `staging/terraplan` ni en `main` activos o estilos exclusivos de `Regional Planning`.
    - Los archivos de datos locales (`data/planeacion.db`, `data/siembra_upload_meta.json`, `data/siembra_activa.xlsx`) no se versionan ni se modifican en commits de código.
+6. **Compilación de APK Android siempre desde Git (GitHub Actions):**
+   - Los archivos `.apk` de TerraPlan Campo Mobile **siempre** deben generarse desde Git mediante el workflow `.github/workflows/android-apk.yml` (`gh workflow run android-apk.yml --ref <rama>`), nunca como entregables compilados manualmente en local. Esto garantiza trazabilidad por commit, generación automática de íconos (`scripts/generate_android_icons.py`) y permisos (`CAMERA`), y descarga reproducible del artefacto `terraplan-campo-debug-apk`.
 
 ---
 
