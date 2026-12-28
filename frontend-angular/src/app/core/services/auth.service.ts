@@ -82,7 +82,8 @@ export class AuthService {
   }
 
   login(username: string, password: string): Observable<{ access_token: string; user: AuthUser }> {
-    return this.http.post<{ access_token: string; user: AuthUser }>('/api/auth/login', { username, password }).pipe(
+    const canal = this.isNativeApk() ? 'apk' : 'web';
+    return this.http.post<{ access_token: string; user: AuthUser }>('/api/auth/login', { username, password, canal }).pipe(
       tap(res => {
         this.token.set(res.access_token);
         this.user.set(res.user);

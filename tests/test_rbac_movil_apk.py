@@ -151,13 +151,25 @@ def test_sesiones_simultaneas_pc_y_apk(tmp_path):
     with SessionTest() as db:
         asegurar_roles_base(db)
         inicializar_usuarios_base(db)
-        set_active_session_jti(db, "admin", "jti-pc-1")
-        set_active_session_jti(db, "admin", "jti-apk-2")
+        set_active_session_jti(db, "admin", "jti-pc-1", canal="web")
+        set_active_session_jti(db, "admin", "jti-apk-1", canal="apk")
         assert verify_active_session_jti("admin", "jti-pc-1") is True
+        assert verify_active_session_jti("admin", "jti-apk-1") is True
+
+        # Un segundo PC reemplaza al primer PC, pero mantiene intacta la APK
+        set_active_session_jti(db, "admin", "jti-pc-2", canal="web")
+        assert verify_active_session_jti("admin", "jti-pc-1") is False
+        assert verify_active_session_jti("admin", "jti-pc-2") is True
+        assert verify_active_session_jti("admin", "jti-apk-1") is True
+
+        # Una segunda APK reemplaza a la primera APK, pero mantiene intacto el PC
+        set_active_session_jti(db, "admin", "jti-apk-2", canal="apk")
+        assert verify_active_session_jti("admin", "jti-apk-1") is False
         assert verify_active_session_jti("admin", "jti-apk-2") is True
+        assert verify_active_session_jti("admin", "jti-pc-2") is True
 
         # Cerrar sesión solo en APK no cierra la del PC
         set_active_session_jti(db, "admin", None, remove_jti="jti-apk-2")
-        assert verify_active_session_jti("admin", "jti-pc-1") is True
+        assert verify_active_session_jti("admin", "jti-pc-2") is True
         assert verify_active_session_jti("admin", "jti-apk-2") is False
     eng.dispose()

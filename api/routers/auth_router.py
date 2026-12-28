@@ -47,9 +47,10 @@ def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
     }
     token = create_access_token({**user_info, "jti": jti})
     try:
+        canal = "apk" if str(payload.get("canal") or "").strip().lower() == "apk" else "web"
         user_obj.ultimo_login = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        set_active_session_jti(db, user_obj.username, jti)
-        registrar_evento_auditoria(db, user_info["username"], user_info["nombre"], user_info["rol"], "Inicio de Sesión V2", origen="Angular V2")
+        set_active_session_jti(db, user_obj.username, jti, canal=canal)
+        registrar_evento_auditoria(db, user_info["username"], user_info["nombre"], user_info["rol"], "Inicio de Sesión V2", origen="APK Móvil" if canal == "apk" else "Angular V2")
     except Exception as exc:
         logger.warning(f"Error registrando sesión/auditoría en login: {exc}")
     return {"access_token": token, "token_type": "bearer", "user": user_info}
