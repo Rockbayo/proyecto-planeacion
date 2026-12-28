@@ -278,10 +278,6 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
     .credit-ico { vertical-align: -3px; margin-right: 5px; }
     .wl-card-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
     .wl-card-sub { font-size: 11px; color: var(--text-secondary); }
-    .srv-details { margin-top: 12px; font-size: 12px; color: var(--text-secondary); summary { cursor: pointer; font-weight: 600; } }
-    .srv-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; input { flex: 1 1 150px; min-width: 0; height: 34px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--surface-subtle); color: var(--text-primary); font-size: 12px; } }
-    .srv-qr-video { width: 100%; max-height: 180px; margin-top: 8px; border-radius: 8px; object-fit: cover; background: var(--surface-subtle); }
-    .srv-ok { display: block; margin-top: 6px; color: var(--tp-brand-primary); font-weight: 600; }
     @media (max-width: 960px) { .login-split { grid-template-columns: 1fr; } .login-hero { min-height: 220px; padding: 20px; } .hero-preview-grid { display: none; } }
   `]
 })

@@ -589,13 +589,6 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
       .tp-context-bar { padding: 6px 10px; }
       .u-name { display: none; }
     }
-    .qr-apk-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 95; display: flex; align-items: center; justify-content: center; padding: 16px; }
-    .qr-apk-modal { width: 100%; max-width: 360px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; box-shadow: var(--shadow-popover); }
-    .qr-apk-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; h3 { margin: 0; font-size: 15px; } }
-    .qr-apk-sub { margin: 0; font-size: 12px; color: var(--text-secondary); text-align: center; }
-    .qr-apk-img { border-radius: 10px; border: 1px solid var(--border-subtle); background: #fff; padding: 6px; }
-    .qr-apk-url-row { width: 100%; input { width: 100%; height: 34px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; box-sizing: border-box; } }
-    .qr-apk-hint { font-size: 11px; color: var(--text-muted); word-break: break-all; text-align: center; }
   `]
 })
 export class ApexShellComponent implements OnInit, OnDestroy {

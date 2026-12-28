@@ -75,8 +75,11 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             </div>
 
             <div class="vol-pill">
-              <span>Volumen Agua Estimado: <strong class="tabular-nums">{{ fmtDec1(tanqueForm.num_camas * tanqueForm.vol_por_cama_l) }} L</strong></span>
-              <button type="button" class="apex-btn" (click)="agregarLineaMezcla()">+ Producto</button>
+              <span>Volumen Agua Estimado: <strong class="tabular-nums">{{ fmtDec1((tanqueForm.num_camas * tanqueForm.vol_por_cama_l) + (tanqueForm.sobrante_l || 0)) }} L</strong></span>
+              <div class="act-btns">
+                <label class="sobr-lbl">Sobrante (L) <input type="number" min="0" step="5" [(ngModel)]="tanqueForm.sobrante_l" /></label>
+                <button type="button" class="apex-btn" (click)="agregarLineaMezcla()">+ Producto</button>
+              </div>
             </div>
 
             <div class="mix-lines">
@@ -361,10 +364,11 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
       input, select { height: 31px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; width: 100%; min-width: 0; box-sizing: border-box; }
     }
     .vol-pill {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 6px; padding: 6px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px; padding: 6px 10px;
       border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 12px;
       strong { color: var(--tp-brand-primary); }
     }
+    .sobr-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-secondary); input { width: 56px; height: 26px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text-primary); font-size: 11.5px; text-align: right; } }
     .mix-lines { display: flex; flex-direction: column; gap: 5px; }
     .mix-hdr {
       display: grid; grid-template-columns: 1.55fr 1fr 0.68fr 0.58fr 0.58fr auto; gap: 5px;
@@ -468,7 +472,7 @@ export class MipeProPanelComponent implements OnInit {
 
   tanqueForm = {
     fecha_programada: this.hoy, hora_programada: '06:00', bloque: '01',
-    edad_cultivo_sem: 4, num_camas: 10, vol_por_cama_l: 5,
+    edad_cultivo_sem: 4, num_camas: 10, vol_por_cama_l: 5, sobrante_l: 20,
     equipo: 'LANZA 3 SALIDAS', direccion: 'LANZA EN DUCHA', bombero: '',
   };
 
@@ -683,13 +687,13 @@ export class MipeProPanelComponent implements OnInit {
     if (!win) { window.print(); return; }
     const actor = this.nombreUsuario();
     const rows = (t.productos || []).map((p: any) =>
-      `<tr><td>${p.producto}</td><td>${p.objetivo_plaga}</td><td>${p.dosis}</td><td>${p.cantidad_producto}</td><td>${p.frac_irac || '-'}</td></tr>`
+      `<tr><td><b>${p.producto}</b></td><td>${p.ingrediente_activo || '-'}</td><td style="text-align:center">${p.categoria_toxicologica || '-'}</td><td>${p.objetivo_plaga}</td><td>${p.dosis}</td><td style="text-align:right">${p.cantidad_producto}</td><td>${p.frac_irac || '-'}</td></tr>`
     ).join('');
     win.document.write(`<html><body style="font-family:sans-serif;padding:18px;">
       <h2>Orden de Campo MIPE · ${t.mezcla_id}</h2>
       <p><b>Fecha:</b> ${t.fecha_programada} ${t.hora_programada} · <b>Bloque:</b> ${t.bloque} (${t.num_camas} camas) · <b>Agua:</b> ${t.volumen_agua_l} L</p>
       <p><b>Equipo:</b> ${t.equipo} · <b>Dirección:</b> ${t.direccion} · <b>Bombero:</b> ${t.bombero || '-'} · <b>Re-entrada segura:</b> ${t.reentrada_segura_hora}</p>
-      <table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-collapse:collapse;"><thead><tr><th>Producto</th><th>Blanco</th><th>Dosis</th><th>Cantidad</th><th>FRAC</th></tr></thead><tbody>${rows}</tbody></table>
+      <table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-collapse:collapse;font-size:12px;"><thead><tr><th>Producto</th><th>Ingrediente Activo</th><th>Cat. Tox</th><th>Blanco</th><th>Dosis</th><th>Cantidad</th><th>FRAC</th></tr></thead><tbody>${rows}</tbody></table>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:32px;font-size:12px;">
         <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Emitido por:</b> ${actor}</div>
         <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Recibe / Ejecuta:</b> ${t.bombero || 'Operario de Campo'}</div>

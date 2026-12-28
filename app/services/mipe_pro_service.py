@@ -787,9 +787,10 @@ def crear_mezcla_tanque_mipe(db: Session, payload: dict[str, Any], sede_id: str 
     edad_sem = max(0, int(payload.get("edad_cultivo_sem") or 0))
     num_camas = max(0.0, _to_float(payload.get("num_camas"), 1.0))
     vol_cama = max(0.0, _to_float(payload.get("vol_por_cama_l"), 5.0))
-    vol_agua = round(_to_float(payload.get("volumen_agua_l"), num_camas * vol_cama), 2)
+    sobrante_l = max(0.0, _to_float(payload.get("sobrante_l"), 0.0))
+    vol_agua = round(_to_float(payload.get("volumen_agua_l"), (num_camas * vol_cama) + sobrante_l), 2)
     if vol_agua <= 0 and num_camas > 0:
-        vol_agua = round(num_camas * vol_cama, 2)
+        vol_agua = round((num_camas * vol_cama) + sobrante_l, 2)
 
     mezcla_id = f"MX-{bloque}-{datetime.now().strftime('%y%m%d%H%M%S')}"
     equipo = str(payload.get("equipo") or "LANZA 3 SALIDAS").strip()
@@ -873,6 +874,13 @@ def listar_tanques_mipe(db: Session, sede_id: str = "CH") -> dict[str, Any]:
         LIMIT 200
     """), {"sede": sede}).fetchall()
 
+    cat_rows = db.execute(text("""
+        SELECT UPPER(producto_comercial), COALESCE(ingrediente_activo, ''), COALESCE(categoria_toxicologica, '')
+        FROM mipe_productos_catalogo
+        WHERE sede_id = :sede
+    """), {"sede": sede}).fetchall()
+    cat_meta = {str(r[0] or "").strip(): (str(r[1] or "").strip(), str(r[2] or "").strip()) for r in cat_rows}
+
     grupos: dict[str, dict[str, Any]] = {}
     for r in rows:
         mid = str(r[10] or "").strip() or f"ORD-{r[0]}"
@@ -899,10 +907,14 @@ def listar_tanques_mipe(db: Session, sede_id: str = "CH") -> dict[str, Any]:
         g["ids"].append(int(r[0]))
         reent = float(r[16] or 4.0)
         g["max_reentrada_h"] = max(g["max_reentrada_h"], reent)
+        p_nom = str(r[4] or "").strip()
+        ia_val, tox_val = cat_meta.get(p_nom.upper(), ("", ""))
         g["productos"].append({
             "id": int(r[0]),
             "objetivo_plaga": r[3],
-            "producto": r[4],
+            "producto": p_nom,
+            "ingrediente_activo": ia_val,
+            "categoria_toxicologica": tox_val,
             "dosis": r[5],
             "cantidad_producto": round(float(r[14] or 0.0), 2),
             "frac_irac": r[15] or "",
