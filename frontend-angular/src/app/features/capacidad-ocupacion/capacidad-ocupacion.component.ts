@@ -382,10 +382,10 @@ import { ToastService } from '../../shared/toast/toast.service';
           title="Visor de Cédulas de Cama (9,5 × 5,5 cm)"
           [subtitle]="fmtInt(cedulasData()?.total || 0) + ' etiquetas calibradas 9,5 × 5,5 cm (Zebra / TSC 2410 · 203 DPI)'"
           [printPrimary]="true"
+          [showDownload]="false"
           [showCsv]="true"
           [loading]="pdfLoading()"
           (printed)="imprimirVisor()"
-          (downloaded)="descargarDesdeVisor()"
           (csvExported)="exportCedulasCsv()"
           (closed)="cerrarVisor()">
           <div class="cedulas-grid-preview">
