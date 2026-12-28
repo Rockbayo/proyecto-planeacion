@@ -212,27 +212,30 @@ def listar_mipe_campo(db: Session, sede_id: str = "CH") -> dict[str, Any]:
 
 
 def _resumen_bloques_siembra(db: Session, sede: str, bloques: list[str]) -> dict[str, dict[str, Any]]:
-    """Conecta el Plano de Siembras Vivo (Siembra + Ubicacion) y CapacidadBloque con MIPE."""
+    """Conecta el Plano de Siembras Vivo (siembras + ubicaciones) y capacidad_bloques con MIPE."""
     import logging
+    from datetime import datetime as _dt
     out: dict[str, dict[str, Any]] = {b: {"camas_sembradas": 0, "edad_sem": 4} for b in bloques}
     try:
-        from app.models.models import CapacidadBloque, EstadoSiembra, Siembra, Ubicacion
-        for b_row in db.query(CapacidadBloque.bloque, CapacidadBloque.camas).all():
+        for b_row in db.execute(text("SELECT bloque, camas FROM capacidad_bloques")).fetchall():
             b_k = str(b_row[0] or "").strip().upper()
             if b_k in out and b_row[1]:
                 out[b_k]["camas_totales"] = int(b_row[1])
 
-        q = (
-            db.query(Ubicacion.bloque, Ubicacion.nave, Ubicacion.lado, Ubicacion.cama, Siembra.fecha_siembra)
-            .join(Siembra, Siembra.ubicacion_id == Ubicacion.id)
-            .filter(Siembra.estado != EstadoSiembra.ERRADICADA)
-        )
+        sql = """
+            SELECT u.bloque, u.nave, u.lado, u.cama, s.fecha_siembra
+            FROM siembras s
+            JOIN ubicaciones u ON s.ubicacion_id = u.id
+            WHERE UPPER(COALESCE(s.estado, '')) != 'ERRADICADA'
+        """
+        params: dict[str, Any] = {}
         if sede and sede != "ALL":
-            q = q.filter(Ubicacion.sede == sede)
+            sql += " AND UPPER(COALESCE(u.sede, 'CH')) = :sede"
+            params["sede"] = sede
 
         hoy = date.today()
         por_blq: dict[str, dict[str, Any]] = {}
-        for blq, nav, lad, cam, fs in q.all():
+        for blq, nav, lad, cam, fs in db.execute(text(sql), params).fetchall():
             raw_b = str(blq or "").strip().upper()
             if not raw_b or raw_b == "NAN":
                 continue
@@ -241,8 +244,9 @@ def _resumen_bloques_siembra(db: Session, sede: str, bloques: list[str]) -> dict
             bk = raw_b.zfill(2) if raw_b.isdigit() else raw_b
             acc = por_blq.setdefault(bk, {"camas": set(), "dias": []})
             acc["camas"].add(f"{nav}-{lad}-{cam}")
-            if fs is not None:
-                delta = (hoy - fs).days
+            if fs:
+                fs_d = fs if isinstance(fs, date) else _dt.strptime(str(fs)[:10], "%Y-%m-%d").date()
+                delta = (hoy - fs_d).days
                 if 0 <= delta <= 365:
                     acc["dias"].append(delta)
 
