@@ -1,32 +1,33 @@
-# Informe de Entrega — Blindaje de Contrapropuesta `EN_REVISION` y Carga Directa de Plan Aprobado Final
+# Informe de Entrega — Simulador What-If Operativo (Demanda vs. Capacidad, Arranque Granular y No Siembra T2)
 
 - **Rama:** `feat/terraplan-premium`
-- **Commit de implementación:** `91af540`
-- **Alcance:** Persistencia en SQLite por sede del borrador de contrapropuesta `EN_REVISION` (`actas_contrapropuesta_staging`), recuperación en `GET /api/actas`, aprobación en firme sin recalcular curvas, carga directa de Plan Aprobado Final (`.xlsx`), exportación multi-sede (`sheet_name = sede_id`) y botones del modal en una sola fila sin salto de línea.
+- **Commit de implementación:** `93cd9c6`
+- **Alcance:** Reemplazo de *Ajuste de Camas %* por **Variación Demanda / Meta (-30%..+50%)** con alerta de sobrecapacidad (>100%), **Arranque / Fito granular por bloque y camas específicas reales**, y **No Siembra / Descarte de Material Pedido (Tramo 2)**, manteniendo intacta la regla de 2 vs. 3 tramos y `Contingencia MVA`.
 
 ---
 
 ## 1. Resumen de Cambios Implementados
 
-1. **Persistencia de Contrapropuesta `EN_REVISION` (`api/routers/corte_curvas_actas_router.py`):**
-   - Tabla idempotente por sede `actas_contrapropuesta_staging` con `estado = 'EN_REVISION'`, `archivo`, `fecha_generacion`, `tallos_solicitados`, `tallos_contrapropuesta`, `registros_produccion` y `payload_json` congelado (`df_prod`, `df_contra`, `df_backwards`).
-   - `GET /api/actas` expone `contrapropuesta_pendiente` si existe borrador `EN_REVISION`.
-   - `POST /api/actas/plan/guardar` lee el borrador congelado desde SQLite sin recalcular curvas, sincroniza `plan_aprobado` y marca `estado = 'APROBADA'`.
-   - `DELETE /api/actas/plan/contrapropuesta` (`POST /api/actas/plan/descartar`) permite descartar el borrador (`estado = 'DESCARTADA'`).
-2. **Carga Directa de Plan Aprobado Final (`.xlsx`):**
-   - `POST /api/actas/plan/aprobado/upload`: lee el Excel cerrado devuelto por Planeación y sincroniza directamente a `plan_aprobado` sin pasar por `process_plan_produccion`.
-3. **Exportación Multi-Sede & Pulido UI (`corte_curvas_actas_router.py`, `actas.component.ts`, `sop-api.service.ts`):**
-   - `GET /api/actas/plan/contrapropuesta/export` usa el código de la sede activa en `sheet_name` (sin `"CH"` fijo).
-   - `actas.component.ts` restaura `contrapropuesta_pendiente` al cargar, añade botones **Ver Contrapropuesta (En Revisión)**, **Descartar Borrador** y **↑ Cargar Plan Aprobado Final**, y mantiene `Descargar Contrapropuesta (.xlsx)`, `Guardar Plan Aprobado` y `Cerrar` en una sola fila sin salto de línea (`.modal-head-actions`).
+1. **Variación de Demanda / Meta vs. Capacidad Instalada (`whatif_service.py`, `simulador-whatif.component.ts`):**
+   - Slider `Variación Demanda / Meta (%)` (`-30%` a `+50%`) sin inflar oferta por encima de la capacidad física.
+   - Cálculo semanal de `camas_requeridas`, `ocupacion_requerida_pct` y `sobrecapacidad` vs. `capacidad_instalada_camas`, con KPI `Ocupación Pico Requerida` y banner de alerta cuando supera `100%`.
+2. **Arranque / Fito Granular por Bloque y Camas Específicas:**
+   - Endpoint `GET /api/m03/what-if/siembras-activas` (y `/api/simulador/whatif/siembras-activas`) filtrado por `bloque` y `semana_siembra` en la sede activa.
+   - Selección múltiple de camas activas reales (`siembra_ids`) en `simulador-whatif.component.ts` calculando la caída exacta en su semana futura de cosecha, `camas_liberadas` y recuperación opcional con `semana_resiembra` + `variedad_resiembra`.
+3. **Escenario "No Siembra / Descarte de Material Pedido" (`no_siembra_tramo2`):**
+   - Visible únicamente en sedes con Tramo 2 (`!es_perenne`; bloqueado con HTTP `400` en `perenne`).
+   - Simula descarte por camas o esquejes en `semana_pedido`, mostrando `camas_liberadas`, `esquejes_descartados`, `semana_cosecha_impactada` e `impacto_tallos`.
+   - Limpieza de terminología en `simulador-whatif.component.ts` (`Plan Maestro & MVA`).
 
 ---
 
-## 2. Archivos Modificados / Creados
+## 2. Archivos Modificados
 
-- `api/routers/corte_curvas_actas_router.py` *(modificado)*
+- `app/services/whatif_service.py` *(modificado)*
+- `api/routers/m01_m03_router.py` *(modificado)*
 - `frontend-angular/src/app/core/services/sop-api.service.ts` *(modificado)*
-- `frontend-angular/src/app/features/actas/actas.component.ts` *(modificado)*
-- `tests/test_actas_contrapropuesta_staging.py` *(creado)*
+- `frontend-angular/src/app/features/simulador-whatif/simulador-whatif.component.ts` *(modificado)*
+- `tests/test_whatif_3_modos.py` *(modificado)*
 
 ---
 
@@ -36,13 +37,13 @@
 |---|---|---|
 | Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**) |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Pruebas Backend (aisladas en `tmp_path`) | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_actas_contrapropuesta_staging.py tests/test_whatif_3_modos.py tests/test_multifinca_isolation.py tests/test_temporadas_flor_y_cerofallbacks.py -q` | **16 passed** in `11.02s` |
+| Pruebas Backend (aisladas en `tmp_path`) | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_whatif_3_modos.py -q` | **6 passed** in `5.71s` |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
-1. **Persistencia `EN_REVISION`:** Subir un plan en `/actas`, cerrar el modal o recargar la página y verificar que `contrapropuesta_pendiente` sigue disponible para descargar o aprobar sin recalcular.
-2. **Exportación Multi-Sede:** Descargar `.xlsx` en una sede distinta de `CH` y verificar que la hoja lleva el código de la sede activa.
-3. **Carga Directa de Plan Aprobado Final:** Probar **↑ Cargar Plan Aprobado Final** y verificar que carga directo a `plan_aprobado`.
+1. **Demanda vs. Capacidad:** Subir `Variación Demanda / Meta (%)` a `+50%` y verificar que `oferta_simulada` no se infla artificialmente, mientras `camas_requeridas`, `% Ocup.` y la alerta de sobrecapacidad (>100%) reflejan el déficit de capacidad instalada.
+2. **Arranque Granular:** Seleccionar un bloque y camas reales en `Arranque / Fito`, comprobar el recorte exacto en cosecha y la recuperación con resiembra.
+3. **No Siembra T2:** Verificar que aparece solo en sedes con Tramo 2 (`ciclo_corto` / `mixto`) y calcula el impacto futuro y camas liberadas.
 4. **Portabilidad a RP:** 100% variables CSS semánticas y `check_ui_consistency.py` en `0`.
