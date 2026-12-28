@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, Input, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { downloadBlob, fmtDec1, fmtInt } from '../../core/utils/formatters';
@@ -34,7 +35,11 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           <div class="apex-card">
             <div class="sec-head">
               <h3>Programar Tanque / Mezcla</h3>
-              <button type="button" class="apex-btn" (click)="pedirSugerenciaLru()">Sugerencia LRU</button>
+              <div class="act-btns">
+                <button type="button" class="apex-btn btn-xs" (click)="abrirBnine()">BNINE</button>
+                <button type="button" class="apex-btn btn-xs" (click)="showConfigModal.set(true)">Config. Reportes</button>
+                <button type="button" class="apex-btn btn-xs" (click)="pedirSugerenciaLru()">Sugerencia LRU</button>
+              </div>
             </div>
 
             @if (lruData(); as lru) {
@@ -58,7 +63,10 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             }
 
             <div class="mp-grid-3">
-              <label class="fld"><span>Fecha</span><input type="date" [(ngModel)]="tanqueForm.fecha_programada" /></label>
+              <label class="fld">
+                <span>Fecha <small class="sem-tag">S{{ fechaInfo(tanqueForm.fecha_programada).yyww }} · {{ fechaInfo(tanqueForm.fecha_programada).dia }}</small></span>
+                <input type="date" [(ngModel)]="tanqueForm.fecha_programada" (ngModelChange)="fechaOrdenDia = $event" />
+              </label>
               <label class="fld"><span>Hora</span><input type="time" [(ngModel)]="tanqueForm.hora_programada" /></label>
               <label class="fld">
                 <span>Bloque *</span>
@@ -81,6 +89,12 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                 <button type="button" class="apex-btn" (click)="agregarLineaMezcla()">+ Producto</button>
               </div>
             </div>
+
+            @if (fracAlertasForm().length) {
+              <div class="retry-banner warn" role="alert">
+                <span>{{ fracAlertasForm().join(' | ') }}</span>
+              </div>
+            }
 
             <div class="mix-lines">
               <div class="mix-hdr">
@@ -129,7 +143,14 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
 
           <!-- Lista de Tanques & Orden de Campo -->
           <div class="apex-card">
-            <div class="sec-head"><h3>Tanques Programados ({{ tanques().length }})</h3></div>
+            <div class="sec-head">
+              <h3>Tanques Programados ({{ tanques().length }})</h3>
+              <div class="act-btns">
+                <input type="date" class="sm-inp" [(ngModel)]="fechaOrdenDia" title="Fecha para Orden del Día / Etiquetas" />
+                <button type="button" class="apex-btn btn-xs" (click)="imprimirOrdenDia()">Orden del Día</button>
+                <button type="button" class="apex-btn btn-xs" (click)="imprimirEtiquetasDia()">Etiquetas 100×50</button>
+              </div>
+            </div>
             <div class="apex-table-wrap mp-tbl-wrap mp-tbl-tanques">
               <table class="apex-table compact-tbl">
                 <thead>
@@ -138,7 +159,10 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                 <tbody>
                   @for (t of tanques(); track t.mezcla_id) {
                     <tr>
-                      <td><strong>{{ t.fecha_programada }}</strong><br /><small>{{ t.hora_programada }}</small></td>
+                      <td>
+                        <strong>{{ t.fecha_programada }}</strong><br />
+                        <small>{{ t.hora_programada }} · S{{ fechaInfo(t.fecha_programada).yyww }} {{ fechaInfo(t.fecha_programada).dia.slice(0, 3) }}</small>
+                      </td>
                       <td><strong>{{ t.bloque }}</strong><br /><small>{{ t.num_camas }} cam.</small></td>
                       <td>
                         @for (p of t.productos; track p.id) {
@@ -156,6 +180,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                         <div class="tbl-acts">
                           <button type="button" class="apex-btn btn-xs" (click)="copiarMezcla(t)" title="Copiar mezcla al formulario">Copiar</button>
                           <button type="button" class="apex-btn btn-xs" (click)="imprimirOrdenCampo(t)">Orden</button>
+                          <button type="button" class="apex-btn btn-xs" (click)="imprimirEtiquetas100x50([t])" title="Etiqueta térmica 100×50 mm">Etiq.</button>
                           @if (t.estado === 'PROGRAMADA') {
                             <button type="button" class="apex-btn primary btn-xs" (click)="cambiarEstadoTanque(t.ids, 'APLICADA')">Aplicada</button>
                             <button type="button" class="apex-btn btn-xs" (click)="cambiarEstadoTanque(t.ids, 'CANCELADA')">Cancelar</button>
@@ -184,23 +209,63 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           <div class="apex-table-wrap mp-tbl-wrap">
             <table class="apex-table compact-tbl">
               <thead>
-                <tr><th>Producto Comercial</th><th>FRAC / IRAC</th><th class="num">Cantidad Total</th><th class="num">Órdenes</th><th>Bloques</th><th>Fechas</th></tr>
+                <tr><th>Producto Comercial</th><th>I.A.</th><th>Tox</th><th>FRAC / IRAC</th><th>Blanco</th><th class="num">PR (h)</th><th class="num">Cantidad Total</th><th class="num">Órdenes</th><th>Bloques</th><th>Fechas</th></tr>
               </thead>
               <tbody>
                 @for (a of almacenItems(); track a.producto) {
                   <tr>
                     <td><strong>{{ a.producto }}</strong></td>
+                    <td>{{ a.ingrediente_activo || '-' }}</td>
+                    <td>{{ a.categoria_toxicologica || '-' }}</td>
                     <td>{{ a.frac_irac || '-' }}</td>
+                    <td>{{ a.objetivos || '-' }}</td>
+                    <td class="num tabular-nums">{{ a.reentrada_h || 4 }}h</td>
                     <td class="num tabular-nums"><strong>{{ fmtDec1(a.cantidad_total) }}</strong></td>
                     <td class="num tabular-nums">{{ a.ordenes }}</td>
                     <td>{{ a.bloques }}</td>
                     <td>{{ a.fechas }}</td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="6" class="u-empty-cell">Sin insumos pendientes en órdenes PROGRAMADA.</td></tr>
+                  <tr><td colspan="10" class="u-empty-cell">Sin insumos pendientes en órdenes PROGRAMADA.</td></tr>
                 }
               </tbody>
             </table>
+          </div>
+        </div>
+      } @else if (sub() === 'calendario') {
+        <div class="apex-card">
+          <div class="sec-head">
+            <h3>Calendario de Aspersión MIPE</h3>
+            <div class="act-btns">
+              <button type="button" class="apex-btn btn-xs" [class.primary]="calModo() === 'semana'" (click)="calModo.set('semana')">Semanal</button>
+              <button type="button" class="apex-btn btn-xs" [class.primary]="calModo() === 'mes'" (click)="calModo.set('mes')">Mensual</button>
+              <input type="date" class="sm-inp" [ngModel]="calFechaRef()" (ngModelChange)="calFechaRef.set($event)" />
+              <button type="button" class="apex-btn primary btn-xs" (click)="imprimirCalendario()">Imprimir Calendario</button>
+            </div>
+          </div>
+          <div class="cal-grid" [class.cal-month]="calModo() === 'mes'">
+            @for (d of calendarioDias(); track d.fecha) {
+              <div class="cal-day" [class.has-items]="d.tanques.length > 0">
+                <div class="cal-day-hdr">
+                  <strong>{{ d.diaCorto }} {{ d.fecha.slice(5) }}</strong>
+                  <small>S{{ fechaInfo(d.fecha).yyww }}</small>
+                </div>
+                <div class="cal-items">
+                  @for (t of d.tanques; track t.mezcla_id) {
+                    <div class="cal-item" [class.done]="t.estado === 'APLICADA'">
+                      <div class="cal-item-top">
+                        <strong>B{{ t.bloque }} · {{ t.hora_programada }}</strong>
+                        <span>{{ fmtDec1(t.volumen_agua_l) }}L</span>
+                      </div>
+                      <div class="cal-item-prods">{{ resProductos(t) }}</div>
+                      <small>Re-ent: {{ t.reentrada_segura_hora }} · {{ t.estado }}</small>
+                    </div>
+                  } @empty {
+                    <div class="cal-empty">Sin aplicaciones</div>
+                  }
+                </div>
+              </div>
+            }
           </div>
         </div>
       } @else if (sub() === 'monitoreo') {
@@ -349,6 +414,79 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           </div>
         </div>
       }
+
+      @if (showConfigModal()) {
+        <div class="mp-modal-back" (click)="showConfigModal.set(false)">
+          <div class="mp-modal apex-card" (click)="$event.stopPropagation()">
+            <div class="sec-head">
+              <h3>Configuración de Reportes MIPE ({{ api.sedeId() }})</h3>
+              <button type="button" class="apex-btn btn-xs" (click)="showConfigModal.set(false)">×</button>
+            </div>
+            <div class="mp-grid-2">
+              <label class="fld"><span>Cultivo</span><input type="text" [(ngModel)]="reportCfg.cultivo" /></label>
+              <label class="fld">
+                <span>Escala de Impresión (%)</span>
+                <select [(ngModel)]="reportCfg.escala_pct">
+                  <option [ngValue]="100">100%</option>
+                  <option [ngValue]="90">90%</option>
+                  <option [ngValue]="85">85%</option>
+                  <option [ngValue]="80">80%</option>
+                </select>
+              </label>
+              <label class="fld"><span>Jefe MIPE</span><input type="text" placeholder="Nombre Jefe MIPE" [(ngModel)]="reportCfg.jefe_mipe" /></label>
+              <label class="fld"><span>Supervisor</span><input type="text" placeholder="Nombre Supervisor" [(ngModel)]="reportCfg.supervisor" /></label>
+            </div>
+            <label class="fld" style="margin-top:8px;">
+              <span>Asperjadores (separados por coma)</span>
+              <input type="text" placeholder="Operario 1, Operario 2..." [(ngModel)]="reportCfg.asperjadores" />
+            </label>
+            <div class="act-end">
+              <button type="button" class="apex-btn" (click)="showConfigModal.set(false)">Cancelar</button>
+              <button type="button" class="apex-btn primary" (click)="guardarReportCfg()">Guardar Configuración</button>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (showBnineModal()) {
+        <div class="mp-modal-back" (click)="showBnineModal.set(false)">
+          <div class="mp-modal apex-card" (click)="$event.stopPropagation()">
+            <div class="sec-head">
+              <h3>Programación Rápida B-NINE por Bloque</h3>
+              <button type="button" class="apex-btn btn-xs" (click)="showBnineModal.set(false)">×</button>
+            </div>
+            <div class="mp-grid-3">
+              <label class="fld"><span>Fecha</span><input type="date" [(ngModel)]="bnineForm.fecha_programada" /></label>
+              <label class="fld"><span>Hora</span><input type="time" [(ngModel)]="bnineForm.hora_programada" /></label>
+              <label class="fld"><span>Dosis B-NINE (g/L)</span><input type="number" min="0.1" step="0.1" [(ngModel)]="bnineForm.dosis_litro" /></label>
+              <label class="fld"><span>L / Cama</span><input type="number" min="0.5" step="0.5" [(ngModel)]="bnineForm.vol_por_cama_l" /></label>
+              <label class="fld"><span>Sobrante (L)</span><input type="number" min="0" step="5" [(ngModel)]="bnineForm.sobrante_l" /></label>
+              <label class="fld"><span>Bombero</span><input type="text" list="mp-bomberos-list" [(ngModel)]="bnineForm.bombero" /></label>
+            </div>
+            <div class="bn-head">
+              <small>Selecciona los bloques a programar:</small>
+              <div class="act-btns">
+                <button type="button" class="apex-btn btn-xs" (click)="seleccionarTodosBnine(true)">Todos</button>
+                <button type="button" class="apex-btn btn-xs" (click)="seleccionarTodosBnine(false)">Ninguno</button>
+              </div>
+            </div>
+            <div class="bn-grid">
+              @for (b of bloques(); track b) {
+                <label class="bn-chip" [class.on]="bnineSel()[b]">
+                  <input type="checkbox" [checked]="!!bnineSel()[b]" (change)="toggleBnineBloque(b)" />
+                  <span>B{{ b }} <small>({{ camasBloque(b) }} cam.)</small></span>
+                </label>
+              }
+            </div>
+            <div class="act-end">
+              <button type="button" class="apex-btn" (click)="showBnineModal.set(false)">Cancelar</button>
+              <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="programarBnine()">
+                {{ saving() ? 'Programando...' : 'Programar B-NINE Seleccionados' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -359,45 +497,46 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     .mp-split > .apex-card { display: flex; flex-direction: column; min-width: 0; }
     .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin-bottom: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
     .mp-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
-    .fld {
-      display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-secondary);
+    .mp-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .fld { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-secondary);
       input, select { height: 31px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; width: 100%; min-width: 0; box-sizing: border-box; }
     }
-    .vol-pill {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px; padding: 6px 10px;
-      border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 12px;
-      strong { color: var(--tp-brand-primary); }
-    }
+    .vol-pill { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px; padding: 6px 10px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 12px; strong { color: var(--tp-brand-primary); } }
     .sobr-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-secondary); input { width: 56px; height: 26px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text-primary); font-size: 11.5px; text-align: right; } }
-    .mix-lines { display: flex; flex-direction: column; gap: 5px; }
-    .mix-hdr {
-      display: grid; grid-template-columns: 1.55fr 1fr 0.68fr 0.58fr 0.58fr auto; gap: 5px;
-      font-size: 10.5px; font-weight: 700; color: var(--text-muted); padding: 0 2px;
-    }
-    .mix-row {
-      display: grid; grid-template-columns: 1.55fr 1fr 0.68fr 0.58fr 0.58fr auto; gap: 5px; align-items: center;
-      input { height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 11.5px; min-width: 0; width: 100%; box-sizing: border-box; }
-    }
+    .mix-lines, .cal-items { display: flex; flex-direction: column; gap: 5px; }
+    .mix-hdr, .mix-row { display: grid; grid-template-columns: 1.55fr 1fr 0.68fr 0.58fr 0.58fr auto; gap: 5px; }
+    .mix-hdr { font-size: 10.5px; font-weight: 700; color: var(--text-muted); padding: 0 2px; }
+    .mix-row { align-items: center; input { height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 11.5px; min-width: 0; width: 100%; box-sizing: border-box; } }
     .lru-box { margin-bottom: 8px; padding: 8px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 5px; small { font-size: 11px; color: var(--text-secondary); font-weight: 600; } }
-    .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
+    .act-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
     .mp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 200px; overflow: auto; margin-top: 4px; }
     .mp-tbl-tanques { max-height: calc(100dvh - 395px); }
     .mp-tbl-tall { max-height: calc(100dvh - 275px); }
     .prod-line { font-size: 11.5px; line-height: 1.4; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .frac-pill {
-      display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
-      font-size: 10px; font-weight: 700; background: var(--bg-subtle); border: 1px solid var(--border-subtle); color: var(--tp-brand-primary);
-    }
-    .tbl-acts { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
+    .frac-pill { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; background: var(--bg-subtle); border: 1px solid var(--border-subtle); color: var(--tp-brand-primary); }
+    .tbl-acts { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
     .btn-xs { height: 26px !important; padding: 0 8px !important; font-size: 11px !important; }
     .sm-inp { height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; }
     .file-btn { cursor: pointer; }
-    @media (max-width: 1120px) { .mp-split { grid-template-columns: 1fr; } }
-    @media (max-width: 720px) { .mp-grid-3, .mix-row { grid-template-columns: 1fr; } .mix-hdr { display: none; } }
+    .sem-tag { color: var(--tp-brand-primary); font-weight: 700; margin-left: 4px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+    .cal-day { border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-subtle); padding: 6px; min-height: 120px; display: flex; flex-direction: column; gap: 5px; &.has-items { background: var(--bg-card); border-color: var(--border-strong); } }
+    .cal-day-hdr, .cal-item-top, .bn-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+    .cal-day-hdr { font-size: 11.5px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 4px; small { color: var(--text-muted); } }
+    .cal-item { padding: 5px 6px; border-radius: 6px; border-left: 3px solid #d97706; background: var(--bg-subtle); font-size: 11px; display: flex; flex-direction: column; gap: 2px; &.done { border-left-color: #16a34a; } }
+    .cal-item-prods { font-weight: 600; color: var(--text-primary); }
+    .cal-empty { font-size: 11px; color: var(--text-muted); text-align: center; padding: 14px 4px; }
+    .mp-modal-back { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 1200; padding: 16px; }
+    .mp-modal { width: min(560px, 100%); max-height: 90dvh; overflow: auto; }
+    .bn-head { margin: 10px 0 6px; }
+    .bn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: 200px; overflow: auto; }
+    .bn-chip { display: flex; align-items: center; gap: 5px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); font-size: 12px; cursor: pointer; &.on { border-color: var(--tp-brand-primary); background: rgba(22, 101, 52, 0.1); font-weight: 600; } }
+    @media (max-width: 1120px) { .mp-split { grid-template-columns: 1fr; } .cal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 720px) { .mp-grid-3, .mp-grid-2, .mix-row, .bn-grid, .cal-grid { grid-template-columns: 1fr; } .mix-hdr { display: none; } }
   `],
 })
 export class MipeProPanelComponent implements OnInit {
-  private readonly api = inject(SopApiService);
+  readonly api = inject(SopApiService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmModalService);
@@ -407,14 +546,17 @@ export class MipeProPanelComponent implements OnInit {
   readonly fmtInt = fmtInt;
   readonly fmtDec1 = fmtDec1;
 
-  readonly sub = signal<'tanques' | 'almacen' | 'monitoreo' | 'catalogo'>('tanques');
+  readonly sub = signal<'tanques' | 'almacen' | 'calendario' | 'monitoreo' | 'catalogo'>('tanques');
 
-  @Input() set subTab(v: 'tanques' | 'almacen' | 'monitoreo' | 'catalogo') {
+  @Input() set subTab(v: 'tanques' | 'almacen' | 'calendario' | 'monitoreo' | 'catalogo') {
     if (v && v !== this.sub()) this.irSub(v);
   }
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly catEditMode = signal(false);
+  readonly showConfigModal = signal(false);
+  readonly showBnineModal = signal(false);
+  readonly calModo = signal<'semana' | 'mes'>('semana');
 
   readonly mipeBase = signal<any>(null);
   readonly bloques = signal<string[]>(['01']);
@@ -469,7 +611,16 @@ export class MipeProPanelComponent implements OnInit {
   });
 
   private readonly hoy = new Date().toISOString().slice(0, 10);
+  readonly calFechaRef = signal(this.hoy);
   semanaAlmacen = '';
+  fechaOrdenDia = this.hoy;
+
+  reportCfg = { cultivo: 'Crisantemo', jefe_mipe: '', supervisor: '', asperjadores: '', escala_pct: 90 };
+  readonly bnineSel = signal<Record<string, boolean>>({});
+  bnineForm = {
+    fecha_programada: this.hoy, hora_programada: '06:00', dosis_litro: 2.5,
+    vol_por_cama_l: 5, sobrante_l: 20, bombero: '',
+  };
 
   tanqueForm = {
     fecha_programada: this.hoy, hora_programada: '06:00', bloque: '01',
@@ -495,6 +646,7 @@ export class MipeProPanelComponent implements OnInit {
   constructor() {
     effect(() => {
       const s = this.api.sedeId();
+      this.cargarReportCfg(s);
       if (!this.lastSedeId) { this.lastSedeId = s; return; }
       if (s !== this.lastSedeId) {
         this.lastSedeId = s;
@@ -504,10 +656,11 @@ export class MipeProPanelComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.cargarReportCfg(this.api.sedeId());
     this.cargarTodoTanques();
   }
 
-  irSub(s: 'tanques' | 'almacen' | 'monitoreo' | 'catalogo'): void {
+  irSub(s: 'tanques' | 'almacen' | 'calendario' | 'monitoreo' | 'catalogo'): void {
     this.sub.set(s);
     if (s === 'almacen') this.cargarAlmacen();
     if (s === 'monitoreo') this.cargarMonitoreo();
@@ -632,8 +785,85 @@ export class MipeProPanelComponent implements OnInit {
     }
   }
 
+  fechaInfo(iso: string): { yyww: string; yyyyww: string; dia: string; diaCorto: string } {
+    const d = iso ? new Date(`${iso.slice(0, 10)}T12:00:00`) : new Date();
+    const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    if (Number.isNaN(d.getTime())) return { yyww: '--', yyyyww: '----', dia: '-', diaCorto: '-' };
+    const dia = dias[d.getDay()];
+    const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const dayNum = tmp.getUTCDay() || 7;
+    tmp.setUTCDate(tmp.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((tmp.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+    const yr = tmp.getUTCFullYear();
+    const ww = String(weekNo).padStart(2, '0');
+    return { yyww: `${String(yr).slice(-2)}${ww}`, yyyyww: `${yr}${ww}`, dia, diaCorto: dia.slice(0, 3) };
+  }
+
+  private cargarReportCfg(sede: string): void {
+    try {
+      const raw = localStorage.getItem(`terraplan_mipe_report_cfg_${sede}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        this.reportCfg = {
+          cultivo: parsed.cultivo || 'Crisantemo',
+          jefe_mipe: parsed.jefe_mipe || '',
+          supervisor: parsed.supervisor || '',
+          asperjadores: parsed.asperjadores || '',
+          escala_pct: Number(parsed.escala_pct || 90),
+        };
+      }
+    } catch {}
+  }
+
+  guardarReportCfg(): void {
+    try {
+      localStorage.setItem(`terraplan_mipe_report_cfg_${this.api.sedeId()}`, JSON.stringify(this.reportCfg));
+    } catch {}
+    this.showConfigModal.set(false);
+    this.toast.success('Configuración de reportes guardada');
+  }
+
+  buscarProductoCatalogo(nombre: string): any | undefined {
+    const k = String(nombre || '').trim().toUpperCase();
+    if (!k) return undefined;
+    const cat = this.catalogo();
+    const exact = cat.find(c => String(c.producto_comercial || '').trim().toUpperCase() === k);
+    if (exact) return exact;
+    if (k.length < 4) return undefined;
+    return cat.find(c => {
+      const ck = String(c.producto_comercial || '').trim().toUpperCase();
+      return ck.startsWith(k + ' ') || k.startsWith(ck + ' ');
+    }) || cat.find(c => String(c.producto_comercial || '').trim().toUpperCase().includes(k));
+  }
+
+  readonly fracAlertasForm = computed(() => {
+    const blq = String(this.tanqueForm.bloque || '').trim().toUpperCase();
+    const refMs = new Date(`${this.tanqueForm.fecha_programada || this.hoy}T12:00:00`).getTime();
+    const alerts: string[] = [];
+    const recientes = this.tanques().filter(t => {
+      if (t.estado === 'CANCELADA' || String(t.bloque || '').toUpperCase() !== blq) return false;
+      const tMs = new Date(`${String(t.fecha_programada || '').slice(0, 10)}T12:00:00`).getTime();
+      return !Number.isNaN(tMs) && Math.abs(refMs - tMs) <= 14 * 86400000;
+    });
+    for (const ln of this.mezclaLineas()) {
+      const prod = String(ln.producto_ingrediente || '').trim();
+      if (!prod) continue;
+      const cat = this.buscarProductoCatalogo(prod);
+      const frac = String(ln.frac_irac || cat?.frac_irac || '').trim().toUpperCase();
+      const match = recientes.find(t => (t.productos || []).some((p: any) =>
+        (frac && String(p.frac_irac || '').trim().toUpperCase() === frac) ||
+        String(p.producto || '').trim().toUpperCase() === prod.toUpperCase()
+      ));
+      if (match) {
+        alerts.push(`Alerta FRAC/Rotación en Bloque ${blq}: ${prod}${frac ? ` (FRAC ${frac})` : ''} ya registrado el ${match.fecha_programada}.`);
+      }
+    }
+    return alerts;
+  });
+
   onProductoSelect(ln: any, nombre: string): void {
-    const found = this.catalogo().find(p => p.producto_comercial.toLowerCase() === String(nombre || '').toLowerCase());
+    const found = this.buscarProductoCatalogo(nombre);
     if (found) {
       ln.dosis_litro = found.dosis_litro;
       ln.frac_irac = found.frac_irac;
@@ -642,6 +872,7 @@ export class MipeProPanelComponent implements OnInit {
         ln.objetivo_plaga = String(found.blancos_biologicos).trim();
       }
     }
+    this.mezclaLineas.update(l => [...l]);
   }
 
   agregarLineaMezcla(): void {
@@ -652,9 +883,26 @@ export class MipeProPanelComponent implements OnInit {
     this.mezclaLineas.update(l => l.filter((_, i) => i !== idx));
   }
 
-  guardarMezcla(): void {
-    const validas = this.mezclaLineas().filter(l => l.producto_ingrediente.trim());
+  async guardarMezcla(): Promise<void> {
+    const validas = this.mezclaLineas().filter(l => l.producto_ingrediente.trim()).map(l => {
+      const cat = this.buscarProductoCatalogo(l.producto_ingrediente);
+      return {
+        ...l,
+        frac_irac: l.frac_irac || cat?.frac_irac || '',
+        periodo_reentrada_h: l.periodo_reentrada_h || cat?.periodo_reentrada_horas || 4,
+      };
+    });
     if (!validas.length) { this.toast.error('Agrega al menos un producto a la mezcla'); return; }
+    const alertas = this.fracAlertasForm();
+    if (alertas.length) {
+      const ok = await this.confirm.confirm({
+        title: 'Alerta de Rotación FRAC',
+        message: `${alertas.join(' ')} ¿Deseas programar esta mezcla de todas formas?`,
+        confirmText: 'Programar de todas formas',
+        danger: false,
+      });
+      if (!ok) return;
+    }
     this.saving.set(true);
     this.api.crearMipeMezcla({ ...this.tanqueForm, productos: validas }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => {
@@ -684,22 +932,142 @@ export class MipeProPanelComponent implements OnInit {
   }
 
   imprimirOrdenCampo(t: any): void {
-    const win = window.open('', '_blank', 'width=720,height=560');
+    this.abrirVentanaOrdenCampo([t], `Orden de Campo MIPE · ${t.mezcla_id}`);
+  }
+
+  imprimirOrdenDia(): void {
+    const f = this.fechaOrdenDia || this.hoy;
+    const lista = this.tanques()
+      .filter(t => t.fecha_programada === f && t.estado !== 'CANCELADA')
+      .sort((a, b) => String(a.hora_programada || '').localeCompare(String(b.hora_programada || '')) || String(a.bloque || '').localeCompare(String(b.bloque || '')));
+    if (!lista.length) { this.toast.error(`Sin tanques activos para ${f}`); return; }
+    const fi = this.fechaInfo(f);
+    this.abrirVentanaOrdenCampo(lista, `Orden Consolidada de Campo · ${fi.dia} ${f} (Sem ${fi.yyww})`);
+  }
+
+  private abrirVentanaOrdenCampo(lista: any[], titulo: string): void {
+    const win = window.open('', '_blank', 'width=1060,height=680');
     if (!win) { window.print(); return; }
     const actor = this.nombreUsuario();
-    const rows = (t.productos || []).map((p: any) =>
-      `<tr><td><b>${p.producto}</b></td><td>${p.ingrediente_activo || '-'}</td><td style="text-align:center">${p.categoria_toxicologica || '-'}</td><td>${p.objetivo_plaga}</td><td>${p.dosis}</td><td style="text-align:right">${p.cantidad_producto}</td><td>${p.frac_irac || '-'}</td></tr>`
+    const esc = this.reportCfg.escala_pct || 90;
+    const fi = this.fechaInfo(lista[0]?.fecha_programada || this.hoy);
+    const rows = lista.flatMap((t: any) =>
+      (t.productos || []).map((p: any, idx: number) =>
+        `<tr>
+          ${idx === 0 ? `<td rowspan="${t.productos.length}"><b>${t.hora_programada || '-'}</b></td>
+          <td rowspan="${t.productos.length}"><b>${t.bloque}</b><br/><small>${t.num_camas} cam.</small></td>
+          <td rowspan="${t.productos.length}" style="text-align:center">S${t.edad_cultivo_sem || '-'}</td>
+          <td rowspan="${t.productos.length}" style="text-align:right"><b>${this.fmtDec1(t.volumen_agua_l)} L</b></td>
+          <td rowspan="${t.productos.length}"><small>${t.equipo || '-'}<br/>${t.direccion || '-'}</small></td>
+          <td rowspan="${t.productos.length}">${t.bombero || '-'}</td>` : ''}
+          <td><b>${p.producto}</b></td>
+          <td>${p.ingrediente_activo || '-'}</td>
+          <td style="text-align:center">${p.categoria_toxicologica || '-'}</td>
+          <td>${p.objetivo_plaga || '-'}</td>
+          <td>${p.dosis}</td>
+          <td style="text-align:right"><b>${this.fmtDec1(p.cantidad_producto)}</b></td>
+          <td style="text-align:center">${p.frac_irac || '-'}</td>
+          ${idx === 0 ? `<td rowspan="${t.productos.length}" style="text-align:center"><b>${t.reentrada_segura_hora || '-'}</b></td>
+          <td rowspan="${t.productos.length}"></td><td rowspan="${t.productos.length}"></td>
+          <td rowspan="${t.productos.length}"></td><td rowspan="${t.productos.length}"></td>` : ''}
+        </tr>`
+      )
     ).join('');
-    win.document.write(`<html><body style="font-family:sans-serif;padding:18px;">
-      <h2>Orden de Campo MIPE · ${t.mezcla_id}</h2>
-      <p><b>Fecha:</b> ${t.fecha_programada} ${t.hora_programada} · <b>Bloque:</b> ${t.bloque} (${t.num_camas} camas) · <b>Agua:</b> ${t.volumen_agua_l} L</p>
-      <p><b>Equipo:</b> ${t.equipo} · <b>Dirección:</b> ${t.direccion} · <b>Bombero:</b> ${t.bombero || '-'} · <b>Re-entrada segura:</b> ${t.reentrada_segura_hora}</p>
-      <table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-collapse:collapse;font-size:12px;"><thead><tr><th>Producto</th><th>Ingrediente Activo</th><th>Cat. Tox</th><th>Blanco</th><th>Dosis</th><th>Cantidad</th><th>FRAC</th></tr></thead><tbody>${rows}</tbody></table>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:32px;font-size:12px;">
-        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Emitido por:</b> ${actor}</div>
-        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Recibe / Ejecuta:</b> ${t.bombero || 'Operario de Campo'}</div>
+    win.document.write(`<html><head><title>${titulo}</title><style>
+      @page { size: letter landscape; margin: 8mm; }
+      body { font-family: Arial, sans-serif; padding: 12px; color: #111827; zoom: ${esc}%; }
+      .hdr { display:grid; grid-template-columns: repeat(4, 1fr); gap:6px 14px; background:#fef9c3; border:1px solid #ca8a04; border-radius:6px; padding:8px 12px; font-size:11.5px; margin-bottom:10px; }
+      table { border-collapse: collapse; width: 100%; font-size: 11px; }
+      th, td { border: 1px solid #9ca3af; padding: 4px 6px; vertical-align: middle; }
+      thead th { background: #1b4332; color: #fff; font-size: 10.5px; }
+      .blank-col { min-width: 34px; background: #f9fafb; }
+      .signs { display:grid; grid-template-columns: repeat(3, 1fr); gap:24px; margin-top:24px; font-size:11.5px; }
+      .sign-box { border-top:1px solid #374151; padding-top:5px; text-align:center; }
+    </style></head><body>
+      <h2 style="margin:0 0 6px;color:#1b4332;">${titulo} · Finca ${this.api.sedeId()}</h2>
+      <div class="hdr">
+        <div><b>Semana:</b> ${fi.yyww} (${fi.dia})</div>
+        <div><b>Cultivo:</b> ${this.reportCfg.cultivo || 'Crisantemo'}</div>
+        <div><b>Jefe MIPE:</b> ${this.reportCfg.jefe_mipe || '-'}</div>
+        <div><b>Supervisor:</b> ${this.reportCfg.supervisor || '-'}</div>
+        <div style="grid-column: span 3;"><b>Asperjadores:</b> ${this.reportCfg.asperjadores || '-'}</div>
+        <div><b>Emitido por:</b> ${actor}</div>
+      </div>
+      <table>
+        <thead><tr>
+          <th>Hora</th><th>Bloque</th><th>Edad</th><th>Agua</th><th>Equipo / Dir.</th><th>Bombero</th>
+          <th>Producto</th><th>I.A.</th><th>Tox</th><th>Blanco</th><th>Dosis</th><th>Cant.</th><th>FRAC</th><th>Re-ent.</th>
+          <th class="blank-col">pH</th><th class="blank-col">CE</th><th class="blank-col">HR</th><th class="blank-col">TEMP.</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="signs">
+        <div class="sign-box"><b>Emitido por:</b> ${actor}</div>
+        <div class="sign-box"><b>Jefe MIPE:</b> ${this.reportCfg.jefe_mipe || '________________'}</div>
+        <div class="sign-box"><b>Supervisor / Recibe:</b> ${this.reportCfg.supervisor || '________________'}</div>
       </div>
     </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  imprimirEtiquetasDia(): void {
+    const f = this.fechaOrdenDia || this.hoy;
+    const lista = this.tanques().filter(t => t.fecha_programada === f && t.estado !== 'CANCELADA');
+    if (!lista.length) { this.toast.error(`Sin tanques activos para ${f}`); return; }
+    this.imprimirEtiquetas100x50(lista);
+  }
+
+  private toxBadgeHtml(prods: any[]): string {
+    const ranks: Record<string, { rank: number; cls: string; ico: string; lbl: string }> = {
+      I: { rank: 1, cls: 'background:#dc2626;color:#fff;', ico: '☠', lbl: 'CAT. I' },
+      II: { rank: 2, cls: 'background:#f59e0b;color:#111;', ico: '⚠', lbl: 'CAT. II' },
+      III: { rank: 3, cls: 'background:#2563eb;color:#fff;', ico: '!', lbl: 'CAT. III' },
+      IV: { rank: 4, cls: 'background:#16a34a;color:#fff;', ico: '✓', lbl: 'CAT. IV' },
+    };
+    let best = { rank: 9, cls: 'background:#4b5563;color:#fff;', ico: '!', lbl: 'TOX -' };
+    for (const p of prods || []) {
+      const k = String(p.categoria_toxicologica || '').trim().toUpperCase().replace(/[^IV]/g, '');
+      if (ranks[k] && ranks[k].rank < best.rank) best = ranks[k];
+    }
+    return `<span style="padding:1px 6px;border-radius:4px;font-weight:700;font-size:9px;${best.cls}">${best.ico} ${best.lbl}</span>`;
+  }
+
+  imprimirEtiquetas100x50(lista: any[]): void {
+    if (!lista.length) return;
+    const win = window.open('', '_blank', 'width=520,height=420');
+    if (!win) { window.print(); return; }
+    const pages = lista.map((t: any) => {
+      const prods = (t.productos || []).map((p: any) =>
+        `<div style="font-size:8.5px;line-height:1.25;"><b>${p.producto}</b> · ${p.dosis} · <b>${this.fmtDec1(p.cantidad_producto)}</b> ${p.frac_irac ? `[FRAC ${p.frac_irac}]` : ''}</div>`
+      ).join('');
+      return `<div class="lbl">
+        <div class="lbl-top">
+          <span><b>TERRAPLAN · ${this.api.sedeId()}</b> · ${t.mezcla_id}</span>
+          ${this.toxBadgeHtml(t.productos)}
+        </div>
+        <div class="lbl-meta">
+          <span><b>Bloque ${t.bloque}</b> (${t.num_camas} cam)</span>
+          <span><b>Agua: ${this.fmtDec1(t.volumen_agua_l)} L</b></span>
+          <span>${t.fecha_programada} ${t.hora_programada || ''}</span>
+        </div>
+        <div class="lbl-prods">${prods}</div>
+        <div class="lbl-foot">
+          <span>Eq: ${t.equipo || '-'} · Bomb: ${t.bombero || '-'}</span>
+          <span><b>Re-entrada: ${t.reentrada_segura_hora || '-'}</b></span>
+        </div>
+      </div>`;
+    }).join('');
+    win.document.write(`<html><head><title>Etiquetas MIPE 100x50</title><style>
+      @page { size: 100mm 50mm; margin: 2mm; }
+      body { margin: 0; font-family: Arial, sans-serif; color: #111; }
+      .lbl { width: 96mm; height: 46mm; box-sizing: border-box; border: 1px solid #111; border-radius: 3px; padding: 3px 5px; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
+      .lbl-top { display: flex; justify-content: space-between; align-items: center; font-size: 8.5px; border-bottom: 1px solid #d1d5db; padding-bottom: 2px; }
+      .lbl-meta { display: flex; justify-content: space-between; font-size: 9px; background: #f3f4f6; padding: 2px 4px; border-radius: 2px; }
+      .lbl-prods { flex: 1; overflow: hidden; padding: 2px 0; }
+      .lbl-foot { display: flex; justify-content: space-between; font-size: 8px; border-top: 1px solid #d1d5db; padding-top: 2px; }
+    </style></head><body>${pages}</body></html>`);
     win.document.close();
     win.focus();
     win.print();
@@ -710,12 +1078,16 @@ export class MipeProPanelComponent implements OnInit {
     if (!items.length) return;
     const actor = this.nombreUsuario();
     const tanquesProg = this.tanques().filter((t: any) => t.estado === 'PROGRAMADA');
-    const win = window.open('', '_blank', 'width=840,height=680');
+    const win = window.open('', '_blank', 'width=940,height=680');
     if (!win) { window.print(); return; }
     const rowsAlm = items.map((a: any) =>
       `<tr>
         <td><b>${a.producto}</b></td>
+        <td>${a.ingrediente_activo || '-'}</td>
+        <td style="text-align:center">${a.categoria_toxicologica || '-'}</td>
         <td>${a.frac_irac || '-'}</td>
+        <td>${a.objetivos || '-'}</td>
+        <td style="text-align:center">${a.reentrada_h || 4}h</td>
         <td style="text-align:right;font-weight:700">${this.fmtDec1(a.cantidad_total)}</td>
         <td style="text-align:right">${a.ordenes}</td>
         <td>${a.bloques || '-'}</td>
@@ -737,24 +1109,148 @@ export class MipeProPanelComponent implements OnInit {
       <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1b4332;padding-bottom:8px;margin-bottom:14px;">
         <div>
           <h2 style="margin:0;color:#1b4332;">Orden Consolidada de Almacén · MIPE</h2>
-          <p style="margin:4px 0 0;font-size:12px;color:#4b5563;">Finca: <b>${this.api.sedeId()}</b>${semTxt} · Emisión: ${new Date().toLocaleDateString('es-CO')} · Generado por: <b>${actor}</b></p>
+          <p style="margin:4px 0 0;font-size:12px;color:#4b5563;">Finca: <b>${this.api.sedeId()}</b>${semTxt} · Cultivo: <b>${this.reportCfg.cultivo}</b> · Emisión: ${new Date().toLocaleDateString('es-CO')} · Generado por: <b>${actor}</b></p>
         </div>
         <span style="font-size:11px;font-weight:700;padding:3px 8px;border:1px solid #1b4332;border-radius:4px;color:#1b4332;">ÓRDENES PROGRAMADAS</span>
       </div>
       <h4 style="margin:0 0 6px;">1. Consolidado de Insumos a Despachar</h4>
-      <table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-collapse:collapse;font-size:12px;margin-bottom:16px;">
-        <thead style="background:#f3f4f6;"><tr><th>Producto Comercial</th><th>FRAC / IRAC</th><th>Cantidad Total</th><th>Órdenes</th><th>Bloques</th><th>Fechas</th></tr></thead>
+      <table border="1" cellspacing="0" cellpadding="5" width="100%" style="border-collapse:collapse;font-size:11.5px;margin-bottom:16px;">
+        <thead style="background:#f3f4f6;"><tr><th>Producto Comercial</th><th>I.A.</th><th>Tox</th><th>FRAC</th><th>Blanco</th><th>PR</th><th>Cantidad Total</th><th>Órd.</th><th>Bloques</th><th>Fechas</th></tr></thead>
         <tbody>${rowsAlm}</tbody>
       </table>
       ${rowsTan ? `<h4 style="margin:0 0 6px;">2. Detalle de Tanques Programados</h4>
-      <table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-collapse:collapse;font-size:11.5px;margin-bottom:22px;">
+      <table border="1" cellspacing="0" cellpadding="5" width="100%" style="border-collapse:collapse;font-size:11px;margin-bottom:22px;">
         <thead style="background:#f3f4f6;"><tr><th>Fecha / Hora</th><th>Bloque</th><th>Agua</th><th>Equipo</th><th>Mezcla</th></tr></thead>
         <tbody>${rowsTan}</tbody>
       </table>` : ''}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:28px;font-size:12px;">
+      <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:24px;margin-top:28px;font-size:12px;">
         <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Solicita:</b> ${actor}<br/><span style="color:#6b7280;font-size:11px;">Dirección de Producción</span></div>
+        <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Autoriza:</b> ${this.reportCfg.jefe_mipe || 'Jefe MIPE'}</div>
         <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Entrega:</b> Almacén / Bodega</div>
       </div>
+    </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  abrirBnine(): void {
+    const sel: Record<string, boolean> = {};
+    for (const b of this.bloques()) sel[b] = false;
+    this.bnineSel.set(sel);
+    this.bnineForm.fecha_programada = this.tanqueForm.fecha_programada || this.hoy;
+    this.bnineForm.bombero = this.tanqueForm.bombero || '';
+    this.showBnineModal.set(true);
+  }
+
+  camasBloque(b: string): number {
+    const info = this.mipeBase()?.bloques_info?.[String(b || '').trim().toUpperCase()];
+    return Number(info?.camas_sembradas || info?.camas_totales || 0);
+  }
+
+  toggleBnineBloque(b: string): void {
+    this.bnineSel.update(cur => ({ ...cur, [b]: !cur[b] }));
+  }
+
+  seleccionarTodosBnine(on: boolean): void {
+    const next: Record<string, boolean> = {};
+    for (const b of this.bloques()) next[b] = on;
+    this.bnineSel.set(next);
+  }
+
+  programarBnine(): void {
+    const elegidos = this.bloques().filter(b => this.bnineSel()[b]);
+    if (!elegidos.length) { this.toast.error('Selecciona al menos un bloque'); return; }
+    this.saving.set(true);
+    const reqs = elegidos.map(b => {
+      const info = this.mipeBase()?.bloques_info?.[String(b).toUpperCase()];
+      const camas = Number(info?.camas_sembradas || info?.camas_totales || 10);
+      const edad = Number(info?.edad_sem || 4);
+      return this.api.crearMipeMezcla({
+        fecha_programada: this.bnineForm.fecha_programada,
+        hora_programada: this.bnineForm.hora_programada,
+        bloque: b,
+        edad_cultivo_sem: edad,
+        num_camas: camas > 0 ? camas : 10,
+        vol_por_cama_l: this.bnineForm.vol_por_cama_l,
+        sobrante_l: this.bnineForm.sobrante_l,
+        equipo: this.tanqueForm.equipo,
+        direccion: this.tanqueForm.direccion,
+        bombero: this.bnineForm.bombero,
+        productos: [{
+          producto_ingrediente: 'B-NINE',
+          objetivo_plaga: 'Regulador de Crecimiento',
+          dosis_litro: this.bnineForm.dosis_litro,
+          frac_irac: 'PGR',
+          periodo_reentrada_h: 4,
+        }],
+      });
+    });
+    forkJoin(reqs).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.showBnineModal.set(false);
+        this.toast.success(`B-NINE programado en ${elegidos.length} bloque(s)`);
+        this.cargarTodoTanques();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast.error(err?.error?.detail || 'Error programando B-NINE');
+      },
+    });
+  }
+
+  resProductos(t: any): string {
+    return (t?.productos || []).map((p: any) => p.producto).join(' + ');
+  }
+
+  readonly calendarioDias = computed(() => {
+    const ref = new Date(`${(this.calFechaRef() || this.hoy).slice(0, 10)}T12:00:00`);
+    const days: Array<{ fecha: string; diaCorto: string; tanques: any[] }> = [];
+    const byDate = new Map<string, any[]>();
+    for (const t of this.tanques()) {
+      if (t.estado === 'CANCELADA') continue;
+      const f = String(t.fecha_programada || '').slice(0, 10);
+      if (!byDate.has(f)) byDate.set(f, []);
+      byDate.get(f)!.push(t);
+    }
+    if (this.calModo() === 'semana') {
+      const dow = ref.getDay() === 0 ? 6 : ref.getDay() - 1;
+      const lunes = new Date(ref.getTime() - dow * 86400000);
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(lunes.getTime() + i * 86400000);
+        const f = d.toISOString().slice(0, 10);
+        days.push({ fecha: f, diaCorto: this.fechaInfo(f).diaCorto, tanques: byDate.get(f) || [] });
+      }
+    } else {
+      const y = ref.getFullYear(), m = ref.getMonth();
+      const total = new Date(y, m + 1, 0).getDate();
+      for (let day = 1; day <= total; day++) {
+        const f = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        days.push({ fecha: f, diaCorto: this.fechaInfo(f).diaCorto, tanques: byDate.get(f) || [] });
+      }
+    }
+    return days;
+  });
+
+  imprimirCalendario(): void {
+    const win = window.open('', '_blank', 'width=1040,height=680');
+    if (!win) { window.print(); return; }
+    const cards = this.calendarioDias().map(d => {
+      const items = d.tanques.map(t =>
+        `<div style="border-left:3px solid #1b4332;padding:3px 5px;margin-bottom:4px;background:#f9fafb;font-size:10.5px;">
+          <b>B${t.bloque} · ${t.hora_programada}</b> (${this.fmtDec1(t.volumen_agua_l)}L)<br/>
+          ${this.resProductos(t)} · <small>${t.estado}</small>
+        </div>`
+      ).join('') || '<div style="color:#9ca3af;font-size:10px;">Sin aplicaciones</div>';
+      return `<div style="border:1px solid #d1d5db;border-radius:4px;padding:6px;min-height:90px;">
+        <div style="font-weight:700;font-size:11px;border-bottom:1px solid #e5e7eb;margin-bottom:4px;">${d.diaCorto} ${d.fecha} (S${this.fechaInfo(d.fecha).yyww})</div>
+        ${items}
+      </div>`;
+    }).join('');
+    win.document.write(`<html><head><title>Calendario MIPE</title><style>@page{size:letter landscape;margin:8mm;} body{font-family:Arial,sans-serif;}</style></head><body>
+      <h2 style="margin:0 0 8px;color:#1b4332;">Calendario de Aspersión MIPE · Finca ${this.api.sedeId()} (${this.calModo().toUpperCase()})</h2>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">${cards}</div>
     </body></html>`);
     win.document.close();
     win.focus();

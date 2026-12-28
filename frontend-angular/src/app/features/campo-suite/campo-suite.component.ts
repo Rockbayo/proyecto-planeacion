@@ -20,6 +20,9 @@ import { MipeProPanelComponent } from './mipe-pro-panel.component';
           <button type="button" [class.active]="mipeSub() === 'almacen'" (click)="mipeSub.set('almacen')">
             Orden de Almacén
           </button>
+          <button type="button" [class.active]="mipeSub() === 'calendario'" (click)="mipeSub.set('calendario')">
+            Calendario
+          </button>
           <button type="button" [class.active]="mipeSub() === 'monitoreo'" (click)="mipeSub.set('monitoreo')">
             Monitoreo Semanal
           </button>
@@ -46,7 +49,7 @@ export class CampoSuiteComponent {
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly mipeSub = signal<'tanques' | 'almacen' | 'monitoreo' | 'catalogo'>('tanques');
+  readonly mipeSub = signal<'tanques' | 'almacen' | 'calendario' | 'monitoreo' | 'catalogo'>('tanques');
   @ViewChild(MipeProPanelComponent) mipePanel?: MipeProPanelComponent;
 
   exportarExcel(): void {

@@ -802,18 +802,20 @@ def crear_mezcla_tanque_mipe(db: Session, payload: dict[str, Any], sede_id: str 
     max_reentrada = 0.0
     ids_creados = []
     alertas = []
+    cat_meta = _load_cat_meta(db, sede)
 
     for item in productos:
         prod_nom = str(item.get("producto_ingrediente") or "").strip()
         if not prod_nom:
             continue
+        ia_m, tox_m, frac_m, reent_m = _lookup_cat_meta(cat_meta, prod_nom)
         modo = str(item.get("modo_dosis") or "litro").strip().lower()
         dosis_l = max(0.0, _to_float(item.get("dosis_litro"), 0.0))
         dosis_c = max(0.0, _to_float(item.get("dosis_cama"), 0.0))
         cant = round(dosis_c * num_camas, 2) if modo == "cama" else round(dosis_l * vol_agua, 2)
         dosis_lbl = f"{dosis_c} /cama" if modo == "cama" else f"{dosis_l} /L"
-        frac = str(item.get("frac_irac") or "").strip().upper()
-        reent = max(0.0, _to_float(item.get("periodo_reentrada_h"), 4.0))
+        frac = str(item.get("frac_irac") or frac_m or "").strip().upper()
+        reent = max(0.0, _to_float(item.get("periodo_reentrada_h"), reent_m or 4.0))
         max_reentrada = max(max_reentrada, reent)
         plaga = str(item.get("objetivo_plaga") or payload.get("objetivo_plaga") or "Preventivo").strip()
 
@@ -856,6 +858,41 @@ def crear_mezcla_tanque_mipe(db: Session, payload: dict[str, Any], sede_id: str 
     }
 
 
+def _load_cat_meta(db: Session, sede: str) -> dict[str, tuple[str, str, str, float]]:
+    cat_rows = db.execute(text("""
+        SELECT UPPER(producto_comercial), COALESCE(ingrediente_activo, ''),
+               COALESCE(categoria_toxicologica, ''), COALESCE(frac_irac, ''),
+               COALESCE(periodo_reentrada_horas, 4.0)
+        FROM mipe_productos_catalogo
+        WHERE sede_id = :sede
+    """), {"sede": sede}).fetchall()
+    return {
+        str(r[0] or "").strip(): (
+            str(r[1] or "").strip(),
+            str(r[2] or "").strip(),
+            str(r[3] or "").strip().upper(),
+            float(r[4] or 4.0),
+        )
+        for r in cat_rows if str(r[0] or "").strip()
+    }
+
+
+def _lookup_cat_meta(cat_meta: dict[str, tuple[str, str, str, float]], prod_name: str) -> tuple[str, str, str, float]:
+    key = str(prod_name or "").strip().upper()
+    if not key:
+        return ("", "", "", 4.0)
+    if key in cat_meta:
+        return cat_meta[key]
+    if len(key) >= 4:
+        for cat_k, val in cat_meta.items():
+            if cat_k.startswith(key + " ") or key.startswith(cat_k + " "):
+                return val
+        for cat_k, val in cat_meta.items():
+            if key in cat_k:
+                return val
+    return ("", "", "", 4.0)
+
+
 def listar_tanques_mipe(db: Session, sede_id: str = "CH") -> dict[str, Any]:
     ensure_mipe_pro_tables(db)
     sede = (sede_id or "CH").strip().upper()
@@ -874,12 +911,7 @@ def listar_tanques_mipe(db: Session, sede_id: str = "CH") -> dict[str, Any]:
         LIMIT 200
     """), {"sede": sede}).fetchall()
 
-    cat_rows = db.execute(text("""
-        SELECT UPPER(producto_comercial), COALESCE(ingrediente_activo, ''), COALESCE(categoria_toxicologica, '')
-        FROM mipe_productos_catalogo
-        WHERE sede_id = :sede
-    """), {"sede": sede}).fetchall()
-    cat_meta = {str(r[0] or "").strip(): (str(r[1] or "").strip(), str(r[2] or "").strip()) for r in cat_rows}
+    cat_meta = _load_cat_meta(db, sede)
 
     grupos: dict[str, dict[str, Any]] = {}
     for r in rows:
@@ -908,7 +940,7 @@ def listar_tanques_mipe(db: Session, sede_id: str = "CH") -> dict[str, Any]:
         reent = float(r[16] or 4.0)
         g["max_reentrada_h"] = max(g["max_reentrada_h"], reent)
         p_nom = str(r[4] or "").strip()
-        ia_val, tox_val = cat_meta.get(p_nom.upper(), ("", ""))
+        ia_val, tox_val, frac_cat, _ = _lookup_cat_meta(cat_meta, p_nom)
         g["productos"].append({
             "id": int(r[0]),
             "objetivo_plaga": r[3],
@@ -917,7 +949,7 @@ def listar_tanques_mipe(db: Session, sede_id: str = "CH") -> dict[str, Any]:
             "categoria_toxicologica": tox_val,
             "dosis": r[5],
             "cantidad_producto": round(float(r[14] or 0.0), 2),
-            "frac_irac": r[15] or "",
+            "frac_irac": (r[15] or "").strip() or frac_cat,
             "periodo_reentrada_h": reent,
         })
 
@@ -941,7 +973,8 @@ def generar_orden_almacen_mipe(
     sql = """
         SELECT producto_ingrediente, COALESCE(frac_irac, ''), bloque,
                COALESCE(cantidad_producto, 0), COALESCE(volumen_agua_l, 0),
-               fecha_programada, COALESCE(semana_aplicacion, '')
+               fecha_programada, COALESCE(semana_aplicacion, ''),
+               COALESCE(objetivo_plaga, ''), COALESCE(periodo_reentrada_h, 4.0)
         FROM campo_aspersion_mipe
         WHERE sede_id = :sede AND estado = 'PROGRAMADA'
     """
@@ -952,34 +985,47 @@ def generar_orden_almacen_mipe(
     sql += " ORDER BY producto_ingrediente ASC"
 
     rows = db.execute(text(sql), params).fetchall()
+    cat_meta = _load_cat_meta(db, sede)
     acc: dict[str, dict[str, Any]] = {}
-    for prod, frac, blq, cant, vol, fp, sem_a in rows:
+    for prod, frac, blq, cant, vol, fp, sem_a, plaga, reent in rows:
         key = str(prod or "").strip().upper()
         if not key:
             continue
+        ia_val, tox_val, frac_cat, _ = _lookup_cat_meta(cat_meta, str(prod))
         cur = acc.setdefault(key, {
             "producto": str(prod).strip(),
-            "frac_irac": str(frac or "").strip(),
+            "frac_irac": str(frac or "").strip() or frac_cat,
+            "ingrediente_activo": ia_val,
+            "categoria_toxicologica": tox_val,
             "cantidad_total": 0.0,
             "ordenes": 0,
             "bloques": set(),
             "fechas": set(),
+            "objetivos": set(),
+            "reentrada_h": 0.0,
         })
         cur["cantidad_total"] += float(cant or 0.0)
         cur["ordenes"] += 1
+        cur["reentrada_h"] = max(cur["reentrada_h"], float(reent or 4.0))
         if blq:
             cur["bloques"].add(str(blq))
         if fp:
             cur["fechas"].add(str(fp))
+        if plaga:
+            cur["objetivos"].add(str(plaga).strip())
 
     items = [
         {
             "producto": v["producto"],
             "frac_irac": v["frac_irac"],
+            "ingrediente_activo": v["ingrediente_activo"],
+            "categoria_toxicologica": v["categoria_toxicologica"],
             "cantidad_total": round(v["cantidad_total"], 2),
             "ordenes": v["ordenes"],
             "bloques": ", ".join(sorted(v["bloques"])),
             "fechas": ", ".join(sorted(v["fechas"])),
+            "objetivos": ", ".join(sorted(v["objetivos"])),
+            "reentrada_h": int(v["reentrada_h"]) if v["reentrada_h"] == int(v["reentrada_h"]) else round(v["reentrada_h"], 1),
         }
         for v in acc.values()
     ]
