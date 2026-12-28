@@ -52,6 +52,8 @@ def post_capacidad_nave_baja(payload: dict = Body(...), db: Session = Depends(ge
     if not bloque or not nave:
         raise HTTPException(status_code=400, detail="bloque y nave son requeridos")
     res = marcar_nave_baja_maestro(db, bloque=bloque, nave=nave, semana_baja=semana_baja, activa=activa)
+    if res.get("status") == "error":
+        raise HTTPException(status_code=409, detail=res.get("message") or "No se pudo dar de baja la nave.")
     invalidate_all_sop_caches()
     return _clean_val({"ok": True, "resultado": res})
 
