@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, Input, OnInit, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, Input, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -69,9 +69,9 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
               <label class="fld"><span>Edad (sem)</span><input type="number" min="0" [(ngModel)]="tanqueForm.edad_cultivo_sem" /></label>
               <label class="fld"><span>Camas</span><input type="number" min="1" [(ngModel)]="tanqueForm.num_camas" /></label>
               <label class="fld"><span>L / Cama</span><input type="number" min="0.5" step="0.5" [(ngModel)]="tanqueForm.vol_por_cama_l" /></label>
-              <label class="fld"><span>Equipo</span><input type="text" [(ngModel)]="tanqueForm.equipo" /></label>
-              <label class="fld"><span>Dirección</span><input type="text" [(ngModel)]="tanqueForm.direccion" /></label>
-              <label class="fld"><span>Bombero</span><input type="text" placeholder="Operario" [(ngModel)]="tanqueForm.bombero" /></label>
+              <label class="fld"><span>Equipo</span><input type="text" list="mp-equipos-list" [(ngModel)]="tanqueForm.equipo" /></label>
+              <label class="fld"><span>Dirección</span><input type="text" list="mp-direcciones-list" [(ngModel)]="tanqueForm.direccion" /></label>
+              <label class="fld"><span>Bombero</span><input type="text" list="mp-bomberos-list" placeholder="Operario" [(ngModel)]="tanqueForm.bombero" /></label>
             </div>
 
             <div class="vol-pill">
@@ -91,7 +91,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
               @for (ln of mezclaLineas(); track $index) {
                 <div class="mix-row">
                   <input type="text" list="mp-cat-list" placeholder="Producto comercial *" [(ngModel)]="ln.producto_ingrediente" (ngModelChange)="onProductoSelect(ln, $event)" />
-                  <input type="text" placeholder="Plaga / Blanco" [(ngModel)]="ln.objetivo_plaga" />
+                  <input type="text" list="mp-blancos-list" placeholder="Plaga / Blanco" [(ngModel)]="ln.objetivo_plaga" />
                   <input type="number" min="0" step="0.1" placeholder="Dosis/L" [(ngModel)]="ln.dosis_litro" />
                   <input type="text" placeholder="FRAC" [(ngModel)]="ln.frac_irac" />
                   <input type="number" min="0" placeholder="PR(h)" [(ngModel)]="ln.periodo_reentrada_h" />
@@ -102,6 +102,18 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
               }
               <datalist id="mp-cat-list">
                 @for (p of catalogo(); track p.id) { <option [value]="p.producto_comercial"></option> }
+              </datalist>
+              <datalist id="mp-blancos-list">
+                @for (b of blancosCatalogo(); track b) { <option [value]="b"></option> }
+              </datalist>
+              <datalist id="mp-equipos-list">
+                @for (e of equiposCatalogo(); track e) { <option [value]="e"></option> }
+              </datalist>
+              <datalist id="mp-direcciones-list">
+                @for (d of direccionesCatalogo(); track d) { <option [value]="d"></option> }
+              </datalist>
+              <datalist id="mp-bomberos-list">
+                @for (op of bomberosCatalogo(); track op) { <option [value]="op"></option> }
               </datalist>
             </div>
 
@@ -407,6 +419,49 @@ export class MipeProPanelComponent implements OnInit {
   readonly almacenItems = signal<any[]>([]);
   readonly monData = signal<any>(null);
 
+  readonly blancosCatalogo = computed(() => {
+    const s = new Set<string>([
+      'TRIPS', 'ROYA BLANCA', 'BOTRYTIS / STEMPHYLIUM', 'ACAROS',
+      'AFIDOS', 'MINADOR', 'COGOLLERO', 'BABOSAS', 'NEMATODOS', 'MILDEO POLVOSO',
+    ]);
+    for (const r of this.rotacion()) {
+      const b = String(r?.blanco_plaga || '').trim();
+      if (b) s.add(b);
+    }
+    for (const p of this.catalogo()) {
+      const raw = String(p?.blancos_biologicos || '').trim();
+      if (raw) s.add(raw);
+    }
+    return Array.from(s).sort((a, b) => a.localeCompare(b));
+  });
+
+  readonly equiposCatalogo = computed(() => {
+    const s = new Set<string>(['LANZA 3 SALIDAS', 'AGUILÓN 6X2', 'DRENCH']);
+    for (const t of this.tanques()) {
+      const eq = String(t?.equipo || '').trim();
+      if (eq) s.add(eq);
+    }
+    return Array.from(s);
+  });
+
+  readonly direccionesCatalogo = computed(() => {
+    const s = new Set<string>(['LANZA EN DUCHA', 'TODA LA PLANTA', 'SUELO', 'TERCIO SUPERIOR', 'BOTÓN']);
+    for (const t of this.tanques()) {
+      const dir = String(t?.direccion || '').trim();
+      if (dir) s.add(dir);
+    }
+    return Array.from(s);
+  });
+
+  readonly bomberosCatalogo = computed(() => {
+    const s = new Set<string>();
+    for (const t of this.tanques()) {
+      const b = String(t?.bombero || '').trim();
+      if (b) s.add(b);
+    }
+    return Array.from(s).sort((a, b) => a.localeCompare(b));
+  });
+
   private readonly hoy = new Date().toISOString().slice(0, 10);
   semanaAlmacen = '';
 
@@ -472,6 +527,7 @@ export class MipeProPanelComponent implements OnInit {
       error: () => {},
     });
     this.cargarCatalogo();
+    this.cargarRotacion();
   }
 
   cargarCatalogo(): void {
@@ -515,12 +571,17 @@ export class MipeProPanelComponent implements OnInit {
   aplicarSugerencia(sg: any): void {
     const list = [...this.mezclaLineas()];
     if (list.length) {
+      const found = this.catalogo().find(
+        p => p.producto_comercial.toLowerCase() === String(sg.producto || '').toLowerCase()
+      );
+      const blancoIca = String(found?.blancos_biologicos || '').trim();
       list[0] = {
         ...list[0],
         producto_ingrediente: sg.producto,
-        frac_irac: sg.frac_irac || list[0].frac_irac,
-        dosis_litro: sg.dosis_litro || list[0].dosis_litro,
-        periodo_reentrada_h: sg.periodo_reentrada_horas || list[0].periodo_reentrada_h,
+        objetivo_plaga: blancoIca || list[0].objetivo_plaga,
+        frac_irac: sg.frac_irac || found?.frac_irac || list[0].frac_irac,
+        dosis_litro: sg.dosis_litro || found?.dosis_litro || list[0].dosis_litro,
+        periodo_reentrada_h: sg.periodo_reentrada_horas || found?.periodo_reentrada_horas || list[0].periodo_reentrada_h,
       };
       this.mezclaLineas.set(list);
     }
@@ -532,6 +593,9 @@ export class MipeProPanelComponent implements OnInit {
       ln.dosis_litro = found.dosis_litro;
       ln.frac_irac = found.frac_irac;
       ln.periodo_reentrada_h = found.periodo_reentrada_horas;
+      if (found.blancos_biologicos && (!ln.objetivo_plaga || ln.objetivo_plaga === 'Trips' || ln.objetivo_plaga === 'Preventivo')) {
+        ln.objetivo_plaga = String(found.blancos_biologicos).trim();
+      }
     }
   }
 
