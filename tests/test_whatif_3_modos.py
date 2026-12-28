@@ -1,0 +1,219 @@
+"""Pruebas aisladas del Simulador What-If: regla 2 vs 3 tramos, Contingencia MVA y Arranque/Fitosanitario."""
+from contextlib import contextmanager
+from unittest.mock import patch
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from api.main import app
+from app.core.config_provider import invalidate_config_cache
+from app.core.database import Base, get_db
+from app.models.config_models import EspecieCultivoConfig, OperacionGobernanzaConfig, SedeConfig, TenantBrandConfig
+from app.models.models import DistribucionMVA, Variedad
+
+
+@pytest.fixture()
+def isolated_whatif(tmp_path):
+    def _make_env(tipo_cultivo: str = "ciclo_corto"):
+        db_file = tmp_path / f"whatif_{tipo_cultivo}.db"
+        eng = create_engine(f"sqlite:///{db_file.as_posix()}", connect_args={"check_same_thread": False})
+        Base.metadata.create_all(bind=eng)
+        SessionTest = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+        with SessionTest() as db:
+            db.add(TenantBrandConfig(nombre_comercial="Finca WhatIf"))
+            db.add(OperacionGobernanzaConfig())
+            db.add(SedeConfig(
+                codigo="CH",
+                nombre="Finca Simulador",
+                tipo_cultivo=tipo_cultivo,
+                camas_comerciales_actual=200.0,
+                camas_comerciales_reducida=200.0,
+                area_productiva_actual_m2=7200.0,
+                area_productiva_reducida_m2=7200.0,
+                activa=True,
+            ))
+            if tipo_cultivo == "perenne":
+                db.add(EspecieCultivoConfig(nombre="Rosa", tipo_ciclo="perenne", dias_ciclo=120, activa=True))
+                db.add(EspecieCultivoConfig(nombre="Alstroemeria", tipo_ciclo="perenne", dias_ciclo=140, activa=True))
+            else:
+                db.add(EspecieCultivoConfig(nombre="Daisy", tipo_ciclo="ciclo_corto", dias_ciclo=84, activa=True))
+                db.add(Variedad(
+                    nombre="Phoenix Eagle", flor="Daisy", color="Red",
+                    dias_ciclo=84, aprov_pp=0.85, corte_luz=16, activo=True, c1=1.0,
+                ))
+                db.add(Variedad(
+                    nombre="Redbone", flor="Daisy", color="Red",
+                    dias_ciclo=91, aprov_pp=0.92, corte_luz=18, activo=False, c1=1.0,
+                ))
+                db.add(DistribucionMVA(
+                    finca="ALL", temporada="EVERYDAY", flor="Daisy", color="Red",
+                    variedad_nombre="Phoenix Eagle", porcentaje=1.0,
+                ))
+            db.commit()
+
+        def _override_get_db():
+            db = SessionTest()
+            try:
+                yield db
+            finally:
+                db.close()
+
+        @contextmanager
+        def _override_uow(_sede_id="CH"):
+            db = SessionTest()
+            try:
+                yield db
+                db.commit()
+            finally:
+                db.close()
+
+        app.dependency_overrides[get_db] = _override_get_db
+        invalidate_config_cache()
+        auth_payload = {"sub": "test_admin", "rol": "Super Admin", "sede_codigo": "ALL", "jti": "wi-jti"}
+        return eng, _override_uow, auth_payload
+
+    yield _make_env
+    app.dependency_overrides.clear()
+    invalidate_config_cache()
+
+
+def _mock_m03_base(df_fc: pd.DataFrame, sems: list[str]):
+    return {"df_fc": df_fc, "sems_h": sems}
+
+
+def test_sede_perenne_2_tramos_y_especies_dinamicas(isolated_whatif):
+    eng, uow, auth_payload = isolated_whatif("perenne")
+    sems = [f"2027{i:02d}" for i in range(1, 21)]
+    df_fc = pd.DataFrame([
+        {"Flor": "Rosa", **{s: 1000.0 for s in sems}},
+        {"Flor": "Alstroemeria", **{s: 500.0 for s in sems}},
+    ])
+    df_fc.attrs["tramos"] = {"sems_t1": sems[:8], "sems_t2": sems[8:12], "sems_t3": sems[12:]}
+
+    try:
+        with (
+            patch("app.core.auth.decode_access_token", return_value=auth_payload),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", uow),
+            patch("api.routers.m01_m03_router._obtener_m03_base", return_value=_mock_m03_base(df_fc, sems)),
+            patch("api.routers.m01_m03_router.obtener_serie_plan_maestro_52w", return_value={"serie_plan": [1500.0] * len(sems)}),
+        ):
+            client = TestClient(app)
+            r_op = client.get("/api/simulador/whatif/opciones", headers={"Authorization": "Bearer t"})
+            assert r_op.status_code == 200
+            ctx = r_op.json()["contexto_sede"]
+            assert ctx["es_perenne"] is True
+            assert ctx["num_tramos"] == 2
+            assert ctx["especies_activas"] == ["Rosa", "Alstroemeria"]
+
+            r_sim = client.post(
+                "/api/simulador/whatif",
+                json={"tipo_escenario": "clima_capacidad", "horizonte": 20, "mix_flor_deltas": {"rosa": 20}},
+                headers={"Authorization": "Bearer t"},
+            )
+            assert r_sim.status_code == 200
+            d = r_sim.json()
+            assert d["contexto_sede"]["num_tramos"] == 2
+            tramos_usados = {r["tramo"] for r in d["serie"]}
+            assert tramos_usados == {"T1 Campo / Siembras", "T2 Pedidos / Plan"}
+            assert all("Enraizamiento" not in t for t in tramos_usados)
+            flores = {f["flor"]: f for f in d["por_flor"]}
+            assert "Rosa" in flores and "Alstroemeria" in flores
+            assert flores["Rosa"]["simulada"] > flores["Rosa"]["base"]
+    finally:
+        eng.dispose()
+
+
+def test_contingencia_mva_phoenix_eagle_a_redbone(isolated_whatif):
+    eng, uow, auth_payload = isolated_whatif("ciclo_corto")
+    sems = [f"2027{i:02d}" for i in range(1, 21)]
+    df_fc = pd.DataFrame([
+        {"Flor": "Daisy", "Variedad": "Phoenix Eagle", **{s: 1000.0 for s in sems}},
+    ])
+    df_fc.attrs["tramos"] = {"sems_t1": sems[:8], "sems_t2": sems[8:12], "sems_t3": sems[12:]}
+
+    try:
+        with (
+            patch("app.core.auth.decode_access_token", return_value=auth_payload),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", uow),
+            patch("api.routers.m01_m03_router._obtener_m03_base", return_value=_mock_m03_base(df_fc, sems)),
+            patch("api.routers.m01_m03_router.obtener_serie_plan_maestro_52w", return_value={"serie_plan": [1000.0] * len(sems)}),
+        ):
+            client = TestClient(app)
+            r = client.post(
+                "/api/simulador/whatif",
+                json={
+                    "tipo_escenario": "contingencia_mva",
+                    "horizonte": 20,
+                    "temporada": "EVERYDAY",
+                    "grupo_color": "Daisy · Red",
+                    "variedad_saliente": "Phoenix Eagle",
+                    "variedad_entrante": "Redbone",
+                    "pct_reemplazo": 100,
+                },
+                headers={"Authorization": "Bearer t"},
+            )
+            assert r.status_code == 200, r.text
+            d = r.json()
+            ct = d["comparativo_tecnico"]
+            assert ct["status_entrante"] == "BackUp"
+            assert ct["delta_dias_ciclo"] == 7.0
+            assert ct["delta_aprovechamiento_pct"] == 7.0
+            assert ct["delta_dias_luces"] == 2
+            assert ct["delta_productividad_m2"] > 0
+            assert d["impacto_sop"]["delta_camas_requeridas"] < 0
+            assert d["impacto_sop"]["delta_esquejes_propagacion"] < 0
+            assert d["mva_propuesta"]["variedad_entrante"] == "Redbone"
+    finally:
+        eng.dispose()
+
+
+def test_arranque_anticipado_y_resiembra(isolated_whatif):
+    eng, uow, auth_payload = isolated_whatif("ciclo_corto")
+    sems = [f"2027{i:02d}" for i in range(1, 25)]
+    df_fc = pd.DataFrame([
+        {"Flor": "Daisy", "Variedad": "Phoenix Eagle", **{s: 20000.0 for s in sems}},
+    ])
+    df_fc.attrs["tramos"] = {"sems_t1": sems[:8], "sems_t2": sems[8:12], "sems_t3": sems[12:]}
+
+    try:
+        with (
+            patch("app.core.auth.decode_access_token", return_value=auth_payload),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", uow),
+            patch("api.routers.m01_m03_router._obtener_m03_base", return_value=_mock_m03_base(df_fc, sems)),
+            patch("api.routers.m01_m03_router.obtener_serie_plan_maestro_52w", return_value={"serie_plan": [20000.0] * len(sems)}),
+        ):
+            client = TestClient(app)
+            r = client.post(
+                "/api/simulador/whatif",
+                json={
+                    "tipo_escenario": "arranque_fitosanitario",
+                    "horizonte": 24,
+                    "bloque": "01",
+                    "variedad": "Phoenix Eagle",
+                    "camas_arranque": 10,
+                    "semana_arranque": "202703",
+                    "semana_resiembra": "202706",
+                    "variedad_resiembra": "Redbone",
+                },
+                headers={"Authorization": "Bearer t"},
+            )
+            assert r.status_code == 200, r.text
+            d = r.json()
+            ar = d["arranque_resumen"]
+            assert ar["recorte_t1_tallos"] > 0
+            assert ar["recuperacion_tallos"] > 0
+            assert ar["semana_pico_recuperacion"] is not None
+
+            by_sem = {row["semana"]: row for row in d["serie"]}
+            assert by_sem["S202703"]["oferta_simulada"] < by_sem["S202703"]["oferta_base"]
+            pico = ar["semana_pico_recuperacion"]
+            assert by_sem[pico]["oferta_simulada"] > by_sem[pico]["oferta_base"]
+    finally:
+        eng.dispose()

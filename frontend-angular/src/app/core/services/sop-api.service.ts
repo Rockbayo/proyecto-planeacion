@@ -686,12 +686,11 @@ export class SopApiService {
     return this.http.get<any>(`${this.baseUrl}/onboarding/salud`);
   }
 
-  simularWhatIf(payload: {
-    horizonte: number;
-    delta_temp_c: number;
-    ajuste_camas_pct: number;
-    mix_flor_deltas: Record<string, number>;
-  }): Observable<any> {
+  getWhatIfOpciones(): Observable<any> {
+    return this.cachedGet<any>(`${this.baseUrl}/m03/what-if/opciones`);
+  }
+
+  simularWhatIf(payload: Record<string, any>): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/m03/what-if/simular`, payload);
   }
 
