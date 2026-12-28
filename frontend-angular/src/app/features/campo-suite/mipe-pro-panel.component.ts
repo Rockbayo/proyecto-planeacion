@@ -518,15 +518,15 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     .btn-xs { height: 26px !important; padding: 0 8px !important; font-size: 11px !important; }
     .sm-inp { height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; }
     .file-btn { cursor: pointer; }
-    .sem-tag { color: var(--tp-brand-primary); font-weight: 700; margin-left: 4px; }
-    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+    .sem-tag { color: var(--tp-brand-primary); font-weight: 700; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 4px; max-height: calc(100dvh - 275px); overflow: auto; }
     .cal-day { border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-subtle); padding: 6px; min-height: 120px; display: flex; flex-direction: column; gap: 5px; &.has-items { background: var(--bg-card); border-color: var(--border-strong); } }
     .cal-day-hdr, .cal-item-top, .bn-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
     .cal-day-hdr { font-size: 11.5px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 4px; small { color: var(--text-muted); } }
     .cal-item { padding: 5px 6px; border-radius: 6px; border-left: 3px solid #d97706; background: var(--bg-subtle); font-size: 11px; display: flex; flex-direction: column; gap: 2px; &.done { border-left-color: #16a34a; } }
     .cal-item-prods { font-weight: 600; color: var(--text-primary); }
-    .cal-empty { font-size: 11px; color: var(--text-muted); text-align: center; padding: 14px 4px; }
-    .mp-modal-back { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 1200; padding: 16px; }
+    .cal-empty { font-size: 11px; color: var(--text-muted); text-align: center; padding: 12px 4px; }
+    .mp-modal-back { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; z-index: 1200; padding: 16px; }
     .mp-modal { width: min(560px, 100%); max-height: 90dvh; overflow: auto; }
     .bn-head { margin: 10px 0 6px; }
     .bn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: 200px; overflow: auto; }
@@ -1201,7 +1201,7 @@ export class MipeProPanelComponent implements OnInit {
   }
 
   resProductos(t: any): string {
-    return (t?.productos || []).map((p: any) => p.producto).join(' + ');
+    return (t?.productos || []).map((p: any) => String(p?.producto || '').trim()).filter(Boolean).join(' + ') || t?.mezcla_id || '-';
   }
 
   readonly calendarioDias = computed(() => {
