@@ -206,7 +206,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
               <button type="button" class="apex-btn primary" [disabled]="!almacenItems().length" (click)="imprimirOrdenAlmacen()">Imprimir Orden</button>
             </div>
           </div>
-          <div class="apex-table-wrap mp-tbl-wrap">
+          <div class="apex-table-wrap mp-tbl-wrap mp-tbl-tall">
             <table class="apex-table compact-tbl">
               <thead>
                 <tr><th>Producto Comercial</th><th>I.A.</th><th>Tox</th><th>FRAC / IRAC</th><th>Blanco</th><th class="num">PR (h)</th><th class="num">Cantidad Total</th><th class="num">Órdenes</th><th>Bloques</th><th>Fechas</th></tr>
