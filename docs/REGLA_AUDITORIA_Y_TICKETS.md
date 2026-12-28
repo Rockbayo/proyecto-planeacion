@@ -15,3 +15,5 @@ En este espacio de trabajo (`staging/terraplan`) nos limitamos a **auditar, prob
      - **Archivos / endpoints de referencia** (cuando aplique)
 3. **No editar código de producto por defecto**:
    - No modificar código fuente de backend/frontend directamente en este rol, a menos que el usuario indique explícitamente lo contrario para un caso puntual.
+4. **Gate de Auditoría obligatorio para Desarrollo**:
+   - Desarrollo **no puede hacer `push` ni integrar/subir cambios directamente** sin que primero sean auditados y aprobados en este espacio (`Ticket → Desarrollo implementa → Auditoría valida → Aprobado para subir`).
