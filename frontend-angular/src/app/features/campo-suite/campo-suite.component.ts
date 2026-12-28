@@ -41,7 +41,7 @@ import { MipeProPanelComponent } from './mipe-pro-panel.component';
     </div>
   `,
   styles: [`
-    .cs-page { display: flex; flex-direction: column; gap: 10px; }
+    :host, .cs-page { display: flex; flex-direction: column; gap: 10px; flex: 1 1 0%; min-height: 0; }
   `],
 })
 export class CampoSuiteComponent {

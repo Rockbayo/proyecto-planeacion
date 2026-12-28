@@ -98,19 +98,19 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     </div>
   `,
   styles: [`
-    .mo-page { display: flex; flex-direction: column; gap: 10px; }
+    :host, .mo-page { display: flex; flex-direction: column; gap: 10px; flex: 1 1 0%; min-height: 0; }
     .mo-loader { display: flex; justify-content: center; padding: 36px; }
-    .mo-split { display: grid; grid-template-columns: minmax(320px, 0.92fr) minmax(0, 1.28fr); gap: 12px; align-items: start; }
-    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
+    .mo-split { display: grid; grid-template-columns: minmax(320px, 0.92fr) minmax(0, 1.28fr); gap: 12px; align-items: stretch; flex: 1 1 0%; min-height: 0; > .apex-card { display: flex; flex-direction: column; min-height: 0; } }
+    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; flex-shrink: 0; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
     .touch-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .span-2 { grid-column: span 2; }
     .fld {
       display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary);
       input, select { height: 34px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12.5px; width: 100%; min-width: 0; box-sizing: border-box; }
     }
-    .act-end { display: flex; justify-content: flex-end; margin-top: 12px; }
-    .mo-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 260px; overflow: auto; }
-    @media (max-width: 980px) { .mo-split, .touch-grid { grid-template-columns: 1fr; } .span-2 { grid-column: span 1; } }
+    .act-end { display: flex; justify-content: flex-end; margin-top: 12px; flex-shrink: 0; }
+    .mo-tbl-wrap { flex: 1 1 0%; min-height: 0; overflow: auto; }
+    @media (max-width: 1120px) { .mo-split, .touch-grid { grid-template-columns: 1fr; } .span-2 { grid-column: span 1; } .mo-tbl-wrap { max-height: 460px; } }
   `],
 })
 export class ManoObraComponent implements OnInit {

@@ -197,7 +197,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           </div>
         </div>
       } @else if (sub() === 'almacen') {
-        <div class="apex-card">
+        <div class="apex-card mp-fill-card">
           <div class="sec-head">
             <h3>Orden Consolidada de Almacén (Órdenes PROGRAMADAS)</h3>
             <div class="act-btns">
@@ -233,7 +233,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
           </div>
         </div>
       } @else if (sub() === 'calendario') {
-        <div class="apex-card">
+        <div class="apex-card mp-fill-card">
           <div class="sec-head">
             <h3>Calendario de Aspersión MIPE</h3>
             <div class="act-btns">
@@ -502,12 +502,13 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     </div>
   `,
   styles: [`
-    .mp-wrap, .mp-split > .apex-card, .mix-lines, .cal-items, .lru-box, .cal-day, .cal-item { display: flex; flex-direction: column; }
+    :host, .mp-wrap, .mp-split > .apex-card, .mp-fill-card, .mix-lines, .cal-items, .lru-box, .cal-day, .cal-item { display: flex; flex-direction: column; }
+    :host, .mp-wrap, .mp-fill-card { flex: 1 1 0%; min-height: 0; }
     .mp-wrap { gap: 10px; }
     .mp-subtabs, .act-btns, .lru-chips, .prod-line { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .mp-loader { display: flex; justify-content: center; padding: 36px; }
-    .mp-split { display: grid; grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.28fr); gap: 12px; align-items: stretch; > .apex-card { min-width: 0; } }
-    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin-bottom: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
+    .mp-split { display: grid; grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.28fr); gap: 12px; align-items: stretch; flex: 1 1 0%; min-height: 0; > .apex-card { min-width: 0; min-height: 0; } }
+    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin-bottom: 8px; flex-wrap: wrap; flex-shrink: 0; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
     .mp-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
     .mp-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .fld { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
@@ -519,10 +520,8 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     .mix-hdr, .mix-row { display: grid; grid-template-columns: 1.55fr 1fr 0.68fr 0.58fr 0.58fr auto; gap: 5px; align-items: center; }
     .mix-hdr { font-size: 10.5px; font-weight: 700; color: var(--text-muted); padding: 0 2px; }
     .lru-box { margin-bottom: 8px; padding: 8px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); small { font-size: 11px; color: var(--text-secondary); font-weight: 600; } }
-    .act-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-    .mp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 200px; overflow: auto; margin-top: 4px; }
-    .mp-tbl-tanques { max-height: calc(100dvh - 395px); }
-    .mp-tbl-tall { max-height: calc(100dvh - 275px); }
+    .act-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; flex-shrink: 0; }
+    .mp-tbl-wrap, .cal-grid { flex: 1 1 0%; min-height: 0; overflow: auto; margin-top: 4px; }
     .prod-line { font-size: 11.5px; line-height: 1.4; gap: 5px; }
     .frac-pill { padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; background: var(--bg-subtle); border: 1px solid var(--border-subtle); color: var(--tp-brand-primary); }
     .tbl-acts { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -530,9 +529,8 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     .file-btn { cursor: pointer; }
     .sem-tag { color: var(--tp-brand-primary); font-weight: 700; }
     .cal-weekdays, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
-    .cal-weekdays { font-size: 11px; font-weight: 700; color: var(--text-muted); text-align: center; }
-    .cal-grid { height: calc(100dvh - 275px); overflow: auto; }
-    .cal-grid.cal-month { height: calc(100dvh - 302px); align-content: start; grid-auto-rows: 138px; .cal-day { height: 138px; min-height: 138px; overflow: hidden; } .cal-items { flex: 1; min-height: 0; overflow-y: auto; } }
+    .cal-weekdays { font-size: 11px; font-weight: 700; color: var(--text-muted); text-align: center; flex-shrink: 0; }
+    .cal-grid.cal-month { align-content: start; grid-auto-rows: 138px; .cal-day { height: 138px; min-height: 138px; overflow: hidden; } .cal-items { flex: 1; min-height: 0; overflow-y: auto; } }
     .cal-day { border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-subtle); padding: 6px; min-height: 120px; &.has-items { background: var(--bg-card); border-color: var(--border-strong); } &.cal-pad { background: transparent; border-style: dashed; opacity: 0.35; } }
     .cal-day-hdr, .cal-item-top, .bn-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
     .cal-day-hdr { font-size: 11.5px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 4px; small { color: var(--text-muted); } }
@@ -544,7 +542,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     .bn-head { margin: 10px 0 6px; }
     .bn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: 200px; overflow: auto; }
     .bn-chip { display: flex; align-items: center; gap: 5px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); font-size: 12px; cursor: pointer; &.on { border-color: var(--tp-brand-primary); background: rgba(22, 101, 52, 0.1); font-weight: 600; } }
-    @media (max-width: 1120px) { .mp-split { grid-template-columns: 1fr; } .cal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 1120px) { .mp-split { grid-template-columns: 1fr; } .cal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mp-tbl-wrap, .cal-grid { max-height: 460px; } }
     @media (max-width: 720px) { .mp-grid-3, .mp-grid-2, .mix-row, .bn-grid, .cal-grid { grid-template-columns: 1fr; } .mix-hdr { display: none; } }
   `],
 })

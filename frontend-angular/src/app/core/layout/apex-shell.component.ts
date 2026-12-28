@@ -560,7 +560,11 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
     .topbar-title { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -0.015em; color: var(--text-primary); }
     .topbar-sep { color: var(--text-muted); font-size: 12px; }
     .topbar-sub { margin: 0; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
-    .apex-canvas { padding: var(--apex-canvas-padding); min-width: 0; min-height: 0; flex: 1 1 0%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+    .apex-canvas { padding: 12px 16px; min-width: 0; min-height: 0; flex: 1 1 0%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+    @media (min-width: 1120px) {
+      .apex-canvas { overflow: hidden; }
+      .apex-canvas > *:not(router-outlet) { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
+    }
     .brand-watermark {
       display: none; position: fixed; inset: 52px 0 0 0; pointer-events: none; user-select: none; place-items: center; z-index: 5;
       img { width: clamp(220px, 24vw, 360px); opacity: 0; filter: grayscale(100%); }
@@ -570,7 +574,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
       color: #fff; border-radius: 7px; padding: 4px 6px; cursor: pointer;
     }
 
-    @media (max-width: 980px) {
+    @media (max-width: 1120px) {
       .tp-shell { height: auto; min-height: 100dvh; overflow: visible; }
       .apex-canvas { overflow: visible; flex: 1 1 auto; }
     }

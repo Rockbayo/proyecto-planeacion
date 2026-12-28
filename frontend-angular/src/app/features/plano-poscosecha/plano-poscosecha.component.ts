@@ -282,11 +282,12 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     .pp-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .pp-tabs, .pp-tools, .pp-filters, .pp-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .pp-sede { font-size: 12px; color: var(--text-secondary); strong { color: var(--tp-brand-primary); } }
+    .pp-page { display: flex; flex-direction: column; gap: 10px; flex: 1 1 0%; min-height: 0; }
     .pp-loader { display: flex; justify-content: center; padding: 36px; }
-    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
+    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; flex-shrink: 0; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
     .pp-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .pp-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .pp-split { display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 12px; align-items: start; }
+    .pp-split { display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 12px; align-items: stretch; flex: 1 1 0%; min-height: 0; > .apex-card { display: flex; flex-direction: column; min-height: 0; } }
     .span-2 { grid-column: span 2; }
     .fld {
       display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary);
@@ -299,7 +300,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     .flt-fld { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
     .chk-inline { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
     .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
-    .pp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 260px; overflow: auto; }
+    .pp-tbl-wrap { flex: 1 1 0%; min-height: 0; overflow: auto; }
     .muted-txt { color: var(--text-muted); font-size: 11px; }
     .qr-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop); display: grid; place-items: center; padding: 16px; }
     .qr-modal { width: min(760px, 94vw); max-height: 85vh; overflow-y: auto; }
@@ -309,7 +310,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
       background: var(--bg-subtle); border: 1px solid var(--border-subtle); text-align: center;
       code { font-size: 9.5px; color: var(--text-muted); word-break: break-all; }
     }
-    @media (max-width: 980px) { .pp-grid-4, .pp-grid-2, .pp-split { grid-template-columns: 1fr; } .span-2 { grid-column: span 1; } }
+    @media (max-width: 1120px) { .pp-grid-4, .pp-grid-2, .pp-split { grid-template-columns: 1fr; } .span-2 { grid-column: span 1; } .pp-tbl-wrap { max-height: 460px; } }
   `],
 })
 export class PlanoPoscosechaComponent implements OnInit {
