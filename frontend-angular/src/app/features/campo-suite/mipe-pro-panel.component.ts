@@ -522,7 +522,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     .sm-inp { height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; }
     .file-btn { cursor: pointer; }
     .sem-tag { color: var(--tp-brand-primary); font-weight: 700; }
-    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 4px; max-height: calc(100dvh - 275px); overflow: auto; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 4px; height: calc(100dvh - 275px); overflow: auto; }
     .cal-day { border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-subtle); padding: 6px; min-height: 120px; display: flex; flex-direction: column; gap: 5px; &.has-items { background: var(--bg-card); border-color: var(--border-strong); } }
     .cal-day-hdr, .cal-item-top, .bn-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
     .cal-day-hdr { font-size: 11.5px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 4px; small { color: var(--text-muted); } }
