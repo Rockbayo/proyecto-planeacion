@@ -1716,31 +1716,51 @@ def get_m03_whatif_opciones(db: Session = Depends(get_db)):
     return _clean_val(obtener_opciones_whatif(db))
 
 
+@router.get("/api/m03/what-if/siembras-activas")
+@router.get("/api/simulador/whatif/siembras-activas")
+def get_m03_whatif_siembras_activas(
+    bloque: Optional[str] = Query(None),
+    semana_siembra: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Lista camas activas reales por bloque y semana de siembra en la sede activa."""
+    from app.services.whatif_service import obtener_siembras_activas_whatif
+    return _clean_val({"siembras": obtener_siembras_activas_whatif(db, bloque=bloque, semana_siembra=semana_siembra)})
+
+
 @router.post("/api/m03/what-if/simular")
 @router.post("/api/simulador/whatif")
 def post_m03_whatif_simular(payload: dict = Body(default={}), db: Session = Depends(get_db)):
-    """Simula escenarios What-If en memoria (Clima/Capacidad, Contingencia MVA, Arranque/Fitosanitario)."""
+    """Simula escenarios What-If en memoria (Clima/Demanda, Contingencia MVA, Arranque/Fito, No Siembra Tramo 2)."""
     from app.services.whatif_service import ejecutar_simulacion_whatif
 
-    return _clean_val(ejecutar_simulacion_whatif(
-        db,
-        tipo_escenario=str(payload.get("tipo_escenario") or "clima_capacidad"),
-        horizonte=int(payload.get("horizonte") or 24),
-        delta_temp_c=float(payload.get("delta_temp_c") or 0.0),
-        ajuste_camas_pct=float(payload.get("ajuste_camas_pct") or 0.0),
-        mix_flor_deltas=payload.get("mix_flor_deltas") or {},
-        temporada=str(payload.get("temporada") or "EVERYDAY"),
-        grupo_color=str(payload.get("grupo_color") or ""),
-        variedad_saliente=str(payload.get("variedad_saliente") or ""),
-        variedad_entrante=str(payload.get("variedad_entrante") or ""),
-        pct_reemplazo=float(payload.get("pct_reemplazo") if payload.get("pct_reemplazo") is not None else 100.0),
-        bloque=str(payload.get("bloque") or ""),
-        variedad=str(payload.get("variedad") or ""),
-        camas_arranque=float(payload.get("camas_arranque") or 0.0),
-        semana_arranque=str(payload.get("semana_arranque") or ""),
-        semana_resiembra=str(payload.get("semana_resiembra") or ""),
-        variedad_resiembra=str(payload.get("variedad_resiembra") or ""),
-    ))
+    try:
+        return _clean_val(ejecutar_simulacion_whatif(
+            db,
+            tipo_escenario=str(payload.get("tipo_escenario") or "clima_capacidad"),
+            horizonte=int(payload.get("horizonte") or 24),
+            delta_temp_c=float(payload.get("delta_temp_c") or 0.0),
+            variacion_demanda_pct=float(payload.get("variacion_demanda_pct") or 0.0),
+            ajuste_camas_pct=float(payload.get("ajuste_camas_pct") or 0.0),
+            mix_flor_deltas=payload.get("mix_flor_deltas") or {},
+            temporada=str(payload.get("temporada") or "EVERYDAY"),
+            grupo_color=str(payload.get("grupo_color") or ""),
+            variedad_saliente=str(payload.get("variedad_saliente") or ""),
+            variedad_entrante=str(payload.get("variedad_entrante") or ""),
+            pct_reemplazo=float(payload.get("pct_reemplazo") if payload.get("pct_reemplazo") is not None else 100.0),
+            bloque=str(payload.get("bloque") or ""),
+            variedad=str(payload.get("variedad") or ""),
+            camas_arranque=float(payload.get("camas_arranque") or 0.0),
+            semana_arranque=str(payload.get("semana_arranque") or ""),
+            semana_resiembra=str(payload.get("semana_resiembra") or ""),
+            variedad_resiembra=str(payload.get("variedad_resiembra") or ""),
+            siembra_ids=payload.get("siembra_ids") or None,
+            semana_pedido=str(payload.get("semana_pedido") or ""),
+            camas_descarte=float(payload.get("camas_descarte") or 0.0),
+            esquejes_descarte=int(payload.get("esquejes_descarte") or 0),
+        ))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/api/m03/per-auditoria")

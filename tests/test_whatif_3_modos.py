@@ -1,4 +1,5 @@
 """Pruebas aisladas del Simulador What-If: regla 2 vs 3 tramos, Contingencia MVA y Arranque/Fitosanitario."""
+from datetime import date
 from contextlib import contextmanager
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ from api.main import app
 from app.core.config_provider import invalidate_config_cache
 from app.core.database import Base, get_db
 from app.models.config_models import EspecieCultivoConfig, OperacionGobernanzaConfig, SedeConfig, TenantBrandConfig
-from app.models.models import DistribucionMVA, Variedad
+from app.models.models import DistribucionMVA, EstadoSiembra, Siembra, Ubicacion, Variedad
 
 
 @pytest.fixture()
@@ -217,3 +218,130 @@ def test_arranque_anticipado_y_resiembra(isolated_whatif):
             assert by_sem[pico]["oferta_simulada"] > by_sem[pico]["oferta_base"]
     finally:
         eng.dispose()
+
+
+def test_variacion_demanda_y_alerta_sobrecapacidad(isolated_whatif):
+    eng, uow, auth_payload = isolated_whatif("ciclo_corto")
+    sems = [f"2027{i:02d}" for i in range(1, 13)]
+    df_fc = pd.DataFrame([{"Flor": "Daisy", "Variedad": "Phoenix Eagle", **{s: 70000.0 for s in sems}}])
+    df_fc.attrs["tramos"] = {"sems_t1": sems[:6], "sems_t2": sems[6:9], "sems_t3": sems[9:]}
+
+    try:
+        with (
+            patch("app.core.auth.decode_access_token", return_value=auth_payload),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", uow),
+            patch("api.routers.m01_m03_router._obtener_m03_base", return_value=_mock_m03_base(df_fc, sems)),
+            patch("api.routers.m01_m03_router.obtener_serie_plan_maestro_52w", return_value={"serie_plan": [75000.0] * len(sems)}),
+        ):
+            client = TestClient(app)
+            r = client.post(
+                "/api/simulador/whatif",
+                json={"tipo_escenario": "clima_capacidad", "horizonte": 12, "variacion_demanda_pct": 50},
+                headers={"Authorization": "Bearer t"},
+            )
+            assert r.status_code == 200, r.text
+            d = r.json()
+            assert d["kpis"]["oferta_total_simulada"] == d["kpis"]["oferta_total_base"]
+            assert d["kpis"]["ocupacion_requerida_pico_pct"] > 100.0
+            assert d["kpis"]["alerta_sobrecapacidad"] is True
+            assert d["kpis"]["semanas_sobrecapacidad"] > 0
+            assert all(row["sobrecapacidad"] is True for row in d["serie"])
+    finally:
+        eng.dispose()
+
+
+def test_arranque_granular_camas_especificas(isolated_whatif):
+    eng, uow, auth_payload = isolated_whatif("ciclo_corto")
+    with uow("CH") as db:
+        v = db.query(Variedad).filter_by(nombre="Phoenix Eagle").first()
+        u1 = Ubicacion(sede="CH", bloque="01", nave="1", lado="A", cama="1", area_m2=36.0, capacidad_plantas=5200)
+        u2 = Ubicacion(sede="CH", bloque="01", nave="1", lado="A", cama="2", area_m2=36.0, capacidad_plantas=5200)
+        db.add_all([u1, u2])
+        db.flush()
+        db.add_all([
+            Siembra(ubicacion_id=u1.id, variedad_id=v.id, fecha_siembra=date(2027, 1, 4), area_m2=36.0, plantas_sembradas=5200, estado=EstadoSiembra.EN_PRODUCCION),
+            Siembra(ubicacion_id=u2.id, variedad_id=v.id, fecha_siembra=date(2027, 1, 4), area_m2=36.0, plantas_sembradas=5200, estado=EstadoSiembra.EN_PRODUCCION),
+        ])
+
+    sems = [f"2027{i:02d}" for i in range(1, 25)]
+    df_fc = pd.DataFrame([{"Flor": "Daisy", "Variedad": "Phoenix Eagle", **{s: 20000.0 for s in sems}}])
+    df_fc.attrs["tramos"] = {"sems_t1": sems[:15], "sems_t2": sems[15:19], "sems_t3": sems[19:]}
+
+    try:
+        with (
+            patch("app.core.auth.decode_access_token", return_value=auth_payload),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", uow),
+            patch("api.routers.m01_m03_router._obtener_m03_base", return_value=_mock_m03_base(df_fc, sems)),
+            patch("api.routers.m01_m03_router.obtener_serie_plan_maestro_52w", return_value={"serie_plan": [20000.0] * len(sems)}),
+        ):
+            client = TestClient(app)
+            r_list = client.get("/api/m03/what-if/siembras-activas?bloque=01", headers={"Authorization": "Bearer t"})
+            assert r_list.status_code == 200
+            siembras = r_list.json()["siembras"]
+            assert len(siembras) == 2
+            ids = [s["siembra_id"] for s in siembras]
+
+            r = client.post(
+                "/api/simulador/whatif",
+                json={"tipo_escenario": "arranque_fitosanitario", "horizonte": 24, "bloque": "01", "siembra_ids": ids, "semana_arranque": "202704"},
+                headers={"Authorization": "Bearer t"},
+            )
+            assert r.status_code == 200, r.text
+            ar = r.json()["arranque_resumen"]
+            assert ar["camas_liberadas"] == 2.0
+            assert len(ar["camas_detalle"]) == 2
+            assert ar["recorte_t1_tallos"] > 0
+    finally:
+        eng.dispose()
+
+
+def test_no_siembra_tramo2_y_bloqueo_en_perenne(isolated_whatif):
+    eng, uow, auth_payload = isolated_whatif("ciclo_corto")
+    sems = [f"2027{i:02d}" for i in range(1, 25)]
+    df_fc = pd.DataFrame([{"Flor": "Daisy", "Variedad": "Phoenix Eagle", **{s: 25000.0 for s in sems}}])
+    df_fc.attrs["tramos"] = {"sems_t1": sems[:8], "sems_t2": sems[8:12], "sems_t3": sems[12:]}
+
+    try:
+        with (
+            patch("app.core.auth.decode_access_token", return_value=auth_payload),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", uow),
+            patch("api.routers.m01_m03_router._obtener_m03_base", return_value=_mock_m03_base(df_fc, sems)),
+            patch("api.routers.m01_m03_router.obtener_serie_plan_maestro_52w", return_value={"serie_plan": [25000.0] * len(sems)}),
+        ):
+            client = TestClient(app)
+            r = client.post(
+                "/api/simulador/whatif",
+                json={"tipo_escenario": "no_siembra_tramo2", "horizonte": 24, "semana_pedido": "202705", "variedad": "Phoenix Eagle", "camas_descarte": 5},
+                headers={"Authorization": "Bearer t"},
+            )
+            assert r.status_code == 200, r.text
+            ns = r.json()["no_siembra_resumen"]
+            assert ns["camas_liberadas"] == 5.0
+            assert ns["esquejes_descartados"] > 0
+            assert ns["impacto_tallos"] > 0
+    finally:
+        eng.dispose()
+
+    # En sede perenne debe rechazarse el escenario Tramo 2
+    eng_p, uow_p, auth_p = isolated_whatif("perenne")
+    df_p = pd.DataFrame([{"Flor": "Rosa", **{s: 1000.0 for s in sems}}])
+    try:
+        with (
+            patch("app.core.auth.decode_access_token", return_value=auth_p),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", uow_p),
+            patch("api.routers.m01_m03_router._obtener_m03_base", return_value=_mock_m03_base(df_p, sems)),
+            patch("api.routers.m01_m03_router.obtener_serie_plan_maestro_52w", return_value={"serie_plan": [1000.0] * len(sems)}),
+        ):
+            client = TestClient(app)
+            r_err = client.post(
+                "/api/simulador/whatif",
+                json={"tipo_escenario": "no_siembra_tramo2", "horizonte": 20, "semana_pedido": "202705", "camas_descarte": 2},
+                headers={"Authorization": "Bearer t"},
+            )
+            assert r_err.status_code == 400
+    finally:
+        eng_p.dispose()
