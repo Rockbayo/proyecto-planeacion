@@ -182,6 +182,12 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                 <h3>Oferta vs. Plan y Presupuesto</h3>
               </div>
               <div class="u-flex-row">
+                @if (especiesDisponibles().length > 1) {
+                  <select class="apex-select" [ngModel]="especieFiltro()" (ngModelChange)="onEspecieChange($event)">
+                    <option value="">Todas las especies</option>
+                    @for (e of especiesDisponibles(); track e) { <option [value]="e">{{ e }}</option> }
+                  </select>
+                }
                 @if (aniosDisponibles().length > 1) {
                   <select class="apex-select" [ngModel]="anioFiltro()" (ngModelChange)="onAnioChange($event)">
                     <option value="">Todos los años</option>
@@ -582,7 +588,9 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 })
 export class DashboardSopComponent implements OnInit {
   readonly api = inject(SopApiService);
-  private readonly load$ = new Subject<{ horizonte: number; anio: string; temporada: string }>();
+  private readonly load$ = new Subject<{ horizonte: number; anio: string; temporada: string; especie?: string }>();
+  readonly especieFiltro = signal<string>('');
+  readonly especiesDisponibles = computed<string[]>(() => (this.data()?.filtros as any)?.especies_disponibles || []);
 
   readonly horizonte = signal(52);
   readonly vista = signal<'semanal' | 'mensual'>('semanal');
@@ -625,7 +633,7 @@ export class DashboardSopComponent implements OnInit {
       .pipe(
         switchMap((req) => {
           this.errorMsg.set(null);
-          return this.api.getM01Dashboard(req.horizonte, req.anio, req.temporada).pipe(
+          return this.api.getM01Dashboard(req.horizonte, req.anio, req.temporada, req.especie).pipe(
             catchError(() => {
               this.errorMsg.set('No se pudo cargar Resumen Ejecutivo. Verifica la conexión con el servidor.');
               return of(null);
@@ -1067,11 +1075,16 @@ export class DashboardSopComponent implements OnInit {
     this.cargar(this.horizonte());
   }
 
+  onEspecieChange(e: string): void {
+    this.especieFiltro.set(e);
+    this.cargar(this.horizonte());
+  }
+
   cargar(h: number): void {
     this.horizonte.set(h);
     if (h <= 14 && this.anioFiltro()) {
       this.anioFiltro.set('');
     }
-    this.load$.next({ horizonte: h, anio: this.anioFiltro(), temporada: this.tempFiltro() });
+    this.load$.next({ horizonte: h, anio: this.anioFiltro(), temporada: this.tempFiltro(), especie: this.especieFiltro() });
   }
 }

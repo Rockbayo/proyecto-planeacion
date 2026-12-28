@@ -207,13 +207,14 @@ export class SopApiService {
     this.persistThemeToBackend(mode, this.palette());
   }
 
-  getM01Dashboard(horizonte = 52, anio?: string, temporada?: string): Observable<M01DashboardResponse> {
+  getM01Dashboard(horizonte = 52, anio?: string, temporada?: string, especiePadre?: string): Observable<M01DashboardResponse> {
     const params = new URLSearchParams({
       horizonte: String(horizonte),
       sede_id: this.sedeId(),
     });
     if (anio) params.set('anio', anio);
     if (temporada) params.set('temporada', temporada);
+    if (especiePadre) params.set('especie_padre', especiePadre);
     return this.cachedGet<M01DashboardResponse>(
       `${this.baseUrl}/m01/dashboard?${params.toString()}`
     );
@@ -850,5 +851,22 @@ export class SopApiService {
     return this.http.get(`${this.baseUrl}/campo/mipe/almacen/export${q}`, {
       responseType: 'blob',
     });
+  }
+
+  getTemporadasFlor(especiePadre = ''): Observable<any> {
+    const q = especiePadre ? `?especie_padre=${encodeURIComponent(especiePadre)}` : '';
+    return this.http.get<any>(`${this.baseUrl}/parametrizacion/temporadas${q}`);
+  }
+
+  guardarTemporadaFlor(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/temporadas`, payload).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  eliminarTemporadaFlor(id: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/parametrizacion/temporadas/${id}`).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
   }
 }

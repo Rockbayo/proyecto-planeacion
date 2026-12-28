@@ -134,33 +134,30 @@ def sumar_semanas_iso(sem_str: str, n_semanas: int = 3) -> str:
     except ValueError:
         return ""
 
-def cargar_temporadas_config() -> list[dict]:
-    """Carga las ventanas oficiales de temporada desde la configuración SQLite SSOT."""
+def cargar_temporadas_config(especie_padre: Optional[str] = None, db=None) -> list[dict]:
+    """Carga las ventanas oficiales de temporada desde SQLite SSOT, resueltas por especie_padre (sin fallback quemado)."""
     try:
         from app.core.config_provider import get_config
-        cfg = get_config()
-        temps = cfg.get_temporadas() if cfg else []
-        if temps:
-            return temps
+        cfg = get_config(db) if db is not None else get_config()
+        temps = cfg.get_temporadas(especie_padre=especie_padre, db=db) if cfg else []
+        return temps or []
     except Exception as exc_tmp:
         logger.warning(f"Error cargando temporadas desde config_provider: {exc_tmp}")
-    return [
-        {"Temporada": "Fall", "Semana Inicio": 202632, "Semana Fin": 202646},
-        {"Temporada": "Navidad", "Semana Inicio": 202648, "Semana Fin": 202650},
-        {"Temporada": "San valentin", "Semana Inicio": 202703, "Semana Fin": 202705},
-        {"Temporada": "Madres", "Semana Inicio": 202716, "Semana Fin": 202718},
-        {"Temporada": "Summer", "Semana Inicio": 202719, "Semana Fin": 202731}
-    ]
+    return []
 
-def clasificar_temporada_semana(sem_int: int) -> str:
-    """Asigna la temporada comercial según las ventanas oficiales de la empresa."""
-    seasons = cargar_temporadas_config()
+
+def clasificar_temporada_semana(sem_int: int, especie_padre: Optional[str] = None, db=None) -> str:
+    """Asigna la temporada comercial según las ventanas oficiales de la especie_padre/sede.
+    Si no hay temporadas configuradas, retorna '' (sin banda comercial)."""
+    seasons = cargar_temporadas_config(especie_padre=especie_padre, db=db)
+    if not seasons:
+        return ""
     for s in seasons:
-        ini = s.get("Semana Inicio", 0)
-        fin = s.get("Semana Fin", 0)
+        ini = int(s.get("Semana Inicio", 0) or 0)
+        fin = int(s.get("Semana Fin", 0) or 0)
         if ini <= sem_int <= fin:
             return s.get("Temporada", "Regular")
-        
+
         # Validación de módulo 100 por año
         w_ini = ini % 100 if ini > 100 else ini
         w_fin = fin % 100 if fin > 100 else fin

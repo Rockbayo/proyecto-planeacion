@@ -105,18 +105,16 @@ SPLIT_SABADO_DEFAULT = {
 }
 
 
-def cargar_config_temporadas(db: Any = None) -> List[Dict[str, Any]]:
-    """Carga la configuración oficial de temporadas desde la base de datos SQLite (SSOT)."""
+def cargar_config_temporadas(db: Any = None, especie_padre: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Carga la configuración oficial de temporadas desde la base de datos SQLite (sin fallback quemado)."""
     try:
         from app.core.config_provider import get_config
         cfg = get_config(db)
-        temps = cfg.get_temporadas()
-        if temps:
-            return temps
+        temps = cfg.get_temporadas(especie_padre=especie_padre, db=db)
+        return temps or []
     except Exception as e:
         logger.warning(f"Error cargando temporadas desde SQLite: {e}")
-
-    return [dict(item) for item in DEFAULT_TEMPORADAS]
+    return []
 
 
 DEFAULT_TEMPORADAS: List[Dict[str, Any]] = [

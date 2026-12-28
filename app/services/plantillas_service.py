@@ -266,7 +266,7 @@ def importar_estructura_excel(content: bytes, db: Session, sede_codigo: str = "C
 
 def obtener_salud_onboarding(db: Session, sede_codigo: str = "CH") -> dict:
     """Evalúa el nivel de preparación de una finca para ejecutar su primer Balance S&OP."""
-    from app.models.config_models import EspecieCultivoConfig, SedeConfig
+    from app.models.config_models import EspecieCultivoConfig, SedeConfig, TemporadaFlorConfig
     from app.models.models import (
         CapacidadBloque,
         DistribucionMVA,
@@ -285,22 +285,46 @@ def obtener_salud_onboarding(db: Session, sede_codigo: str = "CH") -> dict:
     vars_cnt = db.query(Variedad).count()
     siembras_cnt = db.query(Siembra).count()
     presupuesto_cnt = db.query(PresupuestoProduccion).count()
-    temporadas = sorted({
+    TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
+    temps_flor = sorted({
+        str(r[0]).strip()
+        for r in db.query(TemporadaFlorConfig.temporada).filter(TemporadaFlorConfig.activa == True).distinct().all()
+        if r[0] and str(r[0]).strip()
+    })
+    temporadas = sorted(set(temps_flor) | {
         str(r[0]).strip()
         for r in db.query(DistribucionMVA.temporada).distinct().all()
         if r[0] and str(r[0]).strip()
     })
 
-    lat = float(getattr(sede, "latitud", 0.0) or 0.0) if sede else 0.0
-    lon = float(getattr(sede, "longitud", 0.0) or 0.0) if sede else 0.0
-    clima_ok = (lat != 0.0 and lon != 0.0)
+    lat = getattr(sede, "latitud", None) if sede else None
+    lon = getattr(sede, "longitud", None) if sede else None
+    clima_ok = (lat is not None and lon is not None and float(lat) != 0.0 and float(lon) != 0.0)
+    metas_ok = bool(
+        sede
+        and getattr(sede, "meta_tallos_m2_anual", None) is not None
+        and getattr(sede, "ocupacion_min_optima_pct", None) is not None
+        and getattr(sede, "ocupacion_max_optima_pct", None) is not None
+    )
 
     checks = [
         {
             "key": "identidad",
             "label": "Identidad & Clima Satelital (Open-Meteo)",
             "ok": bool(sede and clima_ok),
-            "detalle": f"{sede.codigo} · {sede.municipio_ciudad} ({lat:.2f}, {lon:.2f})" if sede else "Sin sede",
+            "detalle": f"{sede.codigo} · {sede.municipio_ciudad} ({float(lat):.2f}, {float(lon):.2f})" if (sede and clima_ok) else "Coordenadas climáticas pendientes",
+        },
+        {
+            "key": "metas",
+            "label": "Metas de Productividad & Rangos de Ocupación",
+            "ok": metas_ok,
+            "detalle": f"Meta {sede.meta_tallos_m2_anual} t/m² · Ocupación {sede.ocupacion_min_optima_pct}-{sede.ocupacion_max_optima_pct}%" if metas_ok else "Pendiente parametrizar metas y rangos óptimos",
+        },
+        {
+            "key": "temporadas",
+            "label": "Temporadas Comerciales por Flor Padre",
+            "ok": len(temps_flor) > 0,
+            "detalle": f"{len(temps_flor)} temporada(s) configurada(s)" if temps_flor else "Sin temporadas configuradas",
         },
         {
             "key": "cultivos",

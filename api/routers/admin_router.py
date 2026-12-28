@@ -134,31 +134,41 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
             "wape_pct": float(c.wape_pct) if c.wape_pct is not None else None,
         })
 
+    is_ch = str(s0.codigo or "").strip().upper() == "CH"
+    def _num_or_none(val, ch_default: float | None = None, as_int: bool = False):
+        if val is not None:
+            return int(val) if as_int else float(val)
+        if is_ch and ch_default is not None:
+            return int(ch_default) if as_int else float(ch_default)
+        return None
+
     sede_dict = {
         "codigo": s0.codigo,
         "nombre": s0.nombre,
         "finca_grupo": str(getattr(s0, "finca_grupo", "Principal") or "Principal"),
         "tipo_cultivo": str(getattr(s0, "tipo_cultivo", "ciclo_corto") or "ciclo_corto"),
-        "camas_comerciales_actual": float(s0.camas_comerciales_actual or 1168),
-        "camas_comerciales_reducida": float(s0.camas_comerciales_reducida or 1128),
-        "camas_inv": float(s0.camas_inv or 48),
-        "semana_corte_reduccion": int(s0.semana_corte_reduccion or 202648),
-        "camas_reducidas": float(s0.camas_reducidas or 48),
-        "naves_reducidas": int(s0.naves_reducidas or 6),
-        "area_productiva_actual_m2": float(s0.area_productiva_actual_m2 or 64878),
-        "area_productiva_reducida_m2": float(s0.area_productiva_reducida_m2 or 62212),
-        "ancho_cama_m": float(s0.ancho_cama_m or 1.2),
-        "largo_cama_m": float(s0.largo_cama_m or 30.0),
-        "area_neta_cama_m2": float(s0.area_neta_cama_m2 or 36.0),
-        "meta_tallos_m2_anual": float(s0.meta_tallos_m2_anual or 265.0),
-        "plan_tallos_anual_default": float(s0.plan_tallos_anual_default or 15800000),
-        "ciclos_anuales_promedio": float(s0.ciclos_anuales_promedio or 3.5),
-        "ocupacion_min_optima_pct": float(s0.ocupacion_min_optima_pct or 85.0),
-        "ocupacion_max_optima_pct": float(s0.ocupacion_max_optima_pct or 95.0),
-        "capacidad_techo_pct": float(s0.capacidad_techo_pct or 105.0),
-        "municipio_ciudad": s0.municipio_ciudad or "Ciudad Principal",
-        "latitud": float(s0.latitud or 4.86),
-        "longitud": float(s0.longitud or -74.06),
+        "camas_comerciales_actual": float(s0.camas_comerciales_actual if s0.camas_comerciales_actual is not None else (1168 if is_ch else 0)),
+        "camas_comerciales_reducida": float(s0.camas_comerciales_reducida if s0.camas_comerciales_reducida is not None else (1128 if is_ch else 0)),
+        "camas_inv": float(s0.camas_inv if s0.camas_inv is not None else (48 if is_ch else 0)),
+        "semana_corte_reduccion": _num_or_none(s0.semana_corte_reduccion, 202648 if is_ch else None, as_int=True),
+        "camas_reducidas": float(s0.camas_reducidas if s0.camas_reducidas is not None else (48 if is_ch else 0)),
+        "naves_reducidas": int(s0.naves_reducidas if s0.naves_reducidas is not None else (6 if is_ch else 0)),
+        "area_productiva_actual_m2": float(s0.area_productiva_actual_m2 if s0.area_productiva_actual_m2 is not None else (64878 if is_ch else 0)),
+        "area_productiva_reducida_m2": float(s0.area_productiva_reducida_m2 if s0.area_productiva_reducida_m2 is not None else (62212 if is_ch else 0)),
+        "ancho_cama_m": _num_or_none(s0.ancho_cama_m, 1.2 if is_ch else None),
+        "largo_cama_m": _num_or_none(s0.largo_cama_m, 30.0 if is_ch else None),
+        "area_neta_cama_m2": _num_or_none(s0.area_neta_cama_m2, 36.0 if is_ch else None),
+        "meta_tallos_m2_anual": _num_or_none(s0.meta_tallos_m2_anual, 265.0 if is_ch else None),
+        "plan_tallos_anual_default": _num_or_none(s0.plan_tallos_anual_default, 15800000 if is_ch else None),
+        "ciclos_anuales_promedio": _num_or_none(s0.ciclos_anuales_promedio, 3.5 if is_ch else None),
+        "ocupacion_min_optima_pct": _num_or_none(s0.ocupacion_min_optima_pct, 85.0 if is_ch else None),
+        "ocupacion_max_optima_pct": _num_or_none(s0.ocupacion_max_optima_pct, 95.0 if is_ch else None),
+        "capacidad_techo_pct": _num_or_none(s0.capacidad_techo_pct, 105.0 if is_ch else None),
+        "pais": getattr(s0, "pais", "Colombia") or "Colombia",
+        "departamento": getattr(s0, "departamento", "") or "",
+        "municipio_ciudad": s0.municipio_ciudad or ("Ciudad Principal" if is_ch else ""),
+        "latitud": _num_or_none(s0.latitud, 4.86 if is_ch else None),
+        "longitud": _num_or_none(s0.longitud, -74.06 if is_ch else None),
         "timezone": s0.timezone or "America/Bogota",
     }
 
@@ -243,6 +253,30 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
             "activo": bool(getattr(u, "activo", True)),
         })
 
+    from app.models.config_models import TemporadaFlorConfig
+    TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
+    temporadas_flor = [{
+        "id": t.id,
+        "sede_codigo": t.sede_codigo,
+        "especie_padre": t.especie_padre,
+        "temporada": t.temporada,
+        "semana_inicio": int(t.semana_inicio),
+        "semana_fin": int(t.semana_fin),
+        "domingo_activo": bool(t.domingo_activo),
+        "color_hex": t.color_hex or "",
+        "activa": bool(t.activa),
+    } for t in db.query(TemporadaFlorConfig).order_by(TemporadaFlorConfig.especie_padre.asc(), TemporadaFlorConfig.semana_inicio.asc()).all()]
+
+    pendientes_param: list[str] = []
+    if sede_dict["meta_tallos_m2_anual"] is None:
+        pendientes_param.append("Meta productividad (t/m²/año)")
+    if sede_dict["ocupacion_min_optima_pct"] is None or sede_dict["ocupacion_max_optima_pct"] is None:
+        pendientes_param.append("Rangos óptimos de ocupación (%)")
+    if sede_dict["latitud"] is None or sede_dict["longitud"] is None:
+        pendientes_param.append("Coordenadas climáticas (Open-Meteo)")
+    if not temporadas_flor and not gc.get_temporadas():
+        pendientes_param.append("Temporadas comerciales por Flor Padre")
+
     cultivos_activos_list = [c["nombre"] for c in cultivos_list if c.get("activa")]
     payload = _clean_val({
         "brand": brand_dict,
@@ -253,6 +287,8 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         },
         "sede": sede_dict,
         "sedes": sedes,
+        "temporadas_flor": temporadas_flor,
+        "pendientes_parametrizacion": pendientes_param,
         "actor_is_super": actor_is_super,
         "gobernanza": gob_dict,
         "jornadas_laborales": jornadas_list,
@@ -844,11 +880,10 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
         if cluster_db.query(SedeConfig).filter(SedeConfig.codigo == codigo).first():
             raise HTTPException(status_code=400, detail=f"Ya existe una finca con código '{codigo}'")
 
-        base_s = cluster_db.query(SedeConfig).first()
         pais = str(payload.get("pais") or "Colombia").strip() or "Colombia"
         departamento = str(payload.get("departamento") or "").strip()
-        municipio = str(payload.get("municipio_ciudad") or (base_s.municipio_ciudad if base_s else "Ciudad Principal"))
-        tz = str(payload.get("timezone") or (base_s.timezone if base_s else "America/Bogota"))
+        municipio = str(payload.get("municipio_ciudad") or "").strip()
+        tz = str(payload.get("timezone") or "America/Bogota").strip()
         camas_act = _parse_num(payload.get("camas_comerciales_actual", 0), "camas_comerciales_actual")
         area_act = _parse_num(payload.get("area_productiva_actual_m2", 0), "area_productiva_actual_m2")
         lat_raw = payload.get("latitud")
@@ -866,8 +901,13 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
                     lon_raw = g_match.longitud
                 if not departamento:
                     departamento = g_match.departamento
-        lat = _parse_num(lat_raw if lat_raw is not None else (base_s.latitud if base_s else 4.86), "latitud")
-        lon = _parse_num(lon_raw if lon_raw is not None else (base_s.longitud if base_s else -74.06), "longitud")
+        lat = _parse_num(lat_raw, "latitud") if lat_raw is not None else None
+        lon = _parse_num(lon_raw, "longitud") if lon_raw is not None else None
+
+        meta_t = _parse_num(payload["meta_tallos_m2_anual"], "meta_tallos_m2_anual") if payload.get("meta_tallos_m2_anual") is not None else None
+        occ_min = _parse_num(payload["ocupacion_min_optima_pct"], "ocupacion_min_optima_pct") if payload.get("ocupacion_min_optima_pct") is not None else None
+        occ_max = _parse_num(payload["ocupacion_max_optima_pct"], "ocupacion_max_optima_pct") if payload.get("ocupacion_max_optima_pct") is not None else None
+        cap_techo = _parse_num(payload["capacidad_techo_pct"], "capacidad_techo_pct") if payload.get("capacidad_techo_pct") is not None else None
 
         s = SedeConfig(
             codigo=codigo,
@@ -880,8 +920,17 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
             timezone=tz,
             camas_comerciales_actual=camas_act,
             camas_comerciales_reducida=camas_act,
+            camas_inv=0.0,
+            camas_reducidas=0.0,
+            naves_reducidas=0,
             area_productiva_actual_m2=area_act,
             area_productiva_reducida_m2=area_act,
+            meta_tallos_m2_anual=meta_t,
+            plan_tallos_anual_default=None,
+            ciclos_anuales_promedio=None,
+            ocupacion_min_optima_pct=occ_min,
+            ocupacion_max_optima_pct=occ_max,
+            capacidad_techo_pct=cap_techo,
             latitud=lat,
             longitud=lon,
         )
@@ -889,7 +938,7 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
         cluster_db.flush()
         sede_id_new = s.id
 
-    # Inicializar la BD SQLite aislada para la nueva finca
+    # Inicializar la BD SQLite aislada para la nueva finca (sin valores quemados de CH)
     if codigo != "CH":
         with unit_of_work(codigo) as finca_db:
             if not finca_db.query(SedeConfig).filter(SedeConfig.codigo == codigo).first():
@@ -904,8 +953,17 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
                     timezone=tz,
                     camas_comerciales_actual=camas_act,
                     camas_comerciales_reducida=camas_act,
+                    camas_inv=0.0,
+                    camas_reducidas=0.0,
+                    naves_reducidas=0,
                     area_productiva_actual_m2=area_act,
                     area_productiva_reducida_m2=area_act,
+                    meta_tallos_m2_anual=meta_t,
+                    plan_tallos_anual_default=None,
+                    ciclos_anuales_promedio=None,
+                    ocupacion_min_optima_pct=occ_min,
+                    ocupacion_max_optima_pct=occ_max,
+                    capacidad_techo_pct=cap_techo,
                     latitud=lat,
                     longitud=lon,
                 ))
@@ -972,6 +1030,83 @@ def post_parametrizacion_mano_obra(payload: dict = Body(...), db: Session = Depe
     db.commit()
     invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), "Actualización Jornadas y Rendimientos")
+    return _clean_val({"ok": True})
+
+
+@router.get("/api/parametrizacion/temporadas")
+def get_parametrizacion_temporadas(especie_padre: Optional[str] = Query(None), db: Session = Depends(get_db)):
+    from app.models.config_models import TemporadaFlorConfig
+    TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
+    q = db.query(TemporadaFlorConfig).filter(TemporadaFlorConfig.activa == True)
+    if especie_padre and especie_padre.strip() and especie_padre.strip().upper() != "ALL":
+        q = q.filter(TemporadaFlorConfig.especie_padre.ilike(especie_padre.strip()))
+    rows = q.order_by(TemporadaFlorConfig.especie_padre.asc(), TemporadaFlorConfig.semana_inicio.asc()).all()
+    return _clean_val({
+        "temporadas": [{
+            "id": t.id,
+            "sede_codigo": t.sede_codigo,
+            "especie_padre": t.especie_padre,
+            "temporada": t.temporada,
+            "semana_inicio": int(t.semana_inicio),
+            "semana_fin": int(t.semana_fin),
+            "domingo_activo": bool(t.domingo_activo),
+            "color_hex": t.color_hex or "",
+        } for t in rows],
+    })
+
+
+@router.post("/api/parametrizacion/temporadas")
+def post_parametrizacion_temporadas(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.models.config_models import TemporadaFlorConfig
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.core.database import get_active_sede_id
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
+    tid = payload.get("id")
+    especie_padre = str(payload.get("especie_padre") or "*").strip() or "*"
+    temporada = str(payload.get("temporada") or "").strip()
+    if not temporada:
+        raise HTTPException(status_code=400, detail="Nombre de temporada requerido")
+    sem_ini = _parse_num(payload.get("semana_inicio"), "semana_inicio", as_int=True)
+    sem_fin = _parse_num(payload.get("semana_fin"), "semana_fin", as_int=True)
+    dom_act = bool(payload.get("domingo_activo", False))
+    color_hex = str(payload.get("color_hex") or "").strip() or None
+    sede_cod = get_active_sede_id()
+
+    t = db.query(TemporadaFlorConfig).filter(TemporadaFlorConfig.id == int(tid)).first() if tid else None
+    if not t:
+        t = TemporadaFlorConfig(sede_codigo=sede_cod)
+        db.add(t)
+    t.especie_padre = especie_padre
+    t.temporada = temporada
+    t.semana_inicio = sem_ini
+    t.semana_fin = sem_fin
+    t.domingo_activo = dom_act
+    t.color_hex = color_hex
+    t.activa = True
+    db.commit()
+    invalidate_all_sop_caches()
+    registrar_evento_auditoria(db, *_current_actor(), f"Temporada '{temporada}' ({especie_padre}: {sem_ini}-{sem_fin})")
+    return _clean_val({"ok": True, "id": t.id})
+
+
+@router.delete("/api/parametrizacion/temporadas/{temp_id}")
+def delete_parametrizacion_temporadas(temp_id: int, db: Session = Depends(get_db)):
+    from app.models.config_models import TemporadaFlorConfig
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
+    t = db.query(TemporadaFlorConfig).filter(TemporadaFlorConfig.id == int(temp_id)).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Temporada no encontrada")
+    nom = t.temporada
+    esp = t.especie_padre
+    db.delete(t)
+    db.commit()
+    invalidate_all_sop_caches()
+    registrar_evento_auditoria(db, *_current_actor(), f"Eliminación temporada '{nom}' ({esp})")
     return _clean_val({"ok": True})
 
 
