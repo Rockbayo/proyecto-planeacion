@@ -20,9 +20,9 @@
    gh run list --workflow=android-apk.yml --limit 1
    gh run watch <RUN_ID> --exit-status
    ```
-4. Descargar el artefacto `terraplan-campo-debug-apk` (`app-debug.apk`) directo a Descargas:
+4. Descargar el artefacto `terraplan-campo-debug-apk` (`app-debug.apk`) directo a la carpeta oficial `C:\Users\ingor\TerraPlan\apk`:
    ```powershell
-   gh run download <RUN_ID> -n terraplan-campo-debug-apk -D "$HOME\Downloads\terraplan-campo-debug-apk"
+   gh run download <RUN_ID> -n terraplan-campo-debug-apk -D "C:\Users\ingor\TerraPlan\apk"
    ```
 5. **Seguridad y conexión de la APK:**
    - En plataforma nativa Capacitor (`isNativeApk`), **cualquier usuario (incluyendo Super Admin)** queda restringido exclusivamente a `/movil`.
