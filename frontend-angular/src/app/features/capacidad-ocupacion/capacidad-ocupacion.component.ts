@@ -266,20 +266,22 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <p class="card-sub">Rollo térmico 203 DPI (9,5 × 5,5 cm · Zebra / TSC 2410) · {{ fmtInt(cedulasTotales().lotes) }} lotes filtrados · {{ fmtInt(cedulasTotales().plantas) }} plantas</p>
               </div>
               <div class="head-tools">
-                <input
-                  type="text"
-                  class="apex-input"
-                  style="width: 185px;"
-                  placeholder="Buscar cama o código..."
-                  aria-label="Buscar cama o código"
-                  [ngModel]="cedQ()"
-                  (ngModelChange)="cedQ.set($event); cargarCedulas()" />
                 <div class="flt-pop-wrap" appClickOutside (appClickOutside)="cedFiltrosOpen.set(false)">
                   <button type="button" class="apex-btn" (click)="cedFiltrosOpen.set(!cedFiltrosOpen())">
                     Filtros @if (cedFiltrosCount() > 0) { <span class="flt-badge">{{ cedFiltrosCount() }}</span> } ▾
                   </button>
                   @if (cedFiltrosOpen()) {
                     <div class="flt-pop">
+                      <label class="flt-fld">
+                        <span>Buscar cama o código</span>
+                        <input
+                          type="text"
+                          class="apex-input"
+                          placeholder="Ej. 063 B o Alma..."
+                          aria-label="Buscar cama o código"
+                          [ngModel]="cedQ()"
+                          (ngModelChange)="cedQ.set($event); cargarCedulas()" />
+                      </label>
                       <label class="flt-fld">
                         <span>Desde siembra</span>
                         <input type="date" class="apex-input" [ngModel]="cedFechaDesde()" (ngModelChange)="cedFechaDesde.set($event); cargarCedulas()" />
@@ -310,10 +312,9 @@ import { ToastService } from '../../shared/toast/toast.service';
                     </div>
                   }
                 </div>
-                @if (cedFiltrosCount() > 0 || cedQ()) {
+                @if (cedFiltrosCount() > 0) {
                   <button type="button" class="filter-clear-pill" title="Limpiar filtros" aria-label="Limpiar filtros" (click)="limpiarFiltrosCedulas()">✕</button>
                 }
-                <button type="button" class="apex-btn" [disabled]="!(cedulasData()?.total)" (click)="exportCedulasCsv()">Exportar CSV</button>
                 <button
                   type="button"
                   class="apex-btn soft-primary"
@@ -377,9 +378,11 @@ import { ToastService } from '../../shared/toast/toast.service';
           title="Visor de Cédulas de Cama (9,5 × 5,5 cm)"
           [subtitle]="fmtInt(cedulasData()?.total || 0) + ' etiquetas calibradas 9,5 × 5,5 cm (Zebra / TSC 2410 · 203 DPI)'"
           [printPrimary]="true"
+          [showCsv]="true"
           [loading]="pdfLoading()"
           (printed)="imprimirVisor()"
           (downloaded)="descargarDesdeVisor()"
+          (csvExported)="exportCedulasCsv()"
           (closed)="cerrarVisor()">
           <div class="cedulas-grid-preview">
             @for (c of cedulasData()?.cedulas || []; track c['id']) {
@@ -1042,6 +1045,7 @@ export class CapacidadOcupacionComponent implements OnInit {
   readonly cedFiltrosOpen = signal(false);
   readonly cedFiltrosCount = computed(() => {
     let n = 0;
+    if (this.cedQ().trim()) n++;
     if (this.cedFechaDesde()) n++;
     if (this.cedFechaHasta()) n++;
     if (this.cedBloque()) n++;

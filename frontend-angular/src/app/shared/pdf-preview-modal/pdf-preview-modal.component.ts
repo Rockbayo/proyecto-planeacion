@@ -24,6 +24,9 @@ import { ChangeDetectionStrategy, Component, EventEmitter, HostListener, Input, 
                   {{ loading ? 'Generando PDF...' : downloadLabel }}
                 </button>
               }
+              @if (showCsv) {
+                <button type="button" class="apex-btn" (click)="csvExported.emit()">Exportar CSV</button>
+              }
               <button type="button" class="apex-btn" (click)="closed.emit()">Cerrar</button>
             </div>
           </div>
@@ -72,12 +75,14 @@ export class PdfPreviewModalComponent {
   @Input() maxWidth = '1020px';
   @Input() showPrint = true;
   @Input() showDownload = true;
+  @Input() showCsv = false;
   @Input() printPrimary = false;
   @Input() loading = false;
   @Input() downloadLabel = 'Descargar PDF';
 
   @Output() printed = new EventEmitter<void>();
   @Output() downloaded = new EventEmitter<void>();
+  @Output() csvExported = new EventEmitter<void>();
   @Output() closed = new EventEmitter<void>();
 
   @HostListener('document:keydown.escape')
