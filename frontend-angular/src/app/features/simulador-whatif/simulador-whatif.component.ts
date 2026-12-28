@@ -19,25 +19,36 @@ import { ToastService } from '../../shared/toast/toast.service';
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent, IbcsChartWrapperComponent],
   template: `
     <div class="sim-page">
+      <div class="apex-card sim-topbar">
+        <div class="sim-modes" role="tablist" aria-label="Tipo de Escenario What-If">
+          <button type="button" class="mode-pill" [class.active]="tipoEscenario() === 'clima_capacidad'" (click)="cambiarEscenario('clima_capacidad')">Clima &amp; Demanda</button>
+          <button type="button" class="mode-pill" [class.active]="tipoEscenario() === 'contingencia_mva'" (click)="cambiarEscenario('contingencia_mva')">Contingencia MVA</button>
+          <button type="button" class="mode-pill" [class.active]="tipoEscenario() === 'arranque_fitosanitario'" (click)="cambiarEscenario('arranque_fitosanitario')">Arranque / Fito</button>
+          @if (!contextoSede()?.es_perenne) {
+            <button type="button" class="mode-pill" [class.active]="tipoEscenario() === 'no_siembra_tramo2'" (click)="cambiarEscenario('no_siembra_tramo2')">No Siembra T2</button>
+          }
+        </div>
+        <div class="sim-top-tools">
+          @if (contextoSede(); as ctx) {
+            <span class="tramo-pill">{{ ctx.num_tramos }} Tramos · {{ ctx.es_perenne ? 'Perenne' : 'Ciclo Corto' }}</span>
+          }
+          <label class="hz-inline">
+            <span>Horizonte</span>
+            <select [(ngModel)]="horizonte" (ngModelChange)="simular()">
+              <option [ngValue]="13">13 sem</option>
+              <option [ngValue]="24">24 sem</option>
+              <option [ngValue]="36">36 sem</option>
+              <option [ngValue]="52">52 sem</option>
+            </select>
+          </label>
+          <button type="button" class="apex-btn" (click)="resetEscenario()">Restablecer</button>
+        </div>
+      </div>
+
       <div class="sim-layout">
           <aside class="apex-card sim-controls">
             <div class="ctrl-head">
-              <div class="ctrl-title-row">
-                <h3>Tipo de Escenario</h3>
-                @if (contextoSede(); as ctx) {
-                  <span class="tramo-pill">{{ ctx.num_tramos }} Tramos · {{ ctx.es_perenne ? 'Perenne' : 'Ciclo Corto' }}</span>
-                }
-              </div>
-              <button type="button" class="apex-btn" (click)="resetEscenario()">Restablecer</button>
-            </div>
-
-            <div class="mode-seg" [class.four-cols]="!contextoSede()?.es_perenne" role="tablist" aria-label="Tipo de Escenario What-If">
-              <button type="button" [class.active]="tipoEscenario() === 'clima_capacidad'" (click)="cambiarEscenario('clima_capacidad')">Clima &amp; Demanda</button>
-              <button type="button" [class.active]="tipoEscenario() === 'contingencia_mva'" (click)="cambiarEscenario('contingencia_mva')">Contingencia MVA</button>
-              <button type="button" [class.active]="tipoEscenario() === 'arranque_fitosanitario'" (click)="cambiarEscenario('arranque_fitosanitario')">Arranque / Fito</button>
-              @if (!contextoSede()?.es_perenne) {
-                <button type="button" [class.active]="tipoEscenario() === 'no_siembra_tramo2'" (click)="cambiarEscenario('no_siembra_tramo2')">No Siembra T2</button>
-              }
+              <h3>Parámetros del Escenario</h3>
             </div>
 
             @if (tipoEscenario() === 'clima_capacidad') {
@@ -270,16 +281,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <small>Si camas es 0, calcula camas liberadas desde los esquejes.</small>
               </label>
             }
-
-            <label class="ctrl-fld">
-              <div class="ctrl-lbl"><span>Horizonte</span><strong>{{ horizonte }} sem</strong></div>
-              <select [(ngModel)]="horizonte" (ngModelChange)="simular()">
-                <option [ngValue]="13">13 semanas (Corto Plazo)</option>
-                <option [ngValue]="24">24 semanas (Mediano Plazo)</option>
-                <option [ngValue]="36">36 semanas</option>
-                <option [ngValue]="52">52 semanas (Anual)</option>
-              </select>
-            </label>
           </aside>
 
           <div class="sim-results">
@@ -294,23 +295,45 @@ import { ToastService } from '../../shared/toast/toast.service';
                   [delta]="(d.kpis.delta_tallos >= 0 ? '+' : '') + fmtInt(d.kpis.delta_tallos) + ' (' + d.kpis.delta_pct + '%)'"
                   [status]="d.kpis.delta_tallos >= 0 ? 'optimal' : 'warning'" />
                 <app-kpi-card
-                  label="Cobertura Global vs. Meta"
+                  label="Cobertura vs. Meta"
                   [value]="fmtDec1(d.kpis.cobertura_simulada_pct) + '%'"
                   [delta]="'Base: ' + fmtDec1(d.kpis.cobertura_base_pct) + '%'"
                   [status]="d.kpis.cobertura_simulada_pct >= 95 && d.kpis.cobertura_simulada_pct <= 110 ? 'optimal' : 'warning'" />
-                <app-kpi-card
-                  label="Ocupación Pico Requerida"
-                  [value]="fmtDec1(d.kpis.ocupacion_requerida_pico_pct || 0) + '%'"
-                  [delta]="d.kpis.alerta_sobrecapacidad ? ('Sobrecapacidad: ' + d.kpis.semanas_sobrecapacidad + ' sem.') : (fmtDec1(d.kpis.camas_requeridas_pico || 0) + ' / ' + fmtInt(d.kpis.capacidad_instalada_camas || 0) + ' camas')"
-                  [status]="d.kpis.alerta_sobrecapacidad ? 'critical' : 'optimal'" />
+
+                @if (tipoEscenario() === 'arranque_fitosanitario' && d.arranque_resumen; as ar) {
+                  <app-kpi-card
+                    label="Camas Liberadas"
+                    [value]="fmtDec1(ar.camas_liberadas || 0)"
+                    [delta]="'-' + fmtInt(ar.recorte_t1_tallos || 0) + ' tallos · ' + (ar.semana_arranque || 'T1')"
+                    [status]="(ar.camas_liberadas || 0) > 0 ? 'warning' : 'neutral'" />
+                } @else if (tipoEscenario() === 'no_siembra_tramo2' && d.no_siembra_resumen) {
+                  <app-kpi-card
+                    label="Camas Liberadas (T2)"
+                    [value]="fmtDec1(d.no_siembra_resumen.camas_liberadas || 0)"
+                    [delta]="'-' + fmtInt(d.no_siembra_resumen.impacto_tallos || 0) + ' t · ' + fmtInt(d.no_siembra_resumen.esquejes_descartados || 0) + ' esq.'"
+                    [status]="(d.no_siembra_resumen.camas_liberadas || 0) > 0 ? 'warning' : 'neutral'" />
+                } @else if (tipoEscenario() === 'contingencia_mva' && d.comparativo_tecnico) {
+                  <app-kpi-card
+                    label="Impacto Técnico MVA"
+                    [value]="(d.comparativo_tecnico.delta_dias_ciclo > 0 ? '+' : '') + d.comparativo_tecnico.delta_dias_ciclo + ' d ciclo'"
+                    [delta]="'Δ Camas: ' + (d.impacto_sop?.delta_camas_requeridas ?? 0)"
+                    [status]="d.comparativo_tecnico.delta_dias_ciclo <= 0 ? 'optimal' : 'warning'" />
+                } @else {
+                  <app-kpi-card
+                    label="Ocupación Pico Requerida"
+                    [value]="fmtDec1(d.kpis.ocupacion_requerida_pico_pct || 0) + '%'"
+                    [delta]="d.kpis.alerta_sobrecapacidad ? ('Sobrecapacidad: ' + d.kpis.semanas_sobrecapacidad + ' sem.') : (fmtDec1(d.kpis.camas_requeridas_pico || 0) + ' / ' + fmtInt(d.kpis.capacidad_instalada_camas || 0) + ' camas')"
+                    [status]="d.kpis.alerta_sobrecapacidad ? 'critical' : 'optimal'" />
+                }
+
                 <app-kpi-card
                   label="Brecha Neta Simulada"
                   [value]="(d.kpis.brecha_simulada >= 0 ? '+' : '') + fmtInt(d.kpis.brecha_simulada)"
-                  [delta]="'Banda: ' + d.kpis.semanas_en_banda_simulada + '/' + d.kpis.semanas_totales + ' sem.'"
+                  [delta]="'En banda: ' + d.kpis.semanas_en_banda_simulada + '/' + d.kpis.semanas_totales + ' sem.'"
                   [status]="d.kpis.brecha_simulada >= 0 ? 'optimal' : 'critical'" />
               </div>
 
-              @if (d.kpis.alerta_sobrecapacidad) {
+              @if (tipoEscenario() === 'clima_capacidad' && d.kpis.alerta_sobrecapacidad) {
                 <div class="apex-card overcap-alert">
                   <strong>Alerta de Sobrecapacidad (&gt;100%):</strong>
                   <span>La meta simulada exige hasta <b>{{ fmtDec1(d.kpis.ocupacion_requerida_pico_pct) }}%</b> ({{ fmtDec1(d.kpis.camas_requeridas_pico) }} camas vs. {{ fmtInt(d.kpis.capacidad_instalada_camas) }} instaladas) durante {{ d.kpis.semanas_sobrecapacidad }} semana(s).</span>
@@ -411,15 +434,18 @@ import { ToastService } from '../../shared/toast/toast.service';
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
     .sim-page { display: flex; flex-direction: column; gap: 10px; flex: 1 1 0%; min-height: 0; }
+    .sim-topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; flex-shrink: 0; }
+    .sim-modes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .mode-pill { border: 1px solid var(--border-subtle); background: var(--bg-subtle); color: var(--text-secondary); padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 140ms ease; }
+    .mode-pill.active { background: var(--tp-brand-primary); border-color: var(--tp-brand-primary); color: #ffffff; }
+    .sim-top-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .hz-inline { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary);
+      select { border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: 6px; padding: 5px 8px; font-size: 12px; }
+    }
     .tramo-pill { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); color: var(--text-secondary); }
-    .sim-layout { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 12px; align-items: stretch; flex: 1 1 0%; min-height: 0; }
+    .sim-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; align-items: stretch; flex: 1 1 0%; min-height: 0; }
     .sim-controls { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 100%; }
-    .ctrl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; h3 { margin: 0; font-size: 13.5px; font-weight: 700; } }
-    .ctrl-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .mode-seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--border-subtle); border-radius: 7px; overflow: hidden; background: var(--bg-subtle); flex-shrink: 0; }
-    .mode-seg.four-cols { grid-template-columns: repeat(4, 1fr); }
-    .mode-seg button { border: 0; background: transparent; padding: 6px 3px; font-size: 10px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
-    .mode-seg button.active { background: var(--tp-brand-primary); color: #ffffff; }
+    .ctrl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; h3 { margin: 0; font-size: 13px; font-weight: 700; } }
     .ctrl-fld {
       display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary);
       small { font-size: 11px; color: var(--text-muted); line-height: 1.3; }
