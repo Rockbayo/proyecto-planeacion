@@ -12,13 +12,14 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
 import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-preview-modal.component';
+import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-capacidad-ocupacion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent, PdfPreviewModalComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent, PdfPreviewModalComponent, ClickOutsideDirective],
   template: `
 
     @if (data(); as d) {
@@ -246,10 +247,57 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card cedulas-card">
             <div class="cat-head u-mb-8">
               <div>
-                <h3 class="card-title">Emisión de Cédulas de Cama (100×55 mm)</h3>
+                <h3 class="card-title">Emisión de Cédulas de Cama (9,5 × 5,5 cm)</h3>
                 <p class="card-sub">Rollo térmico 203 DPI (9,5 × 5,5 cm · Zebra / TSC 2410) · {{ fmtInt(cedulasTotales().lotes) }} lotes filtrados · {{ fmtInt(cedulasTotales().plantas) }} plantas</p>
               </div>
               <div class="head-tools">
+                <input
+                  type="text"
+                  class="apex-input"
+                  style="width: 185px;"
+                  placeholder="Buscar cama o código..."
+                  aria-label="Buscar cama o código"
+                  [ngModel]="cedQ()"
+                  (ngModelChange)="cedQ.set($event); cargarCedulas()" />
+                <div class="flt-pop-wrap" appClickOutside (appClickOutside)="cedFiltrosOpen.set(false)">
+                  <button type="button" class="apex-btn" (click)="cedFiltrosOpen.set(!cedFiltrosOpen())">
+                    Filtros @if (cedFiltrosCount() > 0) { <span class="flt-badge">{{ cedFiltrosCount() }}</span> } ▾
+                  </button>
+                  @if (cedFiltrosOpen()) {
+                    <div class="flt-pop">
+                      <label class="flt-fld">
+                        <span>Desde siembra</span>
+                        <input type="date" class="apex-input" [ngModel]="cedFechaDesde()" (ngModelChange)="cedFechaDesde.set($event); cargarCedulas()" />
+                      </label>
+                      <label class="flt-fld">
+                        <span>Hasta siembra</span>
+                        <input type="date" class="apex-input" [ngModel]="cedFechaHasta()" (ngModelChange)="cedFechaHasta.set($event); cargarCedulas()" />
+                      </label>
+                      <label class="flt-fld">
+                        <span>Bloque</span>
+                        <select class="apex-select" [ngModel]="cedBloque()" (ngModelChange)="cedBloque.set($event); cargarCedulas()">
+                          <option value="">Todos los bloques</option>
+                          @for (b of cedulasData()?.bloques || []; track b) {
+                            <option [value]="b">Bloque {{ b }}</option>
+                          }
+                        </select>
+                      </label>
+                      <label class="flt-fld">
+                        <span>Variedad</span>
+                        <select class="apex-select" [ngModel]="cedVariedad()" (ngModelChange)="cedVariedad.set($event); cargarCedulas()">
+                          <option value="">Todas las variedades</option>
+                          @for (v of cedulasData()?.variedades || []; track v) {
+                            <option [value]="v">{{ v }}</option>
+                          }
+                        </select>
+                      </label>
+                      <button type="button" class="apex-btn" (click)="usarUltimaSiembra(); cedFiltrosOpen.set(false)">Última Siembra (7d)</button>
+                    </div>
+                  }
+                </div>
+                @if (cedFiltrosCount() > 0 || cedQ()) {
+                  <button type="button" class="filter-clear-pill" title="Limpiar filtros" aria-label="Limpiar filtros" (click)="limpiarFiltrosCedulas()">✕</button>
+                }
                 <button type="button" class="apex-btn" [disabled]="!(cedulasData()?.total)" (click)="exportCedulasCsv()">Exportar CSV</button>
                 <button
                   type="button"
@@ -259,42 +307,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                   Vista Previa / Imprimir ({{ fmtInt(cedulasData()?.total || 0) }})
                 </button>
               </div>
-            </div>
-
-            <div class="head-tools" style="flex-wrap: wrap; margin-bottom: 10px; gap: 6px;">
-              <input
-                type="date"
-                class="apex-input"
-                title="Fecha siembra desde"
-                [ngModel]="cedFechaDesde()"
-                (ngModelChange)="cedFechaDesde.set($event); cargarCedulas()" />
-              <input
-                type="date"
-                class="apex-input"
-                title="Fecha siembra hasta"
-                [ngModel]="cedFechaHasta()"
-                (ngModelChange)="cedFechaHasta.set($event); cargarCedulas()" />
-              <button type="button" class="apex-btn" (click)="usarUltimaSiembra()">Última Siembra (7d)</button>
-              <button type="button" class="apex-btn" (click)="limpiarFiltrosCedulas()">Ver Todos</button>
-              <select class="apex-select" aria-label="Filtrar cédulas por bloque" [ngModel]="cedBloque()" (ngModelChange)="cedBloque.set($event); cargarCedulas()">
-                <option value="">Todos los bloques</option>
-                @for (b of cedulasData()?.bloques || []; track b) {
-                  <option [value]="b">Bloque {{ b }}</option>
-                }
-              </select>
-              <select class="apex-select" aria-label="Filtrar cédulas por variedad" [ngModel]="cedVariedad()" (ngModelChange)="cedVariedad.set($event); cargarCedulas()">
-                <option value="">Todas las variedades</option>
-                @for (v of cedulasData()?.variedades || []; track v) {
-                  <option [value]="v">{{ v }}</option>
-                }
-              </select>
-              <input
-                type="text"
-                class="apex-input"
-                placeholder="Buscar cama o código..."
-                aria-label="Buscar cama o código"
-                [ngModel]="cedQ()"
-                (ngModelChange)="cedQ.set($event); cargarCedulas()" />
             </div>
 
             @if (cedulasData(); as cd) {
@@ -347,8 +359,8 @@ import { ToastService } from '../../shared/toast/toast.service';
 
         <app-pdf-preview-modal
           [open]="visorAbierto()"
-          title="Visor de Cédulas de Cama (100×55 mm)"
-          [subtitle]="fmtInt(cedulasData()?.total || 0) + ' etiquetas listas para impresión en rollo térmico (203 DPI)'"
+          title="Visor de Cédulas de Cama (9,5 × 5,5 cm)"
+          [subtitle]="fmtInt(cedulasData()?.total || 0) + ' etiquetas calibradas 9,5 × 5,5 cm (Zebra / TSC 2410 · 203 DPI)'"
           [printPrimary]="true"
           [loading]="pdfLoading()"
           (printed)="imprimirVisor()"
@@ -1006,44 +1018,61 @@ export class CapacidadOcupacionComponent implements OnInit {
     return this.sanitizer.bypassSecurityTrustHtml(html || '');
   }
 
+  readonly cedFiltrosOpen = signal(false);
+  readonly cedFiltrosCount = computed(() => {
+    let n = 0;
+    if (this.cedFechaDesde()) n++;
+    if (this.cedFechaHasta()) n++;
+    if (this.cedBloque()) n++;
+    if (this.cedVariedad()) n++;
+    return n;
+  });
+
   abrirVisorCedulas(): void {
     this.visorAbierto.set(true);
   }
 
   imprimirVisor(): void {
-    const cards = (this.cedulasData()?.cedulas || [])
-      .map((c: any) => `<div class="page-lbl">${c.html_card || ''}</div>`)
-      .join('');
-    if (!cards) return;
-    const html = `<!doctype html><html><head><title>Cédulas 100x55 mm</title><style>
-      @page { size: 100mm 55mm; margin: 1mm; }
-      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; background: #fff; }
-      .page-lbl { page-break-after: always; display: flex; justify-content: center; }
-    </style></head><body>${cards}</body></html>`;
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc) {
-      iframe.remove();
-      return;
-    }
-    doc.open();
-    doc.write(html);
-    doc.close();
-    setTimeout(() => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } finally {
-        setTimeout(() => iframe.remove(), 1500);
-      }
-    }, 250);
+    if (this.pdfLoading()) return;
+    this.pdfLoading.set(true);
+    this.api.descargarCedulasPdf(
+      this.cedBloque() || undefined,
+      this.cedVariedad() || undefined,
+      this.cedQ() || undefined,
+      this.cedFechaDesde() || undefined,
+      this.cedFechaHasta() || undefined,
+    ).subscribe({
+      next: (blob) => {
+        this.pdfLoading.set(false);
+        const url = URL.createObjectURL(blob);
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        iframe.src = url;
+        iframe.onload = () => {
+          setTimeout(() => {
+            try {
+              iframe.contentWindow?.focus();
+              iframe.contentWindow?.print();
+            } finally {
+              setTimeout(() => {
+                URL.revokeObjectURL(url);
+                iframe.remove();
+              }, 3000);
+            }
+          }, 150);
+        };
+        document.body.appendChild(iframe);
+      },
+      error: () => {
+        this.pdfLoading.set(false);
+        this.toast.error('No se pudo generar el PDF 9,5 × 5,5 cm para imprimir.');
+      },
+    });
   }
 
   descargarDesdeVisor(): void {
