@@ -8,12 +8,13 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MipeProPanelComponent } from './mipe-pro-panel.component';
 
 @Component({
   selector: 'app-campo-suite',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent, MipeProPanelComponent],
   template: `
     <div class="cs-page">
       <div class="apex-card cs-toolbar">
@@ -218,74 +219,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           </div>
         }
       } @else {
-        @if (mipeData(); as mp) {
-          <div class="apex-kpi-grid">
-            <app-kpi-card label="Órdenes Totales" [value]="fmtInt(mp.kpis.total)" delta="MIPE / Aspersión" status="neutral" />
-            <app-kpi-card label="Programadas" [value]="fmtInt(mp.kpis.programadas)" delta="Pendientes" status="warning" />
-            <app-kpi-card label="Aplicadas" [value]="fmtInt(mp.kpis.aplicadas)" delta="Ejecutadas" status="optimal" />
-            <app-kpi-card label="% Cumplimiento" [value]="fmtDec1(mp.kpis.cumplimiento_pct) + '%'" delta="Meta ≥ 90%" [status]="mp.kpis.cumplimiento_pct >= 90 ? 'optimal' : 'warning'" />
-          </div>
-
-          <div class="cs-split">
-            <div class="apex-card">
-              <div class="sec-head"><h3>Nueva Orden de Aspersión / MIPE</h3></div>
-              <div class="touch-grid">
-                <label class="fld"><span>Fecha Programada</span><input type="date" [(ngModel)]="mipeForm.fecha_programada" /></label>
-                <label class="fld">
-                  <span>Bloque *</span>
-                  <select [(ngModel)]="mipeForm.bloque">
-                    @for (b of mp.bloques || ['01']; track b) { <option [value]="b">{{ b }}</option> }
-                  </select>
-                </label>
-                <label class="fld"><span>Objetivo / Plaga *</span><input type="text" placeholder="Ej. Trips, Ácaros, Botrytis" [(ngModel)]="mipeForm.objetivo_plaga" /></label>
-                <label class="fld"><span>Producto / Ingrediente *</span><input type="text" placeholder="Nombre comercial / i.a." [(ngModel)]="mipeForm.producto_ingrediente" /></label>
-                <label class="fld"><span>Dosis / Ha</span><input type="text" placeholder="Ej. 1.5 cc/L" [(ngModel)]="mipeForm.dosis_ha" /></label>
-                <label class="fld"><span>Volumen Agua (L)</span><input type="number" min="0" [(ngModel)]="mipeForm.volumen_agua_l" /></label>
-                <label class="fld span-2"><span>Responsable</span><input type="text" placeholder="Operario o supervisor" [(ngModel)]="mipeForm.responsable" /></label>
-              </div>
-              <div class="act-end">
-                <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="crearMipe()">Programar Aspersión</button>
-              </div>
-            </div>
-
-            <div class="apex-card">
-              <div class="sec-head"><h3>Programa Fitosanitario (MIPE)</h3></div>
-              <div class="apex-table-wrap cs-tbl-wrap">
-                <table class="apex-table compact-tbl">
-                  <thead>
-                    <tr><th>Fecha</th><th>Bloque</th><th>Plaga / Obj.</th><th>Producto</th><th>Dosis</th><th>Estado</th><th>Acciones</th></tr>
-                  </thead>
-                  <tbody>
-                    @for (r of mp.items || []; track r.id) {
-                      <tr>
-                        <td>{{ r.fecha_programada }}</td>
-                        <td><strong>{{ r.bloque }}</strong></td>
-                        <td>{{ r.objetivo_plaga }}</td>
-                        <td>{{ r.producto_ingrediente }}</td>
-                        <td>{{ r.dosis_ha || '-' }}</td>
-                        <td>
-                          <app-status-badge
-                            [label]="r.estado"
-                            [status]="r.estado === 'APLICADA' ? 'optimal' : (r.estado === 'CANCELADA' ? 'neutral' : 'warning')" />
-                        </td>
-                        <td class="act-btns">
-                          @if (r.estado === 'PROGRAMADA') {
-                            <button type="button" class="apex-btn primary" (click)="cambiarEstadoMipe(r.id, 'APLICADA')">Aplicada</button>
-                            <button type="button" class="apex-btn" (click)="cambiarEstadoMipe(r.id, 'CANCELADA')">Cancelar</button>
-                          } @else {
-                            <span>{{ r.fecha_ejecucion || '-' }}</span>
-                          }
-                        </td>
-                      </tr>
-                    } @empty {
-                      <tr><td colspan="7" class="u-empty-cell">Sin órdenes de aspersión programadas.</td></tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        }
+        <app-mipe-pro-panel />
       }
     </div>
   `,

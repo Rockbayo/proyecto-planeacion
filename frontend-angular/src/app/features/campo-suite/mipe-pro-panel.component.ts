@@ -1,0 +1,605 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { SopApiService } from '../../core/services/sop-api.service';
+import { downloadBlob, fmtDec1, fmtInt } from '../../core/utils/formatters';
+import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
+import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
+import { ToastService } from '../../shared/toast/toast.service';
+
+@Component({
+  selector: 'app-mipe-pro-panel',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent],
+  template: `
+    <div class="mp-wrap">
+      <div class="apex-card mp-subbar">
+        <div class="mp-subtabs">
+          <button type="button" class="apex-btn" [class.primary]="sub() === 'tanques'" (click)="irSub('tanques')">Programación &amp; Tanques</button>
+          <button type="button" class="apex-btn" [class.primary]="sub() === 'almacen'" (click)="irSub('almacen')">Orden de Almacén</button>
+          <button type="button" class="apex-btn" [class.primary]="sub() === 'monitoreo'" (click)="irSub('monitoreo')">Monitoreo Semanal</button>
+          <button type="button" class="apex-btn" [class.primary]="sub() === 'catalogo'" (click)="irSub('catalogo')">Catálogo ICA &amp; Rotación</button>
+        </div>
+      </div>
+
+      @if (loading()) {
+        <div class="apex-card mp-loader"><app-sprout-loader size="md" label="Cargando MIPE Pro..." /></div>
+      } @else if (sub() === 'tanques') {
+        @if (mipeBase(); as mb) {
+          <div class="apex-kpi-grid">
+            <app-kpi-card label="Órdenes Totales" [value]="fmtInt(mb.kpis.total)" delta="MIPE Pro" status="neutral" />
+            <app-kpi-card label="Programadas" [value]="fmtInt(mb.kpis.programadas)" delta="Pendientes" status="warning" />
+            <app-kpi-card label="Aplicadas" [value]="fmtInt(mb.kpis.aplicadas)" delta="Ejecutadas" status="optimal" />
+            <app-kpi-card label="% Cumplimiento" [value]="fmtDec1(mb.kpis.cumplimiento_pct) + '%'" delta="Meta ≥ 90%" [status]="mb.kpis.cumplimiento_pct >= 90 ? 'optimal' : 'warning'" />
+          </div>
+        }
+
+        <div class="mp-split">
+          <!-- Armador de Tanque Multi-Producto -->
+          <div class="apex-card">
+            <div class="sec-head">
+              <h3>Programar Tanque / Mezcla</h3>
+              <button type="button" class="apex-btn" (click)="pedirSugerenciaLru()">Sugerencia LRU</button>
+            </div>
+
+            @if (lruData(); as lru) {
+              @if (lru.alerta_frac) {
+                <div class="retry-banner warn" role="alert">
+                  <span>{{ lru.alerta_mensaje }}</span>
+                </div>
+              }
+              @if (lru.sugerencias?.length) {
+                <div class="lru-box">
+                  <small>Candidatos LRU Bloque {{ lru.bloque }}:</small>
+                  <div class="lru-chips">
+                    @for (sg of lru.sugerencias.slice(0, 5); track sg.producto) {
+                      <button type="button" class="apex-btn" (click)="aplicarSugerencia(sg)">
+                        {{ sg.producto }} @if (sg.frac_irac) { ({{ sg.frac_irac }}) }
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            }
+
+            <div class="mp-grid-3">
+              <label class="fld"><span>Fecha</span><input type="date" [(ngModel)]="tanqueForm.fecha_programada" /></label>
+              <label class="fld"><span>Hora</span><input type="time" [(ngModel)]="tanqueForm.hora_programada" /></label>
+              <label class="fld">
+                <span>Bloque *</span>
+                <select [(ngModel)]="tanqueForm.bloque">
+                  @for (b of bloques(); track b) { <option [value]="b">{{ b }}</option> }
+                </select>
+              </label>
+              <label class="fld"><span>Edad (sem)</span><input type="number" min="0" [(ngModel)]="tanqueForm.edad_cultivo_sem" /></label>
+              <label class="fld"><span>Camas</span><input type="number" min="1" [(ngModel)]="tanqueForm.num_camas" /></label>
+              <label class="fld"><span>L / Cama</span><input type="number" min="0.5" step="0.5" [(ngModel)]="tanqueForm.vol_por_cama_l" /></label>
+              <label class="fld"><span>Equipo</span><input type="text" [(ngModel)]="tanqueForm.equipo" /></label>
+              <label class="fld"><span>Dirección</span><input type="text" [(ngModel)]="tanqueForm.direccion" /></label>
+              <label class="fld"><span>Bombero</span><input type="text" placeholder="Operario" [(ngModel)]="tanqueForm.bombero" /></label>
+            </div>
+
+            <div class="vol-pill">
+              <span>Volumen Agua Estimado: <strong class="tabular-nums">{{ fmtDec1(tanqueForm.num_camas * tanqueForm.vol_por_cama_l) }} L</strong></span>
+              <button type="button" class="apex-btn" (click)="agregarLineaMezcla()">+ Producto</button>
+            </div>
+
+            <div class="mix-lines">
+              @for (ln of mezclaLineas(); track $index) {
+                <div class="mix-row">
+                  <input type="text" list="mp-cat-list" placeholder="Producto comercial *" [(ngModel)]="ln.producto_ingrediente" (ngModelChange)="onProductoSelect(ln, $event)" />
+                  <input type="text" placeholder="Plaga / Blanco" [(ngModel)]="ln.objetivo_plaga" />
+                  <input type="number" min="0" step="0.1" placeholder="Dosis/L" [(ngModel)]="ln.dosis_litro" />
+                  <input type="text" placeholder="FRAC" [(ngModel)]="ln.frac_irac" />
+                  <input type="number" min="0" placeholder="PR(h)" [(ngModel)]="ln.periodo_reentrada_h" />
+                  @if (mezclaLineas().length > 1) {
+                    <button type="button" class="apex-btn" (click)="quitarLineaMezcla($index)">×</button>
+                  }
+                </div>
+              }
+              <datalist id="mp-cat-list">
+                @for (p of catalogo(); track p.id) { <option [value]="p.producto_comercial"></option> }
+              </datalist>
+            </div>
+
+            <div class="act-end">
+              <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarMezcla()">
+                {{ saving() ? 'Guardando...' : 'Programar Tanque / Mezcla' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Lista de Tanques & Orden de Campo -->
+          <div class="apex-card">
+            <div class="sec-head"><h3>Tanques Programados ({{ tanques().length }})</h3></div>
+            <div class="apex-table-wrap mp-tbl-wrap">
+              <table class="apex-table compact-tbl">
+                <thead>
+                  <tr><th>Fecha/Hora</th><th>Bloque</th><th>Mezcla &amp; Dosis</th><th class="num">Agua</th><th>Re-entrada</th><th>Estado</th><th>Acciones</th></tr>
+                </thead>
+                <tbody>
+                  @for (t of tanques(); track t.mezcla_id) {
+                    <tr>
+                      <td><strong>{{ t.fecha_programada }}</strong><br /><small>{{ t.hora_programada }}</small></td>
+                      <td><strong>{{ t.bloque }}</strong><br /><small>{{ t.num_camas }} cam.</small></td>
+                      <td>
+                        @for (p of t.productos; track p.id) {
+                          <div class="prod-line">{{ p.producto }} ({{ p.dosis }} · {{ fmtDec1(p.cantidad_producto) }}) @if (p.frac_irac) { <code>{{ p.frac_irac }}</code> }</div>
+                        }
+                      </td>
+                      <td class="num tabular-nums">{{ fmtDec1(t.volumen_agua_l) }} L</td>
+                      <td><strong>{{ t.reentrada_segura_hora }}</strong></td>
+                      <td>
+                        <app-status-badge
+                          [label]="t.estado"
+                          [status]="t.estado === 'APLICADA' ? 'optimal' : (t.estado === 'CANCELADA' ? 'neutral' : 'warning')" />
+                      </td>
+                      <td class="act-btns">
+                        <button type="button" class="apex-btn" (click)="imprimirOrdenCampo(t)">Orden</button>
+                        @if (t.estado === 'PROGRAMADA') {
+                          <button type="button" class="apex-btn primary" (click)="cambiarEstadoTanque(t.ids, 'APLICADA')">Aplicada</button>
+                          <button type="button" class="apex-btn" (click)="cambiarEstadoTanque(t.ids, 'CANCELADA')">Cancelar</button>
+                        }
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="7" class="u-empty-cell">Sin tanques programados todavía.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      } @else if (sub() === 'almacen') {
+        <div class="apex-card">
+          <div class="sec-head">
+            <h3>Orden Consolidada de Almacén (Órdenes PROGRAMADAS)</h3>
+            <div class="act-btns">
+              <input type="text" class="sm-inp" placeholder="Semana YYYYWW (opcional)" [(ngModel)]="semanaAlmacen" (keyup.enter)="cargarAlmacen()" />
+              <button type="button" class="apex-btn" (click)="cargarAlmacen()">Filtrar</button>
+              <button type="button" class="apex-btn primary" (click)="exportarAlmacen()">Exportar .xlsx</button>
+            </div>
+          </div>
+          <div class="apex-table-wrap mp-tbl-wrap">
+            <table class="apex-table compact-tbl">
+              <thead>
+                <tr><th>Producto Comercial</th><th>FRAC / IRAC</th><th class="num">Cantidad Total</th><th class="num">Órdenes</th><th>Bloques</th><th>Fechas</th></tr>
+              </thead>
+              <tbody>
+                @for (a of almacenItems(); track a.producto) {
+                  <tr>
+                    <td><strong>{{ a.producto }}</strong></td>
+                    <td>{{ a.frac_irac || '-' }}</td>
+                    <td class="num tabular-nums"><strong>{{ fmtDec1(a.cantidad_total) }}</strong></td>
+                    <td class="num tabular-nums">{{ a.ordenes }}</td>
+                    <td>{{ a.bloques }}</td>
+                    <td>{{ a.fechas }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="6" class="u-empty-cell">Sin insumos pendientes en órdenes PROGRAMADA.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      } @else if (sub() === 'monitoreo') {
+        @if (monData(); as mn) {
+          <div class="apex-kpi-grid">
+            <app-kpi-card label="Muestreos" [value]="fmtInt(mn.kpis.registros)" delta="Monitoreo semanal" status="neutral" />
+            <app-kpi-card label="Prom. % Trips" [value]="fmtDec1(mn.kpis.prom_trips_pct) + '%'" delta="Incidencia" [status]="mn.kpis.prom_trips_pct <= 5 ? 'optimal' : 'warning'" />
+            <app-kpi-card label="Prom. % Roya Blanca" [value]="fmtDec1(mn.kpis.prom_rb_pct) + '%'" delta="RB" [status]="mn.kpis.prom_rb_pct <= 2 ? 'optimal' : 'critical'" />
+            <app-kpi-card label="Prom. % Botrytis" [value]="fmtDec1(mn.kpis.prom_bot_pct) + '%'" delta="BOT" [status]="mn.kpis.prom_bot_pct <= 3 ? 'optimal' : 'warning'" />
+          </div>
+        }
+        <div class="mp-split">
+          <div class="apex-card">
+            <div class="sec-head"><h3>Registrar Monitoreo Semanal</h3></div>
+            <div class="mp-grid-3">
+              <label class="fld"><span>Fecha</span><input type="date" [(ngModel)]="monForm.fecha" /></label>
+              <label class="fld">
+                <span>Bloque *</span>
+                <select [(ngModel)]="monForm.bloque">
+                  @for (b of bloques(); track b) { <option [value]="b">{{ b }}</option> }
+                </select>
+              </label>
+              <label class="fld"><span>Edad (sem)</span><input type="number" min="1" [(ngModel)]="monForm.semana_cultivo" /></label>
+              <label class="fld"><span>Camas</span><input type="number" min="0" [(ngModel)]="monForm.num_camas" /></label>
+              <label class="fld"><span>% Trips</span><input type="number" min="0" step="0.1" [(ngModel)]="monForm.pct_trips" /></label>
+              <label class="fld"><span>% Roya Blanca</span><input type="number" min="0" step="0.1" [(ngModel)]="monForm.pct_rb" /></label>
+              <label class="fld"><span>% Botrytis</span><input type="number" min="0" step="0.1" [(ngModel)]="monForm.pct_bot" /></label>
+              <label class="fld"><span>Estadio</span><input type="text" placeholder="Adulto / Larva" [(ngModel)]="monForm.estadio_predominante" /></label>
+              <label class="fld"><span>Observaciones</span><input type="text" [(ngModel)]="monForm.observaciones" /></label>
+            </div>
+            <div class="act-end">
+              <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarMonitoreo()">Guardar Monitoreo</button>
+            </div>
+          </div>
+
+          <div class="apex-card">
+            <div class="sec-head"><h3>Histórico de Incidencia por Bloque</h3></div>
+            <div class="apex-table-wrap mp-tbl-wrap">
+              <table class="apex-table compact-tbl">
+                <thead>
+                  <tr><th>Fecha</th><th>Bloque</th><th class="num">Edad</th><th class="num">% Trips</th><th class="num">% RB</th><th class="num">% BOT</th><th>Estadio</th></tr>
+                </thead>
+                <tbody>
+                  @for (r of monData()?.items || []; track r.id) {
+                    <tr>
+                      <td>{{ r.fecha }}</td>
+                      <td><strong>{{ r.bloque }}</strong></td>
+                      <td class="num tabular-nums">S{{ r.semana_cultivo }}</td>
+                      <td class="num tabular-nums">{{ fmtDec1(r.pct_trips) }}%</td>
+                      <td class="num tabular-nums">{{ fmtDec1(r.pct_rb) }}%</td>
+                      <td class="num tabular-nums">{{ fmtDec1(r.pct_bot) }}%</td>
+                      <td>{{ r.estadio_predominante || '-' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="7" class="u-empty-cell">Sin monitoreos registrados todavía.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      } @else {
+        <div class="mp-split">
+          <div class="apex-card">
+            <div class="sec-head">
+              <h3>Catálogo Oficial ICA ({{ catalogo().length }})</h3>
+              <label class="apex-btn file-btn">
+                Importar .xlsx/.json
+                <input type="file" accept=".xlsx,.xls,.json" hidden (change)="onImportCatalogo($event)" />
+              </label>
+            </div>
+            <div class="mp-grid-3">
+              <label class="fld"><span>Producto *</span><input type="text" [(ngModel)]="catForm.producto_comercial" /></label>
+              <label class="fld"><span>Tipo</span><input type="text" [(ngModel)]="catForm.tipo_producto" /></label>
+              <label class="fld"><span>Ingrediente Activo</span><input type="text" [(ngModel)]="catForm.ingrediente_activo" /></label>
+              <label class="fld"><span>Dosis / L</span><input type="number" step="0.1" [(ngModel)]="catForm.dosis_litro" /></label>
+              <label class="fld"><span>FRAC / IRAC</span><input type="text" [(ngModel)]="catForm.frac_irac" /></label>
+              <label class="fld"><span>Re-entrada (h)</span><input type="number" [(ngModel)]="catForm.periodo_reentrada_horas" /></label>
+            </div>
+            <div class="act-end">
+              <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarProducto()">Guardar Producto</button>
+            </div>
+            <div class="apex-table-wrap mp-tbl-wrap">
+              <table class="apex-table compact-tbl">
+                <thead><tr><th>Producto</th><th>Tipo</th><th>FRAC</th><th class="num">Dosis/L</th><th class="num">PR(h)</th><th></th></tr></thead>
+                <tbody>
+                  @for (p of catalogo(); track p.id) {
+                    <tr>
+                      <td><strong>{{ p.producto_comercial }}</strong></td>
+                      <td>{{ p.tipo_producto }}</td>
+                      <td>{{ p.frac_irac || '-' }}</td>
+                      <td class="num tabular-nums">{{ p.dosis_litro }}</td>
+                      <td class="num tabular-nums">{{ p.periodo_reentrada_horas }}h</td>
+                      <td><button type="button" class="apex-btn" (click)="eliminarProducto(p.id)">×</button></td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="6" class="u-empty-cell">Catálogo vacío. Importa Dosis (.xlsx) o excelDB (.json).</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="apex-card">
+            <div class="sec-head">
+              <h3>Matriz de Rotación ({{ rotacion().length }})</h3>
+              <label class="apex-btn file-btn">
+                Importar Rotación .xlsx
+                <input type="file" accept=".xlsx,.xls" hidden (change)="onImportRotacion($event)" />
+              </label>
+            </div>
+            <div class="apex-table-wrap mp-tbl-wrap">
+              <table class="apex-table compact-tbl">
+                <thead><tr><th>Edad</th><th>Blanco / Plaga</th><th>Estadio</th><th>Producto Sugerido</th><th>Alternativo</th><th>FRAC</th></tr></thead>
+                <tbody>
+                  @for (r of rotacion(); track r.id) {
+                    <tr>
+                      <td><strong>S{{ r.semana_cultivo }}</strong></td>
+                      <td>{{ r.blanco_plaga }}</td>
+                      <td>{{ r.estadio || '-' }}</td>
+                      <td><strong>{{ r.producto_sugerido }}</strong></td>
+                      <td>{{ r.producto_alternativo || '-' }}</td>
+                      <td>{{ r.frac_irac || '-' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="6" class="u-empty-cell">Sin reglas de rotación. Importa hoja Rotación (.xlsx).</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  `,
+  styles: [`
+    .mp-wrap { display: flex; flex-direction: column; gap: 12px; }
+    .mp-subtabs, .act-btns, .lru-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .mp-loader { display: flex; justify-content: center; padding: 36px; }
+    .mp-split { display: grid; grid-template-columns: 1fr 1.15fr; gap: 12px; align-items: start; }
+    .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
+    .mp-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .fld {
+      display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-secondary);
+      input, select { height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; }
+    }
+    .vol-pill {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 8px; padding: 7px 10px;
+      border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 12px;
+      strong { color: var(--tp-brand-primary); }
+    }
+    .mix-lines { display: flex; flex-direction: column; gap: 6px; }
+    .mix-row {
+      display: grid; grid-template-columns: 1.5fr 1fr 0.7fr 0.6fr 0.6fr auto; gap: 5px;
+      input { height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 11.5px; min-width: 0; }
+    }
+    .lru-box { margin-bottom: 10px; padding: 8px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 5px; small { font-size: 11px; color: var(--text-secondary); font-weight: 600; } }
+    .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
+    .mp-tbl-wrap { max-height: 360px; overflow: auto; margin-top: 8px; }
+    .prod-line { font-size: 11.5px; line-height: 1.35; code { font-size: 10px; color: var(--tp-brand-primary); } }
+    .sm-inp { height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; }
+    .file-btn { cursor: pointer; }
+    @media (max-width: 1024px) { .mp-split, .mp-grid-3, .mix-row { grid-template-columns: 1fr; } }
+  `],
+})
+export class MipeProPanelComponent implements OnInit {
+  private readonly api = inject(SopApiService);
+  private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  private lastSedeId = '';
+
+  readonly fmtInt = fmtInt;
+  readonly fmtDec1 = fmtDec1;
+
+  readonly sub = signal<'tanques' | 'almacen' | 'monitoreo' | 'catalogo'>('tanques');
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+
+  readonly mipeBase = signal<any>(null);
+  readonly bloques = signal<string[]>(['01']);
+  readonly tanques = signal<any[]>([]);
+  readonly catalogo = signal<any[]>([]);
+  readonly rotacion = signal<any[]>([]);
+  readonly lruData = signal<any>(null);
+  readonly almacenItems = signal<any[]>([]);
+  readonly monData = signal<any>(null);
+
+  private readonly hoy = new Date().toISOString().slice(0, 10);
+  semanaAlmacen = '';
+
+  tanqueForm = {
+    fecha_programada: this.hoy, hora_programada: '06:00', bloque: '01',
+    edad_cultivo_sem: 4, num_camas: 10, vol_por_cama_l: 5,
+    equipo: 'LANZA 3 SALIDAS', direccion: 'LANZA EN DUCHA', bombero: '',
+  };
+
+  readonly mezclaLineas = signal<Array<{
+    producto_ingrediente: string; objetivo_plaga: string;
+    dosis_litro: number; frac_irac: string; periodo_reentrada_h: number;
+  }>>([{ producto_ingrediente: '', objetivo_plaga: 'Trips', dosis_litro: 1.0, frac_irac: '', periodo_reentrada_h: 4 }]);
+
+  monForm = {
+    fecha: this.hoy, bloque: '01', semana_cultivo: 4, num_camas: 10,
+    pct_trips: 0, pct_rb: 0, pct_bot: 0, estadio_predominante: '', observaciones: '',
+  };
+
+  catForm = {
+    producto_comercial: '', tipo_producto: 'INSECTICIDA', ingrediente_activo: '',
+    dosis_litro: 1.0, frac_irac: '', periodo_reentrada_horas: 4,
+  };
+
+  constructor() {
+    effect(() => {
+      const s = this.api.sedeId();
+      if (!this.lastSedeId) { this.lastSedeId = s; return; }
+      if (s !== this.lastSedeId) {
+        this.lastSedeId = s;
+        this.cargarTodoTanques();
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    this.cargarTodoTanques();
+  }
+
+  irSub(s: 'tanques' | 'almacen' | 'monitoreo' | 'catalogo'): void {
+    this.sub.set(s);
+    if (s === 'almacen') this.cargarAlmacen();
+    if (s === 'monitoreo') this.cargarMonitoreo();
+    if (s === 'catalogo') { this.cargarCatalogo(); this.cargarRotacion(); }
+  }
+
+  cargarTodoTanques(): void {
+    this.loading.set(true);
+    this.api.getCampoMipe().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => {
+        this.mipeBase.set(r);
+        if (r?.bloques?.length) {
+          this.bloques.set(r.bloques);
+          this.tanqueForm.bloque = r.bloques[0];
+          this.monForm.bloque = r.bloques[0];
+        }
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false),
+    });
+    this.api.getMipeTanques().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => this.tanques.set(r?.tanques || []),
+      error: () => {},
+    });
+    this.cargarCatalogo();
+  }
+
+  cargarCatalogo(): void {
+    this.api.getMipeCatalogo().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => this.catalogo.set(r?.items || []),
+      error: () => {},
+    });
+  }
+
+  cargarRotacion(): void {
+    this.api.getMipeRotacion().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => this.rotacion.set(r?.items || []),
+      error: () => {},
+    });
+  }
+
+  cargarAlmacen(): void {
+    this.api.getMipeAlmacen(this.semanaAlmacen).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => this.almacenItems.set(r?.items || []),
+      error: () => {},
+    });
+  }
+
+  cargarMonitoreo(): void {
+    this.api.getMipeMonitoreo().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => this.monData.set(r),
+      error: () => {},
+    });
+  }
+
+  pedirSugerenciaLru(): void {
+    const blanco = this.mezclaLineas()[0]?.objetivo_plaga || '';
+    this.api.sugerirMipeLru(this.tanqueForm.bloque, this.tanqueForm.edad_cultivo_sem, blanco)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => this.lruData.set(r),
+        error: () => this.toast.error('No se pudo calcular sugerencia LRU'),
+      });
+  }
+
+  aplicarSugerencia(sg: any): void {
+    const list = [...this.mezclaLineas()];
+    if (list.length) {
+      list[0] = {
+        ...list[0],
+        producto_ingrediente: sg.producto,
+        frac_irac: sg.frac_irac || list[0].frac_irac,
+        dosis_litro: sg.dosis_litro || list[0].dosis_litro,
+        periodo_reentrada_h: sg.periodo_reentrada_horas || list[0].periodo_reentrada_h,
+      };
+      this.mezclaLineas.set(list);
+    }
+  }
+
+  onProductoSelect(ln: any, nombre: string): void {
+    const found = this.catalogo().find(p => p.producto_comercial.toLowerCase() === String(nombre || '').toLowerCase());
+    if (found) {
+      ln.dosis_litro = found.dosis_litro;
+      ln.frac_irac = found.frac_irac;
+      ln.periodo_reentrada_h = found.periodo_reentrada_horas;
+    }
+  }
+
+  agregarLineaMezcla(): void {
+    this.mezclaLineas.update(l => [...l, { producto_ingrediente: '', objetivo_plaga: 'Preventivo', dosis_litro: 1.0, frac_irac: '', periodo_reentrada_h: 4 }]);
+  }
+
+  quitarLineaMezcla(idx: number): void {
+    this.mezclaLineas.update(l => l.filter((_, i) => i !== idx));
+  }
+
+  guardarMezcla(): void {
+    const validas = this.mezclaLineas().filter(l => l.producto_ingrediente.trim());
+    if (!validas.length) { this.toast.error('Agrega al menos un producto a la mezcla'); return; }
+    this.saving.set(true);
+    this.api.crearMipeMezcla({ ...this.tanqueForm, productos: validas }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => {
+        this.saving.set(false);
+        this.toast.success(`Tanque ${r.mezcla_id} programado (${r.volumen_agua_l} L · Re-entrada ${r.reentrada_segura_hora})`);
+        this.cargarTodoTanques();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast.error(err?.error?.detail || 'Error programando mezcla');
+      },
+    });
+  }
+
+  cambiarEstadoTanque(ids: number[], estado: 'APLICADA' | 'CANCELADA'): void {
+    if (!ids?.length) return;
+    ids.forEach((id, idx) => {
+      this.api.actualizarEstadoMipe(id, estado).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => { if (idx === ids.length - 1) { this.toast.success(`Tanque marcado como ${estado}`); this.cargarTodoTanques(); } },
+        error: () => this.toast.error('Error actualizando estado'),
+      });
+    });
+  }
+
+  imprimirOrdenCampo(t: any): void {
+    const win = window.open('', '_blank', 'width=720,height=560');
+    if (!win) { window.print(); return; }
+    const rows = (t.productos || []).map((p: any) =>
+      `<tr><td>${p.producto}</td><td>${p.objetivo_plaga}</td><td>${p.dosis}</td><td>${p.cantidad_producto}</td><td>${p.frac_irac || '-'}</td></tr>`
+    ).join('');
+    win.document.write(`<html><body style="font-family:sans-serif;padding:18px;">
+      <h2>Orden de Campo MIPE · ${t.mezcla_id}</h2>
+      <p><b>Fecha:</b> ${t.fecha_programada} ${t.hora_programada} · <b>Bloque:</b> ${t.bloque} (${t.num_camas} camas) · <b>Agua:</b> ${t.volumen_agua_l} L</p>
+      <p><b>Equipo:</b> ${t.equipo} · <b>Dirección:</b> ${t.direccion} · <b>Bombero:</b> ${t.bombero || '-'} · <b>Re-entrada segura:</b> ${t.reentrada_segura_hora}</p>
+      <table border="1" cellspacing="0" cellpadding="6" width="100%"><thead><tr><th>Producto</th><th>Blanco</th><th>Dosis</th><th>Cantidad</th><th>FRAC</th></tr></thead><tbody>${rows}</tbody></table>
+    </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  exportarAlmacen(): void {
+    this.api.exportMipeAlmacenExcel(this.semanaAlmacen).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (blob) => downloadBlob(blob, `Orden_Almacen_MIPE_${this.api.sedeId()}.xlsx`),
+      error: () => this.toast.error('Error exportando orden de almacén'),
+    });
+  }
+
+  guardarMonitoreo(): void {
+    this.saving.set(true);
+    this.api.registrarMipeMonitoreo(this.monForm).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => { this.saving.set(false); this.toast.success('Monitoreo registrado'); this.cargarMonitoreo(); },
+      error: (err) => { this.saving.set(false); this.toast.error(err?.error?.detail || 'Error guardando monitoreo'); },
+    });
+  }
+
+  guardarProducto(): void {
+    if (!this.catForm.producto_comercial.trim()) { this.toast.error('Nombre comercial requerido'); return; }
+    this.saving.set(true);
+    this.api.guardarMipeProducto(this.catForm).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.toast.success('Producto guardado en catálogo');
+        this.catForm.producto_comercial = '';
+        this.cargarCatalogo();
+      },
+      error: (err) => { this.saving.set(false); this.toast.error(err?.error?.detail || 'Error guardando producto'); },
+    });
+  }
+
+  eliminarProducto(id: number): void {
+    this.api.eliminarMipeProducto(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => { this.toast.success('Producto desactivado'); this.cargarCatalogo(); },
+      error: () => this.toast.error('No se pudo eliminar'),
+    });
+  }
+
+  onImportCatalogo(ev: Event): void {
+    const file = (ev.target as HTMLInputElement)?.files?.[0];
+    if (!file) return;
+    this.api.importarMipeCatalogo(file).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => { this.toast.success(`Catálogo importado (${r.importados} productos)`); this.cargarCatalogo(); },
+      error: (err) => this.toast.error(err?.error?.detail || 'Error importando catálogo'),
+    });
+  }
+
+  onImportRotacion(ev: Event): void {
+    const file = (ev.target as HTMLInputElement)?.files?.[0];
+    if (!file) return;
+    this.api.importarMipeRotacion(file).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => { this.toast.success(`Rotación importada (${r.importados} reglas)`); this.cargarRotacion(); },
+      error: (err) => this.toast.error(err?.error?.detail || 'Error importando rotación'),
+    });
+  }
+}

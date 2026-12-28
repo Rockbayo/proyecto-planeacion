@@ -1,36 +1,33 @@
-# Informe de Entrega — Fase T7 (TerraPlan Campo Mobile: Capacitor + Offline-First + QR)
+# Informe de Entrega — Fase T8 (MIPE Pro & Programa de Aspersión)
 
 - **Rama:** `feat/terraplan-premium`
-- **Commit de implementación:** `b1eeb68`
-- **Fase / Alcance:** **Fase T7 — TerraPlan Campo Mobile (Capacitor Android + Cola Offline-First + QR Camas Piloto)**, exclusivo de TerraPlan manteniendo 100% variables CSS semánticas.
+- **Commit de implementación:** `12b0869`
+- **Fase / Alcance:** **Fase T8 — MIPE Pro & Programa de Aspersión** dentro de `/campo-suite` (según `docs/BENCHMARK_MIPE_ASPERSION.md`), exclusivo de TerraPlan, 100% variables CSS semánticas y compatibilidad total con los endpoints existentes de `/api/campo/mipe`.
 
 ---
 
 ## 1. Resumen de Cambios Implementados
 
-1. **Cola Offline-First en `/campo-suite` (`offline-campo-queue.service.ts`, `campo-suite.component.ts`):**
-   - Servicio `OfflineCampoQueueService` sobre `localStorage` + listeners `online`/`offline` (`navigator.onLine`).
-   - En `/campo-suite`, muestra badge de conectividad (`En línea` / `Sin red (Offline)`), badge y botón **Sincronizar (`N`)** para capturas pendientes, y auto-sincronización al recuperar conexión (`POST /api/campo/captura-movil`).
-   - Si no hay red o falla por error de red (`status === 0`), la captura de *Cama Piloto* / *Corte Diario* se encola localmente sin pérdida de datos.
-2. **QR por Cama Piloto (`plano-poscosecha.component.ts`, `campo-suite.component.ts`):**
-   - En `/plano-poscosecha`: botón **QR** por cama y **Imprimir QR Lote** para generar e imprimir etiquetas QR con payload `terraplan://cama?b=...&n=...&l=...&c=...&v=...` usando `qrcode`.
-   - En `/campo-suite`: lector QR en *Captura Móvil* mediante cámara web (`BarcodeDetector`) o entrada/pegado rápido (`Aplicar QR`), autocompletando `Bloque`, `Nave`, `Lado`, `Cama`, `Variedad` y activando `Cama Piloto`.
-3. **Configuración Capacitor para APK Android (`capacitor.config.ts`, `package.json`, `angular.json`, `docs/ANDROID_APK_BUILD.md`):**
-   - Instalados `@capacitor/core`, `@capacitor/cli`, `@capacitor/android` y `qrcode` (`allowedCommonJsDependencies` en `angular.json`).
-   - Configurado `capacitor.config.ts` (`appId: 'com.terraplan.campo'`, `webDir: 'dist/frontend-angular/browser'`), scripts `cap:sync` y `cap:android` en `package.json`, y guía paso a paso en `docs/ANDROID_APK_BUILD.md`.
+1. **Backend MIPE Pro (`app/services/mipe_pro_service.py`, `api/routers/campo_router.py`):**
+   - Tablas idempotentes por sede (`mipe_productos_catalogo`, `mipe_rotacion_matriz`, `mipe_monitoreo_incidencia`) y ampliación compatible (`ALTER TABLE`) de `campo_aspersion_mipe` (`mezcla_id`, `semana_aplicacion`, `edad_cultivo_sem`, `num_camas`, `vol_por_cama_l`, `cantidad_producto`, `frac_irac`, `periodo_reentrada_h`, `equipo`, `direccion`, `bombero`, `hora_programada`).
+   - **Catálogo ICA & Rotación:** `GET/POST/DELETE /api/campo/mipe/catalogo`, `POST /api/campo/mipe/catalogo/importar` (hoja `Dosis` `.xlsx` o `excelDB` `.json`), `GET /api/campo/mipe/rotacion` y `POST /api/campo/mipe/rotacion/importar` (hoja `Rotación` `.xlsx`).
+   - **Motor LRU & Alerta FRAC/IRAC:** `GET /api/campo/mipe/sugerir` evalúa las últimas 3 semanas del bloque, ordena candidatos por LRU y alerta si repite `FRAC/IRAC`.
+   - **Tanques Multi-Producto & Almacén:** `POST /api/campo/mipe/mezcla`, `GET /api/campo/mipe/tanques` (con cálculo de `volumen_agua_l`, `cantidad_producto` y `reentrada_segura_hora`), `GET /api/campo/mipe/almacen` y `GET /api/campo/mipe/almacen/export` (`.xlsx` consolidado).
+   - **Monitoreo Semanal:** `GET/POST /api/campo/mipe/monitoreo` (`% Trips`, `% RB`, `% BOT`).
+2. **Frontend MIPE Pro (`mipe-pro-panel.component.ts`, `campo-suite.component.ts`, `sop-api.service.ts`):**
+   - Sub-vistas dentro de `Planes Aspersión & MIPE`: **Programación & Tanques** (mezclas multi-producto, sugerencia LRU, alerta `FRAC/IRAC`, re-entrada segura y vista imprimible *Orden de Campo*), **Orden de Almacén** (`+ Exportar .xlsx`), **Monitoreo Semanal** y **Catálogo ICA & Rotación** (importador `.xlsx`/`.json`).
+   - Mantiene `takeUntilDestroyed`, recarga reactiva por `api.sedeId()` y scroll interno de tablas.
 
 ---
 
 ## 2. Archivos Modificados / Creados
 
-- `frontend-angular/src/app/core/services/offline-campo-queue.service.ts` *(creado)*
+- `app/services/mipe_pro_service.py` *(creado)*
+- `api/routers/campo_router.py` *(modificado)*
+- `frontend-angular/src/app/core/services/sop-api.service.ts` *(modificado)*
+- `frontend-angular/src/app/features/campo-suite/mipe-pro-panel.component.ts` *(creado)*
 - `frontend-angular/src/app/features/campo-suite/campo-suite.component.ts` *(modificado)*
-- `frontend-angular/src/app/features/plano-poscosecha/plano-poscosecha.component.ts` *(modificado)*
-- `frontend-angular/capacitor.config.ts` *(creado)*
-- `frontend-angular/package.json` *(modificado)*
-- `frontend-angular/package-lock.json` *(modificado)*
-- `frontend-angular/angular.json` *(modificado)*
-- `docs/ANDROID_APK_BUILD.md` *(creado)*
+- `tests/test_mipe_pro.py` *(creado)*
 
 ---
 
@@ -40,15 +37,14 @@
 |---|---|---|
 | Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**) |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Pruebas Backend (aisladas) | `pytest tests/test_plano_poscosecha.py tests/test_campo_suite.py tests/test_whatif_per_auditoria.py -q` | **6 passed** in `4.29s` |
+| Pruebas Backend (aisladas sin `PLANEACION_DB_PATH`) | `pytest tests/test_mipe_pro.py tests/test_plano_poscosecha.py tests/test_campo_suite.py -q` | **6 passed** in `5.64s` |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
-1. **Aislamiento de rama:** Fase T7 es exclusiva de TerraPlan (`feat/terraplan-premium`), manteniendo `100%` de variables CSS semánticas.
-2. **Validación funcional en navegador:**
-   - En `/plano-poscosecha`, pulsar **QR** en una fila o **Imprimir QR Lote** y verificar la etiqueta `terraplan://cama?...` y la vista de impresión.
-   - En `/campo-suite`, pegar ese URI en el lector QR y comprobar que autocompleta `Bloque`, `Nave`, `Lado`, `Cama`, `Variedad` y selecciona `Cama Piloto`.
-   - En DevTools → Network → **Offline**, registrar una captura y verificar el badge **Sincronizar (1)**; al volver a **Online**, verificar que sincroniza automáticamente.
-   - Revisar `docs/ANDROID_APK_BUILD.md` y `frontend-angular/capacitor.config.ts`.
+1. **Aislamiento y compatibilidad:** Exclusivo de TerraPlan (`feat/terraplan-premium`), 100% variables CSS semánticas y compatibilidad intacta con `GET/POST /api/campo/mipe` y `PATCH /api/campo/mipe/{id}/estado`.
+2. **Validación funcional en navegador (`/campo-suite` → `Planes Aspersión & MIPE`):**
+   - Importar catálogo (`.xlsx` hoja `Dosis` o `.json` `excelDB`) y matriz de rotación (`.xlsx` hoja `Rotación`).
+   - Armar un tanque multi-producto, probar **Sugerencia LRU**, verificar alerta `FRAC/IRAC`, hora de re-entrada segura y vista imprimible **Orden**.
+   - Probar **Orden de Almacén → Exportar .xlsx** y **Monitoreo Semanal**.
