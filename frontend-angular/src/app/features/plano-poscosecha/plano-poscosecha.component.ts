@@ -7,13 +7,14 @@ import { downloadBlob, fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
+import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-plano-poscosecha',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent, ClickOutsideDirective],
   template: `
     <div class="pp-page">
       <div class="apex-card pp-toolbar">
@@ -111,16 +112,36 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="sec-head">
               <h3>Inventario Vivo por Cama</h3>
               <div class="pp-filters">
-                <select [(ngModel)]="filtroBloque" (ngModelChange)="cargarPlano()">
-                  <option value="">Todos los bloques</option>
-                  @for (b of pl.bloques || []; track b) { <option [value]="b">Bloque {{ b }}</option> }
-                </select>
-                <input type="text" placeholder="Buscar cama o variedad..." [(ngModel)]="filtroQ" (keyup.enter)="cargarPlano()" />
-                <label class="chk-inline">
-                  <input type="checkbox" [(ngModel)]="soloActivas" (ngModelChange)="cargarPlano()" />
-                  <span>Solo activas</span>
-                </label>
-                <button type="button" class="apex-btn" (click)="cargarPlano()">Filtrar</button>
+                <div class="flt-pop-wrap" appClickOutside (appClickOutside)="filtrosOpen.set(false)">
+                  <button type="button" class="apex-btn" (click)="filtrosOpen.set(!filtrosOpen())">
+                    Filtros @if (filtrosCount() > 0) { <span class="flt-badge">{{ filtrosCount() }}</span> } ▾
+                  </button>
+                  @if (filtrosOpen()) {
+                    <div class="flt-pop">
+                      <label class="flt-fld">
+                        <span>Bloque</span>
+                        <select [(ngModel)]="filtroBloque" (ngModelChange)="cargarPlano()">
+                          <option value="">Todos los bloques</option>
+                          @for (b of pl.bloques || []; track b) { <option [value]="b">Bloque {{ b }}</option> }
+                        </select>
+                      </label>
+                      <label class="flt-fld">
+                        <span>Buscar cama o variedad</span>
+                        <input type="text" placeholder="Ej. Alma o B01..." [(ngModel)]="filtroQ" (keyup.enter)="cargarPlano(); filtrosOpen.set(false)" />
+                      </label>
+                      <label class="chk-inline">
+                        <input type="checkbox" [(ngModel)]="soloActivas" (ngModelChange)="cargarPlano()" />
+                        <span>Solo activas</span>
+                      </label>
+                      <button type="button" class="apex-btn primary" (click)="cargarPlano(); filtrosOpen.set(false)">Aplicar</button>
+                    </div>
+                  }
+                </div>
+                @if (filtrosCount() > 0) {
+                  <button type="button" class="apex-btn filter-clear-pill" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros">
+                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                  </button>
+                }
               </div>
             </div>
             <div class="apex-table-wrap pp-tbl-wrap">
@@ -272,6 +293,10 @@ import { ToastService } from '../../shared/toast/toast.service';
       input, select { height: 34px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12.5px; }
     }
     .pp-filters { select, input[type="text"] { height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; } }
+    .flt-pop-wrap { position: relative; display: inline-flex; }
+    .flt-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px; background: var(--tp-brand-primary); color: #fff; font-size: 10px; font-weight: 700; margin-left: 4px; }
+    .flt-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 45; width: 250px; padding: 12px; border-radius: 10px; background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; gap: 10px; }
+    .flt-fld { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
     .chk-inline { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
     .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
     .pp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 260px; overflow: auto; }
@@ -305,9 +330,22 @@ export class PlanoPoscosechaComponent implements OnInit {
   readonly poscData = signal<any>(null);
   readonly qrEtiquetas = signal<Array<{ titulo: string; variedad: string; uri: string; dataUrl: string }>>([]);
 
+  readonly filtrosOpen = signal(false);
   filtroBloque = '';
   filtroQ = '';
   soloActivas = true;
+
+  filtrosCount(): number {
+    return (this.filtroBloque ? 1 : 0) + (this.filtroQ.trim() ? 1 : 0) + (!this.soloActivas ? 1 : 0);
+  }
+
+  limpiarFiltros(): void {
+    this.filtroBloque = '';
+    this.filtroQ = '';
+    this.soloActivas = true;
+    this.filtrosOpen.set(false);
+    this.cargarPlano();
+  }
 
   private readonly hoy = new Date().toISOString().slice(0, 10);
 
