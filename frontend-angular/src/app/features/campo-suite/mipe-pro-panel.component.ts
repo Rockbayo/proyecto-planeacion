@@ -362,8 +362,8 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     }
     .lru-box { margin-bottom: 8px; padding: 8px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 5px; small { font-size: 11px; color: var(--text-secondary); font-weight: 600; } }
     .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
-    .mp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 280px; overflow: auto; margin-top: 4px; }
-    .mp-tbl-tall { max-height: calc(100dvh - 210px); }
+    .mp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 240px; overflow: auto; margin-top: 4px; }
+    .mp-tbl-tall { max-height: calc(100dvh - 255px); }
     .prod-line { font-size: 11.5px; line-height: 1.4; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .frac-pill {
       display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
