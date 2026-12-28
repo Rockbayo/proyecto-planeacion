@@ -6,7 +6,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
-import { GOAL_LINE_STYLES, chartTheme, copyTextToClipboard, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, goalLineStyleForKind, toCsvRow } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, copyTextToClipboard, crispLabelPill, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct, goalLineStyleForKind } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -221,7 +221,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               @if (bloqueFiltro() && naveFiltro().trim()) {
                 <button type="button" class="apex-btn" [disabled]="mutSaving()" (click)="darBajaNave()">Baja Nave {{ naveFiltro().trim() }}</button>
               }
-              <button type="button" class="apex-btn" [disabled]="!catalogoFiltrado().length" (click)="exportCsv()">Exportar CSV</button>
+              <button type="button" class="apex-btn" [disabled]="!catalogoFiltrado().length" (click)="exportCsv()">Exportar .xlsx</button>
             </div>
           </div>
 
@@ -1109,9 +1109,12 @@ export class CapacidadOcupacionComponent implements OnInit {
   exportCsv(): void {
     const rows = this.catalogoFiltrado();
     if (!rows.length) return;
-    const hdr = toCsvRow(['Bloque', 'Nave', 'Cama_ID', 'Lado', 'Area_m2', 'Activa', 'Semana_Baja']);
-    const body = rows.map(c => toCsvRow([c['Bloque'], c['Nave'], c['Cama_ID'], c['Lado'], c['Area_m2'], c['Activa'], c['Semana_Baja'] || '']));
-    downloadCsv([hdr, ...body].join('\n'), 'maestro_camas.csv', true);
+    const headers = ['Bloque', 'Nave', 'Cama_ID', 'Lado', 'Area_m2', 'Activa', 'Semana_Baja'];
+    const body = rows.map(c => [c['Bloque'], c['Nave'], c['Cama_ID'], c['Lado'], c['Area_m2'], c['Activa'], c['Semana_Baja'] || '']);
+    this.api.exportarExcelTabla('Maestro_Camas.xlsx', 'Maestro Camas', headers, body).subscribe({
+      next: (blob) => downloadBlob(blob, 'Maestro_Camas.xlsx'),
+      error: () => this.toast.error('No se pudo exportar Maestro de Camas a Excel.'),
+    });
   }
 
   readonly b07ModalOpen = signal(false);

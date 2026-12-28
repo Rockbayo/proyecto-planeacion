@@ -5,7 +5,7 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, downloadBlob, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, isNum, toCsvRow } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, downloadBlob, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, isNum } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
@@ -143,7 +143,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
                       </div>
                     }
                   </div>
-                  <button type="button" class="apex-btn" [disabled]="!planFiltrado().length" (click)="exportCsv(planFiltrado(), 'Plan_Aprobado_Vigente')">Exportar CSV</button>
+                  <button type="button" class="apex-btn" [disabled]="!planFiltrado().length" (click)="exportCsv(planFiltrado(), 'Plan_Aprobado_Vigente')">Exportar .xlsx</button>
                 </div>
               </div>
               <div class="apex-table-wrap scroll-body">
@@ -269,7 +269,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
                       <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
                     </button>
                   }
-                  <button type="button" class="apex-btn" [disabled]="!mvaRowsFiltradas().length" (click)="exportCsv(mvaRowsFiltradas(), 'Matriz_MVA_' + tempSel())">Exportar CSV</button>
+                  <button type="button" class="apex-btn" [disabled]="!mvaRowsFiltradas().length" (click)="exportCsv(mvaRowsFiltradas(), 'Matriz_MVA_' + tempSel())">Exportar .xlsx</button>
                 </div>
               </div>
               <div class="apex-table-wrap scroll-body">
@@ -982,7 +982,11 @@ export class ActasComponent implements OnInit {
   exportCsv(rows: any[], baseName: string): void {
     if (!rows || !rows.length) return;
     const cols = Object.keys(rows[0]);
-    const csv = [toCsvRow(cols), ...rows.map(r => toCsvRow(cols.map(c => r[c])))].join('\n');
-    downloadCsv(csv, `${baseName}.csv`, true);
+    const body = rows.map(r => cols.map(c => r[c] ?? ''));
+    const fname = `${baseName}.xlsx`;
+    this.api.exportarExcelTabla(fname, 'Datos', cols, body).subscribe({
+      next: (blob) => downloadBlob(blob, fname),
+      error: () => this.setStatus('No se pudo exportar a Excel', true),
+    });
   }
 }

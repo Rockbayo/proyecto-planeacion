@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem, toCsvRow } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -87,7 +87,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </p>
               </div>
               <div class="head-tools">
-                <button type="button" class="apex-btn" [disabled]="!matrizFiltrada().length" (click)="exportCsv()">Exportar CSV</button>
+                <button type="button" class="apex-btn" [disabled]="!matrizFiltrada().length" (click)="exportCsv()">Exportar .xlsx</button>
               </div>
             </div>
 
@@ -544,9 +544,12 @@ export class CorteDiarioComponent implements OnInit {
     if (!d || !rows.length) return;
     const dias = d.dias_nombres || [];
     const cols = ['Flor', 'Color', 'Variedad', 'Vol. Semanal', ...dias, 'Total Tallos'];
-    const hdr = toCsvRow(cols);
-    const body = rows.map((r: any) => toCsvRow(cols.map(c => r[c])));
-    downloadCsv([hdr, ...body].join('\n'), `Corte_Diario_S${d.semana_target}.csv`, true);
+    const body = rows.map((r: any) => cols.map(c => r[c]));
+    const fname = `Corte_Diario_S${d.semana_target}.xlsx`;
+    this.api.exportarExcelTabla(fname, 'Corte Diario', cols, body).subscribe({
+      next: (blob) => downloadBlob(blob, fname),
+      error: () => this.setStatus('No se pudo exportar Corte Diario a Excel', true),
+    });
   }
 
   private readonly toast = inject(ToastService);

@@ -6,7 +6,7 @@ import { SopApiService } from '../../core/services/sop-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
 import { ToastService } from '../../shared/toast/toast.service';
-import { downloadCsv, fmtInt, fmtPct, toCsvRow } from '../../core/utils/formatters';
+import { downloadBlob, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 
@@ -64,7 +64,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               <h3 class="card-title">Bitácora de Auditoría ({{ auditoriaFiltrada().length }})</h3>
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Filtrar usuario, evento..." [ngModel]="audQuery()" (ngModelChange)="audQuery.set($event)" />
-                <button type="button" class="apex-btn" [disabled]="!auditoriaFiltrada().length" (click)="exportAuditoriaCsv()">Exportar CSV</button>
+                <button type="button" class="apex-btn" [disabled]="!auditoriaFiltrada().length" (click)="exportAuditoriaCsv()">Exportar .xlsx</button>
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">
@@ -550,9 +550,12 @@ export class UsuariosComponent implements OnInit {
   exportAuditoriaCsv(): void {
     const rows = this.auditoriaFiltrada();
     if (!rows.length) return;
-    const hdr = toCsvRow(['Fecha_Hora', 'Usuario', 'Rol', 'Evento', 'Origen']);
-    const body = rows.map((a: any) => toCsvRow([a.fecha_hora, a.usuario, a.rol, a.evento, a.origen]));
-    downloadCsv([hdr, ...body].join('\n'), 'bitacora_auditoria_sop.csv', true);
+    const headers = ['Fecha_Hora', 'Usuario', 'Rol', 'Evento', 'Origen'];
+    const body = rows.map((a: any) => [a.fecha_hora, a.usuario, a.rol, a.evento, a.origen]);
+    this.api.exportarExcelTabla('Bitacora_Auditoria_SOP.xlsx', 'Auditoria SOP', headers, body).subscribe({
+      next: (blob) => downloadBlob(blob, 'Bitacora_Auditoria_SOP.xlsx'),
+      error: () => this.toast('No se pudo exportar la bitácora a Excel', true),
+    });
   }
 
   private toast(text: string, err = false): void {

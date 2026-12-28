@@ -1903,3 +1903,58 @@ async def post_parametrizacion_backup_restore(file: UploadFile = File(...), db: 
         tmp_path.unlink(missing_ok=True)
 
 
+@router.post("/api/exportar-excel")
+def exportar_tabla_excel(payload: dict[str, Any] = Body(...)):
+    """Genera un archivo .xlsx formateado a partir de cabeceras y filas tabulares."""
+    import re
+    from fastapi.responses import Response
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    raw_name = str(payload.get("filename") or "export.xlsx").strip()
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name)
+    if not safe_name.lower().endswith(".xlsx"):
+        safe_name = f"{safe_name}.xlsx"
+    sheet_name = re.sub(r"[:\\/?*\[\]]+", " ", str(payload.get("sheet_name") or "Datos")).strip()[:31] or "Datos"
+    headers = [str(h) for h in (payload.get("headers") or [])]
+    rows = payload.get("rows") or []
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = sheet_name
+
+    hdr_fill = PatternFill(start_color="1B4332", end_color="1B4332", fill_type="solid")
+    hdr_font = Font(bold=True, color="FFFFFF", size=10)
+    hdr_align = Alignment(horizontal="center", vertical="center")
+
+    if headers:
+        ws.append(headers)
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=1, column=col_idx)
+            cell.fill = hdr_fill
+            cell.font = hdr_font
+            cell.alignment = hdr_align
+        ws.freeze_panes = "A2"
+
+    for row in rows:
+        ws.append([("" if v is None else v) for v in (row or [])])
+
+    for col_idx in range(1, max(len(headers), 1) + 1):
+        max_len = 10
+        for r_idx in range(1, ws.max_row + 1):
+            val = ws.cell(row=r_idx, column=col_idx).value
+            if val is not None:
+                max_len = max(max_len, min(42, len(str(val)) + 3))
+        ws.column_dimensions[get_column_letter(col_idx)].width = max_len
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+

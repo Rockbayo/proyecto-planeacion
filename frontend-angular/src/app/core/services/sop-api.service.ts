@@ -897,4 +897,17 @@ export class SopApiService {
       tap(() => this.cache.invalidateAll()),
     );
   }
+
+  exportarExcelTabla(
+    filename: string,
+    sheetName: string,
+    headers: string[],
+    rows: unknown[][],
+  ): Observable<Blob> {
+    return this.http.post(
+      `${this.baseUrl}/exportar-excel`,
+      { filename, sheet_name: sheetName, headers, rows },
+      { responseType: 'blob' },
+    );
+  }
 }

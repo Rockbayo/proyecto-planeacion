@@ -5,7 +5,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, normalizeColorLabel, resolveIbcsColor, toCsvRow, withAlpha } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, normalizeColorLabel, resolveIbcsColor, withAlpha } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -101,7 +101,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
               </div>
             }
           </div>
-          <button type="button" class="apex-btn" (click)="exportCsv()">Exportar CSV</button>
+          <button type="button" class="apex-btn" (click)="exportCsv()">Exportar .xlsx</button>
         </div>
       </div>
 
@@ -189,7 +189,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
                     </div>
                   }
                 </div>
-                <button type="button" class="apex-btn" (click)="exportMatrizCsv()">Exportar CSV</button>
+                <button type="button" class="apex-btn" (click)="exportMatrizCsv()">Exportar .xlsx</button>
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">
@@ -1018,19 +1018,26 @@ export class BalanceSopComponent implements OnInit {
   exportCsv(): void {
     const d = this.data();
     if (!d) return;
-    const header = toCsvRow(['Semana', 'Daisy', 'Cushion', 'Novelty', 'Oferta', 'Plan', 'Brecha', 'CoberturaPct']);
-    const rows = (d.serie_semanal || []).map((s: any) => toCsvRow([
+    const headers = ['Semana', 'Daisy', 'Cushion', 'Novelty', 'Oferta', 'Plan', 'Brecha', 'CoberturaPct'];
+    const rows = (d.serie_semanal || []).map((s: any) => [
       s.semana, s.oferta_daisy || 0, s.oferta_cushion || 0, s.oferta_novelty || 0,
       s.oferta_total, s.plan_maestro, s.brecha, s.cobertura_pct,
-    ]));
-    downloadCsv([header, ...rows].join('\n'), `balance_sop_${d.horizonte}w.csv`, true);
+    ]);
+    const fname = `Balance_SOP_${d.horizonte}w.xlsx`;
+    this.api.exportarExcelTabla(fname, 'Balance SOP', headers, rows).subscribe({
+      next: (blob) => downloadBlob(blob, fname),
+      error: () => this.toast.error('No se pudo exportar Balance S&OP a Excel.'),
+    });
   }
 
   exportMatrizCsv(): void {
     const rows = this.matrizFiltrada();
     if (!rows.length) return;
     const cols = ['Flor', 'Color', 'Variedad', ...this.semColsRaw(), 'Total'];
-    const csv = [toCsvRow(cols), ...rows.map((r: any) => toCsvRow(cols.map(c => r[c] ?? '')))].join('\n');
-    downloadCsv(csv, 'Matriz_Variedades_SOP.csv', true);
+    const body = rows.map((r: any) => cols.map(c => r[c] ?? ''));
+    this.api.exportarExcelTabla('Matriz_Variedades_SOP.xlsx', 'Matriz Variedades', cols, body).subscribe({
+      next: (blob) => downloadBlob(blob, 'Matriz_Variedades_SOP.xlsx'),
+      error: () => this.toast.error('No se pudo exportar Matriz de Variedades a Excel.'),
+    });
   }
 }

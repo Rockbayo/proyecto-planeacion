@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, copyTextToClipboard, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
+import { chartTheme, copyTextToClipboard, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -281,7 +281,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <span class="apex-toggle-track"></span>
                     <span class="apex-toggle-lbl">Edición</span>
                   </label>
-                  <button type="button" class="apex-btn" (click)="exportCatalogoCsv()">Exportar CSV</button>
+                  <button type="button" class="apex-btn" (click)="exportCatalogoCsv()">Exportar .xlsx</button>
                   @if (catEditMode()) {
                     <button type="button" class="apex-btn primary" [disabled]="savingCorte()" (click)="guardarCorteLuz()">
                       {{ savingCorte() ? 'Guardando...' : 'Guardar Corte Luz' }}
@@ -354,7 +354,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </div>
                 <div class="tools">
                   <input type="text" class="apex-filter-inp" placeholder="Buscar bloque / variedad..." [ngModel]="laborQuery()" (ngModelChange)="laborQuery.set($event)" />
-                  <button type="button" class="apex-btn" (click)="exportLaboresCsv()">Exportar CSV</button>
+                  <button type="button" class="apex-btn" (click)="exportLaboresCsv()">Exportar .xlsx</button>
                 </div>
               </div>
 
@@ -984,19 +984,26 @@ export class CurvasComponent implements OnInit {
   exportCatalogoCsv(): void {
     const rows = this.catalogoFiltrado();
     if (!rows.length) return;
-    const hdr = toCsvRow(['Nombre', 'Flor', 'Color', 'Ciclos', 'Dia_Inicio', 'Dia_Pico', 'Dias_Desb', 'Corte_Luz', 'Dias_Ciclo', 'Aprov_Pct']);
-    const body = rows.map((v: any) => toCsvRow([
+    const headers = ['Nombre', 'Flor', 'Color', 'Ciclos', 'Dia_Inicio', 'Dia_Pico', 'Dias_Desb', 'Corte_Luz', 'Dias_Ciclo', 'Aprov_Pct'];
+    const body = rows.map((v: any) => [
       v.nombre, v.flor, v.color, v.ciclos_analizados, v.dia_inicio,
       v.dia_pico, v.dias_desb, v.corte_luz, v.dias_ciclo, v.aprov_pp_pct,
-    ]));
-    downloadCsv([hdr, ...body].join('\n'), 'variedades_analizadas_calibracion.csv', true);
+    ]);
+    this.api.exportarExcelTabla('Variedades_Analizadas_Calibracion.xlsx', 'Variedades', headers, body).subscribe({
+      next: (blob) => downloadBlob(blob, 'Variedades_Analizadas_Calibracion.xlsx'),
+      error: () => this.toast.error('No se pudo exportar variedades a Excel.'),
+    });
   }
 
   exportLaboresCsv(): void {
     const rows = this.laborTab() === 'desbotone' ? this.desbFiltrado() : this.arrFiltrado();
     if (!rows.length) return;
     const cols = Object.keys(rows[0]);
-    const csv = [toCsvRow(cols), ...rows.map((r: any) => toCsvRow(cols.map(c => r[c] ?? '')))].join('\n');
-    downloadCsv(csv, `labores_${this.laborTab()}.csv`, true);
+    const body = rows.map((r: any) => cols.map(c => r[c] ?? ''));
+    const fname = `Labores_${this.laborTab()}.xlsx`;
+    this.api.exportarExcelTabla(fname, 'Labores', cols, body).subscribe({
+      next: (blob) => downloadBlob(blob, fname),
+      error: () => this.toast.error('No se pudo exportar labores a Excel.'),
+    });
   }
 }
