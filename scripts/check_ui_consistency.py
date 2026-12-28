@@ -15,6 +15,10 @@ FORBIDDEN_INLINE_PATTERNS = [
     re.compile(r'style="margin:\s*0\s+0\s+10px;?"'),
 ]
 
+TOOLBAR_FLEX_LINE = re.compile(
+    r"\.(?:act-btns|mode-row|btn-row|toolbar|tools|actions)[^{]*\{[^}]*display:\s*flex[^}]*\}"
+)
+
 
 def main() -> int:
     violations: list[str] = []
@@ -26,6 +30,9 @@ def main() -> int:
         for pat in FORBIDDEN_INLINE_PATTERNS:
             if pat.search(text):
                 violations.append(f"{rel}: estilo inline estático prohibido ({pat.pattern}); usar .u-empty-cell / .u-err-msg")
+        for m in TOOLBAR_FLEX_LINE.finditer(text):
+            if "align-items" not in m.group(0):
+                violations.append(f"{rel}: barra flex '{m.group(0)[:55]}...' sin align-items: center")
     if violations:
         print("UI Consistency Check FAILED:")
         for v in violations:

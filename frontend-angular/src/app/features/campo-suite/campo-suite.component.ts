@@ -226,8 +226,8 @@ import { MipeProPanelComponent } from './mipe-pro-panel.component';
   styles: [`
     .cs-page { display: flex; flex-direction: column; gap: 12px; }
     .cs-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .cs-tabs, .mode-row, .act-btns { display: flex; gap: 6px; flex-wrap: wrap; }
-    .cs-sede { font-size: 12px; color: var(--text-secondary); strong { color: var(--tp-brand-primary); } }
+    .cs-tabs, .mode-row, .act-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .cs-sede { display: inline-flex; align-items: center; gap: 4px; height: var(--apex-ctrl-h); font-size: 12px; color: var(--text-secondary); strong { color: var(--tp-brand-primary); } }
     .cs-loader { display: flex; justify-content: center; padding: 36px; }
     .cs-split { display: grid; grid-template-columns: 0.95fr 1.25fr; gap: 12px; align-items: start; }
     .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; font-weight: 700; } }

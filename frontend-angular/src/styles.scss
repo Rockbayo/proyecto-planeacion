@@ -213,11 +213,19 @@ div[style*="z-index: 9999999"] {
 }
 
 .apex-toolbar,
-.head-tools {
+.head-tools,
+.act-btns,
+.mode-row,
+.btn-row {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+app-status-badge {
+  display: inline-flex;
+  align-items: center;
 }
 
 .apex-toggle {
