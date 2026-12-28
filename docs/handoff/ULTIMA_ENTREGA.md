@@ -1,35 +1,32 @@
-# Informe de Entrega — Vista Regional del Clúster (`/cluster-regional`)
+# Informe de Entrega — Simulador What-If Operativo (2 vs. 3 Tramos + 3 Modos)
 
 - **Rama:** `feat/terraplan-premium`
-- **Commit de implementación:** `c653266`
-- **Alcance:** Separación de la vista del Gerente Regional (Clúster) respecto al Resumen Ejecutivo por finca individual, con métricas comparables normalizadas en `/api/cluster/resumen`, nueva vista `/cluster-regional` con drill-down a finca y limpieza de `/dashboard-sop`.
+- **Commit de implementación:** `30c5268`
+- **Alcance:** Regla de 2 vs. 3 tramos según `tipo_cultivo` (`perenne` vs. `ciclo_corto` / `mixto`), mezcla dinámica por especies activas de la sede, **Modo 2 — Contingencia de Variedad / MVA** (ej. *Phoenix Eagle → Redbone*), **Modo 3 — Arranque Anticipado / Fitosanitario** con resiembra opcional, y selector de escenario en `simulador-whatif.component.ts`.
 
 ---
 
 ## 1. Resumen de Cambios Implementados
 
-1. **Backend `/api/cluster/resumen` (`api/routers/admin_router.py`, `app/core/database.py`):**
-   - En cada entrada de `por_sede` y `por_producto` (agrupado por `especie_padre`), se calculan e incluyen métricas normalizadas comparables (retornando `null` cuando una sede aún no tiene datos cargados, sin inventar valores):
-     - `cumplimiento_presupuesto_pct`, `per4_cumplimiento_pct`, `per1_cumplimiento_pct` (banda referencia 95–110%), `productividad_pct` (vs. `meta_tallos_m2_anual`), `aprovechamiento_pct` (desde `poscosecha_clasificacion_diaria`), manteniendo `ocupacion_pct`, `wape_pct`, `camas_ocupadas`, `capacidad_camas`, `area_m2` y `cultivos`.
-   - En `totales`, se consolidan KPIs regionales comparables: `cumplimiento_presupuesto_pct`, `per4_cumplimiento_pct`, `per1_cumplimiento_pct`, `productividad_pct`, `aprovechamiento_pct`, `wape_promedio_pct`, `sedes_en_banda_per` y `sedes_con_per`.
-   - `app/core/database.py`: Migración SQLite idempotente para convertir columnas de `sedes_config` a `nullable` en bases existentes preservando índices y datos.
-2. **Frontend — Nueva Vista Regional (`/cluster-regional`):**
-   - `frontend-angular/src/app/features/cluster-regional/cluster-regional.component.ts`: Componente standalone con KPIs regionales, gráfica ECharts comparativa de cumplimientos (%) por finca (con banda PER 95–110%), toggle `Por Sede` / `Por Flor Padre`, layout `100dvh` con scroll interno de tabla y drill-down (`api.setSedeId(...)` + navegación a `/dashboard-sop`).
-   - Registrada en `NAV_DOMAINS` bajo `Clúster & Dirección` (`apex-shell.component.ts`) y en `app.routes.ts`.
-3. **Frontend — Limpieza de Resumen Ejecutivo (`/dashboard-sop`):**
-   - Retirada la tarjeta inferior `Comparativa Clúster & Fincas` y la llamada a `getClusterResumen()` de `dashboard-sop.component.ts`.
+1. **Backend (`app/services/whatif_service.py`, `api/routers/m01_m03_router.py`):**
+   - **Regla de 2 vs. 3 tramos:** `_obtener_contexto_sede_whatif` detecta `tipo_cultivo == "perenne"` (o todas las especies activas `perenne`) y clasifica únicamente en **2 tramos** (`T1 Campo / Siembras` y `T2 Pedidos / Plan`) sin calcular ni exponer `T2 Enraizamiento`. Mantiene 3 tramos para `ciclo_corto` / `mixto`.
+   - **Opciones dinámicas (`/api/m03/what-if/opciones` y `/api/simulador/whatif/opciones`):** Expone `contexto_sede`, `especies_activas`, `temporadas`, `grupos_color`, `variedades` (`Comercial` / `BackUp`) y `bloques`.
+   - **Modo 1 (`clima_capacidad`):** Mezcla dinámica de flores según las especies activas reales de la sede (`EspecieCultivoConfig`), eliminando buckets quemados cuando la finca cultiva otras especies.
+   - **Modo 2 (`contingencia_mva`):** Calcula comparativo técnico (`delta_dias_ciclo`, `delta_productividad_m2`, `delta_aprovechamiento_pct`, `delta_dias_luces`, `distribucion_grados`) e impacto S&OP (`delta_tallos`, `delta_camas_requeridas`, `delta_esquejes_propagacion` en `ciclo_corto`), más `mva_propuesta` sin modificar la BD.
+   - **Modo 3 (`arranque_fitosanitario`):** Recorte inmediato en `T1 Campo` desde `semana_arranque` según `camas_arranque`, más pico de recuperación en el horizonte si se programa `semana_resiembra` + `variedad_resiembra`.
+2. **Frontend (`simulador-whatif.component.ts`, `sop-api.service.ts`):**
+   - Selector limpio de **Tipo de Escenario** (`Clima & Capacidad | Contingencia MVA | Arranque / Fito`) en el panel izquierdo manteniendo `100dvh` sin desbordar.
+   - Sliders dinámicos por especie activa, ficha técnica del comparativo MVA con botón **"Aplicar cambio al MVA / Acta"** (navega a `/actas` con `queryParams` sin tocar BD) y resumen de arranque/resiembra.
 
 ---
 
 ## 2. Archivos Modificados / Creados
 
-- `api/routers/admin_router.py` *(modificado)*
-- `app/core/database.py` *(modificado)*
-- `frontend-angular/src/app/features/cluster-regional/cluster-regional.component.ts` *(creado)*
-- `frontend-angular/src/app/app.routes.ts` *(modificado)*
-- `frontend-angular/src/app/core/layout/apex-shell.component.ts` *(modificado)*
-- `frontend-angular/src/app/features/dashboard-sop/dashboard-sop.component.ts` *(modificado)*
-- `tests/test_multifinca_isolation.py` *(modificado)*
+- `app/services/whatif_service.py` *(modificado)*
+- `api/routers/m01_m03_router.py` *(modificado)*
+- `frontend-angular/src/app/core/services/sop-api.service.ts` *(modificado)*
+- `frontend-angular/src/app/features/simulador-whatif/simulador-whatif.component.ts` *(modificado)*
+- `tests/test_whatif_3_modos.py` *(creado)*
 
 ---
 
@@ -39,12 +36,13 @@
 |---|---|---|
 | Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**) |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Pruebas Backend (aisladas en `tmp_path`) | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_multifinca_isolation.py tests/test_temporadas_flor_y_cerofallbacks.py -q` | **11 passed** in `8.08s` |
+| Pruebas Backend (aisladas en `tmp_path`) | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_whatif_3_modos.py tests/test_multifinca_isolation.py tests/test_temporadas_flor_y_cerofallbacks.py -q` | **14 passed** in `9.34s` |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
-1. **Vista Regional (`/cluster-regional`):** Verificar KPIs regionales, gráfica comparativa por finca, toggle `Por Sede` / `Por Flor Padre`, valores `—` en sedes sin datos y drill-down al hacer clic en una finca hacia `/dashboard-sop`.
-2. **Resumen Ejecutivo (`/dashboard-sop`):** Confirmar que no muestra la tarjeta inferior de clúster y usa la altura para la finca activa.
-3. **Portabilidad a RP:** `ClusterRegionalComponent` usa 100% variables CSS semánticas y `check_ui_consistency.py` pasa en `0`.
+1. **Regla 2 vs. 3 Tramos:** En una sede `perenne` (ej. Rosa / Alstroemeria), confirmar que `/api/simulador/whatif` devuelve `num_tramos: 2`, tramos `T1 Campo / Siembras` y `T2 Pedidos / Plan`, y sliders dinámicos de esas especies.
+2. **Contingencia MVA:** Probar `Phoenix Eagle -> Redbone` en `Contingencia MVA`, validar deltas técnicos y S&OP y el botón **"Aplicar cambio al MVA / Acta"** hacia `/actas`.
+3. **Arranque / Fitosanitario:** Probar arranque en `T1` con y sin resiembra y validar la curva Base vs. Simulada.
+4. **Portabilidad a RP:** 100% variables CSS semánticas y `check_ui_consistency.py` en `0`.
