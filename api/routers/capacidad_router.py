@@ -108,6 +108,29 @@ def post_capacidad_cedulas_pdf(
     )
 
 
+@router.post("/api/capacidad/cedulas/excel")
+def post_capacidad_cedulas_excel(
+    payload: dict = Body(default={}),
+    db: Session = Depends(get_db),
+):
+    from app.services.cedula_service import generar_excel_cedulas
+
+    filtradas = filtrar_cedulas(
+        db,
+        bloque=payload.get("bloque"),
+        variedad=payload.get("variedad"),
+        q=payload.get("q"),
+        fecha_desde=payload.get("fecha_desde"),
+        fecha_hasta=payload.get("fecha_hasta"),
+    )
+    xlsx_bytes = generar_excel_cedulas(filtradas)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=Cedulas_Camas_9.5x5.5cm.xlsx"},
+    )
+
+
 @router.post("/api/capacidad/siembra/upload")
 async def post_capacidad_siembra_upload(file: UploadFile = File(...)):
     from app.core.upload_validator import validar_y_leer_upload

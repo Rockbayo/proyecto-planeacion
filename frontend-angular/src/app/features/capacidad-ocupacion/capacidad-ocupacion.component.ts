@@ -1028,18 +1028,16 @@ export class CapacidadOcupacionComponent implements OnInit {
   }
 
   exportCedulasCsv(): void {
-    const rows = this.cedulasData()?.cedulas || [];
-    if (!rows.length) return;
-    const headers = ['Codigo', 'Bloque', 'Nave', 'Cama', 'Lado', 'Variedad', 'Flor', 'Color', 'Temporada', 'Siembra', 'Corte_Luz', 'Pico_Est', 'Arranque', 'Plantas'];
-    const lines = [
-      toCsvRow(headers),
-      ...rows.map((r: any) => toCsvRow([
-        r.concat, r.bloque, r.nave, r.cama, r.lado,
-        r.variedad || '', r.flor || '', r.color || '', r.temporada || '',
-        r.fecha_siembra, r.fecha_corte_luz, r.semana_pico_str, r.fecha_arranque, r.plantas,
-      ])),
-    ];
-    downloadCsv(lines.join('\n'), 'siembra_actual_cedulas.csv', true);
+    this.api.descargarCedulasExcel(
+      this.cedBloque() || undefined,
+      this.cedVariedad() || undefined,
+      this.cedQ() || undefined,
+      this.cedFechaDesde() || undefined,
+      this.cedFechaHasta() || undefined,
+    ).subscribe({
+      next: (blob) => downloadBlob(blob, 'Cedulas_Camas_9.5x5.5cm.xlsx'),
+      error: () => this.toast.error('No se pudo exportar el Excel de cédulas.'),
+    });
   }
 
   safeHtml(html: string): SafeHtml {

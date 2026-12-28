@@ -25,7 +25,7 @@ import { ChangeDetectionStrategy, Component, EventEmitter, HostListener, Input, 
                 </button>
               }
               @if (showCsv) {
-                <button type="button" class="apex-btn" (click)="csvExported.emit()">Exportar CSV</button>
+                <button type="button" class="apex-btn" (click)="csvExported.emit()">Exportar .xlsx</button>
               }
               <button type="button" class="apex-btn" (click)="closed.emit()">Cerrar</button>
             </div>

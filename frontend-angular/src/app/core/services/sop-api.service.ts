@@ -340,6 +340,14 @@ export class SopApiService {
     );
   }
 
+  descargarCedulasExcel(bloque?: string, variedad?: string, q?: string, fechaDesde?: string, fechaHasta?: string): Observable<Blob> {
+    return this.http.post(
+      `${this.baseUrl}/capacidad/cedulas/excel`,
+      { bloque, variedad, q, fecha_desde: fechaDesde, fecha_hasta: fechaHasta },
+      { responseType: 'blob' },
+    );
+  }
+
   getBloque07(): Observable<{ camas: any[]; variedades: any[]; ocupadas: number; total_camas: number }> {
     return this.http.get<{ camas: any[]; variedades: any[]; ocupadas: number; total_camas: number }>(
       `${this.baseUrl}/capacidad/bloque07`

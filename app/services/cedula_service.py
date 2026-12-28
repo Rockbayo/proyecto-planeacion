@@ -384,6 +384,131 @@ def generar_pdf_cedulas_rollo(
     return buf.getvalue()
 
 
+def generar_excel_cedulas(cedulas: list[dict]) -> bytes:
+    """
+    Genera un archivo Excel (.xlsx) listo para imprimir en etiquetas 9.5 x 5.5 cm
+    con dos hojas: 'Etiquetas_9.5x5.5cm' (formato visual por etiqueta) y 'Datos_Cedulas'.
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+    wb = Workbook()
+    ws_lbl = wb.active
+    ws_lbl.title = "Etiquetas_9.5x5.5cm"
+    ws_lbl.views.sheetView[0].showGridLines = False
+
+    # Configurar márgenes mínimos para impresora térmica 9.5 x 5.5 cm
+    ws_lbl.page_margins.left = 0.08
+    ws_lbl.page_margins.right = 0.08
+    ws_lbl.page_margins.top = 0.08
+    ws_lbl.page_margins.bottom = 0.08
+
+    thin = Side(style="thin", color="000000")
+    border_all = Border(left=thin, right=thin, top=thin, bottom=thin)
+    fill_black = PatternFill("solid", fgColor="000000")
+    font_hdr = Font(name="Calibri", size=8, bold=True, color="FFFFFF")
+    font_lbl = Font(name="Calibri", size=8, bold=True, color="000000")
+    font_val = Font(name="Calibri", size=9, bold=True, color="000000")
+    font_big = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    align_c = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+    widths = {"A": 9, "B": 8, "C": 9, "D": 8, "E": 8, "F": 8, "G": 9, "H": 9}
+    for col_l, w_val in widths.items():
+        ws_lbl.column_dimensions[col_l].width = w_val
+
+    row_ptr = 1
+    for c in cedulas:
+        # Fila 1: Zona de grapado
+        ws_lbl.merge_cells(start_row=row_ptr, start_column=1, end_row=row_ptr, end_column=8)
+        cell_top = ws_lbl.cell(row=row_ptr, column=1, value="::: ZONA DE GRAPADO (CABEZAL) :::")
+        cell_top.font = font_hdr
+        cell_top.fill = fill_black
+        cell_top.alignment = align_c
+        ws_lbl.row_dimensions[row_ptr].height = 14
+
+        # Fila 2: Bloque / Nave / Lado / Cama
+        r2 = row_ptr + 1
+        vals_r2 = [
+            ("Bloque", font_lbl), (str(c.get("bloque") or ""), font_val),
+            ("Nave", font_lbl), (str(c.get("nave") or ""), font_val),
+            ("Lado", font_lbl), (str(c.get("lado") or ""), font_val),
+            ("Cama", font_lbl), (str(c.get("cama") or ""), font_val),
+        ]
+        for idx_c, (txt, fnt) in enumerate(vals_r2, start=1):
+            ce = ws_lbl.cell(row=r2, column=idx_c, value=txt)
+            ce.font = fnt
+            ce.alignment = align_c
+            ce.border = border_all
+        ws_lbl.row_dimensions[r2].height = 17
+
+        # Fila 3: Temporada
+        r3 = row_ptr + 2
+        ws_lbl.merge_cells(start_row=r3, start_column=1, end_row=r3, end_column=8)
+        ce3 = ws_lbl.cell(row=r3, column=1, value=str(c.get("temporada") or "Every Day"))
+        ce3.font = font_val
+        ce3.alignment = align_c
+        for idx_c in range(1, 9):
+            ws_lbl.cell(row=r3, column=idx_c).border = border_all
+        ws_lbl.row_dimensions[r3].height = 16
+
+        # Fila 4: Variedad + Fecha Siembra
+        r4 = row_ptr + 3
+        ws_lbl.merge_cells(start_row=r4, start_column=1, end_row=r4, end_column=2)
+        ws_lbl.cell(row=r4, column=1, value="Variedad").font = font_lbl
+        ws_lbl.merge_cells(start_row=r4, start_column=3, end_row=r4, end_column=5)
+        v_cell = ws_lbl.cell(row=r4, column=3, value=str(c.get("variedad") or ""))
+        v_cell.font = font_big
+        v_cell.fill = fill_black
+        ws_lbl.cell(row=r4, column=6, value="Siembra").font = font_lbl
+        ws_lbl.merge_cells(start_row=r4, start_column=7, end_row=r4, end_column=8)
+        f_cell = ws_lbl.cell(row=r4, column=7, value=str(c.get("fecha_siembra_str") or c.get("fecha_siembra") or ""))
+        f_cell.font = font_hdr
+        f_cell.fill = fill_black
+        for idx_c in range(1, 9):
+            ce4 = ws_lbl.cell(row=r4, column=idx_c)
+            ce4.alignment = align_c
+            ce4.border = border_all
+        ws_lbl.row_dimensions[r4].height = 22
+
+        # Fila 5: Corte Luz / Pico Est / Plantas
+        r5 = row_ptr + 4
+        ws_lbl.cell(row=r5, column=1, value="Luz").font = font_lbl
+        ws_lbl.merge_cells(start_row=r5, start_column=2, end_row=r5, end_column=3)
+        ws_lbl.cell(row=r5, column=2, value=str(c.get("corte_luz_str") or "-")).font = font_val
+        ws_lbl.cell(row=r5, column=4, value="Pico").font = font_lbl
+        ws_lbl.merge_cells(start_row=r5, start_column=5, end_row=r5, end_column=6)
+        ws_lbl.cell(row=r5, column=5, value=str(c.get("semana_pico_str") or "-")).font = font_val
+        ws_lbl.cell(row=r5, column=7, value="Plantas").font = font_lbl
+        ws_lbl.cell(row=r5, column=8, value=int(c.get("plantas") or 0)).font = font_val
+        for idx_c in range(1, 9):
+            ce5 = ws_lbl.cell(row=r5, column=idx_c)
+            ce5.alignment = align_c
+            ce5.border = border_all
+        ws_lbl.row_dimensions[r5].height = 17
+
+        # Separador entre etiquetas
+        ws_lbl.row_dimensions[row_ptr + 5].height = 8
+        row_ptr += 6
+
+    # Hoja 2: Tabla estructurada de datos
+    ws_data = wb.create_sheet(title="Datos_Cedulas")
+    headers = ["Codigo", "Bloque", "Nave", "Cama", "Lado", "Variedad", "Flor", "Color", "Temporada", "Siembra", "Corte_Luz", "Pico_Est", "Arranque", "Plantas"]
+    ws_data.append(headers)
+    for c in cedulas:
+        ws_data.append([
+            c.get("concat") or "", c.get("bloque") or "", c.get("nave") or "", c.get("cama") or "", c.get("lado") or "",
+            c.get("variedad") or "", c.get("flor") or "", c.get("color") or "", c.get("temporada") or "",
+            c.get("fecha_siembra_str") or c.get("fecha_siembra") or "",
+            c.get("corte_luz_str") or "", c.get("semana_pico_str") or "", c.get("arranque_str") or "",
+            int(c.get("plantas") or 0),
+        ])
+    ws_data.freeze_panes = "A2"
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 def generar_cedula_html_card(cedula: dict) -> str:
     """
     Genera una tarjeta HTML interactiva que replica exactamente la etiqueta de 100x55 mm
