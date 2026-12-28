@@ -218,6 +218,28 @@ def obtener_opciones_whatif(db: Session) -> dict[str, Any]:
         if s_w not in sems_hz:
             sems_hz.append(s_w)
 
+    # Variedades activas en Pedido / MVA / Producción (para No Siembra T2)
+    ped_vars_set: set[str] = {
+        str(mp["variedad"]).strip().lower()
+        for mp in mva_participaciones
+        if str(mp.get("variedad") or "").strip()
+    }
+    try:
+        from app.models.models import EstadoSiembra, Siembra
+        act_names = (
+            db.query(Variedad.nombre)
+            .join(Siembra, Siembra.variedad_id == Variedad.id)
+            .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+            .distinct()
+            .all()
+        )
+        for (vn,) in act_names:
+            if vn and str(vn).strip():
+                ped_vars_set.add(str(vn).strip().lower())
+    except Exception:
+        pass
+    variedades_pedido = [v for v in variedades if str(v.get("nombre") or "").strip().lower() in ped_vars_set]
+
     return {
         "contexto_sede": {
             "tipo_cultivo": ctx["tipo_cultivo"],
@@ -230,6 +252,7 @@ def obtener_opciones_whatif(db: Session) -> dict[str, Any]:
         "temporadas": temporadas,
         "grupos_color": sorted(grupos_set),
         "variedades": variedades,
+        "variedades_pedido": variedades_pedido or variedades,
         "mva_participaciones": mva_participaciones,
         "bloques": bloques,
         "semanas_horizonte": sems_hz,

@@ -252,7 +252,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <div class="ctrl-lbl"><span>Variedad a no sembrar</span></div>
                 <select [(ngModel)]="nsVariedad" (ngModelChange)="simular()">
                   <option value="">Selecciona variedad...</option>
-                  @for (v of opciones()?.variedades || []; track v.nombre) {
+                  @for (v of opciones()?.variedades_pedido || opciones()?.variedades || []; track v.nombre) {
                     <option [value]="v.nombre">{{ v.nombre }} · {{ v.flor }} {{ v.color }}</option>
                   }
                 </select>
