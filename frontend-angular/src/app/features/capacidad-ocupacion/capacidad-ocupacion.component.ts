@@ -247,7 +247,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <div class="cat-head u-mb-8">
               <div>
                 <h3 class="card-title">Emisión de Cédulas de Cama (100×55 mm)</h3>
-                <p class="card-sub">Rollo térmico 203 DPI · {{ fmtInt(cedulasTotales().lotes) }} lotes filtrados · {{ fmtInt(cedulasTotales().plantas) }} plantas</p>
+                <p class="card-sub">Rollo térmico 203 DPI (9,5 × 5,5 cm · Zebra / TSC 2410) · {{ fmtInt(cedulasTotales().lotes) }} lotes filtrados · {{ fmtInt(cedulasTotales().plantas) }} plantas</p>
               </div>
               <div class="head-tools">
                 <button type="button" class="apex-btn" [disabled]="!(cedulasData()?.total)" (click)="exportCedulasCsv()">Exportar CSV</button>

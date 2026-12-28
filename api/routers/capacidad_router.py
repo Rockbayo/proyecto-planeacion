@@ -98,7 +98,9 @@ def post_capacidad_cedulas_pdf(
     )
     if not filtradas:
         raise HTTPException(status_code=400, detail="No hay cédulas para los filtros seleccionados.")
-    pdf_bytes = generar_pdf_cedulas_rollo(filtradas)
+    ancho_mm = float(payload.get("ancho_mm", 95.0) or 95.0)
+    alto_mm = float(payload.get("alto_mm", 55.0) or 55.0)
+    pdf_bytes = generar_pdf_cedulas_rollo(filtradas, ancho_mm=ancho_mm, alto_mm=alto_mm)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

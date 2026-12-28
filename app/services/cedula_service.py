@@ -1,5 +1,5 @@
 """
-Servicio Oficial de Emisión de Cédulas de Cama (Etiquetas Térmicas 100x55 mm).
+Servicio Oficial de Emisión de Cédulas de Cama (Etiquetas Térmicas 9.5 x 5.5 cm / 95 x 55 mm).
 Genera las cédulas de identificación física a partir del Inventario Vivo (Plano de Siembra Real)
 para su impresión en rollos de etiquetas en impresoras térmicas de 203 DPI (Zebra, TSC, Honeywell).
 """
@@ -359,18 +359,21 @@ def _dibujar_etiqueta_canvas(c: canvas.Canvas, data: dict, w_pt: float, h_pt: fl
     draw_box(mx + w_dplbl + w_dpval + w_arlbl, r7_y, w_arval, r7_h, data.get('arranque_str', ''), bg_black=True, font_size=9.5)
 
 
-def generar_pdf_cedulas_rollo(cedulas: list[dict]) -> bytes:
+def generar_pdf_cedulas_rollo(
+    cedulas: list[dict],
+    ancho_mm: float = 95.0,
+    alto_mm: float = 55.0,
+) -> bytes:
     """
     Genera un archivo PDF vectorial donde cada página es exactamente una etiqueta
-    física de 100 x 55 mm para envío directo a la impresora térmica.
+    física de 95 x 55 mm (9.5 x 5.5 cm) para impresoras térmicas Zebra / TSC 2410.
     """
     if not cedulas:
         return b""
 
     buf = io.BytesIO()
-    # Dimensiones exactas calibradas al material Seagull 'Cedulas' (3.94 x 2.19 in)
-    w_pt = 3.94 * inch
-    h_pt = 2.19 * inch
+    w_pt = float(ancho_mm or 95.0) * mm
+    h_pt = float(alto_mm or 55.0) * mm
 
     c = canvas.Canvas(buf, pagesize=(w_pt, h_pt))
     for data in cedulas:
