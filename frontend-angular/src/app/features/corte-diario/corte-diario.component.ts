@@ -10,12 +10,13 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-corte-diario',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, MoreMenuComponent],
   template: `
     @if (data(); as d) {
       <div class="apex-kpi-grid">
@@ -87,7 +88,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </p>
               </div>
               <div class="head-tools">
-                <button type="button" class="apex-btn" [disabled]="!matrizFiltrada().length" (click)="exportCsv()">Exportar .xlsx</button>
+                <app-more-menu [disabled]="!matrizFiltrada().length" (exported)="exportCsv()" />
               </div>
             </div>
 

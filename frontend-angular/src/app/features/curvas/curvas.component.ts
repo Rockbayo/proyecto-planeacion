@@ -9,12 +9,13 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-curvas',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, MoreMenuComponent],
   template: `
 
     @if (errorMsg()) {
@@ -281,7 +282,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <span class="apex-toggle-track"></span>
                     <span class="apex-toggle-lbl">Edición</span>
                   </label>
-                  <button type="button" class="apex-btn" (click)="exportCatalogoCsv()">Exportar .xlsx</button>
+                  <app-more-menu (exported)="exportCatalogoCsv()" />
                   @if (catEditMode()) {
                     <button type="button" class="apex-btn primary" [disabled]="savingCorte()" (click)="guardarCorteLuz()">
                       {{ savingCorte() ? 'Guardando...' : 'Guardar Corte Luz' }}
@@ -354,7 +355,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </div>
                 <div class="tools">
                   <input type="text" class="apex-filter-inp" placeholder="Buscar bloque / variedad..." [ngModel]="laborQuery()" (ngModelChange)="laborQuery.set($event)" />
-                  <button type="button" class="apex-btn" (click)="exportLaboresCsv()">Exportar .xlsx</button>
+                  <app-more-menu (exported)="exportLaboresCsv()" />
                 </div>
               </div>
 

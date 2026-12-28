@@ -6,12 +6,13 @@ import { downloadBlob, fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-mano-obra',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, SproutLoaderComponent],
+  imports: [FormsModule, KpiCardComponent, SproutLoaderComponent, MoreMenuComponent],
   template: `
     <div class="mo-page">
       <div class="subtabs-wrap">
@@ -19,7 +20,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <button type="button" class="active">Programación Semanal MO</button>
         </nav>
         <div class="act-btns">
-          <button type="button" class="apex-btn" (click)="exportarExcel()">Exportar .xlsx</button>
+          <app-more-menu (exported)="exportarExcel()" />
         </div>
       </div>
 

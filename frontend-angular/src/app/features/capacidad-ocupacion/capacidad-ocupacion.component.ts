@@ -14,12 +14,13 @@ import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upl
 import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-preview-modal.component';
 import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-capacidad-ocupacion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent, PdfPreviewModalComponent, ClickOutsideDirective],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent, PdfPreviewModalComponent, ClickOutsideDirective, MoreMenuComponent],
   template: `
 
     @if (data(); as d) {
@@ -221,7 +222,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               @if (bloqueFiltro() && naveFiltro().trim()) {
                 <button type="button" class="apex-btn" [disabled]="mutSaving()" (click)="darBajaNave()">Baja Nave {{ naveFiltro().trim() }}</button>
               }
-              <button type="button" class="apex-btn" [disabled]="!catalogoFiltrado().length" (click)="exportCsv()">Exportar .xlsx</button>
+              <app-more-menu [disabled]="!catalogoFiltrado().length" (exported)="exportCsv()" />
             </div>
           </div>
 

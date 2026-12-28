@@ -11,12 +11,13 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
 import { ToastService } from '../../shared/toast/toast.service';
 import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-actas',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, ExcelUploadBtnComponent, ClickOutsideDirective],
+  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, ExcelUploadBtnComponent, ClickOutsideDirective, MoreMenuComponent],
   template: `
     @if (data(); as d) {
       @if (tab() === 'plan') {
@@ -143,7 +144,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
                       </div>
                     }
                   </div>
-                  <button type="button" class="apex-btn" [disabled]="!planFiltrado().length" (click)="exportCsv(planFiltrado(), 'Plan_Aprobado_Vigente')">Exportar .xlsx</button>
+                  <app-more-menu [disabled]="!planFiltrado().length" (exported)="exportCsv(planFiltrado(), 'Plan_Aprobado_Vigente')" />
                 </div>
               </div>
               <div class="apex-table-wrap scroll-body">
@@ -269,7 +270,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
                       <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
                     </button>
                   }
-                  <button type="button" class="apex-btn" [disabled]="!mvaRowsFiltradas().length" (click)="exportCsv(mvaRowsFiltradas(), 'Matriz_MVA_' + tempSel())">Exportar .xlsx</button>
+                  <app-more-menu [disabled]="!mvaRowsFiltradas().length" (exported)="exportCsv(mvaRowsFiltradas(), 'Matriz_MVA_' + tempSel())" />
                 </div>
               </div>
               <div class="apex-table-wrap scroll-body">

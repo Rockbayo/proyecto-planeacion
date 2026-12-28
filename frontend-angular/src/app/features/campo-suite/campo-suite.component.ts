@@ -28,7 +28,9 @@ import { MipeProPanelComponent } from './mipe-pro-panel.component';
           </button>
         </nav>
         <div class="act-btns">
-          <button type="button" class="apex-btn" (click)="exportarExcel()">Exportar .xlsx</button>
+          @if (mipeSub() === 'almacen') {
+            <button type="button" class="apex-btn" (click)="exportarExcel()">Exportar .xlsx</button>
+          }
         </div>
       </div>
 

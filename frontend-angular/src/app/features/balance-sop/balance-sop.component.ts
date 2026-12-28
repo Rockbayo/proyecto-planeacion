@@ -12,6 +12,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 import { TransposedBalanceTableComponent } from '../../shared/transposed-balance-table/transposed-balance-table.component';
 import { ToastService } from '../../shared/toast/toast.service';
 import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-balance-sop',
@@ -25,6 +26,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
     IbcsChartWrapperComponent,
     TransposedBalanceTableComponent,
     ClickOutsideDirective,
+    MoreMenuComponent,
   ],
   template: `
     @if (data(); as d) {
@@ -101,7 +103,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
               </div>
             }
           </div>
-          <button type="button" class="apex-btn" (click)="exportCsv()">Exportar .xlsx</button>
+          <app-more-menu (exported)="exportCsv()" />
         </div>
       </div>
 
@@ -189,7 +191,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
                     </div>
                   }
                 </div>
-                <button type="button" class="apex-btn" (click)="exportMatrizCsv()">Exportar .xlsx</button>
+                <app-more-menu (exported)="exportMatrizCsv()" />
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">

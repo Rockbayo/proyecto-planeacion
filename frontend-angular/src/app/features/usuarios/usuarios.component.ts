@@ -9,12 +9,13 @@ import { ToastService } from '../../shared/toast/toast.service';
 import { downloadBlob, fmtInt, fmtPct } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-usuarios',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, MoreMenuComponent],
   template: `
     @if (data(); as d) {
       <div class="apex-kpi-grid">
@@ -64,7 +65,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
               <h3 class="card-title">Bitácora de Auditoría ({{ auditoriaFiltrada().length }})</h3>
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Filtrar usuario, evento..." [ngModel]="audQuery()" (ngModelChange)="audQuery.set($event)" />
-                <button type="button" class="apex-btn" [disabled]="!auditoriaFiltrada().length" (click)="exportAuditoriaCsv()">Exportar .xlsx</button>
+                <app-more-menu [disabled]="!auditoriaFiltrada().length" (exported)="exportAuditoriaCsv()" />
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">

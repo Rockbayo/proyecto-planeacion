@@ -12,12 +12,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-precision-calibracion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, SproutLoaderComponent, ExcelUploadBtnComponent],
+  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, SproutLoaderComponent, ExcelUploadBtnComponent, MoreMenuComponent],
   template: `
 
     @if (data(); as d) {
@@ -333,7 +334,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card u-mt-8">
             <div class="card-head">
               <strong>Auditoría Semanal PER 4 (W+4) vs. PER 1 vs. Recepción Real</strong>
-              <button type="button" class="apex-btn" (click)="exportarPerExcel()">Exportar .xlsx</button>
+              <app-more-menu (exported)="exportarPerExcel()" />
             </div>
             <div class="apex-table-wrap">
               <table class="apex-table">

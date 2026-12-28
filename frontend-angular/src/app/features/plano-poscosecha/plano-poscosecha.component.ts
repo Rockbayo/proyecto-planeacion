@@ -9,12 +9,13 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-plano-poscosecha',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent, ClickOutsideDirective],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent, ClickOutsideDirective, MoreMenuComponent],
   template: `
     <div class="pp-page">
       <div class="apex-card pp-toolbar">
@@ -31,7 +32,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             <button type="button" class="apex-btn" (click)="imprimirQrLote()">Imprimir QR Lote</button>
             <button type="button" class="apex-btn primary" (click)="abrirNueva()">+ Nueva Siembra</button>
           } @else {
-            <button type="button" class="apex-btn" (click)="exportarPoscosecha()">Exportar .xlsx</button>
+            <app-more-menu (exported)="exportarPoscosecha()" />
           }
         </div>
       </div>
