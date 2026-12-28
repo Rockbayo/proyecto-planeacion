@@ -477,13 +477,22 @@ export class PlanoPoscosechaComponent implements OnInit {
     await this.construirEtiquetasQr([row]);
   }
 
-  async imprimirQrLote(): Promise<void> {
-    const rows = (this.planoData()?.items || []).slice(0, 12);
-    if (!rows.length) {
-      this.toast.error('No hay camas visibles para generar etiquetas QR.');
-      return;
-    }
-    await this.construirEtiquetasQr(rows);
+  imprimirQrLote(): void {
+    this.api.getM02PlanoPiloto({
+      incluirVigilancia: true,
+      incluirEstables: false,
+      bloque: this.filtroBloque || undefined,
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: async (res) => {
+        const rows = res?.items || [];
+        if (!rows.length) {
+          this.toast.error('No hay Camas Piloto asignadas para los filtros actuales (requiere bloques ≥90% ocupación).');
+          return;
+        }
+        await this.construirEtiquetasQr(rows);
+      },
+      error: () => this.toast.error('No se pudo consultar el plano de Camas Piloto.'),
+    });
   }
 
   private async construirEtiquetasQr(rows: any[]): Promise<void> {
@@ -527,5 +536,6 @@ export class PlanoPoscosechaComponent implements OnInit {
     win.document.close();
     win.focus();
     win.print();
+    this.qrEtiquetas.set([]);
   }
 }
