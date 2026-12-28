@@ -945,9 +945,25 @@ export class MipeProPanelComponent implements OnInit {
     this.abrirVentanaOrdenCampo(lista, `Orden Consolidada de Campo · ${fi.dia} ${f} (Sem ${fi.yyww})`);
   }
 
+  private printHtml(html: string): void {
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument || frame.contentWindow?.document;
+    if (!doc || !frame.contentWindow) { frame.remove(); window.print(); return; }
+    doc.open();
+    doc.write(html);
+    doc.close();
+    const cleanup = () => { try { frame.remove(); } catch {} };
+    frame.contentWindow.onafterprint = cleanup;
+    setTimeout(() => {
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+      setTimeout(cleanup, 60000);
+    }, 60);
+  }
+
   private abrirVentanaOrdenCampo(lista: any[], titulo: string): void {
-    const win = window.open('', '_blank', 'width=1060,height=680');
-    if (!win) { window.print(); return; }
     const actor = this.nombreUsuario();
     const esc = this.reportCfg.escala_pct || 90;
     const fi = this.fechaInfo(lista[0]?.fecha_programada || this.hoy);
@@ -974,7 +990,7 @@ export class MipeProPanelComponent implements OnInit {
       )
     ).join('');
     const fz = Math.max(8, +(10.5 * (esc / 100)).toFixed(1));
-    win.document.write(`<html><head><title>${titulo}</title><style>
+    this.printHtml(`<html><head><title>${titulo}</title><style>
       @page { size: letter landscape; margin: 4mm; }
       body { margin: 0; padding: 0; font-family: Arial, sans-serif; color: #111827; }
       h2 { margin: 0 0 4px; font-size: 13px; color: #1b4332; }
@@ -1011,9 +1027,6 @@ export class MipeProPanelComponent implements OnInit {
         <div class="sign-box"><b>Supervisor / Recibe:</b> ${this.reportCfg.supervisor || '________________'}</div>
       </div>
     </body></html>`);
-    win.document.close();
-    win.focus();
-    win.print();
   }
 
   imprimirEtiquetasDia(): void {
@@ -1040,10 +1053,8 @@ export class MipeProPanelComponent implements OnInit {
 
   imprimirEtiquetas100x50(lista: any[]): void {
     if (!lista.length) return;
-    const win = window.open('', '_blank', 'width=520,height=420');
-    if (!win) { window.print(); return; }
     const pages = lista.map((t: any) => {
-      const prods = (t.productos || []).map((p: any) =>
+      const prods = (t.productos || []).filter((p: any) => String(p.producto || '').trim()).map((p: any) =>
         `<div style="font-size:8.5px;line-height:1.25;"><b>${p.producto}</b> · ${p.dosis} · <b>${this.fmtDec1(p.cantidad_producto)}</b> ${p.frac_irac ? `[FRAC ${p.frac_irac}]` : ''}</div>`
       ).join('');
       return `<div class="lbl">
@@ -1063,18 +1074,15 @@ export class MipeProPanelComponent implements OnInit {
         </div>
       </div>`;
     }).join('');
-    win.document.write(`<html><head><title>Etiquetas MIPE 100x50</title><style>
-      @page { size: 100mm 50mm; margin: 2mm; }
+    this.printHtml(`<html><head><title>Etiquetas MIPE 100x50</title><style>
+      @page { size: 100mm 50mm; margin: 0; }
       body { margin: 0; font-family: Arial, sans-serif; color: #111; }
-      .lbl { width: 96mm; height: 46mm; box-sizing: border-box; border: 1px solid #111; border-radius: 3px; padding: 3px 5px; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
+      .lbl { width: 98mm; height: 48mm; margin: 1mm; box-sizing: border-box; border: 1px solid #111; border-radius: 3px; padding: 3px 5px; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
       .lbl-top { display: flex; justify-content: space-between; align-items: center; font-size: 8.5px; border-bottom: 1px solid #d1d5db; padding-bottom: 2px; }
       .lbl-meta { display: flex; justify-content: space-between; font-size: 9px; background: #f3f4f6; padding: 2px 4px; border-radius: 2px; }
       .lbl-prods { flex: 1; overflow: hidden; padding: 2px 0; }
       .lbl-foot { display: flex; justify-content: space-between; font-size: 8px; border-top: 1px solid #d1d5db; padding-top: 2px; }
     </style></head><body>${pages}</body></html>`);
-    win.document.close();
-    win.focus();
-    win.print();
   }
 
   imprimirOrdenAlmacen(): void {
@@ -1082,8 +1090,6 @@ export class MipeProPanelComponent implements OnInit {
     if (!items.length) return;
     const actor = this.nombreUsuario();
     const tanquesProg = this.tanques().filter((t: any) => t.estado === 'PROGRAMADA');
-    const win = window.open('', '_blank', 'width=940,height=680');
-    if (!win) { window.print(); return; }
     const rowsAlm = items.map((a: any) =>
       `<tr>
         <td><b>${a.producto}</b></td>
@@ -1109,7 +1115,7 @@ export class MipeProPanelComponent implements OnInit {
       </tr>`;
     }).join('');
     const semTxt = this.semanaAlmacen ? ` · Semana ${this.semanaAlmacen}` : '';
-    win.document.write(`<html><head><title>Orden de Almacén MIPE</title><style>@page{size:letter landscape;margin:5mm;}body{margin:0;padding:0;font-family:Arial,sans-serif;color:#111827;}thead{display:table-header-group;}tr{page-break-inside:avoid;}</style></head><body>
+    this.printHtml(`<html><head><title>Orden de Almacén MIPE</title><style>@page{size:letter landscape;margin:5mm;}body{margin:0;padding:0;font-family:Arial,sans-serif;color:#111827;}thead{display:table-header-group;}tr{page-break-inside:avoid;}</style></head><body>
       <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1b4332;padding-bottom:8px;margin-bottom:14px;">
         <div>
           <h2 style="margin:0;color:#1b4332;">Orden Consolidada de Almacén · MIPE</h2>
@@ -1133,9 +1139,6 @@ export class MipeProPanelComponent implements OnInit {
         <div style="border-top:1px solid #374151;padding-top:6px;text-align:center;"><b>Entrega:</b> Almacén / Bodega</div>
       </div>
     </body></html>`);
-    win.document.close();
-    win.focus();
-    win.print();
   }
 
   abrirBnine(): void {
@@ -1238,8 +1241,6 @@ export class MipeProPanelComponent implements OnInit {
   });
 
   imprimirCalendario(): void {
-    const win = window.open('', '_blank', 'width=1040,height=680');
-    if (!win) { window.print(); return; }
     const cards = this.calendarioDias().map(d => {
       const items = d.tanques.map(t =>
         `<div style="border-left:3px solid #1b4332;padding:3px 5px;margin-bottom:4px;background:#f9fafb;font-size:10.5px;">
@@ -1252,13 +1253,10 @@ export class MipeProPanelComponent implements OnInit {
         ${items}
       </div>`;
     }).join('');
-    win.document.write(`<html><head><title>Calendario MIPE</title><style>@page{size:letter landscape;margin:4mm;} body{margin:0;padding:0;font-family:Arial,sans-serif;}</style></head><body>
+    this.printHtml(`<html><head><title>Calendario MIPE</title><style>@page{size:letter landscape;margin:4mm;} body{margin:0;padding:0;font-family:Arial,sans-serif;}</style></head><body>
       <h2 style="margin:0 0 8px;color:#1b4332;">Calendario de Aspersión MIPE · Finca ${this.api.sedeId()} (${this.calModo().toUpperCase()})</h2>
       <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">${cards}</div>
     </body></html>`);
-    win.document.close();
-    win.focus();
-    win.print();
   }
 
   exportarAlmacen(): void {
