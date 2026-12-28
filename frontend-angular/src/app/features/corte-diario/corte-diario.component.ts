@@ -9,14 +9,13 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
-import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
 import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-corte-diario',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
   template: `
     @if (data(); as d) {
       <div class="apex-kpi-grid">
@@ -58,14 +57,6 @@ import { ToastService } from '../../shared/toast/toast.service';
           <button type="button" [class.active]="tab() === 'temporadas'" (click)="tab.set('temporadas')">Producción por Temporadas &amp; Config</button>
         </div>
         <div class="tab-tools">
-          <app-excel-upload-btn
-            label="↑ Recepción Diaria"
-            busyLabel="Subiendo..."
-            tooltip="Cargar reporte de Recepción Diaria (.xls / .xlsx)"
-            confirmTitle="Confirmar carga de Recepción Diaria"
-            confirmSuffix="¿Procesar e integrar a SQLite?"
-            [busy]="uploadingRecep()"
-            (fileConfirmed)="onRecepcionFile($event)" />
           <select class="apex-select" [ngModel]="semanaSel()" (ngModelChange)="cambiarSemana($event)">
             @for (s of d.semanas; track s) {
               <option [value]="s">{{ fmtSem(s) }}</option>
@@ -559,26 +550,4 @@ export class CorteDiarioComponent implements OnInit {
   }
 
   private readonly toast = inject(ToastService);
-  readonly uploadingRecep = signal(false);
-
-  onRecepcionFile(file: File): void {
-    if (this.uploadingRecep()) return;
-    this.uploadingRecep.set(true);
-    this.api.uploadRecepcionDiaria(file).subscribe({
-      next: (res) => {
-        this.uploadingRecep.set(false);
-        const reg = res?.resumen?.registros_procesados ?? 0;
-        const msg = `Recepción integrada (${reg} registros)`;
-        this.setStatus(msg);
-        this.toast.success(msg);
-        this.cargar();
-      },
-      error: (err) => {
-        this.uploadingRecep.set(false);
-        const msg = err?.error?.detail || 'Error al cargar recepción diaria';
-        this.setStatus(msg, true);
-        this.toast.error(msg);
-      },
-    });
-  }
 }
