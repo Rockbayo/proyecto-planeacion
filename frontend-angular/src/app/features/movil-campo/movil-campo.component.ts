@@ -26,7 +26,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             [label]="offlineQueue.online() ? 'En línea' : 'Offline'"
             [status]="offlineQueue.online() ? 'optimal' : 'warning'" />
           @if (!auth.isMovilOnly()) {
-            <a routerLink="/campo" class="apex-btn">Oficina</a>
+            <a routerLink="/mipe" class="apex-btn">Oficina</a>
           }
           <button type="button" class="apex-btn" (click)="auth.logout()">Salir</button>
         </div>

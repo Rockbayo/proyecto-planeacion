@@ -61,17 +61,19 @@ export const routes: Routes = [
         loadComponent: () => import('./features/capacidad-ocupacion/capacidad-ocupacion.component').then(m => m.CapacidadOcupacionComponent),
       },
       {
-        path: 'campo',
+        path: 'mipe',
         canActivate: [authGuard],
         data: { module: 'Capacidad y Ocupación' },
         loadComponent: () => import('./features/campo-suite/campo-suite.component').then(m => m.CampoSuiteComponent),
       },
       {
-        path: 'campo-suite',
+        path: 'mano-obra',
         canActivate: [authGuard],
         data: { module: 'Capacidad y Ocupación' },
-        loadComponent: () => import('./features/campo-suite/campo-suite.component').then(m => m.CampoSuiteComponent),
+        loadComponent: () => import('./features/mano-obra/mano-obra.component').then(m => m.ManoObraComponent),
       },
+      { path: 'campo', redirectTo: 'mipe', pathMatch: 'full' },
+      { path: 'campo-suite', redirectTo: 'mipe', pathMatch: 'full' },
       {
         path: 'plano-poscosecha',
         canActivate: [authGuard],
