@@ -214,7 +214,9 @@ import { ToastService } from '../../shared/toast/toast.service';
                 }
               </div>
               @if (bloqueFiltro() || naveFiltro()) {
-                <button type="button" class="filter-clear-pill" title="Limpiar filtros" aria-label="Limpiar filtros" (click)="limpiarFiltrosCatalogo()">✕</button>
+                <button type="button" class="apex-btn filter-clear-pill" title="Limpiar filtros" aria-label="Limpiar filtros" (click)="limpiarFiltrosCatalogo()">
+                  <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                </button>
               }
               @if (bloqueFiltro() && naveFiltro().trim()) {
                 <button type="button" class="apex-btn" [disabled]="mutSaving()" (click)="darBajaNave()">Baja Nave {{ naveFiltro().trim() }}</button>
@@ -313,7 +315,9 @@ import { ToastService } from '../../shared/toast/toast.service';
                   }
                 </div>
                 @if (cedFiltrosCount() > 0) {
-                  <button type="button" class="filter-clear-pill" title="Limpiar filtros" aria-label="Limpiar filtros" (click)="limpiarFiltrosCedulas()">✕</button>
+                  <button type="button" class="apex-btn filter-clear-pill" title="Limpiar filtros" aria-label="Limpiar filtros" (click)="limpiarFiltrosCedulas()">
+                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                  </button>
                 }
                 <button
                   type="button"
