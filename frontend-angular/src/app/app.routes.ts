@@ -1,6 +1,10 @@
+import { Component } from '@angular/core';
 import { Routes } from '@angular/router';
 import { ApexShellComponent } from './core/layout/apex-shell.component';
 import { authGuard } from './core/guards/auth.guard';
+
+@Component({ standalone: true, template: '' })
+export class EmptyRefreshComponent {}
 
 export const routes: Routes = [
   {
@@ -13,6 +17,7 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       { path: '', redirectTo: 'dashboard-sop', pathMatch: 'full' },
+      { path: '_refresh', component: EmptyRefreshComponent },
       {
         path: 'cluster-regional',
         canActivate: [authGuard],

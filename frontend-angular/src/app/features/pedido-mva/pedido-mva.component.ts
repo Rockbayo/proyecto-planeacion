@@ -8,12 +8,13 @@ import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtInt, fmtSem,
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
+import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 
 @Component({
   selector: 'app-pedido-mva',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, SproutLoaderComponent],
   template: `
     @if (data(); as d) {
       @if (errorMsg()) {
@@ -32,7 +33,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <app-kpi-card label="Ventana Congelada (S&OP)" [value]="fmtSem(d.kpis.ventana_congelada)" delta="+24 sem · Zona Firme" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
         <app-kpi-card label="Ritmo Material Vegetal (esq/sem)" [value]="fmtInt(d.kpis.ritmo_esq_sem)" [subtitle]="'Base anual: ' + fmtInt(d.kpis.ritmo_esq_sem * 52)" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
         <app-kpi-card label="Ritmo Siembra (camas/sem)" [value]="fmtInt(d.kpis.ritmo_camas_sem)" [subtitle]="'Capacidad: ' + fmtInt(d.kpis.camas_instaladas)" icon="beds" accent="var(--tp-series-secondary)" status="optimal" />
-        <app-kpi-card label="Estándar Fitosanitario (esq/cama)" [value]="fmtInt(d.kpis.estandar_cama)" delta="46 bandejas × 112 alvéolos" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Estándar Fitosanitario (esq/cama)" [value]="fmtInt(d.kpis.estandar_cama)" subtitle="Parámetro configurado por sede" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
       </div>
 
       <div class="subtabs-wrap">
@@ -65,11 +66,16 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               </div>
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / flor..." [ngModel]="mensualQuery()" (ngModelChange)="mensualQuery.set($event)" />
+                @if (mensualQuery()) {
+                  <button type="button" class="apex-btn filter-clear-pill" (click)="mensualQuery.set('')" aria-label="Limpiar filtros" title="Limpiar filtros">
+                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                  </button>
+                }
                 <button type="button" class="apex-btn primary" [disabled]="!(mensualData()?.pivot || []).length" (click)="descargarExcel('mensual')">Descargar Excel ERP</button>
               </div>
             </div>
             @if (loadingMensual() && !(mensualData()?.pivot || []).length) {
-              <div class="empty-prompt">Calculando Pedido Mensual (+24w)...</div>
+              <div class="empty-prompt"><app-sprout-loader size="md" label="Calculando Pedido Mensual (+24w)..." /></div>
             } @else {
             <div class="apex-table-wrap scroll-body">
               <table class="apex-table compact-tbl">

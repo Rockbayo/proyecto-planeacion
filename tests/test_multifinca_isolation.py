@@ -629,3 +629,78 @@ def test_cluster_resumen_metricas_normalizadas_y_nulls(tmp_path: Path):
     finally:
         eng_ch.dispose()
         eng_emp.dispose()
+
+
+def test_cluster_resumen_regresion_estado_en_produccion_y_especie_padre(tmp_path: Path):
+    """Regresión: /api/cluster/resumen debe contar siembras EN_PRODUCCION y agrupar subtipos bajo especie_padre."""
+    from contextlib import contextmanager
+    from datetime import date
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from api.main import app
+    from app.models.config_models import SedeConfig, EspecieCultivoConfig
+    from app.models.models import Base, Usuario, Variedad, Ubicacion, Siembra, EstadoSiembra
+
+    db_file = tmp_path / "reg_cluster.db"
+    eng = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    SLocal = sessionmaker(bind=eng, autoflush=False, autocommit=False)
+
+    @contextmanager
+    def _uow(_sede: str = "CH"):
+        s = SLocal()
+        try:
+            yield s
+            s.commit()
+        finally:
+            s.close()
+
+    try:
+        with _uow("CH") as db:
+            db.add(SedeConfig(
+                codigo="CH", nombre="Jardines de Chía", finca_grupo="Principal", tipo_cultivo="ciclo_corto",
+                camas_comerciales_actual=100.0, camas_comerciales_reducida=100.0,
+                area_productiva_actual_m2=1000.0, area_productiva_reducida_m2=1000.0, activa=True,
+            ))
+            for sub in ("Daisy", "Novelty", "Cushion"):
+                db.add(EspecieCultivoConfig(nombre=sub, especie_padre="Pompón", tipo_ciclo="ciclo_corto", unidad_produccion="tallos", activa=True))
+            u1 = Ubicacion(sede="CH", bloque="01", nave="1", lado="A", cama="1", area_m2=30.0, capacidad_plantas=500)
+            u2 = Ubicacion(sede="CH", bloque="01", nave="1", lado="A", cama="2", area_m2=30.0, capacidad_plantas=500)
+            v1 = Variedad(nombre="V_DAISY", flor="Daisy", color="Blanco", activo=True)
+            v2 = Variedad(nombre="V_NOV", flor="Novelty", color="Amarillo", activo=True)
+            v3 = Variedad(nombre="V_CUSH", flor="Cushion", color="Verde", activo=True)
+            db.add_all([u1, u2, v1, v2, v3])
+            db.flush()
+            db.add_all([
+                Siembra(ubicacion_id=u1.id, variedad_id=v1.id, fecha_siembra=date.today(), plantas_sembradas=400, estado=EstadoSiembra.EN_PRODUCCION),
+                Siembra(ubicacion_id=u2.id, variedad_id=v2.id, fecha_siembra=date.today(), plantas_sembradas=350, estado=EstadoSiembra.EN_PRODUCCION),
+                Siembra(ubicacion_id=u2.id, variedad_id=v3.id, fecha_siembra=date.today(), plantas_sembradas=250, estado=EstadoSiembra.EN_PRODUCCION),
+            ])
+
+        client = TestClient(app)
+        claims = {"sub": "superadmin", "nombre": "SA", "rol": "Super Administrador", "jti": "jti-reg"}
+        with (
+            patch("app.core.auth.decode_access_token", return_value=claims),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", _uow),
+        ):
+            r = client.get("/api/cluster/resumen?refresh=true", headers={"Authorization": "Bearer test"})
+            assert r.status_code == 200, r.text
+            d = r.json()
+
+            s_ch = next(s for s in d["por_sede"] if s["codigo"] == "CH")
+            assert s_ch["lotes_activos"] == 3
+            assert s_ch["camas_ocupadas"] == 2
+            assert s_ch["cultivos"] == ["Pompón"]
+
+            prods = {p["producto"]: p for p in d["por_producto"]}
+            assert "Pompón" in prods
+            assert "Daisy" not in prods and "Novelty" not in prods and "Cushion" not in prods
+            pom = prods["Pompón"]
+            assert pom["total_lotes"] == 3
+            assert pom["total_plantas"] == 1000
+            assert pom["subtipos"] == ["Cushion", "Daisy", "Novelty"]
+    finally:
+        eng.dispose()

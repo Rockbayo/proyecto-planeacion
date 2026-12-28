@@ -9,6 +9,7 @@ import { SopApiService } from '../../core/services/sop-api.service';
 import { M01DashboardResponse } from '../../core/models/sop.model';
 import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, withAlpha } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
+import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 
 @Component({
   selector: 'app-dashboard-sop',
@@ -19,6 +20,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     RouterLink,
     NgxEchartsDirective,
     KpiCardComponent,
+    ClickOutsideDirective,
   ],
   template: `
     @if (data(); as d) {
@@ -41,70 +43,37 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         </div>
       }
       <!-- Tarjetas KPI Gerenciales -->
-      <div class="apex-kpi-grid" [class.kpi-grid-5]="d.kpis.tiene_presupuesto && aprovResumen().tiene_datos">
-        @if (d.kpis.tiene_presupuesto) {
-          <app-kpi-card
-            label="Oferta vs. Presupuesto"
-            [value]="fmtPct(d.kpis.cumplimiento_presupuesto_pct || 0)"
-            [delta]="fmtSignedInt(d.kpis.brecha_vs_presupuesto || 0)"
-            [subtitle]="'Meta: ' + fmtInt(d.kpis.presupuesto_total || 0) + ' tallos'"
-            icon="target"
-            accent="var(--tp-state-warn)"
-            [sparkData]="sparkOferta12w()"
-            sparkLabel="Tendencia oferta 12 semanas"
-            [status]="d.kpis.status_presupuesto || 'optimal'" />
-          <app-kpi-card
-            label="Oferta vs. Plan"
-            [value]="fmtPct(d.kpis.cobertura_pct || 0)"
-            [delta]="fmtSignedInt(d.kpis.brecha_neta || 0)"
-            [subtitle]="'Plan: ' + fmtInt(d.kpis.plan_maestro_total || 0) + ' tallos'"
-            icon="balance"
-            accent="var(--tp-brand-primary)"
-            [sparkData]="sparkCobertura12w()"
-            sparkLabel="Tendencia cobertura 12 semanas"
-            [status]="d.kpis.status_plan || 'optimal'" />
-          <app-kpi-card
-            [label]="(prodResumen().es_ytd ? 'Productividad ' : 'Prod. Proy. ') + prodResumen().anio + ' (t/m²)'"
-            [value]="fmtDec1(prodResumen().acumulado_m2)"
-            [valueMeta]="'/ Meta ' + fmtDec1(prodResumen().meta_anio_m2)"
-            [delta]="(prodResumen().brecha_m2 >= 0 ? '+' : '') + fmtDec1(prodResumen().brecha_m2)"
-            [subtitle]="fmtPct(prodResumen().avance_pct) + ' · ' + prodResumen().semanas + ' sem'"
-            icon="trend"
-            accent="var(--tp-brand-primary)"
-            [sparkData]="prodResumen().serie_acum"
-            [status]="prodResumen().status" />
-        } @else {
-          <app-kpi-card
-            label="Oferta vs. Plan"
-            [value]="fmtInt(d.kpis.oferta_total)"
-            [delta]="fmtInt(d.kpis.plan_maestro_total)"
-            subtitle="tallos plan maestro"
-            icon="balance"
-            accent="var(--tp-brand-primary)"
-            [sparkData]="sparkOferta12w()"
-            sparkLabel="Tendencia oferta 12 semanas"
-            status="optimal" />
-          <app-kpi-card
-            label="Cumplimiento Plan S&amp;OP"
-            [value]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? '—' : fmtPct(d.kpis.cobertura_pct)"
-            [delta]="fmtSignedInt(d.kpis.brecha_neta)"
-            subtitle="brecha neta"
-            icon="target"
-            accent="var(--tp-series-secondary)"
-            [sparkData]="sparkCobertura12w()"
-            sparkLabel="Tendencia cobertura 12 semanas"
-            [status]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? 'neutral' : (d.kpis.brecha_neta >= 0 ? 'optimal' : 'critical')" />
-          @if (api.tipoCultivoActivo() !== 'perenne') {
-            <app-kpi-card
-              label="Enraizamiento (esq.)"
-              [value]="fmtInt(d.kpis.enraizamiento_3w.esquejes)"
-              [delta]="fmtInt(d.kpis.enraizamiento_3w.camas) + ' camas'"
-              subtitle="últimas 3 sem · sin sembrar"
-              icon="sprout"
-              accent="var(--tp-state-warn)"
-              status="warning" />
-          }
-        }
+      <div class="apex-kpi-grid kpi-grid-5">
+        <app-kpi-card
+          label="Oferta vs. Presupuesto"
+          [value]="d.kpis.tiene_presupuesto ? fmtPct(d.kpis.cumplimiento_presupuesto_pct || 0) : '—'"
+          [delta]="d.kpis.tiene_presupuesto ? fmtSignedInt(d.kpis.brecha_vs_presupuesto || 0) : ''"
+          [subtitle]="d.kpis.tiene_presupuesto ? ('Meta: ' + fmtInt(d.kpis.presupuesto_total || 0) + ' tallos') : 'Sin presupuesto cargado'"
+          icon="target"
+          accent="var(--tp-state-warn)"
+          [sparkData]="d.kpis.tiene_presupuesto ? sparkOferta12w() : []"
+          sparkLabel="Tendencia oferta 12 semanas"
+          [status]="d.kpis.tiene_presupuesto ? (d.kpis.status_presupuesto || 'optimal') : 'neutral'" />
+        <app-kpi-card
+          label="Oferta vs. Plan"
+          [value]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? '—' : fmtPct(d.kpis.cobertura_pct || 0)"
+          [delta]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? '' : fmtSignedInt(d.kpis.brecha_neta || 0)"
+          [subtitle]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? 'Sin plan maestro cargado' : ('Plan: ' + fmtInt(d.kpis.plan_maestro_total || 0) + ' tallos')"
+          icon="balance"
+          accent="var(--tp-brand-primary)"
+          [sparkData]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? [] : sparkCobertura12w()"
+          sparkLabel="Tendencia cobertura 12 semanas"
+          [status]="(d.kpis.oferta_total === 0 && d.kpis.plan_maestro_total === 0) ? 'neutral' : (d.kpis.status_plan || 'optimal')" />
+        <app-kpi-card
+          [label]="(prodResumen().es_ytd ? 'Productividad ' : 'Prod. Proy. ') + (prodResumen().anio || '') + ' (t/m²)'"
+          [value]="(prodResumen().semanas > 0 || prodResumen().acumulado_m2 > 0) ? fmtDec1(prodResumen().acumulado_m2) : '—'"
+          [valueMeta]="(prodResumen().semanas > 0 || prodResumen().acumulado_m2 > 0) ? ('/ Meta ' + fmtDec1(prodResumen().meta_anio_m2)) : ''"
+          [delta]="(prodResumen().semanas > 0 || prodResumen().acumulado_m2 > 0) ? ((prodResumen().brecha_m2 >= 0 ? '+' : '') + fmtDec1(prodResumen().brecha_m2)) : ''"
+          [subtitle]="(prodResumen().semanas > 0 || prodResumen().acumulado_m2 > 0) ? (fmtPct(prodResumen().avance_pct) + ' · ' + prodResumen().semanas + ' sem') : 'Sin datos de productividad'"
+          icon="trend"
+          accent="var(--tp-brand-primary)"
+          [sparkData]="(prodResumen().semanas > 0 || prodResumen().acumulado_m2 > 0) ? prodResumen().serie_acum : []"
+          [status]="(prodResumen().semanas > 0 || prodResumen().acumulado_m2 > 0) ? prodResumen().status : 'neutral'" />
         <app-kpi-card
           label="Ocupación (camas)"
           [value]="fmtPct(ocupacionPctComercial(d.kpis.ocupacion_camas))"
@@ -113,18 +82,16 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           icon="beds"
           accent="var(--tp-series-cap)"
           [status]="d.kpis.status_ocupacion || 'optimal'" />
-        @if (aprovResumen().tiene_datos) {
-          <app-kpi-card
-            label="Aprovechamiento"
-            [value]="fmtPct(aprovResumen().mensual_pct)"
-            [valueMeta]="aprovResumen().anio_pasado_mes_pct !== null && aprovResumen().anio_pasado_mes_pct !== undefined ? ('/ ' + fmtPct(aprovResumen().anio_pasado_mes_pct) + ' ant.') : ''"
-            [delta]="aprovResumen().delta_yoy_pp !== null && aprovResumen().delta_yoy_pp !== undefined ? ((aprovResumen().delta_yoy_pp! >= 0 ? '+' : '') + fmtDec1(aprovResumen().delta_yoy_pp!) + ' pp') : ''"
-            [subtitle]="'Año 12M: ' + fmtPct(aprovResumen().movil_12m_pct)"
-            icon="percent"
-            accent="var(--tp-brand-primary)"
-            [sparkData]="aprovResumen().serie_12m"
-            [status]="aprovResumen().status" />
-        }
+        <app-kpi-card
+          label="Aprovechamiento"
+          [value]="aprovResumen().tiene_datos ? fmtPct(aprovResumen().mensual_pct) : '—'"
+          [valueMeta]="aprovResumen().tiene_datos && aprovResumen().anio_pasado_mes_pct !== null && aprovResumen().anio_pasado_mes_pct !== undefined ? ('/ ' + fmtPct(aprovResumen().anio_pasado_mes_pct) + ' ant.') : ''"
+          [delta]="aprovResumen().tiene_datos && aprovResumen().delta_yoy_pp !== null && aprovResumen().delta_yoy_pp !== undefined ? ((aprovResumen().delta_yoy_pp! >= 0 ? '+' : '') + fmtDec1(aprovResumen().delta_yoy_pp!) + ' pp') : ''"
+          [subtitle]="aprovResumen().tiene_datos ? ('Año 12M: ' + fmtPct(aprovResumen().movil_12m_pct)) : 'Sin registros de aprovechamiento'"
+          icon="percent"
+          accent="var(--tp-brand-primary)"
+          [sparkData]="aprovResumen().tiene_datos ? aprovResumen().serie_12m : []"
+          [status]="aprovResumen().tiene_datos ? aprovResumen().status : 'neutral'" />
       </div>
 
       <!-- Cinta Agroclimática Compacta -->
@@ -135,13 +102,18 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
         </div>
         <div class="cl-item" [title]="d.clima.gdd_acum_hoy !== undefined && (d.clima.gdd_dias_transcurridos ?? 7) < (d.clima.gdd_dias_total ?? 7) ? ('Avance ' + d.clima.gdd_dias_transcurridos + '/' + (d.clima.gdd_dias_total ?? 7) + 'd · Proyección semanal: ' + fmtDec1(d.clima.gdd_semanal) + ' °C·d') : ('GDD semanal: ' + fmtDec1(d.clima.gdd_semanal) + ' °C·d')">
           <span class="cl-lbl">Grados Día</span>
-          <strong class="tabular-nums">
-            @if (d.clima.gdd_acum_hoy !== undefined && (d.clima.gdd_dias_transcurridos ?? 7) < (d.clima.gdd_dias_total ?? 7)) {
-              {{ fmtDec1(d.clima.gdd_acum_hoy) }} °C·d
-            } @else {
-              {{ fmtDec1(d.clima.gdd_semanal) }} °C·d
+          <div class="cl-val-row">
+            <strong class="tabular-nums">
+              @if (d.clima.gdd_acum_hoy !== undefined && (d.clima.gdd_dias_transcurridos ?? 7) < (d.clima.gdd_dias_total ?? 7)) {
+                {{ fmtDec1(d.clima.gdd_acum_hoy) }} °C·d
+              } @else {
+                {{ fmtDec1(d.clima.gdd_semanal) }} °C·d
+              }
+            </strong>
+            @if (climaEstadoGdd(d.clima); as gddSt) {
+              <span class="cl-badge" [class]="'cl-badge-' + gddSt.tone">{{ gddSt.label }}</span>
             }
-          </strong>
+          </div>
         </div>
         <div class="cl-item">
           <span class="cl-lbl">Radiación</span>
@@ -159,18 +131,6 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
           <span class="cl-lbl">Máx / Mín</span>
           <strong class="tabular-nums">{{ fmtDec1(d.clima.temp_max_c ?? 22.8) }}° / {{ fmtDec1(d.clima.temp_min_c ?? 7.8) }}°</strong>
         </div>
-        @if (d.per4_actual; as p4) {
-          <div class="cl-item cl-per4" [title]="p4.tallos !== null && p4.tallos !== undefined ? ('Fijado en ' + fmtSem(p4.semana_corte) + (p4.ultimo_objetivo ? ' · Último PER4: ' + fmtSem(p4.ultimo_objetivo) + ' (' + fmtInt(p4.ultimo_tallos) + ' tll)' : '')) : 'Sin foto de hace 4 semanas'">
-            <span class="cl-lbl">PER4</span>
-            <strong class="tabular-nums">
-              @if (p4.tallos !== null && p4.tallos !== undefined) {
-                {{ fmtInt(p4.tallos) }}
-              } @else {
-                <span class="u-muted-lbl">Sin registro</span>
-              }
-            </strong>
-          </div>
-        }
       </div>
 
         <!-- Grid asimétrico -->
@@ -181,41 +141,103 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
               <div>
                 <h3>Oferta vs. Plan y Presupuesto</h3>
               </div>
-              <div class="u-flex-row">
-                @if (especiesDisponibles().length > 1) {
-                  <select class="apex-select" [ngModel]="especieFiltro()" (ngModelChange)="onEspecieChange($event)">
-                    <option value="">Todas las especies</option>
-                    @for (e of especiesDisponibles(); track e) { <option [value]="e">{{ e }}</option> }
-                  </select>
-                }
-                @if (aniosDisponibles().length > 1) {
-                  <select class="apex-select" [ngModel]="anioFiltro()" (ngModelChange)="onAnioChange($event)">
-                    <option value="">Todos los años</option>
-                    @for (y of aniosDisponibles(); track y) { <option [value]="y">{{ y }}</option> }
-                  </select>
-                }
-                @if (temporadasDisponibles().length > 0) {
-                  <select class="apex-select" [ngModel]="tempFiltro()" (ngModelChange)="onTempChange($event)">
-                    <option value="">Todas las temporadas</option>
-                    @for (t of temporadasDisponibles(); track t) { <option [value]="t">{{ t }}</option> }
-                  </select>
-                }
-                @if (d.kpis.tiene_presupuesto) {
-                  <div class="apex-segmented">
-                    <button type="button" [class.active]="vista() === 'semanal'" (click)="vista.set('semanal')">Semanal</button>
-                    <button type="button" [class.active]="vista() === 'mensual'" (click)="vista.set('mensual')">Mensual</button>
-                  </div>
-                }
-                <div class="apex-segmented">
-                  <button type="button" [class.active]="horizonte() === 14" (click)="cargar(14)">PER13 + Actual</button>
-                  <button type="button" [class.active]="horizonte() >= 52" (click)="cargar(52)">52 Sem</button>
+              <div class="u-flex-row filter-toolbar">
+                <div class="filter-popover-wrap" (appClickOutside)="filtrosAbiertos.set(false)">
+                  <button
+                    type="button"
+                    class="apex-btn filter-trigger"
+                    [class.active]="filtrosAbiertos() || activeFiltersCount() > 0"
+                    (click)="filtrosAbiertos.set(!filtrosAbiertos())">
+                    <span>Filtros</span>
+                    @if (activeFiltersCount() > 0) {
+                      <span class="filter-count">{{ activeFiltersCount() }}</span>
+                    }
+                    <span class="filter-caret">▾</span>
+                  </button>
+                  @if (activeFiltersCount() > 0) {
+                    <button type="button" class="apex-btn filter-clear-pill" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros">
+                      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                    </button>
+                  }
+                  @if (filtrosAbiertos()) {
+                    <div class="filter-popover apex-card" role="dialog" aria-label="Filtros de proyección">
+                      <div class="fp-grid">
+                        <div class="fp-field">
+                          <span>Vista</span>
+                          <div class="apex-segmented">
+                            <button type="button" [class.active]="vista() === 'semanal'" (click)="vista.set('semanal')">Semanal</button>
+                            @if (d.kpis.tiene_presupuesto) {
+                              <button type="button" [class.active]="vista() === 'mensual'" (click)="vista.set('mensual')">Mensual</button>
+                            }
+                            <button type="button" [class.active]="vista() === 'acumulado'" (click)="vista.set('acumulado')">Acumulado</button>
+                          </div>
+                        </div>
+                        <div class="fp-field">
+                          <span>Horizonte</span>
+                          <div class="apex-segmented">
+                            <button type="button" [class.active]="horizonte() === 14" (click)="cargar(14)">PER13 + Actual</button>
+                            <button type="button" [class.active]="horizonte() >= 52" (click)="cargar(52)">52 Sem</button>
+                          </div>
+                        </div>
+                        @if (especiesDisponibles().length > 1) {
+                          <label class="fp-field">
+                            <span>Especie</span>
+                            <select class="apex-select" [ngModel]="especieFiltro()" (ngModelChange)="onEspecieChange($event)">
+                              <option value="">Todas las especies</option>
+                              @for (e of especiesDisponibles(); track e) { <option [value]="e">{{ e }}</option> }
+                            </select>
+                          </label>
+                        }
+                        @if (aniosDisponibles().length > 1) {
+                          <label class="fp-field">
+                            <span>Año</span>
+                            <select class="apex-select" [ngModel]="anioFiltro()" (ngModelChange)="onAnioChange($event)">
+                              <option value="">Todos los años</option>
+                              @for (y of aniosDisponibles(); track y) { <option [value]="y">{{ y }}</option> }
+                            </select>
+                          </label>
+                        }
+                        @if (temporadasDisponibles().length > 0) {
+                          <label class="fp-field">
+                            <span>Temporada</span>
+                            <select class="apex-select" [ngModel]="tempFiltro()" (ngModelChange)="onTempChange($event)">
+                              <option value="">Todas las temporadas</option>
+                              @for (t of temporadasDisponibles(); track t) { <option [value]="t">{{ t }}</option> }
+                            </select>
+                          </label>
+                        }
+                        @if (semanasDisponibles().length > 1) {
+                          <div class="fp-range-row">
+                            <label class="fp-field">
+                              <span>Desde sem.</span>
+                              <select class="apex-select" [ngModel]="semDesdeFiltro()" (ngModelChange)="semDesdeFiltro.set($event)">
+                                <option value="">Inicio</option>
+                                @for (sw of semanasDisponibles(); track sw) { <option [value]="sw">{{ fmtSem(sw) }}</option> }
+                              </select>
+                            </label>
+                            <label class="fp-field">
+                              <span>Hasta sem.</span>
+                              <select class="apex-select" [ngModel]="semHastaFiltro()" (ngModelChange)="semHastaFiltro.set($event)">
+                                <option value="">Fin</option>
+                                @for (sw of semanasDisponibles(); track sw) { <option [value]="sw">{{ fmtSem(sw) }}</option> }
+                              </select>
+                            </label>
+                          </div>
+                        }
+                      </div>
+                      <div class="fp-actions">
+                        <button type="button" class="apex-btn" [disabled]="activeFiltersCount() === 0" (click)="limpiarFiltros()">Limpiar filtros</button>
+                        <button type="button" class="apex-btn primary" (click)="filtrosAbiertos.set(false)">Listo</button>
+                      </div>
+                    </div>
+                  }
                 </div>
               </div>
             </div>
 
             <div echarts [options]="tramosChart()" [initOpts]="chartInitOpts" [autoResize]="true" class="main-chart"></div>
 
-            <div class="overview-footer">
+            <div class="overview-footer" [class.ov-footer-5]="!!d.per4_actual">
               <div class="ov-stat">
                 <span class="ov-lbl">PROMEDIO SEMANAL</span>
                 <strong class="tabular-nums">{{ fmtInt(promedioSemanal()) }}</strong>
@@ -242,6 +264,18 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                 <span class="ov-lbl">SEMANAS ≥95% COB.</span>
                 <strong class="tabular-nums pos">{{ semanasEnMeta() }}</strong>
               </div>
+              @if (d.per4_actual; as p4) {
+                <div class="ov-stat" [title]="p4.tallos !== null && p4.tallos !== undefined ? ('Fijado en ' + fmtSem(p4.semana_corte) + (p4.ultimo_objetivo ? ' · Último PER4: ' + fmtSem(p4.ultimo_objetivo) + ' (' + fmtInt(p4.ultimo_tallos) + ' tll)' : '')) : 'Sin foto de hace 4 semanas'">
+                  <span class="ov-lbl">PER4 ACTUAL</span>
+                  <strong class="tabular-nums">
+                    @if (p4.tallos !== null && p4.tallos !== undefined) {
+                      {{ fmtInt(p4.tallos) }}
+                    } @else {
+                      <span class="u-muted-lbl">Sin registro</span>
+                    }
+                  </strong>
+                </div>
+              }
             </div>
           </div>
 
@@ -264,6 +298,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
                       class="mix-bar-seg"
                       [style.width.%]="m.participacion_pct"
                       [style.background]="colorFlor(m.tipo_flor)"
+                      [style.color]="textColorFlor(m.tipo_flor)"
                       [title]="m.tipo_flor + ': ' + fmtInt(m.tallos) + ' tallos (' + fmtPct(m.participacion_pct) + ')'">
                       @if ((m.participacion_pct || 0) >= 14) {
                         <span class="tabular-nums">{{ fmtPct(m.participacion_pct) }}</span>
@@ -357,8 +392,9 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
     :host {
       display: flex;
       flex-direction: column;
-      flex: 1;
+      flex: 1 1 0%;
       min-height: 0;
+      overflow: hidden;
     }
     .clima-strip {
       display: flex;
@@ -380,14 +416,13 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       .cl-lbl { font-size: 10px; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; font-weight: 600; line-height: 1.2; }
       strong { font-size: 12.5px; font-weight: 600; color: var(--text-primary); line-height: 1.25; }
     }
-
     .sop-split-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) clamp(310px, 27vw, 400px);
       gap: clamp(8px, 0.9vw, 12px);
       align-items: stretch;
-      flex: 1;
-      min-height: 0;
+      flex: 1 1 0%;
+      min-height: 270px;
     }
     @media (max-width: 1024px) {
       :host { height: auto; max-height: none; overflow: visible; }
@@ -403,8 +438,9 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       flex-direction: column;
       gap: 4px;
       min-width: 0;
+      min-height: 0;
+      height: 100%;
       overflow: hidden;
-      min-height: clamp(320px, 48dvh, 640px);
     }
     .card-head-row {
       display: flex;
@@ -414,10 +450,10 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
       p { margin: 2px 0 0; font-size: 11.5px; color: var(--apex-muted-fg); }
     }
-    .main-chart { width: 100%; max-width: 100%; min-width: 0; overflow: hidden; flex: 1; min-height: 205px; }
+    .main-chart { width: 100%; max-width: 100%; min-width: 0; overflow: hidden; flex: 1; min-height: 170px; }
 
     .overview-footer {
-      margin-top: 16px;
+      margin-top: 12px;
       padding: 10px 14px;
       background: var(--bg-subtle);
       border: 1px solid var(--border-subtle);
@@ -425,6 +461,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 12px;
+      &.ov-footer-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     }
     .ov-stat {
       display: flex;
@@ -498,9 +535,23 @@ export class DashboardSopComponent implements OnInit {
   readonly especiesDisponibles = computed<string[]>(() => (this.data()?.filtros as any)?.especies_disponibles || []);
 
   readonly horizonte = signal(52);
-  readonly vista = signal<'semanal' | 'mensual'>('semanal');
+  readonly vista = signal<'semanal' | 'mensual' | 'acumulado'>('semanal');
   readonly anioFiltro = signal('');
   readonly tempFiltro = signal('');
+  readonly semDesdeFiltro = signal('');
+  readonly semHastaFiltro = signal('');
+  readonly filtrosAbiertos = signal(false);
+  readonly activeFiltersCount = computed(() =>
+    [
+      this.especieFiltro(),
+      this.anioFiltro(),
+      this.tempFiltro(),
+      this.semDesdeFiltro(),
+      this.semHastaFiltro(),
+      this.vista() !== 'semanal' ? 'vista' : '',
+      this.horizonte() === 14 ? 'horizonte' : '',
+    ].filter((v) => String(v || '').trim().length > 0).length
+  );
   readonly freshnessDismissed = signal(false);
   readonly fuentesIngesta = signal<any[]>([]);
   readonly fuentesDesactualizadas = computed(() => {
@@ -566,6 +617,16 @@ export class DashboardSopComponent implements OnInit {
     return mixPalette[3] || chartTheme(this.api.darkMode()).tpCap;
   }
 
+  textColorFlor(flor: string): string {
+    const hex = this.colorFlor(flor).replace('#', '');
+    if (hex.length !== 6) return '#ffffff';
+    const r = parseInt(hex.slice(0, 2), 16) / 255;
+    const g = parseInt(hex.slice(2, 4), 16) / 255;
+    const b = parseInt(hex.slice(4, 6), 16) / 255;
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return lum > 0.64 ? '#0f172a' : '#ffffff';
+  }
+
   readonly fmtInt = fmtInt;
   readonly fmtSignedInt = fmtSignedInt;
   readonly fmtSem = fmtSem;
@@ -620,7 +681,23 @@ export class DashboardSopComponent implements OnInit {
 
   readonly aniosDisponibles = computed(() => this.data()?.filtros?.anios_disponibles || []);
   readonly temporadasDisponibles = computed(() => this.data()?.filtros?.temporadas_disponibles || []);
-  readonly serieFiltrada = computed(() => this.data()?.serie_semanal || []);
+  readonly semanasDisponibles = computed(() =>
+    (this.data()?.serie_semanal || []).map((r: any) => String(r?.semana_num || '')).filter((s: string) => s.length > 0),
+  );
+  readonly serieFiltrada = computed(() => {
+    const base = this.data()?.serie_semanal || [];
+    const desde = this.semDesdeFiltro();
+    const hasta = this.semHastaFiltro();
+    if (!desde && !hasta) return base;
+    const dNum = desde ? Number(desde) : -Infinity;
+    const hNum = hasta ? Number(hasta) : Infinity;
+    const lo = Math.min(dNum, hNum);
+    const hi = Math.max(dNum, hNum);
+    return base.filter((r: any) => {
+      const sNum = Number(r?.semana_num || 0);
+      return sNum >= lo && sNum <= hi;
+    });
+  });
   readonly sparkOferta12w = computed(() =>
     this.serieFiltrada().slice(0, 12).map((r: any) => Number(r?.oferta_total || 0)),
   );
@@ -664,15 +741,57 @@ export class DashboardSopComponent implements OnInit {
     return { code: '', val: s };
   }
 
-  readonly promedioSemanal = computed(() => this.data()?.estadisticas?.promedio_semanal ?? 0);
-  readonly semanaPico = computed(() => this.data()?.estadisticas?.semana_pico ?? '-');
-  readonly semanaMinima = computed(() => this.data()?.estadisticas?.semana_minima ?? '-');
+  readonly promedioSemanal = computed(() => {
+    if (!this.semDesdeFiltro() && !this.semHastaFiltro()) return this.data()?.estadisticas?.promedio_semanal ?? 0;
+    const s = this.serieFiltrada();
+    if (!s.length) return 0;
+    return Math.round(s.reduce((acc: number, r: any) => acc + Number(r?.oferta_total || 0), 0) / s.length);
+  });
+  readonly semanaPico = computed(() => {
+    if (!this.semDesdeFiltro() && !this.semHastaFiltro()) return this.data()?.estadisticas?.semana_pico ?? '-';
+    const s = this.serieFiltrada();
+    if (!s.length) return '-';
+    const best = s.reduce((a: any, b: any) => (Number(b?.oferta_total || 0) > Number(a?.oferta_total || 0) ? b : a), s[0]);
+    return `${best.semana_num} (${fmtInt(best.oferta_total)})`;
+  });
+  readonly semanaMinima = computed(() => {
+    if (!this.semDesdeFiltro() && !this.semHastaFiltro()) return this.data()?.estadisticas?.semana_minima ?? '-';
+    const s = this.serieFiltrada();
+    if (!s.length) return '-';
+    const min = s.reduce((a: any, b: any) => (Number(b?.oferta_total || 0) < Number(a?.oferta_total || 0) ? b : a), s[0]);
+    return `${min.semana_num} (${fmtInt(min.oferta_total)})`;
+  });
   readonly semanasEnMeta = computed(() => {
     const d = this.data();
     if (!d) return '0 / 0';
-    if ((d.kpis?.oferta_total ?? 0) === 0 && (d.kpis?.plan_maestro_total ?? 0) === 0) return '0 / 0';
-    return d.estadisticas?.semanas_en_meta ?? '0 / 0';
+    if (!this.semDesdeFiltro() && !this.semHastaFiltro()) {
+      if ((d.kpis?.oferta_total ?? 0) === 0 && (d.kpis?.plan_maestro_total ?? 0) === 0) return '0 / 0';
+      return d.estadisticas?.semanas_en_meta ?? '0 / 0';
+    }
+    const s = this.serieFiltrada();
+    if (!s.length) return '0 / 0';
+    const enMeta = s.filter((r: any) => Number(r?.cobertura_pct || 0) >= 95).length;
+    return `${enMeta} / ${s.length}`;
   });
+
+  climaEstadoGdd(clima: any): { label: string; tone: 'optimal' | 'warn' | 'cool' } | null {
+    const gdd = Number(clima?.gdd_semanal ?? 0);
+    if (!Number.isFinite(gdd) || gdd <= 0) return null;
+    if (gdd < 3.6) return { label: 'Frío', tone: 'cool' };
+    if (gdd > 5.4) return { label: 'Cálido', tone: 'warn' };
+    return { label: 'Normal', tone: 'optimal' };
+  }
+
+  limpiarFiltros(): void {
+    this.especieFiltro.set('');
+    this.anioFiltro.set('');
+    this.tempFiltro.set('');
+    this.semDesdeFiltro.set('');
+    this.semHastaFiltro.set('');
+    this.vista.set('semanal');
+    this.filtrosAbiertos.set(false);
+    this.cargar(52);
+  }
 
   /** Centraliza bandas translúcidas (0.04–0.07) y línea divisoria de año desde tokens activos. */
   private seasonBandItemStyle(esEveryDay: boolean, isEmerald: boolean, dark: boolean, tpPrimary: string, tpCap: string) {
@@ -715,6 +834,63 @@ export class DashboardSopComponent implements OnInit {
           { name: 'Oferta S&OP', type: 'bar', itemStyle: { color: theme.tpPrimary, borderRadius: [4, 4, 0, 0] }, data: m.map(x => x.oferta_total) },
           { name: 'Plan de Producción', type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, lineStyle: GOAL_LINE_STYLES.base(theme.tpCap), itemStyle: { color: theme.tpCap }, data: m.map(x => x.plan_maestro) },
           { name: 'Presupuesto', type: 'line', smooth: true, symbol: 'diamond', symbolSize: 6, lineStyle: { ...GOAL_LINE_STYLES.stretch(theme.budget), width: 2.2 }, itemStyle: { color: theme.budget }, data: m.map(x => x.presupuesto) },
+        ],
+      };
+    }
+
+    if (this.vista() === 'acumulado') {
+      const sAc = this.serieFiltrada();
+      let accOf = 0;
+      let accPl = 0;
+      let accPr = 0;
+      const ofData: number[] = [];
+      const plData: number[] = [];
+      const prData: number[] = [];
+      for (const r of sAc) {
+        accOf += Number(r.oferta_total || 0);
+        accPl += Number(r.plan_maestro || 0);
+        accPr += Number(r.presupuesto || 0);
+        ofData.push(Math.round(accOf));
+        plData.push(Math.round(accPl));
+        prData.push(Math.round(accPr));
+      }
+      const maxA = Math.max(accOf, accPl, accPr, 1);
+      const yMaxA = Math.ceil((maxA * 1.12) / 100000) * 100000;
+      return {
+        tooltip: crispTooltip(dark, 'axis'),
+        legend: { top: 0, left: 0, data: ['Oferta Acumulada', 'Plan Acumulado', 'Presupuesto Acumulado'], textStyle: { color: axisClr, fontSize: 11 } },
+        grid: { left: 54, right: 16, top: 44, bottom: 28 },
+        xAxis: { type: 'category', data: sAc.map(x => x.semana_num), axisLabel: { color: axisClr, fontSize: 10, interval: Math.max(0, Math.floor(sAc.length / 10) - 1) }, axisLine: { lineStyle: { color: gridClr } } },
+        yAxis: { type: 'value', max: yMaxA, axisLabel: { color: axisClr, fontSize: 10, formatter: theme.yAxisFormatCompact }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
+        series: [
+          {
+            name: 'Oferta Acumulada',
+            type: 'line',
+            smooth: true,
+            symbol: 'none',
+            lineStyle: { width: 2.6, color: theme.tpPrimary },
+            itemStyle: { color: theme.tpPrimary },
+            areaStyle: { color: withAlpha(theme.tpPrimary, dark ? 0.18 : 0.12) },
+            data: ofData,
+          },
+          {
+            name: 'Plan Acumulado',
+            type: 'line',
+            smooth: true,
+            symbol: 'none',
+            lineStyle: GOAL_LINE_STYLES.base(theme.tpCap),
+            itemStyle: { color: theme.tpCap },
+            data: plData,
+          },
+          {
+            name: 'Presupuesto Acumulado',
+            type: 'line',
+            smooth: true,
+            symbol: 'none',
+            lineStyle: { ...GOAL_LINE_STYLES.stretch(theme.budget), width: 2.2 },
+            itemStyle: { color: theme.budget },
+            data: prData,
+          },
         ],
       };
     }

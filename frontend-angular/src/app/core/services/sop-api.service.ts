@@ -66,7 +66,10 @@ export class SopApiService {
     });
   }
 
-  getClusterResumen(): Observable<any> {
+  getClusterResumen(refresh = false): Observable<any> {
+    if (refresh) {
+      return this.http.get<any>(`${this.baseUrl}/cluster/resumen?refresh=true`);
+    }
     return this.cachedGet<any>(`${this.baseUrl}/cluster/resumen`);
   }
 

@@ -58,7 +58,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <strong class="tabular-nums">{{ ajusteCamas > 0 ? '+' : '' }}{{ ajusteCamas }}%</strong>
               </div>
               <input type="range" min="-50" max="50" step="5" [(ngModel)]="ajusteCamas" (ngModelChange)="simular()" />
-              <small>Impacta capacidad de Tramo 2 y Tramo 3 (y 25% en Tramo 1).</small>
+              <small>{{ api.tipoCultivoActivo() === 'perenne' ? 'Impacta capacidad de Pedidos / Plan (y 25% en Campo).' : 'Impacta capacidad de Tramo 2 y Tramo 3 (y 25% en Tramo 1).' }}</small>
             </label>
 
             <div class="mix-box">
@@ -267,7 +267,7 @@ import { ToastService } from '../../shared/toast/toast.service';
   `],
 })
 export class SimuladorWhatIfComponent implements OnInit {
-  private readonly api = inject(SopApiService);
+  readonly api = inject(SopApiService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly simTrigger$ = new Subject<void>();

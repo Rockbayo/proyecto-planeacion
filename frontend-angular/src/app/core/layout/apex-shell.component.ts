@@ -9,6 +9,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
 import { ConfirmModalComponent } from '../../shared/confirm-modal/confirm-modal.component';
 import { ToastHostComponent } from '../../shared/toast/toast-host.component';
 import { CommandPaletteComponent, PaletteCommand } from './command-palette.component';
+import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 
 interface NavModuleItem {
   path: string;
@@ -174,7 +175,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
   selector: 'app-apex-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent, ToastHostComponent, CommandPaletteComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TerraPlanLogoComponent, ConfirmModalComponent, ToastHostComponent, CommandPaletteComponent, ClickOutsideDirective],
   template: `
     <div class="tp-shell">
       <app-confirm-modal />
@@ -241,11 +242,11 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
               type="button"
               class="tp-cmd-trigger"
               (click)="palette?.show()"
-              title="Abrir Command Palette (Ctrl+K)">
+              aria-label="Ir a módulo o finca (Ctrl+K)"
+              title="Ir a módulo o finca (Ctrl+K)">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
               </svg>
-              <span class="cmd-placeholder">Ir a módulo o finca...</span>
               <kbd class="cmd-kbd">Ctrl K</kbd>
             </button>
 
@@ -253,42 +254,46 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
               <select
                 class="topbar-sede-sel"
                 aria-label="Finca activa"
-                title="Cambiar finca activa"
+                [title]="'Finca activa: ' + sedeActivaNombre()"
                 [value]="api.sedeId()"
                 (change)="onCambiarSede($any($event.target).value)">
                 @for (s of api.sedesDisponibles(); track s.codigo) {
-                  <option [value]="s.codigo" [selected]="s.codigo === api.sedeId()">{{ s.codigo }} · {{ s.nombre }}</option>
+                  <option [value]="s.codigo" [selected]="s.codigo === api.sedeId()" [title]="s.nombre">{{ s.codigo }}</option>
                 }
               </select>
             } @else if (api.sedesDisponibles().length === 1) {
               <span class="topbar-sede-chip" [title]="'Finca activa: ' + api.sedesDisponibles()[0].nombre">
                 <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s5-4.4 5-8A5 5 0 1 0 3 6c0 3.6 5 8 5 8z"/><circle cx="8" cy="6" r="1.6"/></svg>
-                <span>{{ api.sedesDisponibles()[0].codigo }} · {{ api.sedesDisponibles()[0].nombre }}</span>
+                <span>{{ api.sedesDisponibles()[0].codigo }}</span>
               </span>
             }
 
-            <button
-              type="button"
-              class="topbar-theme-btn"
-              (click)="api.toggleTheme()"
-              [attr.aria-label]="api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'"
-              [title]="api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'">
-              @if (api.darkMode()) {
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>
-              } @else {
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M13.5 9.8A5.5 5.5 0 0 1 6.2 2.5a5.5 5.5 0 1 0 7.3 7.3Z"/></svg>
-              }
-            </button>
-
-            <div class="topbar-user">
-              <div class="avatar">{{ auth.initials() }}</div>
-              <span class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
-              @if (!auth.isSuperAdmin()) {
-                <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
-              }
-              <button type="button" class="logout-btn" (click)="auth.logout()" aria-label="Cerrar sesión" title="Cerrar sesión">
-                <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M8 1.5v5.5"/><path d="M4.5 3.6a5.5 5.5 0 1 0 7 0"/></svg>
+            <div class="tp-user-wrap" (appClickOutside)="userMenuOpen.set(false)">
+              <button
+                type="button"
+                class="tp-user-btn"
+                (click)="userMenuOpen.set(!userMenuOpen())"
+                [attr.aria-expanded]="userMenuOpen()"
+                [title]="(auth.user()?.nombre || 'Planeación S&OP') + ' · ' + (auth.user()?.rol || 'Sesión Activa')">
+                <span class="avatar">{{ auth.initials() }}</span>
+                <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 6 8 10 12 6"/></svg>
               </button>
+              @if (userMenuOpen()) {
+                <div class="tp-user-menu" role="menu">
+                  <div class="tp-um-head">
+                    <strong>{{ auth.user()?.nombre || 'Planeación S&OP' }}</strong>
+                    <span>{{ auth.user()?.rol || 'Sesión Activa' }}</span>
+                  </div>
+                  <button type="button" class="tp-um-item" role="menuitem" (click)="api.toggleTheme(); userMenuOpen.set(false)">
+                    <span>{{ api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro' }}</span>
+                    <span>{{ api.darkMode() ? '☀️' : '🌙' }}</span>
+                  </button>
+                  <button type="button" class="tp-um-item danger" role="menuitem" (click)="userMenuOpen.set(false); auth.logout()">
+                    <span>Cerrar sesión</span>
+                    <span>⏻</span>
+                  </button>
+                </div>
+              }
             </div>
 
             <button
@@ -454,6 +459,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
         opacity: 1;
         pointer-events: auto;
         transform: translateY(0);
+        transition-delay: 0s;
       }
     }
 
@@ -563,6 +569,7 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly currentPath = signal(this.extractPath(this.router.url));
   readonly mobileNavOpen = signal(false);
   readonly closedDomainId = signal<string | null>(null);
+  readonly userMenuOpen = signal(false);
 
   readonly visibleDomains = computed(() => {
     const isPerenne = this.api.tipoCultivoActivo() === 'perenne';
@@ -692,12 +699,18 @@ export class ApexShellComponent implements OnInit, OnDestroy {
     }
   }
 
+  sedeActivaNombre(): string {
+    const cod = this.api.sedeId();
+    const found = this.api.sedesDisponibles().find((s) => s.codigo === cod);
+    return found ? `${found.codigo} · ${found.nombre}` : cod;
+  }
+
   onCambiarSede(cod: string): void {
     if (!cod || cod === this.api.sedeId()) return;
     this.api.setSedeId(cod);
     this.api.loadBrand();
     const cur = this.router.url;
-    this.router.navigateByUrl('/', { skipLocationChange: true }).then(() => {
+    this.router.navigateByUrl('/_refresh', { skipLocationChange: true }).then(() => {
       this.router.navigateByUrl(cur);
     });
   }

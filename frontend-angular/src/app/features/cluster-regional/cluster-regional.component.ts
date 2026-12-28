@@ -1,5 +1,6 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
@@ -7,16 +8,18 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
-import { chartTheme, fmtInt, fmtPct } from '../../core/utils/formatters';
+import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
+import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
+import { chartTheme, crispTooltip, fmtInt, fmtPct } from '../../core/utils/formatters';
 
 @Component({
   selector: 'app-cluster-regional',
   standalone: true,
-  imports: [CommonModule, NgxEchartsDirective, KpiCardComponent],
+  imports: [CommonModule, FormsModule, NgxEchartsDirective, KpiCardComponent, SproutLoaderComponent, ClickOutsideDirective],
   template: `
     <div class="cr-root">
       @if (loading()) {
-        <div class="apex-card cr-state"><p>Cargando consolidado regional del clúster...</p></div>
+        <div class="apex-card cr-state"><app-sprout-loader size="md" label="Cargando consolidado regional del clúster..." /></div>
       } @else if (errorMsg()) {
         <div class="apex-card cr-state">
           <p class="u-err-msg">{{ errorMsg() }}</p>
@@ -38,10 +41,10 @@ import { chartTheme, fmtInt, fmtPct } from '../../core/utils/formatters';
             accent="var(--tp-brand-primary, #10b981)"
           />
           <app-kpi-card
-            label="Cumpl. Presupuesto"
+            label="Cumpl. Presupuesto & Plan"
             [value]="fmtOptPct(cr.totales?.cumplimiento_presupuesto_pct)"
-            subtitle="Promedio fincas con datos"
-            [accent]="bandAccent(cr.totales?.cumplimiento_presupuesto_pct)"
+            [subtitle]="'Plan Prod.: ' + fmtOptPct(cr.totales?.plan_cumplimiento_pct)"
+            [accent]="bandAccent(cr.totales?.cumplimiento_presupuesto_pct ?? cr.totales?.plan_cumplimiento_pct)"
           />
           <app-kpi-card
             label="PER 4 / PER 1"
@@ -60,10 +63,48 @@ import { chartTheme, fmtInt, fmtPct } from '../../core/utils/formatters';
         <section class="apex-card cr-chart-card">
           <div class="cr-head">
             <div>
-              <h3>Comparativa Regional de Cumplimientos (%) por Finca</h3>
-              <p class="cr-sub">Presupuesto, PER 4, PER 1, Productividad y Aprovechamiento (referencia banda PER 95–110%)</p>
+              <h3>Comparativa Regional de Cumplimientos (%)</h3>
+              <p class="cr-sub">Filtra un criterio para comparar fincas lado a lado o visualiza todos agrupados por criterio</p>
             </div>
-            <button type="button" class="apex-btn" (click)="cargar()">Actualizar</button>
+            <div class="cr-head-actions">
+              <div class="filter-popover-wrap" (appClickOutside)="filtrosAbiertos.set(false)">
+                <button
+                  type="button"
+                  class="apex-btn filter-trigger"
+                  [class.active]="filtrosAbiertos() || criterio() !== 'todos'"
+                  (click)="filtrosAbiertos.set(!filtrosAbiertos())">
+                  <span>Filtros</span>
+                  @if (criterio() !== 'todos') {
+                    <span class="filter-count">1</span>
+                  }
+                  <span class="filter-caret">▾</span>
+                </button>
+                @if (criterio() !== 'todos') {
+                  <button type="button" class="apex-btn filter-clear-pill" (click)="criterio.set('todos')" aria-label="Limpiar filtros" title="Limpiar filtros">
+                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                  </button>
+                }
+                @if (filtrosAbiertos()) {
+                  <div class="filter-popover apex-card" role="dialog" aria-label="Filtros de comparativa">
+                    <div class="fp-grid">
+                      <label class="fp-field">
+                        <span>Criterio de comparación</span>
+                        <select class="apex-select" [ngModel]="criterio()" (ngModelChange)="criterio.set($event)">
+                          @for (opt of criterioOpciones; track opt.id) {
+                            <option [value]="opt.id">{{ opt.label }}</option>
+                          }
+                        </select>
+                      </label>
+                    </div>
+                    <div class="fp-actions">
+                      <button type="button" class="apex-btn" [disabled]="criterio() === 'todos'" (click)="criterio.set('todos')">Limpiar filtros</button>
+                      <button type="button" class="apex-btn primary" (click)="filtrosAbiertos.set(false)">Listo</button>
+                    </div>
+                  </div>
+                }
+              </div>
+              <button type="button" class="apex-btn" (click)="cargar(true)">Actualizar</button>
+            </div>
           </div>
           <div echarts [options]="chartOpts()" [initOpts]="chartInitOpts" class="cr-chart"></div>
         </section>
@@ -74,7 +115,7 @@ import { chartTheme, fmtInt, fmtPct } from '../../core/utils/formatters';
               <h3>Detalle Comparable del Clúster</h3>
               <p class="cr-sub">Haz clic en cualquier finca para abrir su Resumen Ejecutivo individual.</p>
             </div>
-            <div class="cr-seg" role="tablist" aria-label="Modo de comparativa regional">
+            <div class="apex-segmented" role="tablist" aria-label="Modo de comparativa regional">
               <button type="button" [class.active]="modo() === 'sede'" (click)="modo.set('sede')">Por Sede</button>
               <button type="button" [class.active]="modo() === 'producto'" (click)="modo.set('producto')">Por Flor Padre</button>
             </div>
@@ -91,6 +132,7 @@ import { chartTheme, fmtInt, fmtPct } from '../../core/utils/formatters';
                     <th class="num">Ocup. %</th>
                     <th class="num">Área m²</th>
                     <th class="num">Presup. %</th>
+                    <th class="num">Plan %</th>
                     <th class="num">PER 4 %</th>
                     <th class="num">PER 1 %</th>
                     <th class="num">Prod. %</th>
@@ -107,6 +149,7 @@ import { chartTheme, fmtInt, fmtPct } from '../../core/utils/formatters';
                       <td class="num"><strong>{{ fmtPct(s.ocupacion_pct) }}</strong></td>
                       <td class="num">{{ fmtInt(s.area_m2) }}</td>
                       <td class="num">{{ fmtOptPct(s.cumplimiento_presupuesto_pct) }}</td>
+                      <td class="num" [class.in-band]="isInBand(s.plan_cumplimiento_pct)">{{ fmtOptPct(s.plan_cumplimiento_pct) }}</td>
                       <td class="num" [class.in-band]="isInBand(s.per4_cumplimiento_pct)">{{ fmtOptPct(s.per4_cumplimiento_pct) }}</td>
                       <td class="num" [class.in-band]="isInBand(s.per1_cumplimiento_pct)">{{ fmtOptPct(s.per1_cumplimiento_pct) }}</td>
                       <td class="num">{{ fmtOptPct(s.productividad_pct) }}</td>
@@ -146,6 +189,7 @@ import { chartTheme, fmtInt, fmtPct } from '../../core/utils/formatters';
                           <th>Ciclo</th>
                           <th class="num">Camas Ocup.</th>
                           <th class="num">Ocup. %</th>
+                          <th class="num">Plan %</th>
                           <th class="num">PER 4 %</th>
                           <th class="num">PER 1 %</th>
                           <th class="num">Prod. %</th>
@@ -160,6 +204,7 @@ import { chartTheme, fmtInt, fmtPct } from '../../core/utils/formatters';
                             <td>{{ ps.tipo_ciclo }}</td>
                             <td class="num">{{ fmtInt(ps.camas_ocupadas || 0) }}</td>
                             <td class="num">{{ fmtPct(ps.ocupacion_pct || 0) }}</td>
+                            <td class="num" [class.in-band]="isInBand(ps.plan_cumplimiento_pct)">{{ fmtOptPct(ps.plan_cumplimiento_pct) }}</td>
                             <td class="num">{{ fmtOptPct(ps.per4_cumplimiento_pct) }}</td>
                             <td class="num">{{ fmtOptPct(ps.per1_cumplimiento_pct) }}</td>
                             <td class="num">{{ fmtOptPct(ps.productividad_pct) }}</td>
@@ -186,12 +231,10 @@ import { chartTheme, fmtInt, fmtPct } from '../../core/utils/formatters';
     .cr-chart-card { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; }
     .cr-chart { width: 100%; height: 205px; }
     .cr-table-card { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; }
-    .cr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+    .cr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; flex-wrap: wrap; }
+    .cr-head-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .cr-head h3 { margin: 0; font-size: 13px; font-weight: 700; color: var(--text-main); }
     .cr-sub { margin: 2px 0 0; font-size: 11px; color: var(--text-muted); }
-    .cr-seg { display: inline-flex; border: 1px solid var(--border-subtle); border-radius: 6px; overflow: hidden; background: var(--bg-surface); }
-    .cr-seg button { border: 0; background: transparent; padding: 5px 11px; font-size: 11px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
-    .cr-seg button.active { background: var(--tp-brand-primary); color: var(--text-inverse); }
     .cr-scroll { flex: 1; min-height: 0; overflow: auto; }
     .cr-row-link { cursor: pointer; transition: background-color 0.12s ease; }
     .cr-row-link:hover { background: var(--bg-hover); }
@@ -208,11 +251,24 @@ import { chartTheme, fmtInt, fmtPct } from '../../core/utils/formatters';
 export class ClusterRegionalComponent {
   private readonly api = inject(SopApiService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly loading = signal(true);
   readonly errorMsg = signal<string | null>(null);
   readonly resumen = signal<any>(null);
   readonly modo = signal<'sede' | 'producto'>('sede');
+  readonly filtrosAbiertos = signal(false);
+  readonly criterio = signal<'todos' | 'presupuesto' | 'plan' | 'per4' | 'per1' | 'prod' | 'aprov' | 'ocupacion'>('todos');
+  readonly criterioOpciones: { id: 'todos' | 'presupuesto' | 'plan' | 'per4' | 'per1' | 'prod' | 'aprov' | 'ocupacion'; label: string; field?: string; band?: [number, number] }[] = [
+    { id: 'todos', label: 'Todos' },
+    { id: 'presupuesto', label: 'Presupuesto', field: 'cumplimiento_presupuesto_pct', band: [95, 110] },
+    { id: 'plan', label: 'Plan de Producción', field: 'plan_cumplimiento_pct', band: [95, 110] },
+    { id: 'per4', label: 'PER 4', field: 'per4_cumplimiento_pct', band: [95, 110] },
+    { id: 'per1', label: 'PER 1', field: 'per1_cumplimiento_pct', band: [95, 110] },
+    { id: 'prod', label: 'Productividad', field: 'productividad_pct', band: [95, 115] },
+    { id: 'aprov', label: 'Aprovechamiento', field: 'aprovechamiento_pct', band: [85, 100] },
+    { id: 'ocupacion', label: 'Ocupación', field: 'ocupacion_pct', band: [85, 95] },
+  ];
   readonly chartInitOpts = { renderer: 'svg' as const };
 
   readonly fmtInt = fmtInt;
@@ -223,25 +279,103 @@ export class ClusterRegionalComponent {
     const sedes: any[] = cr?.por_sede || [];
     this.api.palette();
     const th = chartTheme(this.api.darkMode());
+    const crit = this.criterio();
+
+    if (crit === 'todos') {
+      const criterios = [
+        { label: 'Presupuesto %', field: 'cumplimiento_presupuesto_pct' },
+        { label: 'Plan %', field: 'plan_cumplimiento_pct' },
+        { label: 'PER 4 %', field: 'per4_cumplimiento_pct' },
+        { label: 'PER 1 %', field: 'per1_cumplimiento_pct' },
+        { label: 'Productividad %', field: 'productividad_pct' },
+        { label: 'Aprovechamiento %', field: 'aprovechamiento_pct' },
+        { label: 'Ocupación %', field: 'ocupacion_pct' },
+      ];
+      const palette = [th.primary, th.dataBlue, th.warn, '#8b5cf6', '#ec4899', '#14b8a6'];
+      const sedesConDatos = sedes.filter((s) =>
+        criterios.some((c) => s[c.field] !== null && s[c.field] !== undefined),
+      );
+      return {
+        tooltip: {
+          ...crispTooltip(this.api.darkMode(), 'axis'),
+          confine: true,
+          axisPointer: { type: 'shadow' },
+          formatter: (params: any) => {
+            const list = (Array.isArray(params) ? params : [params]).filter(
+              (p: any) => p.value !== null && p.value !== undefined && p.value !== '-',
+            );
+            if (!list.length) return '';
+            const title = `<div style="font-weight:700;margin-bottom:4px">${list[0].axisValue}</div>`;
+            const rows = list
+              .map((p: any) => `<div style="display:flex;justify-content:space-between;gap:14px"><span>${p.marker}${p.seriesName}</span><strong>${fmtPct(p.value)}</strong></div>`)
+              .join('');
+            return title + rows;
+          },
+        },
+        legend: { top: 0, textStyle: { color: th.axisClr, fontSize: 11 } },
+        grid: { left: 42, right: 16, top: 30, bottom: 24 },
+        xAxis: { type: 'category', data: criterios.map((c) => c.label), axisLabel: { color: th.axisClr, fontSize: 11 } },
+        yAxis: { type: 'value', name: '%', axisLabel: { color: th.axisClr, fontSize: 10 }, splitLine: { lineStyle: { color: th.gridClr } } },
+        series: sedesConDatos.map((s, idx) => ({
+          name: `${s.codigo} · ${s.nombre}`,
+          type: 'bar',
+          barMaxWidth: 34,
+          itemStyle: { color: palette[idx % palette.length], borderRadius: [4, 4, 0, 0] },
+          label: {
+            show: true,
+            position: 'top',
+            fontSize: 10,
+            color: th.axisClr,
+            formatter: (p: any) => (p.value !== null && p.value !== undefined ? fmtPct(p.value) : ''),
+          },
+          data: criterios.map((c) => s[c.field] ?? null),
+        })),
+      };
+    }
+
+    const opt = this.criterioOpciones.find((o) => o.id === crit)!;
+    const field = opt.field!;
+    const [bMin, bMax] = opt.band || [95, 110];
     const labels = sedes.map((s) => `${s.codigo} · ${s.nombre}`);
     return {
-      tooltip: { trigger: 'axis' },
-      legend: { top: 0, textStyle: { color: th.axisClr, fontSize: 11 } },
-      grid: { left: 42, right: 16, top: 28, bottom: 24 },
+      tooltip: {
+        ...crispTooltip(this.api.darkMode(), 'axis'),
+        confine: true,
+        axisPointer: { type: 'shadow' },
+        formatter: (params: any) => {
+          const p = Array.isArray(params) ? params[0] : params;
+          if (!p || p.value === null || p.value === undefined) return '';
+          return `<div><strong>${p.axisValue}</strong><br/>${opt.label}: <strong>${fmtPct(p.value)}</strong></div>`;
+        },
+      },
+      grid: { left: 42, right: 16, top: 24, bottom: 24 },
       xAxis: { type: 'category', data: labels, axisLabel: { color: th.axisClr, fontSize: 11 } },
       yAxis: { type: 'value', name: '%', axisLabel: { color: th.axisClr, fontSize: 10 }, splitLine: { lineStyle: { color: th.gridClr } } },
       series: [
-        { name: 'Presupuesto %', type: 'bar', data: sedes.map((s) => s.cumplimiento_presupuesto_pct), itemStyle: { color: th.dataBlue } },
         {
-          name: 'PER 4 %',
+          name: opt.label,
           type: 'bar',
-          data: sedes.map((s) => s.per4_cumplimiento_pct),
-          itemStyle: { color: th.primary },
-          markArea: { silent: true, itemStyle: { color: 'rgba(16, 185, 129, 0.08)' }, data: [[{ yAxis: 95 }, { yAxis: 110 }]] },
+          barMaxWidth: 48,
+          label: {
+            show: true,
+            position: 'top',
+            fontSize: 11,
+            fontWeight: 600,
+            color: th.axisClr,
+            formatter: (p: any) => (p.value !== null && p.value !== undefined ? fmtPct(p.value) : ''),
+          },
+          markArea: {
+            silent: true,
+            itemStyle: { color: 'rgba(16, 185, 129, 0.08)' },
+            data: [[{ yAxis: bMin }, { yAxis: bMax }]],
+          },
+          data: sedes.map((s) => {
+            const v = s[field];
+            if (v === null || v === undefined) return null;
+            const color = v >= bMin && v <= bMax ? th.primary : (v >= bMin - 10 ? th.warn : th.terracota);
+            return { value: v, itemStyle: { color, borderRadius: [4, 4, 0, 0] } };
+          }),
         },
-        { name: 'PER 1 %', type: 'bar', data: sedes.map((s) => s.per1_cumplimiento_pct), itemStyle: { color: th.mixPalette[0] } },
-        { name: 'Productividad %', type: 'bar', data: sedes.map((s) => s.productividad_pct), itemStyle: { color: th.mixPalette[1] } },
-        { name: 'Aprovechamiento %', type: 'bar', data: sedes.map((s) => s.aprovechamiento_pct), itemStyle: { color: th.mixPalette[2] } },
       ],
     };
   });
@@ -250,15 +384,15 @@ export class ClusterRegionalComponent {
     this.cargar();
   }
 
-  cargar(): void {
+  cargar(refresh = false): void {
     this.loading.set(true);
     this.errorMsg.set(null);
-    this.api.getClusterResumen().pipe(
+    this.api.getClusterResumen(refresh).pipe(
       catchError(() => {
         this.errorMsg.set('No se pudo cargar el consolidado regional del clúster.');
         return of(null);
       }),
-      takeUntilDestroyed(),
+      takeUntilDestroyed(this.destroyRef),
     ).subscribe((res) => {
       this.loading.set(false);
       if (res) this.resumen.set(res);

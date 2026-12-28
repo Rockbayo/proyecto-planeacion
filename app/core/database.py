@@ -153,6 +153,8 @@ def _ensure_sede_schema(target_engine) -> None:
                 conn.execute(text("DROP TABLE sedes_config_legacy_nn;"))
             res_esp = conn.execute(text("PRAGMA table_info(especies_cultivo_config);")).fetchall()
             cols_esp = [r[1] for r in res_esp]
+            if cols_esp and "especie_padre" not in cols_esp:
+                conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN especie_padre VARCHAR(60);"))
             if cols_esp and "tipo_ciclo" not in cols_esp:
                 conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN tipo_ciclo VARCHAR(30) NOT NULL DEFAULT 'ciclo_corto';"))
             if cols_esp and "unidad_produccion" not in cols_esp:

@@ -92,6 +92,7 @@ class EspecieCultivoConfig(Base):
 
     id = Column(Integer, primary_key=True)
     nombre = Column(String(100), unique=True, index=True, nullable=False) # 'Cushion', 'Daisy', 'Novelty'
+    especie_padre = Column(String(60), nullable=True)  # Flor padre ej. 'Pompón', 'Rosa', 'Clavel'
     color_hex = Column(String(20), nullable=False, default="#3B82F6")
     tipo_ciclo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne"
     unidad_produccion = Column(String(30), nullable=False, default="tallos")  # "tallos" | "kg" | "manojos" | "ramos"

@@ -11,6 +11,7 @@ import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.com
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { TransposedBalanceTableComponent } from '../../shared/transposed-balance-table/transposed-balance-table.component';
 import { ToastService } from '../../shared/toast/toast.service';
+import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 
 @Component({
   selector: 'app-balance-sop',
@@ -23,6 +24,7 @@ import { ToastService } from '../../shared/toast/toast.service';
     StatusBadgeComponent,
     IbcsChartWrapperComponent,
     TransposedBalanceTableComponent,
+    ClickOutsideDirective,
   ],
   template: `
     @if (data(); as d) {
@@ -41,29 +43,64 @@ import { ToastService } from '../../shared/toast/toast.service';
 
       <div class="subtabs-wrap">
         <div class="subtabs-bar">
-          <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">Balance 3 Tramos</button>
+          <button type="button" [class.active]="tab() === 'balance'" (click)="tab.set('balance')">{{ api.tipoCultivoActivo() === 'perenne' ? 'Balance 2 Tramos' : 'Balance 3 Tramos' }}</button>
           <button type="button" [class.active]="tab() === 'matriz'" (click)="tab.set('matriz')">Matriz Variedades</button>
           <button type="button" [class.active]="tab() === 'brechas'" (click)="abrirBrechas()">Brechas (SKU)</button>
           <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">Plantillas PER13/52</button>
         </div>
-        <div class="header-actions">
-          <div class="apex-segmented">
-            <button type="button" [class.active]="modo() === '14'" (click)="setHorizonte(14, '14')">PER13 + Actual (14s)</button>
-            <button type="button" [class.active]="modo() === '52'" (click)="setHorizonte(52, '52')">52 Semanas</button>
-            <button type="button" [class.active]="modo() === 'custom'" (click)="setHorizonte(26, 'custom')">Personalizado</button>
+        <div class="header-actions filter-toolbar">
+          <div class="filter-popover-wrap" (appClickOutside)="filtrosAbiertos.set(false)">
+            <button
+              type="button"
+              class="apex-btn filter-trigger"
+              [class.active]="filtrosAbiertos() || modo() !== '52'"
+              (click)="filtrosAbiertos.set(!filtrosAbiertos())">
+              <span>Filtros</span>
+              @if (modo() !== '52') {
+                <span class="filter-count">1</span>
+              }
+              <span class="filter-caret">▾</span>
+            </button>
+            @if (modo() !== '52') {
+              <button type="button" class="apex-btn filter-clear-pill" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros">
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+              </button>
+            }
+            @if (filtrosAbiertos()) {
+              <div class="filter-popover apex-card" role="dialog" aria-label="Filtros de horizonte y rango">
+                <div class="fp-grid">
+                  <div class="fp-field">
+                    <span>Horizonte</span>
+                    <div class="apex-segmented">
+                      <button type="button" [class.active]="modo() === '14'" (click)="setHorizonte(14, '14')">14 sem.</button>
+                      <button type="button" [class.active]="modo() === '52'" (click)="setHorizonte(52, '52')">52 sem.</button>
+                      <button type="button" [class.active]="modo() === 'custom'" (click)="setHorizonte(26, 'custom')">Rango</button>
+                    </div>
+                  </div>
+                  @if (modo() === 'custom' && (d.semanas_disponibles || []).length) {
+                    <div class="fp-range-row">
+                      <label class="fp-field">
+                        <span>Desde sem.</span>
+                        <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="cambiarRango($event, semHasta())">
+                          @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
+                        </select>
+                      </label>
+                      <label class="fp-field">
+                        <span>Hasta sem.</span>
+                        <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="cambiarRango(semDesde(), $event)">
+                          @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
+                        </select>
+                      </label>
+                    </div>
+                  }
+                </div>
+                <div class="fp-actions">
+                  <button type="button" class="apex-btn" [disabled]="modo() === '52'" (click)="limpiarFiltros()">Limpiar filtros</button>
+                  <button type="button" class="apex-btn primary" (click)="filtrosAbiertos.set(false)">Listo</button>
+                </div>
+              </div>
+            }
           </div>
-          @if (modo() === 'custom' && (d.semanas_disponibles || []).length) {
-            <label class="rng-lbl">Desde
-              <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="cambiarRango($event, semHasta())">
-                @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
-              </select>
-            </label>
-            <label class="rng-lbl">Hasta
-              <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="cambiarRango(semDesde(), $event)">
-                @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
-              </select>
-            </label>
-          }
           <button type="button" class="apex-btn" (click)="exportCsv()">Exportar CSV</button>
         </div>
       </div>
@@ -72,7 +109,7 @@ import { ToastService } from '../../shared/toast/toast.service';
         <div class="bal-flex">
           <app-ibcs-chart-wrapper
             class="bal-top-chart stretch-card"
-            title="Proyección Biológica 3 Tramos vs Plan de Producción"
+            [title]="api.tipoCultivoActivo() === 'perenne' ? 'Proyección Biológica 2 Tramos (Siembras + Pedidos) vs Plan de Producción' : 'Proyección Biológica 3 Tramos vs Plan de Producción'"
             [options]="tramosAreaChart()"
             [height]="185" />
 
@@ -103,21 +140,55 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <h3 class="card-title">Matriz Cruzada Semanal por Tipo de Flor y Variedad ({{ matrizFiltrada().length }} variedades)</h3>
                 <p class="card-sub u-mb-0">Oferta biológica proyectada (tallos) por semana operativa</p>
               </div>
-              <div class="head-tools">
-                <label class="rng-lbl u-pointer">
-                  <input type="checkbox" [ngModel]="mostrarInactivas()" (ngModelChange)="mostrarInactivas.set($event)" />
-                  Mostrar en 0 ({{ inactivasCount() }})
-                </label>
-                <input
-                  type="text"
-                  class="apex-select"
-                  placeholder="Buscar variedad o color..."
-                  [ngModel]="queryMat()"
-                  (ngModelChange)="queryMat.set($event)" />
-                <select class="apex-select" [ngModel]="filtroFlorMat()" (ngModelChange)="filtroFlorMat.set($event)">
-                  <option value="">Todas las flores</option>
-                  @for (fl of floresMatriz(); track fl) { <option [value]="fl">{{ fl }}</option> }
-                </select>
+              <div class="head-tools filter-toolbar">
+                <div class="filter-popover-wrap" (appClickOutside)="matrizFiltrosOpen.set(false)">
+                  <button
+                    type="button"
+                    class="apex-btn filter-trigger"
+                    [class.active]="matrizFiltrosOpen() || matrizFiltrosCount() > 0"
+                    (click)="matrizFiltrosOpen.set(!matrizFiltrosOpen())">
+                    <span>Filtros</span>
+                    @if (matrizFiltrosCount() > 0) {
+                      <span class="filter-count">{{ matrizFiltrosCount() }}</span>
+                    }
+                    <span class="filter-caret">▾</span>
+                  </button>
+                  @if (matrizFiltrosCount() > 0) {
+                    <button type="button" class="apex-btn filter-clear-pill" (click)="limpiarMatrizFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros">
+                      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                    </button>
+                  }
+                  @if (matrizFiltrosOpen()) {
+                    <div class="filter-popover apex-card" role="dialog" aria-label="Filtros de matriz de variedades">
+                      <div class="fp-grid">
+                        <label class="fp-field">
+                          <span>Buscar variedad o color</span>
+                          <input
+                            type="text"
+                            class="apex-select"
+                            placeholder="Ej. Alma, White..."
+                            [ngModel]="queryMat()"
+                            (ngModelChange)="queryMat.set($event)" />
+                        </label>
+                        <label class="fp-field">
+                          <span>Flor</span>
+                          <select class="apex-select" [ngModel]="filtroFlorMat()" (ngModelChange)="filtroFlorMat.set($event)">
+                            <option value="">Todas las flores</option>
+                            @for (fl of floresMatriz(); track fl) { <option [value]="fl">{{ fl }}</option> }
+                          </select>
+                        </label>
+                        <label class="rng-lbl u-pointer">
+                          <input type="checkbox" [ngModel]="mostrarInactivas()" (ngModelChange)="mostrarInactivas.set($event)" />
+                          Mostrar variedades en 0 ({{ inactivasCount() }})
+                        </label>
+                      </div>
+                      <div class="fp-actions">
+                        <button type="button" class="apex-btn" [disabled]="matrizFiltrosCount() === 0" (click)="limpiarMatrizFiltros()">Limpiar filtros</button>
+                        <button type="button" class="apex-btn primary" (click)="matrizFiltrosOpen.set(false)">Listo</button>
+                      </div>
+                    </div>
+                  }
+                </div>
                 <button type="button" class="apex-btn" (click)="exportMatrizCsv()">Exportar CSV</button>
               </div>
             </div>
@@ -170,23 +241,63 @@ import { ToastService } from '../../shared/toast/toast.service';
                   Déficit: <strong>{{ fmtInt(brechasData()?.kpis?.deficit) }}</strong> · Ajustado: <strong>{{ fmtInt(brechasData()?.kpis?.ajustado) }}</strong> · En Meta: <strong>{{ fmtInt(brechasData()?.kpis?.en_meta) }}</strong> · Superávit: <strong>{{ fmtInt(brechasData()?.kpis?.superavit) }}</strong>
                 </p>
               </div>
-              <div class="head-tools">
-                <select class="apex-select" [(ngModel)]="gapSem" (ngModelChange)="cargarBrechas()">
-                  <option value="Consolidado">Consolidado Horizonte</option>
-                  @for (s of d.semanas || []; track s) { <option [value]="s">{{ s }}</option> }
-                </select>
-                <select class="apex-select" [(ngModel)]="gapFlor" (ngModelChange)="cargarBrechas()">
-                  <option value="Todas">Todas las flores</option>
-                  @for (fl of brechasData()?.flores || []; track fl) { <option [value]="fl">{{ fl }}</option> }
-                </select>
-                <select class="apex-select" [(ngModel)]="gapColor" (ngModelChange)="cargarBrechas()">
-                  <option value="Todos">Todos los colores</option>
-                  @for (c of coloresBrechas(); track c) { <option [value]="c">{{ c }}</option> }
-                </select>
-                <div class="apex-segmented">
-                  <button type="button" [class.active]="gapGran() === 'flor'" (click)="setGranularidad('flor')">Por Flor</button>
-                  <button type="button" [class.active]="gapGran() === 'flor_color'" (click)="setGranularidad('flor_color')">Flor + Color</button>
-                  <button type="button" [class.active]="gapGran() === 'sku'" (click)="setGranularidad('sku')">Por SKU</button>
+              <div class="head-tools filter-toolbar">
+                <div class="filter-popover-wrap" (appClickOutside)="brechasFiltrosOpen.set(false)">
+                  <button
+                    type="button"
+                    class="apex-btn filter-trigger"
+                    [class.active]="brechasFiltrosOpen() || brechasFiltrosCount() > 0"
+                    (click)="brechasFiltrosOpen.set(!brechasFiltrosOpen())">
+                    <span>Filtros</span>
+                    @if (brechasFiltrosCount() > 0) {
+                      <span class="filter-count">{{ brechasFiltrosCount() }}</span>
+                    }
+                    <span class="filter-caret">▾</span>
+                  </button>
+                  @if (brechasFiltrosCount() > 0) {
+                    <button type="button" class="apex-btn filter-clear-pill" (click)="limpiarBrechasFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros">
+                      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                    </button>
+                  }
+                  @if (brechasFiltrosOpen()) {
+                    <div class="filter-popover apex-card" role="dialog" aria-label="Filtros de brechas SKU">
+                      <div class="fp-grid">
+                        <label class="fp-field">
+                          <span>Semana</span>
+                          <select class="apex-select" [(ngModel)]="gapSem" (ngModelChange)="cargarBrechas()">
+                            <option value="Consolidado">Consolidado Horizonte</option>
+                            @for (s of d.semanas || []; track s) { <option [value]="s">{{ s }}</option> }
+                          </select>
+                        </label>
+                        <label class="fp-field">
+                          <span>Flor</span>
+                          <select class="apex-select" [(ngModel)]="gapFlor" (ngModelChange)="cargarBrechas()">
+                            <option value="Todas">Todas las flores</option>
+                            @for (fl of brechasData()?.flores || []; track fl) { <option [value]="fl">{{ fl }}</option> }
+                          </select>
+                        </label>
+                        <label class="fp-field">
+                          <span>Color</span>
+                          <select class="apex-select" [(ngModel)]="gapColor" (ngModelChange)="cargarBrechas()">
+                            <option value="Todos">Todos los colores</option>
+                            @for (c of coloresBrechas(); track c) { <option [value]="c">{{ c }}</option> }
+                          </select>
+                        </label>
+                        <div class="fp-field">
+                          <span>Granularidad</span>
+                          <div class="apex-segmented">
+                            <button type="button" [class.active]="gapGran() === 'flor'" (click)="setGranularidad('flor')">Por Flor</button>
+                            <button type="button" [class.active]="gapGran() === 'flor_color'" (click)="setGranularidad('flor_color')">Flor + Color</button>
+                            <button type="button" [class.active]="gapGran() === 'sku'" (click)="setGranularidad('sku')">Por SKU</button>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="fp-actions">
+                        <button type="button" class="apex-btn" [disabled]="brechasFiltrosCount() === 0" (click)="limpiarBrechasFiltros()">Limpiar filtros</button>
+                        <button type="button" class="apex-btn primary" (click)="brechasFiltrosOpen.set(false)">Listo</button>
+                      </div>
+                    </div>
+                  }
                 </div>
               </div>
             </div>
@@ -265,20 +376,60 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <button type="button" [class.active]="tipoPlantilla() === 'PER52'" (click)="tipoPlantilla.set('PER52')">Anual (52 Sem - PER52)</button>
               </div>
             </div>
-            <div class="tpl-drop">
-              <label class="apex-btn u-pointer">
-                Seleccionar archivo(s) .xlsx / .xls
-                <input #tplFileInput type="file" multiple accept=".xlsx,.xls" (change)="onTemplatesSelected($event)" class="u-hidden" />
-              </label>
-              <p class="card-sub u-m-0">
-                {{ selectedFiles().length ? selectedFiles().length + ' archivo(s) listo(s): ' + selectedFileNames() : 'Ningún archivo seleccionado · Formato ' + tipoPlantilla() }}
-              </p>
-              <div class="head-tools">
-                <button type="button" class="apex-btn apex-btn-primary" [disabled]="!selectedFiles().length || tplLoading()" (click)="procesarPlantillas(tplFileInput)">
-                  {{ tplLoading() ? 'Procesando Plantillas...' : 'Procesar y Descargar Plantillas ' + tipoPlantilla() }}
-                </button>
+            <div class="tpl-grid">
+              <div class="tpl-drop">
+                <div class="tpl-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8M8 17h5"/></svg>
+                </div>
+                <strong class="tpl-title">Plantilla {{ tipoPlantilla() === 'PER13' ? '13 Semanas (PER13)' : '52 Semanas (PER52)' }}</strong>
+                <p class="card-sub u-m-0">
+                  {{ selectedFiles().length ? selectedFiles().length + ' archivo(s) listo(s)' : 'Selecciona uno o varios archivos .xlsx / .xls vacíos' }}
+                </p>
+                @if (selectedFiles().length) {
+                  <div class="tpl-files">
+                    @for (f of selectedFiles(); track f.name) {
+                      <span class="tpl-file-chip">{{ f.name }}</span>
+                    }
+                  </div>
+                }
+                <div class="head-tools">
+                  <label class="apex-btn u-pointer">
+                    Seleccionar archivo(s)
+                    <input #tplFileInput type="file" multiple accept=".xlsx,.xls" (change)="onTemplatesSelected($event)" class="u-hidden" />
+                  </label>
+                  <button type="button" class="apex-btn apex-btn-primary" [disabled]="!selectedFiles().length || tplLoading()" (click)="procesarPlantillas(tplFileInput)">
+                    {{ tplLoading() ? 'Procesando...' : 'Procesar y Descargar ' + tipoPlantilla() }}
+                  </button>
+                </div>
+                @if (tplMsg()) { <app-status-badge [label]="tplMsg()" status="optimal" [dot]="true" /> }
               </div>
-              @if (tplMsg()) { <app-status-badge [label]="tplMsg()" status="optimal" [dot]="true" /> }
+
+              <div class="tpl-summary">
+                <h4>Resumen de Inyección y Gobernanza</h4>
+                <div class="tpl-meta-list">
+                  <div class="tpl-meta-row">
+                    <span>Estado de corte</span>
+                    <strong>{{ (d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'Sellado oficial' : 'Por congelar al procesar' }}</strong>
+                  </div>
+                  <div class="tpl-meta-row">
+                    <span>Horizonte cargado</span>
+                    <strong class="tabular-nums">{{ d.horizonte }} semanas</strong>
+                  </div>
+                  <div class="tpl-meta-row">
+                    <span>Variedades con oferta</span>
+                    <strong class="tabular-nums">{{ matrizFiltrada().length }} var.</strong>
+                  </div>
+                  <div class="tpl-meta-row">
+                    <span>Oferta total proyectada</span>
+                    <strong class="tabular-nums">{{ fmtInt(d.kpis.oferta_cosecha) }} tallos</strong>
+                  </div>
+                </div>
+                <ol class="tpl-steps">
+                  <li>Carga tus plantillas Excel oficiales vacías.</li>
+                  <li>El motor inyecta la proyección vigente respetando fórmulas, hojas y estilos.</li>
+                  <li>Descarga el archivo listo (o paquete .zip si subes varios).</li>
+                </ol>
+              </div>
             </div>
           </div>
         </div>
@@ -312,10 +463,24 @@ import { ToastService } from '../../shared/toast/toast.service';
       .scroll-body { max-height: 62vh; }
     }
     .rng-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
+    .tpl-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; align-items: start; }
     .tpl-drop {
-      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-      border: 1px dashed var(--apex-border); border-radius: 10px; padding: 24px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 260px;
+      border: 1.5px dashed var(--apex-border); border-radius: 10px; padding: 24px; background: var(--bg-subtle); text-align: center;
     }
+    .tpl-icon { width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--tp-brand-primary) 12%, transparent); color: var(--tp-brand-primary); }
+    .tpl-title { font-size: 14px; font-weight: 700; color: var(--text-primary); }
+    .tpl-files { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 100%; }
+    .tpl-file-chip { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--bg-surface); border: 1px solid var(--border-subtle); }
+    .tpl-summary {
+      display: flex; flex-direction: column; justify-content: flex-start; gap: 14px; padding: 18px; min-height: 260px;
+      border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-subtle);
+      h4 { margin: 0; font-size: 13px; font-weight: 700; color: var(--text-primary); }
+    }
+    .tpl-meta-list { display: flex; flex-direction: column; gap: 8px; }
+    .tpl-meta-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle); span { color: var(--text-muted); } }
+    .tpl-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; color: var(--text-muted); line-height: 1.4; }
+    @media (max-width: 900px) { .tpl-grid { grid-template-columns: 1fr; } }
     .ref-col-head {
       background: color-mix(in srgb, var(--tp-brand-primary) 12%, transparent);
       color: var(--apex-primary);
@@ -331,13 +496,48 @@ import { ToastService } from '../../shared/toast/toast.service';
   `]
 })
 export class BalanceSopComponent implements OnInit {
-  private readonly api = inject(SopApiService);
+  readonly api = inject(SopApiService);
   private readonly toast = inject(ToastService);
   private readonly loadBalance$ = new Subject<{ horizonte: number; semInicio?: string; semFin?: string }>();
   private readonly loadBrechas$ = new Subject<void>();
 
   readonly modo = signal<'14' | '52' | 'custom'>('52');
+  readonly filtrosAbiertos = signal(false);
+  readonly matrizFiltrosOpen = signal(false);
+  readonly brechasFiltrosOpen = signal(false);
   readonly tab = signal<'balance' | 'matriz' | 'brechas' | 'plantillas'>('balance');
+
+  matrizFiltrosCount(): number {
+    return (this.queryMat().trim() ? 1 : 0) + (this.filtroFlorMat() ? 1 : 0) + (this.mostrarInactivas() ? 1 : 0);
+  }
+
+  brechasFiltrosCount(): number {
+    return (this.gapSem !== 'Consolidado' ? 1 : 0)
+      + (this.gapFlor !== 'Todas' ? 1 : 0)
+      + (this.gapColor !== 'Todos' ? 1 : 0)
+      + (this.gapGran() !== 'flor_color' ? 1 : 0);
+  }
+
+  limpiarFiltros(): void {
+    this.filtrosAbiertos.set(false);
+    this.setHorizonte(52, '52');
+  }
+
+  limpiarMatrizFiltros(): void {
+    this.queryMat.set('');
+    this.filtroFlorMat.set('');
+    this.mostrarInactivas.set(false);
+    this.matrizFiltrosOpen.set(false);
+  }
+
+  limpiarBrechasFiltros(): void {
+    this.gapSem = 'Consolidado';
+    this.gapFlor = 'Todas';
+    this.gapColor = 'Todos';
+    this.gapGran.set('flor_color');
+    this.brechasFiltrosOpen.set(false);
+    this.cargarBrechas();
+  }
   readonly data = signal<any>(null);
   readonly errorMsg = signal<string | null>(null);
   readonly horizonteActual = signal(52);
@@ -463,7 +663,8 @@ export class BalanceSopComponent implements OnInit {
         { xAxis: t1End },
       ]);
     }
-    if (t2End > t1End && t2End >= 0) {
+    const esPerenne = this.api.tipoCultivoActivo() === 'perenne';
+    if (!esPerenne && t2End > t1End && t2End >= 0) {
       const t2Start = Math.max(0, t1End);
       const t2Len = t2End - t2Start + 1;
       tramoAreas.push([
@@ -476,14 +677,15 @@ export class BalanceSopComponent implements OnInit {
         { xAxis: t2End },
       ]);
     }
-    const t3Start = Math.max(0, t1End, t2End);
+    const t3Start = esPerenne ? Math.max(0, t1End) : Math.max(0, t1End, t2End);
     if (s.length - 1 > t3Start || (t1End < 0 && t2End < 0 && s.length > 0)) {
       const startIdx = (t1End < 0 && t2End < 0) ? 0 : t3Start;
       const t3Len = s.length - startIdx;
+      const t3Name = esPerenne ? (t3Len >= 4 ? 'T2 · Pedidos / Plan' : 'T2') : (t3Len >= 4 ? 'T3 · Pedido MVA' : 'T3');
       tramoAreas.push([
         {
           xAxis: startIdx,
-          name: t3Len >= 4 ? 'T3 · Pedido MVA' : 'T3',
+          name: t3Name,
           itemStyle: { color: withAlpha(tpSecondary, dark ? 0.10 : 0.07), borderColor: withAlpha(tpSecondary, 0.22), borderWidth: 1 },
           label: { show: t3Len >= 2, position: 'insideBottomLeft', fontSize: 10, fontWeight: 600, color: tpSecondary, distance: 6 },
         },
@@ -507,7 +709,7 @@ export class BalanceSopComponent implements OnInit {
       animation: false,
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, left: 0, textStyle: { color: axisClr, fontSize: 11 } },
-      grid: { left: 46, right: 16, top: 38, bottom: 24 },
+      grid: { left: 46, right: 24, top: 38, bottom: 24 },
       xAxis: {
         type: 'category',
         boundaryGap: false,
@@ -547,6 +749,7 @@ export class BalanceSopComponent implements OnInit {
               label: {
                 show: true,
                 position: 'top',
+                align: i >= s.length - 2 ? 'right' : (i <= 1 ? 'left' : 'center'),
                 distance: 8,
                 offset: [0, -6],
                 fontSize: 9.5,
