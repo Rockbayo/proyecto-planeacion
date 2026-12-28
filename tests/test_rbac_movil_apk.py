@@ -52,7 +52,12 @@ def isolated_rbac_movil(tmp_path):
 
 def test_modulo_apk_en_catalogo_y_rol_predefinido(isolated_rbac_movil):
     assert "App Móvil / Captura en Campo (APK)" in ALL_SOP_MODULES
-    assert ROLE_PERMISSIONS.get("Operador Móvil (APK)") == ["App Móvil / Captura en Campo (APK)"]
+    assert "App Móvil: Camas Piloto" in ALL_SOP_MODULES
+    assert "App Móvil / Captura en Campo (APK)" in ROLE_PERMISSIONS.get("Operador Móvil (APK)", [])
+    assert ROLE_PERMISSIONS.get("Capturador Piloto (APK)") == [
+        "App Móvil / Captura en Campo (APK)",
+        "App Móvil: Camas Piloto",
+    ]
 
     admin_claims = {"sub": "admin", "rol": "Administrador", "sede_codigo": "ALL", "jti": "adm-jti"}
     with (
@@ -97,3 +102,34 @@ def test_captura_movil_exige_permiso_apk(isolated_rbac_movil):
             headers={"Authorization": "Bearer t"},
         )
         assert r_post_ok.status_code == 200, r_post_ok.text
+
+
+def test_permisos_granulares_movil_camas_piloto(isolated_rbac_movil):
+    piloto_claims = {"sub": "op_piloto", "rol": "Capturador Piloto (APK)", "sede_codigo": "CH", "jti": "pl-only"}
+    with (
+        patch("app.core.auth.decode_access_token", return_value=piloto_claims),
+        patch("app.core.auth.verify_active_session_jti", return_value=True),
+    ):
+        # Permitido: captura de camas piloto
+        r_pil = isolated_rbac_movil.post(
+            "/api/campo/captura-movil",
+            json={"bloque": "01", "variedad": "VAR_X", "tallos_cosechados": 80},
+            headers={"Authorization": "Bearer t"},
+        )
+        assert r_pil.status_code == 200, r_pil.text
+
+        # Bloqueados: otros módulos móviles
+        assert isolated_rbac_movil.post(
+            "/api/campo/poscosecha",
+            json={"bloque": "01", "variedad": "VAR_X", "tallos_recepcion": 50},
+            headers={"Authorization": "Bearer t"},
+        ).status_code == 403
+        assert isolated_rbac_movil.post(
+            "/api/campo/mipe/monitoreo",
+            json={"bloque": "01"},
+            headers={"Authorization": "Bearer t"},
+        ).status_code == 403
+        assert isolated_rbac_movil.get(
+            "/api/campo/mipe",
+            headers={"Authorization": "Bearer t"},
+        ).status_code == 403

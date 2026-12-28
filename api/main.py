@@ -148,15 +148,36 @@ async def auth_rbac_middleware(request: Request, call_next):
         return JSONResponse(status_code=403, content={"detail": "Acceso restringido a rol Planeador o Administrador"})
     if path.startswith("/api/parametrizacion/sedes") and not is_super_admin:
         return JSONResponse(status_code=403, content={"detail": "Solo Super Admin puede crear/administrar fincas globales"})
-    if path.startswith("/api/campo/captura-movil") and not is_admin:
+    if path.startswith("/api/campo/") and not is_admin:
         from app.core.auth import get_allowed_modules
         from app.core.database import unit_of_work as _uow_rbac
         mods = claims.get("modulos")
         if not isinstance(mods, list):
             with _uow_rbac("CH") as rbac_db:
                 mods = get_allowed_modules(rol, db=rbac_db)
-        if "App Móvil / Captura en Campo (APK)" not in (mods or []):
-            return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil / Captura en Campo (APK)"})
+        mods_set = set(mods or [])
+        has_movil_parent = "App Móvil / Captura en Campo (APK)" in mods_set
+        has_granular_movil = any(m.startswith("App Móvil:") for m in mods_set)
+        has_office_campo = bool(mods_set & {"Capacidad y Ocupación", "Curvas e Índices (Campo)"})
+
+        def _allow_movil_sub(sub_mod: str) -> bool:
+            if sub_mod in mods_set:
+                return True
+            return has_movil_parent and not has_granular_movil
+
+        if path.startswith("/api/campo/captura-movil"):
+            if request.method == "GET":
+                if not (has_movil_parent or has_granular_movil):
+                    return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil / Captura en Campo (APK)"})
+            elif not _allow_movil_sub("App Móvil: Camas Piloto"):
+                return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil: Camas Piloto"})
+        elif not has_office_campo:
+            if path.startswith("/api/campo/poscosecha") and not _allow_movil_sub("App Móvil: Poscosecha WF"):
+                return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil: Poscosecha WF"})
+            if path.startswith("/api/campo/mipe/monitoreo") and not _allow_movil_sub("App Móvil: Alerta Fito"):
+                return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil: Alerta Fito"})
+            if path.startswith("/api/campo/mipe") and not path.startswith("/api/campo/mipe/monitoreo") and not _allow_movil_sub("App Móvil: Órdenes MIPE"):
+                return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil: Órdenes MIPE"})
 
     from app.core.database import unit_of_work, set_active_sede_id, reset_active_sede_id
     from app.core.paths import normalize_sede_code

@@ -186,12 +186,16 @@ ALL_SOP_MODULES = [
     "Programación y Corte Diario",
     "Parametrización y Gobernanza",
     "Gestión de Usuarios",
-    "App Móvil / Captura en Campo (APK)"
+    "App Móvil / Captura en Campo (APK)",
+    "App Móvil: Camas Piloto",
+    "App Móvil: Órdenes MIPE",
+    "App Móvil: Poscosecha WF",
+    "App Móvil: Alerta Fito",
 ]
 
 ROLE_PERMISSIONS = {
     RolUsuario.ADMINISTRADOR.value: list(ALL_SOP_MODULES),
-    RolUsuario.PLANEADOR.value: [m for m in ALL_SOP_MODULES if m != "App Móvil / Captura en Campo (APK)"],
+    RolUsuario.PLANEADOR.value: [m for m in ALL_SOP_MODULES if not m.startswith("App Móvil")],
     RolUsuario.OPERADOR.value: [
         "Inicio / Dashboard S&OP",
         "Capacidad y Ocupación",
@@ -199,10 +203,22 @@ ROLE_PERMISSIONS = {
         "Abastecimiento de Esquejes",
         "Programación y Corte Diario",
         "Curvas e Índices (Campo)",
-        "App Móvil / Captura en Campo (APK)"
+        "App Móvil / Captura en Campo (APK)",
+        "App Móvil: Camas Piloto",
+        "App Móvil: Órdenes MIPE",
+        "App Móvil: Poscosecha WF",
+        "App Móvil: Alerta Fito",
     ],
     "Operador Móvil (APK)": [
-        "App Móvil / Captura en Campo (APK)"
+        "App Móvil / Captura en Campo (APK)",
+        "App Móvil: Camas Piloto",
+        "App Móvil: Órdenes MIPE",
+        "App Móvil: Poscosecha WF",
+        "App Móvil: Alerta Fito",
+    ],
+    "Capturador Piloto (APK)": [
+        "App Móvil / Captura en Campo (APK)",
+        "App Móvil: Camas Piloto",
     ],
 }
 
@@ -211,7 +227,8 @@ DEFAULT_ROLE_DESCRIPTIONS = {
     RolUsuario.ADMINISTRADOR.value: "Control absoluto sobre los módulos S&OP, usuarios, roles y gobernanza.",
     RolUsuario.PLANEADOR.value: "Planeación táctica S&OP, balances, abastecimiento, programación y curvas.",
     RolUsuario.OPERADOR.value: "Captura operativa en campo, enraizamiento, abastecimiento y corte diario.",
-    "Operador Móvil (APK)": "Acceso exclusivo a la App Móvil (/movil) para captura de camas piloto, MIPE, poscosecha y alertas.",
+    "Operador Móvil (APK)": "Acceso completo a la App Móvil (/movil) para camas piloto, MIPE, poscosecha y alertas.",
+    "Capturador Piloto (APK)": "Acceso exclusivo en App Móvil (/movil) a captura de camas piloto.",
 }
 
 

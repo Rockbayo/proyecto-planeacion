@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnDestroy, OnInit, ViewChild, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -45,15 +45,24 @@ import { ToastService } from '../../shared/toast/toast.service';
         </div>
       }
 
-      <nav class="mv-tabs" role="tablist" aria-label="Flujos móviles de campo">
-        <button type="button" [class.active]="tab() === 'piloto'" (click)="seleccionarTab('piloto')">Camas Piloto</button>
-        <button type="button" [class.active]="tab() === 'mipe'" (click)="seleccionarTab('mipe')">Órdenes MIPE</button>
-        <button type="button" [class.active]="tab() === 'poscosecha'" (click)="seleccionarTab('poscosecha')">Poscosecha WF</button>
-        <button type="button" [class.active]="tab() === 'alerta'" (click)="seleccionarTab('alerta')">Alerta Fito</button>
+      <nav
+        class="mv-tabs"
+        [class.cols-1]="allowedTabs().length <= 1"
+        [class.cols-2]="allowedTabs().length === 2"
+        [class.cols-3]="allowedTabs().length === 3"
+        role="tablist"
+        aria-label="Flujos móviles de campo">
+        @for (t of allowedTabs(); track t.id) {
+          <button type="button" [class.active]="tab() === t.id" (click)="seleccionarTab(t.id)">{{ t.label }}</button>
+        }
       </nav>
 
       <main class="mv-body">
-        @if (tab() === 'piloto') {
+        @if (allowedTabs().length === 0) {
+          <section class="apex-card mv-card">
+            <p class="u-empty-cell">No tienes módulos móviles habilitados. Solicita permisos en Usuarios &amp; Roles.</p>
+          </section>
+        } @else if (tab() === 'piloto') {
           <section class="apex-card mv-card">
             <div class="mv-card-head">
               <h3>Captura de Cama Piloto (QR + Offline)</h3>
@@ -161,7 +170,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               {{ saving() ? 'Registrando...' : 'Registrar Recepción Poscosecha' }}
             </button>
           </section>
-        } @else {
+        } @else if (tab() === 'alerta') {
           <section class="apex-card mv-card">
             <div class="mv-card-head">
               <h3>Alerta Fitosanitaria Rápida</h3>
@@ -208,6 +217,9 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .mv-sync-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; font-size: 12px; }
     .mv-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .mv-tabs.cols-1 { grid-template-columns: 1fr; }
+    .mv-tabs.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mv-tabs.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .mv-tabs button {
       border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-muted);
       border-radius: 8px; padding: 8px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;
@@ -259,7 +271,17 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   private qrStream: MediaStream | null = null;
   private qrTimer: any = null;
 
+  readonly Math = Math;
   readonly fmtInt = fmtInt;
+  readonly allowedTabs = computed(() => {
+    const all: Array<{ id: 'piloto' | 'mipe' | 'poscosecha' | 'alerta'; label: string; mod: string }> = [
+      { id: 'piloto', label: 'Camas Piloto', mod: 'App Móvil: Camas Piloto' },
+      { id: 'mipe', label: 'Órdenes MIPE', mod: 'App Móvil: Órdenes MIPE' },
+      { id: 'poscosecha', label: 'Poscosecha WF', mod: 'App Móvil: Poscosecha WF' },
+      { id: 'alerta', label: 'Alerta Fito', mod: 'App Móvil: Alerta Fito' },
+    ];
+    return all.filter(t => this.auth.hasMovilTab(t.mod));
+  });
   readonly tab = signal<'piloto' | 'mipe' | 'poscosecha' | 'alerta'>('piloto');
   readonly saving = signal(false);
   readonly scanningMode = signal<'qr' | 'barcode' | null>(null);
@@ -309,6 +331,11 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    const first = this.allowedTabs()[0]?.id;
+    if (first) {
+      this.tab.set(first);
+      if (first === 'mipe') this.cargarMipe();
+    }
     this.cargarCatalogos();
   }
 
@@ -328,6 +355,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   }
 
   seleccionarTab(t: 'piloto' | 'mipe' | 'poscosecha' | 'alerta'): void {
+    if (!this.allowedTabs().some(x => x.id === t)) return;
     this.stopCamera();
     this.tab.set(t);
     if (t === 'mipe') this.cargarMipe();

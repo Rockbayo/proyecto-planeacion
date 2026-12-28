@@ -33,7 +33,7 @@ export class AuthService {
   readonly isMovilOnly = computed(() => {
     if (this.isAdmin()) return false;
     const mods = this.user()?.modulos || [];
-    return mods.length === 1 && mods[0] === 'App Móvil / Captura en Campo (APK)';
+    return mods.length > 0 && mods.every(m => m === 'App Móvil / Captura en Campo (APK)' || m.startsWith('App Móvil:'));
   });
   readonly initials = computed(() => {
     const n = (this.user()?.nombre || this.user()?.username || 'OR').trim();
@@ -60,7 +60,21 @@ export class AuthService {
     if (!u) return false;
     const rol = (u.rol || '').toLowerCase().trim();
     if (['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'administrator', 'root'].includes(rol)) return true;
-    return (u.modulos || []).includes(moduleName);
+    const mods = u.modulos || [];
+    if (moduleName === 'App Móvil / Captura en Campo (APK)') {
+      return mods.includes(moduleName) || mods.some(m => m.startsWith('App Móvil:'));
+    }
+    return mods.includes(moduleName);
+  }
+
+  hasMovilTab(subModule: string): boolean {
+    const u = this.user();
+    if (!u) return false;
+    if (this.isAdmin()) return true;
+    const mods = u.modulos || [];
+    const hasGranular = mods.some(m => m.startsWith('App Móvil:'));
+    if (hasGranular) return mods.includes(subModule);
+    return mods.includes('App Móvil / Captura en Campo (APK)');
   }
 
   login(username: string, password: string): Observable<{ access_token: string; user: AuthUser }> {
