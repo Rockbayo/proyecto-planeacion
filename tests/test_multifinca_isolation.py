@@ -176,13 +176,16 @@ def test_lote1_especie_granularidad_y_cache_clima_por_sede(tmp_path: Path, monke
 
     limpiar_cache_fenologia()
     monkeypatch.setenv("SOP_DATA_DIR", str(tmp_path))
+    db_mod._SEDE_ENGINES.clear()
     sede_ch = "CH"
     sede_f2 = "L1F2"
     try:
         with db_mod.unit_of_work(sede_ch) as ch_db:
-            ch_db.add(SedeConfig(codigo=sede_f2, nombre="Finca L1 F2", tipo_cultivo="perenne"))
+            if not ch_db.query(SedeConfig).filter_by(codigo=sede_f2).first():
+                ch_db.add(SedeConfig(codigo=sede_f2, nombre="Finca L1 F2", tipo_cultivo="perenne"))
         with db_mod.unit_of_work(sede_f2) as f2_db:
-            f2_db.add(SedeConfig(codigo=sede_f2, nombre="Finca L1 F2", tipo_cultivo="perenne"))
+            if not f2_db.query(SedeConfig).filter_by(codigo=sede_f2).first():
+                f2_db.add(SedeConfig(codigo=sede_f2, nombre="Finca L1 F2", tipo_cultivo="perenne"))
 
         _, sm_ch = db_mod.get_engine_for_sede(sede_ch)
         _, sm_f2 = db_mod.get_engine_for_sede(sede_f2)
@@ -250,3 +253,66 @@ def test_lote1_especie_granularidad_y_cache_clima_por_sede(tmp_path: Path, monke
         limpiar_cache_fenologia()
         db_mod._SEDE_ENGINES.pop(sede_ch, None)
         db_mod._SEDE_ENGINES.pop(sede_f2, None)
+
+
+def test_lote2_motor_perenne_mixto_y_granularidad_semanal(tmp_path: Path, monkeypatch):
+    """Lote 2 Fase 5: ocupación continua perenne, convivencia mixto y proyección semanal repetitiva."""
+    from datetime import date, timedelta
+    from app.core import database as db_mod
+    from app.core.config_provider import invalidate_config_cache
+    from app.models.config_models import EspecieCultivoConfig, SedeConfig
+    from app.models.models import Variedad, Ubicacion, Siembra, EstadoSiembra
+    from app.services.ocupacion_service import calcular_ocupacion_semanal_52w, limpiar_cache_ocupacion
+    from app.services.forecast_service import generar_forecast_13wk, limpiar_cache_curvas_dinamicas
+
+    monkeypatch.setenv("SOP_DATA_DIR", str(tmp_path))
+    db_mod._SEDE_ENGINES.clear()
+    invalidate_config_cache()
+    limpiar_cache_ocupacion()
+    limpiar_cache_curvas_dinamicas()
+    sede_mix = "L2MIX"
+    try:
+        hoy = date.today()
+        f_antigua = hoy - timedelta(weeks=20)
+        with db_mod.unit_of_work(sede_mix) as db:
+            if not db.query(SedeConfig).filter_by(codigo=sede_mix).first():
+                db.add(SedeConfig(codigo=sede_mix, nombre="Finca Mixta L2", tipo_cultivo="mixto"))
+            db.add(EspecieCultivoConfig(
+                nombre="Vainilla", tipo_ciclo="perenne", unidad_produccion="kg",
+                granularidad_curva="semanal", dias_preparacion_cama=0, activa=True,
+            ))
+            db.add(EspecieCultivoConfig(
+                nombre="Cushion", tipo_ciclo="ciclo_corto", unidad_produccion="tallos",
+                granularidad_curva="diaria", dias_preparacion_cama=3, activa=True,
+            ))
+            u1 = Ubicacion(sede=sede_mix, bloque="01", nave="1", lado="A", cama="1", area_m2=54.0, capacidad_plantas=5200)
+            u2 = Ubicacion(sede=sede_mix, bloque="01", nave="1", lado="A", cama="2", area_m2=54.0, capacidad_plantas=5200)
+            v_per = Variedad(nombre="VAINILLA_L2", flor="Vainilla", color="Verde", activo=True, dia_inicio=7, dias_ciclo=14, c1=0.5, c2=0.5, aprov_pp=1.0)
+            v_cor = Variedad(nombre="CUSHION_L2", flor="Cushion", color="Blanco", activo=True, dia_inicio=70, dias_ciclo=80, c1=1.0, aprov_pp=1.0)
+            db.add_all([u1, u2, v_per, v_cor])
+            db.flush()
+            db.add(Siembra(ubicacion_id=u1.id, variedad_id=v_per.id, fecha_siembra=f_antigua, plantas_sembradas=100, estado=EstadoSiembra.EN_PRODUCCION))
+            db.add(Siembra(ubicacion_id=u2.id, variedad_id=v_cor.id, fecha_siembra=f_antigua, plantas_sembradas=100, estado=EstadoSiembra.EN_PRODUCCION))
+
+        _, sm_mix = db_mod.get_engine_for_sede(sede_mix)
+        with sm_mix() as db:
+            df_occ, _ = calcular_ocupacion_semanal_52w(db=db, start_date=hoy)
+            assert not df_occ.empty
+            # En semana futura (final del horizonte 52w):
+            # ciclo_corto ya liberó su cama, pero perenne mantiene 1 cama viva continua.
+            assert float(df_occ.iloc[-1]["Camas_Inventario_Vivo"]) == 1.0
+
+            df_fc = generar_forecast_13wk(db=db, start_date=hoy)
+            df_per = df_fc[df_fc["Variedad"] == "VAINILLA_L2"]
+            # Al ser perenne con granularidad semanal, debe proyectar cosecha en múltiples semanas futuras
+            assert not df_per.empty
+            sems_con_cosecha = [
+                c for c in df_per.columns
+                if str(c).startswith("202") and float(df_per.iloc[0][c] or 0) > 0
+            ]
+            assert len(sems_con_cosecha) >= 4
+    finally:
+        invalidate_config_cache()
+        limpiar_cache_ocupacion()
+        limpiar_cache_curvas_dinamicas()
+        db_mod._SEDE_ENGINES.pop(sede_mix, None)
