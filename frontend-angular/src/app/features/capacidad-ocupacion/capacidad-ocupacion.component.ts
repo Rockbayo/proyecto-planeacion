@@ -191,19 +191,34 @@ import { ToastService } from '../../shared/toast/toast.service';
               <p class="card-sub">Mostrando {{ catalogoFiltrado().length }} de {{ fmtInt(d.total_catalogo) }} registros certificados</p>
             </div>
             <div class="head-tools">
-              <div class="apex-segmented">
-                <button type="button" [class.active]="bloqueFiltro() === ''" (click)="filtrarBloque('')">Todos</button>
-                @for (b of d.resumen_maestro.por_bloque; track b['Bloque']) {
-                  <button type="button" [class.active]="bloqueFiltro() === b['Bloque']" (click)="filtrarBloque(b['Bloque'])">
-                    B{{ b['Bloque'] }}
-                  </button>
+              <div class="flt-pop-wrap" appClickOutside (appClickOutside)="catFiltrosOpen.set(false)">
+                <button type="button" class="apex-btn" (click)="catFiltrosOpen.set(!catFiltrosOpen())">
+                  Filtros @if (catFiltrosCount() > 0) { <span class="flt-badge">{{ catFiltrosCount() }}</span> } ▾
+                </button>
+                @if (catFiltrosOpen()) {
+                  <div class="flt-pop">
+                    <label class="flt-fld">
+                      <span>Bloque</span>
+                      <select class="apex-select" [ngModel]="bloqueFiltro()" (ngModelChange)="filtrarBloque($event)">
+                        <option value="">Todos los bloques</option>
+                        @for (b of d.resumen_maestro.por_bloque; track b['Bloque']) {
+                          <option [value]="b['Bloque']">Bloque {{ b['Bloque'] }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label class="flt-fld">
+                      <span>Nave (ej. 1 o 25)</span>
+                      <input class="apex-input" placeholder="Todas las naves" aria-label="Filtrar o dar de baja por número de nave" [ngModel]="naveFiltro()" (ngModelChange)="naveFiltro.set($event)" />
+                    </label>
+                  </div>
                 }
               </div>
-              <input class="apex-input" style="width: 90px;" placeholder="Nave (ej. 1)" aria-label="Filtrar o dar de baja por número de nave" [ngModel]="naveFiltro()" (ngModelChange)="naveFiltro.set($event)" />
               @if (bloqueFiltro() || naveFiltro()) {
                 <button type="button" class="filter-clear-pill" title="Limpiar filtros" aria-label="Limpiar filtros" (click)="limpiarFiltrosCatalogo()">✕</button>
               }
-              <button type="button" class="apex-btn" [disabled]="!bloqueFiltro() || !naveFiltro().trim() || mutSaving()" (click)="darBajaNave()">Baja Nave</button>
+              @if (bloqueFiltro() && naveFiltro().trim()) {
+                <button type="button" class="apex-btn" [disabled]="mutSaving()" (click)="darBajaNave()">Baja Nave {{ naveFiltro().trim() }}</button>
+              }
               <button type="button" class="apex-btn" [disabled]="!catalogoFiltrado().length" (click)="exportCsv()">Exportar CSV</button>
             </div>
           </div>
@@ -903,6 +918,8 @@ export class CapacidadOcupacionComponent implements OnInit {
   }
 
   readonly naveFiltro = signal('');
+  readonly catFiltrosOpen = signal(false);
+  readonly catFiltrosCount = computed(() => (this.bloqueFiltro() ? 1 : 0) + (this.naveFiltro().trim() ? 1 : 0));
 
   limpiarFiltrosCatalogo(): void {
     this.bloqueFiltro.set('');
