@@ -1102,23 +1102,6 @@ export class CapacidadOcupacionComponent implements OnInit {
     });
   }
 
-  descargarDesdeVisor(): void {
-    this.pdfLoading.set(true);
-    this.api.descargarCedulasPdf(
-      this.cedBloque() || undefined,
-      this.cedVariedad() || undefined,
-      this.cedQ() || undefined,
-      this.cedFechaDesde() || undefined,
-      this.cedFechaHasta() || undefined,
-    ).subscribe({
-      next: blob => {
-        this.pdfLoading.set(false);
-        downloadBlob(blob, `Cedulas_Camas_${this.cedBloque() || 'Todas'}.pdf`);
-      },
-      error: () => this.pdfLoading.set(false),
-    });
-  }
-
   cerrarVisor(): void {
     this.visorAbierto.set(false);
   }
