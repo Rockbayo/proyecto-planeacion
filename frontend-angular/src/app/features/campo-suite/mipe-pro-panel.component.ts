@@ -278,7 +278,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                 <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarProducto()">Guardar Producto</button>
               </div>
             }
-            <div class="apex-table-wrap mp-tbl-wrap">
+            <div class="apex-table-wrap mp-tbl-wrap" [class.mp-tbl-tall]="!catEditMode()">
               <table class="apex-table compact-tbl">
                 <thead><tr><th>Producto</th><th>Tipo</th><th>FRAC</th><th class="num">Dosis/L</th><th class="num">PR(h)</th>@if (catEditMode()) { <th></th> }</tr></thead>
                 <tbody>
@@ -311,7 +311,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
                 </label>
               }
             </div>
-            <div class="apex-table-wrap mp-tbl-wrap">
+            <div class="apex-table-wrap mp-tbl-wrap mp-tbl-tall">
               <table class="apex-table compact-tbl">
                 <thead><tr><th>Edad</th><th>Blanco / Plaga</th><th>Estadio</th><th>Producto Sugerido</th><th>Alternativo</th><th>FRAC</th></tr></thead>
                 <tbody>
@@ -363,6 +363,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     .lru-box { margin-bottom: 8px; padding: 8px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 5px; small { font-size: 11px; color: var(--text-secondary); font-weight: 600; } }
     .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
     .mp-tbl-wrap { max-height: calc(100dvh - 300px); min-height: 280px; overflow: auto; margin-top: 4px; }
+    .mp-tbl-tall { max-height: calc(100dvh - 210px); }
     .prod-line { font-size: 11.5px; line-height: 1.4; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .frac-pill {
       display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
