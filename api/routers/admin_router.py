@@ -503,6 +503,94 @@ def delete_parametrizacion_cultivo(cultivo_id: int, db: Session = Depends(get_db
     return _clean_val({"ok": True, "nombre": nombre})
 
 
+@router.get("/api/parametrizacion/eventos-capacidad")
+def get_eventos_capacidad(db: Session = Depends(get_db)):
+    from app.models.config_models import EventoCapacidadSede, SedeConfig
+    sede_row = db.query(SedeConfig).order_by(SedeConfig.id.asc()).first()
+    sede_cod = str(getattr(sede_row, "codigo", "CH") or "CH").strip().upper()
+    rows = (
+        db.query(EventoCapacidadSede)
+        .filter(EventoCapacidadSede.sede_codigo == sede_cod)
+        .order_by(EventoCapacidadSede.semana_inicio.asc(), EventoCapacidadSede.id.asc())
+        .all()
+    )
+    return _clean_val({
+        "sede": sede_cod,
+        "eventos": [
+            {
+                "id": e.id,
+                "sede_codigo": e.sede_codigo,
+                "semana_inicio": int(e.semana_inicio),
+                "bloque": e.bloque,
+                "tipo_evento": e.tipo_evento,
+                "delta_camas": float(e.delta_camas or 0.0),
+                "delta_area_m2": float(e.delta_area_m2 or 0.0),
+                "naves_afectadas": int(e.naves_afectadas or 0),
+                "motivo": e.motivo or "",
+                "activo": bool(e.activo),
+            }
+            for e in rows
+        ],
+    })
+
+
+@router.post("/api/parametrizacion/eventos-capacidad")
+def upsert_evento_capacidad(payload: dict, db: Session = Depends(get_db)):
+    from app.models.config_models import EventoCapacidadSede, SedeConfig
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    sede_row = db.query(SedeConfig).order_by(SedeConfig.id.asc()).first()
+    sede_cod = str(getattr(sede_row, "codigo", "CH") or "CH").strip().upper()
+
+    sem_ini = _parse_num(payload.get("semana_inicio"), "semana_inicio", as_int=True)
+    if sem_ini < 202001 or sem_ini > 209953:
+        raise HTTPException(status_code=400, detail="semana_inicio debe tener formato YYYYWW válido")
+
+    tipo = str(payload.get("tipo_evento") or "baja").strip().lower()
+    if tipo not in ("alta", "baja"):
+        raise HTTPException(status_code=400, detail="tipo_evento debe ser 'alta' o 'baja'")
+
+    ev_id = payload.get("id")
+    ev = db.query(EventoCapacidadSede).filter(EventoCapacidadSede.id == ev_id).first() if ev_id else None
+    if not ev:
+        ev = EventoCapacidadSede(sede_codigo=sede_cod)
+        db.add(ev)
+
+    ev.sede_codigo = sede_cod
+    ev.semana_inicio = sem_ini
+    ev.bloque = str(payload.get("bloque") or "GENERAL").strip().upper()[:20] or "GENERAL"
+    ev.tipo_evento = tipo
+    ev.delta_camas = abs(_parse_num(payload.get("delta_camas", 0), "delta_camas"))
+    ev.delta_area_m2 = abs(_parse_num(payload.get("delta_area_m2", 0), "delta_area_m2"))
+    ev.naves_afectadas = max(0, _parse_num(payload.get("naves_afectadas", 0), "naves_afectadas", as_int=True))
+    ev.motivo = str(payload.get("motivo") or "").strip()[:255]
+    if "activo" in payload:
+        ev.activo = bool(payload["activo"])
+
+    db.commit()
+    invalidate_all_sop_caches()
+    registrar_evento_auditoria(db, *_current_actor(), f"Evento capacidad ({ev.tipo_evento} {ev.delta_camas} camas en S{ev.semana_inicio})")
+    return _clean_val({"ok": True, "id": ev.id})
+
+
+@router.delete("/api/parametrizacion/eventos-capacidad/{evento_id}")
+def delete_evento_capacidad(evento_id: int, db: Session = Depends(get_db)):
+    from app.models.config_models import EventoCapacidadSede
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    ev = db.query(EventoCapacidadSede).filter(EventoCapacidadSede.id == evento_id).first()
+    if not ev:
+        raise HTTPException(status_code=404, detail="Evento de capacidad no encontrado")
+    desc = f"{ev.tipo_evento} {ev.delta_camas} camas S{ev.semana_inicio}"
+    db.delete(ev)
+    db.commit()
+    invalidate_all_sop_caches()
+    registrar_evento_auditoria(db, *_current_actor(), f"Eliminación evento capacidad ({desc})")
+    return _clean_val({"ok": True, "id": evento_id})
+
+
 @router.get("/api/geo/ubicaciones")
 def get_geo_ubicaciones():
     """Catálogo geográfico en cascada (País -> Departamento -> Municipio) desde geo_municipios_colombia."""

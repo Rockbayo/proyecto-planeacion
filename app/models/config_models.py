@@ -189,3 +189,21 @@ class GeoMunicipioColombia(Base):
     municipio = Column(String(150), nullable=False, index=True)
     latitud = Column(Float, nullable=False, default=0.0)
     longitud = Column(Float, nullable=False, default=0.0)
+
+
+class EventoCapacidadSede(Base):
+    """Eventos programados de alta o baja de capacidad (camas/m2) por bloque y semana ISO en la sede."""
+    __tablename__ = "eventos_capacidad_sede"
+
+    id = Column(Integer, primary_key=True)
+    sede_codigo = Column(String(20), nullable=False, index=True, default="CH")
+    semana_inicio = Column(Integer, nullable=False, index=True)  # Formato YYYYWW, ej: 202710
+    bloque = Column(String(20), nullable=False, default="GENERAL")  # Ej: '07', '03', 'GENERAL'
+    tipo_evento = Column(String(20), nullable=False, default="baja")  # 'alta' | 'baja'
+    delta_camas = Column(Float, nullable=False, default=0.0)
+    delta_area_m2 = Column(Float, nullable=False, default=0.0)
+    naves_afectadas = Column(Integer, nullable=False, default=0)
+    motivo = Column(String(255), nullable=False, default="")
+    activo = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
