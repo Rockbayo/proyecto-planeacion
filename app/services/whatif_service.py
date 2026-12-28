@@ -58,7 +58,57 @@ def _obtener_contexto_sede_whatif(db: Session) -> dict[str, Any]:
         "num_tramos": 2 if es_perenne else 3,
         "tramos_disponibles": tramos_disp,
         "especies_activas": especies_activas,
+        "capacidad_instalada_camas": float(
+            getattr(sede_obj, "camas_comerciales_reducida", None)
+            or getattr(sede_obj, "camas_comerciales_actual", None)
+            or 0.0
+        ),
     }
+
+
+def obtener_siembras_activas_whatif(
+    db: Session,
+    *,
+    bloque: Optional[str] = None,
+    semana_siembra: Optional[str] = None,
+) -> list[dict[str, Any]]:
+    """Lista camas reales con siembra activa en la sede actual para Arranque / Fito granular."""
+    from app.models.models import EstadoSiembra, Siembra, Ubicacion, Variedad
+
+    q = (
+        db.query(Siembra, Ubicacion, Variedad)
+        .join(Ubicacion, Siembra.ubicacion_id == Ubicacion.id)
+        .join(Variedad, Siembra.variedad_id == Variedad.id)
+        .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+    )
+    if bloque:
+        q = q.filter(Ubicacion.bloque == str(bloque).strip())
+    rows = q.order_by(Ubicacion.bloque.asc(), Ubicacion.nave.asc(), Ubicacion.cama.asc()).all()
+    sem_flt = str(semana_siembra or "").strip().upper().lstrip("S")
+    out: list[dict[str, Any]] = []
+    for s, u, v in rows:
+        iso = s.fecha_siembra.isocalendar()
+        sem_iso = f"{iso[0]}{iso[1]:02d}"
+        if sem_flt and sem_iso != sem_flt:
+            continue
+        aprov = float(v.aprov_pp or 0.9)
+        tallos_est = int(round(float(s.plantas_sembradas or 0) * aprov))
+        out.append({
+            "siembra_id": int(s.id),
+            "bloque": str(u.bloque),
+            "nave": str(u.nave),
+            "lado": str(u.lado),
+            "cama": str(u.cama),
+            "cama_label": f"B{u.bloque}-N{u.nave}{u.lado}-C{u.cama}",
+            "variedad": str(v.nombre),
+            "flor": str(v.flor or ""),
+            "fecha_siembra": str(s.fecha_siembra),
+            "semana_siembra": sem_iso,
+            "plantas_sembradas": int(s.plantas_sembradas or 0),
+            "tallos_estimados": tallos_est,
+            "dias_ciclo": int(v.dias_ciclo or 84),
+        })
+    return out
 
 
 def obtener_opciones_whatif(db: Session) -> dict[str, Any]:
@@ -154,13 +204,14 @@ def obtener_opciones_whatif(db: Session) -> dict[str, Any]:
             "num_tramos": ctx["num_tramos"],
             "tramos_disponibles": ctx["tramos_disponibles"],
             "especies_activas": [e["nombre"] for e in ctx["especies_activas"]],
+            "capacidad_instalada_camas": ctx["capacidad_instalada_camas"],
         },
         "temporadas": temporadas,
         "grupos_color": sorted(grupos_set),
         "variedades": variedades,
         "mva_participaciones": mva_participaciones,
         "bloques": bloques,
-        "siembras_activas": siembras_activas,
+        "siembras_activas": obtener_siembras_activas_whatif(db),
     }
 
 
@@ -216,6 +267,7 @@ def ejecutar_simulacion_whatif(
     tipo_escenario: str = "clima_capacidad",
     horizonte: int = 24,
     delta_temp_c: float = 0.0,
+    variacion_demanda_pct: float = 0.0,
     ajuste_camas_pct: float = 0.0,
     mix_flor_deltas: Optional[dict[str, float]] = None,
     # Modo 2: Contingencia de Variedad / MVA
@@ -224,7 +276,7 @@ def ejecutar_simulacion_whatif(
     variedad_saliente: str = "",
     variedad_entrante: str = "",
     pct_reemplazo: float = 100.0,
-    # Modo 3: Arranque Anticipado / Fitosanitario
+    # Modo 3: Arranque Anticipado / Fitosanitario (granular por camas reales)
     bloque: str = "",
     variedad: str = "",
     semana_siembra: str = "",
@@ -232,14 +284,20 @@ def ejecutar_simulacion_whatif(
     semana_arranque: str = "",
     semana_resiembra: str = "",
     variedad_resiembra: str = "",
+    siembra_ids: Optional[list[int]] = None,
+    # Modo 4: No Siembra / Descarte de Material Pedido (Tramo 2)
+    semana_pedido: str = "",
+    camas_descarte: float = 0.0,
+    esquejes_descarte: int = 0,
 ) -> dict[str, Any]:
     """
-    Clona en memoria la proyección vigente de Balance M03 y simula 3 tipos de escenario:
-    1) clima_capacidad: Anomalía térmica (±°C), ajuste de camas (%) y mezcla dinámica por especie activa.
-    2) contingencia_mva: Reemplazo de variedad saliente -> entrante (BackUp/Comercial) con impacto fenológico y S&OP.
-    3) arranque_fitosanitario: Arranque anticipado en T1 Campo y recuperación opcional por resiembra.
-    Respeta la regla de 2 tramos para cultivos perennes vs 3 tramos para ciclo corto/mixto.
+    Clona en memoria la proyección vigente de Balance M03 y simula 4 tipos de escenario:
+    1) clima_capacidad: Anomalía térmica (±°C), variación de demanda/meta (-30%..+50%) vs capacidad instalada y mezcla dinámica.
+    2) contingencia_mva: Reemplazo de variedad saliente -> entrante con impacto fenológico y S&OP.
+    3) arranque_fitosanitario: Arranque granular por bloque/camas específicas en T1 Campo y resiembra opcional.
+    4) no_siembra_tramo2: Descarte de material pedido/en enraizamiento (Tramo 2) y camas liberadas.
     """
+    from datetime import timedelta
     from api.routers.m01_m03_router import (
         _extraer_semanas_horizonte,
         _obtener_m03_base,
@@ -249,11 +307,13 @@ def ejecutar_simulacion_whatif(
     modo = str(tipo_escenario or "clima_capacidad").strip().lower()
     h = int(_clamp(horizonte, 4, 52))
     d_temp = _clamp(delta_temp_c, -5.0, 5.0)
-    d_camas = _clamp(ajuste_camas_pct, -50.0, 50.0)
+    var_dem_raw = variacion_demanda_pct if variacion_demanda_pct != 0.0 else ajuste_camas_pct
+    d_demanda = _clamp(var_dem_raw, -30.0, 50.0)
     mix = {str(k).strip().lower(): _clamp(float(v or 0.0), -50.0, 50.0) for k, v in (mix_flor_deltas or {}).items()}
 
     ctx_sede = _obtener_contexto_sede_whatif(db)
     es_perenne = ctx_sede["es_perenne"]
+    cap_camas_inst = float(ctx_sede.get("capacidad_instalada_camas") or 0.0)
     especies_activas = ctx_sede["especies_activas"]
     especies_nombres = [e["nombre"] for e in especies_activas]
     especies_lower = {e["nombre"].lower(): e["nombre"] for e in especies_activas}
@@ -298,6 +358,7 @@ def ejecutar_simulacion_whatif(
     impacto_sop: Optional[dict[str, Any]] = None
     mva_propuesta: Optional[dict[str, Any]] = None
     arranque_resumen: Optional[dict[str, Any]] = None
+    no_siembra_resumen: Optional[dict[str, Any]] = None
 
     if modo == "contingencia_mva":
         pct_reemp = _clamp(pct_reemplazo, 0.0, 100.0) / 100.0
@@ -380,6 +441,8 @@ def ejecutar_simulacion_whatif(
         }
 
     elif modo == "arranque_fitosanitario":
+        from app.models.models import EstadoSiembra, Siembra, Ubicacion, Variedad
+
         c_arr = max(0.0, float(camas_arranque or 0.0))
         sem_arr_norm = str(semana_arranque or "").strip().upper().lstrip("S")
         sem_siem_norm = str(semana_siembra or "").strip().upper().lstrip("S")
@@ -388,8 +451,11 @@ def ejecutar_simulacion_whatif(
         f_res = _lookup_variedad_fenologia(db, variedad_resiembra or variedad, especies_activas)
         tallos_cama_orig = f_orig["tallos_cama"]
         tallos_cama = f_res["tallos_cama"]
+        sel_ids = [int(x) for x in (siembra_ids or []) if x is not None]
+        recorte_t1_tot = 0.0
+        camas_detalle: list[str] = []
+        arr_idx = next((i for i, s in enumerate(cols_ok) if str(s) >= sem_arr_norm), 0) if sem_arr_norm else 0
 
-        # Si hay semana de siembra, proyectamos la semana de cosecha afectada (siembra + ciclo)
         sem_cosecha_afectada = ""
         if sem_siem_norm and len(sem_siem_norm) == 6 and sem_siem_norm.isdigit():
             try:
@@ -399,19 +465,41 @@ def ejecutar_simulacion_whatif(
             except Exception:
                 sem_cosecha_afectada = ""
 
-        arr_idx = next((i for i, s in enumerate(cols_ok) if str(s) >= sem_arr_norm), 0) if sem_arr_norm else 0
-        cos_idx = next((i for i, s in enumerate(cols_ok) if str(s) >= sem_cosecha_afectada), None) if sem_cosecha_afectada else None
-        recorte_t1_tot = 0.0
-        if cos_idx is not None and c_arr > 0:
+        cos_idx_siem = next((i for i, s in enumerate(cols_ok) if str(s) >= sem_cosecha_afectada), None) if sem_cosecha_afectada else None
+
+        if sel_ids:
+            q_sel = (
+                db.query(Siembra, Ubicacion, Variedad)
+                .join(Ubicacion, Siembra.ubicacion_id == Ubicacion.id)
+                .join(Variedad, Siembra.variedad_id == Variedad.id)
+                .filter(Siembra.id.in_(sel_ids), Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+                .all()
+            )
+            c_arr = float(len(q_sel))
+            for s, u, v in q_sel:
+                camas_detalle.append(f"B{u.bloque}-N{u.nave}{u.lado}-C{u.cama}")
+                d_ciclo = int(v.dias_ciclo or 84)
+                fecha_cos = s.fecha_siembra + timedelta(days=d_ciclo)
+                iso_c = fecha_cos.isocalendar()
+                sem_cos = f"{iso_c[0]}{iso_c[1]:02d}"
+                cos_idx = next((i for i, sc in enumerate(cols_ok) if str(sc) >= sem_cos), arr_idx)
+                t_bed = float(s.plantas_sembradas or 0) * float(v.aprov_pp or 0.9)
+                for offset, w in ((-1, 0.25), (0, 0.50), (1, 0.25)):
+                    j = cos_idx + offset
+                    if 0 <= j < n:
+                        cut = min(sim_ofertas[j], t_bed * w)
+                        sim_ofertas[j] = max(0.0, sim_ofertas[j] - cut)
+                        recorte_t1_tot += cut
+        elif cos_idx_siem is not None and c_arr > 0:
             tot_cut = c_arr * tallos_cama_orig
             for offset, w in ((-1, 0.25), (0, 0.50), (1, 0.25)):
-                j = cos_idx + offset
+                j = cos_idx_siem + offset
                 if 0 <= j < n and (not sem_arr_norm or j >= arr_idx):
                     cut = min(sim_ofertas[j], tot_cut * w)
                     sim_ofertas[j] = max(0.0, sim_ofertas[j] - cut)
                     recorte_t1_tot += cut
         else:
-            recorte_semanal = c_arr * (tallos_cama_orig / 3.0) if c_arr > 0 else 0.0
+            recorte_semanal = c_arr * (tallos_cama / 3.0) if c_arr > 0 else 0.0
             for i in range(arr_idx, min(n, arr_idx + 3)):
                 if cols_ok[i] in sems_t1 or arr_idx == i:
                     cut = min(sim_ofertas[i], recorte_semanal)
@@ -441,6 +529,8 @@ def ejecutar_simulacion_whatif(
             "semana_siembra": f"S{sem_siem_norm}" if sem_siem_norm else None,
             "semana_cosecha_afectada": f"S{sem_cosecha_afectada}" if sem_cosecha_afectada else None,
             "camas_arranque": round(c_arr, 1),
+            "camas_liberadas": round(c_arr, 1),
+            "camas_detalle": camas_detalle,
             "semana_arranque": f"S{cols_ok[arr_idx]}" if cols_ok else "",
             "recorte_t1_tallos": round(recorte_t1_tot, 0),
             "semana_resiembra": f"S{sem_res_norm}" if sem_res_norm else None,
@@ -449,15 +539,48 @@ def ejecutar_simulacion_whatif(
             "recuperacion_tallos": round(recup_tot, 0),
         }
 
+    elif modo == "no_siembra_tramo2":
+        if es_perenne:
+            raise ValueError("El escenario No Siembra / Descarte de Material Pedido aplica únicamente a sedes con Tramo 2.")
+        f_ns = _lookup_variedad_fenologia(db, variedad, especies_activas)
+        c_desc = max(0.0, float(camas_descarte or 0.0))
+        esq_desc = int(esquejes_descarte or 0)
+        if c_desc <= 0.0 and esq_desc > 0 and f_ns["esquejes_cama"] > 0:
+            c_desc = esq_desc / f_ns["esquejes_cama"]
+        elif esq_desc <= 0 and c_desc > 0:
+            esq_desc = int(round(c_desc * f_ns["esquejes_cama"]))
+
+        sem_ped_norm = str(semana_pedido or "").strip().upper().lstrip("S")
+        ped_idx = next((i for i, s in enumerate(cols_ok) if str(s) >= sem_ped_norm), 0) if sem_ped_norm else 0
+        ciclo_sem = max(4, int(round(f_ns["dias_ciclo"] / 7.0)))
+        cos_idx = ped_idx + ciclo_sem
+        sem_cos_lbl = f"S{cols_ok[cos_idx]}" if 0 <= cos_idx < n else None
+        tot_desc_tallos = c_desc * f_ns["tallos_cama"]
+        recorte_ns = 0.0
+        for offset, w in ((-1, 0.25), (0, 0.50), (1, 0.25)):
+            j = cos_idx + offset
+            if 0 <= j < n:
+                cut = min(sim_ofertas[j], tot_desc_tallos * w)
+                sim_ofertas[j] = max(0.0, sim_ofertas[j] - cut)
+                recorte_ns += cut
+
+        no_siembra_resumen = {
+            "semana_pedido": f"S{cols_ok[ped_idx]}" if cols_ok else (f"S{sem_ped_norm}" if sem_ped_norm else ""),
+            "variedad": f_ns["nombre"] or variedad or "TODAS",
+            "camas_liberadas": round(c_desc, 1),
+            "esquejes_descartados": esq_desc,
+            "semana_cosecha_impactada": sem_cos_lbl,
+            "impacto_tallos": round(recorte_ns, 0),
+        }
+
     else:
-        # Modo 1: Clima & Capacidad con mezcla dinámica por especies activas
+        # Modo 1: Clima & Capacidad con Variación Demanda / Meta (-30%..+50%) y mezcla dinámica
         shift_semanas = int(round(-d_temp * 0.4))
         factor_termico = 1.0 + (d_temp * 0.012)
         raw_sim_ofertas: list[float] = []
 
         for idx_s, sem in enumerate(cols_ok):
             of_base = base_ofertas[idx_s]
-            camas_mult = 1.0 + (d_camas / 100.0) * (0.25 if sem in sems_t1 else 1.0)
             if col_flor:
                 by_f = by_flor_cols.get(sem, {})
                 of_sim_sem = 0.0
@@ -469,12 +592,12 @@ def ejecutar_simulacion_whatif(
                         flor_tot_sim[bucket] = 0.0
                     flor_tot_base[bucket] += v
                     fl_mult = 1.0 + (mix.get(fl_key, mix.get(bucket, 0.0)) / 100.0)
-                    v_sim = v * camas_mult * factor_termico * fl_mult
+                    v_sim = v * factor_termico * fl_mult
                     flor_tot_sim[bucket] += v_sim
                     of_sim_sem += v_sim
             else:
                 flor_tot_base[flor_keys_order[0]] += of_base
-                of_sim_sem = of_base * camas_mult * factor_termico
+                of_sim_sem = of_base * factor_termico
                 flor_tot_sim[flor_keys_order[0]] += of_sim_sem
             raw_sim_ofertas.append(max(0.0, of_sim_sem))
 
@@ -484,20 +607,37 @@ def ejecutar_simulacion_whatif(
             if 0 <= src_idx < n:
                 sim_ofertas[i] = raw_sim_ofertas[src_idx]
 
+    esp_def_0 = especies_activas[0] if especies_activas else {"densidad_estandar": 5200.0, "dias_ciclo": 84}
+    tallos_cama_sem = (float(esp_def_0.get("densidad_estandar", 5200.0) or 5200.0) * 0.90) / max(1.0, float(esp_def_0.get("dias_ciclo", 84) or 84) / 7.0)
+
     serie = []
     tot_base = 0.0
     tot_sim = 0.0
     tot_plan = 0.0
     en_banda_base = 0
     en_banda_sim = 0
+    camas_req_pico = 0.0
+    occ_req_pico_pct = 0.0
+    sems_sobrecap = 0
 
     for idx, sem in enumerate(cols_ok):
         of_b = round(base_ofertas[idx], 0)
         of_s = round(sim_ofertas[idx], 0)
-        pl_v = round(float(plan_map.get(sem, 0.0)), 0)
-        br_b = round(of_b - pl_v, 0)
+        pl_base = float(plan_map.get(sem, 0.0))
+        pl_v = round(pl_base * (1.0 + (d_demanda / 100.0)) if modo == "clima_capacidad" else pl_base, 0)
+        camas_req = round(pl_v / tallos_cama_sem, 1) if (tallos_cama_sem > 0 and pl_v > 0) else 0.0
+        occ_req = round((camas_req * 100.0 / cap_camas_inst), 1) if (cap_camas_inst > 0 and camas_req > 0) else None
+        sobrecap = bool(occ_req is not None and occ_req > 100.0)
+        if camas_req > camas_req_pico:
+            camas_req_pico = camas_req
+        if occ_req is not None and occ_req > occ_req_pico_pct:
+            occ_req_pico_pct = occ_req
+        if sobrecap:
+            sems_sobrecap += 1
+
+        br_b = round(of_b - pl_base, 0)
         br_s = round(of_s - pl_v, 0)
-        cob_b = round((of_b * 100.0 / pl_v) if pl_v > 0 else 100.0, 1)
+        cob_b = round((of_b * 100.0 / pl_base) if pl_base > 0 else 100.0, 1)
         cob_s = round((of_s * 100.0 / pl_v) if pl_v > 0 else 100.0, 1)
         in_b = 95.0 <= cob_b <= 110.0
         in_s = 95.0 <= cob_s <= 110.0
@@ -522,6 +662,9 @@ def ejecutar_simulacion_whatif(
             "oferta_base": of_b,
             "oferta_simulada": of_s,
             "plan_maestro": pl_v,
+            "camas_requeridas": camas_req,
+            "ocupacion_requerida_pct": occ_req,
+            "sobrecapacidad": sobrecap,
             "brecha_base": br_b,
             "brecha_simulada": br_s,
             "cobertura_base_pct": cob_b,
@@ -545,11 +688,12 @@ def ejecutar_simulacion_whatif(
             "num_tramos": ctx_sede["num_tramos"],
             "tramos_disponibles": ctx_sede["tramos_disponibles"],
             "especies_activas": especies_nombres,
+            "capacidad_instalada_camas": round(cap_camas_inst, 1),
         },
         "parametros": {
             "horizonte": h,
             "delta_temp_c": round(d_temp, 1),
-            "ajuste_camas_pct": round(d_camas, 1),
+            "variacion_demanda_pct": round(d_demanda, 1),
             "shift_semanas": shift_semanas,
             "mix_flor_deltas": mix,
         },
@@ -566,6 +710,11 @@ def ejecutar_simulacion_whatif(
             "semanas_totales": n,
             "semanas_en_banda_base": en_banda_base,
             "semanas_en_banda_simulada": en_banda_sim,
+            "capacidad_instalada_camas": round(cap_camas_inst, 1),
+            "camas_requeridas_pico": round(camas_req_pico, 1),
+            "ocupacion_requerida_pico_pct": round(occ_req_pico_pct, 1),
+            "semanas_sobrecapacidad": sems_sobrecap,
+            "alerta_sobrecapacidad": bool(sems_sobrecap > 0),
         },
         "por_flor": [
             {
@@ -581,6 +730,7 @@ def ejecutar_simulacion_whatif(
         "impacto_sop": impacto_sop,
         "mva_propuesta": mva_propuesta,
         "arranque_resumen": arranque_resumen,
+        "no_siembra_resumen": no_siembra_resumen,
         "serie": serie,
     }
 

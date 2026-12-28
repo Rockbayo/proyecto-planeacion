@@ -65,6 +65,7 @@ import { ToastService } from '../../shared/toast/toast.service';
         <div class="subtabs-bar">
           <button type="button" [class.active]="tab() === 'calibracion'" (click)="tab.set('calibracion')">Calibración ML y Telemetría</button>
           <button type="button" [class.active]="tab() === 'foco'" (click)="abrirFoco()">Foco de Camas Piloto (WAPE)</button>
+          <button type="button" [class.active]="tab() === 'per'" (click)="abrirPer()">Auditoría PER 4 / PER 1 · Banda 95–110%</button>
         </div>
         <div class="tab-tools">
           <app-excel-upload-btn
@@ -178,7 +179,7 @@ import { ToastService } from '../../shared/toast/toast.service';
         </div>
       }
       </div>
-      } @else {
+      } @else if (tab() === 'foco') {
         <div class="foco-grid">
         <div class="apex-card foco-card">
           <div class="yoy-head">
@@ -313,6 +314,72 @@ import { ToastService } from '../../shared/toast/toast.service';
           }
         </div>
         </div>
+      } @else {
+        @if (loadingPer()) {
+          <div class="apex-card loading-box"><app-sprout-loader size="md" label="Consultando snapshots PER 4 / PER 1..." /></div>
+        } @else {
+          @if (perData(); as p) {
+          <div class="apex-kpi-grid u-mt-8">
+            <app-kpi-card label="Semanas con Snapshot" [value]="fmtInt(p.kpis.semanas_snapshot)" delta="PER 4 / PER 1" status="neutral" />
+            <app-kpi-card label="Semanas con Real" [value]="fmtInt(p.kpis.semanas_con_real)" delta="Conciliadas" status="optimal" />
+            <app-kpi-card
+              label="En Banda 95–110%"
+              [value]="p.kpis.en_banda_95_110 + ' (' + fmtDec1(p.kpis.pct_en_banda) + '%)'"
+              delta="Meta precisión S&OP"
+              [status]="p.kpis.pct_en_banda >= 70 ? 'optimal' : 'warning'" />
+            <app-kpi-card label="Snapshots Sellados" [value]="fmtInt(p.kpis.snapshots_sellados)" delta="SELLADO_SABADO" status="sealed" />
+          </div>
+
+          <div class="apex-card u-mt-8">
+            <div class="card-head">
+              <strong>Auditoría Semanal PER 4 (W+4) vs. PER 1 vs. Recepción Real</strong>
+              <button type="button" class="apex-btn" (click)="exportarPerExcel()">Exportar .xlsx</button>
+            </div>
+            <div class="apex-table-wrap">
+              <table class="apex-table">
+                <thead>
+                  <tr>
+                    <th>Sem. Objetivo</th>
+                    <th>Corte PER 4</th>
+                    <th class="num">Tallos PER 4</th>
+                    <th>Corte PER 1</th>
+                    <th class="num">Tallos PER 1</th>
+                    <th class="num">Real Cosechado</th>
+                    <th class="num">% Cumpl. PER 4</th>
+                    <th class="num">% Cumpl. PER 1</th>
+                    <th class="num">Δ PER1 vs PER4</th>
+                    <th>Banda 95–110%</th>
+                    <th>Cierre</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of p.registros || []; track r.semana_objetivo) {
+                    <tr>
+                      <td><strong>{{ r.semana_objetivo }}</strong></td>
+                      <td>{{ r.corte_per4 }}</td>
+                      <td class="num tabular-nums">{{ fmtInt(r.tallos_per4) }}</td>
+                      <td>{{ r.corte_per1 }}</td>
+                      <td class="num tabular-nums">{{ fmtInt(r.tallos_per1) }}</td>
+                      <td class="num tabular-nums">{{ r.tallos_reales > 0 ? fmtInt(r.tallos_reales) : '-' }}</td>
+                      <td class="num tabular-nums">{{ r.cumplimiento_per4_pct !== null ? fmtDec1(r.cumplimiento_per4_pct) + '%' : '-' }}</td>
+                      <td class="num tabular-nums">{{ r.cumplimiento_per1_pct !== null ? fmtDec1(r.cumplimiento_per1_pct) + '%' : '-' }}</td>
+                      <td class="num tabular-nums">{{ r.variacion_per_pp !== null && r.variacion_per_pp !== undefined ? (r.variacion_per_pp >= 0 ? '+' : '') + fmtDec1(r.variacion_per_pp) + ' pp' : '-' }}</td>
+                      <td><app-status-badge [label]="r.diagnostico" [status]="r.status" /></td>
+                      <td>
+                        <app-status-badge
+                          [label]="r.estado_cierre === 'SELLADO_SABADO' ? 'Sellado' : 'Provisional'"
+                          [status]="r.estado_cierre === 'SELLADO_SABADO' ? 'sealed' : 'neutral'" />
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="11" class="u-empty-cell">No hay snapshots PER 4 registrados todavía en esta finca.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+          }
+        }
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
@@ -501,7 +568,9 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly uploadMsg = signal('');
   readonly calLoading = signal(false);
   readonly florYoy = signal('');
-  readonly tab = signal<'calibracion' | 'foco'>('calibracion');
+  readonly tab = signal<'calibracion' | 'foco' | 'per'>('calibracion');
+  readonly loadingPer = signal(false);
+  readonly perData = signal<any>(null);
   readonly planoPiloto = signal<any>(null);
   readonly planoVig = signal(true);
   readonly planoEst = signal(false);
@@ -753,6 +822,29 @@ export class PrecisionCalibracionComponent implements OnInit {
     if (!this.planoPiloto()) {
       this.cargarPlano();
     }
+  }
+
+  abrirPer(): void {
+    this.tab.set('per');
+    if (this.perData()) return;
+    this.loadingPer.set(true);
+    this.api.getPerAuditoria(24).subscribe({
+      next: (r) => {
+        this.perData.set(r);
+        this.loadingPer.set(false);
+      },
+      error: (err) => {
+        this.loadingPer.set(false);
+        this.toast.error(err?.error?.detail || 'Error consultando auditoría PER 4 / PER 1');
+      },
+    });
+  }
+
+  exportarPerExcel(): void {
+    this.api.exportPerAuditoriaExcel(24).subscribe({
+      next: (blob) => downloadBlob(blob, 'Auditoria_PER4_PER1.xlsx'),
+      error: () => this.toast.error('No se pudo exportar Auditoría PER 4 / PER 1'),
+    });
   }
 
   cargarPlano(): void {

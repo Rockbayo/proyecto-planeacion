@@ -703,6 +703,14 @@ export class SopApiService {
     return this.cachedGet<any>(`${this.baseUrl}/m03/what-if/opciones`);
   }
 
+  getWhatIfSiembrasActivas(bloque?: string, semanaSiembra?: string): Observable<any> {
+    const p = new URLSearchParams();
+    if (bloque) p.set('bloque', bloque);
+    if (semanaSiembra) p.set('semana_siembra', semanaSiembra);
+    const q = p.toString();
+    return this.http.get<any>(`${this.baseUrl}/m03/what-if/siembras-activas${q ? '?' + q : ''}`);
+  }
+
   simularWhatIf(payload: Record<string, any>): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/m03/what-if/simular`, payload);
   }

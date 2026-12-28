@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { downloadBlob, fmtDec1, fmtInt } from '../../core/utils/formatters';
+import { fmtDec1, fmtInt } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
@@ -19,32 +19,25 @@ import { ToastService } from '../../shared/toast/toast.service';
   imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent, IbcsChartWrapperComponent],
   template: `
     <div class="sim-page">
-      <div class="apex-card sim-toolbar">
-        <div class="sim-tabs">
-          <button type="button" class="apex-btn" [class.primary]="tab() === 'whatif'" (click)="tab.set('whatif')">
-            Simulador What-If
-          </button>
-          <button type="button" class="apex-btn" [class.primary]="tab() === 'per'" (click)="abrirPer()">
-            Auditoría PER 4 / PER 1 · Banda 95–110%
-          </button>
-          @if (contextoSede(); as ctx) {
-            <span class="tramo-pill">{{ ctx.num_tramos }} Tramos · {{ ctx.es_perenne ? 'Perenne' : 'Ciclo Corto' }}</span>
-          }
-        </div>
-      </div>
-
-      @if (tab() === 'whatif') {
-        <div class="sim-layout">
+      <div class="sim-layout">
           <aside class="apex-card sim-controls">
             <div class="ctrl-head">
-              <h3>Tipo de Escenario</h3>
+              <div class="ctrl-title-row">
+                <h3>Tipo de Escenario</h3>
+                @if (contextoSede(); as ctx) {
+                  <span class="tramo-pill">{{ ctx.num_tramos }} Tramos · {{ ctx.es_perenne ? 'Perenne' : 'Ciclo Corto' }}</span>
+                }
+              </div>
               <button type="button" class="apex-btn" (click)="resetEscenario()">Restablecer</button>
             </div>
 
-            <div class="mode-seg" role="tablist" aria-label="Tipo de Escenario What-If">
-              <button type="button" [class.active]="tipoEscenario() === 'clima_capacidad'" (click)="cambiarEscenario('clima_capacidad')">Clima &amp; Capacidad</button>
+            <div class="mode-seg" [class.four-cols]="!contextoSede()?.es_perenne" role="tablist" aria-label="Tipo de Escenario What-If">
+              <button type="button" [class.active]="tipoEscenario() === 'clima_capacidad'" (click)="cambiarEscenario('clima_capacidad')">Clima &amp; Demanda</button>
               <button type="button" [class.active]="tipoEscenario() === 'contingencia_mva'" (click)="cambiarEscenario('contingencia_mva')">Contingencia MVA</button>
               <button type="button" [class.active]="tipoEscenario() === 'arranque_fitosanitario'" (click)="cambiarEscenario('arranque_fitosanitario')">Arranque / Fito</button>
+              @if (!contextoSede()?.es_perenne) {
+                <button type="button" [class.active]="tipoEscenario() === 'no_siembra_tramo2'" (click)="cambiarEscenario('no_siembra_tramo2')">No Siembra T2</button>
+              }
             </div>
 
             @if (tipoEscenario() === 'clima_capacidad') {
@@ -59,11 +52,11 @@ import { ToastService } from '../../shared/toast/toast.service';
 
               <label class="ctrl-fld">
                 <div class="ctrl-lbl">
-                  <span>Ajuste de Camas (%)</span>
-                  <strong class="tabular-nums">{{ ajusteCamas > 0 ? '+' : '' }}{{ ajusteCamas }}%</strong>
+                  <span>Variación Demanda / Meta (%)</span>
+                  <strong class="tabular-nums">{{ variacionDemanda > 0 ? '+' : '' }}{{ variacionDemanda }}%</strong>
                 </div>
-                <input type="range" min="-50" max="50" step="5" [(ngModel)]="ajusteCamas" (ngModelChange)="simular()" />
-                <small>Impacta capacidad futura (y 25% en Tramo 1).</small>
+                <input type="range" min="-30" max="50" step="5" [(ngModel)]="variacionDemanda" (ngModelChange)="simular()" />
+                <small>Evalúa camas requeridas y % ocupación vs. capacidad instalada ({{ fmtInt(contextoSede()?.capacidad_instalada_camas || 0) }} camas).</small>
               </label>
 
               <div class="mix-box">
@@ -149,10 +142,10 @@ import { ToastService } from '../../shared/toast/toast.service';
                   Aplicar cambio al MVA / Acta
                 </button>
               }
-            } @else {
+            } @else if (tipoEscenario() === 'arranque_fitosanitario') {
               <label class="ctrl-fld">
                 <div class="ctrl-lbl"><span>Bloque afectado</span></div>
-                <select [(ngModel)]="arrBloque" (ngModelChange)="onArrContextChange()">
+                <select [(ngModel)]="arrBloque" (ngModelChange)="cargarSiembrasBloque()">
                   <option value="">Todos los bloques</option>
                   @for (b of opciones()?.bloques || []; track b) {
                     <option [value]="b">Bloque {{ b }}</option>
@@ -161,24 +154,33 @@ import { ToastService } from '../../shared/toast/toast.service';
               </label>
 
               <label class="ctrl-fld">
-                <div class="ctrl-lbl"><span>Variedad (opcional)</span></div>
-                <input type="text" list="sim-vars-list" [(ngModel)]="arrVariedad" (ngModelChange)="onArrContextChange()" placeholder="Todas" />
+                <div class="ctrl-lbl"><span>Semana Siembra (filtro opcional)</span></div>
+                <input type="text" [(ngModel)]="arrSemSiembraFlt" (ngModelChange)="cargarSiembrasBloque()" placeholder="Ej. 202701" />
               </label>
 
-              <label class="ctrl-fld">
-                <div class="ctrl-lbl"><span>Semana de Siembra afectada</span></div>
-                <select [(ngModel)]="arrSemSiembra" (ngModelChange)="onArrSemSiembraChange()">
-                  <option value="">Todas / Según semana de arranque</option>
-                  @for (ss of semanasSiembraFiltradas(); track ss.semana) {
-                    <option [value]="ss.semana">S{{ ss.semana }} · {{ ss.camas }} camas</option>
-                  }
-                </select>
-              </label>
-
-              <label class="ctrl-fld">
-                <div class="ctrl-lbl"><span>Camas a arrancar</span><strong>{{ arrCamas }}</strong></div>
-                <input type="number" min="0" max="500" step="1" [(ngModel)]="arrCamas" (ngModelChange)="simular()" />
-              </label>
+              @if (siembrasBloque().length > 0) {
+                <div class="mix-box">
+                  <div class="ctrl-lbl">
+                    <span class="mix-title">Camas Activas ({{ selectedSiembraIds().length }} sel.)</span>
+                    @if (selectedSiembraIds().length > 0) {
+                      <button type="button" class="mini-lnk" (click)="limpiarCamasSel()">Limpiar</button>
+                    }
+                  </div>
+                  <div class="beds-list">
+                    @for (sb of siembrasBloque(); track sb.siembra_id) {
+                      <label class="bed-item">
+                        <input type="checkbox" [checked]="isBedSelected(sb.siembra_id)" (change)="toggleBed(sb.siembra_id)" />
+                        <span><strong>{{ sb.cama_label }}</strong> · {{ sb.variedad }} ({{ fmtInt(sb.tallos_estimados) }} t · S{{ sb.semana_siembra }})</span>
+                      </label>
+                    }
+                  </div>
+                </div>
+              } @else {
+                <label class="ctrl-fld">
+                  <div class="ctrl-lbl"><span>Camas a arrancar (manual)</span><strong>{{ arrCamas }}</strong></div>
+                  <input type="number" min="0" max="500" step="1" [(ngModel)]="arrCamas" (ngModelChange)="simular()" />
+                </label>
+              }
 
               <label class="ctrl-fld">
                 <div class="ctrl-lbl"><span>Semana Arranque (YYYYWW)</span></div>
@@ -193,6 +195,27 @@ import { ToastService } from '../../shared/toast/toast.service';
               <label class="ctrl-fld">
                 <div class="ctrl-lbl"><span>Variedad Resiembra (opcional)</span></div>
                 <input type="text" list="sim-vars-list" [(ngModel)]="arrVarResiembra" (ngModelChange)="simular()" placeholder="Misma u otra" />
+              </label>
+            } @else {
+              <label class="ctrl-fld">
+                <div class="ctrl-lbl"><span>Semana Pedido / Siembra (Tramo 2)</span></div>
+                <input type="text" [(ngModel)]="nsSemanaPedido" (ngModelChange)="simular()" placeholder="Ej. 202710" />
+              </label>
+
+              <label class="ctrl-fld">
+                <div class="ctrl-lbl"><span>Variedad / Flor a descartar</span></div>
+                <input type="text" list="sim-vars-list" [(ngModel)]="nsVariedad" (ngModelChange)="simular()" placeholder="Ej. Phoenix Eagle" />
+              </label>
+
+              <label class="ctrl-fld">
+                <div class="ctrl-lbl"><span>Camas a descartar (no sembrar)</span><strong>{{ nsCamas }}</strong></div>
+                <input type="number" min="0" max="500" step="1" [(ngModel)]="nsCamas" (ngModelChange)="simular()" />
+              </label>
+
+              <label class="ctrl-fld">
+                <div class="ctrl-lbl"><span>Esquejes a descartar (opcional)</span><strong>{{ fmtInt(nsEsquejes) }}</strong></div>
+                <input type="number" min="0" max="2000000" step="500" [(ngModel)]="nsEsquejes" (ngModelChange)="simular()" />
+                <small>Si camas es 0, calcula camas liberadas desde los esquejes.</small>
               </label>
             }
 
@@ -219,21 +242,28 @@ import { ToastService } from '../../shared/toast/toast.service';
                   [delta]="(d.kpis.delta_tallos >= 0 ? '+' : '') + fmtInt(d.kpis.delta_tallos) + ' (' + d.kpis.delta_pct + '%)'"
                   [status]="d.kpis.delta_tallos >= 0 ? 'optimal' : 'warning'" />
                 <app-kpi-card
-                  label="Cobertura Global vs. Plan"
+                  label="Cobertura Global vs. Meta"
                   [value]="fmtDec1(d.kpis.cobertura_simulada_pct) + '%'"
                   [delta]="'Base: ' + fmtDec1(d.kpis.cobertura_base_pct) + '%'"
                   [status]="d.kpis.cobertura_simulada_pct >= 95 && d.kpis.cobertura_simulada_pct <= 110 ? 'optimal' : 'warning'" />
                 <app-kpi-card
-                  label="Semanas en Banda 95–110%"
-                  [value]="d.kpis.semanas_en_banda_simulada + ' / ' + d.kpis.semanas_totales"
-                  [delta]="'Base: ' + d.kpis.semanas_en_banda_base + ' sem.'"
-                  [status]="d.kpis.semanas_en_banda_simulada >= d.kpis.semanas_en_banda_base ? 'optimal' : 'warning'" />
+                  label="Ocupación Pico Requerida"
+                  [value]="fmtDec1(d.kpis.ocupacion_requerida_pico_pct || 0) + '%'"
+                  [delta]="d.kpis.alerta_sobrecapacidad ? ('Sobrecapacidad: ' + d.kpis.semanas_sobrecapacidad + ' sem.') : (fmtDec1(d.kpis.camas_requeridas_pico || 0) + ' / ' + fmtInt(d.kpis.capacidad_instalada_camas || 0) + ' camas')"
+                  [status]="d.kpis.alerta_sobrecapacidad ? 'critical' : 'optimal'" />
                 <app-kpi-card
                   label="Brecha Neta Simulada"
                   [value]="(d.kpis.brecha_simulada >= 0 ? '+' : '') + fmtInt(d.kpis.brecha_simulada)"
-                  [delta]="'Base: ' + fmtInt(d.kpis.brecha_base)"
+                  [delta]="'Banda: ' + d.kpis.semanas_en_banda_simulada + '/' + d.kpis.semanas_totales + ' sem.'"
                   [status]="d.kpis.brecha_simulada >= 0 ? 'optimal' : 'critical'" />
               </div>
+
+              @if (d.kpis.alerta_sobrecapacidad) {
+                <div class="apex-card overcap-alert">
+                  <strong>Alerta de Sobrecapacidad (&gt;100%):</strong>
+                  <span>La meta simulada exige hasta <b>{{ fmtDec1(d.kpis.ocupacion_requerida_pico_pct) }}%</b> ({{ fmtDec1(d.kpis.camas_requeridas_pico) }} camas vs. {{ fmtInt(d.kpis.capacidad_instalada_camas) }} instaladas) durante {{ d.kpis.semanas_sobrecapacidad }} semana(s).</span>
+                </div>
+              }
 
               @if (d.comparativo_tecnico; as ct) {
                 <div class="apex-card mva-summary">
@@ -253,23 +283,34 @@ import { ToastService } from '../../shared/toast/toast.service';
 
               @if (d.arranque_resumen; as ar) {
                 <div class="apex-card mva-summary">
-                  <strong>Impacto Arranque ({{ ar.camas_arranque }} camas · {{ ar.semana_arranque }}):</strong>
-                  <span>Recorte T1 Campo: <b>-{{ fmtInt(ar.recorte_t1_tallos) }} tallos</b></span>
+                  <strong>Arranque ({{ ar.camas_liberadas }} camas liberadas · {{ ar.semana_arranque }}):</strong>
+                  <span>Recorte en cosecha: <b>-{{ fmtInt(ar.recorte_t1_tallos) }} tallos</b></span>
+                  @if ((ar.camas_detalle || []).length > 0) {
+                    <span>Camas: <b>{{ ar.camas_detalle.join(', ') }}</b></span>
+                  }
                   @if (ar.semana_resiembra) {
                     <span>Resiembra {{ ar.semana_resiembra }} ({{ ar.variedad_resiembra }}) → Pico {{ ar.semana_pico_recuperacion || 'fuera horizonte' }}: <b>+{{ fmtInt(ar.recuperacion_tallos) }} tallos</b></span>
                   }
                 </div>
               }
 
+              @if (d.no_siembra_resumen; as ns) {
+                <div class="apex-card mva-summary">
+                  <strong>No Siembra T2 ({{ ns.semana_pedido }} · {{ ns.variedad }}):</strong>
+                  <span>Camas liberadas: <b>{{ ns.camas_liberadas }}</b> ({{ fmtInt(ns.esquejes_descartados) }} esq.)</span>
+                  <span>Impacto cosecha ({{ ns.semana_cosecha_impactada || 'fuera horizonte' }}): <b>-{{ fmtInt(ns.impacto_tallos) }} tallos</b></span>
+                </div>
+              }
+
               <app-ibcs-chart-wrapper
-                title="Comparativo What-If: Oferta Base vs. Simulada vs. Plan Maestro"
+                title="Comparativo What-If: Oferta Base vs. Simulada vs. Meta"
                 subtitle="Clonación en memoria sin alterar la proyección oficial"
                 [options]="chartOptions()"
-                fluidHeight="clamp(190px, 24vh, 260px)" />
+                fluidHeight="clamp(180px, 23vh, 250px)" />
 
               <div class="apex-card sim-tbl-card">
                 <div class="tbl-head">
-                  <strong>Detalle Semanal &amp; Banda 95–110%</strong>
+                  <strong>Detalle Semanal &amp; Capacidad Instalada</strong>
                   <span class="hint-txt">Desplazamiento aplicado: {{ d.parametros.shift_semanas }} semana(s)</span>
                 </div>
                 <div class="apex-table-wrap sim-tbl-wrap">
@@ -280,8 +321,9 @@ import { ToastService } from '../../shared/toast/toast.service';
                         <th>Tramo</th>
                         <th class="num">Oferta Base</th>
                         <th class="num">Oferta Sim.</th>
-                        <th class="num">Plan Maestro</th>
-                        <th class="num">Brecha Sim.</th>
+                        <th class="num">Meta Sim.</th>
+                        <th class="num">Camas Req.</th>
+                        <th class="num">% Ocup.</th>
                         <th class="num">Cob. Sim.</th>
                         <th>Diagnóstico</th>
                       </tr>
@@ -294,12 +336,15 @@ import { ToastService } from '../../shared/toast/toast.service';
                           <td class="num tabular-nums">{{ fmtInt(r.oferta_base) }}</td>
                           <td class="num tabular-nums"><strong>{{ fmtInt(r.oferta_simulada) }}</strong></td>
                           <td class="num tabular-nums">{{ fmtInt(r.plan_maestro) }}</td>
-                          <td class="num tabular-nums">{{ r.brecha_simulada >= 0 ? '+' : '' }}{{ fmtInt(r.brecha_simulada) }}</td>
+                          <td class="num tabular-nums">{{ fmtDec1(r.camas_requeridas || 0) }}</td>
+                          <td class="num tabular-nums" [class.overcap-txt]="r.sobrecapacidad">
+                            {{ r.ocupacion_requerida_pct !== null && r.ocupacion_requerida_pct !== undefined ? fmtDec1(r.ocupacion_requerida_pct) + '%' : '—' }}
+                          </td>
                           <td class="num tabular-nums">{{ fmtDec1(r.cobertura_simulada_pct) }}%</td>
                           <td><app-status-badge [label]="r.diagnostico" [status]="r.status" /></td>
                         </tr>
                       } @empty {
-                        <tr><td colspan="8" class="u-empty-cell">Sin semanas proyectadas para simular.</td></tr>
+                        <tr><td colspan="9" class="u-empty-cell">Sin semanas proyectadas para simular.</td></tr>
                       }
                     </tbody>
                   </table>
@@ -309,86 +354,19 @@ import { ToastService } from '../../shared/toast/toast.service';
             }
           </div>
         </div>
-      } @else {
-        @if (loadingPer()) {
-          <div class="apex-card sim-loader"><app-sprout-loader size="md" label="Consultando snapshots PER 4 / PER 1..." /></div>
-        } @else {
-          @if (perData(); as p) {
-          <div class="apex-kpi-grid">
-            <app-kpi-card label="Semanas con Snapshot" [value]="fmtInt(p.kpis.semanas_snapshot)" delta="PER 4 / PER 1" status="neutral" />
-            <app-kpi-card label="Semanas con Real" [value]="fmtInt(p.kpis.semanas_con_real)" delta="Conciliadas" status="optimal" />
-            <app-kpi-card
-              label="En Banda 95–110%"
-              [value]="p.kpis.en_banda_95_110 + ' (' + fmtDec1(p.kpis.pct_en_banda) + '%)'"
-              delta="Meta precisión S&OP"
-              [status]="p.kpis.pct_en_banda >= 70 ? 'optimal' : 'warning'" />
-            <app-kpi-card label="Snapshots Sellados" [value]="fmtInt(p.kpis.snapshots_sellados)" delta="SELLADO_SABADO" status="sealed" />
-          </div>
-
-          <div class="apex-card sim-tbl-card">
-            <div class="tbl-head">
-              <strong>Auditoría Semanal PER 4 (W+4) vs. PER 1 vs. Recepción Real</strong>
-              <button type="button" class="apex-btn" (click)="exportarPerExcel()">Exportar .xlsx</button>
-            </div>
-            <div class="apex-table-wrap sim-tbl-wrap">
-              <table class="apex-table compact-tbl">
-                <thead>
-                  <tr>
-                    <th>Sem. Objetivo</th>
-                    <th>Corte PER 4</th>
-                    <th class="num">Tallos PER 4</th>
-                    <th>Corte PER 1</th>
-                    <th class="num">Tallos PER 1</th>
-                    <th class="num">Real Cosechado</th>
-                    <th class="num">% Cumpl. PER 4</th>
-                    <th class="num">% Cumpl. PER 1</th>
-                    <th class="num">Δ PER1 vs PER4</th>
-                    <th>Banda 95–110%</th>
-                    <th>Cierre</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (r of p.registros || []; track r.semana_objetivo) {
-                    <tr>
-                      <td><strong>{{ r.semana_objetivo }}</strong></td>
-                      <td>{{ r.corte_per4 }}</td>
-                      <td class="num tabular-nums">{{ fmtInt(r.tallos_per4) }}</td>
-                      <td>{{ r.corte_per1 }}</td>
-                      <td class="num tabular-nums">{{ fmtInt(r.tallos_per1) }}</td>
-                      <td class="num tabular-nums">{{ r.tallos_reales > 0 ? fmtInt(r.tallos_reales) : '-' }}</td>
-                      <td class="num tabular-nums">{{ r.cumplimiento_per4_pct !== null ? fmtDec1(r.cumplimiento_per4_pct) + '%' : '-' }}</td>
-                      <td class="num tabular-nums">{{ r.cumplimiento_per1_pct !== null ? fmtDec1(r.cumplimiento_per1_pct) + '%' : '-' }}</td>
-                      <td class="num tabular-nums">{{ r.variacion_per_pp !== null && r.variacion_per_pp !== undefined ? (r.variacion_per_pp >= 0 ? '+' : '') + fmtDec1(r.variacion_per_pp) + ' pp' : '-' }}</td>
-                      <td><app-status-badge [label]="r.diagnostico" [status]="r.status" /></td>
-                      <td>
-                        <app-status-badge
-                          [label]="r.estado_cierre === 'SELLADO_SABADO' ? 'Sellado' : 'Provisional'"
-                          [status]="r.estado_cierre === 'SELLADO_SABADO' ? 'sealed' : 'neutral'" />
-                      </td>
-                    </tr>
-                  } @empty {
-                    <tr><td colspan="11" class="u-empty-cell">No hay snapshots PER 4 registrados todavía en esta finca.</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </div>
-          }
-        }
-      }
     </div>
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
     .sim-page { display: flex; flex-direction: column; gap: 10px; flex: 1 1 0%; min-height: 0; }
-    .sim-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
-    .sim-tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .tramo-pill { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); color: var(--text-secondary); }
-    .sim-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; align-items: stretch; flex: 1 1 0%; min-height: 0; }
+    .sim-layout { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 12px; align-items: stretch; flex: 1 1 0%; min-height: 0; }
     .sim-controls { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 100%; }
     .ctrl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; h3 { margin: 0; font-size: 13.5px; font-weight: 700; } }
+    .ctrl-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .mode-seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--border-subtle); border-radius: 7px; overflow: hidden; background: var(--bg-subtle); flex-shrink: 0; }
-    .mode-seg button { border: 0; background: transparent; padding: 6px 4px; font-size: 10.5px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+    .mode-seg.four-cols { grid-template-columns: repeat(4, 1fr); }
+    .mode-seg button { border: 0; background: transparent; padding: 6px 3px; font-size: 10px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
     .mode-seg button.active { background: var(--tp-brand-primary); color: #ffffff; }
     .ctrl-fld {
       display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary);
@@ -405,6 +383,14 @@ import { ToastService } from '../../shared/toast/toast.service';
       background: var(--bg-subtle); border: 1px solid var(--border-subtle);
     }
     .mix-title { font-size: 11.5px; font-weight: 700; color: var(--text-primary); }
+    .beds-list { max-height: 140px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .bed-item { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; cursor: pointer; color: var(--text-secondary); }
+    .mini-lnk { border: 0; background: transparent; color: var(--tp-brand-primary); font-size: 11px; cursor: pointer; padding: 0; }
+    .overcap-alert {
+      display: flex; gap: 8px; align-items: center; padding: 8px 12px; font-size: 12px; flex-shrink: 0;
+      border-left: 3px solid var(--tp-state-critical); color: var(--tp-state-critical);
+    }
+    .overcap-txt { color: var(--tp-state-critical); font-weight: 700; }
     .mva-summary { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 12px; padding: 8px 12px; flex-shrink: 0; }
     .sim-results { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; height: 100%; }
     .sim-loader { display: flex; justify-content: center; padding: 36px; }
@@ -425,20 +411,19 @@ export class SimuladorWhatIfComponent implements OnInit {
   readonly fmtInt = fmtInt;
   readonly fmtDec1 = fmtDec1;
 
-  readonly tab = signal<'whatif' | 'per'>('whatif');
-  readonly tipoEscenario = signal<'clima_capacidad' | 'contingencia_mva' | 'arranque_fitosanitario'>('clima_capacidad');
+  readonly tipoEscenario = signal<'clima_capacidad' | 'contingencia_mva' | 'arranque_fitosanitario' | 'no_siembra_tramo2'>('clima_capacidad');
   readonly loadingSim = signal(false);
-  readonly loadingPer = signal(false);
   readonly simData = signal<any>(null);
-  readonly perData = signal<any>(null);
   readonly opciones = signal<any>(null);
+  readonly siembrasBloque = signal<any[]>([]);
+  readonly selectedSiembraIds = signal<number[]>([]);
 
   readonly contextoSede = computed(() => this.simData()?.contexto_sede || this.opciones()?.contexto_sede || null);
   readonly especiesActivas = computed<string[]>(() => this.opciones()?.contexto_sede?.especies_activas || this.simData()?.contexto_sede?.especies_activas || []);
 
   horizonte = 24;
   deltaTemp = 0;
-  ajusteCamas = 0;
+  variacionDemanda = 0;
   mixDeltas: Record<string, number> = {};
 
   mvaTemporada = 'EVERYDAY';
@@ -448,12 +433,18 @@ export class SimuladorWhatIfComponent implements OnInit {
   mvaPctReemplazo = 100;
 
   arrBloque = '';
+  arrSemSiembraFlt = '';
   arrVariedad = '';
   arrSemSiembra = '';
   arrCamas = 0;
   arrSemana = '';
   arrSemResiembra = '';
   arrVarResiembra = '';
+
+  nsSemanaPedido = '';
+  nsVariedad = '';
+  nsCamas = 0;
+  nsEsquejes = 0;
 
   readonly chartOptions = computed<EChartsOption>(() => {
     const d = this.simData();
@@ -464,21 +455,24 @@ export class SimuladorWhatIfComponent implements OnInit {
     const plan = serie.map((r: any) => r.plan_maestro);
     return {
       tooltip: { trigger: 'axis' },
-      legend: { data: ['Oferta Simulada', 'Oferta Base', 'Plan Maestro'], bottom: 0 },
+      legend: { data: ['Oferta Simulada', 'Oferta Base', 'Meta / Plan'], bottom: 0 },
       grid: { left: 56, right: 20, top: 24, bottom: 40 },
       xAxis: { type: 'category', data: cats },
       yAxis: { type: 'value', axisLabel: { formatter: (v: number) => fmtInt(v) } },
       series: [
         { name: 'Oferta Simulada', type: 'bar', data: sim, itemStyle: { color: 'var(--tp-series-primary)' } },
         { name: 'Oferta Base', type: 'line', data: base, lineStyle: { type: 'dashed', width: 2 }, itemStyle: { color: 'var(--tp-series-secondary)' } },
-        { name: 'Plan Maestro', type: 'line', data: plan, lineStyle: { width: 2.2 }, itemStyle: { color: 'var(--tp-state-warn)' } },
+        { name: 'Meta / Plan', type: 'line', data: plan, lineStyle: { width: 2.2 }, itemStyle: { color: 'var(--tp-state-warn)' } },
       ],
     };
   });
 
   ngOnInit(): void {
     this.api.getWhatIfOpciones().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (ops) => this.opciones.set(ops),
+      next: (ops) => {
+        this.opciones.set(ops);
+        this.siembrasBloque.set(ops?.siembras_activas || []);
+      },
       error: () => {},
     });
 
@@ -489,7 +483,7 @@ export class SimuladorWhatIfComponent implements OnInit {
           tipo_escenario: this.tipoEscenario(),
           horizonte: this.horizonte,
           delta_temp_c: this.deltaTemp,
-          ajuste_camas_pct: this.ajusteCamas,
+          variacion_demanda_pct: this.variacionDemanda,
           mix_flor_deltas: this.mixDeltas,
           temporada: this.mvaTemporada,
           grupo_color: this.mvaGrupoColor,
@@ -497,12 +491,16 @@ export class SimuladorWhatIfComponent implements OnInit {
           variedad_entrante: this.mvaVarEntrante,
           pct_reemplazo: this.mvaPctReemplazo,
           bloque: this.arrBloque,
-          variedad: this.arrVariedad,
-          semana_siembra: this.arrSemSiembra,
+          variedad: this.tipoEscenario() === 'no_siembra_tramo2' ? this.nsVariedad : this.arrVariedad,
+          semana_siembra: this.arrSemSiembraFlt,
           camas_arranque: this.arrCamas,
           semana_arranque: this.arrSemana,
           semana_resiembra: this.arrSemResiembra,
           variedad_resiembra: this.arrVarResiembra,
+          siembra_ids: this.selectedSiembraIds(),
+          semana_pedido: this.nsSemanaPedido,
+          camas_descarte: this.nsCamas,
+          esquejes_descarte: this.nsEsquejes,
         }).pipe(
           catchError((err) => {
             this.loadingSim.set(false);
@@ -594,34 +592,31 @@ export class SimuladorWhatIfComponent implements OnInit {
     this.simular();
   }
 
-  semanasSiembraFiltradas(): { semana: string; camas: number }[] {
-    const all: any[] = this.opciones()?.siembras_activas || [];
-    const blq = (this.arrBloque || '').trim().toLowerCase();
-    const vr = (this.arrVariedad || '').trim().toLowerCase();
-    const map = new Map<string, number>();
-    for (const s of all) {
-      if (blq && String(s.bloque || '').trim().toLowerCase() !== blq) continue;
-      if (vr && String(s.variedad || '').trim().toLowerCase() !== vr) continue;
-      const sem = String(s.semana_siembra || '').trim();
-      if (!sem) continue;
-      map.set(sem, (map.get(sem) || 0) + Number(s.camas || 0));
-    }
-    return Array.from(map.entries())
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([semana, camas]) => ({ semana, camas }));
+  cargarSiembrasBloque(): void {
+    this.selectedSiembraIds.set([]);
+    this.api.getWhatIfSiembrasActivas(this.arrBloque || undefined, this.arrSemSiembraFlt || undefined)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          this.siembrasBloque.set(res?.siembras || []);
+          this.simular();
+        },
+        error: () => {},
+      });
   }
 
-  onArrContextChange(): void {
-    const valid = this.semanasSiembraFiltradas().some((x) => x.semana === this.arrSemSiembra);
-    if (!valid) this.arrSemSiembra = '';
+  isBedSelected(id: number): boolean {
+    return this.selectedSiembraIds().includes(id);
+  }
+
+  toggleBed(id: number): void {
+    const cur = this.selectedSiembraIds();
+    this.selectedSiembraIds.set(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
     this.simular();
   }
 
-  onArrSemSiembraChange(): void {
-    const hit = this.semanasSiembraFiltradas().find((x) => x.semana === this.arrSemSiembra);
-    if (hit && this.arrCamas <= 0) {
-      this.arrCamas = hit.camas;
-    }
+  limpiarCamasSel(): void {
+    this.selectedSiembraIds.set([]);
     this.simular();
   }
 
@@ -634,25 +629,31 @@ export class SimuladorWhatIfComponent implements OnInit {
     this.simular();
   }
 
-  cambiarEscenario(modo: 'clima_capacidad' | 'contingencia_mva' | 'arranque_fitosanitario'): void {
+  cambiarEscenario(modo: 'clima_capacidad' | 'contingencia_mva' | 'arranque_fitosanitario' | 'no_siembra_tramo2'): void {
     this.tipoEscenario.set(modo);
     this.simular();
   }
 
   resetEscenario(): void {
     this.deltaTemp = 0;
-    this.ajusteCamas = 0;
+    this.variacionDemanda = 0;
     this.mixDeltas = {};
     this.mvaGrupoColor = '';
     this.mvaVarSaliente = '';
     this.mvaVarEntrante = '';
     this.mvaPctReemplazo = 100;
     this.arrBloque = '';
+    this.arrSemSiembraFlt = '';
     this.arrVariedad = '';
     this.arrCamas = 0;
     this.arrSemana = '';
     this.arrSemResiembra = '';
     this.arrVarResiembra = '';
+    this.selectedSiembraIds.set([]);
+    this.nsSemanaPedido = '';
+    this.nsVariedad = '';
+    this.nsCamas = 0;
+    this.nsEsquejes = 0;
     this.simular();
   }
 
@@ -667,26 +668,4 @@ export class SimuladorWhatIfComponent implements OnInit {
     this.router.navigate(['/actas'], { queryParams: { tab: 'mva', ...prop } });
   }
 
-  abrirPer(): void {
-    this.tab.set('per');
-    if (this.perData()) return;
-    this.loadingPer.set(true);
-    this.api.getPerAuditoria(24).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (r) => {
-        this.perData.set(r);
-        this.loadingPer.set(false);
-      },
-      error: (err) => {
-        this.loadingPer.set(false);
-        this.toast.error(err?.error?.detail || 'Error consultando auditoría PER 4 / PER 1');
-      },
-    });
-  }
-
-  exportarPerExcel(): void {
-    this.api.exportPerAuditoriaExcel(24).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (blob) => downloadBlob(blob, 'Auditoria_PER4_PER1.xlsx'),
-      error: () => this.toast.error('No se pudo exportar Auditoría PER 4 / PER 1'),
-    });
-  }
 }
