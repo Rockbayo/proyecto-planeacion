@@ -8,6 +8,7 @@ import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 import { ToastService } from '../../shared/toast/toast.service';
+import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
 
 @Component({
   selector: 'app-mipe-pro-panel',
@@ -250,25 +251,36 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card">
             <div class="sec-head">
               <h3>Catálogo Oficial ICA ({{ catalogo().length }})</h3>
-              <label class="apex-btn file-btn">
-                Importar .xlsx/.json
-                <input type="file" accept=".xlsx,.xls,.json" hidden (change)="onImportCatalogo($event)" />
-              </label>
+              <div class="act-btns">
+                <label class="apex-toggle" title="Desbloquear edición del catálogo ICA y rotación">
+                  <input type="checkbox" [checked]="catEditMode()" (change)="catEditMode.set($any($event.target).checked)" />
+                  <span class="apex-toggle-track"></span>
+                  <span class="apex-toggle-lbl">Edición</span>
+                </label>
+                @if (catEditMode()) {
+                  <label class="apex-btn file-btn">
+                    Importar .xlsx/.json
+                    <input type="file" accept=".xlsx,.xls,.json" hidden (change)="onImportCatalogo($event)" />
+                  </label>
+                }
+              </div>
             </div>
-            <div class="mp-grid-3">
-              <label class="fld"><span>Producto *</span><input type="text" [(ngModel)]="catForm.producto_comercial" /></label>
-              <label class="fld"><span>Tipo</span><input type="text" [(ngModel)]="catForm.tipo_producto" /></label>
-              <label class="fld"><span>Ingrediente Activo</span><input type="text" [(ngModel)]="catForm.ingrediente_activo" /></label>
-              <label class="fld"><span>Dosis / L</span><input type="number" step="0.1" [(ngModel)]="catForm.dosis_litro" /></label>
-              <label class="fld"><span>FRAC / IRAC</span><input type="text" [(ngModel)]="catForm.frac_irac" /></label>
-              <label class="fld"><span>Re-entrada (h)</span><input type="number" [(ngModel)]="catForm.periodo_reentrada_horas" /></label>
-            </div>
-            <div class="act-end">
-              <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarProducto()">Guardar Producto</button>
-            </div>
+            @if (catEditMode()) {
+              <div class="mp-grid-3">
+                <label class="fld"><span>Producto *</span><input type="text" [(ngModel)]="catForm.producto_comercial" /></label>
+                <label class="fld"><span>Tipo</span><input type="text" [(ngModel)]="catForm.tipo_producto" /></label>
+                <label class="fld"><span>Ingrediente Activo</span><input type="text" [(ngModel)]="catForm.ingrediente_activo" /></label>
+                <label class="fld"><span>Dosis / L</span><input type="number" step="0.1" [(ngModel)]="catForm.dosis_litro" /></label>
+                <label class="fld"><span>FRAC / IRAC</span><input type="text" [(ngModel)]="catForm.frac_irac" /></label>
+                <label class="fld"><span>Re-entrada (h)</span><input type="number" [(ngModel)]="catForm.periodo_reentrada_horas" /></label>
+              </div>
+              <div class="act-end">
+                <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarProducto()">Guardar Producto</button>
+              </div>
+            }
             <div class="apex-table-wrap mp-tbl-wrap">
               <table class="apex-table compact-tbl">
-                <thead><tr><th>Producto</th><th>Tipo</th><th>FRAC</th><th class="num">Dosis/L</th><th class="num">PR(h)</th><th></th></tr></thead>
+                <thead><tr><th>Producto</th><th>Tipo</th><th>FRAC</th><th class="num">Dosis/L</th><th class="num">PR(h)</th>@if (catEditMode()) { <th></th> }</tr></thead>
                 <tbody>
                   @for (p of catalogo(); track p.id) {
                     <tr>
@@ -277,10 +289,12 @@ import { ToastService } from '../../shared/toast/toast.service';
                       <td>{{ p.frac_irac || '-' }}</td>
                       <td class="num tabular-nums">{{ p.dosis_litro }}</td>
                       <td class="num tabular-nums">{{ p.periodo_reentrada_horas }}h</td>
-                      <td><button type="button" class="apex-btn" (click)="eliminarProducto(p.id)">×</button></td>
+                      @if (catEditMode()) {
+                        <td><button type="button" class="apex-btn btn-xs" (click)="eliminarProducto(p.id, p.producto_comercial)">×</button></td>
+                      }
                     </tr>
                   } @empty {
-                    <tr><td colspan="6" class="u-empty-cell">Catálogo vacío. Importa Dosis (.xlsx) o excelDB (.json).</td></tr>
+                    <tr><td [attr.colspan]="catEditMode() ? 6 : 5" class="u-empty-cell">Catálogo vacío. Activa Edición para importar Dosis (.xlsx) o excelDB (.json).</td></tr>
                   }
                 </tbody>
               </table>
@@ -290,10 +304,12 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card">
             <div class="sec-head">
               <h3>Matriz de Rotación ({{ rotacion().length }})</h3>
-              <label class="apex-btn file-btn">
-                Importar Rotación .xlsx
-                <input type="file" accept=".xlsx,.xls" hidden (change)="onImportRotacion($event)" />
-              </label>
+              @if (catEditMode()) {
+                <label class="apex-btn file-btn">
+                  Importar Rotación .xlsx
+                  <input type="file" accept=".xlsx,.xls" hidden (change)="onImportRotacion($event)" />
+                </label>
+              }
             </div>
             <div class="apex-table-wrap mp-tbl-wrap">
               <table class="apex-table compact-tbl">
@@ -364,6 +380,7 @@ export class MipeProPanelComponent implements OnInit {
   private readonly api = inject(SopApiService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmModalService);
   private readonly destroyRef = inject(DestroyRef);
   private lastSedeId = '';
 
@@ -377,6 +394,7 @@ export class MipeProPanelComponent implements OnInit {
   }
   readonly loading = signal(false);
   readonly saving = signal(false);
+  readonly catEditMode = signal(false);
 
   readonly mipeBase = signal<any>(null);
   readonly bloques = signal<string[]>(['01']);
@@ -661,7 +679,15 @@ export class MipeProPanelComponent implements OnInit {
     });
   }
 
-  eliminarProducto(id: number): void {
+  async eliminarProducto(id: number, nombre?: string): Promise<void> {
+    if (!this.catEditMode()) return;
+    const ok = await this.confirm.confirm({
+      title: 'Eliminar producto del catálogo ICA',
+      message: `¿Desactivar "${nombre || 'este producto'}" del catálogo oficial ICA?`,
+      confirmText: 'Sí, desactivar',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.eliminarMipeProducto(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => { this.toast.success('Producto desactivado'); this.cargarCatalogo(); },
       error: () => this.toast.error('No se pudo eliminar'),
