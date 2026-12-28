@@ -185,20 +185,25 @@ ALL_SOP_MODULES = [
     "Plan Maestro y Distribución MVA",
     "Programación y Corte Diario",
     "Parametrización y Gobernanza",
-    "Gestión de Usuarios"
+    "Gestión de Usuarios",
+    "App Móvil / Captura en Campo (APK)"
 ]
 
 ROLE_PERMISSIONS = {
     RolUsuario.ADMINISTRADOR.value: list(ALL_SOP_MODULES),
-    RolUsuario.PLANEADOR.value: list(ALL_SOP_MODULES),
+    RolUsuario.PLANEADOR.value: [m for m in ALL_SOP_MODULES if m != "App Móvil / Captura en Campo (APK)"],
     RolUsuario.OPERADOR.value: [
         "Inicio / Dashboard S&OP",
         "Capacidad y Ocupación",
         "Programación de Enraizamiento",
         "Abastecimiento de Esquejes",
         "Programación y Corte Diario",
-        "Curvas e Índices (Campo)"
-    ]
+        "Curvas e Índices (Campo)",
+        "App Móvil / Captura en Campo (APK)"
+    ],
+    "Operador Móvil (APK)": [
+        "App Móvil / Captura en Campo (APK)"
+    ],
 }
 
 
@@ -206,6 +211,7 @@ DEFAULT_ROLE_DESCRIPTIONS = {
     RolUsuario.ADMINISTRADOR.value: "Control absoluto sobre los módulos S&OP, usuarios, roles y gobernanza.",
     RolUsuario.PLANEADOR.value: "Planeación táctica S&OP, balances, abastecimiento, programación y curvas.",
     RolUsuario.OPERADOR.value: "Captura operativa en campo, enraizamiento, abastecimiento y corte diario.",
+    "Operador Móvil (APK)": "Acceso exclusivo a la App Móvil (/movil) para captura de camas piloto, MIPE, poscosecha y alertas.",
 }
 
 
@@ -220,15 +226,17 @@ def _ensure_roles_table(db: Session) -> None:
 
 
 def asegurar_roles_base(db: Session = None) -> None:
-    """Siembra los 3 roles base en SQLite si roles_permisos está vacía."""
+    """Siembra los roles base en SQLite de forma idempotente (sin sobrescribir roles ya editados)."""
     from app.core.database import SessionLocal
     close_sess = db is None
     session = db if db is not None else SessionLocal()
     try:
         _ensure_roles_table(session)
-        if session.query(RolPermiso).count() == 0:
-            ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            for rol_name, modulos in ROLE_PERMISSIONS.items():
+        existentes = {str(r[0]).strip().lower() for r in session.query(RolPermiso.nombre).all() if r[0]}
+        ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        added = False
+        for rol_name, modulos in ROLE_PERMISSIONS.items():
+            if rol_name.strip().lower() not in existentes:
                 session.add(RolPermiso(
                     nombre=rol_name,
                     descripcion=DEFAULT_ROLE_DESCRIPTIONS.get(rol_name, ""),
@@ -236,6 +244,8 @@ def asegurar_roles_base(db: Session = None) -> None:
                     es_sistema=True,
                     creado_en=ahora,
                 ))
+                added = True
+        if added:
             session.commit()
     except Exception as e:
         session.rollback()

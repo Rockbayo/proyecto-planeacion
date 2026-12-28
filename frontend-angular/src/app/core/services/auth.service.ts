@@ -26,6 +26,15 @@ export class AuthService {
   readonly isSuperAdmin = computed(() =>
     ['super admin', 'superadmin', 'super administrador'].includes((this.user()?.rol || '').toLowerCase().trim())
   );
+  readonly isAdmin = computed(() => {
+    const rol = (this.user()?.rol || '').toLowerCase().trim();
+    return ['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'administrator', 'root'].includes(rol);
+  });
+  readonly isMovilOnly = computed(() => {
+    if (this.isAdmin()) return false;
+    const mods = this.user()?.modulos || [];
+    return mods.length === 1 && mods[0] === 'App Móvil / Captura en Campo (APK)';
+  });
   readonly initials = computed(() => {
     const n = (this.user()?.nombre || this.user()?.username || 'OR').trim();
     const parts = n.split(/\s+/).filter(Boolean);

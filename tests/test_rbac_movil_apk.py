@@ -1,0 +1,99 @@
+"""Pruebas aisladas de RBAC para App Móvil / Captura en Campo (APK) y separación Oficina vs Móvil."""
+from contextlib import contextmanager
+from unittest.mock import patch
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from api.main import app
+from app.core.auth import ALL_SOP_MODULES, ROLE_PERMISSIONS, asegurar_roles_base
+from app.core.database import Base, get_db
+from app.models.config_models import SedeConfig, TenantBrandConfig
+
+
+@pytest.fixture()
+def isolated_rbac_movil(tmp_path):
+    db_file = tmp_path / "rbac_movil.db"
+    eng = create_engine(f"sqlite:///{db_file.as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    SessionTest = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    with SessionTest() as db:
+        db.add(TenantBrandConfig(nombre_comercial="Finca Móvil"))
+        db.add(SedeConfig(codigo="CH", nombre="Finca Principal", activa=True))
+        db.commit()
+        asegurar_roles_base(db)
+
+    def _override_get_db():
+        db = SessionTest()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    @contextmanager
+    def _override_uow(_sede_id="CH"):
+        db = SessionTest()
+        try:
+            yield db
+            db.commit()
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = _override_get_db
+    with patch("app.core.database.unit_of_work", _override_uow):
+        yield TestClient(app)
+
+    app.dependency_overrides.clear()
+    eng.dispose()
+
+
+def test_modulo_apk_en_catalogo_y_rol_predefinido(isolated_rbac_movil):
+    assert "App Móvil / Captura en Campo (APK)" in ALL_SOP_MODULES
+    assert ROLE_PERMISSIONS.get("Operador Móvil (APK)") == ["App Móvil / Captura en Campo (APK)"]
+
+    admin_claims = {"sub": "admin", "rol": "Administrador", "sede_codigo": "ALL", "jti": "adm-jti"}
+    with (
+        patch("app.core.auth.decode_access_token", return_value=admin_claims),
+        patch("app.core.auth.verify_active_session_jti", return_value=True),
+    ):
+        r = isolated_rbac_movil.get("/api/usuarios", headers={"Authorization": "Bearer t"})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert "App Móvil / Captura en Campo (APK)" in body["modulos_disponibles"]
+        rol_names = {x["nombre"] for x in body["roles"]}
+        assert "Operador Móvil (APK)" in rol_names
+
+
+def test_captura_movil_exige_permiso_apk(isolated_rbac_movil):
+    # Planeador sin permiso APK -> 403 Forbidden
+    planner_claims = {"sub": "plan1", "rol": "Planeador", "sede_codigo": "CH", "jti": "pl-jti"}
+    with (
+        patch("app.core.auth.decode_access_token", return_value=planner_claims),
+        patch("app.core.auth.verify_active_session_jti", return_value=True),
+    ):
+        r_forb = isolated_rbac_movil.get("/api/campo/captura-movil", headers={"Authorization": "Bearer t"})
+        assert r_forb.status_code == 403
+        r_post_forb = isolated_rbac_movil.post(
+            "/api/campo/captura-movil",
+            json={"bloque": "01", "variedad": "VAR_X", "tallos_cosechados": 100},
+            headers={"Authorization": "Bearer t"},
+        )
+        assert r_post_forb.status_code == 403
+
+    # Operador Móvil (APK) -> 200 OK
+    movil_claims = {"sub": "op_movil", "rol": "Operador Móvil (APK)", "sede_codigo": "CH", "jti": "mv-jti"}
+    with (
+        patch("app.core.auth.decode_access_token", return_value=movil_claims),
+        patch("app.core.auth.verify_active_session_jti", return_value=True),
+    ):
+        r_ok = isolated_rbac_movil.get("/api/campo/captura-movil", headers={"Authorization": "Bearer t"})
+        assert r_ok.status_code == 200, r_ok.text
+        r_post_ok = isolated_rbac_movil.post(
+            "/api/campo/captura-movil",
+            json={"bloque": "01", "variedad": "VAR_X", "tallos_cosechados": 120},
+            headers={"Authorization": "Bearer t"},
+        )
+        assert r_post_ok.status_code == 200, r_post_ok.text

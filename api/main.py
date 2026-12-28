@@ -148,6 +148,15 @@ async def auth_rbac_middleware(request: Request, call_next):
         return JSONResponse(status_code=403, content={"detail": "Acceso restringido a rol Planeador o Administrador"})
     if path.startswith("/api/parametrizacion/sedes") and not is_super_admin:
         return JSONResponse(status_code=403, content={"detail": "Solo Super Admin puede crear/administrar fincas globales"})
+    if path.startswith("/api/campo/captura-movil") and not is_admin:
+        from app.core.auth import get_allowed_modules
+        from app.core.database import unit_of_work as _uow_rbac
+        mods = claims.get("modulos")
+        if not isinstance(mods, list):
+            with _uow_rbac("CH") as rbac_db:
+                mods = get_allowed_modules(rol, db=rbac_db)
+        if "App Móvil / Captura en Campo (APK)" not in (mods or []):
+            return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil / Captura en Campo (APK)"})
 
     from app.core.database import unit_of_work, set_active_sede_id, reset_active_sede_id
     from app.core.paths import normalize_sede_code
