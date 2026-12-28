@@ -696,8 +696,21 @@ def ejecutar_simulacion_whatif(
             if 0 <= src_idx < n:
                 sim_ofertas[i] = raw_sim_ofertas[src_idx]
 
-    esp_def_0 = especies_activas[0] if especies_activas else {"densidad_estandar": 5200.0, "dias_ciclo": 84}
-    tallos_cama_sem = (float(esp_def_0.get("densidad_estandar", 5200.0) or 5200.0) * 0.90) / max(1.0, float(esp_def_0.get("dias_ciclo", 84) or 84) / 7.0)
+    # Camas ocupadas reales en producción (excluyendo INV) para anclar % Ocupación base real
+    camas_ocupadas_base = 0.0
+    try:
+        from app.models.models import EstadoSiembra, Siembra, Ubicacion
+        camas_ocupadas_base = float(
+            db.query(Siembra.ubicacion_id)
+            .join(Ubicacion, Siembra.ubicacion_id == Ubicacion.id)
+            .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION, Ubicacion.bloque != "INV")
+            .distinct()
+            .count()
+        )
+    except Exception:
+        camas_ocupadas_base = 0.0
+    if camas_ocupadas_base <= 0.0:
+        camas_ocupadas_base = cap_camas_inst * 0.78 if cap_camas_inst > 0 else 0.0
 
     serie = []
     tot_base = 0.0
@@ -714,7 +727,8 @@ def ejecutar_simulacion_whatif(
         of_s = round(sim_ofertas[idx], 0)
         pl_base = float(plan_map.get(sem, 0.0))
         pl_v = round(pl_base * (1.0 + (d_demanda / 100.0)) if modo == "clima_capacidad" else pl_base, 0)
-        camas_req = round(pl_v / tallos_cama_sem, 1) if (tallos_cama_sem > 0 and pl_v > 0) else 0.0
+        factor_dem = (pl_v / pl_base) if pl_base > 0 else (1.0 + (d_demanda / 100.0))
+        camas_req = round(camas_ocupadas_base * factor_dem, 1) if (camas_ocupadas_base > 0 and pl_v > 0) else 0.0
         occ_req = round((camas_req * 100.0 / cap_camas_inst), 1) if (cap_camas_inst > 0 and camas_req > 0) else None
         sobrecap = bool(occ_req is not None and occ_req > 100.0)
         if camas_req > camas_req_pico:
