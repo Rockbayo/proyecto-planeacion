@@ -515,7 +515,7 @@ export class BalanceSopComponent implements OnInit {
     return (this.gapSem !== 'Consolidado' ? 1 : 0)
       + (this.gapFlor !== 'Todas' ? 1 : 0)
       + (this.gapColor !== 'Todos' ? 1 : 0)
-      + (this.gapGran() !== 'flor_color' ? 1 : 0);
+      + (this.gapGran() !== 'flor' ? 1 : 0);
   }
 
   limpiarFiltros(): void {
@@ -534,7 +534,7 @@ export class BalanceSopComponent implements OnInit {
     this.gapSem = 'Consolidado';
     this.gapFlor = 'Todas';
     this.gapColor = 'Todos';
-    this.gapGran.set('flor_color');
+    this.gapGran.set('flor');
     this.brechasFiltrosOpen.set(false);
     this.cargarBrechas();
   }

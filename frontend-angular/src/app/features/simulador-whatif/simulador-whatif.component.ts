@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
@@ -16,7 +16,7 @@ import { ToastService } from '../../shared/toast/toast.service';
   selector: 'app-simulador-whatif',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent, IbcsChartWrapperComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, SproutLoaderComponent, IbcsChartWrapperComponent],
   template: `
     <div class="sim-page">
       <div class="apex-card sim-toolbar">
@@ -30,10 +30,6 @@ import { ToastService } from '../../shared/toast/toast.service';
           @if (contextoSede(); as ctx) {
             <span class="tramo-pill">{{ ctx.num_tramos }} Tramos · {{ ctx.es_perenne ? 'Perenne' : 'Ciclo Corto' }}</span>
           }
-        </div>
-        <div class="sim-links">
-          <a routerLink="/balance-sop" class="apex-btn">Balance S&amp;OP</a>
-          <a routerLink="/actas" class="apex-btn">Negociación P–C–A</a>
         </div>
       </div>
 
@@ -87,7 +83,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             } @else if (tipoEscenario() === 'contingencia_mva') {
               <label class="ctrl-fld">
                 <div class="ctrl-lbl"><span>Temporada</span></div>
-                <select [(ngModel)]="mvaTemporada" (ngModelChange)="simular()">
+                <select [(ngModel)]="mvaTemporada" (ngModelChange)="onMvaContextChange()">
                   @for (t of opciones()?.temporadas || ['EVERYDAY']; track t) {
                     <option [value]="t">{{ t }}</option>
                   }
@@ -96,7 +92,7 @@ import { ToastService } from '../../shared/toast/toast.service';
 
               <label class="ctrl-fld">
                 <div class="ctrl-lbl"><span>Grupo Flor · Color</span></div>
-                <select [(ngModel)]="mvaGrupoColor" (ngModelChange)="simular()">
+                <select [(ngModel)]="mvaGrupoColor" (ngModelChange)="onMvaContextChange()">
                   <option value="">Todos / Según variedad</option>
                   @for (g of opciones()?.grupos_color || []; track g) {
                     <option [value]="g">{{ g }}</option>
@@ -105,14 +101,31 @@ import { ToastService } from '../../shared/toast/toast.service';
               </label>
 
               <label class="ctrl-fld">
-                <div class="ctrl-lbl"><span>Variedad Saliente</span></div>
-                <input type="text" list="sim-vars-list" [(ngModel)]="mvaVarSaliente" (ngModelChange)="simular()" placeholder="Ej. Phoenix Eagle" />
+                <div class="ctrl-lbl">
+                  <span>Variedad Saliente</span>
+                  @if (mvaParticipacionActual() !== null) {
+                    <strong class="tabular-nums">{{ mvaParticipacionActual() }}% MVA</strong>
+                  }
+                </div>
+                <input type="text" list="sim-vars-salientes" [(ngModel)]="mvaVarSaliente" (ngModelChange)="onVarSalienteChange()" placeholder="Ej. Phoenix Eagle" />
               </label>
 
               <label class="ctrl-fld">
                 <div class="ctrl-lbl"><span>Variedad Entrante (Comercial / BackUp)</span></div>
-                <input type="text" list="sim-vars-list" [(ngModel)]="mvaVarEntrante" (ngModelChange)="simular()" placeholder="Ej. Redbone" />
+                <input type="text" list="sim-vars-entrantes" [(ngModel)]="mvaVarEntrante" (ngModelChange)="simular()" placeholder="Ej. Redbone" />
               </label>
+
+              <datalist id="sim-vars-salientes">
+                @for (v of variedadesSalientes(); track v.nombre) {
+                  <option [value]="v.nombre">{{ v.label }}</option>
+                }
+              </datalist>
+
+              <datalist id="sim-vars-entrantes">
+                @for (v of variedadesEntrantes(); track v.nombre) {
+                  <option [value]="v.nombre">{{ v.flor }} · {{ v.color }} ({{ v.status }})</option>
+                }
+              </datalist>
 
               <datalist id="sim-vars-list">
                 @for (v of opciones()?.variedades || []; track v.nombre) {
@@ -125,7 +138,10 @@ import { ToastService } from '../../shared/toast/toast.service';
                   <span>% Reemplazo en MVA</span>
                   <strong class="tabular-nums">{{ mvaPctReemplazo }}%</strong>
                 </div>
-                <input type="range" min="10" max="100" step="10" [(ngModel)]="mvaPctReemplazo" (ngModelChange)="simular()" />
+                <input type="range" [min]="5" [max]="mvaParticipacionActual() || 100" step="5" [(ngModel)]="mvaPctReemplazo" (ngModelChange)="simular()" />
+                @if (mvaParticipacionActual() !== null) {
+                  <small>Tope según participación actual en MVA ({{ mvaParticipacionActual() }}%).</small>
+                }
               </label>
 
               @if (simData()?.mva_propuesta) {
@@ -136,7 +152,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             } @else {
               <label class="ctrl-fld">
                 <div class="ctrl-lbl"><span>Bloque afectado</span></div>
-                <select [(ngModel)]="arrBloque" (ngModelChange)="simular()">
+                <select [(ngModel)]="arrBloque" (ngModelChange)="onArrContextChange()">
                   <option value="">Todos los bloques</option>
                   @for (b of opciones()?.bloques || []; track b) {
                     <option [value]="b">Bloque {{ b }}</option>
@@ -146,7 +162,17 @@ import { ToastService } from '../../shared/toast/toast.service';
 
               <label class="ctrl-fld">
                 <div class="ctrl-lbl"><span>Variedad (opcional)</span></div>
-                <input type="text" list="sim-vars-list" [(ngModel)]="arrVariedad" (ngModelChange)="simular()" placeholder="Todas" />
+                <input type="text" list="sim-vars-list" [(ngModel)]="arrVariedad" (ngModelChange)="onArrContextChange()" placeholder="Todas" />
+              </label>
+
+              <label class="ctrl-fld">
+                <div class="ctrl-lbl"><span>Semana de Siembra afectada</span></div>
+                <select [(ngModel)]="arrSemSiembra" (ngModelChange)="onArrSemSiembraChange()">
+                  <option value="">Todas / Según semana de arranque</option>
+                  @for (ss of semanasSiembraFiltradas(); track ss.semana) {
+                    <option [value]="ss.semana">S{{ ss.semana }} · {{ ss.camas }} camas</option>
+                  }
+                </select>
               </label>
 
               <label class="ctrl-fld">
@@ -302,10 +328,7 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card sim-tbl-card">
             <div class="tbl-head">
               <strong>Auditoría Semanal PER 4 (W+4) vs. PER 1 vs. Recepción Real</strong>
-              <div class="sim-links">
-                <button type="button" class="apex-btn" (click)="exportarPerExcel()">Exportar .xlsx</button>
-                <a routerLink="/actas" class="apex-btn">Ir a Negociación P–C–A</a>
-              </div>
+              <button type="button" class="apex-btn" (click)="exportarPerExcel()">Exportar .xlsx</button>
             </div>
             <div class="apex-table-wrap sim-tbl-wrap">
               <table class="apex-table compact-tbl">
@@ -318,6 +341,8 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <th class="num">Tallos PER 1</th>
                     <th class="num">Real Cosechado</th>
                     <th class="num">% Cumpl. PER 4</th>
+                    <th class="num">% Cumpl. PER 1</th>
+                    <th class="num">Δ PER1 vs PER4</th>
                     <th>Banda 95–110%</th>
                     <th>Cierre</th>
                   </tr>
@@ -332,6 +357,8 @@ import { ToastService } from '../../shared/toast/toast.service';
                       <td class="num tabular-nums">{{ fmtInt(r.tallos_per1) }}</td>
                       <td class="num tabular-nums">{{ r.tallos_reales > 0 ? fmtInt(r.tallos_reales) : '-' }}</td>
                       <td class="num tabular-nums">{{ r.cumplimiento_per4_pct !== null ? fmtDec1(r.cumplimiento_per4_pct) + '%' : '-' }}</td>
+                      <td class="num tabular-nums">{{ r.cumplimiento_per1_pct !== null ? fmtDec1(r.cumplimiento_per1_pct) + '%' : '-' }}</td>
+                      <td class="num tabular-nums">{{ r.variacion_per_pp !== null && r.variacion_per_pp !== undefined ? (r.variacion_per_pp >= 0 ? '+' : '') + fmtDec1(r.variacion_per_pp) + ' pp' : '-' }}</td>
                       <td><app-status-badge [label]="r.diagnostico" [status]="r.status" /></td>
                       <td>
                         <app-status-badge
@@ -340,7 +367,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                       </td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="9" class="u-empty-cell">No hay snapshots PER 4 registrados todavía en esta finca.</td></tr>
+                    <tr><td colspan="11" class="u-empty-cell">No hay snapshots PER 4 registrados todavía en esta finca.</td></tr>
                   }
                 </tbody>
               </table>
@@ -355,14 +382,14 @@ import { ToastService } from '../../shared/toast/toast.service';
     :host { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
     .sim-page { display: flex; flex-direction: column; gap: 10px; flex: 1 1 0%; min-height: 0; }
     .sim-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
-    .sim-tabs, .sim-links { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .sim-tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .tramo-pill { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); color: var(--text-secondary); }
     .sim-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; align-items: stretch; flex: 1 1 0%; min-height: 0; }
     .sim-controls { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 100%; }
     .ctrl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; h3 { margin: 0; font-size: 13.5px; font-weight: 700; } }
     .mode-seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--border-subtle); border-radius: 7px; overflow: hidden; background: var(--bg-subtle); flex-shrink: 0; }
     .mode-seg button { border: 0; background: transparent; padding: 6px 4px; font-size: 10.5px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
-    .mode-seg button.active { background: var(--tp-brand-primary); color: var(--text-inverse); }
+    .mode-seg button.active { background: var(--tp-brand-primary); color: #ffffff; }
     .ctrl-fld {
       display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary);
       small { font-size: 11px; color: var(--text-muted); line-height: 1.3; }
@@ -422,6 +449,7 @@ export class SimuladorWhatIfComponent implements OnInit {
 
   arrBloque = '';
   arrVariedad = '';
+  arrSemSiembra = '';
   arrCamas = 0;
   arrSemana = '';
   arrSemResiembra = '';
@@ -470,6 +498,7 @@ export class SimuladorWhatIfComponent implements OnInit {
           pct_reemplazo: this.mvaPctReemplazo,
           bloque: this.arrBloque,
           variedad: this.arrVariedad,
+          semana_siembra: this.arrSemSiembra,
           camas_arranque: this.arrCamas,
           semana_arranque: this.arrSemana,
           semana_resiembra: this.arrSemResiembra,
@@ -489,6 +518,110 @@ export class SimuladorWhatIfComponent implements OnInit {
         this.loadingSim.set(false);
       }
     });
+    this.simular();
+  }
+
+  variedadesGrupo(): any[] {
+    const all: any[] = this.opciones()?.variedades || [];
+    const gc = (this.mvaGrupoColor || '').trim();
+    if (!gc || !gc.includes('·')) return all;
+    const [fl, col] = gc.split('·').map((x) => x.trim().toLowerCase());
+    return all.filter((v) => String(v.flor || '').trim().toLowerCase() === fl && String(v.color || '').trim().toLowerCase() === col);
+  }
+
+  variedadesSalientes(): { nombre: string; label: string }[] {
+    const parts: any[] = this.opciones()?.mva_participaciones || [];
+    const temp = (this.mvaTemporada || '').trim().toUpperCase();
+    const gc = (this.mvaGrupoColor || '').trim().toLowerCase();
+    const mvaMatches = parts.filter((p) =>
+      (!temp || String(p.temporada || '').toUpperCase() === temp) &&
+      (!gc || String(p.grupo_color || '').trim().toLowerCase() === gc),
+    );
+    if (mvaMatches.length > 0) {
+      return mvaMatches.map((p) => ({
+        nombre: p.variedad,
+        label: `${p.grupo_color} · ${p.participacion_pct}% en MVA`,
+      }));
+    }
+    return this.variedadesGrupo().map((v) => ({
+      nombre: v.nombre,
+      label: `${v.flor} · ${v.color} (${v.status})`,
+    }));
+  }
+
+  variedadesEntrantes(): any[] {
+    const sal = (this.mvaVarSaliente || '').trim().toLowerCase();
+    return this.variedadesGrupo().filter((v) => String(v.nombre || '').trim().toLowerCase() !== sal);
+  }
+
+  mvaParticipacionActual(): number | null {
+    const sal = (this.mvaVarSaliente || '').trim().toLowerCase();
+    if (!sal) return null;
+    const temp = (this.mvaTemporada || '').trim().toUpperCase();
+    const gc = (this.mvaGrupoColor || '').trim().toLowerCase();
+    const parts: any[] = this.opciones()?.mva_participaciones || [];
+    const hit = parts.find((p) =>
+      String(p.variedad || '').trim().toLowerCase() === sal &&
+      (!temp || String(p.temporada || '').toUpperCase() === temp) &&
+      (!gc || String(p.grupo_color || '').trim().toLowerCase() === gc),
+    );
+    return hit ? Number(hit.participacion_pct) : null;
+  }
+
+  onMvaContextChange(): void {
+    const validSal = this.variedadesSalientes().some(
+      (v) => v.nombre.toLowerCase() === (this.mvaVarSaliente || '').trim().toLowerCase(),
+    );
+    if (!validSal) {
+      this.mvaVarSaliente = '';
+      this.mvaPctReemplazo = 100;
+    } else {
+      const p = this.mvaParticipacionActual();
+      if (p !== null && p > 0) this.mvaPctReemplazo = p;
+    }
+    const validEnt = this.variedadesEntrantes().some(
+      (v) => String(v.nombre || '').toLowerCase() === (this.mvaVarEntrante || '').trim().toLowerCase(),
+    );
+    if (!validEnt) this.mvaVarEntrante = '';
+    this.simular();
+  }
+
+  onVarSalienteChange(): void {
+    const p = this.mvaParticipacionActual();
+    if (p !== null && p > 0) {
+      this.mvaPctReemplazo = p;
+    }
+    this.simular();
+  }
+
+  semanasSiembraFiltradas(): { semana: string; camas: number }[] {
+    const all: any[] = this.opciones()?.siembras_activas || [];
+    const blq = (this.arrBloque || '').trim().toLowerCase();
+    const vr = (this.arrVariedad || '').trim().toLowerCase();
+    const map = new Map<string, number>();
+    for (const s of all) {
+      if (blq && String(s.bloque || '').trim().toLowerCase() !== blq) continue;
+      if (vr && String(s.variedad || '').trim().toLowerCase() !== vr) continue;
+      const sem = String(s.semana_siembra || '').trim();
+      if (!sem) continue;
+      map.set(sem, (map.get(sem) || 0) + Number(s.camas || 0));
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([semana, camas]) => ({ semana, camas }));
+  }
+
+  onArrContextChange(): void {
+    const valid = this.semanasSiembraFiltradas().some((x) => x.semana === this.arrSemSiembra);
+    if (!valid) this.arrSemSiembra = '';
+    this.simular();
+  }
+
+  onArrSemSiembraChange(): void {
+    const hit = this.semanasSiembraFiltradas().find((x) => x.semana === this.arrSemSiembra);
+    if (hit && this.arrCamas <= 0) {
+      this.arrCamas = hit.camas;
+    }
     this.simular();
   }
 

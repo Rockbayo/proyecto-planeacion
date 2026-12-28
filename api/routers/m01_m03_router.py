@@ -1736,6 +1736,7 @@ def post_m03_whatif_simular(payload: dict = Body(default={}), db: Session = Depe
         pct_reemplazo=float(payload.get("pct_reemplazo") if payload.get("pct_reemplazo") is not None else 100.0),
         bloque=str(payload.get("bloque") or ""),
         variedad=str(payload.get("variedad") or ""),
+        semana_siembra=str(payload.get("semana_siembra") or ""),
         camas_arranque=float(payload.get("camas_arranque") or 0.0),
         semana_arranque=str(payload.get("semana_arranque") or ""),
         semana_resiembra=str(payload.get("semana_resiembra") or ""),

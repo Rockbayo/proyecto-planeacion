@@ -90,17 +90,62 @@ def obtener_opciones_whatif(db: Session) -> dict[str, Any]:
             "status": "Comercial" if bool(v.activo) else "BackUp",
         })
 
-    mva_rows = db.query(DistribucionMVA.temporada, DistribucionMVA.flor, DistribucionMVA.color).distinct().all()
+    mva_rows = db.query(
+        DistribucionMVA.temporada,
+        DistribucionMVA.flor,
+        DistribucionMVA.color,
+        DistribucionMVA.variedad_nombre,
+        DistribucionMVA.porcentaje,
+    ).all()
     temporadas = sorted({str(r[0]).strip() for r in mva_rows if r[0]}) or ["EVERYDAY"]
-    for _t, fl, col in mva_rows:
+    mva_participaciones = []
+    for t, fl, col, v_nom, pct in mva_rows:
         if fl and col:
-            grupos_set.add(f"{str(fl).strip()} · {str(col).strip()}")
+            gc = f"{str(fl).strip()} · {str(col).strip()}"
+            grupos_set.add(gc)
+            val_pct = float(pct or 0.0)
+            if v_nom and val_pct > 0:
+                pct_norm = round(val_pct * 100.0 if val_pct <= 1.0 else val_pct, 1)
+                mva_participaciones.append({
+                    "temporada": str(t or "EVERYDAY").strip().upper(),
+                    "grupo_color": gc,
+                    "variedad": str(v_nom).strip(),
+                    "participacion_pct": pct_norm,
+                })
 
     bloques = [
         str(b.bloque).strip()
         for b in db.query(CapacidadBloque).filter(CapacidadBloque.es_comercial == True).order_by(CapacidadBloque.bloque.asc()).all()
         if str(b.bloque or "").strip()
     ]
+
+    siembras_activas = []
+    try:
+        from app.models.models import Siembra, Ubicacion, EstadoSiembra
+        s_rows = (
+            db.query(Ubicacion.bloque, Variedad.nombre, Siembra.fecha_siembra, Siembra.ubicacion_id)
+            .join(Ubicacion, Ubicacion.id == Siembra.ubicacion_id)
+            .join(Variedad, Variedad.id == Siembra.variedad_id)
+            .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+            .all()
+        )
+        s_acc: dict[tuple[str, str, str], set] = {}
+        for blq, v_nom, f_siem, u_id in s_rows:
+            if not f_siem:
+                continue
+            iso = f_siem.isocalendar()
+            sem_s = f"{iso.year}{iso.week:02d}"
+            key = (str(blq or "").strip(), str(v_nom or "").strip(), sem_s)
+            s_acc.setdefault(key, set()).add(u_id)
+        for (blq, v_nom, sem_s), u_set in sorted(s_acc.items(), key=lambda x: (x[0][2], x[0][0], x[0][1])):
+            siembras_activas.append({
+                "bloque": blq,
+                "variedad": v_nom,
+                "semana_siembra": sem_s,
+                "camas": len(u_set),
+            })
+    except Exception:
+        pass
 
     return {
         "contexto_sede": {
@@ -113,7 +158,9 @@ def obtener_opciones_whatif(db: Session) -> dict[str, Any]:
         "temporadas": temporadas,
         "grupos_color": sorted(grupos_set),
         "variedades": variedades,
+        "mva_participaciones": mva_participaciones,
         "bloques": bloques,
+        "siembras_activas": siembras_activas,
     }
 
 
@@ -180,6 +227,7 @@ def ejecutar_simulacion_whatif(
     # Modo 3: Arranque Anticipado / Fitosanitario
     bloque: str = "",
     variedad: str = "",
+    semana_siembra: str = "",
     camas_arranque: float = 0.0,
     semana_arranque: str = "",
     semana_resiembra: str = "",
@@ -334,18 +382,41 @@ def ejecutar_simulacion_whatif(
     elif modo == "arranque_fitosanitario":
         c_arr = max(0.0, float(camas_arranque or 0.0))
         sem_arr_norm = str(semana_arranque or "").strip().upper().lstrip("S")
+        sem_siem_norm = str(semana_siembra or "").strip().upper().lstrip("S")
         sem_res_norm = str(semana_resiembra or "").strip().upper().lstrip("S")
+        f_orig = _lookup_variedad_fenologia(db, variedad, especies_activas)
         f_res = _lookup_variedad_fenologia(db, variedad_resiembra or variedad, especies_activas)
+        tallos_cama_orig = f_orig["tallos_cama"]
         tallos_cama = f_res["tallos_cama"]
-        recorte_semanal = c_arr * (tallos_cama / 3.0) if c_arr > 0 else 0.0
+
+        # Si hay semana de siembra, proyectamos la semana de cosecha afectada (siembra + ciclo)
+        sem_cosecha_afectada = ""
+        if sem_siem_norm and len(sem_siem_norm) == 6 and sem_siem_norm.isdigit():
+            try:
+                from app.services.enraizamiento.helpers import sumar_semanas_iso as _sum_sem_w
+                ciclo_orig_sem = max(4, int(round(f_orig["dias_ciclo"] / 7.0)))
+                sem_cosecha_afectada = _sum_sem_w(sem_siem_norm, ciclo_orig_sem)
+            except Exception:
+                sem_cosecha_afectada = ""
 
         arr_idx = next((i for i, s in enumerate(cols_ok) if str(s) >= sem_arr_norm), 0) if sem_arr_norm else 0
+        cos_idx = next((i for i, s in enumerate(cols_ok) if str(s) >= sem_cosecha_afectada), None) if sem_cosecha_afectada else None
         recorte_t1_tot = 0.0
-        for i in range(arr_idx, min(n, arr_idx + 3)):
-            if cols_ok[i] in sems_t1 or arr_idx == i:
-                cut = min(sim_ofertas[i], recorte_semanal)
-                sim_ofertas[i] = max(0.0, sim_ofertas[i] - cut)
-                recorte_t1_tot += cut
+        if cos_idx is not None and c_arr > 0:
+            tot_cut = c_arr * tallos_cama_orig
+            for offset, w in ((-1, 0.25), (0, 0.50), (1, 0.25)):
+                j = cos_idx + offset
+                if 0 <= j < n and (not sem_arr_norm or j >= arr_idx):
+                    cut = min(sim_ofertas[j], tot_cut * w)
+                    sim_ofertas[j] = max(0.0, sim_ofertas[j] - cut)
+                    recorte_t1_tot += cut
+        else:
+            recorte_semanal = c_arr * (tallos_cama_orig / 3.0) if c_arr > 0 else 0.0
+            for i in range(arr_idx, min(n, arr_idx + 3)):
+                if cols_ok[i] in sems_t1 or arr_idx == i:
+                    cut = min(sim_ofertas[i], recorte_semanal)
+                    sim_ofertas[i] = max(0.0, sim_ofertas[i] - cut)
+                    recorte_t1_tot += cut
 
         recup_tot = 0.0
         sem_pico_recup = None
@@ -367,6 +438,8 @@ def ejecutar_simulacion_whatif(
         arranque_resumen = {
             "bloque": bloque or "TODOS",
             "variedad": variedad or "TODAS",
+            "semana_siembra": f"S{sem_siem_norm}" if sem_siem_norm else None,
+            "semana_cosecha_afectada": f"S{sem_cosecha_afectada}" if sem_cosecha_afectada else None,
             "camas_arranque": round(c_arr, 1),
             "semana_arranque": f"S{cols_ok[arr_idx]}" if cols_ok else "",
             "recorte_t1_tallos": round(recorte_t1_tot, 0),
@@ -580,6 +653,8 @@ def obtener_auditoria_per_banda(db: Session, limite: int = 24) -> dict[str, Any]
         p1 = round(float(t1 or 0.0), 0)
         real_v = round(float(reales_map.get(sem_lbl, 0.0)), 0)
         ratio_per4 = round((real_v * 100.0 / p4), 1) if (p4 > 0 and real_v > 0) else None
+        ratio_per1 = round((real_v * 100.0 / p1), 1) if (p1 > 0 and real_v > 0) else None
+        var_per_pp = round(ratio_per1 - ratio_per4, 1) if (ratio_per1 is not None and ratio_per4 is not None) else None
         in_band = bool(ratio_per4 is not None and 95.0 <= ratio_per4 <= 110.0)
         if ratio_per4 is not None:
             con_real += 1
@@ -598,6 +673,8 @@ def obtener_auditoria_per_banda(db: Session, limite: int = 24) -> dict[str, Any]
             "tallos_per1": p1,
             "tallos_reales": real_v,
             "cumplimiento_per4_pct": ratio_per4,
+            "cumplimiento_per1_pct": ratio_per1,
+            "variacion_per_pp": var_per_pp,
             "en_banda_95_110": in_band,
             "estado_cierre": est_norm,
             "diagnostico": meta["diagnostico"] if ratio_per4 is not None else "Pendiente cosecha",
@@ -624,7 +701,8 @@ def exportar_per_auditoria_excel(db: Session, limite: int = 24) -> bytes:
     data = obtener_auditoria_per_banda(db, limite=limite)
     df_reg = pd.DataFrame(data.get("registros") or [], columns=[
         "semana_objetivo", "corte_per4", "tallos_per4", "corte_per1", "tallos_per1",
-        "tallos_reales", "cumplimiento_per4_pct", "en_banda_95_110", "diagnostico", "estado_cierre",
+        "tallos_reales", "cumplimiento_per4_pct", "cumplimiento_per1_pct", "variacion_per_pp",
+        "en_banda_95_110", "diagnostico", "estado_cierre",
     ])
     df_kpi = pd.DataFrame([data.get("kpis") or {}])
     buf = io.BytesIO()

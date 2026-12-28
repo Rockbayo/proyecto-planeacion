@@ -39,5 +39,11 @@ Permite simular el reemplazo parcial o total de una variedad cuando Propagación
 
 ### Modo 3: Arranque Anticipado / Fitosanitario en Campo
 Permite simular decisiones de choque en invernadero:
-- **Entradas:** `Bloque` (o `Variedad`), `Cantidad de camas`, `Semana de arranque` y opcionalmente `Semana de resiembra` + `Variedad nueva`.
-- **Salidas S&OP:** caída inmediata en `T1 Campo` a partir de la semana de arranque y desplazamiento/recuperación del pico si se programa resiembra anticipada.
+- **Entradas:** `Bloque` (o `Variedad`), `Semana de Siembra` y **selección de camas específicas** (ej. camas `1–4` del `Bloque 01` leyendo su siembra activa real: variedad, plantas y fecha), `Semana de arranque` y opcionalmente `Semana de resiembra` + `Variedad nueva`.
+- **Salidas S&OP:** caída exacta en las semanas futuras donde iba a cosechar esa siembra específica, camas liberadas y recuperación/nuevo pico si se programa resiembra.
+
+### Modo 4 / Mejoras Adicionales Levantadas
+1. **Demanda / Meta vs. Capacidad Instalada (reemplaza "Ajuste de Camas %"):**
+   - En lugar de simular más camas de las que caben físicamente en la finca, simular **Variación de Demanda / Meta de Producción (`-30%` a `+50%`)** y calcular **camas requeridas y `% Ocupación vs. Capacidad Instalada`**, alertando cuando el escenario exceda el `100%` de capacidad instalada.
+2. **No Siembra / Descarte de Material Pedido (Tramo 2):**
+   - Simular qué ocurre en la oferta futura si no se realiza una siembra de material ya pedido o en enraizamiento (seleccionando semana de pedido/siembra, variedad y camas/esquejes), mostrando el impacto exacto en las semanas de cosecha correspondientes y las camas que quedarían libres.
