@@ -198,8 +198,11 @@ import { ToastService } from '../../shared/toast/toast.service';
                   </button>
                 }
               </div>
-              <input class="apex-input" style="width: 78px;" placeholder="Nave (ej. 1)" aria-label="Número de nave para dar de baja" [(ngModel)]="naveBajaInput" />
-              <button type="button" class="apex-btn" [disabled]="!bloqueFiltro() || !naveBajaInput.trim() || mutSaving()" (click)="darBajaNave()">Baja Nave</button>
+              <input class="apex-input" style="width: 90px;" placeholder="Nave (ej. 1)" aria-label="Filtrar o dar de baja por número de nave" [ngModel]="naveFiltro()" (ngModelChange)="naveFiltro.set($event)" />
+              @if (bloqueFiltro() || naveFiltro()) {
+                <button type="button" class="filter-clear-pill" title="Limpiar filtros" aria-label="Limpiar filtros" (click)="limpiarFiltrosCatalogo()">✕</button>
+              }
+              <button type="button" class="apex-btn" [disabled]="!bloqueFiltro() || !naveFiltro().trim() || mutSaving()" (click)="darBajaNave()">Baja Nave</button>
               <button type="button" class="apex-btn" [disabled]="!catalogoFiltrado().length" (click)="exportCsv()">Exportar CSV</button>
             </div>
           </div>
@@ -799,7 +802,15 @@ export class CapacidadOcupacionComponent implements OnInit {
   readonly catalogoFiltrado = computed(() => {
     const rows = this.data()?.catalogo_camas || [];
     const b = this.bloqueFiltro();
-    return b ? rows.filter((c: any) => String(c['Bloque']) === b) : rows;
+    const nf = this.naveFiltro().trim().replace(/^0+/, '');
+    return rows.filter((c: any) => {
+      if (b && String(c['Bloque']) !== b) return false;
+      if (nf) {
+        const nav = String(c['Nave'] ?? '').trim().replace(/^0+/, '');
+        if (nav !== nf) return false;
+      }
+      return true;
+    });
   });
 
   constructor() {
@@ -875,7 +886,12 @@ export class CapacidadOcupacionComponent implements OnInit {
     this.bloqueFiltro.set(b);
   }
 
-  naveBajaInput = '';
+  readonly naveFiltro = signal('');
+
+  limpiarFiltrosCatalogo(): void {
+    this.bloqueFiltro.set('');
+    this.naveFiltro.set('');
+  }
 
   private semanaActualSrv(): string {
     return this.data()?.semana_actual || '';
@@ -883,14 +899,14 @@ export class CapacidadOcupacionComponent implements OnInit {
 
   darBajaNave(): void {
     const b = this.bloqueFiltro();
-    const n = this.naveBajaInput.trim();
+    const n = this.naveFiltro().trim();
     if (!b || !n || this.mutSaving()) return;
     this.mutSaving.set(true);
     this.mutErr.set(null);
     this.api.marcarNaveBaja(b, n, this.semanaActualSrv()).subscribe({
       next: () => {
         this.mutSaving.set(false);
-        this.naveBajaInput = '';
+        this.naveFiltro.set('');
         this.cargarOcupacion();
       },
       error: (err) => {
