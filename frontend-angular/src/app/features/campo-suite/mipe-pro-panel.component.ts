@@ -973,18 +973,22 @@ export class MipeProPanelComponent implements OnInit {
         </tr>`
       )
     ).join('');
+    const fz = Math.max(8, +(10.5 * (esc / 100)).toFixed(1));
     win.document.write(`<html><head><title>${titulo}</title><style>
-      @page { size: letter landscape; margin: 8mm; }
-      body { font-family: Arial, sans-serif; padding: 12px; color: #111827; zoom: ${esc}%; }
-      .hdr { display:grid; grid-template-columns: repeat(4, 1fr); gap:6px 14px; background:#fef9c3; border:1px solid #ca8a04; border-radius:6px; padding:8px 12px; font-size:11.5px; margin-bottom:10px; }
-      table { border-collapse: collapse; width: 100%; font-size: 11px; }
-      th, td { border: 1px solid #9ca3af; padding: 4px 6px; vertical-align: middle; }
-      thead th { background: #1b4332; color: #fff; font-size: 10.5px; }
-      .blank-col { min-width: 34px; background: #f9fafb; }
-      .signs { display:grid; grid-template-columns: repeat(3, 1fr); gap:24px; margin-top:24px; font-size:11.5px; }
-      .sign-box { border-top:1px solid #374151; padding-top:5px; text-align:center; }
+      @page { size: letter landscape; margin: 4mm; }
+      body { margin: 0; padding: 0; font-family: Arial, sans-serif; color: #111827; }
+      h2 { margin: 0 0 4px; font-size: 13px; color: #1b4332; }
+      .hdr { display:grid; grid-template-columns: repeat(4, 1fr); gap:2px 10px; background:#fef9c3; border:1px solid #ca8a04; border-radius:4px; padding:4px 8px; font-size:9.5px; margin-bottom:5px; }
+      table { border-collapse: collapse; width: 100%; font-size: ${fz}px; }
+      thead { display: table-header-group; }
+      tr { page-break-inside: avoid; }
+      th, td { border: 1px solid #9ca3af; padding: 2px 4px; vertical-align: middle; line-height: 1.2; }
+      thead th { background: #1b4332; color: #fff; font-size: ${fz}px; }
+      .blank-col { min-width: 26px; background: #f9fafb; }
+      .signs { display:grid; grid-template-columns: repeat(3, 1fr); gap:18px; margin-top:14px; font-size:10px; page-break-inside: avoid; }
+      .sign-box { border-top:1px solid #374151; padding-top:4px; text-align:center; }
     </style></head><body>
-      <h2 style="margin:0 0 6px;color:#1b4332;">${titulo} · Finca ${this.api.sedeId()}</h2>
+      <h2>${titulo} · Finca ${this.api.sedeId()}</h2>
       <div class="hdr">
         <div><b>Semana:</b> ${fi.yyww} (${fi.dia})</div>
         <div><b>Cultivo:</b> ${this.reportCfg.cultivo || 'Crisantemo'}</div>
@@ -1105,7 +1109,7 @@ export class MipeProPanelComponent implements OnInit {
       </tr>`;
     }).join('');
     const semTxt = this.semanaAlmacen ? ` · Semana ${this.semanaAlmacen}` : '';
-    win.document.write(`<html><head><title>Orden de Almacén MIPE</title></head><body style="font-family:Arial,sans-serif;padding:22px;color:#111827;">
+    win.document.write(`<html><head><title>Orden de Almacén MIPE</title><style>@page{size:letter landscape;margin:5mm;}body{margin:0;padding:0;font-family:Arial,sans-serif;color:#111827;}thead{display:table-header-group;}tr{page-break-inside:avoid;}</style></head><body>
       <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1b4332;padding-bottom:8px;margin-bottom:14px;">
         <div>
           <h2 style="margin:0;color:#1b4332;">Orden Consolidada de Almacén · MIPE</h2>
@@ -1248,7 +1252,7 @@ export class MipeProPanelComponent implements OnInit {
         ${items}
       </div>`;
     }).join('');
-    win.document.write(`<html><head><title>Calendario MIPE</title><style>@page{size:letter landscape;margin:8mm;} body{font-family:Arial,sans-serif;}</style></head><body>
+    win.document.write(`<html><head><title>Calendario MIPE</title><style>@page{size:letter landscape;margin:4mm;} body{margin:0;padding:0;font-family:Arial,sans-serif;}</style></head><body>
       <h2 style="margin:0 0 8px;color:#1b4332;">Calendario de Aspersión MIPE · Finca ${this.api.sedeId()} (${this.calModo().toUpperCase()})</h2>
       <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">${cards}</div>
     </body></html>`);
