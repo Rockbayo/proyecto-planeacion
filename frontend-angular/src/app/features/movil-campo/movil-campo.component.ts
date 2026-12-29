@@ -110,7 +110,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             </button>
           </section>
         } @else if (tab() === 'mipe') {
-          <section class="apex-card mv-card">
+          <section class="apex-card mv-card mv-card-fixed">
             <div class="mv-card-head">
               <h3>Órdenes MIPE Programadas ({{ ordenesMipeFiltradas().length }})</h3>
               <button type="button" class="apex-btn" (click)="cargarMipe()">Actualizar</button>
@@ -148,8 +148,8 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <div class="mv-order">
                   <div>
                     <strong>Bloque {{ o.bloque }} · {{ tituloOrdenMipe(o) }}</strong>
-                    <p>{{ o.fecha_programada }} {{ o.hora_programada || '' }} · {{ o.objetivo_plaga || 'Control fitosanitario' }}</p>
-                    <small>Reentrada segura: <b>{{ o.periodo_reentrada_h || 0 }}h</b> · FRAC/IRAC: {{ o.frac_irac || '—' }}</small>
+                    <p>{{ o.fecha_programada }} {{ o.hora_programada || '' }} · {{ plagaOrdenMipe(o) }}</p>
+                    <small>Reentrada segura: <b>{{ o.periodo_reentrada_h || 0 }}h</b> · FRAC/IRAC: {{ fracOrdenMipe(o) }}</small>
                   </div>
                   <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="marcarAplicada(o.id)">
                     Marcar APLICADA
@@ -235,18 +235,19 @@ import { ToastService } from '../../shared/toast/toast.service';
     </div>
   `,
   styles: [`
-    :host { display: block; min-height: 100dvh; background: var(--bg-app); color: var(--text-main); }
-    .mv-shell { width: 100%; max-width: 960px; margin: 0 auto; padding: 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; min-height: 100dvh; }
+    :host { display: block; height: 100dvh; overflow: hidden; background: var(--bg-app); color: var(--text-main); }
+    .mv-shell { width: 100%; max-width: 960px; margin: 0 auto; padding: 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; height: 100dvh; overflow: hidden; }
     .mv-shell > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
     .mv-header {
+      flex-shrink: 0;
       display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
       padding: 10px 12px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border-subtle); box-sizing: border-box;
     }
     .mv-brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; strong { font-size: 15px; } }
     .mv-sub { font-size: 11px; color: var(--text-muted); word-break: break-word; }
     .mv-head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .mv-sync-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; font-size: 12px; }
-    .mv-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .mv-sync-bar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; font-size: 12px; }
+    .mv-tabs { flex-shrink: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
     .mv-tabs.cols-1 { grid-template-columns: 1fr; }
     .mv-tabs.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .mv-tabs.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -260,9 +261,10 @@ import { ToastService } from '../../shared/toast/toast.service';
       color: var(--btn-primary-fg, #ffffff);
       border-color: var(--btn-primary-border, var(--tp-brand-primary));
     }
-    .mv-body { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-    .mv-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-width: 0; width: 100%; box-sizing: border-box; }
-    .mv-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; min-width: 0; overflow-wrap: anywhere; } }
+    .mv-body { flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow: hidden; }
+    .mv-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-width: 0; width: 100%; box-sizing: border-box; flex: 1 1 0%; min-height: 0; overflow-y: auto; }
+    .mv-card.mv-card-fixed { overflow: hidden; }
+    .mv-card-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; min-width: 0; overflow-wrap: anywhere; } }
     .mv-qr-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; input { flex: 1 1 140px; min-width: 0; width: 100%; height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12.5px; box-sizing: border-box; } }
     .mv-video { width: 100%; max-height: 220px; border-radius: 8px; background: var(--bg-subtle); object-fit: cover; }
     .mv-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -273,6 +275,7 @@ import { ToastService } from '../../shared/toast/toast.service';
     }
     .mv-submit { height: 42px; font-size: 13.5px; font-weight: 700; width: 100%; }
     .mv-mipe-filters {
+      flex-shrink: 0;
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
       select, input {
         width: 100%; min-width: 0; box-sizing: border-box; height: 34px; padding: 0 8px;
@@ -280,7 +283,7 @@ import { ToastService } from '../../shared/toast/toast.service';
       }
       input[type="text"] { grid-column: 1 / -1; }
     }
-    .mv-list { display: flex; flex-direction: column; gap: 8px; }
+    .mv-list { flex: 1 1 0%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
     .mv-order {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       padding: 10px; border-radius: 8px; border: 1px solid var(--border-subtle); background: var(--bg-surface);
@@ -374,6 +377,18 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     const obj = String(o?.objetivo_plaga || '').trim();
     if (obj && obj.toUpperCase() !== 'DESCONOCIDO') return `Control ${obj}`;
     return o?.mezcla_id ? `Mezcla #${o.mezcla_id}` : 'Aplicación MIPE';
+  }
+
+  plagaOrdenMipe(o: any): string {
+    const txt = String(o?.objetivo_plaga || '').trim();
+    if (!txt || txt.toUpperCase() === 'DESCONOCIDO') return 'Preventivo / General';
+    return txt;
+  }
+
+  fracOrdenMipe(o: any): string {
+    const txt = String(o?.frac_irac || '').trim();
+    if (!txt || txt.toUpperCase() === 'DESCONOCIDO') return '—';
+    return txt;
   }
 
   limpiarFiltrosMipe(): void {
