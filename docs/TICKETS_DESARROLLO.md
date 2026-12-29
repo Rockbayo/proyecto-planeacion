@@ -353,7 +353,7 @@ Traer desde `origin/staging/terraplan` (`5021462..3670c98`) toda la lógica func
 
 ## `[FD-ALTA-01]` Alta completa e ingesta de la nueva finca `FD` (`Alstroemeria`) desde `Pronosticador_AL.xlsx`
 
-- **Estado:** `Rechazado en Auditoría (Falta registrar FD en sedes_config maestro)`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Referencia técnica:** `docs/ANALISIS_PRONOSTICADOR_AL_FD.md`
 - **Insumo fuente:** `origin/deploy/regional-planning:data/seeds/Pronosticador_AL.xlsx`
