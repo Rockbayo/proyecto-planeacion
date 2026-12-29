@@ -221,7 +221,7 @@ está aplicando también a `<div class="global-err-banner" role="alert">`, hijo 
 
 ## `[CAM-POS-01]` Recorte total de tabla en `Plano de Siembras Vivo (Cama a Cama)` (`/plano-poscosecha`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Crítica (P1)`
 - **Módulo:** `Operación & Campo → Siembras & Poscosecha` (`frontend-angular/src/app/features/plano-poscosecha/plano-poscosecha.component.ts`).
 
@@ -240,7 +240,7 @@ Aplicar la misma estructura flex de `Camas Piloto (Sorteo WAPE)` (`.pp-fill-card
 
 ## `[CAM-ENR-01]` Desborde de `3px` sobre footer en `Enraizamiento → Histórico y Trazabilidad` (`/enraizamiento`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media (P2)`
 - **Módulo:** `Operación & Campo → Enraizamiento` (`frontend-angular/src/app/features/enraizamiento/enraizamiento.component.ts`).
 
@@ -258,7 +258,7 @@ Ajustar el contenedor flex de `Histórico y Trazabilidad` (`flex: 1 1 0%; min-he
 
 ## `[MOV-UX-01]` Filtro rápido por bloque/fecha y limpieza de `DESCONOCIDO` en `/movil → Órdenes MIPE`
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Baja (P3)`
 - **Módulo:** `Operación & Campo → App Móvil (Campo)` (`frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`).
 
