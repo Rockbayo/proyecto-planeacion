@@ -272,3 +272,26 @@ En `/movil` → `Órdenes MIPE` se renderizan >40 tarjetas en scroll vertical si
 ### Criterios de aceptación
 - [ ] Filtrado instantáneo por bloque/fecha/producto en `/movil → Órdenes MIPE` (compatible con modo offline).
 - [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+
+---
+
+## `[MOV-UX-02]` Cabecera y filtros fijos con scroll exclusivo en la lista de `/movil` (móvil y escritorio)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media (P2)`
+- **Módulo:** `Operación & Campo → App Móvil (Campo)` (`frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`).
+
+### Problema observado
+En `/movil → Órdenes MIPE`, toda la pantalla crece verticalmente (`~4251px`), provocando desbordamiento general y haciendo que al hacer scroll se pierdan de vista la cabecera (`TerraPlan Móvil`), las pestañas y los filtros (`Bloque`, `Fecha`, `Buscar`). Además, aparecen tarjetas con subtítulo `DESCONOCIDO` en registros sin plaga asignada.
+
+### Solución esperada
+1. **Layout Flex Viewport-Locked en `.mv-shell`:** fijar `height: 100dvh; display: flex; flex-direction: column; overflow: hidden;` (con `padding: 12px;`) manteniendo fijos arriba el header, las pestañas de la app móvil y los controles de filtro.
+2. **Scroll exclusivo en la lista:** aplicar `flex: 1 1 0%; min-height: 0; overflow-y: auto;` al contenedor de tarjetas de resultados (`.mv-card` / lista de órdenes) en las 4 pestañas de `/movil`, logrando `docHasVScroll === false` y margen inferior uniforme de `12px`.
+3. **Limpieza visual de `DESCONOCIDO`:** reemplazar `DESCONOCIDO` en el subtítulo de plaga por `Preventivo / General` cuando no haya plaga específica.
+
+### Criterios de aceptación
+- [ ] Al scrollear las órdenes MIPE (tanto en móvil como en escritorio), el header, las pestañas y los filtros permanecen siempre visibles arriba.
+- [ ] `docHasVScroll === false` en `/movil` con margen inferior limpio de `12px`.
+- [ ] Ninguna tarjeta muestra el literal `DESCONOCIDO`.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
