@@ -697,7 +697,7 @@ En `Editar Ciclo` de `/movil` (`movil-campo.component.ts`), cuando una cama prov
 
 ## `[PIL-FIL-01]` Filtro Estricto de Ventana Accionable en Plano Piloto (Sin Relleno de Camas en `Crecimiento`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `api/routers/m01_m03_router.py` (`_generar_plano_camas_piloto`), `tests/test_pil_sync_plano_oficial.py`
 
