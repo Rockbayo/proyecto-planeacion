@@ -144,9 +144,10 @@ def post_campo_captura_movil(payload: dict = Body(...), db: Session = Depends(ge
 def get_campo_piloto_ciclos(
     estado: str = Query("Activo"),
     q: str = Query(""),
+    origen: str = Query(""),
     db: Session = Depends(get_db),
 ):
-    return _clean_val(listar_ciclos_piloto_movil(db, sede_id=get_active_sede_id(), estado=estado, q=q))
+    return _clean_val(listar_ciclos_piloto_movil(db, sede_id=get_active_sede_id(), estado=estado, q=q, origen=origen))
 
 
 @router.post("/api/campo/piloto/ciclos")

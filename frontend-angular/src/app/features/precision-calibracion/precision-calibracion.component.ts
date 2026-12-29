@@ -340,13 +340,16 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               <h3>Previsualización — Plano de Camas Piloto ({{ fmtSem(pl.semana_iso) }})</h3>
               <p>
                 {{ pl.bloque_filtro ? ('Bloque ' + pl.bloque_filtro) : ('Bloques ' + (pl.bloques_aptos || []).join(', ')) }}
-                · <strong>{{ pl.total_camas }} camas</strong>
-                · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (&times;2 Top 5 WAPE, &times;1 resto)
+                · <strong>{{ pl.total_camas }} camas</strong> (máx {{ pl.max_camas_activas || 24 }} · {{ pl.max_camas_bloque || 8 }}/bloque)
+                · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }}
               </p>
             </div>
             <div class="yoy-tools">
+              <button type="button" class="apex-btn primary" [disabled]="publicandoMovil()" (click)="publicarPlanoAMovil()">
+                {{ publicandoMovil() ? 'Publicando...' : 'Publicar a /movil' }}
+              </button>
               <button type="button" class="apex-btn" (click)="imprimirPlano()">Imprimir</button>
-              <button type="button" class="apex-btn primary" (click)="descargarPlano()">Descargar Excel</button>
+              <button type="button" class="apex-btn" (click)="descargarPlano()">Descargar Excel</button>
               <button type="button" class="apex-btn" (click)="planoPreview.set(false)">Cerrar</button>
             </div>
           </div>
@@ -526,6 +529,7 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly planoErr = signal<string | null>(null);
   readonly uploadMsg = signal('');
   readonly calLoading = signal(false);
+  readonly publicandoMovil = signal(false);
   readonly florYoy = signal('');
   readonly tab = signal<'calibracion' | 'foco' | 'per'>('calibracion');
   readonly loadingPer = signal(false);
@@ -913,6 +917,22 @@ export class PrecisionCalibracionComponent implements OnInit {
         const msg = err?.error?.detail || 'Error al procesar archivo Excel';
         this.uploadMsg.set(msg);
         this.toast.error(msg);
+      },
+    });
+  }
+
+  publicarPlanoAMovil(): void {
+    const items = this.planoPiloto()?.items || [];
+    if (!items.length || this.publicandoMovil()) return;
+    this.publicandoMovil.set(true);
+    this.api.publicarPlanoPilotoMovil(items).subscribe({
+      next: (r) => {
+        this.publicandoMovil.set(false);
+        this.toast.success(`Publicado a /movil: ${r?.creados ?? 0} nuevas, ${r?.omitidos ?? 0} ya activas`);
+      },
+      error: (err) => {
+        this.publicandoMovil.set(false);
+        this.toast.error(err?.error?.detail || 'No se pudo publicar el plano a /movil');
       },
     });
   }

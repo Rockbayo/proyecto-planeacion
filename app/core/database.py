@@ -167,6 +167,16 @@ def _ensure_sede_schema(target_engine) -> None:
                 conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN temp_base_gdd FLOAT NOT NULL DEFAULT 10.0;"))
             if cols_esp and "pct_fase_vegetativa" not in cols_esp:
                 conn.execute(text("ALTER TABLE especies_cultivo_config ADD COLUMN pct_fase_vegetativa FLOAT NOT NULL DEFAULT 0.62;"))
+            res_gob = conn.execute(text("PRAGMA table_info(operacion_gobernanza_config);")).fetchall()
+            cols_gob = [r[1] for r in res_gob]
+            if cols_gob and "piloto_max_camas_activas" not in cols_gob:
+                conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN piloto_max_camas_activas INTEGER NOT NULL DEFAULT 24;"))
+            if cols_gob and "piloto_max_camas_bloque" not in cols_gob:
+                conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN piloto_max_camas_bloque INTEGER NOT NULL DEFAULT 8;"))
+            if cols_gob and "piloto_pct_ocupacion_min_bloque" not in cols_gob:
+                conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN piloto_pct_ocupacion_min_bloque FLOAT NOT NULL DEFAULT 90.0;"))
+            if cols_gob and "piloto_dias_separacion_bloques" not in cols_gob:
+                conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN piloto_dias_separacion_bloques INTEGER NOT NULL DEFAULT 21;"))
     except Exception as exc:
         logger.warning(f"Aviso migrando sedes_config: {exc}")
     init_phase3_tables(target_engine)
