@@ -560,6 +560,7 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
     .topbar-title { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -0.015em; color: var(--text-primary); }
     .topbar-sep { color: var(--text-muted); font-size: 12px; }
     .topbar-sub { margin: 0; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
+    .global-err-banner { flex: 0 0 auto; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
     .apex-canvas { padding: 12px 16px; min-width: 0; min-height: 0; flex: 1 1 0%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
     @media (min-width: 1120px) { .apex-canvas { overflow: hidden; } }
     .brand-watermark {

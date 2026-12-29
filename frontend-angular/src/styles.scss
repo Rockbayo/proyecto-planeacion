@@ -476,7 +476,7 @@ input[type="number"].apex-cell-input,
   flex-shrink: 0;
 }
 @media (min-width: 1120px) {
-  .apex-canvas > *:not(router-outlet) {
+  .apex-canvas > *:not(router-outlet):not(.global-err-banner) {
     display: flex;
     flex-direction: column;
     flex: 1 1 0%;
