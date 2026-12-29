@@ -92,3 +92,15 @@ def test_seed_finca_fd_aislado_y_capacidad_698(tmp_path: Path):
         fd_entry = next((s for s in sedes if s.get("codigo") == "FD"), None)
         assert fd_entry is not None, f"FD no devuelta por /api/sedes: {sedes}"
         assert fd_entry["tipo_cultivo"] == "perenne"
+
+    # FD-OFE-01: verificar que generar_forecast_3_tramos(fd_db) proyecta oferta continua > 0
+    from app.services.mva_service import _CACHE_FORECAST_3_TRAMOS, generar_forecast_3_tramos
+    _CACHE_FORECAST_3_TRAMOS.clear()
+    with SessFD() as fd_db:
+        df_fc = generar_forecast_3_tramos(fd_db, horizonte_semanas=52)
+        assert not df_fc.empty
+        sem_cols = [c for c in df_fc.columns if str(c).isdigit()]
+        assert len(sem_cols) >= 52
+        for col in sem_cols[:14]:
+            assert float(df_fc[col].sum()) > 0
+        assert float(df_fc[sem_cols[-1]].sum()) > 0

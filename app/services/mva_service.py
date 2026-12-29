@@ -993,8 +993,16 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         for v in variedades_db
     }
 
-    # 1. Base Suelo (Camas físicas activas en suelo con desplazamiento continuo GDD)
+    # 1. Base Suelo (Camas físicas activas en suelo con desplazamiento continuo GDD;
+    #    para especies perennes como Alstroemeria, proyección continua semanal en todo el horizonte)
     from sqlalchemy.orm import joinedload
+    from app.models.config_models import EspecieCultivoConfig, SedeConfig
+    _esp_rows = db.query(EspecieCultivoConfig).filter(EspecieCultivoConfig.activa == True).all()
+    _esp_map = {str(e.nombre or "").strip().lower(): e for e in _esp_rows}
+    _sede_cfg = db.query(SedeConfig).first()
+    _sede_tipo_ciclo = str(getattr(_sede_cfg, "tipo_cultivo", "ciclo_corto") or "ciclo_corto").strip().lower()
+    _meta_anual_m2 = float(getattr(_sede_cfg, "meta_tallos_m2_anual", None) or 0.0)
+
     siembras = (
         db.query(Siembra)
         .options(joinedload(Siembra.variedad), joinedload(Siembra.ubicacion))
@@ -1002,6 +1010,51 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         .all()
     )
     rec_suelo = []
+    perennial_vars: set[str] = set()
+    _perenne_avg_sem_by_var: dict[str, float] = {}
+    _perenne_area_by_var: dict[str, float] = {}
+
+    has_perenne = _sede_tipo_ciclo == "perenne" or any(
+        str(getattr(_esp_map.get(str(getattr(s.variedad, "flor", "") or "").strip().lower()), "tipo_ciclo", "") or "").strip().lower() == "perenne"
+        for s in siembras if s.variedad
+    )
+    if has_perenne:
+        from sqlalchemy import text as _sqlt
+        bloques_activos = sorted({str(s.ubicacion.bloque).strip() for s in siembras if s.ubicacion and s.ubicacion.bloque})
+        for s in siembras:
+            if not s.variedad:
+                continue
+            vn_k = normalizar_nombre_variedad(s.variedad.nombre)
+            _perenne_area_by_var[vn_k] = _perenne_area_by_var.get(vn_k, 0.0) + float(s.area_m2 or 0.0)
+        try:
+            sems_rec = [
+                r[0]
+                for r in db.execute(_sqlt(
+                    "SELECT DISTINCT semana_iso FROM recepcion_diaria_poscosecha "
+                    "WHERE tallos > 0 ORDER BY semana_iso DESC LIMIT 26"
+                )).fetchall()
+                if r[0]
+            ]
+            if sems_rec:
+                min_sem_rec = min(sems_rec)
+                rec_agg = db.execute(_sqlt(
+                    "SELECT variedad, semana_iso, bloque, SUM(COALESCE(tallos, 0)) AS tot "
+                    "FROM recepcion_diaria_poscosecha "
+                    "WHERE semana_iso >= :min_sem AND tallos > 0 "
+                    "GROUP BY variedad, semana_iso, bloque"
+                ), {"min_sem": min_sem_rec}).fetchall()
+                var_sem_sum: dict[str, dict[str, float]] = {}
+                blq_set = set(bloques_activos)
+                for v_r, s_r, b_r, tot_r in rec_agg:
+                    if blq_set and str(b_r or "").strip() not in blq_set:
+                        continue
+                    vn_k = normalizar_nombre_variedad(str(v_r or ""))
+                    var_sem_sum.setdefault(vn_k, {})[str(s_r)] = var_sem_sum.get(vn_k, {}).get(str(s_r), 0.0) + float(tot_r or 0.0)
+                for vn_k, s_dict in var_sem_sum.items():
+                    if s_dict:
+                        _perenne_avg_sem_by_var[vn_k] = sum(s_dict.values()) / float(len(s_dict))
+        except Exception:
+            pass
 
     gdd_cat = None
     clima_pack = None
@@ -1026,10 +1079,34 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
         var = s.variedad
         if not var or not s.fecha_siembra:
             continue
+        _esp_obj = _esp_map.get(str(getattr(var, "flor", "") or "").strip().lower())
+        _tipo_ciclo_esp = str(getattr(_esp_obj, "tipo_ciclo", _sede_tipo_ciclo) or _sede_tipo_ciclo).strip().lower()
         v_dyn = curvas_dinamicas.get(var.nombre, {})
         dia_ini = v_dyn.get('dia_inicio', var.dia_inicio or 0)
         curvas = [v_dyn.get(f'c{i}', 0.0) for i in range(1, 16)]
         f_ini = s.fecha_siembra + timedelta(days=dia_ini)
+
+        if _tipo_ciclo_esp == "perenne":
+            vn_k = normalizar_nombre_variedad(var.nombre)
+            perennial_vars.add(vn_k)
+            sem_ini_cosecha = isocalendar_to_string(f_ini)
+            avg_v = _perenne_avg_sem_by_var.get(vn_k, 0.0)
+            tot_area_v = _perenne_area_by_var.get(vn_k, 0.0)
+            if avg_v > 0 and tot_area_v > 0 and float(s.area_m2 or 0.0) > 0:
+                tallos_sem = avg_v * (float(s.area_m2) / tot_area_v)
+            elif _meta_anual_m2 > 0 and float(s.area_m2 or 0.0) > 0:
+                tallos_sem = float(s.area_m2) * (_meta_anual_m2 / 52.0)
+            else:
+                active_pcts = [float(p) for p in curvas if p and p > 0]
+                tallos_sem = (float(s.plantas_sembradas or 0) * sum(active_pcts) / max(1, len(active_pcts))) if active_pcts else 0.0
+            if tallos_sem > 0:
+                for sem_fut in semanas_futuras:
+                    if sem_fut >= sem_ini_cosecha:
+                        rec_suelo.append({
+                            'Flor': var.flor, 'Color': var.color, 'Variedad': var.nombre,
+                            'sem_corte': sem_fut, 'tallos': tallos_sem
+                        })
+            continue
 
         if usar_ajuste_gdd and gdd_cat and clima_pack:
             alpha_v = float(v_dyn.get('alpha_usado', alpha if alpha is not None else 1.0))
@@ -1261,11 +1338,17 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     )
 
     # g3: Pedido Consolidado Maestro en sems_t3 + remanente biológico de bancos
+    #     (+ oferta continua en suelo para especies perennes sin reemplazo por pedido)
     g3_ped = pivot_df(df_proy_ped, sems_t3)
     g3_bancos = pivot_df(df_proy_bancos, sems_t3)
-    vars_g3 = sorted(list(set(list(g3_ped.index) + list(g3_bancos.index))))
+    g3_suelo_per = pivot_df(df_suelo_piv, sems_t3) if perennial_vars else pd.DataFrame()
+    if not g3_suelo_per.empty:
+        g3_suelo_per = g3_suelo_per.loc[g3_suelo_per.index.isin(perennial_vars)]
+    vars_g3 = sorted(list(set(list(g3_ped.index) + list(g3_bancos.index) + list(g3_suelo_per.index))))
     g3 = g3_ped.reindex(index=vars_g3, fill_value=0.0).add(
         g3_bancos.reindex(index=vars_g3, fill_value=0.0), fill_value=0.0
+    ).add(
+        g3_suelo_per.reindex(index=vars_g3, fill_value=0.0), fill_value=0.0
     )
 
     # Catálogo unificado de variedades

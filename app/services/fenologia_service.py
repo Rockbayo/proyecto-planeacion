@@ -253,14 +253,15 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
 
         # 3. Mediana por Tipo de Flor (Respaldo Jerárquico)
         flor_agg = {}
-        for fl_type, g in df_rec.groupby("flor"):
-            flor_agg[fl_type] = {
-                "gdd_veg_req": float(g["gdd_veg"].median()),
-                "gdd_rep_req": float(g["gdd_rep"].median()),
-                "gdd_total_req": float(g["gdd_total"].median()),
-                "dias_total_ref": int(g["dias_total"].median()),
-                "n_ciclos": len(g)
-            }
+        if not df_rec.empty:
+            for fl_type, g in df_rec.groupby("flor"):
+                flor_agg[fl_type] = {
+                    "gdd_veg_req": float(g["gdd_veg"].median()),
+                    "gdd_rep_req": float(g["gdd_rep"].median()),
+                    "gdd_total_req": float(g["gdd_total"].median()),
+                    "dias_total_ref": int(g["dias_total"].median()),
+                    "n_ciclos": len(g)
+                }
 
         # Fallback global finca
         global_fallback = {
@@ -273,37 +274,38 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
 
         # 4. Mediana por Variedad (con fallback jerárquico si n < 5)
         var_reqs = {}
-        for v_low, g in df_rec.groupby("variedad"):
-            fl = var_to_flor.get(v_low, "Daisy")
-            respaldo = flor_agg.get(fl, global_fallback)
-            n_c = len(g)
+        if not df_rec.empty:
+            for v_low, g in df_rec.groupby("variedad"):
+                fl = var_to_flor.get(v_low, "Daisy")
+                respaldo = flor_agg.get(fl, global_fallback)
+                n_c = len(g)
 
-            if n_c >= 5:
-                var_reqs[v_low] = {
-                    "flor": fl,
-                    "gdd_veg_req": float(round(g["gdd_veg"].median(), 1)),
-                    "gdd_rep_req": float(round(g["gdd_rep"].median(), 1)),
-                    "gdd_total_req": float(round(g["gdd_total"].median(), 1)),
-                    "dias_total_ref": int(round(g["dias_total"].median())),
-                    "n_ciclos": n_c,
-                    "origen": "Variedad (n>=5)"
-                }
-            else:
-                # Ponderación Bayesiana suave hacia el tipo de flor
-                w = n_c / 5.0
-                gdd_v = float(g["gdd_veg"].median()) * w + respaldo["gdd_veg_req"] * (1.0 - w)
-                gdd_r = float(g["gdd_rep"].median()) * w + respaldo["gdd_rep_req"] * (1.0 - w)
-                gdd_t = gdd_v + gdd_r
-                d_tot = int(round(float(g["dias_total"].median()) * w + respaldo["dias_total_ref"] * (1.0 - w)))
-                var_reqs[v_low] = {
-                    "flor": fl,
-                    "gdd_veg_req": float(round(gdd_v, 1)),
-                    "gdd_rep_req": float(round(gdd_r, 1)),
-                    "gdd_total_req": float(round(gdd_t, 1)),
-                    "dias_total_ref": d_tot,
-                    "n_ciclos": n_c,
-                    "origen": f"Híbrido Flor ({fl})"
-                }
+                if n_c >= 5:
+                    var_reqs[v_low] = {
+                        "flor": fl,
+                        "gdd_veg_req": float(round(g["gdd_veg"].median(), 1)),
+                        "gdd_rep_req": float(round(g["gdd_rep"].median(), 1)),
+                        "gdd_total_req": float(round(g["gdd_total"].median(), 1)),
+                        "dias_total_ref": int(round(g["dias_total"].median())),
+                        "n_ciclos": n_c,
+                        "origen": "Variedad (n>=5)"
+                    }
+                else:
+                    # Ponderación Bayesiana suave hacia el tipo de flor
+                    w = n_c / 5.0
+                    gdd_v = float(g["gdd_veg"].median()) * w + respaldo["gdd_veg_req"] * (1.0 - w)
+                    gdd_r = float(g["gdd_rep"].median()) * w + respaldo["gdd_rep_req"] * (1.0 - w)
+                    gdd_t = gdd_v + gdd_r
+                    d_tot = int(round(float(g["dias_total"].median()) * w + respaldo["dias_total_ref"] * (1.0 - w)))
+                    var_reqs[v_low] = {
+                        "flor": fl,
+                        "gdd_veg_req": float(round(gdd_v, 1)),
+                        "gdd_rep_req": float(round(gdd_r, 1)),
+                        "gdd_total_req": float(round(gdd_t, 1)),
+                        "dias_total_ref": d_tot,
+                        "n_ciclos": n_c,
+                        "origen": f"Híbrido Flor ({fl})"
+                    }
 
         resultado = {
             "sede_id": sede_id,
