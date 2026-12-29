@@ -15,5 +15,8 @@ En este espacio de trabajo (`staging/terraplan`) nos limitamos a **auditar, prob
      - **Archivos / endpoints de referencia** (cuando aplique)
 3. **No editar código de producto por defecto**:
    - No modificar código fuente de backend/frontend directamente en este rol, a menos que el usuario indique explícitamente lo contrario para un caso puntual.
-4. **Gate de Auditoría obligatorio para Desarrollo**:
-   - Desarrollo **no puede hacer `push` ni integrar/subir cambios directamente** sin que primero sean auditados y aprobados en este espacio (`Ticket → Desarrollo implementa → Auditoría valida → Aprobado para subir`).
+4. **Gate de Auditoría y Push exclusivo**:
+   - Desarrollo **no hace `push`** nunca; solo deja los cambios en commits locales y avisa para revisión.
+   - **Auditoría** valida el ticket y, una vez aprobado, **Auditoría ejecuta el `push` oficial** a `origin/staging/terraplan` (`Ticket → Desarrollo implementa local → Auditoría valida → Auditoría hace push`).
+5. **Instrucciones en bloque copiable**:
+   - Cada ticket o autorización generada para Desarrollo debe entregarse dentro de un bloque de código (` ```text `) para habilitar el botón de copiar con un clic.
