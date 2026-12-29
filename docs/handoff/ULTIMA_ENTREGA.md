@@ -1,33 +1,41 @@
-# Informe de Entrega — Tickets `[MIPE-CAL-01]` y `[UI-SHELL-01]`
+# Informe de Entrega — Tickets `INT-SHELL-01`, `USR-UI-01`, `USR-RBAC-01`, `ONB-UX-01` y `PILOTO-UNIF-01`
 
 - **Rama:** `feat/terraplan-premium`
-- **Commits de implementación:** `3e0ba00` (`MIPE-CAL-01`) y `4d2b6b3` (`UI-SHELL-01`)
-- **Alcance:** Resolución de `[MIPE-CAL-01]` (Calendario Mensual MIPE sin solapamiento y alineado `Lun`–`Dom`) y `[UI-SHELL-01]` (Arquitectura Flex Viewport-Locked con margen inferior uniforme de `12px` hasta el footer en toda la plataforma).
+- **Commit de implementación:** `0ca7b98`
+- **Alcance:** Resolución integral de los 5 tickets abiertos de `docs/TICKETS_DESARROLLO.md`.
 
 ---
 
 ## 1. Resumen de Cambios Implementados
 
-1. **`[MIPE-CAL-01]` Calendario Mensual MIPE (`mipe-pro-panel.component.ts`):**
-   - `calendarioDias()` agrega celdas iniciales `isPad` según el día de la semana del día 1 (`Lun`–`Dom`) y cabecera fija `.cal-weekdays`.
-   - `.cal-grid.cal-month` usa `align-content: start; grid-auto-rows: 138px;` con `.cal-day` en `height: 138px; overflow: hidden;` y scroll interno en `.cal-items` (`flex: 1; min-height: 0; overflow-y: auto;`), eliminando todo solapamiento.
-2. **`[UI-SHELL-01]` Arquitectura Flex Viewport-Locked (`apex-shell.component.ts`, `styles.scss`, `campo-suite.component.ts`, `mipe-pro-panel.component.ts`, `mano-obra.component.ts`, `plano-poscosecha.component.ts`, `docs/ESTANDAR_UI_VIEWPORT.md`):**
-   - En `apex-shell.component.ts` (`>= 1120px`), `.apex-canvas` fija `padding: 12px 16px; overflow: hidden;` y propaga `display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0;` a cada componente de ruta (`.apex-canvas > *:not(router-outlet)`).
-   - Eliminadas todas las fórmulas manuales `calc(100dvh - ...)` en `mipe-pro-panel`, `mano-obra` y `plano-poscosecha`, reemplazadas por propagación flex (`flex: 1 1 0%; min-height: 0; overflow: auto;`) y `flex-shrink: 0` en `.subtabs-wrap` (`styles.scss`).
-   - En `< 1120px`, se mantiene scroll natural responsivo sin cortar contenido.
-   - Actualizado `docs/ESTANDAR_UI_VIEWPORT.md` con la nueva arquitectura Flex Viewport-Locked.
+1. **`[INT-SHELL-01]` Margen inferior uniforme (`12px`) en Inteligencia & Maestros:**
+   - `precision-calibracion.component.ts` (Tab 3 `Auditoría PER 4 / PER 1`): añadidas `.per-card` y `.per-tbl-wrap` con `flex: 1 1 0%; min-height: 0;`.
+   - `onboarding-wizard.component.ts` (Paso 1 `Identidad & Clima`): `.onb-wrap` y `.onb-body` con `flex: 1 1 0%; min-height: 0;` y `.onb-actions { margin-top: auto; }` (respetando presupuesto SCSS `≤ 5.00 kB`).
+   - `curvas.component.ts` (Tab 1 `Análisis por Flor y Periodo`): `.curvas-flex > .apex-grid-2 { flex: 1 1 0%; min-height: 0; align-items: stretch; }` y `.auto-card { display: flex; flex-direction: column; min-height: 0; }`.
+2. **`[USR-UI-01]` Ícono SVG `"activity"` en `/usuarios`:**
+   - `kpi-card.component.ts`: agregado `@case ('activity')` con ícono SVG válido en reemplazo del texto literal `"activity"`.
+3. **`[USR-RBAC-01]` Sincronización de módulos y nombres en matriz RBAC:**
+   - `app/core/auth.py`, `apex-shell.component.ts`, `app.routes.ts` y `usuarios.component.ts`: unificados los 18 módulos web (+ 4 submódulos móviles) con nombres exactos del menú (`Vista Regional`, `Simulador de Escenarios`, `Siembras & Poscosecha`, `Aspersión & MIPE`, `Mano de Obra (MO)`, `Alta de Nueva Finca`, `Precisión & Calibración`, `Pedidos de Material`, `Plan Maestro & Mezclas`, `Parámetros de Finca`).
+4. **`[ONB-UX-01]` Botones en español y precarga DIVIPOLA en `/onboarding`:**
+   - Paso 3: `<input type="file" hidden>` + botón `↑ Seleccionar Excel (.xlsx)` en español.
+   - Paso 1: `precargarDivipolaSede()` resuelve Departamento y Municipio DIVIPOLA desde `municipio_ciudad` o coordenadas (`latitud`, `longitud`).
+5. **`[PILOTO-UNIF-01]` Unificación de Camas Piloto en `Siembras & Poscosecha`:**
+   - `plano-poscosecha.component.ts`: nueva pestaña `Camas Piloto (Sorteo WAPE)` con filtro por bloque, checkboxes `Vigilancia`/`Estables`, `Re-sortear` (`seedOffset`) e `Imprimir QR Piloto`.
+   - `precision-calibracion.component.ts`: Tab 2 (`Foco de Camas Piloto (WAPE)`) deja exclusivamente la tabla analítica `Foco de Camas Piloto por Variedad` ocupando el ancho completo (`1fr`).
 
 ---
 
 ## 2. Archivos Modificados
 
+- `app/core/auth.py`
+- `frontend-angular/src/app/app.routes.ts`
 - `frontend-angular/src/app/core/layout/apex-shell.component.ts`
-- `frontend-angular/src/styles.scss`
-- `frontend-angular/src/app/features/campo-suite/campo-suite.component.ts`
-- `frontend-angular/src/app/features/campo-suite/mipe-pro-panel.component.ts`
-- `frontend-angular/src/app/features/mano-obra/mano-obra.component.ts`
+- `frontend-angular/src/app/shared/kpi-card/kpi-card.component.ts`
+- `frontend-angular/src/app/features/usuarios/usuarios.component.ts`
+- `frontend-angular/src/app/features/onboarding/onboarding-wizard.component.ts`
+- `frontend-angular/src/app/features/curvas/curvas.component.ts`
+- `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts`
 - `frontend-angular/src/app/features/plano-poscosecha/plano-poscosecha.component.ts`
-- `docs/ESTANDAR_UI_VIEWPORT.md`
 
 ---
 
@@ -37,10 +45,13 @@
 |---|---|---|
 | Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**) |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
+| Pruebas RBAC | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_rbac_movil_apk.py -q` | **4 passed** in `11.56s` |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
-1. **`[UI-SHELL-01]`:** Navegar entre `Programación & Tanques`, `Orden de Almacén`, `Calendario`, `Monitoreo Semanal`, `Catálogo ICA & Rotación`, `Mano de Obra` y `Plano Vivo & Poscosecha` en escritorio (`>= 1120px`) y comprobar margen inferior uniforme de `12px` hasta el footer y `docHasVScroll === false`.
-2. **`[MIPE-CAL-01]`:** En `Calendario -> Mensual`, comprobar alineación `Lun`–`Dom` y cero solapamiento en días con múltiples aplicaciones.
+1. `INT-SHELL-01`: `gapPx === 12px` en `/precision-calibracion` Tab 3, `/onboarding` Paso 1 y `/curvas` Tab 1.
+2. `USR-UI-01` & `USR-RBAC-01`: ícono SVG en `Eventos de Auditoría` y matriz RBAC completa sincronizada con `NAV_DOMAINS`.
+3. `ONB-UX-01`: botones en español en Paso 3 y precarga de Departamento/Municipio en Paso 1 (`CH`).
+4. `PILOTO-UNIF-01`: sorteo WAPE + QR unificados en `Siembras & Poscosecha`, y vista analítica limpia a ancho completo en `Precisión & Calibración`.
