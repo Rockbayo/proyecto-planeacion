@@ -276,7 +276,7 @@ def get_enraizamiento_plano(
     tot_inv_rec = _sum_col(df_inv, "Esquejes_Recepcion")
     tot_inv_bajas = _sum_col(df_inv, "Bajas_Descartes")
     tot_inv_disp = _sum_col(df_inv, "Total_Disponible") if (isinstance(df_inv, pd.DataFrame) and "Total_Disponible" in df_inv.columns) else (tot_inv_cf + tot_inv_rec - tot_inv_bajas)
-    base_req = tot_inv_req if tot_inv_req > 0 else tot_esq
+    base_req = tot_esq if tot_esq > 0 else tot_inv_req
     tot_inv_saldo = tot_inv_disp - base_req
     cob_inv_pct = round((tot_inv_disp / base_req * 100.0), 1) if base_req > 0 else 100.0
 
@@ -819,8 +819,10 @@ def post_enraizamiento_plano_pdf(payload: dict = Body(default={}), db: Session =
     usuario, nombre, _rol = _current_actor()
     plano = obtener_plano_congelado(sem, db)
     if plano is None:
-        plano = generar_plano_enraizamiento_semanal(db=db, semana_enraizamiento=sem, df_inventario_ajustado=df_inv)
-        guardar_plano_congelado(sem, plano, nombre or usuario, db)
+        raise HTTPException(
+            status_code=400,
+            detail="Debes fijar el Plano Operativo antes de generar o imprimir el PDF oficial.",
+        )
     pdf_bytes = generar_pdf_plano_enraizamiento(plano, generado_por=(nombre or usuario))
     return Response(
         content=pdf_bytes,

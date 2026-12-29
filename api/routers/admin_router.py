@@ -155,9 +155,9 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         "naves_reducidas": int(s0.naves_reducidas if s0.naves_reducidas is not None else (6 if is_ch else 0)),
         "area_productiva_actual_m2": float(s0.area_productiva_actual_m2 if s0.area_productiva_actual_m2 is not None else (64878 if is_ch else 0)),
         "area_productiva_reducida_m2": float(s0.area_productiva_reducida_m2 if s0.area_productiva_reducida_m2 is not None else (62212 if is_ch else 0)),
-        "ancho_cama_m": _num_or_none(s0.ancho_cama_m, 1.2 if is_ch else None),
-        "largo_cama_m": _num_or_none(s0.largo_cama_m, 30.0 if is_ch else None),
-        "area_neta_cama_m2": _num_or_none(s0.area_neta_cama_m2, 36.0 if is_ch else None),
+        "ancho_cama_m": round(float(v), 4) if (v := _num_or_none(s0.ancho_cama_m, 1.2 if is_ch else None)) is not None else None,
+        "largo_cama_m": round(float(v), 4) if (v := _num_or_none(s0.largo_cama_m, 30.0 if is_ch else None)) is not None else None,
+        "area_neta_cama_m2": round(float(v), 4) if (v := _num_or_none(s0.area_neta_cama_m2, 36.0 if is_ch else None)) is not None else None,
         "meta_tallos_m2_anual": _num_or_none(s0.meta_tallos_m2_anual, 265.0 if is_ch else None),
         "plan_tallos_anual_default": _num_or_none(s0.plan_tallos_anual_default, 15800000 if is_ch else None),
         "ciclos_anuales_promedio": _num_or_none(s0.ciclos_anuales_promedio, 3.5 if is_ch else None),
@@ -167,8 +167,8 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         "pais": getattr(s0, "pais", "Colombia") or "Colombia",
         "departamento": getattr(s0, "departamento", "") or "",
         "municipio_ciudad": s0.municipio_ciudad or ("Ciudad Principal" if is_ch else ""),
-        "latitud": _num_or_none(s0.latitud, 4.86 if is_ch else None),
-        "longitud": _num_or_none(s0.longitud, -74.06 if is_ch else None),
+        "latitud": round(float(v), 4) if (v := _num_or_none(s0.latitud, 4.86 if is_ch else None)) is not None else None,
+        "longitud": round(float(v), 4) if (v := _num_or_none(s0.longitud, -74.06 if is_ch else None)) is not None else None,
         "timezone": s0.timezone or "America/Bogota",
     }
 

@@ -615,7 +615,7 @@ En `movil-campo.component.ts` (`abrirCortesCiclo`), al cambiar de una cama a otr
 
 ## `[MOV-UX-03]` Bloqueo de Datos Base en Camas del Plano Oficial y Campo de Observaciones / Novedades de Campo (`/movil`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `app/models/models.py`, `app/core/database.py`, `app/services/piloto_service.py`, `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
 
@@ -635,3 +635,28 @@ En `Editar Ciclo` de `/movil` (`movil-campo.component.ts`), cuando una cama prov
 - [ ] En una cama `PLANO_OFICIAL`, un operario ve los datos maestros bloqueados en solo lectura y puede capturar `Fecha Desbotone`, `Fecha Inicio Prod.` y `Observaciones / Novedades`.
 - [ ] Las observaciones persisten en SQLite (`ciclos_piloto.observaciones`) y se muestran en la tarjeta del ciclo.
 - [ ] `pytest` en verde (incluyendo prueba de `observaciones` en `test_movil_pilotos_crud.py`), `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
+
+
+---
+
+## `[MOV-UX-04]` Alinear Tarjetas de `/movil` (Sin Espacios Vacíos) y Limpiar Badge `"Con novedad"` al Vaciar Observaciones
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `app/services/piloto_service.py`
+
+### Problema observado
+1. En `/movil` (`Camas Piloto`), las tarjetas de cada cama (`B01 · C44 · Lado A — Allstar`, metadatos y fila de botones) aparecen centradas dejando grandes espacios vacíos a izquierda y derecha, y el campo `QR: terraplan://cama?b=...` queda a medio ancho.
+2. En `editar_ciclo_piloto_movil` (`app/services/piloto_service.py`), cuando el usuario borra el texto de `observaciones` (`""`) y guarda, el backend no limpia `ciclo.observaciones = None`, dejando pegado el badge `"Con novedad"`.
+
+### Solución esperada
+1. **Layout limpio y sin huecos vacíos en `movil-campo.component.ts`:**
+   - Alinear el contenido de las tarjetas de ciclo a la **izquierda** (en escritorio `>= 900px`: info y badges a la izquierda, grupo de botones `Cortes · Pérdidas · Editar · Finalizar · Eliminar` alineado a la derecha usando `justify-content: space-between; align-items: center;`; en móvil: apilado alineado a la izquierda al 100% del ancho).
+   - Ajustar el input `QR: terraplan://cama?b=...` para que ocupe el ancho completo de su fila/columna sin quedar recortado a la mitad.
+2. **Limpiar `observaciones` al guardar vacío (`app/services/piloto_service.py`):**
+   - En `editar_ciclo_piloto_movil`, si `"observaciones" in payload`, asignar `ciclo.observaciones = str(payload.get("observaciones") or "").strip() or None` (y verificar en `test_movil_pilotos_crud.py` que al enviar `observaciones: ""` el campo vuelva a `None` y desaparezca el badge `"Con novedad"`).
+
+### Criterios de aceptación
+- [ ] En `/movil`, las tarjetas de cama aprovechan el ancho completo sin centrado ni huecos vacíos laterales, y el input QR ocupa el ancho completo de su fila.
+- [ ] Al borrar el texto de `observaciones` y guardar, el badge `"Con novedad"` desaparece inmediatamente.
+- [ ] `pytest` en verde, `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
