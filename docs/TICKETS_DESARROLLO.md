@@ -56,3 +56,98 @@ Cada módulo intenta calcular manualmente la altura de sus tablas/grillas con f�
 - [ ] `docHasVScroll === false` en escritorio (`>= 1120px`) sin doble barra de scroll.
 - [ ] En pantallas `< 1120px` / móvil se mantiene el scroll natural responsivo sin cortar contenido.
 - [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+---
+
+## `[INT-SHELL-01]` Cumplimiento de margen inferior uniforme (`12px`) en Inteligencia & Maestros
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:** `/precision-calibracion` (Tab 3: `Auditoría PER 4 / PER 1`), `/onboarding` (Paso 1: `Identidad & Clima`), `/curvas` (Tab 1: `Análisis por Flor y Periodo`).
+
+### Problema observado
+Incumplimientos al estándar `UI-SHELL-01` (`gapPx = 12px` sobre el footer):
+1. `/precision-calibracion` Tab 3 (`Auditoría PER 4 / PER 1`): `gapPx = 226.44px` (`.apex-card.u-mt-8` no estira al alto disponible).
+2. `/onboarding` Paso 1 (`Identidad & Clima`): `gapPx = 419.7px` (`.apex-card.onb-body` no estira al alto disponible).
+3. `/curvas` Tab 1 (`Análisis por Flor y Periodo`): `gapPx = 8.7px` (`3.3px` más pegado al footer que el estándar).
+
+### Solución esperada
+Propagar `flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column;` en las tarjetas principales de estas 3 vistas siguiendo `docs/ESTANDAR_UI_VIEWPORT.md` para lograr `gapPx === 12px` exacto y `docHasVScroll === false`.
+
+### Criterios de aceptación
+- [ ] `gapPx === 12px` en las 3 vistas afectadas sin recortes ni doble scroll.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+---
+
+## `[USR-UI-01]` Ícono literal `"activity"` en KPI `Eventos de Auditoría` (`/usuarios`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulo:** `Inteligencia & Maestros → Usuarios & Roles` (`usuarios.component.ts` / `kpi-card.component.ts`).
+
+### Problema observado
+La tarjeta KPI **Eventos de Auditoría** muestra el texto literal `"activity"` desbordando el recuadro de ícono superior derecho en lugar de un ícono SVG válido.
+
+### Solución esperada
+Mapear o reemplazar el nombre de ícono `"activity"` en `KpiCardComponent` / `usuarios.component.ts` por un ícono SVG válido del catálogo estándar de la app.
+
+### Criterios de aceptación
+- [ ] El KPI `Eventos de Auditoría` renderiza un ícono SVG alineado dentro de su recuadro sin texto literal ni desbordamiento.
+
+---
+
+## `[USR-RBAC-01]` Estandarización de módulos y nombres en matriz `Roles y Permisos RBAC`
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media`
+- **Módulo:** `Inteligencia & Maestros → Usuarios & Roles → Roles y Permisos RBAC` + `app/core/auth.py`.
+
+### Problema observado
+La matriz RBAC muestra nombres desactualizados frente al menú (`Abastecimiento MVA`, `Plan Maestro & MVA`, `Configuración Finca`, `Calibración & Precisión`) y omite módulos actuales (`Aspersión & MIPE`, `Mano de Obra (MO)`, `Siembras & Poscosecha`, `Simulador de Escenarios`, `Alta de Nueva Finca`, `Vista Regional`).
+
+### Solución esperada
+Sincronizar los nombres y la lista completa de `moduleKey` entre `NAV_DOMAINS` (`apex-shell.component.ts`) y la matriz RBAC (`auth.py` / `usuarios.component.ts`).
+
+### Criterios de aceptación
+- [ ] Todos los módulos visibles en el menú de navegación aparecen con su nombre exacto en la matriz RBAC sin romper permisos existentes.
+
+---
+
+## `[ONB-UX-01]` Botones de carga en español y precarga DIVIPOLA en `Alta de Nueva Finca` (`/onboarding`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media`
+- **Módulo:** `Inteligencia & Maestros → Alta de Nueva Finca` (`onboarding-wizard.component.ts`).
+
+### Problema observado
+1. Paso 3 (`Estructura & Datos`): los 4 `<input type="file">` nativos muestran texto en inglés (`"Choose File"` / `"No file chosen"`) en lugar de botones estilizados en español (`↑ Subir ...`).
+2. Paso 1 (`Identidad & Clima`): para sedes con coordenadas ya cargadas (ej. `CH`: `4.86, -74.06`), `Departamento` aparece en `"Seleccionar..."` y `Municipio (DIVIPOLA)` deshabilitado.
+
+### Solución esperada
+1. Reemplazar los `<input type="file">` nativos visibles por botones estándar de la app en español (ocultando el `<input>` con `hidden` como en el resto de módulos).
+2. Precargar `Departamento` / `Municipio` cuando la finca ya tenga ubicación/coordenadas registradas.
+
+### Criterios de aceptación
+- [ ] Cero textos `"Choose File"` / `"No file chosen"` en Paso 3.
+- [ ] En Paso 1 se muestran departamento y municipio cuando la finca ya cuenta con datos previos.
+
+---
+
+## `[PILOTO-UNIF-01]` Unificar asignación/sorteo de Camas Piloto en `Siembras & Poscosecha`
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media`
+- **Módulos:** `Operación & Campo → Siembras & Poscosecha` (`plano-poscosecha.component.ts`) e `Inteligencia & Maestros → Precisión & Calibración` (`precision-calibracion.component.ts`).
+
+### Problema observado
+La gestión de camas piloto está dividida en dos módulos: `Precisión & Calibración → Foco de Camas Piloto` realiza el sorteo (`Plano de Camas Piloto` + `Re-sortear` por WAPE + `Previsualizar`), mientras que `Siembras & Poscosecha` realiza la operación e impresión de etiquetas QR por lote.
+
+### Solución esperada
+1. Mover/integrar el control de sorteo ponderado por WAPE (`Re-sortear` / `Plano de Camas Piloto`) dentro de **Siembras & Poscosecha**, unificando en un solo módulo la asignación de pilotos y la impresión de sus etiquetas QR.
+2. Dejar en **Precisión & Calibración → Foco de Camas Piloto (WAPE)** únicamente la vista analítica de dispersión (**Foco de Camas Piloto por Variedad**) ocupando el ancho completo limpiamente.
+
+### Criterios de aceptación
+- [ ] Desde `Siembras & Poscosecha` se puede asignar/re-sortear camas piloto por WAPE e imprimir sus QR sin cambiar de módulo.
+- [ ] `Precisión & Calibración → Foco de Camas Piloto (WAPE)` muestra `Foco de Camas Piloto por Variedad` sin duplicar la asignación operativa y manteniendo `gapPx === 12px`.
+- [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
