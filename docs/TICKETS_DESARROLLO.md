@@ -61,7 +61,7 @@ Cada módulo intenta calcular manualmente la altura de sus tablas/grillas con f�
 
 ## `[REG-DAT-01]` Poblar `Cumpl. Presupuesto & Plan` y `PER 1 %` en `Vista Regional` (`/cluster-regional`)
 
-- **Estado:** `Rechazado en Auditoría (Sigue devolviendo None en backend)`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulo:** `Clúster & Dirección → Vista Regional` (`cluster-regional` / endpoint regional).
 
@@ -178,7 +178,7 @@ La gestión de camas piloto está dividida en dos módulos: `Precisión & Calibr
 
 ## `[REG-DAT-01]` Poblar `Cumpl. Presupuesto & Plan` y `PER 1 %` en `Vista Regional` (`/cluster-regional`)
 
-- **Estado:** `Rechazado en Auditoría (Sigue devolviendo None en backend)`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulo:** `Clúster & Dirección → Vista Regional` (`cluster-regional` / endpoint regional).
 
