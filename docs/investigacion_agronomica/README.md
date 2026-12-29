@@ -8,6 +8,7 @@ Repositorio académico de **estudios revisados por pares y guías técnicas vali
 
 | Archivo | Cultivo(s) | Foco Analítico Principal |
 |---|---|---|
+| [CATALOGO_ARTICULOS_CIENTIFICOS.md](./CATALOGO_ARTICULOS_CIENTIFICOS.md) | **Todos (C1–C5, A1–A3, V1–V3, H1)** | **Fichas bibliográficas con autores, años, DOIs/PMCIDs y aplicación directa en TerraPlan.** |
 | [01_CRISANTEMO_CHRYSANTHEMUM.md](./01_CRISANTEMO_CHRYSANTHEMUM.md) | **Crisantemo / Pompón** (*Chrysanthemum × morifolium*) | Fotoperiodo días cortos, *Heat Delay* (`>28–30 °C`), tiempo térmico no lineal (`Tb`, `Topt`, `Tmax`) y control de altura (`DIF`). |
 | [02_ALSTROEMERIA.md](./02_ALSTROEMERIA.md) | **Alstroemeria** (*Alstroemeria hybrida*) | Ondas de brotación (*flushing*), temperatura de suelo (`15–18 °C`), entresaque/activación (*pulling* 75/25) y calibración base `2025` en `FD`. |
 | [03_VAINILLA_Y_AROMATICAS.md](./03_VAINILLA_Y_AROMATICAS.md) | **Vainilla** (*V. planifolia*) y **Aromáticas** (Albahaca, Menta, Romero, Tomillo) | Fotosíntesis CAM e iluminación (`17–31%`), polinización manual, ciclos multicorte en invernadero colombiano (`AGROSAVIA`) y rendimientos `t/ha`. |
