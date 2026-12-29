@@ -8,19 +8,23 @@ import { OfflineCampoQueueService } from '../../core/services/offline-campo-queu
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtInt } from '../../core/utils/formatters';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
+import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
 import { ToastService } from '../../shared/toast/toast.service';
 
 @Component({
   selector: 'app-movil-campo',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, StatusBadgeComponent],
+  imports: [FormsModule, RouterLink, StatusBadgeComponent, TerraPlanLogoComponent],
   template: `
     <div class="mv-shell">
       <header class="mv-header">
-        <div class="mv-brand">
-          <strong>TerraPlan Móvil</strong>
-          <span class="mv-sub">Finca: <b>{{ api.sedeId() }}</b> · {{ auth.user()?.nombre || auth.user()?.username }}</span>
+        <div class="mv-brand-row">
+          <app-terraplan-logo variant="icon" [size]="28" />
+          <div class="mv-brand">
+            <strong>TerraPlan Campo</strong>
+            <span class="mv-sub">{{ sedeNombreCompleto() }} · {{ fechaContexto }}</span>
+          </div>
         </div>
         <div class="mv-head-actions">
           <app-status-badge
@@ -57,17 +61,18 @@ import { ToastService } from '../../shared/toast/toast.service';
         </div>
       }
 
-      <nav
-        class="mv-tabs"
-        [class.cols-1]="allowedTabs().length <= 1"
-        [class.cols-2]="allowedTabs().length === 2"
-        [class.cols-3]="allowedTabs().length === 3"
-        role="tablist"
-        aria-label="Flujos móviles de campo">
-        @for (t of allowedTabs(); track t.id) {
-          <button type="button" [class.active]="tab() === t.id" (click)="seleccionarTab(t.id)">{{ t.label }}</button>
-        }
-      </nav>
+      @if (allowedTabs().length > 1) {
+        <nav
+          class="mv-tabs"
+          [class.cols-2]="allowedTabs().length === 2"
+          [class.cols-3]="allowedTabs().length === 3"
+          role="tablist"
+          aria-label="Flujos móviles de campo">
+          @for (t of allowedTabs(); track t.id) {
+            <button type="button" [class.active]="tab() === t.id" (click)="seleccionarTab(t.id)">{{ t.label }}</button>
+          }
+        </nav>
+      }
 
       <main class="mv-body">
         @if (allowedTabs().length === 0) {
@@ -78,7 +83,10 @@ import { ToastService } from '../../shared/toast/toast.service';
           <section class="apex-card mv-card mv-card-fixed">
             @if (pilotoVista() === 'lista') {
               <div class="mv-card-head">
-                <h3>Camas Piloto ({{ ciclosPilotoFiltrados().length }})</h3>
+                <div class="mv-head-actions">
+                  <h3>{{ allowedTabs().length === 1 ? 'CAPTURA DE CAMAS PILOTO' : 'Camas Piloto' }}</h3>
+                  <app-status-badge [label]="ciclosPilotoFiltrados().length + ' asignadas'" status="optimal" />
+                </div>
                 <div class="mv-head-actions">
                   <button type="button" class="apex-btn primary" (click)="abrirCrearCiclo()">+ Nuevo</button>
                 </div>
@@ -126,38 +134,38 @@ import { ToastService } from '../../shared/toast/toast.service';
                     </div>
                     <div class="mv-ciclo-actions">
                       <button type="button" class="apex-btn mv-act-btn" [class.primary]="!c.fecha_desbotone" title="Registrar Desbotone" aria-label="Registrar Desbotone" (click)="abrirDesbotone(c)">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-9"/><path d="M12 13a5 5 0 0 1 5-5h2v2a5 5 0 0 1-5 5h-2"/><path d="M12 15a5 5 0 0 0-5-5H5v2a5 5 0 0 0 5 5h2"/><circle cx="12" cy="5" r="2"/></svg>
-                        <span>1. Desbotone</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-9"/><path d="M12 13a5 5 0 0 1 5-5h2v2a5 5 0 0 1-5 5h-2"/><path d="M12 15a5 5 0 0 0-5-5H5v2a5 5 0 0 0 5 5h2"/><circle cx="12" cy="5" r="2"/></svg>
+                        <span>Desbotone</span>
                       </button>
                       <button type="button" class="apex-btn mv-act-btn" [class.primary]="!!c.fecha_desbotone" [class.mv-locked]="!c.fecha_desbotone" [disabled]="!c.fecha_desbotone" [title]="c.fecha_desbotone ? 'Registrar Cortes' : 'Registra primero el Desbotone'" aria-label="Cortes" (click)="abrirCortesCiclo(c)">
                         @if (c.fecha_desbotone) {
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
                         } @else {
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                         }
-                        <span>2. Cortes</span>
+                        <span>Cortes</span>
                       </button>
                       <button type="button" class="apex-btn mv-act-btn" title="Pérdidas" aria-label="Pérdidas" (click)="abrirPerdidasCiclo(c)">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                         <span>Pérdidas</span>
                       </button>
                       @if (c.estado === 'Activo') {
                         <button type="button" class="apex-btn mv-act-btn" [class.mv-locked]="!c.fecha_desbotone" [disabled]="!c.fecha_desbotone" [title]="c.fecha_desbotone ? 'Finalizar ciclo' : 'Registra primero el Desbotone'" aria-label="Finalizar ciclo" (click)="confirmarAccion.set({ tipo: 'finalizar', ciclo: c })">
                           @if (c.fecha_desbotone) {
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                           } @else {
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                           }
                           <span>Cerrar</span>
                         </button>
                       }
                       @if (puedeEditarCicloCard(c)) {
                         <button type="button" class="apex-btn mv-act-btn" title="Editar / Corregir" aria-label="Editar / Corregir" (click)="abrirEditarCiclo(c)">
-                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                           <span>Editar</span>
                         </button>
                         <button type="button" class="apex-btn mv-btn-danger mv-act-btn" title="Eliminar ciclo" aria-label="Eliminar ciclo" (click)="confirmarAccion.set({ tipo: 'eliminar', ciclo: c })">
-                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                           <span>Borrar</span>
                         </button>
                       }
@@ -169,9 +177,9 @@ import { ToastService } from '../../shared/toast/toast.service';
               </div>
               @if (ciclosPilotoFiltrados().length > 0) {
                 <div class="mv-pager">
-                  <button type="button" class="apex-btn mv-pg-btn" [disabled]="pilotoPage() <= 0" (click)="pilotoPage.set(pilotoPage() - 1)">◀ 3 anteriores</button>
+                  <button type="button" class="apex-btn mv-pg-btn" [disabled]="pilotoPage() <= 0" (click)="pilotoPage.set(pilotoPage() - 1)">◀ 5 ant.</button>
                   <strong class="mv-pg-info">{{ pilotoRangoLabel() }}</strong>
-                  <button type="button" class="apex-btn mv-pg-btn" [disabled]="pilotoPage() + 1 >= pilotoTotalPages()" (click)="pilotoPage.set(pilotoPage() + 1)">3 siguientes ▶</button>
+                  <button type="button" class="apex-btn mv-pg-btn" [disabled]="pilotoPage() + 1 >= pilotoTotalPages()" (click)="pilotoPage.set(pilotoPage() + 1)">5 sig. ▶</button>
                 </div>
               }
             } @else if (pilotoVista() === 'crear' || pilotoVista() === 'editar') {
@@ -441,6 +449,14 @@ import { ToastService } from '../../shared/toast/toast.service';
         }
       </main>
 
+      <footer class="mv-footer">
+        <span>TerraPlan S&amp;OP · Campo</span>
+        <span class="mv-footer-ingor">
+          <img src="/assets/brand/ingor/mark-precision.svg" alt="INGOR" width="13" height="13" />
+          Powered by <strong>INGOR</strong>
+        </span>
+      </footer>
+
       <datalist id="mv-vars">
         @for (v of variedades(); track v) { <option [value]="v"></option> }
       </datalist>
@@ -524,8 +540,9 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-tabs button, .mv-submit { font-weight: 700; }
     .mv-sync-bar, .mv-mipe-filters select, .mv-mipe-filters input, .mv-ro-box, .mv-fld, .mv-order small { font-size: 12px; }
     .mv-video, .mv-qr-row input, .mv-fld input, .mv-fld select, .mv-mipe-filters select, .mv-mipe-filters input, .mv-pill, .mv-chip, .mv-ro-box { background: var(--bg-subtle); }
-    .mv-header { gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-card); }
-    .mv-brand { gap: 2px; min-width: 0; strong { font-size: 15px; } }
+    .mv-header { gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--bg-card); }
+    .mv-brand-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .mv-brand { gap: 2px; min-width: 0; strong { font-size: 14.5px; } }
     .mv-sub { font-size: 11px; color: var(--text-muted); }
     .mv-head-actions, .mv-qr-row { align-items: center; gap: 6px; }
     .mv-sync-bar { gap: 10px; padding: 10px 12px; }
@@ -548,9 +565,9 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-qr-row input, .mv-fld input, .mv-fld select { height: 38px; padding: 0 10px; }
     .mv-submit { height: 42px; font-size: 13.5px; width: 100%; }
     .mv-mipe-filters { gap: 6px; select, input { height: 34px; padding: 0 8px; border-radius: 7px; } }
-    .mv-list { flex: 1 1 0%; min-height: 0; overflow-y: auto; gap: 10px; }
-    .mv-ciclo-info { gap: 4px; }
-    .mv-ciclo-top { gap: 8px; strong { font-size: 16px; line-height: 1.25; } }
+    .mv-list { flex: 1 1 0%; min-height: 0; overflow-y: auto; gap: 6px; }
+    .mv-ciclo-info { gap: 2px; }
+    .mv-ciclo-top { gap: 6px; strong { font-size: 14.5px; line-height: 1.2; } }
     .mv-btn-danger { color: var(--tp-state-crit, #dc2626); border-color: color-mix(in srgb, var(--tp-state-crit, #dc2626) 40%, transparent); }
     .mv-add-row { justify-content: flex-end; }
     .mv-sub-hist { gap: 6px; align-items: center; font-size: 11.5px; padding-top: 6px; }
@@ -561,9 +578,9 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-modal-bg { display: grid; place-items: center; position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop, rgba(0,0,0,.45)); padding: 16px; }
     .mv-warn-txt { color: var(--tp-state-warn, #d97706); font-weight: 600; }
     .mv-modal-card { width: min(420px, 94vw); gap: 10px; padding: 16px; h3, p { margin: 0; } p { font-size: 12.5px; color: var(--text-secondary); } }
-    .mv-order { gap: 10px; padding: 12px; background: var(--bg-surface); p { margin: 2px 0; font-size: 13px; color: var(--text-muted); } small { color: var(--text-secondary); } }
-    .mv-ciclo-card { flex-direction: column; align-items: stretch; min-height: 170px; scroll-snap-align: start; }
-    .mv-ciclo-actions { gap: 8px; }
+    .mv-order { gap: 8px; padding: 10px; background: var(--bg-surface); p { margin: 1px 0; font-size: 12px; color: var(--text-muted); } small { color: var(--text-secondary); } }
+    .mv-ciclo-card { flex-direction: column; align-items: stretch; min-height: 124px; scroll-snap-align: start; }
+    .mv-ciclo-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
     @media (min-width: 720px) { .mv-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 900px) { .mv-ciclo-card { flex-direction: row; align-items: center; justify-content: space-between; min-height: 0; } .mv-ciclo-info { flex: 1 1 auto; min-width: 0; } .mv-ciclo-actions { display: flex; flex-wrap: wrap; flex-shrink: 0; justify-content: flex-end; } }
     @media (max-width: 460px) { .mv-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -614,6 +631,20 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly borradoresCorte = signal<Record<number, { numero_corte: number; fecha_registro?: string; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }>>(this.readBorradores());
   readonly ordenesProgramadas = signal<any[]>([]);
 
+  readonly fechaContexto = this.computeFechaContexto();
+  readonly sedeNombreCompleto = computed(() => {
+    const cod = this.api.sedeId();
+    const found = this.api.sedesDisponibles().find((s) => s.codigo === cod)?.nombre;
+    if (found) {
+      try { localStorage.setItem(`mv_sede_name_${cod}`, found); } catch {}
+      return `${found} (${cod})`;
+    }
+    try {
+      const cached = localStorage.getItem(`mv_sede_name_${cod}`);
+      if (cached) return `${cached} (${cod})`;
+    } catch {}
+    return cod;
+  });
   readonly pilotoPage = signal(0);
   readonly salirBloqueado = computed(() => !this.offlineQueue.online() || this.offlineQueue.pendingCount() > 0);
   readonly ciclosPilotoFiltrados = computed(() => {
@@ -623,18 +654,18 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       return `${c.bloque} ${c.cama} ${c.variedad} ${c.lado}`.toLowerCase().includes(q);
     });
   });
-  readonly pilotoTotalPages = computed(() => Math.max(1, Math.ceil(this.ciclosPilotoFiltrados().length / 3)));
+  readonly pilotoTotalPages = computed(() => Math.max(1, Math.ceil(this.ciclosPilotoFiltrados().length / 5)));
   readonly ciclosPilotoPaginados = computed(() => {
     const list = this.ciclosPilotoFiltrados();
-    const page = Math.min(this.pilotoPage(), Math.max(0, Math.ceil(list.length / 3) - 1));
-    return list.slice(page * 3, page * 3 + 3);
+    const page = Math.min(this.pilotoPage(), Math.max(0, Math.ceil(list.length / 5) - 1));
+    return list.slice(page * 5, page * 5 + 5);
   });
   readonly pilotoRangoLabel = computed(() => {
     const tot = this.ciclosPilotoFiltrados().length;
     if (!tot) return '0 de 0';
-    const page = Math.min(this.pilotoPage(), Math.max(0, Math.ceil(tot / 3) - 1));
-    const a = page * 3 + 1;
-    const b = Math.min(tot, a + 2);
+    const page = Math.min(this.pilotoPage(), Math.max(0, Math.ceil(tot / 5) - 1));
+    const a = page * 5 + 1;
+    const b = Math.min(tot, a + 4);
     return `${a}–${b} de ${tot}`;
   });
 
@@ -785,6 +816,9 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    if (!this.api.sedesDisponibles().length && this.offlineQueue.online()) {
+      this.api.cargarSedes();
+    }
     const cached = this.offlineQueue.readCatalogCache();
     if (cached.bloques.length) this.bloques.set(cached.bloques);
     if (cached.variedades.length) this.variedades.set(cached.variedades);
@@ -1297,6 +1331,18 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       },
       error: () => this.saving.set(false),
     });
+  }
+
+  private computeFechaContexto(): string {
+    const d = new Date();
+    const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const dayNum = utc.getUTCDay() || 7;
+    utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+    const wk = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+    return `S${utc.getUTCFullYear()}${String(wk).padStart(2, '0')} · ${days[d.getDay()]} ${d.getDate()} ${months[d.getMonth()]}`;
   }
 
   seleccionarTab(t: 'piloto' | 'mipe' | 'poscosecha' | 'alerta'): void {
