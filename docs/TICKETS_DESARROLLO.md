@@ -507,7 +507,7 @@ El módulo `/movil` actual (`Camas Piloto`) solo captura un conteo simple (`tall
 
 ## `[PIL-SYNC-01]` Selección Estadística Automática de Camas Piloto (Neyman + WAPE/Dispersión por Bloque) y Asignación Directa a `/movil` (`CH`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `api/routers/m01_m03_router.py` (`_generar_plano_camas_piloto`), `app/models/config_models.py`, `app/services/piloto_service.py`, `api/routers/campo_router.py`, `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts` y `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
 
@@ -532,3 +532,5 @@ El módulo `/movil` actual (`Camas Piloto`) solo captura un conteo simple (`tall
 - [ ] El Plano de Camas Piloto respeta estrictamente `piloto_max_camas_activas` y `piloto_max_camas_bloque`, priorizando por impacto `WAPE × Volumen` y dispersión histórica `(Variedad, Bloque)`.
 - [ ] Al publicar el plano (`POST /api/m02/plano-piloto/publicar`), las camas asignadas aparecen automáticamente en `/movil` (`Camas Piloto`) listas para captura operativa.
 - [ ] `pytest` (incluyendo pruebas nuevas para topes de capacidad, prioridad por bloque y publicación a `/movil`) en verde, `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+> **Hallazgo de Auditoría en vivo (2026-12-29):** Backend (`GET /api/m02/plano-piloto` → `24` camas en `4` bloques, máx `8`/bloque) y filtro en `/movil` (`Asignadas (Plano Oficial)`) funcionan correctamente. **Falta corregir en UI (`precision-calibracion.component.ts`):** dentro de `@else if (tab() === 'foco')` (`Foco de Camas Piloto (WAPE)`), no está renderizada la tarjeta/controles de **Plano de Camas Piloto** ni los botones visibles **"Previsualizar"**, **"Re-sortear"** y **"Publicar a `/movil`"** (`Publicar a /movil` quedó únicamente dentro del modal `@if (planoPreview() && planoPiloto())` en la línea `335`, sin botón visible para abrirlo). Agregar la tarjeta/barra de acciones de **Plano de Camas Piloto** en la pestaña `foco` manteniendo `gapPx === 12px` y `docHasVScroll === false`.
