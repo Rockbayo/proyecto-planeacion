@@ -891,22 +891,25 @@ def _generar_plano_camas_piloto(
         f_siem_str = str(f_siem or "")[:10]
         fl_clean = str(fl_nom or "").strip()
         dias_corte = dias_inicio_var.get(var_clean.lower()) or dias_inicio_flor.get(fl_clean.lower(), 77)
-        dias_desb = dias_desb_var.get(var_clean.lower()) or int(round(dias_corte * 0.62))
+        raw_desb = dias_desb_var.get(var_clean.lower()) or 0
+        dias_desb = raw_desb if raw_desb >= 28 else max(28, int(round(dias_corte * 0.62)))
         etapa_c = "PROXIMA"
         prioridad_ventana = 2
         dias_para_corte = 999
         try:
             dt_s_c = date.fromisoformat(f_siem_str)
+            dias_sembrada = (date.today() - dt_s_c).days
             dt_corte = dt_s_c + timedelta(days=dias_corte)
             dt_desb = dt_s_c + timedelta(days=dias_desb)
             f_corte_est = dt_corte.isoformat()
             dias_para_corte = (dt_corte - date.today()).days
-            if dt_corte - timedelta(days=7) <= date.today():
-                etapa_c = "PRE_COSECHA"
-                prioridad_ventana = 0
-            elif dt_desb - timedelta(days=7) <= date.today():
-                etapa_c = "POR_DESBOTONAR"
-                prioridad_ventana = 1
+            if dias_sembrada >= 28:
+                if dt_corte - timedelta(days=7) <= date.today():
+                    etapa_c = "PRE_COSECHA"
+                    prioridad_ventana = 0
+                elif dt_desb - timedelta(days=7) <= date.today():
+                    etapa_c = "POR_DESBOTONAR"
+                    prioridad_ventana = 1
         except Exception:
             f_corte_est = ""
 
@@ -1017,17 +1020,17 @@ def _generar_plano_camas_piloto(
             if not pool:
                 continue
 
+            pool_ventana = [c for c in pool if c.get("prioridad_ventana", 2) <= 1]
+            if not pool_ventana:
+                continue
+
             cupo_blq_rem = max_camas_bloque - camas_en_bloque.get(b_clean, 0)
             cupo_tot_rem = cupo_total - len(seleccion)
-            k = min(max_k - asignadas_v, cupo_blq_rem, cupo_tot_rem, len(pool))
+            k = min(max_k - asignadas_v, cupo_blq_rem, cupo_tot_rem, len(pool_ventana))
             if k <= 0:
                 continue
 
-            pool_ventana = [c for c in pool if c.get("prioridad_ventana", 2) <= 1]
-            if pool_ventana:
-                pool_sorted = sorted(pool_ventana, key=lambda c: (c.get("prioridad_ventana", 2), abs(c.get("dias_para_corte", 999))))
-            else:
-                pool_sorted = sorted(pool, key=lambda c: (c.get("prioridad_ventana", 2), abs(c.get("dias_para_corte", 999))))
+            pool_sorted = sorted(pool_ventana, key=lambda c: (c.get("prioridad_ventana", 2), abs(c.get("dias_para_corte", 999))))
 
             for cand in pool_sorted[:k]:
                 elegida = dict(cand)
