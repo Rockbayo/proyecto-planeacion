@@ -691,3 +691,26 @@ En `Editar Ciclo` de `/movil` (`movil-campo.component.ts`), cuando una cama prov
 - [ ] La densidad de las camas `PLANO_OFICIAL` refleja `plantas / area_m2` (verificado en prueba unitaria de `piloto_service.py`).
 - [ ] La UI usa lenguaje simple (`Crecimiento`, `Por Desbotonar`, `Lista para Corte`, `En Cosecha`, `Asignada`, `Con Observación`).
 - [ ] `pytest` en verde, `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
+
+
+---
+
+## `[PIL-FIL-01]` Filtro Estricto de Ventana Accionable en Plano Piloto (Sin Relleno de Camas en `Crecimiento`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:** `api/routers/m01_m03_router.py` (`_generar_plano_camas_piloto`), `tests/test_pil_sync_plano_oficial.py`
+
+### Problema observado
+En `_generar_plano_camas_piloto` (`api/routers/m01_m03_router.py` líneas `1026-1030`), cuando una variedad/bloque no tiene camas en ventana (`PRE_COSECHA` o `POR_DESBOTONAR`), el código hace fallback al pool completo e incluye camas recién sembradas (`PROXIMA`, ej. `11` días de sembrada, a `43–64` días de corte) solo para llenar el tope de `24`. Además, valores anómalos bajos en `dias_desb_var` pueden clasificar camas de `10` días como `POR_DESBOTONAR`.
+
+### Solución esperada
+1. **Sanidad de `dias_desb`:** exigir que `dias_desb >= 28` días (si el promedio histórico en `dias_desb_var` es `< 28` o nulo, usar `max(28, int(round(dias_corte * 0.62)))`).
+2. **Filtro estricto de ventana accionable (`prioridad_ventana <= 1`):**
+   - Solo seleccionar candidatas en **`PRE_COSECHA`** (`dt_corte - 7 días <= hoy`) o **`POR_DESBOTONAR`** (`dt_desb - 7 días <= hoy`, con `dias_desb >= 28`).
+   - **Eliminar el fallback a camas `PROXIMA` (`Crecimiento`)**: si `pool_ventana` está vacío para una variedad/bloque, **no** incluir camas recién sembradas de `11` días. Si en la semana hay menos de `24` camas en ventana real, retornar únicamente esas (`<= 24`), nunca relleno temprano.
+   - *(En `publicar_plano_piloto_a_movil` / `asegurar_plano_oficial_semana_actual`, limpiar/no arrastrar ciclos `PLANO_OFICIAL` recién creados sin capturas que no cumplan la ventana accionable, o actualizar la publicación vigente.)*
+
+### Criterios de aceptación
+- [ ] Ninguna cama con `< 28` días desde siembra (o en etapa `PROXIMA`/`Crecimiento`) aparece en el Plano Oficial ni en `Asignadas (Plano Oficial)` de `/movil`.
+- [ ] `pytest tests/test_pil_sync_plano_oficial.py tests/test_movil_pilotos_crud.py` en verde (incluyendo test que verifique que camas con `11` días no entran al plano), `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
