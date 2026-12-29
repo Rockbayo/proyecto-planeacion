@@ -776,7 +776,7 @@ En la vista `Balance 3 Tramos` (`balance-sop.component.ts`), apilar simultáneam
 
 ## `[APK-CAM-01]` Habilitar "Vincular Servidor" en `login.component.ts` de RP y Lector Real de QR / Código de Barras en Android (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Crítica`
 - **Módulos:** `frontend-angular/src/app/features/login/login.component.ts` (en `deploy/regional-planning`), `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `frontend-angular/package.json`, `.github/workflows/android-apk.yml`
 
@@ -796,3 +796,40 @@ En la vista `Balance 3 Tramos` (`balance-sop.component.ts`), apilar simultáneam
 - [ ] En la APK de **Regional Planning**, `/login` muestra **"Vincular Servidor (QR / URL)"** y permite guardar la URL del servidor o escanear su QR.
 - [ ] Al pulsar **"Escanear QR del Servidor"**, **"QR"** (Camas Piloto) o **"Escanear"** (Poscosecha WF Código de Barras) en el celular Android, se abre la cámara y decodifica QR y códigos de barras (`Code 128` / `EAN 13`).
 - [ ] `check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
+
+
+---
+
+## `[APK-UX-06]` Rediseño Móvil Didáctico (Máx. 3 Camas por Pantalla), Candado `Salir` Offline, Candado `Desbotone` e Íconos Agro (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts` (en `staging/terraplan` y `deploy/regional-planning`)
+
+### Problema observado
+En pruebas reales sobre el APK en celular:
+1. La interfaz móvil muestra tarjetas pequeñas con botones diminutos (`36px`) sin texto guía, difíciles de leer y tocar en campo.
+2. Si el operario pulsa **`Salir`** sin internet (o con capturas pendientes en cola), pierde acceso en campo al requerirse red para volver a loguearse.
+3. Actualmente permite entrar a **`Cortes`** o **`Finalizar`** aunque la cama todavía no tenga registrada su **`Fecha de Desbotone`**.
+
+### Solución esperada
+1. **Candado en botón `Salir`:**
+   - Si `!offlineQueue.online()` o `offlineQueue.pendingCount() > 0`, deshabilitar `Salir` (mostrando ícono de candado y mensaje claro si lo intenta/hover: *"Sincroniza tus capturas con internet antes de salir para no quedar bloqueado en campo"*).
+2. **Regla obligatoria de `Desbotone` antes de `Cortes` y `Finalizar`:**
+   - Si `!c.fecha_desbotone`, deshabilitar los botones **`Cortes`** y **`Finalizar`** (con candado visual y nota breve: *"Registra primero el Desbotone"*), resaltando **`1. Desbotone`** como botón principal verde.
+   - Una vez registrada `fecha_desbotone`, habilitar **`Cortes`** (como botón principal verde **`2. Cortes`**) y **`Finalizar`**.
+3. **Diseño móvil amigable, grande y de 3 en 3 (`< 768px` / APK):**
+   - **Máximo 3 camas visibles por página/pantalla** con tarjetas amplias (`~170–190px` de alto, tipografía legible `16–17px` en título `Bloque · Cama — Variedad`, `13–14px` en metadatos) y **paginación táctil grande de 3 en 3** (**`◀ 3 anteriores` · `1–3 de N` · `3 siguientes ▶`**) combinada con `scroll-snap-type: y mandatory` en el contenedor.
+   - **Botones grandes (`min-height: 46px`) con ícono SVG estilo agro-ejecutivo (`stroke="currentColor"`, `stroke-width="2"`) + etiqueta corta de 1–2 palabras:**
+     - **Desbotone:** ícono SVG de brote/flor (`1. Desbotone`).
+     - **Cortes:** ícono SVG de tijeras de cosecha (`2. Cortes`, o candado si falta Desbotone).
+     - **Pérdidas:** ícono SVG de triángulo de alerta (`Pérdidas`).
+     - **Finalizar:** ícono SVG de check en círculo (`Cerrar`).
+     - **Editar / Eliminar:** ocultos al operario en camas `PLANO_OFICIAL` (solo `Super Admin` / `Planner`).
+4. **Aplicar en ambas ramas (`staging/terraplan` y `deploy/regional-planning`)** respetando las reglas de marca de cada rama.
+
+### Criterios de aceptación
+- [ ] En móvil/APK se muestran máximo `3` camas grandes por vista con avance limpio de `3` en `3` y botones grandes (`>= 46px`) con ícono SVG agro + texto corto.
+- [ ] Sin `fecha_desbotone`, `Cortes` y `Finalizar` están deshabilitados con candado y `Desbotone` es el botón principal.
+- [ ] Sin internet o con pendientes (`pendingCount > 0`), el botón `Salir` está bloqueado con candado y aviso.
+- [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
