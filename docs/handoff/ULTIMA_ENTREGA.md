@@ -1,32 +1,29 @@
-# Última Entrega — `[RP-SYNC-02]` Sincronización Cierre CH & `/movil` hacia `deploy/regional-planning`
+# Última Entrega — `[APK-CAM-01]` Vincular Servidor en RP + Lector Nativo Android QR/Barras
 
-- **Rama:** `deploy/regional-planning` (commit de implementación: `5494106`)
-- **Alcance:** Ticket `[RP-SYNC-02]` (`CH-FEN-01`, `CH-CAL-01`, `MOV-PIL-01`, `PIL-SYNC-01`, `PIL-AUTO-01`, `MOV-BOR-01`, `MOV-UX-03`, `MOV-UX-04`, `MOV-UX-05`, `PIL-FIL-01`) sincronizado desde `origin/staging/terraplan` sin pisar `data/planeacion.db` ni activos de marca de Regional Planning (sin push a remoto; pendiente de auditoría).
+- **Ramas actualizadas (sin `git push`):**
+  - `feat/terraplan-premium`: commit `cd7898b`
+  - `deploy/regional-planning`: commit `55f1117`
+- **Alcance:** Ticket `[APK-CAM-01]` de `docs/TICKETS_DESARROLLO.md` en ambas ramas.
 
-## Archivos sincronizados y adaptados
-- **Backend & Modelos (`api/*`, `app/*`):** `api/main.py`, `api/routers/auth_router.py`, `api/routers/campo_router.py`, `api/routers/m01_m03_router.py`, `app/core/database.py`, `app/core/normalizers.py`, `app/models/config_models.py`, `app/models/models.py`, `app/services/clima_service.py`, `app/services/fenologia_service.py`, `app/services/mva_service.py`, `app/services/piloto_service.py`.
-- **Frontend & Marca RP (`frontend-angular/src/app/*`):**
-  - `core/models/sop.model.ts`, `core/services/auth.service.ts`, `core/services/offline-campo-queue.service.ts`, `core/services/sop-api.service.ts` (fallback de marca adaptado a `'Regional Planning'`).
-  - `features/login/login.component.ts`: agregado tab `Ingreso Operario (PIN)` y redirección automática `isMovilOnly() ? '/movil' : '/dashboard-sop'` conservando `rp-logo` y `login-bg.jpg`.
-  - `features/movil-campo/movil-campo.component.ts`: adaptado título `Regional Planning Móvil` y placeholder `QR: regionalplanning://cama?b=...`, manteniendo íconos SVG, Desbotone 1-toque, lenguaje simple, borradores persistentes y Poka-Yoke.
-  - `features/precision-calibracion/precision-calibracion.component.ts`: indicadores DLI/DIF y Plano de Camas Piloto (Neyman + dispersión + publicación a `/movil`).
-  - Conservados intactos `_tokens-apex-ibcs.scss`, `apex-shell.component.ts`, `onboarding-wizard.component.ts`, `parametrizacion.component.ts`, `capacitor.config.ts` (`Regional Planning Campo`), `iniciar_servidor.bat` y `data/planeacion.db`.
-- **Pruebas:** `tests/test_ch_fenologia_calidad.py`, `tests/test_movil_pilotos_crud.py`, `tests/test_pil_sync_plano_oficial.py`, `tests/test_capacidad_finita_mva.py`, `tests/test_mejoras_cierre_sop.py`, `tests/test_racama_v2_contracts.py`.
+## Archivos modificados
+1. `frontend-angular/package.json` & `frontend-angular/package-lock.json`
+   - Instalado `@capacitor-mlkit/barcode-scanning` (`^9.0.0`, compatible con `@capacitor/core` `^9.2.1`).
+2. `frontend-angular/src/app/core/services/barcode-scanner.service.ts` (nuevo)
+   - Servicio compartido `BarcodeScannerService` que detecta `Capacitor.isNativePlatform()`, solicita permiso `camera`, verifica/instala el módulo Google Barcode Scanner en Android y ejecuta `BarcodeScanner.scan({ formats })` para `QR_CODE`, `CODE_128` y `EAN_13`.
+3. `frontend-angular/src/app/features/login/login.component.ts`
+   - En `feat/terraplan-premium`: conectado `BarcodeScannerService` en `toggleQrCam()` con fallback web `getUserMedia` + `BarcodeDetector`.
+   - En `deploy/regional-planning`: adoptado el diseño nuevo con `Vincular Servidor (QR / Móvil)` (`getApiBaseUrl`, `setApiBaseUrl`, `aplicarServidor()`, `toggleQrCam()` con `BarcodeScannerService`) y `Ingreso Operario (PIN)`, adaptado 100% a **Regional Planning** (`RpLogoComponent`, `login-bg.jpg`, cero textos visibles `TerraPlan` o `INGOR`).
+4. `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+   - Conectado `BarcodeScannerService` en `toggleCamara('qr' | 'barcode')` tanto en `Camas Piloto` (QR) como en `Poscosecha WF` (Código de Barras), manteniendo fallback web y entrada manual.
+5. `.github/workflows/android-apk.yml`
+   - Garantizado permiso `<uses-permission android:name="android.permission.CAMERA" />` y agregado `<meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />` en `AndroidManifest.xml`.
 
-## Verificación ejecutada
-1. **Pytest (aislado en `tmp_path`):**
-   - Comando: `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_ch_fenologia_calidad.py tests/test_movil_pilotos_crud.py tests/test_pil_sync_plano_oficial.py tests/test_rbac_movil_apk.py tests/test_capacidad_finita_mva.py tests/test_mejoras_cierre_sop.py tests/test_racama_v2_contracts.py -q`
-   - Resultado: `36 passed, 33 warnings in 19.68s`.
-2. **Consistencia UI:**
-   - Comando: `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py`
-   - Resultado: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
-3. **Build Angular Producción:**
-   - Comando: `npx ng build --configuration production`
-   - Resultado: 0 errores y 0 advertencias (`Application bundle generation complete.`).
-4. **Capacitor Android Sync & APK:**
-   - Comando: `npx cap add android` + `npx cap sync android` (limpiando `frontend-angular/android/` al finalizar).
-   - Resultado: `Sync finished in 0.141s`. *(Nota: no hay Android SDK instalado localmente en este equipo para ejecutar `.\gradlew.bat assembleDebug`, por lo que la compilación `.apk` queda validada por `.github/workflows/android-apk.yml`.)*
-
-## Qué debe validar el Auditor
-1. Confirmar identidad 100% Regional Planning (paleta Navy-Cobalto, `rp-logo`, `login-bg.jpg`, `Regional Planning Móvil`, `QR: regionalplanning://cama?b=...`) y cero textos visibles a `TerraPlan` o `INGOR`.
-2. Validar en `deploy/regional-planning` los flujos de CH (fenología, DLI/DIF, Plano Oficial) y `/movil` (login PIN, Desbotone 1-toque, Cortes, Pérdidas, borradores offline).
+## Verificación ejecutada (ambas ramas)
+- `feat/terraplan-premium` (`cd7898b`):
+  - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
+  - `npx ng build --configuration production`: 0 errores y 0 advertencias.
+  - `npx cap sync android`: `Found 1 Capacitor plugin for android: @capacitor-mlkit/barcode-scanning@9.0.0`, `Sync finished in 0.159s`.
+- `deploy/regional-planning` (`55f1117`):
+  - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
+  - `npx ng build --configuration production`: 0 errores y 0 advertencias.
+  - `npx cap sync android`: `Found 1 Capacitor plugin for android: @capacitor-mlkit/barcode-scanning@9.0.0`, `Sync finished in 0.148s`.
