@@ -597,6 +597,8 @@ En `movil-campo.component.ts` (`abrirCortesCiclo`), al cambiar de una cama a otr
    - Impedir guardar `fecha_desbotone < fecha_siembra`, `fecha_inicio_produccion < fecha_siembra`, o `fecha_inicio_produccion < fecha_desbotone` cuando ambas existen, con mensaje claro en español.
 5. **Visibilidad de cola Offline:**
    - Mostrar indicador claro cuando existan envíos en cola (`N pendientes por sincronizar`) y botón manual **"Sincronizar ahora"** al tener red.
+6. **Auto-llenado de `Fecha Inicio Prod.` al registrar `Corte 1` (`piloto_service.py`):**
+   - Al registrar `Corte 1` (`numero_corte == 1`), si `ciclo.fecha_inicio_produccion` está vacía, poblarla automáticamente con `fecha_registro` de ese primer corte, recalcular `dias_a_inicio_corte` y sincronizar con `historico_curvas` (manteniendo el campo editable en `Editar` si se requiere corregir manualmente).
 
 ### Criterios de aceptación
 - [ ] Agregar conteos en Cama A sin guardar, abrir Cama B y volver a Cama A conserva intactos los conteos y `numero_corte` de Cama A (incluso tras recargar la página).
