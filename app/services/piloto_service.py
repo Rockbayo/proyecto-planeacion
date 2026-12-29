@@ -776,11 +776,12 @@ def publicar_plano_piloto_a_movil(
     sede_id: str = "CH",
 ) -> Dict[str, Any]:
     """Publica las camas seleccionadas del Plano Oficial de Camas Piloto hacia ciclos_piloto para /movil."""
-    from app.models.models import CicloPiloto
+    from app.models.models import CicloPiloto, CicloPilotoCorte, CicloPilotoPerdida
 
     sede = (sede_id or "CH").strip().upper()
     creados = 0
     omitidos = 0
+    claves_nuevas: set[tuple[str, str, int]] = set()
     for it in items or []:
         bloque = _format_bloque(it.get("bloque"))
         lado = str(it.get("lado") or "A").strip().upper()[:5] or "A"
@@ -795,6 +796,7 @@ def publicar_plano_piloto_a_movil(
                 continue
         except Exception:
             pass
+        claves_nuevas.add((bloque, lado, cama))
         existe = (
             db.query(CicloPiloto)
             .filter(
@@ -831,6 +833,29 @@ def publicar_plano_piloto_a_movil(
             origen_captura="PLANO_OFICIAL",
         ))
         creados += 1
+
+    # Depurar ciclos PLANO_OFICIAL anteriores sin capturas que ya no están en el plano vigente
+    prev_oficiales = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    for prev in prev_oficiales:
+        clave = (_format_bloque(prev.bloque), str(prev.lado or "A").strip().upper()[:5] or "A", _safe_int(prev.cama, 0))
+        if clave in claves_nuevas:
+            continue
+        if _parse_date_str(prev.fecha_desbotone) or _parse_date_str(prev.fecha_inicio_produccion):
+            continue
+        has_cap = (
+            db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == prev.id).count() > 0
+            or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == prev.id).count() > 0
+        )
+        if not has_cap:
+            db.delete(prev)
 
     db.commit()
     total_oficial = (
@@ -1096,11 +1121,12 @@ def publicar_plano_piloto_a_movil(
     sede_id: str = "CH",
 ) -> Dict[str, Any]:
     """Publica las camas seleccionadas del Plano Oficial de Camas Piloto hacia ciclos_piloto para /movil."""
-    from app.models.models import CicloPiloto
+    from app.models.models import CicloPiloto, CicloPilotoCorte, CicloPilotoPerdida
 
     sede = (sede_id or "CH").strip().upper()
     creados = 0
     omitidos = 0
+    claves_nuevas: set[tuple[str, str, int]] = set()
     for it in items or []:
         bloque = _format_bloque(it.get("bloque"))
         lado = str(it.get("lado") or "A").strip().upper()[:5] or "A"
@@ -1115,6 +1141,7 @@ def publicar_plano_piloto_a_movil(
                 continue
         except Exception:
             pass
+        claves_nuevas.add((bloque, lado, cama))
         existe = (
             db.query(CicloPiloto)
             .filter(
@@ -1151,6 +1178,29 @@ def publicar_plano_piloto_a_movil(
             origen_captura="PLANO_OFICIAL",
         ))
         creados += 1
+
+    # Depurar ciclos PLANO_OFICIAL anteriores sin capturas que ya no están en el plano vigente
+    prev_oficiales = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    for prev in prev_oficiales:
+        clave = (_format_bloque(prev.bloque), str(prev.lado or "A").strip().upper()[:5] or "A", _safe_int(prev.cama, 0))
+        if clave in claves_nuevas:
+            continue
+        if _parse_date_str(prev.fecha_desbotone) or _parse_date_str(prev.fecha_inicio_produccion):
+            continue
+        has_cap = (
+            db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == prev.id).count() > 0
+            or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == prev.id).count() > 0
+        )
+        if not has_cap:
+            db.delete(prev)
 
     db.commit()
     total_oficial = (
@@ -1403,11 +1453,12 @@ def publicar_plano_piloto_a_movil(
     sede_id: str = "CH",
 ) -> Dict[str, Any]:
     """Publica las camas seleccionadas del Plano Oficial de Camas Piloto hacia ciclos_piloto para /movil."""
-    from app.models.models import CicloPiloto
+    from app.models.models import CicloPiloto, CicloPilotoCorte, CicloPilotoPerdida
 
     sede = (sede_id or "CH").strip().upper()
     creados = 0
     omitidos = 0
+    claves_nuevas: set[tuple[str, str, int]] = set()
     for it in items or []:
         bloque = _format_bloque(it.get("bloque"))
         lado = str(it.get("lado") or "A").strip().upper()[:5] or "A"
@@ -1422,6 +1473,7 @@ def publicar_plano_piloto_a_movil(
                 continue
         except Exception:
             pass
+        claves_nuevas.add((bloque, lado, cama))
         existe = (
             db.query(CicloPiloto)
             .filter(
@@ -1458,6 +1510,29 @@ def publicar_plano_piloto_a_movil(
             origen_captura="PLANO_OFICIAL",
         ))
         creados += 1
+
+    # Depurar ciclos PLANO_OFICIAL anteriores sin capturas que ya no están en el plano vigente
+    prev_oficiales = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    for prev in prev_oficiales:
+        clave = (_format_bloque(prev.bloque), str(prev.lado or "A").strip().upper()[:5] or "A", _safe_int(prev.cama, 0))
+        if clave in claves_nuevas:
+            continue
+        if _parse_date_str(prev.fecha_desbotone) or _parse_date_str(prev.fecha_inicio_produccion):
+            continue
+        has_cap = (
+            db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == prev.id).count() > 0
+            or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == prev.id).count() > 0
+        )
+        if not has_cap:
+            db.delete(prev)
 
     db.commit()
     total_oficial = (

@@ -157,6 +157,18 @@ def test_filtro_estricto_sin_camas_en_crecimiento(tmp_path: Path):
         }], sede_id="CH")
         assert pub["creados"] == 0
 
+        # Al publicar un plano nuevo, limpia ciclos PLANO_OFICIAL viejos sin capturas que salieron del plano
+        db.add(CicloPiloto(
+            sede_id="CH", bloque="01", lado="A", cama=88, variedad="VarAnomala",
+            fecha_siembra=(date.today() - timedelta(days=45)).isoformat(),
+            numero_plantas=4500, estado="Activo", origen_captura="PLANO_OFICIAL",
+        ))
+        db.commit()
+        pub2 = publicar_plano_piloto_a_movil(db, items=plano["items"], sede_id="CH")
+        assert pub2["creados"] == 1
+        assert pub2["total_oficial_activos"] == 1
+        assert db.query(CicloPiloto).filter(CicloPiloto.cama == 88).count() == 0
+
 
 def test_pil_auto_ventana_7d_autocierre_y_autopublicacion(tmp_path: Path):
     eng = create_engine(f"sqlite:///{(tmp_path / 'pil_auto.db').as_posix()}", connect_args={"check_same_thread": False})
@@ -287,3 +299,15 @@ def test_filtro_estricto_sin_camas_en_crecimiento(tmp_path: Path):
             "fecha_siembra": (date.today() - timedelta(days=11)).isoformat(), "plantas": 4500,
         }], sede_id="CH")
         assert pub["creados"] == 0
+
+        # Al publicar un plano nuevo, limpia ciclos PLANO_OFICIAL viejos sin capturas que salieron del plano
+        db.add(CicloPiloto(
+            sede_id="CH", bloque="01", lado="A", cama=88, variedad="VarAnomala",
+            fecha_siembra=(date.today() - timedelta(days=45)).isoformat(),
+            numero_plantas=4500, estado="Activo", origen_captura="PLANO_OFICIAL",
+        ))
+        db.commit()
+        pub2 = publicar_plano_piloto_a_movil(db, items=plano["items"], sede_id="CH")
+        assert pub2["creados"] == 1
+        assert pub2["total_oficial_activos"] == 1
+        assert db.query(CicloPiloto).filter(CicloPiloto.cama == 88).count() == 0
