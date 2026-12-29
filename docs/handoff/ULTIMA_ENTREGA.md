@@ -1,30 +1,25 @@
-# Última Entrega — `[PIL-FIL-01]` Filtro Estricto de Ventana Accionable en Plano Piloto (Ajustes Finales)
+# Última Entrega — `[BAL-UX-01]` Rediseño Protagonista de `Balance 3 Tramos` (`balance-sop.component.ts`)
 
-- **Rama:** `feat/terraplan-premium` (commits de implementación: `c92719a`, `398823e`)
-- **Alcance:** Ticket `[PIL-FIL-01]` + ajustes de depuración de `PLANO_OFICIAL` obsoleto sin capturas al publicar y umbral `>= 35` días para `Por Desbotonar` (sin push a remoto; pendiente de auditoría).
+- **Rama:** `feat/terraplan-premium` (commit de implementación: `34126cc`)
+- **Alcance:** Ticket `[BAL-UX-01]` de `docs/TICKETS_DESARROLLO.md` (sin push a remoto; pendiente de auditoría).
 
 ## Archivos modificados
-1. `api/routers/m01_m03_router.py` (`_generar_plano_camas_piloto`)
-   - Sanidad `dias_desb >= 28` y filtro estricto de ventana accionable (`prioridad_ventana <= 1`, `dias_sembrada >= 28`) sin relleno de camas en `PROXIMA` (`Crecimiento`).
-2. `app/services/piloto_service.py`
-   - `publicar_plano_piloto_a_movil`: omite camas `< 28` días y depura ciclos `PLANO_OFICIAL` activos anteriores que ya no estén en `claves_nuevas` del plano publicado cuando **no** tengan capturas (`fecha_desbotone`, `fecha_inicio_produccion`, cortes ni pérdidas).
-   - `auto_cerrar_ciclos_piloto_vencidos`: limpia ciclos `PLANO_OFICIAL` prematuros (`< 28` días sin capturas).
-3. `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts` (`etapaCiclo`)
-   - Respeta `c?.etapa` (`PRE_COSECHA` -> `Lista para Corte`, `POR_DESBOTONAR` -> `Por Desbotonar`) y usa el umbral `dias >= 35` para mostrar `Por Desbotonar` en lugar de `Crecimiento`.
-4. `tests/test_pil_sync_plano_oficial.py`
-   - Ampliado `test_filtro_estricto_sin_camas_en_crecimiento` para verificar que al publicar un plano nuevo se eliminan los ciclos `PLANO_OFICIAL` anteriores sin capturas que salieron del plano.
+1. `frontend-angular/src/app/features/balance-sop/balance-sop.component.ts`
+   - **Selector de sub-vista (`balanceVista`):** pill `.apex-segmented` junto a `Filtros` con opciones **`Gráfica`** (default), **`Tabla 52 sem.`** y **`Mixta`**.
+     - `Gráfica`: muestra la gráfica protagonista (`bal-protagonista`, `flex: 2 1 0; min-height: 290px;`, `height: 290`) arriba y `Brecha Semanal IBCS` (`min-height: 150px`) debajo.
+     - `Tabla 52 sem.`: muestra `app-transposed-balance-table` ocupando el alto completo (`.bal-table-full`).
+     - `Mixta`: muestra la gráfica principal arriba + la tabla transpuesta de 52 semanas abajo.
+   - **Etiquetas de tramos en la parte inferior:** `T1 · Campo`, `T2 · Enraiz.` y `T3 · Pedido MVA` / `T2 · Pedidos / Plan` movidas de `insideTopLeft` a `insideBottomLeft` (`distance: 6`) dentro de `tramoAreas` para no tapar picos ni la línea de año `2027`.
+   - **Banner de Capacidad Finita compacto (1 línea):** reemplazo del estilo inline por `.bal-cap-alert` (`white-space: nowrap; overflow: hidden; text-overflow: ellipsis`) con `[title]` completo.
 
 ## Verificación ejecutada
-1. **Pytest (aislado en `tmp_path`):**
-   - Comando: `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_pil_sync_plano_oficial.py tests/test_movil_pilotos_crud.py -q`
-   - Resultado: `6 passed, 27 warnings in 5.91s`.
-2. **Consistencia UI:**
+1. **Consistencia UI:**
    - Comando: `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py`
    - Resultado: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
-3. **Build Angular Producción:**
+2. **Build Angular Producción:**
    - Comando: `npx ng build --configuration production`
    - Resultado: 0 errores y 0 advertencias (`Application bundle generation complete.`).
 
 ## Qué debe validar el Auditor
-1. Re-sortear y `Publicar a /movil` desde **Precisión & Calibración**: confirmar que `/movil` -> `Asignadas (Plano Oficial)` muestra exactamente las camas vigentes del plano (sin arrastrar camas viejas sin capturas ni camas `< 28` días).
-2. Verificar que camas con `35–41` días (ej. Zippo `39` días) muestran la píldora `Por Desbotonar`.
+1. En `/balance-sop` (`Balance 3 Tramos`) a `1440×900`: confirmar que la vista por defecto (`Gráfica`) da protagonismo a `Proyección Biológica 3 Tramos vs Plan de Producción` (`>= 290px` de alto) con las etiquetas `T1 · Campo`, `T2 · Enraiz.` y `T3 · Pedido MVA` en la parte inferior (`insideBottomLeft`), `gapPx === 12px` y `docHasVScroll === false`.
+2. Cambiar entre `Gráfica`, `Tabla 52 sem.` y `Mixta` y confirmar transición limpia sin desbordamientos ni scroll vertical del documento.
