@@ -114,7 +114,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
             </div>
           }
 
-          <div class="apex-card">
+          <div class="apex-card pp-fill-card">
             <div class="sec-head">
               <h3>Inventario Vivo por Cama</h3>
               <div class="pp-filters">
@@ -340,11 +340,11 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     </div>
   `,
   styles: [`
-    .pp-page { display: flex; flex-direction: column; gap: 12px; }
-    .pp-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .pp-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
     .pp-tabs, .pp-tools, .pp-filters, .pp-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .pp-sede { font-size: 12px; color: var(--text-secondary); strong { color: var(--tp-brand-primary); } }
     .pp-page { display: flex; flex-direction: column; gap: 10px; flex: 1 1 0%; min-height: 0; }
+    .pp-page > .apex-kpi-grid { flex-shrink: 0; }
     .pp-loader { display: flex; justify-content: center; padding: 36px; }
     .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; flex-shrink: 0; h3 { margin: 0; font-size: 14px; font-weight: 700; } }
     .pp-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }

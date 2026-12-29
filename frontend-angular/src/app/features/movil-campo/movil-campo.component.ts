@@ -112,15 +112,43 @@ import { ToastService } from '../../shared/toast/toast.service';
         } @else if (tab() === 'mipe') {
           <section class="apex-card mv-card">
             <div class="mv-card-head">
-              <h3>Órdenes MIPE Programadas</h3>
+              <h3>Órdenes MIPE Programadas ({{ ordenesMipeFiltradas().length }})</h3>
               <button type="button" class="apex-btn" (click)="cargarMipe()">Actualizar</button>
             </div>
+            <div class="mv-mipe-filters">
+              <select
+                aria-label="Filtrar por bloque"
+                [ngModel]="mipeFiltroBloque()"
+                (ngModelChange)="mipeFiltroBloque.set($event)"
+              >
+                <option value="">Todos los bloques</option>
+                @for (b of mipeBloquesDisponibles(); track b) {
+                  <option [value]="b">Bloque {{ b }}</option>
+                }
+              </select>
+              <input
+                type="date"
+                aria-label="Filtrar por fecha"
+                [ngModel]="mipeFiltroFecha()"
+                (ngModelChange)="mipeFiltroFecha.set($event)"
+              />
+              <input
+                type="text"
+                aria-label="Buscar orden MIPE"
+                placeholder="Buscar producto, plaga o bloque..."
+                [ngModel]="mipeFiltroTexto()"
+                (ngModelChange)="mipeFiltroTexto.set($event)"
+              />
+              @if (mipeFiltroBloque() || mipeFiltroFecha() || mipeFiltroTexto()) {
+                <button type="button" class="apex-btn" (click)="limpiarFiltrosMipe()">Limpiar</button>
+              }
+            </div>
             <div class="mv-list">
-              @for (o of ordenesProgramadas(); track o.id) {
+              @for (o of ordenesMipeFiltradas(); track o.id) {
                 <div class="mv-order">
                   <div>
-                    <strong>Bloque {{ o.bloque }} · {{ o.producto_ingrediente }}</strong>
-                    <p>{{ o.fecha_programada }} {{ o.hora_programada || '' }} · {{ o.objetivo_plaga }}</p>
+                    <strong>Bloque {{ o.bloque }} · {{ tituloOrdenMipe(o) }}</strong>
+                    <p>{{ o.fecha_programada }} {{ o.hora_programada || '' }} · {{ o.objetivo_plaga || 'Control fitosanitario' }}</p>
                     <small>Reentrada segura: <b>{{ o.periodo_reentrada_h || 0 }}h</b> · FRAC/IRAC: {{ o.frac_irac || '—' }}</small>
                   </div>
                   <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="marcarAplicada(o.id)">
@@ -128,7 +156,9 @@ import { ToastService } from '../../shared/toast/toast.service';
                   </button>
                 </div>
               } @empty {
-                <p class="u-empty-cell">No hay órdenes MIPE en estado PROGRAMADA.</p>
+                <p class="u-empty-cell">
+                  {{ ordenesProgramadas().length ? 'Ninguna orden MIPE coincide con el filtro.' : 'No hay órdenes MIPE en estado PROGRAMADA.' }}
+                </p>
               }
             </div>
           </section>
@@ -242,6 +272,14 @@ import { ToastService } from '../../shared/toast/toast.service';
       input, select { width: 100%; min-width: 0; box-sizing: border-box; height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 13px; }
     }
     .mv-submit { height: 42px; font-size: 13.5px; font-weight: 700; width: 100%; }
+    .mv-mipe-filters {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+      select, input {
+        width: 100%; min-width: 0; box-sizing: border-box; height: 34px; padding: 0 8px;
+        border-radius: 7px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px;
+      }
+      input[type="text"] { grid-column: 1 / -1; }
+    }
     .mv-list { display: flex; flex-direction: column; gap: 8px; }
     .mv-order {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
@@ -288,6 +326,61 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly bloques = signal<string[]>(['01']);
   readonly variedades = signal<string[]>([]);
   readonly ordenesProgramadas = signal<any[]>([]);
+  readonly mipeFiltroBloque = signal('');
+  readonly mipeFiltroFecha = signal('');
+  readonly mipeFiltroTexto = signal('');
+
+  readonly mipeBloquesDisponibles = computed(() => {
+    const set = new Set<string>();
+    for (const o of this.ordenesProgramadas()) {
+      const b = String(o?.bloque || '').trim();
+      if (b) set.add(b);
+    }
+    return Array.from(set).sort();
+  });
+
+  readonly ordenesMipeFiltradas = computed(() => {
+    const b = this.mipeFiltroBloque().trim().toLowerCase();
+    const f = this.mipeFiltroFecha().trim();
+    const q = this.mipeFiltroTexto().trim().toLowerCase();
+    return this.ordenesProgramadas().filter((o) => {
+      if (b && String(o?.bloque || '').trim().toLowerCase() !== b) return false;
+      if (f && String(o?.fecha_programada || '').trim() !== f) return false;
+      if (q) {
+        const hay = [
+          o?.bloque,
+          this.tituloOrdenMipe(o),
+          o?.objetivo_plaga,
+          o?.fecha_programada,
+          o?.frac_irac,
+        ].map((v) => String(v || '').toLowerCase()).join(' ');
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  });
+
+  tituloOrdenMipe(o: any): string {
+    const candidates = [
+      o?.producto_ingrediente,
+      o?.producto,
+      o?.nombre_comercial,
+      o?.ingrediente_activo,
+    ];
+    for (const c of candidates) {
+      const txt = String(c || '').trim();
+      if (txt && txt.toUpperCase() !== 'DESCONOCIDO') return txt;
+    }
+    const obj = String(o?.objetivo_plaga || '').trim();
+    if (obj && obj.toUpperCase() !== 'DESCONOCIDO') return `Control ${obj}`;
+    return o?.mezcla_id ? `Mezcla #${o.mezcla_id}` : 'Aplicación MIPE';
+  }
+
+  limpiarFiltrosMipe(): void {
+    this.mipeFiltroBloque.set('');
+    this.mipeFiltroFecha.set('');
+    this.mipeFiltroTexto.set('');
+  }
 
   qrInput = '';
   barcodeInput = '';

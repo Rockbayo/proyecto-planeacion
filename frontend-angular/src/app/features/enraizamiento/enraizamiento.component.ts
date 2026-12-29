@@ -640,13 +640,14 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
       flex: 1; min-height: 0;
     }
     app-ibcs-chart-wrapper { flex-shrink: 0; }
-    .full-card { min-height: clamp(280px, 44dvh, 540px); }
+    .full-card { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
     @media (max-width: 960px) {
       :host { height: auto; max-height: none; overflow: visible; }
       .enr-card-flex { overflow: visible; }
       .full-card { min-height: 340px; max-height: 68vh; }
     }
     .scroll-body {
+      flex: 1 1 0%; min-height: 0; overflow: auto;
       border: 1px solid var(--border-subtle); border-radius: 8px;
       scrollbar-gutter: stable;
     }
