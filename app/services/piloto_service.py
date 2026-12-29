@@ -344,3 +344,385 @@ def obtener_perfil_merma_para_ml(
         if close_after:
             db.close()
 
+
+# ---------------------------------------------------------------------------
+# MOV-PIL-01: Gestión Operativa de Ciclos Piloto para App Móvil (/movil)
+# ---------------------------------------------------------------------------
+
+def _sync_ciclo_to_historico_curvas(db: Session, ciclo: Any) -> None:
+    """Sincroniza fechas fenológicas y Corte 1..15 de un CicloPiloto hacia historico_curvas."""
+    from app.models.models import CicloPilotoCorte, CicloPilotoPerdida, HistoricoCurva, Variedad
+    from app.services.fenologia_service import limpiar_cache_fenologia
+
+    var_nom = str(getattr(ciclo, "variedad", "") or "").strip()
+    if not var_nom:
+        return
+    var_obj = db.query(Variedad).filter(Variedad.nombre.ilike(var_nom)).first()
+    if var_obj is None:
+        return
+
+    f_siembra_dt = None
+    f_desb_dt = None
+    f_ini_dt = None
+    for attr, target in [("fecha_siembra", "s"), ("fecha_desbotone", "d"), ("fecha_inicio_produccion", "i")]:
+        raw = _parse_date_str(getattr(ciclo, attr, None))
+        if raw:
+            dt_v = datetime.strptime(raw, "%Y-%m-%d").date()
+            if target == "s":
+                f_siembra_dt = dt_v
+            elif target == "d":
+                f_desb_dt = dt_v
+            else:
+                f_ini_dt = dt_v
+
+    if f_siembra_dt is None:
+        return
+
+    hc = (
+        db.query(HistoricoCurva)
+        .filter(
+            HistoricoCurva.variedad_id == var_obj.id,
+            HistoricoCurva.fecha_siembra == f_siembra_dt,
+            HistoricoCurva.numero_plantas == int(ciclo.numero_plantas or 0),
+        )
+        .first()
+    )
+    if hc is None:
+        hc = HistoricoCurva(
+            variedad_id=var_obj.id,
+            variedad_nombre=var_obj.nombre,
+            fecha_siembra=f_siembra_dt,
+            numero_plantas=int(ciclo.numero_plantas or 0),
+        )
+        db.add(hc)
+
+    hc.fecha_desbotone = f_desb_dt
+    hc.fecha_inicio_produccion = f_ini_dt
+
+    cortes = db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == ciclo.id).all()
+    cortes_map = {int(c.numero_corte): float(c.tallos_comerciales or 0.0) for c in cortes}
+    for i in range(1, 16):
+        setattr(hc, f"corte_{i}", cortes_map.get(i, 0.0))
+
+    perdidas = db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == ciclo.id).all()
+    for p in perdidas:
+        cl = str(p.causal or "").strip().lower()
+        if "torc" in cl:
+            hc.torcidos = float(p.tallos_perdidos or 0.0)
+        elif "3 puntos" in cl or "tres" in cl:
+            hc.tres_puntos = float(p.tallos_perdidos or 0.0)
+        elif "ramif" in cl:
+            hc.ramificado = float(p.tallos_perdidos or 0.0)
+
+    db.flush()
+    invalidate_all_sop_caches()
+    limpiar_cache_fenologia()
+
+
+def _serialize_ciclo_piloto(db: Session, c: Any) -> Dict[str, Any]:
+    from app.models.models import CicloPilotoCorte, CicloPilotoPerdida
+
+    cortes = (
+        db.query(CicloPilotoCorte)
+        .filter(CicloPilotoCorte.ciclo_id == c.id)
+        .order_by(CicloPilotoCorte.numero_corte.asc())
+        .all()
+    )
+    perdidas = (
+        db.query(CicloPilotoPerdida)
+        .filter(CicloPilotoPerdida.ciclo_id == c.id)
+        .order_by(CicloPilotoPerdida.causal.asc())
+        .all()
+    )
+    cortes_list = [
+        {
+            "numero_corte": int(ct.numero_corte),
+            "tallos_comerciales": int(ct.tallos_comerciales or 0),
+            "fecha_registro": ct.fecha_registro or "",
+        }
+        for ct in cortes
+    ]
+    perdidas_list = [
+        {
+            "causal": str(pd_r.causal),
+            "tallos_perdidos": int(pd_r.tallos_perdidos or 0),
+        }
+        for pd_r in perdidas
+    ]
+    ultimo_corte = max((ct["numero_corte"] for ct in cortes_list), default=0)
+    return {
+        "id": int(c.id),
+        "sede_id": str(c.sede_id or "CH"),
+        "bloque": str(c.bloque or ""),
+        "lado": str(c.lado or "A"),
+        "cama": int(c.cama or 0),
+        "variedad": str(c.variedad or ""),
+        "fecha_siembra": str(c.fecha_siembra or ""),
+        "numero_plantas": int(c.numero_plantas or 0),
+        "densidad_siembra": float(c.densidad_siembra if c.densidad_siembra is not None else 87.0),
+        "fecha_desbotone": c.fecha_desbotone or "",
+        "fecha_inicio_produccion": c.fecha_inicio_produccion or "",
+        "dias_a_desbotone": c.dias_a_desbotone,
+        "dias_a_inicio_corte": c.dias_a_inicio_corte,
+        "estado": str(c.estado or "Activo"),
+        "origen_captura": str(c.origen_captura or "MOVIL_PILOTO"),
+        "ultimo_corte": ultimo_corte,
+        "total_cortado": sum(ct["tallos_comerciales"] for ct in cortes_list),
+        "total_perdido": sum(p["tallos_perdidos"] for p in perdidas_list),
+        "cortes": cortes_list,
+        "perdidas": perdidas_list,
+    }
+
+
+def listar_ciclos_piloto_movil(
+    db: Session,
+    sede_id: str = "CH",
+    estado: Optional[str] = "Activo",
+    q: str = "",
+) -> Dict[str, Any]:
+    from app.models.models import CapacidadBloque, CicloPiloto, Variedad
+    from app.services.variedad_service import obtener_nombres_variedades_operativas_sede
+
+    sede = (sede_id or "CH").strip().upper()
+    query = db.query(CicloPiloto).filter(CicloPiloto.sede_id == sede)
+    if estado and estado.strip().lower() != "todos":
+        query = query.filter(CicloPiloto.estado == estado.strip())
+
+    ciclos_raw = query.order_by(CicloPiloto.id.desc()).limit(250).all()
+    q_low = (q or "").strip().lower()
+    ciclos_out = []
+    for c in ciclos_raw:
+        if q_low:
+            hay = f"{c.bloque} {c.cama} {c.variedad} {c.lado}".lower()
+            if q_low not in hay:
+                continue
+        ciclos_out.append(_serialize_ciclo_piloto(db, c))
+
+    bloques = [
+        str(b[0]).strip()
+        for b in db.query(CapacidadBloque.bloque).filter(CapacidadBloque.bloque != "INV").order_by(CapacidadBloque.bloque.asc()).all()
+        if b[0]
+    ]
+    if not bloques:
+        bloques = ["01", "02", "03", "04", "05", "06"]
+    variedades = obtener_nombres_variedades_operativas_sede(db, sede)
+    productos = sorted({
+        str(v[0]).strip()
+        for v in db.query(Variedad.flor).filter(Variedad.activo == True).all()
+        if v[0]
+    }) or ["Pompón"]
+
+    return {
+        "ciclos": ciclos_out,
+        "bloques": bloques,
+        "variedades": variedades,
+        "productos": productos,
+        "causales": CAUSALES_OFICIALES,
+    }
+
+
+def crear_ciclo_piloto_movil(db: Session, payload: Dict[str, Any], sede_id: str = "CH") -> Dict[str, Any]:
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    bloque = _format_bloque(payload.get("bloque"))
+    lado = str(payload.get("lado") or "A").strip().upper()[:5] or "A"
+    cama = _safe_int(payload.get("cama"), 0)
+    variedad = str(payload.get("variedad") or "").strip()
+    fecha_siembra = _parse_date_str(payload.get("fecha_siembra")) or date.today().isoformat()
+    numero_plantas = _safe_int(payload.get("numero_plantas"), 0)
+    densidad = _safe_float(payload.get("densidad_siembra"), 87.0)
+    if densidad <= 0:
+        densidad = 87.0
+
+    if not variedad or cama <= 0 or numero_plantas <= 0:
+        raise ValueError("Bloque, cama (> 0), variedad y número de plantas (> 0) son requeridos.")
+
+    f_desb = _parse_date_str(payload.get("fecha_desbotone"))
+    f_ini = _parse_date_str(payload.get("fecha_inicio_produccion"))
+    d_desb = None
+    d_ini = None
+    dt_s = datetime.strptime(fecha_siembra, "%Y-%m-%d").date()
+    if f_desb:
+        d_desb = (datetime.strptime(f_desb, "%Y-%m-%d").date() - dt_s).days
+    if f_ini:
+        d_ini = (datetime.strptime(f_ini, "%Y-%m-%d").date() - dt_s).days
+
+    ciclo = CicloPiloto(
+        sede_id=sede,
+        bloque=bloque,
+        lado=lado,
+        cama=cama,
+        variedad=variedad,
+        fecha_siembra=fecha_siembra,
+        numero_plantas=numero_plantas,
+        densidad_siembra=densidad,
+        fecha_desbotone=f_desb,
+        fecha_inicio_produccion=f_ini,
+        dias_a_desbotone=d_desb,
+        dias_a_inicio_corte=d_ini,
+        estado="Activo",
+        origen_captura="MOVIL_PILOTO",
+    )
+    db.add(ciclo)
+    db.commit()
+    db.refresh(ciclo)
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def editar_ciclo_piloto_movil(db: Session, ciclo_id: int, payload: Dict[str, Any], sede_id: str = "CH") -> Optional[Dict[str, Any]]:
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return None
+
+    if "bloque" in payload and payload["bloque"]:
+        ciclo.bloque = _format_bloque(payload["bloque"])
+    if "lado" in payload and payload["lado"]:
+        ciclo.lado = str(payload["lado"]).strip().upper()[:5]
+    if "cama" in payload and _safe_int(payload["cama"], 0) > 0:
+        ciclo.cama = _safe_int(payload["cama"], ciclo.cama)
+    if "variedad" in payload and str(payload["variedad"] or "").strip():
+        ciclo.variedad = str(payload["variedad"]).strip()
+    if "fecha_siembra" in payload:
+        fs = _parse_date_str(payload["fecha_siembra"])
+        if fs:
+            ciclo.fecha_siembra = fs
+    if "numero_plantas" in payload and _safe_int(payload["numero_plantas"], 0) > 0:
+        ciclo.numero_plantas = _safe_int(payload["numero_plantas"], ciclo.numero_plantas)
+    if "densidad_siembra" in payload and _safe_float(payload["densidad_siembra"], 0.0) > 0:
+        ciclo.densidad_siembra = _safe_float(payload["densidad_siembra"], 87.0)
+    if "fecha_desbotone" in payload:
+        ciclo.fecha_desbotone = _parse_date_str(payload["fecha_desbotone"])
+    if "fecha_inicio_produccion" in payload:
+        ciclo.fecha_inicio_produccion = _parse_date_str(payload["fecha_inicio_produccion"])
+
+    dt_s = datetime.strptime(ciclo.fecha_siembra, "%Y-%m-%d").date()
+    ciclo.dias_a_desbotone = (datetime.strptime(ciclo.fecha_desbotone, "%Y-%m-%d").date() - dt_s).days if ciclo.fecha_desbotone else None
+    ciclo.dias_a_inicio_corte = (datetime.strptime(ciclo.fecha_inicio_produccion, "%Y-%m-%d").date() - dt_s).days if ciclo.fecha_inicio_produccion else None
+
+    if ciclo.estado == "Terminado" or ciclo.fecha_desbotone or ciclo.fecha_inicio_produccion:
+        _sync_ciclo_to_historico_curvas(db, ciclo)
+
+    db.commit()
+    db.refresh(ciclo)
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def finalizar_ciclo_piloto_movil(db: Session, ciclo_id: int, sede_id: str = "CH") -> Optional[Dict[str, Any]]:
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return None
+    ciclo.estado = "Terminado"
+    _sync_ciclo_to_historico_curvas(db, ciclo)
+    db.commit()
+    db.refresh(ciclo)
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def eliminar_ciclo_piloto_movil(db: Session, ciclo_id: int, sede_id: str = "CH") -> bool:
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return False
+    db.delete(ciclo)
+    db.commit()
+    return True
+
+
+def registrar_corte_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str, Any], sede_id: str = "CH") -> Optional[Dict[str, Any]]:
+    from app.models.models import CicloPiloto, CicloPilotoCorte
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return None
+
+    num_corte = _safe_int(payload.get("numero_corte"), 0)
+    if num_corte < 1 or num_corte > 15:
+        raise ValueError("El número de corte debe estar entre 1 y 15.")
+
+    conteos = payload.get("conteos")
+    if isinstance(conteos, list) and conteos:
+        tot = sum(
+            max(0, _safe_int(row.get("valdes"), 0))
+            * max(0, _safe_int(row.get("ramos"), 0))
+            * max(0, _safe_int(row.get("tallos"), 0))
+            for row in conteos
+            if isinstance(row, dict)
+        )
+    else:
+        tot = _safe_int(payload.get("total_corte"), 0)
+    if tot <= 0:
+        raise ValueError("El total del corte debe ser mayor que 0.")
+
+    existing = (
+        db.query(CicloPilotoCorte)
+        .filter(CicloPilotoCorte.ciclo_id == ciclo.id, CicloPilotoCorte.numero_corte == num_corte)
+        .first()
+    )
+    if existing is not None:
+        raise ValueError(f"El Corte {num_corte} ya fue registrado para este ciclo.")
+
+    db.add(CicloPilotoCorte(
+        ciclo_id=ciclo.id,
+        numero_corte=num_corte,
+        tallos_comerciales=tot,
+        fecha_registro=_parse_date_str(payload.get("fecha_registro")) or date.today().isoformat(),
+    ))
+    if ciclo.estado == "Terminado":
+        _sync_ciclo_to_historico_curvas(db, ciclo)
+    db.commit()
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def registrar_perdida_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str, Any], sede_id: str = "CH") -> Optional[Dict[str, Any]]:
+    from app.models.models import CicloPiloto, CicloPilotoPerdida
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return None
+
+    causal = str(payload.get("causal") or "").strip()
+    cantidad = _safe_int(payload.get("cantidad"), 0)
+    if not causal or cantidad <= 0:
+        raise ValueError("Causa y cantidad (> 0) son requeridas.")
+
+    row = (
+        db.query(CicloPilotoPerdida)
+        .filter(CicloPilotoPerdida.ciclo_id == ciclo.id, CicloPilotoPerdida.causal == causal)
+        .first()
+    )
+    if row is None:
+        db.add(CicloPilotoPerdida(ciclo_id=ciclo.id, causal=causal, tallos_perdidos=cantidad))
+    else:
+        row.tallos_perdidos = int(row.tallos_perdidos or 0) + cantidad
+    if ciclo.estado == "Terminado":
+        _sync_ciclo_to_historico_curvas(db, ciclo)
+    db.commit()
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def eliminar_perdida_ciclo_movil(db: Session, ciclo_id: int, causal: str, sede_id: str = "CH") -> Optional[Dict[str, Any]]:
+    from app.models.models import CicloPiloto, CicloPilotoPerdida
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return None
+    db.query(CicloPilotoPerdida).filter(
+        CicloPilotoPerdida.ciclo_id == ciclo.id,
+        CicloPilotoPerdida.causal == str(causal or "").strip(),
+    ).delete()
+    db.commit()
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
