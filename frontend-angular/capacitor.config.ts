@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.terraplan.campo',
+  appId: 'com.regionalplanning.campo',
   appName: 'Regional Planning Campo',
   webDir: 'dist/frontend-angular/browser',
   server: {

@@ -1,18 +1,41 @@
-"""Genera los íconos oficiales de TerraPlan Campo para Android (mdpi..xxxhdpi)."""
+"""Genera los íconos de Regional Planning Campo para Android (mdpi..xxxhdpi)."""
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC_ICON = ROOT / "frontend-angular" / "src" / "assets" / "brand" / "terraplan" / "mark-square.png"
+RP_ICON = ROOT / "frontend-angular" / "src" / "assets" / "brand" / "regional-planning" / "mark-square.png"
+TP_ICON = ROOT / "frontend-angular" / "src" / "assets" / "brand" / "terraplan" / "mark-square.png"
 ANDROID_RES = ROOT / "frontend-angular" / "android" / "app" / "src" / "main" / "res"
-BG_COLOR = (248, 250, 249, 255)
+BG_COLOR = (248, 250, 252, 255)
+RP_NAVY = (30, 64, 175, 255)
+RP_CYAN = (14, 165, 233, 255)
+
+
+def _build_rp_fallback_icon(size: int = 512) -> Image.Image:
+    """Genera un ícono vectorial Navy-Cobalto RP si no existe mark-square.png."""
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    pad = int(size * 0.06)
+    draw.rounded_rectangle([pad, pad, size - pad, size - pad], radius=int(size * 0.22), fill=RP_NAVY)
+    ring = int(size * 0.14)
+    draw.arc([ring, ring, size - ring, size - ring], start=210, end=30, fill=RP_CYAN, width=max(6, size // 24))
+    font = ImageFont.load_default()
+    try:
+        font = ImageFont.truetype("DejaVuSans-Bold.ttf", int(size * 0.36))
+    except Exception:
+        pass
+    bbox = draw.textbbox((0, 0), "RP", font=font)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    draw.text(((size - tw) / 2 - bbox[0], (size - th) / 2 - bbox[1]), "RP", fill=(255, 255, 255, 255), font=font)
+    return img
 
 
 def main() -> None:
-    if not SRC_ICON.exists() or not ANDROID_RES.exists():
-        raise SystemExit(f"Faltan rutas requeridas: {SRC_ICON} / {ANDROID_RES}")
+    if not ANDROID_RES.exists():
+        raise SystemExit(f"Falta ruta Android res: {ANDROID_RES}")
 
-    src = Image.open(SRC_ICON).convert("RGBA")
+    src_path = RP_ICON if RP_ICON.exists() else (TP_ICON if TP_ICON.exists() else None)
+    src = Image.open(src_path).convert("RGBA") if src_path is not None else _build_rp_fallback_icon(512)
     legacy_sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
     fg_sizes = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
 
