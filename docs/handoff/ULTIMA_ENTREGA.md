@@ -1,26 +1,22 @@
-# Última Entrega — `[MOV-UX-03]` Bloqueo de Datos Base en Camas del Plano Oficial y Observaciones de Campo (`/movil`)
+# Última Entrega — `[MOV-UX-04]` Alineación de Tarjetas en `/movil` y Limpieza de `"Con novedad"` al Vaciar Observaciones
 
-- **Rama:** `feat/terraplan-premium` (commit de implementación: `6d4e903`)
-- **Alcance:** Ticket `[MOV-UX-03]` de `docs/TICKETS_DESARROLLO.md` (sin push a remoto; pendiente de auditoría).
+- **Rama:** `feat/terraplan-premium` (commit de implementación: `a8591c8`)
+- **Alcance:** Ticket `[MOV-UX-04]` de `docs/TICKETS_DESARROLLO.md` (sin push a remoto; pendiente de auditoría).
 
 ## Archivos modificados
-1. `app/models/models.py` & `app/core/database.py`
-   - Agregada columna `observaciones` (`TEXT`, nullable) en `CicloPiloto` y DDL `ciclos_piloto`, más migración idempotente `ALTER TABLE ciclos_piloto ADD COLUMN observaciones TEXT`.
-2. `app/services/piloto_service.py`
-   - Serialización de `observaciones` en `_serialize_ciclo_piloto`, soporte en `crear_ciclo_piloto_movil` y `editar_ciclo_piloto_movil`, y conteo `con_novedades` en el resumen de cumplimiento del Plano Oficial.
-3. `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
-   - **Solo lectura en camas `PLANO_OFICIAL`:** para operarios sin rol `Super Admin` / `Planner` (o `Admin`), al editar una cama con `origen_captura === 'PLANO_OFICIAL'` se muestra un resumen compacto de solo lectura (`.mv-ro-box`) para Bloque, Cama, Lado, Variedad, Fecha Siembra, Núm. Plantas y Densidad, dejando editables únicamente `Fecha Desbotone`, `Fecha Inicio Prod.` y `Observaciones / Novedades`.
-   - **Novedades rápidas y badge:** chips rápidos (`Variedad no coincide`, `Fecha siembra no coincide`, `Plantas incompletas / resiembra`, `Otra novedad`) + campo libre `Observaciones`, y badge `Con novedad` en la tarjeta del ciclo cuando `c.observaciones` tiene contenido.
-   - Compactación de CSS para respetar el presupuesto de `5.00 kB`.
-4. `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts`
-   - Badge `Con novedad: N` en la cabecera del Plano de Camas Piloto cuando `pl.cumplimiento.con_novedades > 0`.
-5. `tests/test_movil_pilotos_crud.py`
-   - Validación de persistencia y serialización de `observaciones` en `PATCH /api/campo/piloto/ciclos/{cid}`.
+1. `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+   - **Tarjetas alineadas al 100% sin espacios vacíos:** reordenado `.mv-ciclo-card` después de `.mv-order` con `align-items: stretch` en móvil (apilado al 100% del ancho) y regla `@media (min-width: 900px)` (`flex-direction: row; align-items: center; justify-content: space-between;`, `.mv-ciclo-info` a la izquierda y `.mv-ciclo-actions` a la derecha).
+   - **QR a ancho completo:** añadido `.mv-qr-inline` a `grid-column: 1 / -1` con `width: 100%` dentro de `.mv-mipe-filters`.
+   - Compactación de reglas CSS compartidas para mantener el componente bajo el presupuesto de `5.00 kB`.
+2. `app/services/piloto_service.py` (verificado en `editar_ciclo_piloto_movil`)
+   - Confirmado que al recibir `observaciones: ""`, asigna `ciclo.observaciones = str(payload.get("observaciones") or "").strip() or None` limpiando el campo en BD y eliminando el badge `"Con novedad"`.
+3. `tests/test_movil_pilotos_crud.py`
+   - Agregada aserción enviando `{"observaciones": ""}` sobre el ciclo editado y verificando que retorna `observaciones == ""` (limpiando el valor previo).
 
 ## Verificación ejecutada
 1. **Pytest (aislado en `tmp_path`):**
    - Comando: `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_movil_pilotos_crud.py tests/test_pil_sync_plano_oficial.py tests/test_rbac_movil_apk.py -q`
-   - Resultado: `8 passed, 25 warnings in 6.61s`.
+   - Resultado: `8 passed, 25 warnings in 6.69s`.
 2. **Consistencia UI:**
    - Comando: `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py`
    - Resultado: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
@@ -29,9 +25,8 @@
    - Resultado: 0 errores y 0 advertencias (`Application bundle generation complete.`).
 4. **Capacitor Android Sync:**
    - Comando: `npx cap add android` + `npx cap sync android` (limpiando `frontend-angular/android/` al finalizar).
-   - Resultado: `Sync finished in 0.117s` sin errores.
+   - Resultado: `Sync finished in 0.167s` sin errores.
 
 ## Qué debe validar el Auditor
-1. En `/movil` -> `Camas Piloto` con usuario operario (no `Super Admin` / `Planner`): abrir `Editar` sobre una cama `PLANO_OFICIAL` y confirmar que los datos maestros se muestran en resumen de solo lectura, mientras `Fecha Desbotone`, `Fecha Inicio Prod.` y `Observaciones / Novedades` (chips + texto libre) son editables.
-2. Con usuario `Super Admin` / `Planner` (o sobre una cama creada manualmente), verificar que los datos maestros siguen siendo editables.
-3. Guardar una observación y confirmar que persiste en SQLite (`ciclos_piloto.observaciones`), aparece el badge `Con novedad` en `/movil` y se contabiliza en **Precisión & Calibración**.
+1. En `/movil` -> `Camas Piloto`: validar en escritorio (`>= 900px`) que info/badges quedan a la izquierda y los botones a la derecha sin huecos laterales, en móvil apilado al 100%, y el input `QR: terraplan://cama?b=...` ocupa todo el ancho de su fila.
+2. Editar una cama con `"Con novedad"`, borrar el texto de `Observaciones`, guardar y confirmar que el badge `"Con novedad"` desaparece inmediatamente.
