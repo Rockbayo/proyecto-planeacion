@@ -790,6 +790,11 @@ def publicar_plano_piloto_a_movil(
         plantas = max(1, _safe_int(it.get("plantas"), 1000))
         if not variedad or cama <= 0:
             continue
+        try:
+            if (date.today() - datetime.strptime(f_siembra, "%Y-%m-%d").date()).days < 28:
+                continue
+        except Exception:
+            pass
         existe = (
             db.query(CicloPiloto)
             .filter(
@@ -861,6 +866,21 @@ def auto_cerrar_ciclos_piloto_vencidos(
     )
     cerrados = 0
     for c in activos:
+        f_s_str = _parse_date_str(c.fecha_siembra)
+        if f_s_str and not _parse_date_str(c.fecha_desbotone) and not _parse_date_str(c.fecha_inicio_produccion):
+            try:
+                if (hoy - datetime.strptime(f_s_str, "%Y-%m-%d").date()).days < 28:
+                    from app.models.models import CicloPilotoCorte, CicloPilotoPerdida
+                    has_cap = (
+                        db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == c.id).count() > 0
+                        or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == c.id).count() > 0
+                    )
+                    if not has_cap:
+                        db.delete(c)
+                        cerrados += 1
+                        continue
+            except Exception:
+                pass
         debe_cerrar = False
         f_ini_s = _parse_date_str(c.fecha_inicio_produccion)
         if f_ini_s:
@@ -1090,6 +1110,11 @@ def publicar_plano_piloto_a_movil(
         plantas = max(1, _safe_int(it.get("plantas"), 1000))
         if not variedad or cama <= 0:
             continue
+        try:
+            if (date.today() - datetime.strptime(f_siembra, "%Y-%m-%d").date()).days < 28:
+                continue
+        except Exception:
+            pass
         existe = (
             db.query(CicloPiloto)
             .filter(
@@ -1161,6 +1186,21 @@ def auto_cerrar_ciclos_piloto_vencidos(
     )
     cerrados = 0
     for c in activos:
+        f_s_str = _parse_date_str(c.fecha_siembra)
+        if f_s_str and not _parse_date_str(c.fecha_desbotone) and not _parse_date_str(c.fecha_inicio_produccion):
+            try:
+                if (hoy - datetime.strptime(f_s_str, "%Y-%m-%d").date()).days < 28:
+                    from app.models.models import CicloPilotoCorte, CicloPilotoPerdida
+                    has_cap = (
+                        db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == c.id).count() > 0
+                        or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == c.id).count() > 0
+                    )
+                    if not has_cap:
+                        db.delete(c)
+                        cerrados += 1
+                        continue
+            except Exception:
+                pass
         debe_cerrar = False
         f_ini_s = _parse_date_str(c.fecha_inicio_produccion)
         if f_ini_s:
@@ -1377,6 +1417,11 @@ def publicar_plano_piloto_a_movil(
         plantas = max(1, _safe_int(it.get("plantas"), 1000))
         if not variedad or cama <= 0:
             continue
+        try:
+            if (date.today() - datetime.strptime(f_siembra, "%Y-%m-%d").date()).days < 28:
+                continue
+        except Exception:
+            pass
         existe = (
             db.query(CicloPiloto)
             .filter(
@@ -1448,6 +1493,21 @@ def auto_cerrar_ciclos_piloto_vencidos(
     )
     cerrados = 0
     for c in activos:
+        f_s_str = _parse_date_str(c.fecha_siembra)
+        if f_s_str and not _parse_date_str(c.fecha_desbotone) and not _parse_date_str(c.fecha_inicio_produccion):
+            try:
+                if (hoy - datetime.strptime(f_s_str, "%Y-%m-%d").date()).days < 28:
+                    from app.models.models import CicloPilotoCorte, CicloPilotoPerdida
+                    has_cap = (
+                        db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == c.id).count() > 0
+                        or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == c.id).count() > 0
+                    )
+                    if not has_cap:
+                        db.delete(c)
+                        cerrados += 1
+                        continue
+            except Exception:
+                pass
         debe_cerrar = False
         f_ini_s = _parse_date_str(c.fecha_inicio_produccion)
         if f_ini_s:

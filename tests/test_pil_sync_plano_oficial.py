@@ -54,7 +54,7 @@ def test_neyman_topes_dispersion_y_publicacion_movil(tmp_path: Path):
                 db.add(u)
                 db.flush()
                 var_use = v1 if i <= 2 else v2
-                fs = date.today() - timedelta(days=30 + (i * 2 if blq == "01" else i * 3))
+                fs = date.today() - timedelta(days=42 + (i * 2 if blq == "01" else i * 3))
                 db.add(Siembra(ubicacion_id=u.id, variedad_id=var_use.id, fecha_siembra=fs, area_m2=36.0, plantas_sembradas=4500, estado=EstadoSiembra.EN_PRODUCCION))
 
         # Dispersión histórica alta para (VarAltaDisp, Bloque 02)
@@ -92,8 +92,8 @@ def test_neyman_topes_dispersion_y_publicacion_movil(tmp_path: Path):
             assert r_pub1.json()["creados"] == plano["total_camas"]
             assert r_pub1.json()["omitidos"] == 0
 
-            # Segunda publicación no debe duplicar camas ya activas
-            r_pub2 = client.post("/api/m02/plano-piloto/publicar", json={}, headers=hdr)
+            # Segunda publicación de los mismos items no debe duplicar camas ya activas
+            r_pub2 = client.post("/api/m02/plano-piloto/publicar", json={"items": plano["items"]}, headers=hdr)
             assert r_pub2.status_code == 200, r_pub2.text
             assert r_pub2.json()["creados"] == 0
             assert r_pub2.json()["omitidos"] == plano["total_camas"]
@@ -103,6 +103,59 @@ def test_neyman_topes_dispersion_y_publicacion_movil(tmp_path: Path):
             assert len(r_mov.json()["ciclos"]) == plano["total_camas"]
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_filtro_estricto_sin_camas_en_crecimiento(tmp_path: Path):
+    eng = create_engine(f"sqlite:///{(tmp_path / 'pil_fil.db').as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    Sess = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    with Sess() as db:
+        db.add(SedeConfig(codigo="CH", nombre="Jardines de Chía", tipo_cultivo="ciclo_corto", activa=True))
+        db.add(OperacionGobernanzaConfig(
+            piloto_max_camas_activas=24,
+            piloto_max_camas_bloque=8,
+            piloto_pct_ocupacion_min_bloque=90.0,
+            piloto_dias_separacion_bloques=0,
+        ))
+        # Variedad con dias_desb anomalo (< 28) para probar sanidad >= 28
+        v = Variedad(nombre="VarAnomala", flor="Daisy", color="White", dia_inicio=70, dias_desb=5, corte_luz=16, dias_ciclo=84, activo=True)
+        db.add(v)
+        db.flush()
+
+        # Cama 001: 11 dias de sembrada (Crecimiento / PROXIMA -> NO debe entrar al plano)
+        u1 = Ubicacion(sede="CH", bloque="01", nave="01", lado="A", cama="001", area_m2=36.0, capacidad_plantas=4500)
+        # Cama 002: 45 dias de sembrada (POR_DESBOTONAR -> SI debe entrar)
+        u2 = Ubicacion(sede="CH", bloque="01", nave="01", lado="A", cama="002", area_m2=36.0, capacidad_plantas=4500)
+        db.add_all([u1, u2])
+        db.flush()
+
+        db.add(Siembra(ubicacion_id=u1.id, variedad_id=v.id, fecha_siembra=date.today() - timedelta(days=11), area_m2=36.0, plantas_sembradas=4500, estado=EstadoSiembra.EN_PRODUCCION))
+        db.add(Siembra(ubicacion_id=u2.id, variedad_id=v.id, fecha_siembra=date.today() - timedelta(days=45), area_m2=36.0, plantas_sembradas=4500, estado=EstadoSiembra.EN_PRODUCCION))
+        db.commit()
+
+        plano = _generar_plano_camas_piloto(db)
+        assert plano["total_camas"] == 1
+        assert plano["items"][0]["cama"] == "002"
+        assert plano["items"][0]["etapa"] in ("POR_DESBOTONAR", "PRE_COSECHA")
+
+        # Si existia un ciclo PLANO_OFICIAL prematuro (< 28 dias, sin capturas), debe limpiarse
+        db.add(CicloPiloto(
+            sede_id="CH", bloque="01", lado="A", cama=1, variedad="VarAnomala",
+            fecha_siembra=(date.today() - timedelta(days=11)).isoformat(),
+            numero_plantas=4500, estado="Activo", origen_captura="PLANO_OFICIAL",
+        ))
+        db.commit()
+        from app.services.piloto_service import auto_cerrar_ciclos_piloto_vencidos, publicar_plano_piloto_a_movil
+        auto_cerrar_ciclos_piloto_vencidos(db, "CH")
+        assert db.query(CicloPiloto).filter(CicloPiloto.cama == 1).count() == 0
+
+        # publicar_plano_piloto_a_movil tampoco debe aceptar camas < 28 dias
+        pub = publicar_plano_piloto_a_movil(db, items=[{
+            "bloque": "01", "lado": "A", "cama": 1, "variedad": "VarAnomala",
+            "fecha_siembra": (date.today() - timedelta(days=11)).isoformat(), "plantas": 4500,
+        }], sede_id="CH")
+        assert pub["creados"] == 0
 
 
 def test_pil_auto_ventana_7d_autocierre_y_autopublicacion(tmp_path: Path):
@@ -181,3 +234,56 @@ def test_pil_auto_ventana_7d_autocierre_y_autopublicacion(tmp_path: Path):
                 assert cump["asignadas"] == 1
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_filtro_estricto_sin_camas_en_crecimiento(tmp_path: Path):
+    eng = create_engine(f"sqlite:///{(tmp_path / 'pil_fil.db').as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    Sess = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    with Sess() as db:
+        db.add(SedeConfig(codigo="CH", nombre="Jardines de Chía", tipo_cultivo="ciclo_corto", activa=True))
+        db.add(OperacionGobernanzaConfig(
+            piloto_max_camas_activas=24,
+            piloto_max_camas_bloque=8,
+            piloto_pct_ocupacion_min_bloque=90.0,
+            piloto_dias_separacion_bloques=0,
+        ))
+        # Variedad con dias_desb anomalo (< 28) para probar sanidad >= 28
+        v = Variedad(nombre="VarAnomala", flor="Daisy", color="White", dia_inicio=70, dias_desb=5, corte_luz=16, dias_ciclo=84, activo=True)
+        db.add(v)
+        db.flush()
+
+        # Cama 001: 11 dias de sembrada (Crecimiento / PROXIMA -> NO debe entrar al plano)
+        u1 = Ubicacion(sede="CH", bloque="01", nave="01", lado="A", cama="001", area_m2=36.0, capacidad_plantas=4500)
+        # Cama 002: 45 dias de sembrada (POR_DESBOTONAR -> SI debe entrar)
+        u2 = Ubicacion(sede="CH", bloque="01", nave="01", lado="A", cama="002", area_m2=36.0, capacidad_plantas=4500)
+        db.add_all([u1, u2])
+        db.flush()
+
+        db.add(Siembra(ubicacion_id=u1.id, variedad_id=v.id, fecha_siembra=date.today() - timedelta(days=11), area_m2=36.0, plantas_sembradas=4500, estado=EstadoSiembra.EN_PRODUCCION))
+        db.add(Siembra(ubicacion_id=u2.id, variedad_id=v.id, fecha_siembra=date.today() - timedelta(days=45), area_m2=36.0, plantas_sembradas=4500, estado=EstadoSiembra.EN_PRODUCCION))
+        db.commit()
+
+        plano = _generar_plano_camas_piloto(db)
+        assert plano["total_camas"] == 1
+        assert plano["items"][0]["cama"] == "002"
+        assert plano["items"][0]["etapa"] in ("POR_DESBOTONAR", "PRE_COSECHA")
+
+        # Si existia un ciclo PLANO_OFICIAL prematuro (< 28 dias, sin capturas), debe limpiarse
+        db.add(CicloPiloto(
+            sede_id="CH", bloque="01", lado="A", cama=1, variedad="VarAnomala",
+            fecha_siembra=(date.today() - timedelta(days=11)).isoformat(),
+            numero_plantas=4500, estado="Activo", origen_captura="PLANO_OFICIAL",
+        ))
+        db.commit()
+        from app.services.piloto_service import auto_cerrar_ciclos_piloto_vencidos, publicar_plano_piloto_a_movil
+        auto_cerrar_ciclos_piloto_vencidos(db, "CH")
+        assert db.query(CicloPiloto).filter(CicloPiloto.cama == 1).count() == 0
+
+        # publicar_plano_piloto_a_movil tampoco debe aceptar camas < 28 dias
+        pub = publicar_plano_piloto_a_movil(db, items=[{
+            "bloque": "01", "lado": "A", "cama": 1, "variedad": "VarAnomala",
+            "fecha_siembra": (date.today() - timedelta(days=11)).isoformat(), "plantas": 4500,
+        }], sede_id="CH")
+        assert pub["creados"] == 0
