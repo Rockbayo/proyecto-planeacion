@@ -576,7 +576,7 @@ El módulo `/movil` actual (`Camas Piloto`) solo captura un conteo simple (`tall
 
 ## `[MOV-BOR-01]` Borradores Persistentes por Cama y Blindaje "A Prueba de Errores" (Poka-Yoke) en `/movil` y APK
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `app/services/piloto_service.py`
 
@@ -597,9 +597,41 @@ En `movil-campo.component.ts` (`abrirCortesCiclo`), al cambiar de una cama a otr
    - Impedir guardar `fecha_desbotone < fecha_siembra`, `fecha_inicio_produccion < fecha_siembra`, o `fecha_inicio_produccion < fecha_desbotone` cuando ambas existen, con mensaje claro en español.
 5. **Visibilidad de cola Offline:**
    - Mostrar indicador claro cuando existan envíos en cola (`N pendientes por sincronizar`) y botón manual **"Sincronizar ahora"** al tener red.
+6. **Auto-llenado de `Fecha Inicio Prod.` al registrar `Corte 1` (`piloto_service.py`):**
+   - Al registrar `Corte 1` (`numero_corte == 1`), si `ciclo.fecha_inicio_produccion` está vacía, poblarla automáticamente con `fecha_registro` de ese primer corte, recalcular `dias_a_inicio_corte` y sincronizar con `historico_curvas` (manteniendo el campo editable en `Editar` si se requiere corregir manualmente).
 
 ### Criterios de aceptación
 - [ ] Agregar conteos en Cama A sin guardar, abrir Cama B y volver a Cama A conserva intactos los conteos y `numero_corte` de Cama A (incluso tras recargar la página).
 - [ ] Fechas imposibles (`inicio < siembra` o `inicio < desbotone`) son rechazadas tanto en UI como en backend (`400/422`).
 - [ ] Intentar finalizar un ciclo con borrador pendiente muestra advertencia; valores extremos (`> 2 × plantas`) piden confirmación.
 - [ ] `pytest` (incluyendo pruebas de fechas inválidas en `test_movil_pilotos_crud.py`), `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
+
+> **Hallazgo de Auditoría (2026-12-29):** Los puntos 1–5 (`21cb0bf`: borradores en `localStorage`, candado al finalizar, topes anti-dedazo, fechas fenológicas y cola offline; `7 passed`, `check_ui_consistency.py` `OK`) quedaron bien. **Falta agregar para cerrar el ticket:**
+> 1. **Campo `Fecha del Corte` (`fecha_registro`)** en la vista de **Cortes** de `movil-campo.component.ts` (por defecto hoy, editable hacia atrás `>= fecha_siembra` y `<= hoy`, enviando `fecha_registro` en el payload — el backend `piloto_service.py` ya lo soporta) para poder digitar producción anotada de días o semanas pasadas.
+> 2. **Auto-llenado de `fecha_inicio_produccion` al registrar `Corte 1`** (punto 6): cuando `numero_corte == 1` y `ciclo.fecha_inicio_produccion` esté vacía, poblarla automáticamente con `fecha_registro` de ese `Corte 1` (recalculando `dias_a_inicio_corte` y sincronizando `historico_curvas`).
+
+
+---
+
+## `[MOV-UX-03]` Bloqueo de Datos Base en Camas del Plano Oficial y Campo de Observaciones / Novedades de Campo (`/movil`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:** `app/models/models.py`, `app/core/database.py`, `app/services/piloto_service.py`, `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+
+### Problema observado
+En `Editar Ciclo` de `/movil` (`movil-campo.component.ts`), cuando una cama proviene del **Plano Oficial** (`origen_captura === 'PLANO_OFICIAL'`), todos los campos maestros (`Bloque`, `Cama`, `Lado`, `Variedad`, `Fecha Siembra`, `Núm. Plantas`, `Densidad`) siguen siendo editables para cualquier operario, lo cual es redundante y riesgoso frente a errores de dedo. Además, no existe un espacio estructurado para que el operario reporte discrepancias reales en campo (ej. variedad mal reportada en plano, fecha de siembra no coincide, resiembra parcial).
+
+### Solución esperada
+1. **Solo lectura de datos maestros para camas `PLANO_OFICIAL`:**
+   - En `Editar Ciclo` de `/movil`, si `origen_captura === 'PLANO_OFICIAL'` y el usuario no es `Super Admin` / `Planner`, mostrar `Bloque`, `Cama`, `Lado`, `Variedad`, `Fecha Siembra`, `Núm. Plantas` y `Densidad` como **resumen compacto de solo lectura** (bloqueados), dejando editables únicamente **`Fecha Desbotone`**, **`Fecha Inicio Prod.`** y **`Observaciones / Novedades`**.
+   - Si el usuario es `Super Admin` / `Planner` (o es una cama creada manualmente), mantener opción de editar/corregir los datos maestros si hubo error en el plano.
+2. **Campo `Observaciones / Novedades de Campo` (Backend + Frontend):**
+   - Agregar columna `observaciones` (`TEXT`, nullable) a `ciclos_piloto` (`CicloPiloto` en `models.py` + migración `ALTER TABLE` idempotente en `database.py`), soportada en `editar_ciclo_piloto_movil`, `crear_ciclo_piloto_movil` y serializada en `_serialize_ciclo_piloto`.
+   - En `/movil` (`Editar Ciclo` y opcionalmente acceso rápido desde `Cortes`), incluir selector de novedad rápida (chips/opciones sugeridas: *"Variedad no coincide"*, *"Fecha siembra no coincide"*, *"Plantas incompletas / resiembra"*, *"Otra novedad"*) + caja de texto libre `Observaciones`.
+   - Mostrar un badge discreto `"Con novedad"` en la tarjeta del ciclo en `/movil` (y en el listado/cumplimiento de **Precisión & Calibración** si tiene observaciones) para que Oficina/Planeación corrija el plano maestro.
+
+### Criterios de aceptación
+- [ ] En una cama `PLANO_OFICIAL`, un operario ve los datos maestros bloqueados en solo lectura y puede capturar `Fecha Desbotone`, `Fecha Inicio Prod.` y `Observaciones / Novedades`.
+- [ ] Las observaciones persisten en SQLite (`ciclos_piloto.observaciones`) y se muestran en la tarjeta del ciclo.
+- [ ] `pytest` en verde (incluyendo prueba de `observaciones` en `test_movil_pilotos_crud.py`), `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
