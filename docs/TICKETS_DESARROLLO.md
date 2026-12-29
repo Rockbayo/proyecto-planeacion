@@ -677,7 +677,9 @@ En `Editar Ciclo` de `/movil` (`movil-campo.component.ts`), cuando una cama prov
 
 ### Solución esperada
 1. **Botones de ícono SVG en tarjetas (`movil-campo.component.ts`):**
-   - Reemplazar los 5 botones de texto por íconos SVG limpios (tamaño táctil `>= 36×36px`, con `title` y `aria-label`): **Cortes** (tijeras verde), **Pérdidas** (alerta), **Editar** (lápiz), **Finalizar** (check) y **Eliminar** (papelera rojo).
+   - Reemplazar los botones de texto por íconos SVG limpios (tamaño táctil `>= 36×36px`, con `title` y `aria-label`):
+     - **Desbotone** (ícono SVG de brote/flor, `title="Registrar Desbotone"`): abre una vista/modal rápido de **un solo paso** para registrar `Fecha de Desbotone` (default hoy, editable `>= fecha_siembra` y `<= hoy`) y opcionalmente `Observaciones`, de modo que aunque se deshabilite la edición completa (`Editar`) para operarios en camas `PLANO_OFICIAL`, el operario pueda capturar el desbotone directo con 1 toque.
+     - **Cortes** (tijeras verde, `title="Cortes"`), **Pérdidas** (alerta, `title="Pérdidas"`), **Editar** (lápiz, visible solo para `Super Admin`/`Planner` o camas manuales, `title="Editar / Corregir"`), **Finalizar** (check, `title="Finalizar ciclo"`) y **Eliminar** (papelera rojo, `title="Eliminar ciclo"`).
 2. **Cálculo real de `densidad_siembra = round(plantas / area_m2, 1)` (`app/services/piloto_service.py`):**
    - Al publicar o sincronizar camas del **Plano Oficial**, calcular la densidad real dividiendo `numero_plantas` entre el área neta de la cama (`ubicaciones.area_neta_m2` o `sedes_config.area_neta_cama_m2`, default `36.0 m²` y fallback `87.0` solo si `plantas <= 0` o `area <= 0`). En `Editar` / `Crear` manual, recalcular sugerencia de densidad automáticamente al cambiar plantas si no fue editada manualmente.
 3. **Lenguaje simple de campo (`movil-campo.component.ts`):**
