@@ -299,11 +299,15 @@ En `/movil → Órdenes MIPE`, toda la pantalla crece verticalmente (`~4251px`),
 
 ---
 
-## Próxima Ronda (En el tintero — Orden de prioridad)
+## Próxima Ronda (En el tintero — Enfoque Exclusivo en Crisantemo)
 
-1. **Pruebas integrales de la finca `FD`** *(primero)*: validar datos maestros, estructura, siembras, ocupación, curvas, balances, MIPE y móvil en `FD` con la misma rigurosidad aplicada a `CH`.
-2. **Ajuste del APK (`/movil`) con la lógica de PowerApps** *(antes de MO)*: relevar los flujos y reglas de captura actuales de PowerApps, definir los tickets para integrarlos en `/movil` y regenerar el `app-debug.apk` desde GitHub Actions.
-3. **Módulo completo de Mano de Obra (`MO`)**: auditoría, diseño funcional y tickets de `/mano-obra` junto con sus integraciones (`Parámetros`, `Curvas`, `Enraizamiento`).
+> **Decisión Estratégica (2026-12-29): PAUSA de nuevas sedes y otros tipos de flor.**  
+> Se suspende temporalmente la creación/calibración de nuevas sedes (`FD` / Alstroemeria y otros cultivos) para concentrar el 100% del esfuerzo en **afinar, cerrar y estabilizar Crisantemo (`CH`)** de punta a punta sin dispersar el foco. El insumo de `FD` (`docs/ANALISIS_PRONOSTICADOR_AL_FD.md`, `scripts/seed_finca_fd.py`) y la biblioteca agronómica (`docs/investigacion_agronomica/`) quedan preservados como base lista para cuando se retome la expansión multi-cultivo.
+
+### Orden de Prioridad Actual (Solo Crisantemo / `CH`)
+1. **Afinación funcional y agronómica de Crisantemo (`CH`)**: cerrar cualquier ajuste pendiente en los módulos actuales (incluyendo mejoras derivadas de la investigación en `01_CRISANTEMO_CHRYSANTHEMUM.md`, ej. *Heat Delay* y tiempo térmico).
+2. **Ajuste del APK (`/movil`) con la lógica de PowerApps**: relevar e integrar el flujo real de captura en campo y regenerar `app-debug.apk` desde GitHub Actions.
+3. **Módulo completo de Mano de Obra (`MO`)**: auditoría, diseño funcional y tickets de `/mano-obra` para la operación de Crisantemo.
 
 
 ---
