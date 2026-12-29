@@ -776,7 +776,7 @@ En la vista `Balance 3 Tramos` (`balance-sop.component.ts`), apilar simultáneam
 
 ## `[APK-CAM-01]` Habilitar "Vincular Servidor" en `login.component.ts` de RP y Lector Real de QR / Código de Barras en Android (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Crítica`
 - **Módulos:** `frontend-angular/src/app/features/login/login.component.ts` (en `deploy/regional-planning`), `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `frontend-angular/package.json`, `.github/workflows/android-apk.yml`
 
