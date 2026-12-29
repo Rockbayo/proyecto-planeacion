@@ -839,7 +839,7 @@ En pruebas reales sobre el APK en celular:
 
 ## `[APK-UX-07]` Eliminar Desplegables Redundantes y Unificar Barra `Buscar + QR` en `/movil` (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulo:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts` (en `staging/terraplan` y `deploy/regional-planning`)
 
