@@ -344,3 +344,1376 @@ def obtener_perfil_merma_para_ml(
         if close_after:
             db.close()
 
+
+# ---------------------------------------------------------------------------
+# MOV-PIL-01: Gestión Operativa de Ciclos Piloto para App Móvil (/movil)
+# ---------------------------------------------------------------------------
+
+def _sync_ciclo_to_historico_curvas(db: Session, ciclo: Any) -> None:
+    """Sincroniza fechas fenológicas y Corte 1..15 de un CicloPiloto hacia historico_curvas."""
+    from app.models.models import CicloPilotoCorte, CicloPilotoPerdida, HistoricoCurva, Variedad
+    from app.services.fenologia_service import limpiar_cache_fenologia
+
+    var_nom = str(getattr(ciclo, "variedad", "") or "").strip()
+    if not var_nom:
+        return
+    var_obj = db.query(Variedad).filter(Variedad.nombre.ilike(var_nom)).first()
+    if var_obj is None:
+        return
+
+    f_siembra_dt = None
+    f_desb_dt = None
+    f_ini_dt = None
+    for attr, target in [("fecha_siembra", "s"), ("fecha_desbotone", "d"), ("fecha_inicio_produccion", "i")]:
+        raw = _parse_date_str(getattr(ciclo, attr, None))
+        if raw:
+            dt_v = datetime.strptime(raw, "%Y-%m-%d").date()
+            if target == "s":
+                f_siembra_dt = dt_v
+            elif target == "d":
+                f_desb_dt = dt_v
+            else:
+                f_ini_dt = dt_v
+
+    if f_siembra_dt is None:
+        return
+
+    hc = (
+        db.query(HistoricoCurva)
+        .filter(
+            HistoricoCurva.variedad_id == var_obj.id,
+            HistoricoCurva.fecha_siembra == f_siembra_dt,
+            HistoricoCurva.numero_plantas == int(ciclo.numero_plantas or 0),
+        )
+        .first()
+    )
+    if hc is None:
+        hc = HistoricoCurva(
+            variedad_id=var_obj.id,
+            variedad_nombre=var_obj.nombre,
+            fecha_siembra=f_siembra_dt,
+            numero_plantas=int(ciclo.numero_plantas or 0),
+        )
+        db.add(hc)
+
+    hc.fecha_desbotone = f_desb_dt
+    hc.fecha_inicio_produccion = f_ini_dt
+
+    cortes = db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == ciclo.id).all()
+    cortes_map = {int(c.numero_corte): float(c.tallos_comerciales or 0.0) for c in cortes}
+    for i in range(1, 16):
+        setattr(hc, f"corte_{i}", cortes_map.get(i, 0.0))
+
+    perdidas = db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == ciclo.id).all()
+    for p in perdidas:
+        cl = str(p.causal or "").strip().lower()
+        if "torc" in cl:
+            hc.torcidos = float(p.tallos_perdidos or 0.0)
+        elif "3 puntos" in cl or "tres" in cl:
+            hc.tres_puntos = float(p.tallos_perdidos or 0.0)
+        elif "ramif" in cl:
+            hc.ramificado = float(p.tallos_perdidos or 0.0)
+
+    db.flush()
+    invalidate_all_sop_caches()
+    limpiar_cache_fenologia()
+
+
+def _serialize_ciclo_piloto(db: Session, c: Any) -> Dict[str, Any]:
+    from app.models.models import CicloPilotoCorte, CicloPilotoPerdida
+
+    cortes = (
+        db.query(CicloPilotoCorte)
+        .filter(CicloPilotoCorte.ciclo_id == c.id)
+        .order_by(CicloPilotoCorte.numero_corte.asc())
+        .all()
+    )
+    perdidas = (
+        db.query(CicloPilotoPerdida)
+        .filter(CicloPilotoPerdida.ciclo_id == c.id)
+        .order_by(CicloPilotoPerdida.causal.asc())
+        .all()
+    )
+    cortes_list = [
+        {
+            "numero_corte": int(ct.numero_corte),
+            "tallos_comerciales": int(ct.tallos_comerciales or 0),
+            "fecha_registro": ct.fecha_registro or "",
+        }
+        for ct in cortes
+    ]
+    perdidas_list = [
+        {
+            "causal": str(pd_r.causal),
+            "tallos_perdidos": int(pd_r.tallos_perdidos or 0),
+        }
+        for pd_r in perdidas
+    ]
+    ultimo_corte = max((ct["numero_corte"] for ct in cortes_list), default=0)
+    return {
+        "id": int(c.id),
+        "sede_id": str(c.sede_id or "CH"),
+        "bloque": str(c.bloque or ""),
+        "lado": str(c.lado or "A"),
+        "cama": int(c.cama or 0),
+        "variedad": str(c.variedad or ""),
+        "fecha_siembra": str(c.fecha_siembra or ""),
+        "numero_plantas": int(c.numero_plantas or 0),
+        "densidad_siembra": float(c.densidad_siembra if c.densidad_siembra is not None else 87.0),
+        "fecha_desbotone": c.fecha_desbotone or "",
+        "fecha_inicio_produccion": c.fecha_inicio_produccion or "",
+        "dias_a_desbotone": c.dias_a_desbotone,
+        "dias_a_inicio_corte": c.dias_a_inicio_corte,
+        "estado": str(c.estado or "Activo"),
+        "origen_captura": str(c.origen_captura or "MOVIL_PILOTO"),
+        "observaciones": str(getattr(c, "observaciones", None) or ""),
+        "ultimo_corte": ultimo_corte,
+        "total_cortado": sum(ct["tallos_comerciales"] for ct in cortes_list),
+        "total_perdido": sum(p["tallos_perdidos"] for p in perdidas_list),
+        "cortes": cortes_list,
+        "perdidas": perdidas_list,
+    }
+
+
+def listar_ciclos_piloto_movil(
+    db: Session,
+    sede_id: str = "CH",
+    estado: Optional[str] = "Activo",
+    q: str = "",
+    origen: str = "",
+) -> Dict[str, Any]:
+    from app.models.models import CapacidadBloque, CicloPiloto, Variedad
+    from app.services.variedad_service import obtener_nombres_variedades_operativas_sede
+
+    sede = (sede_id or "CH").strip().upper()
+    if (origen or "").strip().upper() == "PLANO_OFICIAL" and (estado or "").strip() == "Activo":
+        asegurar_plano_oficial_semana_actual(db, sede_id=sede)
+    query = db.query(CicloPiloto).filter(CicloPiloto.sede_id == sede)
+    if estado and estado.strip().lower() != "todos":
+        query = query.filter(CicloPiloto.estado == estado.strip())
+    if origen and origen.strip():
+        query = query.filter(CicloPiloto.origen_captura == origen.strip().upper())
+
+    ciclos_raw = query.order_by(CicloPiloto.id.desc()).limit(250).all()
+    q_low = (q or "").strip().lower()
+    ciclos_out = []
+    for c in ciclos_raw:
+        if q_low:
+            hay = f"{c.bloque} {c.cama} {c.variedad} {c.lado}".lower()
+            if q_low not in hay:
+                continue
+        ciclos_out.append(_serialize_ciclo_piloto(db, c))
+    ciclos_out.sort(key=lambda x: (0 if x.get("origen_captura") == "PLANO_OFICIAL" else 1, str(x.get("bloque") or ""), int(x.get("cama") or 0)))
+
+    bloques = [
+        str(b[0]).strip()
+        for b in db.query(CapacidadBloque.bloque).filter(CapacidadBloque.bloque != "INV").order_by(CapacidadBloque.bloque.asc()).all()
+        if b[0]
+    ]
+    if not bloques:
+        bloques = ["01", "02", "03", "04", "05", "06"]
+    variedades = obtener_nombres_variedades_operativas_sede(db, sede)
+    productos = sorted({
+        str(v[0]).strip()
+        for v in db.query(Variedad.flor).filter(Variedad.activo == True).all()
+        if v[0]
+    }) or ["Pompón"]
+
+    return {
+        "ciclos": ciclos_out,
+        "bloques": bloques,
+        "variedades": variedades,
+        "productos": productos,
+        "causales": CAUSALES_OFICIALES,
+    }
+
+
+def _validar_fechas_ciclo_piloto(
+    fecha_siembra: str,
+    fecha_desbotone: Optional[str],
+    fecha_inicio: Optional[str],
+) -> None:
+    if fecha_desbotone and fecha_desbotone < fecha_siembra:
+        raise ValueError("La fecha de desbotone no puede ser anterior a la fecha de siembra.")
+    if fecha_inicio and fecha_inicio < fecha_siembra:
+        raise ValueError("La fecha de inicio de producción no puede ser anterior a la fecha de siembra.")
+    if fecha_desbotone and fecha_inicio and fecha_inicio < fecha_desbotone:
+        raise ValueError("La fecha de inicio de producción no puede ser anterior a la fecha de desbotone.")
+
+
+def crear_ciclo_piloto_movil(db: Session, payload: Dict[str, Any], sede_id: str = "CH") -> Dict[str, Any]:
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    bloque = _format_bloque(payload.get("bloque"))
+    lado = str(payload.get("lado") or "A").strip().upper()[:5] or "A"
+    cama = _safe_int(payload.get("cama"), 0)
+    variedad = str(payload.get("variedad") or "").strip()
+    fecha_siembra = _parse_date_str(payload.get("fecha_siembra")) or date.today().isoformat()
+    numero_plantas = _safe_int(payload.get("numero_plantas"), 0)
+    densidad = _safe_float(payload.get("densidad_siembra"), 87.0)
+    if densidad <= 0:
+        densidad = 87.0
+
+    if not variedad or cama <= 0 or numero_plantas <= 0:
+        raise ValueError("Bloque, cama (> 0), variedad y número de plantas (> 0) son requeridos.")
+
+    f_desb = _parse_date_str(payload.get("fecha_desbotone"))
+    f_ini = _parse_date_str(payload.get("fecha_inicio_produccion"))
+    _validar_fechas_ciclo_piloto(fecha_siembra, f_desb, f_ini)
+    d_desb = None
+    d_ini = None
+    dt_s = datetime.strptime(fecha_siembra, "%Y-%m-%d").date()
+    if f_desb:
+        d_desb = (datetime.strptime(f_desb, "%Y-%m-%d").date() - dt_s).days
+    if f_ini:
+        d_ini = (datetime.strptime(f_ini, "%Y-%m-%d").date() - dt_s).days
+
+    ciclo = CicloPiloto(
+        sede_id=sede,
+        bloque=bloque,
+        lado=lado,
+        cama=cama,
+        variedad=variedad,
+        fecha_siembra=fecha_siembra,
+        numero_plantas=numero_plantas,
+        densidad_siembra=densidad,
+        fecha_desbotone=f_desb,
+        fecha_inicio_produccion=f_ini,
+        dias_a_desbotone=d_desb,
+        dias_a_inicio_corte=d_ini,
+        estado="Activo",
+        origen_captura="MOVIL_PILOTO",
+        observaciones=(str(payload.get("observaciones") or "").strip() or None),
+    )
+    db.add(ciclo)
+    db.commit()
+    db.refresh(ciclo)
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def editar_ciclo_piloto_movil(db: Session, ciclo_id: int, payload: Dict[str, Any], sede_id: str = "CH") -> Optional[Dict[str, Any]]:
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return None
+
+    if "bloque" in payload and payload["bloque"]:
+        ciclo.bloque = _format_bloque(payload["bloque"])
+    if "lado" in payload and payload["lado"]:
+        ciclo.lado = str(payload["lado"]).strip().upper()[:5]
+    if "cama" in payload and _safe_int(payload["cama"], 0) > 0:
+        ciclo.cama = _safe_int(payload["cama"], ciclo.cama)
+    if "variedad" in payload and str(payload["variedad"] or "").strip():
+        ciclo.variedad = str(payload["variedad"]).strip()
+    if "fecha_siembra" in payload:
+        fs = _parse_date_str(payload["fecha_siembra"])
+        if fs:
+            ciclo.fecha_siembra = fs
+    if "numero_plantas" in payload and _safe_int(payload["numero_plantas"], 0) > 0:
+        ciclo.numero_plantas = _safe_int(payload["numero_plantas"], ciclo.numero_plantas)
+    if "densidad_siembra" in payload and _safe_float(payload["densidad_siembra"], 0.0) > 0:
+        ciclo.densidad_siembra = _safe_float(payload["densidad_siembra"], 87.0)
+    if "fecha_desbotone" in payload:
+        ciclo.fecha_desbotone = _parse_date_str(payload["fecha_desbotone"])
+    if "fecha_inicio_produccion" in payload:
+        ciclo.fecha_inicio_produccion = _parse_date_str(payload["fecha_inicio_produccion"])
+    if "observaciones" in payload:
+        ciclo.observaciones = str(payload.get("observaciones") or "").strip() or None
+
+    _validar_fechas_ciclo_piloto(ciclo.fecha_siembra, ciclo.fecha_desbotone, ciclo.fecha_inicio_produccion)
+    dt_s = datetime.strptime(ciclo.fecha_siembra, "%Y-%m-%d").date()
+    ciclo.dias_a_desbotone = (datetime.strptime(ciclo.fecha_desbotone, "%Y-%m-%d").date() - dt_s).days if ciclo.fecha_desbotone else None
+    ciclo.dias_a_inicio_corte = (datetime.strptime(ciclo.fecha_inicio_produccion, "%Y-%m-%d").date() - dt_s).days if ciclo.fecha_inicio_produccion else None
+
+    if ciclo.estado == "Terminado" or ciclo.fecha_desbotone or ciclo.fecha_inicio_produccion:
+        _sync_ciclo_to_historico_curvas(db, ciclo)
+
+    db.commit()
+    db.refresh(ciclo)
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def finalizar_ciclo_piloto_movil(db: Session, ciclo_id: int, sede_id: str = "CH") -> Optional[Dict[str, Any]]:
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return None
+    ciclo.estado = "Terminado"
+    _sync_ciclo_to_historico_curvas(db, ciclo)
+    db.commit()
+    db.refresh(ciclo)
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def eliminar_ciclo_piloto_movil(db: Session, ciclo_id: int, sede_id: str = "CH") -> bool:
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return False
+    db.delete(ciclo)
+    db.commit()
+    return True
+
+
+def registrar_corte_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str, Any], sede_id: str = "CH") -> Optional[Dict[str, Any]]:
+    from app.models.models import CicloPiloto, CicloPilotoCorte
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return None
+
+    num_corte = _safe_int(payload.get("numero_corte"), 0)
+    if num_corte < 1 or num_corte > 15:
+        raise ValueError("El número de corte debe estar entre 1 y 15.")
+
+    conteos = payload.get("conteos")
+    if isinstance(conteos, list) and conteos:
+        tot = sum(
+            max(0, _safe_int(row.get("valdes"), 0))
+            * max(0, _safe_int(row.get("ramos"), 0))
+            * max(0, _safe_int(row.get("tallos"), 0))
+            for row in conteos
+            if isinstance(row, dict)
+        )
+    else:
+        tot = _safe_int(payload.get("total_corte"), 0)
+    if tot <= 0:
+        raise ValueError("El total del corte debe ser mayor que 0.")
+
+    existing = (
+        db.query(CicloPilotoCorte)
+        .filter(CicloPilotoCorte.ciclo_id == ciclo.id, CicloPilotoCorte.numero_corte == num_corte)
+        .first()
+    )
+    if existing is not None:
+        raise ValueError(f"El Corte {num_corte} ya fue registrado para este ciclo.")
+
+    fecha_registro = _parse_date_str(payload.get("fecha_registro")) or date.today().isoformat()
+    if ciclo.fecha_siembra and fecha_registro < ciclo.fecha_siembra:
+        raise ValueError("La fecha del corte no puede ser anterior a la fecha de siembra.")
+    auto_filled_inicio = False
+    if num_corte == 1 and not _parse_date_str(ciclo.fecha_inicio_produccion):
+        _validar_fechas_ciclo_piloto(ciclo.fecha_siembra, ciclo.fecha_desbotone, fecha_registro)
+        ciclo.fecha_inicio_produccion = fecha_registro
+        if ciclo.fecha_siembra:
+            ciclo.dias_a_inicio_corte = (
+                datetime.strptime(fecha_registro, "%Y-%m-%d").date()
+                - datetime.strptime(ciclo.fecha_siembra, "%Y-%m-%d").date()
+            ).days
+        auto_filled_inicio = True
+
+    db.add(CicloPilotoCorte(
+        ciclo_id=ciclo.id,
+        numero_corte=num_corte,
+        tallos_comerciales=tot,
+        fecha_registro=fecha_registro,
+    ))
+    db.flush()
+    if ciclo.estado == "Terminado" or auto_filled_inicio:
+        _sync_ciclo_to_historico_curvas(db, ciclo)
+    db.commit()
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def _calcular_densidad_cama_piloto(
+    db: Session,
+    sede: str,
+    bloque: str,
+    lado: str,
+    cama: int,
+    plantas: int,
+    area_override: Any = None,
+) -> float:
+    from app.models.config_models import SedeConfig
+    from app.models.models import Ubicacion
+
+    if int(plantas or 0) <= 0:
+        return 87.0
+    area_m2 = _safe_float(area_override, 0.0)
+    if area_m2 <= 0:
+        ub = (
+            db.query(Ubicacion)
+            .filter(
+                Ubicacion.sede == sede,
+                Ubicacion.bloque == bloque,
+                Ubicacion.lado == lado,
+                Ubicacion.cama == str(cama),
+            )
+            .first()
+        )
+        if ub is None:
+            ub = (
+                db.query(Ubicacion)
+                .filter(
+                    Ubicacion.sede == sede,
+                    Ubicacion.bloque == bloque,
+                    Ubicacion.cama == str(cama),
+                )
+                .first()
+            )
+        if ub is not None and float(ub.area_m2 or 0.0) > 0:
+            area_m2 = float(ub.area_m2)
+    if area_m2 <= 0:
+        sc = db.query(SedeConfig).filter(SedeConfig.codigo == sede).first()
+        if sc is not None and float(getattr(sc, "area_neta_cama_m2", 0.0) or 0.0) > 0:
+            area_m2 = float(sc.area_neta_cama_m2)
+    if area_m2 <= 0:
+        area_m2 = 36.0
+    return round(float(plantas) / area_m2, 1)
+
+
+def publicar_plano_piloto_a_movil(
+    db: Session,
+    items: list[Dict[str, Any]],
+    sede_id: str = "CH",
+) -> Dict[str, Any]:
+    """Publica las camas seleccionadas del Plano Oficial de Camas Piloto hacia ciclos_piloto para /movil."""
+    from app.models.models import CicloPiloto, CicloPilotoCorte, CicloPilotoPerdida
+
+    sede = (sede_id or "CH").strip().upper()
+    creados = 0
+    omitidos = 0
+    claves_nuevas: set[tuple[str, str, int]] = set()
+    for it in items or []:
+        bloque = _format_bloque(it.get("bloque"))
+        lado = str(it.get("lado") or "A").strip().upper()[:5] or "A"
+        cama = _safe_int(it.get("cama"), 0)
+        variedad = str(it.get("variedad") or "").strip()
+        f_siembra = _parse_date_str(it.get("fecha_siembra")) or date.today().isoformat()
+        plantas = max(1, _safe_int(it.get("plantas"), 1000))
+        if not variedad or cama <= 0:
+            continue
+        try:
+            if (date.today() - datetime.strptime(f_siembra, "%Y-%m-%d").date()).days < 28:
+                continue
+        except Exception:
+            pass
+        claves_nuevas.add((bloque, lado, cama))
+        existe = (
+            db.query(CicloPiloto)
+            .filter(
+                CicloPiloto.sede_id == sede,
+                CicloPiloto.bloque == bloque,
+                CicloPiloto.cama == cama,
+                CicloPiloto.lado == lado,
+                CicloPiloto.estado == "Activo",
+            )
+            .first()
+        )
+        if existe is not None:
+            omitidos += 1
+            continue
+        densidad_real = _calcular_densidad_cama_piloto(
+            db,
+            sede=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            plantas=plantas,
+            area_override=it.get("area_m2") or it.get("area_neta_m2"),
+        )
+        db.add(CicloPiloto(
+            sede_id=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            variedad=variedad,
+            fecha_siembra=f_siembra,
+            numero_plantas=plantas,
+            densidad_siembra=densidad_real,
+            estado="Activo",
+            origen_captura="PLANO_OFICIAL",
+        ))
+        creados += 1
+
+    # Depurar ciclos PLANO_OFICIAL anteriores sin capturas que ya no están en el plano vigente
+    prev_oficiales = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    for prev in prev_oficiales:
+        clave = (_format_bloque(prev.bloque), str(prev.lado or "A").strip().upper()[:5] or "A", _safe_int(prev.cama, 0))
+        if clave in claves_nuevas:
+            continue
+        if _parse_date_str(prev.fecha_desbotone) or _parse_date_str(prev.fecha_inicio_produccion):
+            continue
+        has_cap = (
+            db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == prev.id).count() > 0
+            or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == prev.id).count() > 0
+        )
+        if not has_cap:
+            db.delete(prev)
+
+    db.commit()
+    total_oficial = (
+        db.query(CicloPiloto)
+        .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
+        .count()
+    )
+    return {"ok": True, "creados": creados, "omitidos": omitidos, "total_oficial_activos": total_oficial}
+
+
+def auto_cerrar_ciclos_piloto_vencidos(
+    db: Session,
+    sede_id: str = "CH",
+    dias_post_inicio: int = 28,
+) -> int:
+    """
+    Cierra automáticamente (estado='Terminado') los ciclos PLANO_OFICIAL que:
+    1) Superaron >= 28 días desde fecha_inicio_produccion, o
+    2) Cuya siembra física en esa ubicación ya fue marcada TERMINADO/ERRADICADA.
+    """
+    from app.models.models import CicloPiloto, EstadoSiembra, Siembra, Ubicacion
+
+    sede = (sede_id or "CH").strip().upper()
+    hoy = date.today()
+    activos = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    cerrados = 0
+    for c in activos:
+        f_s_str = _parse_date_str(c.fecha_siembra)
+        if f_s_str and not _parse_date_str(c.fecha_desbotone) and not _parse_date_str(c.fecha_inicio_produccion):
+            try:
+                if (hoy - datetime.strptime(f_s_str, "%Y-%m-%d").date()).days < 28:
+                    from app.models.models import CicloPilotoCorte, CicloPilotoPerdida
+                    has_cap = (
+                        db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == c.id).count() > 0
+                        or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == c.id).count() > 0
+                    )
+                    if not has_cap:
+                        db.delete(c)
+                        cerrados += 1
+                        continue
+            except Exception:
+                pass
+        debe_cerrar = False
+        f_ini_s = _parse_date_str(c.fecha_inicio_produccion)
+        if f_ini_s:
+            try:
+                if (hoy - datetime.strptime(f_ini_s, "%Y-%m-%d").date()).days >= dias_post_inicio:
+                    debe_cerrar = True
+            except Exception:
+                pass
+
+        if not debe_cerrar:
+            ubis = (
+                db.query(Ubicacion.id)
+                .filter(
+                    Ubicacion.bloque == str(c.bloque),
+                    Ubicacion.lado == str(c.lado),
+                )
+                .all()
+            )
+            ubi_ids = [u[0] for u in ubis]
+            if ubi_ids:
+                siembras_loc = db.query(Siembra).filter(Siembra.ubicacion_id.in_(ubi_ids)).all()
+                if siembras_loc:
+                    tiene_activa = any(s.estado == EstadoSiembra.EN_PRODUCCION for s in siembras_loc)
+                    if not tiene_activa:
+                        debe_cerrar = True
+
+        if debe_cerrar:
+            c.estado = "Terminado"
+            _sync_ciclo_to_historico_curvas(db, c)
+            cerrados += 1
+
+    if cerrados > 0:
+        db.commit()
+    return cerrados
+
+
+def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[str, Any]:
+    """Calcula el semáforo de cumplimiento de captura sobre ciclos activos del Plano Oficial."""
+    from app.models.models import CicloPiloto, CicloPilotoCorte
+
+    sede = (sede_id or "CH").strip().upper()
+    activos = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    asignadas = len(activos)
+    if asignadas == 0:
+        return {
+            "asignadas": 0,
+            "capturadas": 0,
+            "con_desbotone": 0,
+            "con_inicio": 0,
+            "con_cortes": 0,
+            "con_novedades": 0,
+            "cumplimiento_pct": 0.0,
+        }
+
+    ids = [c.id for c in activos]
+    cortes_ids = {
+        r[0]
+        for r in db.query(CicloPilotoCorte.ciclo_id)
+        .filter(CicloPilotoCorte.ciclo_id.in_(ids))
+        .distinct()
+        .all()
+    }
+    con_desb = sum(1 for c in activos if bool(_parse_date_str(c.fecha_desbotone)))
+    con_ini = sum(1 for c in activos if bool(_parse_date_str(c.fecha_inicio_produccion)))
+    con_cor = sum(1 for c in activos if c.id in cortes_ids)
+    con_nov = sum(1 for c in activos if bool(str(getattr(c, "observaciones", None) or "").strip()))
+    capturadas = sum(
+        1 for c in activos
+        if bool(_parse_date_str(c.fecha_desbotone)) or bool(_parse_date_str(c.fecha_inicio_produccion)) or (c.id in cortes_ids)
+    )
+    return {
+        "asignadas": asignadas,
+        "capturadas": capturadas,
+        "con_desbotone": con_desb,
+        "con_inicio": con_ini,
+        "con_cortes": con_cor,
+        "con_novedades": con_nov,
+        "cumplimiento_pct": round(capturadas * 100.0 / asignadas, 1),
+    }
+
+
+def asegurar_plano_oficial_semana_actual(db: Session, sede_id: str = "CH") -> Dict[str, Any]:
+    """
+    Auto-cierra ciclos vencidos (>=28 días post-inicio o erradicados) y, si la semana ISO
+    actual aún no tiene Plano Oficial publicado, genera y publica automáticamente
+    respetando los topes configurados.
+    """
+    from datetime import timedelta
+    from app.models.config_models import OperacionGobernanzaConfig
+    from app.models.models import CicloPiloto
+    from api.routers.m01_m03_router import _generar_plano_camas_piloto
+
+    sede = (sede_id or "CH").strip().upper()
+    cerrados = auto_cerrar_ciclos_piloto_vencidos(db, sede_id=sede)
+
+    hoy = date.today()
+    lunes_sem = datetime.combine(hoy - timedelta(days=hoy.weekday()), datetime.min.time())
+    ya_publicado_sem = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+            CicloPiloto.fecha_carga >= lunes_sem,
+        )
+        .count()
+    )
+    if ya_publicado_sem > 0:
+        return {"cerrados": cerrados, "creados": 0, "auto_publicado": False}
+
+    gob = db.query(OperacionGobernanzaConfig).first()
+    max_act = int(getattr(gob, "piloto_max_camas_activas", None) or 24)
+    activos_hoy = (
+        db.query(CicloPiloto)
+        .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
+        .count()
+    )
+    cupo_disp = max(0, max_act - activos_hoy)
+    if cupo_disp <= 0:
+        return {"cerrados": cerrados, "creados": 0, "auto_publicado": False}
+
+    plano = _generar_plano_camas_piloto(db)
+    items = (plano.get("items") or [])[:cupo_disp]
+    pub = publicar_plano_piloto_a_movil(db, items=items, sede_id=sede)
+    return {"cerrados": cerrados, "creados": pub.get("creados", 0), "auto_publicado": True}
+
+
+def registrar_perdida_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str, Any], sede_id: str = "CH") -> Optional[Dict[str, Any]]:
+    from app.models.models import CicloPiloto, CicloPilotoPerdida
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return None
+
+    causal = str(payload.get("causal") or "").strip()
+    cantidad = _safe_int(payload.get("cantidad"), 0)
+    if not causal or cantidad <= 0:
+        raise ValueError("Causa y cantidad (> 0) son requeridas.")
+
+    row = (
+        db.query(CicloPilotoPerdida)
+        .filter(CicloPilotoPerdida.ciclo_id == ciclo.id, CicloPilotoPerdida.causal == causal)
+        .first()
+    )
+    if row is None:
+        db.add(CicloPilotoPerdida(ciclo_id=ciclo.id, causal=causal, tallos_perdidos=cantidad))
+    else:
+        row.tallos_perdidos = int(row.tallos_perdidos or 0) + cantidad
+    if ciclo.estado == "Terminado":
+        _sync_ciclo_to_historico_curvas(db, ciclo)
+    db.commit()
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def _calcular_densidad_cama_piloto(
+    db: Session,
+    sede: str,
+    bloque: str,
+    lado: str,
+    cama: int,
+    plantas: int,
+    area_override: Any = None,
+) -> float:
+    from app.models.config_models import SedeConfig
+    from app.models.models import Ubicacion
+
+    if int(plantas or 0) <= 0:
+        return 87.0
+    area_m2 = _safe_float(area_override, 0.0)
+    if area_m2 <= 0:
+        ub = (
+            db.query(Ubicacion)
+            .filter(
+                Ubicacion.sede == sede,
+                Ubicacion.bloque == bloque,
+                Ubicacion.lado == lado,
+                Ubicacion.cama == str(cama),
+            )
+            .first()
+        )
+        if ub is None:
+            ub = (
+                db.query(Ubicacion)
+                .filter(
+                    Ubicacion.sede == sede,
+                    Ubicacion.bloque == bloque,
+                    Ubicacion.cama == str(cama),
+                )
+                .first()
+            )
+        if ub is not None and float(ub.area_m2 or 0.0) > 0:
+            area_m2 = float(ub.area_m2)
+    if area_m2 <= 0:
+        sc = db.query(SedeConfig).filter(SedeConfig.codigo == sede).first()
+        if sc is not None and float(getattr(sc, "area_neta_cama_m2", 0.0) or 0.0) > 0:
+            area_m2 = float(sc.area_neta_cama_m2)
+    if area_m2 <= 0:
+        area_m2 = 36.0
+    return round(float(plantas) / area_m2, 1)
+
+
+def publicar_plano_piloto_a_movil(
+    db: Session,
+    items: list[Dict[str, Any]],
+    sede_id: str = "CH",
+) -> Dict[str, Any]:
+    """Publica las camas seleccionadas del Plano Oficial de Camas Piloto hacia ciclos_piloto para /movil."""
+    from app.models.models import CicloPiloto, CicloPilotoCorte, CicloPilotoPerdida
+
+    sede = (sede_id or "CH").strip().upper()
+    creados = 0
+    omitidos = 0
+    claves_nuevas: set[tuple[str, str, int]] = set()
+    for it in items or []:
+        bloque = _format_bloque(it.get("bloque"))
+        lado = str(it.get("lado") or "A").strip().upper()[:5] or "A"
+        cama = _safe_int(it.get("cama"), 0)
+        variedad = str(it.get("variedad") or "").strip()
+        f_siembra = _parse_date_str(it.get("fecha_siembra")) or date.today().isoformat()
+        plantas = max(1, _safe_int(it.get("plantas"), 1000))
+        if not variedad or cama <= 0:
+            continue
+        try:
+            if (date.today() - datetime.strptime(f_siembra, "%Y-%m-%d").date()).days < 28:
+                continue
+        except Exception:
+            pass
+        claves_nuevas.add((bloque, lado, cama))
+        existe = (
+            db.query(CicloPiloto)
+            .filter(
+                CicloPiloto.sede_id == sede,
+                CicloPiloto.bloque == bloque,
+                CicloPiloto.cama == cama,
+                CicloPiloto.lado == lado,
+                CicloPiloto.estado == "Activo",
+            )
+            .first()
+        )
+        if existe is not None:
+            omitidos += 1
+            continue
+        densidad_real = _calcular_densidad_cama_piloto(
+            db,
+            sede=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            plantas=plantas,
+            area_override=it.get("area_m2") or it.get("area_neta_m2"),
+        )
+        db.add(CicloPiloto(
+            sede_id=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            variedad=variedad,
+            fecha_siembra=f_siembra,
+            numero_plantas=plantas,
+            densidad_siembra=densidad_real,
+            estado="Activo",
+            origen_captura="PLANO_OFICIAL",
+        ))
+        creados += 1
+
+    # Depurar ciclos PLANO_OFICIAL anteriores sin capturas que ya no están en el plano vigente
+    prev_oficiales = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    for prev in prev_oficiales:
+        clave = (_format_bloque(prev.bloque), str(prev.lado or "A").strip().upper()[:5] or "A", _safe_int(prev.cama, 0))
+        if clave in claves_nuevas:
+            continue
+        if _parse_date_str(prev.fecha_desbotone) or _parse_date_str(prev.fecha_inicio_produccion):
+            continue
+        has_cap = (
+            db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == prev.id).count() > 0
+            or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == prev.id).count() > 0
+        )
+        if not has_cap:
+            db.delete(prev)
+
+    db.commit()
+    total_oficial = (
+        db.query(CicloPiloto)
+        .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
+        .count()
+    )
+    return {"ok": True, "creados": creados, "omitidos": omitidos, "total_oficial_activos": total_oficial}
+
+
+def auto_cerrar_ciclos_piloto_vencidos(
+    db: Session,
+    sede_id: str = "CH",
+    dias_post_inicio: int = 28,
+) -> int:
+    """
+    Cierra automáticamente (estado='Terminado') los ciclos PLANO_OFICIAL que:
+    1) Superaron >= 28 días desde fecha_inicio_produccion, o
+    2) Cuya siembra física en esa ubicación ya fue marcada TERMINADO/ERRADICADA.
+    """
+    from app.models.models import CicloPiloto, EstadoSiembra, Siembra, Ubicacion
+
+    sede = (sede_id or "CH").strip().upper()
+    hoy = date.today()
+    activos = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    cerrados = 0
+    for c in activos:
+        f_s_str = _parse_date_str(c.fecha_siembra)
+        if f_s_str and not _parse_date_str(c.fecha_desbotone) and not _parse_date_str(c.fecha_inicio_produccion):
+            try:
+                if (hoy - datetime.strptime(f_s_str, "%Y-%m-%d").date()).days < 28:
+                    from app.models.models import CicloPilotoCorte, CicloPilotoPerdida
+                    has_cap = (
+                        db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == c.id).count() > 0
+                        or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == c.id).count() > 0
+                    )
+                    if not has_cap:
+                        db.delete(c)
+                        cerrados += 1
+                        continue
+            except Exception:
+                pass
+        debe_cerrar = False
+        f_ini_s = _parse_date_str(c.fecha_inicio_produccion)
+        if f_ini_s:
+            try:
+                if (hoy - datetime.strptime(f_ini_s, "%Y-%m-%d").date()).days >= dias_post_inicio:
+                    debe_cerrar = True
+            except Exception:
+                pass
+
+        if not debe_cerrar:
+            ubis = (
+                db.query(Ubicacion.id)
+                .filter(
+                    Ubicacion.bloque == str(c.bloque),
+                    Ubicacion.lado == str(c.lado),
+                )
+                .all()
+            )
+            ubi_ids = [u[0] for u in ubis]
+            if ubi_ids:
+                siembras_loc = db.query(Siembra).filter(Siembra.ubicacion_id.in_(ubi_ids)).all()
+                if siembras_loc:
+                    tiene_activa = any(s.estado == EstadoSiembra.EN_PRODUCCION for s in siembras_loc)
+                    if not tiene_activa:
+                        debe_cerrar = True
+
+        if debe_cerrar:
+            c.estado = "Terminado"
+            _sync_ciclo_to_historico_curvas(db, c)
+            cerrados += 1
+
+    if cerrados > 0:
+        db.commit()
+    return cerrados
+
+
+def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[str, Any]:
+    """Calcula el semáforo de cumplimiento de captura sobre ciclos activos del Plano Oficial."""
+    from app.models.models import CicloPiloto, CicloPilotoCorte
+
+    sede = (sede_id or "CH").strip().upper()
+    activos = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    asignadas = len(activos)
+    if asignadas == 0:
+        return {
+            "asignadas": 0,
+            "capturadas": 0,
+            "con_desbotone": 0,
+            "con_inicio": 0,
+            "con_cortes": 0,
+            "con_novedades": 0,
+            "cumplimiento_pct": 0.0,
+        }
+
+    ids = [c.id for c in activos]
+    cortes_ids = {
+        r[0]
+        for r in db.query(CicloPilotoCorte.ciclo_id)
+        .filter(CicloPilotoCorte.ciclo_id.in_(ids))
+        .distinct()
+        .all()
+    }
+    con_desb = sum(1 for c in activos if bool(_parse_date_str(c.fecha_desbotone)))
+    con_ini = sum(1 for c in activos if bool(_parse_date_str(c.fecha_inicio_produccion)))
+    con_cor = sum(1 for c in activos if c.id in cortes_ids)
+    con_nov = sum(1 for c in activos if bool(str(getattr(c, "observaciones", None) or "").strip()))
+    capturadas = sum(
+        1 for c in activos
+        if bool(_parse_date_str(c.fecha_desbotone)) or bool(_parse_date_str(c.fecha_inicio_produccion)) or (c.id in cortes_ids)
+    )
+    return {
+        "asignadas": asignadas,
+        "capturadas": capturadas,
+        "con_desbotone": con_desb,
+        "con_inicio": con_ini,
+        "con_cortes": con_cor,
+        "con_novedades": con_nov,
+        "cumplimiento_pct": round(capturadas * 100.0 / asignadas, 1),
+    }
+
+
+def asegurar_plano_oficial_semana_actual(db: Session, sede_id: str = "CH") -> Dict[str, Any]:
+    """
+    Auto-cierra ciclos vencidos (>=28 días post-inicio o erradicados) y, si la semana ISO
+    actual aún no tiene Plano Oficial publicado, genera y publica automáticamente
+    respetando los topes configurados.
+    """
+    from datetime import timedelta
+    from app.models.config_models import OperacionGobernanzaConfig
+    from app.models.models import CicloPiloto
+    from api.routers.m01_m03_router import _generar_plano_camas_piloto
+
+    sede = (sede_id or "CH").strip().upper()
+    cerrados = auto_cerrar_ciclos_piloto_vencidos(db, sede_id=sede)
+
+    hoy = date.today()
+    lunes_sem = datetime.combine(hoy - timedelta(days=hoy.weekday()), datetime.min.time())
+    ya_publicado_sem = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+            CicloPiloto.fecha_carga >= lunes_sem,
+        )
+        .count()
+    )
+    if ya_publicado_sem > 0:
+        return {"cerrados": cerrados, "creados": 0, "auto_publicado": False}
+
+    gob = db.query(OperacionGobernanzaConfig).first()
+    max_act = int(getattr(gob, "piloto_max_camas_activas", None) or 24)
+    activos_hoy = (
+        db.query(CicloPiloto)
+        .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
+        .count()
+    )
+    cupo_disp = max(0, max_act - activos_hoy)
+    if cupo_disp <= 0:
+        return {"cerrados": cerrados, "creados": 0, "auto_publicado": False}
+
+    plano = _generar_plano_camas_piloto(db)
+    items = (plano.get("items") or [])[:cupo_disp]
+    pub = publicar_plano_piloto_a_movil(db, items=items, sede_id=sede)
+    return {"cerrados": cerrados, "creados": pub.get("creados", 0), "auto_publicado": True}
+
+
+def eliminar_perdida_ciclo_movil(db: Session, ciclo_id: int, causal: str, sede_id: str = "CH") -> Optional[Dict[str, Any]]:
+    from app.models.models import CicloPiloto, CicloPilotoPerdida
+
+    sede = (sede_id or "CH").strip().upper()
+    ciclo = db.query(CicloPiloto).filter(CicloPiloto.id == int(ciclo_id), CicloPiloto.sede_id == sede).first()
+    if ciclo is None:
+        return None
+    db.query(CicloPilotoPerdida).filter(
+        CicloPilotoPerdida.ciclo_id == ciclo.id,
+        CicloPilotoPerdida.causal == str(causal or "").strip(),
+    ).delete()
+    db.commit()
+    return _serialize_ciclo_piloto(db, ciclo)
+
+
+def _calcular_densidad_cama_piloto(
+    db: Session,
+    sede: str,
+    bloque: str,
+    lado: str,
+    cama: int,
+    plantas: int,
+    area_override: Any = None,
+) -> float:
+    from app.models.config_models import SedeConfig
+    from app.models.models import Ubicacion
+
+    if int(plantas or 0) <= 0:
+        return 87.0
+    area_m2 = _safe_float(area_override, 0.0)
+    if area_m2 <= 0:
+        ub = (
+            db.query(Ubicacion)
+            .filter(
+                Ubicacion.sede == sede,
+                Ubicacion.bloque == bloque,
+                Ubicacion.lado == lado,
+                Ubicacion.cama == str(cama),
+            )
+            .first()
+        )
+        if ub is None:
+            ub = (
+                db.query(Ubicacion)
+                .filter(
+                    Ubicacion.sede == sede,
+                    Ubicacion.bloque == bloque,
+                    Ubicacion.cama == str(cama),
+                )
+                .first()
+            )
+        if ub is not None and float(ub.area_m2 or 0.0) > 0:
+            area_m2 = float(ub.area_m2)
+    if area_m2 <= 0:
+        sc = db.query(SedeConfig).filter(SedeConfig.codigo == sede).first()
+        if sc is not None and float(getattr(sc, "area_neta_cama_m2", 0.0) or 0.0) > 0:
+            area_m2 = float(sc.area_neta_cama_m2)
+    if area_m2 <= 0:
+        area_m2 = 36.0
+    return round(float(plantas) / area_m2, 1)
+
+
+def publicar_plano_piloto_a_movil(
+    db: Session,
+    items: list[Dict[str, Any]],
+    sede_id: str = "CH",
+) -> Dict[str, Any]:
+    """Publica las camas seleccionadas del Plano Oficial de Camas Piloto hacia ciclos_piloto para /movil."""
+    from app.models.models import CicloPiloto, CicloPilotoCorte, CicloPilotoPerdida
+
+    sede = (sede_id or "CH").strip().upper()
+    creados = 0
+    omitidos = 0
+    claves_nuevas: set[tuple[str, str, int]] = set()
+    for it in items or []:
+        bloque = _format_bloque(it.get("bloque"))
+        lado = str(it.get("lado") or "A").strip().upper()[:5] or "A"
+        cama = _safe_int(it.get("cama"), 0)
+        variedad = str(it.get("variedad") or "").strip()
+        f_siembra = _parse_date_str(it.get("fecha_siembra")) or date.today().isoformat()
+        plantas = max(1, _safe_int(it.get("plantas"), 1000))
+        if not variedad or cama <= 0:
+            continue
+        try:
+            if (date.today() - datetime.strptime(f_siembra, "%Y-%m-%d").date()).days < 28:
+                continue
+        except Exception:
+            pass
+        claves_nuevas.add((bloque, lado, cama))
+        existe = (
+            db.query(CicloPiloto)
+            .filter(
+                CicloPiloto.sede_id == sede,
+                CicloPiloto.bloque == bloque,
+                CicloPiloto.cama == cama,
+                CicloPiloto.lado == lado,
+                CicloPiloto.estado == "Activo",
+            )
+            .first()
+        )
+        if existe is not None:
+            omitidos += 1
+            continue
+        densidad_real = _calcular_densidad_cama_piloto(
+            db,
+            sede=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            plantas=plantas,
+            area_override=it.get("area_m2") or it.get("area_neta_m2"),
+        )
+        db.add(CicloPiloto(
+            sede_id=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            variedad=variedad,
+            fecha_siembra=f_siembra,
+            numero_plantas=plantas,
+            densidad_siembra=densidad_real,
+            estado="Activo",
+            origen_captura="PLANO_OFICIAL",
+        ))
+        creados += 1
+
+    # Depurar ciclos PLANO_OFICIAL anteriores sin capturas que ya no están en el plano vigente
+    prev_oficiales = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    for prev in prev_oficiales:
+        clave = (_format_bloque(prev.bloque), str(prev.lado or "A").strip().upper()[:5] or "A", _safe_int(prev.cama, 0))
+        if clave in claves_nuevas:
+            continue
+        if _parse_date_str(prev.fecha_desbotone) or _parse_date_str(prev.fecha_inicio_produccion):
+            continue
+        has_cap = (
+            db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == prev.id).count() > 0
+            or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == prev.id).count() > 0
+        )
+        if not has_cap:
+            db.delete(prev)
+
+    db.commit()
+    total_oficial = (
+        db.query(CicloPiloto)
+        .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
+        .count()
+    )
+    return {"ok": True, "creados": creados, "omitidos": omitidos, "total_oficial_activos": total_oficial}
+
+
+def auto_cerrar_ciclos_piloto_vencidos(
+    db: Session,
+    sede_id: str = "CH",
+    dias_post_inicio: int = 28,
+) -> int:
+    """
+    Cierra automáticamente (estado='Terminado') los ciclos PLANO_OFICIAL que:
+    1) Superaron >= 28 días desde fecha_inicio_produccion, o
+    2) Cuya siembra física en esa ubicación ya fue marcada TERMINADO/ERRADICADA.
+    """
+    from app.models.models import CicloPiloto, EstadoSiembra, Siembra, Ubicacion
+
+    sede = (sede_id or "CH").strip().upper()
+    hoy = date.today()
+    activos = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    cerrados = 0
+    for c in activos:
+        f_s_str = _parse_date_str(c.fecha_siembra)
+        if f_s_str and not _parse_date_str(c.fecha_desbotone) and not _parse_date_str(c.fecha_inicio_produccion):
+            try:
+                if (hoy - datetime.strptime(f_s_str, "%Y-%m-%d").date()).days < 28:
+                    from app.models.models import CicloPilotoCorte, CicloPilotoPerdida
+                    has_cap = (
+                        db.query(CicloPilotoCorte).filter(CicloPilotoCorte.ciclo_id == c.id).count() > 0
+                        or db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == c.id).count() > 0
+                    )
+                    if not has_cap:
+                        db.delete(c)
+                        cerrados += 1
+                        continue
+            except Exception:
+                pass
+        debe_cerrar = False
+        f_ini_s = _parse_date_str(c.fecha_inicio_produccion)
+        if f_ini_s:
+            try:
+                if (hoy - datetime.strptime(f_ini_s, "%Y-%m-%d").date()).days >= dias_post_inicio:
+                    debe_cerrar = True
+            except Exception:
+                pass
+
+        if not debe_cerrar:
+            ubis = (
+                db.query(Ubicacion.id)
+                .filter(
+                    Ubicacion.bloque == str(c.bloque),
+                    Ubicacion.lado == str(c.lado),
+                )
+                .all()
+            )
+            ubi_ids = [u[0] for u in ubis]
+            if ubi_ids:
+                siembras_loc = db.query(Siembra).filter(Siembra.ubicacion_id.in_(ubi_ids)).all()
+                if siembras_loc:
+                    tiene_activa = any(s.estado == EstadoSiembra.EN_PRODUCCION for s in siembras_loc)
+                    if not tiene_activa:
+                        debe_cerrar = True
+
+        if debe_cerrar:
+            c.estado = "Terminado"
+            _sync_ciclo_to_historico_curvas(db, c)
+            cerrados += 1
+
+    if cerrados > 0:
+        db.commit()
+    return cerrados
+
+
+def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[str, Any]:
+    """Calcula el semáforo de cumplimiento de captura sobre ciclos activos del Plano Oficial."""
+    from app.models.models import CicloPiloto, CicloPilotoCorte
+
+    sede = (sede_id or "CH").strip().upper()
+    activos = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.estado == "Activo",
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+        )
+        .all()
+    )
+    asignadas = len(activos)
+    if asignadas == 0:
+        return {
+            "asignadas": 0,
+            "capturadas": 0,
+            "con_desbotone": 0,
+            "con_inicio": 0,
+            "con_cortes": 0,
+            "con_novedades": 0,
+            "cumplimiento_pct": 0.0,
+        }
+
+    ids = [c.id for c in activos]
+    cortes_ids = {
+        r[0]
+        for r in db.query(CicloPilotoCorte.ciclo_id)
+        .filter(CicloPilotoCorte.ciclo_id.in_(ids))
+        .distinct()
+        .all()
+    }
+    con_desb = sum(1 for c in activos if bool(_parse_date_str(c.fecha_desbotone)))
+    con_ini = sum(1 for c in activos if bool(_parse_date_str(c.fecha_inicio_produccion)))
+    con_cor = sum(1 for c in activos if c.id in cortes_ids)
+    con_nov = sum(1 for c in activos if bool(str(getattr(c, "observaciones", None) or "").strip()))
+    capturadas = sum(
+        1 for c in activos
+        if bool(_parse_date_str(c.fecha_desbotone)) or bool(_parse_date_str(c.fecha_inicio_produccion)) or (c.id in cortes_ids)
+    )
+    return {
+        "asignadas": asignadas,
+        "capturadas": capturadas,
+        "con_desbotone": con_desb,
+        "con_inicio": con_ini,
+        "con_cortes": con_cor,
+        "con_novedades": con_nov,
+        "cumplimiento_pct": round(capturadas * 100.0 / asignadas, 1),
+    }
+
+
+def asegurar_plano_oficial_semana_actual(db: Session, sede_id: str = "CH") -> Dict[str, Any]:
+    """
+    Auto-cierra ciclos vencidos (>=28 días post-inicio o erradicados) y, si la semana ISO
+    actual aún no tiene Plano Oficial publicado, genera y publica automáticamente
+    respetando los topes configurados.
+    """
+    from datetime import timedelta
+    from app.models.config_models import OperacionGobernanzaConfig
+    from app.models.models import CicloPiloto
+    from api.routers.m01_m03_router import _generar_plano_camas_piloto
+
+    sede = (sede_id or "CH").strip().upper()
+    cerrados = auto_cerrar_ciclos_piloto_vencidos(db, sede_id=sede)
+
+    hoy = date.today()
+    lunes_sem = datetime.combine(hoy - timedelta(days=hoy.weekday()), datetime.min.time())
+    ya_publicado_sem = (
+        db.query(CicloPiloto)
+        .filter(
+            CicloPiloto.sede_id == sede,
+            CicloPiloto.origen_captura == "PLANO_OFICIAL",
+            CicloPiloto.fecha_carga >= lunes_sem,
+        )
+        .count()
+    )
+    if ya_publicado_sem > 0:
+        return {"cerrados": cerrados, "creados": 0, "auto_publicado": False}
+
+    gob = db.query(OperacionGobernanzaConfig).first()
+    max_act = int(getattr(gob, "piloto_max_camas_activas", None) or 24)
+    activos_hoy = (
+        db.query(CicloPiloto)
+        .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
+        .count()
+    )
+    cupo_disp = max(0, max_act - activos_hoy)
+    if cupo_disp <= 0:
+        return {"cerrados": cerrados, "creados": 0, "auto_publicado": False}
+
+    plano = _generar_plano_camas_piloto(db)
+    items = (plano.get("items") or [])[:cupo_disp]
+    pub = publicar_plano_piloto_a_movil(db, items=items, sede_id=sede)
+    return {"cerrados": cerrados, "creados": pub.get("creados", 0), "auto_publicado": True}
+
+

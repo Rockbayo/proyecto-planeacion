@@ -108,15 +108,15 @@ def test_04_preferencias_tema_y_fallback(tmp_path):
     with p1, p2, patch("app.core.normalizers._theme_prefs_path", return_value=tmp_prefs):
         invalidate_all_sop_caches()
         param = client.get("/api/parametrizacion", headers=_HEADERS).json()
-        assert param["brand"]["brand_accent_locked"] is False
+        assert param["brand"]["brand_accent_locked"] is True
         assert param["brand"]["theme_mode"] == "light"
-        assert param["brand"]["palette"] == "cluster-agro"
+        assert param["brand"]["palette"] == "salvia"
         assert param["theme_preferences"]["vocabulary"] == CANONICAL_V2_VOCABULARY
 
         brand = client.get("/api/brand").json()
-        assert brand["brand_accent_locked"] is False
+        assert brand["brand_accent_locked"] is True
         assert brand["theme_mode"] == "light"
-        assert brand["palette"] == "cluster-agro"
+        assert brand["palette"] == "salvia"
 
         ok_resp = client.post(
             "/api/parametrizacion/tema",
@@ -125,8 +125,8 @@ def test_04_preferencias_tema_y_fallback(tmp_path):
         ).json()
         assert ok_resp["ok"] is True
         assert ok_resp["theme_mode"] == "dark"
-        assert ok_resp["palette"] == "cluster-agro"
-        assert ok_resp["brand_accent_locked"] is False
+        assert ok_resp["palette"] == "botanica"
+        assert ok_resp["brand_accent_locked"] is True
 
         fb_resp = client.post(
             "/api/parametrizacion/tema",
@@ -135,7 +135,7 @@ def test_04_preferencias_tema_y_fallback(tmp_path):
         ).json()
         assert fb_resp["ok"] is True
         assert fb_resp["theme_mode"] == "light"
-        assert fb_resp["palette"] == "cluster-agro"
+        assert fb_resp["palette"] == "salvia"
 
 
 def test_05_invalidate_all_sop_caches_limpia_servicios():

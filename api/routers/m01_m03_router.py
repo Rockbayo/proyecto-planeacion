@@ -724,11 +724,21 @@ def _generar_plano_camas_piloto(
     incluir_estables: bool = False,
     seed_offset: int = 0,
     bloque: Optional[str] = None,
+    max_camas_override: Optional[int] = None,
+    max_bloque_override: Optional[int] = None,
 ) -> dict:
+    import math
     from sqlalchemy import text as sa_text
+    from app.models.config_models import OperacionGobernanzaConfig
     from app.services.forecast_service import isocalendar_to_string
 
     sem_iso = f"S{isocalendar_to_string(date.today())}"
+    gob = db.query(OperacionGobernanzaConfig).first()
+    max_camas_activas = int(max_camas_override if max_camas_override is not None else (getattr(gob, "piloto_max_camas_activas", None) or 24))
+    max_camas_bloque = int(max_bloque_override if max_bloque_override is not None else (getattr(gob, "piloto_max_camas_bloque", None) or 8))
+    pct_occ_min = float(getattr(gob, "piloto_pct_ocupacion_min_bloque", None) or 90.0)
+    dias_sep_blq = int(getattr(gob, "piloto_dias_separacion_bloques", None) or 21)
+
     foco_list = _calcular_foco_piloto_variedades(db)
     foco_map = {str(r["variedad"]).strip().lower(): r for r in foco_list}
 
@@ -752,7 +762,7 @@ def _generar_plano_camas_piloto(
         b_str = str(blq or "").strip()
         pct = round((int(semb_c or 0) / int(tot_c or 1) * 100.0) if tot_c else 0.0, 1)
         bloques_occ[b_str] = pct
-        if pct >= 90.0:
+        if pct >= pct_occ_min:
             bloques_aptos.add(b_str)
 
     if not bloques_aptos:
@@ -761,6 +771,8 @@ def _generar_plano_camas_piloto(
             "semana_iso": sem_iso,
             "ocupacion_finca_pct": ocupacion_finca_pct,
             "bloques_aptos": [],
+            "max_camas_activas": max_camas_activas,
+            "max_camas_bloque": max_camas_bloque,
             "total_camas": 0,
             "bloques": 0,
             "items": [],
@@ -776,7 +788,7 @@ def _generar_plano_camas_piloto(
           AND u.bloque IS NOT NULL AND LOWER(TRIM(u.bloque)) NOT IN ('', 'nan', 'none')
     """)).fetchall()
 
-    # Días reales de inicio de producción por variedad desde historico_curvas (fallback: especies_cultivo_config)
+    # Días reales de inicio de producción y desbotone por variedad
     dias_inicio_var = {
         str(r[0]).strip().lower(): int(round(float(r[1])))
         for r in db.execute(sa_text("""
@@ -787,6 +799,11 @@ def _generar_plano_camas_piloto(
         """)).fetchall()
         if r[0] and r[1]
     }
+    dias_desb_var = {
+        str(r[0]).strip().lower(): int(r[1])
+        for r in db.execute(sa_text("SELECT LOWER(TRIM(nombre)), COALESCE(dias_desb, 0) FROM variedades")).fetchall()
+        if r[0] and r[1] and int(r[1]) > 0
+    }
     dias_inicio_flor = {
         str(r[0]).strip().lower(): int(r[1]) * 7
         for r in db.execute(sa_text(
@@ -795,8 +812,65 @@ def _generar_plano_camas_piloto(
         if r[0] and r[1]
     }
 
-    # Agrupar por variedad -> bloque para evitar cruces de corte simultáneos entre bloques (< 21 días)
+    # Dispersión histórica real por (Variedad, Bloque) y semanas sin piloto (Neyman)
+    hoy_dt = date.today()
+    var_last_dt: dict[str, date] = {}
+    var_blq_last_dt: dict[tuple[str, str], date] = {}
+    var_dias_vals: dict[str, list[float]] = {}
+    var_blq_dias_vals: dict[tuple[str, str], list[float]] = {}
+
+    try:
+        for vn_h, fs_h, fi_h in db.execute(sa_text(
+            "SELECT LOWER(TRIM(variedad_nombre)), fecha_siembra, fecha_inicio_produccion "
+            "FROM historico_curvas WHERE fecha_siembra IS NOT NULL"
+        )).fetchall():
+            if not vn_h:
+                continue
+            try:
+                dt_fs = date.fromisoformat(str(fs_h)[:10])
+                if vn_h not in var_last_dt or dt_fs > var_last_dt[vn_h]:
+                    var_last_dt[vn_h] = dt_fs
+                if fi_h:
+                    d_c = (date.fromisoformat(str(fi_h)[:10]) - dt_fs).days
+                    if 30 <= d_c <= 150:
+                        var_dias_vals.setdefault(vn_h, []).append(float(d_c))
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+    try:
+        for vn_p, blq_p, fs_p, d_ini_p in db.execute(sa_text(
+            "SELECT LOWER(TRIM(variedad)), REPLACE(TRIM(bloque), '.0', ''), fecha_siembra, dias_a_inicio_corte "
+            "FROM ciclos_piloto WHERE variedad IS NOT NULL"
+        )).fetchall():
+            if not vn_p or not blq_p:
+                continue
+            key_vb = (vn_p, str(blq_p).strip())
+            try:
+                if fs_p:
+                    dt_p = date.fromisoformat(str(fs_p)[:10])
+                    if vn_p not in var_last_dt or dt_p > var_last_dt[vn_p]:
+                        var_last_dt[vn_p] = dt_p
+                    if key_vb not in var_blq_last_dt or dt_p > var_blq_last_dt[key_vb]:
+                        var_blq_last_dt[key_vb] = dt_p
+            except Exception:
+                pass
+            if d_ini_p is not None and 30 <= float(d_ini_p) <= 150:
+                var_dias_vals.setdefault(vn_p, []).append(float(d_ini_p))
+                var_blq_dias_vals.setdefault(key_vb, []).append(float(d_ini_p))
+    except Exception:
+        pass
+
+    def _std(vals: list[float], fallback: float = 3.0) -> float:
+        if len(vals) < 2:
+            return fallback
+        mu = sum(vals) / len(vals)
+        return max(0.5, math.sqrt(sum((x - mu) ** 2 for x in vals) / len(vals)))
+
+    # Agrupar por variedad -> bloque y acumular volumen real por variedad
     por_var_blq: dict[str, dict[str, list[dict]]] = {}
+    vol_por_var: dict[str, float] = {}
     for b_str, nave, lado, cama_raw, var_nom, fl_nom, f_siem, plantas in rows:
         b_clean = str(b_str or "").strip()
         if b_clean not in bloques_aptos:
@@ -817,11 +891,30 @@ def _generar_plano_camas_piloto(
         f_siem_str = str(f_siem or "")[:10]
         fl_clean = str(fl_nom or "").strip()
         dias_corte = dias_inicio_var.get(var_clean.lower()) or dias_inicio_flor.get(fl_clean.lower(), 77)
+        raw_desb = dias_desb_var.get(var_clean.lower()) or 0
+        dias_desb = raw_desb if raw_desb >= 28 else max(28, int(round(dias_corte * 0.62)))
+        etapa_c = "PROXIMA"
+        prioridad_ventana = 2
+        dias_para_corte = 999
         try:
-            f_corte_est = (date.fromisoformat(f_siem_str) + timedelta(days=dias_corte)).isoformat()
+            dt_s_c = date.fromisoformat(f_siem_str)
+            dias_sembrada = (date.today() - dt_s_c).days
+            dt_corte = dt_s_c + timedelta(days=dias_corte)
+            dt_desb = dt_s_c + timedelta(days=dias_desb)
+            f_corte_est = dt_corte.isoformat()
+            dias_para_corte = (dt_corte - date.today()).days
+            if dias_sembrada >= 28:
+                if dt_corte - timedelta(days=7) <= date.today():
+                    etapa_c = "PRE_COSECHA"
+                    prioridad_ventana = 0
+                elif dt_desb - timedelta(days=7) <= date.today():
+                    etapa_c = "POR_DESBOTONAR"
+                    prioridad_ventana = 1
         except Exception:
             f_corte_est = ""
 
+        pl_i = int(plantas or 0)
+        vol_por_var[var_clean] = vol_por_var.get(var_clean, 0.0) + float(pl_i)
         n_str = str(nave or "").replace(".0", "").strip()
         c_str = str(cama_raw or "").replace(".0", "").strip()
         por_var_blq.setdefault(var_clean, {}).setdefault(b_clean, []).append({
@@ -831,32 +924,42 @@ def _generar_plano_camas_piloto(
             "lado": str(lado or "").strip(),
             "cama": c_str,
             "variedad": var_clean,
-            "flor": str(fl_nom or "").strip(),
+            "flor": fl_clean,
             "fecha_siembra": f_siem_str,
             "fecha_corte_est": f_corte_est,
-            "plantas": int(plantas or 0),
+            "etapa": etapa_c,
+            "prioridad_ventana": prioridad_ventana,
+            "dias_para_corte": dias_para_corte,
+            "plantas": pl_i,
             "wape_pct": wape_pct,
             "nivel": nivel,
             "accion": accion,
             "camas_disponibles": 0,
         })
 
-    # Top 5 de mayor WAPE entre las variedades realmente presentes en los bloques aptos
-    top5_wape_vars = {
-        v_low for v_low, _ in sorted(
-            [
-                (vc.lower(), foco_map[vc.lower()]["wape_pct"])
-                for vc in por_var_blq.keys()
-                if vc.lower() in foco_map and foco_map[vc.lower()].get("wape_pct") is not None
-            ],
-            key=lambda x: -float(x[1]),
-        )[:5]
-    }
+    # Peso estadístico Neyman por Variedad: I_v = Volumen_v * WAPE_v * (1 + 0.15 * semanas_sin_piloto)
+    impacto_vars: dict[str, float] = {}
+    sem_sin_pil_var: dict[str, float] = {}
+    for vc in por_var_blq.keys():
+        vl = vc.lower()
+        last_dt = var_last_dt.get(vl)
+        sem_sin = min(26.0, max(0.0, (hoy_dt - last_dt).days / 7.0)) if last_dt else 12.0
+        sem_sin_pil_var[vc] = round(sem_sin, 1)
+        f_info = foco_map.get(vl)
+        wape_eff = float(f_info["wape_pct"]) if (f_info and f_info.get("wape_pct") is not None) else 25.0
+        vol_v = max(1.0, vol_por_var.get(vc, 1.0))
+        impacto_vars[vc] = vol_v * max(5.0, wape_eff) * (1.0 + 0.15 * sem_sin)
 
-    # Regla de no-cruce (< 21 días entre bloques): concentrar ventanas simultáneas en 1 bloque por ventana
-    # manteniendo cobertura de todas las variedades
+    vars_por_impacto = sorted(por_var_blq.keys(), key=lambda v: (-impacto_vars[v], v))
+    vars_por_rotacion = sorted(por_var_blq.keys(), key=lambda v: (-sem_sin_pil_var[v], -impacto_vars[v], v))
+
+    cupo_total = max(1, max_camas_activas)
+    cupo_impacto = max(1, int(round(cupo_total * 0.80)))
     seleccion: list[dict] = []
+    camas_en_bloque: dict[str, int] = {}
     fechas_activas_por_bloque: dict[str, list[date]] = {}
+    ventanas_por_var: dict[str, list[tuple[str, date]]] = {}
+    elegidas_keys: set[tuple[str, str, str]] = set()
 
     def _parse_dt(s: str) -> Optional[date]:
         try:
@@ -864,18 +967,38 @@ def _generar_plano_camas_piloto(
         except Exception:
             return None
 
-    for var_clean in sorted(por_var_blq.keys()):
+    def _intentar_asignar_variedad(var_clean: str, max_k: int) -> int:
+        if len(seleccion) >= cupo_total:
+            return 0
         blqs_map = por_var_blq[var_clean]
-        # Ordenar bloques por cantidad de candidatos desc para maximizar estabilidad de muestra
-        blq_orden = sorted(blqs_map.keys(), key=lambda b: (-len(blqs_map[b]), b))
-        ventanas_tomadas: list[tuple[str, date]] = []
+        vl = var_clean.lower()
+        std_var = _std(var_dias_vals.get(vl, []), fallback=3.0)
+
+        def _score_bloque(b_clean: str) -> tuple[float, int, str]:
+            disp_vb = _std(var_blq_dias_vals.get((vl, b_clean), []), fallback=max(2.0, std_var * 0.85))
+            last_vb = var_blq_last_dt.get((vl, b_clean))
+            sem_vb = min(26.0, max(0.0, (hoy_dt - last_vb).days / 7.0)) if last_vb else sem_sin_pil_var.get(var_clean, 12.0)
+            score = disp_vb * (1.0 + 0.1 * sem_vb) + 0.05 * len(blqs_map[b_clean])
+            return (-score, -len(blqs_map[b_clean]), b_clean)
+
+        blq_orden = sorted(blqs_map.keys(), key=_score_bloque)
+        asignadas_v = 0
+        ventanas_tomadas = ventanas_por_var.setdefault(var_clean, [])
 
         for b_clean in blq_orden:
-            candidatos = blqs_map[b_clean]
-            rng = random.Random(f"{sem_iso}:{seed_offset}:{b_clean}:{var_clean.lower()}")
+            if len(seleccion) >= cupo_total or asignadas_v >= max_k:
+                break
+            if camas_en_bloque.get(b_clean, 0) >= max_camas_bloque:
+                continue
 
-            # Filtrar candidatos que no se crucen (< 21 días) con otro bloque ya asignado para esta variedad
-            # o con otro bloque que ya tenga pilotos en esa misma ventana (±14 días)
+            candidatos = [
+                c for c in blqs_map[b_clean]
+                if (c["bloque"], c["lado"], c["cama"]) not in elegidas_keys
+            ]
+            if not candidatos:
+                continue
+
+            rng = random.Random(f"{sem_iso}:{seed_offset}:{b_clean}:{vl}")
             cands_sin_cruce = []
             for c in candidatos:
                 dt_c = _parse_dt(c["fecha_siembra"])
@@ -883,31 +1006,64 @@ def _generar_plano_camas_piloto(
                     cands_sin_cruce.append(c)
                     continue
                 cruza_var = any(
-                    b_prev != b_clean and abs((dt_c - dt_prev).days) < 21
+                    b_prev != b_clean and abs((dt_c - dt_prev).days) < dias_sep_blq
                     for b_prev, dt_prev in ventanas_tomadas
                 )
                 cruza_otro_bloque = any(
-                    b_otro != b_clean and any(abs((dt_c - dt_o).days) < 14 for dt_o in dts_o)
+                    b_otro != b_clean and any(abs((dt_c - dt_o).days) < max(7, dias_sep_blq - 7) for dt_o in dts_o)
                     for b_otro, dts_o in fechas_activas_por_bloque.items()
                 )
                 if not cruza_var and not cruza_otro_bloque:
                     cands_sin_cruce.append(c)
 
-            # Si es el primer bloque de esta variedad y todos los candidatos chocan con otro bloque,
-            # aun así tomamos 1 muestra para no dejar de tomar datos de la variedad
             pool = cands_sin_cruce if cands_sin_cruce else ([] if ventanas_tomadas else candidatos)
             if not pool:
                 continue
 
-            k = min(2 if (var_clean.lower() in top5_wape_vars) else 1, len(pool))
-            for cand in rng.sample(pool, k):
+            pool_ventana = [c for c in pool if c.get("prioridad_ventana", 2) <= 1]
+            if not pool_ventana:
+                continue
+
+            cupo_blq_rem = max_camas_bloque - camas_en_bloque.get(b_clean, 0)
+            cupo_tot_rem = cupo_total - len(seleccion)
+            k = min(max_k - asignadas_v, cupo_blq_rem, cupo_tot_rem, len(pool_ventana))
+            if k <= 0:
+                continue
+
+            pool_sorted = sorted(pool_ventana, key=lambda c: (c.get("prioridad_ventana", 2), abs(c.get("dias_para_corte", 999))))
+
+            for cand in pool_sorted[:k]:
                 elegida = dict(cand)
-                elegida["camas_disponibles"] = len(candidatos)
+                elegida["camas_disponibles"] = len(blqs_map[b_clean])
+                elegida["impacto_score"] = round(impacto_vars[var_clean], 0)
                 seleccion.append(elegida)
+                elegidas_keys.add((elegida["bloque"], elegida["lado"], elegida["cama"]))
+                camas_en_bloque[b_clean] = camas_en_bloque.get(b_clean, 0) + 1
+                asignadas_v += 1
                 dt_e = _parse_dt(elegida["fecha_siembra"])
                 if dt_e:
                     ventanas_tomadas.append((b_clean, dt_e))
                     fechas_activas_por_bloque.setdefault(b_clean, []).append(dt_e)
+        return asignadas_v
+
+    # Pase 1 (80%): Alto impacto WAPE * Volumen * antigüedad sin piloto
+    for idx_v, vc in enumerate(vars_por_impacto):
+        if len(seleccion) >= cupo_impacto:
+            break
+        _intentar_asignar_variedad(vc, max_k=2 if idx_v < 5 else 1)
+
+    # Pase 2 (20% rotativo): Variedades con más semanas sin muestreo aún no cubiertas
+    for vc in vars_por_rotacion:
+        if len(seleccion) >= cupo_total:
+            break
+        if vc not in ventanas_por_var or not ventanas_por_var[vc]:
+            _intentar_asignar_variedad(vc, max_k=1)
+
+    # Pase 3 (completar cupo si aún hay capacidad disponible en alto impacto)
+    for vc in vars_por_impacto:
+        if len(seleccion) >= cupo_total:
+            break
+        _intentar_asignar_variedad(vc, max_k=1)
 
     def _num_key(val: str) -> tuple[int, str]:
         try:
@@ -922,14 +1078,20 @@ def _generar_plano_camas_piloto(
     bloques_sel = sorted({x["bloque"] for x in seleccion}, key=_num_key)
     bloques_unicos = len(bloques_sel)
     bloques_aptos_out = bloques_sel if (seleccion or bloque_fil) else sorted(bloques_aptos, key=_num_key)
+    from app.core.database import get_active_sede_id
+    from app.services.piloto_service import obtener_cumplimiento_plano_piloto
+    cumplimiento = obtener_cumplimiento_plano_piloto(db, sede_id=get_active_sede_id())
     return {
         "ok": True,
         "semana_iso": sem_iso,
         "ocupacion_finca_pct": ocupacion_finca_pct,
         "bloques_aptos": bloques_aptos_out,
         "bloque_filtro": bloque_fil or None,
+        "max_camas_activas": max_camas_activas,
+        "max_camas_bloque": max_camas_bloque,
         "total_camas": len(seleccion),
         "bloques": bloques_unicos,
+        "cumplimiento": cumplimiento,
         "items": seleccion,
     }
 
@@ -1103,6 +1265,37 @@ def get_m02_plano_piloto(
         seed_offset=seed_offset,
         bloque=bloque,
     ))
+
+
+@router.post("/api/m02/plano-piloto/publicar")
+def post_m02_plano_piloto_publicar(
+    payload: Optional[dict] = Body(None),
+    db: Session = Depends(get_db),
+):
+    from api.deps import _current_actor
+    from app.core.database import get_active_sede_id
+    from app.services.piloto_service import publicar_plano_piloto_a_movil
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    body = payload or {}
+    items = body.get("items")
+    if not isinstance(items, list) or not items:
+        res = _generar_plano_camas_piloto(
+            db,
+            incluir_vigilancia=bool(body.get("incluir_vigilancia", True)),
+            incluir_estables=bool(body.get("incluir_estables", False)),
+            seed_offset=int(body.get("seed_offset") or 0),
+            bloque=body.get("bloque"),
+        )
+        items = res.get("items", [])
+
+    pub = publicar_plano_piloto_a_movil(db, items=items, sede_id=get_active_sede_id())
+    registrar_evento_auditoria(
+        db,
+        *_current_actor(),
+        f"Publicó Plano Oficial Camas Piloto a /movil ({pub['creados']} nuevas, {pub['omitidos']} omitidas)",
+    )
+    return _clean_val(pub)
 
 
 @router.get("/api/m02/plano-piloto/export")

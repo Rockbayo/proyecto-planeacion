@@ -28,6 +28,10 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
           </div>
 
           <form (ngSubmit)="submit()" class="login-form">
+            <div class="auth-mode-tabs" role="tablist" aria-label="Método de ingreso" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <button type="button" class="apex-btn" [class.primary]="authMode() === 'password'" (click)="authMode.set('password')">Contraseña</button>
+              <button type="button" class="apex-btn" [class.primary]="authMode() === 'pin'" (click)="authMode.set('pin')">Ingreso Operario (PIN)</button>
+            </div>
             <label class="fld">
               <span>Usuario</span>
               <div class="inp-wrap">
@@ -46,7 +50,7 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
             </label>
 
             <label class="fld">
-              <span>Contraseña</span>
+              <span>{{ authMode() === 'pin' ? 'PIN Numérico (Campo)' : 'Contraseña' }}</span>
               <div class="inp-wrap">
                 <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -54,10 +58,11 @@ import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
                 </svg>
                 <input
                   [type]="showPwd() ? 'text' : 'password'"
+                  [attr.inputmode]="authMode() === 'pin' ? 'numeric' : null"
                   name="password"
                   [(ngModel)]="password"
                   autocomplete="current-password"
-                  placeholder="••••••••"
+                  [placeholder]="authMode() === 'pin' ? 'Ej. 1234' : '••••••••'"
                   required />
                 <button
                   type="button"
@@ -221,6 +226,7 @@ export class LoginComponent implements OnInit {
   password = '';
   rememberSession = false;
   readonly showPwd = signal(false);
+  readonly authMode = signal<'password' | 'pin'>('password');
   readonly forgotOpen = signal(false);
   readonly loading = signal(false);
   readonly errorMsg = signal('');
@@ -250,10 +256,13 @@ export class LoginComponent implements OnInit {
         localStorage.removeItem('terraplan_remember_user');
       }
     } catch { /* ignore storage errors */ }
-    this.auth.login(this.username.trim(), this.password.trim()).subscribe({
+    const req$ = this.authMode() === 'pin'
+      ? this.auth.loginPin(this.username.trim(), this.password.trim())
+      : this.auth.login(this.username.trim(), this.password.trim());
+    req$.subscribe({
       next: () => {
         this.loading.set(false);
-        this.router.navigateByUrl('/dashboard-sop');
+        this.router.navigateByUrl(this.auth.isMovilOnly() ? '/movil' : '/dashboard-sop');
       },
       error: err => {
         this.loading.set(false);

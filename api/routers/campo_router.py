@@ -18,6 +18,16 @@ from app.services.campo_suite_service import (
     listar_mipe_campo,
     registrar_captura_movil,
 )
+from app.services.piloto_service import (
+    crear_ciclo_piloto_movil,
+    editar_ciclo_piloto_movil,
+    eliminar_ciclo_piloto_movil,
+    eliminar_perdida_ciclo_movil,
+    finalizar_ciclo_piloto_movil,
+    listar_ciclos_piloto_movil,
+    registrar_corte_ciclo_movil,
+    registrar_perdida_ciclo_movil,
+)
 from app.services.plano_poscosecha_service import (
     cerrar_siembra_plano_vivo,
     crear_siembra_plano_vivo,
@@ -124,6 +134,92 @@ def post_campo_captura_movil(payload: dict = Body(...), db: Session = Depends(ge
         return _clean_val({"ok": True, "id": cap_id})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+# ---------------------------------------------------------------------------
+# Gestión Operativa de Ciclos Piloto (/movil & APK)
+# ---------------------------------------------------------------------------
+
+@router.get("/api/campo/piloto/ciclos")
+def get_campo_piloto_ciclos(
+    estado: str = Query("Activo"),
+    q: str = Query(""),
+    origen: str = Query(""),
+    db: Session = Depends(get_db),
+):
+    return _clean_val(listar_ciclos_piloto_movil(db, sede_id=get_active_sede_id(), estado=estado, q=q, origen=origen))
+
+
+@router.post("/api/campo/piloto/ciclos")
+def post_campo_piloto_ciclo(payload: dict = Body(...), db: Session = Depends(get_db)):
+    try:
+        ciclo = crear_ciclo_piloto_movil(db, payload, sede_id=get_active_sede_id())
+        registrar_evento_auditoria(db, *_current_actor(), f"Nuevo ciclo piloto B{ciclo['bloque']} C{ciclo['cama']} ({ciclo['variedad']})")
+        return _clean_val({"ok": True, "ciclo": ciclo})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.patch("/api/campo/piloto/ciclos/{ciclo_id}")
+def patch_campo_piloto_ciclo(ciclo_id: int, payload: dict = Body(...), db: Session = Depends(get_db)):
+    try:
+        ciclo = editar_ciclo_piloto_movil(db, ciclo_id, payload, sede_id=get_active_sede_id())
+        if ciclo is None:
+            raise HTTPException(status_code=404, detail="Ciclo piloto no encontrado")
+        registrar_evento_auditoria(db, *_current_actor(), f"Edición ciclo piloto #{ciclo_id} ({ciclo['variedad']})")
+        return _clean_val({"ok": True, "ciclo": ciclo})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/campo/piloto/ciclos/{ciclo_id}/finalizar")
+def post_campo_piloto_finalizar(ciclo_id: int, db: Session = Depends(get_db)):
+    ciclo = finalizar_ciclo_piloto_movil(db, ciclo_id, sede_id=get_active_sede_id())
+    if ciclo is None:
+        raise HTTPException(status_code=404, detail="Ciclo piloto no encontrado")
+    registrar_evento_auditoria(db, *_current_actor(), f"Finalizó ciclo piloto #{ciclo_id} ({ciclo['variedad']})")
+    return _clean_val({"ok": True, "ciclo": ciclo})
+
+
+@router.delete("/api/campo/piloto/ciclos/{ciclo_id}")
+def delete_campo_piloto_ciclo(ciclo_id: int, db: Session = Depends(get_db)):
+    ok = eliminar_ciclo_piloto_movil(db, ciclo_id, sede_id=get_active_sede_id())
+    if not ok:
+        raise HTTPException(status_code=404, detail="Ciclo piloto no encontrado")
+    registrar_evento_auditoria(db, *_current_actor(), f"Eliminó ciclo piloto #{ciclo_id} en cascada")
+    return _clean_val({"ok": True})
+
+
+@router.post("/api/campo/piloto/ciclos/{ciclo_id}/cortes")
+def post_campo_piloto_corte(ciclo_id: int, payload: dict = Body(...), db: Session = Depends(get_db)):
+    try:
+        ciclo = registrar_corte_ciclo_movil(db, ciclo_id, payload, sede_id=get_active_sede_id())
+        if ciclo is None:
+            raise HTTPException(status_code=404, detail="Ciclo piloto no encontrado")
+        registrar_evento_auditoria(db, *_current_actor(), f"Corte #{payload.get('numero_corte')} ciclo piloto #{ciclo_id}")
+        return _clean_val({"ok": True, "ciclo": ciclo})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/campo/piloto/ciclos/{ciclo_id}/perdidas")
+def post_campo_piloto_perdida(ciclo_id: int, payload: dict = Body(...), db: Session = Depends(get_db)):
+    try:
+        ciclo = registrar_perdida_ciclo_movil(db, ciclo_id, payload, sede_id=get_active_sede_id())
+        if ciclo is None:
+            raise HTTPException(status_code=404, detail="Ciclo piloto no encontrado")
+        registrar_evento_auditoria(db, *_current_actor(), f"Pérdida '{payload.get('causal')}' ciclo piloto #{ciclo_id}")
+        return _clean_val({"ok": True, "ciclo": ciclo})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.delete("/api/campo/piloto/ciclos/{ciclo_id}/perdidas")
+def delete_campo_piloto_perdida(ciclo_id: int, causal: str = Query(...), db: Session = Depends(get_db)):
+    ciclo = eliminar_perdida_ciclo_movil(db, ciclo_id, causal, sede_id=get_active_sede_id())
+    if ciclo is None:
+        raise HTTPException(status_code=404, detail="Ciclo piloto no encontrado")
+    return _clean_val({"ok": True, "ciclo": ciclo})
 
 
 # ---------------------------------------------------------------------------

@@ -170,6 +170,12 @@ class OperacionGobernanzaConfig(Base):
     iteraciones_calibracion = Column(Integer, nullable=False, default=4000)
     meta_wape_pct = Column(Float, nullable=False, default=18.0)
 
+    # Capacidad de Muestreo Estadístico de Camas Piloto (PIL-SYNC-01)
+    piloto_max_camas_activas = Column(Integer, nullable=False, default=24)
+    piloto_max_camas_bloque = Column(Integer, nullable=False, default=8)
+    piloto_pct_ocupacion_min_bloque = Column(Float, nullable=False, default=90.0)
+    piloto_dias_separacion_bloques = Column(Integer, nullable=False, default=21)
+
     # Parámetros Agroclimáticos para Motor Predictivo ML
     temp_base_gdd = Column(Float, nullable=False, default=10.0)
     clima_vars_activas_json = Column(Text, nullable=False, default='["gdd_semanal", "radiacion_prom_mj", "lluvia_semanal_mm", "humedad_prom_pct", "amplitud_termica"]')

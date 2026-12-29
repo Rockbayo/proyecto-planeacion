@@ -248,6 +248,92 @@ def obtener_clima_semanal_sede(sede_id: str = "CH", db: Optional[Session] = None
             db.close()
 
 
+def calcular_indicadores_calidad_clima(
+    sede_id: str = "CH",
+    db: Optional[Session] = None,
+    dif_umbral_c: float = 12.0,
+) -> Dict[str, Any]:
+    """
+    Calcula indicadores agronómicos de calidad y altura desde clima_diario_sede (CH-CAL-01):
+    - Índice DLI / Relación Fototérmica últimas 4–5 semanas (35 días) -> riesgo de bajo calibre.
+    - Índice DIF (amplitud térmica) últimas 3–4 semanas (28 días) -> alerta de elongación.
+    """
+    close_after = False
+    if db is None:
+        db = SessionLocal()
+        close_after = True
+    try:
+        rows_35 = db.execute(
+            text(
+                "SELECT radiacion_mj, temp_media, temp_max, temp_min, amplitud_termica "
+                "FROM clima_diario_sede WHERE sede_id = :sede "
+                "ORDER BY fecha DESC LIMIT 35"
+            ),
+            {"sede": sede_id},
+        ).fetchall()
+        if not rows_35:
+            return {
+                "dli_exterior_mol": 0.0,
+                "dli_invernadero_mol": 0.0,
+                "relacion_fototermica": 0.0,
+                "riesgo_calibre": "sin_datos",
+                "riesgo_calibre_label": "Sin datos DLI",
+                "dif_prom_c": 0.0,
+                "dif_umbral_c": dif_umbral_c,
+                "alerta_dif": False,
+                "alerta_dif_label": "Sin datos DIF",
+            }
+        rads = [float(r[0]) for r in rows_35 if r[0] is not None and float(r[0]) > 0]
+        tmeds = [
+            float(r[1]) if r[1] is not None else ((float(r[2]) + float(r[3])) / 2.0)
+            for r in rows_35
+            if r[1] is not None or (r[2] is not None and r[3] is not None)
+        ]
+        rad_prom = float(sum(rads) / len(rads)) if rads else 0.0
+        t_med = float(sum(tmeds) / len(tmeds)) if tmeds else 14.0
+        dli_ext = round(rad_prom * 2.0, 1)
+        dli_inv = round(dli_ext * 0.70, 1)
+        rel_ft = round(dli_inv / max(1.0, t_med - 4.0), 2) if dli_inv > 0 else 0.0
+
+        if dli_inv <= 0:
+            riesgo_cal = "sin_datos"
+            riesgo_lbl = "Sin datos DLI"
+        elif dli_inv < 8.0 or rel_ft < 0.75:
+            riesgo_cal = "alto"
+            riesgo_lbl = "Riesgo bajo calibre"
+        elif dli_inv < 10.5:
+            riesgo_cal = "moderado"
+            riesgo_lbl = "Calibre moderado"
+        else:
+            riesgo_cal = "optimo"
+            riesgo_lbl = "Calibre óptimo"
+
+        difs = []
+        for r in rows_35[:28]:
+            if r[4] is not None:
+                difs.append(float(r[4]))
+            elif r[2] is not None and r[3] is not None:
+                difs.append(float(r[2]) - float(r[3]))
+        dif_prom = round(sum(difs) / len(difs), 1) if difs else 0.0
+        alerta_dif = bool(difs and dif_prom >= dif_umbral_c)
+        dif_lbl = "Elongación alta (DIF)" if alerta_dif else ("DIF controlado" if difs else "Sin datos DIF")
+
+        return {
+            "dli_exterior_mol": dli_ext,
+            "dli_invernadero_mol": dli_inv,
+            "relacion_fototermica": rel_ft,
+            "riesgo_calibre": riesgo_cal,
+            "riesgo_calibre_label": riesgo_lbl,
+            "dif_prom_c": dif_prom,
+            "dif_umbral_c": dif_umbral_c,
+            "alerta_dif": alerta_dif,
+            "alerta_dif_label": dif_lbl,
+        }
+    finally:
+        if close_after:
+            db.close()
+
+
 def obtener_metricas_semana_actual_clima(sede_id: str = "CH", db: Optional[Session] = None) -> Dict[str, Any]:
     """
     Consulta dinámicamente con SELECT sobre `clima_diario_sede` los indicadores de la última
@@ -288,6 +374,7 @@ def obtener_metricas_semana_actual_clima(sede_id: str = "CH", db: Optional[Sessi
         r_range = db.execute(sql_range, {"sede": sede_id}).fetchone()
 
         if row and row[0]:
+            cal_ind = calcular_indicadores_calidad_clima(sede_id=sede_id, db=db)
             return {
                 "tiene_datos": True,
                 "sede_id": sede_id,
@@ -301,9 +388,11 @@ def obtener_metricas_semana_actual_clima(sede_id: str = "CH", db: Optional[Sessi
                 "amplitud_termica": round(float(row[5] or 0.0), 1),
                 "fecha_min": str(r_range[0]) if r_range and r_range[0] else "N/D",
                 "fecha_max": str(r_range[1]) if r_range and r_range[1] else "N/D",
-                "total_dias": int(r_range[2]) if r_range and r_range[2] else 0
+                "total_dias": int(r_range[2]) if r_range and r_range[2] else 0,
+                **cal_ind,
             }
         else:
+            cal_ind = calcular_indicadores_calidad_clima(sede_id=sede_id, db=db)
             return {
                 "tiene_datos": False,
                 "sede_id": sede_id,
@@ -317,7 +406,8 @@ def obtener_metricas_semana_actual_clima(sede_id: str = "CH", db: Optional[Sessi
                 "amplitud_termica": 0.0,
                 "fecha_min": "N/D",
                 "fecha_max": "N/D",
-                "total_dias": 0
+                "total_dias": 0,
+                **cal_ind,
             }
     finally:
         if close_after:

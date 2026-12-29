@@ -93,7 +93,7 @@ async def auth_rbac_middleware(request: Request, call_next):
     if (
         request.method == "OPTIONS"
         or not path.startswith("/api")
-        or path in ("/api/health", "/api/auth/login", "/api/brand")
+        or path in ("/api/health", "/api/auth/login", "/api/auth/login-pin", "/api/campo/movil-pin", "/api/brand")
         or (request.method == "GET" and path == "/api/parametrizacion/logo")
     ):
         return await call_next(request)
@@ -165,7 +165,7 @@ async def auth_rbac_middleware(request: Request, call_next):
                 return True
             return has_movil_parent and not has_granular_movil
 
-        if path.startswith("/api/campo/captura-movil"):
+        if path.startswith("/api/campo/captura-movil") or path.startswith("/api/campo/piloto"):
             if request.method == "GET":
                 if not (has_movil_parent or has_granular_movil):
                     return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil / Captura en Campo (APK)"})
@@ -178,32 +178,6 @@ async def auth_rbac_middleware(request: Request, call_next):
                 return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil: Alerta Fito"})
             if path.startswith("/api/campo/mipe") and not path.startswith("/api/campo/mipe/monitoreo") and not _allow_movil_sub("App Móvil: Órdenes MIPE"):
                 return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil: Órdenes MIPE"})
-
-    from app.core.database import unit_of_work, set_active_sede_id, reset_active_sede_id
-    from app.core.paths import normalize_sede_code
-    from app.models.config_models import SedeConfig
-    from app.models.models import Usuario
-
-    raw_sede = request.headers.get("X-Sede-Id") or request.query_params.get("sede_id") or "CH"
-    try:
-        sede_req = normalize_sede_code(raw_sede)
-    except ValueError:
-        return JSONResponse(status_code=400, content={"detail": "Identificador de finca (X-Sede-Id) inválido"})
-
-    if sede_req not in ("CH", "ALL") or not is_super_admin:
-        with unit_of_work("CH") as cluster_db:
-            if not is_super_admin:
-                u = cluster_db.query(Usuario).filter(Usuario.username == claims.get("sub")).first()
-                u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").strip().upper() if u else "ALL"
-                if u_sede != "ALL" and sede_req != u_sede:
-                    return JSONResponse(status_code=403, content={"detail": f"Sin autorización para operar en la finca '{sede_req}'"})
-            if sede_req not in ("CH", "ALL"):
-                s_row = cluster_db.query(SedeConfig).filter(
-                    SedeConfig.codigo == sede_req,
-                    SedeConfig.activa == True,
-                ).first()
-                if not s_row:
-                    return JSONResponse(status_code=404, content={"detail": f"Finca '{sede_req}' no registrada o inactiva"})
 
     from app.core.database import unit_of_work, set_active_sede_id, reset_active_sede_id
     from app.core.paths import normalize_sede_code

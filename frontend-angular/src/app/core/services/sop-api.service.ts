@@ -273,6 +273,10 @@ export class SopApiService {
     return this.http.get(`${this.baseUrl}/m02/plano-piloto/export?${p.toString()}`, { responseType: 'blob' });
   }
 
+  publicarPlanoPilotoMovil(items?: any[]): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/m02/plano-piloto/publicar`, items ? { items } : {});
+  }
+
   getM03Balance(horizonte = 52, semInicio?: string, semFin?: string): Observable<M03BalanceResponse> {
     const params = new URLSearchParams({ horizonte: String(horizonte) });
     if (semInicio) params.set('sem_inicio', semInicio);
@@ -757,6 +761,42 @@ export class SopApiService {
 
   registrarCapturaMovil(payload: Record<string, any>): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/campo/captura-movil`, payload);
+  }
+
+  getPilotoCiclos(estado = 'Activo', q = '', origen = ''): Observable<any> {
+    const p = new URLSearchParams();
+    p.set('estado', estado);
+    if (q) p.set('q', q);
+    if (origen) p.set('origen', origen);
+    return this.http.get<any>(`${this.baseUrl}/campo/piloto/ciclos?${p.toString()}`);
+  }
+
+  crearPilotoCiclo(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/piloto/ciclos`, payload);
+  }
+
+  editarPilotoCiclo(cicloId: number, payload: Record<string, any>): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/campo/piloto/ciclos/${cicloId}`, payload);
+  }
+
+  finalizarPilotoCiclo(cicloId: number): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/piloto/ciclos/${cicloId}/finalizar`, {});
+  }
+
+  eliminarPilotoCiclo(cicloId: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/campo/piloto/ciclos/${cicloId}`);
+  }
+
+  registrarPilotoCorte(cicloId: number, payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/piloto/ciclos/${cicloId}/cortes`, payload);
+  }
+
+  registrarPilotoPerdida(cicloId: number, payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/piloto/ciclos/${cicloId}/perdidas`, payload);
+  }
+
+  eliminarPilotoPerdida(cicloId: number, causal: string): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/campo/piloto/ciclos/${cicloId}/perdidas?causal=${encodeURIComponent(causal)}`);
   }
 
   exportPerAuditoriaExcel(limite = 24): Observable<Blob> {

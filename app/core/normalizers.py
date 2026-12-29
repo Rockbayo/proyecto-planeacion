@@ -210,8 +210,8 @@ VALID_THEME_MODES = ("light", "dark")
 VALID_PALETTES = ("salvia", "oliva", "botanica", "cluster-agro")
 VALID_BRAND_PROFILES = ("terraplan", "regional_planning")
 DEFAULT_THEME_MODE = "light"
-DEFAULT_PALETTE = "cluster-agro"
-DEFAULT_BRAND_PROFILE = "regional_planning"
+DEFAULT_PALETTE = "salvia"
+DEFAULT_BRAND_PROFILE = "terraplan"
 CANONICAL_V2_VOCABULARY = {
     "semantic_role": ["deficit", "tight", "target", "surplus", "species_primary", "species_secondary", "species_warn", "research", "inactive"],
     "ibcs_tier": ["ok", "warn", "danger", "neutral", "inv"],
@@ -231,8 +231,11 @@ def normalizar_palette(val: object) -> str:
 
 
 def normalizar_brand_profile(val: object) -> str:
-    """En la rama deploy/regional-planning la identidad está fijada a regional_planning."""
-    return "regional_planning"
+    """Valida perfil de marca ('terraplan' | 'regional_planning') con fallback seguro."""
+    s = str(val or "").strip().lower()
+    if s in ("regional_planning", "cluster_regional", "cluster", "whitelabel"):
+        return "regional_planning"
+    return DEFAULT_BRAND_PROFILE
 
 
 def obtener_perfil_whitelabel() -> dict:
@@ -245,7 +248,7 @@ def obtener_perfil_whitelabel() -> dict:
 
     default_name = "Regional Planning" if is_cluster else ""
     default_title = "Regional Planning" if is_cluster else ""
-    default_sub = "Planeación S&OP · Clúster" if is_cluster else ""
+    default_sub = "Planeación S&OP · Clúster 6 Fincas (Rosa, Clavel, Statice)" if is_cluster else ""
     default_mono = "RP" if is_cluster else ""
     default_palette = "cluster-agro" if is_cluster else ""
 

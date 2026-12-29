@@ -795,6 +795,7 @@ class CicloPiloto(Base):
     dias_a_inicio_corte = Column(Integer, nullable=True)
     estado = Column(String(50), default="Terminado")
     origen_captura = Column(String(50), default="EXCEL_PILOTO")
+    observaciones = Column(Text, nullable=True)
     fecha_carga = Column(DateTime, default=datetime.utcnow)
 
     cortes = relationship("CicloPilotoCorte", back_populates="ciclo", cascade="all, delete-orphan")
