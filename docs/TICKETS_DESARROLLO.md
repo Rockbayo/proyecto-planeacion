@@ -660,3 +660,27 @@ En `Editar Ciclo` de `/movil` (`movil-campo.component.ts`), cuando una cama prov
 - [ ] En `/movil`, las tarjetas de cama aprovechan el ancho completo sin centrado ni huecos vacíos laterales, y el input QR ocupa el ancho completo de su fila.
 - [ ] Al borrar el texto de `observaciones` y guardar, el badge `"Con novedad"` desaparece inmediatamente.
 - [ ] `pytest` en verde, `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
+
+
+---
+
+## `[MOV-UX-05]` Reemplazar Botones de Acción de Camas Piloto por Íconos SVG en `/movil`
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media`
+- **Módulo:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+
+### Problema observado
+La fila de 5 botones de texto (`Cortes`, `Pérdidas`, `Editar`, `Finalizar`, `Eliminar`) ocupa demasiado ancho en cada tarjeta de `/movil`, especialmente en pantallas móviles.
+
+### Solución esperada
+Reemplazar los 5 botones de texto de la tarjeta de ciclo en `movil-campo.component.ts` por **botones de ícono SVG limpios** (tamaño táctil mínimo `36×36px`–`40×40px`, con `title` y `aria-label` descriptivos):
+1. **Cortes** (estilo primario verde): ícono SVG de tijeras / corte (`title="Cortes"`).
+2. **Pérdidas**: ícono SVG de alerta / pérdida (`title="Pérdidas"`).
+3. **Editar**: ícono SVG de lápiz (`title="Editar ciclo"`).
+4. **Finalizar**: ícono SVG de check/bandera (`title="Finalizar ciclo"`).
+5. **Eliminar** (estilo peligro rojo): ícono SVG de papelera (`title="Eliminar ciclo"`).
+
+### Criterios de aceptación
+- [ ] Los 5 botones de acción en las tarjetas de `Camas Piloto` muestran íconos SVG nítidos y alineados (con `title` y `aria-label`) manteniendo buen tamaño táctil en móvil (`>= 36px`).
+- [ ] `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
