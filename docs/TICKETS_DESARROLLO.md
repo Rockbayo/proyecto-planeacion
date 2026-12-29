@@ -666,7 +666,7 @@ En `Editar Ciclo` de `/movil` (`movil-campo.component.ts`), cuando una cama prov
 
 ## `[MOV-UX-05]` Botones con Íconos SVG, Densidad Real (`Plantas / Área`) y Lenguaje Simple en `/movil`
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `app/services/piloto_service.py`
 
