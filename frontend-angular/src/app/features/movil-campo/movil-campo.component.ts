@@ -80,35 +80,20 @@ import { ToastService } from '../../shared/toast/toast.service';
               <div class="mv-card-head">
                 <h3>Camas Piloto ({{ ciclosPilotoFiltrados().length }})</h3>
                 <div class="mv-head-actions">
-                  <button type="button" class="apex-btn" (click)="toggleCamara('qr')">
-                    {{ scanningMode() === 'qr' ? 'Detener' : 'QR' }}
-                  </button>
                   <button type="button" class="apex-btn primary" (click)="abrirCrearCiclo()">+ Nuevo</button>
                 </div>
               </div>
-              <div class="mv-mipe-filters">
+              <div class="mv-qr-row">
                 <input
                   type="text"
-                  aria-label="Buscar ciclo piloto"
+                  aria-label="Buscar cama o pegar QR"
                   placeholder="Buscar Bloque, Cama o Variedad..."
                   [ngModel]="pilotoFiltroTexto()"
-                  (ngModelChange)="pilotoFiltroTexto.set($event)" />
-                <select aria-label="Origen ciclos" [ngModel]="pilotoFiltroOrigen()" (ngModelChange)="cambiarOrigenPiloto($event)">
-                  <option value="PLANO_OFICIAL">Asignadas (Plano Oficial)</option>
-                  <option value="">Todas las camas</option>
-                </select>
-                <select aria-label="Estado ciclos" [ngModel]="pilotoFiltroEstado()" (ngModelChange)="cambiarEstadoPiloto($event)">
-                  <option value="Activo">Activos</option>
-                  <option value="Terminado">Terminados</option>
-                  <option value="Todos">Todos</option>
-                </select>
-                <div class="mv-qr-inline">
-                  <input
-                    type="text"
-                    placeholder="QR: terraplan://cama?b=..."
-                    [(ngModel)]="qrInput"
-                    (keyup.enter)="aplicarQr()" />
-                </div>
+                  (ngModelChange)="onPilotoSearchOrQr($event)"
+                  (keyup.enter)="aplicarQr(pilotoFiltroTexto())" />
+                <button type="button" class="apex-btn" (click)="toggleCamara('qr')">
+                  {{ scanningMode() === 'qr' ? 'Detener' : 'QR' }}
+                </button>
               </div>
               @if (scanningMode()) {
                 <video #camVideo autoplay playsinline muted class="mv-video"></video>
@@ -866,6 +851,16 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       },
       error: () => {},
     });
+  }
+
+  onPilotoSearchOrQr(val: string): void {
+    this.pilotoFiltroTexto.set(val);
+    this.pilotoPage.set(0);
+    const t = (val || '').trim();
+    if (t.includes('://cama?') || (t.includes('|') && t.split('|').length >= 2)) {
+      this.aplicarQr(t);
+      this.pilotoFiltroTexto.set('');
+    }
   }
 
   cambiarOrigenPiloto(orig: 'PLANO_OFICIAL' | ''): void {
