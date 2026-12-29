@@ -788,7 +788,7 @@ def _generar_plano_camas_piloto(
           AND u.bloque IS NOT NULL AND LOWER(TRIM(u.bloque)) NOT IN ('', 'nan', 'none')
     """)).fetchall()
 
-    # Días reales de inicio de producción por variedad desde historico_curvas (fallback: especies_cultivo_config)
+    # Días reales de inicio de producción y desbotone por variedad
     dias_inicio_var = {
         str(r[0]).strip().lower(): int(round(float(r[1])))
         for r in db.execute(sa_text("""
@@ -798,6 +798,11 @@ def _generar_plano_camas_piloto(
             GROUP BY LOWER(TRIM(variedad_nombre))
         """)).fetchall()
         if r[0] and r[1]
+    }
+    dias_desb_var = {
+        str(r[0]).strip().lower(): int(r[1])
+        for r in db.execute(sa_text("SELECT LOWER(TRIM(nombre)), COALESCE(dias_desb, 0) FROM variedades")).fetchall()
+        if r[0] and r[1] and int(r[1]) > 0
     }
     dias_inicio_flor = {
         str(r[0]).strip().lower(): int(r[1]) * 7
@@ -886,8 +891,22 @@ def _generar_plano_camas_piloto(
         f_siem_str = str(f_siem or "")[:10]
         fl_clean = str(fl_nom or "").strip()
         dias_corte = dias_inicio_var.get(var_clean.lower()) or dias_inicio_flor.get(fl_clean.lower(), 77)
+        dias_desb = dias_desb_var.get(var_clean.lower()) or int(round(dias_corte * 0.62))
+        etapa_c = "PROXIMA"
+        prioridad_ventana = 2
+        dias_para_corte = 999
         try:
-            f_corte_est = (date.fromisoformat(f_siem_str) + timedelta(days=dias_corte)).isoformat()
+            dt_s_c = date.fromisoformat(f_siem_str)
+            dt_corte = dt_s_c + timedelta(days=dias_corte)
+            dt_desb = dt_s_c + timedelta(days=dias_desb)
+            f_corte_est = dt_corte.isoformat()
+            dias_para_corte = (dt_corte - date.today()).days
+            if dt_corte - timedelta(days=7) <= date.today():
+                etapa_c = "PRE_COSECHA"
+                prioridad_ventana = 0
+            elif dt_desb - timedelta(days=7) <= date.today():
+                etapa_c = "POR_DESBOTONAR"
+                prioridad_ventana = 1
         except Exception:
             f_corte_est = ""
 
@@ -905,6 +924,9 @@ def _generar_plano_camas_piloto(
             "flor": fl_clean,
             "fecha_siembra": f_siem_str,
             "fecha_corte_est": f_corte_est,
+            "etapa": etapa_c,
+            "prioridad_ventana": prioridad_ventana,
+            "dias_para_corte": dias_para_corte,
             "plantas": pl_i,
             "wape_pct": wape_pct,
             "nivel": nivel,
@@ -1001,7 +1023,13 @@ def _generar_plano_camas_piloto(
             if k <= 0:
                 continue
 
-            for cand in rng.sample(pool, k):
+            pool_ventana = [c for c in pool if c.get("prioridad_ventana", 2) <= 1]
+            if pool_ventana:
+                pool_sorted = sorted(pool_ventana, key=lambda c: (c.get("prioridad_ventana", 2), abs(c.get("dias_para_corte", 999))))
+            else:
+                pool_sorted = sorted(pool, key=lambda c: (c.get("prioridad_ventana", 2), abs(c.get("dias_para_corte", 999))))
+
+            for cand in pool_sorted[:k]:
                 elegida = dict(cand)
                 elegida["camas_disponibles"] = len(blqs_map[b_clean])
                 elegida["impacto_score"] = round(impacto_vars[var_clean], 0)
@@ -1047,6 +1075,9 @@ def _generar_plano_camas_piloto(
     bloques_sel = sorted({x["bloque"] for x in seleccion}, key=_num_key)
     bloques_unicos = len(bloques_sel)
     bloques_aptos_out = bloques_sel if (seleccion or bloque_fil) else sorted(bloques_aptos, key=_num_key)
+    from app.core.database import get_active_sede_id
+    from app.services.piloto_service import obtener_cumplimiento_plano_piloto
+    cumplimiento = obtener_cumplimiento_plano_piloto(db, sede_id=get_active_sede_id())
     return {
         "ok": True,
         "semana_iso": sem_iso,
@@ -1057,6 +1088,7 @@ def _generar_plano_camas_piloto(
         "max_camas_bloque": max_camas_bloque,
         "total_camas": len(seleccion),
         "bloques": bloques_unicos,
+        "cumplimiento": cumplimiento,
         "items": seleccion,
     }
 

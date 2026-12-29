@@ -95,6 +95,19 @@ export class AuthService {
     );
   }
 
+  loginPin(username: string, pin: string): Observable<{ access_token: string; user: AuthUser }> {
+    return this.http.post<{ access_token: string; user: AuthUser }>('/api/campo/movil-pin', { username, pin }).pipe(
+      tap(res => {
+        this.token.set(res.access_token);
+        this.user.set(res.user);
+        try {
+          localStorage.setItem(TOKEN_KEY, res.access_token);
+          localStorage.setItem(USER_KEY, JSON.stringify(res.user));
+        } catch {}
+      })
+    );
+  }
+
   logout(callApi = true): void {
     const tok = this.token();
     if (callApi && tok) {

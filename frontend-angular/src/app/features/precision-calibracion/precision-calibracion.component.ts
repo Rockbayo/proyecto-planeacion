@@ -261,6 +261,10 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               <p class="card-sub u-mb-0">
                 @if (planoPiloto(); as pl) {
                   <strong>{{ pl.total_camas }}</strong> / {{ pl.max_camas_activas || 24 }} camas · máx {{ pl.max_camas_bloque || 8 }}/bloque · {{ pl.bloques || 0 }} bloques
+                  @if (pl.cumplimiento?.asignadas > 0) {
+                    · Capturadas: <strong>{{ pl.cumplimiento.capturadas }}/{{ pl.cumplimiento.asignadas }}</strong> ({{ fmtPct(pl.cumplimiento.cumplimiento_pct) }})
+                    · Desb: {{ pl.cumplimiento.con_desbotone }} · Ini: {{ pl.cumplimiento.con_inicio }} · Cortes: {{ pl.cumplimiento.con_cortes }}
+                  }
                 } @else {
                   Selección estadística oficial lista para publicar a /movil
                 }

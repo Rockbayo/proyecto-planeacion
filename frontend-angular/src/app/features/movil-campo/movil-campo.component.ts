@@ -107,7 +107,10 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <div class="mv-ciclo-info">
                       <div class="mv-ciclo-top">
                         <strong>B{{ c.bloque }} · C{{ c.cama }} · Lado {{ c.lado }} — {{ c.variedad }}</strong>
-                        <app-status-badge [label]="c.estado" [status]="c.estado === 'Activo' ? 'optimal' : 'neutral'" />
+                        <div class="mv-head-actions">
+                          <app-status-badge [label]="etapaCiclo(c).label" [status]="etapaCiclo(c).status" />
+                          <app-status-badge [label]="c.origen_captura === 'PLANO_OFICIAL' ? 'Oficial' : c.estado" [status]="c.estado === 'Activo' ? 'optimal' : 'neutral'" />
+                        </div>
                       </div>
                       <p>Siembra: {{ c.fecha_siembra }} · {{ fmtInt(c.numero_plantas) }} pl · Dens: {{ c.densidad_siembra }}</p>
                       <small>
@@ -998,10 +1001,34 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     });
   }
 
+  etapaCiclo(c: any): { label: string; status: 'optimal' | 'warning' | 'neutral' } {
+    if (c?.fecha_inicio_produccion) return { label: 'En Cosecha', status: 'optimal' };
+    if (c?.fecha_desbotone) return { label: 'Pre-Cosecha', status: 'warning' };
+    const fs = String(c?.fecha_siembra || '').slice(0, 10);
+    if (fs) {
+      const dias = Math.floor((Date.now() - new Date(fs + 'T00:00:00').getTime()) / 86400000);
+      if (dias >= 70) return { label: 'Pre-Cosecha', status: 'warning' };
+      if (dias >= 42) return { label: 'Desbotone', status: 'warning' };
+    }
+    return { label: 'Desarrollo', status: 'neutral' };
+  }
+
   aplicarQr(raw?: string): void {
     const txt = (raw ?? this.qrInput).trim();
     if (!txt) return;
-    const parsed = this.offlineQueue.parseQrCama(txt);
+    let parsed = this.offlineQueue.parseQrCama(txt);
+    if (!parsed && txt.includes('|')) {
+      const parts = txt.split('|').map(x => x.trim());
+      if (parts.length >= 2) {
+        parsed = {
+          bloque: parts[0].replace(/^B/i, '').padStart(2, '0'),
+          nave: '',
+          lado: parts[2] || 'A',
+          cama: parts[1].replace(/^C/i, ''),
+          variedad: parts[3] || '',
+        };
+      }
+    }
     if (!parsed) {
       this.toast.error('Formato QR inválido');
       return;
@@ -1025,6 +1052,18 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       this.cicloForm.variedad = parsed.variedad;
     }
     if (this.pilotoVista() === 'lista' && parsed.cama) {
+      const match = this.ciclosPiloto().find(
+        (x) => String(x.bloque) === String(parsed!.bloque) && Number(x.cama) === Number(parsed!.cama),
+      );
+      if (match) {
+        if (match.fecha_inicio_produccion) {
+          this.abrirCortesCiclo(match);
+        } else {
+          this.abrirEditarCiclo(match);
+        }
+        this.toast.success(`Cama B${match.bloque}-C${match.cama} abierta desde QR`);
+        return;
+      }
       this.pilotoFiltroTexto.set(`${parsed.cama}`);
     }
     this.toast.success('Cama piloto autocompletada desde QR');
