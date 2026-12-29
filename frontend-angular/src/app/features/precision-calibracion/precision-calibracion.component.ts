@@ -253,6 +253,66 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
             <div class="loading-box">Sin datos suficientes de PER4 vs Recepción Diaria para calcular foco por variedad.</div>
           }
         </div>
+
+        <div class="apex-card foco-card">
+          <div class="yoy-head">
+            <div>
+              <h3 class="card-title">Plano de Camas Piloto (Neyman + Dispersión)</h3>
+              <p class="card-sub u-mb-0">
+                @if (planoPiloto(); as pl) {
+                  <strong>{{ pl.total_camas }}</strong> / {{ pl.max_camas_activas || 24 }} camas · máx {{ pl.max_camas_bloque || 8 }}/bloque · {{ pl.bloques || 0 }} bloques
+                } @else {
+                  Selección estadística oficial lista para publicar a /movil
+                }
+              </p>
+            </div>
+            <div class="yoy-tools">
+              <button type="button" class="apex-btn" [disabled]="!planoPiloto()" (click)="planoPreview.set(true)">Previsualizar</button>
+              <button type="button" class="apex-btn" [disabled]="planoLoading()" (click)="resortearPlano()">Re-sortear</button>
+              <button type="button" class="apex-btn primary" [disabled]="publicandoMovil() || !(planoPiloto()?.items?.length)" (click)="publicarPlanoAMovil()">
+                {{ publicandoMovil() ? 'Publicando...' : 'Publicar a /movil' }}
+              </button>
+            </div>
+          </div>
+          @if (planoLoading()) {
+            <div class="loading-box">Calculando plano estadístico de camas piloto...</div>
+          } @else if (planoPiloto()?.items?.length) {
+            <div class="apex-table-wrap foco-scroll">
+              <table class="apex-table foco-tbl">
+                <thead>
+                  <tr>
+                    <th>Bloque</th>
+                    <th>Ubicación</th>
+                    <th>Variedad</th>
+                    <th>Siembra</th>
+                    <th>Corte Est.</th>
+                    <th class="num">WAPE %</th>
+                    <th>Nivel</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of planoPiloto().items; track row.bloque + '-' + row.cama + '-' + row.lado + '-' + row.variedad) {
+                    <tr>
+                      <td><strong>{{ row.bloque }}</strong></td>
+                      <td>N{{ row.nave }}·{{ row.lado }}{{ row.cama }}</td>
+                      <td><strong>{{ row.variedad }}</strong></td>
+                      <td class="tabular-nums">{{ row.fecha_siembra }}</td>
+                      <td class="tabular-nums">{{ row.fecha_corte_est }}</td>
+                      <td class="num tabular-nums">{{ row.wape_pct !== null && row.wape_pct !== undefined ? fmtPct(row.wape_pct) : 'N/A' }}</td>
+                      <td>
+                        <app-status-badge
+                          [label]="row.nivel"
+                          [status]="row.nivel === 'PRIORITARIA' ? 'warning' : (row.nivel === 'ESTABLE' ? 'optimal' : 'neutral')" />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="loading-box">Sin camas aptas disponibles para el plano piloto en esta sede.</div>
+          }
+        </div>
         </div>
       } @else {
         @if (loadingPer()) {
@@ -407,10 +467,11 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     .agro-lbl { color: var(--text-muted); font-weight: 600; }
     .foco-grid {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: 1fr 1fr;
       gap: 12px;
       flex: 1 1 0%;
       min-height: 0;
+      @media (max-width: 1100px) { grid-template-columns: 1fr; }
     }
     .per-card {
       flex: 1 1 0%;
@@ -426,7 +487,14 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     .foco-card {
       display: flex;
       flex-direction: column;
-      min-height: clamp(260px, 42dvh, 540px);
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .foco-scroll {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow: auto;
     }
     @media (max-width: 960px) {
       :host, .cal-tab-wrap { height: auto; overflow: visible; }
@@ -535,6 +603,7 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly loadingPer = signal(false);
   readonly perData = signal<any>(null);
   readonly planoPiloto = signal<any>(null);
+  readonly planoLoading = signal(false);
   readonly planoVig = signal(true);
   readonly planoEst = signal(false);
   readonly planoSeed = signal(0);
@@ -748,6 +817,7 @@ export class PrecisionCalibracionComponent implements OnInit {
       .pipe(
         switchMap(() => {
           this.planoErr.set(null);
+          this.planoLoading.set(true);
           return this.api.getM02PlanoPiloto({
             incluirVigilancia: this.planoVig(),
             incluirEstables: this.planoEst(),
@@ -755,6 +825,7 @@ export class PrecisionCalibracionComponent implements OnInit {
             bloque: this.planoBloque() || undefined,
           }).pipe(
             catchError(() => {
+              this.planoLoading.set(false);
               this.planoErr.set('No se pudo cargar el Plano de Camas Piloto. Verifica la conexión.');
               return of(null);
             }),
@@ -763,6 +834,7 @@ export class PrecisionCalibracionComponent implements OnInit {
         takeUntilDestroyed(),
       )
       .subscribe((res) => {
+        this.planoLoading.set(false);
         if (res) this.planoPiloto.set(res);
       });
   }
