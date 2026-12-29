@@ -264,6 +264,9 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
                   @if (pl.cumplimiento?.asignadas > 0) {
                     · Capturadas: <strong>{{ pl.cumplimiento.capturadas }}/{{ pl.cumplimiento.asignadas }}</strong> ({{ fmtPct(pl.cumplimiento.cumplimiento_pct) }})
                     · Desb: {{ pl.cumplimiento.con_desbotone }} · Ini: {{ pl.cumplimiento.con_inicio }} · Cortes: {{ pl.cumplimiento.con_cortes }}
+                    @if (pl.cumplimiento.con_novedades > 0) {
+                      · <app-status-badge [label]="'Con novedad: ' + pl.cumplimiento.con_novedades" status="warning" />
+                    }
                   }
                 } @else {
                   Selección estadística oficial lista para publicar a /movil

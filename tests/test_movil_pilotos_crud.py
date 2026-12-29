@@ -82,10 +82,12 @@ def test_movil_piloto_ciclo_completo_cortes_perdidas_y_pin(tmp_path: Path):
             r_ed = client.patch(f"/api/campo/piloto/ciclos/{cid}", json={
                 "fecha_desbotone": "2026-10-15",
                 "fecha_inicio_produccion": "2026-11-10",
+                "observaciones": "Variedad no coincide · Revisar plano",
             }, headers=hdr)
             assert r_ed.status_code == 200, r_ed.text
             assert r_ed.json()["ciclo"]["fecha_desbotone"] == "2026-10-15"
             assert r_ed.json()["ciclo"]["fecha_inicio_produccion"] == "2026-11-10"
+            assert r_ed.json()["ciclo"]["observaciones"] == "Variedad no coincide · Revisar plano"
 
             r_bad3 = client.patch(f"/api/campo/piloto/ciclos/{cid}", json={"fecha_inicio_produccion": "2026-10-10"}, headers=hdr)
             assert r_bad3.status_code == 400

@@ -111,6 +111,9 @@ import { ToastService } from '../../shared/toast/toast.service';
                           @if (borradorResumen(c.id); as br) {
                             <app-status-badge [label]="'Borrador C' + br.numero_corte + ' · ' + fmtInt(br.total) + ' tallos'" status="warning" />
                           }
+                          @if (c.observaciones) {
+                            <app-status-badge label="Con novedad" status="warning" />
+                          }
                           <app-status-badge [label]="etapaCiclo(c).label" [status]="etapaCiclo(c).status" />
                           <app-status-badge [label]="c.origen_captura === 'PLANO_OFICIAL' ? 'Oficial' : c.estado" [status]="c.estado === 'Activo' ? 'optimal' : 'neutral'" />
                         </div>
@@ -142,39 +145,56 @@ import { ToastService } from '../../shared/toast/toast.service';
               </div>
               <div class="mv-list">
                 <div class="mv-form-grid">
-                  @if (pilotoVista() === 'crear') {
+                  @if (puedeEditarMaestroPiloto()) {
+                    @if (pilotoVista() === 'crear') {
+                      <label class="mv-fld">
+                        <span>Producto</span>
+                        <select [(ngModel)]="cicloForm.producto">
+                          @for (p of productos(); track p) { <option [value]="p">{{ p }}</option> }
+                        </select>
+                      </label>
+                    }
                     <label class="mv-fld">
-                      <span>Producto</span>
-                      <select [(ngModel)]="cicloForm.producto">
-                        @for (p of productos(); track p) { <option [value]="p">{{ p }}</option> }
+                      <span>Bloque *</span>
+                      <select [(ngModel)]="cicloForm.bloque">
+                        @for (b of bloques(); track b) { <option [value]="b">{{ b }}</option> }
                       </select>
                     </label>
+                    <label class="mv-fld"><span>Cama *</span><input type="number" min="1" [(ngModel)]="cicloForm.cama" /></label>
+                    <label class="mv-fld">
+                      <span>Lado *</span>
+                      <select [(ngModel)]="cicloForm.lado">
+                        <option value="A">A</option>
+                        <option value="B">B</option>
+                      </select>
+                    </label>
+                    <label class="mv-fld mv-span2">
+                      <span>Variedad *</span>
+                      <input type="text" list="mv-vars" [(ngModel)]="cicloForm.variedad" placeholder="Variedad" />
+                    </label>
+                    <label class="mv-fld"><span>Fecha Siembra *</span><input type="date" [(ngModel)]="cicloForm.fecha_siembra" /></label>
+                    <label class="mv-fld"><span>Núm. Plantas *</span><input type="number" min="1" [(ngModel)]="cicloForm.numero_plantas" /></label>
+                    <label class="mv-fld"><span>Densidad *</span><input type="number" min="1" step="0.5" [(ngModel)]="cicloForm.densidad_siembra" /></label>
+                  } @else {
+                    <div class="mv-ro-box mv-span2">
+                      <strong>Datos Maestros (Plano Oficial · Solo lectura)</strong>
+                      <span>B{{ cicloForm.bloque }} · C{{ cicloForm.cama }} · Lado {{ cicloForm.lado }} — {{ cicloForm.variedad }}</span>
+                      <small>Siembra: {{ cicloForm.fecha_siembra }} · {{ fmtInt(cicloForm.numero_plantas) }} pl · Dens: {{ cicloForm.densidad_siembra }}</small>
+                    </div>
                   }
-                  <label class="mv-fld">
-                    <span>Bloque *</span>
-                    <select [(ngModel)]="cicloForm.bloque">
-                      @for (b of bloques(); track b) { <option [value]="b">{{ b }}</option> }
-                    </select>
-                  </label>
-                  <label class="mv-fld"><span>Cama *</span><input type="number" min="1" [(ngModel)]="cicloForm.cama" /></label>
-                  <label class="mv-fld">
-                    <span>Lado *</span>
-                    <select [(ngModel)]="cicloForm.lado">
-                      <option value="A">A</option>
-                      <option value="B">B</option>
-                    </select>
-                  </label>
-                  <label class="mv-fld mv-span2">
-                    <span>Variedad *</span>
-                    <input type="text" list="mv-vars" [(ngModel)]="cicloForm.variedad" placeholder="Variedad" />
-                  </label>
-                  <label class="mv-fld"><span>Fecha Siembra *</span><input type="date" [(ngModel)]="cicloForm.fecha_siembra" /></label>
-                  <label class="mv-fld"><span>Núm. Plantas *</span><input type="number" min="1" [(ngModel)]="cicloForm.numero_plantas" /></label>
-                  <label class="mv-fld"><span>Densidad *</span><input type="number" min="1" step="0.5" [(ngModel)]="cicloForm.densidad_siembra" /></label>
                   @if (pilotoVista() === 'editar') {
                     <label class="mv-fld"><span>Fecha Desbotone</span><input type="date" [(ngModel)]="cicloForm.fecha_desbotone" /></label>
                     <label class="mv-fld"><span>Fecha Inicio Prod.</span><input type="date" [(ngModel)]="cicloForm.fecha_inicio_produccion" /></label>
                   }
+                  <div class="mv-fld mv-span2">
+                    <span>Observaciones / Novedades de Campo</span>
+                    <div class="mv-chips">
+                      @for (nov of novedadesRapidas; track nov) {
+                        <button type="button" class="mv-chip" (click)="aplicarNovedadRapida(nov)">{{ nov }}</button>
+                      }
+                    </div>
+                    <input type="text" [(ngModel)]="cicloForm.observaciones" placeholder="Ej. Variedad no coincide, resiembra parcial..." />
+                  </div>
                 </div>
                 <button type="button" class="apex-btn primary mv-submit" [disabled]="saving()" (click)="guardarCicloPiloto()">
                   {{ saving() ? 'Guardando...' : (pilotoVista() === 'crear' ? 'Crear Ciclo Piloto' : 'Guardar Cambios') }}
@@ -429,78 +449,51 @@ import { ToastService } from '../../shared/toast/toast.service';
   `,
   styles: [`
     :host { display: block; height: 100dvh; overflow: hidden; background: var(--bg-app); color: var(--text-main); }
-    .mv-shell { width: 100%; max-width: 960px; margin: 0 auto; padding: 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; height: 100dvh; overflow: hidden; }
+    .mv-shell, .mv-brand, .mv-body, .mv-card, .mv-fld, .mv-list, .mv-ciclo-info, .mv-ro-box, .mv-modal-card { display: flex; flex-direction: column; }
+    .mv-shell { width: 100%; max-width: 960px; margin: 0 auto; padding: 12px; box-sizing: border-box; gap: 10px; height: 100dvh; overflow: hidden; }
     .mv-shell > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
-    .mv-header {
-      flex-shrink: 0;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-      padding: 10px 12px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border-subtle); box-sizing: border-box;
-    }
-    .mv-brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; strong { font-size: 15px; } }
+    .mv-header, .mv-head-actions, .mv-sync-bar, .mv-card-head, .mv-qr-row, .mv-ciclo-top, .mv-ciclo-actions, .mv-sub-hist, .mv-chips, .mv-order { display: flex; flex-wrap: wrap; }
+    .mv-header { flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border-subtle); box-sizing: border-box; }
+    .mv-brand { gap: 2px; min-width: 0; strong { font-size: 15px; } }
     .mv-sub { font-size: 11px; color: var(--text-muted); word-break: break-word; }
-    .mv-head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .mv-sync-bar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; font-size: 12px; }
+    .mv-head-actions, .mv-ciclo-actions, .mv-qr-row { align-items: center; gap: 6px; }
+    .mv-sync-bar { flex-shrink: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; font-size: 12px; }
     .mv-tabs { flex-shrink: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
     .mv-tabs.cols-1 { grid-template-columns: 1fr; }
     .mv-tabs.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .mv-tabs.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .mv-tabs button {
-      border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-muted);
-      border-radius: 8px; padding: 8px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;
-      min-width: 0; line-height: 1.2; text-align: center; white-space: normal;
-    }
-    .mv-tabs button.active {
-      background: var(--btn-primary-bg, var(--tp-brand-primary));
-      color: var(--btn-primary-fg, #ffffff);
-      border-color: var(--btn-primary-border, var(--tp-brand-primary));
-    }
-    .mv-body { flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow: hidden; }
-    .mv-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-width: 0; width: 100%; box-sizing: border-box; flex: 1 1 0%; min-height: 0; overflow-y: auto; }
+    .mv-tabs button { border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-muted); border-radius: 8px; padding: 8px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; min-width: 0; line-height: 1.2; text-align: center; white-space: normal; }
+    .mv-tabs button.active { background: var(--btn-primary-bg, var(--tp-brand-primary)); color: var(--btn-primary-fg, #fff); border-color: var(--btn-primary-border, var(--tp-brand-primary)); }
+    .mv-body { flex: 1 1 0%; min-height: 0; gap: 10px; min-width: 0; overflow: hidden; }
+    .mv-card { gap: 12px; padding: 14px; min-width: 0; width: 100%; box-sizing: border-box; flex: 1 1 0%; min-height: 0; overflow-y: auto; }
     .mv-card.mv-card-fixed { overflow: hidden; }
-    .mv-card-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; min-width: 0; overflow-wrap: anywhere; } }
-    .mv-qr-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; input { flex: 1 1 140px; width: 100%; font-size: 12.5px; } }
+    .mv-card-head { flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; h3 { margin: 0; font-size: 14px; min-width: 0; overflow-wrap: anywhere; } }
+    .mv-qr-row input { flex: 1 1 140px; width: 100%; font-size: 12.5px; }
     .mv-video { width: 100%; max-height: 220px; border-radius: 8px; background: var(--bg-subtle); object-fit: cover; }
     .mv-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .mv-span2 { grid-column: 1 / -1; }
-    .mv-fld { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--text-secondary); input, select { width: 100%; font-size: 13px; } }
+    .mv-fld { gap: 4px; min-width: 0; font-size: 12px; color: var(--text-secondary); input, select { width: 100%; font-size: 13px; } }
     .mv-qr-row input, .mv-fld input, .mv-fld select { min-width: 0; box-sizing: border-box; height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); }
     .mv-submit { height: 42px; font-size: 13.5px; font-weight: 700; width: 100%; }
-    .mv-mipe-filters {
-      flex-shrink: 0;
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
-      select, input {
-        width: 100%; min-width: 0; box-sizing: border-box; height: 34px; padding: 0 8px;
-        border-radius: 7px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px;
-      }
-      input[type="text"] { grid-column: 1 / -1; }
-    }
-    .mv-list { flex: 1 1 0%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+    .mv-mipe-filters { flex-shrink: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; select, input { width: 100%; min-width: 0; box-sizing: border-box; height: 34px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; } input[type="text"] { grid-column: 1 / -1; } }
+    .mv-list { flex: 1 1 0%; min-height: 0; overflow-y: auto; gap: 8px; padding-right: 2px; }
     .mv-qr-inline input { width: 100%; }
     .mv-ciclo-card { flex-direction: column; align-items: stretch; gap: 8px; }
-    .mv-ciclo-info { display: flex; flex-direction: column; gap: 2px; }
-    .mv-ciclo-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .mv-ciclo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mv-ciclo-info { gap: 2px; }
+    .mv-ciclo-top { align-items: center; justify-content: space-between; gap: 8px; }
     .mv-btn-danger { color: var(--tp-state-crit, #dc2626); border-color: color-mix(in srgb, var(--tp-state-crit, #dc2626) 40%, transparent); }
     .mv-add-row { justify-content: flex-end; }
-    .mv-sub-hist { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11.5px; padding-top: 6px; }
-    .mv-pill { padding: 2px 7px; border-radius: 999px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 11px; }
-    .mv-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop, rgba(0,0,0,0.45)); display: grid; place-items: center; padding: 16px; }
-    .mv-modal-card { width: min(420px, 94vw); display: flex; flex-direction: column; gap: 10px; padding: 16px; h3, p { margin: 0; } p { font-size: 12.5px; color: var(--text-secondary); } .mv-warn-txt { color: var(--tp-state-warn, #d97706); font-weight: 600; } }
-    .mv-order {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-      padding: 10px; border-radius: 8px; border: 1px solid var(--border-subtle); background: var(--bg-surface);
-      p { margin: 2px 0; font-size: 12px; color: var(--text-muted); }
-      small { font-size: 11px; color: var(--text-secondary); }
-    }
-    @media (min-width: 720px) {
-      .mv-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    }
-    @media (max-width: 460px) {
-      .mv-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 360px) {
-      .mv-form-grid { grid-template-columns: 1fr; }
-    }
+    .mv-sub-hist { gap: 6px; align-items: center; font-size: 11.5px; padding-top: 6px; }
+    .mv-pill, .mv-chip { padding: 2px 7px; border-radius: 999px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-primary); }
+    .mv-chips { gap: 5px; }
+    .mv-chip { cursor: pointer; }
+    .mv-ro-box { gap: 2px; padding: 9px 10px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 12px; small { color: var(--text-muted); } }
+    .mv-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop, rgba(0,0,0,.45)); display: grid; place-items: center; padding: 16px; }
+    .mv-modal-card { width: min(420px, 94vw); gap: 10px; padding: 16px; h3, p { margin: 0; } p { font-size: 12.5px; color: var(--text-secondary); } .mv-warn-txt { color: var(--tp-state-warn, #d97706); font-weight: 600; } }
+    .mv-order { align-items: center; justify-content: space-between; gap: 10px; padding: 10px; border-radius: 8px; border: 1px solid var(--border-subtle); background: var(--bg-surface); p { margin: 2px 0; font-size: 12px; color: var(--text-muted); } small { font-size: 11px; color: var(--text-secondary); } }
+    @media (min-width: 720px) { .mv-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 460px) { .mv-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 360px) { .mv-form-grid { grid-template-columns: 1fr; } }
   `],
 })
 export class MovilCampoComponent implements OnInit, OnDestroy {
@@ -578,7 +571,10 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     densidad_siembra: 87,
     fecha_desbotone: '',
     fecha_inicio_produccion: '',
+    origen_captura: 'MOVIL_PILOTO',
+    observaciones: '',
   };
+  readonly novedadesRapidas = ['Variedad no coincide', 'Fecha siembra no coincide', 'Plantas incompletas / resiembra', 'Otra novedad'];
 
   readonly hoyIso = new Date().toISOString().slice(0, 10);
   corteNumero = 1;
@@ -786,6 +782,8 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       densidad_siembra: 87,
       fecha_desbotone: '',
       fecha_inicio_produccion: '',
+      origen_captura: 'MOVIL_PILOTO',
+      observaciones: '',
     };
     this.pilotoVista.set('crear');
   }
@@ -803,8 +801,26 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       densidad_siembra: Number(c.densidad_siembra) || 87,
       fecha_desbotone: c.fecha_desbotone || '',
       fecha_inicio_produccion: c.fecha_inicio_produccion || '',
+      origen_captura: c.origen_captura || 'MOVIL_PILOTO',
+      observaciones: c.observaciones || '',
     };
     this.pilotoVista.set('editar');
+  }
+
+  puedeEditarMaestroPiloto(): boolean {
+    if (this.pilotoVista() === 'crear') return true;
+    if (this.cicloForm.origen_captura !== 'PLANO_OFICIAL') return true;
+    const rol = (this.auth.user()?.rol || '').toLowerCase().trim();
+    return ['super admin', 'superadmin', 'super administrador', 'planner', 'planeador', 'admin', 'administrador', 'administrator', 'root'].includes(rol);
+  }
+
+  aplicarNovedadRapida(nov: string): void {
+    const cur = (this.cicloForm.observaciones || '').trim();
+    if (!cur) {
+      this.cicloForm.observaciones = nov;
+    } else if (!cur.includes(nov)) {
+      this.cicloForm.observaciones = `${cur} · ${nov}`;
+    }
   }
 
   private readBorradores(): Record<number, { numero_corte: number; fecha_registro?: string; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }> {

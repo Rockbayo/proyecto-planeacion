@@ -387,6 +387,7 @@ def init_phase4_tables(target_engine=None):
         dias_a_inicio_corte INTEGER,
         estado TEXT DEFAULT 'Terminado',
         origen_captura TEXT DEFAULT 'EXCEL_PILOTO',
+        observaciones TEXT,
         fecha_carga TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(sede_id, bloque, lado, cama, fecha_siembra)
     );
@@ -437,6 +438,14 @@ def init_phase4_tables(target_engine=None):
                     conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN iteraciones_calibracion INTEGER DEFAULT 4000;"))
             except Exception as e_gob:
                 logger.warning(f"Aviso migrando operacion_gobernanza_config: {e_gob}")
+            # Migración idempotente para observaciones en ciclos_piloto
+            try:
+                res_cp = conn.execute(text("PRAGMA table_info(ciclos_piloto);")).fetchall()
+                cp_cols = [r[1] for r in res_cp]
+                if cp_cols and "observaciones" not in cp_cols:
+                    conn.execute(text("ALTER TABLE ciclos_piloto ADD COLUMN observaciones TEXT;"))
+            except Exception as e_cp:
+                logger.warning(f"Aviso migrando ciclos_piloto: {e_cp}")
     except Exception as e:
         logger.warning(f"Error verificando tablas de Fase 4: {e}")
 
