@@ -1,29 +1,23 @@
-# Última Entrega — `[APK-CAM-01]` Vincular Servidor en RP + Lector Nativo Android QR/Barras
+# Última Entrega — `[APK-UX-06]` Rediseño Móvil Didáctico (3-en-3), Candado `Salir` / `Desbotone` e Íconos Agro
 
 - **Ramas actualizadas (sin `git push`):**
-  - `feat/terraplan-premium`: commit `cd7898b`
-  - `deploy/regional-planning`: commit `55f1117`
-- **Alcance:** Ticket `[APK-CAM-01]` de `docs/TICKETS_DESARROLLO.md` en ambas ramas.
+  - `feat/terraplan-premium`: commit `d101b92`
+  - `deploy/regional-planning`: commit `4c3611a`
+- **Alcance:** Ticket `[APK-UX-06]` de `docs/TICKETS_DESARROLLO.md` en ambas ramas.
 
 ## Archivos modificados
-1. `frontend-angular/package.json` & `frontend-angular/package-lock.json`
-   - Instalado `@capacitor-mlkit/barcode-scanning` (`^9.0.0`, compatible con `@capacitor/core` `^9.2.1`).
-2. `frontend-angular/src/app/core/services/barcode-scanner.service.ts` (nuevo)
-   - Servicio compartido `BarcodeScannerService` que detecta `Capacitor.isNativePlatform()`, solicita permiso `camera`, verifica/instala el módulo Google Barcode Scanner en Android y ejecuta `BarcodeScanner.scan({ formats })` para `QR_CODE`, `CODE_128` y `EAN_13`.
-3. `frontend-angular/src/app/features/login/login.component.ts`
-   - En `feat/terraplan-premium`: conectado `BarcodeScannerService` en `toggleQrCam()` con fallback web `getUserMedia` + `BarcodeDetector`.
-   - En `deploy/regional-planning`: adoptado el diseño nuevo con `Vincular Servidor (QR / Móvil)` (`getApiBaseUrl`, `setApiBaseUrl`, `aplicarServidor()`, `toggleQrCam()` con `BarcodeScannerService`) y `Ingreso Operario (PIN)`, adaptado 100% a **Regional Planning** (`RpLogoComponent`, `login-bg.jpg`, cero textos visibles `TerraPlan` o `INGOR`).
-4. `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
-   - Conectado `BarcodeScannerService` en `toggleCamara('qr' | 'barcode')` tanto en `Camas Piloto` (QR) como en `Poscosecha WF` (Código de Barras), manteniendo fallback web y entrada manual.
-5. `.github/workflows/android-apk.yml`
-   - Garantizado permiso `<uses-permission android:name="android.permission.CAMERA" />` y agregado `<meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />` en `AndroidManifest.xml`.
+1. `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+   - **Candado en `Salir`:** `salirBloqueado()` (`!offlineQueue.online() || offlineQueue.pendingCount() > 0`) deshabilita el botón con ícono de candado y tooltip/mensaje en `intentarSalir()`.
+   - **Regla obligatoria de `Desbotone`:** si `!c.fecha_desbotone`, **`1. Desbotone`** se resalta como botón principal verde (`.primary`), **`2. Cortes`** y **`Cerrar`** (`Finalizar`) quedan deshabilitados con candado y nota *"Registra primero el Desbotone para habilitar Cortes y Cierre"* (con guarda en `abrirCortesCiclo`). Al registrar `fecha_desbotone`, **`2. Cortes`** pasa a botón principal verde y se habilita **`Cerrar`**.
+   - **Vista 3-en-3 didáctica:** paginación de 3 en 3 (`pilotoPage`, `ciclosPilotoPaginados`, `pilotoRangoLabel`) con barra táctil (`◀ 3 anteriores · 1–3 de N · 3 siguientes ▶`), `scroll-snap-type: y mandatory`, tarjetas amplias (`min-height: 170px`, título `16px`, metadatos `13px`) y botones `>= 46px` (`.mv-act-btn`) con íconos SVG agro + texto corto (`1. Desbotone`, `2. Cortes`, `Pérdidas`, `Cerrar`), manteniendo ocultos `Editar`/`Borrar` al operario en camas `PLANO_OFICIAL`.
+   - Marca conservada por rama (`TerraPlan Móvil` / `terraplan://` en `feat/terraplan-premium`, `Regional Planning Móvil` / `regionalplanning://` en `deploy/regional-planning`).
+2. `frontend-angular/src/styles.scss`
+   - Clases compartidas `.mv-list-snap`, `.mv-act-btn`, `.mv-locked`, `.mv-lock-note`, `.mv-pager`, `.mv-pg-btn`, `.mv-pg-info` manteniendo `movil-campo.component.ts` bajo `5.00 kB`.
 
 ## Verificación ejecutada (ambas ramas)
-- `feat/terraplan-premium` (`cd7898b`):
+- `feat/terraplan-premium` (`d101b92`):
   - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
   - `npx ng build --configuration production`: 0 errores y 0 advertencias.
-  - `npx cap sync android`: `Found 1 Capacitor plugin for android: @capacitor-mlkit/barcode-scanning@9.0.0`, `Sync finished in 0.159s`.
-- `deploy/regional-planning` (`55f1117`):
+- `deploy/regional-planning` (`4c3611a`):
   - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
   - `npx ng build --configuration production`: 0 errores y 0 advertencias.
-  - `npx cap sync android`: `Found 1 Capacitor plugin for android: @capacitor-mlkit/barcode-scanning@9.0.0`, `Sync finished in 0.148s`.
