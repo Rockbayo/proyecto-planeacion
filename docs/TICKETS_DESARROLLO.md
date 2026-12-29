@@ -540,7 +540,7 @@ El módulo `/movil` actual (`Camas Piloto`) solo captura un conteo simple (`tall
 
 ## `[PIL-AUTO-01]` Automatización Semanal del Plano Piloto (`-7 días` pre-cosecha), Auto-Cierre de Cupos, Semáforo Web y Login PIN (`/movil`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `api/routers/m01_m03_router.py`, `api/routers/campo_router.py`, `app/services/piloto_service.py`, `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts`, `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `frontend-angular/src/app/features/login/login.component.ts`
 
@@ -570,3 +570,36 @@ El módulo `/movil` actual (`Camas Piloto`) solo captura un conteo simple (`tall
 - [ ] `/precision-calibracion` muestra el semáforo de cumplimiento (`X / 24`) sin romper `gapPx === 12px` ni `docHasVScroll === false`.
 - [ ] `/login` incluye acceso visual con **Usuario + PIN** funcional para operarios.
 - [ ] `pytest` en verde (con pruebas para auto-publicación semanal, ventana `-7 días` y auto-cierre), `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
+
+
+---
+
+## `[MOV-BOR-01]` Borradores Persistentes por Cama y Blindaje "A Prueba de Errores" (Poka-Yoke) en `/movil` y APK
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `app/services/piloto_service.py`
+
+### Problema observado
+En `movil-campo.component.ts` (`abrirCortesCiclo`), al cambiar de una cama a otra o salir sin pulsar `Guardar Corte`, se ejecuta `colConteosCama.set([])`, perdiendo los conteos parciales (`Baldes × Ramos × Tallos`) acumulados. Además, en operación de campo con guantes y poca señal, faltan candados preventivos contra errores humanos frecuentes.
+
+### Solución esperada (Blindaje Poka-Yoke)
+1. **Borradores persistentes por `ciclo_id` en `localStorage`:**
+   - Persistir `{ numero_corte, conteos }` bajo clave por `ciclo_id` (ej. `terraplan_piloto_borradores_corte`).
+   - Al salir a otra cama, cambiar de pestaña o reabrir la app, al volver a la cama se restauran automáticamente sus filas parciales y el `numero_corte` bloqueado.
+   - Mostrar en la tarjeta de la cama un badge visible cuando tenga borrador pendiente (ej. `Borrador C1 · 200 tallos`). Solo se limpia el borrador de esa cama al guardar exitosamente (online u offline) o al vaciar manualmente sus filas.
+2. **Candado al Finalizar con borrador pendiente:**
+   - Si el usuario intenta **Finalizar** un ciclo que tiene un borrador de corte sin guardar, advertir explícitamente en el modal de confirmación para evitar perder ese último corte.
+3. **Validación anti-dedazo en conteos y pérdidas:**
+   - Rechazar valores `<= 0` o no enteros en `Baldes`, `Ramos`, `Tallos` y `Pérdidas`.
+   - Pedir confirmación explícita (o advertencia clara antes de guardar) si una fila/corte supera umbrales atípicos (ej. `Baldes > 50`, `Ramos > 50`, `Tallos > 100`, o total del corte `> 2 × numero_plantas` del ciclo, o `perdida > numero_plantas`).
+4. **Coherencia de fechas fenológicas (Frontend + Backend `piloto_service.py`):**
+   - Impedir guardar `fecha_desbotone < fecha_siembra`, `fecha_inicio_produccion < fecha_siembra`, o `fecha_inicio_produccion < fecha_desbotone` cuando ambas existen, con mensaje claro en español.
+5. **Visibilidad de cola Offline:**
+   - Mostrar indicador claro cuando existan envíos en cola (`N pendientes por sincronizar`) y botón manual **"Sincronizar ahora"** al tener red.
+
+### Criterios de aceptación
+- [ ] Agregar conteos en Cama A sin guardar, abrir Cama B y volver a Cama A conserva intactos los conteos y `numero_corte` de Cama A (incluso tras recargar la página).
+- [ ] Fechas imposibles (`inicio < siembra` o `inicio < desbotone`) son rechazadas tanto en UI como en backend (`400/422`).
+- [ ] Intentar finalizar un ciclo con borrador pendiente muestra advertencia; valores extremos (`> 2 × plantas`) piden confirmación.
+- [ ] `pytest` (incluyendo pruebas de fechas inválidas en `test_movil_pilotos_crud.py`), `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
