@@ -135,3 +135,87 @@ def test_movil_piloto_ciclo_completo_cortes_perdidas_y_pin(tmp_path: Path):
                 assert db.query(CicloPilotoPerdida).filter(CicloPilotoPerdida.ciclo_id == cid).count() == 0
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_corte1_autollenado_fecha_inicio_produccion_y_validacion(tmp_path: Path):
+    eng = create_engine(f"sqlite:///{(tmp_path / 'mov_pil_c1.db').as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    Sess = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    def _override_db():
+        with Sess() as s:
+            yield s
+
+    @contextmanager
+    def _isolated_uow(sede_id: str | None = None):
+        with Sess() as s:
+            yield s
+
+    with Sess() as db:
+        db.add(SedeConfig(codigo="CH", nombre="Jardines de Chía", tipo_cultivo="ciclo_corto", activa=True))
+        db.add(Variedad(nombre="AlbaC1", flor="Daisy", color="White", dia_inicio=70, corte_luz=16, dias_ciclo=84, activo=True))
+        db.add(Usuario(
+            username="op_c1",
+            nombre_completo="Operario C1",
+            password_hash=hash_password("1234"),
+            rol="Capturador Piloto (APK)",
+            sede_codigo="CH",
+            activo=True,
+        ))
+        db.commit()
+
+    app.dependency_overrides[get_db] = _override_db
+    try:
+        with patch("app.core.database.unit_of_work", _isolated_uow):
+            client = TestClient(app)
+            r_pin = client.post("/api/campo/movil-pin", json={"username": "op_c1", "pin": "1234"})
+            assert r_pin.status_code == 200, r_pin.text
+            hdr = {"Authorization": f"Bearer {r_pin.json()['access_token']}", "X-Sede-Id": "CH"}
+
+            r_cre = client.post("/api/campo/piloto/ciclos", json={
+                "producto": "Pompón",
+                "bloque": "04",
+                "cama": 5,
+                "lado": "B",
+                "variedad": "AlbaC1",
+                "fecha_siembra": "2026-09-01",
+                "fecha_desbotone": "2026-10-15",
+                "numero_plantas": 1000,
+            }, headers=hdr)
+            assert r_cre.status_code == 200, r_cre.text
+            cid = r_cre.json()["ciclo"]["id"]
+            assert not r_cre.json()["ciclo"]["fecha_inicio_produccion"]
+
+            # Rechaza Corte 1 anterior a siembra o desbotone
+            r_err_s = client.post(f"/api/campo/piloto/ciclos/{cid}/cortes", json={
+                "numero_corte": 1,
+                "fecha_registro": "2026-08-25",
+                "total_corte": 120,
+            }, headers=hdr)
+            assert r_err_s.status_code == 400
+
+            r_err_d = client.post(f"/api/campo/piloto/ciclos/{cid}/cortes", json={
+                "numero_corte": 1,
+                "fecha_registro": "2026-10-10",
+                "total_corte": 120,
+            }, headers=hdr)
+            assert r_err_d.status_code == 400
+
+            # Corte 1 válido llena fecha_inicio_produccion, dias_a_inicio_corte y sincroniza historico_curvas
+            r_ok = client.post(f"/api/campo/piloto/ciclos/{cid}/cortes", json={
+                "numero_corte": 1,
+                "fecha_registro": "2026-11-10",
+                "total_corte": 180,
+            }, headers=hdr)
+            assert r_ok.status_code == 200, r_ok.text
+            ciclo_upd = r_ok.json()["ciclo"]
+            assert ciclo_upd["fecha_inicio_produccion"] == "2026-11-10"
+            assert ciclo_upd["dias_a_inicio_corte"] == 70
+
+            with Sess() as db:
+                hc = db.query(HistoricoCurva).filter(HistoricoCurva.variedad_nombre == "AlbaC1").first()
+                assert hc is not None
+                assert str(hc.fecha_inicio_produccion) == "2026-11-10"
+                assert float(hc.corte_1 or 0) == 180.0
+    finally:
+        app.dependency_overrides.pop(get_db, None)

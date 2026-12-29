@@ -692,13 +692,28 @@ def registrar_corte_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str, A
     if existing is not None:
         raise ValueError(f"El Corte {num_corte} ya fue registrado para este ciclo.")
 
+    fecha_registro = _parse_date_str(payload.get("fecha_registro")) or date.today().isoformat()
+    if ciclo.fecha_siembra and fecha_registro < ciclo.fecha_siembra:
+        raise ValueError("La fecha del corte no puede ser anterior a la fecha de siembra.")
+    auto_filled_inicio = False
+    if num_corte == 1 and not _parse_date_str(ciclo.fecha_inicio_produccion):
+        _validar_fechas_ciclo_piloto(ciclo.fecha_siembra, ciclo.fecha_desbotone, fecha_registro)
+        ciclo.fecha_inicio_produccion = fecha_registro
+        if ciclo.fecha_siembra:
+            ciclo.dias_a_inicio_corte = (
+                datetime.strptime(fecha_registro, "%Y-%m-%d").date()
+                - datetime.strptime(ciclo.fecha_siembra, "%Y-%m-%d").date()
+            ).days
+        auto_filled_inicio = True
+
     db.add(CicloPilotoCorte(
         ciclo_id=ciclo.id,
         numero_corte=num_corte,
         tallos_comerciales=tot,
-        fecha_registro=_parse_date_str(payload.get("fecha_registro")) or date.today().isoformat(),
+        fecha_registro=fecha_registro,
     ))
-    if ciclo.estado == "Terminado":
+    db.flush()
+    if ciclo.estado == "Terminado" or auto_filled_inicio:
         _sync_ciclo_to_historico_curvas(db, ciclo)
     db.commit()
     return _serialize_ciclo_piloto(db, ciclo)
