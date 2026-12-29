@@ -144,6 +144,29 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               </tbody>
             </table>
           </div>
+          <div class="agro-telemetry-bar">
+            <div class="agro-chip">
+              <span class="agro-lbl">DLI Inv.</span>
+              <strong>{{ fmtDec1(d.clima.dli_invernadero_mol || 0) }} mol/m²/d</strong>
+              <app-status-badge
+                [label]="d.clima.riesgo_calibre_label || 'Sin datos DLI'"
+                [status]="d.clima.riesgo_calibre === 'alto' ? 'critical' : (d.clima.riesgo_calibre === 'moderado' ? 'warning' : 'optimal')" />
+            </div>
+            <div class="agro-chip">
+              <span class="agro-lbl">DIF (3–4 sem)</span>
+              <strong>{{ fmtDec1(d.clima.dif_prom_c || 0) }} °C</strong>
+              <app-status-badge
+                [label]="d.clima.alerta_dif_label || 'Sin datos DIF'"
+                [status]="d.clima.alerta_dif ? 'warning' : 'optimal'" />
+            </div>
+            <div class="agro-chip">
+              <span class="agro-lbl">Heat Delay</span>
+              <strong>{{ fmtInt(d.pulso_termico?.heat_delay_lotes || 0) }} lotes</strong>
+              <app-status-badge
+                [label]="(d.pulso_termico?.heat_delay_lotes || 0) > 0 ? 'Alerta Inducción SD' : 'Sin Retraso'"
+                [status]="(d.pulso_termico?.heat_delay_lotes || 0) > 0 ? 'warning' : 'optimal'" />
+            </div>
+          </div>
         </div>
 
         <app-ibcs-chart-wrapper
@@ -370,6 +393,15 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .cal-tab-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .agro-telemetry-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .agro-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 7px;
+      background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 11px;
+    }
+    .agro-lbl { color: var(--text-muted); font-weight: 600; }
     .foco-grid {
       display: grid;
       grid-template-columns: 1fr;

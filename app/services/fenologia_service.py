@@ -43,15 +43,46 @@ def limpiar_cache_fenologia() -> None:
     _CACHE_CLIMA_SERIES = {}
 
 GDD_DIARIO_NORMAL_DEFAULT = 4.35  # Climatología promedio histórica de Chía (Base 10°C)
+HEAT_DELAY_TMAX_UMBRAL = 28.0
+HEAT_DELAY_VENTANA_SD_DIAS = 28
+
+
+def calcular_gdd_cardinal_diario(
+    temp_max: Optional[float],
+    temp_min: Optional[float],
+    temp_media: Optional[float] = None,
+    t_base: float = 4.0,
+    t_opt: float = 20.0,
+    t_max: float = 33.0,
+    gdd_fallback: float = GDD_DIARIO_NORMAL_DEFAULT,
+) -> float:
+    """
+    Modelo térmico no lineal por temperaturas cardinales (función beta de Wang & Engel, 1998)
+    para Crisantemo (C1 Streck 2004). Penaliza extremos térmicos por encima de T_opt.
+    """
+    if temp_media is not None:
+        t_val = float(temp_media)
+    elif temp_max is not None and temp_min is not None:
+        t_val = (float(temp_max) + float(temp_min)) / 2.0
+    elif temp_max is not None:
+        t_val = float(temp_max)
+    else:
+        return float(gdd_fallback)
+
+    if t_val <= t_base or t_val >= t_max:
+        return 0.0
+
+    alpha = math.log(2.0) / math.log((t_max - t_base) / (t_opt - t_base))
+    num = 2.0 * ((t_val - t_base) ** alpha) * ((t_opt - t_base) ** alpha) - ((t_val - t_base) ** (2.0 * alpha))
+    den = (t_opt - t_base) ** (2.0 * alpha)
+    f_t = max(0.0, min(1.0, num / den)) if den > 0 else 0.0
+    return round(f_t * 10.0, 4)
 
 
 def obtener_serie_clima_gdd(db: Optional[Session] = None, sede_id: str = "CH") -> Dict[str, Any]:
     """
-    Obtiene la serie completa diaria de GDD observados y calcula la normal por semana ISO (woy).
-    Retorna un diccionario con:
-    - 'lookup': dict[date -> float] con gdd_base real.
-    - 'normal_by_woy': dict[int -> float] con promedio histórico por semana del año.
-    - 'gdd_global_avg': float con el promedio general.
+    Obtiene la serie completa diaria de avance térmico cardinal (usando temp_max/temp_min/temp_media
+    con respaldo en gdd_base) y calcula la normal por semana ISO (woy).
     """
     sede_key = str(sede_id or "CH").strip().upper()
     if sede_key in _CACHE_CLIMA_SERIES:
@@ -64,7 +95,8 @@ def obtener_serie_clima_gdd(db: Optional[Session] = None, sede_id: str = "CH") -
 
     try:
         sql = text("""
-        SELECT fecha, semana_iso, gdd_base, tipo_dato
+        SELECT fecha, semana_iso, gdd_base, tipo_dato,
+               temp_max, temp_min, temp_media, radiacion_mj, amplitud_termica
         FROM clima_diario_sede
         WHERE sede_id = :sede
         ORDER BY fecha ASC;
@@ -72,6 +104,7 @@ def obtener_serie_clima_gdd(db: Optional[Session] = None, sede_id: str = "CH") -
         rows = db.execute(sql, {"sede": sede_id}).fetchall()
 
         lookup = {}
+        daily_meta = {}
         by_woy: Dict[int, List[float]] = {}
         all_vals = []
 
@@ -82,8 +115,27 @@ def obtener_serie_clima_gdd(db: Optional[Session] = None, sede_id: str = "CH") -
             except Exception:
                 continue
 
-            gdd_val = float(r[2] if r[2] is not None else GDD_DIARIO_NORMAL_DEFAULT)
+            gdd_base_raw = float(r[2] if r[2] is not None else GDD_DIARIO_NORMAL_DEFAULT)
+            t_max_v = float(r[4]) if r[4] is not None else None
+            t_min_v = float(r[5]) if r[5] is not None else None
+            t_med_v = float(r[6]) if r[6] is not None else None
+            rad_v = float(r[7]) if r[7] is not None else None
+            amp_v = float(r[8]) if r[8] is not None else (round(t_max_v - t_min_v, 2) if (t_max_v is not None and t_min_v is not None) else None)
+
+            gdd_val = calcular_gdd_cardinal_diario(
+                temp_max=t_max_v,
+                temp_min=t_min_v,
+                temp_media=t_med_v,
+                gdd_fallback=gdd_base_raw,
+            )
             lookup[dt] = gdd_val
+            daily_meta[dt] = {
+                "temp_max": t_max_v,
+                "temp_min": t_min_v,
+                "temp_media": t_med_v,
+                "radiacion_mj": rad_v,
+                "amplitud_termica": amp_v,
+            }
             all_vals.append(gdd_val)
 
             woy = dt.isocalendar()[1]
@@ -105,6 +157,7 @@ def obtener_serie_clima_gdd(db: Optional[Session] = None, sede_id: str = "CH") -
         res = {
             "sede_id": sede_id,
             "lookup": lookup,
+            "daily_meta": daily_meta,
             "normal_by_woy": normal_by_woy,
             "gdd_global_avg": gdd_global_avg,
             "min_fecha": min(lookup.keys()) if lookup else date(2025, 5, 1),
@@ -180,10 +233,20 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
         """)
         df_curvas = pd.read_sql(sql_curvas, db.bind)
 
-        # Mapeo de variedades a flor y proporción vegetativa por especie
+        # Mapeo de variedades a flor, corte_luz real y proporción vegetativa por especie
         sql_var = text("SELECT nombre, flor, dia_inicio, corte_luz, dias_ciclo FROM variedades;")
         df_var = pd.read_sql(sql_var, db.bind)
         var_to_flor = {str(r['nombre']).strip().lower(): str(r['flor']).strip().capitalize() for _, r in df_var.iterrows()}
+        var_corte_luz = {}
+        var_pct_veg = {}
+        for _, rv in df_var.iterrows():
+            vn_l = str(rv['nombre']).strip().lower()
+            cl_v = int(rv['corte_luz'] or 0) if pd.notna(rv['corte_luz']) else 0
+            dc_v = int(rv['dias_ciclo'] or 0) if pd.notna(rv['dias_ciclo']) else 0
+            if cl_v > 0:
+                var_corte_luz[vn_l] = cl_v
+                if dc_v > cl_v:
+                    var_pct_veg[vn_l] = max(0.15, min(0.85, float(cl_v) / float(dc_v)))
 
         pct_veg_por_flor: Dict[str, float] = {}
         try:
@@ -229,13 +292,14 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
                 dias_veg = (fd - fs).days
                 dias_rep = (fp - fd).days
             else:
-                # Proporción fisiológica configurable por especie en EspecieCultivoConfig (default 0.62)
-                pct_veg = pct_veg_por_flor.get(fl.lower(), 0.62)
+                # Frontera LD/SD por corte_luz real de la variedad o proporción unificada de especie (default 0.62)
+                pct_veg = var_pct_veg.get(v_low, pct_veg_por_flor.get(fl.lower(), 0.62))
                 pct_rep = 1.0 - pct_veg
                 gdd_veg = gdd_tot * pct_veg
                 gdd_rep = gdd_tot * pct_rep
                 d_tot = (fp - fs).days
-                dias_veg = int(round(d_tot * pct_veg))
+                cl_real = var_corte_luz.get(v_low)
+                dias_veg = cl_real if (cl_real and 5 <= cl_real < d_tot) else int(round(d_tot * pct_veg))
                 dias_rep = d_tot - dias_veg
 
             records.append({
@@ -287,6 +351,8 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
                         "gdd_rep_req": float(round(g["gdd_rep"].median(), 1)),
                         "gdd_total_req": float(round(g["gdd_total"].median(), 1)),
                         "dias_total_ref": int(round(g["dias_total"].median())),
+                        "corte_luz": var_corte_luz.get(v_low),
+                        "pct_veg": var_pct_veg.get(v_low, pct_veg_por_flor.get(fl.lower(), 0.62)),
                         "n_ciclos": n_c,
                         "origen": "Variedad (n>=5)"
                     }
@@ -303,6 +369,8 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
                         "gdd_rep_req": float(round(gdd_r, 1)),
                         "gdd_total_req": float(round(gdd_t, 1)),
                         "dias_total_ref": d_tot,
+                        "corte_luz": var_corte_luz.get(v_low),
+                        "pct_veg": var_pct_veg.get(v_low, pct_veg_por_flor.get(fl.lower(), 0.62)),
                         "n_ciclos": n_c,
                         "origen": f"Híbrido Flor ({fl})"
                     }
@@ -312,6 +380,8 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
             "por_variedad": var_reqs,
             "por_flor": flor_agg,
             "global": global_fallback,
+            "corte_luz_por_variedad": var_corte_luz,
+            "pct_veg_por_variedad": var_pct_veg,
             "fecha_calculo": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
         _CACHE_GDD_REQUERIMIENTOS[sede_key] = resultado
@@ -330,7 +400,8 @@ def calcular_desplazamiento_gdd_lote(
     clima_pack: Optional[Dict[str, Any]] = None,
     solo_fase_reproductiva: bool = False,
     alpha_calibracion: float = 0.0,
-    db: Optional[Session] = None
+    db: Optional[Session] = None,
+    fecha_corte_luz: Optional[date] = None,
 ) -> Dict[str, Any]:
     """
     Calcula el adelanto o atraso térmico continuo en días para un lote en suelo:
@@ -363,10 +434,21 @@ def calcular_desplazamiento_gdd_lote(
     f_cosecha_teorica = fecha_siembra + timedelta(days=dias_ciclo_ref)
     f_corte_eval = min(fecha_referencia, f_cosecha_teorica)
 
-    # Inicio de integración: siembra (pulso completo) o desbotone (fase reproductiva)
+    # Frontera LD/SD por corte_luz real de la variedad/lote (unificado sin desfase 0.62 vs 0.72)
+    corte_luz_cat = (
+        req.get("corte_luz")
+        or gdd_catalogo.get("corte_luz_por_variedad", {}).get(v_low)
+    )
+    pct_veg_unif = float(
+        req.get("pct_veg")
+        or gdd_catalogo.get("pct_veg_por_variedad", {}).get(v_low)
+        or 0.62
+    )
+    dias_veg_est = int(corte_luz_cat) if (corte_luz_cat and 5 <= int(corte_luz_cat) < dias_ciclo_ref) else int(round(dias_ciclo_ref * pct_veg_unif))
+    f_apagon = fecha_corte_luz if fecha_corte_luz else (fecha_siembra + timedelta(days=dias_veg_est))
+
     if solo_fase_reproductiva:
-        dias_veg_est = int(round(dias_ciclo_ref * 0.72))
-        f_inicio_int = fecha_siembra + timedelta(days=dias_veg_est)
+        f_inicio_int = f_apagon
     else:
         f_inicio_int = fecha_siembra
 
@@ -378,7 +460,10 @@ def calcular_desplazamiento_gdd_lote(
             "gdd_esperado": 0.0,
             "delta_gdd": 0.0,
             "dias_transcurridos": max(0, (f_corte_eval - fecha_siembra).days),
-            "gdd_diario_ref": round(gdd_diario_ref, 2)
+            "gdd_diario_ref": round(gdd_diario_ref, 2),
+            "heat_delay_alerta": False,
+            "heat_delay_dias": 0,
+            "corte_luz_dias": dias_veg_est,
         }
 
     dias_transcurridos = (f_corte_eval - fecha_siembra).days
@@ -393,11 +478,33 @@ def calcular_desplazamiento_gdd_lote(
     SENSIBILIDAD_TERMICA = 0.45 * factor_alpha
     delta_dias_raw = -SENSIBILIDAD_TERMICA * (delta_gdd / gdd_diario_ref)
 
+    # Regla de Heat Delay (C3/C4/C5): olas de calor (>=28°C) en las primeras 4 semanas de SD retrasan inducción floral
+    daily_meta = clima_pack.get("daily_meta", {}) if isinstance(clima_pack, dict) else {}
+    f_hd_fin = min(f_corte_eval, f_apagon + timedelta(days=HEAT_DELAY_VENTANA_SD_DIAS))
+    heat_delay_days = 0
+    cur_hd = f_apagon
+    while cur_hd < f_hd_fin:
+        meta_d = daily_meta.get(cur_hd)
+        if meta_d:
+            tmax_d = meta_d.get("temp_max")
+            tmin_d = meta_d.get("temp_min")
+            if (tmax_d is not None and float(tmax_d) >= HEAT_DELAY_TMAX_UMBRAL) or (
+                tmax_d is not None and tmin_d is not None and float(tmax_d) >= 26.5 and float(tmin_d) >= 15.0
+            ):
+                heat_delay_days += 1
+        cur_hd += timedelta(days=1)
+
+    heat_delay_alerta = heat_delay_days > 0
+    if heat_delay_alerta:
+        delta_dias_raw = max(0.0, delta_dias_raw) + min(5.0, heat_delay_days * 0.65)
+
     # Acotamiento fisiológico estricto a [-5.0, +5.0] días (máximo 1 semana)
     delta_dias = max(-5.0, min(5.0, float(delta_dias_raw)))
 
     # Clasificación ejecutiva
-    if delta_dias < -1.5:
+    if heat_delay_alerta and delta_dias > 0.5:
+        estado = "Heat Delay"
+    elif delta_dias < -1.5:
         estado = "Adelantado"
     elif delta_dias > 1.5:
         estado = "Atrasado"
@@ -411,7 +518,10 @@ def calcular_desplazamiento_gdd_lote(
         "gdd_esperado": round(gdd_norm_acum, 1),
         "delta_gdd": round(delta_gdd, 1),
         "dias_transcurridos": dias_transcurridos,
-        "gdd_diario_ref": round(gdd_diario_ref, 2)
+        "gdd_diario_ref": round(gdd_diario_ref, 2),
+        "heat_delay_alerta": heat_delay_alerta,
+        "heat_delay_dias": heat_delay_days,
+        "corte_luz_dias": dias_veg_est,
     }
 
 
@@ -510,7 +620,7 @@ def obtener_pulso_termico_lotes(db: Optional[Session] = None, sede_id: str = "CH
                 "lotes_detalle": []
             }
 
-        adelantados, normales, atrasados = 0, 0, 0
+        adelantados, normales, atrasados, heat_delay_lotes = 0, 0, 0, 0
         deltas = []
         lotes_info = []
 
@@ -531,10 +641,12 @@ def obtener_pulso_termico_lotes(db: Optional[Session] = None, sede_id: str = "CH
             d_val = desp["delta_dias"]
             deltas.append(d_val)
             est = desp["estado_termico"]
+            if desp.get("heat_delay_alerta"):
+                heat_delay_lotes += 1
 
             if est == "Adelantado":
                 adelantados += 1
-            elif est == "Atrasado":
+            elif est in ("Atrasado", "Heat Delay"):
                 atrasados += 1
             else:
                 normales += 1
@@ -547,6 +659,8 @@ def obtener_pulso_termico_lotes(db: Optional[Session] = None, sede_id: str = "CH
                 "fecha_siembra": fs.strftime("%Y-%m-%d") if fs else "",
                 "delta_dias": d_val,
                 "estado_termico": est,
+                "heat_delay_alerta": bool(desp.get("heat_delay_alerta")),
+                "heat_delay_dias": int(desp.get("heat_delay_dias", 0)),
                 "gdd_acum_real": desp["gdd_acum_real"],
                 "gdd_esperado": desp["gdd_esperado"]
             })
@@ -561,6 +675,7 @@ def obtener_pulso_termico_lotes(db: Optional[Session] = None, sede_id: str = "CH
             "pct_normales": round(normales / tot_lotes * 100.0, 1),
             "atrasados": atrasados,
             "pct_atrasados": round(atrasados / tot_lotes * 100.0, 1),
+            "heat_delay_lotes": heat_delay_lotes,
             "delta_dias_promedio": round(avg_delta, 2),
             "lotes_detalle": lotes_info
         }
