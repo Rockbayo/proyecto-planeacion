@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { BarcodeScannerService } from '../../core/services/barcode-scanner.service';
 import { OfflineCampoQueueService } from '../../core/services/offline-campo-queue.service';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtInt } from '../../core/utils/formatters';
@@ -551,6 +552,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   readonly offlineQueue = inject(OfflineCampoQueueService);
   private readonly toast = inject(ToastService);
+  private readonly scanner = inject(BarcodeScannerService);
   private readonly destroyRef = inject(DestroyRef);
 
   @ViewChild('camVideo') camVideo?: ElementRef<HTMLVideoElement>;
@@ -1371,6 +1373,18 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   async toggleCamara(mode: 'qr' | 'barcode'): Promise<void> {
     if (this.scanningMode() === mode) {
       this.stopCamera();
+      return;
+    }
+    if (this.scanner.isNative()) {
+      try {
+        const code = await this.scanner.scanNative(mode);
+        if (code) {
+          if (mode === 'qr') this.aplicarQr(code);
+          else this.aplicarBarcode(code);
+        }
+      } catch (err: any) {
+        this.toast.error(err?.message || 'No se pudo abrir la cámara nativa.');
+      }
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
