@@ -479,6 +479,7 @@ def listar_ciclos_piloto_movil(
     sede_id: str = "CH",
     estado: Optional[str] = "Activo",
     q: str = "",
+    origen: str = "",
 ) -> Dict[str, Any]:
     from app.models.models import CapacidadBloque, CicloPiloto, Variedad
     from app.services.variedad_service import obtener_nombres_variedades_operativas_sede
@@ -487,6 +488,8 @@ def listar_ciclos_piloto_movil(
     query = db.query(CicloPiloto).filter(CicloPiloto.sede_id == sede)
     if estado and estado.strip().lower() != "todos":
         query = query.filter(CicloPiloto.estado == estado.strip())
+    if origen and origen.strip():
+        query = query.filter(CicloPiloto.origen_captura == origen.strip().upper())
 
     ciclos_raw = query.order_by(CicloPiloto.id.desc()).limit(250).all()
     q_low = (q or "").strip().lower()
@@ -497,6 +500,7 @@ def listar_ciclos_piloto_movil(
             if q_low not in hay:
                 continue
         ciclos_out.append(_serialize_ciclo_piloto(db, c))
+    ciclos_out.sort(key=lambda x: (0 if x.get("origen_captura") == "PLANO_OFICIAL" else 1, str(x.get("bloque") or ""), int(x.get("cama") or 0)))
 
     bloques = [
         str(b[0]).strip()
@@ -683,6 +687,63 @@ def registrar_corte_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str, A
     return _serialize_ciclo_piloto(db, ciclo)
 
 
+def publicar_plano_piloto_a_movil(
+    db: Session,
+    items: list[Dict[str, Any]],
+    sede_id: str = "CH",
+) -> Dict[str, Any]:
+    """Publica las camas seleccionadas del Plano Oficial de Camas Piloto hacia ciclos_piloto para /movil."""
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    creados = 0
+    omitidos = 0
+    for it in items or []:
+        bloque = _format_bloque(it.get("bloque"))
+        lado = str(it.get("lado") or "A").strip().upper()[:5] or "A"
+        cama = _safe_int(it.get("cama"), 0)
+        variedad = str(it.get("variedad") or "").strip()
+        f_siembra = _parse_date_str(it.get("fecha_siembra")) or date.today().isoformat()
+        plantas = max(1, _safe_int(it.get("plantas"), 1000))
+        if not variedad or cama <= 0:
+            continue
+        existe = (
+            db.query(CicloPiloto)
+            .filter(
+                CicloPiloto.sede_id == sede,
+                CicloPiloto.bloque == bloque,
+                CicloPiloto.cama == cama,
+                CicloPiloto.lado == lado,
+                CicloPiloto.estado == "Activo",
+            )
+            .first()
+        )
+        if existe is not None:
+            omitidos += 1
+            continue
+        db.add(CicloPiloto(
+            sede_id=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            variedad=variedad,
+            fecha_siembra=f_siembra,
+            numero_plantas=plantas,
+            densidad_siembra=87.0,
+            estado="Activo",
+            origen_captura="PLANO_OFICIAL",
+        ))
+        creados += 1
+
+    db.commit()
+    total_oficial = (
+        db.query(CicloPiloto)
+        .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
+        .count()
+    )
+    return {"ok": True, "creados": creados, "omitidos": omitidos, "total_oficial_activos": total_oficial}
+
+
 def registrar_perdida_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str, Any], sede_id: str = "CH") -> Optional[Dict[str, Any]]:
     from app.models.models import CicloPiloto, CicloPilotoPerdida
 
@@ -711,6 +772,63 @@ def registrar_perdida_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str,
     return _serialize_ciclo_piloto(db, ciclo)
 
 
+def publicar_plano_piloto_a_movil(
+    db: Session,
+    items: list[Dict[str, Any]],
+    sede_id: str = "CH",
+) -> Dict[str, Any]:
+    """Publica las camas seleccionadas del Plano Oficial de Camas Piloto hacia ciclos_piloto para /movil."""
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    creados = 0
+    omitidos = 0
+    for it in items or []:
+        bloque = _format_bloque(it.get("bloque"))
+        lado = str(it.get("lado") or "A").strip().upper()[:5] or "A"
+        cama = _safe_int(it.get("cama"), 0)
+        variedad = str(it.get("variedad") or "").strip()
+        f_siembra = _parse_date_str(it.get("fecha_siembra")) or date.today().isoformat()
+        plantas = max(1, _safe_int(it.get("plantas"), 1000))
+        if not variedad or cama <= 0:
+            continue
+        existe = (
+            db.query(CicloPiloto)
+            .filter(
+                CicloPiloto.sede_id == sede,
+                CicloPiloto.bloque == bloque,
+                CicloPiloto.cama == cama,
+                CicloPiloto.lado == lado,
+                CicloPiloto.estado == "Activo",
+            )
+            .first()
+        )
+        if existe is not None:
+            omitidos += 1
+            continue
+        db.add(CicloPiloto(
+            sede_id=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            variedad=variedad,
+            fecha_siembra=f_siembra,
+            numero_plantas=plantas,
+            densidad_siembra=87.0,
+            estado="Activo",
+            origen_captura="PLANO_OFICIAL",
+        ))
+        creados += 1
+
+    db.commit()
+    total_oficial = (
+        db.query(CicloPiloto)
+        .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
+        .count()
+    )
+    return {"ok": True, "creados": creados, "omitidos": omitidos, "total_oficial_activos": total_oficial}
+
+
 def eliminar_perdida_ciclo_movil(db: Session, ciclo_id: int, causal: str, sede_id: str = "CH") -> Optional[Dict[str, Any]]:
     from app.models.models import CicloPiloto, CicloPilotoPerdida
 
@@ -724,5 +842,62 @@ def eliminar_perdida_ciclo_movil(db: Session, ciclo_id: int, causal: str, sede_i
     ).delete()
     db.commit()
     return _serialize_ciclo_piloto(db, ciclo)
+
+
+def publicar_plano_piloto_a_movil(
+    db: Session,
+    items: list[Dict[str, Any]],
+    sede_id: str = "CH",
+) -> Dict[str, Any]:
+    """Publica las camas seleccionadas del Plano Oficial de Camas Piloto hacia ciclos_piloto para /movil."""
+    from app.models.models import CicloPiloto
+
+    sede = (sede_id or "CH").strip().upper()
+    creados = 0
+    omitidos = 0
+    for it in items or []:
+        bloque = _format_bloque(it.get("bloque"))
+        lado = str(it.get("lado") or "A").strip().upper()[:5] or "A"
+        cama = _safe_int(it.get("cama"), 0)
+        variedad = str(it.get("variedad") or "").strip()
+        f_siembra = _parse_date_str(it.get("fecha_siembra")) or date.today().isoformat()
+        plantas = max(1, _safe_int(it.get("plantas"), 1000))
+        if not variedad or cama <= 0:
+            continue
+        existe = (
+            db.query(CicloPiloto)
+            .filter(
+                CicloPiloto.sede_id == sede,
+                CicloPiloto.bloque == bloque,
+                CicloPiloto.cama == cama,
+                CicloPiloto.lado == lado,
+                CicloPiloto.estado == "Activo",
+            )
+            .first()
+        )
+        if existe is not None:
+            omitidos += 1
+            continue
+        db.add(CicloPiloto(
+            sede_id=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            variedad=variedad,
+            fecha_siembra=f_siembra,
+            numero_plantas=plantas,
+            densidad_siembra=87.0,
+            estado="Activo",
+            origen_captura="PLANO_OFICIAL",
+        ))
+        creados += 1
+
+    db.commit()
+    total_oficial = (
+        db.query(CicloPiloto)
+        .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
+        .count()
+    )
+    return {"ok": True, "creados": creados, "omitidos": omitidos, "total_oficial_activos": total_oficial}
 
 

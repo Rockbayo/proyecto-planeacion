@@ -81,6 +81,10 @@ import { ToastService } from '../../shared/toast/toast.service';
                   placeholder="Buscar Bloque, Cama o Variedad..."
                   [ngModel]="pilotoFiltroTexto()"
                   (ngModelChange)="pilotoFiltroTexto.set($event)" />
+                <select aria-label="Origen ciclos" [ngModel]="pilotoFiltroOrigen()" (ngModelChange)="cambiarOrigenPiloto($event)">
+                  <option value="PLANO_OFICIAL">Asignadas (Plano Oficial)</option>
+                  <option value="">Todas las camas</option>
+                </select>
                 <select aria-label="Estado ciclos" [ngModel]="pilotoFiltroEstado()" (ngModelChange)="cambiarEstadoPiloto($event)">
                   <option value="Activo">Activos</option>
                   <option value="Terminado">Terminados</option>
@@ -506,6 +510,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly pilotoVista = signal<'lista' | 'crear' | 'editar' | 'cortes' | 'perdidas'>('lista');
   readonly pilotoFiltroTexto = signal('');
   readonly pilotoFiltroEstado = signal<'Activo' | 'Terminado' | 'Todos'>('Activo');
+  readonly pilotoFiltroOrigen = signal<'PLANO_OFICIAL' | ''>('PLANO_OFICIAL');
   readonly cicloActivo = signal<any | null>(null);
   readonly confirmarAccion = signal<{ tipo: 'finalizar' | 'eliminar'; ciclo: any } | null>(null);
   readonly colConteosCama = signal<{ valdes: number; ramos: number; tallos: number; subtotal: number }[]>([]);
@@ -704,7 +709,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
 
   cargarCiclosPiloto(): void {
     if (!this.offlineQueue.online()) return;
-    this.api.getPilotoCiclos(this.pilotoFiltroEstado()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.api.getPilotoCiclos(this.pilotoFiltroEstado(), '', this.pilotoFiltroOrigen()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (r) => {
         if (r?.ciclos) {
           this.ciclosPiloto.set(r.ciclos);
@@ -726,6 +731,11 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       },
       error: () => {},
     });
+  }
+
+  cambiarOrigenPiloto(orig: 'PLANO_OFICIAL' | ''): void {
+    this.pilotoFiltroOrigen.set(orig);
+    this.cargarCiclosPiloto();
   }
 
   cambiarEstadoPiloto(est: 'Activo' | 'Terminado' | 'Todos'): void {
