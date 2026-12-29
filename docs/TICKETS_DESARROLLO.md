@@ -189,3 +189,27 @@ En `/cluster-regional`, el KPI/barra `Cumpl. Presupuesto & Plan` y la métrica `
 - [ ] `Cumpl. Presupuesto & Plan` y `PER 1 %` en `/cluster-regional` reflejan los datos reales de cada finca activa (consolidados desde las mismas fuentes que `/dashboard-sop` y `/precision-calibracion`).
 - [ ] Singularizar `"1 grupo · 1 flor padre"` cuando el conteo es `1`.
 - [ ] Mantener `gapPx === 12px` y `docHasVScroll === false`.
+
+---
+
+## `[UI-SHELL-02]` Banner de error global (`.global-err-banner`) estirado a media pantalla por `flex: 1`
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta (Regresión de UI-SHELL-01)`
+- **Archivo:** `frontend-angular/src/app/core/layout/apex-shell.component.ts`
+
+### Problema observado
+Cuando ocurre un error de conexión (`Error de conexión con el servidor S&OP. Reintenta en unos segundos.`), `.global-err-banner` se estira verticalmente ocupando media pantalla (~400px) y apila el texto y el botón `×` en columna.
+
+### Causa raíz técnica
+En `apex-shell.component.ts`, la regla de `UI-SHELL-01`:
+`.apex-canvas > *:not(router-outlet) { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }`
+está aplicando también a `<div class="global-err-banner" role="alert">`, hijo directo de `<main class="apex-canvas">`.
+
+### Solución esperada
+1. Excluir `.global-err-banner` de esa regla: `.apex-canvas > *:not(router-outlet):not(.global-err-banner)`.
+2. Asegurar en `.global-err-banner` que mantenga `flex: 0 0 auto; flex-direction: row; align-items: center; justify-content: space-between;`.
+
+### Criterios de aceptación
+- [ ] Al disparar un error de red/servidor, `.global-err-banner` se muestra como una barra compacta de una sola línea (~38–44px) arriba del módulo, con texto y botón `×` alineados horizontalmente.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
