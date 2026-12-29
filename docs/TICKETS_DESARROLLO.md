@@ -507,7 +507,7 @@ El módulo `/movil` actual (`Camas Piloto`) solo captura un conteo simple (`tall
 
 ## `[PIL-SYNC-01]` Selección Estadística Automática de Camas Piloto (Neyman + WAPE/Dispersión por Bloque) y Asignación Directa a `/movil` (`CH`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `api/routers/m01_m03_router.py` (`_generar_plano_camas_piloto`), `app/models/config_models.py`, `app/services/piloto_service.py`, `api/routers/campo_router.py`, `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts` y `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
 
@@ -532,3 +532,41 @@ El módulo `/movil` actual (`Camas Piloto`) solo captura un conteo simple (`tall
 - [ ] El Plano de Camas Piloto respeta estrictamente `piloto_max_camas_activas` y `piloto_max_camas_bloque`, priorizando por impacto `WAPE × Volumen` y dispersión histórica `(Variedad, Bloque)`.
 - [ ] Al publicar el plano (`POST /api/m02/plano-piloto/publicar`), las camas asignadas aparecen automáticamente en `/movil` (`Camas Piloto`) listas para captura operativa.
 - [ ] `pytest` (incluyendo pruebas nuevas para topes de capacidad, prioridad por bloque y publicación a `/movil`) en verde, `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+> **Hallazgo de Auditoría en vivo (2026-12-29):** Backend (`GET /api/m02/plano-piloto` → `24` camas en `4` bloques, máx `8`/bloque) y filtro en `/movil` (`Asignadas (Plano Oficial)`) funcionan correctamente. **Falta corregir en UI (`precision-calibracion.component.ts`):** dentro de `@else if (tab() === 'foco')` (`Foco de Camas Piloto (WAPE)`), no está renderizada la tarjeta/controles de **Plano de Camas Piloto** ni los botones visibles **"Previsualizar"**, **"Re-sortear"** y **"Publicar a `/movil`"** (`Publicar a /movil` quedó únicamente dentro del modal `@if (planoPreview() && planoPiloto())` en la línea `335`, sin botón visible para abrirlo). Agregar la tarjeta/barra de acciones de **Plano de Camas Piloto** en la pestaña `foco` manteniendo `gapPx === 12px` y `docHasVScroll === false`.
+
+
+---
+
+## `[PIL-AUTO-01]` Automatización Semanal del Plano Piloto (`-7 días` pre-cosecha), Auto-Cierre de Cupos, Semáforo Web y Login PIN (`/movil`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:** `api/routers/m01_m03_router.py`, `api/routers/campo_router.py`, `app/services/piloto_service.py`, `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts`, `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `frontend-angular/src/app/features/login/login.component.ts`
+
+### Problema observado
+1. Actualmente la publicación del Plano Oficial a `/movil` requiere clic manual cada semana y no filtra por ventana de cercanía a cosecha (`-7 días`), pudiendo asignar camas recién sembradas a las que aún les faltan varias semanas para abrir corte.
+2. Las camas piloto asignadas que ya completaron su cosecha siguen activas hasta que alguien las finalice manualmente, bloqueando los cupos (`24` camas) de las semanas siguientes.
+3. Falta un indicador en web de cumplimiento de captura de la muestra asignada y falta el acceso visual por **PIN numérico** en `/login` (el endpoint backend en `auth_router.py` ya existe).
+
+### Solución esperada
+1. **Ventana `-7 días` Pre-Cosecha (y Desbotone) en `_generar_plano_camas_piloto`:**
+   - Priorizar/filtrar candidatas que estén entrando a su ventana operativa: `fecha_inicio_produccion_est - 7 días <= hoy` (para capturar a tiempo incluso si el lote se adelanta) o en ventana de desbotone (`fecha_desbotone_est - 7 días <= hoy`), clasificando la etapa (`POR_DESBOTONAR` / `PRE_COSECHA`).
+   - Si no hubiera suficientes candidatas en `-7 días` para cubrir el cupo configurado, completar ordenadamente con las más próximas a corte.
+2. **Trigger Automático Semanal (Cero Clics):**
+   - Auto-publicación idempotente por semana ISO: al consultar `GET /api/campo/piloto/ciclos?origen=PLANO_OFICIAL` (cuando el operario abre `/movil`), al cargar siembras o mediante verificación semanal en el servidor, si la semana ISO actual aún no tiene plano oficial publicado, ejecutar automáticamente `publicar_plano_piloto_a_movil` respetando los topes (`24` / `8` por bloque).
+   - Mantener el botón manual **"Publicar a `/movil`"** para forzar actualización inmediata si el planner re-sortea.
+3. **Auto-Cierre Inteligente y Reemplazo:**
+   - En `piloto_service.py`, cerrar automáticamente (`estado = 'Terminado'`) ciclos `PLANO_OFICIAL` que ya superaron su ventana máxima post-inicio (ej. `>= 28 días` desde `fecha_inicio_produccion` o ciclos cuya siembra fue erradicada) para liberar cupo real de las `24` camas activas.
+4. **Semáforo de Cumplimiento en Web (`/precision-calibracion`):**
+   - Mostrar en la tarjeta **Plano de Camas Piloto** el avance real de captura de la muestra vigente (ej. `Capturadas: X / 24 (Y%)`) con detalle de cuántas tienen Desbotone, Inicio o Cortes registrados.
+5. **Acceso Rápido por PIN en `/login` y Filtro de Etapa en `/movil`:**
+   - En `login.component.ts`, agregar modo/pestaña **"Ingreso Operario (PIN)"** conectada al endpoint de PIN existente en `auth_router.py`.
+   - En `movil-campo.component.ts`, mostrar la etiqueta de etapa (`Pre-Cosecha` / `Desbotone`) y soporte para abrir directamente una cama al escanear su QR (`BLOQUE|CAMA`).
+
+### Criterios de aceptación
+- [ ] Al abrir `/movil` en una semana ISO sin plano publicado, el backend publica automáticamente el plano vigente (`<= 24` camas, `<= 8`/bloque) priorizando camas a `-7 días` de inicio de producción.
+- [ ] Ciclos `PLANO_OFICIAL` vencidos (`>= 28 días` post-inicio o erradicados) se cierran automáticamente liberando cupos.
+- [ ] `/precision-calibracion` muestra el semáforo de cumplimiento (`X / 24`) sin romper `gapPx === 12px` ni `docHasVScroll === false`.
+- [ ] `/login` incluye acceso visual con **Usuario + PIN** funcional para operarios.
+- [ ] `pytest` en verde (con pruebas para auto-publicación semanal, ventana `-7 días` y auto-cierre), `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
