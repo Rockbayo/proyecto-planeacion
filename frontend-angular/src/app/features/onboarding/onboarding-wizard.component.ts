@@ -446,10 +446,10 @@ const PLANTILLA_SLOTS: PlantillaSlot[] = [
       font-size: 11.5px; font-weight: 700; background: var(--bg-surface); border: 1px solid var(--border-strong);
     }
     .step-txt { display: flex; flex-direction: column; min-width: 0; strong { font-size: 12.5px; } small { font-size: 11px; color: var(--text-muted); } }
-    .onb-loading { display: flex; justify-content: center; padding: 36px; }
-    .onb-wrap, .onb-body, .sub-panel, .temp-box, .fld { display: flex; flex-direction: column; }
-    .onb-wrap, .onb-body { flex: 1 1 0%; min-height: 0; }
-    .onb-wrap { gap: 12px; }
+    :host, .onb-page, .onb-body, .sub-panel, .temp-box, .fld { display: flex; flex-direction: column; }
+    :host, .onb-page, .onb-body { flex: 1 1 0%; min-height: 0; }
+    .onb-header-card { flex-shrink: 0; }
+    .onb-page { gap: 12px; }
     .onb-body { gap: 16px; overflow: auto; }
     .onb-actions { margin-top: auto; flex-shrink: 0; }
     .onb-sec-head {

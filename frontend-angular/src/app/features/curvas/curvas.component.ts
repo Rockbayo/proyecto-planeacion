@@ -523,7 +523,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
       display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
     }
     .full-card {
-      min-height: clamp(260px, 40dvh, 520px);
+      flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column;
       @media (max-width: 960px) { height: auto; max-height: 70vh; }
     }
     .scroll-body {

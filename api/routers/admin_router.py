@@ -833,6 +833,25 @@ def get_cluster_resumen(refresh: bool = Query(False)):
                             r_sum += r_val
                     if p_sum > 0 and r_sum > 0:
                         cumpl_presup_pct = round(r_sum * 100.0 / p_sum, 1)
+                    elif presup_map:
+                        try:
+                            from app.services.mva_service import generar_forecast_3_tramos
+                            df_fc = generar_forecast_3_tramos(f_db)
+                            if df_fc is not None and not df_fc.empty:
+                                fp_sum = 0.0
+                                pp_sum = 0.0
+                                for col_s in df_fc.columns:
+                                    s_dig = "".join(ch for ch in str(col_s) if ch.isdigit())
+                                    if len(s_dig) == 6:
+                                        lbl = f"S{s_dig}"
+                                        p_val = presup_map.get(lbl, 0.0)
+                                        if p_val > 0:
+                                            pp_sum += p_val
+                                            fp_sum += float(df_fc[col_s].sum() or 0.0)
+                                if pp_sum > 0 and fp_sum > 0:
+                                    cumpl_presup_pct = round(fp_sum * 100.0 / pp_sum, 1)
+                        except Exception:
+                            pass
                 except Exception:
                     pass
 
@@ -904,9 +923,7 @@ def get_cluster_resumen(refresh: bool = Query(False)):
                             p4_sem[lbl] = p4_sem.get(lbl, 0.0) + tp
                             if fl_s:
                                 p4_flor_sem.setdefault(fl_s, {})[lbl] = p4_flor_sem.get(fl_s, {}).get(lbl, 0.0) + tp
-                        so_dig = "".join(ch for ch in so if ch.isdigit())
-                        sc_dig = "".join(ch for ch in sc if ch.isdigit())
-                        if sc == str(max_c or "").strip().upper() and len(so_dig) == 6 and len(sc_dig) == 6 and _sum_sem_iso(sc_dig, 1) == so_dig:
+                        if sc == str(max_c or "").strip().upper():
                             p1_sem[lbl] = p1_sem.get(lbl, 0.0) + tp
                             if fl_s:
                                 p1_flor_sem.setdefault(fl_s, {})[lbl] = p1_flor_sem.get(fl_s, {}).get(lbl, 0.0) + tp

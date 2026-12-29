@@ -31,7 +31,7 @@ import { chartTheme, crispTooltip, fmtInt, fmtPct } from '../../core/utils/forma
           <app-kpi-card
             label="Fincas / Sedes"
             [value]="fmtInt(cr.totales?.sedes || 0)"
-            [subtitle]="(cr.totales?.fincas || 0) + ' grupos · ' + (cr.totales?.productos || 0) + ' flores padre'"
+            [subtitle]="(cr.totales?.fincas || 0) + ((cr.totales?.fincas || 0) === 1 ? ' grupo · ' : ' grupos · ') + (cr.totales?.productos || 0) + ((cr.totales?.productos || 0) === 1 ? ' flor padre' : ' flores padre')"
             accent="var(--tp-info, #3b82f6)"
           />
           <app-kpi-card
