@@ -527,6 +527,19 @@ def listar_ciclos_piloto_movil(
     }
 
 
+def _validar_fechas_ciclo_piloto(
+    fecha_siembra: str,
+    fecha_desbotone: Optional[str],
+    fecha_inicio: Optional[str],
+) -> None:
+    if fecha_desbotone and fecha_desbotone < fecha_siembra:
+        raise ValueError("La fecha de desbotone no puede ser anterior a la fecha de siembra.")
+    if fecha_inicio and fecha_inicio < fecha_siembra:
+        raise ValueError("La fecha de inicio de producción no puede ser anterior a la fecha de siembra.")
+    if fecha_desbotone and fecha_inicio and fecha_inicio < fecha_desbotone:
+        raise ValueError("La fecha de inicio de producción no puede ser anterior a la fecha de desbotone.")
+
+
 def crear_ciclo_piloto_movil(db: Session, payload: Dict[str, Any], sede_id: str = "CH") -> Dict[str, Any]:
     from app.models.models import CicloPiloto
 
@@ -546,6 +559,7 @@ def crear_ciclo_piloto_movil(db: Session, payload: Dict[str, Any], sede_id: str 
 
     f_desb = _parse_date_str(payload.get("fecha_desbotone"))
     f_ini = _parse_date_str(payload.get("fecha_inicio_produccion"))
+    _validar_fechas_ciclo_piloto(fecha_siembra, f_desb, f_ini)
     d_desb = None
     d_ini = None
     dt_s = datetime.strptime(fecha_siembra, "%Y-%m-%d").date()
@@ -605,6 +619,7 @@ def editar_ciclo_piloto_movil(db: Session, ciclo_id: int, payload: Dict[str, Any
     if "fecha_inicio_produccion" in payload:
         ciclo.fecha_inicio_produccion = _parse_date_str(payload["fecha_inicio_produccion"])
 
+    _validar_fechas_ciclo_piloto(ciclo.fecha_siembra, ciclo.fecha_desbotone, ciclo.fecha_inicio_produccion)
     dt_s = datetime.strptime(ciclo.fecha_siembra, "%Y-%m-%d").date()
     ciclo.dias_a_desbotone = (datetime.strptime(ciclo.fecha_desbotone, "%Y-%m-%d").date() - dt_s).days if ciclo.fecha_desbotone else None
     ciclo.dias_a_inicio_corte = (datetime.strptime(ciclo.fecha_inicio_produccion, "%Y-%m-%d").date() - dt_s).days if ciclo.fecha_inicio_produccion else None

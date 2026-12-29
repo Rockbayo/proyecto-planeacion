@@ -73,7 +73,12 @@ def test_movil_piloto_ciclo_completo_cortes_perdidas_y_pin(tmp_path: Path):
             assert ciclo["densidad_siembra"] == 87.0
             assert ciclo["estado"] == "Activo"
 
-            # 3. Editar fechas fenológicas (Desbotone e Inicio Producción)
+            # 3. Editar fechas fenológicas (Desbotone e Inicio Producción) + validar Poka-Yoke fechas imposibles
+            r_bad1 = client.patch(f"/api/campo/piloto/ciclos/{cid}", json={"fecha_desbotone": "2026-08-20"}, headers=hdr)
+            assert r_bad1.status_code == 400
+            r_bad2 = client.patch(f"/api/campo/piloto/ciclos/{cid}", json={"fecha_inicio_produccion": "2026-08-25"}, headers=hdr)
+            assert r_bad2.status_code == 400
+
             r_ed = client.patch(f"/api/campo/piloto/ciclos/{cid}", json={
                 "fecha_desbotone": "2026-10-15",
                 "fecha_inicio_produccion": "2026-11-10",
@@ -81,6 +86,9 @@ def test_movil_piloto_ciclo_completo_cortes_perdidas_y_pin(tmp_path: Path):
             assert r_ed.status_code == 200, r_ed.text
             assert r_ed.json()["ciclo"]["fecha_desbotone"] == "2026-10-15"
             assert r_ed.json()["ciclo"]["fecha_inicio_produccion"] == "2026-11-10"
+
+            r_bad3 = client.patch(f"/api/campo/piloto/ciclos/{cid}", json={"fecha_inicio_produccion": "2026-10-10"}, headers=hdr)
+            assert r_bad3.status_code == 400
 
             # 4. Registrar Corte 1 con Baldes * Ramos * Tallos y bloquear duplicado
             r_c1 = client.post(f"/api/campo/piloto/ciclos/{cid}/cortes", json={

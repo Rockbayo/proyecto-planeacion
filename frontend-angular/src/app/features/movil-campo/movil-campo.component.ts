@@ -40,7 +40,7 @@ import { ToastService } from '../../shared/toast/toast.service';
             class="apex-btn primary"
             [disabled]="!offlineQueue.online() || offlineQueue.syncing()"
             (click)="sincronizarPendientes()">
-            {{ offlineQueue.syncing() ? 'Sincronizando...' : 'Sincronizar' }}
+            {{ offlineQueue.syncing() ? 'Sincronizando...' : 'Sincronizar ahora' }}
           </button>
         </div>
       }
@@ -108,6 +108,9 @@ import { ToastService } from '../../shared/toast/toast.service';
                       <div class="mv-ciclo-top">
                         <strong>B{{ c.bloque }} · C{{ c.cama }} · Lado {{ c.lado }} — {{ c.variedad }}</strong>
                         <div class="mv-head-actions">
+                          @if (borradorResumen(c.id); as br) {
+                            <app-status-badge [label]="'Borrador C' + br.numero_corte + ' · ' + fmtInt(br.total) + ' tallos'" status="warning" />
+                          }
                           <app-status-badge [label]="etapaCiclo(c).label" [status]="etapaCiclo(c).status" />
                           <app-status-badge [label]="c.origen_captura === 'PLANO_OFICIAL' ? 'Oficial' : c.estado" [status]="c.estado === 'Activo' ? 'optimal' : 'neutral'" />
                         </div>
@@ -391,11 +394,29 @@ import { ToastService } from '../../shared/toast/toast.service';
                 ? '¿Marcar como Terminado el ciclo B' + conf.ciclo.bloque + '-C' + conf.ciclo.cama + ' (' + conf.ciclo.variedad + ') e integrarlo a Curvas Históricas?'
                 : '¿Eliminar el ciclo B' + conf.ciclo.bloque + '-C' + conf.ciclo.cama + ' junto con todos sus cortes y pérdidas?' }}
             </p>
+            @if (conf.tipo === 'finalizar' && borradorResumen(conf.ciclo.id); as br) {
+              <p class="mv-warn-txt">
+                Advertencia: esta cama tiene un borrador pendiente (Corte {{ br.numero_corte }} · {{ fmtInt(br.total) }} tallos) sin guardar. Si finalizas ahora, ese borrador no se incluirá.
+              </p>
+            }
             <div class="mv-head-actions" style="justify-content: flex-end;">
               <button type="button" class="apex-btn" (click)="confirmarAccion.set(null)">Cancelar</button>
               <button type="button" class="apex-btn" [class.primary]="conf.tipo === 'finalizar'" [class.mv-btn-danger]="conf.tipo === 'eliminar'" [disabled]="saving()" (click)="ejecutarConfirmacionCiclo()">
                 Confirmar
               </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (confirmarExtremo(); as ext) {
+        <div class="mv-modal-bg" (click)="confirmarExtremo.set(null)">
+          <div class="apex-card mv-modal-card" (click)="$event.stopPropagation()">
+            <h3>Confirmar valor atípico</h3>
+            <p>{{ ext.mensaje }}</p>
+            <div class="mv-head-actions" style="justify-content: flex-end;">
+              <button type="button" class="apex-btn" (click)="confirmarExtremo.set(null)">Revisar</button>
+              <button type="button" class="apex-btn primary" (click)="ejecutarConfirmacionExtrema()">Sí, continuar</button>
             </div>
           </div>
         </div>
@@ -433,14 +454,12 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-width: 0; width: 100%; box-sizing: border-box; flex: 1 1 0%; min-height: 0; overflow-y: auto; }
     .mv-card.mv-card-fixed { overflow: hidden; }
     .mv-card-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; h3 { margin: 0; font-size: 14px; min-width: 0; overflow-wrap: anywhere; } }
-    .mv-qr-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; input { flex: 1 1 140px; min-width: 0; width: 100%; height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 12.5px; box-sizing: border-box; } }
+    .mv-qr-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; input { flex: 1 1 140px; width: 100%; font-size: 12.5px; } }
     .mv-video { width: 100%; max-height: 220px; border-radius: 8px; background: var(--bg-subtle); object-fit: cover; }
     .mv-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .mv-span2 { grid-column: 1 / -1; }
-    .mv-fld {
-      display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--text-secondary);
-      input, select { width: 100%; min-width: 0; box-sizing: border-box; height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); font-size: 13px; }
-    }
+    .mv-fld { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--text-secondary); input, select { width: 100%; font-size: 13px; } }
+    .mv-qr-row input, .mv-fld input, .mv-fld select { min-width: 0; box-sizing: border-box; height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); }
     .mv-submit { height: 42px; font-size: 13.5px; font-weight: 700; width: 100%; }
     .mv-mipe-filters {
       flex-shrink: 0;
@@ -462,7 +481,7 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-sub-hist { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11.5px; padding-top: 6px; }
     .mv-pill { padding: 2px 7px; border-radius: 999px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 11px; }
     .mv-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop, rgba(0,0,0,0.45)); display: grid; place-items: center; padding: 16px; }
-    .mv-modal-card { width: min(420px, 94vw); display: flex; flex-direction: column; gap: 10px; padding: 16px; h3, p { margin: 0; } p { font-size: 12.5px; color: var(--text-secondary); } }
+    .mv-modal-card { width: min(420px, 94vw); display: flex; flex-direction: column; gap: 10px; padding: 16px; h3, p { margin: 0; } p { font-size: 12.5px; color: var(--text-secondary); } .mv-warn-txt { color: var(--tp-state-warn, #d97706); font-weight: 600; } }
     .mv-order {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       padding: 10px; border-radius: 8px; border: 1px solid var(--border-subtle); background: var(--bg-surface);
@@ -516,7 +535,9 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly pilotoFiltroOrigen = signal<'PLANO_OFICIAL' | ''>('PLANO_OFICIAL');
   readonly cicloActivo = signal<any | null>(null);
   readonly confirmarAccion = signal<{ tipo: 'finalizar' | 'eliminar'; ciclo: any } | null>(null);
+  readonly confirmarExtremo = signal<{ mensaje: string; accion: () => void } | null>(null);
   readonly colConteosCama = signal<{ valdes: number; ramos: number; tallos: number; subtotal: number }[]>([]);
+  readonly borradoresCorte = signal<Record<number, { numero_corte: number; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }>>(this.readBorradores());
   readonly ordenesProgramadas = signal<any[]>([]);
 
   readonly ciclosPilotoFiltrados = computed(() => {
@@ -780,11 +801,52 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     this.pilotoVista.set('editar');
   }
 
+  private readBorradores(): Record<number, { numero_corte: number; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }> {
+    try {
+      const raw = localStorage.getItem('terraplan_piloto_borradores_corte');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private saveBorrador(cicloId: number, numeroCorte: number, conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[]): void {
+    const next = { ...this.borradoresCorte() };
+    if (!conteos.length) {
+      delete next[cicloId];
+    } else {
+      next[cicloId] = { numero_corte: numeroCorte, conteos };
+    }
+    this.borradoresCorte.set(next);
+    try {
+      localStorage.setItem('terraplan_piloto_borradores_corte', JSON.stringify(next));
+    } catch {}
+  }
+
+  borradorResumen(cicloId: number): { numero_corte: number; total: number } | null {
+    const b = this.borradoresCorte()[cicloId];
+    if (!b || !b.conteos?.length) return null;
+    const total = b.conteos.reduce((acc, r) => acc + Number(r.subtotal || 0), 0);
+    return { numero_corte: b.numero_corte, total };
+  }
+
+  ejecutarConfirmacionExtrema(): void {
+    const ext = this.confirmarExtremo();
+    this.confirmarExtremo.set(null);
+    if (ext) ext.accion();
+  }
+
   abrirCortesCiclo(c: any): void {
     this.cicloActivo.set(c);
-    this.colConteosCama.set([]);
+    const saved = this.borradoresCorte()[c.id];
     const disp = this.cortesDisponibles();
-    this.corteNumero = disp[0] || 1;
+    if (saved && saved.conteos?.length) {
+      this.colConteosCama.set([...saved.conteos]);
+      this.corteNumero = disp.includes(saved.numero_corte) ? saved.numero_corte : (disp[0] || saved.numero_corte || 1);
+    } else {
+      this.colConteosCama.set([]);
+      this.corteNumero = disp[0] || 1;
+    }
     this.pilotoVista.set('cortes');
   }
 
@@ -799,6 +861,21 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   guardarCicloPiloto(): void {
     if (!this.cicloForm.variedad.trim() || !this.cicloForm.cama || !this.cicloForm.numero_plantas) {
       this.toast.error('Completa Bloque, Cama, Variedad y Plantas');
+      return;
+    }
+    const fs = this.cicloForm.fecha_siembra;
+    const fd = this.cicloForm.fecha_desbotone;
+    const fi = this.cicloForm.fecha_inicio_produccion;
+    if (fd && fs && fd < fs) {
+      this.toast.error('La fecha de desbotone no puede ser anterior a la fecha de siembra.');
+      return;
+    }
+    if (fi && fs && fi < fs) {
+      this.toast.error('La fecha de inicio de producción no puede ser anterior a la fecha de siembra.');
+      return;
+    }
+    if (fi && fd && fi < fd) {
+      this.toast.error('La fecha de inicio de producción no puede ser anterior a la fecha de desbotone.');
       return;
     }
     const isCreate = this.pilotoVista() === 'crear';
@@ -860,23 +937,47 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   }
 
   agregarConteoCorte(): void {
-    const v = Math.max(0, Number(this.conteoInput.valdes) || 0);
-    const r = Math.max(0, Number(this.conteoInput.ramos) || 0);
-    const t = Math.max(0, Number(this.conteoInput.tallos) || 0);
-    if (v <= 0 || r <= 0 || t <= 0) {
-      this.toast.error('Baldes, ramos y tallos deben ser mayores a 0');
+    const v = Number(this.conteoInput.valdes);
+    const r = Number(this.conteoInput.ramos);
+    const t = Number(this.conteoInput.tallos);
+    if (!Number.isInteger(v) || !Number.isInteger(r) || !Number.isInteger(t) || v <= 0 || r <= 0 || t <= 0) {
+      this.toast.error('Baldes, ramos y tallos deben ser enteros positivos (> 0)');
       return;
     }
-    this.colConteosCama.update(arr => [...arr, { valdes: v, ramos: r, tallos: t, subtotal: v * r * t }]);
+    const addRow = () => {
+      const next = [...this.colConteosCama(), { valdes: v, ramos: r, tallos: t, subtotal: v * r * t }];
+      this.colConteosCama.set(next);
+      const ca = this.cicloActivo();
+      if (ca) this.saveBorrador(ca.id, Number(this.corteNumero), next);
+    };
+    if (v > 50 || r > 50 || t > 100) {
+      this.confirmarExtremo.set({
+        mensaje: `Conteo inusual (${v} baldes × ${r} ramos × ${t} tallos = ${this.fmtInt(v * r * t)} tallos). ¿Confirmas que es correcto?`,
+        accion: addRow,
+      });
+      return;
+    }
+    addRow();
   }
 
   quitarConteoCorte(idx: number): void {
-    this.colConteosCama.update(arr => arr.filter((_, i) => i !== idx));
+    const next = this.colConteosCama().filter((_, i) => i !== idx);
+    this.colConteosCama.set(next);
+    const ca = this.cicloActivo();
+    if (ca) this.saveBorrador(ca.id, Number(this.corteNumero), next);
   }
 
-  guardarCorteCiclo(): void {
+  guardarCorteCiclo(confirmado = false): void {
     const ca = this.cicloActivo();
     if (!ca || this.totalConteos() <= 0) return;
+    const plantas = Number(ca.numero_plantas || 0);
+    if (!confirmado && plantas > 0 && this.totalConteos() > 2 * plantas) {
+      this.confirmarExtremo.set({
+        mensaje: `El corte (${this.fmtInt(this.totalConteos())} tallos) supera 2× las plantas de la cama (${this.fmtInt(plantas)}). ¿Deseas guardarlo?`,
+        accion: () => this.guardarCorteCiclo(true),
+      });
+      return;
+    }
     const payload = {
       ciclo_id: ca.id,
       numero_corte: Number(this.corteNumero),
@@ -886,6 +987,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     if (!this.offlineQueue.online()) {
       this.offlineQueue.enqueue(payload, 'piloto_corte');
       this.colConteosCama.set([]);
+      this.saveBorrador(ca.id, Number(this.corteNumero), []);
       this.toast.success('Sin red: corte encolado offline.');
       this.pilotoVista.set('lista');
       return;
@@ -895,6 +997,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       next: (r) => {
         this.saving.set(false);
         this.colConteosCama.set([]);
+        this.saveBorrador(ca.id, Number(this.corteNumero), []);
         if (r?.ciclo) this.cicloActivo.set(r.ciclo);
         this.toast.success(`Corte ${this.corteNumero} guardado`);
         const disp = this.cortesDisponibles();
@@ -908,16 +1011,25 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     });
   }
 
-  guardarPerdidaCiclo(): void {
+  guardarPerdidaCiclo(confirmado = false): void {
     const ca = this.cicloActivo();
-    if (!ca || !this.perdidaForm.causal || (Number(this.perdidaForm.cantidad) || 0) <= 0) {
-      this.toast.error('Selecciona causa y cantidad (> 0)');
+    const cant = Number(this.perdidaForm.cantidad);
+    if (!ca || !this.perdidaForm.causal || !Number.isInteger(cant) || cant <= 0) {
+      this.toast.error('Selecciona causa y cantidad entera positiva (> 0)');
+      return;
+    }
+    const plantas = Number(ca.numero_plantas || 0);
+    if (!confirmado && plantas > 0 && cant > plantas) {
+      this.confirmarExtremo.set({
+        mensaje: `La pérdida (${this.fmtInt(cant)} tallos) supera las plantas de la cama (${this.fmtInt(plantas)}). ¿Confirmas?`,
+        accion: () => this.guardarPerdidaCiclo(true),
+      });
       return;
     }
     const payload = {
       ciclo_id: ca.id,
       causal: this.perdidaForm.causal,
-      cantidad: Number(this.perdidaForm.cantidad),
+      cantidad: cant,
     };
     if (!this.offlineQueue.online()) {
       this.offlineQueue.enqueue(payload, 'piloto_perdida');
