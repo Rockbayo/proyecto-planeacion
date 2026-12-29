@@ -641,7 +641,7 @@ En `Editar Ciclo` de `/movil` (`movil-campo.component.ts`), cuando una cama prov
 
 ## `[MOV-UX-04]` Alinear Tarjetas de `/movil` (Sin Espacios Vacíos) y Limpiar Badge `"Con novedad"` al Vaciar Observaciones
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `app/services/piloto_service.py`
 
