@@ -720,7 +720,7 @@ En `_generar_plano_camas_piloto` (`api/routers/m01_m03_router.py` líneas `1026-
 
 ## `[RP-SYNC-02]` Sincronización del Cierre de Crisantemo (`CH`) y `/movil` hacia `deploy/regional-planning` + Compilación `.apk` Android (Paso 3)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Rama destino:** `deploy/regional-planning` (desde `staging/terraplan`)
 - **Referencia de marca:** `docs/FLUJO_RAMAS_Y_MARCA.md` y `docs/ANDROID_APK_BUILD.md`
