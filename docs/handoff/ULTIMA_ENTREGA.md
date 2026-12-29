@@ -1,41 +1,34 @@
-# Informe de Entrega — Tickets `INT-SHELL-01`, `USR-UI-01`, `USR-RBAC-01`, `ONB-UX-01` y `PILOTO-UNIF-01`
+# Informe de Entrega — Corrección `INT-SHELL-01`, `USR-RBAC-01` y Nuevo Ticket `REG-DAT-01`
 
 - **Rama:** `feat/terraplan-premium`
-- **Commit de implementación:** `0ca7b98`
-- **Alcance:** Resolución integral de los 5 tickets abiertos de `docs/TICKETS_DESARROLLO.md`.
+- **Commits locales:** `0ca7b98` (`USR-UI-01`, `USR-RBAC-01`, `ONB-UX-01`, `PILOTO-UNIF-01`) y `3f12f8c` (`INT-SHELL-01` y `REG-DAT-01`)
+- **Alcance:** Corrección de rechazos de auditoría en `INT-SHELL-01` (`/onboarding` Paso 1 y `/curvas` Tab 1), `USR-RBAC-01` y ejecución completa de `REG-DAT-01` (`/cluster-regional`).
 
 ---
 
 ## 1. Resumen de Cambios Implementados
 
-1. **`[INT-SHELL-01]` Margen inferior uniforme (`12px`) en Inteligencia & Maestros:**
-   - `precision-calibracion.component.ts` (Tab 3 `Auditoría PER 4 / PER 1`): añadidas `.per-card` y `.per-tbl-wrap` con `flex: 1 1 0%; min-height: 0;`.
-   - `onboarding-wizard.component.ts` (Paso 1 `Identidad & Clima`): `.onb-wrap` y `.onb-body` con `flex: 1 1 0%; min-height: 0;` y `.onb-actions { margin-top: auto; }` (respetando presupuesto SCSS `≤ 5.00 kB`).
-   - `curvas.component.ts` (Tab 1 `Análisis por Flor y Periodo`): `.curvas-flex > .apex-grid-2 { flex: 1 1 0%; min-height: 0; align-items: stretch; }` y `.auto-card { display: flex; flex-direction: column; min-height: 0; }`.
-2. **`[USR-UI-01]` Ícono SVG `"activity"` en `/usuarios`:**
-   - `kpi-card.component.ts`: agregado `@case ('activity')` con ícono SVG válido en reemplazo del texto literal `"activity"`.
-3. **`[USR-RBAC-01]` Sincronización de módulos y nombres en matriz RBAC:**
-   - `app/core/auth.py`, `apex-shell.component.ts`, `app.routes.ts` y `usuarios.component.ts`: unificados los 18 módulos web (+ 4 submódulos móviles) con nombres exactos del menú (`Vista Regional`, `Simulador de Escenarios`, `Siembras & Poscosecha`, `Aspersión & MIPE`, `Mano de Obra (MO)`, `Alta de Nueva Finca`, `Precisión & Calibración`, `Pedidos de Material`, `Plan Maestro & Mezclas`, `Parámetros de Finca`).
-4. **`[ONB-UX-01]` Botones en español y precarga DIVIPOLA en `/onboarding`:**
-   - Paso 3: `<input type="file" hidden>` + botón `↑ Seleccionar Excel (.xlsx)` en español.
-   - Paso 1: `precargarDivipolaSede()` resuelve Departamento y Municipio DIVIPOLA desde `municipio_ciudad` o coordenadas (`latitud`, `longitud`).
-5. **`[PILOTO-UNIF-01]` Unificación de Camas Piloto en `Siembras & Poscosecha`:**
-   - `plano-poscosecha.component.ts`: nueva pestaña `Camas Piloto (Sorteo WAPE)` con filtro por bloque, checkboxes `Vigilancia`/`Estables`, `Re-sortear` (`seedOffset`) e `Imprimir QR Piloto`.
-   - `precision-calibracion.component.ts`: Tab 2 (`Foco de Camas Piloto (WAPE)`) deja exclusivamente la tabla analítica `Foco de Camas Piloto por Variedad` ocupando el ancho completo (`1fr`).
+1. **`[INT-SHELL-01]` Propagación Flex Global sin ViewEncapsulation (`styles.scss`, `apex-shell.component.ts`, `onboarding-wizard.component.ts`, `curvas.component.ts`):**
+   - Movida la regla `@media (min-width: 1120px) { .apex-canvas > *:not(router-outlet) { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; } }` a `styles.scss` para que aplique a todos los `:host` de rutas sin bloqueo por `ViewEncapsulation.Emulated`.
+   - En `onboarding-wizard.component.ts`: corregido selector `.onb-page` (antes `.onb-wrap`) + `:host` + `.onb-header-card { flex-shrink: 0; }` + `.onb-actions { margin-top: auto; }`.
+   - En `curvas.component.ts`: eliminada restricción `min-height: clamp(260px, 40dvh, 520px)` en `.full-card` desktop, reemplazada por `flex: 1 1 0%; min-height: 0;`.
+2. **`[REG-DAT-01]` Datos reales en `/cluster-regional` (`api/routers/admin_router.py`, `cluster-regional.component.ts`):**
+   - `cumplimiento_presupuesto_pct`: cuando `PresupuestoProduccion` y `recepcion_diaria_poscosecha` no se traslapan en semanas (ej. `202701–202752` vs `202514–202650`), se calcula frente a la proyección de oferta `generar_forecast_3_tramos(f_db)` (igual que `/dashboard-sop`: `100.2%` en `CH`).
+   - `per1_cumplimiento_pct`: alineado con `obtener_auditoria_per_banda` usando `MAX(semana_corte)` conciliado contra `recepcion_diaria_poscosecha` (`97.7%` en `CH`).
+   - `cluster-regional.component.ts`: singularización `"1 grupo · 1 flor padre"` cuando el conteo es `1`.
+3. **`[USR-RBAC-01]` (`app/core/auth.py`, `usuarios.component.ts`, `apex-shell.component.ts`, `app.routes.ts`):**
+   - Matriz RBAC sincronizada con los 22 módulos y nombres exactos de `NAV_DOMAINS` (incluidos en `0ca7b98`).
 
 ---
 
-## 2. Archivos Modificados
+## 2. Archivos Modificados (`3f12f8c`)
 
-- `app/core/auth.py`
-- `frontend-angular/src/app/app.routes.ts`
+- `api/routers/admin_router.py`
+- `frontend-angular/src/styles.scss`
 - `frontend-angular/src/app/core/layout/apex-shell.component.ts`
-- `frontend-angular/src/app/shared/kpi-card/kpi-card.component.ts`
-- `frontend-angular/src/app/features/usuarios/usuarios.component.ts`
-- `frontend-angular/src/app/features/onboarding/onboarding-wizard.component.ts`
+- `frontend-angular/src/app/features/cluster-regional/cluster-regional.component.ts`
 - `frontend-angular/src/app/features/curvas/curvas.component.ts`
-- `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts`
-- `frontend-angular/src/app/features/plano-poscosecha/plano-poscosecha.component.ts`
+- `frontend-angular/src/app/features/onboarding/onboarding-wizard.component.ts`
 
 ---
 
@@ -45,13 +38,12 @@
 |---|---|---|
 | Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**) |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Pruebas RBAC | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_rbac_movil_apk.py -q` | **4 passed** in `11.56s` |
+| Pruebas Backend | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_multifinca_isolation.py tests/test_rbac_movil_apk.py -q` | **14 passed** in `11.04s` |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
-1. `INT-SHELL-01`: `gapPx === 12px` en `/precision-calibracion` Tab 3, `/onboarding` Paso 1 y `/curvas` Tab 1.
-2. `USR-UI-01` & `USR-RBAC-01`: ícono SVG en `Eventos de Auditoría` y matriz RBAC completa sincronizada con `NAV_DOMAINS`.
-3. `ONB-UX-01`: botones en español en Paso 3 y precarga de Departamento/Municipio en Paso 1 (`CH`).
-4. `PILOTO-UNIF-01`: sorteo WAPE + QR unificados en `Siembras & Poscosecha`, y vista analítica limpia a ancho completo en `Precisión & Calibración`.
+1. **`REG-DAT-01` (`/cluster-regional`):** Verificar `Cumpl. Presupuesto & Plan` (`100,2%`), `PER 1 %` (`97,7%`) y singularización `"1 grupo · 1 flor padre"`.
+2. **`INT-SHELL-01`:** Confirmar `gapPx === 12px` y `docHasVScroll === false` en `/onboarding` Paso 1, `/curvas` Tab 1 y `/precision-calibracion` Tab 3.
+3. **`USR-RBAC-01`:** Confirmar la lista completa de módulos con nombres exactos del menú en `Usuarios & Roles`.
