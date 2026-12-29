@@ -501,3 +501,34 @@ El módulo `/movil` actual (`Camas Piloto`) solo captura un conteo simple (`tall
 - [ ] Al finalizar o actualizar fechas/cortes de un ciclo piloto, `historico_curvas` / `ciclos_piloto` refleja la actualización para calibración fenológica y WAPE de `CH`.
 - [ ] Funciona en cola offline y sincroniza al reconectar (`offline-campo-queue.service.ts`).
 - [ ] `pytest` completo para campo/móvil/pilotos en verde, `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** (y `npx cap sync android` exitoso).
+
+
+---
+
+## `[PIL-SYNC-01]` Selección Estadística Automática de Camas Piloto (Neyman + WAPE/Dispersión por Bloque) y Asignación Directa a `/movil` (`CH`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:** `api/routers/m01_m03_router.py` (`_generar_plano_camas_piloto`), `app/models/config_models.py`, `app/services/piloto_service.py`, `api/routers/campo_router.py`, `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts` y `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+
+### Problema observado
+1. `_generar_plano_camas_piloto` usa reglas fijas (`×2` Top 5 WAPE, `×1` resto) sin tope operativo (`~55` camas en `CH`) ni ponderación por impacto real en volumen (`WAPE × Volumen`), y ordena bloques solo por cantidad de candidatos sin considerar la dispersión histórica real por `(Variedad, Bloque)`.
+2. El Plano de Camas Piloto en **Precisión & Calibración** está desconectado de `/movil`: en el celular aparecen los ciclos libres de `ciclos_piloto` (`230` registros) y queda a criterio del operario qué cama crear o evaluar.
+
+### Solución esperada
+1. **Parametrización de Capacidad de Muestreo (configurable en Precisión & Calibración / Gobernanza):**
+   - `piloto_max_camas_activas` (default ej. `24` camas simultáneas).
+   - `piloto_max_camas_bloque` (default ej. `8` camas por bloque).
+   - `piloto_pct_ocupacion_min_bloque` (default `90.0%`) y `piloto_dias_separacion_bloques` (default `21` días).
+2. **Algoritmo Estadístico Automático (Neyman Acotado + Dispersión por `(Variedad, Bloque)` + Rotación 80/20):**
+   - **Peso por Variedad ($I_v$):** calcular impacto real `Volumen_v * WAPE_v * (1 + 0.15 * semanas_sin_piloto)` (y bono mínimo para variedades sin historia), usando un **80%** del cupo `piloto_max_camas_activas` para alto impacto y **20%** rotativo para refrescar variedades estables o con más semanas sin muestreo.
+   - **Selección inteligente de Bloque por `(Variedad, Bloque)`:** dentro de cada variedad, puntuar los bloques aptos (`>= 90%` ocupación y sin cruce de `< 21` días) usando la **dispersión real en `historico_curvas` / `ciclos_piloto`** (`std(dias_a_inicio_corte)` y `std(aprov)` por `(variedad, bloque)` + tiempo sin piloto en ese bloque, con respaldo jerárquico a nivel variedad si el bloque tiene `< 2` ciclos).
+   - **Respeto estricto de topes:** nunca exceder `piloto_max_camas_activas` ni `piloto_max_camas_bloque`.
+3. **Sincronización directa Plano Oficial → `/movil` y APK:**
+   - Agregar acción **"Asignar / Publicar a `/movil`"** en **Precisión & Calibración → Foco de Camas Piloto** (endpoint `POST /api/m02/plano-piloto/publicar`) que cree/active esas camas exactas en `ciclos_piloto` (marcando `origen_captura = 'PLANO_OFICIAL'`) sin duplicar ciclos ya activos para la misma ubicación/siembra.
+   - En `/movil` (`Camas Piloto`), mostrar por defecto el filtro/sección **"Asignadas (Plano Oficial)"** ordenada por bloque/nave/cama para que el operario capture directamente Desbotone, Inicio, Cortes (`Baldes × Ramos × Tallos`) y Pérdidas sin criterio subjetivo. (Mantener `+ Nuevo` como excepción controlada.)
+
+### Criterios de aceptación
+- [ ] El Plano de Camas Piloto respeta estrictamente `piloto_max_camas_activas` y `piloto_max_camas_bloque`, priorizando por impacto `WAPE × Volumen` y dispersión histórica `(Variedad, Bloque)`.
+- [ ] Al publicar el plano (`POST /api/m02/plano-piloto/publicar`), las camas asignadas aparecen automáticamente en `/movil` (`Camas Piloto`) listas para captura operativa.
+- [ ] `pytest` (incluyendo pruebas nuevas para topes de capacidad, prioridad por bloque y publicación a `/movil`) en verde, `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
