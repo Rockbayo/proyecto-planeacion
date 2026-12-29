@@ -75,7 +75,8 @@ def obtener_semanas_enraizamiento_disponibles(
     """
     asegurar_sincronizacion_pedido_y_plan_detallado(db=db, archivo_pedido=archivo_pedido)
 
-    if modo_plan in ["aprobado", "max_capacidad"]:
+    modo_norm = str(modo_plan or "").strip().lower()
+    if modo_norm in ("aprobado", "max_capacidad") or "normal" in modo_norm:
         df_det = pd.DataFrame()
         try:
             from app.services.database_sync_service import obtener_plan_aprobado_detallado_df
@@ -514,7 +515,8 @@ def generar_plano_enraizamiento_semanal(
     asegurar_sincronizacion_pedido_y_plan_detallado(db=db, archivo_pedido=archivo_pedido)
     df_sem = pd.DataFrame()
 
-    if modo_plan in ["aprobado", "max_capacidad"]:
+    modo_norm = str(modo_plan or "").strip().lower()
+    if modo_norm in ("aprobado", "max_capacidad") or "normal" in modo_norm:
         df_all = pd.DataFrame()
         try:
             from app.services.database_sync_service import obtener_plan_aprobado_detallado_df

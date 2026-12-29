@@ -1241,18 +1241,77 @@ def obtener_resumen_maestro_camas(db: Session, semana_corte: str = "S202648") ->
     }
 
 
+def _norm_num_str(val: object) -> str:
+    s = str(val or "").strip()
+    if not s:
+        return ""
+    try:
+        return str(int(float(s)))
+    except Exception:
+        return s.lstrip("0") or "0"
+
+
+def _contar_siembras_activas_fisicas(
+    db: Session,
+    bloque: str,
+    nave: str = None,
+    lado: str = None,
+    cama: str = None,
+) -> int:
+    """Cuenta siembras activas EN_PRODUCCION en un bloque/nave/cama física normalizando formatos ('1.0' vs '001')."""
+    from app.models.models import EstadoSiembra, Siembra, Ubicacion
+
+    b_norm = str(bloque or "").strip().zfill(2)
+    n_norm = _norm_num_str(nave) if nave is not None else ""
+    c_norm = _norm_num_str(cama) if cama is not None else ""
+    l_norm = str(lado or "").strip().upper()
+    rows = (
+        db.query(Ubicacion.bloque, Ubicacion.nave, Ubicacion.lado, Ubicacion.cama)
+        .join(Siembra, Siembra.ubicacion_id == Ubicacion.id)
+        .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION)
+        .all()
+    )
+    cnt = 0
+    for ub, un, ul, uc in rows:
+        if str(ub or "").strip().zfill(2) != b_norm:
+            continue
+        if n_norm and _norm_num_str(un) != n_norm:
+            continue
+        if l_norm and str(ul or "").strip().upper() != l_norm:
+            continue
+        if c_norm and _norm_num_str(uc) != c_norm:
+            continue
+        cnt += 1
+    return cnt
+
+
 def actualizar_cama_maestro(
     db: Session,
-    cama_pk: int,
+    cama_pk: int | str = None,
     area_m2: float = None,
     activa: int = None,
     semana_baja: str = None,
+    cama_id: str = None,
 ) -> dict:
-    """Actualiza una cama puntual en maestro_camas_fisicas."""
+    """Actualiza una cama puntual en maestro_camas_fisicas (por id numérico o cama_id)."""
     from app.models.models import MaestroCamaFisica
-    cama = db.query(MaestroCamaFisica).filter(MaestroCamaFisica.id == int(cama_pk)).first()
+    ref = cama_pk if cama_pk is not None else cama_id
+    cama = None
+    if ref is not None:
+        ref_str = str(ref).strip()
+        if ref_str.isdigit():
+            cama = db.query(MaestroCamaFisica).filter(MaestroCamaFisica.id == int(ref_str)).first()
+        if cama is None:
+            cama = db.query(MaestroCamaFisica).filter(MaestroCamaFisica.cama_id == ref_str).first()
     if not cama:
         return {"status": "error", "message": "Cama no encontrada."}
+    if activa is not None and int(activa) == 0:
+        act_cnt = _contar_siembras_activas_fisicas(db, cama.bloque, nave=cama.nave, lado=cama.lado, cama=cama.cama)
+        if act_cnt > 0:
+            return {
+                "status": "error",
+                "message": f"No se puede dar de baja la cama {cama.cama_id} (Bloque {cama.bloque}) porque tiene {act_cnt} siembra(s) activa(s) en producción.",
+            }
     if area_m2 is not None and float(area_m2) > 0:
         cama.area_m2 = float(area_m2)
     if activa is not None:
@@ -1281,6 +1340,13 @@ def marcar_nave_baja_maestro(
     from app.models.models import MaestroCamaFisica
     b_norm = str(bloque).zfill(2)
     n_norm = str(nave).zfill(2)
+    if int(activa) == 0:
+        act_cnt = _contar_siembras_activas_fisicas(db, b_norm, nave=n_norm)
+        if act_cnt > 0:
+            return {
+                "status": "error",
+                "message": f"No se puede dar de baja la Nave {n_norm} del Bloque {b_norm} porque tiene {act_cnt} siembra(s) activa(s) en producción.",
+            }
     if semana_baja is None and int(activa) == 0:
         sb = f"S{isocalendar_to_string(date.today())}"
     else:

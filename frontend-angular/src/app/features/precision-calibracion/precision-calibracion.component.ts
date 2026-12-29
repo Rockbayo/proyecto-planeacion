@@ -12,12 +12,13 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-precision-calibracion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, SproutLoaderComponent, ExcelUploadBtnComponent],
+  imports: [NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, SproutLoaderComponent, ExcelUploadBtnComponent, MoreMenuComponent],
   template: `
 
     @if (data(); as d) {
@@ -65,6 +66,7 @@ import { ToastService } from '../../shared/toast/toast.service';
         <div class="subtabs-bar">
           <button type="button" [class.active]="tab() === 'calibracion'" (click)="tab.set('calibracion')">Calibración ML y Telemetría</button>
           <button type="button" [class.active]="tab() === 'foco'" (click)="abrirFoco()">Foco de Camas Piloto (WAPE)</button>
+          <button type="button" [class.active]="tab() === 'per'" (click)="abrirPer()">Auditoría PER 4 / PER 1 · Banda 95–110%</button>
         </div>
         <div class="tab-tools">
           <app-excel-upload-btn
@@ -178,92 +180,8 @@ import { ToastService } from '../../shared/toast/toast.service';
         </div>
       }
       </div>
-      } @else {
+      } @else if (tab() === 'foco') {
         <div class="foco-grid">
-        <div class="apex-card foco-card">
-          <div class="yoy-head">
-            <div>
-              <h3 class="card-title">Plano de Camas Piloto (Bloques &ge; 90% Sembrados)</h3>
-              <p class="card-sub u-mb-0">
-                @if (planoPiloto(); as pl) {
-                  <span>{{ fmtSem(pl.semana_iso) }} · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (&times;2 Top 5 WAPE, &times;1 resto) · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s) [{{ (pl.bloques_aptos || []).join(', ') }}]</span>
-                } @else {
-                  <span>Selecciona aleatoriamente camas piloto en bloques &ge; 90% sembrados</span>
-                }
-              </p>
-            </div>
-            <div class="yoy-tools" style="flex-wrap: wrap;">
-              <select class="apex-select" [value]="planoBloque()" (change)="setPlanoBloque($event)">
-                <option value="">Todos los bloques (&ge;90%)</option>
-                @for (b of (planoPiloto()?.bloques_aptos || []); track b) {
-                  <option [value]="b">Bloque {{ b }}</option>
-                }
-              </select>
-              <label class="plano-chk">
-                <input type="checkbox" [checked]="planoVig()" (change)="togglePlanoVig($event)" />
-                <span>Incluir Vigilancia</span>
-              </label>
-              <label class="plano-chk">
-                <input type="checkbox" [checked]="planoEst()" (change)="togglePlanoEst($event)" />
-                <span>Incluir Estables</span>
-              </label>
-              <button type="button" class="apex-btn" (click)="resortearPlano()">Re-sortear</button>
-              <button type="button" class="apex-btn primary" [disabled]="!planoPiloto()?.items?.length" (click)="planoPreview.set(true)">Previsualizar</button>
-            </div>
-          </div>
-          @if (planoPiloto()?.items?.length) {
-            <div class="apex-table-wrap foco-scroll">
-              <table class="apex-table foco-tbl">
-                <thead>
-                  <tr>
-                    <th>Bloque</th>
-                    <th>Nave</th>
-                    <th>Lado</th>
-                    <th>Cama</th>
-                    <th>Variedad</th>
-                    <th>Flor</th>
-                    <th>F. Siembra</th>
-                    <th>Corte Est.</th>
-                    <th class="num">Plantas</th>
-                    <th class="num">WAPE %</th>
-                    <th class="num">Cand.</th>
-                    <th class="prio-col">Prioridad</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of planoPiloto()!.items; track row.bloque + '-' + row.cama + '-' + row.variedad) {
-                    <tr>
-                      <td><strong>{{ row.bloque }}</strong></td>
-                      <td>{{ row.nave }}</td>
-                      <td>{{ row.lado }}</td>
-                      <td><strong>{{ row.cama }}</strong></td>
-                      <td><strong>{{ row.variedad }}</strong></td>
-                      <td>{{ row.flor }}</td>
-                      <td>{{ row.fecha_siembra }}</td>
-                      <td>{{ row.fecha_corte_est }}</td>
-                      <td class="num tabular-nums">{{ fmtInt(row.plantas) }}</td>
-                      <td class="num tabular-nums">{{ row.wape_pct !== null && row.wape_pct !== undefined ? fmtPct(row.wape_pct) : 'N/A' }}</td>
-                      <td class="num tabular-nums">{{ row.camas_disponibles }}</td>
-                      <td class="prio-col">
-                        <app-status-badge
-                          [label]="row.nivel"
-                          [status]="row.nivel === 'PRIORITARIA' ? 'warning' : (row.nivel === 'ESTABLE' ? 'optimal' : 'neutral')" />
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @else if (planoErr()) {
-            <div class="retry-banner" role="alert">
-              <span>{{ planoErr() }}</span>
-              <button type="button" class="apex-btn" (click)="cargarPlano()">Reintentar</button>
-            </div>
-          } @else {
-            <div class="loading-box">No hay siembras recientes que cumplan los filtros seleccionados.</div>
-          }
-        </div>
-
         <div class="apex-card foco-card">
           <div class="yoy-head">
             <div>
@@ -313,6 +231,72 @@ import { ToastService } from '../../shared/toast/toast.service';
           }
         </div>
         </div>
+      } @else {
+        @if (loadingPer()) {
+          <div class="apex-card loading-box"><app-sprout-loader size="md" label="Consultando snapshots PER 4 / PER 1..." /></div>
+        } @else {
+          @if (perData(); as p) {
+          <div class="apex-kpi-grid u-mt-8">
+            <app-kpi-card label="Semanas con Snapshot" [value]="fmtInt(p.kpis.semanas_snapshot)" delta="PER 4 / PER 1" status="neutral" />
+            <app-kpi-card label="Semanas con Real" [value]="fmtInt(p.kpis.semanas_con_real)" delta="Conciliadas" status="optimal" />
+            <app-kpi-card
+              label="En Banda 95–110%"
+              [value]="p.kpis.en_banda_95_110 + ' (' + fmtDec1(p.kpis.pct_en_banda) + '%)'"
+              delta="Meta precisión S&OP"
+              [status]="p.kpis.pct_en_banda >= 70 ? 'optimal' : 'warning'" />
+            <app-kpi-card label="Snapshots Sellados" [value]="fmtInt(p.kpis.snapshots_sellados)" delta="SELLADO_SABADO" status="sealed" />
+          </div>
+
+          <div class="apex-card u-mt-8 per-card">
+            <div class="card-head">
+              <strong>Auditoría Semanal PER 4 (W+4) vs. PER 1 vs. Recepción Real</strong>
+              <app-more-menu (exported)="exportarPerExcel()" />
+            </div>
+            <div class="apex-table-wrap per-tbl-wrap">
+              <table class="apex-table">
+                <thead>
+                  <tr>
+                    <th>Sem. Objetivo</th>
+                    <th>Corte PER 4</th>
+                    <th class="num">Tallos PER 4</th>
+                    <th>Corte PER 1</th>
+                    <th class="num">Tallos PER 1</th>
+                    <th class="num">Real Cosechado</th>
+                    <th class="num">% Cumpl. PER 4</th>
+                    <th class="num">% Cumpl. PER 1</th>
+                    <th class="num">Δ PER1 vs PER4</th>
+                    <th>Banda 95–110%</th>
+                    <th>Cierre</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of p.registros || []; track r.semana_objetivo) {
+                    <tr>
+                      <td><strong>{{ r.semana_objetivo }}</strong></td>
+                      <td>{{ r.corte_per4 }}</td>
+                      <td class="num tabular-nums">{{ fmtInt(r.tallos_per4) }}</td>
+                      <td>{{ r.corte_per1 }}</td>
+                      <td class="num tabular-nums">{{ fmtInt(r.tallos_per1) }}</td>
+                      <td class="num tabular-nums">{{ r.tallos_reales > 0 ? fmtInt(r.tallos_reales) : '-' }}</td>
+                      <td class="num tabular-nums">{{ r.cumplimiento_per4_pct !== null ? fmtDec1(r.cumplimiento_per4_pct) + '%' : '-' }}</td>
+                      <td class="num tabular-nums">{{ r.cumplimiento_per1_pct !== null ? fmtDec1(r.cumplimiento_per1_pct) + '%' : '-' }}</td>
+                      <td class="num tabular-nums">{{ r.variacion_per_pp !== null && r.variacion_per_pp !== undefined ? (r.variacion_per_pp >= 0 ? '+' : '') + fmtDec1(r.variacion_per_pp) + ' pp' : '-' }}</td>
+                      <td><app-status-badge [label]="r.diagnostico" [status]="r.status" /></td>
+                      <td>
+                        <app-status-badge
+                          [label]="r.estado_cierre === 'SELLADO_SABADO' ? 'Sellado' : 'Provisional'"
+                          [status]="r.estado_cierre === 'SELLADO_SABADO' ? 'sealed' : 'neutral'" />
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="11" class="u-empty-cell">No hay snapshots PER 4 registrados todavía en esta finca.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+          }
+        }
       }
     } @else if (errorMsg()) {
       <div class="apex-card loading-box">
@@ -388,11 +372,21 @@ import { ToastService } from '../../shared/toast/toast.service';
     .cal-tab-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .foco-grid {
       display: grid;
-      grid-template-columns: 1.45fr 1fr;
+      grid-template-columns: 1fr;
       gap: 12px;
-      flex: 1;
+      flex: 1 1 0%;
       min-height: 0;
-      @media (max-width: 1150px) { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+    }
+    .per-card {
+      flex: 1 1 0%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .per-tbl-wrap {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow: auto;
     }
     .foco-card {
       display: flex;
@@ -501,7 +495,9 @@ export class PrecisionCalibracionComponent implements OnInit {
   readonly uploadMsg = signal('');
   readonly calLoading = signal(false);
   readonly florYoy = signal('');
-  readonly tab = signal<'calibracion' | 'foco'>('calibracion');
+  readonly tab = signal<'calibracion' | 'foco' | 'per'>('calibracion');
+  readonly loadingPer = signal(false);
+  readonly perData = signal<any>(null);
   readonly planoPiloto = signal<any>(null);
   readonly planoVig = signal(true);
   readonly planoEst = signal(false);
@@ -753,6 +749,29 @@ export class PrecisionCalibracionComponent implements OnInit {
     if (!this.planoPiloto()) {
       this.cargarPlano();
     }
+  }
+
+  abrirPer(): void {
+    this.tab.set('per');
+    if (this.perData()) return;
+    this.loadingPer.set(true);
+    this.api.getPerAuditoria(24).subscribe({
+      next: (r) => {
+        this.perData.set(r);
+        this.loadingPer.set(false);
+      },
+      error: (err) => {
+        this.loadingPer.set(false);
+        this.toast.error(err?.error?.detail || 'Error consultando auditoría PER 4 / PER 1');
+      },
+    });
+  }
+
+  exportarPerExcel(): void {
+    this.api.exportPerAuditoriaExcel(24).subscribe({
+      next: (blob) => downloadBlob(blob, 'Auditoria_PER4_PER1.xlsx'),
+      error: () => this.toast.error('No se pudo exportar Auditoría PER 4 / PER 1'),
+    });
   }
 
   cargarPlano(): void {

@@ -6,19 +6,21 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { CapacidadOcupacionResponse } from '../../core/models/sop.model';
-import { GOAL_LINE_STYLES, chartTheme, copyTextToClipboard, crispLabelPill, crispTooltip, downloadBlob, downloadCsv, fmtDec1, fmtInt, fmtPct, goalLineStyleForKind, toCsvRow } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, copyTextToClipboard, crispLabelPill, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct, goalLineStyleForKind } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
 import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-preview-modal.component';
+import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-capacidad-ocupacion',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent, PdfPreviewModalComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent, PdfPreviewModalComponent, ClickOutsideDirective, MoreMenuComponent],
   template: `
 
     @if (data(); as d) {
@@ -76,22 +78,17 @@ import { ToastService } from '../../shared/toast/toast.service';
           <button type="button" [class.active]="tab() === 'siembra'" (click)="abrirTabSiembra()">Siembra Actual &amp; Cédulas</button>
         </div>
         <div class="tab-tools">
-          @if (d.inv_policy; as inv) {
-            <span class="tab-meta tabular-nums" title="Camas dedicadas a investigación incluidas en oferta y excluidas del techo comercial">
-              Fís.: <strong>{{ fmtInt(inv.beds_physical) }}</strong> · Com.: <strong>{{ fmtInt(inv.beds_commercial) }}</strong> · INV: <strong>{{ fmtInt(inv.beds_inv) }}</strong>
-            </span>
-          }
-          @if (api.sedeId() === 'CH') {
-            <button type="button" class="apex-btn" (click)="abrirBloque07()" title="Registrar siembras manuales en Bloque 07 (8 camas adicionales)">
-              Bloque 07 (8 camas)
-            </button>
-          }
           @if (tab() === 'resumen') {
             <button type="button" class="apex-btn" (click)="copiarArea52s()" title="Copiar Área Productiva Comercial real (52 semanas) para plantilla de Planeación">
               {{ copiadoAreaMsg() || 'Copiar Área 52s' }}
             </button>
           }
           @if (tab() === 'siembra') {
+            @if (api.sedeId() === 'CH') {
+              <button type="button" class="apex-btn" (click)="abrirBloque07()" title="Registrar siembras manuales en Bloque 07 (8 camas adicionales)">
+                Bloque 07 (8 camas)
+              </button>
+            }
             @if (cedulasData(); as cd) {
               <span class="tab-meta" [title]="'Archivo: ' + (cd.ultima_carga_archivo || '-')">
                 Últ. carga: <strong>{{ cd.ultima_carga_fecha || '-' }}</strong>
@@ -126,7 +123,20 @@ import { ToastService } from '../../shared/toast/toast.service';
           </div>
 
           <div class="apex-card censo-card">
-            <h3 class="card-title u-mb-8">Censo Real por Bloque</h3>
+            <div class="censo-head">
+              <h3 class="card-title">Censo Real por Bloque</h3>
+              @if (censoInv().length > 0) {
+                <div class="inv-badges">
+                  @for (b of censoInv(); track b['Bloque']) {
+                    <span class="inv-pill" title="Bloque de investigación fuera del techo comercial">
+                      Bloque {{ b['Bloque'] }} (Investigación · fuera de techo):
+                      <strong>{{ fmtInt(b['Camas_Ocupadas_Hoy']) }} / {{ fmtInt(b['Camas_Capacidad']) }}</strong> camas
+                      ({{ fmtPct(b['Ocupacion_%']) }}) · {{ fmtInt(b['Area_Productiva_m2']) }} m²
+                    </span>
+                  }
+                </div>
+              }
+            </div>
             <div class="apex-table-wrap censo-scroll">
               <table class="apex-table censo-table">
                 <thead>
@@ -169,20 +179,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <td class="num">{{ fmtInt(censoTotales().compartidas) }}</td>
                     <td class="num">{{ fmtInt(censoTotales().area_m2) }}</td>
                   </tr>
-                  @for (b of censoInv(); track b['Bloque']) {
-                    <tr style="border-top: 2px dashed var(--apex-border); background: color-mix(in srgb, var(--apex-muted) 45%, transparent); color: var(--apex-muted-fg);">
-                      <td><strong>Bloque {{ b['Bloque'] }}</strong></td>
-                      <td class="apex-meta-cell">{{ b['Uso'] }} · <span style="font-size:0.75em;opacity:0.85;">Fuera de techo</span></td>
-                      <td class="num">{{ fmtInt(b['Naves']) }}</td>
-                      <td class="num">{{ fmtInt(b['Camas_Capacidad']) }}</td>
-                      <td class="num" [class.apex-zero]="!(b['Camas_Ocupadas_Hoy'])">{{ fmtInt(b['Camas_Ocupadas_Hoy']) }}</td>
-                      <td class="num" [class.apex-zero]="!(b['Camas_Libres_Hoy'])">{{ fmtInt(b['Camas_Libres_Hoy']) }}</td>
-                      <td class="num" [class.apex-zero]="!(b['Ocupacion_%'])"><strong>{{ fmtPct(b['Ocupacion_%']) }}</strong></td>
-                      <td class="num" [class.apex-zero]="!(b['Lotes_Sembrados'])">{{ fmtInt(b['Lotes_Sembrados']) }}</td>
-                      <td class="num" [class.apex-zero]="!(b['Camas_Compartidas'])">{{ fmtInt(b['Camas_Compartidas']) }}</td>
-                      <td class="num">{{ fmtInt(b['Area_Productiva_m2']) }}</td>
-                    </tr>
-                  }
                 </tfoot>
               </table>
             </div>
@@ -196,17 +192,37 @@ import { ToastService } from '../../shared/toast/toast.service';
               <p class="card-sub">Mostrando {{ catalogoFiltrado().length }} de {{ fmtInt(d.total_catalogo) }} registros certificados</p>
             </div>
             <div class="head-tools">
-              <div class="apex-segmented">
-                <button type="button" [class.active]="bloqueFiltro() === ''" (click)="filtrarBloque('')">Todos</button>
-                @for (b of d.resumen_maestro.por_bloque; track b['Bloque']) {
-                  <button type="button" [class.active]="bloqueFiltro() === b['Bloque']" (click)="filtrarBloque(b['Bloque'])">
-                    B{{ b['Bloque'] }}
-                  </button>
+              <div class="flt-pop-wrap" appClickOutside (appClickOutside)="catFiltrosOpen.set(false)">
+                <button type="button" class="apex-btn" (click)="catFiltrosOpen.set(!catFiltrosOpen())">
+                  Filtros @if (catFiltrosCount() > 0) { <span class="flt-badge">{{ catFiltrosCount() }}</span> } ▾
+                </button>
+                @if (catFiltrosOpen()) {
+                  <div class="flt-pop">
+                    <label class="flt-fld">
+                      <span>Bloque</span>
+                      <select class="apex-select" [ngModel]="bloqueFiltro()" (ngModelChange)="filtrarBloque($event)">
+                        <option value="">Todos los bloques</option>
+                        @for (b of d.resumen_maestro.por_bloque; track b['Bloque']) {
+                          <option [value]="b['Bloque']">Bloque {{ b['Bloque'] }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label class="flt-fld">
+                      <span>Nave (ej. 1 o 25)</span>
+                      <input class="apex-input" placeholder="Todas las naves" aria-label="Filtrar o dar de baja por número de nave" [ngModel]="naveFiltro()" (ngModelChange)="naveFiltro.set($event)" />
+                    </label>
+                  </div>
                 }
               </div>
-              <input class="apex-input" style="width: 78px;" placeholder="Nave (ej. 1)" aria-label="Número de nave para dar de baja" [(ngModel)]="naveBajaInput" />
-              <button type="button" class="apex-btn" [disabled]="!bloqueFiltro() || !naveBajaInput.trim() || mutSaving()" (click)="darBajaNave()">Baja Nave</button>
-              <button type="button" class="apex-btn" [disabled]="!catalogoFiltrado().length" (click)="exportCsv()">Exportar CSV</button>
+              @if (bloqueFiltro() || naveFiltro()) {
+                <button type="button" class="apex-btn filter-clear-pill" title="Limpiar filtros" aria-label="Limpiar filtros" (click)="limpiarFiltrosCatalogo()">
+                  <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                </button>
+              }
+              @if (bloqueFiltro() && naveFiltro().trim()) {
+                <button type="button" class="apex-btn" [disabled]="mutSaving()" (click)="darBajaNave()">Baja Nave {{ naveFiltro().trim() }}</button>
+              }
+              <app-more-menu [disabled]="!catalogoFiltrado().length" (exported)="exportCsv()" />
             </div>
           </div>
 
@@ -249,11 +265,61 @@ import { ToastService } from '../../shared/toast/toast.service';
           <div class="apex-card cedulas-card">
             <div class="cat-head u-mb-8">
               <div>
-                <h3 class="card-title">Emisión de Cédulas de Cama (100×55 mm)</h3>
-                <p class="card-sub">Rollo térmico 203 DPI · {{ fmtInt(cedulasTotales().lotes) }} lotes filtrados · {{ fmtInt(cedulasTotales().plantas) }} plantas</p>
+                <h3 class="card-title">Emisión de Cédulas de Cama (9,5 × 5,5 cm)</h3>
+                <p class="card-sub">Rollo térmico 203 DPI (9,5 × 5,5 cm · Zebra / TSC 2410) · {{ fmtInt(cedulasTotales().lotes) }} lotes filtrados · {{ fmtInt(cedulasTotales().plantas) }} plantas</p>
               </div>
               <div class="head-tools">
-                <button type="button" class="apex-btn" [disabled]="!(cedulasData()?.total)" (click)="exportCedulasCsv()">Exportar CSV</button>
+                <div class="flt-pop-wrap" appClickOutside (appClickOutside)="cedFiltrosOpen.set(false)">
+                  <button type="button" class="apex-btn" (click)="cedFiltrosOpen.set(!cedFiltrosOpen())">
+                    Filtros @if (cedFiltrosCount() > 0) { <span class="flt-badge">{{ cedFiltrosCount() }}</span> } ▾
+                  </button>
+                  @if (cedFiltrosOpen()) {
+                    <div class="flt-pop">
+                      <label class="flt-fld">
+                        <span>Buscar cama o código</span>
+                        <input
+                          type="text"
+                          class="apex-input"
+                          placeholder="Ej. 063 B o Alma..."
+                          aria-label="Buscar cama o código"
+                          [ngModel]="cedQ()"
+                          (ngModelChange)="cedQ.set($event); cargarCedulas()" />
+                      </label>
+                      <label class="flt-fld">
+                        <span>Desde siembra</span>
+                        <input type="date" class="apex-input" [ngModel]="cedFechaDesde()" (ngModelChange)="cedFechaDesde.set($event); cargarCedulas()" />
+                      </label>
+                      <label class="flt-fld">
+                        <span>Hasta siembra</span>
+                        <input type="date" class="apex-input" [ngModel]="cedFechaHasta()" (ngModelChange)="cedFechaHasta.set($event); cargarCedulas()" />
+                      </label>
+                      <label class="flt-fld">
+                        <span>Bloque</span>
+                        <select class="apex-select" [ngModel]="cedBloque()" (ngModelChange)="cedBloque.set($event); cargarCedulas()">
+                          <option value="">Todos los bloques</option>
+                          @for (b of cedulasData()?.bloques || []; track b) {
+                            <option [value]="b">Bloque {{ b }}</option>
+                          }
+                        </select>
+                      </label>
+                      <label class="flt-fld">
+                        <span>Variedad</span>
+                        <select class="apex-select" [ngModel]="cedVariedad()" (ngModelChange)="cedVariedad.set($event); cargarCedulas()">
+                          <option value="">Todas las variedades</option>
+                          @for (v of cedulasData()?.variedades || []; track v) {
+                            <option [value]="v">{{ v }}</option>
+                          }
+                        </select>
+                      </label>
+                      <button type="button" class="apex-btn" (click)="usarUltimaSiembra(); cedFiltrosOpen.set(false)">Última Siembra (7d)</button>
+                    </div>
+                  }
+                </div>
+                @if (cedFiltrosCount() > 0) {
+                  <button type="button" class="apex-btn filter-clear-pill" title="Limpiar filtros" aria-label="Limpiar filtros" (click)="limpiarFiltrosCedulas()">
+                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                  </button>
+                }
                 <button
                   type="button"
                   class="apex-btn soft-primary"
@@ -262,42 +328,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                   Vista Previa / Imprimir ({{ fmtInt(cedulasData()?.total || 0) }})
                 </button>
               </div>
-            </div>
-
-            <div class="head-tools" style="flex-wrap: wrap; margin-bottom: 10px; gap: 6px;">
-              <input
-                type="date"
-                class="apex-input"
-                title="Fecha siembra desde"
-                [ngModel]="cedFechaDesde()"
-                (ngModelChange)="cedFechaDesde.set($event); cargarCedulas()" />
-              <input
-                type="date"
-                class="apex-input"
-                title="Fecha siembra hasta"
-                [ngModel]="cedFechaHasta()"
-                (ngModelChange)="cedFechaHasta.set($event); cargarCedulas()" />
-              <button type="button" class="apex-btn" (click)="usarUltimaSiembra()">Última Siembra (7d)</button>
-              <button type="button" class="apex-btn" (click)="limpiarFiltrosCedulas()">Ver Todos</button>
-              <select class="apex-select" aria-label="Filtrar cédulas por bloque" [ngModel]="cedBloque()" (ngModelChange)="cedBloque.set($event); cargarCedulas()">
-                <option value="">Todos los bloques</option>
-                @for (b of cedulasData()?.bloques || []; track b) {
-                  <option [value]="b">Bloque {{ b }}</option>
-                }
-              </select>
-              <select class="apex-select" aria-label="Filtrar cédulas por variedad" [ngModel]="cedVariedad()" (ngModelChange)="cedVariedad.set($event); cargarCedulas()">
-                <option value="">Todas las variedades</option>
-                @for (v of cedulasData()?.variedades || []; track v) {
-                  <option [value]="v">{{ v }}</option>
-                }
-              </select>
-              <input
-                type="text"
-                class="apex-input"
-                placeholder="Buscar cama o código..."
-                aria-label="Buscar cama o código"
-                [ngModel]="cedQ()"
-                (ngModelChange)="cedQ.set($event); cargarCedulas()" />
             </div>
 
             @if (cedulasData(); as cd) {
@@ -350,12 +380,14 @@ import { ToastService } from '../../shared/toast/toast.service';
 
         <app-pdf-preview-modal
           [open]="visorAbierto()"
-          title="Visor de Cédulas de Cama (100×55 mm)"
-          [subtitle]="fmtInt(cedulasData()?.total || 0) + ' etiquetas listas para impresión en rollo térmico (203 DPI)'"
+          title="Visor de Cédulas de Cama (9,5 × 5,5 cm)"
+          [subtitle]="fmtInt(cedulasData()?.total || 0) + ' etiquetas calibradas 9,5 × 5,5 cm (Zebra / TSC 2410 · 203 DPI)'"
           [printPrimary]="true"
+          [showDownload]="false"
+          [showCsv]="true"
           [loading]="pdfLoading()"
           (printed)="imprimirVisor()"
-          (downloaded)="descargarDesdeVisor()"
+          (csvExported)="exportCedulasCsv()"
           (closed)="cerrarVisor()">
           <div class="cedulas-grid-preview">
             @for (c of cedulasData()?.cedulas || []; track c['id']) {
@@ -506,6 +538,13 @@ import { ToastService } from '../../shared/toast/toast.service';
       display: flex;
       flex-direction: column;
     }
+    .censo-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .inv-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+    .inv-pill { font-size: 11px; color: var(--text-secondary); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: 999px; padding: 3px 10px; }
+    .flt-pop-wrap { position: relative; display: inline-flex; }
+    .flt-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px; background: var(--tp-brand-primary); color: #fff; font-size: 10px; font-weight: 700; margin-left: 4px; }
+    .flt-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 45; width: 260px; padding: 12px; border-radius: 10px; background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; gap: 10px; }
+    .flt-fld { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
     .censo-table { font-variant-numeric: tabular-nums lining-nums; }
     .censo-table th, .censo-table td { padding: 5px 10px; font-size: 12px; }
     .censo-scroll {
@@ -802,7 +841,15 @@ export class CapacidadOcupacionComponent implements OnInit {
   readonly catalogoFiltrado = computed(() => {
     const rows = this.data()?.catalogo_camas || [];
     const b = this.bloqueFiltro();
-    return b ? rows.filter((c: any) => String(c['Bloque']) === b) : rows;
+    const nf = this.naveFiltro().trim().replace(/^0+/, '');
+    return rows.filter((c: any) => {
+      if (b && String(c['Bloque']) !== b) return false;
+      if (nf) {
+        const nav = String(c['Nave'] ?? '').trim().replace(/^0+/, '');
+        if (nav !== nf) return false;
+      }
+      return true;
+    });
   });
 
   constructor() {
@@ -878,7 +925,14 @@ export class CapacidadOcupacionComponent implements OnInit {
     this.bloqueFiltro.set(b);
   }
 
-  naveBajaInput = '';
+  readonly naveFiltro = signal('');
+  readonly catFiltrosOpen = signal(false);
+  readonly catFiltrosCount = computed(() => (this.bloqueFiltro() ? 1 : 0) + (this.naveFiltro().trim() ? 1 : 0));
+
+  limpiarFiltrosCatalogo(): void {
+    this.bloqueFiltro.set('');
+    this.naveFiltro.set('');
+  }
 
   private semanaActualSrv(): string {
     return this.data()?.semana_actual || '';
@@ -886,14 +940,14 @@ export class CapacidadOcupacionComponent implements OnInit {
 
   darBajaNave(): void {
     const b = this.bloqueFiltro();
-    const n = this.naveBajaInput.trim();
+    const n = this.naveFiltro().trim();
     if (!b || !n || this.mutSaving()) return;
     this.mutSaving.set(true);
     this.mutErr.set(null);
     this.api.marcarNaveBaja(b, n, this.semanaActualSrv()).subscribe({
       next: () => {
         this.mutSaving.set(false);
-        this.naveBajaInput = '';
+        this.naveFiltro.set('');
         this.cargarOcupacion();
       },
       error: (err) => {
@@ -975,65 +1029,39 @@ export class CapacidadOcupacionComponent implements OnInit {
   }
 
   exportCedulasCsv(): void {
-    const rows = this.cedulasData()?.cedulas || [];
-    if (!rows.length) return;
-    const headers = ['Codigo', 'Bloque', 'Nave', 'Cama', 'Lado', 'Variedad', 'Flor', 'Color', 'Temporada', 'Siembra', 'Corte_Luz', 'Pico_Est', 'Arranque', 'Plantas'];
-    const lines = [
-      toCsvRow(headers),
-      ...rows.map((r: any) => toCsvRow([
-        r.concat, r.bloque, r.nave, r.cama, r.lado,
-        r.variedad || '', r.flor || '', r.color || '', r.temporada || '',
-        r.fecha_siembra, r.fecha_corte_luz, r.semana_pico_str, r.fecha_arranque, r.plantas,
-      ])),
-    ];
-    downloadCsv(lines.join('\n'), 'siembra_actual_cedulas.csv', true);
+    this.api.descargarCedulasExcel(
+      this.cedBloque() || undefined,
+      this.cedVariedad() || undefined,
+      this.cedQ() || undefined,
+      this.cedFechaDesde() || undefined,
+      this.cedFechaHasta() || undefined,
+    ).subscribe({
+      next: (blob) => downloadBlob(blob, 'Cedulas_Camas_9.5x5.5cm.xlsx'),
+      error: () => this.toast.error('No se pudo exportar el Excel de cédulas.'),
+    });
   }
 
   safeHtml(html: string): SafeHtml {
     return this.sanitizer.bypassSecurityTrustHtml(html || '');
   }
 
+  readonly cedFiltrosOpen = signal(false);
+  readonly cedFiltrosCount = computed(() => {
+    let n = 0;
+    if (this.cedQ().trim()) n++;
+    if (this.cedFechaDesde()) n++;
+    if (this.cedFechaHasta()) n++;
+    if (this.cedBloque()) n++;
+    if (this.cedVariedad()) n++;
+    return n;
+  });
+
   abrirVisorCedulas(): void {
     this.visorAbierto.set(true);
   }
 
   imprimirVisor(): void {
-    const cards = (this.cedulasData()?.cedulas || [])
-      .map((c: any) => `<div class="page-lbl">${c.html_card || ''}</div>`)
-      .join('');
-    if (!cards) return;
-    const html = `<!doctype html><html><head><title>Cédulas 100x55 mm</title><style>
-      @page { size: 100mm 55mm; margin: 1mm; }
-      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; background: #fff; }
-      .page-lbl { page-break-after: always; display: flex; justify-content: center; }
-    </style></head><body>${cards}</body></html>`;
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc) {
-      iframe.remove();
-      return;
-    }
-    doc.open();
-    doc.write(html);
-    doc.close();
-    setTimeout(() => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } finally {
-        setTimeout(() => iframe.remove(), 1500);
-      }
-    }, 250);
-  }
-
-  descargarDesdeVisor(): void {
+    if (this.pdfLoading()) return;
     this.pdfLoading.set(true);
     this.api.descargarCedulasPdf(
       this.cedBloque() || undefined,
@@ -1042,11 +1070,36 @@ export class CapacidadOcupacionComponent implements OnInit {
       this.cedFechaDesde() || undefined,
       this.cedFechaHasta() || undefined,
     ).subscribe({
-      next: blob => {
+      next: (blob) => {
         this.pdfLoading.set(false);
-        downloadBlob(blob, `Cedulas_Camas_${this.cedBloque() || 'Todas'}.pdf`);
+        const url = URL.createObjectURL(blob);
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        iframe.src = url;
+        iframe.onload = () => {
+          setTimeout(() => {
+            try {
+              iframe.contentWindow?.focus();
+              iframe.contentWindow?.print();
+            } finally {
+              setTimeout(() => {
+                URL.revokeObjectURL(url);
+                iframe.remove();
+              }, 3000);
+            }
+          }, 150);
+        };
+        document.body.appendChild(iframe);
       },
-      error: () => this.pdfLoading.set(false),
+      error: () => {
+        this.pdfLoading.set(false);
+        this.toast.error('No se pudo generar el PDF 9,5 × 5,5 cm para imprimir.');
+      },
     });
   }
 
@@ -1057,9 +1110,12 @@ export class CapacidadOcupacionComponent implements OnInit {
   exportCsv(): void {
     const rows = this.catalogoFiltrado();
     if (!rows.length) return;
-    const hdr = toCsvRow(['Bloque', 'Nave', 'Cama_ID', 'Lado', 'Area_m2', 'Activa', 'Semana_Baja']);
-    const body = rows.map(c => toCsvRow([c['Bloque'], c['Nave'], c['Cama_ID'], c['Lado'], c['Area_m2'], c['Activa'], c['Semana_Baja'] || '']));
-    downloadCsv([hdr, ...body].join('\n'), 'maestro_camas.csv', true);
+    const headers = ['Bloque', 'Nave', 'Cama_ID', 'Lado', 'Area_m2', 'Activa', 'Semana_Baja'];
+    const body = rows.map(c => [c['Bloque'], c['Nave'], c['Cama_ID'], c['Lado'], c['Area_m2'], c['Activa'], c['Semana_Baja'] || '']);
+    this.api.exportarExcelTabla('Maestro_Camas.xlsx', 'Maestro Camas', headers, body).subscribe({
+      next: (blob) => downloadBlob(blob, 'Maestro_Camas.xlsx'),
+      error: () => this.toast.error('No se pudo exportar Maestro de Camas a Excel.'),
+    });
   }
 
   readonly b07ModalOpen = signal(false);

@@ -8,12 +8,13 @@ import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtInt, fmtSem,
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
+import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
 
 @Component({
   selector: 'app-pedido-mva',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, SproutLoaderComponent],
   template: `
     @if (data(); as d) {
       @if (errorMsg()) {
@@ -32,7 +33,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
         <app-kpi-card label="Ventana Congelada (S&OP)" [value]="fmtSem(d.kpis.ventana_congelada)" delta="+24 sem · Zona Firme" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
         <app-kpi-card label="Ritmo Material Vegetal (esq/sem)" [value]="fmtInt(d.kpis.ritmo_esq_sem)" [subtitle]="'Base anual: ' + fmtInt(d.kpis.ritmo_esq_sem * 52)" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
         <app-kpi-card label="Ritmo Siembra (camas/sem)" [value]="fmtInt(d.kpis.ritmo_camas_sem)" [subtitle]="'Capacidad: ' + fmtInt(d.kpis.camas_instaladas)" icon="beds" accent="var(--tp-series-secondary)" status="optimal" />
-        <app-kpi-card label="Estándar Fitosanitario (esq/cama)" [value]="fmtInt(d.kpis.estandar_cama)" delta="46 bandejas × 112 alvéolos" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
+        <app-kpi-card label="Estándar Fitosanitario (esq/cama)" [value]="fmtInt(d.kpis.estandar_cama)" subtitle="Parámetro configurado por sede" icon="shield" accent="var(--tp-brand-primary)" status="optimal" />
       </div>
 
       <div class="subtabs-wrap">
@@ -65,11 +66,16 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
               </div>
               <div class="head-tools">
                 <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / flor..." [ngModel]="mensualQuery()" (ngModelChange)="mensualQuery.set($event)" />
-                <button type="button" class="apex-btn primary" [disabled]="!(mensualData()?.pivot || []).length" (click)="descargarExcel('mensual')">Descargar Excel ERP</button>
+                @if (mensualQuery()) {
+                  <button type="button" class="apex-btn filter-clear-pill" (click)="mensualQuery.set('')" aria-label="Limpiar filtros" title="Limpiar filtros">
+                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                  </button>
+                }
+                <button type="button" class="apex-btn primary" [disabled]="!(mensualData()?.pivot || []).length" (click)="descargarExcel('mensual')">Exportar .xlsx</button>
               </div>
             </div>
             @if (loadingMensual() && !(mensualData()?.pivot || []).length) {
-              <div class="empty-prompt">Calculando Pedido Mensual (+24w)...</div>
+              <div class="empty-prompt"><app-sprout-loader size="md" label="Calculando Pedido Mensual (+24w)..." /></div>
             } @else {
             <div class="apex-table-wrap scroll-body">
               <table class="apex-table compact-tbl">
@@ -129,7 +135,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <option value="Todas">Todas las flores</option>
                   @for (fl of d.flores_disponibles || []; track fl) { <option [value]="fl">{{ fl }}</option> }
                 </select>
-                <button type="button" class="apex-btn soft-primary" [disabled]="!extFiltrado().length" (click)="abrirErpPreview('extemporaneo')">Previsualizar y Confirmar ERP</button>
+                <button type="button" class="apex-btn soft-primary" [disabled]="!extFiltrado().length" (click)="abrirErpPreview('extemporaneo')">Previsualizar y Confirmar</button>
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">
@@ -198,7 +204,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <option [ngValue]="3">Preaviso 3 sem</option>
                   <option [ngValue]="4">Preaviso 4 sem</option>
                 </select>
-                <button type="button" class="apex-btn soft-primary" [disabled]="!cancFiltrado().length" (click)="abrirErpPreview('cancelacion')">Previsualizar y Confirmar ERP</button>
+                <button type="button" class="apex-btn soft-primary" [disabled]="!cancFiltrado().length" (click)="abrirErpPreview('cancelacion')">Previsualizar y Confirmar</button>
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">
@@ -269,7 +275,7 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
                   <option value="Extemporáneo">Extemporáneo</option>
                   <option value="Cancelación">Cancelación</option>
                 </select>
-                <button type="button" class="apex-btn" (click)="descargarExcel('conciliacion')">Exportar Excel ERP</button>
+                <button type="button" class="apex-btn" (click)="descargarExcel('conciliacion')">Exportar .xlsx</button>
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">
@@ -320,8 +326,8 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
           <div class="erp-modal" (click)="$event.stopPropagation()">
             <div class="erp-modal-head">
               <div>
-                <h3 class="card-title">Previsualización Matriz Estándar ERP ({{ erpTipo() === 'extemporaneo' ? 'Extemporáneos' : 'Cancelaciones' }})</h3>
-                <p class="card-sub u-m-0">Matriz continua de 24 semanas congeladas lista para descarga ERP</p>
+                <h3 class="card-title">Previsualización Matriz de Pedido ({{ erpTipo() === 'extemporaneo' ? 'Extemporáneos' : 'Cancelaciones' }})</h3>
+                <p class="card-sub u-m-0">Matriz continua de 24 semanas congeladas lista para descarga</p>
               </div>
               <div class="head-tools">
                 <button type="button" class="apex-btn primary" (click)="descargarExcel(erpTipo())">Confirmar y Descargar Excel</button>
@@ -540,9 +546,8 @@ export class PedidoMvaComponent implements OnInit {
       itemStyle: { color, borderRadius: val >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4] },
       label: {
         show: true,
-        position: val >= 0 ? ('top' as const) : ('bottom' as const),
-        distance: 4,
-        offset: [0, val >= 0 ? -2 : 2],
+        position: 'top' as const,
+        distance: 5,
         fontSize: 10,
         fontWeight: 700,
         ...crispLabelPill(dark),
@@ -551,8 +556,8 @@ export class PedidoMvaComponent implements OnInit {
     });
     return {
       tooltip: crispTooltip(dark, 'axis'),
-      grid: { left: 52, right: 20, top: 34, bottom: 36 },
-      xAxis: { type: 'category', data: ['Extemporáneos', 'Cancelaciones', 'Balance Neto'], axisLabel: { color: axisClr, fontSize: 11 } },
+      grid: { left: 52, right: 20, top: 34, bottom: 38 },
+      xAxis: { type: 'category', data: ['Extemporáneos', 'Cancelaciones', 'Balance Neto'], axisLabel: { color: axisClr, fontSize: 11, margin: 10 } },
       yAxis: {
         type: 'value',
         min: yMin,
@@ -729,7 +734,7 @@ export class PedidoMvaComponent implements OnInit {
         this.erpPreview.set(res);
         this.erpModalOpen.set(true);
       },
-      error: (err) => this.tabErr.set(err?.error?.detail || 'No se pudo cargar la previsualización ERP.'),
+      error: (err) => this.tabErr.set(err?.error?.detail || 'No se pudo cargar la previsualización.'),
     });
   }
 
@@ -737,7 +742,7 @@ export class PedidoMvaComponent implements OnInit {
     this.tabErr.set(null);
     this.api.exportarPedidoExcel(tipo, this.corteBase(), this.semInicioFirme).subscribe({
       next: (blob) => downloadBlob(blob, `Pedido_MVA_${tipo}_${this.corteBase()}.xlsx`),
-      error: (err) => this.tabErr.set(err?.error?.detail || 'No se pudo descargar el archivo Excel ERP.'),
+      error: (err) => this.tabErr.set(err?.error?.detail || 'No se pudo descargar el archivo Excel.'),
     });
   }
 }

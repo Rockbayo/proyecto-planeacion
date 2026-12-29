@@ -160,7 +160,7 @@ def get_enraizamiento_plano(
     rend_fijo: Optional[int] = Query(None),
     rend_refuerzo: Optional[int] = Query(None),
     rend_aprendizaje: Optional[int] = Query(None),
-    modo_plan: str = Query("Normal (Según Plan Semanal)"),
+    modo_plan: str = Query("aprobado"),
     factor_expansion: float = Query(1.0),
     correr_variedades: bool = Query(True),
     base_capacidad: str = Query("std_5200"),
@@ -190,7 +190,7 @@ def get_enraizamiento_plano(
     semana_norm = normalizar_codigo_semana(semana) if semana else ""
     sem_sel = semana_norm if (semana_norm and semana_norm in sem_codes) else default_sem
 
-    rends = get_config().get_rendimientos_cuadrilla()
+    rends = get_config(db).get_rendimientos_cuadrilla()
     config_cuadrilla = {
         "operarios_fijos": int(op_fijos) if op_fijos is not None else 4,
         "operarios_refuerzo": int(op_refuerzo) if op_refuerzo is not None else 0,
@@ -314,10 +314,12 @@ def get_enraizamiento_plano(
         build_goal_line("cumplimiento_optimo", "Cumplimiento Óptimo Plano", 99.0, "%", "base", "enraizamiento_plano"),
         build_goal_line("cumplimiento_tolerancia", "Piso Tolerancia Plano", 90.0, "%", "min", "enraizamiento_plano"),
     ]
+    from app.core.database import get_active_sede_id
+    sede_cod = str(get_active_sede_id() or "CH").strip().upper()
     plan_header = build_plan_header(
         module="enraizamiento_plano",
         db=db,
-        sede_id="CH",
+        sede_id=sede_cod,
         semana_corte=f"S{sem_sel}",
         horizonte_semanas=1,
         goal_lines=goal_lines,
@@ -422,6 +424,9 @@ def post_enraizamiento_inventario_guardar(payload: dict = Body(...), db: Session
         df_inv, _ = ejecutar_compensacion_inventario(df_inv, semana_enraizamiento=sem, absorber_excedentes_a_campo=True, db=db)
         fue_compensado = True
 
+    from app.core.config_provider import get_config
+    esq_cama_cfg = int(get_config(db).get_constantes_enraizamiento()["esquejes_por_cama"])
+    df_inv = _normalizar_inventario_cama_estandar(df_inv, esq_cama_cfg)
     res = guardar_inventario_recepcion(df_inv, sem, db=db)
     if not res:
         raise HTTPException(status_code=500, detail="Error persistiendo el inventario de enraizamiento en SQLite.")
@@ -626,7 +631,7 @@ def get_enraizamiento_proyeccion_mano_obra(
         })
 
     meses_filtro = None if meses_raw == "*" else [m.strip() for m in meses_raw.split(",") if m.strip()]
-    rends = get_config().get_rendimientos_cuadrilla()
+    rends = get_config(db).get_rendimientos_cuadrilla()
     config_cuadrilla = {
         "operarios_fijos": int(op_fijos) if op_fijos is not None else 4,
         "operarios_refuerzo": 0,
@@ -668,7 +673,7 @@ def post_enraizamiento_proyeccion_mano_obra_pdf(payload: dict = Body(default={})
     lbl_map = {m["key"]: m["label"] for m in meses_disp}
     meses_labels = [lbl_map[k] for k in meses_sel if k in lbl_map]
 
-    rends = get_config().get_rendimientos_cuadrilla()
+    rends = get_config(db).get_rendimientos_cuadrilla()
     config_cuadrilla = {
         "operarios_fijos": int(payload.get("op_fijos") or 4),
         "operarios_refuerzo": 0,
@@ -781,7 +786,8 @@ def post_enraizamiento_siembra_pdf(payload: dict = Body(default={}), db: Session
 
     sem_siembra = str(payload.get("semana") or _semana_actual_num()).strip()
     plano = generar_plano_siembra_semanal(db=db, semana_siembra=sem_siembra)
-    pdf_bytes = generar_pdf_plano_siembra(plano)
+    usuario, nombre, _rol = _current_actor()
+    pdf_bytes = generar_pdf_plano_siembra(plano, generado_por=(nombre or usuario))
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -810,11 +816,12 @@ def post_enraizamiento_plano_pdf(payload: dict = Body(default={}), db: Session =
     df_inv = cargar_inventario_recepcion(semana_enraizamiento=sem, db=db)
     if df_inv is None or df_inv.empty:
         raise HTTPException(status_code=400, detail="Debes guardar primero el inventario de la semana en Recepción e Inventario antes de generar el PDF del plano.")
+    usuario, nombre, _rol = _current_actor()
     plano = obtener_plano_congelado(sem, db)
     if plano is None:
         plano = generar_plano_enraizamiento_semanal(db=db, semana_enraizamiento=sem, df_inventario_ajustado=df_inv)
-        guardar_plano_congelado(sem, plano, _current_actor()[1], db)
-    pdf_bytes = generar_pdf_plano_enraizamiento(plano)
+        guardar_plano_congelado(sem, plano, nombre or usuario, db)
+    pdf_bytes = generar_pdf_plano_enraizamiento(plano, generado_por=(nombre or usuario))
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

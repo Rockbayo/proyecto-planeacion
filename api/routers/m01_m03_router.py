@@ -64,10 +64,11 @@ def limpiar_cache_m02_m03() -> None:
         _M03_BASE_CACHE.clear()
 
 
-def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session) -> dict:
+def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session, especie_padre: Optional[str] = None) -> dict:
     """Calcula o reutiliza desde caché TTL la proyección base (52/55 sem) del Dashboard."""
     from app.core.database import db_sede_key
-    key = (db_sede_key(db), str(sede_id or "CH"), int(horizonte))
+    esp_key = str(especie_padre or "").strip().lower()
+    key = (db_sede_key(db), str(sede_id or "CH"), int(horizonte), esp_key)
     now = time.monotonic()
     with _DASHBOARD_CACHE_LOCK:
         hit = _DASHBOARD_BASE_CACHE.get(key)
@@ -75,17 +76,39 @@ def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session) -> dict:
             return hit[1]
 
     from app.core.config_provider import get_config
+    from app.models.config_models import EspecieCultivoConfig, TemporadaFlorConfig
     from app.services.presupuesto_service import obtener_mapa_presupuesto
-    from app.services.enraizamiento_service import clasificar_temporada_semana
+    from app.services.enraizamiento.helpers import clasificar_temporada_semana
     from sqlalchemy import func as _sqlfunc, text as _sqlt
 
     cfg = get_config(db)
     sede_cfg = cfg.get_sede(sede_id)
-    meta_anual_m2 = float(getattr(sede_cfg, "meta_tallos_m2_anual", 267.0) or 267.0)
-    occ_min_opt = float(getattr(sede_cfg, "ocupacion_min_optima_pct", 85.0) or 85.0)
-    occ_max_opt = float(getattr(sede_cfg, "ocupacion_max_optima_pct", 95.0) or 95.0)
+    is_ch = str(getattr(sede_cfg, "codigo", sede_id) or sede_id).strip().upper() == "CH"
+    raw_meta = getattr(sede_cfg, "meta_tallos_m2_anual", None)
+    meta_anual_m2 = float(raw_meta) if raw_meta is not None else (267.0 if is_ch else 0.0)
+    raw_occ_min = getattr(sede_cfg, "ocupacion_min_optima_pct", None)
+    raw_occ_max = getattr(sede_cfg, "ocupacion_max_optima_pct", None)
+    occ_min_opt = float(raw_occ_min) if raw_occ_min is not None else (85.0 if is_ch else 0.0)
+    occ_max_opt = float(raw_occ_max) if raw_occ_max is not None else (95.0 if is_ch else 0.0)
     umb_cumpl = cfg.get_umbral_cumplimiento_pct()
-    area_actual_m2 = max(1.0, float(getattr(sede_cfg, "area_productiva_actual_m2", 64878) or 64878))
+    area_actual_m2 = max(1.0, float(getattr(sede_cfg, "area_productiva_actual_m2", 0.0) or (64878.0 if is_ch else 1.0)))
+
+    especies_activas = [
+        str(e.nombre).strip()
+        for e in db.query(EspecieCultivoConfig).filter(EspecieCultivoConfig.activa == True).all()
+        if str(e.nombre or "").strip()
+    ]
+    try:
+        TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
+        esp_temps = [
+            str(r[0]).strip()
+            for r in db.query(TemporadaFlorConfig.especie_padre).filter(TemporadaFlorConfig.activa == True).distinct().all()
+            if r[0] and str(r[0]).strip() != "*"
+        ]
+    except Exception:
+        esp_temps = []
+    especies_disponibles = sorted(set(especies_activas) | set(esp_temps))
+    especie_resuelta = (especie_padre or "").strip() or (especies_activas[0] if len(especies_activas) == 1 else None)
 
     sem_corte_num = int(getattr(sede_cfg, "semana_corte_reduccion", 202648) or 202648)
     ocupacion = _aplicar_capacidad_operativa(
@@ -168,8 +191,10 @@ def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session) -> dict:
         cob_v = (oferta_tot * 100.0 / plan_v) if plan_v > 0 else 100.0
         p_info = presupuesto_map.get(str(sem), {})
         presup_v = float(p_info.get("unidades_semana", 0.0) or 0.0)
-        temp_cfg = clasificar_temporada_semana(int(sem)) if str(sem).isdigit() else "Every Day / Regular"
-        if "valentin" in temp_cfg.lower():
+        temp_cfg = clasificar_temporada_semana(int(sem), especie_padre=especie_resuelta, db=db) if str(sem).isdigit() else ""
+        if not temp_cfg:
+            hol_lbl = ""
+        elif "valentin" in temp_cfg.lower():
             hol_lbl = "San Valentín"
         elif "every" in temp_cfg.lower() or "regular" in temp_cfg.lower():
             hol_lbl = "Every Day"
@@ -319,6 +344,9 @@ def _obtener_dashboard_base(horizonte: int, sede_id: str, db: Session) -> dict:
         "meta_futuro_m2": cfg.get_meta_productividad_anio("2027", sede_id),
         "prod_ytd": prod_ytd,
         "aprovechamiento_resumen": calcular_aprovechamiento_resumen(db),
+        "especies_disponibles": especies_disponibles,
+        "especie_resuelta": especie_resuelta or "",
+        "temporadas_pendientes": all(not str(x.get("holiday") or "").strip() for x in serie_semanal) if serie_semanal else not bool(cfg.get_temporadas(especie_padre=especie_resuelta, db=db)),
     }
     with _DASHBOARD_CACHE_LOCK:
         _DASHBOARD_BASE_CACHE[key] = (time.monotonic(), base)
@@ -331,9 +359,10 @@ def get_m01_dashboard(
     sede_id: str = Query("CH"),
     anio: Optional[str] = Query(None),
     temporada: Optional[str] = Query(None),
+    especie_padre: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
-    base = _obtener_dashboard_base(horizonte, sede_id, db)
+    base = _obtener_dashboard_base(horizonte, sede_id, db, especie_padre=especie_padre)
     meta_anual_m2 = base["meta_anual_m2"]
     occ_min_opt = base["occ_min_opt"]
     occ_max_opt = base["occ_max_opt"]
@@ -368,10 +397,11 @@ def get_m01_dashboard(
         for x in serie_semanal
         if len(str(x["semana_num"])) >= 4 and (not temp_clean or (x["holiday"] or "Every Day") == temp_clean)
     })
-    hols_set = {
+    temporadas_pendientes = bool(base.get("temporadas_pendientes"))
+    hols_set = set() if temporadas_pendientes else {
         (x["holiday"] or "Every Day")
         for x in serie_semanal
-        if not anio_clean or str(x["semana_num"]).startswith(anio_clean)
+        if (not anio_clean or str(x["semana_num"]).startswith(anio_clean)) and str(x.get("holiday") or "").strip()
     }
     temporadas_disponibles = sorted(hols_set, key=lambda k: hol_order.index(k) if k in hol_order else 99)
 
@@ -575,6 +605,9 @@ def get_m01_dashboard(
         "filtros": {
             "anio": anio_clean,
             "temporada": temp_clean,
+            "especie_padre": base.get("especie_resuelta", ""),
+            "especies_disponibles": base.get("especies_disponibles", []),
+            "temporadas_pendientes": temporadas_pendientes,
             "anios_disponibles": anios_disponibles,
             "temporadas_disponibles": temporadas_disponibles,
         },
@@ -1673,6 +1706,85 @@ async def post_m03_plantillas_procesar(
         media_type="application/zip",
         headers={"Content-Disposition": "attachment; filename=Plantillas_SOP_Llenas.zip"},
     )
+
+
+@router.get("/api/m03/what-if/opciones")
+@router.get("/api/simulador/whatif/opciones")
+def get_m03_whatif_opciones(db: Session = Depends(get_db)):
+    """Retorna especies activas, regla 2 vs 3 tramos, variedades, temporadas y bloques de la sede."""
+    from app.services.whatif_service import obtener_opciones_whatif
+    return _clean_val(obtener_opciones_whatif(db))
+
+
+@router.get("/api/m03/what-if/siembras-activas")
+@router.get("/api/simulador/whatif/siembras-activas")
+def get_m03_whatif_siembras_activas(
+    bloque: Optional[str] = Query(None),
+    semana_siembra: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Lista camas activas reales por bloque y semana de siembra en la sede activa."""
+    from app.services.whatif_service import obtener_siembras_activas_whatif
+    return _clean_val({"siembras": obtener_siembras_activas_whatif(db, bloque=bloque, semana_siembra=semana_siembra)})
+
+
+@router.post("/api/m03/what-if/simular")
+@router.post("/api/simulador/whatif")
+def post_m03_whatif_simular(payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    """Simula escenarios What-If en memoria (Clima/Demanda, Contingencia MVA, Arranque/Fito, No Siembra Tramo 2)."""
+    from app.services.whatif_service import ejecutar_simulacion_whatif
+
+    try:
+        return _clean_val(ejecutar_simulacion_whatif(
+            db,
+            tipo_escenario=str(payload.get("tipo_escenario") or "clima_capacidad"),
+            horizonte=int(payload.get("horizonte") or 24),
+            delta_temp_c=float(payload.get("delta_temp_c") or 0.0),
+            variacion_demanda_pct=float(payload.get("variacion_demanda_pct") or 0.0),
+            ajuste_camas_pct=float(payload.get("ajuste_camas_pct") or 0.0),
+            mix_flor_deltas=payload.get("mix_flor_deltas") or {},
+            temporada=str(payload.get("temporada") or "EVERYDAY"),
+            grupo_color=str(payload.get("grupo_color") or ""),
+            variedad_saliente=str(payload.get("variedad_saliente") or ""),
+            variedad_entrante=str(payload.get("variedad_entrante") or ""),
+            pct_reemplazo=float(payload.get("pct_reemplazo") if payload.get("pct_reemplazo") is not None else 100.0),
+            bloque=str(payload.get("bloque") or ""),
+            variedad=str(payload.get("variedad") or ""),
+            semana_siembra=str(payload.get("semana_siembra") or ""),
+            camas_arranque=float(payload.get("camas_arranque") or 0.0),
+            semana_arranque=str(payload.get("semana_arranque") or ""),
+            semana_resiembra=str(payload.get("semana_resiembra") or ""),
+            variedad_resiembra=str(payload.get("variedad_resiembra") or ""),
+            siembra_ids=payload.get("siembra_ids") or None,
+            semana_pedido=str(payload.get("semana_pedido") or ""),
+            semana_pedido_hasta=str(payload.get("semana_pedido_hasta") or ""),
+            camas_descarte=float(payload.get("camas_descarte") or 0.0),
+            esquejes_descarte=int(payload.get("esquejes_descarte") or 0),
+        ))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/m03/per-auditoria")
+def get_m03_per_auditoria(limite: int = Query(24, ge=4, le=52), db: Session = Depends(get_db)):
+    """Retorna auditoría semanal PER 4 / PER 1 y cumplimiento de Banda 95-110%."""
+    from app.services.whatif_service import obtener_auditoria_per_banda
+
+    return _clean_val(obtener_auditoria_per_banda(db, limite=limite))
+
+
+@router.get("/api/m03/per-auditoria/export")
+def get_m03_per_auditoria_export(limite: int = Query(24, ge=4, le=52), db: Session = Depends(get_db)):
+    """Exporta a .xlsx la auditoría semanal PER 4 / PER 1 y Banda 95-110%."""
+    from app.services.whatif_service import exportar_per_auditoria_excel
+
+    xlsx_bytes = exportar_per_auditoria_excel(db, limite=limite)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=Auditoria_PER4_PER1.xlsx"},
+    )
+
 
 
 

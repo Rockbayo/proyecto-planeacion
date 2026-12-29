@@ -5,17 +5,19 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispTooltip, downloadBlob, downloadCsv, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, isNum, toCsvRow } from '../../core/utils/formatters';
+import { chartTheme, crispTooltip, downloadBlob, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, isNum } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
 import { ToastService } from '../../shared/toast/toast.service';
+import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-actas',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, ExcelUploadBtnComponent],
+  imports: [FormsModule, NgxEchartsDirective, KpiCardComponent, StatusBadgeComponent, ExcelUploadBtnComponent, ClickOutsideDirective, MoreMenuComponent],
   template: `
     @if (data(); as d) {
       @if (tab() === 'plan') {
@@ -44,7 +46,12 @@ import { ToastService } from '../../shared/toast/toast.service';
         @if (tab() === 'plan') {
           <div class="tab-tools">
             @if (contraData()) {
-              <button type="button" class="apex-btn primary" (click)="contraModal.set(true)">Ver Contrapropuesta</button>
+              <button type="button" class="apex-btn primary" (click)="contraModal.set(true)">
+                Ver Contrapropuesta (En Revisión)
+              </button>
+              <button type="button" class="apex-btn" [disabled]="busy()" (click)="descartarContrapropuesta()">
+                Descartar Borrador
+              </button>
             }
             <app-excel-upload-btn
               label="↑ Cargar Plan Semanal"
@@ -55,6 +62,15 @@ import { ToastService } from '../../shared/toast/toast.service';
               confirmText="Procesar plan"
               [busy]="busy()"
               (fileConfirmed)="onUploadPlan($event)" />
+            <app-excel-upload-btn
+              label="↑ Cargar Plan Aprobado Final"
+              busyLabel="Cargando..."
+              tooltip="Cargar Plan Aprobado Final devuelto por Planeación (.xlsx / .xls)"
+              confirmTitle="Confirmar Plan Aprobado Final"
+              confirmSuffix="¿Cargar directo al Plan Aprobado sin recalcular contrapropuesta?"
+              confirmText="Cargar Plan Aprobado"
+              [busy]="busy()"
+              (fileConfirmed)="onUploadPlanAprobadoFinal($event)" />
           </div>
         }
       </div>
@@ -75,18 +91,60 @@ import { ToastService } from '../../shared/toast/toast.service';
 
             <div class="apex-card full-card">
               <div class="cat-head u-mb-6">
-                <h3 class="card-title">Plan Aprobado Vigente ({{ planFiltrado().length }} líneas)</h3>
-                <div class="head-tools">
-                  <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / color..." [ngModel]="planQuery()" (ngModelChange)="planQuery.set($event)" />
-                  <select class="apex-select" [ngModel]="fltSem()" (ngModelChange)="fltSem.set($event)">
-                    <option value="">{{ grafHorizonte() === 'actual' ? 'Desde ' + fmtSem(d.sem_actual_num) + '+' : 'Todas las semanas' }}</option>
-                    @for (s of semanasVisibles(); track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
-                  </select>
-                  <select class="apex-select" [ngModel]="fltFlor()" (ngModelChange)="fltFlor.set($event)">
-                    <option value="">Todas las flores</option>
-                    @for (fl of d.flores || []; track fl) { <option [value]="fl">{{ fl }}</option> }
-                  </select>
-                  <button type="button" class="apex-btn" [disabled]="!planFiltrado().length" (click)="exportCsv(planFiltrado(), 'Plan_Aprobado_Vigente')">Exportar CSV</button>
+                <div>
+                  <h3 class="card-title">Plan Aprobado Vigente ({{ planFiltrado().length }} líneas)</h3>
+                  @if (semanasSobre115().length > 0) {
+                    <p class="u-m-0 warn-115-txt">⚠ {{ semanasSobre115().length }} semana(s) superan el tope 115% ({{ semanasSobre115().slice(0, 4).join(', ') }})</p>
+                  }
+                </div>
+                <div class="head-tools filter-toolbar">
+                  <div class="filter-popover-wrap" (appClickOutside)="planFiltrosOpen.set(false)">
+                    <button
+                      type="button"
+                      class="apex-btn filter-trigger"
+                      [class.active]="planFiltrosOpen() || planFiltrosCount() > 0"
+                      (click)="planFiltrosOpen.set(!planFiltrosOpen())">
+                      <span>Filtros</span>
+                      @if (planFiltrosCount() > 0) {
+                        <span class="filter-count">{{ planFiltrosCount() }}</span>
+                      }
+                      <span class="filter-caret">▾</span>
+                    </button>
+                    @if (planFiltrosCount() > 0) {
+                      <button type="button" class="apex-btn filter-clear-pill" (click)="limpiarPlanFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros">
+                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                      </button>
+                    }
+                    @if (planFiltrosOpen()) {
+                      <div class="filter-popover apex-card" role="dialog" aria-label="Filtros de Plan Aprobado">
+                        <div class="fp-grid">
+                          <label class="fp-field">
+                            <span>Buscar variedad o color</span>
+                            <input type="text" class="apex-select" placeholder="Ej. Alma, White..." [ngModel]="planQuery()" (ngModelChange)="planQuery.set($event)" />
+                          </label>
+                          <label class="fp-field">
+                            <span>Semana</span>
+                            <select class="apex-select" [ngModel]="fltSem()" (ngModelChange)="fltSem.set($event)">
+                              <option value="">{{ grafHorizonte() === 'actual' ? 'Desde ' + fmtSem(d.sem_actual_num) + '+' : 'Todas las semanas' }}</option>
+                              @for (s of semanasVisibles(); track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
+                            </select>
+                          </label>
+                          <label class="fp-field">
+                            <span>Flor</span>
+                            <select class="apex-select" [ngModel]="fltFlor()" (ngModelChange)="fltFlor.set($event)">
+                              <option value="">Todas las flores</option>
+                              @for (fl of d.flores || []; track fl) { <option [value]="fl">{{ fl }}</option> }
+                            </select>
+                          </label>
+                        </div>
+                        <div class="fp-actions">
+                          <button type="button" class="apex-btn" [disabled]="planFiltrosCount() === 0" (click)="limpiarPlanFiltros()">Limpiar filtros</button>
+                          <button type="button" class="apex-btn primary" (click)="planFiltrosOpen.set(false)">Listo</button>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                  <app-more-menu [disabled]="!planFiltrado().length" (exported)="exportCsv(planFiltrado(), 'Plan_Aprobado_Vigente')" />
                 </div>
               </div>
               <div class="apex-table-wrap scroll-body">
@@ -102,7 +160,12 @@ import { ToastService } from '../../shared/toast/toast.service';
                         <td class="apex-meta-cell">{{ r['Color'] }}</td>
                         <td><strong>{{ r['Variedad'] }}</strong></td>
                         <td class="num" [class.apex-zero]="!(r['Tallos Pedidos (Plan)'])">{{ fmtInt(r['Tallos Pedidos (Plan)']) }}</td>
-                        <td class="num" [class.apex-zero]="!(r['Tallos a Producir (Capacidad)'])"><strong>{{ fmtInt(r['Tallos a Producir (Capacidad)']) }}</strong></td>
+                        <td class="num" [class.apex-zero]="!(r['Tallos a Producir (Capacidad)'])">
+                          <strong>{{ fmtInt(r['Tallos a Producir (Capacidad)']) }}</strong>
+                          @if ((r['Tallos Pedidos (Plan)'] || 0) > 0 && (r['Tallos a Producir (Capacidad)'] || 0) > (r['Tallos Pedidos (Plan)'] || 0) * 1.15) {
+                            <span class="pill-115" title="Excede tope S&OP 115%">>115%</span>
+                          }
+                        </td>
                         <td class="num" [class.apex-zero]="!((r['Tallos a Producir (Capacidad)'] || 0) - (r['Tallos Pedidos (Plan)'] || 0))" [style.color]="((r['Tallos a Producir (Capacidad)'] || 0) - (r['Tallos Pedidos (Plan)'] || 0)) >= 0 ? 'var(--ibcs-optimal)' : 'var(--ibcs-critical)'">
                           {{ fmtSignedInt((r['Tallos a Producir (Capacidad)'] || 0) - (r['Tallos Pedidos (Plan)'] || 0)) }}
                         </td>
@@ -202,7 +265,12 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </div>
                 <div class="head-tools">
                   <input type="text" class="apex-filter-inp" placeholder="Buscar variedad / color..." [ngModel]="mvaQuery()" (ngModelChange)="mvaQuery.set($event)" />
-                  <button type="button" class="apex-btn" [disabled]="!mvaRowsFiltradas().length" (click)="exportCsv(mvaRowsFiltradas(), 'Matriz_MVA_' + tempSel())">Exportar CSV</button>
+                  @if (mvaQuery() || mvaGrupoSel()) {
+                    <button type="button" class="apex-btn filter-clear-pill" (click)="mvaQuery.set(''); mvaGrupoSel.set(null)" aria-label="Limpiar filtros" title="Limpiar filtros">
+                      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
+                    </button>
+                  }
+                  <app-more-menu [disabled]="!mvaRowsFiltradas().length" (exported)="exportCsv(mvaRowsFiltradas(), 'Matriz_MVA_' + tempSel())" />
                 </div>
               </div>
               <div class="apex-table-wrap scroll-body">
@@ -300,7 +368,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   <span>Aplicar <strong>+10% Productividad Finca</strong> (Meta 265 tallos/m² · tope 1.128 camas) al guardar Plan Aprobado para pedidos MVA</span>
                 </label>
               </div>
-              <div class="head-tools">
+              <div class="head-tools modal-head-actions">
                 <button type="button" class="apex-btn" [disabled]="busy()" (click)="descargarContrapropuestaExcel()">
                   Descargar Contrapropuesta (.xlsx)
                 </button>
@@ -390,10 +458,16 @@ import { ToastService } from '../../shared/toast/toast.service';
       padding: 12px 16px; border-bottom: 1px solid var(--apex-border);
       display: flex; justify-content: space-between; align-items: center; gap: 12px;
     }
+    .modal-head-actions {
+      display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; flex-shrink: 0;
+      button { white-space: nowrap; }
+    }
     .meta-chk {
       display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
       font-size: 11.5px; color: var(--apex-muted-fg); cursor: pointer;
     }
+    .warn-115-txt { font-size: 11px; font-weight: 600; color: var(--ibcs-critical); }
+    .pill-115 { margin-left: 5px; padding: 1px 5px; border-radius: 999px; font-size: 9.5px; font-weight: 700; background: color-mix(in srgb, var(--ibcs-critical) 14%, transparent); color: var(--ibcs-critical); }
   `]
 })
 export class ActasComponent implements OnInit {
@@ -402,6 +476,7 @@ export class ActasComponent implements OnInit {
   readonly data = signal<any>(null);
   readonly tab = signal<'plan' | 'mva'>('plan');
   readonly grafHorizonte = signal<'actual' | 'todo'>('actual');
+  readonly planFiltrosOpen = signal(false);
   readonly fltSem = signal('');
   readonly fltFlor = signal('');
   readonly tempSel = signal('EVERYDAY');
@@ -527,6 +602,25 @@ export class ActasComponent implements OnInit {
 
   readonly isNum = isNum;
 
+  readonly semanasSobre115 = computed<string[]>(() => {
+    const d = this.data();
+    const rows: any[] = d?.grafica || [];
+    return rows
+      .filter((x) => Number(x.pedidos || 0) > 0 && Number(x.capacidad || 0) > Number(x.pedidos || 0) * 1.15)
+      .map((x) => fmtSem(x.semana));
+  });
+
+  planFiltrosCount(): number {
+    return (this.planQuery().trim() ? 1 : 0) + (this.fltSem() ? 1 : 0) + (this.fltFlor() ? 1 : 0);
+  }
+
+  limpiarPlanFiltros(): void {
+    this.planQuery.set('');
+    this.fltSem.set('');
+    this.fltFlor.set('');
+    this.planFiltrosOpen.set(false);
+  }
+
   readonly mvaResumenColores = computed(() => {
     this.mvaTick();
     const map = new Map<string, { key: string; flor: string; color: string; vars: number; suma: number; ok: boolean }>();
@@ -575,10 +669,26 @@ export class ActasComponent implements OnInit {
       const filt = rows.filter((x: any) => x.semana >= semCorteNum);
       if (filt.length) rows = filt;
     }
-    const { axisClr, gridClr, tpSecondary, tpCap, yAxisFormatCompact } = chartTheme(dark);
+    const { axisClr, gridClr, tpSecondary, tpCap, tpWarn, yAxisFormatCompact } = chartTheme(dark);
     const glMeta = (d.goal_lines || []).find((g: any) => g.id === 'cumplimiento_mva_meta');
+    const over115 = rows
+      .map((x: any, idx: number) => ({ idx, x, pct: x.pedidos > 0 ? Math.round((x.capacidad * 1000) / x.pedidos) / 10 : 0 }))
+      .filter((o: any) => o.pct > 115);
     return {
-      tooltip: crispTooltip(dark, 'axis'),
+      tooltip: {
+        ...crispTooltip(dark, 'axis'),
+        formatter: (params: any) => {
+          const list = Array.isArray(params) ? params : [params];
+          if (!list.length) return '';
+          const idx = list[0].dataIndex;
+          const row = rows[idx];
+          const pct = row && row.pedidos > 0 ? (row.capacidad * 100 / row.pedidos) : 0;
+          const warnLine = pct > 115 ? `<div style="color:#dc2626;font-weight:700;margin-top:4px">⚠ Excede tope 115% (${pct.toFixed(1)}%)</div>` : '';
+          return `<div><strong>${list[0].axisValue}</strong>` +
+            list.map((p: any) => `<div>${p.marker}${p.seriesName}: <strong>${fmtInt(p.value)}</strong></div>`).join('') +
+            warnLine + '</div>';
+        },
+      },
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
       grid: { left: 48, right: 16, top: 28, bottom: 26 },
       xAxis: {
@@ -593,7 +703,24 @@ export class ActasComponent implements OnInit {
       },
       series: [
         { name: 'Plan de Producción (Pedidos)', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: tpSecondary, width: 2, type: 'dashed' }, data: rows.map((x: any) => x.pedidos) },
-        { name: 'Capacidad Aprobada', type: 'line', smooth: 0.25, symbol: 'none', lineStyle: goalLineStyleForKind(glMeta?.kind || 'base', tpCap), areaStyle: { opacity: 0.08, color: tpCap }, data: rows.map((x: any) => x.capacidad) },
+        {
+          name: 'Capacidad Aprobada',
+          type: 'line',
+          smooth: 0.25,
+          symbol: 'none',
+          lineStyle: goalLineStyleForKind(glMeta?.kind || 'base', tpCap),
+          areaStyle: { opacity: 0.08, color: tpCap },
+          data: rows.map((x: any) => x.capacidad),
+          ...(over115.length ? {
+            markPoint: {
+              symbol: 'circle',
+              symbolSize: 8,
+              itemStyle: { color: tpWarn },
+              label: { show: true, position: 'top', formatter: (p: any) => p.data?.tag || '>115%', fontSize: 9.5, fontWeight: 700, color: tpWarn },
+              data: over115.map((o: any) => ({ coord: [o.idx, o.x.capacidad], tag: `${o.pct.toFixed(0)}%` })),
+            },
+          } : {}),
+        },
       ],
     };
   });
@@ -618,6 +745,9 @@ export class ActasComponent implements OnInit {
       .subscribe((res) => {
         if (!res) return;
         this.data.set(res);
+        if (res?.contrapropuesta_pendiente) {
+          this.contraData.set(res.contrapropuesta_pendiente);
+        }
         const temps = res?.mva?.temporadas || [];
         if (temps.length && !temps.includes(this.tempSel())) this.tempSel.set(temps[0]);
         this.ntBase = this.tempSel();
@@ -650,6 +780,44 @@ export class ActasComponent implements OnInit {
         const msg = err?.error?.detail || 'Error procesando archivo';
         this.setStatus(msg, true);
         this.toast.error(msg);
+      },
+    });
+  }
+
+  onUploadPlanAprobadoFinal(file: File): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.setStatus('Cargando Plan Aprobado Final ' + file.name + '...');
+    this.api.uploadPlanAprobadoFinal(file).subscribe({
+      next: (res) => {
+        this.busy.set(false);
+        this.contraData.set(null);
+        this.contraModal.set(false);
+        this.setStatus(`Plan Aprobado Final cargado (${fmtInt(res?.registros_cargados || 0)} líneas)`);
+        this.cargar();
+      },
+      error: (err) => {
+        this.busy.set(false);
+        const msg = err?.error?.detail || 'Error cargando Plan Aprobado Final';
+        this.setStatus(msg, true);
+        this.toast.error(msg);
+      },
+    });
+  }
+
+  descartarContrapropuesta(): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.api.descartarContrapropuesta().subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.contraData.set(null);
+        this.contraModal.set(false);
+        this.setStatus('Borrador de contrapropuesta descartado');
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.setStatus(err?.error?.detail || 'Error descartando borrador', true);
       },
     });
   }
@@ -815,7 +983,11 @@ export class ActasComponent implements OnInit {
   exportCsv(rows: any[], baseName: string): void {
     if (!rows || !rows.length) return;
     const cols = Object.keys(rows[0]);
-    const csv = [toCsvRow(cols), ...rows.map(r => toCsvRow(cols.map(c => r[c])))].join('\n');
-    downloadCsv(csv, `${baseName}.csv`, true);
+    const body = rows.map(r => cols.map(c => r[c] ?? ''));
+    const fname = `${baseName}.xlsx`;
+    this.api.exportarExcelTabla(fname, 'Datos', cols, body).subscribe({
+      next: (blob) => downloadBlob(blob, fname),
+      error: () => this.setStatus('No se pudo exportar a Excel', true),
+    });
   }
 }

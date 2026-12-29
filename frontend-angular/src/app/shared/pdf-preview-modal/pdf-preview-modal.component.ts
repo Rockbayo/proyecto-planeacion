@@ -17,12 +17,15 @@ import { ChangeDetectionStrategy, Component, EventEmitter, HostListener, Input, 
             </div>
             <div class="head-tools">
               @if (showPrint) {
-                <button type="button" class="apex-btn" [class.primary]="printPrimary" (click)="printed.emit()">Imprimir</button>
+                <button type="button" class="apex-btn" [class.primary]="printPrimary" (click)="printed.emit(); closed.emit()">Imprimir</button>
               }
               @if (showDownload) {
-                <button type="button" class="apex-btn" [class.primary]="!printPrimary" [disabled]="loading" (click)="downloaded.emit()">
+                <button type="button" class="apex-btn" [class.primary]="!printPrimary" [disabled]="loading" (click)="downloaded.emit(); closed.emit()">
                   {{ loading ? 'Generando PDF...' : downloadLabel }}
                 </button>
+              }
+              @if (showCsv) {
+                <button type="button" class="apex-btn" (click)="csvExported.emit(); closed.emit()">Exportar .xlsx</button>
               }
               <button type="button" class="apex-btn" (click)="closed.emit()">Cerrar</button>
             </div>
@@ -72,12 +75,14 @@ export class PdfPreviewModalComponent {
   @Input() maxWidth = '1020px';
   @Input() showPrint = true;
   @Input() showDownload = true;
+  @Input() showCsv = false;
   @Input() printPrimary = false;
   @Input() loading = false;
   @Input() downloadLabel = 'Descargar PDF';
 
   @Output() printed = new EventEmitter<void>();
   @Output() downloaded = new EventEmitter<void>();
+  @Output() csvExported = new EventEmitter<void>();
   @Output() closed = new EventEmitter<void>();
 
   @HostListener('document:keydown.escape')

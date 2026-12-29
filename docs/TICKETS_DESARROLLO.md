@@ -1,0 +1,349 @@
+# Tickets de Auditoría para Desarrollo
+
+> Generados bajo la regla de trabajo definida en [REGLA_AUDITORIA_Y_TICKETS.md](./REGLA_AUDITORIA_Y_TICKETS.md).
+
+---
+
+## `[MIPE-CAL-01]` Solapamiento de tarjetas en vista Mensual del Calendario MIPE
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulo:** `Operación & Campo → Aspersión, MIPE & MO → Calendario`
+- **Archivo principal:** `frontend-angular/src/app/features/campo-suite/mipe-pro-panel.component.ts`
+
+### Problema observado
+Al seleccionar la vista **Mensual** (`calModo() === 'mes'`), las tarjetas de días con 2 o más aplicaciones se desbordan verticalmente sobre la fila inferior y tapan los encabezados de los días siguientes (`Mar 12-08`, `Mié 12-09`, `Mar 12-15`, `Mié 12-16`, etc.). Adicionalmente, el día 1 del mes no está alineado con su día real de la semana (`Lunes`–`Domingo`).
+
+### Causa raíz técnica
+- `.cal-grid` tiene altura fija (`height: calc(100dvh - 275px); overflow: auto;`), por lo que CSS Grid reparte esa altura entre las 5 filas del mes (`~140px` por fila).
+- Al no definir `align-content: start` / `grid-auto-rows` ni scroll interno por celda (`.cal-items`), el contenido excedente se superpone visualmente sobre la fila siguiente.
+- `calendarioDias()` en modo `'mes'` inicia en el día `1` sin celdas de desfase previas, desalineando las columnas respecto a `Lun`–`Dom`.
+
+### Solución esperada
+1. En `.cal-grid.cal-month`, aplicar `align-content: start; grid-auto-rows: minmax(135px, auto);` (o altura fija por celda con `overflow-y: auto` en `.cal-items` y `overflow: hidden` en `.cal-day`) para eliminar cualquier solapamiento.
+2. En `calendarioDias()` (modo `'mes'`), agregar las celdas vacías iniciales (`offset` Lunes–Domingo) y cabecera semanal fija `Lun`–`Dom`.
+3. Mantener el estándar de viewport ([ESTANDAR_UI_VIEWPORT.md](./ESTANDAR_UI_VIEWPORT.md)): `height: calc(100dvh - 275px); overflow: auto;` en `.cal-grid` y `docHasVScroll: false`.
+
+### Criterios de aceptación
+- [ ] En vista **Mensual**, ninguna tarjeta se superpone con la fila siguiente sin importar cuántas aplicaciones tenga el día.
+- [ ] Los días del mes quedan alineados en columnas fijas de **Lunes a Domingo**.
+- [ ] La vista **Semanal** mantiene el alto estándar sin espacio muerto inferior ni doble scroll.
+- [ ] `ng build --configuration production` termina con **0 errores y 0 advertencias** (presupuesto SCSS ≤ `5.00 kB`).
+
+---
+
+## `[UI-SHELL-01]` Margen inferior uniforme (regla sagrada) entre contenedores y barra inferior (footer) en toda la plataforma
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Crítica (Regla de Diseño Global)`
+- **Módulo:** Shell global (`apex-shell.component.ts` / `styles.scss`) y todas las vistas de la plataforma (iniciando por `campo-suite` / `mipe-pro-panel.component.ts` y extendido a todos los módulos con tarjetas/tablas).
+
+### Problema observado
+La distancia vertical entre el borde inferior de las tarjetas (`.apex-card`) y la barra inferior (`TerraPlan S&OP · Powered by INGOR`) varía de una pestaña a otra (ej. `Programación & Tanques`, `Orden de Almacén`, `Calendario`, `Monitoreo Semanal`, `Catálogo ICA & Rotación` muestran huecos desiguales de ~30px a ~55px).
+
+### Causa raíz técnica
+Cada módulo intenta calcular manualmente la altura de sus tablas/grillas con fórmulas fijas (`calc(100dvh - 275px)`, `calc(100dvh - 395px)`, etc.) en lugar de heredar el alto disponible mediante Flexbox desde el shell principal. Cualquier diferencia en encabezados, KPIs o barras de filtros altera el margen inferior resultante.
+
+### Solución esperada (Arquitectura Flex Viewport-Locked)
+1. **Regla sagrada de margen inferior:** El espacio entre el borde inferior de cualquier contenedor principal (`.apex-card` / `.mp-split`) y el footer debe ser **idéntico en toda la plataforma** (ej. `padding-bottom: 12px` uniforme del contenedor principal del shell).
+2. **Estructura Flex en lugar de `calc(100dvh - Xpx)`:**
+   - En el shell principal (`apex-shell`): fijar `height: 100dvh; display: flex; flex-direction: column; overflow: hidden;` en escritorio (`>= 1120px`), con `<main>` en `flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 16px;`.
+   - Los componentes de página (`.cs-page`, `.mp-wrap`, `.mp-split`, `.apex-card` con tabla/calendario) deben propagar `flex: 1; min-height: 0; display: flex; flex-direction: column;` hasta el contenedor desplazable (`.apex-table-wrap`, `.cal-grid`), que usará `flex: 1; min-height: 0; overflow: auto;` sin alturas mágicas `calc(100dvh - ...)`.
+3. **Actualizar `docs/ESTANDAR_UI_VIEWPORT.md`** reemplazando las fórmulas manuales por esta arquitectura Flex uniforme.
+
+### Criterios de aceptación
+- [ ] Al cambiar entre `Programación & Tanques`, `Orden de Almacén`, `Calendario`, `Monitoreo Semanal`, `Catálogo ICA & Rotación` y el resto de módulos de la suite, la distancia entre el borde inferior de las tarjetas y el footer es **exactamente igual al píxel** (`12px`).
+- [ ] `docHasVScroll === false` en escritorio (`>= 1120px`) sin doble barra de scroll.
+- [ ] En pantallas `< 1120px` / móvil se mantiene el scroll natural responsivo sin cortar contenido.
+- [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+---
+
+## `[REG-DAT-01]` Poblar `Cumpl. Presupuesto & Plan` y `PER 1 %` en `Vista Regional` (`/cluster-regional`)
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Media`
+- **Módulo:** `Clúster & Dirección → Vista Regional` (`cluster-regional` / endpoint regional).
+
+### Problema observado
+En `/cluster-regional`, el KPI/barra `Cumpl. Presupuesto & Plan` y la métrica `PER 1 %` (en KPI, gráfico y tabla) muestran `—` / `0`, mientras que `/dashboard-sop` sí reporta `Oferta vs. Presupuesto: 100,2%` y `/precision-calibracion` Tab 3 sí tiene semanas conciliadas de PER 1 (`99,6%`, `96,4%`). Adicionalmente, el subtítulo muestra `"1 grupos · 1 flores padre"` sin singularización.
+
+### Criterios de aceptación
+- [ ] `Cumpl. Presupuesto & Plan` y `PER 1 %` en `/cluster-regional` reflejan los datos reales de cada finca activa (consolidados desde las mismas fuentes que `/dashboard-sop` y `/precision-calibracion`).
+- [ ] Singularizar `"1 grupo · 1 flor padre"` cuando el conteo es `1`.
+- [ ] Mantener `gapPx === 12px` y `docHasVScroll === false`.
+
+---
+
+## `[INT-SHELL-01]` Cumplimiento de margen inferior uniforme (`12px`) en Inteligencia & Maestros
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Alta`
+- **Módulos:** `/precision-calibracion` (Tab 3: `Auditoría PER 4 / PER 1`), `/onboarding` (Paso 1: `Identidad & Clima`), `/curvas` (Tab 1: `Análisis por Flor y Periodo`).
+
+### Problema observado
+Incumplimientos al estándar `UI-SHELL-01` (`gapPx = 12px` sobre el footer):
+1. `/precision-calibracion` Tab 3 (`Auditoría PER 4 / PER 1`): `gapPx = 226.44px` (`.apex-card.u-mt-8` no estira al alto disponible).
+2. `/onboarding` Paso 1 (`Identidad & Clima`): `gapPx = 419.7px` (`.apex-card.onb-body` no estira al alto disponible).
+3. `/curvas` Tab 1 (`Análisis por Flor y Periodo`): `gapPx = 8.7px` (`3.3px` más pegado al footer que el estándar).
+
+### Solución esperada
+Propagar `flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column;` en las tarjetas principales de estas 3 vistas siguiendo `docs/ESTANDAR_UI_VIEWPORT.md` para lograr `gapPx === 12px` exacto y `docHasVScroll === false`.
+
+### Criterios de aceptación
+- [ ] `gapPx === 12px` en las 3 vistas afectadas sin recortes ni doble scroll.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+> **Hallazgo de Auditoría (2026-12-28):** `/precision-calibracion` Tab 3 ya cumple (`12px`). **Falta corregir:**
+> 1. `/onboarding` Paso 1 sigue con ~350px+ de espacio muerto sobre el footer (`onb-body` no estira hasta `12px`).
+> 2. `/curvas` Tab 1 (`Análisis por Flor y Periodo`) está **recortando filas verticalmente sin scroll** en las dos tarjetas inferiores (`Novelty` entre `Daisy` y `TOTAL / PROM.`, y `Productividad (t/m²/ciclo)` debajo de `Ciclo Trabajado (sem)`).
+
+---
+
+## `[USR-UI-01]` Ícono literal `"activity"` en KPI `Eventos de Auditoría` (`/usuarios`)
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Alta`
+- **Módulo:** `Inteligencia & Maestros → Usuarios & Roles` (`usuarios.component.ts` / `kpi-card.component.ts`).
+
+### Problema observado
+La tarjeta KPI **Eventos de Auditoría** muestra el texto literal `"activity"` desbordando el recuadro de ícono superior derecho en lugar de un ícono SVG válido.
+
+### Solución esperada
+Mapear o reemplazar el nombre de ícono `"activity"` en `KpiCardComponent` / `usuarios.component.ts` por un ícono SVG válido del catálogo estándar de la app.
+
+### Criterios de aceptación
+- [ ] El KPI `Eventos de Auditoría` renderiza un ícono SVG alineado dentro de su recuadro sin texto literal ni desbordamiento.
+
+---
+
+## `[USR-RBAC-01]` Estandarización de módulos y nombres en matriz `Roles y Permisos RBAC`
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Media`
+- **Módulo:** `Inteligencia & Maestros → Usuarios & Roles → Roles y Permisos RBAC` + `app/core/auth.py`.
+
+### Problema observado
+La matriz RBAC muestra nombres desactualizados frente al menú (`Abastecimiento MVA`, `Plan Maestro & MVA`, `Configuración Finca`, `Calibración & Precisión`) y omite módulos actuales (`Aspersión & MIPE`, `Mano de Obra (MO)`, `Siembras & Poscosecha`, `Simulador de Escenarios`, `Alta de Nueva Finca`, `Vista Regional`).
+
+### Solución esperada
+Sincronizar los nombres y la lista completa de `moduleKey` entre `NAV_DOMAINS` (`apex-shell.component.ts`) y la matriz RBAC (`auth.py` / `usuarios.component.ts`).
+
+### Criterios de aceptación
+- [ ] Todos los módulos visibles en el menú de navegación aparecen con su nombre exacto en la matriz RBAC sin romper permisos existentes.
+
+> **Hallazgo de Auditoría (2026-12-28):** `app/core/auth.py` ya fue actualizado, pero **el frontend (`usuarios.component.ts`) sigue mostrando 16 módulos** y aún no lista: `Aspersión & MIPE`, `Mano de Obra (MO)`, `Siembras & Poscosecha`, `Simulador de Escenarios`, `Alta de Nueva Finca` ni `Vista Regional`.
+
+---
+
+## `[ONB-UX-01]` Botones de carga en español y precarga DIVIPOLA en `Alta de Nueva Finca` (`/onboarding`)
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Media`
+- **Módulo:** `Inteligencia & Maestros → Alta de Nueva Finca` (`onboarding-wizard.component.ts`).
+
+### Problema observado
+1. Paso 3 (`Estructura & Datos`): los 4 `<input type="file">` nativos muestran texto en inglés (`"Choose File"` / `"No file chosen"`) en lugar de botones estilizados en español (`↑ Subir ...`).
+2. Paso 1 (`Identidad & Clima`): para sedes con coordenadas ya cargadas (ej. `CH`: `4.86, -74.06`), `Departamento` aparece en `"Seleccionar..."` y `Municipio (DIVIPOLA)` deshabilitado.
+
+### Solución esperada
+1. Reemplazar los `<input type="file">` nativos visibles por botones estándar de la app en español (ocultando el `<input>` con `hidden` como en el resto de módulos).
+2. Precargar `Departamento` / `Municipio` cuando la finca ya tenga ubicación/coordenadas registradas.
+
+### Criterios de aceptación
+- [ ] Cero textos `"Choose File"` / `"No file chosen"` en Paso 3.
+- [ ] En Paso 1 se muestran departamento y municipio cuando la finca ya cuenta con datos previos.
+
+---
+
+## `[PILOTO-UNIF-01]` Unificar asignación/sorteo de Camas Piloto en `Siembras & Poscosecha`
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Media`
+- **Módulos:** `Operación & Campo → Siembras & Poscosecha` (`plano-poscosecha.component.ts`) e `Inteligencia & Maestros → Precisión & Calibración` (`precision-calibracion.component.ts`).
+
+### Problema observado
+La gestión de camas piloto está dividida en dos módulos: `Precisión & Calibración → Foco de Camas Piloto` realiza el sorteo (`Plano de Camas Piloto` + `Re-sortear` por WAPE + `Previsualizar`), mientras que `Siembras & Poscosecha` realiza la operación e impresión de etiquetas QR por lote.
+
+### Solución esperada
+1. Mover/integrar el control de sorteo ponderado por WAPE (`Re-sortear` / `Plano de Camas Piloto`) dentro de **Siembras & Poscosecha**, unificando en un solo módulo la asignación de pilotos y la impresión de sus etiquetas QR.
+2. Dejar en **Precisión & Calibración → Foco de Camas Piloto (WAPE)** únicamente la vista analítica de dispersión (**Foco de Camas Piloto por Variedad**) ocupando el ancho completo limpiamente.
+
+### Criterios de aceptación
+- [ ] Desde `Siembras & Poscosecha` se puede asignar/re-sortear camas piloto por WAPE e imprimir sus QR sin cambiar de módulo.
+- [ ] `Precisión & Calibración → Foco de Camas Piloto (WAPE)` muestra `Foco de Camas Piloto por Variedad` sin duplicar la asignación operativa y manteniendo `gapPx === 12px`.
+- [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+---
+
+## `[REG-DAT-01]` Poblar `Cumpl. Presupuesto & Plan` y `PER 1 %` en `Vista Regional` (`/cluster-regional`)
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Media`
+- **Módulo:** `Clúster & Dirección → Vista Regional` (`cluster-regional` / endpoint regional).
+
+### Problema observado
+En `/cluster-regional`, el KPI/barra `Cumpl. Presupuesto & Plan` y la métrica `PER 1 %` (en KPI, gráfico y tabla) muestran `—` / `0`, mientras que `/dashboard-sop` sí reporta `Oferta vs. Presupuesto: 100,2%` y `/precision-calibracion` Tab 3 sí tiene semanas conciliadas de PER 1 (`99,6%`, `96,4%`). Adicionalmente, el subtítulo muestra `"1 grupos · 1 flores padre"` sin singularización.
+
+### Criterios de aceptación
+- [ ] `Cumpl. Presupuesto & Plan` y `PER 1 %` en `/cluster-regional` reflejan los datos reales de cada finca activa (consolidados desde las mismas fuentes que `/dashboard-sop` y `/precision-calibracion`).
+- [ ] Singularizar `"1 grupo · 1 flor padre"` cuando el conteo es `1`.
+- [ ] Mantener `gapPx === 12px` y `docHasVScroll === false`.
+
+> **Hallazgo de Auditoría (2026-12-28):** La singularización (`"1 grupo · 1 flor padre"`) y el layout (`12px`) están OK, pero ejecutando `get_cluster_resumen(refresh=True)` directamente sobre `proyecto-planeacion-dev` con la BD de `CH` sigue devolviendo `{'cumpl_presup_pct': None, 'per1_pct': None, 'per4_pct': None}`. Revisar exactamente cómo calculan `Oferta vs. Presupuesto` (`/api/dashboard/...`) y `PER 1` (`/api/calibracion/auditoria-per` o Tab 3 de `precision-calibracion`) y verificar en Python que `get_cluster_resumen(refresh=True)` retorne valores numéricos reales antes de entregar.
+
+---
+
+## `[UI-SHELL-02]` Banner de error global (`.global-err-banner`) estirado a media pantalla por `flex: 1`
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Alta (Regresión de UI-SHELL-01)`
+- **Archivo:** `frontend-angular/src/app/core/layout/apex-shell.component.ts`
+
+### Problema observado
+Cuando ocurre un error de conexión (`Error de conexión con el servidor S&OP. Reintenta en unos segundos.`), `.global-err-banner` se estira verticalmente ocupando media pantalla (~400px) y apila el texto y el botón `×` en columna.
+
+### Causa raíz técnica
+En `apex-shell.component.ts`, la regla de `UI-SHELL-01`:
+`.apex-canvas > *:not(router-outlet) { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }`
+está aplicando también a `<div class="global-err-banner" role="alert">`, hijo directo de `<main class="apex-canvas">`.
+
+### Solución esperada
+1. Excluir `.global-err-banner` de esa regla: `.apex-canvas > *:not(router-outlet):not(.global-err-banner)`.
+2. Asegurar en `.global-err-banner` que mantenga `flex: 0 0 auto; flex-direction: row; align-items: center; justify-content: space-between;`.
+
+### Criterios de aceptación
+- [ ] Al disparar un error de red/servidor, `.global-err-banner` se muestra como una barra compacta de una sola línea (~38–44px) arriba del módulo, con texto y botón `×` alineados horizontalmente.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+
+---
+
+## `[CAM-POS-01]` Recorte total de tabla en `Plano de Siembras Vivo (Cama a Cama)` (`/plano-poscosecha`)
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Crítica (P1)`
+- **Módulo:** `Operación & Campo → Siembras & Poscosecha` (`frontend-angular/src/app/features/plano-poscosecha/plano-poscosecha.component.ts`).
+
+### Problema observado
+En la pestaña `Plano de Siembras Vivo (Cama a Cama)`, la tarjeta `.apex-card` carece de scroll interno en su tabla, estirándose hasta `13.028px` dentro de `.apex-canvas` (`830px`, `overflow: hidden`; `gapPx = -12197.3px`). Las filas inferiores quedan completamente recortadas e inaccesibles.
+
+### Solución esperada
+Aplicar la misma estructura flex de `Camas Piloto (Sorteo WAPE)` (`.pp-fill-card` + `.pp-tbl-wrap` con `flex: 1 1 0%; min-height: 0; overflow: auto;`) al card y `.apex-table-wrap` de `Plano de Siembras Vivo (Cama a Cama)`.
+
+### Criterios de aceptación
+- [ ] La tabla tiene scroll vertical interno fluido y permite llegar hasta la última cama sembrada.
+- [ ] `gapPx === 12px`, `docHasVScroll === false` y `canvas.scrollHeight === canvas.clientHeight`.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+---
+
+## `[CAM-ENR-01]` Desborde de `3px` sobre footer en `Enraizamiento → Histórico y Trazabilidad` (`/enraizamiento`)
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Media (P2)`
+- **Módulo:** `Operación & Campo → Enraizamiento` (`frontend-angular/src/app/features/enraizamiento/enraizamiento.component.ts`).
+
+### Problema observado
+En la subpestaña `Histórico y Trazabilidad`, `.apex-card.full-card` alcanza `919.13px` frente a `footer.top = 916.96px` (`gapPx = -2.2px` vs estándar `12px`), generando `canvas.scrollHeight = 833px > clientHeight = 830px` (`clipped: true`).
+
+### Solución esperada
+Ajustar el contenedor flex de `Histórico y Trazabilidad` (`flex: 1 1 0%; min-height: 0;` en `.full-card` y su `.apex-table-wrap` / `.scroll-body`) para cumplir el estándar `UI-SHELL-01` (`gapPx === 12px`).
+
+### Criterios de aceptación
+- [ ] `gapPx === 12px`, `docHasVScroll === false` y `canvas.scrollHeight === canvas.clientHeight` en `Histórico y Trazabilidad`.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+---
+
+## `[MOV-UX-01]` Filtro rápido por bloque/fecha y limpieza de `DESCONOCIDO` en `/movil → Órdenes MIPE`
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Baja (P3)`
+- **Módulo:** `Operación & Campo → App Móvil (Campo)` (`frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`).
+
+### Problema observado
+En `/movil` → `Órdenes MIPE` se renderizan >40 tarjetas en scroll vertical sin filtro rápido por bloque o fecha, y algunos registros heredados muestran `DESCONOCIDO` como título de producto.
+
+### Solución esperada
+1. Agregar un filtro compacto por bloque / fecha (o buscador de texto) arriba de la lista de `Órdenes MIPE` en `/movil`.
+2. Evitar mostrar `DESCONOCIDO` como único título cuando exista el nombre real del producto o mezcla en el registro.
+
+### Criterios de aceptación
+- [ ] Filtrado instantáneo por bloque/fecha/producto en `/movil → Órdenes MIPE` (compatible con modo offline).
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+
+---
+
+## `[MOV-UX-02]` Cabecera y filtros fijos con scroll exclusivo en la lista de `/movil` (móvil y escritorio)
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Media (P2)`
+- **Módulo:** `Operación & Campo → App Móvil (Campo)` (`frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`).
+
+### Problema observado
+En `/movil → Órdenes MIPE`, toda la pantalla crece verticalmente (`~4251px`), provocando desbordamiento general y haciendo que al hacer scroll se pierdan de vista la cabecera (`TerraPlan Móvil`), las pestañas y los filtros (`Bloque`, `Fecha`, `Buscar`). Además, aparecen tarjetas con subtítulo `DESCONOCIDO` en registros sin plaga asignada.
+
+### Solución esperada
+1. **Layout Flex Viewport-Locked en `.mv-shell`:** fijar `height: 100dvh; display: flex; flex-direction: column; overflow: hidden;` (con `padding: 12px;`) manteniendo fijos arriba el header, las pestañas de la app móvil y los controles de filtro.
+2. **Scroll exclusivo en la lista:** aplicar `flex: 1 1 0%; min-height: 0; overflow-y: auto;` al contenedor de tarjetas de resultados (`.mv-card` / lista de órdenes) en las 4 pestañas de `/movil`, logrando `docHasVScroll === false` y margen inferior uniforme de `12px`.
+3. **Limpieza visual de `DESCONOCIDO`:** reemplazar `DESCONOCIDO` en el subtítulo de plaga por `Preventivo / General` cuando no haya plaga específica.
+
+### Criterios de aceptación
+- [ ] Al scrollear las órdenes MIPE (tanto en móvil como en escritorio), el header, las pestañas y los filtros permanecen siempre visibles arriba.
+- [ ] `docHasVScroll === false` en `/movil` con margen inferior limpio de `12px`.
+- [ ] Ninguna tarjeta muestra el literal `DESCONOCIDO`.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+
+---
+
+## Próxima Ronda (En el tintero — Orden de prioridad)
+
+1. **Pruebas integrales de la finca `FD`** *(primero)*: validar datos maestros, estructura, siembras, ocupación, curvas, balances, MIPE y móvil en `FD` con la misma rigurosidad aplicada a `CH`.
+2. **Ajuste del APK (`/movil`) con la lógica de PowerApps** *(antes de MO)*: relevar los flujos y reglas de captura actuales de PowerApps, definir los tickets para integrarlos en `/movil` y regenerar el `app-debug.apk` desde GitHub Actions.
+3. **Módulo completo de Mano de Obra (`MO`)**: auditoría, diseño funcional y tickets de `/mano-obra` junto con sus integraciones (`Parámetros`, `Curvas`, `Enraizamiento`).
+
+
+---
+
+## `[RP-SYNC-01]` Sincronizar mejoras funcionales de `staging/terraplan` hacia `deploy/regional-planning` (preservando marca Regional Planning)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Rama destino:** `deploy/regional-planning` (origen funcional: `origin/staging/terraplan` @ `3670c98`)
+- **Regla rectora:** `docs/FLUJO_RAMAS_Y_MARCA.md` (prohibido mezclar marca `TerraPlan`/`INGOR` en `deploy/regional-planning`).
+
+### Alcance Funcional a Integrar
+Traer desde `origin/staging/terraplan` (`5021462..3670c98`) toda la lógica funcional mejorada:
+1. **Backend (`api/` + `app/` + `tests/`):**
+   - `MIPE Pro` (`mipe_pro_service.py`, `campo_router.py`: `+20 L`, `I.A.`, `Cat. Tox`, `Orden del Día`, `Etiquetas 100×50`, `Calendario`, `BNINE`, `LIMIT 2500`, ICA flexible, alerta FRAC).
+   - `Plano & Poscosecha`, `Onboarding`, `Cluster Regional` (`REG-DAT-01`), `Simulador What-If`, `Temporadas por flor`, `RBAC 22 módulos` (`auth.py`), `2 sesiones web+apk`, `LAN QR` (`system/lan-info`).
+   - Suite de pruebas (`tests/test_mipe_pro.py`, `test_plano_poscosecha.py`, `test_onboarding_plantillas.py`, `test_rbac_movil_apk.py`, `test_whatif_*`, etc.).
+2. **Frontend (`frontend-angular/`):**
+   - Arquitectura `UI-SHELL-01` & `UI-SHELL-02` (`gapPx = 12px`, `.global-err-banner` compacto) en `apex-shell.component.ts`, `styles.scss` y módulos.
+   - Módulos nuevos y mejorados: `mipe-pro-panel`, `campo-suite`, `plano-poscosecha`, `onboarding-wizard`, `cluster-regional`, `simulador-whatif`, `movil-campo` (`MOV-UX-01/02`), `actas`, `balance-sop`, `capacidad-ocupacion`, `curvas`, `enraizamiento`, `mano-obra`, `pedido-mva`, `precision-calibracion`, `usuarios` (`USR-UI-01`), `command-palette`, `sprout-loader`, `more-menu`, `offline-campo-queue.service.ts`, `api-base.interceptor.ts`, `capacitor.config.ts`.
+
+### Restricciones Obligatorias de Marca (NO Sobrescribir en `deploy/regional-planning`)
+1. **Conservar intactos de `deploy/regional-planning`:**
+   - `frontend-angular/src/styles/_tokens-apex-ibcs.scss` (paleta Navy-Cobalto).
+   - `frontend-angular/src/app/shared/rp-logo/rp-logo.component.ts`.
+   - `frontend-angular/src/app/features/login/login.component.ts` y `frontend-angular/src/assets/brand/regional-planning/login-bg.jpg`.
+   - Cabecera/logo/footer de `Regional Planning` en `apex-shell.component.ts` e `index.html`.
+   - `iniciar_servidor.bat` (enforcement de `deploy/regional-planning`) y `data/seeds/Pronosticador_AL.xlsx`.
+   - No tocar `data/planeacion.db`, `data/siembra_activa.xlsx` ni `data/siembra_upload_meta.json`.
+2. **Excluir archivos de marca TerraPlan/INGOR:**
+   - No traer `assets/brand/terraplan/*`, `assets/brand/ingor/*`, `assets/ui/og-covers/terraplan-og.svg` ni `shared/terraplan-logo/*`.
+3. **Adaptar textos literales `"TerraPlan"` en módulos nuevos a `"Regional Planning"`:**
+   - `movil-campo.component.ts` (`TerraPlan Móvil` → `Regional Planning Móvil`).
+   - `mipe-pro-panel.component.ts` (`TERRAPLAN ·` en etiquetas `100×50` → `REGIONAL PLANNING ·`).
+   - `onboarding-wizard.component.ts` (`Plantilla_TerraPlan_*` → `Plantilla_RP_*`).
+   - `capacitor.config.ts` (`appName`: `Regional Planning Campo`).
+
+### Criterios de aceptación
+- [ ] `pytest` en verde (sin regresiones funcionales).
+- [ ] `python scripts/check_ui_consistency.py` en `OK`.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+- [ ] Cero referencias visibles a `TerraPlan` o `INGOR` en la UI de `deploy/regional-planning`.
+- [ ] `gapPx === 12px` y `docHasVScroll === false` en las vistas principales.

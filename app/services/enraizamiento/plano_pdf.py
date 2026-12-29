@@ -11,7 +11,7 @@ from app.services.enraizamiento.helpers import (
 )
 
 
-def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
+def generar_pdf_plano_enraizamiento(res_plano: dict, generado_por: str = "") -> bytes:
     """
     Genera un documento PDF profesional en orientación Horizontal (Landscape)
     garantizado en UNA SOLA HOJA con máxima legibilidad y espacio para diligenciamiento:
@@ -399,6 +399,10 @@ def generar_pdf_plano_enraizamiento(res_plano: dict) -> bytes:
             x1 = x0 + col_w
             cx = (x0 + x1) / 2.0
             c.line(x0, 34, x1, 34)
+            if i == 0 and generado_por:
+                c.setFillColor(colors.HexColor('#0f172a'))
+                c.setFont('Helvetica-Bold', 7.2)
+                c.drawCentredString(cx, 37, str(generado_por).strip())
             c.setFillColor(colors.HexColor('#334155'))
             c.setFont('Helvetica-Bold', 7.0)
             w_b = c.stringWidth(bold_t, 'Helvetica-Bold', 7.0)
@@ -583,6 +587,10 @@ def generar_pdf_proyeccion_mano_obra(
         canvas.setLineWidth(0.6)
         for x0, x1, lbl in [(20, 210, "Elaboró / Planeación S&OP"), (285, 475, "Revisó / Propagación"), (550, 740, "Aprobó / Gerencia")]:
             canvas.line(x0, 26, x1, 26)
+            if x0 == 20 and actor_nombre:
+                canvas.setFont("Helvetica-Bold", 7.2)
+                canvas.setFillColor(colors.HexColor('#0f172a'))
+                canvas.drawCentredString((x0 + x1) / 2, 29, str(actor_nombre).strip())
             canvas.setFont("Helvetica", 7.2)
             canvas.setFillColor(colors.HexColor('#334155'))
             canvas.drawCentredString((x0 + x1) / 2, 16, lbl)

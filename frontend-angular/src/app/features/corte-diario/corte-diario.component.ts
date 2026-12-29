@@ -4,19 +4,19 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, crispLabelPill, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem, toCsvRow } from '../../core/utils/formatters';
+import { chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.service';
-import { ExcelUploadBtnComponent } from '../../shared/excel-upload-btn/excel-upload-btn.component';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-corte-diario',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, ExcelUploadBtnComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, MoreMenuComponent],
   template: `
     @if (data(); as d) {
       <div class="apex-kpi-grid">
@@ -58,23 +58,11 @@ import { ToastService } from '../../shared/toast/toast.service';
           <button type="button" [class.active]="tab() === 'temporadas'" (click)="tab.set('temporadas')">Producción por Temporadas &amp; Config</button>
         </div>
         <div class="tab-tools">
-          <app-excel-upload-btn
-            label="↑ Recepción Diaria"
-            busyLabel="Subiendo..."
-            tooltip="Cargar reporte de Recepción Diaria (.xls / .xlsx)"
-            confirmTitle="Confirmar carga de Recepción Diaria"
-            confirmSuffix="¿Procesar e integrar a SQLite?"
-            [busy]="uploadingRecep()"
-            (fileConfirmed)="onRecepcionFile($event)" />
           <select class="apex-select" [ngModel]="semanaSel()" (ngModelChange)="cambiarSemana($event)">
             @for (s of d.semanas; track s) {
               <option [value]="s">{{ fmtSem(s) }}</option>
             }
           </select>
-          <app-status-badge
-            [label]="'Semana ' + fmtSem(d.semana_target) + ' · ' + d.kpis.lbl_jornada"
-            status="optimal"
-            [dot]="true" />
         </div>
       </div>
 
@@ -100,7 +88,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </p>
               </div>
               <div class="head-tools">
-                <button type="button" class="apex-btn" [disabled]="!matrizFiltrada().length" (click)="exportCsv()">Exportar CSV</button>
+                <app-more-menu [disabled]="!matrizFiltrada().length" (exported)="exportCsv()" />
               </div>
             </div>
 
@@ -238,6 +226,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <span class="apex-toggle-lbl">Edición</span>
                   </label>
                   @if (tempEditMode()) {
+                    <button type="button" class="apex-btn" [disabled]="saving()" (click)="agregarTemporada()">+ Nueva</button>
                     <button type="button" class="apex-btn" [disabled]="saving()" (click)="restaurarTemporadas()">Restaurar</button>
                     <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarTemporadas()">Guardar</button>
                   }
@@ -246,10 +235,10 @@ import { ToastService } from '../../shared/toast/toast.service';
               <div class="apex-table-wrap temp-scroll">
                 <table class="apex-table compact-tbl">
                   <thead>
-                    <tr><th>Temporada</th><th>Flor</th><th>Inicio</th><th>Fin</th><th class="dom-col">Dom.</th></tr>
+                    <tr><th>Temporada</th><th>Flor</th><th>Inicio</th><th>Fin</th><th class="dom-col">Dom.</th>@if (tempEditMode()) { <th></th> }</tr>
                   </thead>
                   <tbody>
-                    @for (t of temporadasEdit(); track t['Temporada'] + '|' + $index) {
+                    @for (t of temporadasEdit(); track $index) {
                       <tr>
                         @if (tempEditMode()) {
                           <td><input type="text" class="apex-cell-input" [(ngModel)]="t['Temporada']" style="width: 118px; font-weight: 600;" /></td>
@@ -264,6 +253,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                           <td><input type="number" class="apex-cell-input" [(ngModel)]="t['Semana Inicio']" style="width: 78px;" /></td>
                           <td><input type="number" class="apex-cell-input" [(ngModel)]="t['Semana Fin']" style="width: 78px;" /></td>
                           <td class="dom-col"><input type="checkbox" [(ngModel)]="t['Domingo Activo']" /></td>
+                          <td><button type="button" class="apex-btn" title="Eliminar temporada" (click)="eliminarTemporada($index)">✕</button></td>
                         } @else {
                           <td><strong>{{ t['Temporada'] }}</strong></td>
                           <td>{{ t['Flor'] || 'Todas' }}</td>
@@ -489,6 +479,25 @@ export class CorteDiarioComponent implements OnInit {
     }
   }
 
+  agregarTemporada(): void {
+    const cur = this.temporadasEdit();
+    this.temporadasEdit.set([
+      ...cur,
+      {
+        Temporada: 'Nueva Temporada',
+        Flor: 'Todas',
+        'Semana Inicio': 202701,
+        'Semana Fin': 202702,
+        'Domingo Activo': false,
+      },
+    ]);
+  }
+
+  eliminarTemporada(idx: number): void {
+    const cur = this.temporadasEdit();
+    this.temporadasEdit.set(cur.filter((_, i) => i !== idx));
+  }
+
   guardarTemporadas(): void {
     if (this.saving()) return;
     this.saving.set(true);
@@ -536,32 +545,13 @@ export class CorteDiarioComponent implements OnInit {
     if (!d || !rows.length) return;
     const dias = d.dias_nombres || [];
     const cols = ['Flor', 'Color', 'Variedad', 'Vol. Semanal', ...dias, 'Total Tallos'];
-    const hdr = toCsvRow(cols);
-    const body = rows.map((r: any) => toCsvRow(cols.map(c => r[c])));
-    downloadCsv([hdr, ...body].join('\n'), `Corte_Diario_S${d.semana_target}.csv`, true);
+    const body = rows.map((r: any) => cols.map(c => r[c]));
+    const fname = `Corte_Diario_S${d.semana_target}.xlsx`;
+    this.api.exportarExcelTabla(fname, 'Corte Diario', cols, body).subscribe({
+      next: (blob) => downloadBlob(blob, fname),
+      error: () => this.setStatus('No se pudo exportar Corte Diario a Excel', true),
+    });
   }
 
   private readonly toast = inject(ToastService);
-  readonly uploadingRecep = signal(false);
-
-  onRecepcionFile(file: File): void {
-    if (this.uploadingRecep()) return;
-    this.uploadingRecep.set(true);
-    this.api.uploadRecepcionDiaria(file).subscribe({
-      next: (res) => {
-        this.uploadingRecep.set(false);
-        const reg = res?.resumen?.registros_procesados ?? 0;
-        const msg = `Recepción integrada (${reg} registros)`;
-        this.setStatus(msg);
-        this.toast.success(msg);
-        this.cargar();
-      },
-      error: (err) => {
-        this.uploadingRecep.set(false);
-        const msg = err?.error?.detail || 'Error al cargar recepción diaria';
-        this.setStatus(msg, true);
-        this.toast.error(msg);
-      },
-    });
-  }
 }

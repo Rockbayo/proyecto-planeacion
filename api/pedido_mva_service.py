@@ -63,7 +63,7 @@ def _load_plan_context(db: Session, corte_base: str = ""):
         for w in range(20, semanas_ventana + 1)
     ]
 
-    params_cal = cargar_parametros_calibrados()
+    params_cal = cargar_parametros_calibrados(db=db)
     dyn_curves, dyn_lower, fc_stats, f_stats, global_stats = obtener_stats_jerarquicos(
         db,
         alpha=params_cal.get("alpha", 1.0),

@@ -52,7 +52,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
         } @else {
           <app-kpi-card label="Esquejes (Últimas 3 Sem)" [value]="fmtInt(d.kpis.esquejes_3w)" [delta]="fmtInt(d.kpis.camas_3w) + ' camas'" icon="sprout" accent="var(--tp-brand-primary)" status="optimal" />
           <app-kpi-card label="Cumplimiento Global" [value]="fmtInt(d.kpis.cumplimiento_global_pct) + '%'" icon="check" accent="var(--tp-series-secondary)" status="optimal" />
-          <app-kpi-card label="Programado Semana" [value]="fmtInt(totalEsquejesPlano())" [delta]="fmtInt(totalBandejasPlano()) + ' bandejas'" [subtitle]="'S' + semSel()" icon="calendar" accent="var(--tp-state-warn)" status="warning" />
+          <app-kpi-card label="Programado Semana" [value]="fmtInt(totalEsquejesPlano())" [delta]="fmtInt(totalBandejasPlano()) + ' bandejas'" [subtitle]="semSel() ? ('S' + semSel()) : 'Cargando...'" icon="calendar" accent="var(--tp-state-warn)" status="warning" />
           <app-kpi-card label="Lotes Registrados" [value]="fmtInt(d.kpis.total_registros)" icon="layers" accent="var(--tp-series-cap)" status="optimal" />
         }
       </div>
@@ -376,10 +376,10 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
             <div class="cat-head u-mb-6">
               <div>
                 @if (!trasplanteData()?.['error_siembra'] && siembraRows().length > 0) {
-                  <h3 class="card-title">Plano Operativo de Siembra a Campo (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
+                  <h3 class="card-title">Plano Operativo de Siembra a Campo (W+3{{ (trasplanteData()?.semana_siembra || semSel()) ? ' · ' + fmtSem(trasplanteData()?.semana_siembra || semSel()) : '' }})</h3>
                   <p class="card-sub u-mb-0">Trasplante programado desde bandejas en enraizamiento</p>
                 } @else {
-                  <h3 class="card-title">Disponibilidad y Liberación de Camas (W+3 · {{ fmtSem(trasplanteData()?.semana_siembra || '') }})</h3>
+                  <h3 class="card-title">Disponibilidad y Liberación de Camas (W+3{{ (trasplanteData()?.semana_siembra || semSel()) ? ' · ' + fmtSem(trasplanteData()?.semana_siembra || semSel()) : '' }})</h3>
                   <p class="card-sub u-mb-0">Balance de camas liberadas vs trasplante programado desde enraizamiento</p>
                 }
               </div>
@@ -507,7 +507,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                           @if (histEditMode() && histSem() && (col === 'Bandejas_Reales' || col === 'Stock_Cuarto_Frio' || col === 'Esquejes_Recepcion' || col === 'Bajas_Descartes')) {
                             <input type="number" class="apex-cell-input num-inp sm" [(ngModel)]="r[col]" />
                           } @else {
-                            {{ r[col] }}
+                            {{ formatHistCell(col, r[col]) }}
                           }
                         </td>
                       }
@@ -640,13 +640,14 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
       flex: 1; min-height: 0;
     }
     app-ibcs-chart-wrapper { flex-shrink: 0; }
-    .full-card { min-height: clamp(280px, 44dvh, 540px); }
+    .full-card { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
     @media (max-width: 960px) {
       :host { height: auto; max-height: none; overflow: visible; }
       .enr-card-flex { overflow: visible; }
       .full-card { min-height: 340px; max-height: 68vh; }
     }
     .scroll-body {
+      flex: 1 1 0%; min-height: 0; overflow: auto;
       border: 1px solid var(--border-subtle); border-radius: 8px;
       scrollbar-gutter: stable;
     }
@@ -852,7 +853,19 @@ export class EnraizamientoComponent implements OnInit {
   }
 
   isHistNumCol(col: string): boolean {
-    return /esqueje|bandeja|stock|bajas|cumplimiento|pct|saldo|total|camas/i.test(col);
+    return /esqueje|bandeja|stock|bajas|cumplimiento|pct|saldo|total|camas|diferencia/i.test(col);
+  }
+
+  formatHistCell(col: string, val: unknown): string {
+    if (val === null || val === undefined || val === '') return '-';
+    if (/^semana_/i.test(col)) return this.fmtSem(String(val));
+    if (this.isHistNumCol(col)) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return String(val);
+      if (/cumplimiento|pct/i.test(col)) return `${n.toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+      return this.fmtInt(n);
+    }
+    return String(val);
   }
   readonly pdfLoading = signal(false);
   readonly pdfModalOpen = signal(false);

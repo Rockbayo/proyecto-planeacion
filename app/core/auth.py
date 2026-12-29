@@ -23,8 +23,33 @@ if not _RAW_SECRET:
 _TOKEN_SECRET = _RAW_SECRET.encode("utf-8")
 
 _SESSION_LOCK = threading.Lock()
-_SESSION_JTI_CACHE: dict[str, str | None] = {}
+_SESSION_JTI_CACHE: dict[str, dict[str, str]] = {}
 _SCHEMA_CHECKED = False
+
+
+def _parse_jtis(raw: str | None) -> dict[str, str]:
+    txt = str(raw or "").strip()
+    if not txt:
+        return {}
+    if txt.startswith("{"):
+        try:
+            obj = json.loads(txt)
+            if isinstance(obj, dict):
+                return {
+                    k: str(v).strip()
+                    for k, v in obj.items()
+                    if k in ("web", "apk") and str(v or "").strip()
+                }
+        except Exception:
+            pass
+    return {"web": txt}
+
+
+def _dump_jtis(sessions: dict[str, str]) -> str | None:
+    clean = {k: str(v).strip() for k, v in sessions.items() if k in ("web", "apk") and str(v or "").strip()}
+    if not clean:
+        return None
+    return json.dumps(clean)
 
 
 def ensure_session_jti_column(db: Session) -> None:
@@ -42,22 +67,39 @@ def ensure_session_jti_column(db: Session) -> None:
         logger.warning(f"No se pudo verificar columna session_jti: {exc}")
 
 
-def set_active_session_jti(db: Session, username: str, jti: str | None) -> None:
-    """Registra el token activo único del usuario (invalida cualquier sesión previa)."""
+def set_active_session_jti(
+    db: Session,
+    username: str,
+    jti: str | None,
+    remove_jti: str | None = None,
+    canal: str = "web",
+) -> None:
+    """Registra máx. 2 sesiones por usuario: 1 canal 'web' (PC) + 1 canal 'apk' (Móvil)."""
     uname = str(username or "").strip().lower()
     if not uname:
         return
+    ch = "apk" if str(canal or "").strip().lower() == "apk" else "web"
     ensure_session_jti_column(db)
     u = db.query(Usuario).filter(Usuario.username == uname).first()
+    current = _parse_jtis(getattr(u, "session_jti", None)) if u is not None else dict(_SESSION_JTI_CACHE.get(uname, {}))
+
+    if jti:
+        next_sessions = dict(current)
+        next_sessions[ch] = jti
+    elif remove_jti:
+        next_sessions = {k: v for k, v in current.items() if not hmac.compare_digest(v, remove_jti)}
+    else:
+        next_sessions = {}
+
     if u is not None:
-        u.session_jti = jti
+        u.session_jti = _dump_jtis(next_sessions)
         db.commit()
     with _SESSION_LOCK:
-        _SESSION_JTI_CACHE[uname] = jti
+        _SESSION_JTI_CACHE[uname] = next_sessions
 
 
 def invalidate_session_jti(username: str | None = None, db: Session | None = None) -> None:
-    """Invalida la sesión activa en caché (y opcionalmente en SQLite) para un usuario o para todos."""
+    """Invalida todas las sesiones activas en caché (y opcionalmente en SQLite) para un usuario o para todos."""
     if username is None:
         with _SESSION_LOCK:
             _SESSION_JTI_CACHE.clear()
@@ -79,14 +121,14 @@ def invalidate_session_jti(username: str | None = None, db: Session | None = Non
 
 
 def verify_active_session_jti(username: str, token_jti: str) -> bool:
-    """Valida que el jti del token coincida con la única sesión activa del usuario."""
+    """Valida que el jti del token coincida con la sesión activa 'web' o 'apk' del usuario."""
     uname = str(username or "").strip().lower()
     if not uname or not token_jti:
         return False
     with _SESSION_LOCK:
         if uname in _SESSION_JTI_CACHE:
-            active_jti = _SESSION_JTI_CACHE[uname]
-            return bool(active_jti and hmac.compare_digest(active_jti, token_jti))
+            sessions = _SESSION_JTI_CACHE[uname]
+            return any(hmac.compare_digest(v, token_jti) for v in sessions.values())
 
     from app.core.database import _CH_SESSION_LOCAL
     db = _CH_SESSION_LOCAL()
@@ -94,10 +136,10 @@ def verify_active_session_jti(username: str, token_jti: str) -> bool:
         ensure_session_jti_column(db)
         u = db.query(Usuario).filter(Usuario.username == uname).first()
         is_active = bool(getattr(u, "activo", True)) if u is not None else False
-        active_jti = getattr(u, "session_jti", None) if (u is not None and is_active) else None
+        sessions = _parse_jtis(getattr(u, "session_jti", None)) if (u is not None and is_active) else {}
         with _SESSION_LOCK:
-            _SESSION_JTI_CACHE[uname] = active_jti
-        return bool(active_jti and hmac.compare_digest(active_jti, token_jti))
+            _SESSION_JTI_CACHE[uname] = sessions
+        return any(hmac.compare_digest(v, token_jti) for v in sessions.values())
     finally:
         db.close()
 
@@ -175,30 +217,60 @@ def validate_password_strength(password: str) -> tuple[bool, str]:
 # ==============================================================================
 # Matriz de Permisos por Rol: Principio de Mínimo Privilegio
 ALL_SOP_MODULES = [
+    "Vista Regional",
     "Inicio / Dashboard S&OP",
-    "Precisión y Calibración S&OP",
     "Balance de Oferta y Demanda S&OP",
+    "Simulador de Escenarios",
+    "Plan Maestro y Distribución MVA",
+    "Abastecimiento de Esquejes",
     "Capacidad y Ocupación",
     "Programación de Enraizamiento",
-    "Abastecimiento de Esquejes",
-    "Curvas e Índices (Campo)",
-    "Plan Maestro y Distribución MVA",
+    "Siembras & Poscosecha",
     "Programación y Corte Diario",
+    "Aspersión & MIPE",
+    "Mano de Obra (MO)",
+    "App Móvil / Captura en Campo (APK)",
+    "App Móvil: Camas Piloto",
+    "App Móvil: Órdenes MIPE",
+    "App Móvil: Poscosecha WF",
+    "App Móvil: Alerta Fito",
+    "Precisión y Calibración S&OP",
+    "Curvas e Índices (Campo)",
     "Parametrización y Gobernanza",
-    "Gestión de Usuarios"
+    "Alta de Nueva Finca",
+    "Gestión de Usuarios",
 ]
 
 ROLE_PERMISSIONS = {
     RolUsuario.ADMINISTRADOR.value: list(ALL_SOP_MODULES),
-    RolUsuario.PLANEADOR.value: list(ALL_SOP_MODULES),
+    RolUsuario.PLANEADOR.value: [m for m in ALL_SOP_MODULES if not m.startswith("App Móvil")],
     RolUsuario.OPERADOR.value: [
         "Inicio / Dashboard S&OP",
         "Capacidad y Ocupación",
         "Programación de Enraizamiento",
+        "Siembras & Poscosecha",
         "Abastecimiento de Esquejes",
         "Programación y Corte Diario",
-        "Curvas e Índices (Campo)"
-    ]
+        "Aspersión & MIPE",
+        "Mano de Obra (MO)",
+        "Curvas e Índices (Campo)",
+        "App Móvil / Captura en Campo (APK)",
+        "App Móvil: Camas Piloto",
+        "App Móvil: Órdenes MIPE",
+        "App Móvil: Poscosecha WF",
+        "App Móvil: Alerta Fito",
+    ],
+    "Operador Móvil (APK)": [
+        "App Móvil / Captura en Campo (APK)",
+        "App Móvil: Camas Piloto",
+        "App Móvil: Órdenes MIPE",
+        "App Móvil: Poscosecha WF",
+        "App Móvil: Alerta Fito",
+    ],
+    "Capturador Piloto (APK)": [
+        "App Móvil / Captura en Campo (APK)",
+        "App Móvil: Camas Piloto",
+    ],
 }
 
 
@@ -206,6 +278,8 @@ DEFAULT_ROLE_DESCRIPTIONS = {
     RolUsuario.ADMINISTRADOR.value: "Control absoluto sobre los módulos S&OP, usuarios, roles y gobernanza.",
     RolUsuario.PLANEADOR.value: "Planeación táctica S&OP, balances, abastecimiento, programación y curvas.",
     RolUsuario.OPERADOR.value: "Captura operativa en campo, enraizamiento, abastecimiento y corte diario.",
+    "Operador Móvil (APK)": "Acceso completo a la App Móvil (/movil) para camas piloto, MIPE, poscosecha y alertas.",
+    "Capturador Piloto (APK)": "Acceso exclusivo en App Móvil (/movil) a captura de camas piloto.",
 }
 
 
@@ -220,15 +294,17 @@ def _ensure_roles_table(db: Session) -> None:
 
 
 def asegurar_roles_base(db: Session = None) -> None:
-    """Siembra los 3 roles base en SQLite si roles_permisos está vacía."""
+    """Siembra los roles base en SQLite de forma idempotente (sin sobrescribir roles ya editados)."""
     from app.core.database import SessionLocal
     close_sess = db is None
     session = db if db is not None else SessionLocal()
     try:
         _ensure_roles_table(session)
-        if session.query(RolPermiso).count() == 0:
-            ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            for rol_name, modulos in ROLE_PERMISSIONS.items():
+        existentes = {str(r[0]).strip().lower() for r in session.query(RolPermiso.nombre).all() if r[0]}
+        ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        added = False
+        for rol_name, modulos in ROLE_PERMISSIONS.items():
+            if rol_name.strip().lower() not in existentes:
                 session.add(RolPermiso(
                     nombre=rol_name,
                     descripcion=DEFAULT_ROLE_DESCRIPTIONS.get(rol_name, ""),
@@ -236,6 +312,8 @@ def asegurar_roles_base(db: Session = None) -> None:
                     es_sistema=True,
                     creado_en=ahora,
                 ))
+                added = True
+        if added:
             session.commit()
     except Exception as e:
         session.rollback()

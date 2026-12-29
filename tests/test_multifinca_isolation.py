@@ -1,7 +1,7 @@
 """
 Pruebas de aislamiento Multi-BD y Cachés TTL por Finca (Fases 1 y 2 Multi-Finca).
-Verifica que cada finca (CH vs F2) opere sobre su propia base SQLite y cachés TTL aisladas,
-y que el enrutamiento X-Sede-Id / /api/sedes valide seguridad, path traversal y RBAC.
+Verifica que cada finca (CH vs F2) opere sobre su propia base SQLite, cachés TTL,
+SessionLocal() dinámico, archivos de ingesta y seguridad X-Sede-Id / DIVIPOLA.
 """
 from __future__ import annotations
 
@@ -77,6 +77,18 @@ def test_multifinca_isolated_sqlite_dbs_and_caches(tmp_path: Path, monkeypatch):
             cap_f2 = obtener_capacidad_base(f2_db)
             assert "07" not in cap_f2["censo_bloques"]["Bloque"].astype(str).tolist()
             assert cap_f2["censo_totales"]["capacidad"] == 500
+
+        # Verificar que SessionLocal() y get_sede_data_dir() resuelven la finca activa
+        from app.core.paths import get_sede_data_dir
+        assert get_sede_data_dir("CH") == tmp_path
+        assert get_sede_data_dir(sede_test) == tmp_path / "fincas" / sede_test
+        tok = db_mod.set_active_sede_id(sede_test)
+        try:
+            with db_mod.SessionLocal() as dyn_db:
+                assert db_mod.db_sede_key(dyn_db) != db_mod.db_sede_key(db_mod._CH_SESSION_LOCAL())
+                assert dyn_db.query(Variedad).filter(Variedad.nombre == "VAINILLA_TEST_ISO").first() is not None
+        finally:
+            db_mod.reset_active_sede_id(tok)
     finally:
         invalidate_config_cache()
         db_mod._SEDE_ENGINES.pop(sede_test, None)
@@ -248,6 +260,7 @@ def test_lote2_motor_perenne_mixto_y_granularidad_semanal(tmp_path: Path, monkey
     from datetime import date, timedelta
     from app.core import database as db_mod
     from app.core.config_provider import invalidate_config_cache
+    from sqlalchemy import text
     from app.models.config_models import EspecieCultivoConfig, SedeConfig
     from app.models.models import Variedad, Ubicacion, Siembra, EstadoSiembra
     from app.services.ocupacion_service import calcular_ocupacion_semanal_52w, limpiar_cache_ocupacion
@@ -396,6 +409,7 @@ def test_lote5_e2e_multifinca_cluster_resumen_3_perfiles(tmp_path: Path, monkeyp
     from fastapi.testclient import TestClient
     from app.core import database as db_mod
     from app.core.config_provider import invalidate_config_cache
+    from sqlalchemy import text
     from app.models.config_models import EspecieCultivoConfig, SedeConfig, EventoCapacidadSede
     from app.models.models import Variedad, Ubicacion, Siembra, EstadoSiembra
 
@@ -472,3 +486,221 @@ def test_lote5_e2e_multifinca_cluster_resumen_3_perfiles(tmp_path: Path, monkeyp
         invalidate_config_cache()
         for c in sedes_extra:
             db_mod._SEDE_ENGINES.pop(c, None)
+
+
+def test_cluster_resumen_metricas_normalizadas_y_nulls(tmp_path: Path):
+    from contextlib import contextmanager
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import sessionmaker
+    from app.core.database import Base
+    from app.models.config_models import EspecieCultivoConfig
+    from app.models.models import (
+        PresupuestoProduccion,
+        RecepcionDiariaPoscosecha,
+        SnapshotProyeccionPER4,
+        Variedad,
+    )
+    from app.services.plano_poscosecha_service import ensure_plano_poscosecha_tables
+
+    eng_ch = create_engine(f"sqlite:///{(tmp_path / 'ch.db').as_posix()}", connect_args={"check_same_thread": False})
+    eng_emp = create_engine(f"sqlite:///{(tmp_path / 'empty.db').as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng_ch)
+    Base.metadata.create_all(bind=eng_emp)
+    SessCH = sessionmaker(autocommit=False, autoflush=False, bind=eng_ch)
+    SessEmp = sessionmaker(autocommit=False, autoflush=False, bind=eng_emp)
+
+    @contextmanager
+    def _isolated_uow(sede_id="CH"):
+        sf = SessEmp if str(sede_id).upper() == "R_EMPTY" else SessCH
+        s = sf()
+        try:
+            yield s
+            s.commit()
+        except Exception:
+            s.rollback()
+            raise
+        finally:
+            s.close()
+
+    try:
+        with _isolated_uow("CH") as ch_db:
+            ch_db.add(SedeConfig(
+                codigo="CH",
+                nombre="Chía Principal",
+                camas_comerciales_actual=100.0,
+                camas_comerciales_reducida=100.0,
+                area_productiva_actual_m2=1000.0,
+                area_productiva_reducida_m2=1000.0,
+                meta_tallos_m2_anual=104.0,
+                activa=True,
+            ))
+            ch_db.add(SedeConfig(
+                codigo="R_EMPTY",
+                nombre="Finca Vacía",
+                camas_comerciales_actual=50.0,
+                camas_comerciales_reducida=50.0,
+                area_productiva_actual_m2=500.0,
+                area_productiva_reducida_m2=500.0,
+                meta_tallos_m2_anual=None,
+                activa=True,
+            ))
+            ch_db.add(EspecieCultivoConfig(nombre="Pompón", wape_pct=8.5, activa=True))
+            ch_db.add(Variedad(nombre="VAR_A", flor="Pompón", color="Blanco", activo=True))
+            ch_db.add(PresupuestoProduccion(
+                anio=2027, semana_num=202704, semana_iso="S202704",
+                unidades_semana=1000.0,
+            ))
+            ch_db.add(RecepcionDiariaPoscosecha(
+                fecha="2027-01-25", semana_iso="S202704", dia_semana=0,
+                bloque="01", variedad="VAR_A", tallos=1000,
+            ))
+            ch_db.add(SnapshotProyeccionPER4(
+                semana_corte="S202700", semana_objetivo="S202704",
+                variedad="VAR_A", tallos_proyectados=1000,
+            ))
+            ch_db.add(SnapshotProyeccionPER4(
+                semana_corte="S202703", semana_objetivo="S202704",
+                variedad="VAR_A", tallos_proyectados=950,
+            ))
+            ensure_plano_poscosecha_tables(ch_db)
+            ch_db.execute(
+                text(
+                    "INSERT INTO poscosecha_clasificacion_diaria "
+                    "(sede_id, fecha, bloque, variedad, tallos_recepcion, tallos_exportables, tallos_nacional, pct_nacional) "
+                    "VALUES ('CH', '2027-01-25', '01', 'VAR_A', 1000, 900, 100, 10.0)"
+                )
+            )
+
+        with _isolated_uow("R_EMPTY") as emp_db:
+            emp_db.add(SedeConfig(
+                codigo="R_EMPTY",
+                nombre="Finca Vacía",
+                camas_comerciales_actual=50.0,
+                camas_comerciales_reducida=50.0,
+                area_productiva_actual_m2=500.0,
+                area_productiva_reducida_m2=500.0,
+                meta_tallos_m2_anual=None,
+                activa=True,
+            ))
+
+        client = TestClient(app)
+        super_claims = {"sub": "superadmin", "nombre": "Super Admin", "rol": "Super Administrador", "jti": "jti-cl"}
+        with (
+            patch("app.core.auth.decode_access_token", return_value=super_claims),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", _isolated_uow),
+        ):
+            r = client.get("/api/cluster/resumen", headers={"Authorization": "Bearer test"})
+            assert r.status_code == 200, r.text
+            data = r.json()
+
+            tot = data["totales"]
+            assert tot["sedes"] == 2
+            assert tot["cumplimiento_presupuesto_pct"] == 100.0
+            assert tot["per4_cumplimiento_pct"] == 100.0
+            assert tot["sedes_en_banda_per"] == 1
+            assert tot["sedes_con_per"] == 1
+            assert tot["wape_promedio_pct"] == 8.5
+
+            by_cod = {s["codigo"]: s for s in data["por_sede"]}
+            s_ch = by_cod["CH"]
+            assert s_ch["cumplimiento_presupuesto_pct"] == 100.0
+            assert s_ch["per4_cumplimiento_pct"] == 100.0
+            assert s_ch["per1_cumplimiento_pct"] == 105.3
+            assert s_ch["productividad_pct"] == 50.0  # (1000 / 1000) * 52 / 104 * 100
+            assert s_ch["aprovechamiento_pct"] == 90.0
+            assert s_ch["capacidad_camas"] == 100.0
+            assert s_ch["wape_pct"] == 8.5
+
+            s_emp = by_cod["R_EMPTY"]
+            assert s_emp["cumplimiento_presupuesto_pct"] is None
+            assert s_emp["per4_cumplimiento_pct"] is None
+            assert s_emp["per1_cumplimiento_pct"] is None
+            assert s_emp["productividad_pct"] is None
+            assert s_emp["aprovechamiento_pct"] is None
+            assert s_emp["wape_pct"] is None
+
+            prod = next(p for p in data["por_producto"] if p["producto"] == "Pompón")
+            ps_ch = next(s for s in prod["sedes"] if s["codigo"] == "CH")
+            assert ps_ch["per4_cumplimiento_pct"] == 100.0
+            assert ps_ch["per1_cumplimiento_pct"] == 105.3
+            assert ps_ch["aprovechamiento_pct"] == 90.0
+            assert ps_ch["productividad_pct"] == 50.0
+    finally:
+        eng_ch.dispose()
+        eng_emp.dispose()
+
+
+def test_cluster_resumen_regresion_estado_en_produccion_y_especie_padre(tmp_path: Path):
+    """Regresión: /api/cluster/resumen debe contar siembras EN_PRODUCCION y agrupar subtipos bajo especie_padre."""
+    from contextlib import contextmanager
+    from datetime import date
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from api.main import app
+    from app.models.config_models import SedeConfig, EspecieCultivoConfig
+    from app.models.models import Base, Usuario, Variedad, Ubicacion, Siembra, EstadoSiembra
+
+    db_file = tmp_path / "reg_cluster.db"
+    eng = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    SLocal = sessionmaker(bind=eng, autoflush=False, autocommit=False)
+
+    @contextmanager
+    def _uow(_sede: str = "CH"):
+        s = SLocal()
+        try:
+            yield s
+            s.commit()
+        finally:
+            s.close()
+
+    try:
+        with _uow("CH") as db:
+            db.add(SedeConfig(
+                codigo="CH", nombre="Jardines de Chía", finca_grupo="Principal", tipo_cultivo="ciclo_corto",
+                camas_comerciales_actual=100.0, camas_comerciales_reducida=100.0,
+                area_productiva_actual_m2=1000.0, area_productiva_reducida_m2=1000.0, activa=True,
+            ))
+            for sub in ("Daisy", "Novelty", "Cushion"):
+                db.add(EspecieCultivoConfig(nombre=sub, especie_padre="Pompón", tipo_ciclo="ciclo_corto", unidad_produccion="tallos", activa=True))
+            u1 = Ubicacion(sede="CH", bloque="01", nave="1", lado="A", cama="1", area_m2=30.0, capacidad_plantas=500)
+            u2 = Ubicacion(sede="CH", bloque="01", nave="1", lado="A", cama="2", area_m2=30.0, capacidad_plantas=500)
+            v1 = Variedad(nombre="V_DAISY", flor="Daisy", color="Blanco", activo=True)
+            v2 = Variedad(nombre="V_NOV", flor="Novelty", color="Amarillo", activo=True)
+            v3 = Variedad(nombre="V_CUSH", flor="Cushion", color="Verde", activo=True)
+            db.add_all([u1, u2, v1, v2, v3])
+            db.flush()
+            db.add_all([
+                Siembra(ubicacion_id=u1.id, variedad_id=v1.id, fecha_siembra=date.today(), plantas_sembradas=400, estado=EstadoSiembra.EN_PRODUCCION),
+                Siembra(ubicacion_id=u2.id, variedad_id=v2.id, fecha_siembra=date.today(), plantas_sembradas=350, estado=EstadoSiembra.EN_PRODUCCION),
+                Siembra(ubicacion_id=u2.id, variedad_id=v3.id, fecha_siembra=date.today(), plantas_sembradas=250, estado=EstadoSiembra.EN_PRODUCCION),
+            ])
+
+        client = TestClient(app)
+        claims = {"sub": "superadmin", "nombre": "SA", "rol": "Super Administrador", "jti": "jti-reg"}
+        with (
+            patch("app.core.auth.decode_access_token", return_value=claims),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+            patch("app.core.database.unit_of_work", _uow),
+        ):
+            r = client.get("/api/cluster/resumen?refresh=true", headers={"Authorization": "Bearer test"})
+            assert r.status_code == 200, r.text
+            d = r.json()
+
+            s_ch = next(s for s in d["por_sede"] if s["codigo"] == "CH")
+            assert s_ch["lotes_activos"] == 3
+            assert s_ch["camas_ocupadas"] == 2
+            assert s_ch["cultivos"] == ["Pompón"]
+
+            prods = {p["producto"]: p for p in d["por_producto"]}
+            assert "Pompón" in prods
+            assert "Daisy" not in prods and "Novelty" not in prods and "Cushion" not in prods
+            pom = prods["Pompón"]
+            assert pom["total_lotes"] == 3
+            assert pom["total_plantas"] == 1000
+            assert pom["subtipos"] == ["Cushion", "Daisy", "Novelty"]
+    finally:
+        eng.dispose()

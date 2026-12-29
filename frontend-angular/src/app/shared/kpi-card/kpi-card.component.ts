@@ -75,6 +75,9 @@ import { IbcsStatus } from '../../core/models/sop.model';
             @case ('percent') {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg>
             }
+            @case ('activity') {
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            }
             @default {
               {{ icon }}
             }
@@ -84,6 +87,7 @@ import { IbcsStatus } from '../../core/models/sop.model';
 
       @if (sparkData.length >= 2) {
         <svg class="kpi-spark" viewBox="0 0 240 42" preserveAspectRatio="none" aria-hidden="true">
+          @if (sparkLabel) { <title>{{ sparkLabel }}</title> }
           <defs>
             <linearGradient [attr.id]="'grad-' + gradId" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" [attr.stop-color]="accent" stop-opacity="0.32" />
@@ -196,6 +200,7 @@ export class KpiCardComponent implements OnChanges {
   @Input() icon = '◈';
   @Input() accent = 'var(--tp-brand-primary, #10b981)';
   @Input() sparkData: number[] = [];
+  @Input() sparkLabel = '';
 
   readonly gradId = Math.random().toString(36).slice(2, 8);
   linePath = '';

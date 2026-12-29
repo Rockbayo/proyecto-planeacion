@@ -62,15 +62,15 @@ class SedeConfig(Base):
     largo_cama_m = Column(Float, nullable=False, default=30.00)
     area_neta_cama_m2 = Column(Float, nullable=False, default=36.0)
 
-    # Metas Presupuestales y Productividad
-    meta_tallos_m2_anual = Column(Float, nullable=False, default=265.0)
-    plan_tallos_anual_default = Column(Float, nullable=False, default=15800000.0)
-    ciclos_anuales_promedio = Column(Float, nullable=False, default=3.5)
+    # Metas Presupuestales y Productividad (nullable para sedes nuevas sin parametrizar)
+    meta_tallos_m2_anual = Column(Float, nullable=True)
+    plan_tallos_anual_default = Column(Float, nullable=True)
+    ciclos_anuales_promedio = Column(Float, nullable=True)
 
-    # Rangos de Semáforo de Ocupación
-    ocupacion_min_optima_pct = Column(Float, nullable=False, default=85.0)
-    ocupacion_max_optima_pct = Column(Float, nullable=False, default=95.0)
-    capacidad_techo_pct = Column(Float, nullable=False, default=105.0)
+    # Rangos de Semáforo de Ocupación (nullable para sedes nuevas sin parametrizar)
+    ocupacion_min_optima_pct = Column(Float, nullable=True)
+    ocupacion_max_optima_pct = Column(Float, nullable=True)
+    capacidad_techo_pct = Column(Float, nullable=True)
 
     # Distribución Física Detallada por Bloques (JSON serializado)
     capacidad_bloques_json = Column(Text, nullable=True)
@@ -78,9 +78,9 @@ class SedeConfig(Base):
     # Geolocalización y Telemetría Satelital por Sede (Open-Meteo)
     pais = Column(String(80), nullable=False, default="Colombia")
     departamento = Column(String(100), nullable=False, default="")
-    municipio_ciudad = Column(String(150), nullable=False, default="Ciudad Principal")
-    latitud = Column(Float, nullable=False, default=4.86)
-    longitud = Column(Float, nullable=False, default=-74.06)
+    municipio_ciudad = Column(String(150), nullable=False, default="")
+    latitud = Column(Float, nullable=True)
+    longitud = Column(Float, nullable=True)
     timezone = Column(String(100), nullable=False, default="America/Bogota")
 
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -92,6 +92,7 @@ class EspecieCultivoConfig(Base):
 
     id = Column(Integer, primary_key=True)
     nombre = Column(String(100), unique=True, index=True, nullable=False) # 'Cushion', 'Daisy', 'Novelty'
+    especie_padre = Column(String(60), nullable=True)  # Flor padre ej. 'Pompón', 'Rosa', 'Clavel'
     color_hex = Column(String(20), nullable=False, default="#3B82F6")
     tipo_ciclo = Column(String(30), nullable=False, default="ciclo_corto")  # "ciclo_corto" | "perenne"
     unidad_produccion = Column(String(30), nullable=False, default="tallos")  # "tallos" | "kg" | "manojos" | "ramos"
@@ -173,6 +174,22 @@ class OperacionGobernanzaConfig(Base):
     temp_base_gdd = Column(Float, nullable=False, default=10.0)
     clima_vars_activas_json = Column(Text, nullable=False, default='["gdd_semanal", "radiacion_prom_mj", "lluvia_semanal_mm", "humedad_prom_pct", "amplitud_termica"]')
 
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class TemporadaFlorConfig(Base):
+    """Ventanas oficiales de Temporadas Comerciales parametrizadas por Flor Padre (especie_padre)."""
+    __tablename__ = "temporadas_flor_config"
+
+    id = Column(Integer, primary_key=True, index=True)
+    sede_codigo = Column(String(20), nullable=False, default="CH", index=True)
+    especie_padre = Column(String(80), nullable=False, default="*", index=True)
+    temporada = Column(String(80), nullable=False)
+    semana_inicio = Column(Integer, nullable=False)
+    semana_fin = Column(Integer, nullable=False)
+    domingo_activo = Column(Boolean, nullable=False, default=False)
+    color_hex = Column(String(20), nullable=True)
+    activa = Column(Boolean, nullable=False, default=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 

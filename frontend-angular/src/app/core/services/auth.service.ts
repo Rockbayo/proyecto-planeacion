@@ -26,6 +26,19 @@ export class AuthService {
   readonly isSuperAdmin = computed(() =>
     ['super admin', 'superadmin', 'super administrador'].includes((this.user()?.rol || '').toLowerCase().trim())
   );
+  readonly isAdmin = computed(() => {
+    const rol = (this.user()?.rol || '').toLowerCase().trim();
+    return ['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'administrator', 'root'].includes(rol);
+  });
+  readonly isNativeApk = computed(() =>
+    typeof window !== 'undefined' && !!(window as any).Capacitor?.isNativePlatform?.()
+  );
+  readonly isMovilOnly = computed(() => {
+    if (this.isNativeApk()) return true;
+    if (this.isAdmin()) return false;
+    const mods = this.user()?.modulos || [];
+    return mods.length > 0 && mods.every(m => m === 'App Móvil / Captura en Campo (APK)' || m.startsWith('App Móvil:'));
+  });
   readonly initials = computed(() => {
     const n = (this.user()?.nombre || this.user()?.username || 'OR').trim();
     const parts = n.split(/\s+/).filter(Boolean);
@@ -51,11 +64,26 @@ export class AuthService {
     if (!u) return false;
     const rol = (u.rol || '').toLowerCase().trim();
     if (['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'administrator', 'root'].includes(rol)) return true;
-    return (u.modulos || []).includes(moduleName);
+    const mods = u.modulos || [];
+    if (moduleName === 'App Móvil / Captura en Campo (APK)') {
+      return mods.includes(moduleName) || mods.some(m => m.startsWith('App Móvil:'));
+    }
+    return mods.includes(moduleName);
+  }
+
+  hasMovilTab(subModule: string): boolean {
+    const u = this.user();
+    if (!u) return false;
+    if (this.isAdmin()) return true;
+    const mods = u.modulos || [];
+    const hasGranular = mods.some(m => m.startsWith('App Móvil:'));
+    if (hasGranular) return mods.includes(subModule);
+    return mods.includes('App Móvil / Captura en Campo (APK)');
   }
 
   login(username: string, password: string): Observable<{ access_token: string; user: AuthUser }> {
-    return this.http.post<{ access_token: string; user: AuthUser }>('/api/auth/login', { username, password }).pipe(
+    const canal = this.isNativeApk() ? 'apk' : 'web';
+    return this.http.post<{ access_token: string; user: AuthUser }>('/api/auth/login', { username, password, canal }).pipe(
       tap(res => {
         this.token.set(res.access_token);
         this.user.set(res.user);

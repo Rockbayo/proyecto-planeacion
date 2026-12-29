@@ -1,548 +1,592 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
+import QRCode from 'qrcode';
 import { SopApiService } from '../services/sop-api.service';
 import { AuthService } from '../services/auth.service';
 import { ApiCacheService } from '../services/api-cache.service';
 import { RpLogoComponent } from '../../shared/rp-logo/rp-logo.component';
 import { ConfirmModalComponent } from '../../shared/confirm-modal/confirm-modal.component';
 import { ToastHostComponent } from '../../shared/toast/toast-host.component';
+import { CommandPaletteComponent, PaletteCommand } from './command-palette.component';
+import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 
-const MODULE_META: Record<string, { title: string; subtitle: string }> = {
-  'dashboard-sop': { title: 'Resumen Ejecutivo', subtitle: 'Balance S&OP, ocupación y temporadas' },
-  'balance-sop': { title: 'Balance Oferta vs Plan de Producción', subtitle: 'Proyección en 3 tramos, matriz por variedad y brechas semanales' },
-  'precision-calibracion': { title: 'Calibración & Precisión', subtitle: 'WAPE vigente por producto / cultivo (meta S&OP ≤ 20,0%), telemetría GDD e ingesta por cama' },
-  'capacidad-ocupacion': { title: 'Capacidad & Ocupación', subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual' },
-  'enraizamiento': { title: 'Enraizamiento', subtitle: 'Control semanal de recepción, plano operativo, clavado real y trasplante' },
-  'pedido-mva': { title: 'Abastecimiento MVA', subtitle: 'Gestión de pedidos firmes (+24 sem), ajustes reactivos y conciliación S&OP' },
-  'corte-diario': { title: 'Cosecha & Corte Diario', subtitle: 'Programación diaria de cosecha y balance estacional (52 semanas)' },
-  'curvas': { title: 'Curvas Fenológicas', subtitle: 'Curvas calibradas, ficha fenológica y auditoría piloto' },
-  'actas': { title: 'Plan Maestro & MVA', subtitle: 'Gobernanza de Plan Maestro y mezclas varietales (MVA)' },
-  'parametrizacion': { title: 'Configuración Finca', subtitle: 'Parámetros, sedes y gobernanza S&OP' },
-  'usuarios': { title: 'Usuarios & Roles', subtitle: 'Cuentas, roles, permisos y bitácora de actividad' },
-};
+interface NavModuleItem {
+  path: string;
+  route: string;
+  label: string;
+  moduleKey: string;
+  subtitle: string;
+  hideOnPerenne?: boolean;
+}
+
+interface NavDomain {
+  id: string;
+  label: string;
+  items: NavModuleItem[];
+}
+
+const NAV_DOMAINS: NavDomain[] = [
+  {
+    id: 'cluster',
+    label: 'Clúster & Dirección',
+    items: [
+      {
+        path: 'cluster-regional',
+        route: '/cluster-regional',
+        label: 'Vista Regional',
+        moduleKey: 'Vista Regional',
+        subtitle: 'Comparativa consolidada de fincas y flores padre del clúster',
+      },
+      {
+        path: 'dashboard-sop',
+        route: '/dashboard-sop',
+        label: 'Resumen Ejecutivo',
+        moduleKey: 'Inicio / Dashboard S&OP',
+        subtitle: 'Balance S&OP, ocupación y temporadas',
+      },
+    ],
+  },
+  {
+    id: 'planning',
+    label: 'Planeación S&OP',
+    items: [
+      {
+        path: 'balance-sop',
+        route: '/balance-sop',
+        label: 'Balance Oferta vs. Plan',
+        moduleKey: 'Balance de Oferta y Demanda S&OP',
+        subtitle: 'Proyección en 3 tramos, matriz por variedad y brechas semanales',
+      },
+      {
+        path: 'simulador-whatif',
+        route: '/simulador-whatif',
+        label: 'Simulador de Escenarios',
+        moduleKey: 'Simulador de Escenarios',
+        subtitle: 'Escenarios de clima, demanda, contingencia MVA, arranque y no siembra',
+      },
+      {
+        path: 'actas',
+        route: '/actas',
+        label: 'Plan Maestro & Mezclas',
+        moduleKey: 'Plan Maestro y Distribución MVA',
+        subtitle: 'Gobernanza de Plan Maestro y mezclas varietales',
+      },
+      {
+        path: 'pedido-mva',
+        route: '/pedido-mva',
+        label: 'Pedidos de Material',
+        moduleKey: 'Abastecimiento de Esquejes',
+        subtitle: 'Gestión de pedidos firmes (+24 sem), ajustes reactivos y conciliación S&OP',
+        hideOnPerenne: true,
+      },
+    ],
+  },
+  {
+    id: 'field',
+    label: 'Operación & Campo',
+    items: [
+      {
+        path: 'capacidad-ocupacion',
+        route: '/capacidad-ocupacion',
+        label: 'Capacidad & Ocupación',
+        moduleKey: 'Capacidad y Ocupación',
+        subtitle: 'Censo por bloque, proyección semanal 52w, catálogo maestro e integración de Siembra Actual',
+      },
+      {
+        path: 'enraizamiento',
+        route: '/enraizamiento',
+        label: 'Enraizamiento',
+        moduleKey: 'Programación de Enraizamiento',
+        subtitle: 'Control semanal de recepción, plano operativo, clavado real y trasplante',
+        hideOnPerenne: true,
+      },
+      {
+        path: 'plano-poscosecha',
+        route: '/plano-poscosecha',
+        label: 'Siembras & Poscosecha',
+        moduleKey: 'Siembras & Poscosecha',
+        subtitle: 'Control de siembras cama a cama y clasificación Exportable vs. Nacional',
+      },
+      {
+        path: 'corte-diario',
+        route: '/corte-diario',
+        label: 'Cosecha & Corte Diario',
+        moduleKey: 'Programación y Corte Diario',
+        subtitle: 'Programación diaria de cosecha y balance estacional (52 semanas)',
+      },
+      {
+        path: 'mipe',
+        route: '/mipe',
+        label: 'Aspersión & MIPE',
+        moduleKey: 'Aspersión & MIPE',
+        subtitle: 'Programación de tanques, orden de almacén, monitoreo semanal y catálogo ICA',
+      },
+      {
+        path: 'mano-obra',
+        route: '/mano-obra',
+        label: 'Mano de Obra (MO)',
+        moduleKey: 'Mano de Obra (MO)',
+        subtitle: 'Presupuesto semanal de cuadrillas, horas programadas y brecha de operarios',
+      },
+      {
+        path: 'movil',
+        route: '/movil',
+        label: 'App Móvil (Campo)',
+        moduleKey: 'App Móvil / Captura en Campo (APK)',
+        subtitle: 'Captura móvil de camas piloto, MIPE, poscosecha y alertas',
+      },
+    ],
+  },
+  {
+    id: 'intelligence',
+    label: 'Inteligencia & Maestros',
+    items: [
+      {
+        path: 'precision-calibracion',
+        route: '/precision-calibracion',
+        label: 'Precisión & Calibración',
+        moduleKey: 'Precisión y Calibración S&OP',
+        subtitle: 'Precisión de proyecciones (WAPE / PER), telemetría GDD e ingesta por cama',
+      },
+      {
+        path: 'curvas',
+        route: '/curvas',
+        label: 'Curvas Fenológicas',
+        moduleKey: 'Curvas e Índices (Campo)',
+        subtitle: 'Curvas calibradas, ficha fenológica y auditoría piloto',
+      },
+      {
+        path: 'parametrizacion',
+        route: '/parametrizacion',
+        label: 'Parámetros de Finca',
+        moduleKey: 'Parametrización y Gobernanza',
+        subtitle: 'Parámetros, sedes y gobernanza S&OP',
+      },
+      {
+        path: 'onboarding',
+        route: '/onboarding',
+        label: 'Alta de Nueva Finca',
+        moduleKey: 'Alta de Nueva Finca',
+        subtitle: 'Alta guiada en 4 pasos y plantillas oficiales',
+      },
+      {
+        path: 'usuarios',
+        route: '/usuarios',
+        label: 'Usuarios & Roles',
+        moduleKey: 'Gestión de Usuarios',
+        subtitle: 'Cuentas, roles, permisos y bitácora de actividad',
+      },
+    ],
+  },
+];
+
+const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.fromEntries(
+  NAV_DOMAINS.flatMap(d => d.items.map(i => [i.path, { title: i.label, subtitle: i.subtitle }])),
+);
 
 @Component({
   selector: 'app-apex-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, RpLogoComponent, ConfirmModalComponent, ToastHostComponent],
+  imports: [FormsModule, RouterOutlet, RouterLink, RouterLinkActive, RpLogoComponent, ConfirmModalComponent, ToastHostComponent, CommandPaletteComponent, ClickOutsideDirective],
   template: `
-    <div class="apex-shell" [class.collapsed]="collapsed()">
-      <!-- Sidebar oscuro Apex (260px -> 72px) -->
-      <aside class="apex-sidebar">
-        <div class="brand-row">
-          <div class="brand-mark">
-            <app-rp-logo [variant]="collapsed() ? 'icon' : 'compact'" [size]="collapsed() ? 34 : 28" />
-          </div>
-          <button
-            type="button"
-            class="collapse-pill"
-            (click)="collapsed.set(!collapsed())"
-            [attr.aria-label]="collapsed() ? 'Expandir menú lateral' : 'Colapsar menú lateral'"
-            [title]="collapsed() ? 'Expandir menú' : 'Colapsar menú'">
-            @if (collapsed()) {
-              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><polyline points="6 3 11 8 6 13"/></svg>
-            } @else {
-              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><polyline points="10 3 5 8 10 13"/></svg>
-            }
-          </button>
+    <div class="tp-shell">
+      <app-confirm-modal />
+
+      @if (api.brand()?.logo_disponible && api.brand()?.logo_url) {
+        <div class="brand-watermark" [class.dark]="api.darkMode()" aria-hidden="true">
+          <img [src]="api.brand().logo_url" alt="" />
         </div>
+      }
 
-        <nav class="sidebar-nav">
-          @if (!collapsed()) { <div class="nav-group-label">PLANEACIÓN S&amp;OP</div> }
-          @if (auth.hasModule('Inicio / Dashboard S&OP')) {
-            <a routerLink="/dashboard-sop" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Resumen Ejecutivo' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Resumen Ejecutivo</span> }
-            </a>
-          }
-          @if (auth.hasModule('Balance de Oferta y Demanda S&OP')) {
-            <a routerLink="/balance-sop" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Balance Oferta vs. Plan' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M2 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Balance Oferta vs. Plan</span> }
-            </a>
-          }
-
-          @if (!collapsed()) { <div class="nav-group-label">OPERACIÓN &amp; PRECISIÓN</div> }
-          @if (auth.hasModule('Abastecimiento de Esquejes') && api.tipoCultivoActivo() !== 'perenne') {
-            <a routerLink="/pedido-mva" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Abastecimiento MVA' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Abastecimiento MVA</span> }
-            </a>
-          }
-          @if (auth.hasModule('Programación de Enraizamiento') && api.tipoCultivoActivo() !== 'perenne') {
-            <a routerLink="/enraizamiento" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Enraizamiento' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8Z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2Z"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Enraizamiento</span> }
-            </a>
-          }
-          @if (auth.hasModule('Capacidad y Ocupación')) {
-            <a routerLink="/capacidad-ocupacion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Capacidad & Ocupación' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M3 15h18"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Capacidad &amp; Ocupación</span> }
-            </a>
-          }
-          @if (auth.hasModule('Programación y Corte Diario')) {
-            <a routerLink="/corte-diario" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Cosecha & Corte Diario' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Cosecha &amp; Corte Diario</span> }
-            </a>
-          }
-          @if (auth.hasModule('Precisión y Calibración S&OP')) {
-            <a routerLink="/precision-calibracion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Calibración & Precisión' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Calibración &amp; Precisión</span> }
-            </a>
-          }
-
-          @if (!collapsed()) { <div class="nav-group-label">GOBERNANZA &amp; MAESTROS</div> }
-          @if (auth.hasModule('Curvas e Índices (Campo)')) {
-            <a routerLink="/curvas" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Curvas Fenológicas' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M4 16c3-8 5-11 8-11s4 6 8 9"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Curvas Fenológicas</span> }
-            </a>
-          }
-          @if (auth.hasModule('Plan Maestro y Distribución MVA')) {
-            <a routerLink="/actas" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Plan Maestro & MVA' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Plan Maestro &amp; MVA</span> }
-            </a>
-          }
-          @if (auth.hasModule('Parametrización y Gobernanza')) {
-            <a routerLink="/parametrizacion" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Configuración Finca' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Configuración Finca</span> }
-            </a>
-          }
-          @if (auth.hasModule('Gestión de Usuarios')) {
-            <a routerLink="/usuarios" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'Usuarios & Roles' : ''">
-              <span class="nav-ico">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16.5a4.5 4.5 0 0 1 7 0"/></svg>
-              </span>
-              @if (!collapsed()) { <span>Usuarios &amp; Roles</span> }
-            </a>
-          }
-        </nav>
-
-        <div class="sidebar-brand-footer" [class.collapsed]="collapsed()" [title]="api.brand()?.app_subtitle || 'Planeación S&amp;OP Multi-Cultivo'">
-          <span style="display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:4px; background:var(--tp-brand-primary, #1f6f8b); color:#fff; font-size:9px; font-weight:800; flex-shrink:0;">{{ api.brand()?.monogram || 'RP' }}</span>
-          @if (!collapsed()) {
-            <div class="sbf-text" style="opacity:0.82;">
-              <span class="sbf-title" style="font-size:10px; font-weight:600;">{{ api.brand()?.app_title || 'Regional Planning' }}</span>
-              <span class="sbf-sub" style="font-size:9px; opacity:0.78;">Clúster {{ api.brand()?.cluster_fincas_total || 6 }} Fincas · S&amp;OP</span>
-            </div>
-          }
-        </div>
-      </aside>
-
-      <!-- Área derecha: Topbar compacta + Canvas -->
-      <div class="apex-main-wrap">
-        <app-confirm-modal />
-        @if (api.brand()?.logo_disponible && api.brand()?.logo_url) {
-          <div class="brand-watermark" [class.dark]="api.darkMode()" aria-hidden="true">
-            <img [src]="api.brand().logo_url" alt="" />
-          </div>
-        }
-        <header class="apex-topbar">
-          <div class="topbar-left">
-            <div class="topbar-title-wrap">
-              <h1 class="topbar-title">{{ activeMeta().title }}</h1>
-              @if (activeMeta().subtitle) {
-                <p class="topbar-sub">{{ activeMeta().subtitle }}</p>
+      <!-- Topbar Principal Unificado (Dominios de Decisión + Command Palette) -->
+      <header class="tp-topbar">
+        <div class="tp-topbar-inner">
+          <div class="tp-left">
+            <a routerLink="/dashboard-sop" class="tp-brand-link" title="Ir a Resumen Ejecutivo">
+              @if (api.isWhiteLabelCluster()) {
+                <span class="wl-monogram">{{ api.brand()?.monogram || 'RP' }}</span>
+                <div class="wl-brand-txt">
+                  <span class="wl-title">{{ api.brand()?.app_title || 'Regional Planning' }}</span>
+                  <span class="wl-sub">Clúster {{ api.brand()?.cluster_fincas_total || 6 }} Fincas</span>
+                </div>
+              } @else {
+                <app-rp-logo variant="compact" [size]="28" />
               }
-            </div>
+            </a>
+
+            <nav class="tp-domain-nav" aria-label="Dominios de decisión">
+              @for (dom of visibleDomains(); track dom.id) {
+                <div class="tp-domain-wrap" [class.force-closed]="closedDomainId() === dom.id" (mouseleave)="closedDomainId.set(null)">
+                  <button
+                    type="button"
+                    class="tp-domain-btn"
+                    [class.active]="activeDomainId() === dom.id"
+                    (click)="onDomainClick(dom, $event)">
+                    <span>{{ dom.label }}</span>
+                    @if (dom.items.length > 1) {
+                      <svg class="chev" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="4 6 8 10 12 6"/>
+                      </svg>
+                    }
+                  </button>
+                  @if (dom.items.length > 1) {
+                    <div class="tp-domain-dropdown" role="menu">
+                      @for (item of dom.items; track item.path) {
+                        <a
+                          [routerLink]="item.route"
+                          routerLinkActive="active"
+                          class="tp-drop-item"
+                          role="menuitem"
+                          (click)="blurActive($event, dom.id)">
+                          <span class="di-title">{{ item.label }}</span>
+                          <span class="di-sub">{{ item.subtitle }}</span>
+                        </a>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </nav>
           </div>
 
-          <div class="topbar-right">
+          <div class="tp-right">
+            <button
+              type="button"
+              class="tp-cmd-trigger"
+              (click)="palette?.show()"
+              aria-label="Ir a módulo o finca (Ctrl+K)"
+              title="Ir a módulo o finca (Ctrl+K)">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+              </svg>
+              <kbd class="cmd-kbd">Ctrl K</kbd>
+            </button>
+
             @if (api.sedesDisponibles().length > 1) {
               <select
                 class="topbar-sede-sel"
                 aria-label="Finca activa"
-                title="Cambiar finca activa"
+                [title]="'Finca activa: ' + sedeActivaNombre()"
                 [value]="api.sedeId()"
                 (change)="onCambiarSede($any($event.target).value)">
                 @for (s of api.sedesDisponibles(); track s.codigo) {
-                  <option [value]="s.codigo" [selected]="s.codigo === api.sedeId()">{{ s.codigo }} · {{ s.nombre }}</option>
+                  <option [value]="s.codigo" [selected]="s.codigo === api.sedeId()" [title]="s.nombre">{{ s.codigo }}</option>
                 }
               </select>
             } @else if (api.sedesDisponibles().length === 1) {
               <span class="topbar-sede-chip" [title]="'Finca activa: ' + api.sedesDisponibles()[0].nombre">
                 <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s5-4.4 5-8A5 5 0 1 0 3 6c0 3.6 5 8 5 8z"/><circle cx="8" cy="6" r="1.6"/></svg>
-                <span>{{ api.sedesDisponibles()[0].codigo }} · {{ api.sedesDisponibles()[0].nombre }}</span>
+                <span>{{ api.sedesDisponibles()[0].codigo }}</span>
               </span>
             }
+
+            <div class="tp-user-wrap" (appClickOutside)="userMenuOpen.set(false)">
+              <button
+                type="button"
+                class="tp-user-btn"
+                (click)="userMenuOpen.set(!userMenuOpen())"
+                [attr.aria-expanded]="userMenuOpen()"
+                [title]="(auth.user()?.nombre || 'Planeación S&OP') + ' · ' + (auth.user()?.rol || 'Sesión Activa')">
+                <span class="avatar">{{ auth.initials() }}</span>
+                <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 6 8 10 12 6"/></svg>
+              </button>
+              @if (userMenuOpen()) {
+                <div class="tp-user-menu" role="menu">
+                  <div class="tp-um-head">
+                    <strong>{{ auth.user()?.nombre || 'Planeación S&OP' }}</strong>
+                    <span>{{ auth.user()?.rol || 'Sesión Activa' }}</span>
+                  </div>
+                  <button type="button" class="tp-um-item" role="menuitem" (click)="api.toggleTheme(); userMenuOpen.set(false)">
+                    <span>{{ api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro' }}</span>
+                    <span>{{ api.darkMode() ? '☀️' : '🌙' }}</span>
+                  </button>
+                  @if (auth.isAdmin()) {
+                    <button type="button" class="tp-um-item" role="menuitem" (click)="abrirQrApk(); userMenuOpen.set(false)">
+                      <span>QR Conexión APK Móvil</span>
+                      <span>📱</span>
+                    </button>
+                  }
+                  <button type="button" class="tp-um-item danger" role="menuitem" (click)="userMenuOpen.set(false); auth.logout()">
+                    <span>Cerrar sesión</span>
+                    <span>⏻</span>
+                  </button>
+                </div>
+              }
+            </div>
+
             <button
               type="button"
-              class="topbar-theme-btn"
-              (click)="api.toggleTheme()"
-              [attr.aria-label]="api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'"
-              [title]="api.darkMode() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'">
-              @if (api.darkMode()) {
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>
-              } @else {
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M13.5 9.8A5.5 5.5 0 0 1 6.2 2.5a5.5 5.5 0 1 0 7.3 7.3Z"/></svg>
-              }
+              class="tp-mobile-toggle"
+              (click)="mobileNavOpen.set(!mobileNavOpen())"
+              aria-label="Abrir menú de navegación">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+              </svg>
             </button>
-            <div class="topbar-user">
-              <div class="avatar">{{ auth.initials() }}</div>
-              <span class="u-name">{{ auth.user()?.nombre || 'Planeación S&OP' }}</span>
-              @if (!auth.isSuperAdmin()) {
-                <span class="u-role" [title]="auth.user()?.rol || 'Sesión Activa'">{{ shortRole(auth.user()?.rol) }}</span>
+          </div>
+        </div>
+
+        <!-- Franja Contextual de Título -->
+        <div class="tp-context-bar">
+          <div class="tp-context-inner">
+            <div class="topbar-title-wrap">
+              <h1 class="topbar-title">{{ activeMeta().title }}</h1>
+              @if (activeMeta().subtitle) {
+                <span class="topbar-sep" aria-hidden="true">·</span>
+                <p class="topbar-sub">{{ activeMeta().subtitle }}</p>
               }
-              <button type="button" class="logout-btn" (click)="auth.logout()" aria-label="Cerrar sesión" title="Cerrar sesión">
-                <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><path d="M8 1.5v5.5"/><path d="M4.5 3.6a5.5 5.5 0 1 0 7 0"/></svg>
-              </button>
             </div>
           </div>
-        </header>
+        </div>
 
-        <main class="apex-canvas">
-          @if (apiCache.globalError(); as gErr) {
-            <div class="global-err-banner" role="alert">
-              <span>{{ gErr }}</span>
-              <button type="button" (click)="apiCache.clearError()" aria-label="Cerrar aviso de error" title="Cerrar">×</button>
-            </div>
-          }
-          <router-outlet></router-outlet>
-        </main>
-      </div>
+        @if (mobileNavOpen()) {
+          <div class="tp-mobile-drawer">
+            @for (dom of visibleDomains(); track dom.id) {
+              <div class="mob-group">
+                <div class="mob-group-title">{{ dom.label }}</div>
+                <div class="mob-links">
+                  @for (item of dom.items; track item.path) {
+                    <a
+                      [routerLink]="item.route"
+                      routerLinkActive="active"
+                      class="mob-link"
+                      (click)="mobileNavOpen.set(false)">
+                      {{ item.label }}
+                    </a>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </header>
+
+      <!-- Canvas Principal -->
+      <main class="apex-canvas">
+        @if (apiCache.globalError(); as gErr) {
+          <div class="global-err-banner" role="alert">
+            <span>{{ gErr }}</span>
+            <button type="button" (click)="apiCache.clearError()" aria-label="Cerrar aviso de error" title="Cerrar">×</button>
+          </div>
+        }
+        <router-outlet></router-outlet>
+      </main>
+
+      <!-- Footer Discreto de Marca -->
+      @if (!api.isWhiteLabelCluster()) {
+        <footer class="tp-footer">
+          <span>Regional Planning · Sistema S&amp;OP</span>
+          <span>Motor de Planeación Agrícola</span>
+        </footer>
+      }
     </div>
+
+    <app-command-palette [commands]="allCommands()" />
     <app-toast-host />
+
+    @if (qrApkOpen()) {
+      <div class="qr-apk-backdrop" (click)="qrApkOpen.set(false)">
+        <div class="qr-apk-modal" (click)="$event.stopPropagation()">
+          <div class="qr-apk-head">
+            <h3>Vincular App Móvil (APK)</h3>
+            <button type="button" class="apex-btn" (click)="qrApkOpen.set(false)">Cerrar</button>
+          </div>
+          <p class="qr-apk-sub">Escanea este código QR desde la pantalla de inicio de sesión en la APK para conectar sin escribir URL ni puerto.</p>
+          @if (qrApkImg()) {
+            <img [src]="qrApkImg()" alt="QR conexión servidor Regional Planning" class="qr-apk-img" width="220" height="220" />
+          }
+          <div class="qr-apk-url-row">
+            <input type="text" [(ngModel)]="qrApkUrl" (ngModelChange)="regenerarQrApk($event)" />
+          </div>
+          <small class="qr-apk-hint">Payload: <code>terraplan://connect?api={{ qrApkUrl }}</code></small>
+        </div>
+      </div>
+    }
   `,
   styles: [`
-    .apex-shell {
-      display: grid;
-      grid-template-columns: var(--apex-sidebar-width) minmax(0, 1fr);
-      min-height: 100vh;
-      transition: grid-template-columns 0.2s ease;
-
-      &.collapsed {
-        grid-template-columns: var(--apex-sidebar-collapsed-width) minmax(0, 1fr);
-      }
-    }
-
-    .apex-sidebar {
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      background: var(--apex-sidebar);
-      color: var(--apex-sidebar-fg);
-      border-right: 1px solid var(--apex-sidebar-border);
+    .tp-shell {
       display: flex;
       flex-direction: column;
-      padding: 10px 10px;
-      z-index: 20;
-    }
-
-    .brand-row {
-      position: relative;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 2px 6px 10px;
-      border-bottom: 1px solid var(--apex-sidebar-border);
-    }
-
-    .brand-mark {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
-      background: transparent;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
-
-    .collapse-pill {
-      position: absolute;
-      right: -12px;
-      top: 8px;
-      width: 24px;
-      height: 24px;
-      padding: 0;
-      line-height: 0;
-      border-radius: 50%;
-      background: var(--apex-card);
-      color: var(--apex-fg);
-      border: 1px solid var(--apex-border);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-      z-index: 30;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .sidebar-nav {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-      overflow-x: hidden;
-      padding: 6px 0;
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-    }
-
-    .nav-group-label {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      color: #e2e8f0;
-      padding: 8px 10px 3px;
-    }
-
-    .nav-item {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 6px 10px;
-      border-radius: 8px;
-      border-left: 3px solid transparent;
-      color: #cbd5e1;
-      text-decoration: none;
-      font-size: 12.5px;
-      font-weight: 500;
-      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-
-      .nav-ico {
-        width: 20px;
-        height: 20px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        color: #94a3b8;
-        transition: color 0.15s ease;
-        svg { width: 18px; height: 18px; display: block; }
-      }
-
-      &:hover {
-        background: rgba(255, 255, 255, 0.06);
-        color: #ffffff;
-        .nav-ico { color: #e2e8f0; }
-      }
-
-      &.active {
-        background: var(--surface-nav-active);
-        border-left: 3px solid var(--apex-sidebar-primary);
-        color: #f8fafc;
-        font-weight: 600;
-        .nav-ico { color: var(--apex-sidebar-primary); }
-      }
-    }
-
-    .sidebar-brand-footer {
-      padding: 8px 10px;
-      margin-top: 4px;
-      gap: 10px;
-    }
-
-    .apex-shell.collapsed {
-      .brand-row { justify-content: center; padding: 4px 0 18px; }
-      .collapse-pill { right: -14px; top: 14px; }
-      .nav-group-label, .sbf-text { display: none !important; }
-      .sidebar-brand-footer { justify-content: center; flex-direction: column; gap: 8px; padding: 8px 4px; }
-      .nav-item {
-        justify-content: center;
-        padding: 10px 0;
-        .nav-ico {
-          width: 24px;
-          height: 24px;
-          svg { width: 22px; height: 22px; }
-        }
-      }
-    }
-
-    .avatar {
-      position: relative;
-      overflow: visible;
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      background: var(--apex-sidebar-primary);
-      color: #ffffff;
-      font-weight: 700;
-      font-size: 10px;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
-
-    .santa-hat {
-      position: absolute;
-      top: -10px;
-      left: -5px;
-      width: 22px;
-      height: 17px;
-      transform: rotate(-14deg);
-      pointer-events: none;
-      filter: drop-shadow(0 1px 1.5px rgba(15, 23, 42, 0.22));
-    }
-
-    .u-name {
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--apex-fg);
-      white-space: nowrap;
-      max-width: 170px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .u-role {
-      font-size: 10.5px;
-      color: var(--apex-muted-fg);
-      white-space: nowrap;
-      max-width: 105px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .apex-main-wrap {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
       height: 100dvh;
       overflow: hidden;
+      background: var(--bg-app);
+      color: var(--text-primary);
     }
 
-    .brand-watermark {
-      display: none;
-      position: fixed;
-      top: 38px;
-      left: var(--apex-sidebar-width);
-      right: 0;
-      bottom: 0;
-      pointer-events: none;
-      user-select: none;
-      place-items: center;
-      z-index: 30;
-      overflow: hidden;
-      transition: left 0.2s ease;
-
-      img {
-        width: clamp(220px, 24vw, 360px);
-        max-width: 60%;
-        height: auto;
-        object-fit: contain;
-        opacity: 0;
-        filter: grayscale(100%);
-        mix-blend-mode: multiply;
-      }
-
-      &.dark img {
-        opacity: 0;
-        filter: invert(1) grayscale(100%);
-        mix-blend-mode: screen;
-      }
-    }
-
-    .apex-shell.collapsed .brand-watermark {
-      left: var(--apex-sidebar-collapsed-width);
-    }
-
-    .apex-topbar {
+    .tp-topbar {
       position: sticky;
       top: 0;
-      z-index: 10;
-      min-height: 44px;
-      background: var(--apex-card);
-      border-bottom: 1px solid var(--apex-border);
-      padding: 6px 16px;
+      z-index: 30;
+      background: var(--apex-sidebar);
+      color: var(--apex-sidebar-fg);
+      border-bottom: 1px solid var(--apex-sidebar-border);
+      box-shadow: 0 2px 10px rgba(11, 18, 16, 0.14);
+    }
+
+    .tp-topbar-inner {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      padding: 0 18px;
+      height: 52px;
     }
 
-    .topbar-left {
+    .tp-left {
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex: 1;
+      gap: 18px;
       min-width: 0;
-      overflow: hidden;
     }
 
-    .topbar-right {
+    .tp-brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: #f8fafc;
+      flex-shrink: 0;
+    }
+
+    .wl-monogram {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--tp-brand-primary);
+      color: #fff;
+      font-weight: 800;
+      font-size: 11px;
+    }
+
+    .wl-brand-txt {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+
+    .wl-title { font-size: 13px; font-weight: 700; color: #f8fafc; }
+    .wl-sub { font-size: 9.5px; color: rgba(248, 250, 252, 0.72); }
+
+    .tp-domain-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tp-domain-wrap {
+      position: relative;
+
+      &:not(.force-closed):hover .tp-domain-dropdown,
+      &:not(.force-closed):focus-within .tp-domain-dropdown {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(0);
+        transition-delay: 0s;
+      }
+    }
+
+    .tp-domain-btn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--apex-sidebar-fg); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; .chev { opacity: .7; } &:hover { background: rgba(255,255,255,.08); color: #fff; } &.active { background: rgba(29,111,82,.34); border-color: rgba(52,211,153,.35); color: #fff; } }
+
+    .tp-right {
       display: flex;
       align-items: center;
       gap: 8px;
       flex-shrink: 0;
     }
 
-    .topbar-title-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 1px;
-      min-width: 0;
-      max-width: 100%;
-    }
-    .topbar-title {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 700;
-      line-height: 1.2;
-      color: var(--text-primary);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 100%;
-    }
-    .topbar-sub {
-      margin: 0;
-      font-size: 11px;
-      line-height: 1.25;
-      color: var(--text-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 100%;
+    .tp-cmd-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--apex-sidebar-fg);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.14);
+        border-color: rgba(255, 255, 255, 0.28);
+      }
     }
 
-    @media (max-width: 960px) {
-      .u-role { display: none; }
-      .u-name { max-width: 110px; }
+    .cmd-placeholder { color: rgba(241, 245, 243, 0.78); font-weight: 500; }
+    .cmd-kbd {
+      font-family: var(--apex-font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.28);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .tp-topbar .topbar-sede-sel, .tp-topbar .topbar-sede-chip, .tp-topbar .topbar-theme-btn, .tp-topbar .topbar-user {
+      background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.16); color: #f8fafc;
+    }
+    .tp-topbar .topbar-sede-sel option { background: var(--bg-surface); color: var(--text-primary); }
+    .tp-topbar .u-name { color: #f8fafc; }
+    .tp-topbar .u-role { color: rgba(241,245,243,.74); }
+    .tp-topbar .logout-btn {
+      width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(255,255,255,.24);
+      background: rgba(255,255,255,.14); color: #fff; display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+      &:hover { background: rgba(220,38,38,.85); border-color: rgba(254,202,202,.65); }
+    }
+    .avatar {
+      width: 24px; height: 24px; border-radius: 50%; background: var(--apex-sidebar-primary);
+      color: #fff; font-weight: 700; font-size: 10px; display: grid; place-items: center; flex-shrink: 0;
+    }
+    .u-name, .u-role { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .u-name { font-size: 11.5px; font-weight: 600; max-width: 150px; }
+    .u-role { font-size: 10.5px; max-width: 95px; }
+
+    .topbar-title-wrap { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+    .topbar-title { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -0.015em; color: var(--text-primary); }
+    .topbar-sep { color: var(--text-muted); font-size: 12px; }
+    .topbar-sub { margin: 0; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
+    .global-err-banner { flex: 0 0 auto; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .apex-canvas { padding: 12px 16px; min-width: 0; min-height: 0; flex: 1 1 0%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+    @media (min-width: 1120px) { .apex-canvas { overflow: hidden; } }
+    .brand-watermark {
+      display: none; position: fixed; inset: 52px 0 0 0; pointer-events: none; user-select: none; place-items: center; z-index: 5;
+      img { width: clamp(220px, 24vw, 360px); opacity: 0; filter: grayscale(100%); }
+    }
+    .tp-mobile-toggle {
+      display: none; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff; border-radius: 7px; padding: 4px 6px; cursor: pointer;
+    }
+
+    @media (max-width: 1120px) {
+      .tp-shell { height: auto; min-height: 100dvh; overflow: visible; }
+      .apex-canvas { overflow: visible; flex: 1 1 auto; }
+    }
+
+    @media (max-width: 1180px) {
+      .cmd-placeholder, .cmd-kbd { display: none; }
+      .topbar-sub, .topbar-sep { display: none; }
+      .tp-domain-nav, .u-role { display: none; }
+      .tp-mobile-toggle { display: inline-flex; }
+      .tp-mobile-drawer { display: flex; }
+      .u-name { max-width: 100px; }
     }
 
     @media (max-width: 640px) {
-      .apex-topbar { padding: 6px 10px; gap: 8px; }
-      .topbar-sub, .u-name { display: none; }
-      .topbar-title { font-size: 13px; }
-    }
-
-    .apex-canvas {
-      padding: var(--apex-canvas-padding);
-      min-width: 0;
-      min-height: 0;
-      flex: 1 1 0%;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
+      .tp-topbar-inner { padding: 0 10px; }
+      .tp-context-bar { padding: 6px 10px; }
+      .u-name { display: none; }
     }
   `]
 })
@@ -550,14 +594,94 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly api = inject(SopApiService);
   readonly auth = inject(AuthService);
   readonly apiCache = inject(ApiCacheService);
+  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
-  readonly collapsed = signal(typeof window !== 'undefined' && window.innerWidth <= 1180);
-  readonly isChristmasSeason = (() => {
-    const d = new Date();
-    return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
-  })();
+
+  @ViewChild(CommandPaletteComponent) palette?: CommandPaletteComponent;
+
   readonly currentPath = signal(this.extractPath(this.router.url));
+  readonly mobileNavOpen = signal(false);
+  readonly closedDomainId = signal<string | null>(null);
+  readonly userMenuOpen = signal(false);
+  readonly qrApkOpen = signal(false);
+  readonly qrApkImg = signal('');
+  qrApkUrl = '';
+
+  readonly visibleDomains = computed(() => {
+    if (this.auth.isMovilOnly()) return [];
+    const isPerenne = this.api.tipoCultivoActivo() === 'perenne';
+    return NAV_DOMAINS
+      .map(dom => ({
+        ...dom,
+        items: dom.items.filter(
+          item => this.auth.hasModule(item.moduleKey) && !(item.hideOnPerenne && isPerenne),
+        ),
+      }))
+      .filter(dom => dom.items.length > 0);
+  });
+
+  readonly activeDomainId = computed(() => {
+    const path = this.currentPath();
+    const dom = this.visibleDomains().find(d => d.items.some(i => i.path === path));
+    return dom?.id ?? 'cluster';
+  });
+
+  readonly activeDomainItems = computed(() => {
+    const id = this.activeDomainId();
+    return this.visibleDomains().find(d => d.id === id)?.items ?? [];
+  });
+
   readonly activeMeta = computed(() => MODULE_META[this.currentPath()] ?? { title: 'Planeación S&OP', subtitle: '' });
+
+  readonly allCommands = computed<PaletteCommand[]>(() => {
+    const cmds: PaletteCommand[] = [];
+    for (const dom of this.visibleDomains()) {
+      for (const item of dom.items) {
+        cmds.push({
+          id: `mod-${item.path}`,
+          group: 'Módulos',
+          label: item.label,
+          hint: dom.label,
+          action: () => {
+            this.router.navigateByUrl(item.route);
+          },
+        });
+      }
+    }
+    for (const s of this.api.sedesDisponibles()) {
+      cmds.push({
+        id: `sede-${s.codigo}`,
+        group: 'Fincas',
+        label: `Cambiar a ${s.codigo} · ${s.nombre}`,
+        hint: s.municipio_ciudad || s.tipo_cultivo || 'Finca',
+        action: () => {
+          this.onCambiarSede(s.codigo);
+        },
+      });
+    }
+    cmds.push(
+      {
+        id: 'act-theme',
+        group: 'Acciones',
+        label: this.api.darkMode() ? 'Cambiar a tema claro (Warm Alabaster)' : 'Cambiar a tema oscuro (Executive Night)',
+        hint: 'Apariencia',
+        action: () => {
+          this.api.toggleTheme();
+        },
+      },
+      {
+        id: 'act-logout',
+        group: 'Acciones',
+        label: 'Cerrar sesión',
+        hint: 'Seguridad',
+        action: () => {
+          this.auth.logout();
+        },
+      },
+    );
+    return cmds;
+  });
+
   private idleTimer: any = null;
   private heartbeatTimer: any = null;
 
@@ -571,8 +695,23 @@ export class ApexShellComponent implements OnInit, OnDestroy {
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), takeUntilDestroyed())
       .subscribe((e) => {
         this.currentPath.set(this.extractPath(e.urlAfterRedirects));
+        this.mobileNavOpen.set(false);
         this.auth.checkSession();
       });
+  }
+
+  onDomainClick(dom: NavDomain, ev?: Event): void {
+    (ev?.currentTarget as HTMLElement | undefined)?.blur();
+    this.closedDomainId.set(dom.id);
+    if (dom.items.length > 0) {
+      this.router.navigateByUrl(dom.items[0].route);
+    }
+  }
+
+  blurActive(ev?: Event, domId?: string): void {
+    if (domId) this.closedDomainId.set(domId);
+    (ev?.currentTarget as HTMLElement | undefined)?.blur();
+    (document.activeElement as HTMLElement | undefined)?.blur();
   }
 
   private extractPath(url: string): string {
@@ -597,14 +736,52 @@ export class ApexShellComponent implements OnInit, OnDestroy {
     }
   }
 
+  sedeActivaNombre(): string {
+    const cod = this.api.sedeId();
+    const found = this.api.sedesDisponibles().find((s) => s.codigo === cod);
+    return found ? `${found.codigo} · ${found.nombre}` : cod;
+  }
+
   onCambiarSede(cod: string): void {
     if (!cod || cod === this.api.sedeId()) return;
     this.api.setSedeId(cod);
     this.api.loadBrand();
     const cur = this.router.url;
-    this.router.navigateByUrl('/', { skipLocationChange: true }).then(() => {
+    this.router.navigateByUrl('/_refresh', { skipLocationChange: true }).then(() => {
       this.router.navigateByUrl(cur);
     });
+  }
+
+  abrirQrApk(): void {
+    this.qrApkOpen.set(true);
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const isLocal = /localhost|127\.0\.0\.1/i.test(origin);
+    if (!isLocal && origin) {
+      this.qrApkUrl = origin;
+      void this.regenerarQrApk(origin);
+      return;
+    }
+    this.http.get<{ suggested_url: string }>('/api/system/lan-info').subscribe({
+      next: (r) => {
+        this.qrApkUrl = r?.suggested_url || origin;
+        void this.regenerarQrApk(this.qrApkUrl);
+      },
+      error: () => {
+        this.qrApkUrl = origin;
+        void this.regenerarQrApk(origin);
+      },
+    });
+  }
+
+  async regenerarQrApk(url: string): Promise<void> {
+    const clean = String(url || '').trim().replace(/\/+$/, '');
+    if (!clean) { this.qrApkImg.set(''); return; }
+    try {
+      const dataUrl = await QRCode.toDataURL(`terraplan://connect?api=${clean}`, { width: 220, margin: 1 });
+      this.qrApkImg.set(dataUrl);
+    } catch {
+      this.qrApkImg.set('');
+    }
   }
 
   ngOnDestroy(): void {

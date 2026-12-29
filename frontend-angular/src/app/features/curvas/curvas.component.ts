@@ -4,17 +4,18 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, copyTextToClipboard, crispTooltip, downloadCsv, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel, toCsvRow } from '../../core/utils/formatters';
+import { chartTheme, copyTextToClipboard, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
 import { ToastService } from '../../shared/toast/toast.service';
+import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-curvas',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent],
+  imports: [FormsModule, KpiCardComponent, StatusBadgeComponent, IbcsChartWrapperComponent, MoreMenuComponent],
   template: `
 
     @if (errorMsg()) {
@@ -281,7 +282,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                     <span class="apex-toggle-track"></span>
                     <span class="apex-toggle-lbl">Edición</span>
                   </label>
-                  <button type="button" class="apex-btn" (click)="exportCatalogoCsv()">Exportar CSV</button>
+                  <app-more-menu (exported)="exportCatalogoCsv()" />
                   @if (catEditMode()) {
                     <button type="button" class="apex-btn primary" [disabled]="savingCorte()" (click)="guardarCorteLuz()">
                       {{ savingCorte() ? 'Guardando...' : 'Guardar Corte Luz' }}
@@ -354,7 +355,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </div>
                 <div class="tools">
                   <input type="text" class="apex-filter-inp" placeholder="Buscar bloque / variedad..." [ngModel]="laborQuery()" (ngModelChange)="laborQuery.set($event)" />
-                  <button type="button" class="apex-btn" (click)="exportLaboresCsv()">Exportar CSV</button>
+                  <app-more-menu (exported)="exportLaboresCsv()" />
                 </div>
               </div>
 
@@ -512,7 +513,9 @@ import { ToastService } from '../../shared/toast/toast.service';
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1; min-height: 0; }
+    .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1 1 0%; min-height: 0; }
+    .curvas-flex > .apex-grid-2 { flex: 1 1 0%; min-height: 0; align-items: stretch; }
+    .auto-card { display: flex; flex-direction: column; min-height: 0; }
     .toolbar-card { padding: clamp(6px, 0.8dvh, 8px) 14px; flex-shrink: 0; }
     .gabela-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
     .gabela-inp { width: 64px; height: 28px; padding: 0 6px; text-align: right; }
@@ -520,7 +523,7 @@ import { ToastService } from '../../shared/toast/toast.service';
       display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg);
     }
     .full-card {
-      min-height: clamp(260px, 40dvh, 520px);
+      flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column;
       @media (max-width: 960px) { height: auto; max-height: 70vh; }
     }
     .scroll-body {
@@ -984,19 +987,26 @@ export class CurvasComponent implements OnInit {
   exportCatalogoCsv(): void {
     const rows = this.catalogoFiltrado();
     if (!rows.length) return;
-    const hdr = toCsvRow(['Nombre', 'Flor', 'Color', 'Ciclos', 'Dia_Inicio', 'Dia_Pico', 'Dias_Desb', 'Corte_Luz', 'Dias_Ciclo', 'Aprov_Pct']);
-    const body = rows.map((v: any) => toCsvRow([
+    const headers = ['Nombre', 'Flor', 'Color', 'Ciclos', 'Dia_Inicio', 'Dia_Pico', 'Dias_Desb', 'Corte_Luz', 'Dias_Ciclo', 'Aprov_Pct'];
+    const body = rows.map((v: any) => [
       v.nombre, v.flor, v.color, v.ciclos_analizados, v.dia_inicio,
       v.dia_pico, v.dias_desb, v.corte_luz, v.dias_ciclo, v.aprov_pp_pct,
-    ]));
-    downloadCsv([hdr, ...body].join('\n'), 'variedades_analizadas_calibracion.csv', true);
+    ]);
+    this.api.exportarExcelTabla('Variedades_Analizadas_Calibracion.xlsx', 'Variedades', headers, body).subscribe({
+      next: (blob) => downloadBlob(blob, 'Variedades_Analizadas_Calibracion.xlsx'),
+      error: () => this.toast.error('No se pudo exportar variedades a Excel.'),
+    });
   }
 
   exportLaboresCsv(): void {
     const rows = this.laborTab() === 'desbotone' ? this.desbFiltrado() : this.arrFiltrado();
     if (!rows.length) return;
     const cols = Object.keys(rows[0]);
-    const csv = [toCsvRow(cols), ...rows.map((r: any) => toCsvRow(cols.map(c => r[c] ?? '')))].join('\n');
-    downloadCsv(csv, `labores_${this.laborTab()}.csv`, true);
+    const body = rows.map((r: any) => cols.map(c => r[c] ?? ''));
+    const fname = `Labores_${this.laborTab()}.xlsx`;
+    this.api.exportarExcelTabla(fname, 'Labores', cols, body).subscribe({
+      next: (blob) => downloadBlob(blob, fname),
+      error: () => this.toast.error('No se pudo exportar labores a Excel.'),
+    });
   }
 }

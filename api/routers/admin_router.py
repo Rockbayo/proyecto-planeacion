@@ -134,31 +134,41 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
             "wape_pct": float(c.wape_pct) if c.wape_pct is not None else None,
         })
 
+    is_ch = str(s0.codigo or "").strip().upper() == "CH"
+    def _num_or_none(val, ch_default: float | None = None, as_int: bool = False):
+        if val is not None:
+            return int(val) if as_int else float(val)
+        if is_ch and ch_default is not None:
+            return int(ch_default) if as_int else float(ch_default)
+        return None
+
     sede_dict = {
         "codigo": s0.codigo,
         "nombre": s0.nombre,
         "finca_grupo": str(getattr(s0, "finca_grupo", "Principal") or "Principal"),
         "tipo_cultivo": str(getattr(s0, "tipo_cultivo", "ciclo_corto") or "ciclo_corto"),
-        "camas_comerciales_actual": float(s0.camas_comerciales_actual or 1168),
-        "camas_comerciales_reducida": float(s0.camas_comerciales_reducida or 1128),
-        "camas_inv": float(s0.camas_inv or 48),
-        "semana_corte_reduccion": int(s0.semana_corte_reduccion or 202648),
-        "camas_reducidas": float(s0.camas_reducidas or 48),
-        "naves_reducidas": int(s0.naves_reducidas or 6),
-        "area_productiva_actual_m2": float(s0.area_productiva_actual_m2 or 64878),
-        "area_productiva_reducida_m2": float(s0.area_productiva_reducida_m2 or 62212),
-        "ancho_cama_m": float(s0.ancho_cama_m or 1.2),
-        "largo_cama_m": float(s0.largo_cama_m or 30.0),
-        "area_neta_cama_m2": float(s0.area_neta_cama_m2 or 36.0),
-        "meta_tallos_m2_anual": float(s0.meta_tallos_m2_anual or 265.0),
-        "plan_tallos_anual_default": float(s0.plan_tallos_anual_default or 15800000),
-        "ciclos_anuales_promedio": float(s0.ciclos_anuales_promedio or 3.5),
-        "ocupacion_min_optima_pct": float(s0.ocupacion_min_optima_pct or 85.0),
-        "ocupacion_max_optima_pct": float(s0.ocupacion_max_optima_pct or 95.0),
-        "capacidad_techo_pct": float(s0.capacidad_techo_pct or 105.0),
-        "municipio_ciudad": s0.municipio_ciudad or "Ciudad Principal",
-        "latitud": float(s0.latitud or 4.86),
-        "longitud": float(s0.longitud or -74.06),
+        "camas_comerciales_actual": float(s0.camas_comerciales_actual if s0.camas_comerciales_actual is not None else (1168 if is_ch else 0)),
+        "camas_comerciales_reducida": float(s0.camas_comerciales_reducida if s0.camas_comerciales_reducida is not None else (1128 if is_ch else 0)),
+        "camas_inv": float(s0.camas_inv if s0.camas_inv is not None else (48 if is_ch else 0)),
+        "semana_corte_reduccion": _num_or_none(s0.semana_corte_reduccion, 202648 if is_ch else None, as_int=True),
+        "camas_reducidas": float(s0.camas_reducidas if s0.camas_reducidas is not None else (48 if is_ch else 0)),
+        "naves_reducidas": int(s0.naves_reducidas if s0.naves_reducidas is not None else (6 if is_ch else 0)),
+        "area_productiva_actual_m2": float(s0.area_productiva_actual_m2 if s0.area_productiva_actual_m2 is not None else (64878 if is_ch else 0)),
+        "area_productiva_reducida_m2": float(s0.area_productiva_reducida_m2 if s0.area_productiva_reducida_m2 is not None else (62212 if is_ch else 0)),
+        "ancho_cama_m": _num_or_none(s0.ancho_cama_m, 1.2 if is_ch else None),
+        "largo_cama_m": _num_or_none(s0.largo_cama_m, 30.0 if is_ch else None),
+        "area_neta_cama_m2": _num_or_none(s0.area_neta_cama_m2, 36.0 if is_ch else None),
+        "meta_tallos_m2_anual": _num_or_none(s0.meta_tallos_m2_anual, 265.0 if is_ch else None),
+        "plan_tallos_anual_default": _num_or_none(s0.plan_tallos_anual_default, 15800000 if is_ch else None),
+        "ciclos_anuales_promedio": _num_or_none(s0.ciclos_anuales_promedio, 3.5 if is_ch else None),
+        "ocupacion_min_optima_pct": _num_or_none(s0.ocupacion_min_optima_pct, 85.0 if is_ch else None),
+        "ocupacion_max_optima_pct": _num_or_none(s0.ocupacion_max_optima_pct, 95.0 if is_ch else None),
+        "capacidad_techo_pct": _num_or_none(s0.capacidad_techo_pct, 105.0 if is_ch else None),
+        "pais": getattr(s0, "pais", "Colombia") or "Colombia",
+        "departamento": getattr(s0, "departamento", "") or "",
+        "municipio_ciudad": s0.municipio_ciudad or ("Ciudad Principal" if is_ch else ""),
+        "latitud": _num_or_none(s0.latitud, 4.86 if is_ch else None),
+        "longitud": _num_or_none(s0.longitud, -74.06 if is_ch else None),
         "timezone": s0.timezone or "America/Bogota",
     }
 
@@ -243,6 +253,30 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
             "activo": bool(getattr(u, "activo", True)),
         })
 
+    from app.models.config_models import TemporadaFlorConfig
+    TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
+    temporadas_flor = [{
+        "id": t.id,
+        "sede_codigo": t.sede_codigo,
+        "especie_padre": t.especie_padre,
+        "temporada": t.temporada,
+        "semana_inicio": int(t.semana_inicio),
+        "semana_fin": int(t.semana_fin),
+        "domingo_activo": bool(t.domingo_activo),
+        "color_hex": t.color_hex or "",
+        "activa": bool(t.activa),
+    } for t in db.query(TemporadaFlorConfig).order_by(TemporadaFlorConfig.especie_padre.asc(), TemporadaFlorConfig.semana_inicio.asc()).all()]
+
+    pendientes_param: list[str] = []
+    if sede_dict["meta_tallos_m2_anual"] is None:
+        pendientes_param.append("Meta productividad (t/m²/año)")
+    if sede_dict["ocupacion_min_optima_pct"] is None or sede_dict["ocupacion_max_optima_pct"] is None:
+        pendientes_param.append("Rangos óptimos de ocupación (%)")
+    if sede_dict["latitud"] is None or sede_dict["longitud"] is None:
+        pendientes_param.append("Coordenadas climáticas (Open-Meteo)")
+    if not temporadas_flor and not gc.get_temporadas():
+        pendientes_param.append("Temporadas comerciales por Flor Padre")
+
     cultivos_activos_list = [c["nombre"] for c in cultivos_list if c.get("activa")]
     payload = _clean_val({
         "brand": brand_dict,
@@ -253,6 +287,8 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
         },
         "sede": sede_dict,
         "sedes": sedes,
+        "temporadas_flor": temporadas_flor,
+        "pendientes_parametrizacion": pendientes_param,
         "actor_is_super": actor_is_super,
         "gobernanza": gob_dict,
         "jornadas_laborales": jornadas_list,
@@ -655,12 +691,23 @@ def get_sedes_disponibles():
         })
 
 
+_CLUSTER_RESUMEN_CACHE: dict[tuple[str, str], tuple[float, dict]] = {}
+_CLUSTER_RESUMEN_LOCK = __import__("threading").Lock()
+_CLUSTER_RESUMEN_TTL = 120.0
+
+
 @router.get("/api/cluster/resumen")
-def get_cluster_resumen():
+def get_cluster_resumen(refresh: bool = Query(False)):
     """Resumen consolidado multi-finca, por sede y comparativo objetivo por producto (solo lectura)."""
+    import time as _time
+    from sqlalchemy import text as _sqlt
     from app.core.database import unit_of_work
     from app.models.config_models import SedeConfig, EspecieCultivoConfig
-    from app.models.models import Usuario, Siembra, EstadoSiembra, Variedad
+    from app.models.models import Usuario, Siembra, EstadoSiembra, Variedad, PresupuestoProduccion
+
+    def _avg_non_null(vals: list[float | None]) -> float | None:
+        valid = [float(v) for v in vals if v is not None]
+        return round(sum(valid) / len(valid), 1) if valid else None
 
     un, _, rol = _current_actor()
     with unit_of_work("CH") as cluster_db:
@@ -668,6 +715,15 @@ def get_cluster_resumen():
         u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").strip().upper()
         if "super" in str(rol or "").lower():
             u_sede = "ALL"
+
+        cache_key = (str(cluster_db.get_bind().url), u_sede)
+        if not refresh:
+            now_ts = _time.monotonic()
+            with _CLUSTER_RESUMEN_LOCK:
+                hit = _CLUSTER_RESUMEN_CACHE.get(cache_key)
+                if hit and (now_ts - hit[0]) < _CLUSTER_RESUMEN_TTL:
+                    return hit[1]
+
         q = cluster_db.query(SedeConfig).filter(SedeConfig.activa == True).order_by(SedeConfig.id.asc())
         if u_sede != "ALL":
             q = q.filter(SedeConfig.codigo == u_sede)
@@ -679,6 +735,7 @@ def get_cluster_resumen():
             "municipio_ciudad": str(getattr(s, "municipio_ciudad", "") or ""),
             "camas_cap": float(s.camas_comerciales_reducida or s.camas_comerciales_actual or 0.0),
             "area_m2": float(s.area_productiva_reducida_m2 or s.area_productiva_actual_m2 or 0.0),
+            "meta_tallos_m2_anual": float(s.meta_tallos_m2_anual) if s.meta_tallos_m2_anual is not None else None,
         } for s in q.all()]
 
     sedes_out = []
@@ -692,33 +749,241 @@ def get_cluster_resumen():
         variedades_activas = 0
         cultivos_sede: list[str] = []
         wape_global_pct = None
+        cumpl_presup_pct = None
+        plan_cumpl_pct = None
+        per4_cumpl_pct = None
+        per1_cumpl_pct = None
+        productividad_pct = None
+        aprovechamiento_pct = None
         try:
             with unit_of_work(cod) as f_db:
                 s_loc = f_db.query(SedeConfig).filter(SedeConfig.codigo == cod).first() or f_db.query(SedeConfig).first()
                 if s_loc:
                     sm["camas_cap"] = float(s_loc.camas_comerciales_reducida or s_loc.camas_comerciales_actual or sm["camas_cap"])
                     sm["area_m2"] = float(s_loc.area_productiva_reducida_m2 or s_loc.area_productiva_actual_m2 or sm["area_m2"])
-                siems = f_db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
-                lotes_activos = len(siems)
-                camas_ocupadas = len({s.ubicacion_id for s in siems if s.ubicacion_id})
-                vars_all = f_db.query(Variedad).filter(Variedad.activo == True).all()
+                    if s_loc.meta_tallos_m2_anual is not None:
+                        sm["meta_tallos_m2_anual"] = float(s_loc.meta_tallos_m2_anual)
+                vars_all = f_db.query(Variedad.id, Variedad.nombre, Variedad.flor).filter(Variedad.activo == True).all()
                 variedades_activas = len(vars_all)
-                var_flor_by_id = {v.id: str(v.flor or "").strip() for v in vars_all if v.id}
+                var_flor_by_name = {str(v_nom or "").strip().lower(): str(v_fl or "").strip() for _vid, v_nom, v_fl in vars_all if v_nom}
 
                 lotes_por_flor: dict[str, int] = {}
                 plantas_por_flor: dict[str, int] = {}
-                for s in siems:
-                    fl_nom = var_flor_by_id.get(s.variedad_id, "")
-                    if not fl_nom and getattr(s, "variedad", None):
-                        fl_nom = str(s.variedad.flor or "").strip()
+                camas_count_por_flor: dict[str, int] = {}
+                tot_row = f_db.execute(_sqlt(
+                    "SELECT COUNT(s.id), COUNT(DISTINCT CASE WHEN UPPER(TRIM(COALESCE(u.bloque, ''))) != 'INV' THEN s.ubicacion_id END) "
+                    "FROM siembras s LEFT JOIN ubicaciones u ON u.id = s.ubicacion_id "
+                    "WHERE UPPER(REPLACE(s.estado, ' ', '_')) = 'EN_PRODUCCION'"
+                )).fetchone()
+                if tot_row:
+                    lotes_activos = int(tot_row[0] or 0)
+                    camas_ocupadas = int(tot_row[1] or 0)
+                fl_rows = f_db.execute(_sqlt(
+                    "SELECT COALESCE(v.flor, ''), COUNT(s.id), COALESCE(SUM(s.plantas_sembradas), 0), "
+                    "COUNT(DISTINCT CASE WHEN UPPER(TRIM(COALESCE(u.bloque, ''))) != 'INV' THEN s.ubicacion_id END) "
+                    "FROM siembras s LEFT JOIN variedades v ON v.id = s.variedad_id "
+                    "LEFT JOIN ubicaciones u ON u.id = s.ubicacion_id "
+                    "WHERE UPPER(REPLACE(s.estado, ' ', '_')) = 'EN_PRODUCCION' GROUP BY COALESCE(v.flor, '')"
+                )).fetchall()
+                for fl_raw, cnt_l, sum_p, cnt_c in fl_rows:
+                    fl_nom = str(fl_raw or "").strip()
                     if fl_nom:
-                        lotes_por_flor[fl_nom] = lotes_por_flor.get(fl_nom, 0) + 1
-                        plantas_por_flor[fl_nom] = plantas_por_flor.get(fl_nom, 0) + int(s.plantas_sembradas or 0)
+                        lotes_por_flor[fl_nom] = int(cnt_l or 0)
+                        plantas_por_flor[fl_nom] = int(sum_p or 0)
+                        camas_count_por_flor[fl_nom] = int(cnt_c or 0)
+
+                # Recepción real por semana y por flor padre
+                recep_sem: dict[str, float] = {}
+                recep_flor_sem: dict[str, dict[str, float]] = {}
+                try:
+                    rec_rows = f_db.execute(_sqlt(
+                        "SELECT semana_iso, variedad, SUM(COALESCE(tallos, 0)) "
+                        "FROM recepcion_diaria_poscosecha GROUP BY semana_iso, variedad"
+                    )).fetchall()
+                    for sem_iso, var_nom, tot_t in rec_rows:
+                        lbl = str(sem_iso or "").strip().upper()
+                        if not lbl:
+                            continue
+                        if not lbl.startswith("S"):
+                            lbl = f"S{lbl}"
+                        val = float(tot_t or 0.0)
+                        recep_sem[lbl] = recep_sem.get(lbl, 0.0) + val
+                        fl_r = var_flor_by_name.get(str(var_nom or "").strip().lower(), "")
+                        if fl_r:
+                            recep_flor_sem.setdefault(fl_r, {})[lbl] = recep_flor_sem.get(fl_r, {}).get(lbl, 0.0) + val
+                except Exception:
+                    pass
+
+                # Cumplimiento presupuesto (%)
+                try:
+                    presup_rows = f_db.query(PresupuestoProduccion.semana_iso, PresupuestoProduccion.unidades_semana).all()
+                    presup_map = {}
+                    for s_iso, unid in presup_rows:
+                        lbl = str(s_iso or "").strip().upper()
+                        if lbl and not lbl.startswith("S"):
+                            lbl = f"S{lbl}"
+                        if lbl:
+                            presup_map[lbl] = float(unid or 0.0)
+                    p_sum = 0.0
+                    r_sum = 0.0
+                    for lbl, r_val in recep_sem.items():
+                        p_val = presup_map.get(lbl, 0.0)
+                        if p_val > 0 and r_val > 0:
+                            p_sum += p_val
+                            r_sum += r_val
+                    if p_sum > 0 and r_sum > 0:
+                        cumpl_presup_pct = round(r_sum * 100.0 / p_sum, 1)
+                    elif presup_map:
+                        try:
+                            from app.services.mva_service import generar_forecast_3_tramos
+                            df_fc = generar_forecast_3_tramos(f_db)
+                            if df_fc is not None and not df_fc.empty:
+                                fp_sum = 0.0
+                                pp_sum = 0.0
+                                for col_s in df_fc.columns:
+                                    s_dig = "".join(ch for ch in str(col_s) if ch.isdigit())
+                                    if len(s_dig) == 6:
+                                        lbl = f"S{s_dig}"
+                                        p_val = presup_map.get(lbl, 0.0)
+                                        if p_val > 0:
+                                            pp_sum += p_val
+                                            fp_sum += float(df_fc[col_s].sum() or 0.0)
+                                if pp_sum > 0 and fp_sum > 0:
+                                    cumpl_presup_pct = round(fp_sum * 100.0 / pp_sum, 1)
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+
+                # Cumplimiento Plan de Producción (%) desde plan_aprobado vs recepción real
+                plan_flor_sem: dict[str, dict[str, float]] = {}
+                try:
+                    plan_rows = f_db.execute(_sqlt(
+                        "SELECT semana, flor, SUM(COALESCE(tallos_producir, 0)) FROM plan_aprobado GROUP BY semana, flor"
+                    )).fetchall()
+                    plan_sem_tot: dict[str, float] = {}
+                    for sem_p, fl_p, unid_p in plan_rows:
+                        lbl = str(sem_p or "").strip().upper()
+                        if lbl and not lbl.startswith("S"):
+                            lbl = f"S{lbl}"
+                        val_p = float(unid_p or 0.0)
+                        if not lbl or val_p <= 0:
+                            continue
+                        plan_sem_tot[lbl] = plan_sem_tot.get(lbl, 0.0) + val_p
+                        fl_clean = str(fl_p or "").strip()
+                        if fl_clean:
+                            plan_flor_sem.setdefault(fl_clean, {})[lbl] = plan_flor_sem.get(fl_clean, {}).get(lbl, 0.0) + val_p
+                    pl_sum = sum(plan_sem_tot.get(lbl, 0.0) for lbl, r_val in recep_sem.items() if plan_sem_tot.get(lbl, 0.0) > 0 and r_val > 0)
+                    rp_sum = sum(r_val for lbl, r_val in recep_sem.items() if plan_sem_tot.get(lbl, 0.0) > 0 and r_val > 0)
+                    if pl_sum > 0 and rp_sum > 0:
+                        plan_cumpl_pct = round(rp_sum * 100.0 / pl_sum, 1)
+                except Exception:
+                    pass
+
+                # Productividad (%) vs meta_tallos_m2_anual
+                meta_m2 = sm.get("meta_tallos_m2_anual")
+                if meta_m2 and meta_m2 > 0 and sm["area_m2"] > 0 and recep_sem:
+                    tot_rec = sum(recep_sem.values())
+                    if tot_rec > 0:
+                        prod_anual = (tot_rec / sm["area_m2"]) * (52.0 / max(1, len(recep_sem)))
+                        productividad_pct = round(prod_anual * 100.0 / float(meta_m2), 1)
+
+                # PER4 y PER1 cumplimiento (%) por sede y por flor padre (agregación directa en SQL)
+                # PER1 exige snapshot de la semana inmediatamente anterior (sumar_semanas_iso(corte, 1) == objetivo)
+                p4_flor_sem: dict[str, dict[str, float]] = {}
+                p1_flor_sem: dict[str, dict[str, float]] = {}
+                try:
+                    snap_agg = f_db.execute(_sqlt(
+                        "WITH b AS ("
+                        "  SELECT semana_objetivo, MIN(semana_corte) AS mn, MAX(semana_corte) AS mx "
+                        "  FROM snapshots_proyeccion_per4 GROUP BY semana_objetivo"
+                        ") "
+                        "SELECT sp.semana_objetivo, sp.semana_corte, sp.variedad, "
+                        "  b.mn AS min_corte, b.mx AS max_corte, "
+                        "  SUM(COALESCE(sp.tallos_proyectados, 0)) AS tallos "
+                        "FROM snapshots_proyeccion_per4 sp "
+                        "JOIN b ON b.semana_objetivo = sp.semana_objetivo "
+                        "WHERE sp.semana_corte = b.mn OR sp.semana_corte = b.mx "
+                        "GROUP BY sp.semana_objetivo, sp.semana_corte, sp.variedad, b.mn, b.mx"
+                    )).fetchall()
+                    p4_sem: dict[str, float] = {}
+                    p1_sem: dict[str, float] = {}
+                    for s_obj, s_corte, var_nom, min_c, max_c, tallos_p in snap_agg:
+                        so = str(s_obj or "").strip().upper()
+                        sc = str(s_corte or "").strip().upper()
+                        if not so or not sc:
+                            continue
+                        lbl = so if so.startswith("S") else f"S{so}"
+                        fl_s = var_flor_by_name.get(str(var_nom or "").strip().lower(), "")
+                        tp = float(tallos_p or 0.0)
+                        if tp <= 0:
+                            continue
+                        if sc == str(min_c or "").strip().upper():
+                            p4_sem[lbl] = p4_sem.get(lbl, 0.0) + tp
+                            if fl_s:
+                                p4_flor_sem.setdefault(fl_s, {})[lbl] = p4_flor_sem.get(fl_s, {}).get(lbl, 0.0) + tp
+                        if sc == str(max_c or "").strip().upper():
+                            p1_sem[lbl] = p1_sem.get(lbl, 0.0) + tp
+                            if fl_s:
+                                p1_flor_sem.setdefault(fl_s, {})[lbl] = p1_flor_sem.get(fl_s, {}).get(lbl, 0.0) + tp
+
+                    r4_sum = sum(recep_sem[k] for k in recep_sem if p4_sem.get(k, 0.0) > 0 and recep_sem[k] > 0)
+                    p4_sum = sum(p4_sem[k] for k in recep_sem if p4_sem.get(k, 0.0) > 0 and recep_sem[k] > 0)
+                    if p4_sum > 0 and r4_sum > 0:
+                        per4_cumpl_pct = round(r4_sum * 100.0 / p4_sum, 1)
+
+                    r1_sum = sum(recep_sem[k] for k in recep_sem if p1_sem.get(k, 0.0) > 0 and recep_sem[k] > 0)
+                    p1_sum = sum(p1_sem[k] for k in recep_sem if p1_sem.get(k, 0.0) > 0 and recep_sem[k] > 0)
+                    if p1_sum > 0 and r1_sum > 0:
+                        per1_cumpl_pct = round(r1_sum * 100.0 / p1_sum, 1)
+                except Exception:
+                    pass
+
+                # Aprovechamiento (%) alineado con Verdad Única (Curvas Fenológicas - último mes operativo)
+                aprov_flor_acc: dict[str, list[float]] = {}
+                try:
+                    from app.services.recepcion_diaria_service import calcular_aprovechamiento_resumen
+                    ap_res = calcular_aprovechamiento_resumen(f_db)
+                    if ap_res.get("tiene_datos"):
+                        aprovechamiento_pct = round(float(ap_res.get("mensual_pct") or 0.0), 1)
+                except Exception:
+                    pass
+                try:
+                    pos_rows = f_db.execute(_sqlt(
+                        "SELECT variedad, SUM(COALESCE(tallos_recepcion, 0)), SUM(COALESCE(tallos_exportables, 0)) "
+                        "FROM poscosecha_clasificacion_diaria GROUP BY variedad"
+                    )).fetchall()
+                    tot_pos_rec = 0.0
+                    tot_pos_exp = 0.0
+                    for v_nom, t_rec, t_exp in pos_rows:
+                        r_v = float(t_rec or 0.0)
+                        e_v = float(t_exp or 0.0)
+                        tot_pos_rec += r_v
+                        tot_pos_exp += e_v
+                        fl_p = var_flor_by_name.get(str(v_nom or "").strip().lower(), "")
+                        if fl_p:
+                            acc_fp = aprov_flor_acc.setdefault(fl_p, [0.0, 0.0])
+                            acc_fp[0] += r_v
+                            acc_fp[1] += e_v
+                    if aprovechamiento_pct is None and tot_pos_rec > 0:
+                        aprovechamiento_pct = round(tot_pos_exp * 100.0 / tot_pos_rec, 1)
+                except Exception:
+                    pass
 
                 especies = f_db.query(EspecieCultivoConfig).filter(EspecieCultivoConfig.activa == True).all()
                 esp_map = {str(e.nombre).strip(): e for e in especies if str(e.nombre or "").strip()}
                 all_flores = sorted(set(esp_map.keys()) | set(lotes_por_flor.keys()))
-                cultivos_sede = all_flores
+
+                def _padre_de(fl_nom: str) -> str:
+                    e = esp_map.get(fl_nom)
+                    ep = str(getattr(e, "especie_padre", "") or "").strip() if e else ""
+                    if ep:
+                        return ep
+                    if fl_nom.lower() in ("daisy", "novelty", "cushion"):
+                        return "Pompón"
+                    return fl_nom
+
+                cultivos_sede = sorted({_padre_de(fl) for fl in all_flores})
 
                 wapes_esp = [
                     float(e.wape_pct) for e in especies
@@ -729,24 +994,83 @@ def get_cluster_resumen():
 
                 for fl_nom in all_flores:
                     esp = esp_map.get(fl_nom)
-                    fl_key = fl_nom.lower()
+                    padre_nom = _padre_de(fl_nom)
+                    fl_key = padre_nom.lower()
                     p_acc = productos_acc.setdefault(fl_key, {
-                        "producto": fl_nom,
-                        "sedes": [],
+                        "producto": padre_nom,
+                        "subtipos": set(),
+                        "sedes_map": {},
                     })
+                    if fl_nom.lower() != fl_key:
+                        p_acc["subtipos"].add(fl_nom)
                     w_val = round(float(esp.wape_pct), 1) if (esp is not None and esp.wape_pct is not None) else None
                     a_val = round(float(esp.alpha_calibrado), 2) if (esp is not None and esp.alpha_calibrado is not None) else None
-                    p_acc["sedes"].append({
+
+                    camas_fl = camas_count_por_flor.get(fl_nom, 0)
+                    rf_map = recep_flor_sem.get(fl_nom, {})
+                    plf_map = plan_flor_sem.get(fl_nom, {})
+                    r_plf = sum(rf_map[k] for k in rf_map if plf_map.get(k, 0.0) > 0 and rf_map[k] > 0)
+                    p_plf = sum(plf_map[k] for k in rf_map if plf_map.get(k, 0.0) > 0 and rf_map[k] > 0)
+                    plan_fl = round(r_plf * 100.0 / p_plf, 1) if (p_plf > 0 and r_plf > 0) else None
+                    p4f_map = p4_flor_sem.get(fl_nom, {})
+                    p1f_map = p1_flor_sem.get(fl_nom, {})
+                    r4f = sum(rf_map[k] for k in rf_map if p4f_map.get(k, 0.0) > 0 and rf_map[k] > 0)
+                    p4f = sum(p4f_map[k] for k in rf_map if p4f_map.get(k, 0.0) > 0 and rf_map[k] > 0)
+                    per4_fl = round(r4f * 100.0 / p4f, 1) if (p4f > 0 and r4f > 0) else None
+                    r1f = sum(rf_map[k] for k in rf_map if p1f_map.get(k, 0.0) > 0 and rf_map[k] > 0)
+                    p1f = sum(p1f_map[k] for k in rf_map if p1f_map.get(k, 0.0) > 0 and rf_map[k] > 0)
+                    per1_fl = round(r1f * 100.0 / p1f, 1) if (p1f > 0 and r1f > 0) else None
+
+                    prod_fl = None
+                    if meta_m2 and meta_m2 > 0 and sm["area_m2"] > 0 and rf_map:
+                        tot_rf = sum(rf_map.values())
+                        if tot_rf > 0:
+                            prod_fl = round(((tot_rf / sm["area_m2"]) * (52.0 / max(1, len(rf_map)))) * 100.0 / float(meta_m2), 1)
+
+                    aprov_fl = None
+                    if fl_nom in aprov_flor_acc and aprov_flor_acc[fl_nom][0] > 0:
+                        aprov_fl = round(aprov_flor_acc[fl_nom][1] * 100.0 / aprov_flor_acc[fl_nom][0], 1)
+
+                    s_entry = p_acc["sedes_map"].setdefault(cod, {
                         "codigo": cod,
                         "nombre": sm["nombre"],
                         "finca_grupo": sm["finca_grupo"],
                         "tipo_ciclo": str(getattr(esp, "tipo_ciclo", sm["tipo_cultivo"]) or sm["tipo_cultivo"]),
                         "unidad_produccion": str(getattr(esp, "unidad_produccion", "tallos") or "tallos"),
-                        "lotes_activos": lotes_por_flor.get(fl_nom, 0),
-                        "plantas_activas": plantas_por_flor.get(fl_nom, 0),
-                        "wape_pct": w_val,
-                        "alpha_calibrado": a_val,
+                        "lotes_activos": 0,
+                        "plantas_activas": 0,
+                        "camas_ocupadas": 0,
+                        "capacidad_camas": round(sm["camas_cap"], 1),
+                        "ocupacion_pct": 0.0,
+                        "area_m2": round(sm["area_m2"], 1),
+                        "cultivos": [padre_nom],
+                        "_wapes": [],
+                        "_alphas": [],
+                        "_plans": [],
+                        "_per4s": [],
+                        "_per1s": [],
+                        "_prods": [],
+                        "_aprovs": [],
+                        "cumplimiento_presupuesto_pct": cumpl_presup_pct,
                     })
+                    s_entry["lotes_activos"] += lotes_por_flor.get(fl_nom, 0)
+                    s_entry["plantas_activas"] += plantas_por_flor.get(fl_nom, 0)
+                    s_entry["camas_ocupadas"] += camas_fl
+                    s_entry["ocupacion_pct"] = round((s_entry["camas_ocupadas"] / sm["camas_cap"] * 100.0) if sm["camas_cap"] > 0 else 0.0, 1)
+                    if w_val is not None:
+                        s_entry["_wapes"].append(w_val)
+                    if a_val is not None:
+                        s_entry["_alphas"].append(a_val)
+                    if plan_fl is not None:
+                        s_entry["_plans"].append(plan_fl)
+                    if per4_fl is not None:
+                        s_entry["_per4s"].append(per4_fl)
+                    if per1_fl is not None:
+                        s_entry["_per1s"].append(per1_fl)
+                    if prod_fl is not None:
+                        s_entry["_prods"].append(prod_fl)
+                    if aprov_fl is not None:
+                        s_entry["_aprovs"].append(aprov_fl)
         except Exception as exc:
             logger.warning(f"No se pudo leer resumen de sede {cod}: {exc}")
 
@@ -754,12 +1078,21 @@ def get_cluster_resumen():
         occ_pct = round((camas_ocupadas / cap * 100.0) if cap > 0 else 0.0, 1)
         row = {
             **sm,
+            "sede_id": cod,
+            "capacidad_camas": round(cap, 1),
             "lotes_activos": lotes_activos,
             "camas_ocupadas": camas_ocupadas,
             "ocupacion_pct": occ_pct,
             "variedades_activas": variedades_activas,
             "cultivos": cultivos_sede,
             "wape_global_pct": wape_global_pct,
+            "wape_pct": wape_global_pct,
+            "cumplimiento_presupuesto_pct": cumpl_presup_pct,
+            "plan_cumplimiento_pct": plan_cumpl_pct,
+            "per4_cumplimiento_pct": per4_cumpl_pct,
+            "per1_cumplimiento_pct": per1_cumpl_pct,
+            "productividad_pct": productividad_pct,
+            "aprovechamiento_pct": aprovechamiento_pct,
         }
         sedes_out.append(row)
 
@@ -785,35 +1118,73 @@ def get_cluster_resumen():
 
     productos_out = []
     for p in productos_acc.values():
-        s_list = p["sedes"]
+        s_list = []
+        for s_raw in p["sedes_map"].values():
+            wapes_s = s_raw.pop("_wapes")
+            alphas_s = s_raw.pop("_alphas")
+            plans_s = s_raw.pop("_plans")
+            per4s_s = s_raw.pop("_per4s")
+            per1s_s = s_raw.pop("_per1s")
+            prods_s = s_raw.pop("_prods")
+            aprovs_s = s_raw.pop("_aprovs")
+            s_raw["wape_pct"] = _avg_non_null(wapes_s)
+            s_raw["alpha_calibrado"] = round(sum(alphas_s) / len(alphas_s), 2) if alphas_s else None
+            s_raw["plan_cumplimiento_pct"] = _avg_non_null(plans_s)
+            s_raw["per4_cumplimiento_pct"] = _avg_non_null(per4s_s)
+            s_raw["per1_cumplimiento_pct"] = _avg_non_null(per1s_s)
+            s_raw["productividad_pct"] = _avg_non_null(prods_s)
+            s_raw["aprovechamiento_pct"] = _avg_non_null(aprovs_s)
+            s_list.append(s_raw)
         wapes = [s["wape_pct"] for s in s_list if s["wape_pct"] is not None]
         productos_out.append({
             "producto": p["producto"],
+            "especie_padre": p["producto"],
+            "subtipos": sorted(p["subtipos"]),
             "sedes_count": len(s_list),
             "total_lotes": sum(s["lotes_activos"] for s in s_list),
             "total_plantas": sum(s["plantas_activas"] for s in s_list),
             "wape_promedio_pct": round(sum(wapes) / len(wapes), 1) if wapes else None,
+            "plan_promedio_pct": _avg_non_null([s.get("plan_cumplimiento_pct") for s in s_list]),
+            "per4_promedio_pct": _avg_non_null([s.get("per4_cumplimiento_pct") for s in s_list]),
+            "per1_promedio_pct": _avg_non_null([s.get("per1_cumplimiento_pct") for s in s_list]),
+            "productividad_promedio_pct": _avg_non_null([s.get("productividad_pct") for s in s_list]),
+            "aprovechamiento_promedio_pct": _avg_non_null([s.get("aprovechamiento_pct") for s in s_list]),
             "sedes": s_list,
         })
     productos_out.sort(key=lambda x: (-x["sedes_count"], -x["total_lotes"], x["producto"]))
 
     tot_cap = sum(s["camas_cap"] for s in sedes_out)
     tot_occ = sum(s["camas_ocupadas"] for s in sedes_out)
-    return _clean_val({
+    per4_vals = [s["per4_cumplimiento_pct"] for s in sedes_out if s["per4_cumplimiento_pct"] is not None]
+    sedes_en_banda = sum(1 for v in per4_vals if 95.0 <= v <= 110.0)
+    payload = _clean_val({
         "totales": {
             "fincas": len(fincas_out),
             "sedes": len(sedes_out),
             "productos": len(productos_out),
             "camas_cap": round(tot_cap, 1),
+            "capacidad_camas": round(tot_cap, 1),
             "camas_ocupadas": tot_occ,
             "ocupacion_pct": round((tot_occ / tot_cap * 100.0) if tot_cap > 0 else 0.0, 1),
             "area_m2": round(sum(s["area_m2"] for s in sedes_out), 1),
             "lotes_activos": sum(s["lotes_activos"] for s in sedes_out),
+            "cumplimiento_presupuesto_pct": _avg_non_null([s["cumplimiento_presupuesto_pct"] for s in sedes_out]),
+            "plan_cumplimiento_pct": _avg_non_null([s["plan_cumplimiento_pct"] for s in sedes_out]),
+            "per4_cumplimiento_pct": _avg_non_null(per4_vals),
+            "per1_cumplimiento_pct": _avg_non_null([s["per1_cumplimiento_pct"] for s in sedes_out]),
+            "productividad_pct": _avg_non_null([s["productividad_pct"] for s in sedes_out]),
+            "aprovechamiento_pct": _avg_non_null([s["aprovechamiento_pct"] for s in sedes_out]),
+            "wape_promedio_pct": _avg_non_null([s["wape_pct"] for s in sedes_out]),
+            "sedes_en_banda_per": sedes_en_banda,
+            "sedes_con_per": len(per4_vals),
         },
         "por_finca": fincas_out,
         "por_sede": sedes_out,
         "por_producto": productos_out,
     })
+    with _CLUSTER_RESUMEN_LOCK:
+        _CLUSTER_RESUMEN_CACHE[cache_key] = (_time.monotonic(), payload)
+    return payload
 
 
 @router.post("/api/parametrizacion/sedes")
@@ -844,11 +1215,10 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
         if cluster_db.query(SedeConfig).filter(SedeConfig.codigo == codigo).first():
             raise HTTPException(status_code=400, detail=f"Ya existe una finca con código '{codigo}'")
 
-        base_s = cluster_db.query(SedeConfig).first()
         pais = str(payload.get("pais") or "Colombia").strip() or "Colombia"
         departamento = str(payload.get("departamento") or "").strip()
-        municipio = str(payload.get("municipio_ciudad") or (base_s.municipio_ciudad if base_s else "Ciudad Principal"))
-        tz = str(payload.get("timezone") or (base_s.timezone if base_s else "America/Bogota"))
+        municipio = str(payload.get("municipio_ciudad") or "").strip()
+        tz = str(payload.get("timezone") or "America/Bogota").strip()
         camas_act = _parse_num(payload.get("camas_comerciales_actual", 0), "camas_comerciales_actual")
         area_act = _parse_num(payload.get("area_productiva_actual_m2", 0), "area_productiva_actual_m2")
         lat_raw = payload.get("latitud")
@@ -866,8 +1236,13 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
                     lon_raw = g_match.longitud
                 if not departamento:
                     departamento = g_match.departamento
-        lat = _parse_num(lat_raw if lat_raw is not None else (base_s.latitud if base_s else 4.86), "latitud")
-        lon = _parse_num(lon_raw if lon_raw is not None else (base_s.longitud if base_s else -74.06), "longitud")
+        lat = _parse_num(lat_raw, "latitud") if lat_raw is not None else None
+        lon = _parse_num(lon_raw, "longitud") if lon_raw is not None else None
+
+        meta_t = _parse_num(payload["meta_tallos_m2_anual"], "meta_tallos_m2_anual") if payload.get("meta_tallos_m2_anual") is not None else None
+        occ_min = _parse_num(payload["ocupacion_min_optima_pct"], "ocupacion_min_optima_pct") if payload.get("ocupacion_min_optima_pct") is not None else None
+        occ_max = _parse_num(payload["ocupacion_max_optima_pct"], "ocupacion_max_optima_pct") if payload.get("ocupacion_max_optima_pct") is not None else None
+        cap_techo = _parse_num(payload["capacidad_techo_pct"], "capacidad_techo_pct") if payload.get("capacidad_techo_pct") is not None else None
 
         s = SedeConfig(
             codigo=codigo,
@@ -880,8 +1255,17 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
             timezone=tz,
             camas_comerciales_actual=camas_act,
             camas_comerciales_reducida=camas_act,
+            camas_inv=0.0,
+            camas_reducidas=0.0,
+            naves_reducidas=0,
             area_productiva_actual_m2=area_act,
             area_productiva_reducida_m2=area_act,
+            meta_tallos_m2_anual=meta_t,
+            plan_tallos_anual_default=None,
+            ciclos_anuales_promedio=None,
+            ocupacion_min_optima_pct=occ_min,
+            ocupacion_max_optima_pct=occ_max,
+            capacidad_techo_pct=cap_techo,
             latitud=lat,
             longitud=lon,
         )
@@ -889,7 +1273,7 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
         cluster_db.flush()
         sede_id_new = s.id
 
-    # Inicializar la BD SQLite aislada para la nueva finca
+    # Inicializar la BD SQLite aislada para la nueva finca (sin valores quemados de CH)
     if codigo != "CH":
         with unit_of_work(codigo) as finca_db:
             if not finca_db.query(SedeConfig).filter(SedeConfig.codigo == codigo).first():
@@ -904,8 +1288,17 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
                     timezone=tz,
                     camas_comerciales_actual=camas_act,
                     camas_comerciales_reducida=camas_act,
+                    camas_inv=0.0,
+                    camas_reducidas=0.0,
+                    naves_reducidas=0,
                     area_productiva_actual_m2=area_act,
                     area_productiva_reducida_m2=area_act,
+                    meta_tallos_m2_anual=meta_t,
+                    plan_tallos_anual_default=None,
+                    ciclos_anuales_promedio=None,
+                    ocupacion_min_optima_pct=occ_min,
+                    ocupacion_max_optima_pct=occ_max,
+                    capacidad_techo_pct=cap_techo,
                     latitud=lat,
                     longitud=lon,
                 ))
@@ -972,6 +1365,83 @@ def post_parametrizacion_mano_obra(payload: dict = Body(...), db: Session = Depe
     db.commit()
     invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), "Actualización Jornadas y Rendimientos")
+    return _clean_val({"ok": True})
+
+
+@router.get("/api/parametrizacion/temporadas")
+def get_parametrizacion_temporadas(especie_padre: Optional[str] = Query(None), db: Session = Depends(get_db)):
+    from app.models.config_models import TemporadaFlorConfig
+    TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
+    q = db.query(TemporadaFlorConfig).filter(TemporadaFlorConfig.activa == True)
+    if especie_padre and especie_padre.strip() and especie_padre.strip().upper() != "ALL":
+        q = q.filter(TemporadaFlorConfig.especie_padre.ilike(especie_padre.strip()))
+    rows = q.order_by(TemporadaFlorConfig.especie_padre.asc(), TemporadaFlorConfig.semana_inicio.asc()).all()
+    return _clean_val({
+        "temporadas": [{
+            "id": t.id,
+            "sede_codigo": t.sede_codigo,
+            "especie_padre": t.especie_padre,
+            "temporada": t.temporada,
+            "semana_inicio": int(t.semana_inicio),
+            "semana_fin": int(t.semana_fin),
+            "domingo_activo": bool(t.domingo_activo),
+            "color_hex": t.color_hex or "",
+        } for t in rows],
+    })
+
+
+@router.post("/api/parametrizacion/temporadas")
+def post_parametrizacion_temporadas(payload: dict = Body(...), db: Session = Depends(get_db)):
+    from app.models.config_models import TemporadaFlorConfig
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.core.database import get_active_sede_id
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
+    tid = payload.get("id")
+    especie_padre = str(payload.get("especie_padre") or "*").strip() or "*"
+    temporada = str(payload.get("temporada") or "").strip()
+    if not temporada:
+        raise HTTPException(status_code=400, detail="Nombre de temporada requerido")
+    sem_ini = _parse_num(payload.get("semana_inicio"), "semana_inicio", as_int=True)
+    sem_fin = _parse_num(payload.get("semana_fin"), "semana_fin", as_int=True)
+    dom_act = bool(payload.get("domingo_activo", False))
+    color_hex = str(payload.get("color_hex") or "").strip() or None
+    sede_cod = get_active_sede_id()
+
+    t = db.query(TemporadaFlorConfig).filter(TemporadaFlorConfig.id == int(tid)).first() if tid else None
+    if not t:
+        t = TemporadaFlorConfig(sede_codigo=sede_cod)
+        db.add(t)
+    t.especie_padre = especie_padre
+    t.temporada = temporada
+    t.semana_inicio = sem_ini
+    t.semana_fin = sem_fin
+    t.domingo_activo = dom_act
+    t.color_hex = color_hex
+    t.activa = True
+    db.commit()
+    invalidate_all_sop_caches()
+    registrar_evento_auditoria(db, *_current_actor(), f"Temporada '{temporada}' ({especie_padre}: {sem_ini}-{sem_fin})")
+    return _clean_val({"ok": True, "id": t.id})
+
+
+@router.delete("/api/parametrizacion/temporadas/{temp_id}")
+def delete_parametrizacion_temporadas(temp_id: int, db: Session = Depends(get_db)):
+    from app.models.config_models import TemporadaFlorConfig
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.services.auditoria_service import registrar_evento_auditoria
+
+    TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
+    t = db.query(TemporadaFlorConfig).filter(TemporadaFlorConfig.id == int(temp_id)).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Temporada no encontrada")
+    nom = t.temporada
+    esp = t.especie_padre
+    db.delete(t)
+    db.commit()
+    invalidate_all_sop_caches()
+    registrar_evento_auditoria(db, *_current_actor(), f"Eliminación temporada '{nom}' ({esp})")
     return _clean_val({"ok": True})
 
 
@@ -1291,6 +1761,58 @@ async def post_parametrizacion_presupuesto_upload(file: UploadFile = File(...), 
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+@router.get("/api/plantillas/{tipo}/download")
+def get_plantilla_download(tipo: str, db: Session = Depends(get_db)):
+    """Descarga una plantilla oficial .xlsx de TerraPlan para onboarding y cargas masivas."""
+    from fastapi import Response
+    from app.core.database import get_active_sede_id
+    from app.services.plantillas_service import generar_plantilla_excel
+
+    try:
+        xlsx_bytes, filename = generar_plantilla_excel(tipo, sede_codigo=get_active_sede_id())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+@router.post("/api/parametrizacion/estructura/upload")
+async def post_parametrizacion_estructura_upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Importa Bloques, Naves, Camas y Áreas desde plantilla Excel a SQLite de la sede activa."""
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.core.database import get_active_sede_id
+    from app.core.upload_validator import validar_y_leer_upload
+    from app.services.auditoria_service import registrar_evento_auditoria
+    from app.services.plantillas_service import importar_estructura_excel
+
+    content = await validar_y_leer_upload(file, (".xlsx", ".xls"))
+    try:
+        res = importar_estructura_excel(content, db=db, sede_codigo=get_active_sede_id())
+        invalidate_all_sop_caches()
+        registrar_evento_auditoria(
+            db,
+            *_current_actor(),
+            f"Carga Estructura Bloques/Camas ({res.get('bloques')} bloques, {res.get('camas_totales')} camas)",
+        )
+        return _clean_val({"ok": True, "archivo": file.filename, "resultado": res})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/onboarding/salud")
+def get_onboarding_salud(db: Session = Depends(get_db)):
+    """Retorna diagnóstico de preparación de la sede activa para el Asistente de Onboarding."""
+    from app.core.database import get_active_sede_id
+    from app.services.plantillas_service import obtener_salud_onboarding
+
+    return _clean_val(obtener_salud_onboarding(db, sede_codigo=get_active_sede_id()))
+
+
 @router.get("/api/parametrizacion/backup/download")
 def get_parametrizacion_backup_download(db: Session = Depends(get_db)):
     """Genera y descarga un respaldo consistente en caliente de la base de datos SQLite (SSOT)."""
@@ -1395,5 +1917,79 @@ async def post_parametrizacion_backup_restore(file: UploadFile = File(...), db: 
         return _clean_val({"ok": True, "archivo": file.filename, "bytes": len(content)})
     finally:
         tmp_path.unlink(missing_ok=True)
+
+
+@router.post("/api/exportar-excel")
+def exportar_tabla_excel(payload: dict[str, Any] = Body(...)):
+    """Genera un archivo .xlsx formateado a partir de cabeceras y filas tabulares."""
+    import re
+    from fastapi.responses import Response
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    raw_name = str(payload.get("filename") or "export.xlsx").strip()
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name)
+    if not safe_name.lower().endswith(".xlsx"):
+        safe_name = f"{safe_name}.xlsx"
+    sheet_name = re.sub(r"[:\\/?*\[\]]+", " ", str(payload.get("sheet_name") or "Datos")).strip()[:31] or "Datos"
+    headers = [str(h) for h in (payload.get("headers") or [])]
+    rows = payload.get("rows") or []
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = sheet_name
+
+    hdr_fill = PatternFill(start_color="1B4332", end_color="1B4332", fill_type="solid")
+    hdr_font = Font(bold=True, color="FFFFFF", size=10)
+    hdr_align = Alignment(horizontal="center", vertical="center")
+
+    if headers:
+        ws.append(headers)
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=1, column=col_idx)
+            cell.fill = hdr_fill
+            cell.font = hdr_font
+            cell.alignment = hdr_align
+        ws.freeze_panes = "A2"
+
+    for row in rows:
+        ws.append([("" if v is None else v) for v in (row or [])])
+
+    for col_idx in range(1, max(len(headers), 1) + 1):
+        max_len = 10
+        for r_idx in range(1, ws.max_row + 1):
+            val = ws.cell(row=r_idx, column=col_idx).value
+            if val is not None:
+                max_len = max(max_len, min(42, len(str(val)) + 3))
+        ws.column_dimensions[get_column_letter(col_idx)].width = max_len
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@router.get("/api/system/lan-info")
+def obtener_lan_info():
+    """Detecta la IP LAN local del servidor para generar el QR de vinculación APK."""
+    import socket
+
+    lan_ip = "127.0.0.1"
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            lan_ip = s.getsockname()[0]
+    except Exception:
+        try:
+            lan_ip = socket.gethostbyname(socket.gethostname())
+        except Exception:
+            lan_ip = "127.0.0.1"
+    port = int(os.getenv("PORT", "8000") or 8000)
+    return {"lan_ip": lan_ip, "port": port, "suggested_url": f"http://{lan_ip}:{port}"}
+
 
 

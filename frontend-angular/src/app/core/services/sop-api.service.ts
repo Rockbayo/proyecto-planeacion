@@ -66,7 +66,10 @@ export class SopApiService {
     });
   }
 
-  getClusterResumen(): Observable<any> {
+  getClusterResumen(refresh = false): Observable<any> {
+    if (refresh) {
+      return this.http.get<any>(`${this.baseUrl}/cluster/resumen?refresh=true`);
+    }
     return this.cachedGet<any>(`${this.baseUrl}/cluster/resumen`);
   }
 
@@ -99,10 +102,9 @@ export class SopApiService {
 
   private static readInitialPalette(): AgroPalette {
     try {
-      const saved = localStorage.getItem(SopApiService.PALETTE_KEY);
-      if (saved) return SopApiService.normalizePalette(saved);
+      return SopApiService.normalizePalette(localStorage.getItem(SopApiService.PALETTE_KEY));
     } catch { /* ignore */ }
-    return 'cluster-agro';
+    return 'salvia';
   }
 
   constructor() {
@@ -179,7 +181,7 @@ export class SopApiService {
         this.syncThemeFromBackend(b);
         if (b) {
           const company = b.nombre_comercial || b.razon_social || 'Regional Planning';
-          const appTitle = b.app_title || 'Regional Planning';
+          const appTitle = b.app_title || 'Agro-S&OP Intelligence';
           if (b.white_label_active) {
             document.title = appTitle === company ? `${appTitle} — S&OP` : `${company} · ${appTitle}`;
             const mono = String(b.monogram || 'RP').slice(0, 3).toUpperCase();
@@ -208,13 +210,14 @@ export class SopApiService {
     this.persistThemeToBackend(mode, this.palette());
   }
 
-  getM01Dashboard(horizonte = 52, anio?: string, temporada?: string): Observable<M01DashboardResponse> {
+  getM01Dashboard(horizonte = 52, anio?: string, temporada?: string, especiePadre?: string): Observable<M01DashboardResponse> {
     const params = new URLSearchParams({
       horizonte: String(horizonte),
       sede_id: this.sedeId(),
     });
     if (anio) params.set('anio', anio);
     if (temporada) params.set('temporada', temporada);
+    if (especiePadre) params.set('especie_padre', especiePadre);
     return this.cachedGet<M01DashboardResponse>(
       `${this.baseUrl}/m01/dashboard?${params.toString()}`
     );
@@ -332,6 +335,14 @@ export class SopApiService {
   descargarCedulasPdf(bloque?: string, variedad?: string, q?: string, fechaDesde?: string, fechaHasta?: string): Observable<Blob> {
     return this.http.post(
       `${this.baseUrl}/capacidad/cedulas/pdf`,
+      { bloque, variedad, q, fecha_desde: fechaDesde, fecha_hasta: fechaHasta },
+      { responseType: 'blob' },
+    );
+  }
+
+  descargarCedulasExcel(bloque?: string, variedad?: string, q?: string, fechaDesde?: string, fechaHasta?: string): Observable<Blob> {
+    return this.http.post(
+      `${this.baseUrl}/capacidad/cedulas/excel`,
       { bloque, variedad, q, fecha_desde: fechaDesde, fecha_hasta: fechaHasta },
       { responseType: 'blob' },
     );
@@ -531,6 +542,16 @@ export class SopApiService {
     });
   }
 
+  descartarContrapropuesta(): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/actas/plan/contrapropuesta`);
+  }
+
+  uploadPlanAprobadoFinal(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/actas/plan/aprobado/upload`, form);
+  }
+
   guardarMvaDistribucion(rows: any[]): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/actas/mva/guardar`, { rows });
   }
@@ -665,6 +686,228 @@ export class SopApiService {
     form.append('file', file);
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/backup/restore`, form).pipe(
       tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  downloadPlantillaOficial(tipo: 'bloques_camas' | 'variedades' | 'siembra_actual' | 'presupuesto'): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/plantillas/${tipo}/download`, {
+      responseType: 'blob',
+    });
+  }
+
+  uploadEstructuraBloques(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/estructura/upload`, form).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  getOnboardingSalud(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/onboarding/salud`);
+  }
+
+  getWhatIfOpciones(): Observable<any> {
+    return this.cachedGet<any>(`${this.baseUrl}/m03/what-if/opciones`);
+  }
+
+  getWhatIfSiembrasActivas(bloque?: string, semanaSiembra?: string): Observable<any> {
+    const p = new URLSearchParams();
+    if (bloque) p.set('bloque', bloque);
+    if (semanaSiembra) p.set('semana_siembra', semanaSiembra);
+    const q = p.toString();
+    return this.http.get<any>(`${this.baseUrl}/m03/what-if/siembras-activas${q ? '?' + q : ''}`);
+  }
+
+  simularWhatIf(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/m03/what-if/simular`, payload);
+  }
+
+  getPerAuditoria(limite = 24): Observable<any> {
+    return this.cachedGet<any>(`${this.baseUrl}/m03/per-auditoria?limite=${limite}`);
+  }
+
+  getCampoManoObra(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/mano-obra`);
+  }
+
+  guardarCampoManoObra(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/mano-obra`, payload);
+  }
+
+  eliminarCampoManoObra(id: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/campo/mano-obra/${id}`);
+  }
+
+  getCampoMipe(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe`);
+  }
+
+  crearOrdenMipe(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe`, payload);
+  }
+
+  actualizarEstadoMipe(id: number, estado: 'PROGRAMADA' | 'APLICADA' | 'CANCELADA'): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/campo/mipe/${id}/estado`, { estado });
+  }
+
+  getCampoCapturaMovil(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/captura-movil`);
+  }
+
+  registrarCapturaMovil(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/captura-movil`, payload);
+  }
+
+  exportPerAuditoriaExcel(limite = 24): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/m03/per-auditoria/export?limite=${limite}`, {
+      responseType: 'blob',
+    });
+  }
+
+  exportCampoSuiteExcel(modulo: 'movil' | 'mo' | 'mipe'): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/campo/export?modulo=${modulo}`, {
+      responseType: 'blob',
+    });
+  }
+
+  getPlanoVivo(bloque = '', q = '', soloActivas = true): Observable<any> {
+    const params = new URLSearchParams();
+    if (bloque) params.set('bloque', bloque);
+    if (q) params.set('q', q);
+    params.set('solo_activas', String(soloActivas));
+    return this.http.get<any>(`${this.baseUrl}/campo/plano-vivo?${params.toString()}`);
+  }
+
+  crearSiembraPlanoVivo(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/plano-vivo`, payload).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  editarSiembraPlanoVivo(siembraId: number, payload: Record<string, any>): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/campo/plano-vivo/${siembraId}`, payload).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  cerrarSiembraPlanoVivo(siembraId: number): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/plano-vivo/${siembraId}/cerrar`, {}).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  getPoscosechaOperativa(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/poscosecha`);
+  }
+
+  registrarPoscosechaDiaria(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/poscosecha`, payload);
+  }
+
+  exportPoscosechaExcel(): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/campo/poscosecha/export`, {
+      responseType: 'blob',
+    });
+  }
+
+  getMipeCatalogo(q = '', tipo = ''): Observable<any> {
+    const p = new URLSearchParams();
+    if (q) p.set('q', q);
+    if (tipo) p.set('tipo', tipo);
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/catalogo?${p.toString()}`);
+  }
+
+  guardarMipeProducto(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe/catalogo`, payload);
+  }
+
+  eliminarMipeProducto(id: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/campo/mipe/catalogo/${id}`);
+  }
+
+  importarMipeCatalogo(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe/catalogo/importar`, form);
+  }
+
+  getMipeRotacion(blanco = '', semanaCultivo?: number): Observable<any> {
+    const p = new URLSearchParams();
+    if (blanco) p.set('blanco', blanco);
+    if (semanaCultivo != null) p.set('semana_cultivo', String(semanaCultivo));
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/rotacion?${p.toString()}`);
+  }
+
+  importarMipeRotacion(file: File): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe/rotacion/importar`, form);
+  }
+
+  sugerirMipeLru(bloque: string, edadSem?: number, blanco = '', fracCheck = ''): Observable<any> {
+    const p = new URLSearchParams({ bloque });
+    if (edadSem != null) p.set('edad_sem', String(edadSem));
+    if (blanco) p.set('blanco', blanco);
+    if (fracCheck) p.set('frac_check', fracCheck);
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/sugerir?${p.toString()}`);
+  }
+
+  getMipeMonitoreo(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/monitoreo`);
+  }
+
+  registrarMipeMonitoreo(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe/monitoreo`, payload);
+  }
+
+  getMipeTanques(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/tanques`);
+  }
+
+  crearMipeMezcla(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/campo/mipe/mezcla`, payload);
+  }
+
+  getMipeAlmacen(semana = ''): Observable<any> {
+    const q = semana ? `?semana=${encodeURIComponent(semana)}` : '';
+    return this.http.get<any>(`${this.baseUrl}/campo/mipe/almacen${q}`);
+  }
+
+  exportMipeAlmacenExcel(semana = ''): Observable<Blob> {
+    const q = semana ? `?semana=${encodeURIComponent(semana)}` : '';
+    return this.http.get(`${this.baseUrl}/campo/mipe/almacen/export${q}`, {
+      responseType: 'blob',
+    });
+  }
+
+  getTemporadasFlor(especiePadre = ''): Observable<any> {
+    const q = especiePadre ? `?especie_padre=${encodeURIComponent(especiePadre)}` : '';
+    return this.http.get<any>(`${this.baseUrl}/parametrizacion/temporadas${q}`);
+  }
+
+  guardarTemporadaFlor(payload: Record<string, any>): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/parametrizacion/temporadas`, payload).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  eliminarTemporadaFlor(id: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/parametrizacion/temporadas/${id}`).pipe(
+      tap(() => this.cache.invalidateAll()),
+    );
+  }
+
+  exportarExcelTabla(
+    filename: string,
+    sheetName: string,
+    headers: string[],
+    rows: unknown[][],
+  ): Observable<Blob> {
+    return this.http.post(
+      `${this.baseUrl}/exportar-excel`,
+      { filename, sheet_name: sheetName, headers, rows },
+      { responseType: 'blob' },
     );
   }
 }
