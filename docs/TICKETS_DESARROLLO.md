@@ -353,7 +353,7 @@ Traer desde `origin/staging/terraplan` (`5021462..3670c98`) toda la lógica func
 
 ## `[FD-ALTA-01]` Alta completa e ingesta de la nueva finca `FD` (`Alstroemeria`) desde `Pronosticador_AL.xlsx`
 
-- **Estado:** `Abierto`
+- **Estado:** `Rechazado en Auditoría (Falta registrar FD en sedes_config maestro)`
 - **Prioridad:** `Alta`
 - **Referencia técnica:** `docs/ANALISIS_PRONOSTICADOR_AL_FD.md`
 - **Insumo fuente:** `origin/deploy/regional-planning:data/seeds/Pronosticador_AL.xlsx`
@@ -378,3 +378,5 @@ Traer desde `origin/staging/terraplan` (`5021462..3670c98`) toda la lógica func
 - [ ] `CH` mantiene intactos todos sus datos (`1.128` camas, siembras, MIPE Pro) sin contaminación cruzada.
 - [ ] `pytest tests/test_multifinca_isolation.py tests/test_temporadas_flor_y_cerofallbacks.py` en verde.
 - [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+> **Hallazgo de Auditoría (2026-12-29):** Al ejecutar `scripts/seed_finca_fd.py` en local, creó `data/fincas/FD/planeacion.db` (`698` camas), pero **no registró `FD` en la tabla maestra `sedes_config` de `CH` (`data/planeacion.db`)**. Por eso `/api/sedes` y `/api/cluster/resumen` siguen mostrando solo `CH` y no permiten seleccionar `FD` en la UI. Corregir `seed_finca_fd.py` para registrar `FD` (`tipo_cultivo = 'perenne'`, `especie = 'Alstroemeria'`, `activa = 1`) en `sedes_config` del maestro (`CH`) y validar en `test_seed_finca_fd.py` que `/api/sedes` (con `Super Admin`) devuelva `FD`.
