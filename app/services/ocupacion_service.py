@@ -675,6 +675,34 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
                     camas_fren = max(0.0, float(camas_req) - camas_ejec)
                     for s_occ in footprint_weeks:
                         ocupacion_matrix[s_occ]['camas_pedido_ajustado'] += camas_ejec
+
+                    # Regla Cuarto Frío (+1 semana máximo): reubicar excedente frenado a W+1 si hay cupo físico
+                    if camas_fren > 0.01:
+                        dt_next = dt_s + timedelta(days=7)
+                        s_next = isocalendar_to_string(dt_next)
+                        if _es_flor_perenne(flor_p):
+                            footprint_next = [s_occ for s_occ in semanas_lista if s_occ >= s_next]
+                        else:
+                            footprint_next = [
+                                s_occ for s_occ in semanas_ocupadas_por_ciclo(dt_next, dia_ini, dur_corte, dias_prep_p)
+                                if s_occ in ocupacion_matrix
+                            ]
+                        if footprint_next:
+                            cap_disp_next = min(
+                                max(
+                                    0.0,
+                                    _capacidad_efectiva_semana(int(s_occ) if str(s_occ).isdigit() else 202640)[1]
+                                    - (ocupacion_matrix[s_occ]['camas_vivas'] + ocupacion_matrix[s_occ]['camas_pedido_ajustado'])
+                                )
+                                for s_occ in footprint_next
+                            )
+                            camas_reub = min(camas_fren, cap_disp_next)
+                            if camas_reub > 0.01:
+                                for s_occ in footprint_next:
+                                    ocupacion_matrix[s_occ]['camas_pedido_ajustado'] += camas_reub
+                                if s_next in ocupacion_matrix:
+                                    ocupacion_matrix[s_next]['siembra_camas'] += camas_reub
+                                camas_fren = max(0.0, camas_fren - camas_reub)
                 else:
                     camas_ejec = float(camas_req)
                     camas_fren = 0.0
