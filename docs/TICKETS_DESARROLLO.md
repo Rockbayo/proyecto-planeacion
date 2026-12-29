@@ -664,23 +664,28 @@ En `Editar Ciclo` de `/movil` (`movil-campo.component.ts`), cuando una cama prov
 
 ---
 
-## `[MOV-UX-05]` Reemplazar Botones de Acción de Camas Piloto por Íconos SVG en `/movil`
+## `[MOV-UX-05]` Botones con Íconos SVG, Densidad Real (`Plantas / Área`) y Lenguaje Simple en `/movil`
 
 - **Estado:** `Abierto`
-- **Prioridad:** `Media`
-- **Módulo:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+- **Prioridad:** `Alta`
+- **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `app/services/piloto_service.py`
 
 ### Problema observado
-La fila de 5 botones de texto (`Cortes`, `Pérdidas`, `Editar`, `Finalizar`, `Eliminar`) ocupa demasiado ancho en cada tarjeta de `/movil`, especialmente en pantallas móviles.
+1. La fila de 5 botones de texto (`Cortes`, `Pérdidas`, `Editar`, `Finalizar`, `Eliminar`) ocupa demasiado ancho en cada tarjeta de `/movil`.
+2. Al publicar camas del **Plano Oficial** (`piloto_service.py` líneas `768`, `1012`, `1243`), `densidad_siembra` está quemada en `87.0` en lugar de calcularse como **`plantas_sembradas / área_neta_cama_m²`** (ej. `5.088 / 36 = 141,3 pl/m²`).
+3. Las píldoras de etapa y origen usan términos poco claros para campo (`"Desarrollo"`, `"Desbotone"`, `"Pre-Cosecha"`, `"Oficial"`).
 
 ### Solución esperada
-Reemplazar los 5 botones de texto de la tarjeta de ciclo en `movil-campo.component.ts` por **botones de ícono SVG limpios** (tamaño táctil mínimo `36×36px`–`40×40px`, con `title` y `aria-label` descriptivos):
-1. **Cortes** (estilo primario verde): ícono SVG de tijeras / corte (`title="Cortes"`).
-2. **Pérdidas**: ícono SVG de alerta / pérdida (`title="Pérdidas"`).
-3. **Editar**: ícono SVG de lápiz (`title="Editar ciclo"`).
-4. **Finalizar**: ícono SVG de check/bandera (`title="Finalizar ciclo"`).
-5. **Eliminar** (estilo peligro rojo): ícono SVG de papelera (`title="Eliminar ciclo"`).
+1. **Botones de ícono SVG en tarjetas (`movil-campo.component.ts`):**
+   - Reemplazar los 5 botones de texto por íconos SVG limpios (tamaño táctil `>= 36×36px`, con `title` y `aria-label`): **Cortes** (tijeras verde), **Pérdidas** (alerta), **Editar** (lápiz), **Finalizar** (check) y **Eliminar** (papelera rojo).
+2. **Cálculo real de `densidad_siembra = round(plantas / area_m2, 1)` (`app/services/piloto_service.py`):**
+   - Al publicar o sincronizar camas del **Plano Oficial**, calcular la densidad real dividiendo `numero_plantas` entre el área neta de la cama (`ubicaciones.area_neta_m2` o `sedes_config.area_neta_cama_m2`, default `36.0 m²` y fallback `87.0` solo si `plantas <= 0` o `area <= 0`). En `Editar` / `Crear` manual, recalcular sugerencia de densidad automáticamente al cambiar plantas si no fue editada manualmente.
+3. **Lenguaje simple de campo (`movil-campo.component.ts`):**
+   - Etapas en `etapaCiclo()`: **`Crecimiento`** (antes `Desarrollo`), **`Por Desbotonar`** (antes `Desbotone`), **`Lista para Corte`** (antes `Pre-Cosecha`) y **`En Cosecha`**.
+   - Badge de origen: **`Asignada`** (antes `Oficial`) y **`Con Observación`** (antes `Con novedad`).
 
 ### Criterios de aceptación
-- [ ] Los 5 botones de acción en las tarjetas de `Camas Piloto` muestran íconos SVG nítidos y alineados (con `title` y `aria-label`) manteniendo buen tamaño táctil en móvil (`>= 36px`).
-- [ ] `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
+- [ ] Los 5 botones de acción en las tarjetas de `Camas Piloto` muestran íconos SVG nítidos y alineados (`>= 36px` táctiles) con `title` y `aria-label`.
+- [ ] La densidad de las camas `PLANO_OFICIAL` refleja `plantas / area_m2` (verificado en prueba unitaria de `piloto_service.py`).
+- [ ] La UI usa lenguaje simple (`Crecimiento`, `Por Desbotonar`, `Lista para Corte`, `En Cosecha`, `Asignada`, `Con Observación`).
+- [ ] `pytest` en verde, `python scripts/check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** y `npx cap sync android` exitoso.
