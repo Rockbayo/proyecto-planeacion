@@ -61,7 +61,7 @@ Cada módulo intenta calcular manualmente la altura de sus tablas/grillas con f�
 
 ## `[REG-DAT-01]` Poblar `Cumpl. Presupuesto & Plan` y `PER 1 %` en `Vista Regional` (`/cluster-regional`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Rechazado en Auditoría (Sigue devolviendo None en backend)`
 - **Prioridad:** `Media`
 - **Módulo:** `Clúster & Dirección → Vista Regional` (`cluster-regional` / endpoint regional).
 
@@ -77,7 +77,7 @@ En `/cluster-regional`, el KPI/barra `Cumpl. Presupuesto & Plan` y la métrica `
 
 ## `[INT-SHELL-01]` Cumplimiento de margen inferior uniforme (`12px`) en Inteligencia & Maestros
 
-- **Estado:** `Rechazado en Auditoría (Pendiente ajuste en /onboarding y /curvas)`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `/precision-calibracion` (Tab 3: `Auditoría PER 4 / PER 1`), `/onboarding` (Paso 1: `Identidad & Clima`), `/curvas` (Tab 1: `Análisis por Flor y Periodo`).
 
@@ -119,7 +119,7 @@ Mapear o reemplazar el nombre de ícono `"activity"` en `KpiCardComponent` / `us
 
 ## `[USR-RBAC-01]` Estandarización de módulos y nombres en matriz `Roles y Permisos RBAC`
 
-- **Estado:** `Rechazado en Auditoría (Falta actualizar lista en frontend)`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulo:** `Inteligencia & Maestros → Usuarios & Roles → Roles y Permisos RBAC` + `app/core/auth.py`.
 
@@ -178,7 +178,7 @@ La gestión de camas piloto está dividida en dos módulos: `Precisión & Calibr
 
 ## `[REG-DAT-01]` Poblar `Cumpl. Presupuesto & Plan` y `PER 1 %` en `Vista Regional` (`/cluster-regional`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Rechazado en Auditoría (Sigue devolviendo None en backend)`
 - **Prioridad:** `Media`
 - **Módulo:** `Clúster & Dirección → Vista Regional` (`cluster-regional` / endpoint regional).
 
@@ -190,11 +190,13 @@ En `/cluster-regional`, el KPI/barra `Cumpl. Presupuesto & Plan` y la métrica `
 - [ ] Singularizar `"1 grupo · 1 flor padre"` cuando el conteo es `1`.
 - [ ] Mantener `gapPx === 12px` y `docHasVScroll === false`.
 
+> **Hallazgo de Auditoría (2026-12-28):** La singularización (`"1 grupo · 1 flor padre"`) y el layout (`12px`) están OK, pero ejecutando `get_cluster_resumen(refresh=True)` directamente sobre `proyecto-planeacion-dev` con la BD de `CH` sigue devolviendo `{'cumpl_presup_pct': None, 'per1_pct': None, 'per4_pct': None}`. Revisar exactamente cómo calculan `Oferta vs. Presupuesto` (`/api/dashboard/...`) y `PER 1` (`/api/calibracion/auditoria-per` o Tab 3 de `precision-calibracion`) y verificar en Python que `get_cluster_resumen(refresh=True)` retorne valores numéricos reales antes de entregar.
+
 ---
 
 ## `[UI-SHELL-02]` Banner de error global (`.global-err-banner`) estirado a media pantalla por `flex: 1`
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta (Regresión de UI-SHELL-01)`
 - **Archivo:** `frontend-angular/src/app/core/layout/apex-shell.component.ts`
 
