@@ -43,7 +43,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
         <app-kpi-card [label]="'PER4 · ' + (d.gobernanza['semana_objetivo'] ? fmtSem(d.gobernanza['semana_objetivo']) : 'W+4')" [value]="fmtInt(d.gobernanza['tallos_per4'] || d.gobernanza['total_tallos'] || 0)" [delta]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'Congelado · Auto WF' : 'Por congelar al generar WF'" [subtitle]="'corte ' + (d.gobernanza['semana_corte'] ? fmtSem(d.gobernanza['semana_corte']) : 'actual')" icon="shield" accent="var(--tp-state-warn)" [status]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'sealed' : 'warning'" />
       </div>
       @if (d.capacidad_finita?.tiene_brecha && (d.capacidad_finita?.semanas_sugeridas_reabsorcion || []).length) {
-        <div class="sop-alert-bar" style="margin-bottom: 8px;">
+        <div class="sop-alert-bar" style="margin-bottom: 4px; padding: 5px 10px; font-size: 11.5px;">
           Capacidad Finita: <strong>{{ d.capacidad_finita.camas_faltantes }} camas</strong> ({{ fmtInt(d.capacidad_finita.tallos_sin_capacidad) }} tallos) bloqueadas por picos en suelo. Semanas futuras con holgura para reabsorber pedidos:
           @for (sg of d.capacidad_finita.semanas_sugeridas_reabsorcion; track sg.semana; let last = $last) {
             <strong>{{ fmtSem(sg.semana) }}</strong> ({{ sg.camas_libres }} camas){{ last ? '' : ', ' }}
@@ -455,8 +455,8 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .bal-top-chart { flex: 1 1 0; height: auto; min-height: 185px; }
-    .ibcs-strip-card { margin-top: 0; padding: 10px 14px; flex: 1 1 0; display: flex; flex-direction: column; min-height: 185px; }
+    .bal-top-chart { flex: 1.75 1 0; height: auto; min-height: 245px; }
+    .ibcs-strip-card { margin-top: 0; padding: 8px 14px; flex: 1 1 0; display: flex; flex-direction: column; min-height: 155px; }
     .ibcs-head {
       display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; flex-wrap: wrap;
       h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
@@ -464,7 +464,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--apex-muted-fg); }
     .leg-item { display: inline-flex; align-items: center; gap: 5px; }
     .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-    .ibcs-chart { width: 100%; flex: 1; min-height: 120px; }
+    .ibcs-chart { width: 100%; flex: 1; min-height: 105px; }
     .section-gap { flex-shrink: 0; }
     .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
     .full-card { min-height: clamp(260px, 42dvh, 520px); }
@@ -668,7 +668,7 @@ export class BalanceSopComponent implements OnInit {
           xAxis: 0,
           name: t1End >= 2 ? 'T1 · Campo' : 'T1',
           itemStyle: { color: withAlpha(tpPrimary, dark ? 0.14 : 0.10), borderColor: withAlpha(tpPrimary, 0.28), borderWidth: 1 },
-          label: { show: t1End >= 1, position: 'insideBottomLeft', fontSize: 10, fontWeight: 600, color: tpPrimary, distance: 6 },
+          label: { show: t1End >= 1, position: 'insideTopLeft', fontSize: 10, fontWeight: 600, color: tpPrimary, distance: 6 },
         },
         { xAxis: t1End },
       ]);
@@ -682,7 +682,7 @@ export class BalanceSopComponent implements OnInit {
           xAxis: t2Start,
           name: t2Len >= 3 ? 'T2 · Enraiz.' : 'T2',
           itemStyle: { color: withAlpha(tpWarn, dark ? 0.16 : 0.12), borderColor: withAlpha(tpWarn, 0.34), borderWidth: 1 },
-          label: { show: t2Len >= 2, position: 'insideBottomLeft', fontSize: 10, fontWeight: 600, color: tpWarn, distance: 6 },
+          label: { show: t2Len >= 2, position: 'insideTopLeft', fontSize: 10, fontWeight: 600, color: tpWarn, distance: 6 },
         },
         { xAxis: t2End },
       ]);
@@ -697,7 +697,7 @@ export class BalanceSopComponent implements OnInit {
           xAxis: startIdx,
           name: t3Name,
           itemStyle: { color: withAlpha(tpSecondary, dark ? 0.10 : 0.07), borderColor: withAlpha(tpSecondary, 0.22), borderWidth: 1 },
-          label: { show: t3Len >= 2, position: 'insideBottomLeft', fontSize: 10, fontWeight: 600, color: tpSecondary, distance: 6 },
+          label: { show: t3Len >= 2, position: 'insideTopLeft', fontSize: 10, fontWeight: 600, color: tpSecondary, distance: 6 },
         },
         { xAxis: s.length - 1 },
       ]);
@@ -713,18 +713,35 @@ export class BalanceSopComponent implements OnInit {
     }
     const minIdx = s.reduce((best: number, x: any, i: number) => (Number(x.oferta_total || 0) < Number(s[best]?.oferta_total || 0) ? i : best), 0);
     const maxVal = Math.max(...s.map((x: any) => Math.max(Number(x.oferta_total || 0), Number(x.plan_maestro || 0), Number(x.plan_original || 0))), 1);
-    const yMax = Math.ceil((maxVal * 1.20) / 50000) * 50000;
+    const yMax = Math.ceil((maxVal * 1.24) / 50000) * 50000;
+    const useZoom = s.length > 26;
 
     return {
       animation: false,
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, left: 0, textStyle: { color: axisClr, fontSize: 11 } },
-      grid: { left: 46, right: 24, top: 38, bottom: 24 },
+      grid: { left: 46, right: 24, top: 40, bottom: useZoom ? 38 : 24 },
+      ...(useZoom ? {
+        dataZoom: [
+          { type: 'inside', startValue: 0, endValue: 25 },
+          {
+            type: 'slider',
+            height: 14,
+            bottom: 4,
+            startValue: 0,
+            endValue: 25,
+            borderColor: 'transparent',
+            fillerColor: withAlpha(tpPrimary, 0.18),
+            handleSize: '85%',
+            showDetail: false,
+          },
+        ],
+      } : {}),
       xAxis: {
         type: 'category',
         boundaryGap: false,
         data: s.map((x: any) => fmtSem(x.semana_num)),
-        axisLabel: { color: axisClr, fontSize: 10, interval: s.length > 36 ? 3 : (s.length > 18 ? 1 : 0), rotate: 0 },
+        axisLabel: { color: axisClr, fontSize: 10, interval: useZoom ? 1 : (s.length > 18 ? 1 : 0), rotate: 0 },
         axisLine: { lineStyle: { color: gridClr } },
       },
       yAxis: {
