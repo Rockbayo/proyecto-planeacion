@@ -304,3 +304,46 @@ En `/movil → Órdenes MIPE`, toda la pantalla crece verticalmente (`~4251px`),
 1. **Pruebas integrales de la finca `FD`** *(primero)*: validar datos maestros, estructura, siembras, ocupación, curvas, balances, MIPE y móvil en `FD` con la misma rigurosidad aplicada a `CH`.
 2. **Ajuste del APK (`/movil`) con la lógica de PowerApps** *(antes de MO)*: relevar los flujos y reglas de captura actuales de PowerApps, definir los tickets para integrarlos en `/movil` y regenerar el `app-debug.apk` desde GitHub Actions.
 3. **Módulo completo de Mano de Obra (`MO`)**: auditoría, diseño funcional y tickets de `/mano-obra` junto con sus integraciones (`Parámetros`, `Curvas`, `Enraizamiento`).
+
+
+---
+
+## `[RP-SYNC-01]` Sincronizar mejoras funcionales de `staging/terraplan` hacia `deploy/regional-planning` (preservando marca Regional Planning)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Rama destino:** `deploy/regional-planning` (origen funcional: `origin/staging/terraplan` @ `3670c98`)
+- **Regla rectora:** `docs/FLUJO_RAMAS_Y_MARCA.md` (prohibido mezclar marca `TerraPlan`/`INGOR` en `deploy/regional-planning`).
+
+### Alcance Funcional a Integrar
+Traer desde `origin/staging/terraplan` (`5021462..3670c98`) toda la lógica funcional mejorada:
+1. **Backend (`api/` + `app/` + `tests/`):**
+   - `MIPE Pro` (`mipe_pro_service.py`, `campo_router.py`: `+20 L`, `I.A.`, `Cat. Tox`, `Orden del Día`, `Etiquetas 100×50`, `Calendario`, `BNINE`, `LIMIT 2500`, ICA flexible, alerta FRAC).
+   - `Plano & Poscosecha`, `Onboarding`, `Cluster Regional` (`REG-DAT-01`), `Simulador What-If`, `Temporadas por flor`, `RBAC 22 módulos` (`auth.py`), `2 sesiones web+apk`, `LAN QR` (`system/lan-info`).
+   - Suite de pruebas (`tests/test_mipe_pro.py`, `test_plano_poscosecha.py`, `test_onboarding_plantillas.py`, `test_rbac_movil_apk.py`, `test_whatif_*`, etc.).
+2. **Frontend (`frontend-angular/`):**
+   - Arquitectura `UI-SHELL-01` & `UI-SHELL-02` (`gapPx = 12px`, `.global-err-banner` compacto) en `apex-shell.component.ts`, `styles.scss` y módulos.
+   - Módulos nuevos y mejorados: `mipe-pro-panel`, `campo-suite`, `plano-poscosecha`, `onboarding-wizard`, `cluster-regional`, `simulador-whatif`, `movil-campo` (`MOV-UX-01/02`), `actas`, `balance-sop`, `capacidad-ocupacion`, `curvas`, `enraizamiento`, `mano-obra`, `pedido-mva`, `precision-calibracion`, `usuarios` (`USR-UI-01`), `command-palette`, `sprout-loader`, `more-menu`, `offline-campo-queue.service.ts`, `api-base.interceptor.ts`, `capacitor.config.ts`.
+
+### Restricciones Obligatorias de Marca (NO Sobrescribir en `deploy/regional-planning`)
+1. **Conservar intactos de `deploy/regional-planning`:**
+   - `frontend-angular/src/styles/_tokens-apex-ibcs.scss` (paleta Navy-Cobalto).
+   - `frontend-angular/src/app/shared/rp-logo/rp-logo.component.ts`.
+   - `frontend-angular/src/app/features/login/login.component.ts` y `frontend-angular/src/assets/brand/regional-planning/login-bg.jpg`.
+   - Cabecera/logo/footer de `Regional Planning` en `apex-shell.component.ts` e `index.html`.
+   - `iniciar_servidor.bat` (enforcement de `deploy/regional-planning`) y `data/seeds/Pronosticador_AL.xlsx`.
+   - No tocar `data/planeacion.db`, `data/siembra_activa.xlsx` ni `data/siembra_upload_meta.json`.
+2. **Excluir archivos de marca TerraPlan/INGOR:**
+   - No traer `assets/brand/terraplan/*`, `assets/brand/ingor/*`, `assets/ui/og-covers/terraplan-og.svg` ni `shared/terraplan-logo/*`.
+3. **Adaptar textos literales `"TerraPlan"` en módulos nuevos a `"Regional Planning"`:**
+   - `movil-campo.component.ts` (`TerraPlan Móvil` → `Regional Planning Móvil`).
+   - `mipe-pro-panel.component.ts` (`TERRAPLAN ·` en etiquetas `100×50` → `REGIONAL PLANNING ·`).
+   - `onboarding-wizard.component.ts` (`Plantilla_TerraPlan_*` → `Plantilla_RP_*`).
+   - `capacitor.config.ts` (`appName`: `Regional Planning Campo`).
+
+### Criterios de aceptación
+- [ ] `pytest` en verde (sin regresiones funcionales).
+- [ ] `python scripts/check_ui_consistency.py` en `OK`.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+- [ ] Cero referencias visibles a `TerraPlan` o `INGOR` en la UI de `deploy/regional-planning`.
+- [ ] `gapPx === 12px` y `docHasVScroll === false` en las vistas principales.
