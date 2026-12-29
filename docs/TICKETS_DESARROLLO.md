@@ -380,3 +380,29 @@ Traer desde `origin/staging/terraplan` (`5021462..3670c98`) toda la lógica func
 - [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
 
 > **Hallazgo de Auditoría (2026-12-29):** Al ejecutar `scripts/seed_finca_fd.py` en local, creó `data/fincas/FD/planeacion.db` (`698` camas), pero **no registró `FD` en la tabla maestra `sedes_config` de `CH` (`data/planeacion.db`)**. Por eso `/api/sedes` y `/api/cluster/resumen` siguen mostrando solo `CH` y no permiten seleccionar `FD` en la UI. Corregir `seed_finca_fd.py` para registrar `FD` (`tipo_cultivo = 'perenne'`, `especie = 'Alstroemeria'`, `activa = 1`) en `sedes_config` del maestro (`CH`) y validar en `test_seed_finca_fd.py` que `/api/sedes` (con `Super Admin`) devuelva `FD`.
+
+
+---
+
+## `[FD-OFE-01]` Habilitar proyección de oferta continua (`perenne`) en `generar_forecast_3_tramos` (`mva_service.py`) para `FD` (`Alstroemeria`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulo:** Backend S&OP (`app/services/mva_service.py`, consumido por `/balance-sop`, `/dashboard-sop` y `/cluster-regional`).
+
+### Problema observado
+En `FD` (`Alstroemeria`, `698` camas `EN_PRODUCCION` sembradas en `2025-01-06`), `generar_forecast_3_tramos(db)` devuelve `0` filas en el horizonte vigente (`202653–202752`), mostrando `Oferta de Cosecha = 0` en `/balance-sop` y `Oferta vs. Plan = 0,0%` en `/dashboard-sop`.
+
+### Causa raíz técnica
+1. A diferencia de `forecast_service.py` (que ya soporta `tipo_ciclo == "perenne"`), `generar_forecast_3_tramos` en `app/services/mva_service.py` solo proyecta lotes con lógica de **ciclo corto** (`f_ini = s.fecha_siembra + dia_ini`), ubicando la cosecha de `FD` en enero de 2025 (`S202503`).
+2. `obtener_serie_clima_gdd` / catálogo GDD lanza `Aviso inicializando fenología GDD en mva_service: 'flor'` al procesar `Alstroemeria`.
+
+### Solución esperada
+1. En `generar_forecast_3_tramos` (`app/services/mva_service.py`), cuando la especie/sede tenga `tipo_ciclo == "perenne"` (ej. `Alstroemeria` en `FD`), proyectar la **oferta continua semanal** a lo largo de todo el horizonte vigente (`sems_t1 + sems_t2 + sems_t3`, 52+ semanas), reutilizando la lógica perenne de `forecast_service.py` (avance de ciclos hasta la ventana vigente + productividad semanal por variedad/`m²`, coherente con `Prod Exp` / `Produccion` de `Pronosticador_AL.xlsx`) sin afectar las fincas de ciclo corto (`CH`).
+2. Corregir el `KeyError 'flor'` en el bloque GDD para que no emita warning ni falle al procesar especies perennes.
+3. Agregar prueba unitaria en `tests/test_seed_finca_fd.py` verificando que `generar_forecast_3_tramos(db)` en `FD` produzca oferta no-cero en el horizonte vigente (`> 0` tallos/semana) y que `CH` no sufra regresiones.
+
+### Criterios de aceptación
+- [ ] En `FD`, `/balance-sop` y `/dashboard-sop` muestran **Oferta de Cosecha > 0** (coherente con las `698` camas / `40.527 m²` y productividad de `Alstroemeria`) y `Oferta vs. Plan` calculado.
+- [ ] `CH` mantiene intacta su proyección de ciclo corto en 3 tramos (`pytest` completo sin regresiones en `mva_service` / `test_whatif_*` / `test_seed_finca_fd.py`).
+- [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
