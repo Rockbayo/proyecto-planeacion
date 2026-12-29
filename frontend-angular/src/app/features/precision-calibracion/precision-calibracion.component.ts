@@ -113,7 +113,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               <thead>
                 <tr>
                   <th>Tipo / Ámbito</th>
-                  <th class="num">Peso Reciente (α)</th>
+                  <th class="num">Peso Reciente (<span style="text-transform:none">α</span>)</th>
                   <th class="num">Ciclos</th>
                   <th class="num">WAPE %</th>
                   <th class="num">Bias %</th>
