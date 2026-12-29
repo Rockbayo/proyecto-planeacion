@@ -530,6 +530,8 @@ def aplicar_capacidad_finita_pedido_mva(
             "aprov_v": aprov_v,
             "dia_ini": dia_ini,
             "dur_corte": dur_corte,
+            "dias_prep": dias_prep_v,
+            "f_siem_w": f_siem_w,
             "es_temporada": es_temp,
             "sems_bloqueo": sems_bloqueo,
             "camas_asig": 0.0,
@@ -581,6 +583,52 @@ def aplicar_capacidad_finita_pedido_mva(
                 for sb in it["sems_bloqueo"]:
                     occ_sim[sb] = occ_sim.get(sb, 0.0) + c_asig
 
+    # PASO 3: Regla Cuarto Frío (+1 semana máximo) — reubicar excedente no asignado hacia W+1 si hay cupo físico
+    extra_rows_reub = []
+    for sem_w in semanas_ord:
+        rem_items = [it for it in items_por_sem[sem_w] if (it["camas_req"] - it["camas_asig"]) > 0.01]
+        if not rem_items:
+            continue
+        f_next = rem_items[0]["f_siem_w"] + timedelta(days=7)
+        sem_next = f"{f_next.isocalendar()[0]}{f_next.isocalendar()[1]:02d}"
+        # Calcular holgura disponible en W+1 sin cascada adicional (máximo +1 semana)
+        req_rem_tot = sum(it["camas_req"] - it["camas_asig"] for it in rem_items)
+        sems_blk_next_map = {}
+        holguras_next = []
+        for idx_it, it in enumerate(rem_items):
+            k_n = (f_next, it["dia_ini"], it["dur_corte"], it["dias_prep"])
+            sb_next = sems_cache.get(k_n)
+            if sb_next is None:
+                sb_next = semanas_ocupadas_por_ciclo(
+                    fecha_siembra=f_next,
+                    dia_inicio=it["dia_ini"],
+                    duracion_corte=it["dur_corte"],
+                    dias_prep=it["dias_prep"],
+                )
+                sems_cache[k_n] = sb_next
+            sems_blk_next_map[idx_it] = sb_next
+            for sb in sb_next:
+                holguras_next.append(max(0.0, float(_techo_semana(sb)) - occ_sim.get(sb, 0.0)))
+        min_holgura_next = min(holguras_next) if holguras_next else 0.0
+        factor_next = min(1.0, min_holgura_next / req_rem_tot) if (req_rem_tot > 0 and min_holgura_next > 0.01) else 0.0
+        if factor_next > 0:
+            for idx_it, it in enumerate(rem_items):
+                c_rem = it["camas_req"] - it["camas_asig"]
+                c_reub = c_rem * factor_next
+                if c_reub <= 0.001:
+                    continue
+                esq_reub = c_reub * plantas_por_cama
+                it["camas_asig"] += c_reub
+                it["tallos_sin_cap"] = max(0.0, it["tallos_sin_cap"] - (esq_reub * it["aprov_v"]))
+                for sb in sems_blk_next_map[idx_it]:
+                    occ_sim[sb] = occ_sim.get(sb, 0.0) + c_reub
+                reub_row = dict(it["row"])
+                reub_row["Semana_Siembra"] = sem_next
+                reub_row["sem_str"] = sem_next
+                reub_row["Esquejes_Para_Siembra (Final)"] = esq_reub
+                reub_row["Esquejes"] = esq_reub
+                extra_rows_reub.append(reub_row)
+
     # Compilar resultados consolidados y métricas
     rows_ejecutables = []
     tot_tallos_sin_cap = 0.0
@@ -621,7 +669,7 @@ def aplicar_capacidad_finita_pedido_mva(
             "tallos_sin_capacidad": int(round(tallos_sin_w))
         })
 
-    df_ejec = pd.DataFrame(rows_ejecutables) if rows_ejecutables else pd.DataFrame(columns=df_in.columns)
+    df_ejec = pd.DataFrame(rows_ejecutables + extra_rows_reub) if (rows_ejecutables or extra_rows_reub) else pd.DataFrame(columns=df_in.columns)
     tasa_prom = sum(tasas_aplicadas) / len(tasas_aplicadas) if tasas_aplicadas else tasa_cumpl_map.get("__global__", 0.95)
 
     resumen = {
