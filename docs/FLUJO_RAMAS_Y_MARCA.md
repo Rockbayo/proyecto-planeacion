@@ -48,3 +48,11 @@
 
 - **De `deploy/regional-planning` hacia `staging/terraplan`:** traer los commits funcionales con `git cherry-pick <sha>`, auditar, corregir y probar en vivo (`pytest`, `ng build` e inspección visual).
 - **De `staging/terraplan` hacia `main`:** solo cuando el usuario apruebe la prueba completa y CI/tests estén en verde.
+
+
+---
+
+## 4. Regla de Ramas por Producto / Cultivo (Decisión 2026-12-29)
+
+- **Línea actual (`staging/terraplan` ↔ rama local de Desarrollo ↔ `deploy/regional-planning`):** dedicada **exclusivamente a Pompón / Crisantemo (`CH`)** hasta cerrar y estabilizar el 100% de sus módulos (operación, calibración, PowerApps/APK y Mano de Obra).
+- **Expansión a nuevos cultivos:** cuando se retome un producto distinto (ej. Alstroemeria/`FD`, Rosa, Clavel, Vainilla, Aromáticas), se abrirá una **rama dedicada por producto** (ej. `feat/alstroemeria-fd`) nacida desde `staging/terraplan` estable, evitando mezclar lógica experimental de otros cultivos con la operación principal de Crisantemo.
