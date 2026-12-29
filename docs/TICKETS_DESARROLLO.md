@@ -410,3 +410,52 @@ En `FD` (`Alstroemeria`, `698` camas `EN_PRODUCCION` sembradas en `2025-01-06`),
 - [ ] En `FD`, `/balance-sop` y `/dashboard-sop` muestran **Oferta de Cosecha > 0** (coherente con las `698` camas / `40.527 m²` y productividad de `Alstroemeria`) y `Oferta vs. Plan` calculado.
 - [ ] `CH` mantiene intacta su proyección de ciclo corto en 3 tramos (`pytest` completo sin regresiones en `mva_service` / `test_whatif_*` / `test_seed_finca_fd.py`).
 - [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+
+---
+
+## `[CH-FEN-01]` Motor Fenológico No Lineal, `corte_luz` Real y *Heat Delay* en Crisantemo (`CH`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulo:** Backend Fenología & S&OP (`app/services/fenologia_service.py`, `app/services/mva_service.py`, `app/models/models.py`)
+- **Base académica:** `docs/investigacion_agronomica/01_CRISANTEMO_CHRYSANTHEMUM.md` y `CATALOGO_ARTICULOS_CIENTIFICOS.md` (`C1` Streck 2004, `C3` Cockshull & Kofranek 1994, `C4` Wang et al. 2008, `C5` Yamada et al. 2015).
+
+### Problema observado
+1. `app/services/fenologia_service.py` solo consulta `gdd_base` (lineal Base `10 °C`, default `4.35`) de `clima_diario_sede` e ignora `temp_max`, `temp_min` y `temp_media`, aunque `ClimaDiarioSede` ya los almacena.
+2. Ante olas de calor (`> 28–30 °C`), el modelo lineal suma más GDD y predice cosecha más temprana (hasta `-5.0` días en `calcular_desplazamiento_gdd_lote`), cuando fisiológicamente el calor en las primeras 2–4 semanas de Día Corto (SD) provoca **Heat Delay** (retraso de inducción floral).
+3. Existe desfase entre la proporción vegetativa usada en `calcular_requerimiento_gdd_variedades` (`0.62`) y `calcular_desplazamiento_gdd_lote` (`0.72` cuando `solo_fase_reproductiva=True`), en lugar de usar el `corte_luz` real de la variedad/lote.
+
+### Solución esperada
+1. **Frontera LD/SD por `corte_luz` real:** Usar `variedades.corte_luz` (o fecha real de apagón del lote si existe) para separar fase vegetativa (LD) de fase reproductiva (SD), unificando el fallback proporcional entre calibración histórica y proyección en vivo.
+2. **Modelo térmico no lineal por cardinales (`C1`):** Implementar cálculo diario de avance térmico con función beta/cardinal usando `temp_max` y `temp_min` de `clima_diario_sede` ($T_{base} \approx 0\text{–}7\,^\circ\text{C}$, $T_{opt} \approx 18\text{–}22\,^\circ\text{C}$, $T_{max} \approx 30\text{–}35\,^\circ\text{C}$), manteniendo respaldo seguro si alguna fecha solo tiene `gdd_base`.
+3. **Regla de *Heat Delay* en inducción floral (`C3`, `C4`, `C5`):** Detectar días con `temp_max >= 28 °C` (o noches cálidas por `temp_min`) dentro de la ventana crítica de las primeras `14–28` días de SD (`corte_luz` + 2–4 sem); en esa ventana, penalizar con **atraso** térmico en lugar de adelanto y exponer bandera de alerta para Camas Piloto / Precisión.
+4. **Validación WAPE (backtesting):** Agregar script/test que compare el WAPE en `CH` antes vs. después del ajuste y verificar que no haya regresiones.
+
+### Criterios de aceptación
+- [ ] `fenologia_service.py` consume `temp_max` y `temp_min` de `clima_diario_sede`, aplica curva no lineal por cardinales y respeta `corte_luz` real sin discrepancia `0.62` vs `0.72`.
+- [ ] En semanas con `temp_max >= 28 °C` durante inducción SD, el lote no se adelanta falsamente y refleja penalización/alerta de *Heat Delay*.
+- [ ] `pytest` completo en verde (incluyendo pruebas unitarias nuevas para curva cardinal, `corte_luz` y *Heat Delay*).
+
+
+---
+
+## `[CH-CAL-01]` Indicadores Agronómicos de Radiación (DLI) y Amplitud Térmica (DIF) para Calidad y Altura (`CH`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media`
+- **Módulo:** Backend Agroclimático & Inteligencia (`app/services/clima_service.py`, `app/services/fenologia_service.py`, `precision-calibracion` / `campo-suite`)
+- **Base académica:** `docs/investigacion_agronomica/01_CRISANTEMO_CHRYSANTHEMUM.md` y `CATALOGO_ARTICULOS_CIENTIFICOS.md` (`C2` Lee & Heuvelink 2003).
+
+### Problema observado
+`ClimaDiarioSede` ya almacena `radiacion_mj` y `amplitud_termica`, pero la suite no los traduce en indicadores operativos de calidad de tallo, riesgo de bajo peso o control de elongación.
+
+### Solución esperada
+1. **Índice DLI / Relación Fototérmica (`C2`):** Calcular la radiación acumulada (`radiacion_mj` convertida a DLI estimado) por lote en las últimas 4–5 semanas previas a cosecha y cruzarla con temperatura media para generar un indicador de **riesgo de calibre / bajo peso de tallo** (sin alterar la oferta base salvo que se habilite ajuste explícito).
+2. **Índice DIF (`temp_max - temp_min` / `amplitud_termica`):** Monitorear la amplitud térmica durante las primeras 3–4 semanas de SD (elongación rápida) y emitir alerta preventiva cuando supere el umbral configurado (guía para manejo de cortinas o reguladores de crecimiento).
+3. **Visualización limpia:** Mostrar ambos indicadores en **Precisión & Calibración** (o pestaña de telemetría climática) y **Operación & Campo** respetando `gapPx === 12px` y `docHasVScroll === false`.
+
+### Criterios de aceptación
+- [ ] Endpoint/servicio calcula DLI acumulado y alerta DIF usando `radiacion_mj`, `temp_max`, `temp_min` y `amplitud_termica` reales de `clima_diario_sede`.
+- [ ] La UI muestra los indicadores de riesgo de calibre (DLI) y elongación (DIF) sin desbordamientos ni scroll parásito (`gapPx === 12px`, `docHasVScroll === false`).
+- [ ] `pytest` en verde, `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
