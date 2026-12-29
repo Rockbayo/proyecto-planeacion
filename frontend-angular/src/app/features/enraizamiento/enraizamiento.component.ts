@@ -230,9 +230,9 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                 </div>
                 <div class="head-tools">
                   @if (estadoSemana() === 'BORRADOR_PLANO') {
-                    <button type="button" class="apex-btn" [disabled]="saving() || bloqueoInventarioAnterior() || !planoData()?.inventario_guardado" (click)="fijarPlano()" [title]="bloqueoInventarioAnterior() ? 'Debes aprobar la semana anterior y registrar el inventario primero' : 'Fijar y congelar el plano'">Fijar Plano</button>
-                    <button type="button" class="apex-btn primary" [disabled]="pdfLoading() || bloqueoInventarioAnterior() || !planoData()?.inventario_guardado" (click)="abrirVistaPreviaPdf('enraizamiento')" [title]="bloqueoInventarioAnterior() ? 'Debes aprobar la semana anterior y registrar el inventario primero' : 'Fijar plano y generar PDF'">
-                      {{ pdfLoading() ? 'Generando PDF...' : 'Fijar e Imprimir PDF' }}
+                    <button type="button" class="apex-btn primary" [disabled]="saving() || bloqueoInventarioAnterior() || !planoData()?.inventario_guardado" (click)="fijarPlano()" [title]="bloqueoInventarioAnterior() ? 'Debes aprobar la semana anterior y registrar el inventario primero' : 'Fijar y congelar el plano antes de imprimir'">Fijar Plano</button>
+                    <button type="button" class="apex-btn" [disabled]="true" title="Fija el Plano Operativo antes de emitir el PDF oficial">
+                      PDF (Solo Plano Fijado)
                     </button>
                   } @else if (estadoSemana() === 'FIJADO') {
                     <label class="apex-toggle" title="Habilitar / bloquear edición de ejecución">
