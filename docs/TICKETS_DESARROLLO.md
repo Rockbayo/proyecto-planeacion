@@ -839,7 +839,7 @@ En pruebas reales sobre el APK en celular:
 
 ## `[APK-UX-07]` Eliminar Desplegables Redundantes y Unificar Barra `Buscar + QR` en `/movil` (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulo:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts` (en `staging/terraplan` y `deploy/regional-planning`)
 
@@ -853,4 +853,36 @@ Los dos desplegables (`Asignadas (Plano Oficial)` y `Activos`) y la segunda caja
 
 ### Criterios de aceptación
 - [ ] En `/movil` (`Camas Piloto`) ya no aparecen los 2 desplegables ni la segunda caja `QR: ...`; solo queda la barra única `Buscar + QR`, liberando espacio vertical para las 3 tarjetas por pantalla.
+- [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
+
+
+---
+
+## `[APK-BRAND-01]` Presencia de Marca Profesional, Nombre Completo de Finca, Fecha/Hora en Vivo y Firma `INGOR` en `/movil` y APKs (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts` (en `staging/terraplan` y `deploy/regional-planning`)
+
+### Problema observado
+En `/movil` y en las APKs compiladas, la cabecera muestra únicamente texto plano (`TerraPlan Móvil · Finca: CH`) sin isotipo/logo oficial, sin el nombre completo de la finca (`Jardines de Chía`), sin fecha/hora ni semana ISO operativa, y sin el footer institucional (`Powered by INGOR` en TerraPlan / `Regional Planning` en RP).
+
+### Solución esperada (Rigor Profesional, 5 Camas por Vista y Marca Completa)
+1. **Cabecera Ejecutiva de Marca y Contexto (`movil-campo.component.ts`):**
+   - **Logo oficial:** renderizar `<app-terraplan-logo>` en `staging/terraplan` (y `<app-rp-logo>` en `deploy/regional-planning`) junto al título **`TerraPlan Campo`** / **`Regional Planning Campo`**.
+   - **Información operativa relevante (SIN hora/reloj):**
+     - **Nombre completo de la finca** (ej. **`Jardines de Chía (CH)`**, tomado dinámicamente de `/api/parametrizacion` o `sedes` y persistido en caché offline para funcionar sin red).
+     - **Semana ISO vigente y fecha actual** (ej. `Jardines de Chía (CH) · S202653 · Mar 29 Dic`, sin hora).
+     - Estado `En línea` / `Offline` y botón `Salir` (manteniendo su candado Offline).
+2. **Título Directo de Módulo Único (`Captura de Camas Piloto`):**
+   - Cuando el usuario tenga un solo módulo móvil autorizado (ej. `Capturador Piloto (APK)` o caso estándar), **ocultar la barra de 4 tabs redundante** y mostrar en su lugar un encabezado limpio: **`CAPTURA DE CAMAS PILOTO`** + pill **`N asignadas`**. (Si un usuario admin tuviera múltiples módulos móviles, mantener tabs compactos.)
+3. **Distribución de 5 Camas por Pantalla (`movil-campo.component.ts`):**
+   - Ajustar las tarjetas de cama a diseño compacto ejecutivo (`~128–136px` de alto) con **1 sola fila de 4 botones táctiles (`height: 42–44px`)** con ícono SVG agro + texto corto (**`Desbotone`**, **`Cortes`** con candado si falta Desbotone, **`Pérdidas`**, **`Cerrar`** con candado si falta Desbotone), ocultando `Editar`/`Borrar` al operario en camas asignadas.
+   - Cambiar paginación móvil de `3` en `3` a **5 camas por pantalla** (**`◀ 5 ant. · 1–5 de N · 5 sig. ▶`**).
+4. **Footer Institucional:**
+   - En `staging/terraplan`: pie sutil idéntico al shell web (`TerraPlan S&OP · Campo` a la izquierda y **`Powered by INGOR`** con su ícono a la derecha).
+   - En `deploy/regional-planning`: pie corporativo **`Regional Planning · Ejecución de Campo`** (cero referencias visibles a `TerraPlan` o `INGOR`).
+
+### Criterios de aceptación
+- [ ] `/movil` muestra **5 camas por pantalla** con paginación `5 ant. / 5 sig.`, `1` fila de `4` botones agro (`>= 42px`), cabecera con logo oficial + nombre completo de finca + semana ISO + fecha (sin hora), título `Captura de Camas Piloto` sin tabs redundantes para usuario piloto, y footer `Powered by INGOR` (en TerraPlan) / `Regional Planning` (en RP).
 - [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
