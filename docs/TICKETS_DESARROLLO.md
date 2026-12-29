@@ -854,3 +854,32 @@ Los dos desplegables (`Asignadas (Plano Oficial)` y `Activos`) y la segunda caja
 ### Criterios de aceptación
 - [ ] En `/movil` (`Camas Piloto`) ya no aparecen los 2 desplegables ni la segunda caja `QR: ...`; solo queda la barra única `Buscar + QR`, liberando espacio vertical para las 3 tarjetas por pantalla.
 - [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
+
+
+---
+
+## `[APK-BRAND-01]` Presencia de Marca Profesional, Nombre Completo de Finca, Fecha/Hora en Vivo y Firma `INGOR` en `/movil` y APKs (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts` (en `staging/terraplan` y `deploy/regional-planning`)
+
+### Problema observado
+En `/movil` y en las APKs compiladas, la cabecera muestra únicamente texto plano (`TerraPlan Móvil · Finca: CH`) sin isotipo/logo oficial, sin el nombre completo de la finca (`Jardines de Chía`), sin fecha/hora ni semana ISO operativa, y sin el footer institucional (`Powered by INGOR` en TerraPlan / `Regional Planning` en RP).
+
+### Solución esperada (Rigor Profesional y Marca)
+1. **Cabecera Ejecutiva de Marca y Contexto (`movil-campo.component.ts`):**
+   - **Logo oficial:** renderizar `<app-terraplan-logo>` en `staging/terraplan` (y `<app-rp-logo>` en `deploy/regional-planning`) junto al título **`TerraPlan Campo`** / **`Regional Planning Campo`**.
+   - **Información operativa relevante en vivo:**
+     - **Nombre completo de la finca** (ej. **`Jardines de Chía (CH)`**, tomado dinámicamente de `/api/parametrizacion` o `sedes` y persistido en caché offline para funcionar sin red).
+     - **Fecha, hora en vivo y semana ISO** (ej. `Mar 29 Dic 2026 · 16:58 · S202653`, actualizado cada minuto).
+     - **Usuario activo y rol**.
+2. **Footer Institucional:**
+   - En `staging/terraplan`: pie sutil idéntico al shell web (`TerraPlan S&OP · Agro S&OP & Execution Cloud` a la izquierda y **`Powered by INGOR`** con su ícono a la derecha).
+   - En `deploy/regional-planning`: pie corporativo **`Regional Planning · Ejecución de Campo`** (cero referencias visibles a `TerraPlan` o `INGOR`).
+3. **Ergonomía móvil intacta:** cabecera y pie compactos sin desbordes horizontales ni pérdida del formato de **3 camas por pantalla**.
+
+### Criterios de aceptación
+- [ ] `/movil` en `staging/terraplan` muestra logo oficial de TerraPlan, nombre completo de la finca (`Jardines de Chía (CH)`), fecha/hora/semana ISO en vivo y pie **`Powered by INGOR`**.
+- [ ] `/movil` en `deploy/regional-planning` muestra logo oficial de RP, nombre completo de la finca, fecha/hora/semana ISO en vivo y pie **`Regional Planning`**, con **0** referencias visibles a `TerraPlan` o `INGOR`.
+- [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
