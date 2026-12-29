@@ -751,7 +751,7 @@ En `_generar_plano_camas_piloto` (`api/routers/m01_m03_router.py` líneas `1026-
 
 ## `[BAL-UX-01]` Rediseñar `Balance 3 Tramos` para dar Protagonismo Real a la Gráfica Principal (`balance-sop.component.ts`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulo:** `Balance Oferta vs. Plan → Balance 3 Tramos` (`frontend-angular/src/app/features/balance-sop/balance-sop.component.ts`)
 
