@@ -278,7 +278,7 @@ En `/movil` → `Órdenes MIPE` se renderizan >40 tarjetas en scroll vertical si
 
 ## `[MOV-UX-02]` Cabecera y filtros fijos con scroll exclusivo en la lista de `/movil` (móvil y escritorio)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media (P2)`
 - **Módulo:** `Operación & Campo → App Móvil (Campo)` (`frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`).
 
