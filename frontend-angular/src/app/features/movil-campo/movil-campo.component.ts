@@ -125,15 +125,20 @@ import { ToastService } from '../../shared/toast/toast.service';
                       </small>
                     </div>
                     <div class="mv-ciclo-actions">
+                      <button type="button" class="apex-btn mv-ico-btn" title="Registrar Desbotone" aria-label="Registrar Desbotone" (click)="abrirDesbotone(c)">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-9"/><path d="M12 13a5 5 0 0 1 5-5h2v2a5 5 0 0 1-5 5h-2"/><path d="M12 15a5 5 0 0 0-5-5H5v2a5 5 0 0 0 5 5h2"/><circle cx="12" cy="5" r="2"/></svg>
+                      </button>
                       <button type="button" class="apex-btn primary mv-ico-btn" title="Cortes" aria-label="Cortes" (click)="abrirCortesCiclo(c)">
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
                       </button>
                       <button type="button" class="apex-btn mv-ico-btn" title="Pérdidas" aria-label="Pérdidas" (click)="abrirPerdidasCiclo(c)">
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                       </button>
-                      <button type="button" class="apex-btn mv-ico-btn" title="Editar ciclo" aria-label="Editar ciclo" (click)="abrirEditarCiclo(c)">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                      </button>
+                      @if (puedeEditarCicloCard(c)) {
+                        <button type="button" class="apex-btn mv-ico-btn" title="Editar / Corregir" aria-label="Editar / Corregir" (click)="abrirEditarCiclo(c)">
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                        </button>
+                      }
                       @if (c.estado === 'Activo') {
                         <button type="button" class="apex-btn mv-ico-btn" title="Finalizar ciclo" aria-label="Finalizar ciclo" (click)="confirmarAccion.set({ tipo: 'finalizar', ciclo: c })">
                           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
@@ -419,6 +424,34 @@ import { ToastService } from '../../shared/toast/toast.service';
         @for (v of variedades(); track v) { <option [value]="v"></option> }
       </datalist>
 
+      @if (desbotoneModal(); as dc) {
+        <div class="mv-modal-bg" (click)="desbotoneModal.set(null)">
+          <div class="apex-card mv-modal-card" (click)="$event.stopPropagation()">
+            <h3>Registrar Desbotone · B{{ dc.bloque }}-C{{ dc.cama }}-{{ dc.lado }}</h3>
+            <p>{{ dc.variedad }} · Siembra: {{ dc.fecha_siembra }}</p>
+            <label class="mv-fld">
+              <span>Fecha de Desbotone *</span>
+              <input type="date" [(ngModel)]="desbotoneForm.fecha_desbotone" [min]="dc.fecha_siembra || ''" [max]="hoyIso" />
+            </label>
+            <div class="mv-fld">
+              <span>Observaciones / Novedades (opcional)</span>
+              <div class="mv-chips">
+                @for (nov of novedadesRapidas; track nov) {
+                  <button type="button" class="mv-chip" (click)="aplicarNovedadDesbotone(nov)">{{ nov }}</button>
+                }
+              </div>
+              <input type="text" [(ngModel)]="desbotoneForm.observaciones" placeholder="Ej. Variedad no coincide..." />
+            </div>
+            <div class="mv-head-actions" style="justify-content: flex-end;">
+              <button type="button" class="apex-btn" (click)="desbotoneModal.set(null)">Cancelar</button>
+              <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarDesbotone()">
+                {{ saving() ? 'Guardando...' : 'Guardar Desbotone' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
       @if (confirmarAccion(); as conf) {
         <div class="mv-modal-bg" (click)="confirmarAccion.set(null)">
           <div class="apex-card mv-modal-card" (click)="$event.stopPropagation()">
@@ -550,6 +583,8 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly cicloActivo = signal<any | null>(null);
   readonly confirmarAccion = signal<{ tipo: 'finalizar' | 'eliminar'; ciclo: any } | null>(null);
   readonly confirmarExtremo = signal<{ mensaje: string; accion: () => void } | null>(null);
+  readonly desbotoneModal = signal<any | null>(null);
+  desbotoneForm = { fecha_desbotone: new Date().toISOString().slice(0, 10), observaciones: '' };
   readonly colConteosCama = signal<{ valdes: number; ramos: number; tallos: number; subtotal: number }[]>([]);
   readonly borradoresCorte = signal<Record<number, { numero_corte: number; fecha_registro?: string; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }>>(this.readBorradores());
   readonly ordenesProgramadas = signal<any[]>([]);
@@ -827,11 +862,73 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     this.pilotoVista.set('editar');
   }
 
+  esAdminOPlanner(): boolean {
+    const rol = (this.auth.user()?.rol || '').toLowerCase().trim();
+    return ['super admin', 'superadmin', 'super administrador', 'planner', 'planeador', 'admin', 'administrador', 'administrator', 'root'].includes(rol);
+  }
+
+  puedeEditarCicloCard(c: any): boolean {
+    return c?.origen_captura !== 'PLANO_OFICIAL' || this.esAdminOPlanner();
+  }
+
   puedeEditarMaestroPiloto(): boolean {
     if (this.pilotoVista() === 'crear') return true;
     if (this.cicloForm.origen_captura !== 'PLANO_OFICIAL') return true;
-    const rol = (this.auth.user()?.rol || '').toLowerCase().trim();
-    return ['super admin', 'superadmin', 'super administrador', 'planner', 'planeador', 'admin', 'administrador', 'administrator', 'root'].includes(rol);
+    return this.esAdminOPlanner();
+  }
+
+  abrirDesbotone(c: any): void {
+    this.desbotoneForm = {
+      fecha_desbotone: c.fecha_desbotone || this.hoyIso,
+      observaciones: c.observaciones || '',
+    };
+    this.desbotoneModal.set(c);
+  }
+
+  aplicarNovedadDesbotone(nov: string): void {
+    const cur = (this.desbotoneForm.observaciones || '').trim();
+    if (!cur) {
+      this.desbotoneForm.observaciones = nov;
+    } else if (!cur.includes(nov)) {
+      this.desbotoneForm.observaciones = `${cur} · ${nov}`;
+    }
+  }
+
+  guardarDesbotone(): void {
+    const dc = this.desbotoneModal();
+    const fd = (this.desbotoneForm.fecha_desbotone || '').trim();
+    if (!dc || !fd) {
+      this.toast.error('Selecciona la Fecha de Desbotone.');
+      return;
+    }
+    if (dc.fecha_siembra && fd < dc.fecha_siembra) {
+      this.toast.error('La fecha de desbotone no puede ser anterior a la fecha de siembra.');
+      return;
+    }
+    if (fd > this.hoyIso) {
+      this.toast.error('La fecha de desbotone no puede ser futura.');
+      return;
+    }
+    const payload = { id: dc.id, fecha_desbotone: fd, observaciones: this.desbotoneForm.observaciones };
+    if (!this.offlineQueue.online()) {
+      this.offlineQueue.enqueue(payload, 'piloto_ciclo_editar');
+      this.desbotoneModal.set(null);
+      this.toast.success('Sin red: desbotone encolado offline.');
+      return;
+    }
+    this.saving.set(true);
+    this.api.editarPilotoCiclo(dc.id, payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.desbotoneModal.set(null);
+        this.toast.success('Desbotone registrado');
+        this.cargarCiclosPiloto();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast.error(err?.error?.detail || 'No se pudo guardar el desbotone');
+      },
+    });
   }
 
   onPlantasChange(): void {
