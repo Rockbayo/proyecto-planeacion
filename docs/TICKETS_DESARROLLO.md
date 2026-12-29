@@ -697,7 +697,7 @@ En `Editar Ciclo` de `/movil` (`movil-campo.component.ts`), cuando una cama prov
 
 ## `[PIL-FIL-01]` Filtro Estricto de Ventana Accionable en Plano Piloto (Sin Relleno de Camas en `Crecimiento`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `api/routers/m01_m03_router.py` (`_generar_plano_camas_piloto`), `tests/test_pil_sync_plano_oficial.py`
 
@@ -714,3 +714,63 @@ En `_generar_plano_camas_piloto` (`api/routers/m01_m03_router.py` líneas `1026-
 ### Criterios de aceptación
 - [ ] Ninguna cama con `< 28` días desde siembra (o en etapa `PROXIMA`/`Crecimiento`) aparece en el Plano Oficial ni en `Asignadas (Plano Oficial)` de `/movil`.
 - [ ] `pytest tests/test_pil_sync_plano_oficial.py tests/test_movil_pilotos_crud.py` en verde (incluyendo test que verifique que camas con `11` días no entran al plano), `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+
+---
+
+## `[RP-SYNC-02]` Sincronización del Cierre de Crisantemo (`CH`) y `/movil` hacia `deploy/regional-planning` + Compilación `.apk` Android (Paso 3)
+
+- **Estado:** `Aprobado`
+- **Prioridad:** `Alta`
+- **Rama destino:** `deploy/regional-planning` (desde `staging/terraplan`)
+- **Referencia de marca:** `docs/FLUJO_RAMAS_Y_MARCA.md` y `docs/ANDROID_APK_BUILD.md`
+
+### Alcance Funcional
+1. **Sincronizar hacia `deploy/regional-planning` todas las mejoras aprobadas de `CH` y `/movil`:**
+   - Motor fenológico cardinal no lineal, `corte_luz` real y *Heat Delay* (`CH-FEN-01`).
+   - Indicadores DLI y DIF en Precisión & Calibración (`CH-CAL-01`).
+   - Lógica operativa `GestionPilotos`, PIN móvil, cortes `Baldes × Ramos × Tallos` y pérdidas (`MOV-PIL-01`).
+   - Muestra estadística Neyman + dispersión `(Variedad, Bloque)` y publicación directa a `/movil` (`PIL-SYNC-01`).
+   - Auto-publicación semanal, auto-cierre de cupos, semáforo de cumplimiento y login PIN (`PIL-AUTO-01`).
+   - Borradores persistentes por cama, `Fecha del Corte`, auto-llenado de `Fecha Inicio Prod.` en `Corte 1` y blindaje Poka-Yoke (`MOV-BOR-01`).
+   - Bloqueo de datos maestros en `PLANO_OFICIAL`, observaciones de campo, botones SVG, densidad real `plantas / área`, lenguaje simple, modal rápido `Desbotone` y filtro estricto sin relleno de `Crecimiento` (`MOV-UX-03`, `MOV-UX-04`, `MOV-UX-05`, `PIL-FIL-01`).
+2. **Restricciones obligatorias de marca en `deploy/regional-planning`:**
+   - Conservar intactos tokens Navy-Cobalto (`_tokens-apex-ibcs.scss`), `rp-logo`, `login-bg.jpg`, `iniciar_servidor.bat` y `data/planeacion.db` de RP.
+   - Adaptar textos visibles `"TerraPlan"` a `"Regional Planning"` (ej. `movil-campo.component.ts`, QR `regionalplanning://` o etiqueta `REGIONAL PLANNING`, `capacitor.config.ts` → `Regional Planning Campo`) y **cero** referencias visibles a `TerraPlan` o `INGOR`.
+3. **Compilación `.apk` Android:**
+   - Ejecutar `npx ng build --configuration production` (`0` errores, `0` advertencias), `npx cap sync android` y verificar compilación `.apk` (`.\gradlew assembleDebug` en `frontend-angular/android/` si hay Android SDK local configurado, o validar workflow `.github/workflows/android-apk.yml`).
+
+### Criterios de aceptación
+- [ ] `pytest` completo para `CH` / `/movil` / `piloto` en verde en `deploy/regional-planning`.
+- [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+- [ ] Cero referencias visibles a `TerraPlan` o `INGOR` en `deploy/regional-planning`.
+- [ ] `.apk` generada (o `cap sync android` + verificación Gradle lista) y avisar para auditoría antes de `git push`.
+
+
+---
+
+## `[BAL-UX-01]` Rediseñar `Balance 3 Tramos` para dar Protagonismo Real a la Gráfica Principal (`balance-sop.component.ts`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulo:** `Balance Oferta vs. Plan → Balance 3 Tramos` (`frontend-angular/src/app/features/balance-sop/balance-sop.component.ts`)
+
+### Problema observado
+En la vista `Balance 3 Tramos` (`balance-sop.component.ts`), apilar simultáneamente KPIs + banner de capacidad finita + Gráfica 3 Tramos + Gráfica Brecha IBCS + Tabla transpuesta de 52 semanas dentro de `100dvh` comprime verticalmente la gráfica protagonista (`Proyección Biológica 3 Tramos vs Plan de Producción`), reduciéndola a una franja muy baja donde cuesta leer las curvas, picos y tramos.
+
+### Solución esperada (Diseño Protagonista Viewport-Locked)
+1. **Selector de sub-vista en `Balance 3 Tramos` (pill compacta junto a `Filtros`):**
+   - **`Gráfica` (default):** dedica todo el alto disponible debajo de KPIs/banner a las gráficas:
+     - **Gráfica Protagonista (`Proyección Biológica 3 Tramos vs Plan de Producción`):** `flex: 1 1 0%; min-height: 290px;` (~68% del área útil), con `dataZoom` cómodo, leyenda integrada sin robar alto y **etiquetas de los tramos (`T1 · Campo`, `T2 · Enraiz.`, `T3 · Pedido MVA`) ubicadas en la parte INFERIOR dentro de la gráfica (`position: 'insideBottomLeft'` / `'insideBottom'`)** para no tapar picos ni la línea de año `2027`.
+     - **Brecha Semanal IBCS** justo debajo (`~155px`), alineada en semanas con la gráfica principal.
+   - **`Tabla 52 sem.`:** muestra la `app-transposed-balance-table` ocupando el alto completo para auditoría numérica cómoda.
+   - **`Mixta`:** mantiene la vista combinada (gráfica principal arriba + tabla transpuesta abajo) para monitores grandes.
+2. **Banner de Capacidad Finita compacto (1 línea):**
+   - Mantenerlo en una sola línea limpia (`text-overflow: ellipsis` con tooltip completo si excede) para no robar altura a la gráfica protagonista.
+3. **Estándar de Viewport:**
+   - En las 3 sub-vistas (`Gráfica`, `Tabla 52 sem.`, `Mixta`), mantener estrictamente `gapPx === 12px` y `docHasVScroll === false` en `1440×900`, y `ng build --configuration production` con **0 errores y 0 advertencias** (sin exceder el presupuesto SCSS del componente).
+
+### Criterios de aceptación
+- [ ] Al entrar a `/balance-sop` (`Balance 3 Tramos`), la gráfica **Proyección Biológica 3 Tramos vs Plan de Producción** ocupa al menos `290–360px` de alto real en `1440×900` como protagonista visual.
+- [ ] El cambio entre `Gráfica`, `Tabla 52 sem.` y `Mixta` funciona sin errores, mantiene `gapPx === 12px` y `docHasVScroll === false`.
+- [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
