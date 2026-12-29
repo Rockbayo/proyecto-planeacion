@@ -310,7 +310,7 @@ En `/movil → Órdenes MIPE`, toda la pantalla crece verticalmente (`~4251px`),
 
 ## `[RP-SYNC-01]` Sincronizar mejoras funcionales de `staging/terraplan` hacia `deploy/regional-planning` (preservando marca Regional Planning)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Rama destino:** `deploy/regional-planning` (origen funcional: `origin/staging/terraplan` @ `3670c98`)
 - **Regla rectora:** `docs/FLUJO_RAMAS_Y_MARCA.md` (prohibido mezclar marca `TerraPlan`/`INGOR` en `deploy/regional-planning`).
