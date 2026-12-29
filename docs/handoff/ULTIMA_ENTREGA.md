@@ -1,23 +1,30 @@
-# Informe de Entrega — Cierre de `REG-DAT-01` (junto con `INT-SHELL-01`, `USR-RBAC-01` y `UI-SHELL-02` aprobados)
+# Informe de Entrega — Tickets `CAM-POS-01`, `CAM-ENR-01` y `MOV-UX-01`
 
 - **Rama:** `feat/terraplan-premium`
-- **Commits locales:** `0ca7b98` (`USR-UI-01`, `USR-RBAC-01`, `ONB-UX-01`, `PILOTO-UNIF-01`), `3f12f8c` (`INT-SHELL-01`, `REG-DAT-01`), `e058d3e` (`UI-SHELL-02`) y `74ded62` (`REG-DAT-01` en `por_producto`)
-- **Alcance:** Cierre de `REG-DAT-01` en `api/routers/admin_router.py` verificando `get_cluster_resumen(refresh=True)` directamente sobre la BD de `CH` (tanto `por_sede` como `por_producto`).
+- **Commit local:** `ebf0f53`
+- **Alcance:** Corrección de scroll interno en `Plano de Siembras Vivo` (`/plano-poscosecha`) y `Enraizamiento → Histórico y Trazabilidad` (`/enraizamiento`), más filtro rápido y limpieza de `DESCONOCIDO` en `/movil → Órdenes MIPE`.
 
 ---
 
-## 1. Resumen de Cambios Implementados (`REG-DAT-01`)
+## 1. Resumen de Cambios Implementados
 
-1. **`api/routers/admin_router.py` (`74ded62` + `3f12f8c`):**
-   - `cumplimiento_presupuesto_pct`: cuando `PresupuestoProduccion` (`202701–202752`) y `recepcion_diaria_poscosecha` (`S202514–S202650`) no se traslapan en semanas, se calcula frente a la proyección `generar_forecast_3_tramos(f_db)` (`100.2%` en `CH`).
-   - `per4_cumplimiento_pct` y `per1_cumplimiento_pct`: alineados con `obtener_auditoria_per_banda` usando `MIN(semana_corte)` y `MAX(semana_corte)` conciliados contra `recepcion_diaria_poscosecha` (`97.7%` en `CH`).
-   - Propagado `cumplimiento_presupuesto_pct` también dentro de `por_producto[].sedes[]` (antes estaba fijo en `None`) y limpiado import no usado en `get_cluster_resumen`.
+1. **`[CAM-POS-01]` Scroll interno en `Plano de Siembras Vivo (Cama a Cama)` (`plano-poscosecha.component.ts`):**
+   - Aplicada la clase `.pp-fill-card` a la tarjeta `Inventario Vivo por Cama` (para que `.pp-tbl-wrap` tome `flex: 1 1 0%; min-height: 0; overflow: auto;` igual que en `Camas Piloto`).
+   - Añadido `flex-shrink: 0` en `.pp-toolbar` y `.pp-page > .apex-kpi-grid` para evitar recorte o desbordamiento vertical en `100dvh`.
+2. **`[CAM-ENR-01]` Ajuste flex en `Enraizamiento → Histórico y Trazabilidad` (`enraizamiento.component.ts`):**
+   - Reemplazado `min-height: clamp(280px, 44dvh, 540px)` en `.full-card` (desktop) por `display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0;`, manteniendo el breakpoint `@media (max-width: 960px)`.
+   - Añadido `flex: 1 1 0%; min-height: 0; overflow: auto;` a `.scroll-body` para eliminar el desborde de `3px` sobre el footer.
+3. **`[MOV-UX-01]` Filtro rápido y título limpio en `/movil → Órdenes MIPE` (`movil-campo.component.ts`):**
+   - Agregado filtro instantáneo compatible con caché offline por **Bloque**, **Fecha** y **búsqueda de texto** (producto, plaga, bloque o FRAC/IRAC) con botón `Limpiar` y contador dinámico en el título.
+   - Agregado helper `tituloOrdenMipe(o)` que evita mostrar `DESCONOCIDO` como título de producto, usando el nombre real del producto/ingrediente, `objetivo_plaga` o `Mezcla #...`.
 
 ---
 
-## 2. Archivos Modificados (`74ded62`)
+## 2. Archivos Modificados (`ebf0f53`)
 
-- `api/routers/admin_router.py`
+- `frontend-angular/src/app/features/plano-poscosecha/plano-poscosecha.component.ts`
+- `frontend-angular/src/app/features/enraizamiento/enraizamiento.component.ts`
+- `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
 
 ---
 
@@ -25,13 +32,13 @@
 
 | Verificación | Comando | Resultado |
 |---|---|---|
-| `get_cluster_resumen(refresh=True)` en `CH` | `..\proyecto-planeacion\.venv\Scripts\python.exe -c "from api.routers.admin_router import get_cluster_resumen; ..."` | `POR_SEDE CH`: `cumplimiento_presupuesto_pct=100.2`, `per4_cumplimiento_pct=97.7`, `per1_cumplimiento_pct=97.7`, `plan_cumplimiento_pct=98.3` · `POR_PRODUCTO CH`: `cumplimiento_presupuesto_pct=100.2`, `per4_cumplimiento_pct=97.7`, `per1_cumplimiento_pct=97.7`, `plan_cumplimiento_pct=97.9` |
-| Pruebas Backend | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_multifinca_isolation.py tests/test_rbac_movil_apk.py -q` | **14 passed** in `10.04s` |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Build Producción Angular (`e058d3e`) | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**) |
+| Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**, `17.935 s`) |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
-1. **`REG-DAT-01` (`get_cluster_resumen(refresh=True)` y `/cluster-regional`):** Verificar que en `CH` retorna `cumplimiento_presupuesto_pct: 100.2`, `per4_cumplimiento_pct: 97.7` y `per1_cumplimiento_pct: 97.7` tanto en `por_sede` como en `por_producto`. *(Nota: los commits `3f12f8c`, `e058d3e` y `74ded62` están locales en `feat/terraplan-premium` esperando autorización para `git push`).*
+1. **`CAM-POS-01` (`/plano-poscosecha`):** Verificar que en `Plano de Siembras Vivo (Cama a Cama)` la tabla tiene scroll interno hasta la última cama y `gapPx === 12px` / `docHasVScroll === false`.
+2. **`CAM-ENR-01` (`/enraizamiento`):** En `Histórico y Trazabilidad`, confirmar `gapPx === 12px`, `docHasVScroll === false` y `canvas.scrollHeight === canvas.clientHeight`.
+3. **`MOV-UX-01` (`/movil` → `Órdenes MIPE`):** Confirmar filtrado instantáneo por bloque/fecha/texto y ausencia de `DESCONOCIDO` como título principal. *(Commit local en `feat/terraplan-premium`, sin `git push`).*
