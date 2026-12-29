@@ -1,52 +1,32 @@
-# Informe de Entrega — `RP-SYNC-01` en `deploy/regional-planning`
+# Última Entrega — `[RP-SYNC-02]` Sincronización Cierre CH & `/movil` hacia `deploy/regional-planning`
 
-- **Rama:** `deploy/regional-planning`
-- **Commit de sincronización local:** `a78c7fe` (merge funcional desde `origin/staging/terraplan` @ `d2ae606`)
-- **Alcance:** Integración de todas las mejoras funcionales de `origin/staging/terraplan` hacia `deploy/regional-planning`, preservando al 100% la marca, paleta y archivos protegidos de **Regional Planning** (`docs/FLUJO_RAMAS_Y_MARCA.md`).
+- **Rama:** `deploy/regional-planning` (commit de implementación: `5494106`)
+- **Alcance:** Ticket `[RP-SYNC-02]` (`CH-FEN-01`, `CH-CAL-01`, `MOV-PIL-01`, `PIL-SYNC-01`, `PIL-AUTO-01`, `MOV-BOR-01`, `MOV-UX-03`, `MOV-UX-04`, `MOV-UX-05`, `PIL-FIL-01`) sincronizado desde `origin/staging/terraplan` sin pisar `data/planeacion.db` ni activos de marca de Regional Planning (sin push a remoto; pendiente de auditoría).
 
----
+## Archivos sincronizados y adaptados
+- **Backend & Modelos (`api/*`, `app/*`):** `api/main.py`, `api/routers/auth_router.py`, `api/routers/campo_router.py`, `api/routers/m01_m03_router.py`, `app/core/database.py`, `app/core/normalizers.py`, `app/models/config_models.py`, `app/models/models.py`, `app/services/clima_service.py`, `app/services/fenologia_service.py`, `app/services/mva_service.py`, `app/services/piloto_service.py`.
+- **Frontend & Marca RP (`frontend-angular/src/app/*`):**
+  - `core/models/sop.model.ts`, `core/services/auth.service.ts`, `core/services/offline-campo-queue.service.ts`, `core/services/sop-api.service.ts` (fallback de marca adaptado a `'Regional Planning'`).
+  - `features/login/login.component.ts`: agregado tab `Ingreso Operario (PIN)` y redirección automática `isMovilOnly() ? '/movil' : '/dashboard-sop'` conservando `rp-logo` y `login-bg.jpg`.
+  - `features/movil-campo/movil-campo.component.ts`: adaptado título `Regional Planning Móvil` y placeholder `QR: regionalplanning://cama?b=...`, manteniendo íconos SVG, Desbotone 1-toque, lenguaje simple, borradores persistentes y Poka-Yoke.
+  - `features/precision-calibracion/precision-calibracion.component.ts`: indicadores DLI/DIF y Plano de Camas Piloto (Neyman + dispersión + publicación a `/movil`).
+  - Conservados intactos `_tokens-apex-ibcs.scss`, `apex-shell.component.ts`, `onboarding-wizard.component.ts`, `parametrizacion.component.ts`, `capacitor.config.ts` (`Regional Planning Campo`), `iniciar_servidor.bat` y `data/planeacion.db`.
+- **Pruebas:** `tests/test_ch_fenologia_calidad.py`, `tests/test_movil_pilotos_crud.py`, `tests/test_pil_sync_plano_oficial.py`, `tests/test_capacidad_finita_mva.py`, `tests/test_mejoras_cierre_sop.py`, `tests/test_racama_v2_contracts.py`.
 
-## 1. Resumen Funcional Integrado (`RP-SYNC-01`)
+## Verificación ejecutada
+1. **Pytest (aislado en `tmp_path`):**
+   - Comando: `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_ch_fenologia_calidad.py tests/test_movil_pilotos_crud.py tests/test_pil_sync_plano_oficial.py tests/test_rbac_movil_apk.py tests/test_capacidad_finita_mva.py tests/test_mejoras_cierre_sop.py tests/test_racama_v2_contracts.py -q`
+   - Resultado: `36 passed, 33 warnings in 19.68s`.
+2. **Consistencia UI:**
+   - Comando: `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py`
+   - Resultado: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
+3. **Build Angular Producción:**
+   - Comando: `npx ng build --configuration production`
+   - Resultado: 0 errores y 0 advertencias (`Application bundle generation complete.`).
+4. **Capacitor Android Sync & APK:**
+   - Comando: `npx cap add android` + `npx cap sync android` (limpiando `frontend-angular/android/` al finalizar).
+   - Resultado: `Sync finished in 0.141s`. *(Nota: no hay Android SDK instalado localmente en este equipo para ejecutar `.\gradlew.bat assembleDebug`, por lo que la compilación `.apk` queda validada por `.github/workflows/android-apk.yml`.)*
 
-1. **Backend (`api/` + `app/` + `tests/`):**
-   - **MIPE Pro:** `app/services/mipe_pro_service.py`, `api/routers/campo_router.py` (`+20 L`, `I.A.`, `Cat. Tox`, `Orden del Día`, `Etiquetas 100×50`, `Calendario`, `BNINE`, `LIMIT 2500`, ICA flexible, alerta FRAC/IRAC).
-   - **Plano & Poscosecha, Onboarding, Cluster Regional (`REG-DAT-01`), Simulador What-If (2 vs 3 tramos + modos 2/3/4), Temporadas por Flor Padre (`TemporadaFlorConfig` y cero fallbacks), RBAC 22 módulos (`app/core/auth.py`), 2 sesiones web+apk y LAN QR (`system/lan-info`).**
-   - Preservado todo lo propio de `deploy/regional-planning` (Fase 5 multi-finca: `granularidad_curva`, `temp_base_gdd`, `pct_fase_vegetativa`, eventos de capacidad, `data/seeds/Pronosticador_AL.xlsx`, `iniciar_servidor.bat`).
-2. **Frontend (`frontend-angular/`):**
-   - Arquitectura `UI-SHELL-01` & `UI-SHELL-02` (`gapPx = 12px`, `.global-err-banner` compacto) en `apex-shell.component.ts`, `styles.scss` y vistas.
-   - Módulos nuevos/mejorados: `mipe-pro-panel`, `campo-suite`, `plano-poscosecha` (`CAM-POS-01`), `onboarding-wizard`, `cluster-regional` (`REG-DAT-01`), `simulador-whatif`, `movil-campo` (`MOV-UX-01/02`), `actas`, `balance-sop`, `capacidad-ocupacion`, `curvas`, `enraizamiento` (`CAM-ENR-01`), `mano-obra`, `pedido-mva`, `precision-calibracion`, `usuarios` (`USR-UI-01`), `command-palette`, `sprout-loader`, `more-menu`, `offline-campo-queue.service.ts`, `api-base.interceptor.ts`, `capacitor.config.ts`.
-
----
-
-## 2. Blindaje de Marca Regional Planning
-
-- **Intactos de `deploy/regional-planning` (`HEAD`):**
-  - `frontend-angular/src/styles/_tokens-apex-ibcs.scss` (paleta Navy-Cobalto).
-  - `frontend-angular/src/app/shared/rp-logo/rp-logo.component.ts`.
-  - `frontend-angular/src/app/features/login/login.component.ts` y `frontend-angular/src/assets/brand/regional-planning/login-bg.jpg`.
-  - `frontend-angular/src/index.html`, `iniciar_servidor.bat` y `data/seeds/Pronosticador_AL.xlsx`.
-- **Excluidos / eliminados:** `assets/brand/terraplan/*`, `assets/brand/ingor/*`, `assets/ui/og-covers/terraplan-og.svg`, `shared/terraplan-logo/*` y franja editorial en `parametrizacion.component.ts`.
-- **Textos adaptados a Regional Planning:**
-  - `apex-shell.component.ts`: `RpLogoComponent`, footer `Regional Planning · Sistema S&OP` (sin marca INGOR).
-  - `movil-campo.component.ts`: `Regional Planning Móvil`.
-  - `mipe-pro-panel.component.ts`: `REGIONAL PLANNING · ${this.api.sedeId()}` en etiquetas `100×50`.
-  - `onboarding-wizard.component.ts`: `Plantilla_RP_*.xlsx` y `Plantillas Oficiales Regional Planning`.
-  - `capacitor.config.ts`: `appName: 'Regional Planning Campo'`.
-  - `sop-api.service.ts`: fallback `Regional Planning`.
-
----
-
-## 3. Resultados de Verificación
-
-| Verificación | Comando | Resultado |
-|---|---|---|
-| Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**, `15.608 s`) |
-| Suite Pytest Completa | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest -q` | **102 passed, 7 failed** (`9m 20s`). Todas las baterías nuevas/aisladas pasaron (`test_mipe_pro`, `test_multifinca_isolation`, `test_plano_poscosecha`, `test_rbac_movil_apk`, `test_temporadas_flor_y_cerofallbacks`, `test_whatif_*`, `test_actas_contrapropuesta_staging`, `test_blindaje_e2e_chaos`). Los 7 fallos son preexistentes heredados de `staging/terraplan` (`test_dashboard_m01` por parámetro posicional `especie_padre`, `test_campo_suite` por permiso RBAC nuevo, `test_onboarding_plantillas` por `8` checks vs `6`, `test_capacidad_ocupacion`/`test_mapa_camas` por `1144` camas en BD local vs `1168/1176`). |
-
----
-
-## 4. Qué debe inspeccionar / validar el Auditor
-
-1. Verificar en UI de `deploy/regional-planning` que la cabecera, login, paleta Navy-Cobalto y footer corresponden 100% a **Regional Planning** (cero referencias visibles a `TerraPlan` o `INGOR`).
-2. Confirmar que los módulos integrados (`MIPE Pro`, `Plano & Poscosecha`, `Vista Regional`, `Onboarding`, `Simulador What-If`, `/movil`) operan normalmente con `gapPx === 12px` y `docHasVScroll === false`. *(Commits locales en `deploy/regional-planning`, sin `git push`).*
+## Qué debe validar el Auditor
+1. Confirmar identidad 100% Regional Planning (paleta Navy-Cobalto, `rp-logo`, `login-bg.jpg`, `Regional Planning Móvil`, `QR: regionalplanning://cama?b=...`) y cero textos visibles a `TerraPlan` o `INGOR`.
+2. Validar en `deploy/regional-planning` los flujos de CH (fenología, DLI/DIF, Plano Oficial) y `/movil` (login PIN, Desbotone 1-toque, Cortes, Pérdidas, borradores offline).
