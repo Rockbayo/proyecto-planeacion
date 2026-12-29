@@ -1,6 +1,7 @@
 import * as echarts from 'echarts/core';
 import { BarChart, CustomChart, LineChart, ScatterChart } from 'echarts/charts';
 import {
+  DataZoomComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
@@ -17,6 +18,7 @@ echarts.use([
   CustomChart,
   LineChart,
   ScatterChart,
+  DataZoomComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,

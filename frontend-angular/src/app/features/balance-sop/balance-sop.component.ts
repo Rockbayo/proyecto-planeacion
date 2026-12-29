@@ -3,9 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
-import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, normalizeColorLabel, resolveIbcsColor, withAlpha } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, normalizeColorLabel, withAlpha } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -20,7 +19,6 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
-    NgxEchartsDirective,
     KpiCardComponent,
     StatusBadgeComponent,
     IbcsChartWrapperComponent,
@@ -59,13 +57,6 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
           <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">Plantillas PER13/52</button>
         </div>
         <div class="header-actions filter-toolbar">
-          @if (tab() === 'balance') {
-            <div class="apex-segmented" role="tablist" aria-label="Sub-vista de balance">
-              <button type="button" [class.active]="balanceVista() === 'grafica'" (click)="balanceVista.set('grafica')">Gráfica</button>
-              <button type="button" [class.active]="balanceVista() === 'tabla'" (click)="balanceVista.set('tabla')">Tabla 52 sem.</button>
-              <button type="button" [class.active]="balanceVista() === 'mixta'" (click)="balanceVista.set('mixta')">Mixta</button>
-            </div>
-          }
           <div class="filter-popover-wrap" (appClickOutside)="filtrosAbiertos.set(false)">
             <button
               type="button"
@@ -124,37 +115,15 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
       @if (tab() === 'balance') {
         <div class="bal-flex">
-          @if (balanceVista() === 'grafica' || balanceVista() === 'mixta') {
-            <app-ibcs-chart-wrapper
-              class="bal-top-chart stretch-card"
-              [class.bal-protagonista]="balanceVista() === 'grafica'"
-              [title]="api.tipoCultivoActivo() === 'perenne' ? 'Proyección Biológica 2 Tramos (Siembras + Pedidos) vs Plan de Producción' : 'Proyección Biológica 3 Tramos vs Plan de Producción'"
-              [options]="tramosAreaChart()"
-              [height]="290" />
-          }
+          <app-ibcs-chart-wrapper
+            class="bal-top-chart stretch-card"
+            [title]="api.tipoCultivoActivo() === 'perenne' ? 'Proyección Biológica 2 Tramos (Siembras + Pedidos) vs Plan de Producción' : 'Proyección Biológica 3 Tramos vs Plan de Producción'"
+            [options]="tramosAreaChart()"
+            [height]="290" />
 
-          @if (balanceVista() === 'grafica') {
-            <div class="apex-card ibcs-strip-card">
-              <div class="ibcs-head">
-                <div>
-                  <h3>Brecha Semanal IBCS (Cobertura y Riesgo Comercial)</h3>
-                </div>
-                <div class="legend">
-                  <span class="leg-item"><i class="sw" style="background:var(--tp-state-danger)"></i> &lt;90% Déficit</span>
-                  <span class="leg-item"><i class="sw" style="background:var(--tp-state-warn)"></i> 90–94% Ajustado</span>
-                  <span class="leg-item"><i class="sw" style="background:var(--tp-brand-primary)"></i> 95–110% En Meta</span>
-                  <span class="leg-item"><i class="sw" style="background:var(--tp-series-secondary)"></i> &gt;110% Superávit</span>
-                </div>
-              </div>
-              <div echarts [options]="ibcsBrechaChart()" [initOpts]="{ renderer: 'svg' }" [autoResize]="true" class="ibcs-chart"></div>
-            </div>
-          }
-
-          @if (balanceVista() === 'tabla' || balanceVista() === 'mixta') {
-            <div [class.bal-table-full]="balanceVista() === 'tabla'" [class.section-gap]="balanceVista() === 'mixta'">
-              <app-transposed-balance-table [series]="d.serie_semanal" />
-            </div>
-          }
+          <div class="section-gap">
+            <app-transposed-balance-table [series]="d.serie_semanal" />
+          </div>
         </div>
       } @else if (tab() === 'matriz') {
         <div class="bal-flex">
@@ -470,18 +439,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .bal-cap-alert { margin-bottom: 4px; padding: 5px 10px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
-    .bal-top-chart { flex: 1.75 1 0; height: auto; min-height: 220px; }
-    .bal-top-chart.bal-protagonista { flex: 2 1 0; min-height: 290px; }
-    .bal-table-full { flex: 1 1 0; min-height: 0; overflow: auto; }
-    .ibcs-strip-card { margin-top: 0; padding: 8px 14px; flex: 1 1 0; display: flex; flex-direction: column; min-height: 150px; }
-    .ibcs-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; flex-wrap: wrap;
-      h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
-    }
-    .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--apex-muted-fg); }
-    .leg-item { display: inline-flex; align-items: center; gap: 5px; }
-    .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-    .ibcs-chart { width: 100%; flex: 1; min-height: 105px; }
+    .bal-top-chart { flex: 1 1 0; height: auto; min-height: 290px; }
     .section-gap { flex-shrink: 0; }
     .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
     .full-card { min-height: clamp(260px, 42dvh, 520px); }
@@ -533,7 +491,6 @@ export class BalanceSopComponent implements OnInit {
   readonly matrizFiltrosOpen = signal(false);
   readonly brechasFiltrosOpen = signal(false);
   readonly tab = signal<'balance' | 'matriz' | 'brechas' | 'plantillas'>('balance');
-  readonly balanceVista = signal<'grafica' | 'tabla' | 'mixta'>('grafica');
 
   matrizFiltrosCount(): number {
     return (this.queryMat().trim() ? 1 : 0) + (this.filtroFlorMat() ? 1 : 0) + (this.mostrarInactivas() ? 1 : 0);
@@ -823,90 +780,6 @@ export class BalanceSopComponent implements OnInit {
           itemStyle: { color: tpCap },
           lineStyle: GOAL_LINE_STYLES.stretch(tpCap),
           data: s.map((x: any) => x.plan_original ?? x.plan_maestro),
-        },
-      ],
-    };
-  });
-
-  readonly ibcsBrechaChart = computed<EChartsOption>(() => {
-    const d = this.data();
-    const dark = this.api.darkMode();
-    this.api.palette();
-    if (!d) return {};
-    const s = d.serie_semanal || [];
-    const theme = chartTheme(dark);
-    const { axisClr, gridClr, yAxisFormatCompact } = theme;
-    const glZero = (d.goal_lines || []).find((g: any) => g.id === 'brecha_cero');
-    const ibcsColor = (x: any): string => resolveIbcsColor(x, theme);
-    const gapLabelIdx = new Set<number>();
-    const byAbsGap = s.map((x: any, i: number) => ({ v: Math.abs(Number(x.brecha || 0)), i })).sort((a: any, b: any) => b.v - a.v);
-    for (const item of byAbsGap) {
-      if (Array.from(gapLabelIdx).every(idx => Math.abs(idx - item.i) >= 4)) {
-        gapLabelIdx.add(item.i);
-        if (gapLabelIdx.size === 4) break;
-      }
-    }
-    const maxPos = Math.max(...s.map((x: any) => Number(x.brecha || 0)), 0);
-    const minNeg = Math.min(...s.map((x: any) => Number(x.brecha || 0)), 0);
-    const yMax = Math.ceil((maxPos * 1.28) / 50000) * 50000 || 50000;
-    const yMin = Math.floor((minNeg * 1.38) / 50000) * 50000 || -50000;
-    return {
-      animation: false,
-      tooltip: crispTooltip(dark, 'axis'),
-      grid: { left: 48, right: 28, top: 22, bottom: 28 },
-      xAxis: {
-        type: 'category',
-        data: s.map((x: any) => fmtSem(x.semana_num)),
-        axisLabel: { color: axisClr, fontSize: 10, interval: s.length > 36 ? 3 : (s.length > 18 ? 1 : 0), rotate: 0 },
-        axisLine: { lineStyle: { color: gridClr } },
-      },
-      yAxis: {
-        type: 'value',
-        min: yMin,
-        max: yMax,
-        splitNumber: 2,
-        axisLabel: {
-          color: axisClr,
-          fontSize: 10,
-          formatter: yAxisFormatCompact,
-        },
-        splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
-      },
-      series: [
-        {
-          name: 'Brecha (Tallos)',
-          type: 'bar',
-          barWidth: 3,
-          data: s.map((x: any) => ({ value: x.brecha, itemStyle: { color: ibcsColor(x) } })),
-          markLine: { symbol: 'none', silent: true, animation: false, label: { show: false }, lineStyle: { ...goalLineStyleForKind(glZero?.kind, axisClr), width: 1.2 }, data: [{ yAxis: glZero?.value ?? 0 }] },
-        },
-        {
-          name: 'Pin',
-          type: 'scatter',
-          symbolSize: 8,
-          tooltip: { show: false },
-          label: { show: false },
-          data: s.map((x: any, i: number) => {
-            const v = Number(x.brecha || 0);
-            const showLbl = gapLabelIdx.has(i);
-            const k = Math.round(v / 1000);
-            return {
-              value: x.brecha,
-              itemStyle: { color: ibcsColor(x) },
-              ...(showLbl ? {
-                label: {
-                  show: true,
-                  position: v >= 0 ? 'top' : 'bottom',
-                  distance: 4,
-                  offset: [0, v >= 0 ? -2 : 2],
-                  fontSize: 9.5,
-                  fontWeight: 700,
-                  ...crispLabelPill(dark),
-                  formatter: k >= 0 ? `+${k}k` : `${k}k`,
-                },
-              } : {}),
-            };
-          }),
         },
       ],
     };
