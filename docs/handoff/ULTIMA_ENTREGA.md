@@ -1,34 +1,36 @@
-# Informe de Entrega — Tickets `CH-FEN-01`, `CH-CAL-01` y Pruebas Cuarto Frío `W+1`
+# Informe de Entrega — Ticket `MOV-PIL-01` (`GestionPilotos` en `/movil` y APK Android)
 
 - **Rama:** `feat/terraplan-premium`
-- **Commit local:** `a82da68`
-- **Alcance:** Motor fenológico no lineal por cardinales, frontera `corte_luz` real y detector *Heat Delay* (`CH-FEN-01`), indicadores agronómicos DLI / relación fototérmica y DIF (`CH-CAL-01`), y actualización de `tests/test_capacidad_finita_mva.py` para la regla de cuarto frío `+1` semana.
+- **Commit local:** `e5a4440`
+- **Alcance:** Replicación completa del flujo operativo PowerApps `GestionPilotos` dentro de `/movil` (`Camas Piloto`) y backend `piloto_service.py` / `campo_router.py`, con cola offline-first, sincronización a `historico_curvas`, login por PIN numérico y validación Capacitor Android.
 
 ---
 
-## 1. Resumen de Cambios Implementados (`a82da68`)
+## 1. Resumen de Cambios Implementados (`e5a4440`)
 
-1. **`[CH-FEN-01]` Motor Fenológico No Lineal, `corte_luz` Real y *Heat Delay* (`app/services/fenologia_service.py`):**
-   - `calcular_gdd_cardinal_diario`: curva beta no lineal de Wang & Engel ($T_{base}=4\,^\circ\text{C}$, $T_{opt}=20\,^\circ\text{C}$, $T_{max}=33\,^\circ\text{C}$) usando `temp_max`, `temp_min` y `temp_media` de `clima_diario_sede` (con respaldo en `gdd_base`).
-   - `calcular_requerimiento_gdd_variedades` y `calcular_desplazamiento_gdd_lote`: frontera LD/SD unificada mediante `variedades.corte_luz` (o `fecha_corte_luz` del lote), eliminando el desfase `0.62` vs `0.72`.
-   - Detector *Heat Delay*: identifica días con `temp_max >= 28 °C` (o noches cálidas con `temp_max >= 26.5 °C` y `temp_min >= 15 °C`) dentro de las primeras `28` días de Día Corto (SD), penalizando con atraso térmico (`delta_dias > 0`) y exponiendo `heat_delay_alerta`, `heat_delay_dias` y `heat_delay_lotes`.
-2. **`[CH-CAL-01]` Indicadores DLI y DIF (`app/services/clima_service.py`, `sop.model.ts`, `precision-calibracion.component.ts`):**
-   - `calcular_indicadores_calidad_clima`: calcula `dli_exterior_mol`, `dli_invernadero_mol`, `relacion_fototermica`, `riesgo_calibre` (ventana 35 días) y `dif_prom_c` / `alerta_dif` (ventana 28 días, umbral `12.0 °C`), integrados en `obtener_metricas_semana_actual_clima`.
-   - `precision-calibracion.component.ts`: barra compacta `.agro-telemetry-bar` dentro del card de parámetros vigentes mostrando **DLI Inv.**, **DIF (3–4 sem)** y **Heat Delay** sin alterar la altura del layout.
-3. **Pruebas (`tests/test_capacidad_finita_mva.py`, `tests/test_ch_fenologia_calidad.py`):**
-   - Actualizado `test_03_tope_fisico_y_brecha_sin_capacidad` (bloqueando `202709` para validar brecha sin cupo en `W+1`) y agregado `test_05_cuarto_frio_maximo_1_semana` (reubicación a `W+1` y tope estricto sin cascada a `W+2`).
-   - Creado `tests/test_ch_fenologia_calidad.py` cubriendo curva cardinal, `corte_luz`, *Heat Delay*, DLI y DIF.
+1. **Backend (`app/services/piloto_service.py`, `api/routers/campo_router.py`, `api/routers/auth_router.py`, `api/main.py`):**
+   - CRUD completo de ciclos piloto (`GET/POST /api/campo/piloto/ciclos`, `PATCH /api/campo/piloto/ciclos/{id}`, `POST .../finalizar`, `DELETE .../{id}`): densidad por defecto `87`, edición de `fecha_desbotone` y `fecha_inicio_produccion`, finalización a `'Terminado'` con integración automática a `historico_curvas` e invalidación de cachés S&OP/fenología, y borrado en cascada (`CicloPilotoPerdida` + `CicloPilotoCorte` + `CicloPiloto`).
+   - Cortes (`POST /api/campo/piloto/ciclos/{id}/cortes`): soporta `numero_corte` (`1..15`), acumulador `Baldes × Ramos × Tallos` (`conteos`) y bloqueo anti-duplicado por corte dentro del ciclo.
+   - Pérdidas (`POST/DELETE /api/campo/piloto/ciclos/{id}/perdidas`) con las 13 causales oficiales (`CAUSALES_OFICIALES`).
+   - Autenticación ágil por PIN numérico corto (`POST /api/campo/movil-pin` / `/api/auth/login-pin`) manteniendo RBAC y JWT (`canal="apk"`).
+2. **Frontend `/movil` y Cola Offline (`movil-campo.component.ts`, `offline-campo-queue.service.ts`, `sop-api.service.ts`):**
+   - Pestaña **Camas Piloto**: buscador por `Bloque / Cama / Variedad`, filtro `Activos / Terminados / Todos`, escáner QR, sub-vistas `Crear`, `Editar` (con `Fecha Desbotone` y `Fecha Inicio Prod.`), `Registro de Cortes` (acumulador temporal `colConteosCama` Baldes × Ramos × Tallos, selector anti-duplicado y `Último Corte Registrado`), `Registro de Pérdidas`, y modales de confirmación para **Finalizar** y **Eliminar** en cascada.
+   - `OfflineCampoQueueService`: soporte offline-first para creación, edición, finalización, cortes y pérdidas con auto-sincronización al reconectar.
+3. **Capacitor Android:**
+   - Verificado `npx cap add android` + `npx cap sync android` (`Sync finished in 0.164s`, sin versionar `android/` ya que se genera en `.github/workflows/android-apk.yml`).
 
 ---
 
-## 2. Archivos Modificados (`a82da68`)
+## 2. Archivos Modificados (`e5a4440`)
 
-- `app/services/fenologia_service.py`
-- `app/services/clima_service.py`
-- `frontend-angular/src/app/core/models/sop.model.ts`
-- `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts`
-- `tests/test_capacidad_finita_mva.py`
-- `tests/test_ch_fenologia_calidad.py`
+- `api/main.py`
+- `api/routers/auth_router.py`
+- `api/routers/campo_router.py`
+- `app/services/piloto_service.py`
+- `frontend-angular/src/app/core/services/offline-campo-queue.service.ts`
+- `frontend-angular/src/app/core/services/sop-api.service.ts`
+- `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+- `tests/test_movil_pilotos_crud.py`
 
 ---
 
@@ -36,13 +38,13 @@
 
 | Verificación | Comando | Resultado |
 |---|---|---|
-| Pruebas Backend | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_capacidad_finita_mva.py tests/test_ch_fenologia_calidad.py tests/test_whatif_3_modos.py tests/test_seed_finca_fd.py -q` | **25 passed** in `9.29s` |
+| Pruebas Backend | `..\proyecto-planeacion\.venv\Scripts\python.exe -m pytest tests/test_movil_pilotos_crud.py tests/test_rbac_movil_apk.py tests/test_mipe_pro.py tests/test_plano_poscosecha.py -q` | **10 passed** in `7.97s` |
 | Consistencia UI | `..\proyecto-planeacion\.venv\Scripts\python.exe scripts/check_ui_consistency.py` | **OK** (`0 duplicados base ni estilos inline prohibidos`) |
-| Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**, `13.593 s`) |
+| Build Producción Angular | `npx ng build --configuration production` | **OK** (exit code `0`, **0 errores, 0 warnings**, `21.465 s`) |
+| Capacitor Android Sync | `npx cap add android && npx cap sync android` | **OK** (`Sync finished in 0.164s`) |
 
 ---
 
 ## 4. Qué debe inspeccionar / validar el Auditor
 
-1. En `/precision-calibracion` (`Calibración ML y Telemetría`), verificar la barra de telemetría **DLI Inv.**, **DIF (3–4 sem)** y **Heat Delay**, manteniendo `gapPx === 12px` y `docHasVScroll === false`.
-2. Validar que `test_capacidad_finita_mva.py` y `test_ch_fenologia_calidad.py` pasan al 100% sin regresiones. *(Commits locales en `feat/terraplan-premium`, sin `git push`).*
+1. En `/movil` → **Camas Piloto**: probar creación de ciclo (densidad `87`), edición de `Fecha Desbotone` / `Fecha Inicio Prod.`, registro de corte con acumulador `Baldes × Ramos × Tallos` (sin duplicar corte), registro/borrado de pérdida por causa, finalización (`Terminado` → `historico_curvas`) y eliminación en cascada. *(Commits locales en `feat/terraplan-premium`, sin `git push`).*
