@@ -893,7 +893,6 @@ def get_cluster_resumen(refresh: bool = Query(False)):
                 p4_flor_sem: dict[str, dict[str, float]] = {}
                 p1_flor_sem: dict[str, dict[str, float]] = {}
                 try:
-                    from app.services.enraizamiento.helpers import sumar_semanas_iso as _sum_sem_iso
                     snap_agg = f_db.execute(_sqlt(
                         "WITH b AS ("
                         "  SELECT semana_objetivo, MIN(semana_corte) AS mn, MAX(semana_corte) AS mx "
@@ -1052,7 +1051,7 @@ def get_cluster_resumen(refresh: bool = Query(False)):
                         "_per1s": [],
                         "_prods": [],
                         "_aprovs": [],
-                        "cumplimiento_presupuesto_pct": None,
+                        "cumplimiento_presupuesto_pct": cumpl_presup_pct,
                     })
                     s_entry["lotes_activos"] += lotes_por_flor.get(fl_nom, 0)
                     s_entry["plantas_activas"] += plantas_por_flor.get(fl_nom, 0)
