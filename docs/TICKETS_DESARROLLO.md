@@ -770,3 +770,29 @@ En la vista `Balance 3 Tramos` (`balance-sop.component.ts`), apilar simultáneam
 - [ ] En `/balance-sop` (`Balance 3 Tramos`), ya no aparece la gráfica `Brecha Semanal IBCS` ni selector redundante; se muestra únicamente la **vista Mixta** con la gráfica protagonista amplia (`>= 290px`) arriba y la tabla transpuesta de 52 semanas abajo.
 - [ ] Etiquetas `T1 · Campo`, `T2 · Enraiz.` y `T3 · Pedido MVA` abajo dentro de la gráfica (`insideBottomLeft`), `gapPx === 12px`, `docHasVScroll === false` y **0 errores de consola** (`DataZoomComponent` registrado).
 - [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+
+---
+
+## `[APK-CAM-01]` Habilitar "Vincular Servidor" en `login.component.ts` de RP y Lector Real de QR / Código de Barras en Android (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Crítica`
+- **Módulos:** `frontend-angular/src/app/features/login/login.component.ts` (en `deploy/regional-planning`), `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `frontend-angular/package.json`, `.github/workflows/android-apk.yml`
+
+### Problema observado (en pruebas reales en celular)
+1. En la APK de **Regional Planning (`deploy/regional-planning`)**, `login.component.ts` no tiene la sección **"Vincular Servidor (QR / Móvil)"** (`getApiBaseUrl` / `setApiBaseUrl` / `aplicarServidor()`), por lo que en el celular no hay dónde configurar la IP/URL del servidor ni escanear su QR.
+2. En **ambas APKs (`staging/terraplan` y `deploy/regional-planning`)**, el lector de QR / código de barras usa únicamente `navigator.mediaDevices.getUserMedia` + `window.BarcodeDetector` (sin plugin nativo Capacitor ni permiso explícito `CAMERA` en `AndroidManifest.xml`), lo que falla o no abre la cámara en WebView Android.
+
+### Solución esperada
+1. **En `deploy/regional-planning:login.component.ts`:**
+   - Incorporar el bloque **"Vincular Servidor (QR / URL)"** (`getApiBaseUrl`, `setApiBaseUrl`, input manual de URL/QR + botón de cámara) conservando intacto el diseño, logo (`rp-logo`) y fondo (`login-bg.jpg`) de Regional Planning.
+2. **Lector real de QR y Código de Barras en Android (en ambas ramas):**
+   - Asegurar permiso `<uses-permission android:name="android.permission.CAMERA" />` en `AndroidManifest.xml` (generado/parcheado en el workflow `.github/workflows/android-apk.yml` o `android/`).
+   - Instalar y usar un lector compatible con Android WebView / Capacitor (ej. `@capacitor-mlkit/barcode-scanning` cuando corre en nativo `Capacitor.isNativePlatform()`, con fallback a `html5-qrcode` / `BarcodeDetector` en navegador web), conectado tanto en `/login` (Vincular Servidor) como en `/movil` (`Camas Piloto` QR y `Poscosecha WF` Código de Barras).
+   - Mantener también el input manual (`Pega el QR o URL del servidor` / `BLOQUE|CAMA`) como respaldo.
+
+### Criterios de aceptación
+- [ ] En la APK de **Regional Planning**, `/login` muestra **"Vincular Servidor (QR / URL)"** y permite guardar la URL del servidor o escanear su QR.
+- [ ] Al pulsar **"Escanear QR del Servidor"**, **"QR"** (Camas Piloto) o **"Escanear"** (Poscosecha WF Código de Barras) en el celular Android, se abre la cámara y decodifica QR y códigos de barras (`Code 128` / `EAN 13`).
+- [ ] `check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
