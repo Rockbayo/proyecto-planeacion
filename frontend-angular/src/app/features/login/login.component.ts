@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { SopApiService } from '../../core/services/sop-api.service';
+import { BarcodeScannerService } from '../../core/services/barcode-scanner.service';
 import { getApiBaseUrl, setApiBaseUrl } from '../../core/interceptors/api-base.interceptor';
 import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-logo.component';
 
@@ -289,6 +290,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   readonly api = inject(SopApiService);
+  private readonly scanner = inject(BarcodeScannerService);
 
   @ViewChild('qrVideo') qrVideo?: ElementRef<HTMLVideoElement>;
   private qrStream: MediaStream | null = null;
@@ -356,6 +358,18 @@ export class LoginComponent implements OnInit, OnDestroy {
   async toggleQrCam(): Promise<void> {
     if (this.qrScanning()) {
       this.stopQrCam();
+      return;
+    }
+    if (this.scanner.isNative()) {
+      try {
+        const code = await this.scanner.scanNative('qr');
+        if (code) {
+          this.apiServerUrl = code;
+          this.aplicarServidor();
+        }
+      } catch (err: any) {
+        this.srvSavedMsg.set(err?.message || 'No se pudo abrir la cámara nativa.');
+      }
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
