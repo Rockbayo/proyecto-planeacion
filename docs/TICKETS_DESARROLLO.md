@@ -59,9 +59,25 @@ Cada módulo intenta calcular manualmente la altura de sus tablas/grillas con f�
 
 ---
 
-## `[INT-SHELL-01]` Cumplimiento de margen inferior uniforme (`12px`) en Inteligencia & Maestros
+## `[REG-DAT-01]` Poblar `Cumpl. Presupuesto & Plan` y `PER 1 %` en `Vista Regional` (`/cluster-regional`)
 
 - **Estado:** `Abierto`
+- **Prioridad:** `Media`
+- **Módulo:** `Clúster & Dirección → Vista Regional` (`cluster-regional` / endpoint regional).
+
+### Problema observado
+En `/cluster-regional`, el KPI/barra `Cumpl. Presupuesto & Plan` y la métrica `PER 1 %` (en KPI, gráfico y tabla) muestran `—` / `0`, mientras que `/dashboard-sop` sí reporta `Oferta vs. Presupuesto: 100,2%` y `/precision-calibracion` Tab 3 sí tiene semanas conciliadas de PER 1 (`99,6%`, `96,4%`). Adicionalmente, el subtítulo muestra `"1 grupos · 1 flores padre"` sin singularización.
+
+### Criterios de aceptación
+- [ ] `Cumpl. Presupuesto & Plan` y `PER 1 %` en `/cluster-regional` reflejan los datos reales de cada finca activa (consolidados desde las mismas fuentes que `/dashboard-sop` y `/precision-calibracion`).
+- [ ] Singularizar `"1 grupo · 1 flor padre"` cuando el conteo es `1`.
+- [ ] Mantener `gapPx === 12px` y `docHasVScroll === false`.
+
+---
+
+## `[INT-SHELL-01]` Cumplimiento de margen inferior uniforme (`12px`) en Inteligencia & Maestros
+
+- **Estado:** `Rechazado en Auditoría (Pendiente ajuste en /onboarding y /curvas)`
 - **Prioridad:** `Alta`
 - **Módulos:** `/precision-calibracion` (Tab 3: `Auditoría PER 4 / PER 1`), `/onboarding` (Paso 1: `Identidad & Clima`), `/curvas` (Tab 1: `Análisis por Flor y Periodo`).
 
@@ -78,11 +94,15 @@ Propagar `flex: 1 1 0%; min-height: 0; display: flex; flex-direction: column;` e
 - [ ] `gapPx === 12px` en las 3 vistas afectadas sin recortes ni doble scroll.
 - [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
 
+> **Hallazgo de Auditoría (2026-12-28):** `/precision-calibracion` Tab 3 ya cumple (`12px`). **Falta corregir:**
+> 1. `/onboarding` Paso 1 sigue con ~350px+ de espacio muerto sobre el footer (`onb-body` no estira hasta `12px`).
+> 2. `/curvas` Tab 1 (`Análisis por Flor y Periodo`) está **recortando filas verticalmente sin scroll** en las dos tarjetas inferiores (`Novelty` entre `Daisy` y `TOTAL / PROM.`, y `Productividad (t/m²/ciclo)` debajo de `Ciclo Trabajado (sem)`).
+
 ---
 
 ## `[USR-UI-01]` Ícono literal `"activity"` en KPI `Eventos de Auditoría` (`/usuarios`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulo:** `Inteligencia & Maestros → Usuarios & Roles` (`usuarios.component.ts` / `kpi-card.component.ts`).
 
@@ -99,7 +119,7 @@ Mapear o reemplazar el nombre de ícono `"activity"` en `KpiCardComponent` / `us
 
 ## `[USR-RBAC-01]` Estandarización de módulos y nombres en matriz `Roles y Permisos RBAC`
 
-- **Estado:** `Abierto`
+- **Estado:** `Rechazado en Auditoría (Falta actualizar lista en frontend)`
 - **Prioridad:** `Media`
 - **Módulo:** `Inteligencia & Maestros → Usuarios & Roles → Roles y Permisos RBAC` + `app/core/auth.py`.
 
@@ -112,11 +132,13 @@ Sincronizar los nombres y la lista completa de `moduleKey` entre `NAV_DOMAINS` (
 ### Criterios de aceptación
 - [ ] Todos los módulos visibles en el menú de navegación aparecen con su nombre exacto en la matriz RBAC sin romper permisos existentes.
 
+> **Hallazgo de Auditoría (2026-12-28):** `app/core/auth.py` ya fue actualizado, pero **el frontend (`usuarios.component.ts`) sigue mostrando 16 módulos** y aún no lista: `Aspersión & MIPE`, `Mano de Obra (MO)`, `Siembras & Poscosecha`, `Simulador de Escenarios`, `Alta de Nueva Finca` ni `Vista Regional`.
+
 ---
 
 ## `[ONB-UX-01]` Botones de carga en español y precarga DIVIPOLA en `Alta de Nueva Finca` (`/onboarding`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulo:** `Inteligencia & Maestros → Alta de Nueva Finca` (`onboarding-wizard.component.ts`).
 
@@ -136,7 +158,7 @@ Sincronizar los nombres y la lista completa de `moduleKey` entre `NAV_DOMAINS` (
 
 ## `[PILOTO-UNIF-01]` Unificar asignación/sorteo de Camas Piloto en `Siembras & Poscosecha`
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulos:** `Operación & Campo → Siembras & Poscosecha` (`plano-poscosecha.component.ts`) e `Inteligencia & Maestros → Precisión & Calibración` (`precision-calibracion.component.ts`).
 
@@ -151,3 +173,19 @@ La gestión de camas piloto está dividida en dos módulos: `Precisión & Calibr
 - [ ] Desde `Siembras & Poscosecha` se puede asignar/re-sortear camas piloto por WAPE e imprimir sus QR sin cambiar de módulo.
 - [ ] `Precisión & Calibración → Foco de Camas Piloto (WAPE)` muestra `Foco de Camas Piloto por Variedad` sin duplicar la asignación operativa y manteniendo `gapPx === 12px`.
 - [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+---
+
+## `[REG-DAT-01]` Poblar `Cumpl. Presupuesto & Plan` y `PER 1 %` en `Vista Regional` (`/cluster-regional`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media`
+- **Módulo:** `Clúster & Dirección → Vista Regional` (`cluster-regional` / endpoint regional).
+
+### Problema observado
+En `/cluster-regional`, el KPI/barra `Cumpl. Presupuesto & Plan` y la métrica `PER 1 %` (en KPI, gráfico y tabla) muestran `—` / `0`, mientras que `/dashboard-sop` sí reporta `Oferta vs. Presupuesto: 100,2%` y `/precision-calibracion` Tab 3 sí tiene semanas conciliadas de PER 1 (`99,6%`, `96,4%`). Adicionalmente, el subtítulo muestra `"1 grupos · 1 flores padre"` sin singularización.
+
+### Criterios de aceptación
+- [ ] `Cumpl. Presupuesto & Plan` y `PER 1 %` en `/cluster-regional` reflejan los datos reales de cada finca activa (consolidados desde las mismas fuentes que `/dashboard-sop` y `/precision-calibracion`).
+- [ ] Singularizar `"1 grupo · 1 flor padre"` cuando el conteo es `1`.
+- [ ] Mantener `gapPx === 12px` y `docHasVScroll === false`.
