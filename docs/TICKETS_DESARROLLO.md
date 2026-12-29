@@ -615,7 +615,7 @@ En `movil-campo.component.ts` (`abrirCortesCiclo`), al cambiar de una cama a otr
 
 ## `[MOV-UX-03]` Bloqueo de Datos Base en Camas del Plano Oficial y Campo de Observaciones / Novedades de Campo (`/movil`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `app/models/models.py`, `app/core/database.py`, `app/services/piloto_service.py`, `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
 
