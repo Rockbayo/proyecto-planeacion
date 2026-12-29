@@ -416,7 +416,7 @@ En `FD` (`Alstroemeria`, `698` camas `EN_PRODUCCION` sembradas en `2025-01-06`),
 
 ## `[CH-FEN-01]` Motor Fenológico No Lineal, `corte_luz` Real y *Heat Delay* en Crisantemo (`CH`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulo:** Backend Fenología & S&OP (`app/services/fenologia_service.py`, `app/services/mva_service.py`, `app/models/models.py`)
 - **Base académica:** `docs/investigacion_agronomica/01_CRISANTEMO_CHRYSANTHEMUM.md` y `CATALOGO_ARTICULOS_CIENTIFICOS.md` (`C1` Streck 2004, `C3` Cockshull & Kofranek 1994, `C4` Wang et al. 2008, `C5` Yamada et al. 2015).
@@ -442,7 +442,7 @@ En `FD` (`Alstroemeria`, `698` camas `EN_PRODUCCION` sembradas en `2025-01-06`),
 
 ## `[CH-CAL-01]` Indicadores Agronómicos de Radiación (DLI) y Amplitud Térmica (DIF) para Calidad y Altura (`CH`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulo:** Backend Agroclimático & Inteligencia (`app/services/clima_service.py`, `app/services/fenologia_service.py`, `precision-calibracion` / `campo-suite`)
 - **Base académica:** `docs/investigacion_agronomica/01_CRISANTEMO_CHRYSANTHEMUM.md` y `CATALOGO_ARTICULOS_CIENTIFICOS.md` (`C2` Lee & Heuvelink 2003).
@@ -459,3 +459,45 @@ En `FD` (`Alstroemeria`, `698` camas `EN_PRODUCCION` sembradas en `2025-01-06`),
 - [ ] Endpoint/servicio calcula DLI acumulado y alerta DIF usando `radiacion_mj`, `temp_max`, `temp_min` y `amplitud_termica` reales de `clima_diario_sede`.
 - [ ] La UI muestra los indicadores de riesgo de calibre (DLI) y elongación (DIF) sin desbordamientos ni scroll parásito (`gapPx === 12px`, `docHasVScroll === false`).
 - [ ] `pytest` en verde, `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+
+---
+
+## `[MOV-PIL-01]` Replicar lógica operativa de PowerApps `GestionPilotos` en `/movil` y APK Android (`CH`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulo:** Móvil / Campo (`frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `offline-campo-queue.service.ts`, `api/routers/campo_router.py`, `app/services/piloto_service.py`, `app/services/curvas_service.py`)
+- **Referencia fuente:** `docs/RELEVAMIENTO_POWERAPPS_GESTION_PILOTOS.md` y fuentes PowerFx YAML (`origin/deploy/regional-planning:laboratorio/powerapps_gestion_pilotos/Src/*.pa.yaml`, commit `792c6fe`).
+
+### Problema observado
+El módulo `/movil` actual (`Camas Piloto`) solo captura un conteo simple (`tallos_cosechados`, `tallos_descarte`), pero le faltan los flujos clave de campo validados en la app legada `GestionPilotos`:
+1. Gestión completa del ciclo de cada cama piloto (crear, editar `FechaDesbotone` y `FechaInicioProduccion`, finalizar ciclo y eliminar con confirmación en cascada).
+2. Captura de cosecha por **Número de Corte (`Corte 1..15`)** con acumulador de **Baldes × Ramos × Tallos** (`colConteosCama` → `TotalFila = Valdes * Ramos * Tallos`), bloqueo contra doble registro de un mismo número de corte y visualización del último corte registrado.
+3. Registro inmediato de **Pérdidas por Causa** vinculadas al ciclo activo (`P_Causas`).
+4. Autenticación ágil en campo con **Usuario + PIN numérico** (complementaria al login JWT actual).
+
+### Solución esperada
+1. **Backend (`api/routers/campo_router.py`, `app/models/models.py`, `app/services/piloto_service.py`):**
+   - Habilitar CRUD de ciclos piloto activos/terminados para `/movil`:
+     - Crear ciclo (`producto`, `bloque`, `cama`, `lado`, `variedad`, `fecha_siembra`, `numero_plantas`, `densidad_siembra` default `87`, `estado = 'Activo'`).
+     - Editar ciclo (especialmente `fecha_desbotone` y `fecha_inicio_produccion`, además de bloque/cama/lado/variedad/plantas/densidad).
+     - Finalizar ciclo (`estado = 'Terminado'`) e integrar automáticamente sus fechas fenológicas y `Corte 1..15` hacia `historico_curvas` / `ciclos_piloto` (invalidando cachés de curvas/fenología/M02).
+     - Eliminar ciclo en cascada (cortes + pérdidas + ciclo).
+   - Habilitar endpoints de **Cortes por ciclo** (`numero_corte` 1..15, detalle opcional de baldes/ramos/tallos, `total_corte`, validación anti-duplicado de `numero_corte` en el mismo ciclo) y **Pérdidas por causa** (`causa`, `cantidad`, eliminar registro), usando catálogos reales de causas/variedades/bloques de la sede.
+   - Soportar validación opcional por **PIN numérico corto** de operario autorizado en `/api/auth/` o `/api/campo/movil-pin` (manteniendo RBAC estricto y compatibilidad con JWT).
+2. **Frontend `/movil` y cola offline (`movil-campo.component.ts`, `offline-campo-queue.service.ts`):**
+   - En la pestaña **Camas Piloto** de `/movil`:
+     - Buscador instantáneo por `Bloque`, `Cama` o `Variedad` sobre ciclos `Activo`.
+     - Tarjetas por ciclo con acciones claras: **Crear (`+`)**, **Editar** (incluyendo `Fecha Desbotone` y `Fecha Inicio Producción`), **Cortes**, **Pérdidas**, **Finalizar** (modal confirmación) y **Eliminar** (modal confirmación en cascada).
+     - Pantalla/drawer de **Registro de Cortes** replicando `P_Cortes`: muestra contexto (`Bloque · Cama · Lado`), `Último Corte Registrado`, selector `Número de Corte` (excluyendo cortes ya guardados y bloqueado si hay conteo parcial iniciado), selectores `Baldes × Ramos × Tallos`, acumulador temporal (`V | R | T = subtotal` con opción de quitar fila) y botón **"Guardar Corte"** visible cuando el acumulado `> 0`.
+     - Pantalla/drawer de **Registro de Pérdidas** replicando `P_Causas`: selector de causa + cantidad `> 0`, listado de pérdidas del ciclo y eliminar fila.
+   - Mantener soporte offline-first (`offline-campo-queue.service.ts`) para guardar cortes/pérdidas sin conexión y sincronizar al reconectar.
+3. **APK Android (`frontend-angular/android/`):**
+   - Verificar que `npx cap sync android` y la compilación/configuración Android (`docs/ANDROID_APK_BUILD.md`) queden al día sin errores para empaquetar la nueva versión de `/movil`.
+
+### Criterios de aceptación
+- [ ] En `/movil` (`Camas Piloto`), un operario puede crear un ciclo (densidad default `87`), editar `Fecha Desbotone` y `Fecha Inicio Producción`, registrar cortes con acumulador `Baldes × Ramos × Tallos` (sin duplicar `NumeroCorte`), registrar pérdidas por causa, finalizar ciclo (`Terminado`) y eliminar en cascada con confirmación.
+- [ ] Al finalizar o actualizar fechas/cortes de un ciclo piloto, `historico_curvas` / `ciclos_piloto` refleja la actualización para calibración fenológica y WAPE de `CH`.
+- [ ] Funciona en cola offline y sincroniza al reconectar (`offline-campo-queue.service.ts`).
+- [ ] `pytest` completo para campo/móvil/pilotos en verde, `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** (y `npx cap sync android` exitoso).
