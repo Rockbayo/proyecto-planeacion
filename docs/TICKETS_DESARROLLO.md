@@ -540,7 +540,7 @@ El módulo `/movil` actual (`Camas Piloto`) solo captura un conteo simple (`tall
 
 ## `[PIL-AUTO-01]` Automatización Semanal del Plano Piloto (`-7 días` pre-cosecha), Auto-Cierre de Cupos, Semáforo Web y Login PIN (`/movil`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `api/routers/m01_m03_router.py`, `api/routers/campo_router.py`, `app/services/piloto_service.py`, `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts`, `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `frontend-angular/src/app/features/login/login.component.ts`
 
