@@ -4,11 +4,15 @@ desde data/seeds/Pronosticador_AL.xlsx sin afectar data/planeacion.db ni CH.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from api.main import app
 from app.core.database import Base
 from app.models.config_models import EspecieCultivoConfig, SedeConfig, TemporadaFlorConfig
 from app.models.models import (
@@ -68,3 +72,23 @@ def test_seed_finca_fd_aislado_y_capacidad_698(tmp_path: Path):
         cap = obtener_capacidad_base(fd_db)
         assert cap["censo_totales"]["capacidad"] == 698
         assert cap["censo_totales"]["ocupadas"] == 698
+
+    @contextmanager
+    def _isolated_uow(sede_id: str | None = None):
+        sf = SessFD if str(sede_id or "CH").upper() == "FD" else SessCH
+        with sf() as s:
+            yield s
+
+    super_claims = {"sub": "admin_fd_qa", "nombre": "Super Admin", "rol": "Super Admin", "jti": "jti-fd-qa"}
+    with (
+        patch("app.core.database.unit_of_work", _isolated_uow),
+        patch("app.core.auth.decode_access_token", return_value=super_claims),
+        patch("app.core.auth.verify_active_session_jti", return_value=True),
+    ):
+        client = TestClient(app)
+        r_sedes = client.get("/api/sedes", headers={"Authorization": "Bearer t"})
+        assert r_sedes.status_code == 200, r_sedes.text
+        sedes = r_sedes.json().get("sedes", [])
+        fd_entry = next((s for s in sedes if s.get("codigo") == "FD"), None)
+        assert fd_entry is not None, f"FD no devuelta por /api/sedes: {sedes}"
+        assert fd_entry["tipo_cultivo"] == "perenne"

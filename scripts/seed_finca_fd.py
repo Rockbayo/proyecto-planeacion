@@ -410,8 +410,15 @@ def seed_finca_fd_in_sessions(ch_db, fd_db, excel_path: Path = DEFAULT_EXCEL) ->
     fd_db.bulk_insert_mappings(DistribucionMVA, mva_mappings)
 
     ensure_plano_poscosecha_tables(fd_db)
+    ch_db.flush()
     ch_db.commit()
+    fd_db.flush()
     fd_db.commit()
+
+    ch_codigos = [
+        str(r[0]).upper()
+        for r in ch_db.query(SedeConfig.codigo).filter(SedeConfig.activa == True).order_by(SedeConfig.id.asc()).all()
+    ]
 
     return {
         "sede": "FD",
@@ -422,6 +429,7 @@ def seed_finca_fd_in_sessions(ch_db, fd_db, excel_path: Path = DEFAULT_EXCEL) ->
         "plan_rows": len(plan_mappings),
         "presupuesto_semanas": len(presup_mappings),
         "area_m2": round(total_area_m2, 2),
+        "ch_sedes_activas": ch_codigos,
     }
 
 
@@ -433,6 +441,7 @@ def main() -> None:
         raise FileNotFoundError(f"No se encontró el archivo fuente: {args.excel}")
 
     with unit_of_work("CH") as ch_db, unit_of_work("FD") as fd_db:
+        Base.metadata.create_all(bind=ch_db.get_bind())
         Base.metadata.create_all(bind=fd_db.get_bind())
         res = seed_finca_fd_in_sessions(ch_db, fd_db, args.excel)
         print(json.dumps(res, ensure_ascii=False, indent=2))
