@@ -215,3 +215,60 @@ está aplicando también a `<div class="global-err-banner" role="alert">`, hijo 
 ### Criterios de aceptación
 - [ ] Al disparar un error de red/servidor, `.global-err-banner` se muestra como una barra compacta de una sola línea (~38–44px) arriba del módulo, con texto y botón `×` alineados horizontalmente.
 - [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+
+---
+
+## `[CAM-POS-01]` Recorte total de tabla en `Plano de Siembras Vivo (Cama a Cama)` (`/plano-poscosecha`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Crítica (P1)`
+- **Módulo:** `Operación & Campo → Siembras & Poscosecha` (`frontend-angular/src/app/features/plano-poscosecha/plano-poscosecha.component.ts`).
+
+### Problema observado
+En la pestaña `Plano de Siembras Vivo (Cama a Cama)`, la tarjeta `.apex-card` carece de scroll interno en su tabla, estirándose hasta `13.028px` dentro de `.apex-canvas` (`830px`, `overflow: hidden`; `gapPx = -12197.3px`). Las filas inferiores quedan completamente recortadas e inaccesibles.
+
+### Solución esperada
+Aplicar la misma estructura flex de `Camas Piloto (Sorteo WAPE)` (`.pp-fill-card` + `.pp-tbl-wrap` con `flex: 1 1 0%; min-height: 0; overflow: auto;`) al card y `.apex-table-wrap` de `Plano de Siembras Vivo (Cama a Cama)`.
+
+### Criterios de aceptación
+- [ ] La tabla tiene scroll vertical interno fluido y permite llegar hasta la última cama sembrada.
+- [ ] `gapPx === 12px`, `docHasVScroll === false` y `canvas.scrollHeight === canvas.clientHeight`.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+---
+
+## `[CAM-ENR-01]` Desborde de `3px` sobre footer en `Enraizamiento → Histórico y Trazabilidad` (`/enraizamiento`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media (P2)`
+- **Módulo:** `Operación & Campo → Enraizamiento` (`frontend-angular/src/app/features/enraizamiento/enraizamiento.component.ts`).
+
+### Problema observado
+En la subpestaña `Histórico y Trazabilidad`, `.apex-card.full-card` alcanza `919.13px` frente a `footer.top = 916.96px` (`gapPx = -2.2px` vs estándar `12px`), generando `canvas.scrollHeight = 833px > clientHeight = 830px` (`clipped: true`).
+
+### Solución esperada
+Ajustar el contenedor flex de `Histórico y Trazabilidad` (`flex: 1 1 0%; min-height: 0;` en `.full-card` y su `.apex-table-wrap` / `.scroll-body`) para cumplir el estándar `UI-SHELL-01` (`gapPx === 12px`).
+
+### Criterios de aceptación
+- [ ] `gapPx === 12px`, `docHasVScroll === false` y `canvas.scrollHeight === canvas.clientHeight` en `Histórico y Trazabilidad`.
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+---
+
+## `[MOV-UX-01]` Filtro rápido por bloque/fecha y limpieza de `DESCONOCIDO` en `/movil → Órdenes MIPE`
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Baja (P3)`
+- **Módulo:** `Operación & Campo → App Móvil (Campo)` (`frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`).
+
+### Problema observado
+En `/movil` → `Órdenes MIPE` se renderizan >40 tarjetas en scroll vertical sin filtro rápido por bloque o fecha, y algunos registros heredados muestran `DESCONOCIDO` como título de producto.
+
+### Solución esperada
+1. Agregar un filtro compacto por bloque / fecha (o buscador de texto) arriba de la lista de `Órdenes MIPE` en `/movil`.
+2. Evitar mostrar `DESCONOCIDO` como único título cuando exista el nombre real del producto o mezcla en el registro.
+
+### Criterios de aceptación
+- [ ] Filtrado instantáneo por bloque/fecha/producto en `/movil → Órdenes MIPE` (compatible con modo offline).
+- [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
