@@ -125,13 +125,23 @@ import { ToastService } from '../../shared/toast/toast.service';
                       </small>
                     </div>
                     <div class="mv-ciclo-actions">
-                      <button type="button" class="apex-btn primary" (click)="abrirCortesCiclo(c)">Cortes</button>
-                      <button type="button" class="apex-btn" (click)="abrirPerdidasCiclo(c)">Pérdidas</button>
-                      <button type="button" class="apex-btn" (click)="abrirEditarCiclo(c)">Editar</button>
+                      <button type="button" class="apex-btn primary mv-ico-btn" title="Cortes" aria-label="Cortes" (click)="abrirCortesCiclo(c)">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+                      </button>
+                      <button type="button" class="apex-btn mv-ico-btn" title="Pérdidas" aria-label="Pérdidas" (click)="abrirPerdidasCiclo(c)">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                      </button>
+                      <button type="button" class="apex-btn mv-ico-btn" title="Editar ciclo" aria-label="Editar ciclo" (click)="abrirEditarCiclo(c)">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                      </button>
                       @if (c.estado === 'Activo') {
-                        <button type="button" class="apex-btn" (click)="confirmarAccion.set({ tipo: 'finalizar', ciclo: c })">Finalizar</button>
+                        <button type="button" class="apex-btn mv-ico-btn" title="Finalizar ciclo" aria-label="Finalizar ciclo" (click)="confirmarAccion.set({ tipo: 'finalizar', ciclo: c })">
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                        </button>
                       }
-                      <button type="button" class="apex-btn mv-btn-danger" (click)="confirmarAccion.set({ tipo: 'eliminar', ciclo: c })">Eliminar</button>
+                      <button type="button" class="apex-btn mv-btn-danger mv-ico-btn" title="Eliminar ciclo" aria-label="Eliminar ciclo" (click)="confirmarAccion.set({ tipo: 'eliminar', ciclo: c })">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                      </button>
                     </div>
                   </div>
                 } @empty {
@@ -455,7 +465,8 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-header, .mv-head-actions, .mv-sync-bar, .mv-card-head, .mv-qr-row, .mv-ciclo-top, .mv-ciclo-actions, .mv-sub-hist, .mv-chips, .mv-order { display: flex; flex-wrap: wrap; }
     .mv-header, .mv-sync-bar, .mv-tabs, .mv-card-head, .mv-mipe-filters { flex-shrink: 0; }
     .mv-header, .mv-sync-bar, .mv-card-head, .mv-ciclo-top, .mv-order { align-items: center; justify-content: space-between; }
-    .mv-header { gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border-subtle); }
+    .mv-header, .mv-tabs button, .mv-pill, .mv-chip, .mv-ro-box, .mv-order { border: 1px solid var(--border-subtle); }
+    .mv-header { gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-card); }
     .mv-brand { gap: 2px; min-width: 0; strong { font-size: 15px; } }
     .mv-sub { font-size: 11px; color: var(--text-muted); word-break: break-word; }
     .mv-head-actions, .mv-ciclo-actions, .mv-qr-row { align-items: center; gap: 6px; }
@@ -464,7 +475,7 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-tabs.cols-1 { grid-template-columns: 1fr; }
     .mv-tabs.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .mv-tabs.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .mv-tabs button { border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-muted); border-radius: 8px; padding: 8px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; min-width: 0; line-height: 1.2; text-align: center; white-space: normal; }
+    .mv-tabs button { background: var(--bg-card); color: var(--text-muted); border-radius: 8px; padding: 8px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; min-width: 0; line-height: 1.2; text-align: center; white-space: normal; }
     .mv-tabs button.active { background: var(--btn-primary-bg, var(--tp-brand-primary)); color: var(--btn-primary-fg, #fff); border-color: var(--btn-primary-border, var(--tp-brand-primary)); }
     .mv-body { flex: 1 1 0%; min-height: 0; gap: 10px; overflow: hidden; }
     .mv-card { gap: 12px; padding: 14px; width: 100%; flex: 1 1 0%; min-height: 0; overflow-y: auto; }
@@ -486,13 +497,15 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-btn-danger { color: var(--tp-state-crit, #dc2626); border-color: color-mix(in srgb, var(--tp-state-crit, #dc2626) 40%, transparent); }
     .mv-add-row { justify-content: flex-end; }
     .mv-sub-hist { gap: 6px; align-items: center; font-size: 11.5px; padding-top: 6px; }
-    .mv-pill, .mv-chip { padding: 2px 7px; border-radius: 999px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-primary); }
+    .mv-pill, .mv-chip { padding: 2px 7px; border-radius: 999px; background: var(--bg-subtle); font-size: 11px; color: var(--text-primary); }
     .mv-chips { gap: 5px; }
     .mv-chip { cursor: pointer; }
-    .mv-ro-box { gap: 2px; padding: 9px 10px; border-radius: 8px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 12px; small { color: var(--text-muted); } }
-    .mv-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop, rgba(0,0,0,.45)); display: grid; place-items: center; padding: 16px; }
+    .mv-ro-box { gap: 2px; padding: 9px 10px; border-radius: 8px; background: var(--bg-subtle); font-size: 12px; small { color: var(--text-muted); } }
+    .mv-modal-bg, .mv-ico-btn { display: grid; place-items: center; }
+    .mv-ico-btn { width: 38px; height: 38px; padding: 0; }
+    .mv-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop, rgba(0,0,0,.45)); padding: 16px; }
     .mv-modal-card { width: min(420px, 94vw); gap: 10px; padding: 16px; h3, p { margin: 0; } p { font-size: 12.5px; color: var(--text-secondary); } .mv-warn-txt { color: var(--tp-state-warn, #d97706); font-weight: 600; } }
-    .mv-order { gap: 10px; padding: 10px; border-radius: 8px; border: 1px solid var(--border-subtle); background: var(--bg-surface); p { margin: 2px 0; font-size: 12px; color: var(--text-muted); } small { font-size: 11px; color: var(--text-secondary); } }
+    .mv-order { gap: 10px; padding: 10px; border-radius: 8px; background: var(--bg-surface); p { margin: 2px 0; font-size: 12px; color: var(--text-muted); } small { font-size: 11px; color: var(--text-secondary); } }
     .mv-ciclo-card { flex-direction: column; align-items: stretch; gap: 8px; }
     @media (min-width: 720px) { .mv-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 900px) { .mv-ciclo-card { flex-direction: row; align-items: center; justify-content: space-between; } .mv-ciclo-info { flex: 1 1 auto; min-width: 0; } .mv-ciclo-actions { flex-shrink: 0; justify-content: flex-end; } }
