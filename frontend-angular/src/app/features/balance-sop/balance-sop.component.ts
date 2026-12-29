@@ -42,6 +42,14 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
         <app-kpi-card label="Diferencia Neta" [value]="fmtSignedInt(d.kpis.diferencia_neta)" [delta]="fmtPct(d.kpis.cobertura_pct)" subtitle="cobertura" icon="balance" accent="var(--tp-series-cap)" [status]="d.kpis.diferencia_neta >= 0 ? 'optimal' : 'critical'" />
         <app-kpi-card [label]="'PER4 · ' + (d.gobernanza['semana_objetivo'] ? fmtSem(d.gobernanza['semana_objetivo']) : 'W+4')" [value]="fmtInt(d.gobernanza['tallos_per4'] || d.gobernanza['total_tallos'] || 0)" [delta]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'Congelado · Auto WF' : 'Por congelar al generar WF'" [subtitle]="'corte ' + (d.gobernanza['semana_corte'] ? fmtSem(d.gobernanza['semana_corte']) : 'actual')" icon="shield" accent="var(--tp-state-warn)" [status]="(d.gobernanza['es_sellado'] || d.gobernanza['sellado']) ? 'sealed' : 'warning'" />
       </div>
+      @if (d.capacidad_finita?.tiene_brecha && (d.capacidad_finita?.semanas_sugeridas_reabsorcion || []).length) {
+        <div class="sop-alert-bar" style="margin-bottom: 8px;">
+          Capacidad Finita: <strong>{{ d.capacidad_finita.camas_faltantes }} camas</strong> ({{ fmtInt(d.capacidad_finita.tallos_sin_capacidad) }} tallos) bloqueadas por picos en suelo. Semanas futuras con holgura para reabsorber pedidos:
+          @for (sg of d.capacidad_finita.semanas_sugeridas_reabsorcion; track sg.semana; let last = $last) {
+            <strong>{{ fmtSem(sg.semana) }}</strong> ({{ sg.camas_libres }} camas){{ last ? '' : ', ' }}
+          }
+        </div>
+      }
 
       <div class="subtabs-wrap">
         <div class="subtabs-bar">

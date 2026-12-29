@@ -242,12 +242,13 @@ def calcular_esquejes_efectivos_clavar(row: dict | pd.Series) -> int:
     if req > 0:
         raw_val = max(0, req + comp - rep)
     else:
-        # Variedad Extemporánea
-        if comp > 0:
-            raw_val = max(0, min(disp, comp)) if disp > 0 else max(0, comp)
-        else:
-            raw_val = max(0, disp)
-    return modular_esquejes_cama_completa(raw_val, ESQUEJES_POR_CAMA_ESTANDAR, min_camas=1 if raw_val >= 2600 else 0)
+        # Variedad Extemporánea: solo se clava si asumió compensación; de lo contrario queda en cuarto frío
+        raw_val = max(0, min(disp, comp)) if (comp > 0 and disp > 0) else (max(0, comp) if comp > 0 else 0)
+    mod_val = modular_esquejes_cama_completa(raw_val, ESQUEJES_POR_CAMA_ESTANDAR, min_camas=1 if raw_val >= 2600 else 0)
+    if disp > 0 and mod_val > disp:
+        # Tope físico por inventario real en múltiplos enteros de bandejas de 112
+        mod_val = (disp // 112) * 112
+    return mod_val
 
 def calcular_estado_disponibilidad(row: dict | pd.Series) -> str:
     """

@@ -672,6 +672,15 @@ def aplicar_capacidad_finita_pedido_mva(
     df_ejec = pd.DataFrame(rows_ejecutables + extra_rows_reub) if (rows_ejecutables or extra_rows_reub) else pd.DataFrame(columns=df_in.columns)
     tasa_prom = sum(tasas_aplicadas) / len(tasas_aplicadas) if tasas_aplicadas else tasa_cumpl_map.get("__global__", 0.95)
 
+    semanas_sugeridas = []
+    if tot_camas_faltantes > 0.5:
+        for w_cand in semanas_ord:
+            libres_w = round(float(_techo_semana(w_cand)) - occ_sim.get(w_cand, 0.0), 1)
+            if libres_w >= 1.0:
+                semanas_sugeridas.append({"semana": w_cand, "camas_libres": libres_w})
+            if len(semanas_sugeridas) >= 6:
+                break
+
     resumen = {
         "tiene_brecha": tot_camas_faltantes > 0.5,
         "tallos_sin_capacidad": int(round(tot_tallos_sin_cap)),
@@ -680,6 +689,7 @@ def aplicar_capacidad_finita_pedido_mva(
         "techo_vigente": camas_post,
         "semana_corte_techo": f"S{sem_corte_dyn}",
         "semanas_saturadas": semanas_saturadas,
+        "semanas_sugeridas_reabsorcion": semanas_sugeridas,
         "tasa_cumplimiento_promedio": round(tasa_prom, 4),
         "detalle_semanal": detalle_semanal
     }

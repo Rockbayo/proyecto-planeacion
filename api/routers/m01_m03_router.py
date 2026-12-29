@@ -1456,6 +1456,7 @@ def get_m03_balance(
             "cobertura_pct": round((total_oferta * 100.0 / total_plan) if total_plan > 0 else 100.0, 1),
         },
         "gobernanza": gobernanza,
+        "capacidad_finita": getattr(df_fc, "attrs", {}).get("capacidad_finita") or {},
         "serie_semanal": serie_semanal,
         "matriz_variedades": df_mat_var,
         "goal_lines": goal_lines,

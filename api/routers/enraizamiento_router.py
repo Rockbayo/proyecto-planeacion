@@ -819,8 +819,10 @@ def post_enraizamiento_plano_pdf(payload: dict = Body(default={}), db: Session =
     usuario, nombre, _rol = _current_actor()
     plano = obtener_plano_congelado(sem, db)
     if plano is None:
-        plano = generar_plano_enraizamiento_semanal(db=db, semana_enraizamiento=sem, df_inventario_ajustado=df_inv)
-        guardar_plano_congelado(sem, plano, nombre or usuario, db)
+        raise HTTPException(
+            status_code=400,
+            detail="Debes fijar el Plano Operativo antes de generar o imprimir el PDF oficial.",
+        )
     pdf_bytes = generar_pdf_plano_enraizamiento(plano, generado_por=(nombre or usuario))
     return Response(
         content=pdf_bytes,
