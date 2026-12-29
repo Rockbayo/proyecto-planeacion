@@ -802,7 +802,7 @@ En la vista `Balance 3 Tramos` (`balance-sop.component.ts`), apilar simultáneam
 
 ## `[APK-UX-06]` Rediseño Móvil Didáctico (Máx. 3 Camas por Pantalla), Candado `Salir` Offline, Candado `Desbotone` e Íconos Agro (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts` (en `staging/terraplan` y `deploy/regional-planning`)
 
