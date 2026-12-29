@@ -416,7 +416,7 @@ En `FD` (`Alstroemeria`, `698` camas `EN_PRODUCCION` sembradas en `2025-01-06`),
 
 ## `[CH-FEN-01]` Motor Fenológico No Lineal, `corte_luz` Real y *Heat Delay* en Crisantemo (`CH`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulo:** Backend Fenología & S&OP (`app/services/fenologia_service.py`, `app/services/mva_service.py`, `app/models/models.py`)
 - **Base académica:** `docs/investigacion_agronomica/01_CRISANTEMO_CHRYSANTHEMUM.md` y `CATALOGO_ARTICULOS_CIENTIFICOS.md` (`C1` Streck 2004, `C3` Cockshull & Kofranek 1994, `C4` Wang et al. 2008, `C5` Yamada et al. 2015).
@@ -442,7 +442,7 @@ En `FD` (`Alstroemeria`, `698` camas `EN_PRODUCCION` sembradas en `2025-01-06`),
 
 ## `[CH-CAL-01]` Indicadores Agronómicos de Radiación (DLI) y Amplitud Térmica (DIF) para Calidad y Altura (`CH`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulo:** Backend Agroclimático & Inteligencia (`app/services/clima_service.py`, `app/services/fenologia_service.py`, `precision-calibracion` / `campo-suite`)
 - **Base académica:** `docs/investigacion_agronomica/01_CRISANTEMO_CHRYSANTHEMUM.md` y `CATALOGO_ARTICULOS_CIENTIFICOS.md` (`C2` Lee & Heuvelink 2003).
