@@ -465,7 +465,7 @@ En `FD` (`Alstroemeria`, `698` camas `EN_PRODUCCION` sembradas en `2025-01-06`),
 
 ## `[MOV-PIL-01]` Replicar lógica operativa de PowerApps `GestionPilotos` en `/movil` y APK Android (`CH`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulo:** Móvil / Campo (`frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`, `offline-campo-queue.service.ts`, `api/routers/campo_router.py`, `app/services/piloto_service.py`, `app/services/curvas_service.py`)
 - **Referencia fuente:** `docs/RELEVAMIENTO_POWERAPPS_GESTION_PILOTOS.md` y fuentes PowerFx YAML (`origin/deploy/regional-planning:laboratorio/powerapps_gestion_pilotos/Src/*.pa.yaml`, commit `792c6fe`).
