@@ -1285,12 +1285,13 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
 
   etapaCiclo(c: any): { label: string; status: 'optimal' | 'warning' | 'neutral' } {
     if (c?.fecha_inicio_produccion) return { label: 'En Cosecha', status: 'optimal' };
-    if (c?.fecha_desbotone) return { label: 'Lista para Corte', status: 'warning' };
+    if (c?.fecha_desbotone || c?.etapa === 'PRE_COSECHA') return { label: 'Lista para Corte', status: 'warning' };
+    if (c?.etapa === 'POR_DESBOTONAR') return { label: 'Por Desbotonar', status: 'warning' };
     const fs = String(c?.fecha_siembra || '').slice(0, 10);
     if (fs) {
       const dias = Math.floor((Date.now() - new Date(fs + 'T00:00:00').getTime()) / 86400000);
       if (dias >= 70) return { label: 'Lista para Corte', status: 'warning' };
-      if (dias >= 42) return { label: 'Por Desbotonar', status: 'warning' };
+      if (dias >= 35) return { label: 'Por Desbotonar', status: 'warning' };
     }
     return { label: 'Crecimiento', status: 'neutral' };
   }
