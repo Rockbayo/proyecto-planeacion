@@ -833,3 +833,24 @@ En pruebas reales sobre el APK en celular:
 - [ ] Sin `fecha_desbotone`, `Cortes` y `Finalizar` están deshabilitados con candado y `Desbotone` es el botón principal.
 - [ ] Sin internet o con pendientes (`pendingCount > 0`), el botón `Salir` está bloqueado con candado y aviso.
 - [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
+
+
+---
+
+## `[APK-UX-07]` Eliminar Desplegables Redundantes y Unificar Barra `Buscar + QR` en `/movil` (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media`
+- **Módulo:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts` (en `staging/terraplan` y `deploy/regional-planning`)
+
+### Problema observado
+Los dos desplegables (`Asignadas (Plano Oficial)` y `Activos`) y la segunda caja de texto (`QR: terraplan://cama?b=...`) consumen espacio vertical valioso en la pantalla del celular sin aportar valor operativo al operario en campo.
+
+### Solución esperada
+1. **Eliminar los 2 desplegables (`Asignadas (Plano Oficial)` y `Activos`):** fijar siempre la consulta en camas asignadas activas (`origen = 'PLANO_OFICIAL'`, `estado = 'Activo'`) para que el operario no se salga ni se pierda.
+2. **Unificar búsqueda y QR en una sola barra compacta:** dejar únicamente el campo **`Buscar Bloque, Cama o Variedad...`** junto al botón de cámara **QR** (si se pega o escanea un QR en esa barra o con el botón de cámara, abre la cama directo), eliminando la segunda caja redundante `QR: ...` y ganando espacio vertical para visualizar cómodamente las **3 camas por pantalla** en el celular.
+3. **Aplicar en ambas ramas (`staging/terraplan` y `deploy/regional-planning`)** manteniendo intacta la marca de cada rama.
+
+### Criterios de aceptación
+- [ ] En `/movil` (`Camas Piloto`) ya no aparecen los 2 desplegables ni la segunda caja `QR: ...`; solo queda la barra única `Buscar + QR`, liberando espacio vertical para las 3 tarjetas por pantalla.
+- [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
