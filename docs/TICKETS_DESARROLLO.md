@@ -295,3 +295,12 @@ En `/movil → Órdenes MIPE`, toda la pantalla crece verticalmente (`~4251px`),
 - [ ] `docHasVScroll === false` en `/movil` con margen inferior limpio de `12px`.
 - [ ] Ninguna tarjeta muestra el literal `DESCONOCIDO`.
 - [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
+
+
+---
+
+## Próxima Ronda (En el tintero — Orden de prioridad)
+
+1. **Pruebas integrales de la finca `FD`** *(primero)*: validar datos maestros, estructura, siembras, ocupación, curvas, balances, MIPE y móvil en `FD` con la misma rigurosidad aplicada a `CH`.
+2. **Ajuste del APK (`/movil`) con la lógica de PowerApps** *(antes de MO)*: relevar los flujos y reglas de captura actuales de PowerApps, definir los tickets para integrarlos en `/movil` y regenerar el `app-debug.apk` desde GitHub Actions.
+3. **Módulo completo de Mano de Obra (`MO`)**: auditoría, diseño funcional y tickets de `/mano-obra` junto con sus integraciones (`Parámetros`, `Curvas`, `Enraizamiento`).
