@@ -1,0 +1,177 @@
+# ************************************************************************************************
+# Warning: YAML source code for Canvas Apps should only be used to review changes made within Power Apps Studio and for minor edits (Preview).
+# Use the maker portal to create and edit your Power Apps.
+# 
+# The schema file for Canvas Apps is available at https://go.microsoft.com/fwlink/?linkid=2304907
+# 
+# For more information, visit https://go.microsoft.com/fwlink/?linkid=2292623
+# ************************************************************************************************
+Screens:
+  P_Causas:
+    Properties:
+      LoadingSpinnerColor: =RGBA(56, 96, 178, 1)
+    Children:
+      - cntHeader_Causas:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            Fill: =RGBA(56, 96, 178, 1)
+            Height: |
+              =80
+            Width: =Parent.Width
+          Children:
+            - lblTitulo_Causas:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Center
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Color: =Color.White
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Size: =24
+                  Text: ="Registro de Pérdidas"
+                  Width: =Parent.Width -140
+                  X: =70
+                  Y: =(Parent.Height - Self.Height) / 2
+            - iconAtras_Perdidas:
+                Control: Classic/Icon@2.5.0
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Color: =RGBA(255, 255, 255, 1)
+                  Height: =50
+                  Icon: =Icon.BackArrow
+                  OnSelect: =Back()
+                  Width: =50
+                  X: =15
+                  Y: =(Parent.Height - Self.Height) / 2
+      - galCausasRegistradas:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Height: =Parent.Height - Self.Y
+            Items: |-
+              =Filter(
+                  RegistroPerdidas,
+                  ID_Ciclo.Id = gblRegistroSeleccionado.ID
+              )
+            TemplateSize: =40
+            Width: =Parent.Width
+            Y: =310
+          Children:
+            - lblCausa:
+                Control: Label@2.5.1
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Height: =40
+                  OnSelect: =Select(Parent)
+                  Text: =ThisItem.CausaPérdida.Value
+                  Width: =300
+                  X: =20
+                  Y: =10
+            - lblCantidad:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Right
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  Height: =40
+                  OnSelect: =Select(Parent)
+                  Text: =ThisItem.Cantidad
+                  Width: =150
+                  X: =Parent.Width - Self.Width - 190
+                  Y: =10
+            - iconEliminarCausa:
+                Control: Classic/Icon@2.5.0
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Color: =Color.Red
+                  Height: =40
+                  Icon: =Icon.Trash
+                  OnSelect: |-
+                    =Remove(
+                        RegistroPerdidas,
+                        ThisItem
+                    )
+                  Width: =40
+                  X: =Parent.Width - 50
+                  Y: =10
+      - lblContexto_Causas:
+          Control: Label@2.5.1
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Color: =RGBA(56, 96, 178, 1)
+            Font: =Font.'Open Sans'
+            FontWeight: =FontWeight.Semibold
+            Height: =80
+            Size: =18
+            Text: |-
+              ="Bloque: " & gblRegistroSeleccionado.Bloque.Value &
+              " - Cama: " & gblRegistroSeleccionado.Cama.Value &
+              " - Lado: " & gblRegistroSeleccionado.Lado.Value &
+              " (" & gblRegistroSeleccionado.Variedad.Value & ")"
+            Width: =Parent.Width -40
+            X: =20
+            Y: =90
+      - cmbCausa:
+          Control: Classic/ComboBox@2.4.0
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            ChevronBackground: =RGBA(56, 96, 178, 1)
+            ChevronFill: =RGBA(255, 255, 255, 1)
+            ChevronHoverBackground: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+            ChevronHoverFill: =RGBA(255, 255, 255, 1)
+            DisplayFields: =["Title"]
+            Font: =Font.'Open Sans'
+            Height: =50
+            HoverFill: =RGBA(186, 202, 226, 1)
+            InputTextPlaceholder: ="Seleccione la causa de la pérdida"
+            Items: =Causas
+            PressedColor: =RGBA(255, 255, 255, 1)
+            PressedFill: =RGBA(0, 18, 107, 1)
+            SearchFields: =["Title"]
+            SelectMultiple: =false
+            SelectionColor: =RGBA(255, 255, 255, 1)
+            SelectionFill: =RGBA(56, 96, 178, 1)
+            Width: =Parent.Width -40
+            X: =20
+            Y: =180
+      - txtCantidadCausa:
+          Control: Classic/TextInput@2.3.2
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Default: =
+            Font: =Font.'Open Sans'
+            Format: =TextFormat.Number
+            Height: =50
+            HintText: ="Cantidad"
+            HoverBorderColor: =RGBA(0, 18, 107, 1)
+            HoverFill: =RGBA(186, 202, 226, 1)
+            Width: =Parent.Width -160
+            X: =20
+            Y: =240
+      - iconAgregarCausa:
+          Control: Classic/Icon@2.5.0
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Color: =RGBA(56, 96, 178, 1)
+            Height: =50
+            Icon: =Icon.Add
+            OnSelect: "=If(\r\n    // 1. Validar\r\n    !IsBlank(cmbCausa.Selected) And Value(txtCantidadCausa.Text) > 0,\r\n    \r\n    // --- INICIO: Bloque VERDADERO (Éxito) ---\r\n    Patch(\r\n        RegistroPerdidas,\r\n        Defaults(RegistroPerdidas),\r\n        {\r\n            ID_Ciclo: {\r\n                Id: gblRegistroSeleccionado.ID,\r\n                Value: gblRegistroSeleccionado.Bloque.Value\r\n            },\r\n            CausaPérdida: {\r\n                Id: cmbCausa.Selected.ID,\r\n                Value: cmbCausa.Selected.Title\r\n            },\r\n            Cantidad: Value(txtCantidadCausa.Text)\r\n        }\r\n    );\r\n    \r\n    Refresh(RegistroPerdidas);\r\n    Reset(cmbCausa);\r\n    Reset(txtCantidadCausa)\r\n    \r\n    , // <--- SEPARADOR CLAVE (Fin del bloque \"Verdadero\")\r\n    \r\n    // --- INICIO: Bloque FALSO (Fallo) ---\r\n    Notify(\r\n        \"Por favor, seleccione una causa e ingrese una cantidad mayor a 0.\",\r\n        NotificationType.Warning\r\n    )\r\n)"
+            Width: =100
+            X: =Parent.Width - 120
+            Y: =240
+      - lblFirma_4:
+          Control: Label@2.5.1
+          Properties:
+            Align: =Align.Center
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Color: =RGBA(166, 166, 166, 1)
+            Font: =Font.'Open Sans'
+            Height: =25
+            Size: =10
+            Text: ="Desarrollado por Oscar Robayo | Gestión Pilotos v1.0"
+            Width: =Parent.Width
+            Y: =Parent.Height - Self.Height

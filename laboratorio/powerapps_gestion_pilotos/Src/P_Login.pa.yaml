@@ -1,0 +1,134 @@
+# ************************************************************************************************
+# Warning: YAML source code for Canvas Apps should only be used to review changes made within Power Apps Studio and for minor edits (Preview).
+# Use the maker portal to create and edit your Power Apps.
+# 
+# The schema file for Canvas Apps is available at https://go.microsoft.com/fwlink/?linkid=2304907
+# 
+# For more information, visit https://go.microsoft.com/fwlink/?linkid=2292623
+# ************************************************************************************************
+Screens:
+  P_Login:
+    Properties:
+      Fill: =RGBA(255, 255, 255, 1)
+      ImagePosition: =ImagePosition.Center
+      LoadingSpinnerColor: =RGBA(56, 96, 178, 1)
+      OnVisible: =Set(varUsuarioDefault, "")
+    Children:
+      - cntBody_Login:
+          Control: GroupContainer@1.5.0
+          Variant: AutoLayout
+          Properties:
+            Height: =Parent.Height - Self.Y
+            LayoutAlignItems: =LayoutAlignItems.Center
+            LayoutDirection: =LayoutDirection.Vertical
+            LayoutGap: =20
+            LayoutJustifyContent: =LayoutJustifyContent.Center
+            PaddingBottom: =8
+            PaddingLeft: =8
+            PaddingRight: =8
+            PaddingTop: =8
+            Width: =Parent.Width
+            Y: =400
+          Children:
+            - txtUsuario:
+                Control: Classic/TextInput@2.3.2
+                Properties:
+                  Align: =Align.Center
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Default: =
+                  Font: =Font.'Open Sans'
+                  Height: =60
+                  HintText: ="Usuario"
+                  HoverBorderColor: =RGBA(0, 18, 107, 1)
+                  HoverFill: =RGBA(186, 202, 226, 1)
+                  LayoutMinHeight: =16
+                  LayoutMinWidth: =16
+                  Width: =Parent.Width * 0.9
+            - txtPIN:
+                Control: Classic/TextInput@2.3.2
+                Properties:
+                  Align: =Align.Center
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Default: =
+                  Font: =Font.'Open Sans'
+                  Format: =TextFormat.Number
+                  Height: =60
+                  HintText: ="PIN"
+                  HoverBorderColor: =RGBA(0, 18, 107, 1)
+                  HoverFill: =RGBA(186, 202, 226, 1)
+                  LayoutMinHeight: =16
+                  LayoutMinWidth: =16
+                  Mode: =TextMode.Password
+                  Width: =Parent.Width * 0.85
+            - btnIngresar:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  BorderColor: =ColorFade(Self.Fill, -15%)
+                  Color: =RGBA(255, 255, 255, 1)
+                  DisabledBorderColor: =RGBA(166, 166, 166, 1)
+                  Fill: =RGBA(56, 96, 178, 1)
+                  Font: =Font.'Open Sans'
+                  Height: =60
+                  HoverBorderColor: =ColorFade(Self.BorderColor, 20%)
+                  HoverColor: =RGBA(255, 255, 255, 1)
+                  HoverFill: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+                  LayoutMinHeight: =16
+                  LayoutMinWidth: =16
+                  OnSelect: "=Set(\r\n    gblUsuarioLogueado,\r\n    LookUp(\r\n        OperariosAutorizados,\r\n        Usuario = txtUsuario.Text And PIN = Value(txtPIN.Text)\r\n    )\r\n);\r\n\r\nIf(\r\n    IsBlank(gblUsuarioLogueado),\r\n    \r\n    Notify(\r\n        \"Usuario o PIN incorrectos\",\r\n        NotificationType.Error\r\n    );\r\n    Reset(txtUsuario);\r\n    Reset(txtPIN)\r\n    ,\r\n    \r\n    Navigate(P_Inicio)\r\n)"
+                  PressedBorderColor: =Self.Fill
+                  PressedColor: =Self.Fill
+                  PressedFill: =Self.Color
+                  Text: ="Ingresar"
+                  Width: |+
+                    =540
+      - cntHeader_Login:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            Fill: =RGBA(56, 96, 178, 1)
+            Height: |+
+              =80
+            Width: =Parent.Width
+          Children:
+            - lblTitulo_Login:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Center
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Color: =Color.White
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Size: =24
+                  Text: ="Autenticación"
+                  Width: =Parent.Width
+                  Y: =(cntHeader_Login.Height - Self.Height) / 2
+      - imgLogo_Login:
+          Control: Image@2.2.3
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            BorderStyle: =BorderStyle.Dashed
+            Fill: =
+            Height: =400
+            HoverFill: =
+            Image: =logo_1
+            OnSelect: =
+            RadiusBottomLeft: =20
+            RadiusBottomRight: =20
+            RadiusTopLeft: =20
+            RadiusTopRight: =20
+            Tooltip: =
+            Width: =500
+            X: =(Parent.Width - Self.Width) / 2
+            Y: =200
+      - lblFirma_5:
+          Control: Label@2.5.1
+          Properties:
+            Align: =Align.Center
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Color: =RGBA(166, 166, 166, 1)
+            Font: =Font.'Open Sans'
+            Height: =25
+            Size: =10
+            Text: ="Desarrollado por Oscar Robayo | Gestión Pilotos v1.0"
+            Width: =Parent.Width
+            Y: =Parent.Height - Self.Height

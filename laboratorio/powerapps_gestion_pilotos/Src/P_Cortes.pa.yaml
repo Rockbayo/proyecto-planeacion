@@ -1,0 +1,339 @@
+# ************************************************************************************************
+# Warning: YAML source code for Canvas Apps should only be used to review changes made within Power Apps Studio and for minor edits (Preview).
+# Use the maker portal to create and edit your Power Apps.
+# 
+# The schema file for Canvas Apps is available at https://go.microsoft.com/fwlink/?linkid=2304907
+# 
+# For more information, visit https://go.microsoft.com/fwlink/?linkid=2292623
+# ************************************************************************************************
+Screens:
+  P_Cortes:
+    Properties:
+      LoadingSpinnerColor: =RGBA(56, 96, 178, 1)
+      OnVisible: |-
+        =
+        // Guardamos el ID del ciclo actual en una variable de contexto local
+        UpdateContext({locCicloID: gblRegistroSeleccionado.ID})
+    Children:
+      - galConteos:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Height: =lblTotalCorte.Y - Self.Y - 10
+            Items: |-
+              =Filter(
+                  colConteosCama,
+                  ID_Ciclo = locCicloID // El filtro se dispara cada vez que cambia 'locCicloID'
+              )
+            TemplateSize: =60
+            Width: =Parent.Width
+            Y: =430
+          Children:
+            - lblDescripcionConteo:
+                Control: Label@2.5.1
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  Height: =35
+                  OnSelect: =Select(Parent)
+                  Text: |-
+                    ="V: " & ThisItem.Valdes & " | R: " & ThisItem.Ramos & " | T: " & ThisItem.Tallos
+                  Width: =300
+                  X: =20
+            - lblTotalFilaConteo:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Right
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Height: =35
+                  OnSelect: =Select(Parent)
+                  Text: ="= " & ThisItem.TotalFila
+                  Width: =200
+                  X: =340
+            - iconEliminarConteo:
+                Control: Classic/Icon@2.5.0
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Color: =Color.Red
+                  Height: =35
+                  Icon: =Icon.Trash
+                  OnSelect: =Remove(colConteosCama, ThisItem)
+                  Width: =35
+                  X: =Parent.Width - Self.Width - 20
+      - lblContexto_Cortes:
+          Control: Label@2.5.1
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Color: =RGBA(56, 96, 178, 1)
+            Font: =Font.'Open Sans'
+            FontWeight: =FontWeight.Semibold
+            Height: =80
+            Size: =18
+            Text: |-
+              ="Bloque: " & gblRegistroSeleccionado.Bloque.Value &
+              " - Cama: " & gblRegistroSeleccionado.Cama.Value &
+              " - Lado: " & gblRegistroSeleccionado.Lado.Value &
+              " (" & gblRegistroSeleccionado.Variedad.Value & ")"
+            Width: =Parent.Width -40
+            X: =20
+            Y: =90
+      - lblUltimoCorte:
+          Control: Label@2.5.1
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Font: =Font.'Open Sans'
+            Height: =40
+            Size: =16
+            Text: "=\"Último Corte Registrado: \" &\r\nWith(\r\n    {\r\n        // 1. Filtra los cortes de este ciclo\r\n        // 2. Los ordena por fecha de creación (el más nuevo primero)\r\n        // 3. Toma el primero (First)\r\n        UltimoCorte: First(\r\n            Sort(\r\n                Filter(\r\n                    RegistroCortes,\r\n                    ID_Ciclo.Id = gblRegistroSeleccionado.ID\r\n                ),\r\n                Creado, // Ordenar por la fecha de creación de SharePoint\r\n                SortOrder.Descending\r\n            )\r\n        )\r\n    },\r\n    \r\n    // 4. Comprueba si se encontró algo\r\n    If(\r\n        IsBlank(UltimoCorte),\r\n        \"Ninguno\", // Si no hay registros, muestra \"Ninguno\"\r\n        \r\n        // Si sí hay un registro, muestra sus datos\r\n        UltimoCorte.NumeroCorte.Value & \" (Total: \" & UltimoCorte.TotalCorte & \")\"\r\n    )\r\n)"
+            Width: =Parent.Width -40
+            X: =20
+            Y: =180
+      - cmbNumeroCorte:
+          Control: Classic/ComboBox@2.4.0
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            ChevronBackground: =RGBA(56, 96, 178, 1)
+            ChevronFill: =RGBA(255, 255, 255, 1)
+            ChevronHoverBackground: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+            ChevronHoverFill: =RGBA(255, 255, 255, 1)
+            DefaultSelectedItems: "=With(\r\n    {\r\n        // 1. Encuentra el primer registro de conteo parcial para el ciclo actual\r\n        PrimerConteo: First(Filter(colConteosCama, ID_Ciclo = locCicloID))\r\n    },\r\n    \r\n    // 2. Si hay datos en la galería (conteo parcial iniciado)\r\n    If(\r\n        !IsBlank(PrimerConteo),\r\n        \r\n        // Bloquea el ComboBox en el número de corte que ya se está usando\r\n        LookUp(\r\n            Choices(RegistroCortes.NumeroCorte),\r\n            Value = PrimerConteo.NumeroCorte\r\n        ),\r\n\r\n        // 3. Si la galería está vacía, deja el ComboBox en blanco para elegir\r\n        Blank()\r\n    )\r\n)"
+            DisplayFields: =["Value"]
+            Font: =Font.'Open Sans'
+            Height: =50
+            HoverFill: =RGBA(186, 202, 226, 1)
+            InputTextPlaceholder: ="Seleccione el número de corte"
+            IsSearchable: =false
+            Items: |-
+              =Filter(
+                  Choices(RegistroCortes.NumeroCorte),
+                  IsBlank(
+                      LookUp(
+                          RegistroCortes,
+                          ID_Ciclo.Id = gblRegistroSeleccionado.ID And 
+                          NumeroCorte.Value = Value
+                      )
+                  )
+              )
+            PressedColor: =RGBA(255, 255, 255, 1)
+            PressedFill: =RGBA(0, 18, 107, 1)
+            SearchFields: =["Value"]
+            SelectMultiple: =false
+            SelectionColor: =RGBA(255, 255, 255, 1)
+            SelectionFill: =RGBA(56, 96, 178, 1)
+            Width: =Parent.Width -40
+            X: =20
+            Y: =240
+      - cmbValdes:
+          Control: Classic/ComboBox@2.4.0
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            ChevronBackground: =RGBA(56, 96, 178, 1)
+            ChevronFill: =RGBA(255, 255, 255, 1)
+            ChevronHoverBackground: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+            ChevronHoverFill: =RGBA(255, 255, 255, 1)
+            Default: =First(Valdes)
+            DisplayFields: =["Title"]
+            Font: =Font.'Open Sans'
+            Height: =50
+            HoverFill: =RGBA(186, 202, 226, 1)
+            InputTextPlaceholder: ="Valdes"
+            Items: =Valdes
+            PressedColor: =RGBA(255, 255, 255, 1)
+            PressedFill: =RGBA(0, 18, 107, 1)
+            SearchFields: =["Title"]
+            SelectMultiple: =false
+            SelectionColor: =RGBA(255, 255, 255, 1)
+            SelectionFill: =RGBA(56, 96, 178, 1)
+            Width: =180
+            X: =20
+            Y: =300
+      - cmbRamos:
+          Control: Classic/ComboBox@2.4.0
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            ChevronBackground: =RGBA(56, 96, 178, 1)
+            ChevronFill: =RGBA(255, 255, 255, 1)
+            ChevronHoverBackground: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+            ChevronHoverFill: =RGBA(255, 255, 255, 1)
+            Default: =First(Ramos)
+            DisplayFields: =["Title"]
+            Font: =Font.'Open Sans'
+            Height: =50
+            HoverFill: =RGBA(186, 202, 226, 1)
+            InputTextPlaceholder: ="Ramos"
+            Items: =Ramos
+            PressedColor: =RGBA(255, 255, 255, 1)
+            PressedFill: =RGBA(0, 18, 107, 1)
+            SearchFields: =["Title"]
+            SelectMultiple: =false
+            SelectionColor: =RGBA(255, 255, 255, 1)
+            SelectionFill: =RGBA(56, 96, 178, 1)
+            Width: =180
+            X: =230
+            Y: =300
+      - cmbTallos:
+          Control: Classic/ComboBox@2.4.0
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            ChevronBackground: =RGBA(56, 96, 178, 1)
+            ChevronFill: =RGBA(255, 255, 255, 1)
+            ChevronHoverBackground: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+            ChevronHoverFill: =RGBA(255, 255, 255, 1)
+            Default: =First(Tallos)
+            DisplayFields: =["Title"]
+            Font: =Font.'Open Sans'
+            Height: =50
+            HoverFill: =RGBA(186, 202, 226, 1)
+            InputTextPlaceholder: ="Tallos"
+            Items: =Tallos
+            PressedColor: =RGBA(255, 255, 255, 1)
+            PressedFill: =RGBA(0, 18, 107, 1)
+            SearchFields: =["Title"]
+            SelectMultiple: =false
+            SelectionColor: =RGBA(255, 255, 255, 1)
+            SelectionFill: =RGBA(56, 96, 178, 1)
+            Width: =180
+            X: =440
+            Y: =300
+      - iconAgregarConteo:
+          Control: Classic/Icon@2.5.0
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Color: =RGBA(56, 96, 168, 1)
+            Height: =60
+            Icon: =Icon.Add
+            OnSelect: "=If(\r\n    // 1. Validaciones\r\n    !IsBlank(cmbNumeroCorte.Selected) And\r\n    Value(cmbValdes.Selected.Title) > 0 And\r\n    Value(cmbRamos.Selected.Title) > 0 And\r\n    Value(cmbTallos.Selected.Title) > 0,\r\n    \r\n    // --- INICIO: Bloque VERDADERO (Éxito) ---\r\n    Collect(\r\n    colConteosCama,\r\n        {\r\n            ID_Ciclo: gblRegistroSeleccionado.ID,\r\n            // AÑADIDO: Guardamos el valor seleccionado en cmbNumeroCorte\r\n            NumeroCorte: cmbNumeroCorte.Selected.Value, \r\n            Valdes: cmbValdes.Selected.Title,\r\n            Ramos: cmbRamos.Selected.Title,\r\n            Tallos: cmbTallos.Selected.Title,\r\n            TotalFila: Value(cmbValdes.Selected.Title) * Value(cmbRamos.Selected.Title) * Value(cmbTallos.Selected.Title)\r\n        }\r\n    );\r\n    \r\n    Reset(cmbValdes);\r\n    Reset(cmbRamos);\r\n    Reset(cmbTallos)\r\n    \r\n    , // Separador para NOTIFY\r\n    \r\n    // --- INICIO: Bloque FALSO (Fallo) ---\r\n    Notify(\r\n        \"Seleccione un corte y asegúrese de que Valdes, Ramos y Tallos tengan un valor mayor a 0.\",\r\n        NotificationType.Warning\r\n    )\r\n)"
+            Width: =60
+            X: =(Parent.Width - Self.Width) / 2
+            Y: =360
+      - btnGuardarTotalCorte:
+          Control: Classic/Button@2.2.0
+          Properties:
+            BorderColor: =ColorFade(Self.Fill, -15%)
+            Color: =RGBA(255, 255, 255, 1)
+            DisabledBorderColor: =RGBA(166, 166, 166, 1)
+            Fill: =RGBA(56, 96, 178, 1)
+            Font: =Font.'Open Sans'
+            Height: =60
+            HoverBorderColor: =ColorFade(Self.BorderColor, 20%)
+            HoverColor: =RGBA(255, 255, 255, 1)
+            HoverFill: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+            OnSelect: |-
+              =// 1. Guardar el nuevo registro en SharePoint
+              Patch(
+                  RegistroCortes,
+                  Defaults(RegistroCortes), // Indica que es un nuevo registro
+                  {
+                      // Enlaza al ciclo maestro (Lookup)
+                      ID_Ciclo: {
+                          Id: gblRegistroSeleccionado.ID,
+                          Value: gblRegistroSeleccionado.Bloque.Value
+                      },
+
+                      // Guarda el número de corte (Choice)
+                      NumeroCorte: {
+                          Value: cmbNumeroCorte.Selected.Value
+                      },
+
+                      // Guarda el total calculado (Suma solo los registros del ciclo actual en la colección maestra)
+                      TotalCorte: Sum(
+                          Filter(colConteosCama, ID_Ciclo = gblRegistroSeleccionado.ID),
+                          TotalFila
+                      )
+                  }
+              );
+
+              // 2. Notificar al usuario
+              Notify(
+                  "Corte guardado con éxito: " & cmbNumeroCorte.Selected.Value,
+                  NotificationType.Success
+              );
+
+              // 3. Forzar actualización de la fuente para que lblUltimoCorte se actualice
+              Refresh(RegistroCortes);
+
+              // 4. LÓGICA DE LIMPIEZA: Eliminar SÓLO los conteos de la cama que se acaba de guardar
+              RemoveIf(
+                  colConteosCama,
+                  ID_Ciclo = gblRegistroSeleccionado.ID
+              );
+
+              // 5. Limpiar los controles de entrada para el siguiente corte
+              Reset(cmbNumeroCorte);
+              Reset(cmbValdes);
+              Reset(cmbRamos);
+              Reset(cmbTallos)
+            PressedBorderColor: =Self.Fill
+            PressedColor: =Self.Fill
+            PressedFill: =Self.Color
+            Text: ="Guardar Corte"
+            Visible: =Sum(colConteosCama, TotalFila) > 0
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =Parent.Height - Self.Height - 20
+      - cntHeader_EditarSiembra_1:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            Fill: =RGBA(56, 96, 178, 1)
+            Height: |
+              =80
+            Width: =Parent.Width
+          Children:
+            - lblTitulo_Cortes:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Center
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Color: =Color.White
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Size: =24
+                  Text: ="Registro de Cortes"
+                  Width: =Parent.Width -140
+                  X: =70
+                  Y: =(Parent.Height - Self.Height) / 2
+            - iconAtras_Editar_1:
+                Control: Classic/Icon@2.5.0
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Color: =RGBA(255, 255, 255, 1)
+                  Height: =50
+                  Icon: =Icon.BackArrow
+                  OnSelect: =Back()
+                  Width: =50
+                  X: =15
+                  Y: =(Parent.Height - Self.Height) / 2
+      - lblTotalCorte:
+          Control: Label@2.5.1
+          Properties:
+            Align: =Align.Right
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Font: =Font.'Open Sans'
+            FontWeight: =FontWeight.Semibold
+            Height: =50
+            PaddingRight: =20
+            Size: =22
+            Text: |-
+              ="TOTAL: " & Sum(
+                  Filter(colConteosCama, ID_Ciclo = locCicloID),
+                  TotalFila
+              )
+            Width: =Parent.Width -40
+            X: =20
+            Y: =btnGuardarTotalCorte.Y - Self.Height - 10
+      - lblFirma_3:
+          Control: Label@2.5.1
+          Properties:
+            Align: =Align.Center
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Color: =RGBA(166, 166, 166, 1)
+            Font: =Font.'Open Sans'
+            Height: =25
+            Size: =10
+            Text: ="Desarrollado por Oscar Robayo | Gestión Pilotos v1.0"
+            Width: =Parent.Width
+            Y: =Parent.Height - Self.Height

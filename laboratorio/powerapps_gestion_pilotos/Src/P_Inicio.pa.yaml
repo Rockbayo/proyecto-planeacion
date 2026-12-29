@@ -1,0 +1,526 @@
+# ************************************************************************************************
+# Warning: YAML source code for Canvas Apps should only be used to review changes made within Power Apps Studio and for minor edits (Preview).
+# Use the maker portal to create and edit your Power Apps.
+# 
+# The schema file for Canvas Apps is available at https://go.microsoft.com/fwlink/?linkid=2304907
+# 
+# For more information, visit https://go.microsoft.com/fwlink/?linkid=2292623
+# ************************************************************************************************
+Screens:
+  P_Inicio:
+    Properties:
+      LoadingSpinnerColor: =RGBA(56, 96, 178, 1)
+      OnVisible: |-
+        =Refresh(CapturaCiclos);
+        Refresh(RegistroCortes);
+        Refresh(RegistroPerdidas);
+        Set(varMostrarConfirmarFinalizar, false);
+        Set(varMostrarConfirmarEliminar, false)
+    Children:
+      - cntHeader_Inicio:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            Fill: =RGBA(56, 96, 178, 1)
+            Height: |+
+              =80
+            Width: =Parent.Width
+          Children:
+            - iconNuevoCiclo:
+                Control: Classic/Icon@2.5.0
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Color: =Color.White
+                  Height: =50
+                  Icon: =Icon.Add
+                  OnSelect: |-
+                    =NewForm(formCrearSiembra);
+                    Navigate(P_CrearSiembra)
+                  Width: =50
+                  X: =Parent.Width - Self.Width - 15
+                  Y: =(Parent.Height - Self.Height) / 2
+            - lblTitulo_Inicio:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Center
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Color: =Color.White
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Size: =24
+                  Text: ="Gestión Pilotos"
+                  Width: =Parent.Width -140
+                  X: =70
+                  Y: =(Parent.Height - Self.Height) / 2
+            - imgLogo_Inicio:
+                Control: Image@2.2.3
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Fill: =RGBA(255, 255, 255, 1)
+                  Height: =50
+                  HoverFill: =RGBA(255, 255, 255, 0.2)
+                  Image: =logo_1
+                  OnSelect: =Exit()
+                  RadiusBottomLeft: =10
+                  RadiusBottomRight: =10
+                  RadiusTopLeft: =10
+                  RadiusTopRight: =10
+                  Tooltip: ="Clic para salir de la aplicación"
+                  Width: =50
+                  X: =15
+                  Y: =(Parent.Height - Self.Height) / 2
+      - galCiclos:
+          Control: Gallery@2.15.0
+          Variant: BrowseLayout_Vertical_ThreeTextVariant_ver5.0
+          Properties:
+            BorderColor: =RGBA(0, 0, 0, 1)
+            BorderThickness: =1
+            Fill: =RGBA(255, 255, 255, 1)
+            Height: =Parent.Height -Self.Y
+            Items: |-
+              =Filter(
+                  CapturaCiclos,
+                  Estado.Value = "Activo",
+                  (
+                      IsBlank(txtBuscar.Text) Or
+                      txtBuscar.Text in Bloque.Value Or
+                      txtBuscar.Text in Cama.Value Or
+                      txtBuscar.Text in Variedad.Value
+                  )
+              )
+            TemplateSize: =180
+            Width: =Parent.Width
+            Y: =160
+          Children:
+            - Separator2:
+                Control: Rectangle@2.3.0
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Fill: =RGBA(255, 255, 255, 1)
+                  Height: =8
+                  OnSelect: =Select(Parent)
+                  Width: =Parent.TemplateWidth
+                  Y: =Parent.TemplateHeight - Self.Height
+            - Rectangle2:
+                Control: Rectangle@2.3.0
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Fill: =RGBA(0, 18, 107, 1)
+                  Height: =Parent.TemplateHeight - Separator2.Height
+                  OnSelect: =Select(Parent)
+                  Visible: =ThisItem.IsSelected
+                  Width: =4
+            - lblBloque:
+                Control: Label@2.5.1
+                Properties:
+                  BorderColor: =RGBA(0, 0, 0, 1)
+                  Color: =RGBA(50, 49, 48, 1)
+                  Font: =Font.'Open Sans'
+                  FontWeight: =If(ThisItem.IsSelected, FontWeight.Semibold, FontWeight.Normal)
+                  Height: =30
+                  OnSelect: =Select(Parent)
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Size: =14
+                  Text: |-
+                    ="Bloque: " & ThisItem.Bloque.Value
+                  VerticalAlign: =VerticalAlign.Top
+                  Width: =110
+                  X: =20
+                  Y: =15
+            - lblCama:
+                Control: Label@2.5.1
+                Properties:
+                  BorderColor: =RGBA(0, 0, 0, 1)
+                  Font: =Font.'Open Sans'
+                  FontWeight: =If(ThisItem.IsSelected, FontWeight.Semibold, FontWeight.Normal)
+                  Height: =30
+                  OnSelect: =Select(Parent)
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Size: =14
+                  Text: |-
+                    ="Cama: " & ThisItem.Cama.Value
+                  VerticalAlign: =VerticalAlign.Top
+                  Width: =110
+                  X: =20
+                  Y: |+
+                    =50
+            - lblLado:
+                Control: Label@2.5.1
+                Properties:
+                  BorderColor: =RGBA(0, 0, 0, 1)
+                  Font: =Font.'Open Sans'
+                  FontWeight: =If(ThisItem.IsSelected, FontWeight.Semibold, FontWeight.Normal)
+                  Height: =30
+                  OnSelect: =Select(Parent)
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Size: =14
+                  Text: |-
+                    ="Lado: " & ThisItem.Lado.Value
+                  VerticalAlign: =VerticalAlign.Top
+                  Width: =110
+                  X: =20
+                  Y: =85
+            - lblVariedad:
+                Control: Label@2.5.1
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Height: =30
+                  OnSelect: =Select(Parent)
+                  Size: =14
+                  Text: |-
+                    ="Variedad: " & ThisItem.Variedad.Value
+                  Width: =220
+                  X: =150
+                  Y: =15
+            - lblFechaSiembra:
+                Control: Label@2.5.1
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Height: =30
+                  OnSelect: =Select(Parent)
+                  Size: =14
+                  Text: |-
+                    ="Siembra: " & Text(ThisItem.FechaSiembra, "[$-es-ES]dd/mm/yyyy")
+                  Width: =220
+                  X: =150
+                  Y: =50
+            - lblPlantas:
+                Control: Label@2.5.1
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Height: =30
+                  OnSelect: =Select(Parent)
+                  Size: =14
+                  Text: "=\"Plantas: \" & ThisItem.NumeroPlantas "
+                  Width: =220
+                  X: =150
+                  Y: =85
+            - cntIconosNavegacion:
+                Control: GroupContainer@1.5.0
+                Variant: AutoLayout
+                Properties:
+                  BorderThickness: =1
+                  Height: =60
+                  LayoutAlignItems: =LayoutAlignItems.Center
+                  LayoutDirection: =LayoutDirection.Horizontal
+                  LayoutJustifyContent: =LayoutJustifyContent.SpaceBetween
+                  PaddingBottom: =8
+                  PaddingLeft: =8
+                  PaddingRight: =8
+                  PaddingTop: =8
+                  Width: =Parent.Width
+                  Y: =120
+                Children:
+                  - iconEditar:
+                      Control: Classic/Icon@2.5.0
+                      Properties:
+                        BorderColor: =RGBA(0, 18, 107, 1)
+                        Color: =RGBA(56, 96, 178, 1)
+                        Height: |+
+                          =40
+                        Icon: =Icon.Edit
+                        LayoutMaxHeight: =
+                        LayoutMaxWidth: =
+                        OnSelect: |-
+                          =Set(gblRegistroSeleccionado, ThisItem);
+                          Navigate(P_EditarSiembra)
+                        Width: =40
+                        X: =40
+                        Y: =40
+                  - iconCortes:
+                      Control: Classic/Icon@2.5.0
+                      Properties:
+                        BorderColor: =RGBA(0, 18, 107, 1)
+                        Color: =Color.Orange
+                        Height: |+
+                          =40
+                        Icon: =Icon.Cut
+                        LayoutMinHeight: =16
+                        LayoutMinWidth: =16
+                        OnSelect: |-
+                          =Set(gblRegistroSeleccionado, ThisItem);
+                          Navigate(P_Cortes)
+                        Width: =40
+                  - iconCausas:
+                      Control: Classic/Icon@2.5.0
+                      Properties:
+                        BorderColor: =RGBA(0, 18, 107, 1)
+                        Color: =Color.Red
+                        Height: =40
+                        Icon: =Icon.Warning
+                        LayoutMinHeight: =16
+                        LayoutMinWidth: =16
+                        OnSelect: |-
+                          =Set(gblRegistroSeleccionado, ThisItem);
+                          Navigate(P_Causas)
+                        Width: =40
+                  - iconFinalizarCiclo:
+                      Control: Classic/Icon@2.5.0
+                      Properties:
+                        BorderColor: =RGBA(0, 18, 107, 1)
+                        Color: =Color.Green
+                        Height: |+
+                          =40
+                        Icon: =Icon.Check
+                        LayoutMinHeight: =16
+                        LayoutMinWidth: =16
+                        OnSelect: |-
+                          =Set(gblRegistroSeleccionado, ThisItem);
+                          Set(varMostrarConfirmarFinalizar, true)
+                        Width: =40
+                  - iconEliminar:
+                      Control: Classic/Icon@2.5.0
+                      Properties:
+                        BorderColor: =RGBA(0, 18, 107, 1)
+                        Color: =Color.DarkRed
+                        Height: =40
+                        Icon: =Icon.Trash
+                        LayoutMinHeight: =16
+                        LayoutMinWidth: =16
+                        OnSelect: |-
+                          =Set(gblRegistroSeleccionado, ThisItem);
+                          Set(varMostrarConfirmarEliminar, true)
+                        Width: =40
+            - lblFechaDesbotone:
+                Control: Label@2.5.1
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Height: =30
+                  OnSelect: =Select(Parent)
+                  Size: =14
+                  Text: |-
+                    ="Desb: " & Text(ThisItem.FechaDesbotone, "[$-es-ES]dd/mm/yyyy")
+                  Width: =240
+                  X: =380
+                  Y: =15
+            - lblFechaInicio:
+                Control: Label@2.5.1
+                Properties:
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  FontWeight: =FontWeight.Semibold
+                  Height: =30
+                  OnSelect: =Select(Parent)
+                  Size: =14
+                  Text: |-
+                    ="Inicio: " & Text(ThisItem.FechaInicioProduccion, "[$-es-ES]dd/mm/yyyy")
+                  Width: =200
+                  X: =380
+                  Y: =50
+      - txtBuscar:
+          Control: Classic/TextInput@2.3.2
+          Properties:
+            BorderColor: =RGBA(220, 220, 220, 1)
+            BorderThickness: =1
+            Clear: =true
+            Default: =
+            Font: =Font.'Open Sans'
+            Height: =50
+            HintText: ="Buscar ciclo (Bloque, Cama, Variedad...)"
+            HoverBorderColor: =RGBA(0, 18, 107, 1)
+            HoverFill: =RGBA(186, 202, 226, 1)
+            Width: =Parent.Width -40
+            X: =20
+            Y: =100
+      - rectFondoFinalizar:
+          Control: Rectangle@2.3.0
+          Group: grpConfirmarFinalizar
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Fill: =RGBA(0, 0, 0, 0.4)
+            Height: =Parent.Height
+            Visible: =varMostrarConfirmarFinalizar
+            Width: =Parent.Width
+      - cntDialogoFinalizar:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Group: grpConfirmarFinalizar
+          Properties:
+            DropShadow: =DropShadow.Semibold
+            Fill: =Color.White
+            Height: =250
+            Visible: =varMostrarConfirmarFinalizar
+            X: =(Parent.Width - Self.Width) / 2
+            Y: =(Parent.Height - Self.Height) / 2
+          Children:
+            - lblMensajeFinalizar:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Center
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  Height: =130
+                  Size: =20
+                  Text: ="¿Desea finalizar este ciclo? Esta acción no se puede deshacer."
+                  Width: =Parent.Width -40
+                  X: =20
+                  Y: =20
+            - btnConfirmar_Finalizar:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  BorderColor: =ColorFade(Self.Fill, -15%)
+                  Color: =RGBA(255, 255, 255, 1)
+                  DisabledBorderColor: =RGBA(166, 166, 166, 1)
+                  Fill: =RGBA(56, 96, 178, 1)
+                  Font: =Font.'Open Sans'
+                  Height: =50
+                  HoverBorderColor: =ColorFade(Self.BorderColor, 20%)
+                  HoverColor: =RGBA(255, 255, 255, 1)
+                  HoverFill: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+                  OnSelect: |-
+                    =Patch(
+                        CapturaCiclos,
+                        gblRegistroSeleccionado,
+                        {Estado: {Value: "Terminado"}}
+                    );
+
+                    Set(varMostrarConfirmarFinalizar, false)
+                  PressedBorderColor: =Self.Fill
+                  PressedColor: =Self.Fill
+                  PressedFill: =Self.Color
+                  Text: ="Confirmar"
+                  Width: =200
+                  X: =280
+                  Y: =180
+            - btnCancelar_Finalizar:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  BorderColor: =ColorFade(Self.Fill, -15%)
+                  Color: =RGBA(255, 255, 255, 1)
+                  DisabledBorderColor: =RGBA(166, 166, 166, 1)
+                  Fill: =RGBA(64, 64, 64, 1)
+                  Font: =Font.'Open Sans'
+                  Height: =50
+                  HoverBorderColor: =ColorFade(Self.BorderColor, 20%)
+                  HoverColor: =RGBA(255, 255, 255, 1)
+                  HoverFill: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+                  OnSelect: =Set(varMostrarConfirmarFinalizar, false)
+                  PressedBorderColor: =Self.Fill
+                  PressedColor: =Self.Fill
+                  PressedFill: =Self.Color
+                  Text: ="Cancelar"
+                  Width: =200
+                  X: =20
+                  Y: =180
+      - rectFondoEliminar:
+          Control: Rectangle@2.3.0
+          Group: grpConfirmarEliminar
+          Properties:
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Fill: =RGBA(0, 0, 0, 0.4)
+            Height: =Parent.Height
+            Visible: =varMostrarConfirmarEliminar
+            Width: =Parent.Width
+      - cntDialogoEliminar:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Group: grpConfirmarEliminar
+          Properties:
+            DropShadow: =DropShadow.Semibold
+            Fill: =Color.White
+            Height: =250
+            Visible: =varMostrarConfirmarEliminar
+            X: =(Parent.Width - Self.Width) / 2
+            Y: =(Parent.Height - Self.Height) / 2
+          Children:
+            - lblMensajeEliminar:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Center
+                  BorderColor: =RGBA(0, 18, 107, 1)
+                  Font: =Font.'Open Sans'
+                  Height: =130
+                  Size: =20
+                  Text: ="¡Atención! ¿Desea eliminar este ciclo? Se borrarán permanentemente todos sus cortes y pérdidas asociadas."
+                  Width: =Parent.Width -40
+                  X: =20
+                  Y: =20
+            - btnConfirmar_Eliminar:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  BorderColor: =ColorFade(Self.Fill, -15%)
+                  Color: =RGBA(255, 255, 255, 1)
+                  DisabledBorderColor: =RGBA(166, 166, 166, 1)
+                  Fill: =Color.Red
+                  Font: =Font.'Open Sans'
+                  Height: =50
+                  HoverBorderColor: =ColorFade(Self.BorderColor, 20%)
+                  HoverColor: =RGBA(255, 255, 255, 1)
+                  HoverFill: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+                  OnSelect: |-
+                    =// 1. Eliminar registros hijos (Pérdidas)
+                    RemoveIf(
+                        RegistroPerdidas,
+                        ID_Ciclo.Id = gblRegistroSeleccionado.ID
+                    );
+
+                    // 2. Eliminar registros hijos (Cortes)
+                    RemoveIf(
+                        RegistroCortes,
+                        ID_Ciclo.Id = gblRegistroSeleccionado.ID
+                    );
+
+                    // 3. Eliminar registro maestro (Ciclo)
+                    Remove(
+                        CapturaCiclos,
+                        gblRegistroSeleccionado
+                    );
+
+                    // 4. Ocultar pop-up
+                    Set(varMostrarConfirmarEliminar, false)
+                  PressedBorderColor: =Self.Fill
+                  PressedColor: =Self.Fill
+                  PressedFill: =Self.Color
+                  Text: ="Confirmar"
+                  Width: =200
+                  X: =280
+                  Y: =180
+            - btnCancelar_Eliminar:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  BorderColor: =ColorFade(Self.Fill, -15%)
+                  Color: =RGBA(255, 255, 255, 1)
+                  DisabledBorderColor: =RGBA(166, 166, 166, 1)
+                  Fill: =RGBA(64, 64, 64, 1)
+                  Font: =Font.'Open Sans'
+                  Height: =50
+                  HoverBorderColor: =ColorFade(Self.BorderColor, 20%)
+                  HoverColor: =RGBA(255, 255, 255, 1)
+                  HoverFill: =ColorFade(RGBA(56, 96, 178, 1), -20%)
+                  OnSelect: =Set(varMostrarConfirmarEliminar, false)
+                  PressedBorderColor: =Self.Fill
+                  PressedColor: =Self.Fill
+                  PressedFill: =Self.Color
+                  Text: ="Cancelar"
+                  Width: =200
+                  X: =20
+                  Y: =180
+      - lblFirma:
+          Control: Label@2.5.1
+          Properties:
+            Align: =Align.Center
+            BorderColor: =RGBA(0, 18, 107, 1)
+            Color: =RGBA(166, 166, 166, 1)
+            Font: =Font.'Open Sans'
+            Height: =25
+            Size: =10
+            Text: ="Desarrollado por Oscar Robayo | Gestión Pilotos v1.0"
+            Width: =Parent.Width
+            Y: =Parent.Height - Self.Height
