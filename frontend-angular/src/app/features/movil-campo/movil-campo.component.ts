@@ -197,6 +197,10 @@ import { ToastService } from '../../shared/toast/toast.service';
                       @for (n of cortesDisponibles(); track n) { <option [value]="n">Corte {{ n }}</option> }
                     </select>
                   </label>
+                  <label class="mv-fld">
+                    <span>Fecha del Corte</span>
+                    <input type="date" [(ngModel)]="corteFecha" (ngModelChange)="onCorteFechaChange()" [min]="ca.fecha_siembra || ''" [max]="hoyIso" />
+                  </label>
                   <label class="mv-fld"><span>Baldes</span><input type="number" min="1" [(ngModel)]="conteoInput.valdes" /></label>
                   <label class="mv-fld"><span>Ramos / Balde</span><input type="number" min="1" [(ngModel)]="conteoInput.ramos" /></label>
                   <label class="mv-fld"><span>Tallos / Ramo</span><input type="number" min="1" [(ngModel)]="conteoInput.tallos" /></label>
@@ -537,7 +541,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly confirmarAccion = signal<{ tipo: 'finalizar' | 'eliminar'; ciclo: any } | null>(null);
   readonly confirmarExtremo = signal<{ mensaje: string; accion: () => void } | null>(null);
   readonly colConteosCama = signal<{ valdes: number; ramos: number; tallos: number; subtotal: number }[]>([]);
-  readonly borradoresCorte = signal<Record<number, { numero_corte: number; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }>>(this.readBorradores());
+  readonly borradoresCorte = signal<Record<number, { numero_corte: number; fecha_registro?: string; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }>>(this.readBorradores());
   readonly ordenesProgramadas = signal<any[]>([]);
 
   readonly ciclosPilotoFiltrados = computed(() => {
@@ -576,7 +580,9 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     fecha_inicio_produccion: '',
   };
 
+  readonly hoyIso = new Date().toISOString().slice(0, 10);
   corteNumero = 1;
+  corteFecha = this.hoyIso;
   conteoInput = { valdes: 1, ramos: 10, tallos: 10 };
   perdidaForm = { causal: '', cantidad: 10 };
   readonly mipeFiltroBloque = signal('');
@@ -801,7 +807,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     this.pilotoVista.set('editar');
   }
 
-  private readBorradores(): Record<number, { numero_corte: number; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }> {
+  private readBorradores(): Record<number, { numero_corte: number; fecha_registro?: string; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }> {
     try {
       const raw = localStorage.getItem('terraplan_piloto_borradores_corte');
       return raw ? JSON.parse(raw) : {};
@@ -810,17 +816,24 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     }
   }
 
-  private saveBorrador(cicloId: number, numeroCorte: number, conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[]): void {
+  private saveBorrador(cicloId: number, numeroCorte: number, conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[], fechaRegistro?: string): void {
     const next = { ...this.borradoresCorte() };
     if (!conteos.length) {
       delete next[cicloId];
     } else {
-      next[cicloId] = { numero_corte: numeroCorte, conteos };
+      next[cicloId] = { numero_corte: numeroCorte, fecha_registro: fechaRegistro || this.corteFecha || this.hoyIso, conteos };
     }
     this.borradoresCorte.set(next);
     try {
       localStorage.setItem('terraplan_piloto_borradores_corte', JSON.stringify(next));
     } catch {}
+  }
+
+  onCorteFechaChange(): void {
+    const ca = this.cicloActivo();
+    if (ca && this.colConteosCama().length) {
+      this.saveBorrador(ca.id, Number(this.corteNumero), this.colConteosCama(), this.corteFecha);
+    }
   }
 
   borradorResumen(cicloId: number): { numero_corte: number; total: number } | null {
@@ -843,9 +856,11 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     if (saved && saved.conteos?.length) {
       this.colConteosCama.set([...saved.conteos]);
       this.corteNumero = disp.includes(saved.numero_corte) ? saved.numero_corte : (disp[0] || saved.numero_corte || 1);
+      this.corteFecha = saved.fecha_registro || this.hoyIso;
     } else {
       this.colConteosCama.set([]);
       this.corteNumero = disp[0] || 1;
+      this.corteFecha = this.hoyIso;
     }
     this.pilotoVista.set('cortes');
   }
@@ -970,6 +985,19 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   guardarCorteCiclo(confirmado = false): void {
     const ca = this.cicloActivo();
     if (!ca || this.totalConteos() <= 0) return;
+    const fCorte = (this.corteFecha || '').trim();
+    if (!fCorte) {
+      this.toast.error('Selecciona la Fecha del Corte.');
+      return;
+    }
+    if (ca.fecha_siembra && fCorte < ca.fecha_siembra) {
+      this.toast.error('La fecha del corte no puede ser anterior a la fecha de siembra.');
+      return;
+    }
+    if (fCorte > this.hoyIso) {
+      this.toast.error('La fecha del corte no puede ser futura.');
+      return;
+    }
     const plantas = Number(ca.numero_plantas || 0);
     if (!confirmado && plantas > 0 && this.totalConteos() > 2 * plantas) {
       this.confirmarExtremo.set({
@@ -981,6 +1009,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     const payload = {
       ciclo_id: ca.id,
       numero_corte: Number(this.corteNumero),
+      fecha_registro: fCorte,
       conteos: this.colConteosCama(),
       total_corte: this.totalConteos(),
     };
