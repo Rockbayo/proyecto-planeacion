@@ -29,7 +29,18 @@ import { ToastService } from '../../shared/toast/toast.service';
           @if (!auth.isMovilOnly()) {
             <a routerLink="/mipe" class="apex-btn">Oficina</a>
           }
-          <button type="button" class="apex-btn" (click)="auth.logout()">Salir</button>
+          <button
+            type="button"
+            class="apex-btn"
+            [class.mv-locked]="salirBloqueado()"
+            [disabled]="salirBloqueado()"
+            [title]="salirBloqueado() ? 'Sincroniza tus capturas con internet antes de salir para no quedar bloqueado en campo' : 'Cerrar sesión'"
+            (click)="intentarSalir()">
+            @if (salirBloqueado()) {
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            }
+            Salir
+          </button>
         </div>
       </header>
 
@@ -102,8 +113,8 @@ import { ToastService } from '../../shared/toast/toast.service';
               @if (scanningMode()) {
                 <video #camVideo autoplay playsinline muted class="mv-video"></video>
               }
-              <div class="mv-list">
-                @for (c of ciclosPilotoFiltrados(); track c.id) {
+              <div class="mv-list mv-list-snap">
+                @for (c of ciclosPilotoPaginados(); track c.id) {
                   <div class="mv-order mv-ciclo-card">
                     <div class="mv-ciclo-info">
                       <div class="mv-ciclo-top">
@@ -124,36 +135,60 @@ import { ToastService } from '../../shared/toast/toast.service';
                         Desb: {{ c.fecha_desbotone || '—' }} · Ini: {{ c.fecha_inicio_produccion || '—' }}
                         · Último corte: <b>{{ c.ultimo_corte > 0 ? ('C' + c.ultimo_corte) : '—' }}</b> ({{ fmtInt(c.total_cortado) }} tallos)
                       </small>
+                      @if (!c.fecha_desbotone) {
+                        <small class="mv-lock-note">Registra primero el Desbotone para habilitar Cortes y Cierre</small>
+                      }
                     </div>
                     <div class="mv-ciclo-actions">
-                      <button type="button" class="apex-btn mv-ico-btn" title="Registrar Desbotone" aria-label="Registrar Desbotone" (click)="abrirDesbotone(c)">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-9"/><path d="M12 13a5 5 0 0 1 5-5h2v2a5 5 0 0 1-5 5h-2"/><path d="M12 15a5 5 0 0 0-5-5H5v2a5 5 0 0 0 5 5h2"/><circle cx="12" cy="5" r="2"/></svg>
+                      <button type="button" class="apex-btn mv-act-btn" [class.primary]="!c.fecha_desbotone" title="Registrar Desbotone" aria-label="Registrar Desbotone" (click)="abrirDesbotone(c)">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-9"/><path d="M12 13a5 5 0 0 1 5-5h2v2a5 5 0 0 1-5 5h-2"/><path d="M12 15a5 5 0 0 0-5-5H5v2a5 5 0 0 0 5 5h2"/><circle cx="12" cy="5" r="2"/></svg>
+                        <span>1. Desbotone</span>
                       </button>
-                      <button type="button" class="apex-btn primary mv-ico-btn" title="Cortes" aria-label="Cortes" (click)="abrirCortesCiclo(c)">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+                      <button type="button" class="apex-btn mv-act-btn" [class.primary]="!!c.fecha_desbotone" [class.mv-locked]="!c.fecha_desbotone" [disabled]="!c.fecha_desbotone" [title]="c.fecha_desbotone ? 'Registrar Cortes' : 'Registra primero el Desbotone'" aria-label="Cortes" (click)="abrirCortesCiclo(c)">
+                        @if (c.fecha_desbotone) {
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+                        } @else {
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        }
+                        <span>2. Cortes</span>
                       </button>
-                      <button type="button" class="apex-btn mv-ico-btn" title="Pérdidas" aria-label="Pérdidas" (click)="abrirPerdidasCiclo(c)">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                      <button type="button" class="apex-btn mv-act-btn" title="Pérdidas" aria-label="Pérdidas" (click)="abrirPerdidasCiclo(c)">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                        <span>Pérdidas</span>
                       </button>
-                      @if (puedeEditarCicloCard(c)) {
-                        <button type="button" class="apex-btn mv-ico-btn" title="Editar / Corregir" aria-label="Editar / Corregir" (click)="abrirEditarCiclo(c)">
-                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                        </button>
-                      }
                       @if (c.estado === 'Activo') {
-                        <button type="button" class="apex-btn mv-ico-btn" title="Finalizar ciclo" aria-label="Finalizar ciclo" (click)="confirmarAccion.set({ tipo: 'finalizar', ciclo: c })">
-                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                        <button type="button" class="apex-btn mv-act-btn" [class.mv-locked]="!c.fecha_desbotone" [disabled]="!c.fecha_desbotone" [title]="c.fecha_desbotone ? 'Finalizar ciclo' : 'Registra primero el Desbotone'" aria-label="Finalizar ciclo" (click)="confirmarAccion.set({ tipo: 'finalizar', ciclo: c })">
+                          @if (c.fecha_desbotone) {
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                          } @else {
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                          }
+                          <span>Cerrar</span>
                         </button>
                       }
-                      <button type="button" class="apex-btn mv-btn-danger mv-ico-btn" title="Eliminar ciclo" aria-label="Eliminar ciclo" (click)="confirmarAccion.set({ tipo: 'eliminar', ciclo: c })">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                      </button>
+                      @if (puedeEditarCicloCard(c)) {
+                        <button type="button" class="apex-btn mv-act-btn" title="Editar / Corregir" aria-label="Editar / Corregir" (click)="abrirEditarCiclo(c)">
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                          <span>Editar</span>
+                        </button>
+                        <button type="button" class="apex-btn mv-btn-danger mv-act-btn" title="Eliminar ciclo" aria-label="Eliminar ciclo" (click)="confirmarAccion.set({ tipo: 'eliminar', ciclo: c })">
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                          <span>Borrar</span>
+                        </button>
+                      }
                     </div>
                   </div>
                 } @empty {
                   <p class="u-empty-cell">No hay ciclos piloto registrados para este filtro.</p>
                 }
               </div>
+              @if (ciclosPilotoFiltrados().length > 0) {
+                <div class="mv-pager">
+                  <button type="button" class="apex-btn mv-pg-btn" [disabled]="pilotoPage() <= 0" (click)="pilotoPage.set(pilotoPage() - 1)">◀ 3 anteriores</button>
+                  <strong class="mv-pg-info">{{ pilotoRangoLabel() }}</strong>
+                  <button type="button" class="apex-btn mv-pg-btn" [disabled]="pilotoPage() + 1 >= pilotoTotalPages()" (click)="pilotoPage.set(pilotoPage() + 1)">3 siguientes ▶</button>
+                </div>
+              }
             } @else if (pilotoVista() === 'crear' || pilotoVista() === 'editar') {
               <div class="mv-card-head">
                 <h3>{{ pilotoVista() === 'crear' ? 'Crear Ciclo Piloto' : 'Editar Ciclo #' + cicloForm.id }}</h3>
@@ -496,53 +531,56 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-shell, .mv-brand, .mv-body, .mv-card, .mv-fld, .mv-list, .mv-ciclo-info, .mv-ro-box, .mv-modal-card { display: flex; flex-direction: column; }
     .mv-shell { width: 100%; max-width: 960px; margin: 0 auto; padding: 12px; box-sizing: border-box; gap: 10px; height: 100dvh; overflow: hidden; }
     .mv-shell > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
-    .mv-header, .mv-head-actions, .mv-sync-bar, .mv-card-head, .mv-qr-row, .mv-ciclo-top, .mv-ciclo-actions, .mv-sub-hist, .mv-chips, .mv-order { display: flex; flex-wrap: wrap; }
-    .mv-header, .mv-sync-bar, .mv-tabs, .mv-card-head, .mv-mipe-filters { flex-shrink: 0; }
+    .mv-header, .mv-head-actions, .mv-sync-bar, .mv-card-head, .mv-qr-row, .mv-ciclo-top, .mv-sub-hist, .mv-chips, .mv-order { display: flex; flex-wrap: wrap; }
+    .mv-header, .mv-sync-bar, .mv-tabs, .mv-card-head, .mv-mipe-filters, .mv-ciclo-card { flex-shrink: 0; }
     .mv-header, .mv-sync-bar, .mv-card-head, .mv-ciclo-top, .mv-order { align-items: center; justify-content: space-between; }
     .mv-header, .mv-tabs button, .mv-pill, .mv-chip, .mv-ro-box, .mv-order { border: 1px solid var(--border-subtle); }
+    .mv-tabs button, .mv-video, .mv-qr-row input, .mv-fld input, .mv-fld select, .mv-ro-box, .mv-order { border-radius: 8px; }
+    .mv-tabs button, .mv-submit { font-weight: 700; }
+    .mv-sync-bar, .mv-mipe-filters select, .mv-mipe-filters input, .mv-ro-box, .mv-fld, .mv-order small { font-size: 12px; }
+    .mv-video, .mv-qr-row input, .mv-fld input, .mv-fld select, .mv-mipe-filters select, .mv-mipe-filters input, .mv-pill, .mv-chip, .mv-ro-box { background: var(--bg-subtle); }
     .mv-header { gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-card); }
     .mv-brand { gap: 2px; min-width: 0; strong { font-size: 15px; } }
-    .mv-sub { font-size: 11px; color: var(--text-muted); word-break: break-word; }
-    .mv-head-actions, .mv-ciclo-actions, .mv-qr-row { align-items: center; gap: 6px; }
-    .mv-sync-bar { gap: 10px; padding: 10px 12px; font-size: 12px; }
+    .mv-sub { font-size: 11px; color: var(--text-muted); }
+    .mv-head-actions, .mv-qr-row { align-items: center; gap: 6px; }
+    .mv-sync-bar { gap: 10px; padding: 10px 12px; }
     .mv-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
     .mv-tabs.cols-1 { grid-template-columns: 1fr; }
-    .mv-tabs.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mv-tabs.cols-2, .mv-form-grid, .mv-mipe-filters, .mv-ciclo-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .mv-tabs.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .mv-tabs button { background: var(--bg-card); color: var(--text-muted); border-radius: 8px; padding: 8px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; min-width: 0; line-height: 1.2; text-align: center; white-space: normal; }
+    .mv-tabs button { background: var(--bg-card); color: var(--text-muted); padding: 8px 6px; font-size: 11.5px; cursor: pointer; min-width: 0; line-height: 1.2; text-align: center; }
     .mv-tabs button.active { background: var(--btn-primary-bg, var(--tp-brand-primary)); color: var(--btn-primary-fg, #fff); border-color: var(--btn-primary-border, var(--tp-brand-primary)); }
     .mv-body { flex: 1 1 0%; min-height: 0; gap: 10px; overflow: hidden; }
-    .mv-card { gap: 12px; padding: 14px; width: 100%; flex: 1 1 0%; min-height: 0; overflow-y: auto; }
+    .mv-card { gap: 12px; padding: 14px; flex: 1 1 0%; min-height: 0; overflow-y: auto; }
     .mv-card.mv-card-fixed { overflow: hidden; }
-    .mv-card-head { gap: 8px; h3 { margin: 0; font-size: 14px; min-width: 0; overflow-wrap: anywhere; } }
-    .mv-qr-row input { flex: 1 1 140px; width: 100%; font-size: 12.5px; }
-    .mv-video { width: 100%; max-height: 220px; border-radius: 8px; background: var(--bg-subtle); object-fit: cover; }
-    .mv-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .mv-card-head { gap: 8px; h3 { margin: 0; font-size: 14px; } }
+    .mv-qr-row input { flex: 1 1 140px; font-size: 12.5px; }
+    .mv-video { max-height: 220px; object-fit: cover; }
+    .mv-form-grid, .mv-ciclo-card { gap: 10px; }
     .mv-span2, .mv-qr-inline, .mv-mipe-filters input[type="text"] { grid-column: 1 / -1; }
-    .mv-fld { gap: 4px; min-width: 0; font-size: 12px; color: var(--text-secondary); input, select { width: 100%; font-size: 13px; } }
-    .mv-qr-row input, .mv-fld input, .mv-fld select, .mv-mipe-filters select, .mv-mipe-filters input { min-width: 0; box-sizing: border-box; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-primary); }
-    .mv-qr-row input, .mv-fld input, .mv-fld select { height: 38px; padding: 0 10px; border-radius: 8px; }
-    .mv-submit { height: 42px; font-size: 13.5px; font-weight: 700; width: 100%; }
-    .mv-mipe-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; select, input { width: 100%; height: 34px; padding: 0 8px; border-radius: 7px; font-size: 12px; } }
-    .mv-list { flex: 1 1 0%; min-height: 0; overflow-y: auto; gap: 8px; padding-right: 2px; }
-    .mv-qr-inline, .mv-qr-inline input { width: 100%; }
-    .mv-ciclo-info { gap: 2px; }
-    .mv-ciclo-top { align-items: center; justify-content: space-between; gap: 8px; }
+    .mv-fld { gap: 4px; min-width: 0; color: var(--text-secondary); input, select { font-size: 13px; } }
+    .mv-qr-row input, .mv-fld input, .mv-fld select, .mv-mipe-filters select, .mv-mipe-filters input { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--border-strong); color: var(--text-primary); }
+    .mv-qr-row input, .mv-fld input, .mv-fld select { height: 38px; padding: 0 10px; }
+    .mv-submit { height: 42px; font-size: 13.5px; width: 100%; }
+    .mv-mipe-filters { gap: 6px; select, input { height: 34px; padding: 0 8px; border-radius: 7px; } }
+    .mv-list { flex: 1 1 0%; min-height: 0; overflow-y: auto; gap: 10px; }
+    .mv-ciclo-info { gap: 4px; }
+    .mv-ciclo-top { gap: 8px; strong { font-size: 16px; line-height: 1.25; } }
     .mv-btn-danger { color: var(--tp-state-crit, #dc2626); border-color: color-mix(in srgb, var(--tp-state-crit, #dc2626) 40%, transparent); }
     .mv-add-row { justify-content: flex-end; }
     .mv-sub-hist { gap: 6px; align-items: center; font-size: 11.5px; padding-top: 6px; }
-    .mv-pill, .mv-chip { padding: 2px 7px; border-radius: 999px; background: var(--bg-subtle); font-size: 11px; color: var(--text-primary); }
+    .mv-pill, .mv-chip { padding: 2px 7px; border-radius: 999px; font-size: 11px; color: var(--text-primary); }
     .mv-chips { gap: 5px; }
     .mv-chip { cursor: pointer; }
-    .mv-ro-box { gap: 2px; padding: 9px 10px; border-radius: 8px; background: var(--bg-subtle); font-size: 12px; small { color: var(--text-muted); } }
-    .mv-modal-bg, .mv-ico-btn { display: grid; place-items: center; }
-    .mv-ico-btn { width: 38px; height: 38px; padding: 0; }
-    .mv-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop, rgba(0,0,0,.45)); padding: 16px; }
-    .mv-modal-card { width: min(420px, 94vw); gap: 10px; padding: 16px; h3, p { margin: 0; } p { font-size: 12.5px; color: var(--text-secondary); } .mv-warn-txt { color: var(--tp-state-warn, #d97706); font-weight: 600; } }
-    .mv-order { gap: 10px; padding: 10px; border-radius: 8px; background: var(--bg-surface); p { margin: 2px 0; font-size: 12px; color: var(--text-muted); } small { font-size: 11px; color: var(--text-secondary); } }
-    .mv-ciclo-card { flex-direction: column; align-items: stretch; gap: 8px; }
+    .mv-ro-box { gap: 2px; padding: 9px 10px; small { color: var(--text-muted); } }
+    .mv-modal-bg { display: grid; place-items: center; position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop, rgba(0,0,0,.45)); padding: 16px; }
+    .mv-warn-txt { color: var(--tp-state-warn, #d97706); font-weight: 600; }
+    .mv-modal-card { width: min(420px, 94vw); gap: 10px; padding: 16px; h3, p { margin: 0; } p { font-size: 12.5px; color: var(--text-secondary); } }
+    .mv-order { gap: 10px; padding: 12px; background: var(--bg-surface); p { margin: 2px 0; font-size: 13px; color: var(--text-muted); } small { color: var(--text-secondary); } }
+    .mv-ciclo-card { flex-direction: column; align-items: stretch; min-height: 170px; scroll-snap-align: start; }
+    .mv-ciclo-actions { gap: 8px; }
     @media (min-width: 720px) { .mv-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (min-width: 900px) { .mv-ciclo-card { flex-direction: row; align-items: center; justify-content: space-between; } .mv-ciclo-info { flex: 1 1 auto; min-width: 0; } .mv-ciclo-actions { flex-shrink: 0; justify-content: flex-end; } }
+    @media (min-width: 900px) { .mv-ciclo-card { flex-direction: row; align-items: center; justify-content: space-between; min-height: 0; } .mv-ciclo-info { flex: 1 1 auto; min-width: 0; } .mv-ciclo-actions { display: flex; flex-wrap: wrap; flex-shrink: 0; justify-content: flex-end; } }
     @media (max-width: 460px) { .mv-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 360px) { .mv-form-grid { grid-template-columns: 1fr; } }
   `],
@@ -591,12 +629,28 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly borradoresCorte = signal<Record<number, { numero_corte: number; fecha_registro?: string; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }>>(this.readBorradores());
   readonly ordenesProgramadas = signal<any[]>([]);
 
+  readonly pilotoPage = signal(0);
+  readonly salirBloqueado = computed(() => !this.offlineQueue.online() || this.offlineQueue.pendingCount() > 0);
   readonly ciclosPilotoFiltrados = computed(() => {
     const q = this.pilotoFiltroTexto().trim().toLowerCase();
     return this.ciclosPiloto().filter((c) => {
       if (!q) return true;
       return `${c.bloque} ${c.cama} ${c.variedad} ${c.lado}`.toLowerCase().includes(q);
     });
+  });
+  readonly pilotoTotalPages = computed(() => Math.max(1, Math.ceil(this.ciclosPilotoFiltrados().length / 3)));
+  readonly ciclosPilotoPaginados = computed(() => {
+    const list = this.ciclosPilotoFiltrados();
+    const page = Math.min(this.pilotoPage(), Math.max(0, Math.ceil(list.length / 3) - 1));
+    return list.slice(page * 3, page * 3 + 3);
+  });
+  readonly pilotoRangoLabel = computed(() => {
+    const tot = this.ciclosPilotoFiltrados().length;
+    if (!tot) return '0 de 0';
+    const page = Math.min(this.pilotoPage(), Math.max(0, Math.ceil(tot / 3) - 1));
+    const a = page * 3 + 1;
+    const b = Math.min(tot, a + 2);
+    return `${a}–${b} de ${tot}`;
   });
 
   readonly cortesDisponibles = computed(() => {
@@ -992,7 +1046,19 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     if (ext) ext.accion();
   }
 
+  intentarSalir(): void {
+    if (this.salirBloqueado()) {
+      this.toast.error('Sincroniza tus capturas con internet antes de salir para no quedar bloqueado en campo');
+      return;
+    }
+    this.auth.logout();
+  }
+
   abrirCortesCiclo(c: any): void {
+    if (!c?.fecha_desbotone) {
+      this.toast.error('Registra primero el Desbotone para habilitar Cortes.');
+      return;
+    }
     this.cicloActivo.set(c);
     const saved = this.borradoresCorte()[c.id];
     const disp = this.cortesDisponibles();
