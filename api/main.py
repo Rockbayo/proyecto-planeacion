@@ -93,7 +93,7 @@ async def auth_rbac_middleware(request: Request, call_next):
     if (
         request.method == "OPTIONS"
         or not path.startswith("/api")
-        or path in ("/api/health", "/api/auth/login", "/api/brand")
+        or path in ("/api/health", "/api/auth/login", "/api/auth/login-pin", "/api/campo/movil-pin", "/api/brand")
         or (request.method == "GET" and path == "/api/parametrizacion/logo")
     ):
         return await call_next(request)
@@ -165,7 +165,7 @@ async def auth_rbac_middleware(request: Request, call_next):
                 return True
             return has_movil_parent and not has_granular_movil
 
-        if path.startswith("/api/campo/captura-movil"):
+        if path.startswith("/api/campo/captura-movil") or path.startswith("/api/campo/piloto"):
             if request.method == "GET":
                 if not (has_movil_parent or has_granular_movil):
                     return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil / Captura en Campo (APK)"})

@@ -56,6 +56,20 @@ def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
     return {"access_token": token, "token_type": "bearer", "user": user_info}
 
 
+@router.post("/api/campo/movil-pin")
+@router.post("/api/auth/login-pin")
+def post_auth_login_pin(payload: dict = Body(...), db: Session = Depends(get_db)):
+    """Autenticación ágil de campo con Usuario + PIN numérico corto (compatible con RBAC y JWT)."""
+    pin = str(payload.get("pin") or payload.get("password") or "").strip()
+    if not pin.isdigit() or len(pin) < 4:
+        raise HTTPException(status_code=400, detail="El PIN debe ser numérico (mínimo 4 dígitos).")
+    return post_auth_login({
+        "username": payload.get("username"),
+        "password": pin,
+        "canal": "apk",
+    }, db=db)
+
+
 @router.get("/api/auth/me")
 def get_auth_me(db: Session = Depends(get_db)):
     from app.core.auth import get_allowed_modules

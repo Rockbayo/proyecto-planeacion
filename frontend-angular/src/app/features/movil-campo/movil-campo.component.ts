@@ -63,51 +63,193 @@ import { ToastService } from '../../shared/toast/toast.service';
             <p class="u-empty-cell">No tienes módulos móviles habilitados. Solicita permisos en Usuarios &amp; Roles.</p>
           </section>
         } @else if (tab() === 'piloto') {
-          <section class="apex-card mv-card">
-            <div class="mv-card-head">
-              <h3>Captura de Cama Piloto (QR + Offline)</h3>
-              <button type="button" class="apex-btn" (click)="toggleCamara('qr')">
-                {{ scanningMode() === 'qr' ? 'Detener' : 'Cámara QR' }}
-              </button>
-            </div>
-            <div class="mv-qr-row">
-              <input
-                type="text"
-                placeholder="QR: terraplan://cama?b=01&n=01&l=A&c=001&v=..."
-                [(ngModel)]="qrInput"
-                (keyup.enter)="aplicarQr()" />
-              <button type="button" class="apex-btn" (click)="aplicarQr()">Aplicar</button>
-            </div>
-            @if (scanningMode()) {
-              <video #camVideo autoplay playsinline muted class="mv-video"></video>
+          <section class="apex-card mv-card mv-card-fixed">
+            @if (pilotoVista() === 'lista') {
+              <div class="mv-card-head">
+                <h3>Camas Piloto ({{ ciclosPilotoFiltrados().length }})</h3>
+                <div class="mv-head-actions">
+                  <button type="button" class="apex-btn" (click)="toggleCamara('qr')">
+                    {{ scanningMode() === 'qr' ? 'Detener' : 'QR' }}
+                  </button>
+                  <button type="button" class="apex-btn primary" (click)="abrirCrearCiclo()">+ Nuevo</button>
+                </div>
+              </div>
+              <div class="mv-mipe-filters">
+                <input
+                  type="text"
+                  aria-label="Buscar ciclo piloto"
+                  placeholder="Buscar Bloque, Cama o Variedad..."
+                  [ngModel]="pilotoFiltroTexto()"
+                  (ngModelChange)="pilotoFiltroTexto.set($event)" />
+                <select aria-label="Estado ciclos" [ngModel]="pilotoFiltroEstado()" (ngModelChange)="cambiarEstadoPiloto($event)">
+                  <option value="Activo">Activos</option>
+                  <option value="Terminado">Terminados</option>
+                  <option value="Todos">Todos</option>
+                </select>
+                <div class="mv-qr-inline">
+                  <input
+                    type="text"
+                    placeholder="QR: terraplan://cama?b=..."
+                    [(ngModel)]="qrInput"
+                    (keyup.enter)="aplicarQr()" />
+                </div>
+              </div>
+              @if (scanningMode()) {
+                <video #camVideo autoplay playsinline muted class="mv-video"></video>
+              }
+              <div class="mv-list">
+                @for (c of ciclosPilotoFiltrados(); track c.id) {
+                  <div class="mv-order mv-ciclo-card">
+                    <div class="mv-ciclo-info">
+                      <div class="mv-ciclo-top">
+                        <strong>B{{ c.bloque }} · C{{ c.cama }} · Lado {{ c.lado }} — {{ c.variedad }}</strong>
+                        <app-status-badge [label]="c.estado" [status]="c.estado === 'Activo' ? 'optimal' : 'neutral'" />
+                      </div>
+                      <p>Siembra: {{ c.fecha_siembra }} · {{ fmtInt(c.numero_plantas) }} pl · Dens: {{ c.densidad_siembra }}</p>
+                      <small>
+                        Desb: {{ c.fecha_desbotone || '—' }} · Ini: {{ c.fecha_inicio_produccion || '—' }}
+                        · Último corte: <b>{{ c.ultimo_corte > 0 ? ('C' + c.ultimo_corte) : '—' }}</b> ({{ fmtInt(c.total_cortado) }} tallos)
+                      </small>
+                    </div>
+                    <div class="mv-ciclo-actions">
+                      <button type="button" class="apex-btn primary" (click)="abrirCortesCiclo(c)">Cortes</button>
+                      <button type="button" class="apex-btn" (click)="abrirPerdidasCiclo(c)">Pérdidas</button>
+                      <button type="button" class="apex-btn" (click)="abrirEditarCiclo(c)">Editar</button>
+                      @if (c.estado === 'Activo') {
+                        <button type="button" class="apex-btn" (click)="confirmarAccion.set({ tipo: 'finalizar', ciclo: c })">Finalizar</button>
+                      }
+                      <button type="button" class="apex-btn mv-btn-danger" (click)="confirmarAccion.set({ tipo: 'eliminar', ciclo: c })">Eliminar</button>
+                    </div>
+                  </div>
+                } @empty {
+                  <p class="u-empty-cell">No hay ciclos piloto registrados para este filtro.</p>
+                }
+              </div>
+            } @else if (pilotoVista() === 'crear' || pilotoVista() === 'editar') {
+              <div class="mv-card-head">
+                <h3>{{ pilotoVista() === 'crear' ? 'Crear Ciclo Piloto' : 'Editar Ciclo #' + cicloForm.id }}</h3>
+                <button type="button" class="apex-btn" (click)="pilotoVista.set('lista')">Volver</button>
+              </div>
+              <div class="mv-list">
+                <div class="mv-form-grid">
+                  @if (pilotoVista() === 'crear') {
+                    <label class="mv-fld">
+                      <span>Producto</span>
+                      <select [(ngModel)]="cicloForm.producto">
+                        @for (p of productos(); track p) { <option [value]="p">{{ p }}</option> }
+                      </select>
+                    </label>
+                  }
+                  <label class="mv-fld">
+                    <span>Bloque *</span>
+                    <select [(ngModel)]="cicloForm.bloque">
+                      @for (b of bloques(); track b) { <option [value]="b">{{ b }}</option> }
+                    </select>
+                  </label>
+                  <label class="mv-fld"><span>Cama *</span><input type="number" min="1" [(ngModel)]="cicloForm.cama" /></label>
+                  <label class="mv-fld">
+                    <span>Lado *</span>
+                    <select [(ngModel)]="cicloForm.lado">
+                      <option value="A">A</option>
+                      <option value="B">B</option>
+                    </select>
+                  </label>
+                  <label class="mv-fld mv-span2">
+                    <span>Variedad *</span>
+                    <input type="text" list="mv-vars" [(ngModel)]="cicloForm.variedad" placeholder="Variedad" />
+                  </label>
+                  <label class="mv-fld"><span>Fecha Siembra *</span><input type="date" [(ngModel)]="cicloForm.fecha_siembra" /></label>
+                  <label class="mv-fld"><span>Núm. Plantas *</span><input type="number" min="1" [(ngModel)]="cicloForm.numero_plantas" /></label>
+                  <label class="mv-fld"><span>Densidad *</span><input type="number" min="1" step="0.5" [(ngModel)]="cicloForm.densidad_siembra" /></label>
+                  @if (pilotoVista() === 'editar') {
+                    <label class="mv-fld"><span>Fecha Desbotone</span><input type="date" [(ngModel)]="cicloForm.fecha_desbotone" /></label>
+                    <label class="mv-fld"><span>Fecha Inicio Prod.</span><input type="date" [(ngModel)]="cicloForm.fecha_inicio_produccion" /></label>
+                  }
+                </div>
+                <button type="button" class="apex-btn primary mv-submit" [disabled]="saving()" (click)="guardarCicloPiloto()">
+                  {{ saving() ? 'Guardando...' : (pilotoVista() === 'crear' ? 'Crear Ciclo Piloto' : 'Guardar Cambios') }}
+                </button>
+              </div>
+            } @else if (pilotoVista() === 'cortes') {
+              @if (cicloActivo(); as ca) {
+              <div class="mv-card-head">
+                <div>
+                  <h3>Registro de Cortes · B{{ ca.bloque }}-C{{ ca.cama }}-{{ ca.lado }}</h3>
+                  <small class="mv-sub">{{ ca.variedad }} · Último Corte: <b>{{ ca.ultimo_corte > 0 ? ('Corte ' + ca.ultimo_corte) : 'Ninguno' }}</b></small>
+                </div>
+                <button type="button" class="apex-btn" (click)="pilotoVista.set('lista')">Volver</button>
+              </div>
+              <div class="mv-list">
+                <div class="mv-form-grid">
+                  <label class="mv-fld">
+                    <span>Núm. Corte (1–15)</span>
+                    <select [(ngModel)]="corteNumero" [disabled]="colConteosCama().length > 0">
+                      @for (n of cortesDisponibles(); track n) { <option [value]="n">Corte {{ n }}</option> }
+                    </select>
+                  </label>
+                  <label class="mv-fld"><span>Baldes</span><input type="number" min="1" [(ngModel)]="conteoInput.valdes" /></label>
+                  <label class="mv-fld"><span>Ramos / Balde</span><input type="number" min="1" [(ngModel)]="conteoInput.ramos" /></label>
+                  <label class="mv-fld"><span>Tallos / Ramo</span><input type="number" min="1" [(ngModel)]="conteoInput.tallos" /></label>
+                  <div class="mv-fld mv-add-row">
+                    <span>&nbsp;</span>
+                    <button type="button" class="apex-btn primary" (click)="agregarConteoCorte()">+ Agregar Conteo</button>
+                  </div>
+                </div>
+                @for (row of colConteosCama(); track $index) {
+                  <div class="mv-order">
+                    <span>{{ row.valdes }} baldes × {{ row.ramos }} ramos × {{ row.tallos }} tallos = <b>{{ fmtInt(row.subtotal) }}</b></span>
+                    <button type="button" class="apex-btn mv-btn-danger" (click)="quitarConteoCorte($index)">Quitar</button>
+                  </div>
+                }
+                @if (totalConteos() > 0) {
+                  <button type="button" class="apex-btn primary mv-submit" [disabled]="saving()" (click)="guardarCorteCiclo()">
+                    Guardar Corte {{ corteNumero }} ({{ fmtInt(totalConteos()) }} tallos)
+                  </button>
+                }
+                @if (ca.cortes?.length) {
+                  <div class="mv-sub-hist">
+                    <strong>Cortes guardados:</strong>
+                    @for (ct of ca.cortes; track ct.numero_corte) {
+                      <span class="mv-pill">C{{ ct.numero_corte }}: {{ fmtInt(ct.tallos_comerciales) }}</span>
+                    }
+                  </div>
+                }
+              </div>
+              }
+            } @else if (pilotoVista() === 'perdidas') {
+              @if (cicloActivo(); as ca) {
+              <div class="mv-card-head">
+                <div>
+                  <h3>Pérdidas por Causa · B{{ ca.bloque }}-C{{ ca.cama }}-{{ ca.lado }}</h3>
+                  <small class="mv-sub">{{ ca.variedad }} · Total perdido: <b>{{ fmtInt(ca.total_perdido) }}</b></small>
+                </div>
+                <button type="button" class="apex-btn" (click)="pilotoVista.set('lista')">Volver</button>
+              </div>
+              <div class="mv-list">
+                <div class="mv-form-grid">
+                  <label class="mv-fld mv-span2">
+                    <span>Causal Oficial *</span>
+                    <select [(ngModel)]="perdidaForm.causal">
+                      @for (cs of causales(); track cs) { <option [value]="cs">{{ cs }}</option> }
+                    </select>
+                  </label>
+                  <label class="mv-fld"><span>Tallos perdidos *</span><input type="number" min="1" [(ngModel)]="perdidaForm.cantidad" /></label>
+                  <div class="mv-fld mv-add-row">
+                    <span>&nbsp;</span>
+                    <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarPerdidaCiclo()">+ Registrar Pérdida</button>
+                  </div>
+                </div>
+                @for (p of ca.perdidas || []; track p.causal) {
+                  <div class="mv-order">
+                    <span><strong>{{ p.causal }}</strong> · {{ fmtInt(p.tallos_perdidos) }} tallos</span>
+                    <button type="button" class="apex-btn mv-btn-danger" (click)="eliminarPerdidaCiclo(p.causal)">Eliminar</button>
+                  </div>
+                } @empty {
+                  <p class="u-empty-cell">Sin pérdidas registradas en este ciclo.</p>
+                }
+              </div>
+              }
             }
-            <div class="mv-form-grid">
-              <label class="mv-fld"><span>Fecha</span><input type="date" [(ngModel)]="pilotoForm.fecha" /></label>
-              <label class="mv-fld">
-                <span>Bloque</span>
-                <select [(ngModel)]="pilotoForm.bloque">
-                  @for (b of bloques(); track b) { <option [value]="b">{{ b }}</option> }
-                </select>
-              </label>
-              <label class="mv-fld"><span>Nave</span><input type="text" [(ngModel)]="pilotoForm.nave" placeholder="01" /></label>
-              <label class="mv-fld">
-                <span>Lado</span>
-                <select [(ngModel)]="pilotoForm.lado">
-                  <option value="A">A</option>
-                  <option value="B">B</option>
-                </select>
-              </label>
-              <label class="mv-fld"><span>Cama</span><input type="text" [(ngModel)]="pilotoForm.cama" placeholder="001" /></label>
-              <label class="mv-fld">
-                <span>Variedad</span>
-                <input type="text" list="mv-vars" [(ngModel)]="pilotoForm.variedad" placeholder="Variedad" />
-              </label>
-              <label class="mv-fld"><span>Tallos / Botones</span><input type="number" min="0" [(ngModel)]="pilotoForm.tallos_cosechados" /></label>
-              <label class="mv-fld"><span>Descarte</span><input type="number" min="0" [(ngModel)]="pilotoForm.tallos_descarte" /></label>
-            </div>
-            <button type="button" class="apex-btn primary mv-submit" [disabled]="saving()" (click)="guardarPiloto()">
-              {{ saving() ? 'Guardando...' : (offlineQueue.online() ? 'Guardar Cama Piloto' : 'Encolar Offline') }}
-            </button>
           </section>
         } @else if (tab() === 'mipe') {
           <section class="apex-card mv-card mv-card-fixed">
@@ -232,6 +374,25 @@ import { ToastService } from '../../shared/toast/toast.service';
       <datalist id="mv-vars">
         @for (v of variedades(); track v) { <option [value]="v"></option> }
       </datalist>
+
+      @if (confirmarAccion(); as conf) {
+        <div class="mv-modal-bg" (click)="confirmarAccion.set(null)">
+          <div class="apex-card mv-modal-card" (click)="$event.stopPropagation()">
+            <h3>{{ conf.tipo === 'finalizar' ? 'Finalizar Ciclo Piloto' : 'Eliminar Ciclo en Cascada' }}</h3>
+            <p>
+              {{ conf.tipo === 'finalizar'
+                ? '¿Marcar como Terminado el ciclo B' + conf.ciclo.bloque + '-C' + conf.ciclo.cama + ' (' + conf.ciclo.variedad + ') e integrarlo a Curvas Históricas?'
+                : '¿Eliminar el ciclo B' + conf.ciclo.bloque + '-C' + conf.ciclo.cama + ' junto con todos sus cortes y pérdidas?' }}
+            </p>
+            <div class="mv-head-actions" style="justify-content: flex-end;">
+              <button type="button" class="apex-btn" (click)="confirmarAccion.set(null)">Cancelar</button>
+              <button type="button" class="apex-btn" [class.primary]="conf.tipo === 'finalizar'" [class.mv-btn-danger]="conf.tipo === 'eliminar'" [disabled]="saving()" (click)="ejecutarConfirmacionCiclo()">
+                Confirmar
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -284,6 +445,17 @@ import { ToastService } from '../../shared/toast/toast.service';
       input[type="text"] { grid-column: 1 / -1; }
     }
     .mv-list { flex: 1 1 0%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+    .mv-qr-inline input { width: 100%; }
+    .mv-ciclo-card { flex-direction: column; align-items: stretch; gap: 8px; }
+    .mv-ciclo-info { display: flex; flex-direction: column; gap: 2px; }
+    .mv-ciclo-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .mv-ciclo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mv-btn-danger { color: var(--tp-state-crit, #dc2626); border-color: color-mix(in srgb, var(--tp-state-crit, #dc2626) 40%, transparent); }
+    .mv-add-row { justify-content: flex-end; }
+    .mv-sub-hist { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11.5px; padding-top: 6px; }
+    .mv-pill { padding: 2px 7px; border-radius: 999px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); font-size: 11px; }
+    .mv-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop, rgba(0,0,0,0.45)); display: grid; place-items: center; padding: 16px; }
+    .mv-modal-card { width: min(420px, 94vw); display: flex; flex-direction: column; gap: 10px; padding: 16px; h3, p { margin: 0; } p { font-size: 12.5px; color: var(--text-secondary); } }
     .mv-order {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       padding: 10px; border-radius: 8px; border: 1px solid var(--border-subtle); background: var(--bg-surface);
@@ -328,7 +500,56 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly scanningMode = signal<'qr' | 'barcode' | null>(null);
   readonly bloques = signal<string[]>(['01']);
   readonly variedades = signal<string[]>([]);
+  readonly productos = signal<string[]>(['Pompón']);
+  readonly causales = signal<string[]>([]);
+  readonly ciclosPiloto = signal<any[]>([]);
+  readonly pilotoVista = signal<'lista' | 'crear' | 'editar' | 'cortes' | 'perdidas'>('lista');
+  readonly pilotoFiltroTexto = signal('');
+  readonly pilotoFiltroEstado = signal<'Activo' | 'Terminado' | 'Todos'>('Activo');
+  readonly cicloActivo = signal<any | null>(null);
+  readonly confirmarAccion = signal<{ tipo: 'finalizar' | 'eliminar'; ciclo: any } | null>(null);
+  readonly colConteosCama = signal<{ valdes: number; ramos: number; tallos: number; subtotal: number }[]>([]);
   readonly ordenesProgramadas = signal<any[]>([]);
+
+  readonly ciclosPilotoFiltrados = computed(() => {
+    const q = this.pilotoFiltroTexto().trim().toLowerCase();
+    return this.ciclosPiloto().filter((c) => {
+      if (!q) return true;
+      return `${c.bloque} ${c.cama} ${c.variedad} ${c.lado}`.toLowerCase().includes(q);
+    });
+  });
+
+  readonly cortesDisponibles = computed(() => {
+    const ca = this.cicloActivo();
+    const usados = new Set<number>((ca?.cortes || []).map((ct: any) => Number(ct.numero_corte)));
+    const out: number[] = [];
+    for (let i = 1; i <= 15; i++) {
+      if (!usados.has(i)) out.push(i);
+    }
+    return out;
+  });
+
+  readonly totalConteos = computed(() =>
+    this.colConteosCama().reduce((acc, r) => acc + Number(r.subtotal || 0), 0),
+  );
+
+  cicloForm = {
+    id: 0,
+    producto: 'Pompón',
+    bloque: '01',
+    cama: 1,
+    lado: 'A',
+    variedad: '',
+    fecha_siembra: new Date().toISOString().slice(0, 10),
+    numero_plantas: 1000,
+    densidad_siembra: 87,
+    fecha_desbotone: '',
+    fecha_inicio_produccion: '',
+  };
+
+  corteNumero = 1;
+  conteoInput = { valdes: 1, ramos: 10, tallos: 10 };
+  perdidaForm = { causal: '', cantidad: 10 };
   readonly mipeFiltroBloque = signal('');
   readonly mipeFiltroFecha = signal('');
   readonly mipeFiltroTexto = signal('');
@@ -443,10 +664,14 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     if (cached.bloques.length) this.bloques.set(cached.bloques);
     if (cached.variedades.length) this.variedades.set(cached.variedades);
     if (cached.ordenesMipe.length) this.ordenesProgramadas.set(cached.ordenesMipe);
+    if (cached.pilotoCiclos?.length) this.ciclosPiloto.set(cached.pilotoCiclos);
+    if (cached.causales?.length) this.causales.set(cached.causales);
+    if (cached.productos?.length) this.productos.set(cached.productos);
     const first = this.allowedTabs()[0]?.id;
     if (first) {
       this.tab.set(first);
       if (first === 'mipe') this.cargarMipe();
+      if (first === 'piloto') this.cargarCiclosPiloto();
     }
     this.cargarCatalogos();
   }
@@ -462,12 +687,257 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
           this.alertaForm.bloque = r.bloques[0];
         }
         if (r?.variedades?.length) this.variedades.set(r.variedades);
+        if (r?.causales?.length) {
+          this.causales.set(r.causales);
+          if (!this.perdidaForm.causal) this.perdidaForm.causal = r.causales[0];
+        }
         this.offlineQueue.saveCatalogCache({
           bloques: r?.bloques || this.bloques(),
           variedades: r?.variedades || this.variedades(),
+          causales: r?.causales || this.causales(),
         });
       },
       error: () => {},
+    });
+    this.cargarCiclosPiloto();
+  }
+
+  cargarCiclosPiloto(): void {
+    if (!this.offlineQueue.online()) return;
+    this.api.getPilotoCiclos(this.pilotoFiltroEstado()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => {
+        if (r?.ciclos) {
+          this.ciclosPiloto.set(r.ciclos);
+          if (this.cicloActivo()) {
+            const updated = r.ciclos.find((x: any) => x.id === this.cicloActivo().id);
+            if (updated) this.cicloActivo.set(updated);
+          }
+        }
+        if (r?.productos?.length) this.productos.set(r.productos);
+        if (r?.causales?.length) {
+          this.causales.set(r.causales);
+          if (!this.perdidaForm.causal) this.perdidaForm.causal = r.causales[0];
+        }
+        this.offlineQueue.saveCatalogCache({
+          pilotoCiclos: r?.ciclos || this.ciclosPiloto(),
+          productos: r?.productos || this.productos(),
+          causales: r?.causales || this.causales(),
+        });
+      },
+      error: () => {},
+    });
+  }
+
+  cambiarEstadoPiloto(est: 'Activo' | 'Terminado' | 'Todos'): void {
+    this.pilotoFiltroEstado.set(est);
+    this.cargarCiclosPiloto();
+  }
+
+  abrirCrearCiclo(): void {
+    this.cicloForm = {
+      id: 0,
+      producto: this.productos()[0] || 'Pompón',
+      bloque: this.bloques()[0] || '01',
+      cama: 1,
+      lado: 'A',
+      variedad: '',
+      fecha_siembra: new Date().toISOString().slice(0, 10),
+      numero_plantas: 1000,
+      densidad_siembra: 87,
+      fecha_desbotone: '',
+      fecha_inicio_produccion: '',
+    };
+    this.pilotoVista.set('crear');
+  }
+
+  abrirEditarCiclo(c: any): void {
+    this.cicloForm = {
+      id: c.id,
+      producto: this.productos()[0] || 'Pompón',
+      bloque: c.bloque,
+      cama: Number(c.cama) || 1,
+      lado: c.lado || 'A',
+      variedad: c.variedad || '',
+      fecha_siembra: c.fecha_siembra || new Date().toISOString().slice(0, 10),
+      numero_plantas: Number(c.numero_plantas) || 1000,
+      densidad_siembra: Number(c.densidad_siembra) || 87,
+      fecha_desbotone: c.fecha_desbotone || '',
+      fecha_inicio_produccion: c.fecha_inicio_produccion || '',
+    };
+    this.pilotoVista.set('editar');
+  }
+
+  abrirCortesCiclo(c: any): void {
+    this.cicloActivo.set(c);
+    this.colConteosCama.set([]);
+    const disp = this.cortesDisponibles();
+    this.corteNumero = disp[0] || 1;
+    this.pilotoVista.set('cortes');
+  }
+
+  abrirPerdidasCiclo(c: any): void {
+    this.cicloActivo.set(c);
+    if (!this.perdidaForm.causal && this.causales().length) {
+      this.perdidaForm.causal = this.causales()[0];
+    }
+    this.pilotoVista.set('perdidas');
+  }
+
+  guardarCicloPiloto(): void {
+    if (!this.cicloForm.variedad.trim() || !this.cicloForm.cama || !this.cicloForm.numero_plantas) {
+      this.toast.error('Completa Bloque, Cama, Variedad y Plantas');
+      return;
+    }
+    const isCreate = this.pilotoVista() === 'crear';
+    const payload: Record<string, any> = { ...this.cicloForm };
+    if (!this.offlineQueue.online()) {
+      if (isCreate) {
+        this.offlineQueue.enqueue(payload, 'piloto_ciclo_crear');
+      } else {
+        this.offlineQueue.enqueue({ ...payload, ciclo_id: this.cicloForm.id }, 'piloto_ciclo_editar');
+      }
+      this.toast.success('Sin red: ciclo piloto encolado offline.');
+      this.pilotoVista.set('lista');
+      return;
+    }
+    this.saving.set(true);
+    const req$ = isCreate
+      ? this.api.crearPilotoCiclo(payload)
+      : this.api.editarPilotoCiclo(this.cicloForm.id, payload);
+    req$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.toast.success(isCreate ? 'Ciclo piloto creado' : 'Ciclo piloto actualizado');
+        this.pilotoVista.set('lista');
+        this.cargarCiclosPiloto();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast.error(err?.error?.detail || 'No se pudo guardar el ciclo');
+      },
+    });
+  }
+
+  ejecutarConfirmacionCiclo(): void {
+    const conf = this.confirmarAccion();
+    if (!conf) return;
+    const id = Number(conf.ciclo.id);
+    if (conf.tipo === 'finalizar' && !this.offlineQueue.online()) {
+      this.offlineQueue.enqueue({ ciclo_id: id }, 'piloto_ciclo_finalizar');
+      this.confirmarAccion.set(null);
+      this.toast.success('Sin red: finalización encolada offline.');
+      return;
+    }
+    this.saving.set(true);
+    const req$ = conf.tipo === 'finalizar'
+      ? this.api.finalizarPilotoCiclo(id)
+      : this.api.eliminarPilotoCiclo(id);
+    req$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.confirmarAccion.set(null);
+        this.toast.success(conf.tipo === 'finalizar' ? 'Ciclo finalizado e integrado a curvas' : 'Ciclo eliminado en cascada');
+        this.cargarCiclosPiloto();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast.error(err?.error?.detail || 'Error al procesar acción');
+      },
+    });
+  }
+
+  agregarConteoCorte(): void {
+    const v = Math.max(0, Number(this.conteoInput.valdes) || 0);
+    const r = Math.max(0, Number(this.conteoInput.ramos) || 0);
+    const t = Math.max(0, Number(this.conteoInput.tallos) || 0);
+    if (v <= 0 || r <= 0 || t <= 0) {
+      this.toast.error('Baldes, ramos y tallos deben ser mayores a 0');
+      return;
+    }
+    this.colConteosCama.update(arr => [...arr, { valdes: v, ramos: r, tallos: t, subtotal: v * r * t }]);
+  }
+
+  quitarConteoCorte(idx: number): void {
+    this.colConteosCama.update(arr => arr.filter((_, i) => i !== idx));
+  }
+
+  guardarCorteCiclo(): void {
+    const ca = this.cicloActivo();
+    if (!ca || this.totalConteos() <= 0) return;
+    const payload = {
+      ciclo_id: ca.id,
+      numero_corte: Number(this.corteNumero),
+      conteos: this.colConteosCama(),
+      total_corte: this.totalConteos(),
+    };
+    if (!this.offlineQueue.online()) {
+      this.offlineQueue.enqueue(payload, 'piloto_corte');
+      this.colConteosCama.set([]);
+      this.toast.success('Sin red: corte encolado offline.');
+      this.pilotoVista.set('lista');
+      return;
+    }
+    this.saving.set(true);
+    this.api.registrarPilotoCorte(ca.id, payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => {
+        this.saving.set(false);
+        this.colConteosCama.set([]);
+        if (r?.ciclo) this.cicloActivo.set(r.ciclo);
+        this.toast.success(`Corte ${this.corteNumero} guardado`);
+        const disp = this.cortesDisponibles();
+        this.corteNumero = disp[0] || 1;
+        this.cargarCiclosPiloto();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast.error(err?.error?.detail || 'No se pudo guardar el corte');
+      },
+    });
+  }
+
+  guardarPerdidaCiclo(): void {
+    const ca = this.cicloActivo();
+    if (!ca || !this.perdidaForm.causal || (Number(this.perdidaForm.cantidad) || 0) <= 0) {
+      this.toast.error('Selecciona causa y cantidad (> 0)');
+      return;
+    }
+    const payload = {
+      ciclo_id: ca.id,
+      causal: this.perdidaForm.causal,
+      cantidad: Number(this.perdidaForm.cantidad),
+    };
+    if (!this.offlineQueue.online()) {
+      this.offlineQueue.enqueue(payload, 'piloto_perdida');
+      this.toast.success('Sin red: pérdida encolada offline.');
+      return;
+    }
+    this.saving.set(true);
+    this.api.registrarPilotoPerdida(ca.id, payload).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => {
+        this.saving.set(false);
+        if (r?.ciclo) this.cicloActivo.set(r.ciclo);
+        this.toast.success('Pérdida registrada');
+        this.cargarCiclosPiloto();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast.error(err?.error?.detail || 'No se pudo registrar pérdida');
+      },
+    });
+  }
+
+  eliminarPerdidaCiclo(causal: string): void {
+    const ca = this.cicloActivo();
+    if (!ca) return;
+    this.saving.set(true);
+    this.api.eliminarPilotoPerdida(ca.id, causal).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (r) => {
+        this.saving.set(false);
+        if (r?.ciclo) this.cicloActivo.set(r.ciclo);
+        this.toast.success('Pérdida eliminada');
+        this.cargarCiclosPiloto();
+      },
+      error: () => this.saving.set(false),
     });
   }
 
@@ -527,11 +997,26 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       return;
     }
     this.qrInput = '';
-    if (parsed.bloque) this.pilotoForm.bloque = parsed.bloque;
+    if (parsed.bloque) {
+      this.pilotoForm.bloque = parsed.bloque;
+      this.cicloForm.bloque = parsed.bloque;
+    }
     if (parsed.nave) this.pilotoForm.nave = parsed.nave;
-    if (parsed.lado) this.pilotoForm.lado = parsed.lado;
-    if (parsed.cama) this.pilotoForm.cama = parsed.cama;
-    if (parsed.variedad) this.pilotoForm.variedad = parsed.variedad;
+    if (parsed.lado) {
+      this.pilotoForm.lado = parsed.lado;
+      this.cicloForm.lado = parsed.lado;
+    }
+    if (parsed.cama) {
+      this.pilotoForm.cama = parsed.cama;
+      this.cicloForm.cama = Number(parsed.cama) || 1;
+    }
+    if (parsed.variedad) {
+      this.pilotoForm.variedad = parsed.variedad;
+      this.cicloForm.variedad = parsed.variedad;
+    }
+    if (this.pilotoVista() === 'lista' && parsed.cama) {
+      this.pilotoFiltroTexto.set(`${parsed.cama}`);
+    }
     this.toast.success('Cama piloto autocompletada desde QR');
   }
 

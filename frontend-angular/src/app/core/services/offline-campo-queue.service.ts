@@ -2,7 +2,16 @@ import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SopApiService } from './sop-api.service';
 
-export type OfflineQueueKind = 'piloto' | 'poscosecha' | 'alerta' | 'mipe_aplicada';
+export type OfflineQueueKind =
+  | 'piloto'
+  | 'poscosecha'
+  | 'alerta'
+  | 'mipe_aplicada'
+  | 'piloto_ciclo_crear'
+  | 'piloto_ciclo_editar'
+  | 'piloto_ciclo_finalizar'
+  | 'piloto_corte'
+  | 'piloto_perdida';
 
 export interface OfflineCapturaItem {
   localId: string;
@@ -24,6 +33,9 @@ export interface OfflineCatalogCache {
   bloques: string[];
   variedades: string[];
   ordenesMipe: any[];
+  pilotoCiclos?: any[];
+  causales?: string[];
+  productos?: string[];
 }
 
 const STORAGE_KEY = 'terraplan_offline_campo_queue_v1';
@@ -107,6 +119,16 @@ export class OfflineCampoQueueService implements OnDestroy {
           await firstValueFrom(this.api.registrarMipeMonitoreo(item.payload));
         } else if (k === 'mipe_aplicada') {
           await firstValueFrom(this.api.actualizarEstadoMipe(Number(item.payload['id']), 'APLICADA'));
+        } else if (k === 'piloto_ciclo_crear') {
+          await firstValueFrom(this.api.crearPilotoCiclo(item.payload));
+        } else if (k === 'piloto_ciclo_editar') {
+          await firstValueFrom(this.api.editarPilotoCiclo(Number(item.payload['ciclo_id']), item.payload));
+        } else if (k === 'piloto_ciclo_finalizar') {
+          await firstValueFrom(this.api.finalizarPilotoCiclo(Number(item.payload['ciclo_id'])));
+        } else if (k === 'piloto_corte') {
+          await firstValueFrom(this.api.registrarPilotoCorte(Number(item.payload['ciclo_id']), item.payload));
+        } else if (k === 'piloto_perdida') {
+          await firstValueFrom(this.api.registrarPilotoPerdida(Number(item.payload['ciclo_id']), item.payload));
         } else {
           await firstValueFrom(this.api.registrarCapturaMovil(item.payload));
         }
