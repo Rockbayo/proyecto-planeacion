@@ -386,7 +386,7 @@ Traer desde `origin/staging/terraplan` (`5021462..3670c98`) toda la lógica func
 
 ## `[FD-OFE-01]` Habilitar proyección de oferta continua (`perenne`) en `generar_forecast_3_tramos` (`mva_service.py`) para `FD` (`Alstroemeria`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulo:** Backend S&OP (`app/services/mva_service.py`, consumido por `/balance-sop`, `/dashboard-sop` y `/cluster-regional`).
 
