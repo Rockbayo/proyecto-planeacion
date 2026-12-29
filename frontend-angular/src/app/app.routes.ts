@@ -27,7 +27,7 @@ export const routes: Routes = [
       {
         path: 'cluster-regional',
         canActivate: [authGuard],
-        data: { module: 'Inicio / Dashboard S&OP' },
+        data: { module: 'Vista Regional' },
         loadComponent: () => import('./features/cluster-regional/cluster-regional.component').then(m => m.ClusterRegionalComponent),
       },
       {
@@ -45,7 +45,7 @@ export const routes: Routes = [
       {
         path: 'simulador-whatif',
         canActivate: [authGuard],
-        data: { module: 'Balance de Oferta y Demanda S&OP' },
+        data: { module: 'Simulador de Escenarios' },
         loadComponent: () => import('./features/simulador-whatif/simulador-whatif.component').then(m => m.SimuladorWhatIfComponent),
       },
       {
@@ -63,13 +63,13 @@ export const routes: Routes = [
       {
         path: 'mipe',
         canActivate: [authGuard],
-        data: { module: 'Capacidad y Ocupación' },
+        data: { module: 'Aspersión & MIPE' },
         loadComponent: () => import('./features/campo-suite/campo-suite.component').then(m => m.CampoSuiteComponent),
       },
       {
         path: 'mano-obra',
         canActivate: [authGuard],
-        data: { module: 'Capacidad y Ocupación' },
+        data: { module: 'Mano de Obra (MO)' },
         loadComponent: () => import('./features/mano-obra/mano-obra.component').then(m => m.ManoObraComponent),
       },
       { path: 'campo', redirectTo: 'mipe', pathMatch: 'full' },
@@ -77,7 +77,7 @@ export const routes: Routes = [
       {
         path: 'plano-poscosecha',
         canActivate: [authGuard],
-        data: { module: 'Capacidad y Ocupación' },
+        data: { module: 'Siembras & Poscosecha' },
         loadComponent: () => import('./features/plano-poscosecha/plano-poscosecha.component').then(m => m.PlanoPoscosechaComponent),
       },
       {
@@ -119,7 +119,7 @@ export const routes: Routes = [
       {
         path: 'onboarding',
         canActivate: [authGuard],
-        data: { module: 'Parametrización y Gobernanza' },
+        data: { module: 'Alta de Nueva Finca' },
         loadComponent: () => import('./features/onboarding/onboarding-wizard.component').then(m => m.OnboardingWizardComponent),
       },
       {

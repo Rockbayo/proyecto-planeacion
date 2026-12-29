@@ -185,90 +185,6 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
         <div class="apex-card foco-card">
           <div class="yoy-head">
             <div>
-              <h3 class="card-title">Plano de Camas Piloto (Bloques &ge; 90% Sembrados)</h3>
-              <p class="card-sub u-mb-0">
-                @if (planoPiloto(); as pl) {
-                  <span>{{ fmtSem(pl.semana_iso) }} · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }} (&times;2 Top 5 WAPE, &times;1 resto) · <strong>{{ pl.total_camas }} camas</strong> en {{ pl.bloques }} bloque(s) [{{ (pl.bloques_aptos || []).join(', ') }}]</span>
-                } @else {
-                  <span>Selecciona aleatoriamente camas piloto en bloques &ge; 90% sembrados</span>
-                }
-              </p>
-            </div>
-            <div class="yoy-tools" style="flex-wrap: wrap;">
-              <select class="apex-select" [value]="planoBloque()" (change)="setPlanoBloque($event)">
-                <option value="">Todos los bloques (&ge;90%)</option>
-                @for (b of (planoPiloto()?.bloques_aptos || []); track b) {
-                  <option [value]="b">Bloque {{ b }}</option>
-                }
-              </select>
-              <label class="plano-chk">
-                <input type="checkbox" [checked]="planoVig()" (change)="togglePlanoVig($event)" />
-                <span>Incluir Vigilancia</span>
-              </label>
-              <label class="plano-chk">
-                <input type="checkbox" [checked]="planoEst()" (change)="togglePlanoEst($event)" />
-                <span>Incluir Estables</span>
-              </label>
-              <button type="button" class="apex-btn" (click)="resortearPlano()">Re-sortear</button>
-              <button type="button" class="apex-btn primary" [disabled]="!planoPiloto()?.items?.length" (click)="planoPreview.set(true)">Previsualizar</button>
-            </div>
-          </div>
-          @if (planoPiloto()?.items?.length) {
-            <div class="apex-table-wrap foco-scroll">
-              <table class="apex-table foco-tbl">
-                <thead>
-                  <tr>
-                    <th>Bloque</th>
-                    <th>Nave</th>
-                    <th>Lado</th>
-                    <th>Cama</th>
-                    <th>Variedad</th>
-                    <th>Flor</th>
-                    <th>F. Siembra</th>
-                    <th>Corte Est.</th>
-                    <th class="num">Plantas</th>
-                    <th class="num">WAPE %</th>
-                    <th class="num">Cand.</th>
-                    <th class="prio-col">Prioridad</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of planoPiloto()!.items; track row.bloque + '-' + row.cama + '-' + row.variedad) {
-                    <tr>
-                      <td><strong>{{ row.bloque }}</strong></td>
-                      <td>{{ row.nave }}</td>
-                      <td>{{ row.lado }}</td>
-                      <td><strong>{{ row.cama }}</strong></td>
-                      <td><strong>{{ row.variedad }}</strong></td>
-                      <td>{{ row.flor }}</td>
-                      <td>{{ row.fecha_siembra }}</td>
-                      <td>{{ row.fecha_corte_est }}</td>
-                      <td class="num tabular-nums">{{ fmtInt(row.plantas) }}</td>
-                      <td class="num tabular-nums">{{ row.wape_pct !== null && row.wape_pct !== undefined ? fmtPct(row.wape_pct) : 'N/A' }}</td>
-                      <td class="num tabular-nums">{{ row.camas_disponibles }}</td>
-                      <td class="prio-col">
-                        <app-status-badge
-                          [label]="row.nivel"
-                          [status]="row.nivel === 'PRIORITARIA' ? 'warning' : (row.nivel === 'ESTABLE' ? 'optimal' : 'neutral')" />
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          } @else if (planoErr()) {
-            <div class="retry-banner" role="alert">
-              <span>{{ planoErr() }}</span>
-              <button type="button" class="apex-btn" (click)="cargarPlano()">Reintentar</button>
-            </div>
-          } @else {
-            <div class="loading-box">No hay siembras recientes que cumplan los filtros seleccionados.</div>
-          }
-        </div>
-
-        <div class="apex-card foco-card">
-          <div class="yoy-head">
-            <div>
               <h3 class="card-title">Foco de Camas Piloto por Variedad (WAPE últimas 12 sem.)</h3>
               <p class="card-sub u-mb-0">
                 Prioriza la captura en variedades de alta dispersión y libera mano de obra en variedades estables
@@ -331,12 +247,12 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
             <app-kpi-card label="Snapshots Sellados" [value]="fmtInt(p.kpis.snapshots_sellados)" delta="SELLADO_SABADO" status="sealed" />
           </div>
 
-          <div class="apex-card u-mt-8">
+          <div class="apex-card u-mt-8 per-card">
             <div class="card-head">
               <strong>Auditoría Semanal PER 4 (W+4) vs. PER 1 vs. Recepción Real</strong>
               <app-more-menu (exported)="exportarPerExcel()" />
             </div>
-            <div class="apex-table-wrap">
+            <div class="apex-table-wrap per-tbl-wrap">
               <table class="apex-table">
                 <thead>
                   <tr>
@@ -456,11 +372,21 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     .cal-tab-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .foco-grid {
       display: grid;
-      grid-template-columns: 1.45fr 1fr;
+      grid-template-columns: 1fr;
       gap: 12px;
-      flex: 1;
+      flex: 1 1 0%;
       min-height: 0;
-      @media (max-width: 1150px) { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+    }
+    .per-card {
+      flex: 1 1 0%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .per-tbl-wrap {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow: auto;
     }
     .foco-card {
       display: flex;

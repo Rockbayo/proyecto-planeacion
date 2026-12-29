@@ -23,6 +23,9 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
           <button type="button" class="apex-btn" [class.primary]="tab() === 'plano'" (click)="seleccionarTab('plano')">
             Plano de Siembras Vivo (Cama a Cama)
           </button>
+          <button type="button" class="apex-btn" [class.primary]="tab() === 'piloto'" (click)="seleccionarTab('piloto')">
+            Camas Piloto (Sorteo WAPE)
+          </button>
           <button type="button" class="apex-btn" [class.primary]="tab() === 'poscosecha'" (click)="seleccionarTab('poscosecha')">
             Poscosecha Operativa (Exp. vs. Nac.)
           </button>
@@ -31,6 +34,9 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
           @if (tab() === 'plano') {
             <button type="button" class="apex-btn" (click)="imprimirQrLote()">Imprimir QR Lote</button>
             <button type="button" class="apex-btn primary" (click)="abrirNueva()">+ Nueva Siembra</button>
+          } @else if (tab() === 'piloto') {
+            <button type="button" class="apex-btn" (click)="resortearPiloto()">Re-sortear</button>
+            <button type="button" class="apex-btn primary" [disabled]="!(pilotoSorteo()?.items?.length)" (click)="construirEtiquetasQr(pilotoSorteo().items)">Imprimir QR Piloto</button>
           } @else {
             <app-more-menu (exported)="exportarPoscosecha()" />
           }
@@ -182,6 +188,62 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
             </div>
           </div>
         }
+      } @else if (tab() === 'piloto') {
+        <div class="apex-card pp-fill-card">
+          <div class="sec-head">
+            <div>
+              <h3>Plano de Camas Piloto (Sorteo Ponderado por WAPE)</h3>
+              @if (pilotoSorteo(); as ps) {
+                <small class="muted-txt">Semana {{ ps.semana_iso }} · Ocupación finca {{ ps.ocupacion_finca_pct }}% · {{ ps.total_camas }} camas en {{ ps.bloques }} bloque(s)</small>
+              }
+            </div>
+            <div class="pp-tools pp-filters">
+              <select [(ngModel)]="pilotoBloque" (ngModelChange)="cargarPiloto(false)">
+                <option value="">Todos los bloques (≥90%)</option>
+                @for (b of (pilotoSorteo()?.bloques_aptos || []); track b) {
+                  <option [value]="b">Bloque {{ b }}</option>
+                }
+              </select>
+              <label class="chk-inline"><input type="checkbox" [(ngModel)]="pilotoVig" (ngModelChange)="cargarPiloto(false)" /> Vigilancia</label>
+              <label class="chk-inline"><input type="checkbox" [(ngModel)]="pilotoEst" (ngModelChange)="cargarPiloto(false)" /> Estables</label>
+            </div>
+          </div>
+          <div class="apex-table-wrap pp-tbl-wrap">
+            <table class="apex-table compact-tbl">
+              <thead>
+                <tr>
+                  <th>Bloque</th><th>Nave</th><th>Lado</th><th>Cama</th><th>Variedad</th><th>Flor</th>
+                  <th>F. Siembra</th><th>Corte Est.</th><th class="num">Plantas</th><th class="num">WAPE %</th>
+                  <th>Prioridad</th><th>QR</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of (pilotoSorteo()?.items || []); track row.bloque + '-' + row.cama + '-' + row.variedad) {
+                  <tr>
+                    <td><strong>{{ row.bloque }}</strong></td>
+                    <td>{{ row.nave }}</td>
+                    <td>{{ row.lado }}</td>
+                    <td><strong>{{ row.cama }}</strong></td>
+                    <td><strong>{{ row.variedad }}</strong></td>
+                    <td>{{ row.flor }}</td>
+                    <td>{{ row.fecha_siembra }}</td>
+                    <td>{{ row.fecha_corte_est }}</td>
+                    <td class="num tabular-nums">{{ fmtInt(row.plantas) }}</td>
+                    <td class="num tabular-nums">{{ row.wape_pct !== null && row.wape_pct !== undefined ? fmtDec1(row.wape_pct) + '%' : 'N/A' }}</td>
+                    <td>
+                      <app-status-badge
+                        [label]="row.nivel"
+                        [status]="row.nivel === 'PRIORITARIA' ? 'warning' : (row.nivel === 'ESTABLE' ? 'optimal' : 'neutral')" />
+                    </td>
+                    <td><button type="button" class="apex-btn" (click)="generarQrFila(row)">QR</button></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="12" class="u-empty-cell">Sin camas piloto asignadas para los filtros seleccionados.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
       } @else {
         @if (poscData(); as pc) {
           <div class="apex-kpi-grid">
@@ -300,6 +362,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     .flt-fld { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
     .chk-inline { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
     .act-end { display: flex; justify-content: flex-end; margin-top: 10px; }
+    .pp-fill-card { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
     .pp-tbl-wrap { flex: 1 1 0%; min-height: 0; overflow: auto; }
     .muted-txt { color: var(--text-muted); font-size: 11px; }
     .qr-modal-bg { position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop); display: grid; place-items: center; padding: 16px; }
@@ -322,14 +385,20 @@ export class PlanoPoscosechaComponent implements OnInit {
   readonly fmtInt = fmtInt;
   readonly fmtDec1 = fmtDec1;
 
-  readonly tab = signal<'plano' | 'poscosecha'>('plano');
+  readonly tab = signal<'plano' | 'piloto' | 'poscosecha'>('plano');
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly showNewForm = signal(false);
   readonly editRow = signal<any>(null);
   readonly planoData = signal<any>(null);
+  readonly pilotoSorteo = signal<any>(null);
   readonly poscData = signal<any>(null);
   readonly qrEtiquetas = signal<Array<{ titulo: string; variedad: string; uri: string; dataUrl: string }>>([]);
+
+  pilotoBloque = '';
+  pilotoVig = true;
+  pilotoEst = false;
+  private pilotoSeed = 0;
 
   readonly filtrosOpen = signal(false);
   filtroBloque = '';
@@ -375,10 +444,12 @@ export class PlanoPoscosechaComponent implements OnInit {
       if (sede !== this.lastSedeId) {
         this.lastSedeId = sede;
         this.planoData.set(null);
+        this.pilotoSorteo.set(null);
         this.poscData.set(null);
         this.editRow.set(null);
         this.showNewForm.set(false);
         if (this.tab() === 'plano') this.cargarPlano();
+        else if (this.tab() === 'piloto') this.cargarPiloto(false);
         else this.cargarPoscosecha();
       }
     });
@@ -388,10 +459,35 @@ export class PlanoPoscosechaComponent implements OnInit {
     this.cargarPlano();
   }
 
-  seleccionarTab(t: 'plano' | 'poscosecha'): void {
+  seleccionarTab(t: 'plano' | 'piloto' | 'poscosecha'): void {
     this.tab.set(t);
     if (t === 'plano' && !this.planoData()) this.cargarPlano();
+    if (t === 'piloto' && !this.pilotoSorteo()) this.cargarPiloto(false);
     if (t === 'poscosecha' && !this.poscData()) this.cargarPoscosecha();
+  }
+
+  cargarPiloto(_resortear = false): void {
+    this.loading.set(true);
+    this.api.getM02PlanoPiloto({
+      incluirVigilancia: this.pilotoVig,
+      incluirEstables: this.pilotoEst,
+      bloque: this.pilotoBloque || undefined,
+      seedOffset: this.pilotoSeed,
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => {
+        this.pilotoSorteo.set(res);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.toast.error('No se pudo cargar el sorteo de Camas Piloto.');
+      },
+    });
+  }
+
+  resortearPiloto(): void {
+    this.pilotoSeed += 1;
+    this.cargarPiloto(true);
   }
 
   cargarPlano(): void {
@@ -534,7 +630,7 @@ export class PlanoPoscosechaComponent implements OnInit {
     });
   }
 
-  private async construirEtiquetasQr(rows: any[]): Promise<void> {
+  async construirEtiquetasQr(rows: any[]): Promise<void> {
     const out: Array<{ titulo: string; variedad: string; uri: string; dataUrl: string }> = [];
     for (const r of rows) {
       const params = new URLSearchParams({

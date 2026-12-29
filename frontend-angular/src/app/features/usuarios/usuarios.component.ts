@@ -405,16 +405,23 @@ export class UsuariosComponent implements OnInit {
   }
 
   private readonly moduleLabels: Record<string, string> = {
+    'Vista Regional': 'Vista Regional',
     'Inicio / Dashboard S&OP': 'Resumen Ejecutivo',
-    'Balance de Oferta y Demanda S&OP': 'Balance Oferta vs Plan de Producción',
-    'Precisión y Calibración S&OP': 'Calibración & Precisión',
+    'Balance de Oferta y Demanda S&OP': 'Balance Oferta vs. Plan',
+    'Simulador de Escenarios': 'Simulador de Escenarios',
+    'Plan Maestro y Distribución MVA': 'Plan Maestro & Mezclas',
+    'Abastecimiento de Esquejes': 'Pedidos de Material',
     'Capacidad y Ocupación': 'Capacidad & Ocupación',
     'Programación de Enraizamiento': 'Enraizamiento',
-    'Abastecimiento de Esquejes': 'Abastecimiento MVA',
+    'Siembras & Poscosecha': 'Siembras & Poscosecha',
     'Programación y Corte Diario': 'Cosecha & Corte Diario',
+    'Aspersión & MIPE': 'Aspersión & MIPE',
+    'Mano de Obra (MO)': 'Mano de Obra (MO)',
+    'App Móvil / Captura en Campo (APK)': 'App Móvil (Campo)',
+    'Precisión y Calibración S&OP': 'Precisión & Calibración',
     'Curvas e Índices (Campo)': 'Curvas Fenológicas',
-    'Plan Maestro y Distribución MVA': 'Plan Maestro & MVA',
-    'Parametrización y Gobernanza': 'Configuración Finca',
+    'Parametrización y Gobernanza': 'Parámetros de Finca',
+    'Alta de Nueva Finca': 'Alta de Nueva Finca',
     'Gestión de Usuarios': 'Usuarios & Roles',
   };
 

@@ -38,7 +38,7 @@ const NAV_DOMAINS: NavDomain[] = [
         path: 'cluster-regional',
         route: '/cluster-regional',
         label: 'Vista Regional',
-        moduleKey: 'Inicio / Dashboard S&OP',
+        moduleKey: 'Vista Regional',
         subtitle: 'Comparativa consolidada de fincas y flores padre del clúster',
       },
       {
@@ -65,7 +65,7 @@ const NAV_DOMAINS: NavDomain[] = [
         path: 'simulador-whatif',
         route: '/simulador-whatif',
         label: 'Simulador de Escenarios',
-        moduleKey: 'Balance de Oferta y Demanda S&OP',
+        moduleKey: 'Simulador de Escenarios',
         subtitle: 'Escenarios de clima, demanda, contingencia MVA, arranque y no siembra',
       },
       {
@@ -108,7 +108,7 @@ const NAV_DOMAINS: NavDomain[] = [
         path: 'plano-poscosecha',
         route: '/plano-poscosecha',
         label: 'Siembras & Poscosecha',
-        moduleKey: 'Capacidad y Ocupación',
+        moduleKey: 'Siembras & Poscosecha',
         subtitle: 'Control de siembras cama a cama y clasificación Exportable vs. Nacional',
       },
       {
@@ -122,14 +122,14 @@ const NAV_DOMAINS: NavDomain[] = [
         path: 'mipe',
         route: '/mipe',
         label: 'Aspersión & MIPE',
-        moduleKey: 'Capacidad y Ocupación',
+        moduleKey: 'Aspersión & MIPE',
         subtitle: 'Programación de tanques, orden de almacén, monitoreo semanal y catálogo ICA',
       },
       {
         path: 'mano-obra',
         route: '/mano-obra',
         label: 'Mano de Obra (MO)',
-        moduleKey: 'Capacidad y Ocupación',
+        moduleKey: 'Mano de Obra (MO)',
         subtitle: 'Presupuesto semanal de cuadrillas, horas programadas y brecha de operarios',
       },
       {
@@ -170,7 +170,7 @@ const NAV_DOMAINS: NavDomain[] = [
         path: 'onboarding',
         route: '/onboarding',
         label: 'Alta de Nueva Finca',
-        moduleKey: 'Parametrización y Gobernanza',
+        moduleKey: 'Alta de Nueva Finca',
         subtitle: 'Alta guiada en 4 pasos y plantillas oficiales',
       },
       {

@@ -513,7 +513,9 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1; min-height: 0; }
+    .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1 1 0%; min-height: 0; }
+    .curvas-flex > .apex-grid-2 { flex: 1 1 0%; min-height: 0; align-items: stretch; }
+    .auto-card { display: flex; flex-direction: column; min-height: 0; }
     .toolbar-card { padding: clamp(6px, 0.8dvh, 8px) 14px; flex-shrink: 0; }
     .gabela-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
     .gabela-inp { width: 64px; height: 28px; padding: 0 6px; text-align: right; }

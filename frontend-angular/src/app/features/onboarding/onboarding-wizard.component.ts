@@ -314,9 +314,14 @@ const PLANTILLA_SLOTS: PlantillaSlot[] = [
 
                   <div class="tpl-upload-row">
                     <input
+                      #fileInp
                       type="file"
                       accept=".xlsx,.xls"
+                      hidden
                       (change)="onSelectArchivo(slot.key, $event)" />
+                    <button type="button" class="apex-btn" (click)="fileInp.click()">
+                      ↑ Seleccionar Excel (.xlsx)
+                    </button>
                     @if (selectedFiles()[slot.key]) {
                       <button
                         type="button"
@@ -442,7 +447,11 @@ const PLANTILLA_SLOTS: PlantillaSlot[] = [
     }
     .step-txt { display: flex; flex-direction: column; min-width: 0; strong { font-size: 12.5px; } small { font-size: 11px; color: var(--text-muted); } }
     .onb-loading { display: flex; justify-content: center; padding: 36px; }
-    .onb-body { display: flex; flex-direction: column; gap: 16px; }
+    .onb-wrap, .onb-body, .sub-panel, .temp-box, .fld { display: flex; flex-direction: column; }
+    .onb-wrap, .onb-body { flex: 1 1 0%; min-height: 0; }
+    .onb-wrap { gap: 12px; }
+    .onb-body { gap: 16px; overflow: auto; }
+    .onb-actions { margin-top: auto; flex-shrink: 0; }
     .onb-sec-head {
       display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
       h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-primary); }
@@ -452,16 +461,16 @@ const PLANTILLA_SLOTS: PlantillaSlot[] = [
     .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .two-col { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
-    .sub-panel { display: flex; flex-direction: column; gap: 10px; h4 { margin: 0; font-size: 13px; font-weight: 700; } }
+    .sub-panel { gap: 10px; h4 { margin: 0; font-size: 13px; font-weight: 700; } }
     .fld {
-      display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary);
+      gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary);
       input, select {
         height: 34px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border-strong);
         background: var(--bg-subtle); color: var(--text-primary); font-size: 12.5px;
       }
     }
     .inline-end { display: flex; justify-content: flex-end; }
-    .temp-box { border-top: 1px solid var(--border-subtle); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .temp-box { border-top: 1px solid var(--border-subtle); padding-top: 10px; gap: 8px; }
     .temp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .temp-chip { padding: 3px 9px; border-radius: 9999px; font-size: 11px; font-weight: 600; background: var(--bg-subtle); border: 1px solid var(--border-subtle); }
     .temp-create-row {
@@ -561,7 +570,10 @@ export class OnboardingWizardComponent implements OnInit {
     this.api.getGeoUbicaciones().subscribe({
       next: (g) => {
         if (Array.isArray(g?.paises) && g.paises.length) this.geoPaises.set(g.paises);
-        if (Array.isArray(g?.departamentos)) this.geoDepartamentos.set(g.departamentos);
+        if (Array.isArray(g?.departamentos)) {
+          this.geoDepartamentos.set(g.departamentos);
+          this.precargarDivipolaSede();
+        }
       },
       error: () => {},
     });
@@ -573,7 +585,10 @@ export class OnboardingWizardComponent implements OnInit {
     this.api.getParametrizacion(this.api.sedeId()).subscribe({
       next: (d) => {
         this.actorIsSuper.set(Boolean(d?.actor_is_super));
-        if (d?.sede) this.sede = { ...this.sede, ...d.sede };
+        if (d?.sede) {
+          this.sede = { ...this.sede, ...d.sede };
+          this.precargarDivipolaSede();
+        }
         this.cultivos.set(Array.isArray(d?.cultivos) ? d.cultivos : []);
         this.loading.set(false);
         this.cargarSalud();
@@ -582,6 +597,43 @@ export class OnboardingWizardComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  private precargarDivipolaSede(): void {
+    const dptos = this.geoDepartamentos();
+    if (!dptos.length || (this.sede.pais || 'Colombia') !== 'Colombia') return;
+    const mpioRaw = String(this.sede.municipio_ciudad || '').trim().toLowerCase();
+    if (mpioRaw && !this.sede.departamento) {
+      for (const dp of dptos) {
+        const hit = dp.municipios.find(m => m.nombre.toLowerCase() === mpioRaw);
+        if (hit) {
+          this.sede.departamento = dp.nombre;
+          this.sede.municipio_ciudad = hit.nombre;
+          return;
+        }
+      }
+    }
+    const lat = Number(this.sede.latitud);
+    const lon = Number(this.sede.longitud);
+    if (!this.sede.departamento && Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0)) {
+      let bestDp = '';
+      let bestMp = '';
+      let bestDist = 0.25;
+      for (const dp of dptos) {
+        for (const mp of dp.municipios) {
+          const dist = Math.hypot(Number(mp.latitud) - lat, Number(mp.longitud) - lon);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestDp = dp.nombre;
+            bestMp = mp.nombre;
+          }
+        }
+      }
+      if (bestDp && bestMp) {
+        this.sede.departamento = bestDp;
+        this.sede.municipio_ciudad = bestMp;
+      }
+    }
   }
 
   cargarSalud(): void {
