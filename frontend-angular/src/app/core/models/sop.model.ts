@@ -114,6 +114,15 @@ export interface ClimaActual {
   lluvia_semanal_mm: number;
   humedad_prom_pct: number;
   amplitud_termica: number;
+  dli_exterior_mol?: number;
+  dli_invernadero_mol?: number;
+  relacion_fototermica?: number;
+  riesgo_calibre?: string;
+  riesgo_calibre_label?: string;
+  dif_prom_c?: number;
+  dif_umbral_c?: number;
+  alerta_dif?: boolean;
+  alerta_dif_label?: string;
   temp_actual_c?: number;
   temp_max_c?: number;
   temp_min_c?: number;

@@ -48,8 +48,8 @@ def test_03_tope_fisico_y_brecha_sin_capacidad():
     Valida que cuando la demanda excede las camas libres bajo techo 1,120,
     la oferta ejecutable nunca excede el techo y se registra la brecha exacta sin capacidad.
     """
-    # Simulamos semana S202650 (techo = 1,120) con 1,070 camas ya ocupadas -> sólo 50 camas libres
-    camas_occ = {"202650": 1070.0}
+    # Simulamos semana S202650 (techo = 1,128 con B07) con 1,070 camas ocupadas y 202709 llena -> W+1 (202651) sin cupo
+    camas_occ = {"202650": 1070.0, "202709": 1128.0}
 
     # Pedido de 100 camas (520,000 esquejes a 5,200/cama) con tasa de cumplimiento 0.90 -> 90 camas requeridas
     df_ped = pd.DataFrame([
@@ -87,6 +87,55 @@ def test_03_tope_fisico_y_brecha_sin_capacidad():
     assert abs(esq_asig - 301600.0) < 1.0, f"Esquejes asignados esperados 301,600, obtenidos {esq_asig}"
     # Tallos sin capacidad = 32 camas * 5,200 * 0.85 = 141,440
     assert abs(res["tallos_sin_capacidad"] - 141440) <= 10, f"Tallos sin cap esperados 141,440, obtenidos {res['tallos_sin_capacidad']}"
+
+
+def test_05_cuarto_frio_maximo_1_semana():
+    """
+    Valida la regla de Cuarto Frío (+1 semana máximo):
+    1) Si W+1 tiene cupo físico, las 32 camas excedentes de 202650 se reubican a 202651 (brecha = 0).
+    2) Si W+1 está llena, NO hace cascada a W+2 aunque W+2 esté libre (tope estricto +1 semana).
+    """
+    class MockVar:
+        def __init__(self, dia_ini, aprov):
+            self.dia_inicio = dia_ini
+            self.aprov_pp = aprov
+
+    df_ped = pd.DataFrame([{
+        "Variedad": "Celebrate",
+        "Flor": "Daisy",
+        "Color": "White",
+        "Semana_Siembra": "202650",
+        "Esquejes_Para_Siembra (Final)": 520000.0,
+    }])
+    tasa_map = {"celebrate": 0.90, "__global__": 0.90}
+    var_dict = {"celebrate": MockVar(70, 0.85)}
+    curvas_din = {"Celebrate": {"dia_inicio": 70, "aprov": 0.85}}
+
+    # Caso 1: W+1 libre -> reubica las 32 camas a 202651
+    df_reub, res_reub = aplicar_capacidad_finita_pedido_mva(
+        df_ped_fut=df_ped,
+        camas_ocupadas={"202650": 1070.0},
+        tasa_cumpl_map=tasa_map,
+        var_dict=var_dict,
+        curvas_dinamicas=curvas_din,
+    )
+    assert res_reub["tiene_brecha"] is False
+    assert abs(res_reub["camas_faltantes"]) < 0.01
+    assert "202650" in df_reub["Semana_Siembra"].values
+    assert "202651" in df_reub["Semana_Siembra"].values
+    assert abs(float(df_reub["Esquejes_Para_Siembra (Final)"].sum()) - 468000.0) < 1.0
+
+    # Caso 2: W+1 sin cupo (202709 llena) y W+2 libre -> NO cascada a 202652
+    df_lim, res_lim = aplicar_capacidad_finita_pedido_mva(
+        df_ped_fut=df_ped,
+        camas_ocupadas={"202650": 1070.0, "202709": 1128.0, "202652": 0.0},
+        tasa_cumpl_map=tasa_map,
+        var_dict=var_dict,
+        curvas_dinamicas=curvas_din,
+    )
+    assert res_lim["tiene_brecha"] is True
+    assert abs(res_lim["camas_faltantes"] - 32.0) < 0.2
+    assert "202652" not in df_lim["Semana_Siembra"].values
 
 
 def test_04_proyectar_cosecha_ignora_nan():
