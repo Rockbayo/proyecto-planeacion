@@ -347,3 +347,34 @@ Traer desde `origin/staging/terraplan` (`5021462..3670c98`) toda la lógica func
 - [ ] `ng build --configuration production` con **0 errores y 0 advertencias**.
 - [ ] Cero referencias visibles a `TerraPlan` o `INGOR` en la UI de `deploy/regional-planning`.
 - [ ] `gapPx === 12px` y `docHasVScroll === false` en las vistas principales.
+
+
+---
+
+## `[FD-ALTA-01]` Alta completa e ingesta de la nueva finca `FD` (`Alstroemeria`) desde `Pronosticador_AL.xlsx`
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Referencia técnica:** `docs/ANALISIS_PRONOSTICADOR_AL_FD.md`
+- **Insumo fuente:** `origin/deploy/regional-planning:data/seeds/Pronosticador_AL.xlsx`
+
+### Alcance Funcional
+1. **Crear y parametrizar sede `FD` (`SedeConfig`):**
+   - Código: `FD`, cultivo principal: `Alstroemeria`, `tipo_cultivo = "perenne"` (cultivo continuo, sin arranque total a semana 12).
+   - Configurar parámetros de finca (DIVIPOLA/clima, densidad/productividad base y temporadas de `Alstroemeria`).
+2. **Importar estructura física desde `52 SEM INFORME`:**
+   - `11` bloques (`01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `10`, `11`, `7B`) y **`698` camas** activas distribuidas en las **`61` combinaciones** `Bloque + Variedad`.
+3. **Importar catálogo limpio de Variedades y Colores:**
+   - Filtrar filas de totales/porcentajes de la hoja `Produccion` y registrar únicamente las variedades reales de `Alstroemeria` con sus códigos de color (`DP`, `GR`, `LV`, `OR`, `PK`, `PU`, `RD`, `WH`, `YW`).
+4. **Ingestar histórico de producción y productividad (`Produccion` + `Prod Exp`):**
+   - Cargar la serie semanal (`S202001` → `S202652`) para habilitar **Resumen Ejecutivo**, **Balance**, **Curvas Fenológicas**, **Precisión & Calibración (WAPE)** y **Simulador**.
+5. **Ingestar Plan / Presupuesto (`Plantilla 52`):**
+   - Consolidar las 91 semanas (`202640` → `202825`) por variedad/semana (sumando grados `Fancy`, `Select`, `Super Select`, `Standard`).
+6. **Script / Herramienta reproducible (sin subir datos locales a Git):**
+   - Proveer un script CLI limpio (ej. `scripts/seed_finca_fd.py` o endpoint de importación) que permita poblar `FD` en la BD local sin versionar `data/planeacion.db`.
+
+### Criterios de aceptación
+- [ ] Al seleccionar `FD` en el selector de fincas, **Resumen Ejecutivo**, **Capacidad & Ocupación** (`698` camas), **Balance Oferta vs. Plan**, **Curvas Fenológicas**, **Precisión & Calibración** y **Vista Regional** muestran datos reales de `Alstroemeria` sin errores `4xx`/`5xx` ni fallbacks de `CH`.
+- [ ] `CH` mantiene intactos todos sus datos (`1.128` camas, siembras, MIPE Pro) sin contaminación cruzada.
+- [ ] `pytest tests/test_multifinca_isolation.py tests/test_temporadas_flor_y_cerofallbacks.py` en verde.
+- [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
