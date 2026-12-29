@@ -723,6 +723,53 @@ def registrar_corte_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str, A
     return _serialize_ciclo_piloto(db, ciclo)
 
 
+def _calcular_densidad_cama_piloto(
+    db: Session,
+    sede: str,
+    bloque: str,
+    lado: str,
+    cama: int,
+    plantas: int,
+    area_override: Any = None,
+) -> float:
+    from app.models.config_models import SedeConfig
+    from app.models.models import Ubicacion
+
+    if int(plantas or 0) <= 0:
+        return 87.0
+    area_m2 = _safe_float(area_override, 0.0)
+    if area_m2 <= 0:
+        ub = (
+            db.query(Ubicacion)
+            .filter(
+                Ubicacion.sede == sede,
+                Ubicacion.bloque == bloque,
+                Ubicacion.lado == lado,
+                Ubicacion.cama == str(cama),
+            )
+            .first()
+        )
+        if ub is None:
+            ub = (
+                db.query(Ubicacion)
+                .filter(
+                    Ubicacion.sede == sede,
+                    Ubicacion.bloque == bloque,
+                    Ubicacion.cama == str(cama),
+                )
+                .first()
+            )
+        if ub is not None and float(ub.area_m2 or 0.0) > 0:
+            area_m2 = float(ub.area_m2)
+    if area_m2 <= 0:
+        sc = db.query(SedeConfig).filter(SedeConfig.codigo == sede).first()
+        if sc is not None and float(getattr(sc, "area_neta_cama_m2", 0.0) or 0.0) > 0:
+            area_m2 = float(sc.area_neta_cama_m2)
+    if area_m2 <= 0:
+        area_m2 = 36.0
+    return round(float(plantas) / area_m2, 1)
+
+
 def publicar_plano_piloto_a_movil(
     db: Session,
     items: list[Dict[str, Any]],
@@ -757,6 +804,15 @@ def publicar_plano_piloto_a_movil(
         if existe is not None:
             omitidos += 1
             continue
+        densidad_real = _calcular_densidad_cama_piloto(
+            db,
+            sede=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            plantas=plantas,
+            area_override=it.get("area_m2") or it.get("area_neta_m2"),
+        )
         db.add(CicloPiloto(
             sede_id=sede,
             bloque=bloque,
@@ -765,7 +821,7 @@ def publicar_plano_piloto_a_movil(
             variedad=variedad,
             fecha_siembra=f_siembra,
             numero_plantas=plantas,
-            densidad_siembra=87.0,
+            densidad_siembra=densidad_real,
             estado="Activo",
             origen_captura="PLANO_OFICIAL",
         ))
@@ -967,6 +1023,53 @@ def registrar_perdida_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str,
     return _serialize_ciclo_piloto(db, ciclo)
 
 
+def _calcular_densidad_cama_piloto(
+    db: Session,
+    sede: str,
+    bloque: str,
+    lado: str,
+    cama: int,
+    plantas: int,
+    area_override: Any = None,
+) -> float:
+    from app.models.config_models import SedeConfig
+    from app.models.models import Ubicacion
+
+    if int(plantas or 0) <= 0:
+        return 87.0
+    area_m2 = _safe_float(area_override, 0.0)
+    if area_m2 <= 0:
+        ub = (
+            db.query(Ubicacion)
+            .filter(
+                Ubicacion.sede == sede,
+                Ubicacion.bloque == bloque,
+                Ubicacion.lado == lado,
+                Ubicacion.cama == str(cama),
+            )
+            .first()
+        )
+        if ub is None:
+            ub = (
+                db.query(Ubicacion)
+                .filter(
+                    Ubicacion.sede == sede,
+                    Ubicacion.bloque == bloque,
+                    Ubicacion.cama == str(cama),
+                )
+                .first()
+            )
+        if ub is not None and float(ub.area_m2 or 0.0) > 0:
+            area_m2 = float(ub.area_m2)
+    if area_m2 <= 0:
+        sc = db.query(SedeConfig).filter(SedeConfig.codigo == sede).first()
+        if sc is not None and float(getattr(sc, "area_neta_cama_m2", 0.0) or 0.0) > 0:
+            area_m2 = float(sc.area_neta_cama_m2)
+    if area_m2 <= 0:
+        area_m2 = 36.0
+    return round(float(plantas) / area_m2, 1)
+
+
 def publicar_plano_piloto_a_movil(
     db: Session,
     items: list[Dict[str, Any]],
@@ -1001,6 +1104,15 @@ def publicar_plano_piloto_a_movil(
         if existe is not None:
             omitidos += 1
             continue
+        densidad_real = _calcular_densidad_cama_piloto(
+            db,
+            sede=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            plantas=plantas,
+            area_override=it.get("area_m2") or it.get("area_neta_m2"),
+        )
         db.add(CicloPiloto(
             sede_id=sede,
             bloque=bloque,
@@ -1009,7 +1121,7 @@ def publicar_plano_piloto_a_movil(
             variedad=variedad,
             fecha_siembra=f_siembra,
             numero_plantas=plantas,
-            densidad_siembra=87.0,
+            densidad_siembra=densidad_real,
             estado="Activo",
             origen_captura="PLANO_OFICIAL",
         ))
@@ -1198,6 +1310,53 @@ def eliminar_perdida_ciclo_movil(db: Session, ciclo_id: int, causal: str, sede_i
     return _serialize_ciclo_piloto(db, ciclo)
 
 
+def _calcular_densidad_cama_piloto(
+    db: Session,
+    sede: str,
+    bloque: str,
+    lado: str,
+    cama: int,
+    plantas: int,
+    area_override: Any = None,
+) -> float:
+    from app.models.config_models import SedeConfig
+    from app.models.models import Ubicacion
+
+    if int(plantas or 0) <= 0:
+        return 87.0
+    area_m2 = _safe_float(area_override, 0.0)
+    if area_m2 <= 0:
+        ub = (
+            db.query(Ubicacion)
+            .filter(
+                Ubicacion.sede == sede,
+                Ubicacion.bloque == bloque,
+                Ubicacion.lado == lado,
+                Ubicacion.cama == str(cama),
+            )
+            .first()
+        )
+        if ub is None:
+            ub = (
+                db.query(Ubicacion)
+                .filter(
+                    Ubicacion.sede == sede,
+                    Ubicacion.bloque == bloque,
+                    Ubicacion.cama == str(cama),
+                )
+                .first()
+            )
+        if ub is not None and float(ub.area_m2 or 0.0) > 0:
+            area_m2 = float(ub.area_m2)
+    if area_m2 <= 0:
+        sc = db.query(SedeConfig).filter(SedeConfig.codigo == sede).first()
+        if sc is not None and float(getattr(sc, "area_neta_cama_m2", 0.0) or 0.0) > 0:
+            area_m2 = float(sc.area_neta_cama_m2)
+    if area_m2 <= 0:
+        area_m2 = 36.0
+    return round(float(plantas) / area_m2, 1)
+
+
 def publicar_plano_piloto_a_movil(
     db: Session,
     items: list[Dict[str, Any]],
@@ -1232,6 +1391,15 @@ def publicar_plano_piloto_a_movil(
         if existe is not None:
             omitidos += 1
             continue
+        densidad_real = _calcular_densidad_cama_piloto(
+            db,
+            sede=sede,
+            bloque=bloque,
+            lado=lado,
+            cama=cama,
+            plantas=plantas,
+            area_override=it.get("area_m2") or it.get("area_neta_m2"),
+        )
         db.add(CicloPiloto(
             sede_id=sede,
             bloque=bloque,
@@ -1240,7 +1408,7 @@ def publicar_plano_piloto_a_movil(
             variedad=variedad,
             fecha_siembra=f_siembra,
             numero_plantas=plantas,
-            densidad_siembra=87.0,
+            densidad_siembra=densidad_real,
             estado="Activo",
             origen_captura="PLANO_OFICIAL",
         ))

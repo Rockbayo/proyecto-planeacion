@@ -112,10 +112,10 @@ import { ToastService } from '../../shared/toast/toast.service';
                             <app-status-badge [label]="'Borrador C' + br.numero_corte + ' · ' + fmtInt(br.total) + ' tallos'" status="warning" />
                           }
                           @if (c.observaciones) {
-                            <app-status-badge label="Con novedad" status="warning" />
+                            <app-status-badge label="Con Observación" status="warning" />
                           }
                           <app-status-badge [label]="etapaCiclo(c).label" [status]="etapaCiclo(c).status" />
-                          <app-status-badge [label]="c.origen_captura === 'PLANO_OFICIAL' ? 'Oficial' : c.estado" [status]="c.estado === 'Activo' ? 'optimal' : 'neutral'" />
+                          <app-status-badge [label]="c.origen_captura === 'PLANO_OFICIAL' ? 'Asignada' : c.estado" [status]="c.estado === 'Activo' ? 'optimal' : 'neutral'" />
                         </div>
                       </div>
                       <p>Siembra: {{ c.fecha_siembra }} · {{ fmtInt(c.numero_plantas) }} pl · Dens: {{ c.densidad_siembra }}</p>
@@ -183,8 +183,8 @@ import { ToastService } from '../../shared/toast/toast.service';
                       <input type="text" list="mv-vars" [(ngModel)]="cicloForm.variedad" placeholder="Variedad" />
                     </label>
                     <label class="mv-fld"><span>Fecha Siembra *</span><input type="date" [(ngModel)]="cicloForm.fecha_siembra" /></label>
-                    <label class="mv-fld"><span>Núm. Plantas *</span><input type="number" min="1" [(ngModel)]="cicloForm.numero_plantas" /></label>
-                    <label class="mv-fld"><span>Densidad *</span><input type="number" min="1" step="0.5" [(ngModel)]="cicloForm.densidad_siembra" /></label>
+                    <label class="mv-fld"><span>Núm. Plantas *</span><input type="number" min="1" [(ngModel)]="cicloForm.numero_plantas" (ngModelChange)="onPlantasChange()" /></label>
+                    <label class="mv-fld"><span>Densidad *</span><input type="number" min="1" step="0.1" [(ngModel)]="cicloForm.densidad_siembra" (ngModelChange)="densidadEditadaManual = true" /></label>
                   } @else {
                     <div class="mv-ro-box mv-span2">
                       <strong>Datos Maestros (Plano Oficial · Solo lectura)</strong>
@@ -594,6 +594,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly novedadesRapidas = ['Variedad no coincide', 'Fecha siembra no coincide', 'Plantas incompletas / resiembra', 'Otra novedad'];
 
   readonly hoyIso = new Date().toISOString().slice(0, 10);
+  densidadEditadaManual = false;
   corteNumero = 1;
   corteFecha = this.hoyIso;
   conteoInput = { valdes: 1, ramos: 10, tallos: 10 };
@@ -787,6 +788,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   }
 
   abrirCrearCiclo(): void {
+    this.densidadEditadaManual = false;
     this.cicloForm = {
       id: 0,
       producto: this.productos()[0] || 'Pompón',
@@ -806,6 +808,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   }
 
   abrirEditarCiclo(c: any): void {
+    this.densidadEditadaManual = false;
     this.cicloForm = {
       id: c.id,
       producto: this.productos()[0] || 'Pompón',
@@ -829,6 +832,14 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     if (this.cicloForm.origen_captura !== 'PLANO_OFICIAL') return true;
     const rol = (this.auth.user()?.rol || '').toLowerCase().trim();
     return ['super admin', 'superadmin', 'super administrador', 'planner', 'planeador', 'admin', 'administrador', 'administrator', 'root'].includes(rol);
+  }
+
+  onPlantasChange(): void {
+    if (this.densidadEditadaManual) return;
+    const pl = Number(this.cicloForm.numero_plantas || 0);
+    if (pl > 0) {
+      this.cicloForm.densidad_siembra = Math.round((pl / 36.0) * 10) / 10;
+    }
   }
 
   aplicarNovedadRapida(nov: string): void {
@@ -1177,14 +1188,14 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
 
   etapaCiclo(c: any): { label: string; status: 'optimal' | 'warning' | 'neutral' } {
     if (c?.fecha_inicio_produccion) return { label: 'En Cosecha', status: 'optimal' };
-    if (c?.fecha_desbotone) return { label: 'Pre-Cosecha', status: 'warning' };
+    if (c?.fecha_desbotone) return { label: 'Lista para Corte', status: 'warning' };
     const fs = String(c?.fecha_siembra || '').slice(0, 10);
     if (fs) {
       const dias = Math.floor((Date.now() - new Date(fs + 'T00:00:00').getTime()) / 86400000);
-      if (dias >= 70) return { label: 'Pre-Cosecha', status: 'warning' };
-      if (dias >= 42) return { label: 'Desbotone', status: 'warning' };
+      if (dias >= 70) return { label: 'Lista para Corte', status: 'warning' };
+      if (dias >= 42) return { label: 'Por Desbotonar', status: 'warning' };
     }
-    return { label: 'Desarrollo', status: 'neutral' };
+    return { label: 'Crecimiento', status: 'neutral' };
   }
 
   aplicarQr(raw?: string): void {

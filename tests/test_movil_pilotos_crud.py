@@ -226,3 +226,31 @@ def test_corte1_autollenado_fecha_inicio_produccion_y_validacion(tmp_path: Path)
                 assert float(hc.corte_1 or 0) == 180.0
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_publicar_plano_piloto_calcula_densidad_real(tmp_path: Path):
+    from app.models.models import CicloPiloto, Ubicacion
+    from app.services.piloto_service import publicar_plano_piloto_a_movil
+
+    eng = create_engine(f"sqlite:///{(tmp_path / 'mov_pil_dens.db').as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    Sess = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    with Sess() as db:
+        db.add(SedeConfig(codigo="CH", nombre="Jardines de Chía", tipo_cultivo="ciclo_corto", area_neta_cama_m2=36.0, activa=True))
+        db.add(Ubicacion(sede="CH", bloque="01", nave="01", lado="A", cama="44", area_m2=36.0, capacidad_plantas=5088))
+        db.commit()
+
+        res = publicar_plano_piloto_a_movil(
+            db,
+            items=[
+                {"bloque": "01", "lado": "A", "cama": 44, "variedad": "Allstar", "fecha_siembra": "2026-09-01", "plantas": 5088},
+                {"bloque": "02", "lado": "B", "cama": 10, "variedad": "Alba", "fecha_siembra": "2026-09-01", "plantas": 3600},
+            ],
+            sede_id="CH",
+        )
+        assert res["creados"] == 2
+        c1 = db.query(CicloPiloto).filter(CicloPiloto.bloque == "01", CicloPiloto.cama == 44).first()
+        c2 = db.query(CicloPiloto).filter(CicloPiloto.bloque == "02", CicloPiloto.cama == 10).first()
+        assert c1 is not None and c1.densidad_siembra == 141.3
+        assert c2 is not None and c2.densidad_siembra == 100.0
