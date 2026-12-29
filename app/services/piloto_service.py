@@ -466,6 +466,7 @@ def _serialize_ciclo_piloto(db: Session, c: Any) -> Dict[str, Any]:
         "dias_a_inicio_corte": c.dias_a_inicio_corte,
         "estado": str(c.estado or "Activo"),
         "origen_captura": str(c.origen_captura or "MOVIL_PILOTO"),
+        "observaciones": str(getattr(c, "observaciones", None) or ""),
         "ultimo_corte": ultimo_corte,
         "total_cortado": sum(ct["tallos_comerciales"] for ct in cortes_list),
         "total_perdido": sum(p["tallos_perdidos"] for p in perdidas_list),
@@ -583,6 +584,7 @@ def crear_ciclo_piloto_movil(db: Session, payload: Dict[str, Any], sede_id: str 
         dias_a_inicio_corte=d_ini,
         estado="Activo",
         origen_captura="MOVIL_PILOTO",
+        observaciones=(str(payload.get("observaciones") or "").strip() or None),
     )
     db.add(ciclo)
     db.commit()
@@ -618,6 +620,8 @@ def editar_ciclo_piloto_movil(db: Session, ciclo_id: int, payload: Dict[str, Any
         ciclo.fecha_desbotone = _parse_date_str(payload["fecha_desbotone"])
     if "fecha_inicio_produccion" in payload:
         ciclo.fecha_inicio_produccion = _parse_date_str(payload["fecha_inicio_produccion"])
+    if "observaciones" in payload:
+        ciclo.observaciones = str(payload.get("observaciones") or "").strip() or None
 
     _validar_fechas_ciclo_piloto(ciclo.fecha_siembra, ciclo.fecha_desbotone, ciclo.fecha_inicio_produccion)
     dt_s = datetime.strptime(ciclo.fecha_siembra, "%Y-%m-%d").date()
@@ -859,6 +863,7 @@ def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[
             "con_desbotone": 0,
             "con_inicio": 0,
             "con_cortes": 0,
+            "con_novedades": 0,
             "cumplimiento_pct": 0.0,
         }
 
@@ -873,6 +878,7 @@ def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[
     con_desb = sum(1 for c in activos if bool(_parse_date_str(c.fecha_desbotone)))
     con_ini = sum(1 for c in activos if bool(_parse_date_str(c.fecha_inicio_produccion)))
     con_cor = sum(1 for c in activos if c.id in cortes_ids)
+    con_nov = sum(1 for c in activos if bool(str(getattr(c, "observaciones", None) or "").strip()))
     capturadas = sum(
         1 for c in activos
         if bool(_parse_date_str(c.fecha_desbotone)) or bool(_parse_date_str(c.fecha_inicio_produccion)) or (c.id in cortes_ids)
@@ -883,6 +889,7 @@ def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[
         "con_desbotone": con_desb,
         "con_inicio": con_ini,
         "con_cortes": con_cor,
+        "con_novedades": con_nov,
         "cumplimiento_pct": round(capturadas * 100.0 / asignadas, 1),
     }
 
@@ -1100,6 +1107,7 @@ def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[
             "con_desbotone": 0,
             "con_inicio": 0,
             "con_cortes": 0,
+            "con_novedades": 0,
             "cumplimiento_pct": 0.0,
         }
 
@@ -1114,6 +1122,7 @@ def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[
     con_desb = sum(1 for c in activos if bool(_parse_date_str(c.fecha_desbotone)))
     con_ini = sum(1 for c in activos if bool(_parse_date_str(c.fecha_inicio_produccion)))
     con_cor = sum(1 for c in activos if c.id in cortes_ids)
+    con_nov = sum(1 for c in activos if bool(str(getattr(c, "observaciones", None) or "").strip()))
     capturadas = sum(
         1 for c in activos
         if bool(_parse_date_str(c.fecha_desbotone)) or bool(_parse_date_str(c.fecha_inicio_produccion)) or (c.id in cortes_ids)
@@ -1124,6 +1133,7 @@ def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[
         "con_desbotone": con_desb,
         "con_inicio": con_ini,
         "con_cortes": con_cor,
+        "con_novedades": con_nov,
         "cumplimiento_pct": round(capturadas * 100.0 / asignadas, 1),
     }
 
@@ -1328,6 +1338,7 @@ def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[
             "con_desbotone": 0,
             "con_inicio": 0,
             "con_cortes": 0,
+            "con_novedades": 0,
             "cumplimiento_pct": 0.0,
         }
 
@@ -1342,6 +1353,7 @@ def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[
     con_desb = sum(1 for c in activos if bool(_parse_date_str(c.fecha_desbotone)))
     con_ini = sum(1 for c in activos if bool(_parse_date_str(c.fecha_inicio_produccion)))
     con_cor = sum(1 for c in activos if c.id in cortes_ids)
+    con_nov = sum(1 for c in activos if bool(str(getattr(c, "observaciones", None) or "").strip()))
     capturadas = sum(
         1 for c in activos
         if bool(_parse_date_str(c.fecha_desbotone)) or bool(_parse_date_str(c.fecha_inicio_produccion)) or (c.id in cortes_ids)
@@ -1352,6 +1364,7 @@ def obtener_cumplimiento_plano_piloto(db: Session, sede_id: str = "CH") -> Dict[
         "con_desbotone": con_desb,
         "con_inicio": con_ini,
         "con_cortes": con_cor,
+        "con_novedades": con_nov,
         "cumplimiento_pct": round(capturadas * 100.0 / asignadas, 1),
     }
 
