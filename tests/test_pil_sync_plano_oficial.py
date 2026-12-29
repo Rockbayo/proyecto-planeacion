@@ -103,3 +103,81 @@ def test_neyman_topes_dispersion_y_publicacion_movil(tmp_path: Path):
             assert len(r_mov.json()["ciclos"]) == plano["total_camas"]
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_pil_auto_ventana_7d_autocierre_y_autopublicacion(tmp_path: Path):
+    eng = create_engine(f"sqlite:///{(tmp_path / 'pil_auto.db').as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    Sess = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    def _override_db():
+        with Sess() as s:
+            yield s
+
+    @contextmanager
+    def _isolated_uow(sede_id: str | None = None):
+        with Sess() as s:
+            yield s
+
+    with Sess() as db:
+        db.add(SedeConfig(codigo="CH", nombre="Jardines de Chía", tipo_cultivo="ciclo_corto", activa=True))
+        db.add(OperacionGobernanzaConfig(
+            piloto_max_camas_activas=1,
+            piloto_max_camas_bloque=1,
+            piloto_pct_ocupacion_min_bloque=90.0,
+            piloto_dias_separacion_bloques=21,
+        ))
+        v1 = Variedad(nombre="VarPreCosecha", flor="Daisy", color="White", dia_inicio=70, corte_luz=16, dias_ciclo=84, activo=True)
+        db.add(v1)
+        db.flush()
+
+        # Cama 001 recién sembrada (le faltan ~67 días), Cama 002 a 3 días de cosecha (dentro de -7 días)
+        u1 = Ubicacion(sede="CH", bloque="01", nave="01", lado="A", cama="001", area_m2=36.0, capacidad_plantas=4500)
+        u2 = Ubicacion(sede="CH", bloque="01", nave="01", lado="A", cama="002", area_m2=36.0, capacidad_plantas=4500)
+        db.add_all([u1, u2])
+        db.flush()
+        db.add(Siembra(ubicacion_id=u1.id, variedad_id=v1.id, fecha_siembra=date.today() - timedelta(days=10), area_m2=36.0, plantas_sembradas=4500, estado=EstadoSiembra.EN_PRODUCCION))
+        db.add(Siembra(ubicacion_id=u2.id, variedad_id=v1.id, fecha_siembra=date.today() - timedelta(days=74), area_m2=36.0, plantas_sembradas=4500, estado=EstadoSiembra.EN_PRODUCCION))
+
+        # Ciclo vencido (>= 28 días post-inicio) de semana pasada -> debe auto-cerrarse
+        c_venc = CicloPiloto(
+            sede_id="CH", bloque="01", lado="A", cama=90, variedad="VarPreCosecha",
+            fecha_siembra=(date.today() - timedelta(days=110)).isoformat(),
+            fecha_inicio_produccion=(date.today() - timedelta(days=32)).isoformat(),
+            numero_plantas=4000, estado="Activo", origen_captura="PLANO_OFICIAL",
+            fecha_carga=date.today() - timedelta(days=21),
+        )
+        db.add(c_venc)
+        db.commit()
+
+        plano = _generar_plano_camas_piloto(db)
+        assert plano["total_camas"] == 1
+        assert plano["items"][0]["cama"] == "002"
+        assert plano["items"][0]["etapa"] == "PRE_COSECHA"
+
+    app.dependency_overrides[get_db] = _override_db
+    claims = {"sub": "op_auto", "nombre": "Operario", "rol": "Super Admin", "jti": "jti-pil-auto"}
+    try:
+        with (
+            patch("app.core.database.unit_of_work", _isolated_uow),
+            patch("app.core.auth.decode_access_token", return_value=claims),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+        ):
+            client = TestClient(app)
+            hdr = {"Authorization": "Bearer t", "X-Sede-Id": "CH"}
+
+            # Al abrir /movil (GET con origen=PLANO_OFICIAL), auto-cierra el vencido y auto-publica cama 002
+            r_mov = client.get("/api/campo/piloto/ciclos?estado=Activo&origen=PLANO_OFICIAL", headers=hdr)
+            assert r_mov.status_code == 200, r_mov.text
+            ciclos = r_mov.json()["ciclos"]
+            assert len(ciclos) == 1
+            assert ciclos[0]["cama"] == 2
+
+            with Sess() as db:
+                venc_row = db.query(CicloPiloto).filter(CicloPiloto.cama == 90).first()
+                assert venc_row is not None and venc_row.estado == "Terminado"
+                from app.services.piloto_service import obtener_cumplimiento_plano_piloto
+                cump = obtener_cumplimiento_plano_piloto(db, "CH")
+                assert cump["asignadas"] == 1
+    finally:
+        app.dependency_overrides.pop(get_db, None)
