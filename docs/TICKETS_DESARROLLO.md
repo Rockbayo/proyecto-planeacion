@@ -745,3 +745,32 @@ En `_generar_plano_camas_piloto` (`api/routers/m01_m03_router.py` líneas `1026-
 - [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
 - [ ] Cero referencias visibles a `TerraPlan` o `INGOR` en `deploy/regional-planning`.
 - [ ] `.apk` generada (o `cap sync android` + verificación Gradle lista) y avisar para auditoría antes de `git push`.
+
+
+---
+
+## `[BAL-UX-01]` Rediseñar `Balance 3 Tramos` para dar Protagonismo Real a la Gráfica Principal (`balance-sop.component.ts`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulo:** `Balance Oferta vs. Plan → Balance 3 Tramos` (`frontend-angular/src/app/features/balance-sop/balance-sop.component.ts`)
+
+### Problema observado
+En la vista `Balance 3 Tramos` (`balance-sop.component.ts`), apilar simultáneamente KPIs + banner de capacidad finita + Gráfica 3 Tramos + Gráfica Brecha IBCS + Tabla transpuesta de 52 semanas dentro de `100dvh` comprime verticalmente la gráfica protagonista (`Proyección Biológica 3 Tramos vs Plan de Producción`), reduciéndola a una franja muy baja donde cuesta leer las curvas, picos y tramos.
+
+### Solución esperada (Diseño Protagonista Viewport-Locked)
+1. **Selector de sub-vista en `Balance 3 Tramos` (pill compacta junto a `Filtros`):**
+   - **`Gráfica` (default):** dedica todo el alto disponible debajo de KPIs/banner a las gráficas:
+     - **Gráfica Protagonista (`Proyección Biológica 3 Tramos vs Plan de Producción`):** `flex: 1 1 0%; min-height: 290px;` (~68% del área útil), con `dataZoom` cómodo, leyenda integrada sin robar alto y etiquetas claras de `T1 · Campo`, `T2 · Enraiz.`, `T3 · Pedido MVA` sin solaparse.
+     - **Brecha Semanal IBCS** justo debajo (`~155px`), alineada en semanas con la gráfica principal.
+   - **`Tabla 52 sem.`:** muestra la `app-transposed-balance-table` ocupando el alto completo para auditoría numérica cómoda.
+   - **`Mixta`:** mantiene la vista combinada (gráfica principal arriba + tabla transpuesta abajo) para monitores grandes.
+2. **Banner de Capacidad Finita compacto (1 línea):**
+   - Mantenerlo en una sola línea limpia (`text-overflow: ellipsis` con tooltip completo si excede) para no robar altura a la gráfica protagonista.
+3. **Estándar de Viewport:**
+   - En las 3 sub-vistas (`Gráfica`, `Tabla 52 sem.`, `Mixta`), mantener estrictamente `gapPx === 12px` y `docHasVScroll === false` en `1440×900`, y `ng build --configuration production` con **0 errores y 0 advertencias** (sin exceder el presupuesto SCSS del componente).
+
+### Criterios de aceptación
+- [ ] Al entrar a `/balance-sop` (`Balance 3 Tramos`), la gráfica **Proyección Biológica 3 Tramos vs Plan de Producción** ocupa al menos `290–360px` de alto real en `1440×900` como protagonista visual.
+- [ ] El cambio entre `Gráfica`, `Tabla 52 sem.` y `Mixta` funciona sin errores, mantiene `gapPx === 12px` y `docHasVScroll === false`.
+- [ ] `python scripts/check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias**.
