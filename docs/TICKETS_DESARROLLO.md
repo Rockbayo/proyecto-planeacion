@@ -761,7 +761,7 @@ En la vista `Balance 3 Tramos` (`balance-sop.component.ts`), apilar simultáneam
 ### Solución esperada (Diseño Protagonista Viewport-Locked)
 1. **Selector de sub-vista en `Balance 3 Tramos` (pill compacta junto a `Filtros`):**
    - **`Gráfica` (default):** dedica todo el alto disponible debajo de KPIs/banner a las gráficas:
-     - **Gráfica Protagonista (`Proyección Biológica 3 Tramos vs Plan de Producción`):** `flex: 1 1 0%; min-height: 290px;` (~68% del área útil), con `dataZoom` cómodo, leyenda integrada sin robar alto y etiquetas claras de `T1 · Campo`, `T2 · Enraiz.`, `T3 · Pedido MVA` sin solaparse.
+     - **Gráfica Protagonista (`Proyección Biológica 3 Tramos vs Plan de Producción`):** `flex: 1 1 0%; min-height: 290px;` (~68% del área útil), con `dataZoom` cómodo, leyenda integrada sin robar alto y **etiquetas de los tramos (`T1 · Campo`, `T2 · Enraiz.`, `T3 · Pedido MVA`) ubicadas en la parte INFERIOR dentro de la gráfica (`position: 'insideBottomLeft'` / `'insideBottom'`)** para no tapar picos ni la línea de año `2027`.
      - **Brecha Semanal IBCS** justo debajo (`~155px`), alineada en semanas con la gráfica principal.
    - **`Tabla 52 sem.`:** muestra la `app-transposed-balance-table` ocupando el alto completo para auditoría numérica cómoda.
    - **`Mixta`:** mantiene la vista combinada (gráfica principal arriba + tabla transpuesta abajo) para monitores grandes.
