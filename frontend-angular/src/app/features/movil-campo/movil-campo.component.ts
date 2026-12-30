@@ -311,7 +311,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   <label class="mv-fld"><span>Tallos perdidos *</span><input type="number" min="1" [(ngModel)]="perdidaForm.cantidad" /></label>
                   <div class="mv-fld mv-add-row">
                     <span>&nbsp;</span>
-                    <button type="button" class="apex-btn primary" [disabled]="saving()" (click)="guardarPerdidaCiclo()">+ Registrar Pérdida</button>
+                    <button type="button" class="apex-btn primary" [disabled]="saving() || !perdidaForm.causal || !(perdidaForm.cantidad > 0)" (click)="guardarPerdidaCiclo()">+ Registrar Pérdida</button>
                   </div>
                 </div>
                 @for (p of ca.perdidas || []; track p.causal) {
@@ -1143,6 +1143,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     if (!this.perdidaForm.causal && this.causales().length) {
       this.perdidaForm.causal = this.causales()[0];
     }
+    this.perdidaForm.cantidad = 0;
     this.pilotoVista.set('perdidas');
   }
 
