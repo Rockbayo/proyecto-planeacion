@@ -1098,7 +1098,7 @@ En modo **Offline** (estado normal en campo), al presionar `+ Registrar Pérdida
 
 ## `[SOP-ML-04]` Mejoras Científicas de Proyección (PTQ + Desbotone, Reconciliación Jerárquica MinT, Bandas Conformal P10/P90) y Auditoría de Aprovechamiento Real (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:**
   - `app/services/ml_forecast_service.py`
