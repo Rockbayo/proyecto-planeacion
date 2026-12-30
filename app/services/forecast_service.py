@@ -1,5 +1,6 @@
 import logging
 from datetime import timedelta, date
+from typing import Any, Dict, Optional
 from sqlalchemy.orm import Session
 import pandas as pd
 from app.models.models import Siembra, Variedad, EstadoSiembra
@@ -28,17 +29,24 @@ def limpiar_cache_curvas_dinamicas():
     _CACHE_CURVAS_DINAMICAS.clear()
     _CACHE_HISTORICO_MTIME = 0
 
-def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: Session = None, params_por_flor: dict = None):
+def calcular_curvas_dinamicas(
+    alpha: float = None,
+    num_ciclos: int = None,
+    db: Session = None,
+    params_por_flor: dict = None,
+    woy_ref: Optional[int] = None,
+):
     # Retorna un diccionario con las variedades y sus valores suavizados
     # { 'VariedadA': { 'aprov': 0.85, 'dia_inicio': 60, 'c1': ..., 'c15': ..., 'flor': 'Cushion' }, ... }
     # Clave de cache (serializada de forma segura como JSON hashable, invalidada por invalidate_all_sop_caches)
     import json
     from app.core.database import db_sede_key
+    woy_eff = int(woy_ref) if woy_ref is not None else date.today().isocalendar()[1]
     try:
         params_key = json.dumps(params_por_flor, sort_keys=True) if params_por_flor else None
     except Exception:
         params_key = str(params_por_flor)
-    cache_key = (db_sede_key(db), alpha, num_ciclos, params_key)
+    cache_key = (db_sede_key(db), alpha, num_ciclos, params_key, woy_eff if woy_ref is not None else None)
     if cache_key in _CACHE_CURVAS_DINAMICAS:
         return _CACHE_CURVAS_DINAMICAS[cache_key]
 
@@ -128,7 +136,7 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
             shape_acc = {i: v / s_sum for i, v in shape_acc.items()}
         return shape_acc, aprov_val
 
-    woy_ref = date.today().isocalendar()[1]
+    woy_ref_val = woy_eff
 
     for var_name, df_var_all in df_full.groupby('Variedad', sort=False):
         if len(df_var_all) == 0:
@@ -154,7 +162,7 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
             fs_dt = pd.to_datetime(df_var_all['FechaSiembra'], errors='coerce')
             woy_s = fs_dt.dt.isocalendar().week
             seas_mask = woy_s.apply(
-                lambda w: min(abs(int(w) - woy_ref), 52 - abs(int(w) - woy_ref)) <= 6 if pd.notna(w) else False
+                lambda w: min(abs(int(w) - woy_ref_val), 52 - abs(int(w) - woy_ref_val)) <= 6 if pd.notna(w) else False
             )
             df_seas = df_var_all[seas_mask]
             if not df_seas.empty and float(df_seas['NumeroPlantas'].sum()) > 0:
@@ -246,6 +254,38 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
 
     _CACHE_CURVAS_DINAMICAS[cache_key] = dict_vars
     return dict_vars
+
+
+def obtener_curva_estacional(
+    variedad: str,
+    woy_siembra: int,
+    alpha: float = None,
+    num_ciclos: int = None,
+    db: Session = None,
+    params_por_flor: dict = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Retorna la curva fenológica suavizada de `variedad` evaluada en la ventana estacional
+    de `woy_siembra` (±6 semanas alrededor de la semana ISO de siembra del lote/pedido),
+    cacheada por `(variedad, woy_siembra)` dentro de `calcular_curvas_dinamicas`.
+    """
+    curvas_w = calcular_curvas_dinamicas(
+        alpha=alpha,
+        num_ciclos=num_ciclos,
+        db=db,
+        params_por_flor=params_por_flor,
+        woy_ref=int(woy_siembra),
+    )
+    if not curvas_w:
+        return None
+    v_clean = str(variedad or "").strip()
+    if v_clean in curvas_w:
+        return curvas_w[v_clean]
+    v_low = v_clean.lower()
+    for k, val in curvas_w.items():
+        if str(k).strip().lower() == v_low:
+            return val
+    return None
 
 def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = None, num_ciclos: int = None, params_por_flor: dict = None):
     """
@@ -388,7 +428,16 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
                         v_norm = v_nom.lower()
                         esq_reales = float(r_ej['Esquejes_Reales'])
 
-                        if v_nom in curvas_dinamicas:
+                        y_s = int(sem_siem[:4])
+                        w_s = int(sem_siem[4:])
+                        v_dyn_est = obtener_curva_estacional(
+                            v_nom, w_s, alpha=alpha, num_ciclos=num_ciclos, db=db, params_por_flor=params_por_flor
+                        )
+                        if v_dyn_est:
+                            dia_ini = v_dyn_est['dia_inicio']
+                            dia_pico = v_dyn_est['dia_pico']
+                            curvas_v = [v_dyn_est[f'c{idx}'] for idx in range(1, 16)]
+                        elif v_nom in curvas_dinamicas:
                             v_dyn = curvas_dinamicas[v_nom]
                             dia_ini = v_dyn['dia_inicio']
                             dia_pico = v_dyn['dia_pico']
@@ -403,8 +452,6 @@ def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = N
                             dia_pico = 77
                             curvas_v = [1.0] + [0.0] * 14
 
-                        y_s = int(sem_siem[:4])
-                        w_s = int(sem_siem[4:])
                         d_opt = ((3 - dia_pico) % 7) + 1
                         f_siem = date.fromisocalendar(y_s, w_s, d_opt)
                         f_ini_c = f_siem + timedelta(days=dia_ini)

@@ -402,6 +402,7 @@ def entrenar_y_proyectar_hibrido_ml(
                 batch_upsert.append({
                     'semana_iso': sem_iso,
                     'variedad': var_nom,
+                    'sede_id': (sede_id or "CH").strip().upper(),
                     'tallos_biologico': int(round(bio_tallos)),
                     'tallos_ml_p50': int(round(pred_p50)),
                     'tallos_ml_p10': int(round(pred_p10)),
@@ -425,9 +426,10 @@ def entrenar_y_proyectar_hibrido_ml(
         # 8. Persistencia relacional de predicciones
         upsert_pred_sql = text("""
         INSERT INTO ml_predicciones_hibridas
-        (semana_iso, variedad, tallos_biologico, tallos_ml_p50, tallos_ml_p10, tallos_ml_p90, factor_ajuste_ml, wape_bio_backtest, wape_ml_backtest, fecha_entrenamiento)
-        VALUES (:semana_iso, :variedad, :tallos_biologico, :tallos_ml_p50, :tallos_ml_p10, :tallos_ml_p90, :factor_ajuste_ml, :wape_bio_backtest, :wape_ml_backtest, :fecha_entrenamiento)
+        (semana_iso, variedad, sede_id, tallos_biologico, tallos_ml_p50, tallos_ml_p10, tallos_ml_p90, factor_ajuste_ml, wape_bio_backtest, wape_ml_backtest, fecha_entrenamiento)
+        VALUES (:semana_iso, :variedad, :sede_id, :tallos_biologico, :tallos_ml_p50, :tallos_ml_p10, :tallos_ml_p90, :factor_ajuste_ml, :wape_bio_backtest, :wape_ml_backtest, :fecha_entrenamiento)
         ON CONFLICT(semana_iso, variedad) DO UPDATE SET
+            sede_id = excluded.sede_id,
             tallos_biologico = excluded.tallos_biologico,
             tallos_ml_p50 = excluded.tallos_ml_p50,
             tallos_ml_p10 = excluded.tallos_ml_p10,
@@ -739,17 +741,30 @@ def obtener_bandas_conformal_balance(
     from collections import defaultdict
     import math
 
+    sede_clean = (sede_id or "CH").strip().upper()
     ml_agg_map: Dict[str, tuple[float, float]] = {}
     base_t1 = 0.085
     try:
-        rows_ml = db.execute(text("""
-            SELECT REPLACE(semana_iso, 'S', '') AS sem_num,
-                   tallos_ml_p10,
-                   tallos_ml_p50,
-                   tallos_ml_p90
-            FROM ml_predicciones_hibridas
-            WHERE tallos_ml_p50 > 0
-        """)).fetchall()
+        cols_ml = [r[1] for r in db.execute(text("PRAGMA table_info(ml_predicciones_hibridas);")).fetchall()]
+        if "sede_id" in cols_ml:
+            rows_ml = db.execute(text("""
+                SELECT REPLACE(semana_iso, 'S', '') AS sem_num,
+                       tallos_ml_p10,
+                       tallos_ml_p50,
+                       tallos_ml_p90
+                FROM ml_predicciones_hibridas
+                WHERE tallos_ml_p50 > 0
+                  AND UPPER(COALESCE(sede_id, :sede)) = :sede
+            """), {"sede": sede_clean}).fetchall()
+        else:
+            rows_ml = db.execute(text("""
+                SELECT REPLACE(semana_iso, 'S', '') AS sem_num,
+                       tallos_ml_p10,
+                       tallos_ml_p50,
+                       tallos_ml_p90
+                FROM ml_predicciones_hibridas
+                WHERE tallos_ml_p50 > 0
+            """)).fetchall()
         acc: Dict[str, list] = defaultdict(lambda: [0.0, 0.0, 0.0])  # [sum_p50, sum_var_lo, sum_var_hi]
         for r in rows_ml:
             sem_k = str(r[0]).strip()

@@ -764,6 +764,7 @@ class MLPrediccionesHibridas(Base):
 
     semana_iso = Column(String(10), primary_key=True)
     variedad = Column(String(100), primary_key=True)
+    sede_id = Column(String(16), nullable=True, default="CH", index=True)
     tallos_biologico = Column(Integer, nullable=False)
     tallos_ml_p50 = Column(Integer, nullable=False)
     tallos_ml_p10 = Column(Integer, nullable=False)

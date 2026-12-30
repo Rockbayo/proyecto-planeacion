@@ -191,6 +191,10 @@ def _ensure_sede_schema(target_engine) -> None:
                       AND (variedad_espejo IS NULL OR TRIM(variedad_espejo) = '')
                       AND EXISTS (SELECT 1 FROM variedades v2 WHERE LOWER(TRIM(v2.nombre)) = 'top dollar');
                 """))
+            res_ml = conn.execute(text("PRAGMA table_info(ml_predicciones_hibridas);")).fetchall()
+            cols_ml = [r[1] for r in res_ml]
+            if cols_ml and "sede_id" not in cols_ml:
+                conn.execute(text("ALTER TABLE ml_predicciones_hibridas ADD COLUMN sede_id VARCHAR(16) DEFAULT 'CH';"))
     except Exception as exc:
         logger.warning(f"Aviso migrando sedes_config: {exc}")
     init_phase3_tables(target_engine)

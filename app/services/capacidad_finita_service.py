@@ -674,12 +674,32 @@ def aplicar_capacidad_finita_pedido_mva(
 
     semanas_sugeridas = []
     if tot_camas_faltantes > 0.5:
+        sem_idx_map = {w: i for i, w in enumerate(semanas_ord)}
+        sat_indices = [sem_idx_map[w] for w in semanas_saturadas if w in sem_idx_map]
+        cands = []
         for w_cand in semanas_ord:
             libres_w = round(float(_techo_semana(w_cand)) - occ_sim.get(w_cand, 0.0), 1)
-            if libres_w >= 1.0:
-                semanas_sugeridas.append({"semana": w_cand, "camas_libres": libres_w})
-            if len(semanas_sugeridas) >= 6:
-                break
+            if libres_w < 1.0:
+                continue
+            i_cand = sem_idx_map.get(w_cand, 0)
+            if sat_indices:
+                best_sat_i = min(sat_indices, key=lambda si: abs(i_cand - si))
+                dist_w = abs(i_cand - best_sat_i)
+                dir_w = "adelanto" if i_cand < best_sat_i else "atraso"
+                sat_ref = semanas_ord[best_sat_i]
+            else:
+                dist_w = 0
+                dir_w = "adelanto"
+                sat_ref = ""
+            cands.append((dist_w, -libres_w, {
+                "semana": w_cand,
+                "camas_libres": libres_w,
+                "distancia_semanas": dist_w,
+                "direccion": dir_w,
+                "semana_saturada_ref": sat_ref,
+            }))
+        cands.sort(key=lambda x: (x[0], x[1]))
+        semanas_sugeridas = [item[2] for item in cands[:6]]
 
     resumen = {
         "tiene_brecha": tot_camas_faltantes > 0.5,

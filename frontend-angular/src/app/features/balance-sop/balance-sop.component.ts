@@ -42,9 +42,9 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
       </div>
       @if (d.capacidad_finita?.tiene_brecha && (d.capacidad_finita?.semanas_sugeridas_reabsorcion || []).length) {
         <div class="sop-alert-bar bal-cap-alert" [title]="'Capacidad Finita: ' + d.capacidad_finita.camas_faltantes + ' camas (' + fmtInt(d.capacidad_finita.tallos_sin_capacidad) + ' tallos) bloqueadas por picos en suelo.'">
-          Capacidad Finita: <strong>{{ d.capacidad_finita.camas_faltantes }} camas</strong> ({{ fmtInt(d.capacidad_finita.tallos_sin_capacidad) }} tallos) bloqueadas por picos en suelo. Semanas futuras con holgura para reabsorber pedidos:
+          Capacidad Finita: <strong>{{ d.capacidad_finita.camas_faltantes }} camas</strong> ({{ fmtInt(d.capacidad_finita.tallos_sin_capacidad) }} tallos) bloqueadas por picos en suelo. Semanas con holgura física en suelo (validar impacto en fecha de cosecha/fiesta):
           @for (sg of d.capacidad_finita.semanas_sugeridas_reabsorcion; track sg.semana; let last = $last) {
-            <strong>{{ fmtSem(sg.semana) }}</strong> ({{ sg.camas_libres }} camas){{ last ? '' : ', ' }}
+            <strong>{{ fmtSem(sg.semana) }}</strong> ({{ sg.direccion ? sg.direccion + ' · ' : '' }}{{ sg.camas_libres }} camas){{ last ? '' : ', ' }}
           }
         </div>
       }
@@ -63,7 +63,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               class="apex-btn filter-trigger"
               [class.active]="filtrosAbiertos() || modo() !== '52'"
               (click)="filtrosAbiertos.set(!filtrosAbiertos())">
-              <span>Filtros</span>
+              <span>Horizonte: {{ modo() === 'custom' ? (fmtSem(semDesde()) + '–' + fmtSem(semHasta())) : (horizonte() + ' sem.') }}</span>
               @if (modo() !== '52') {
                 <span class="filter-count">1</span>
               }
@@ -109,7 +109,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               </div>
             }
           </div>
-          <app-more-menu (exported)="exportCsv()" />
+          <button type="button" class="apex-btn" (click)="exportCsv()" title="Exportar Balance S&OP">Exportar</button>
         </div>
       </div>
 
@@ -182,7 +182,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
                     </div>
                   }
                 </div>
-                <app-more-menu (exported)="exportMatrizCsv()" />
+                <button type="button" class="apex-btn" (click)="exportMatrizCsv()" title="Exportar Matriz de Variedades">Exportar</button>
               </div>
             </div>
             <div class="apex-table-wrap scroll-body">
@@ -699,7 +699,7 @@ export class BalanceSopComponent implements OnInit {
       legend: {
         top: 0,
         left: 0,
-        data: ['Oferta Biológica (3 Tramos)', 'Plan Ajustado (Capacidad)', 'Plan Inicial (Original)', 'Rango Conformal P10–P90'],
+        data: ['Oferta Biológica (3 Tramos)', 'Plan Ajustado (Capacidad)', 'Plan Original', 'Rango Conformal P10–P90'],
         textStyle: { color: axisClr, fontSize: 11 },
       },
       grid: { left: 46, right: 24, top: 40, bottom: useZoom ? 38 : 24 },
@@ -762,7 +762,7 @@ export class BalanceSopComponent implements OnInit {
             valueFormatter: (_val: any, dataIndex: number) => {
               const row = s[dataIndex];
               if (!row) return '—';
-              return `${this.fmtInt(row.oferta_p10 ?? row.oferta_total)} – ${this.fmtInt(row.oferta_p90 ?? row.oferta_total)} tallos`;
+              return `Incertidumbre creciente por horizonte: ${this.fmtInt(row.oferta_p10 ?? row.oferta_total)} – ${this.fmtInt(row.oferta_p90 ?? row.oferta_total)} tallos`;
             },
           },
           data: s.map((x: any) => {
