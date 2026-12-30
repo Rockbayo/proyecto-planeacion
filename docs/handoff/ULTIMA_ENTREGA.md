@@ -1,22 +1,33 @@
-# Última Entrega — `[APK-NATIVE-01]` & `[APK-OFFLINE-02]` (Listo para Auditoría)
+# Última Entrega — `[APK-UX-08]`
 
+## Alcance Implementado
+- **Ticket:** `[APK-UX-08]` (6 camas por pantalla, cabecera compacta, barra `[Buscar] [QR] [+ Nuevo]` unificada y tope de 30 camas piloto activas por defecto).
 - **Ramas actualizadas y subidas a `origin`:**
-  - `feat/terraplan-premium` (para integración a `staging/terraplan`): `05b4519` (`[APK-NATIVE-01]`) + `67b4415` (`[APK-OFFLINE-02]`)
-  - `deploy/regional-planning`: `bd0a719` (`[APK-NATIVE-01]`) + `1f10376` (`[APK-OFFLINE-02]`)
-- **Alcance:** Tickets `[APK-NATIVE-01]` y `[APK-OFFLINE-02]` de `docs/TICKETS_DESARROLLO.md` en ambas ramas, respetando la identidad de cada marca.
+  - `staging/terraplan` (`feat/terraplan-premium`): commit `90d71a0`
+  - `deploy/regional-planning`: commit `8313cb1` (respetando identidad Regional Planning sin menciones visibles a TerraPlan ni INGOR)
 
-## Resumen de cambios
-1. **`[APK-NATIVE-01]` Rediseño Nativo APK + Login Único + Modal QR Reactivo:**
-   - `movil-campo.component.ts` & `styles.scss`: cabecera única edge-to-edge (`env(safe-area-inset-top)`), carrusel horizontal 5×5 (`scroll-snap-type: x mandatory`) con dots táctiles (`.mv-dots`), tarjetas limpias sin scroll vertical anidado, 1 fila de 4 botones agro (`>= 42px`) y footer institucional (`Powered by INGOR` en TerraPlan vs `Regional Planning · Ejecución de Campo` en RP).
-   - `login.component.ts`: formulario único estándar (`Usuario` + `Contraseña`).
-   - `apex-shell.component.ts`: `qrApkUrl` convertido a `signal('')` con precarga inmediata de `window.location.origin` en `abrirQrApk()`.
-2. **`[APK-OFFLINE-02]` Conectividad Real al Servidor + Fallback Offline Automático + Sesión Persistente:**
-   - `offline-campo-queue.service.ts`: sonda real `checkServerReachable()` (`GET /api/health`, timeout `2500 ms`) cada `15 s` en `/movil`, en `visibilitychange`, eventos `online`/`offline`, y método `markOffline()`. Al caer el servidor LAN (ej. WiFi apagado con datos 4G/5G), `online.set(false)` bloquea `Salir` con candado automáticamente.
-   - `movil-campo.component.ts`: fallback offline automático (`isNetworkFailure(err)` para `status === 0`, `502..504`, `TimeoutError`) en `guardarDesbotone`, `guardarCicloPiloto`, `ejecutarConfirmacionCiclo` (`finalizar`), `guardarCorteCiclo`, `guardarPerdidaCiclo`, `marcarAplicada`, `guardarPoscosecha` y `guardarAlerta`.
-   - `api/routers/auth_router.py`, `auth.service.ts` & `login.component.ts`: checkbox `"Recordar usuario y mantener sesión"` (`remember_me`), TTL largo en JWT (`canal: "apk"` -> `30` días; web con `remember_me` -> `7` días), y atributos `id`, `name`, `autocomplete="username"` / `"current-password"` para Autofill nativo.
+## Archivos Modificados
+1. `app/models/config_models.py`: valor por defecto de `piloto_max_camas_activas` actualizado de `24` a `30`.
+2. `app/core/database.py`: migración idempotente `DEFAULT 30` y actualización de `operacion_gobernanza_config` (`24 -> 30`).
+3. `app/services/piloto_service.py`: fallback `or 30` en los 3 lookups de `max_act`.
+4. `api/routers/m01_m03_router.py`: fallback `or 30` en `_generar_plano_camas_piloto`.
+5. `frontend-angular/src/app/features/precision-calibracion/precision-calibracion.component.ts`: contadores actualizados con fallback `|| 30`.
+6. `frontend-angular/src/styles.scss`: `.mv-act-btn` ajustado a `40px` y `.mv-page` con `gap: 5px`.
+7. `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`:
+   - Cabecera compacta con título dinámico (`TerraPlan Campo ({{ activeTabTitle() }})` en `staging/terraplan` y `Regional Planning Campo ({{ activeTabTitle() }})` en `deploy/regional-planning`).
+   - Eliminación de la fila redundante `CAPTURA DE CAMAS PILOTO` + `N asignadas`.
+   - Barra única `[Buscar] [QR] [+ Nuevo]`.
+   - Carrusel horizontal de 6 camas por pantalla (`ciclosPaginas6`, indicador `1–6 de N`).
+   - En `deploy/regional-planning`: uso exclusivo de `RpLogoComponent` y footer `Regional Planning · Ejecución de Campo`.
 
-## Verificación ejecutada (ambas ramas)
-- `pytest tests/test_movil_pilotos_crud.py tests/test_rbac_movil_apk.py -q`: `7 passed` (aislado en `tmp_path`).
-- `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
-- `npx ng build --configuration production`: **0 errores y 0 advertencias**.
-- `npx cap sync android`: `Found 1 Capacitor plugin for android: @capacitor-mlkit/barcode-scanning@9.0.0`, `Sync finished` sin errores.
+## Resultados de Verificación
+- **En `staging/terraplan` (`90d71a0`):**
+  - `pytest tests/test_pil_sync_plano_oficial.py tests/test_movil_pilotos_crud.py tests/test_rbac_movil_apk.py -q`: `10 passed`
+  - `scripts/check_ui_consistency.py`: `UI Consistency Check OK`
+  - `npx ng build --configuration production`: 0 errores, 0 warnings
+  - `npx cap sync android`: `Sync finished in 0.143s` (`@capacitor-mlkit/barcode-scanning@9.0.0`)
+- **En `deploy/regional-planning` (`8313cb1`):**
+  - `pytest tests/test_pil_sync_plano_oficial.py tests/test_movil_pilotos_crud.py tests/test_rbac_movil_apk.py -q`: `10 passed, 33 warnings in 10.85s`
+  - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
+  - `npx ng build --configuration production`: 0 errores, 0 warnings
+  - `npx cap sync android`: `Sync finished in 0.354s` (`@capacitor-mlkit/barcode-scanning@9.0.0`)
