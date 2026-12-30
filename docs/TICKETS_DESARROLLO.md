@@ -997,3 +997,34 @@ Al apagar el WiFi del teléfono en campo, el dispositivo pasa a **datos móviles
 - [ ] El carrusel horizontal muestra **6 camas por pantalla** (`1–6 de N`, cero scroll vertical parásito).
 - [ ] El parámetro `piloto_max_camas_activas` queda en `30` por defecto en backend y UI de Parametrización.
 - [ ] `check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias**, y `npx cap sync android` ejecutado en ambas ramas.
+
+
+---
+
+## `[PIL-SYNC-02]` Sincronizar a `historico_curvas` SOLO Ciclos Piloto `Terminado` (Evitar Caída de Aprovechamiento por Camas Activas) (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Crítica`
+- **Módulos:**
+  - `app/services/piloto_service.py`
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning`.)*
+
+### Problema observado (verificado en BD y código)
+En `app/services/piloto_service.py`, `_sync_ciclo_to_historico_curvas(db, ciclo)` se está llamando cuando el ciclo sigue **`Activo`** (incompleto):
+- Línea 631 (`editar_ciclo_piloto_movil`): `if ciclo.estado == "Terminado" or ciclo.fecha_desbotone or ciclo.fecha_inicio_produccion:`
+- Línea 720 (`registrar_corte_ciclo_movil`): `if ciclo.estado == "Terminado" or auto_filled_inicio:`
+
+Esto provoca que una cama piloto recién empezada (ej. `B01 · C11 · Zippo`, `id=1092` en `historico_curvas`, con solo Corte 1 = `525` tallos sobre `5,064` plantas = `10.3%`, o solo Desbotone = `0%`) entre inmediatamente a `historico_curvas`, **bajando artificialmente el aprovechamiento** de la variedad y contaminando las proyecciones S&OP.
+
+### Solución esperada
+1. **Regla estricta de sincronización (`app/services/piloto_service.py`):**
+   - Dentro de `_sync_ciclo_to_historico_curvas(db, ciclo)`, agregar guardia al inicio: si `str(getattr(ciclo, "estado", "") or "").strip() != "Terminado"`, retornar inmediatamente (`return`).
+   - En `editar_ciclo_piloto_movil` (línea 631) y `registrar_corte_ciclo_movil` (línea 720), llamar `_sync_ciclo_to_historico_curvas(db, ciclo)` **únicamente** cuando `ciclo.estado == "Terminado"`.
+   - Mantener la sincronización únicamente al finalizar (`finalizar_ciclo_piloto_movil` o cierre automático al terminar la siembra en `auto_cerrar_ciclos_finalizados`).
+2. **Saneamiento de registros parciales ya insertados:**
+   - Al arrancar o en script/migración idempotente, eliminar de `historico_curvas` las filas que correspondan a `ciclos_piloto` cuyo `estado != 'Terminado'` (incluyendo el registro parcial `Zippo` `2026-11-20` `5064` / `525` tallos y `Zippo` `2026-12-29` `1000` / `300` tallos de prueba) y limpiar caché de fenología/curvas.
+
+### Criterios de aceptación
+- [ ] Registrar Desbotone, Fecha Inicio o Corte 1..15 en una cama piloto `Activo` **no** crea ni actualiza registros en `historico_curvas` ni altera el aprovechamiento de la variedad.
+- [ ] Solo al ejecutar **Cerrar / Finalizar** (`estado == "Terminado"`) se sincroniza la curva completa del ciclo hacia `historico_curvas`.
+- [ ] Los registros parciales de ciclos activos ya presentes en `historico_curvas` quedan eliminados y el aprovechamiento vuelve a su valor real.
