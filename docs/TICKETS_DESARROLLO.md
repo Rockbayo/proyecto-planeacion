@@ -930,3 +930,38 @@ En `/movil` y en las APKs compiladas, la cabecera muestra únicamente texto plan
 - [ ] `/login` muestra un solo formulario estándar sin pestaña `"Ingreso Operario (PIN)"`.
 - [ ] El modal `QR Conexión APK Móvil` abre al primer clic mostrando inmediatamente la URL y el código QR renderizado (`220×220 px`).
 - [ ] `check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias**, y `npx cap sync android` ejecutado en ambas ramas (`staging/terraplan` y `deploy/regional-planning`).
+
+
+---
+
+## `[APK-OFFLINE-02]` Detección Real de Conectividad al Servidor (WiFi LAN vs Datos 4G/5G) + Fallback Offline Automático en Errores de Red (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Crítica`
+- **Módulos:**
+  - `frontend-angular/src/app/core/services/offline-campo-queue.service.ts`
+  - `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning`.)*
+
+### Problema observado en campo (prueba real en APK Android)
+Al apagar el WiFi del teléfono en campo, el dispositivo pasa a **datos móviles (4G/5G)**. Aunque el servidor local (`http://<IP-LAN>:8000`) ya no es alcanzable:
+1. `navigator.onLine` sigue en `true`, por lo que la app sigue mostrando **`En línea`**.
+2. Al registrar **Pérdidas** (u otros eventos), la petición HTTP falla por red inalcanzable (`status === 0` / timeout), pero `guardarPerdidaCiclo` no la encola offline ni marca desconexión, mostrando error sin guardar el registro.
+3. Como `online()` sigue en `true` y `pendingCount()` en `0`, **`salirBloqueado()` queda en `false`** y permite cerrar sesión en campo sin aviso.
+
+### Solución esperada
+1. **Sonda real de alcanzabilidad del servidor (`offline-campo-queue.service.ts`):**
+   - No confiar únicamente en `navigator.onLine`. Agregar un método `checkServerReachable()` que haga `GET /api/health` (con `timeout` corto de `2500 ms`) periódicamente en `/movil` (cada `15 s`), al volver a primer plano (`visibilitychange`), al cambiar red (`online`/`offline`) y cuando falle cualquier petición con `status === 0`.
+   - Si `GET /api/health` falla o vence el timeout, marcar `online.set(false)` (`Sin servidor / Offline`) aunque el teléfono tenga datos móviles 4G/5G; cuando `GET /api/health` responda `200`, marcar `online.set(true)` y disparar `syncAll()`.
+2. **Fallback offline automático ante error de red (`status === 0` / timeout / `502..504`):**
+   - En `movil-campo.component.ts`, en **todas** las acciones de campo (`guardarPerdidaCiclo`, `guardarCorteCiclo`, `guardarDesbotone` / `editarCiclo`, `finalizarCiclo`, `crearCiclo`, `guardarMipe`, `guardarPoscosecha`, `guardarAlerta`), si la petición falla con `err.status === 0 || err.status >= 502` (o `TimeoutError`), marcar `offlineQueue.markOffline()`, encolar automáticamente el registro en `offlineQueue` y confirmar al usuario (`"Servidor inalcanzable: registro guardado offline para sincronizar"`).
+3. **Candado real en `Salir`:**
+   - Al marcar `online.set(false)` por sonda `/api/health` fallida o por error de red (`status === 0`), `salirBloqueado()` pasa automáticamente a `true` y bloquea `Salir` con el candado y el aviso de sincronización pendiente.
+4. **Sesión Persistente & Autofill en `/login` (`login.component.ts` y `auth_router.py`):**
+   - El checkbox `"Recordar usuario"` actualmente solo guarda el `username` en `terraplan_remember_user` y no evita re-digitar la contraseña ni habilita el gestor de contraseñas.
+   - Renombrar/clarificar a **"Recordar usuario y mantener sesión"** (`remember_me`), enviarlo al login para emitir un token de larga duración en dispositivo de campo (`canal: "apk"` → 30 días; web con `remember_me` → 7 días) para no pedir credenciales al reabrir la APK, y agregar `id`, `name` y `autocomplete="username"` / `autocomplete="current-password"` estándar en `<form>` para que Android/Chrome Autofill guarde y rellene la clave automáticamente cuando corresponda.
+
+### Criterios de aceptación
+- [ ] Con WiFi apagado y datos móviles 4G/5G activos (servidor LAN inalcanzable), el indicador cambia a `Offline` / `Sin servidor`, el botón `Salir` queda bloqueado con candado y no permite cerrar sesión.
+- [ ] Registrar **Pérdidas**, **Desbotone**, **Cortes** y **Cerrar** sin alcanzar el servidor los guarda automáticamente en la cola offline (con badge pendiente) y los sincroniza al volver a conectarse al servidor.
+- [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
