@@ -957,6 +957,9 @@ Al apagar el WiFi del teléfono en campo, el dispositivo pasa a **datos móviles
    - En `movil-campo.component.ts`, en **todas** las acciones de campo (`guardarPerdidaCiclo`, `guardarCorteCiclo`, `guardarDesbotone` / `editarCiclo`, `finalizarCiclo`, `crearCiclo`, `guardarMipe`, `guardarPoscosecha`, `guardarAlerta`), si la petición falla con `err.status === 0 || err.status >= 502` (o `TimeoutError`), marcar `offlineQueue.markOffline()`, encolar automáticamente el registro en `offlineQueue` y confirmar al usuario (`"Servidor inalcanzable: registro guardado offline para sincronizar"`).
 3. **Candado real en `Salir`:**
    - Al marcar `online.set(false)` por sonda `/api/health` fallida o por error de red (`status === 0`), `salirBloqueado()` pasa automáticamente a `true` y bloquea `Salir` con el candado y el aviso de sincronización pendiente.
+4. **Sesión Persistente & Autofill en `/login` (`login.component.ts` y `auth_router.py`):**
+   - El checkbox `"Recordar usuario"` actualmente solo guarda el `username` en `terraplan_remember_user` y no evita re-digitar la contraseña ni habilita el gestor de contraseñas.
+   - Renombrar/clarificar a **"Recordar usuario y mantener sesión"** (`remember_me`), enviarlo al login para emitir un token de larga duración en dispositivo de campo (`canal: "apk"` → 30 días; web con `remember_me` → 7 días) para no pedir credenciales al reabrir la APK, y agregar `id`, `name` y `autocomplete="username"` / `autocomplete="current-password"` estándar en `<form>` para que Android/Chrome Autofill guarde y rellene la clave automáticamente cuando corresponda.
 
 ### Criterios de aceptación
 - [ ] Con WiFi apagado y datos móviles 4G/5G activos (servidor LAN inalcanzable), el indicador cambia a `Offline` / `Sin servidor`, el botón `Salir` queda bloqueado con candado y no permite cerrar sesión.
