@@ -103,6 +103,33 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
     if 'FechaSiembra' in df_full.columns:
         df_full = df_full.sort_values('FechaSiembra')
 
+    def _calc_shape_and_aprov(df_sub: pd.DataFrame) -> tuple[dict, float]:
+        if df_sub.empty or 'NumeroPlantas' not in df_sub.columns:
+            return {i: 0.0 for i in range(1, 16)}, 0.0
+        pl_series = pd.to_numeric(df_sub['NumeroPlantas'], errors='coerce').fillna(0.0)
+        tot_pl = float(pl_series.sum())
+        cortes_mat = df_sub[cortes_cols].apply(pd.to_numeric, errors='coerce').fillna(0.0)
+        tot_tl = float(cortes_mat.sum().sum())
+        aprov_val = (tot_tl / tot_pl) if tot_pl > 0 else 0.0
+
+        row_sums = cortes_mat.sum(axis=1)
+        valid_mask = (row_sums > 0) & (pl_series > 0)
+        if not valid_mask.any():
+            return {i: 0.0 for i in range(1, 16)}, aprov_val
+
+        w_pl = pl_series[valid_mask]
+        w_tot = float(w_pl.sum())
+        shape_acc = {}
+        for i in range(1, 16):
+            rel = cortes_mat.loc[valid_mask, f'Corte {i}'] / row_sums[valid_mask]
+            shape_acc[i] = float((rel * w_pl).sum() / w_tot) if w_tot > 0 else 0.0
+        s_sum = sum(shape_acc.values())
+        if s_sum > 0:
+            shape_acc = {i: v / s_sum for i, v in shape_acc.items()}
+        return shape_acc, aprov_val
+
+    woy_ref = date.today().isocalendar()[1]
+
     for var_name, df_var_all in df_full.groupby('Variedad', sort=False):
         if len(df_var_all) == 0:
             continue
@@ -118,50 +145,56 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
         else:
             alpha_var = alpha
             ciclos_var = num_ciclos
-            
-        # 1. Histórico Crudo Total
-        total_plantas_hist = df_var_all['NumeroPlantas'].sum() if 'NumeroPlantas' in df_var_all.columns else 0
-        sum_cortes_hist = df_var_all[cortes_cols].sum()
-        total_tallos_hist = sum_cortes_hist.sum()
-        aprov_hist = total_tallos_hist / total_plantas_hist if total_plantas_hist > 0 else 0.0
-        
-        curva_hist = {}
-        for i in range(1, 16):
-            c_val = sum_cortes_hist[f'Corte {i}']
-            # Curva relativa a plantas para que sumen APROV
-            curva_hist[f'c{i}'] = c_val / total_plantas_hist if total_plantas_hist > 0 else 0.0
-            
+
+        # 1. Histórico Crudo Total (Shape-Scale + Mediana robusta en día inicio)
+        shape_hist, aprov_hist = _calc_shape_and_aprov(df_var_all)
+
+        # Ponderación estacional (±6 semanas en FechaSiembra, 20% mezcla sobre el histórico)
+        if len(df_var_all) > ciclos_var and 'FechaSiembra' in df_var_all.columns:
+            fs_dt = pd.to_datetime(df_var_all['FechaSiembra'], errors='coerce')
+            woy_s = fs_dt.dt.isocalendar().week
+            seas_mask = woy_s.apply(
+                lambda w: min(abs(int(w) - woy_ref), 52 - abs(int(w) - woy_ref)) <= 6 if pd.notna(w) else False
+            )
+            df_seas = df_var_all[seas_mask]
+            if not df_seas.empty and float(df_seas['NumeroPlantas'].sum()) > 0:
+                shape_seas, aprov_seas = _calc_shape_and_aprov(df_seas)
+                if sum(shape_seas.values()) > 0:
+                    aprov_hist = 0.80 * aprov_hist + 0.20 * aprov_seas
+                    shape_hist = {i: 0.80 * shape_hist[i] + 0.20 * shape_seas[i] for i in range(1, 16)}
+                    sh_sum = sum(shape_hist.values())
+                    if sh_sum > 0:
+                        shape_hist = {i: v / sh_sum for i, v in shape_hist.items()}
+
         dias_inicio_list_hist = (df_var_all['FechaInicioProduccion'] - df_var_all['FechaSiembra']).dt.days.dropna()
-        dia_inicio_hist = int(dias_inicio_list_hist.mean()) if not dias_inicio_list_hist.empty else 0
-        
+        dia_inicio_hist = int(round(float(dias_inicio_list_hist.median()))) if not dias_inicio_list_hist.empty else 0
+
         # 2. Datos Nuevos (Últimos N Ciclos para esta variedad y flor)
         df_var_n = df_var_all.tail(ciclos_var)
         total_plantas_nuevo = df_var_n['NumeroPlantas'].sum() if 'NumeroPlantas' in df_var_n.columns else 0
-        
+
         if total_plantas_nuevo == 0:
             aprov_nuevo = aprov_hist
-            curva_nueva = curva_hist
+            shape_nuevo = shape_hist
             dia_inicio_nuevo = dia_inicio_hist
         else:
-            sum_cortes_nuevo = df_var_n[cortes_cols].sum()
-            total_tallos_nuevo = sum_cortes_nuevo.sum()
-            aprov_nuevo = total_tallos_nuevo / total_plantas_nuevo if total_plantas_nuevo > 0 else 0.0
-            
-            curva_nueva = {}
-            for i in range(1, 16):
-                c_val = sum_cortes_nuevo[f'Corte {i}']
-                curva_nueva[f'c{i}'] = c_val / total_plantas_nuevo if total_plantas_nuevo > 0 else 0.0
-                
+            shape_nuevo, aprov_nuevo = _calc_shape_and_aprov(df_var_n)
             dias_inicio_list = (df_var_n['FechaInicioProduccion'] - df_var_n['FechaSiembra']).dt.days.dropna()
-            dia_inicio_nuevo = int(dias_inicio_list.mean()) if not dias_inicio_list.empty else 0
-            
-        # 3. Suavización Exponencial
+            dia_inicio_nuevo = int(round(float(dias_inicio_list.median()))) if not dias_inicio_list.empty else dia_inicio_hist
+
+        # 3. Suavización Exponencial (Shape-Scale garantizando sum(c1..c15) == aprov_suav)
         aprov_suav = (aprov_nuevo * alpha_var) + (aprov_hist * (1.0 - alpha_var))
-        dia_inicio_suav = int((dia_inicio_nuevo * alpha_var) + (dia_inicio_hist * (1.0 - alpha_var)))
-        
-        curva_suav = {}
-        for i in range(1, 16):
-            curva_suav[f'c{i}'] = (curva_nueva[f'c{i}'] * alpha_var) + (curva_hist[f'c{i}'] * (1.0 - alpha_var))
+        dia_inicio_suav = int(round((dia_inicio_nuevo * alpha_var) + (dia_inicio_hist * (1.0 - alpha_var))))
+
+        shape_suav = {
+            i: (shape_nuevo[i] * alpha_var) + (shape_hist[i] * (1.0 - alpha_var))
+            for i in range(1, 16)
+        }
+        ss_sum = sum(shape_suav.values())
+        if ss_sum > 0:
+            shape_suav = {i: v / ss_sum for i, v in shape_suav.items()}
+
+        curva_suav = {f'c{i}': shape_suav[i] * aprov_suav for i in range(1, 16)}
             
         corte_max = max(curva_suav.items(), key=lambda k: k[1]) if sum(curva_suav.values()) > 0 else ('c1', 0)
         corte_pico_idx = int(corte_max[0].replace('c', '')) - 1
