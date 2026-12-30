@@ -1,25 +1,25 @@
-# Última Entrega — `[PIL-SYNC-02]`
+# Última Entrega — `[PIL-SYNC-02]` (Sincronización Semanal Batch)
 
 ## Alcance Implementado
-- **Ticket:** `[PIL-SYNC-02]` — Sincronizar a `historico_curvas` únicamente ciclos piloto con `estado == 'Terminado'` y saneamiento idempotente de registros parciales de ciclos activos ya insertados.
+- **Ticket:** `[PIL-SYNC-02]` (actualizado en `2051a46`) — Eliminar por completo la sincronización en caliente a `historico_curvas` durante la semana (incluyendo cierre/finalización, edición, cortes, pérdidas y autocierre) y ejecutar una sincronización batch semanal de ciclos `Terminado` únicamente al cargar el reporte de Recepción.
 - **Ramas actualizadas y subidas a `origin`:**
-  - `staging/terraplan` (`feat/terraplan-premium`): commit `eb32fdc`
-  - `deploy/regional-planning`: commit `136cc02`
+  - `staging/terraplan` (`feat/terraplan-premium`): commit `ad1f1b9` (sobre `eb32fdc`)
+  - `deploy/regional-planning`: commit `9cfdf37` (sobre `136cc02`)
 
 ## Archivos Modificados
 1. `app/services/piloto_service.py`:
-   - Guardia al inicio de `_sync_ciclo_to_historico_curvas(db, ciclo)`: retorna inmediatamente si `str(getattr(ciclo, "estado", "") or "").strip() != "Terminado"`.
-   - `editar_ciclo_piloto_movil` y `registrar_corte_ciclo_movil`: llaman `_sync_ciclo_to_historico_curvas(db, ciclo)` únicamente cuando `estado == "Terminado"`.
-2. `app/core/database.py`:
-   - Saneamiento idempotente en `init_phase4_tables(target_engine=None)`: elimina de `historico_curvas` las filas correspondientes a `ciclos_piloto` con `estado NOT IN ('Terminado', 'Cosechado')` (y sin par `Terminado`/`Cosechado`), además de las filas parciales de prueba (`Zippo` `2026-11-20` `5064`/`525` y `Zippo` `2026-12-29` `1000`/`300`), limpiando caché de fenología y S&OP si hubo eliminaciones.
+   - Creada `sincronizar_ciclos_terminados_a_historico_curvas(db, sede_id=None)` para sincronizar en lote únicamente los `CicloPiloto` con `estado == "Terminado"`.
+   - Eliminadas todas las llamadas en caliente a `_sync_ciclo_to_historico_curvas` en `editar_ciclo_piloto_movil`, `finalizar_ciclo_piloto_movil`, `registrar_corte_ciclo_movil`, `registrar_perdida_ciclo_movil` y `auto_cerrar_ciclos_finalizados`.
+   - Mantenida la guardia en `_sync_ciclo_to_historico_curvas(db, ciclo)` para ignorar cualquier ciclo cuyo `estado != "Terminado"`.
+2. `api/routers/m01_m03_router.py`:
+   - En `POST /api/m02/recepcion/upload`, invoca `sincronizar_ciclos_terminados_a_historico_curvas(db)` justo antes de `_registrar_carga_y_autocalibrar("recepcion", db)`.
 3. `tests/test_movil_pilotos_crud.py`:
-   - Actualizado `test_corte1_autollenado_fecha_inicio_produccion_y_validacion` para verificar que Corte 1 en estado `Activo` no inserta en `historico_curvas` hasta ejecutar `/finalizar`.
-   - Agregado `test_pil_sync_02_saneamiento_activos_y_guardia` cubriendo la guardia de `_sync_ciclo_to_historico_curvas` y la limpieza idempotente al arrancar.
+   - Actualizados `test_movil_piloto_ciclo_completo_cortes_perdidas_y_pin` y `test_corte1_autollenado_fecha_inicio_produccion_y_validacion` para verificar que `/finalizar` cambia a `Terminado` sin tocar `historico_curvas` y que `sincronizar_ciclos_terminados_a_historico_curvas(db)` ejecuta la sincronización batch.
 
 ## Resultados de Verificación
-- **En `staging/terraplan` (`eb32fdc`):**
-  - `pytest tests/test_movil_pilotos_crud.py tests/test_pil_sync_plano_oficial.py -q`: `7 passed, 29 warnings in 7.92s`
+- **En `staging/terraplan` (`ad1f1b9`):**
+  - `pytest tests/test_movil_pilotos_crud.py tests/test_pil_sync_plano_oficial.py -q`: `7 passed, 29 warnings in 6.09s`
   - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
-- **En `deploy/regional-planning` (`136cc02`):**
-  - `pytest tests/test_movil_pilotos_crud.py tests/test_pil_sync_plano_oficial.py -q`: `7 passed, 29 warnings in 14.92s`
+- **En `deploy/regional-planning` (`9cfdf37`):**
+  - `pytest tests/test_movil_pilotos_crud.py tests/test_pil_sync_plano_oficial.py -q`: `7 passed, 29 warnings in 7.30s`
   - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
