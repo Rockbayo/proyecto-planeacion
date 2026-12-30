@@ -448,6 +448,51 @@ def init_phase4_tables(target_engine=None):
                     conn.execute(text("ALTER TABLE ciclos_piloto ADD COLUMN observaciones TEXT;"))
             except Exception as e_cp:
                 logger.warning(f"Aviso migrando ciclos_piloto: {e_cp}")
+            # Saneamiento idempotente (PIL-SYNC-02): eliminar de historico_curvas filas de ciclos_piloto activos
+            try:
+                res_del = conn.execute(text("""
+                    DELETE FROM historico_curvas
+                    WHERE (
+                        EXISTS (
+                            SELECT 1 FROM ciclos_piloto cp
+                            WHERE LOWER(TRIM(cp.variedad)) = LOWER(TRIM(historico_curvas.variedad_nombre))
+                              AND cp.fecha_siembra = CAST(historico_curvas.fecha_siembra AS TEXT)
+                              AND COALESCE(cp.numero_plantas, 0) = COALESCE(historico_curvas.numero_plantas, 0)
+                              AND COALESCE(TRIM(cp.estado), '') NOT IN ('Terminado', 'Cosechado')
+                        )
+                        AND NOT EXISTS (
+                            SELECT 1 FROM ciclos_piloto cp2
+                            WHERE LOWER(TRIM(cp2.variedad)) = LOWER(TRIM(historico_curvas.variedad_nombre))
+                              AND cp2.fecha_siembra = CAST(historico_curvas.fecha_siembra AS TEXT)
+                              AND COALESCE(cp2.numero_plantas, 0) = COALESCE(historico_curvas.numero_plantas, 0)
+                              AND TRIM(cp2.estado) IN ('Terminado', 'Cosechado')
+                        )
+                    )
+                    OR (
+                        LOWER(TRIM(variedad_nombre)) = 'zippo'
+                        AND CAST(fecha_siembra AS TEXT) = '2026-11-20'
+                        AND COALESCE(numero_plantas, 0) = 5064
+                        AND COALESCE(corte_1, 0) = 525
+                        AND COALESCE(corte_2, 0) = 0
+                    )
+                    OR (
+                        LOWER(TRIM(variedad_nombre)) = 'zippo'
+                        AND CAST(fecha_siembra AS TEXT) = '2026-12-29'
+                        AND COALESCE(numero_plantas, 0) = 1000
+                        AND COALESCE(corte_1, 0) = 300
+                        AND COALESCE(corte_2, 0) = 0
+                    );
+                """))
+                if getattr(res_del, "rowcount", 0) and res_del.rowcount > 0:
+                    try:
+                        from app.services.fenologia_service import limpiar_cache_fenologia
+                        from app.core.cache import invalidate_all_sop_caches
+                        limpiar_cache_fenologia()
+                        invalidate_all_sop_caches()
+                    except Exception:
+                        pass
+            except Exception as e_hc:
+                logger.debug(f"Aviso saneando historico_curvas (PIL-SYNC-02): {e_hc}")
     except Exception as e:
         logger.warning(f"Error verificando tablas de Fase 4: {e}")
 

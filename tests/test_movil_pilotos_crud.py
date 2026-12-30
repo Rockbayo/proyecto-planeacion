@@ -208,7 +208,8 @@ def test_corte1_autollenado_fecha_inicio_produccion_y_validacion(tmp_path: Path)
             }, headers=hdr)
             assert r_err_d.status_code == 400
 
-            # Corte 1 válido llena fecha_inicio_produccion, dias_a_inicio_corte y sincroniza historico_curvas
+            # Corte 1 válido llena fecha_inicio_produccion y dias_a_inicio_corte,
+            # pero NO sincroniza historico_curvas mientras estado == 'Activo' (PIL-SYNC-02)
             r_ok = client.post(f"/api/campo/piloto/ciclos/{cid}/cortes", json={
                 "numero_corte": 1,
                 "fecha_registro": "2026-11-10",
@@ -221,11 +222,75 @@ def test_corte1_autollenado_fecha_inicio_produccion_y_validacion(tmp_path: Path)
 
             with Sess() as db:
                 hc = db.query(HistoricoCurva).filter(HistoricoCurva.variedad_nombre == "AlbaC1").first()
+                assert hc is None
+
+            # Solo al finalizar (estado == 'Terminado') sincroniza hacia historico_curvas
+            r_fin = client.post(f"/api/campo/piloto/ciclos/{cid}/finalizar", headers=hdr)
+            assert r_fin.status_code == 200, r_fin.text
+            assert r_fin.json()["ciclo"]["estado"] == "Terminado"
+
+            with Sess() as db:
+                hc = db.query(HistoricoCurva).filter(HistoricoCurva.variedad_nombre == "AlbaC1").first()
                 assert hc is not None
                 assert str(hc.fecha_inicio_produccion) == "2026-11-10"
                 assert float(hc.corte_1 or 0) == 180.0
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_pil_sync_02_saneamiento_activos_y_guardia(tmp_path: Path):
+    from datetime import date
+    from app.core.database import init_phase4_tables
+    from app.models.models import CicloPiloto, HistoricoCurva, Variedad
+    from app.services.piloto_service import _sync_ciclo_to_historico_curvas
+
+    eng = create_engine(f"sqlite:///{(tmp_path / 'pil_sync_02.db').as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    init_phase4_tables(eng)
+    Sess = sessionmaker(bind=eng, autoflush=False, autocommit=False)
+
+    with Sess() as db:
+        var = Variedad(nombre="Zippo", flor="Daisy", color="Yellow", dia_inicio=70, corte_luz=16, dias_ciclo=84, activo=True)
+        db.add(var)
+        db.flush()
+        # Ciclo Activo + registro parcial en historico_curvas (como los reportados en PIL-SYNC-02)
+        c_act = CicloPiloto(
+            sede_id="CH", bloque="B01", lado="A", cama=11, variedad="Zippo",
+            fecha_siembra="2026-11-20", numero_plantas=5064, estado="Activo",
+        )
+        c_term = CicloPiloto(
+            sede_id="CH", bloque="B01", lado="A", cama=12, variedad="Zippo",
+            fecha_siembra="2026-10-09", numero_plantas=4560, estado="Terminado",
+        )
+        db.add_all([c_act, c_term])
+        db.flush()
+        # Guardia directa en _sync_ciclo_to_historico_curvas
+        _sync_ciclo_to_historico_curvas(db, c_act)
+        assert db.query(HistoricoCurva).count() == 0
+
+        # Simular filas parciales ya insertadas antes del fix
+        db.add(HistoricoCurva(
+            variedad_id=var.id, variedad_nombre="Zippo", fecha_siembra=date(2026, 11, 20),
+            numero_plantas=5064, corte_1=525.0,
+        ))
+        db.add(HistoricoCurva(
+            variedad_id=var.id, variedad_nombre="Zippo", fecha_siembra=date(2026, 12, 29),
+            numero_plantas=1000, corte_1=300.0,
+        ))
+        db.add(HistoricoCurva(
+            variedad_id=var.id, variedad_nombre="Zippo", fecha_siembra=date(2026, 10, 9),
+            numero_plantas=4560, corte_1=700.0, corte_2=1340.0,
+        ))
+        db.commit()
+
+    # Al ejecutar init_phase4_tables (arranque), deben eliminarse las 2 parciales y mantenerse la Terminado
+    init_phase4_tables(eng)
+    with Sess() as db:
+        rows = db.query(HistoricoCurva).all()
+        assert len(rows) == 1
+        assert str(rows[0].fecha_siembra) == "2026-10-09"
+        assert float(rows[0].corte_1 or 0) == 700.0
+        eng.dispose()
 
 
 def test_publicar_plano_piloto_calcula_densidad_real(tmp_path: Path):
