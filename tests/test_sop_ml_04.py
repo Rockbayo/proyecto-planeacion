@@ -48,6 +48,18 @@ def test_sop_ml_04_ptq_mint_y_conformal(tmp_path: Path):
         assert len(bandas) == 2
         assert bandas[0][0] < 50000.0 < bandas[0][1]
         assert bandas[1][0] < 60000.0 < bandas[1][1]
+
+        # SOP-ML-05: crecimiento monótono T1 < T2 < T3 sin salto invertido en semana 13
+        sems_52 = [f"2027{w:02d}" for w in range(1, 53)]
+        of_52 = [100000.0] * 52
+        bandas_52 = obtener_bandas_conformal_balance(db, sems_52, of_52, sede_id="CH")
+        half_w = [((hi - lo) / (2.0 * 100000.0)) for lo, hi in bandas_52]
+        avg_t1 = sum(half_w[:10]) / 10.0
+        avg_t2 = sum(half_w[10:14]) / 4.0
+        avg_t3 = sum(half_w[14:]) / len(half_w[14:])
+        assert avg_t1 < avg_t2 < avg_t3
+        assert half_w[13] >= half_w[12]
+        assert max(half_w[:10]) <= 0.14
         eng.dispose()
 
 

@@ -731,44 +731,82 @@ def obtener_bandas_conformal_balance(
     sede_id: str = "CH",
 ) -> List[tuple[float, float]]:
     """
-    Retorna pares (oferta_p10, oferta_p90) conformalizados para cada semana de Balance 3 Tramos.
-    Combina intervalos calibrados en `ml_predicciones_hibridas` cuando existen y fallback
-    conformal basado en WAPE out-of-sample para semanas fuera de la ventana ML.
+    Retorna pares (oferta_p10, oferta_p90) conformalizados para Balance 3 Tramos (SOP-ML-05).
+    Usa varianza agregada reconciliada sqrt(sum(sigma_i^2)) sobre las variedades de
+    `ml_predicciones_hibridas` combinada con crecimiento progresivo monótono por horizonte
+    (T1 Campo < T2 Enraiz. < T3 Pedido MVA), evitando saturación en T1 y saltos en W+13.
     """
-    ml_band_map: Dict[str, tuple[float, float, float]] = {}
-    base_rel_margin = 0.10
+    from collections import defaultdict
+    import math
+
+    ml_agg_map: Dict[str, tuple[float, float]] = {}
+    base_t1 = 0.085
     try:
         rows_ml = db.execute(text("""
             SELECT REPLACE(semana_iso, 'S', '') AS sem_num,
-                   SUM(tallos_ml_p10) AS p10,
-                   SUM(tallos_ml_p50) AS p50,
-                   SUM(tallos_ml_p90) AS p90
+                   tallos_ml_p10,
+                   tallos_ml_p50,
+                   tallos_ml_p90
             FROM ml_predicciones_hibridas
-            GROUP BY REPLACE(semana_iso, 'S', '')
+            WHERE tallos_ml_p50 > 0
         """)).fetchall()
+        acc: Dict[str, list] = defaultdict(lambda: [0.0, 0.0, 0.0])  # [sum_p50, sum_var_lo, sum_var_hi]
         for r in rows_ml:
-            ml_band_map[str(r[0]).strip()] = (float(r[1] or 0.0), float(r[2] or 0.0), float(r[3] or 0.0))
+            sem_k = str(r[0]).strip()
+            p10_v = float(r[1] or 0.0)
+            p50_v = float(r[2] or 0.0)
+            p90_v = float(r[3] or 0.0)
+            sig_lo = max(0.0, p50_v - p10_v)
+            sig_hi = max(0.0, p90_v - p50_v)
+            acc[sem_k][0] += p50_v
+            acc[sem_k][1] += sig_lo * sig_lo
+            acc[sem_k][2] += sig_hi * sig_hi
+
+        for sem_k, (s_p50, var_lo, var_hi) in acc.items():
+            if s_p50 > 0:
+                ml_agg_map[sem_k] = (
+                    math.sqrt(var_lo) / s_p50,
+                    math.sqrt(var_hi) / s_p50,
+                )
+
         meta_row = db.execute(text(
             "SELECT wape_ml_backtest FROM ml_modelo_metadata WHERE sede_id = :sede ORDER BY id DESC LIMIT 1"
         ), {"sede": (sede_id or "CH").strip().upper()}).fetchone()
         if meta_row and meta_row[0] is not None:
-            base_rel_margin = min(0.32, max(0.05, float(meta_row[0]) / 100.0 * 0.85))
+            base_t1 = min(0.11, max(0.075, float(meta_row[0]) / 100.0 * 0.55))
     except Exception:
         pass
 
     bandas: List[tuple[float, float]] = []
+    prev_lo = 0.0
+    prev_hi = 0.0
     for idx, (sem, of_val) in enumerate(zip(sems_h, serie_oferta)):
         of = max(0.0, float(of_val or 0.0))
-        sem_clean = str(sem).replace("S", "").strip()
-        if sem_clean in ml_band_map and ml_band_map[sem_clean][1] > 0:
-            p10_ml, p50_ml, p90_ml = ml_band_map[sem_clean]
-            lo_ratio = min(0.96, max(0.55, p10_ml / p50_ml))
-            hi_ratio = max(1.04, min(1.50, p90_ml / p50_ml))
-            p10 = round(of * lo_ratio, 0)
-            p90 = round(of * hi_ratio, 0)
+        if idx < 10:
+            h_margin = base_t1 + 0.003 * idx
+            cap_hi = 0.14
+        elif idx < 14:
+            h_margin = base_t1 + 0.030 + 0.012 * (idx - 10)
+            cap_hi = 0.18
         else:
-            margin = min(0.34, base_rel_margin + 0.0025 * idx)
-            p10 = round(max(0.0, of * (1.0 - margin)), 0)
-            p90 = round(of * (1.0 + margin), 0)
+            h_margin = min(0.24, base_t1 + 0.075 + 0.0028 * (idx - 14))
+            cap_hi = 0.25
+
+        sem_clean = str(sem).replace("S", "").strip()
+        if sem_clean in ml_agg_map:
+            rel_lo_ml, rel_hi_ml = ml_agg_map[sem_clean]
+            rel_lo = min(cap_hi, max(0.06, 0.55 * h_margin + 0.45 * rel_lo_ml))
+            rel_hi = min(cap_hi, max(0.06, 0.55 * h_margin + 0.45 * rel_hi_ml))
+        else:
+            rel_lo = min(cap_hi, h_margin)
+            rel_hi = min(cap_hi, h_margin)
+
+        # Garantizar progresión monótona T1 <= T2 <= T3 sin escalones invertidos
+        rel_lo = max(prev_lo, rel_lo)
+        rel_hi = max(prev_hi, rel_hi)
+        prev_lo, prev_hi = rel_lo, rel_hi
+
+        p10 = round(max(0.0, of * (1.0 - rel_lo)), 0)
+        p90 = round(of * (1.0 + rel_hi), 0)
         bandas.append((min(p10, of), max(p90, of)))
     return bandas
