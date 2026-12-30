@@ -103,4 +103,13 @@ def test_sop_ml_04_desbotone_y_aprovechamiento_real(tmp_path: Path):
         assert res["mensual_pct"] == 85.0
         assert res["aprovechamiento_poscosecha_real_pct"] == 78.0
         assert res["brecha_aprov_piloto_vs_finca_pp"] == 7.0
+
+        # Denominador incompleto (> 120%) debe devolver None en aprovechamiento_poscosecha_real_pct
+        db.add(RecepcionDiariaPoscosecha(
+            fecha="2026-12-25", semana_iso="S202652", dia_semana=4,
+            bloque="02", variedad="Zippo", tallos=100000,
+        ))
+        db.commit()
+        res_inc = calcular_aprovechamiento_resumen(db)
+        assert res_inc["aprovechamiento_poscosecha_real_pct"] is None
         eng.dispose()
