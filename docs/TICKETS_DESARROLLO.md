@@ -1158,3 +1158,35 @@ En modo **Offline** (estado normal en campo), al presionar `+ Registrar Pérdida
 - [ ] `Top Dollar Pink` proyecta usando la curva de `Top Dollar` (`31` ciclos) mientras completa sus primeros ciclos propios en Camas Piloto.
 - [ ] Desde Maestros → Variedades se puede asignar o cambiar `variedad_espejo` en cualquier variedad.
 - [ ] `pytest`, `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
+
+
+---
+
+## `[SOP-CURV-01]` Curvas Fenológicas Robustas: Mediana en Inicio, Descomposición Forma–Escala (*Shape–Scale*) y Ponderación Estacional (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:**
+  - `app/services/forecast_service.py` (`calcular_curvas_dinamicas`)
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning`.)*
+
+### Problema observado
+En `app/services/forecast_service.py` (`calcular_curvas_dinamicas`):
+1. `dia_inicio_nuevo` y `dia_inicio_hist` usan `.mean()`, siendo sensibles a lotes atípicos extremos.
+2. `c1..c15` se promedian directamente como `tallos_corte_i / plantas`, mezclando la forma temporal de la campana de corte con caídas puntuales de aprovechamiento.
+3. `df_var_all.tail(ciclos_var)` pondera únicamente los últimos `N` ciclos cronológicos sin considerar estacionalidad (misma época del año anterior).
+
+### Solución esperada
+1. **Mediana robusta para días a inicio (`dia_inicio`):**
+   - Reemplazar `.mean()` por `.median()` (con respaldo a `round(median)`) tanto en `dia_inicio_hist` como en `dia_inicio_nuevo` para evitar que un lote atípico desplace el inicio de cosecha.
+2. **Descomposición *Shape–Scale* (Forma normalizada × Aprovechamiento):**
+   - Calcular la distribución porcentual de cortes (`shape_i = corte_i / sum(cortes)` por ciclo con `sum(cortes) > 0`, ponderada por tallos/plantas válidas) separada del aprovechamiento (`aprov_suav = sum(tallos) / sum(plantas)`).
+   - Reconstruir `curva_suav['c{i}'] = shape_suav[i] * aprov_suav`, garantizando que `sum(c1..c15) == aprov_suav` y evitando que pérdidas sanitarias puntuales distorsionen la forma temporal de la curva.
+3. **Ponderación estacional (*Seasonal EWMA*):**
+   - Cuando exista histórico suficiente (`len(df_var_all) > ciclos_var`) con fecha de siembra, incluir una mezcla suave (ej. `20%` sobre el bloque histórico) de los ciclos del **mismo trimestre / ventana estacional** (`±6` semanas del año en `FechaSiembra`) al calcular `aprov_hist` y `shape_hist`, para no arrastrar sesgos de invierno a verano o viceversa.
+4. **Backtesting / Verificación:**
+   - Agregar prueba unitaria en `tests/test_sop_curv_01.py` validando: (a) inmunidad de `dia_inicio` ante un outlier, (b) invariante `sum(c1..c15) == aprov` (tolerancia `1e-6`), y (c) compatibilidad con `variedad_espejo` (`[SOP-VAR-01]`) y todos los módulos consumidores (`Enraizamiento`, `MVA`, `Balance`).
+
+### Criterios de aceptación
+- [ ] `calcular_curvas_dinamicas` usa mediana en `dia_inicio`, descomposición *Shape–Scale* (`sum(c1..c15) ≈ aprov`) y mezcla estacional cuando hay histórico suficiente.
+- [ ] `pytest tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_sop_ml_04.py tests/test_movil_pilotos_crud.py -v` pasa al 100% en ambas ramas.
