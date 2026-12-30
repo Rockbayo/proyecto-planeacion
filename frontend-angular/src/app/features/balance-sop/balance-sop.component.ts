@@ -687,8 +687,10 @@ export class BalanceSopComponent implements OnInit {
       }
     }
     const minIdx = s.reduce((best: number, x: any, i: number) => (Number(x.oferta_total || 0) < Number(s[best]?.oferta_total || 0) ? i : best), 0);
-    const maxVal = Math.max(...s.map((x: any) => Math.max(Number(x.oferta_p90 || x.oferta_total || 0), Number(x.plan_maestro || 0), Number(x.plan_original || 0))), 1);
-    const yMax = Math.ceil((maxVal * 1.24) / 50000) * 50000;
+    const maxMain = Math.max(...s.map((x: any) => Math.max(Number(x.oferta_total || 0), Number(x.plan_maestro || 0), Number(x.plan_original || 0))), 1);
+    const maxBand = Math.max(...s.map((x: any) => Number(x.oferta_p90 || 0)), 1);
+    const maxVal = Math.max(maxMain, Math.min(maxBand, maxMain * 1.18));
+    const yMax = Math.ceil((maxVal * 1.18) / 50000) * 50000;
     const useZoom = s.length > 26;
 
     return {
