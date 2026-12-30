@@ -46,6 +46,7 @@ class Variedad(Base):
     c15 = Column(Float, default=0.0)
 
     activo = Column(Boolean, default=True) # Para cuando el comit (Acta INV) las retira del MVA
+    variedad_espejo = Column(String, nullable=True)
 
     siembras = relationship("Siembra", back_populates="variedad")
 

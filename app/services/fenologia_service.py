@@ -233,16 +233,28 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
         """)
         df_curvas = pd.read_sql(sql_curvas, db.bind)
 
-        # Mapeo de variedades a flor, corte_luz real y proporción vegetativa por especie
-        sql_var = text("SELECT nombre, flor, dia_inicio, corte_luz, dias_ciclo FROM variedades;")
-        df_var = pd.read_sql(sql_var, db.bind)
+        # Mapeo de variedades a flor, corte_luz real, dias_ciclo y variedad_espejo (SOP-VAR-01)
+        try:
+            sql_var = text("SELECT nombre, flor, dia_inicio, corte_luz, dias_ciclo, variedad_espejo FROM variedades;")
+            df_var = pd.read_sql(sql_var, db.bind)
+        except Exception:
+            sql_var = text("SELECT nombre, flor, dia_inicio, corte_luz, dias_ciclo FROM variedades;")
+            df_var = pd.read_sql(sql_var, db.bind)
+            df_var["variedad_espejo"] = None
         var_to_flor = {str(r['nombre']).strip().lower(): str(r['flor']).strip().capitalize() for _, r in df_var.iterrows()}
         var_corte_luz = {}
+        var_dias_ciclo = {}
         var_pct_veg = {}
+        var_espejo_map = {}
         for _, rv in df_var.iterrows():
             vn_l = str(rv['nombre']).strip().lower()
             cl_v = int(rv['corte_luz'] or 0) if pd.notna(rv['corte_luz']) else 0
             dc_v = int(rv['dias_ciclo'] or 0) if pd.notna(rv['dias_ciclo']) else 0
+            esp_v = str(rv['variedad_espejo'] or '').strip().lower() if 'variedad_espejo' in rv and pd.notna(rv['variedad_espejo']) else ''
+            if esp_v:
+                var_espejo_map[vn_l] = esp_v
+            if dc_v > 0:
+                var_dias_ciclo[vn_l] = dc_v
             if cl_v > 0:
                 var_corte_luz[vn_l] = cl_v
                 if dc_v > cl_v:
@@ -336,15 +348,12 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
             "n_ciclos": len(df_rec)
         }
 
-        # 4. Mediana por Variedad (con fallback jerárquico si n < 5)
+        # 4. Mediana por Variedad (con prioridad de variedad espejo o fallback jerárquico si n < 5)
         var_reqs = {}
         if not df_rec.empty:
             for v_low, g in df_rec.groupby("variedad"):
-                fl = var_to_flor.get(v_low, "Daisy")
-                respaldo = flor_agg.get(fl, global_fallback)
-                n_c = len(g)
-
-                if n_c >= 5:
+                if len(g) >= 5:
+                    fl = var_to_flor.get(v_low, "Daisy")
                     var_reqs[v_low] = {
                         "flor": fl,
                         "gdd_veg_req": float(round(g["gdd_veg"].median(), 1)),
@@ -353,27 +362,52 @@ def calcular_requerimiento_gdd_variedades(db: Optional[Session] = None, sede_id:
                         "dias_total_ref": int(round(g["dias_total"].median())),
                         "corte_luz": var_corte_luz.get(v_low),
                         "pct_veg": var_pct_veg.get(v_low, pct_veg_por_flor.get(fl.lower(), 0.62)),
-                        "n_ciclos": n_c,
+                        "n_ciclos": len(g),
                         "origen": "Variedad (n>=5)"
                     }
-                else:
-                    # Ponderación Bayesiana suave hacia el tipo de flor
-                    w = n_c / 5.0
-                    gdd_v = float(g["gdd_veg"].median()) * w + respaldo["gdd_veg_req"] * (1.0 - w)
-                    gdd_r = float(g["gdd_rep"].median()) * w + respaldo["gdd_rep_req"] * (1.0 - w)
-                    gdd_t = gdd_v + gdd_r
-                    d_tot = int(round(float(g["dias_total"].median()) * w + respaldo["dias_total_ref"] * (1.0 - w)))
-                    var_reqs[v_low] = {
-                        "flor": fl,
-                        "gdd_veg_req": float(round(gdd_v, 1)),
-                        "gdd_rep_req": float(round(gdd_r, 1)),
-                        "gdd_total_req": float(round(gdd_t, 1)),
-                        "dias_total_ref": d_tot,
-                        "corte_luz": var_corte_luz.get(v_low),
-                        "pct_veg": var_pct_veg.get(v_low, pct_veg_por_flor.get(fl.lower(), 0.62)),
-                        "n_ciclos": n_c,
-                        "origen": f"Híbrido Flor ({fl})"
-                    }
+
+            for v_low, g in df_rec.groupby("variedad"):
+                n_c = len(g)
+                if n_c >= 5:
+                    continue
+                fl = var_to_flor.get(v_low, "Daisy")
+                esp_low = var_espejo_map.get(v_low)
+                respaldo = var_reqs.get(esp_low) if (esp_low and esp_low in var_reqs) else flor_agg.get(fl, global_fallback)
+                w = n_c / 5.0
+                gdd_v = float(g["gdd_veg"].median()) * w + respaldo["gdd_veg_req"] * (1.0 - w)
+                gdd_r = float(g["gdd_rep"].median()) * w + respaldo["gdd_rep_req"] * (1.0 - w)
+                gdd_t = gdd_v + gdd_r
+                d_tot = int(round(float(g["dias_total"].median()) * w + respaldo["dias_total_ref"] * (1.0 - w)))
+                origen_lbl = f"Shrinkage Espejo ({esp_low})" if (esp_low and esp_low in var_reqs) else f"Híbrido Flor ({fl})"
+                var_reqs[v_low] = {
+                    "flor": fl,
+                    "gdd_veg_req": float(round(gdd_v, 1)),
+                    "gdd_rep_req": float(round(gdd_r, 1)),
+                    "gdd_total_req": float(round(gdd_t, 1)),
+                    "dias_total_ref": d_tot,
+                    "corte_luz": var_corte_luz.get(v_low),
+                    "pct_veg": var_pct_veg.get(v_low, pct_veg_por_flor.get(fl.lower(), 0.62)),
+                    "n_ciclos": n_c,
+                    "origen": origen_lbl,
+                }
+
+        for v_low, esp_low in var_espejo_map.items():
+            if v_low in var_reqs or esp_low not in var_reqs:
+                continue
+            fl = var_to_flor.get(v_low, var_reqs[esp_low].get("flor", "Daisy"))
+            esp_req = var_reqs[esp_low]
+            d_prop = var_dias_ciclo.get(v_low, 0)
+            var_reqs[v_low] = {
+                "flor": fl,
+                "gdd_veg_req": esp_req["gdd_veg_req"],
+                "gdd_rep_req": esp_req["gdd_rep_req"],
+                "gdd_total_req": esp_req["gdd_total_req"],
+                "dias_total_ref": d_prop if d_prop > 0 else esp_req["dias_total_ref"],
+                "corte_luz": var_corte_luz.get(v_low),
+                "pct_veg": var_pct_veg.get(v_low, esp_req.get("pct_veg", pct_veg_por_flor.get(fl.lower(), 0.62))),
+                "n_ciclos": 0,
+                "origen": f"Espejo ({esp_low})",
+            }
 
         resultado = {
             "sede_id": sede_id,

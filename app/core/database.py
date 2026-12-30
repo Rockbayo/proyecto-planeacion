@@ -179,6 +179,18 @@ def _ensure_sede_schema(target_engine) -> None:
                 conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN piloto_pct_ocupacion_min_bloque FLOAT NOT NULL DEFAULT 90.0;"))
             if cols_gob and "piloto_dias_separacion_bloques" not in cols_gob:
                 conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN piloto_dias_separacion_bloques INTEGER NOT NULL DEFAULT 21;"))
+            res_var = conn.execute(text("PRAGMA table_info(variedades);")).fetchall()
+            cols_var = [r[1] for r in res_var]
+            if cols_var and "variedad_espejo" not in cols_var:
+                conn.execute(text("ALTER TABLE variedades ADD COLUMN variedad_espejo VARCHAR(120);"))
+            if cols_var:
+                conn.execute(text("""
+                    UPDATE variedades
+                    SET variedad_espejo = 'Top Dollar'
+                    WHERE LOWER(TRIM(nombre)) = 'top dollar pink'
+                      AND (variedad_espejo IS NULL OR TRIM(variedad_espejo) = '')
+                      AND EXISTS (SELECT 1 FROM variedades v2 WHERE LOWER(TRIM(v2.nombre)) = 'top dollar');
+                """))
     except Exception as exc:
         logger.warning(f"Aviso migrando sedes_config: {exc}")
     init_phase3_tables(target_engine)

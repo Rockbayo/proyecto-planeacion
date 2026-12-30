@@ -663,6 +663,25 @@ import { ToastService } from '../../shared/toast/toast.service';
               <app-file-dropzone [compact]="true" [title]="'Histórico de Siembras (' + fmtInt(d.maestros?.total_siembras) + ' lotes)'" subtitle="Integra lotes históricos de siembra" (fileSelected)="onUploadHist($event)" />
               <app-file-dropzone [compact]="true" [title]="'Pedido Consolidado (' + fmtInt(d.maestros?.total_pedidos) + ' reg.)'" subtitle="Sincroniza pedidos consolidados MVA" (fileSelected)="onUploadPedido($event)" />
               <app-file-dropzone [compact]="true" title="Presupuesto Producción (Cp_Ingreso)" subtitle="Carga presupuesto semanal y Holidays" (fileSelected)="onUploadPresupuesto($event)" />
+              <div class="espejo-box">
+                <span class="espejo-title">Maestros · Variedad Espejo (Cold-Start Proxy)</span>
+                <div class="espejo-row">
+                  <select aria-label="Variedad hija" [(ngModel)]="espejoForm.variedadId" (ngModelChange)="onSelectVariedadEspejo($event)">
+                    @for (v of variedadesMaestro(); track v.id) {
+                      <option [value]="v.id">{{ v.nombre }} ({{ v.flor }}){{ v.variedad_espejo ? ' → ' + v.variedad_espejo : '' }}</option>
+                    }
+                  </select>
+                  <select aria-label="Variedad espejo" [(ngModel)]="espejoForm.variedadEspejo">
+                    <option value="">Sin espejo (propia / flor)</option>
+                    @for (v of variedadesMaestro(); track v.id) {
+                      @if (v.id !== +espejoForm.variedadId) {
+                        <option [value]="v.nombre">{{ v.nombre }} ({{ v.flor }})</option>
+                      }
+                    }
+                  </select>
+                  <button type="button" class="apex-btn primary" [disabled]="saving() || !espejoForm.variedadId" (click)="guardarVariedadEspejo()">Guardar Espejo</button>
+                </div>
+              </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding-top:6px; border-top:1px solid var(--apex-border);">
                 <button type="button" class="apex-btn" (click)="descargarRespaldoDb()">Descargar Respaldo (.db)</button>
                 <label class="apex-btn u-pointer">
@@ -704,6 +723,17 @@ import { ToastService } from '../../shared/toast/toast.service';
       background: transparent; border-color: var(--apex-border); color: var(--apex-muted-fg);
       font-weight: 500; font-size: 12px;
       &:hover { color: var(--apex-fg); border-color: var(--border-strong); background: var(--apex-muted); }
+    }
+    .espejo-box {
+      display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--apex-border);
+    }
+    .espejo-title { font-size: 11px; font-weight: 600; color: var(--apex-muted-fg); }
+    .espejo-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center;
+      select {
+        height: 30px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--apex-border);
+        background: var(--apex-muted); color: var(--apex-fg); font-size: 12px; width: 100%;
+      }
     }
     .form-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .form-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
@@ -831,6 +861,8 @@ export class ParametrizacionComponent implements OnInit {
   readonly festivosList = computed<any[]>(() => this.toArray(this.data()?.gobernanza?.festivos, true));
   readonly jornadasList = computed<any[]>(() => this.toArray(this.data()?.jornadas_laborales));
   readonly tablasSsotList = computed<any[]>(() => this.toArray(this.data()?.tablas_ssot));
+  readonly variedadesMaestro = computed<any[]>(() => this.data()?.variedades_maestro || []);
+  espejoForm = { variedadId: 0, variedadEspejo: '' };
 
   private toArray(val: any, mapEntries = false): any[] {
     if (Array.isArray(val)) return val;
@@ -1211,6 +1243,29 @@ export class ParametrizacionComponent implements OnInit {
     this.api.guardarGobernanzaParam(this.gob).subscribe({
       next: () => { this.saving.set(false); this.editGobernanza.set(false); this.toast('Reglas de gobernanza guardadas'); this.cargar(); },
       error: (err) => { this.saving.set(false); this.toast(err?.error?.detail || 'Error guardando gobernanza', true); },
+    });
+  }
+
+  onSelectVariedadEspejo(idVal: any): void {
+    const id = Number(idVal || 0);
+    const found = this.variedadesMaestro().find((v) => Number(v.id) === id);
+    this.espejoForm.variedadEspejo = String(found?.variedad_espejo || '');
+  }
+
+  guardarVariedadEspejo(): void {
+    const id = Number(this.espejoForm.variedadId || 0);
+    if (!id) return;
+    this.saving.set(true);
+    this.api.actualizarVariedadEspejo(id, this.espejoForm.variedadEspejo || null).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.toast('Variedad espejo actualizada');
+        this.cargar();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.toast(err?.error?.detail || 'Error actualizando variedad espejo', true);
+      },
     });
   }
 

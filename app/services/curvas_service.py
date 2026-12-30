@@ -355,4 +355,47 @@ def integrar_lotes_camas_piloto(
 procesar_y_guardar_camas_piloto = integrar_lotes_camas_piloto
 
 
+def resolver_curva_variedad_con_espejo(
+    curva_propia: Optional[Dict[str, Any]],
+    n_ciclos_propios: int,
+    curva_espejo: Optional[Dict[str, Any]],
+    dias_ciclo_propio: int = 0,
+    corte_luz_propio: int = 0,
+    nombre_espejo: str = "",
+) -> Optional[Dict[str, Any]]:
+    """
+    Cold-Start Proxy (SOP-VAR-01):
+    - n == 0 y curva_espejo: hereda 100% la curva normalizada (c1..c15, aprov) de la variedad espejo.
+    - 1 <= n < 5 y curva_espejo: aplica shrinkage w = n / 5.0 entre curva propia y espejo.
+    - n >= 5: retorna curva propia sin mezcla.
+    Respeta siempre dias_ciclo y corte_luz propios de la variedad hija cuando están definidos (> 0).
+    """
+    if n_ciclos_propios >= 5 or not curva_espejo:
+        return curva_propia
+    if n_ciclos_propios <= 0 or not curva_propia:
+        res = dict(curva_espejo)
+        if dias_ciclo_propio and dias_ciclo_propio > 0:
+            res["dias_ciclo"] = int(dias_ciclo_propio)
+        if corte_luz_propio and corte_luz_propio > 0:
+            res["corte_luz"] = int(corte_luz_propio)
+        res["ciclos_propios"] = 0
+        res["origen_curva"] = f"Espejo ({nombre_espejo})" if nombre_espejo else "Espejo"
+        return res
+
+    w = max(0.0, min(1.0, float(n_ciclos_propios) / 5.0))
+    res = dict(curva_propia)
+    res["aprov"] = round(float(curva_propia.get("aprov", 0.0)) * w + float(curva_espejo.get("aprov", 0.0)) * (1.0 - w), 6)
+    res["dia_inicio"] = int(round(float(curva_propia.get("dia_inicio", 0)) * w + float(curva_espejo.get("dia_inicio", 0)) * (1.0 - w)))
+    for i in range(1, 16):
+        k = f"c{i}"
+        res[k] = round(float(curva_propia.get(k, 0.0)) * w + float(curva_espejo.get(k, 0.0)) * (1.0 - w), 6)
+    if dias_ciclo_propio and dias_ciclo_propio > 0:
+        res["dias_ciclo"] = int(dias_ciclo_propio)
+    if corte_luz_propio and corte_luz_propio > 0:
+        res["corte_luz"] = int(corte_luz_propio)
+    res["ciclos_propios"] = int(n_ciclos_propios)
+    res["origen_curva"] = f"Shrinkage {int(round(w * 100))}% + Espejo ({nombre_espejo})"
+    return res
+
+
 
