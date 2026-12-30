@@ -1069,7 +1069,7 @@ En modo **Offline** (estado normal en campo), al presionar `+ Registrar Pérdida
 
 ## `[TECH-CLEAN-01]` Limpieza de Código Muerto y Funciones Triplicadas en `piloto_service.py` y `auth.service.ts` (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulos:**
   - `app/services/piloto_service.py`
