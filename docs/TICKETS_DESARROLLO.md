@@ -1126,3 +1126,35 @@ En modo **Offline** (estado normal en campo), al presionar `+ Registrar Pérdida
 - [ ] `Balance Oferta vs. Plan` muestra la banda conformal `P10–P90` sin afectar la legibilidad de las curvas principales.
 - [ ] `calcular_aprovechamiento_resumen` expone el ponderado de `historico_curvas` + contraste con `recepcion_diaria`.
 - [ ] `pytest`, `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
+
+
+---
+
+## `[SOP-VAR-01]` Variedad Espejo (*Cold-Start Proxy*) para Variedades sin Curva Histórica (`Top Dollar Pink` → `Top Dollar`) (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:**
+  - `app/models/models.py`, `app/core/database.py`
+  - `app/services/curvas_service.py`, `app/services/fenologia_service.py`
+  - `api/routers/admin_router.py` (o router de Maestros/Variedades)
+  - `frontend-angular/src/app/features/variedades/` (o componente de Maestros/Variedades)
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning`.)*
+
+### Problema observado
+`Top Dollar Pink` (`variedad_id=43`, `Daisy`, `84` días de ciclo, `16` corte de luz) tiene **`0` curvas históricas** en `historico_curvas`, mientras su variedad hermana `Top Dollar` (`id=12`) tiene **`31` curvas reales**. Hoy, sin variedad espejo, cae al respaldo genérico del tipo de flor o promedio global.
+
+### Solución esperada
+1. **Campo `variedad_espejo` en `Variedad` (`models.py` + `database.py`):**
+   - Agregar columna `variedad_espejo = Column(String, nullable=True)` en `variedades` + `ALTER TABLE` idempotente en `_ensure_sede_schema`.
+   - Inicialización automática idempotente: si existe `'Top Dollar Pink'` con `variedad_espejo IS NULL` y existe `'Top Dollar'`, asignar `variedad_espejo = 'Top Dollar'`.
+2. **Herencia y *Shrinkage* en Curvas y Fenología (`curvas_service.py`, `fenologia_service.py`):**
+   - Cuando una variedad tenga `0` ciclos propios en `historico_curvas` y posea `variedad_espejo`, usar la curva histórica normalizada y los requerimientos térmicos (`gdd_veg_req`, `gdd_rep_req`) de la `variedad_espejo` (respetando el `dias_ciclo` y `corte_luz` propios de la variedad hija).
+   - Cuando tenga entre `1` y `4` ciclos propios (`n < 5`), mezclar gradualmente (*Shrinkage* `peso_propio = n / 5.0`) su curva real con la de `variedad_espejo` hasta alcanzar `n >= 5` ciclos propios.
+3. **UI en Maestros → Variedades:**
+   - Mostrar y permitir seleccionar opcionalmente `Variedad Espejo (sin curva)` en el formulario/tabla de Variedades.
+
+### Criterios de aceptación
+- [ ] `Top Dollar Pink` proyecta usando la curva de `Top Dollar` (`31` ciclos) mientras completa sus primeros ciclos propios en Camas Piloto.
+- [ ] Desde Maestros → Variedades se puede asignar o cambiar `variedad_espejo` en cualquier variedad.
+- [ ] `pytest`, `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
