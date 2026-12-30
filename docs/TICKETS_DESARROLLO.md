@@ -886,3 +886,47 @@ En `/movil` y en las APKs compiladas, la cabecera muestra únicamente texto plan
 ### Criterios de aceptación
 - [ ] `/movil` muestra **5 camas por pantalla** con paginación `5 ant. / 5 sig.`, `1` fila de `4` botones agro (`>= 42px`), cabecera con logo oficial + nombre completo de finca + semana ISO + fecha (sin hora), título `Captura de Camas Piloto` sin tabs redundantes para usuario piloto, y footer `Powered by INGOR` (en TerraPlan) / `Regional Planning` (en RP).
 - [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
+
+
+---
+
+## `[APK-NATIVE-01]` Rediseño Nativo APK (Cabecera Única, Cero Scroll Parásito, Swipe Horizontal 5×5) + Login Único + Fix Modal QR (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:**
+  - `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+  - `frontend-angular/src/app/features/login/login.component.ts`
+  - `frontend-angular/src/app/core/layout/apex-shell.component.ts`
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning` manteniendo identidad RP sin menciones a TerraPlan/INGOR.)*
+
+### Problema observado (verificado en APK física en Android)
+1. **Doble cabecera y doble marco en `/movil`:** el `<header>` en tarjeta flotante sumado al contenedor externo `.panel` genera doble borde, desperdicia espacio bajo el status bar y recorta la primera cama (`B01 · C11`) en la parte superior.
+2. **Scroll parásito interno:** `.list` tiene altura fija con `overflow-y: auto`, creando un scroll interno atrapado dentro de la tarjeta que corta el título de la primera cama y compite con el scroll de la página.
+3. **Paginación con botones `5 ant.` / `5 sig.` y texto repetido:** los botones inferiores ocupan altura útil y cada tarjeta repite 2 líneas de `"Registra primero el Desbotone para habilitar Cortes y Cierre"`, saturando las 5 tarjetas.
+4. **Pestaña redundante `"Ingreso Operario (PIN)"` en `/login`:** como el PIN valida contra la misma contraseña numérica del usuario, tener 2 pestañas confunde sin aportar diferencia funcional.
+5. **Modal `"Vincular App Móvil (APK)"` en `apex-shell.component.ts`:** `qrApkUrl` no es `signal` bajo `ChangeDetectionStrategy.OnPush` y arranca vacío mientras responde `/api/system/lan-info`, por lo que al primer clic puede abrirse en blanco (`Payload: terraplan://connect?api=`).
+
+### Solución esperada (Estándar Nativo Android / Capacitor sin perder identidad)
+1. **Cabecera Única Edge-to-Edge y Layout Limpio (`movil-campo.component.ts`):**
+   - Convertir el `<header>` en una barra superior unificada (`env(safe-area-inset-top)` para respetar la barra de estado de Android) sin doble tarjeta/marco externo alrededor de la lista.
+   - Mantener identidad oficial: logo `<app-terraplan-logo>` / `<app-rp-logo>`, título `TerraPlan Campo` / `Regional Planning Campo`, `Finca (Código) · SYYYYWW · Día DD Mes` (sin reloj), estado `En línea`/`Offline` y `Salir`.
+   - Debajo, barra compacta con `CAPTURA DE CAMAS PILOTO` + pill `N asignadas` + `+ Nuevo`, y barra única `Buscar Bloque, Cama o Variedad...` + botón `QR`.
+2. **Cero Scroll Parásito + Swipe Horizontal 5×5 (`scroll-snap-type: x mandatory`):**
+   - Eliminar `max-height` y `overflow-y: auto` vertical de `.list` (prohibido el scroll vertical anidado).
+   - Agrupar las camas en páginas de **5 en 5** dentro de un carrusel horizontal nativo (`display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;`), donde cada página tenga `min-width: 100%; scroll-snap-align: start;`.
+   - Reemplazar los botones `◀ 5 ant.` / `5 sig. ▶` por un **indicador compacto de páginas** táctil (`● ○ ○ · 1–5 de N`, con dots clicables + evento `scroll` sincronizado con el índice de página actual).
+3. **Tarjetas Limpias (5 visibles sin cortes):**
+   - Quitar de cada tarjeta las 2 líneas repetitivas `"Registra primero el Desbotone para habilitar Cortes y Cierre"` (si está bloqueado `Cortes` o `Cerrar`, mostrar un toast/aviso claro al tocarlo o mantener el ícono de candado).
+   - Mantener la fila única de 4 botones agro SVG (`height >= 42px`: `Desbotone`, `Cortes`, `Pérdidas`, `Cerrar`) y el footer institucional (`TerraPlan S&OP · Campo` + `Powered by INGOR` en TerraPlan; `Regional Planning · Ejecución de Campo` en RP).
+4. **Login Único en `/login` (`login.component.ts`):**
+   - Eliminar la barra de pestañas `Contraseña` / `Ingreso Operario (PIN)` y dejar **un único formulario estándar** (`Usuario` + `Contraseña`) que funciona tanto con claves alfanuméricas como con PIN numérico.
+5. **Fix Reactivo Modal QR (`apex-shell.component.ts`):**
+   - Convertir `qrApkUrl` en `signal('')`, precargar `window.location.origin` inmediatamente al abrir `abrirQrApk()` (para que el QR nunca se vea en blanco) y actualizar ambos `signal` (`qrApkUrl` y `qrApkImg`) cuando responda `GET /api/system/lan-info`.
+
+### Criterios de aceptación
+- [ ] En `/movil` (`412×915`) no existe doble marco/cabecera ni scroll vertical interno atrapado; las 5 camas de la página se ven completas sin recortar el título superior.
+- [ ] El cambio entre bloques de 5 camas funciona deslizando horizontalmente (`scroll-snap-type: x mandatory`) con indicador de página (`● ○ ○ · 1–5 de N`) y sin botones `5 ant.` / `5 sig.`.
+- [ ] `/login` muestra un solo formulario estándar sin pestaña `"Ingreso Operario (PIN)"`.
+- [ ] El modal `QR Conexión APK Móvil` abre al primer clic mostrando inmediatamente la URL y el código QR renderizado (`220×220 px`).
+- [ ] `check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias**, y `npx cap sync android` ejecutado en ambas ramas (`staging/terraplan` y `deploy/regional-planning`).
