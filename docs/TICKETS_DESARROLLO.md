@@ -1132,7 +1132,7 @@ En modo **Offline** (estado normal en campo), al presionar `+ Registrar Pérdida
 
 ## `[SOP-VAR-01]` Variedad Espejo (*Cold-Start Proxy*) para Variedades sin Curva Histórica (`Top Dollar Pink` → `Top Dollar`) (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:**
   - `app/models/models.py`, `app/core/database.py`
