@@ -1,23 +1,26 @@
-# Última Entrega — `[SOP-CURV-01]`
+# Última Entrega — `[SOP-ML-05]`
 
 ## Alcance Implementado
-- **Ticket:** `[SOP-CURV-01]` — Curvas Fenológicas Robustas: mediana en `dia_inicio`, descomposición Forma–Escala (*Shape–Scale*) garantizando `sum(c1..c15) == aprov`, y mezcla estacional (`±6` semanas en `FechaSiembra`, `20%` sobre el histórico).
+- **Ticket:** `[SOP-ML-05]` — Reconciliación de Varianza Agregada en Banda Conformal `P10–P90` (`T1 < T2 < T3`) y protección de escala Y en Balance Oferta vs. Plan.
 - **Ramas actualizadas y subidas a `origin`:**
-  - `staging/terraplan` (`feat/terraplan-premium`): commit `61598f4`
-  - `deploy/regional-planning`: commit `2d5395f`
+  - `staging/terraplan` (`feat/terraplan-premium`): commit `cbe3396`
+  - `deploy/regional-planning`: commit `f52292d`
 
-## Archivos Modificados / Creados
-1. `app/services/forecast_service.py`:
-   - `calcular_curvas_dinamicas(...)`:
-     - Reemplazado `.mean()` por `.median()` (con redondeo) para `dia_inicio_hist` y `dia_inicio_nuevo`, evitando desplazamiento por lotes atípicos extremos.
-     - Implementada descomposición *Shape–Scale* (`_calc_shape_and_aprov`) separando la distribución porcentual de cortes (`shape_i`, ponderada por plantas válidas) del aprovechamiento (`aprov = tallos / plantas`), reconstruyendo `c1..c15 = shape_suav * aprov_suav` con invariante `sum(c1..c15) == aprov_suav`.
-     - Incorporada mezcla estacional (`20%` sobre el bloque histórico cuando `len(df_var_all) > ciclos_var`) con ventana circular `±6` semanas en `FechaSiembra`.
-     - Mantenida compatibilidad total con `variedad_espejo` (`[SOP-VAR-01]`).
-2. `tests/test_sop_curv_01.py`:
-   - Valida inmunidad de `dia_inicio` ante outlier extremo (`140` días), invariante `sum(c1..c15) == aprov` (tolerancia `1e-6`) y herencia con `variedad_espejo`.
+## Archivos Modificados
+1. `app/services/ml_forecast_service.py`:
+   - `obtener_bandas_conformal_balance(...)`:
+     - Reemplazada la suma lineal de extremos (`SUM(p10)` / `SUM(p90)`) por reconciliación de varianza agregada ($\sqrt{\sum \sigma_i^2}$ por semana sobre `ml_predicciones_hibridas`) combinada con progresión monótona por horizonte (`T1 < T2 < T3`), eliminando la saturación `-45%/+50%` en T1 y el escalón invertido en `S202713`.
+2. `frontend-angular/src/app/features/balance-sop/balance-sop.component.ts`:
+   - Protegido `yMax` en `tramosAreaChart()` acotando la contribución de `oferta_p90` a `maxMain * 1.18` para no achatar las curvas principales de oferta y plan.
+3. `tests/test_sop_ml_04.py`:
+   - Agregada aserción verificando progresión monótona `T1 < T2 < T3`, ausencia de salto negativo en semana 13 y tope saludable (`<= 14%`) en T1.
 
 ## Resultados de Verificación
-- **En `staging/terraplan` (`61598f4`):**
-  - `pytest tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_sop_ml_04.py tests/test_movil_pilotos_crud.py -v`: `8 passed, 14 warnings in 7.41s`
-- **En `deploy/regional-planning` (`2d5395f`):**
-  - `pytest tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_sop_ml_04.py tests/test_movil_pilotos_crud.py -v`: `8 passed, 14 warnings in 7.09s`
+- **En `staging/terraplan` (`cbe3396`):**
+  - `pytest tests/test_sop_ml_04.py tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_movil_pilotos_crud.py -v`: `8 passed, 14 warnings in 6.81s`
+  - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
+  - `npx ng build --configuration production`: 0 errores, 0 warnings
+- **En `deploy/regional-planning` (`f52292d`):**
+  - `pytest tests/test_sop_ml_04.py tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_movil_pilotos_crud.py -v`: `8 passed, 14 warnings in 9.05s`
+  - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
+  - `npx ng build --configuration production`: 0 errores, 0 warnings
