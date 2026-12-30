@@ -1,26 +1,21 @@
-# Última Entrega — `[SOP-ML-05]`
+# Última Entrega — `[SOP-CAL-02]`
 
 ## Alcance Implementado
-- **Ticket:** `[SOP-ML-05]` — Reconciliación de Varianza Agregada en Banda Conformal `P10–P90` (`T1 < T2 < T3`) y protección de escala Y en Balance Oferta vs. Plan.
+- **Ticket:** `[SOP-CAL-02]` — Penalización de Sesgo (`0.15 * abs(bias_v)` en `score_v`), `Dias_Inicio.median()` y mezcla estacional `±6` semanas en `aprov_hist` dentro de `calibracion_service.py`.
 - **Ramas actualizadas y subidas a `origin`:**
-  - `staging/terraplan` (`feat/terraplan-premium`): commit `cbe3396`
-  - `deploy/regional-planning`: commit `f52292d`
+  - `staging/terraplan` (`feat/terraplan-premium`): commit `61f5239`
+  - `deploy/regional-planning`: commit `0795522`
 
-## Archivos Modificados
-1. `app/services/ml_forecast_service.py`:
-   - `obtener_bandas_conformal_balance(...)`:
-     - Reemplazada la suma lineal de extremos (`SUM(p10)` / `SUM(p90)`) por reconciliación de varianza agregada ($\sqrt{\sum \sigma_i^2}$ por semana sobre `ml_predicciones_hibridas`) combinada con progresión monótona por horizonte (`T1 < T2 < T3`), eliminando la saturación `-45%/+50%` en T1 y el escalón invertido en `S202713`.
-2. `frontend-angular/src/app/features/balance-sop/balance-sop.component.ts`:
-   - Protegido `yMax` en `tramosAreaChart()` acotando la contribución de `oferta_p90` a `maxMain * 1.18` para no achatar las curvas principales de oferta y plan.
-3. `tests/test_sop_ml_04.py`:
-   - Agregada aserción verificando progresión monótona `T1 < T2 < T3`, ausencia de salto negativo en semana 13 y tope saludable (`<= 14%`) en T1.
+## Archivos Modificados / Creados
+1. `app/services/calibracion_service.py`:
+   - Agregada función `calcular_score_con_bias(wape_compuesto, bias_v)` (`wape_compuesto + 0.15 * abs(bias_v)`) e integrada en `_evaluar_punto` conservando `wape_%` y `bias_%` reportados.
+   - Reemplazado `.mean()` por `.median()` en `d_ini_hist` y `d_n` sobre `Dias_Inicio`.
+   - Aplicada mezcla estacional `±6` semanas (`20%` sobre el bloque histórico `aprov_hist`) alineada con `[SOP-CURV-01]` cuando `FechaSiembra` está disponible y `len(df_v) > N`.
+2. `tests/test_sop_cal_02.py`:
+   - Prueba unitaria validando desempate de `score_v` por `|bias|` y ejecución integrada del calibrador con outlier extremo en `Dias_Inicio` y mezcla estacional.
 
 ## Resultados de Verificación
-- **En `staging/terraplan` (`cbe3396`):**
-  - `pytest tests/test_sop_ml_04.py tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_movil_pilotos_crud.py -v`: `8 passed, 14 warnings in 6.81s`
-  - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
-  - `npx ng build --configuration production`: 0 errores, 0 warnings
-- **En `deploy/regional-planning` (`f52292d`):**
-  - `pytest tests/test_sop_ml_04.py tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_movil_pilotos_crud.py -v`: `8 passed, 14 warnings in 9.05s`
-  - `scripts/check_ui_consistency.py`: `UI Consistency Check OK (0 duplicados base ni estilos inline prohibidos).`
-  - `npx ng build --configuration production`: 0 errores, 0 warnings
+- **En `staging/terraplan` (`61f5239`):**
+  - `pytest tests/test_sop_cal_02.py tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_sop_ml_04.py tests/test_movil_pilotos_crud.py -v`: `9 passed, 14 warnings in 10.47s`
+- **En `deploy/regional-planning` (`0795522`):**
+  - `pytest tests/test_sop_cal_02.py tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_sop_ml_04.py tests/test_movil_pilotos_crud.py -v`: `9 passed, 14 warnings in 10.01s`
