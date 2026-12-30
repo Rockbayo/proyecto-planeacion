@@ -1196,7 +1196,7 @@ En `app/services/forecast_service.py` (`calcular_curvas_dinamicas`):
 
 ## `[SOP-ML-05]` Reconciliación de Varianza Agregada en Banda Conformal `P10–P90` (`T1 < T2 < T3`) (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Origen:** Hallazgo de Oficina (`b3b9c26`, `laboratorio/hallazgo_banda_conformal_balance.md`)
 - **Módulos:**
