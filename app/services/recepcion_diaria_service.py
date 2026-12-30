@@ -1521,9 +1521,25 @@ def calcular_aprovechamiento_resumen(db: Session) -> Dict[str, Any]:
                     except Exception:
                         continue
                 if pl_prog > 0:
-                    plantas_cos_rec = int(round(pl_prog))
-                    aprov_poscosecha_real_pct = round(tot_rec_tallos * 100.0 / pl_prog, 1)
-                    brecha_piloto_finca_pp = round(mensual_pct - aprov_poscosecha_real_pct, 1)
+                    cand_pct = round(tot_rec_tallos * 100.0 / pl_prog, 1)
+                    if 20.0 <= cand_pct <= 120.0:
+                        plantas_cos_rec = int(round(pl_prog))
+                        aprov_poscosecha_real_pct = cand_pct
+                        brecha_piloto_finca_pp = round(mensual_pct - aprov_poscosecha_real_pct, 1)
+                if aprov_poscosecha_real_pct is None:
+                    dl_rows = db.execute(text("""
+                        SELECT REPLACE(semana, 'S', '') AS sem_num, SUM(estimado_proyectado) AS est
+                        FROM datalake_ejecuciones
+                        WHERE estimado_proyectado > 0
+                        GROUP BY REPLACE(semana, 'S', '')
+                    """)).fetchall()
+                    est_prog = sum(float(r[1] or 0.0) for r in dl_rows if str(r[0]).strip() in sem_set)
+                    if est_prog > 0:
+                        cand_dl_pct = round(tot_rec_tallos * 100.0 / est_prog, 1)
+                        if 20.0 <= cand_dl_pct <= 120.0:
+                            plantas_cos_rec = int(round(est_prog))
+                            aprov_poscosecha_real_pct = cand_dl_pct
+                            brecha_piloto_finca_pp = round(mensual_pct - aprov_poscosecha_real_pct, 1)
         except Exception:
             pass
 

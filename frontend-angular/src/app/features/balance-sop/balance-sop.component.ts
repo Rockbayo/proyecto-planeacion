@@ -753,9 +753,9 @@ export class BalanceSopComponent implements OnInit {
           stack: 'conformal_band',
           smooth: 0.32,
           symbol: 'none',
-          itemStyle: { color: withAlpha(tpPrimary, 0.35) },
-          lineStyle: { opacity: 0 },
-          areaStyle: { color: withAlpha(tpPrimary, 0.12) },
+          itemStyle: { color: 'rgba(2, 132, 199, 0.45)' },
+          lineStyle: { width: 1, type: 'dotted', color: 'rgba(2, 132, 199, 0.45)' },
+          areaStyle: { color: 'rgba(2, 132, 199, 0.18)' },
           tooltip: {
             valueFormatter: (_val: any, dataIndex: number) => {
               const row = s[dataIndex];
