@@ -214,6 +214,11 @@ def generar_grilla_calibracion(total_iteraciones: int = 2000):
     alphas = [round(0.05 + (i * 0.80 / max(1, n_alphas - 1)), 3) for i in range(n_alphas)]
     return alphas, ciclos
 
+def calcular_score_con_bias(wape_compuesto: float, bias_v: float) -> float:
+    """Penaliza sesgo sistemático en el calibrador: score = wape_compuesto + 0.15 * abs(bias)."""
+    return float(wape_compuesto) + 0.15 * abs(float(bias_v))
+
+
 def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, grid_alphas=None, grid_ciclos=None) -> dict:
     """
     Motor de Alta Resolución de Machine Learning / S&OP:
@@ -262,13 +267,27 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
     hist_cache = {}
     grouped_hist = {v.strip().lower(): g for v, g in df_hist.groupby(df_hist['Variedad'].str.strip().str.lower())}
 
+    woy_ref = datetime.now().date().isocalendar()[1]
     for vn, df_v in grouped_hist.items():
         tot_p_hist = df_v['NumeroPlantas'].sum() if 'NumeroPlantas' in df_v.columns else 0
         sc_hist = df_v[cortes_cols].sum()
         tot_t_hist = sc_hist.sum()
         aprov_hist = (tot_t_hist / tot_p_hist) if tot_p_hist > 0 else 1.0
         c_hist = [sc_hist[f'Corte {i}'] / tot_p_hist if tot_p_hist > 0 else 0.0 for i in range(1, 16)]
-        d_ini_hist = df_v['Dias_Inicio'].mean() if not df_v['Dias_Inicio'].dropna().empty else 90.0
+        d_ini_hist = float(df_v['Dias_Inicio'].dropna().median()) if not df_v['Dias_Inicio'].dropna().empty else 90.0
+
+        # Mezcla estacional ±6 semanas en FechaSiembra (alineada con SOP-CURV-01)
+        aprov_hist_seas = aprov_hist
+        if 'FechaSiembra' in df_v.columns:
+            woy_s = df_v['FechaSiembra'].dt.isocalendar().week
+            seas_mask = woy_s.apply(
+                lambda w: min(abs(int(w) - woy_ref), 52 - abs(int(w) - woy_ref)) <= 6 if pd.notna(w) else False
+            )
+            df_seas = df_v[seas_mask]
+            tot_p_seas = df_seas['NumeroPlantas'].sum() if not df_seas.empty and 'NumeroPlantas' in df_seas.columns else 0
+            if tot_p_seas > 0:
+                aprov_seas = float(df_seas[cortes_cols].sum().sum()) / float(tot_p_seas)
+                aprov_hist_seas = 0.80 * aprov_hist + 0.20 * aprov_seas
 
         n_cache = {}
         for N in grid_ciclos:
@@ -283,13 +302,18 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
                 tot_tn = sc_n.sum()
                 aprov_n = (tot_tn / tot_pn) if tot_pn > 0 else aprov_hist
                 c_n = [sc_n[f'Corte {i}'] / tot_pn for i in range(1, 16)]
-                d_n = df_vn['Dias_Inicio'].mean() if not df_vn['Dias_Inicio'].dropna().empty else d_ini_hist
-            n_cache[N] = {'c_n': c_n, 'd_n': d_n, 'aprov_n': aprov_n}
+                d_n = float(df_vn['Dias_Inicio'].dropna().median()) if not df_vn['Dias_Inicio'].dropna().empty else d_ini_hist
+            n_cache[N] = {
+                'c_n': c_n,
+                'd_n': d_n,
+                'aprov_n': aprov_n,
+                'aprov_hist_eff': aprov_hist_seas if len(df_v) > N else aprov_hist,
+            }
 
         hist_cache[vn] = {
             'c_hist': c_hist,
             'd_hist': d_ini_hist,
-            'aprov_hist': aprov_hist,
+            'aprov_hist': aprov_hist_seas if len(df_v) > min(grid_ciclos) else aprov_hist,
             'by_n': n_cache
         }
 
@@ -306,7 +330,7 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
         for vn, est_val, real_val, is_h in items:
             if vn in hist_cache and n_v in hist_cache[vn]['by_n']:
                 c_info = hist_cache[vn]
-                aprov_h = c_info['aprov_hist']
+                aprov_h = c_info['by_n'][n_v].get('aprov_hist_eff', c_info['aprov_hist'])
                 aprov_n = c_info['by_n'][n_v]['aprov_n']
                 aprov_suav = (aprov_n * alpha_v) + (aprov_h * (1.0 - alpha_v))
                 factor = (aprov_suav / aprov_h) if aprov_h > 0 else 1.0
@@ -324,10 +348,11 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
             tot_fc += f_val
         wape_v = (err_abs / tot_r_eval * 100.0) if tot_r_eval > 0 else 999.0
         if has_hold and tot_r_hold > 0 and tot_r_train > 0:
-            score_v = 0.70 * (err_hold / tot_r_hold * 100.0) + 0.30 * (err_train / tot_r_train * 100.0)
+            wape_compuesto = 0.70 * (err_hold / tot_r_hold * 100.0) + 0.30 * (err_train / tot_r_train * 100.0)
         else:
-            score_v = wape_v
+            wape_compuesto = wape_v
         bias_v = ((tot_fc - tot_r_eval) / tot_r_eval * 100.0) if tot_r_eval > 0 else 999.0
+        score_v = calcular_score_con_bias(wape_compuesto, bias_v)
         return score_v, wape_v, bias_v, err_abs, fc_sim
 
     flores_base = ['Cushion', 'Daisy', 'Novelty']
