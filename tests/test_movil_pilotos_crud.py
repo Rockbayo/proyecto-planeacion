@@ -123,12 +123,16 @@ def test_movil_piloto_ciclo_completo_cortes_perdidas_y_pin(tmp_path: Path):
             assert r_p1.status_code == 200, r_p1.text
             assert r_p1.json()["ciclo"]["total_perdido"] == 18
 
-            # 6. Finalizar ciclo e integración automática hacia historico_curvas
+            # 6. Finalizar ciclo: cambia a Terminado sin modificar historico_curvas durante la semana;
+            # la sincronización ocurre en lote semanal al cargar Recepción.
             r_fin = client.post(f"/api/campo/piloto/ciclos/{cid}/finalizar", headers=hdr)
             assert r_fin.status_code == 200, r_fin.text
             assert r_fin.json()["ciclo"]["estado"] == "Terminado"
 
+            from app.services.piloto_service import sincronizar_ciclos_terminados_a_historico_curvas
             with Sess() as db:
+                assert db.query(HistoricoCurva).filter(HistoricoCurva.variedad_nombre == "AlbaPiloto").first() is None
+                sincronizar_ciclos_terminados_a_historico_curvas(db)
                 hc = db.query(HistoricoCurva).filter(HistoricoCurva.variedad_nombre == "AlbaPiloto").first()
                 assert hc is not None
                 assert float(hc.corte_1 or 0) == 250.0
@@ -224,12 +228,15 @@ def test_corte1_autollenado_fecha_inicio_produccion_y_validacion(tmp_path: Path)
                 hc = db.query(HistoricoCurva).filter(HistoricoCurva.variedad_nombre == "AlbaC1").first()
                 assert hc is None
 
-            # Solo al finalizar (estado == 'Terminado') sincroniza hacia historico_curvas
+            # Finalizar durante la semana deja estado == 'Terminado' sin sincronizar aún a historico_curvas
             r_fin = client.post(f"/api/campo/piloto/ciclos/{cid}/finalizar", headers=hdr)
             assert r_fin.status_code == 200, r_fin.text
             assert r_fin.json()["ciclo"]["estado"] == "Terminado"
 
+            from app.services.piloto_service import sincronizar_ciclos_terminados_a_historico_curvas
             with Sess() as db:
+                assert db.query(HistoricoCurva).filter(HistoricoCurva.variedad_nombre == "AlbaC1").first() is None
+                sincronizar_ciclos_terminados_a_historico_curvas(db)
                 hc = db.query(HistoricoCurva).filter(HistoricoCurva.variedad_nombre == "AlbaC1").first()
                 assert hc is not None
                 assert str(hc.fecha_inicio_produccion) == "2026-11-10"

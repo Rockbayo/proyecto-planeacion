@@ -1432,6 +1432,12 @@ async def post_m02_recepcion_upload(
             db.rollback()
             logger.warning("Conciliación PER4 falló tras carga de recepción: %s", exc_c)
             conciliaciones = [{"status": "warning", "mensaje": str(exc_c)}]
+        try:
+            from app.services.piloto_service import sincronizar_ciclos_terminados_a_historico_curvas
+            sincronizar_ciclos_terminados_a_historico_curvas(db)
+        except Exception as exc_pil:
+            db.rollback()
+            logger.warning("Sincronización semanal de ciclos piloto Terminado omitida: %s", exc_pil)
         cal_auto = _registrar_carga_y_autocalibrar("recepcion", db)
         return _clean_val({
             "ok": True,

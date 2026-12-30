@@ -422,6 +422,23 @@ def _sync_ciclo_to_historico_curvas(db: Session, ciclo: Any) -> None:
     limpiar_cache_fenologia()
 
 
+def sincronizar_ciclos_terminados_a_historico_curvas(db: Session, sede_id: Optional[str] = None) -> int:
+    """Sincroniza en lote hacia historico_curvas todos los CicloPiloto con estado == 'Terminado'."""
+    from app.models.models import CicloPiloto
+
+    q = db.query(CicloPiloto).filter(CicloPiloto.estado == "Terminado")
+    if sede_id:
+        q = q.filter(CicloPiloto.sede_id == str(sede_id).strip().upper())
+    ciclos = q.all()
+    sincronizados = 0
+    for c in ciclos:
+        _sync_ciclo_to_historico_curvas(db, c)
+        sincronizados += 1
+    if sincronizados > 0:
+        db.commit()
+    return sincronizados
+
+
 def _serialize_ciclo_piloto(db: Session, c: Any) -> Dict[str, Any]:
     from app.models.models import CicloPilotoCorte, CicloPilotoPerdida
 
@@ -631,9 +648,6 @@ def editar_ciclo_piloto_movil(db: Session, ciclo_id: int, payload: Dict[str, Any
     ciclo.dias_a_desbotone = (datetime.strptime(ciclo.fecha_desbotone, "%Y-%m-%d").date() - dt_s).days if ciclo.fecha_desbotone else None
     ciclo.dias_a_inicio_corte = (datetime.strptime(ciclo.fecha_inicio_produccion, "%Y-%m-%d").date() - dt_s).days if ciclo.fecha_inicio_produccion else None
 
-    if str(getattr(ciclo, "estado", "") or "").strip() == "Terminado":
-        _sync_ciclo_to_historico_curvas(db, ciclo)
-
     db.commit()
     db.refresh(ciclo)
     return _serialize_ciclo_piloto(db, ciclo)
@@ -647,7 +661,6 @@ def finalizar_ciclo_piloto_movil(db: Session, ciclo_id: int, sede_id: str = "CH"
     if ciclo is None:
         return None
     ciclo.estado = "Terminado"
-    _sync_ciclo_to_historico_curvas(db, ciclo)
     db.commit()
     db.refresh(ciclo)
     return _serialize_ciclo_piloto(db, ciclo)
@@ -719,9 +732,6 @@ def registrar_corte_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str, A
         tallos_comerciales=tot,
         fecha_registro=fecha_registro,
     ))
-    db.flush()
-    if str(getattr(ciclo, "estado", "") or "").strip() == "Terminado":
-        _sync_ciclo_to_historico_curvas(db, ciclo)
     db.commit()
     return _serialize_ciclo_piloto(db, ciclo)
 
@@ -937,7 +947,6 @@ def auto_cerrar_ciclos_piloto_vencidos(
 
         if debe_cerrar:
             c.estado = "Terminado"
-            _sync_ciclo_to_historico_curvas(db, c)
             cerrados += 1
 
     if cerrados > 0:
@@ -1065,8 +1074,6 @@ def registrar_perdida_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str,
         db.add(CicloPilotoPerdida(ciclo_id=ciclo.id, causal=causal, tallos_perdidos=cantidad))
     else:
         row.tallos_perdidos = int(row.tallos_perdidos or 0) + cantidad
-    if ciclo.estado == "Terminado":
-        _sync_ciclo_to_historico_curvas(db, ciclo)
     db.commit()
     return _serialize_ciclo_piloto(db, ciclo)
 
@@ -1282,7 +1289,6 @@ def auto_cerrar_ciclos_piloto_vencidos(
 
         if debe_cerrar:
             c.estado = "Terminado"
-            _sync_ciclo_to_historico_curvas(db, c)
             cerrados += 1
 
     if cerrados > 0:
@@ -1614,7 +1620,6 @@ def auto_cerrar_ciclos_piloto_vencidos(
 
         if debe_cerrar:
             c.estado = "Terminado"
-            _sync_ciclo_to_historico_curvas(db, c)
             cerrados += 1
 
     if cerrados > 0:
