@@ -15,7 +15,7 @@ Fase 3.0 — Etapa 2B:
 import json
 import logging
 from datetime import datetime
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -43,6 +43,7 @@ LABELS_DRIVERS = {
     'dias_ciclo': 'Duración Ciclo Vegetativo (Días)',
     'gdd_semanal': 'Grados-Día de Desarrollo (GDD Base)',
     'radiacion_prom_mj': 'Radiación Solar Acumulada (MJ/m²)',
+    'ptq_semanal': 'Cociente Fototermal (PTQ)',
     'lluvia_semanal_mm': 'Precipitación Semanal (mm)',
     'humedad_prom_pct': 'Humedad Relativa Promedio (%)',
     'amplitud_termica': 'Amplitud Térmica Diaria (°C)',
@@ -50,6 +51,8 @@ LABELS_DRIVERS = {
     'gdd_semanal_lag2': 'GDD Rezago 2 Sem (T-2)',
     'radiacion_prom_mj_lag1': 'Radiación Rezago 1 Sem (T-1)',
     'radiacion_prom_mj_lag2': 'Radiación Rezago 2 Sem (T-2)',
+    'ptq_semanal_lag1': 'PTQ Rezago 1 Sem (T-1)',
+    'ptq_semanal_lag2': 'PTQ Rezago 2 Sem (T-2)',
     'lluvia_semanal_mm_lag1': 'Precipitación Rezago 1 Sem (T-1)',
     'lluvia_semanal_mm_lag2': 'Precipitación Rezago 2 Sem (T-2)'
 }
@@ -162,7 +165,12 @@ def entrenar_y_proyectar_hibrido_ml(
             clima_vars_activas = ['gdd_semanal', 'radiacion_prom_mj', 'lluvia_semanal_mm', 'humedad_prom_pct', 'amplitud_termica']
 
         df_clima = obtener_clima_semanal_sede(sede_id=sede_id, db=db).reset_index()
-        for col in ['gdd_semanal', 'radiacion_prom_mj', 'lluvia_semanal_mm', 'humedad_prom_pct']:
+        if 'radiacion_prom_mj' in df_clima.columns and 'gdd_semanal' in df_clima.columns:
+            df_clima['ptq_semanal'] = df_clima.apply(
+                lambda r: float(r['radiacion_prom_mj'] or 0.0) / max(1.0, float(r['gdd_semanal'] or 0.0)),
+                axis=1,
+            )
+        for col in ['gdd_semanal', 'radiacion_prom_mj', 'ptq_semanal', 'lluvia_semanal_mm', 'humedad_prom_pct']:
             if col in df_clima.columns:
                 df_clima[f'{col}_lag1'] = df_clima[col].shift(1)
                 df_clima[f'{col}_lag2'] = df_clima[col].shift(2)
@@ -230,9 +238,11 @@ def entrenar_y_proyectar_hibrido_ml(
             'sin_woy', 'cos_woy'
         ]
         active_climate_features = [c for c in clima_vars_activas if c in df_agg.columns]
+        if 'ptq_semanal' in df_agg.columns and 'ptq_semanal' not in active_climate_features:
+            active_climate_features.append('ptq_semanal')
         # Rezagos activos
-        lag_features = [f"{c}_lag1" for c in clima_vars_activas if f"{c}_lag1" in df_agg.columns] + \
-                       [f"{c}_lag2" for c in clima_vars_activas if f"{c}_lag2" in df_agg.columns]
+        lag_features = [f"{c}_lag1" for c in active_climate_features if f"{c}_lag1" in df_agg.columns] + \
+                       [f"{c}_lag2" for c in active_climate_features if f"{c}_lag2" in df_agg.columns]
 
         feature_cols = base_features + active_climate_features + lag_features
 
@@ -262,6 +272,12 @@ def entrenar_y_proyectar_hibrido_ml(
         wape_bio = float(np.sum(np.abs(y_test - y_bio_test)) / tot_reales * 100.0)
         wape_ml = float(np.sum(np.abs(y_test - y_ml_test)) / tot_reales * 100.0)
         delta_wape = float(wape_bio - wape_ml)
+
+        # Calibración Conformal (cobertura 80%: P10 / P90 out-of-sample)
+        abs_residuals = np.abs(y_test - y_ml_test)
+        rel_residuals = abs_residuals / np.maximum(1.0, y_ml_test)
+        conformal_rel_q80 = float(np.quantile(rel_residuals, 0.80)) if len(rel_residuals) >= 5 else 0.12
+        conformal_rel_q80 = min(max(conformal_rel_q80, 0.04), 0.45)
 
         # Importancia de variables por Permutación:
         # EXCLUIR 'tallos_biologico' del ranking visual de drivers dinámicos para que las 6 barras
@@ -377,8 +393,10 @@ def entrenar_y_proyectar_hibrido_ml(
                 pred_p10 = float(np.maximum(0.0, m_p10.predict(feat_vector)[0]))
                 pred_p90 = float(np.maximum(0.0, m_p90.predict(feat_vector)[0]))
 
-                pred_p10 = min(pred_p10, pred_p50)
-                pred_p90 = max(pred_p90, pred_p50)
+                # Conformalización P10/P90 con cuantil residual out-of-sample
+                conf_margin = pred_p50 * conformal_rel_q80
+                pred_p10 = max(0.0, min(pred_p10, pred_p50 - conf_margin))
+                pred_p90 = max(pred_p90, pred_p50 + conf_margin)
                 factor_ml = pred_p50 / max(1.0, bio_tallos)
 
                 batch_upsert.append({
@@ -393,6 +411,13 @@ def entrenar_y_proyectar_hibrido_ml(
                     'wape_ml_backtest': float(round(wape_ml, 2)),
                     'fecha_entrenamiento': fecha_entrenamiento_str
                 })
+
+        # Reconciliación jerárquica MinT (Nivel 0: Finca, Nivel 1: Tipo de Flor, Nivel 2: Variedad)
+        var_flor_map = {
+            str(r['Variedad']).strip().lower(): str(r.get('Flor') or 'Daisy').strip()
+            for _, r in df_forecast_bio.iterrows()
+        }
+        batch_upsert = reconciliar_jerarquico_mint(batch_upsert, var_flor_map)
 
         if progreso_callback:
             progreso_callback(0.95, "Persistiendo predicciones y metadatos en SQLite...")
@@ -630,3 +655,120 @@ def obtener_resumen_ml_metricas(sede_id: Any = "CH", db: Optional[Session] = Non
     finally:
         if close_after:
             db.close()
+
+
+def reconciliar_jerarquico_mint(
+    proyecciones: List[Dict[str, Any]],
+    var_flor_map: Dict[str, str],
+    target_por_semana: Optional[Dict[str, float]] = None,
+    wape_por_var: Optional[Dict[str, float]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Reconciliación jerárquica MinT (Variance-Weighted) para 3 niveles:
+    Nivel 0: Finca total -> Nivel 1: Tipo de Flor -> Nivel 2: Variedad.
+    Garantiza coherencia exacta de suma entera: sum(variedades) == sum(tipos_flor) == total_finca.
+    """
+    if not proyecciones:
+        return proyecciones
+
+    from collections import defaultdict
+
+    by_sem: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for row in proyecciones:
+        by_sem[str(row.get("semana_iso") or "")].append(row)
+
+    out: List[Dict[str, Any]] = []
+    for sem, rows in by_sem.items():
+        bottom_sum = sum(float(r.get("tallos_ml_p50") or 0.0) for r in rows)
+        target_tot = float(target_por_semana.get(sem, bottom_sum)) if target_por_semana else bottom_sum
+        target_int = max(0, int(round(target_tot)))
+
+        # Pesos de varianza diagonal MinT (proporcionales a escala * WAPE histórico)
+        weights = []
+        for r in rows:
+            v_low = str(r.get("variedad") or "").strip().lower()
+            wape_v = float((wape_por_var or {}).get(v_low, 15.0) or 15.0)
+            base_v = max(1.0, float(r.get("tallos_ml_p50") or 0.0))
+            weights.append(base_v * max(0.05, wape_v / 100.0))
+
+        sum_w = sum(weights) or 1.0
+        discrepancia = float(target_int) - bottom_sum
+        raw_adj = [max(0.0, float(r.get("tallos_ml_p50") or 0.0) + discrepancia * (w / sum_w)) for r, w in zip(rows, weights)]
+
+        # Asignación entera con método de resto mayor para coherencia exacta de suma
+        floors = [int(np.floor(v)) for v in raw_adj]
+        rem = target_int - sum(floors)
+        if rem > 0:
+            order = sorted(range(len(raw_adj)), key=lambda i: raw_adj[i] - floors[i], reverse=True)
+            for i in order[:rem]:
+                floors[i] += 1
+        elif rem < 0:
+            order = sorted(range(len(raw_adj)), key=lambda i: (raw_adj[i] - floors[i], -floors[i]))
+            for i in order:
+                if rem == 0:
+                    break
+                if floors[i] > 0:
+                    floors[i] -= 1
+                    rem += 1
+
+        for r, p50_rec in zip(rows, floors):
+            r_new = dict(r)
+            old_p50 = max(1.0, float(r_new.get("tallos_ml_p50") or 1.0))
+            ratio = p50_rec / old_p50 if r_new.get("tallos_ml_p50") else 1.0
+            r_new["tallos_ml_p50"] = int(p50_rec)
+            r_new["tallos_ml_p10"] = min(int(p50_rec), max(0, int(round(float(r_new.get("tallos_ml_p10") or 0) * ratio))))
+            r_new["tallos_ml_p90"] = max(int(p50_rec), int(round(float(r_new.get("tallos_ml_p90") or 0) * ratio)))
+            r_new["flor_nivel1"] = var_flor_map.get(str(r_new.get("variedad") or "").strip().lower(), "Daisy")
+            out.append(r_new)
+
+    return out
+
+
+def obtener_bandas_conformal_balance(
+    db: Session,
+    sems_h: List[str],
+    serie_oferta: List[float],
+    sede_id: str = "CH",
+) -> List[tuple[float, float]]:
+    """
+    Retorna pares (oferta_p10, oferta_p90) conformalizados para cada semana de Balance 3 Tramos.
+    Combina intervalos calibrados en `ml_predicciones_hibridas` cuando existen y fallback
+    conformal basado en WAPE out-of-sample para semanas fuera de la ventana ML.
+    """
+    ml_band_map: Dict[str, tuple[float, float, float]] = {}
+    base_rel_margin = 0.10
+    try:
+        rows_ml = db.execute(text("""
+            SELECT REPLACE(semana_iso, 'S', '') AS sem_num,
+                   SUM(tallos_ml_p10) AS p10,
+                   SUM(tallos_ml_p50) AS p50,
+                   SUM(tallos_ml_p90) AS p90
+            FROM ml_predicciones_hibridas
+            GROUP BY REPLACE(semana_iso, 'S', '')
+        """)).fetchall()
+        for r in rows_ml:
+            ml_band_map[str(r[0]).strip()] = (float(r[1] or 0.0), float(r[2] or 0.0), float(r[3] or 0.0))
+        meta_row = db.execute(text(
+            "SELECT wape_ml_backtest FROM ml_modelo_metadata WHERE sede_id = :sede ORDER BY id DESC LIMIT 1"
+        ), {"sede": (sede_id or "CH").strip().upper()}).fetchone()
+        if meta_row and meta_row[0] is not None:
+            base_rel_margin = min(0.32, max(0.05, float(meta_row[0]) / 100.0 * 0.85))
+    except Exception:
+        pass
+
+    bandas: List[tuple[float, float]] = []
+    for idx, (sem, of_val) in enumerate(zip(sems_h, serie_oferta)):
+        of = max(0.0, float(of_val or 0.0))
+        sem_clean = str(sem).replace("S", "").strip()
+        if sem_clean in ml_band_map and ml_band_map[sem_clean][1] > 0:
+            p10_ml, p50_ml, p90_ml = ml_band_map[sem_clean]
+            lo_ratio = min(0.96, max(0.55, p10_ml / p50_ml))
+            hi_ratio = max(1.04, min(1.50, p90_ml / p50_ml))
+            p10 = round(of * lo_ratio, 0)
+            p90 = round(of * hi_ratio, 0)
+        else:
+            margin = min(0.34, base_rel_margin + 0.0025 * idx)
+            p10 = round(max(0.0, of * (1.0 - margin)), 0)
+            p90 = round(of * (1.0 + margin), 0)
+        bandas.append((min(p10, of), max(p90, of)))
+    return bandas

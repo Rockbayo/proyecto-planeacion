@@ -1377,6 +1377,10 @@ def calcular_aprovechamiento_resumen(db: Session) -> Dict[str, Any]:
         "ciclos_12m": 0,
         "status": "neutral",
         "serie_12m": [],
+        "aprovechamiento_poscosecha_real_pct": None,
+        "tallos_recepcion_recientes": None,
+        "plantas_cosecha_recientes": None,
+        "brecha_aprov_piloto_vs_finca_pp": None,
     }
     try:
         df_hc = obtener_historico_curvas_df(db)
@@ -1478,6 +1482,51 @@ def calcular_aprovechamiento_resumen(db: Session) -> Dict[str, Any]:
             for s in sems[-12:]
         ]
 
+        # Contraste complementario: Aprovechamiento Real de Finca (recepcion_diaria vs plantas programadas en cosecha)
+        aprov_poscosecha_real_pct = None
+        tallos_rec_rec = None
+        plantas_cos_rec = None
+        brecha_piloto_finca_pp = None
+        try:
+            rec_rows = db.execute(text("""
+                SELECT REPLACE(semana_iso, 'S', '') AS sem_num, SUM(tallos) AS tallos
+                FROM recepcion_diaria_poscosecha
+                WHERE tallos > 0
+                GROUP BY REPLACE(semana_iso, 'S', '')
+                ORDER BY sem_num DESC
+                LIMIT 4
+            """)).fetchall()
+            sems_rec = [str(r[0]).strip() for r in rec_rows if r[0]]
+            tot_rec_tallos = sum(float(r[1] or 0.0) for r in rec_rows)
+            if sems_rec and tot_rec_tallos > 0:
+                tallos_rec_rec = int(round(tot_rec_tallos))
+                sem_set = set(sems_rec)
+                pl_prog = 0.0
+                siem_rows = db.execute(text("""
+                    SELECT s.fecha_siembra, s.plantas_sembradas, COALESCE(v.dias_ciclo, 84) AS dias_ciclo
+                    FROM siembras s
+                    LEFT JOIN variedades v ON v.id = s.variedad_id
+                    WHERE s.plantas_sembradas > 0 AND s.fecha_siembra IS NOT NULL
+                """)).fetchall()
+                for fs_raw, pl_v, dc_v in siem_rows:
+                    try:
+                        dt_s = pd.to_datetime(fs_raw, errors="coerce")
+                        if pd.isna(dt_s):
+                            continue
+                        dt_c = dt_s + pd.Timedelta(days=int(dc_v or 84))
+                        iso_c = dt_c.isocalendar()
+                        sem_c = f"{int(iso_c.year)}{int(iso_c.week):02d}"
+                        if sem_c in sem_set:
+                            pl_prog += float(pl_v or 0.0)
+                    except Exception:
+                        continue
+                if pl_prog > 0:
+                    plantas_cos_rec = int(round(pl_prog))
+                    aprov_poscosecha_real_pct = round(tot_rec_tallos * 100.0 / pl_prog, 1)
+                    brecha_piloto_finca_pp = round(mensual_pct - aprov_poscosecha_real_pct, 1)
+        except Exception:
+            pass
+
         return {
             "tiene_datos": True,
             "mes_codigo": f"{sd}-{sh}",
@@ -1492,6 +1541,10 @@ def calcular_aprovechamiento_resumen(db: Session) -> Dict[str, Any]:
             "ciclos_12m": n_12,
             "status": status,
             "serie_12m": serie_12m,
+            "aprovechamiento_poscosecha_real_pct": aprov_poscosecha_real_pct,
+            "tallos_recepcion_recientes": tallos_rec_rec,
+            "plantas_cosecha_recientes": plantas_cos_rec,
+            "brecha_aprov_piloto_vs_finca_pp": brecha_piloto_finca_pp,
         }
     except Exception as exc_aprov:
         logger.warning("Error calculando aprovechamiento resumen: %s", exc_aprov)

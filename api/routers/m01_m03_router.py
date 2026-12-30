@@ -1612,6 +1612,19 @@ def get_m03_balance(
             "ibcs_tier": meta_ibcs["ibcs_tier"],
         })
 
+    try:
+        from app.services.ml_forecast_service import obtener_bandas_conformal_balance
+        bandas_conf = obtener_bandas_conformal_balance(
+            db, cols_ok, [float(x["oferta_total"]) for x in serie_semanal]
+        )
+        for item_s, (p10_v, p90_v) in zip(serie_semanal, bandas_conf):
+            item_s["oferta_p10"] = p10_v
+            item_s["oferta_p90"] = p90_v
+    except Exception:
+        for item_s in serie_semanal:
+            item_s["oferta_p10"] = item_s["oferta_total"]
+            item_s["oferta_p90"] = item_s["oferta_total"]
+
     total_oferta = sum(x["oferta_total"] for x in serie_semanal)
     total_plan = float(plan_serie.get("total_plan", 0.0))
 

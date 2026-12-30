@@ -687,14 +687,19 @@ export class BalanceSopComponent implements OnInit {
       }
     }
     const minIdx = s.reduce((best: number, x: any, i: number) => (Number(x.oferta_total || 0) < Number(s[best]?.oferta_total || 0) ? i : best), 0);
-    const maxVal = Math.max(...s.map((x: any) => Math.max(Number(x.oferta_total || 0), Number(x.plan_maestro || 0), Number(x.plan_original || 0))), 1);
+    const maxVal = Math.max(...s.map((x: any) => Math.max(Number(x.oferta_p90 || x.oferta_total || 0), Number(x.plan_maestro || 0), Number(x.plan_original || 0))), 1);
     const yMax = Math.ceil((maxVal * 1.24) / 50000) * 50000;
     const useZoom = s.length > 26;
 
     return {
       animation: false,
       tooltip: crispTooltip(dark, 'axis'),
-      legend: { top: 0, left: 0, textStyle: { color: axisClr, fontSize: 11 } },
+      legend: {
+        top: 0,
+        left: 0,
+        data: ['Oferta Biológica (3 Tramos)', 'Plan Ajustado (Capacidad)', 'Plan Inicial (Original)', 'Rango Conformal P10–P90'],
+        textStyle: { color: axisClr, fontSize: 11 },
+      },
       grid: { left: 46, right: 24, top: 40, bottom: useZoom ? 38 : 24 },
       ...(useZoom ? {
         dataZoom: [
@@ -730,6 +735,40 @@ export class BalanceSopComponent implements OnInit {
         splitLine: { lineStyle: { color: gridClr, type: 'dashed' } },
       },
       series: [
+        {
+          name: 'Conformal Base P10',
+          type: 'line',
+          stack: 'conformal_band',
+          smooth: 0.32,
+          symbol: 'none',
+          silent: true,
+          lineStyle: { opacity: 0 },
+          areaStyle: { opacity: 0 },
+          tooltip: { show: false },
+          data: s.map((x: any) => Number(x.oferta_p10 ?? x.oferta_total ?? 0)),
+        },
+        {
+          name: 'Rango Conformal P10–P90',
+          type: 'line',
+          stack: 'conformal_band',
+          smooth: 0.32,
+          symbol: 'none',
+          itemStyle: { color: withAlpha(tpPrimary, 0.35) },
+          lineStyle: { opacity: 0 },
+          areaStyle: { color: withAlpha(tpPrimary, 0.12) },
+          tooltip: {
+            valueFormatter: (_val: any, dataIndex: number) => {
+              const row = s[dataIndex];
+              if (!row) return '—';
+              return `${this.fmtInt(row.oferta_p10 ?? row.oferta_total)} – ${this.fmtInt(row.oferta_p90 ?? row.oferta_total)} tallos`;
+            },
+          },
+          data: s.map((x: any) => {
+            const lo = Number(x.oferta_p10 ?? x.oferta_total ?? 0);
+            const hi = Number(x.oferta_p90 ?? x.oferta_total ?? 0);
+            return Math.max(0, hi - lo);
+          }),
+        },
         {
           name: 'Oferta Biológica (3 Tramos)',
           type: 'line',

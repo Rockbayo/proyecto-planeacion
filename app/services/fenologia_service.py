@@ -666,6 +666,7 @@ def obtener_pulso_termico_lotes(db: Optional[Session] = None, sede_id: str = "CH
             })
 
         avg_delta = float(np.mean(deltas)) if deltas else 0.0
+        desb_temprano = calcular_desplazamiento_desbotone_piloto(db=db, sede_id=sede_id)
 
         return {
             "total_lotes": tot_lotes,
@@ -677,8 +678,77 @@ def obtener_pulso_termico_lotes(db: Optional[Session] = None, sede_id: str = "CH
             "pct_atrasados": round(atrasados / tot_lotes * 100.0, 1),
             "heat_delay_lotes": heat_delay_lotes,
             "delta_dias_promedio": round(avg_delta, 2),
+            "desbotone_temprano": desb_temprano,
             "lotes_detalle": lotes_info
         }
+    finally:
+        if close_after:
+            db.close()
+
+
+def calcular_desplazamiento_desbotone_piloto(
+    db: Optional[Session] = None,
+    sede_id: str = "CH",
+) -> Dict[str, Any]:
+    """
+    Calcula la señal temprana de desbotone sobre camas piloto con `fecha_desbotone` registrada
+    sin modificar `historico_curvas` (regla PIL-SYNC-02):
+    delta_dias_desbotone = promedio(dias_a_desbotone_real - dias_desbotone_historico), acotado a [-7, +7].
+    """
+    close_after = False
+    if db is None:
+        db = SessionLocal()
+        close_after = True
+
+    try:
+        sede = (sede_id or "CH").strip().upper()
+        hist_rows = db.execute(text("""
+            SELECT LOWER(TRIM(variedad_nombre)) AS var_low,
+                   AVG(julianday(fecha_desbotone) - julianday(fecha_siembra)) AS dias_hist
+            FROM historico_curvas
+            WHERE fecha_desbotone IS NOT NULL AND fecha_siembra IS NOT NULL
+            GROUP BY LOWER(TRIM(variedad_nombre))
+        """)).fetchall()
+        hist_map = {
+            str(r[0]): float(r[1])
+            for r in hist_rows
+            if r[0] and r[1] is not None and 10.0 <= float(r[1]) <= 90.0
+        }
+
+        pil_rows = db.execute(text("""
+            SELECT LOWER(TRIM(variedad)) AS var_low, dias_a_desbotone
+            FROM ciclos_piloto
+            WHERE sede_id = :sede
+              AND fecha_desbotone IS NOT NULL
+              AND dias_a_desbotone IS NOT NULL
+              AND dias_a_desbotone BETWEEN 10 AND 90
+            ORDER BY id DESC
+            LIMIT 120
+        """), {"sede": sede}).fetchall()
+
+        por_var_deltas: Dict[str, List[float]] = {}
+        all_deltas: List[float] = []
+        for r in pil_rows:
+            v_low = str(r[0] or "").strip()
+            d_real = float(r[1])
+            if v_low in hist_map:
+                delta = max(-7.0, min(7.0, d_real - hist_map[v_low]))
+                por_var_deltas.setdefault(v_low, []).append(delta)
+                all_deltas.append(delta)
+
+        por_variedad = {
+            k: round(max(-7.0, min(7.0, float(np.mean(vals)))), 2)
+            for k, vals in por_var_deltas.items()
+            if vals
+        }
+        delta_global = round(max(-7.0, min(7.0, float(np.mean(all_deltas)))), 2) if all_deltas else 0.0
+        return {
+            "delta_global_dias": delta_global,
+            "por_variedad": por_variedad,
+            "muestras": len(all_deltas),
+        }
+    except Exception:
+        return {"delta_global_dias": 0.0, "por_variedad": {}, "muestras": 0}
     finally:
         if close_after:
             db.close()
