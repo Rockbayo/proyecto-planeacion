@@ -401,9 +401,9 @@ const MODULE_META: Record<string, { title: string; subtitle: string }> = Object.
             <img [src]="qrApkImg()" alt="QR conexión servidor Regional Planning" class="qr-apk-img" width="220" height="220" />
           }
           <div class="qr-apk-url-row">
-            <input type="text" [(ngModel)]="qrApkUrl" (ngModelChange)="regenerarQrApk($event)" />
+            <input type="text" [ngModel]="qrApkUrl()" (ngModelChange)="qrApkUrl.set($event); regenerarQrApk($event)" />
           </div>
-          <small class="qr-apk-hint">Payload: <code>terraplan://connect?api={{ qrApkUrl }}</code></small>
+          <small class="qr-apk-hint">Payload: <code>terraplan://connect?api={{ qrApkUrl() }}</code></small>
         </div>
       </div>
     }
@@ -605,7 +605,7 @@ export class ApexShellComponent implements OnInit, OnDestroy {
   readonly userMenuOpen = signal(false);
   readonly qrApkOpen = signal(false);
   readonly qrApkImg = signal('');
-  qrApkUrl = '';
+  readonly qrApkUrl = signal('');
 
   readonly visibleDomains = computed(() => {
     if (this.auth.isMovilOnly()) return [];
@@ -756,19 +756,24 @@ export class ApexShellComponent implements OnInit, OnDestroy {
     this.qrApkOpen.set(true);
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const isLocal = /localhost|127\.0\.0\.1/i.test(origin);
-    if (!isLocal && origin) {
-      this.qrApkUrl = origin;
+    if (origin) {
+      this.qrApkUrl.set(origin);
       void this.regenerarQrApk(origin);
-      return;
     }
+    if (!isLocal && origin) return;
     this.http.get<{ suggested_url: string }>('/api/system/lan-info').subscribe({
       next: (r) => {
-        this.qrApkUrl = r?.suggested_url || origin;
-        void this.regenerarQrApk(this.qrApkUrl);
+        const nextUrl = r?.suggested_url || origin;
+        if (nextUrl) {
+          this.qrApkUrl.set(nextUrl);
+          void this.regenerarQrApk(nextUrl);
+        }
       },
       error: () => {
-        this.qrApkUrl = origin;
-        void this.regenerarQrApk(origin);
+        if (origin) {
+          this.qrApkUrl.set(origin);
+          void this.regenerarQrApk(origin);
+        }
       },
     });
   }
