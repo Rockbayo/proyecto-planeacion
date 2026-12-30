@@ -655,6 +655,12 @@ export class SopApiService {
     return this.http.post<any>(`${this.baseUrl}/parametrizacion/variedades/upload`, form);
   }
 
+  actualizarVariedadEspejo(variedadId: number, variedadEspejo: string | null): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/parametrizacion/variedades/${variedadId}/espejo`, {
+      variedad_espejo: variedadEspejo || null,
+    });
+  }
+
   uploadSiembrasHistoricas(file: File): Observable<any> {
     const form = new FormData();
     form.append('file', file);

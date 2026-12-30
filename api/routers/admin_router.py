@@ -301,6 +301,19 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
             "total_siembras": db.query(Siembra).count(),
             "total_pedidos": db.query(PedidoConsolidado).count(),
         },
+        "variedades_maestro": [
+            {
+                "id": v.id,
+                "nombre": v.nombre,
+                "flor": v.flor,
+                "color": v.color,
+                "dias_ciclo": int(v.dias_ciclo or 0),
+                "corte_luz": int(v.corte_luz or 0),
+                "variedad_espejo": getattr(v, "variedad_espejo", None) or None,
+                "activo": bool(v.activo),
+            }
+            for v in db.query(Variedad).order_by(Variedad.nombre.asc()).all()
+        ],
         "theme_preferences": {
             **theme_prefs,
             "palette": wl["palette_override"] or theme_prefs["palette"],
@@ -1694,6 +1707,27 @@ def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: S
         registrar_evento_auditoria(db, *_current_actor(), f"Actualización usuario '{u.username}': {', '.join(changes)}")
     invalidate_admin_caches()
     return _clean_val({"ok": True, "id": u.id, "rol": u.rol, "activo": bool(u.activo)})
+
+
+@router.patch("/api/parametrizacion/variedades/{variedad_id}/espejo")
+def patch_parametrizacion_variedad_espejo(
+    variedad_id: int,
+    payload: dict = Body(...),
+    db: Session = Depends(get_db),
+):
+    from app.core.cache_manager import invalidate_all_sop_caches
+    v = db.query(Variedad).filter(Variedad.id == int(variedad_id)).first()
+    if not v:
+        raise HTTPException(status_code=404, detail="Variedad no encontrada")
+    espejo_raw = str(payload.get("variedad_espejo") or "").strip()
+    if espejo_raw and espejo_raw.lower() == str(v.nombre or "").strip().lower():
+        raise HTTPException(status_code=400, detail="Una variedad no puede ser espejo de sí misma")
+    v.variedad_espejo = espejo_raw or None
+    db.commit()
+    invalidate_all_sop_caches()
+    with _ADMIN_LOCK:
+        _PARAMETRIZACION_CACHE.clear()
+    return _clean_val({"ok": True, "id": v.id, "nombre": v.nombre, "variedad_espejo": v.variedad_espejo})
 
 
 @router.post("/api/parametrizacion/variedades/upload")

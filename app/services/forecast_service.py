@@ -83,17 +83,20 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
     if num_ciclos is None:
         num_ciclos = 9
 
-    # Mapeo de Variedad a Tipo de Flor
+    # Mapeo de Variedad a Tipo de Flor y Variedad Espejo (SOP-VAR-01)
     v_to_flor = {}
+    vars_meta = []
     try:
         if db is not None:
             vars_db = db.query(Variedad).all()
             v_to_flor = {v.nombre.strip().lower(): v.flor.strip() for v in vars_db if v.nombre and v.flor}
+            vars_meta = list(vars_db)
         else:
             from app.core.database import SessionLocal
             with SessionLocal() as s_local:
                 vars_db = s_local.query(Variedad).all()
                 v_to_flor = {v.nombre.strip().lower(): v.flor.strip() for v in vars_db if v.nombre and v.flor}
+                vars_meta = list(vars_db)
     except Exception:
         pass
         
@@ -168,6 +171,7 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
             'flor': fl_cap,
             'alpha_usado': alpha_var,
             'num_ciclos_usado': ciclos_var,
+            'ciclos_propios': len(df_var_all),
             'aprov': aprov_suav,
             'dia_inicio': dia_inicio_suav,
             'dia_pico': dia_pico_suav
@@ -176,7 +180,37 @@ def calcular_curvas_dinamicas(alpha: float = None, num_ciclos: int = None, db: S
             res[f'c{i}'] = curva_suav[f'c{i}']
             
         dict_vars[var_name] = res
-        
+
+    # Herencia / Shrinkage con Variedad Espejo (SOP-VAR-01)
+    if vars_meta:
+        from app.services.curvas_service import resolver_curva_variedad_con_espejo
+        dict_lower = {k.strip().lower(): k for k in dict_vars.keys()}
+        for v_obj in vars_meta:
+            v_nom = str(getattr(v_obj, "nombre", "") or "").strip()
+            espejo_nom = str(getattr(v_obj, "variedad_espejo", "") or "").strip()
+            if not v_nom or not espejo_nom:
+                continue
+            espejo_key = dict_lower.get(espejo_nom.lower())
+            if not espejo_key:
+                continue
+            curva_esp = dict_vars.get(espejo_key)
+            propia_key = dict_lower.get(v_nom.lower())
+            curva_prop = dict_vars.get(propia_key) if propia_key else None
+            n_prop = int(curva_prop.get("ciclos_propios", 0)) if curva_prop else 0
+            if n_prop < 5 and curva_esp:
+                merged = resolver_curva_variedad_con_espejo(
+                    curva_propia=curva_prop,
+                    n_ciclos_propios=n_prop,
+                    curva_espejo=curva_esp,
+                    dias_ciclo_propio=int(getattr(v_obj, "dias_ciclo", 0) or 0),
+                    corte_luz_propio=int(getattr(v_obj, "corte_luz", 0) or 0),
+                    nombre_espejo=espejo_key,
+                )
+                if merged:
+                    if getattr(v_obj, "flor", None):
+                        merged["flor"] = str(v_obj.flor).strip().capitalize()
+                    dict_vars[propia_key or v_nom] = merged
+
     _CACHE_CURVAS_DINAMICAS[cache_key] = dict_vars
     return dict_vars
 
