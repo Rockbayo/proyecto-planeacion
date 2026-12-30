@@ -81,9 +81,9 @@ export class AuthService {
     return mods.includes('App Móvil / Captura en Campo (APK)');
   }
 
-  login(username: string, password: string): Observable<{ access_token: string; user: AuthUser }> {
+  login(username: string, password: string, rememberMe = false): Observable<{ access_token: string; user: AuthUser }> {
     const canal = this.isNativeApk() ? 'apk' : 'web';
-    return this.http.post<{ access_token: string; user: AuthUser }>('/api/auth/login', { username, password, canal }).pipe(
+    return this.http.post<{ access_token: string; user: AuthUser }>('/api/auth/login', { username, password, canal, remember_me: rememberMe }).pipe(
       tap(res => {
         this.token.set(res.access_token);
         this.user.set(res.user);

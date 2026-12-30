@@ -127,6 +127,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
                   <circle cx="12" cy="7" r="4" />
                 </svg>
                 <input
+                  id="login-username"
                   type="text"
                   name="username"
                   [(ngModel)]="username"
@@ -144,6 +145,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
                 <input
+                  id="login-password"
                   [type]="showPwd() ? 'text' : 'password'"
                   name="password"
                   [(ngModel)]="password"
@@ -175,7 +177,7 @@ import { TerraPlanLogoComponent } from '../../shared/terraplan-logo/terraplan-lo
             <div class="form-opts">
               <label class="remember-chk">
                 <input type="checkbox" name="remember" [(ngModel)]="rememberSession" />
-                <span>Recordar usuario</span>
+                <span>Recordar usuario y mantener sesión</span>
               </label>
               <button type="button" class="forgot-link" (click)="forgotOpen.set(!forgotOpen())">
                 ¿Olvidaste tu contraseña?
@@ -326,7 +328,7 @@ export class LoginComponent implements OnInit, OnDestroy {
         localStorage.removeItem('terraplan_remember_user');
       }
     } catch { /* ignore storage errors */ }
-    this.auth.login(this.username.trim(), this.password.trim()).subscribe({
+    this.auth.login(this.username.trim(), this.password.trim(), this.rememberSession).subscribe({
       next: () => {
         this.loading.set(false);
         this.router.navigateByUrl(this.auth.isMovilOnly() ? '/movil' : '/dashboard-sop');

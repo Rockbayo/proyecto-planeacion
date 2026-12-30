@@ -834,6 +834,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.offlineQueue.startReachabilityMonitor();
     if (!this.api.sedesDisponibles().length && this.offlineQueue.online()) {
       this.api.cargarSedes();
     }
@@ -1012,7 +1013,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       this.toast.error('La fecha de desbotone no puede ser futura.');
       return;
     }
-    const payload = { id: dc.id, fecha_desbotone: fd, observaciones: this.desbotoneForm.observaciones };
+    const payload = { ciclo_id: dc.id, id: dc.id, fecha_desbotone: fd, observaciones: this.desbotoneForm.observaciones };
     if (!this.offlineQueue.online()) {
       this.offlineQueue.enqueue(payload, 'piloto_ciclo_editar');
       this.desbotoneModal.set(null);
@@ -1029,6 +1030,13 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.saving.set(false);
+        if (this.isNetworkFailure(err)) {
+          this.offlineQueue.markOffline();
+          this.offlineQueue.enqueue(payload, 'piloto_ciclo_editar');
+          this.desbotoneModal.set(null);
+          this.toast.success('Servidor inalcanzable: desbotone guardado offline para sincronizar.');
+          return;
+        }
         this.toast.error(err?.error?.detail || 'No se pudo guardar el desbotone');
       },
     });
@@ -1174,6 +1182,16 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.saving.set(false);
+        if (this.isNetworkFailure(err)) {
+          this.offlineQueue.markOffline();
+          this.offlineQueue.enqueue(
+            isCreate ? payload : { ...payload, ciclo_id: this.cicloForm.id },
+            isCreate ? 'piloto_ciclo_crear' : 'piloto_ciclo_editar',
+          );
+          this.pilotoVista.set('lista');
+          this.toast.success('Servidor inalcanzable: ciclo guardado offline para sincronizar.');
+          return;
+        }
         this.toast.error(err?.error?.detail || 'No se pudo guardar el ciclo');
       },
     });
@@ -1202,6 +1220,13 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.saving.set(false);
+        if (conf.tipo === 'finalizar' && this.isNetworkFailure(err)) {
+          this.offlineQueue.markOffline();
+          this.offlineQueue.enqueue({ ciclo_id: id }, 'piloto_ciclo_finalizar');
+          this.confirmarAccion.set(null);
+          this.toast.success('Servidor inalcanzable: cierre guardado offline para sincronizar.');
+          return;
+        }
         this.toast.error(err?.error?.detail || 'Error al procesar acción');
       },
     });
@@ -1291,6 +1316,15 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.saving.set(false);
+        if (this.isNetworkFailure(err)) {
+          this.offlineQueue.markOffline();
+          this.offlineQueue.enqueue(payload, 'piloto_corte');
+          this.colConteosCama.set([]);
+          this.saveBorrador(ca.id, Number(this.corteNumero), []);
+          this.pilotoVista.set('lista');
+          this.toast.success('Servidor inalcanzable: corte guardado offline para sincronizar.');
+          return;
+        }
         this.toast.error(err?.error?.detail || 'No se pudo guardar el corte');
       },
     });
@@ -1331,6 +1365,12 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.saving.set(false);
+        if (this.isNetworkFailure(err)) {
+          this.offlineQueue.markOffline();
+          this.offlineQueue.enqueue(payload, 'piloto_perdida');
+          this.toast.success('Servidor inalcanzable: pérdida guardada offline para sincronizar.');
+          return;
+        }
         this.toast.error(err?.error?.detail || 'No se pudo registrar pérdida');
       },
     });
@@ -1401,11 +1441,14 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         this.toast.success('Orden MIPE marcada como APLICADA');
         this.cargarMipe();
       },
-      error: () => {
+      error: (err) => {
         this.saving.set(false);
+        if (this.isNetworkFailure(err)) {
+          this.offlineQueue.markOffline();
+        }
         this.offlineQueue.enqueue({ id }, 'mipe_aplicada');
         removerLocal();
-        this.toast.success('Error de red: orden MIPE encolada offline.');
+        this.toast.success('Servidor inalcanzable: orden MIPE guardada offline para sincronizar.');
       },
     });
   }
@@ -1605,12 +1648,15 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         this.posForm.tallos_recepcion = 0;
         this.posForm.tallos_exportables = 0;
       },
-      error: () => {
+      error: (err) => {
         this.saving.set(false);
+        if (this.isNetworkFailure(err)) {
+          this.offlineQueue.markOffline();
+        }
         this.offlineQueue.enqueue({ ...this.posForm }, 'poscosecha');
         this.posForm.tallos_recepcion = 0;
         this.posForm.tallos_exportables = 0;
-        this.toast.success('Error de red: poscosecha encolada offline.');
+        this.toast.success('Servidor inalcanzable: poscosecha guardada offline para sincronizar.');
       },
     });
   }
@@ -1629,11 +1675,14 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         this.toast.success('Alerta enviada a Monitoreo Semanal');
         this.alertaForm.observaciones = '';
       },
-      error: () => {
+      error: (err) => {
         this.saving.set(false);
+        if (this.isNetworkFailure(err)) {
+          this.offlineQueue.markOffline();
+        }
         this.offlineQueue.enqueue({ ...this.alertaForm }, 'alerta');
         this.alertaForm.observaciones = '';
-        this.toast.success('Error de red: alerta encolada offline.');
+        this.toast.success('Servidor inalcanzable: alerta guardada offline para sincronizar.');
       },
     });
   }
@@ -1645,5 +1694,11 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.stopCamera();
+    this.offlineQueue.stopReachabilityMonitor();
+  }
+
+  private isNetworkFailure(err: any): boolean {
+    const st = Number(err?.status ?? -1);
+    return st === 0 || (st >= 502 && st <= 504) || err?.name === 'TimeoutError';
   }
 }
