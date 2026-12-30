@@ -1226,7 +1226,7 @@ En `app/services/ml_forecast_service.py` (`obtener_bandas_conformal_balance`), p
 
 ## `[SOP-CAL-02]` Penalización de Sesgo (*Bias*) y Alineación Estacional/`median()` en Calibrador (`calibracion_service.py`) (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Media`
 - **Módulos:**
   - `app/services/calibracion_service.py` (`ejecutar_iteraciones_segmentadas_por_flor`)
