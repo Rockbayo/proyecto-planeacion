@@ -971,7 +971,7 @@ Al apagar el WiFi del teléfono en campo, el dispositivo pasa a **datos móviles
 
 ## `[APK-UX-08]` 6 Camas por Pantalla, Cabecera Compacta `(Camas piloto)`, Barra `[Buscar + QR + Nuevo]` y Máximo 30 Pilotos (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:**
   - `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
