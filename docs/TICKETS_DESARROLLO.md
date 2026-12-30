@@ -1164,7 +1164,7 @@ En modo **Offline** (estado normal en campo), al presionar `+ Registrar Pérdida
 
 ## `[SOP-CURV-01]` Curvas Fenológicas Robustas: Mediana en Inicio, Descomposición Forma–Escala (*Shape–Scale*) y Ponderación Estacional (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:**
   - `app/services/forecast_service.py` (`calcular_curvas_dinamicas`)
@@ -1190,3 +1190,33 @@ En `app/services/forecast_service.py` (`calcular_curvas_dinamicas`):
 ### Criterios de aceptación
 - [ ] `calcular_curvas_dinamicas` usa mediana en `dia_inicio`, descomposición *Shape–Scale* (`sum(c1..c15) ≈ aprov`) y mezcla estacional cuando hay histórico suficiente.
 - [ ] `pytest tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_sop_ml_04.py tests/test_movil_pilotos_crud.py -v` pasa al 100% en ambas ramas.
+
+
+---
+
+## `[SOP-ML-05]` Reconciliación de Varianza Agregada en Banda Conformal `P10–P90` (`T1 < T2 < T3`) (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Origen:** Hallazgo de Oficina (`b3b9c26`, `laboratorio/hallazgo_banda_conformal_balance.md`)
+- **Módulos:**
+  - `app/services/ml_forecast_service.py` (`obtener_bandas_conformal_balance`)
+  - `frontend-angular/src/app/features/balance-sop/balance-sop.component.ts`
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning`.)*
+
+### Problema observado
+En `app/services/ml_forecast_service.py` (`obtener_bandas_conformal_balance`), para las primeras 13 semanas en `ml_predicciones_hibridas` (`S202653`–`S202712`), se suman linealmente los extremos `SUM(tallos_ml_p10)` y `SUM(tallos_ml_p90)` de ~30 variedades (asumiendo correlación `+1`), saturando los topes `-45% / +50%` en **T1 (Campo)** y luego cayendo bruscamente a `±27%` en `S202713` (incertidumbre invertida). Además, `oferta_p90` alcanza `~987k` en `S202704` y aplana la escala del eje Y hasta `1,250k`.
+
+### Solución esperada
+1. **Conformalización progresiva agregada (`ml_forecast_service.py`):**
+   - Calcular la banda conformal semanal a nivel agregado usando **varianza reconciliada** ($\sqrt{\sum \sigma_i^2}$ sobre los semianchos por variedad en lugar de suma lineal $\sum \sigma_i$) combinada con el error/WAPE histórico agregado *out-of-sample*, garantizando crecimiento monótono por horizonte: **`Tramo 1 (Campo) < Tramo 2 (Enraiz.) < Tramo 3 (Pedido MVA)`** (sin salto abrupto en la semana 13).
+   - Referencia de amplitud saludable: ~`±8–12%` en `T1`, ~`±12–18%` en `T2`, ~`±18–25%` en `T3` (acotada para evitar picos irreales).
+2. **Escala visual equilibrada (`balance-sop.component.ts`):**
+   - Mantener `yMax` limpio (protegido para que `oferta_p90` no comprima verticalmente la curva principal de oferta/plan).
+3. **Pruebas:**
+   - Agregar aserción en `tests/test_sop_ml_04.py` (o `test_sop_ml_05.py`) verificando que el semiancho relativo promedio en `T1 <= T2 <= T3` y sin salto negativo al cruzar la semana 13.
+
+### Criterios de aceptación
+- [ ] En `/api/m03/balance?horizonte=52`, la amplitud relativa de `P10–P90` crece suavemente (`T1 < T2 < T3`) y desaparece el `-45% / +50%` en T1 y el escalón en `S202713`.
+- [ ] La gráfica de **Balance Oferta vs. Plan** mantiene una escala Y cómoda sin achatar las curvas principales.
+- [ ] `pytest`, `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
