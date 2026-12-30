@@ -965,3 +965,35 @@ Al apagar el WiFi del teléfono en campo, el dispositivo pasa a **datos móviles
 - [ ] Con WiFi apagado y datos móviles 4G/5G activos (servidor LAN inalcanzable), el indicador cambia a `Offline` / `Sin servidor`, el botón `Salir` queda bloqueado con candado y no permite cerrar sesión.
 - [ ] Registrar **Pérdidas**, **Desbotone**, **Cortes** y **Cerrar** sin alcanzar el servidor los guarda automáticamente en la cola offline (con badge pendiente) y los sincroniza al volver a conectarse al servidor.
 - [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
+
+
+---
+
+## `[APK-UX-08]` 6 Camas por Pantalla, Cabecera Compacta `(Camas piloto)`, Barra `[Buscar + QR + Nuevo]` y Máximo 30 Pilotos (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:**
+  - `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+  - `app/models/config_models.py`, `app/core/database.py`, `app/services/piloto_service.py`, `api/routers/m01_m03_router.py`, `frontend-angular/src/app/features/parametrizacion/parametrizacion.component.ts`
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning` manteniendo identidad RP sin menciones visibles a TerraPlan ni INGOR.)*
+
+### Solución esperada
+1. **Cabecera con módulo entre paréntesis y sin fila redundante (`movil-campo.component.ts`):**
+   - En el título de la cabecera única:
+     - `staging/terraplan`: **`TerraPlan Campo (Camas piloto)`** (o dinámico según pestaña activa cuando un admin tenga múltiples módulos).
+     - `deploy/regional-planning`: **`Regional Planning Campo (Camas piloto)`**.
+   - **Eliminar** la fila/título debajo que decía `CAPTURA DE CAMAS PILOTO` y **eliminar** el pill `N asignadas` (`14 asignadas`).
+2. **Barra única `[Buscar] [QR] [+ Nuevo]`:**
+   - Mover el botón `+ Nuevo` a la derecha del botón `QR`, quedando en una sola línea compacta: `[Buscar Bloque, Cama o Variedad...] [QR] [+ Nuevo]`.
+3. **6 Camas por Pantalla en Carrusel Horizontal:**
+   - Cambiar el tamaño de página del carrusel horizontal de `5` a **`6` camas por pantalla** (`1–6 de N`, dots sincronizados).
+   - Asegurar que las 6 tarjetas quepan cómodamente sin recortes ni scroll vertical parásito en `412×915`.
+4. **Parámetro Máximo de Camas Piloto = `30` (5 pantallas de 6):**
+   - Actualizar el valor por defecto de `piloto_max_camas_activas` de `24` a **`30`** en `app/models/config_models.py`, `app/core/database.py` (DEFAULT 30 y actualización si sigue en el valor anterior 24), `app/services/piloto_service.py`, `api/routers/m01_m03_router.py` y `parametrizacion.component.ts`. Así, al tener el tope de `30` camas piloto, el operador solo verá **5 pantallas horizontales** (`30 ÷ 6 = 5`).
+
+### Criterios de aceptación
+- [ ] En `/movil` (`412×915`) la cabecera dice `TerraPlan Campo (Camas piloto)` (o `Regional Planning Campo (Camas piloto)` en RP), no existe el título `CAPTURA DE CAMAS PILOTO` ni el pill `N asignadas`, y la barra superior tiene `[Buscar] [QR] [+ Nuevo]` en una sola fila.
+- [ ] El carrusel horizontal muestra **6 camas por pantalla** (`1–6 de N`, cero scroll vertical parásito).
+- [ ] El parámetro `piloto_max_camas_activas` queda en `30` por defecto en backend y UI de Parametrización.
+- [ ] `check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias**, y `npx cap sync android` ejecutado en ambas ramas.
