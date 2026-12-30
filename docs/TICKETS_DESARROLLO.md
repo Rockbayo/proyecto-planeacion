@@ -1092,3 +1092,37 @@ En modo **Offline** (estado normal en campo), al presionar `+ Registrar Pérdida
 ### Criterios de aceptación
 - [ ] `app/services/piloto_service.py` tiene `0` definiciones duplicadas (`ast` sin repetidos).
 - [ ] `pytest tests/test_movil_pilotos_crud.py -v` pasa al 100%, `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
+
+
+---
+
+## `[SOP-ML-04]` Mejoras Científicas de Proyección (PTQ + Desbotone, Reconciliación Jerárquica MinT, Bandas Conformal P10/P90) y Auditoría de Aprovechamiento Real (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Módulos:**
+  - `app/services/ml_forecast_service.py`
+  - `app/services/fenologia_service.py`
+  - `app/services/recepcion_diaria_service.py`
+  - `api/routers/m01_m03_router.py`
+  - `frontend-angular/src/app/features/balance-sop/balance-sop.component.ts`
+  - *(NO incluir modelos de supervivencia/censura; mantener la regla semanal de `[PIL-SYNC-02]` solo con ciclos `Terminado`.)*
+
+### Alcance técnico
+1. **Cociente Fototermal (PTQ) + Señal Temprana de Desbotone (`ml_forecast_service.py`, `fenologia_service.py`):**
+   - Calcular `ptq_semanal = radiacion_prom_mj / max(1.0, gdd_semanal)` (y `ptq_semanal_lag1`, `ptq_semanal_lag2`) como variable climática derivada en el entrenamiento e inferencia ML.
+   - Calcular en `fenologia_service.py` el desplazamiento promedio reciente de desbotone (`delta_dias_desbotone = promedio(dias_a_desbotone_real - dias_desbotone_historico)`) sobre camas piloto con `fecha_desbotone` registrada (acotado a `[-7, +7]` días) para anticipar adelantos/atrasos de pico de cosecha sin tocar `historico_curvas`.
+2. **Reconciliación Jerárquica (*MinT / Variance-Weighted*):**
+   - En la proyección semanal multi-variedad (Nivel 0: Finca, Nivel 1: Tipo de Flor `Cushion/Daisy/Novelty`, Nivel 2: Variedad), reconciliar las proyecciones por variedad contra la proyección agregada ponderada por inversa de varianza/WAPE histórico, garantizando coherencia exacta de suma (`sum(variedades) == tipo_flor == total_finca`).
+3. **Bandas de Confianza Conformal (`P10` / `P90`) en Balance Oferta vs. Plan (`ml_forecast_service.py`, `balance-sop.component.ts`):**
+   - Calibrar el cuantil de error absoluto *out-of-sample* (`q_hat`, cobertura 80%) sobre los residuales recientes por tipo de flor/finca para conformalizar `oferta_p10` y `oferta_p90`.
+   - Exponer `oferta_p10` y `oferta_p90` en el endpoint de Balance Oferta vs. Plan y renderizar una banda sombreada sutil en la gráfica de 3 tramos (`Balance 3 Tramos`) con tooltip claro (`Rango Conformal P10–P90`).
+4. **Aprovechamiento Real de Finca vs. Muestra Piloto (`recepcion_diaria_service.py`):**
+   - Mantener `calcular_aprovechamiento_resumen` (ponderado real `sum(tallos) * 100 / sum(plantas)` sobre `historico_curvas`, hoy `85.3%` mensual / `81.7%` 12M) y agregar el indicador complementario **`aprovechamiento_poscosecha_real_pct`** cruzando los tallos reales ingresados en `recepcion_diaria` contra las plantas programadas en cosecha de esas mismas semanas, mostrando ambos en UI/resumen para detectar cualquier sesgo entre muestra piloto y finca completa.
+
+### Criterios de aceptación
+- [ ] `ml_forecast_service.py` incluye `ptq_semanal` (+ lags) y residuales conformal `P10/P90`, sin modelos de supervivencia.
+- [ ] La proyección por variedad suma exactamente por tipo de flor y total finca (reconciliación jerárquica).
+- [ ] `Balance Oferta vs. Plan` muestra la banda conformal `P10–P90` sin afectar la legibilidad de las curvas principales.
+- [ ] `calcular_aprovechamiento_resumen` expone el ponderado de `historico_curvas` + contraste con `recepcion_diaria`.
+- [ ] `pytest`, `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
