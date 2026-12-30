@@ -148,17 +148,20 @@ export class OfflineCampoQueueService implements OnDestroy {
   }
 
   async syncAll(): Promise<{ synced: number; failed: number }> {
-    const current = [...this.queue()];
+    const current = [...this.queue()].reverse();
     if (!current.length || this.syncing() || !this.online()) {
       return { synced: 0, failed: 0 };
     }
     this.syncing.set(true);
     let synced = 0;
     const remaining: OfflineCapturaItem[] = [];
+    const idMap = new Map<number, number>();
 
     for (const item of current) {
       try {
         const k = item.kind || 'piloto';
+        const rawCid = Number(item.payload['ciclo_id'] || item.payload['id'] || 0);
+        const cid = idMap.get(rawCid) ?? rawCid;
         if (k === 'poscosecha') {
           await firstValueFrom(this.api.registrarPoscosechaDiaria(item.payload));
         } else if (k === 'alerta') {
@@ -166,15 +169,18 @@ export class OfflineCampoQueueService implements OnDestroy {
         } else if (k === 'mipe_aplicada') {
           await firstValueFrom(this.api.actualizarEstadoMipe(Number(item.payload['id']), 'APLICADA'));
         } else if (k === 'piloto_ciclo_crear') {
-          await firstValueFrom(this.api.crearPilotoCiclo(item.payload));
+          const res = await firstValueFrom(this.api.crearPilotoCiclo(item.payload));
+          if (item.payload['local_ciclo_id'] && res?.ciclo?.id) {
+            idMap.set(Number(item.payload['local_ciclo_id']), Number(res.ciclo.id));
+          }
         } else if (k === 'piloto_ciclo_editar') {
-          await firstValueFrom(this.api.editarPilotoCiclo(Number(item.payload['ciclo_id'] || item.payload['id']), item.payload));
+          await firstValueFrom(this.api.editarPilotoCiclo(cid, { ...item.payload, ciclo_id: cid, id: cid }));
         } else if (k === 'piloto_ciclo_finalizar') {
-          await firstValueFrom(this.api.finalizarPilotoCiclo(Number(item.payload['ciclo_id'])));
+          await firstValueFrom(this.api.finalizarPilotoCiclo(cid));
         } else if (k === 'piloto_corte') {
-          await firstValueFrom(this.api.registrarPilotoCorte(Number(item.payload['ciclo_id']), item.payload));
+          await firstValueFrom(this.api.registrarPilotoCorte(cid, { ...item.payload, ciclo_id: cid }));
         } else if (k === 'piloto_perdida') {
-          await firstValueFrom(this.api.registrarPilotoPerdida(Number(item.payload['ciclo_id']), item.payload));
+          await firstValueFrom(this.api.registrarPilotoPerdida(cid, { ...item.payload, ciclo_id: cid }));
         } else {
           await firstValueFrom(this.api.registrarCapturaMovil(item.payload));
         }
@@ -184,13 +190,14 @@ export class OfflineCampoQueueService implements OnDestroy {
       }
     }
 
-    this.queue.set(remaining);
-    this.writeStorage(remaining);
+    const orderedRemaining = remaining.reverse();
+    this.queue.set(orderedRemaining);
+    this.writeStorage(orderedRemaining);
     this.syncing.set(false);
     if (synced > 0) {
       this.lastSyncedAt.set(Date.now());
     }
-    return { synced, failed: remaining.length };
+    return { synced, failed: orderedRemaining.length };
   }
 
   saveCatalogCache(patch: Partial<OfflineCatalogCache>): void {
@@ -209,10 +216,13 @@ export class OfflineCampoQueueService implements OnDestroy {
           bloques: Array.isArray(parsed?.bloques) ? parsed.bloques : ['01'],
           variedades: Array.isArray(parsed?.variedades) ? parsed.variedades : [],
           ordenesMipe: Array.isArray(parsed?.ordenesMipe) ? parsed.ordenesMipe : [],
+          pilotoCiclos: Array.isArray(parsed?.pilotoCiclos) ? parsed.pilotoCiclos : [],
+          causales: Array.isArray(parsed?.causales) ? parsed.causales : [],
+          productos: Array.isArray(parsed?.productos) ? parsed.productos : [],
         };
       }
     } catch {}
-    return { bloques: ['01'], variedades: [], ordenesMipe: [] };
+    return { bloques: ['01'], variedades: [], ordenesMipe: [], pilotoCiclos: [], causales: [], productos: [] };
   }
 
   clearQueue(): void {

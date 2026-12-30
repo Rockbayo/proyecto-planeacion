@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { BarcodeScannerService } from '../../core/services/barcode-scanner.service';
-import { OfflineCampoQueueService } from '../../core/services/offline-campo-queue.service';
+import { OfflineCampoQueueService, OfflineQueueKind } from '../../core/services/offline-campo-queue.service';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { fmtInt } from '../../core/utils/formatters';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -107,6 +107,9 @@ import { ToastService } from '../../shared/toast/toast.service';
                           <div class="mv-ciclo-top">
                             <strong>B{{ c.bloque }} · C{{ c.cama }} · Lado {{ c.lado }} — {{ c.variedad }}</strong>
                             <div class="mv-head-actions">
+                              @if (c.pendingSync) {
+                                <app-status-badge label="Pendiente" status="warning" />
+                              }
                               @if (borradorResumen(c.id); as br) {
                                 <app-status-badge [label]="'Borrador C' + br.numero_corte + ' · ' + fmtInt(br.total) + ' tallos'" status="warning" />
                               }
@@ -114,7 +117,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                                 <app-status-badge label="Con Observación" status="warning" />
                               }
                               <app-status-badge [label]="etapaCiclo(c).label" [status]="etapaCiclo(c).status" />
-                              <app-status-badge [label]="c.origen_captura === 'PLANO_OFICIAL' ? 'Asignada' : c.estado" [status]="c.estado === 'Activo' ? 'optimal' : 'neutral'" />
+                              <app-status-badge [label]="c.estado === 'Terminado' ? 'Terminado' : (c.origen_captura === 'PLANO_OFICIAL' ? 'Asignada' : c.estado)" [status]="c.estado === 'Activo' ? 'optimal' : 'neutral'" />
                             </div>
                           </div>
                           <p>Siembra: {{ c.fecha_siembra }} · {{ fmtInt(c.numero_plantas) }} pl · Dens: {{ c.densidad_siembra }}</p>
@@ -282,7 +285,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   <div class="mv-sub-hist">
                     <strong>Cortes guardados:</strong>
                     @for (ct of ca.cortes; track ct.numero_corte) {
-                      <span class="mv-pill">C{{ ct.numero_corte }}: {{ fmtInt(ct.tallos_comerciales) }}</span>
+                      <span class="mv-pill">C{{ ct.numero_corte }}: {{ fmtInt(ct.tallos_comerciales) }}@if (ct.pendingSync) { · Pendiente}</span>
                     }
                   </div>
                 }
@@ -313,7 +316,10 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </div>
                 @for (p of ca.perdidas || []; track p.causal) {
                   <div class="mv-order">
-                    <span><strong>{{ p.causal }}</strong> · {{ fmtInt(p.tallos_perdidos) }} tallos</span>
+                    <span>
+                      <strong>{{ p.causal }}</strong> · {{ fmtInt(p.tallos_perdidos) }} tallos
+                      @if (p.pendingSync) { <span class="mv-pill">Pendiente</span> }
+                    </span>
                     <button type="button" class="apex-btn mv-btn-danger" (click)="eliminarPerdidaCiclo(p.causal)">Eliminar</button>
                   </div>
                 } @empty {
@@ -830,6 +836,12 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         this.sincronizarPendientes();
       }
     });
+    effect(() => {
+      if (this.offlineQueue.lastSyncedAt() > 0 && this.offlineQueue.online()) {
+        this.cargarCiclosPiloto();
+        this.cargarMipe();
+      }
+    });
   }
 
   ngOnInit(): void {
@@ -1015,6 +1027,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     const payload = { ciclo_id: dc.id, id: dc.id, fecha_desbotone: fd, observaciones: this.desbotoneForm.observaciones };
     if (!this.offlineQueue.online()) {
       this.offlineQueue.enqueue(payload, 'piloto_ciclo_editar');
+      this.applyOptimisticMutation('piloto_ciclo_editar', payload);
       this.desbotoneModal.set(null);
       this.toast.success('Sin red: desbotone encolado offline.');
       return;
@@ -1032,6 +1045,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         if (this.isNetworkFailure(err)) {
           this.offlineQueue.markOffline();
           this.offlineQueue.enqueue(payload, 'piloto_ciclo_editar');
+          this.applyOptimisticMutation('piloto_ciclo_editar', payload);
           this.desbotoneModal.set(null);
           this.toast.success('Servidor inalcanzable: desbotone guardado offline para sincronizar.');
           return;
@@ -1160,9 +1174,14 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     const payload: Record<string, any> = { ...this.cicloForm };
     if (!this.offlineQueue.online()) {
       if (isCreate) {
-        this.offlineQueue.enqueue(payload, 'piloto_ciclo_crear');
+        const localId = -Date.now();
+        const createPayload = { ...payload, local_ciclo_id: localId };
+        this.offlineQueue.enqueue(createPayload, 'piloto_ciclo_crear');
+        this.applyOptimisticMutation('piloto_ciclo_crear', createPayload);
       } else {
-        this.offlineQueue.enqueue({ ...payload, ciclo_id: this.cicloForm.id }, 'piloto_ciclo_editar');
+        const editPayload = { ...payload, ciclo_id: this.cicloForm.id };
+        this.offlineQueue.enqueue(editPayload, 'piloto_ciclo_editar');
+        this.applyOptimisticMutation('piloto_ciclo_editar', editPayload);
       }
       this.toast.success('Sin red: ciclo piloto encolado offline.');
       this.pilotoVista.set('lista');
@@ -1183,10 +1202,16 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         this.saving.set(false);
         if (this.isNetworkFailure(err)) {
           this.offlineQueue.markOffline();
-          this.offlineQueue.enqueue(
-            isCreate ? payload : { ...payload, ciclo_id: this.cicloForm.id },
-            isCreate ? 'piloto_ciclo_crear' : 'piloto_ciclo_editar',
-          );
+          if (isCreate) {
+            const localId = -Date.now();
+            const createPayload = { ...payload, local_ciclo_id: localId };
+            this.offlineQueue.enqueue(createPayload, 'piloto_ciclo_crear');
+            this.applyOptimisticMutation('piloto_ciclo_crear', createPayload);
+          } else {
+            const editPayload = { ...payload, ciclo_id: this.cicloForm.id };
+            this.offlineQueue.enqueue(editPayload, 'piloto_ciclo_editar');
+            this.applyOptimisticMutation('piloto_ciclo_editar', editPayload);
+          }
           this.pilotoVista.set('lista');
           this.toast.success('Servidor inalcanzable: ciclo guardado offline para sincronizar.');
           return;
@@ -1202,6 +1227,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     const id = Number(conf.ciclo.id);
     if (conf.tipo === 'finalizar' && !this.offlineQueue.online()) {
       this.offlineQueue.enqueue({ ciclo_id: id }, 'piloto_ciclo_finalizar');
+      this.applyOptimisticMutation('piloto_ciclo_finalizar', { ciclo_id: id });
       this.confirmarAccion.set(null);
       this.toast.success('Sin red: finalización encolada offline.');
       return;
@@ -1222,6 +1248,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         if (conf.tipo === 'finalizar' && this.isNetworkFailure(err)) {
           this.offlineQueue.markOffline();
           this.offlineQueue.enqueue({ ciclo_id: id }, 'piloto_ciclo_finalizar');
+          this.applyOptimisticMutation('piloto_ciclo_finalizar', { ciclo_id: id });
           this.confirmarAccion.set(null);
           this.toast.success('Servidor inalcanzable: cierre guardado offline para sincronizar.');
           return;
@@ -1295,8 +1322,10 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     };
     if (!this.offlineQueue.online()) {
       this.offlineQueue.enqueue(payload, 'piloto_corte');
+      this.applyOptimisticMutation('piloto_corte', payload);
       this.colConteosCama.set([]);
       this.saveBorrador(ca.id, Number(this.corteNumero), []);
+      this.corteNumero = this.cortesDisponibles()[0] || 1;
       this.toast.success('Sin red: corte encolado offline.');
       this.pilotoVista.set('lista');
       return;
@@ -1318,8 +1347,10 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         if (this.isNetworkFailure(err)) {
           this.offlineQueue.markOffline();
           this.offlineQueue.enqueue(payload, 'piloto_corte');
+          this.applyOptimisticMutation('piloto_corte', payload);
           this.colConteosCama.set([]);
           this.saveBorrador(ca.id, Number(this.corteNumero), []);
+          this.corteNumero = this.cortesDisponibles()[0] || 1;
           this.pilotoVista.set('lista');
           this.toast.success('Servidor inalcanzable: corte guardado offline para sincronizar.');
           return;
@@ -1351,6 +1382,8 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
     };
     if (!this.offlineQueue.online()) {
       this.offlineQueue.enqueue(payload, 'piloto_perdida');
+      this.applyOptimisticMutation('piloto_perdida', payload);
+      this.perdidaForm.cantidad = 0;
       this.toast.success('Sin red: pérdida encolada offline.');
       return;
     }
@@ -1359,6 +1392,7 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       next: (r) => {
         this.saving.set(false);
         if (r?.ciclo) this.cicloActivo.set(r.ciclo);
+        this.perdidaForm.cantidad = 0;
         this.toast.success('Pérdida registrada');
         this.cargarCiclosPiloto();
       },
@@ -1367,6 +1401,8 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
         if (this.isNetworkFailure(err)) {
           this.offlineQueue.markOffline();
           this.offlineQueue.enqueue(payload, 'piloto_perdida');
+          this.applyOptimisticMutation('piloto_perdida', payload);
+          this.perdidaForm.cantidad = 0;
           this.toast.success('Servidor inalcanzable: pérdida guardada offline para sincronizar.');
           return;
         }
@@ -1688,7 +1724,120 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
 
   async sincronizarPendientes(): Promise<void> {
     const res = await this.offlineQueue.syncAll();
-    if (res.synced > 0) this.toast.success(`${res.synced} captura(s) sincronizadas`);
+    if (res.synced > 0) {
+      this.toast.success(`${res.synced} captura(s) sincronizadas`);
+      this.cargarCiclosPiloto();
+      this.cargarMipe();
+    }
+  }
+
+  private applyOptimisticMutation(kind: OfflineQueueKind, payload: Record<string, any>): void {
+    const list = [...this.ciclosPiloto()];
+    let updatedList = list;
+    const cid = Number(payload['ciclo_id'] || payload['id'] || 0);
+
+    if (kind === 'piloto_ciclo_crear') {
+      const nuevo = {
+        id: Number(payload['local_ciclo_id'] || -Date.now()),
+        bloque: String(payload['bloque'] || ''),
+        lado: String(payload['lado'] || 'A'),
+        cama: Number(payload['cama'] || 0),
+        variedad: String(payload['variedad'] || ''),
+        fecha_siembra: payload['fecha_siembra'] || this.hoyIso,
+        numero_plantas: Number(payload['numero_plantas'] || 0),
+        densidad_siembra: Number(payload['densidad_siembra'] || 87),
+        fecha_desbotone: payload['fecha_desbotone'] || null,
+        fecha_inicio_produccion: payload['fecha_inicio_produccion'] || null,
+        observaciones: payload['observaciones'] || null,
+        estado: 'Activo',
+        origen_captura: 'MOVIL_APP',
+        ultimo_corte: 0,
+        total_cortado: 0,
+        total_perdido: 0,
+        cortes: [],
+        perdidas: [],
+        pendingSync: true,
+      };
+      updatedList = [nuevo, ...list];
+    } else if (cid) {
+      updatedList = list.map((c) => {
+        if (Number(c.id) !== cid) return c;
+        if (kind === 'piloto_ciclo_editar') {
+          return {
+            ...c,
+            bloque: payload['bloque'] ?? c.bloque,
+            lado: payload['lado'] ?? c.lado,
+            cama: payload['cama'] !== undefined ? Number(payload['cama']) : c.cama,
+            variedad: payload['variedad'] ?? c.variedad,
+            fecha_siembra: payload['fecha_siembra'] ?? c.fecha_siembra,
+            numero_plantas: payload['numero_plantas'] !== undefined ? Number(payload['numero_plantas']) : c.numero_plantas,
+            densidad_siembra: payload['densidad_siembra'] !== undefined ? Number(payload['densidad_siembra']) : c.densidad_siembra,
+            fecha_desbotone: payload['fecha_desbotone'] !== undefined ? payload['fecha_desbotone'] : c.fecha_desbotone,
+            fecha_inicio_produccion: payload['fecha_inicio_produccion'] !== undefined ? payload['fecha_inicio_produccion'] : c.fecha_inicio_produccion,
+            observaciones: payload['observaciones'] !== undefined ? payload['observaciones'] : c.observaciones,
+            pendingSync: true,
+          };
+        }
+        if (kind === 'piloto_ciclo_finalizar') {
+          return { ...c, estado: 'Terminado', pendingSync: true };
+        }
+        if (kind === 'piloto_corte') {
+          const numCorte = Number(payload['numero_corte'] || 0);
+          const tot = Number(payload['total_corte'] || 0);
+          const cortes = [...(c.cortes || [])];
+          if (numCorte > 0 && !cortes.some((ct: any) => Number(ct.numero_corte) === numCorte)) {
+            cortes.push({
+              numero_corte: numCorte,
+              tallos_comerciales: tot,
+              fecha_registro: payload['fecha_registro'] || this.hoyIso,
+              pendingSync: true,
+            });
+            cortes.sort((a: any, b: any) => Number(a.numero_corte) - Number(b.numero_corte));
+          }
+          return {
+            ...c,
+            cortes,
+            ultimo_corte: Math.max(Number(c.ultimo_corte || 0), numCorte),
+            total_cortado: cortes.reduce((s: number, ct: any) => s + Number(ct.tallos_comerciales || 0), 0),
+            fecha_inicio_produccion:
+              numCorte === 1 && !c.fecha_inicio_produccion && payload['fecha_registro']
+                ? payload['fecha_registro']
+                : c.fecha_inicio_produccion,
+            pendingSync: true,
+          };
+        }
+        if (kind === 'piloto_perdida') {
+          const causal = String(payload['causal'] || '').trim();
+          const cant = Number(payload['cantidad'] || 0);
+          const perdidas = [...(c.perdidas || [])];
+          const idx = perdidas.findIndex((p: any) => String(p.causal || '').trim().toLowerCase() === causal.toLowerCase());
+          if (idx >= 0) {
+            perdidas[idx] = {
+              ...perdidas[idx],
+              tallos_perdidos: Number(perdidas[idx].tallos_perdidos || 0) + cant,
+              pendingSync: true,
+            };
+          } else if (causal) {
+            perdidas.push({ causal, tallos_perdidos: cant, pendingSync: true });
+          }
+          return {
+            ...c,
+            perdidas,
+            total_perdido: perdidas.reduce((s: number, p: any) => s + Number(p.tallos_perdidos || 0), 0),
+            pendingSync: true,
+          };
+        }
+        return c;
+      });
+    }
+
+    this.ciclosPiloto.set(updatedList);
+    if (this.cicloActivo()) {
+      const caId = Number(this.cicloActivo().id);
+      const match = updatedList.find((x) => Number(x.id) === caId);
+      if (match) this.cicloActivo.set(match);
+    }
+    this.offlineQueue.saveCatalogCache({ pilotoCiclos: updatedList });
   }
 
   ngOnDestroy(): void {
