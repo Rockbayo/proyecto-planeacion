@@ -1035,7 +1035,7 @@ Esto provoca que una cama piloto recién empezada (ej. `B01 · C11 · Zippo`, `i
 
 ## `[APK-OFFLINE-03]` Reflejo Visual Optimista Inmediato en Pantalla para Capturas Offline (Pérdidas, Cortes, Desbotone, Cerrar, Crear) (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Crítica`
 - **Módulos:**
   - `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
