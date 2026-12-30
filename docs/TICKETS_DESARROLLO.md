@@ -1017,14 +1017,15 @@ En `app/services/piloto_service.py`, `_sync_ciclo_to_historico_curvas(db, ciclo)
 Esto provoca que una cama piloto recién empezada (ej. `B01 · C11 · Zippo`, `id=1092` en `historico_curvas`, con solo Corte 1 = `525` tallos sobre `5,064` plantas = `10.3%`, o solo Desbotone = `0%`) entre inmediatamente a `historico_curvas`, **bajando artificialmente el aprovechamiento** de la variedad y contaminando las proyecciones S&OP.
 
 ### Solución esperada
-1. **Regla estricta de sincronización (`app/services/piloto_service.py`):**
-   - Dentro de `_sync_ciclo_to_historico_curvas(db, ciclo)`, agregar guardia al inicio: si `str(getattr(ciclo, "estado", "") or "").strip() != "Terminado"`, retornar inmediatamente (`return`).
-   - En `editar_ciclo_piloto_movil` (línea 631) y `registrar_corte_ciclo_movil` (línea 720), llamar `_sync_ciclo_to_historico_curvas(db, ciclo)` **únicamente** cuando `ciclo.estado == "Terminado"`.
-   - Mantener la sincronización únicamente al finalizar (`finalizar_ciclo_piloto_movil` o cierre automático al terminar la siembra en `auto_cerrar_ciclos_finalizados`).
+1. **Regla estricta de sincronización semanal (`app/services/piloto_service.py` y `api/routers/m01_m03_router.py`):**
+   - **Nunca** llamar `_sync_ciclo_to_historico_curvas(db, ciclo)` en caliente durante la semana (ni en `editar_ciclo_piloto_movil`, ni en `registrar_corte_ciclo_movil`, ni en `finalizar_ciclo_piloto_movil`, ni en `auto_cerrar_ciclos_finalizados`).
+   - Dentro de `_sync_ciclo_to_historico_curvas(db, ciclo)`, mantener guardia: si `str(getattr(ciclo, "estado", "") or "").strip() != "Terminado"`, retornar inmediatamente.
+   - Crear `sincronizar_ciclos_terminados_a_historico_curvas(db: Session)` en `piloto_service.py` que sincronice de forma idempotente únicamente los `CicloPiloto` con `estado == "Terminado"`.
+   - Disparar `sincronizar_ciclos_terminados_a_historico_curvas(db)` **exclusivamente una vez por semana al cargar el reporte de Recepción** en `api/routers/m01_m03_router.py` (justo antes de `_registrar_carga_y_autocalibrar("recepcion", db)` en el endpoint de carga de recepción). Así las curvas y la calibración se actualizan en un solo lote semanal y nunca en medio de la semana.
 2. **Saneamiento de registros parciales ya insertados:**
    - Al arrancar o en script/migración idempotente, eliminar de `historico_curvas` las filas que correspondan a `ciclos_piloto` cuyo `estado != 'Terminado'` (incluyendo el registro parcial `Zippo` `2026-11-20` `5064` / `525` tallos y `Zippo` `2026-12-29` `1000` / `300` tallos de prueba) y limpiar caché de fenología/curvas.
 
 ### Criterios de aceptación
-- [ ] Registrar Desbotone, Fecha Inicio o Corte 1..15 en una cama piloto `Activo` **no** crea ni actualiza registros en `historico_curvas` ni altera el aprovechamiento de la variedad.
-- [ ] Solo al ejecutar **Cerrar / Finalizar** (`estado == "Terminado"`) se sincroniza la curva completa del ciclo hacia `historico_curvas`.
+- [ ] Registrar Desbotone, Cortes o Cerrar (`Terminado`) una cama piloto en `/movil` **no** modifica `historico_curvas` ni dispara calibración durante la semana.
+- [ ] Solo al cargar el reporte semanal de **Recepción**, se sincronizan a `historico_curvas` los ciclos piloto con `estado == "Terminado"` (antes de `_registrar_carga_y_autocalibrar("recepcion", db)`).
 - [ ] Los registros parciales de ciclos activos ya presentes en `historico_curvas` quedan eliminados y el aprovechamiento vuelve a su valor real.
