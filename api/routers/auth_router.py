@@ -45,9 +45,11 @@ def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
         "sede_codigo": str(getattr(user_obj, "sede_codigo", "ALL") or "ALL"),
         "modulos": modulos,
     }
-    token = create_access_token({**user_info, "jti": jti})
+    canal = "apk" if str(payload.get("canal") or "").strip().lower() == "apk" else "web"
+    remember_me = bool(payload.get("remember_me"))
+    ttl_seconds = (30 * 86400) if canal == "apk" else ((7 * 86400) if remember_me else 43200)
+    token = create_access_token({**user_info, "jti": jti}, ttl_seconds=ttl_seconds)
     try:
-        canal = "apk" if str(payload.get("canal") or "").strip().lower() == "apk" else "web"
         user_obj.ultimo_login = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         set_active_session_jti(db, user_obj.username, jti, canal=canal)
         registrar_evento_auditoria(db, user_info["username"], user_info["nombre"], user_info["rol"], "Inicio de Sesión V2", origen="APK Móvil" if canal == "apk" else "Angular V2")

@@ -1,5 +1,6 @@
 import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { getApiBaseUrl } from '../interceptors/api-base.interceptor';
 import { SopApiService } from './sop-api.service';
 
 export type OfflineQueueKind =
@@ -50,20 +51,16 @@ export class OfflineCampoQueueService implements OnDestroy {
   readonly queue = signal<OfflineCapturaItem[]>(this.readStorage());
   readonly pendingCount = computed(() => this.queue().length);
   readonly lastSyncedAt = signal<number>(0);
+  private monitorTimer: any = null;
+  private probing = false;
 
   private readonly onOnline = () => {
-    this.online.set(true);
-    if (this.queue().length > 0) {
-      void this.syncAll();
-    }
+    void this.checkServerReachable();
   };
 
   private readonly onVisibility = () => {
-    if (typeof document !== 'undefined' && document.visibilityState === 'visible' && navigator.onLine) {
-      this.online.set(true);
-      if (this.queue().length > 0) {
-        void this.syncAll();
-      }
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void this.checkServerReachable();
     }
   };
 
@@ -80,10 +77,59 @@ export class OfflineCampoQueueService implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.stopReachabilityMonitor();
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', this.onOnline);
       window.removeEventListener('offline', this.onOffline);
       document.removeEventListener('visibilitychange', this.onVisibility);
+    }
+  }
+
+  markOffline(): void {
+    this.online.set(false);
+  }
+
+  startReachabilityMonitor(): void {
+    void this.checkServerReachable();
+    if (!this.monitorTimer && typeof window !== 'undefined') {
+      this.monitorTimer = setInterval(() => void this.checkServerReachable(), 15000);
+    }
+  }
+
+  stopReachabilityMonitor(): void {
+    if (this.monitorTimer) {
+      clearInterval(this.monitorTimer);
+      this.monitorTimer = null;
+    }
+  }
+
+  async checkServerReachable(): Promise<boolean> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.online.set(false);
+      return false;
+    }
+    if (this.probing) return this.online();
+    this.probing = true;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/health`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctrl?.signal,
+      });
+      const ok = res.ok;
+      this.online.set(ok);
+      if (ok && this.queue().length > 0) {
+        void this.syncAll();
+      }
+      return ok;
+    } catch {
+      this.online.set(false);
+      return false;
+    } finally {
+      if (t) clearTimeout(t);
+      this.probing = false;
     }
   }
 
@@ -122,7 +168,7 @@ export class OfflineCampoQueueService implements OnDestroy {
         } else if (k === 'piloto_ciclo_crear') {
           await firstValueFrom(this.api.crearPilotoCiclo(item.payload));
         } else if (k === 'piloto_ciclo_editar') {
-          await firstValueFrom(this.api.editarPilotoCiclo(Number(item.payload['ciclo_id']), item.payload));
+          await firstValueFrom(this.api.editarPilotoCiclo(Number(item.payload['ciclo_id'] || item.payload['id']), item.payload));
         } else if (k === 'piloto_ciclo_finalizar') {
           await firstValueFrom(this.api.finalizarPilotoCiclo(Number(item.payload['ciclo_id'])));
         } else if (k === 'piloto_corte') {
