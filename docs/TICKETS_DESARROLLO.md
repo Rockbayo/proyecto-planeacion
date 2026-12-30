@@ -892,7 +892,7 @@ En `/movil` y en las APKs compiladas, la cabecera muestra únicamente texto plan
 
 ## `[APK-NATIVE-01]` Rediseño Nativo APK (Cabecera Única, Cero Scroll Parásito, Swipe Horizontal 5×5) + Login Único + Fix Modal QR (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:**
   - `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
@@ -936,7 +936,7 @@ En `/movil` y en las APKs compiladas, la cabecera muestra únicamente texto plan
 
 ## `[APK-OFFLINE-02]` Detección Real de Conectividad al Servidor (WiFi LAN vs Datos 4G/5G) + Fallback Offline Automático en Errores de Red (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Crítica`
 - **Módulos:**
   - `frontend-angular/src/app/core/services/offline-campo-queue.service.ts`
