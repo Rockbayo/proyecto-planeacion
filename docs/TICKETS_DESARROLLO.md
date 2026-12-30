@@ -1249,3 +1249,63 @@ En `app/services/calibracion_service.py`:
 ### Criterios de aceptación
 - [ ] `calibracion_service.py` usa `median()` en `Dias_Inicio`, mezcla estacional `±6` semanas en `aprov_hist` y `0.15 * abs(bias_v)` en `score_v`.
 - [ ] `pytest tests/test_sop_cal_02.py tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_sop_ml_04.py tests/test_movil_pilotos_crud.py -v` pasa al 100% en ambas ramas.
+
+
+---
+
+## `[SOP-LOGIC-06]` Estacionalidad por `woy_siembra`, Reabsorción Cercana en Capacidad Finita y Aislamiento `sede_id` Conformal (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Origen:** Hallazgos de Oficina (`73dca7d`, `laboratorio/hallazgo_logica_estacional_y_capacidad.md`)
+- **Módulos:**
+  - `app/services/forecast_service.py`
+  - `app/services/capacidad_finita_service.py`
+  - `app/services/ml_forecast_service.py`
+  - `frontend-angular/src/app/features/balance-sop/balance-sop.component.ts`
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning`.)*
+
+### Solución esperada
+1. **Estacionalidad por `woy_siembra` (`forecast_service.py`):**
+   - Evitar aplicar la estacionalidad de `date.today()` (ej. diciembre) a pedidos futuros de mitad de año (Tramo 3). Crear `obtener_curva_estacional(variedad, woy_siembra)` (con caché por `(variedad, woy_siembra)`) usando la semana ISO de `FechaSiembra` del lote/pedido en lugar de `date.today()` para proyecciones de siembras futuras.
+2. **Reabsorción en Capacidad Finita (`capacidad_finita_service.py` + `balance-sop.component.ts`):**
+   - En `semanas_sugeridas_reabsorcion`, priorizar semanas con holgura **cercanas** a la semana saturada (`±1` a `±2` semanas primero) e indicar si es adelanto o atraso.
+   - Aclarar en el banner de `Balance S&OP` que son *"semanas con holgura física en suelo (validar impacto en fecha de cosecha/fiesta)"*.
+3. **Conformal `P10–P90` (`ml_forecast_service.py` + `balance-sop.component.ts`):**
+   - Agregar filtro `sede_id` en la consulta SQL a `ml_predicciones_hibridas` dentro de `obtener_bandas_conformal_balance`.
+   - Aclarar en el tooltip de la gráfica: *"Incertidumbre creciente por horizonte (P10–P90)"*.
+
+### Criterios de aceptación
+- [ ] Un pedido con `FechaSiembra` en mitad de año usa estacionalidad de esa época (`woy_siembra`) y no la de `date.today()`.
+- [ ] `semanas_sugeridas_reabsorcion` prioriza proximidad a la semana saturada y el banner aclara que es holgura física en suelo.
+- [ ] `pytest` completo pasa al 100% en ambas ramas.
+
+---
+
+## `[UX-AUDIT-01]` Corrección de Gráficos/Tablas, Botón Directo Exportar (Sin `⋮` Redundante) y Lenguaje Simple (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Alta`
+- **Origen:** Auditoría Visual Chrome (`1440×900`) + Auditoría UX Oficina (`73dca7d`, `laboratorio/auditoria_ux_fricciones_y_botones.md`)
+- **Módulos:** `curvas`, `capacidad-ocupacion`, `precision-calibracion`, `balance-sop`, `enraizamiento`, `pedido-mva`, `mipe`, `parametrizacion`, `cluster-regional`, `auth.service.ts`
+
+### Solución esperada
+1. **Bugs visuales en gráficos y tablas (🔴):**
+   - **`/curvas`:** Mostrar todas las filas (`Cushion`, `Daisy`, `Novelty` y `TOTAL / PROM.`) sin ocultarlas tras un corte de altura; corregir el subtítulo cortado (`"Curva vigente por flor..."`) y dar margen al título del eje X (`Días de Vida`) para que no choque con `79`/`80`.
+   - **`/capacidad-ocupacion`:** Alinear **Bloque 07** entre el gráfico y la tabla *Censo Real por Bloque*; resaltar la fila `Total Comercial`; alinear los colores de leyenda con las líneas en *Ocupación Semanal Proyectada*.
+   - **`/precision-calibracion`:** Alinear colores de leyenda con líneas en *Comparativo 2025 vs 2026*; evitar superposición de `Meta 20,0%` sobre la barra `Global`; diferenciar texto de badge cuando el nivel/color difiere (`Cushion` vs `Novelty`).
+   - **`/balance-sop`:** Eliminar el warning de ECharts por leyenda huérfana `Plan Inicial (Original)` cuando esa serie no existe y unificar el nombre (`Plan Ajustado` / `Plan Maestro`).
+   - **`/enraizamiento`:** Corregir el cálculo de `Saldo Disponible` (`Superávit Cobertura: 13.712%` por denominador desfasado) y evitar que la columna `OBSERVACIONES` quede cortada a la derecha.
+2. **Fricciones de botones y filtros (Oficina `73dca7d`):**
+   - Reemplazar `app-more-menu` (`⋮`) por un **botón directo de Exportar** (1 clic, ícono descarga o texto corto) en las vistas donde es la única acción, eliminando la doble barra apilada `[Filtros ▾] [⋮]` en `Balance S&OP` y mostrando visible el horizonte activo (`14 sem. / 52 sem.`).
+   - En `cluster-regional`, sacar el `<select>` único de dentro de `Filtros ▾` a la barra inline.
+3. **Lenguaje simple, limpieza y red (🟡):**
+   - Quitar jerga técnica/interna visible: `(SQLite)` en `/precision-calibracion`; `White-Label`, `Piedra S&OP` y la barra CSS `#EA580C · Paleta: salvia · light` en `/parametrizacion`; `Sugerencia LRU` y `BNINE` (usar nombre claro o tooltip) en `/mipe`; aclarar `WF` / `PER4`.
+   - En `/pedido-mva`, ocultar la columna `VARIEDAD` cuando todas las filas sean `-` (agrupación por Flor + Color).
+   - En `AuthService`, cachear/compartir `/api/auth/me` (`shareReplay(1)`) para evitar `4–7` llamadas repetidas por navegación.
+
+### Criterios de aceptación
+- [ ] `0` warnings de ECharts y `0` errores de consola en las 10 vistas.
+- [ ] Todos los gráficos coinciden en colores de leyenda y series, y todas las tablas muestran sus filas completas (incluyendo Daisy/Novelty en `/curvas` y Bloque 07 en `/capacidad-ocupacion`).
+- [ ] Ninguna pantalla usa `⋮` para una sola acción ni expone términos técnicos internos (`SQLite`, `White-Label`, `LRU`, `#EA580C`).
+- [ ] `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
