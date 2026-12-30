@@ -860,7 +860,7 @@ Los dos desplegables (`Asignadas (Plano Oficial)` y `Activos`) y la segunda caja
 
 ## `[APK-BRAND-01]` Presencia de Marca Profesional, Nombre Completo de Finca, Fecha/Hora en Vivo y Firma `INGOR` en `/movil` y APKs (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Alta`
 - **Módulos:** `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts` (en `staging/terraplan` y `deploy/regional-planning`)
 
