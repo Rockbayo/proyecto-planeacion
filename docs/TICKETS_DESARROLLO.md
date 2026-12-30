@@ -1220,3 +1220,32 @@ En `app/services/ml_forecast_service.py` (`obtener_bandas_conformal_balance`), p
 - [ ] En `/api/m03/balance?horizonte=52`, la amplitud relativa de `P10–P90` crece suavemente (`T1 < T2 < T3`) y desaparece el `-45% / +50%` en T1 y el escalón en `S202713`.
 - [ ] La gráfica de **Balance Oferta vs. Plan** mantiene una escala Y cómoda sin achatar las curvas principales.
 - [ ] `pytest`, `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
+
+
+---
+
+## `[SOP-CAL-02]` Penalización de Sesgo (*Bias*) y Alineación Estacional/`median()` en Calibrador (`calibracion_service.py`) (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media`
+- **Módulos:**
+  - `app/services/calibracion_service.py` (`ejecutar_iteraciones_segmentadas_por_flor`)
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning`.)*
+
+### Problema observado
+En `app/services/calibracion_service.py`:
+1. `_evaluar_punto` optimiza únicamente `score_v` basado en error absoluto (`WAPE` 70% holdout + 30% train), pudiendo elegir combinaciones con buen WAPE pero sesgo sistemático (`bias_v`) alto.
+2. `hist_cache` usa todavía `Dias_Inicio.mean()` (líneas `272`, `286`) y no aplica la mezcla estacional `±6` semanas de `[SOP-CURV-01]` sobre `aprov_hist` al simular `aprov_suav`.
+
+### Solución esperada
+1. **Penalización suave de sesgo en `_evaluar_punto`:**
+   - Calcular `score_v = wape_compuesto + 0.15 * abs(bias_v)` (conservando `wape_v` y `bias_v` reportados sin alterar su significado en UI/KPIs).
+2. **Alineación exacta con `[SOP-CURV-01]` en `hist_cache`:**
+   - Reemplazar `.mean()` por `.median()` en `d_ini_hist` y `d_n`.
+   - Cuando `FechaSiembra` esté disponible y `len(df_v) > N`, aplicar la misma mezcla estacional `±6` semanas (`20%` sobre el bloque histórico `aprov_hist`) que usa `forecast_service.py`.
+3. **Prueba unitaria:**
+   - Agregar `tests/test_sop_cal_02.py` verificando que `score_v` penaliza un empate de WAPE con mayor `|bias|` y que `Dias_Inicio` usa mediana inmune a outliers.
+
+### Criterios de aceptación
+- [ ] `calibracion_service.py` usa `median()` en `Dias_Inicio`, mezcla estacional `±6` semanas en `aprov_hist` y `0.15 * abs(bias_v)` en `score_v`.
+- [ ] `pytest tests/test_sop_cal_02.py tests/test_sop_curv_01.py tests/test_sop_var_01.py tests/test_sop_ml_04.py tests/test_movil_pilotos_crud.py -v` pasa al 100% en ambas ramas.
