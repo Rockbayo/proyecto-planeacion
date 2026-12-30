@@ -1003,7 +1003,7 @@ Al apagar el WiFi del teléfono en campo, el dispositivo pasa a **datos móviles
 
 ## `[PIL-SYNC-02]` Sincronizar a `historico_curvas` SOLO Ciclos Piloto `Terminado` (Evitar Caída de Aprovechamiento por Camas Activas) (`staging/terraplan` y `deploy/regional-planning`)
 
-- **Estado:** `Abierto`
+- **Estado:** `Aprobado`
 - **Prioridad:** `Crítica`
 - **Módulos:**
   - `app/services/piloto_service.py`
@@ -1029,3 +1029,37 @@ Esto provoca que una cama piloto recién empezada (ej. `B01 · C11 · Zippo`, `i
 - [ ] Registrar Desbotone, Cortes o Cerrar (`Terminado`) una cama piloto en `/movil` **no** modifica `historico_curvas` ni dispara calibración durante la semana.
 - [ ] Solo al cargar el reporte semanal de **Recepción**, se sincronizan a `historico_curvas` los ciclos piloto con `estado == "Terminado"` (antes de `_registrar_carga_y_autocalibrar("recepcion", db)`).
 - [ ] Los registros parciales de ciclos activos ya presentes en `historico_curvas` quedan eliminados y el aprovechamiento vuelve a su valor real.
+
+
+---
+
+## `[APK-OFFLINE-03]` Reflejo Visual Optimista Inmediato en Pantalla para Capturas Offline (Pérdidas, Cortes, Desbotone, Cerrar, Crear) (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Crítica`
+- **Módulos:**
+  - `frontend-angular/src/app/features/movil-campo/movil-campo.component.ts`
+  - `frontend-angular/src/app/core/services/offline-campo-queue.service.ts`
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning`.)*
+
+### Problema observado (verificado en captura real de APK en campo)
+En modo **Offline** (estado normal en campo), al presionar `+ Registrar Pérdida` (o registrar Cortes / Desbotone / Cerrar / Crear):
+- El registro se encola en `offlineQueue` (`15 captura(s) pendientes por sincronizar`), **pero la pantalla no actualiza `cicloActivo()` ni la lista de `ciclosPiloto()`** ni la caché local.
+- Como el operario no ve reflejada su pérdida (`Tres Puntos · 25 tallos`) en la lista ni ve cambiado `Total perdido`, cree que no se guardó y **presiona el botón repetidas veces**, duplicando registros en la cola.
+
+### Solución esperada (Offline-First Optimistic UI)
+1. **Actualización optimista inmediata al encolar offline (`movil-campo.component.ts`):**
+   - **Pérdidas (`piloto_perdida`):** actualizar de inmediato `cicloActivo()` y la tarjeta en `ciclosPiloto()`, sumando/agregando `{ causal, tallos_perdidos, pendingSync: true }` a `perdidas` y recalculando `total_perdidas` (mostrando badge sutil `Pendiente` junto a la fila y limpiando/reseteando el input de cantidad para evitar doble toque accidental).
+   - **Desbotone / Editar (`piloto_ciclo_editar`):** actualizar de inmediato `fecha_desbotone`, `observaciones`, etc. en `cicloActivo()` y `ciclosPiloto()`, desbloqueando los botones **`Cortes`** y **`Cerrar`** en la tarjeta aún estando offline.
+   - **Cortes (`piloto_corte`):** agregar de inmediato el corte (`C1..C15`) a `cicloActivo().cortes`, actualizar `total_tallos`, `ultimo_corte` y `fecha_inicio_produccion` (si es C1) en la tarjeta, bloqueando volver a elegir ese mismo corte offline.
+   - **Cerrar (`piloto_ciclo_finalizar`):** actualizar de inmediato la tarjeta como `Terminado` / `Pendiente sync` (o sacarla de activas) en `ciclosPiloto()`.
+   - **Crear (`piloto_ciclo_crear`):** insertar de inmediato la nueva cama en `ciclosPiloto()` con badge `Pendiente`.
+2. **Persistencia en caché local y anti-doble-tap:**
+   - Persistir los ciclos actualizados en la caché offline (`offlineQueue.saveCatalogCache` / re-aplicar cola pendiente al recargar caché) para que al volver a la lista o reabrir la app offline sigan viéndose todos los cambios capturados.
+   - Al sincronizar con éxito (`syncAll()`), recargar `cargarCiclosPiloto()` para reemplazar las marcas locales `Pendiente` por los datos confirmados del servidor.
+
+### Criterios de aceptación
+- [ ] En modo Offline, al registrar una pérdida (ej. `Tres Puntos · 25 tallos`), aparece **al instante** en la lista de pérdidas y suma en `Total perdido` con indicador `Pendiente`, evitando duplicados por toques repetidos.
+- [ ] Lo mismo aplica en Offline para **Desbotone** (desbloquea `Cortes`/`Cerrar` al instante), **Cortes** (actualiza `Último corte` y total de tallos), **Cerrar** y **Crear**.
+- [ ] Al volver a la lista de camas o reabrir `/movil` sin red, los cambios offline siguen visibles en las tarjetas hasta que se sincronicen.
+- [ ] `check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias**, y `npx cap sync android` en ambas ramas.
