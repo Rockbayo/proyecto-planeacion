@@ -171,7 +171,7 @@ class OperacionGobernanzaConfig(Base):
     meta_wape_pct = Column(Float, nullable=False, default=18.0)
 
     # Capacidad de Muestreo Estadístico de Camas Piloto (PIL-SYNC-01)
-    piloto_max_camas_activas = Column(Integer, nullable=False, default=24)
+    piloto_max_camas_activas = Column(Integer, nullable=False, default=30)
     piloto_max_camas_bloque = Column(Integer, nullable=False, default=8)
     piloto_pct_ocupacion_min_bloque = Column(Float, nullable=False, default=90.0)
     piloto_dias_separacion_bloques = Column(Integer, nullable=False, default=21)

@@ -22,7 +22,7 @@ import { ToastService } from '../../shared/toast/toast.service';
         <div class="mv-brand-row">
           <app-rp-logo variant="icon" [size]="28" />
           <div class="mv-brand">
-            <strong>Regional Planning Campo</strong>
+            <strong>Regional Planning Campo ({{ activeTabTitle() }})</strong>
             <span class="mv-sub">{{ sedeNombreCompleto() }} · {{ fechaContexto }}</span>
           </div>
         </div>
@@ -82,15 +82,6 @@ import { ToastService } from '../../shared/toast/toast.service';
         } @else if (tab() === 'piloto') {
           <section [class]="pilotoVista() === 'lista' ? 'mv-pane' : 'apex-card mv-card mv-card-fixed'">
             @if (pilotoVista() === 'lista') {
-              <div class="mv-card-head">
-                <div class="mv-head-actions">
-                  <h3>{{ allowedTabs().length === 1 ? 'CAPTURA DE CAMAS PILOTO' : 'Camas Piloto' }}</h3>
-                  <app-status-badge [label]="ciclosPilotoFiltrados().length + ' asignadas'" status="optimal" />
-                </div>
-                <div class="mv-head-actions">
-                  <button type="button" class="apex-btn primary" (click)="abrirCrearCiclo()">+ Nuevo</button>
-                </div>
-              </div>
               <div class="mv-qr-row">
                 <input
                   type="text"
@@ -102,12 +93,13 @@ import { ToastService } from '../../shared/toast/toast.service';
                 <button type="button" class="apex-btn" (click)="toggleCamara('qr')">
                   {{ scanningMode() === 'qr' ? 'Detener' : 'QR' }}
                 </button>
+                <button type="button" class="apex-btn primary" (click)="abrirCrearCiclo()">+ Nuevo</button>
               </div>
               @if (scanningMode()) {
                 <video #camVideo autoplay playsinline muted class="mv-video"></video>
               }
               <div #pilotoCarousel class="mv-carousel" (scroll)="onCarouselScroll($event)">
-                @for (pagina of ciclosPaginas5(); track $index) {
+                @for (pagina of ciclosPaginas6(); track $index) {
                   <div class="mv-page">
                     @for (c of pagina; track c.id) {
                       <div class="mv-order mv-ciclo-card">
@@ -178,7 +170,7 @@ import { ToastService } from '../../shared/toast/toast.service';
               </div>
               @if (ciclosPilotoFiltrados().length > 0) {
                 <div class="mv-dots">
-                  @for (pg of ciclosPaginas5(); track $index) {
+                  @for (pg of ciclosPaginas6(); track $index) {
                     <button type="button" class="mv-dot" [class.active]="pilotoPage() === $index" [attr.aria-label]="'Página ' + ($index + 1)" (click)="irAPaginaPiloto($index)"></button>
                   }
                   <span class="mv-pg-info">{{ pilotoRangoLabel() }}</span>
@@ -576,8 +568,8 @@ import { ToastService } from '../../shared/toast/toast.service';
     .mv-modal-bg { display: grid; place-items: center; position: fixed; inset: 0; z-index: 120; background: var(--modal-backdrop, rgba(0,0,0,.45)); padding: 16px; }
     .mv-warn-txt { color: var(--tp-state-warn, #d97706); font-weight: 600; }
     .mv-modal-card { width: min(420px, 94vw); gap: 10px; padding: 16px; h3, p { margin: 0; } p { font-size: 12.5px; color: var(--text-secondary); } }
-    .mv-order { gap: 8px; padding: 10px; background: var(--bg-surface); p { margin: 1px 0; font-size: 12px; color: var(--text-muted); } small { color: var(--text-secondary); } }
-    .mv-ciclo-card { flex-direction: column; align-items: stretch; min-height: 124px; scroll-snap-align: start; }
+    .mv-order { gap: 5px; padding: 7px 10px; background: var(--bg-surface); p { margin: 1px 0; font-size: 11.5px; color: var(--text-muted); } small { color: var(--text-secondary); } }
+    .mv-ciclo-card { flex-direction: column; align-items: stretch; min-height: 102px; scroll-snap-align: start; }
     .mv-ciclo-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
     @media (min-width: 720px) { .mv-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 900px) { .mv-ciclo-card { flex-direction: row; align-items: center; justify-content: space-between; min-height: 0; } .mv-ciclo-info { flex: 1 1 auto; min-width: 0; } .mv-ciclo-actions { display: flex; flex-wrap: wrap; flex-shrink: 0; justify-content: flex-end; } }
@@ -630,6 +622,13 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly borradoresCorte = signal<Record<number, { numero_corte: number; fecha_registro?: string; conteos: { valdes: number; ramos: number; tallos: number; subtotal: number }[] }>>(this.readBorradores());
   readonly ordenesProgramadas = signal<any[]>([]);
 
+  readonly activeTabTitle = computed(() => {
+    const t = this.tab();
+    if (t === 'piloto') return 'Camas piloto';
+    if (t === 'mipe') return 'Órdenes MIPE';
+    if (t === 'poscosecha') return 'Poscosecha WF';
+    return 'Alerta Fito';
+  });
   readonly fechaContexto = this.computeFechaContexto();
   readonly sedeNombreCompleto = computed(() => {
     const cod = this.api.sedeId();
@@ -653,11 +652,11 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
       return `${c.bloque} ${c.cama} ${c.variedad} ${c.lado}`.toLowerCase().includes(q);
     });
   });
-  readonly ciclosPaginas5 = computed(() => {
+  readonly ciclosPaginas6 = computed(() => {
     const list = this.ciclosPilotoFiltrados();
     const pages: any[][] = [];
-    for (let i = 0; i < list.length; i += 5) {
-      pages.push(list.slice(i, i + 5));
+    for (let i = 0; i < list.length; i += 6) {
+      pages.push(list.slice(i, i + 6));
     }
     return pages;
   });
@@ -677,9 +676,9 @@ export class MovilCampoComponent implements OnInit, OnDestroy {
   readonly pilotoRangoLabel = computed(() => {
     const tot = this.ciclosPilotoFiltrados().length;
     if (!tot) return '0 de 0';
-    const page = Math.min(this.pilotoPage(), Math.max(0, Math.ceil(tot / 5) - 1));
-    const a = page * 5 + 1;
-    const b = Math.min(tot, a + 4);
+    const page = Math.min(this.pilotoPage(), Math.max(0, Math.ceil(tot / 6) - 1));
+    const a = page * 6 + 1;
+    const b = Math.min(tot, a + 5);
     return `${a}–${b} de ${tot}`;
   });
 

@@ -734,7 +734,7 @@ def _generar_plano_camas_piloto(
 
     sem_iso = f"S{isocalendar_to_string(date.today())}"
     gob = db.query(OperacionGobernanzaConfig).first()
-    max_camas_activas = int(max_camas_override if max_camas_override is not None else (getattr(gob, "piloto_max_camas_activas", None) or 24))
+    max_camas_activas = int(max_camas_override if max_camas_override is not None else (getattr(gob, "piloto_max_camas_activas", None) or 30))
     max_camas_bloque = int(max_bloque_override if max_bloque_override is not None else (getattr(gob, "piloto_max_camas_bloque", None) or 8))
     pct_occ_min = float(getattr(gob, "piloto_pct_ocupacion_min_bloque", None) or 90.0)
     dias_sep_blq = int(getattr(gob, "piloto_dias_separacion_bloques", None) or 21)
