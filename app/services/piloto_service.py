@@ -351,6 +351,9 @@ def obtener_perfil_merma_para_ml(
 
 def _sync_ciclo_to_historico_curvas(db: Session, ciclo: Any) -> None:
     """Sincroniza fechas fenológicas y Corte 1..15 de un CicloPiloto hacia historico_curvas."""
+    if str(getattr(ciclo, "estado", "") or "").strip() != "Terminado":
+        return
+
     from app.models.models import CicloPilotoCorte, CicloPilotoPerdida, HistoricoCurva, Variedad
     from app.services.fenologia_service import limpiar_cache_fenologia
 
@@ -628,7 +631,7 @@ def editar_ciclo_piloto_movil(db: Session, ciclo_id: int, payload: Dict[str, Any
     ciclo.dias_a_desbotone = (datetime.strptime(ciclo.fecha_desbotone, "%Y-%m-%d").date() - dt_s).days if ciclo.fecha_desbotone else None
     ciclo.dias_a_inicio_corte = (datetime.strptime(ciclo.fecha_inicio_produccion, "%Y-%m-%d").date() - dt_s).days if ciclo.fecha_inicio_produccion else None
 
-    if ciclo.estado == "Terminado" or ciclo.fecha_desbotone or ciclo.fecha_inicio_produccion:
+    if str(getattr(ciclo, "estado", "") or "").strip() == "Terminado":
         _sync_ciclo_to_historico_curvas(db, ciclo)
 
     db.commit()
@@ -717,7 +720,7 @@ def registrar_corte_ciclo_movil(db: Session, ciclo_id: int, payload: Dict[str, A
         fecha_registro=fecha_registro,
     ))
     db.flush()
-    if ciclo.estado == "Terminado" or auto_filled_inicio:
+    if str(getattr(ciclo, "estado", "") or "").strip() == "Terminado":
         _sync_ciclo_to_historico_curvas(db, ciclo)
     db.commit()
     return _serialize_ciclo_piloto(db, ciclo)
