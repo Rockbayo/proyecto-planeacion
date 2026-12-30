@@ -1063,3 +1063,32 @@ En modo **Offline** (estado normal en campo), al presionar `+ Registrar Pérdida
 - [ ] Lo mismo aplica en Offline para **Desbotone** (desbloquea `Cortes`/`Cerrar` al instante), **Cortes** (actualiza `Último corte` y total de tallos), **Cerrar** y **Crear**.
 - [ ] Al volver a la lista de camas o reabrir `/movil` sin red, los cambios offline siguen visibles en las tarjetas hasta que se sincronicen.
 - [ ] `check_ui_consistency.py` en `OK`, `ng build --configuration production` con **0 errores y 0 advertencias**, y `npx cap sync android` en ambas ramas.
+
+
+---
+
+## `[TECH-CLEAN-01]` Limpieza de Código Muerto y Funciones Triplicadas en `piloto_service.py` y `auth.service.ts` (`staging/terraplan` y `deploy/regional-planning`)
+
+- **Estado:** `Abierto`
+- **Prioridad:** `Media`
+- **Módulos:**
+  - `app/services/piloto_service.py`
+  - `frontend-angular/src/app/core/services/auth.service.ts`
+  - *(Aplicar en `staging/terraplan` y replicar en `deploy/regional-planning`.)*
+
+### Problema observado
+1. En `app/services/piloto_service.py`, 5 funciones están **triplicadas 3 veces seguidas** (~950 líneas de código muerto sombreado donde Python solo ejecuta la última definición):
+   - `_calcular_densidad_cama_piloto` (líneas `739`, `1081`, `1412`)
+   - `publicar_plano_piloto_a_movil` (líneas `786`, `1128`, `1459`)
+   - `auto_cerrar_ciclos_piloto_vencidos` (líneas `882`, `1224`, `1555`)
+   - `obtener_cumplimiento_plano_piloto` (líneas `957`, `1299`, `1630`)
+   - `asegurar_plano_oficial_semana_actual` (líneas `1010`, `1352`, `1683`)
+2. En `frontend-angular/src/app/core/services/auth.service.ts` (línea `98`), `loginPin(...)` quedó sin uso tras unificar `/login` en `[APK-NATIVE-01]`. *(Mantener `/api/campo/movil-pin` en backend si los tests existentes lo ejercitan.)*
+
+### Solución esperada
+1. En `app/services/piloto_service.py`, conservar **únicamente la versión vigente** de cada una de las 5 funciones (verificando que no falte ningún ajuste de `APK-UX-08` o `PIL-SYNC-02`) y eliminar las 2 copias duplicadas anteriores.
+2. En `frontend-angular/src/app/core/services/auth.service.ts`, eliminar el método obsoleto `loginPin(...)`.
+
+### Criterios de aceptación
+- [ ] `app/services/piloto_service.py` tiene `0` definiciones duplicadas (`ast` sin repetidos).
+- [ ] `pytest tests/test_movil_pilotos_crud.py -v` pasa al 100%, `check_ui_consistency.py` en `OK` y `ng build --configuration production` con **0 errores y 0 advertencias** en ambas ramas.
