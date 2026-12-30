@@ -260,7 +260,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               <h3 class="card-title">Plano de Camas Piloto (Neyman + Dispersión)</h3>
               <p class="card-sub u-mb-0">
                 @if (planoPiloto(); as pl) {
-                  <strong>{{ pl.total_camas }}</strong> / {{ pl.max_camas_activas || 24 }} camas · máx {{ pl.max_camas_bloque || 8 }}/bloque · {{ pl.bloques || 0 }} bloques
+                  <strong>{{ pl.total_camas }}</strong> / {{ pl.max_camas_activas || 30 }} camas · máx {{ pl.max_camas_bloque || 8 }}/bloque · {{ pl.bloques || 0 }} bloques
                   @if (pl.cumplimiento?.asignadas > 0) {
                     · Capturadas: <strong>{{ pl.cumplimiento.capturadas }}/{{ pl.cumplimiento.asignadas }}</strong> ({{ fmtPct(pl.cumplimiento.cumplimiento_pct) }})
                     · Desb: {{ pl.cumplimiento.con_desbotone }} · Ini: {{ pl.cumplimiento.con_inicio }} · Cortes: {{ pl.cumplimiento.con_cortes }}
@@ -407,7 +407,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               <h3>Previsualización — Plano de Camas Piloto ({{ fmtSem(pl.semana_iso) }})</h3>
               <p>
                 {{ pl.bloque_filtro ? ('Bloque ' + pl.bloque_filtro) : ('Bloques ' + (pl.bloques_aptos || []).join(', ')) }}
-                · <strong>{{ pl.total_camas }} camas</strong> (máx {{ pl.max_camas_activas || 24 }} · {{ pl.max_camas_bloque || 8 }}/bloque)
+                · <strong>{{ pl.total_camas }} camas</strong> (máx {{ pl.max_camas_activas || 30 }} · {{ pl.max_camas_bloque || 8 }}/bloque)
                 · Ocupación finca {{ fmtPct(pl.ocupacion_finca_pct) }}
               </p>
             </div>

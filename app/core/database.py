@@ -170,7 +170,9 @@ def _ensure_sede_schema(target_engine) -> None:
             res_gob = conn.execute(text("PRAGMA table_info(operacion_gobernanza_config);")).fetchall()
             cols_gob = [r[1] for r in res_gob]
             if cols_gob and "piloto_max_camas_activas" not in cols_gob:
-                conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN piloto_max_camas_activas INTEGER NOT NULL DEFAULT 24;"))
+                conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN piloto_max_camas_activas INTEGER NOT NULL DEFAULT 30;"))
+            elif cols_gob and "piloto_max_camas_activas" in cols_gob:
+                conn.execute(text("UPDATE operacion_gobernanza_config SET piloto_max_camas_activas = 30 WHERE piloto_max_camas_activas = 24;"))
             if cols_gob and "piloto_max_camas_bloque" not in cols_gob:
                 conn.execute(text("ALTER TABLE operacion_gobernanza_config ADD COLUMN piloto_max_camas_bloque INTEGER NOT NULL DEFAULT 8;"))
             if cols_gob and "piloto_pct_ocupacion_min_bloque" not in cols_gob:

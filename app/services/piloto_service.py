@@ -1024,7 +1024,7 @@ def asegurar_plano_oficial_semana_actual(db: Session, sede_id: str = "CH") -> Di
         return {"cerrados": cerrados, "creados": 0, "auto_publicado": False}
 
     gob = db.query(OperacionGobernanzaConfig).first()
-    max_act = int(getattr(gob, "piloto_max_camas_activas", None) or 24)
+    max_act = int(getattr(gob, "piloto_max_camas_activas", None) or 30)
     activos_hoy = (
         db.query(CicloPiloto)
         .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
@@ -1369,7 +1369,7 @@ def asegurar_plano_oficial_semana_actual(db: Session, sede_id: str = "CH") -> Di
         return {"cerrados": cerrados, "creados": 0, "auto_publicado": False}
 
     gob = db.query(OperacionGobernanzaConfig).first()
-    max_act = int(getattr(gob, "piloto_max_camas_activas", None) or 24)
+    max_act = int(getattr(gob, "piloto_max_camas_activas", None) or 30)
     activos_hoy = (
         db.query(CicloPiloto)
         .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
@@ -1701,7 +1701,7 @@ def asegurar_plano_oficial_semana_actual(db: Session, sede_id: str = "CH") -> Di
         return {"cerrados": cerrados, "creados": 0, "auto_publicado": False}
 
     gob = db.query(OperacionGobernanzaConfig).first()
-    max_act = int(getattr(gob, "piloto_max_camas_activas", None) or 24)
+    max_act = int(getattr(gob, "piloto_max_camas_activas", None) or 30)
     activos_hoy = (
         db.query(CicloPiloto)
         .filter(CicloPiloto.sede_id == sede, CicloPiloto.estado == "Activo", CicloPiloto.origen_captura == "PLANO_OFICIAL")
