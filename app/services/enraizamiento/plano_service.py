@@ -20,6 +20,7 @@ from app.services.ocupacion_service import (
     resolver_bloque_tentativo,
     calcular_ocupacion_semanal_52w,
     consultar_camas_disponibles_campo,
+    consultar_camas_libres_netas,
     obtener_dimensiones_camas_bloques,
 )
 
@@ -43,6 +44,8 @@ from app.services.enraizamiento.helpers import (
     tope_material_cama_completa,
     total_esquejes_plan_maestro,
     pedido_sin_plan_semana,
+    construir_libro_plan_sin_cubrir,
+    construir_fenologia_map,
     modular_esquejes_cama_completa,
     obtener_tolerancia_sobrecupo_sop,
     normalizar_codigo_semana,
@@ -61,7 +64,12 @@ from app.services.enraizamiento.mano_obra import calcular_mano_obra_enraizamient
 from app.services.enraizamiento.cierre_policy import (
     obtener_plano_congelado,
     guardar_plano_congelado,
+    es_semana_aprobada,
 )
+
+# SOP-LOGIC-07a: caché en memoria del "programa supuesto" encadenado por semana.
+# El GET NO escribe en BD; la caché se invalida con la firma de datos (inventario/ejecución/pedido/plan).
+_CACHE_PROGRAMA_SUPUESTO: dict = {}
 
 
 def obtener_semanas_enraizamiento_disponibles(
@@ -313,10 +321,368 @@ def nivelar_distribucion_diaria(lotes: list[dict], horas_jornada: dict = None) -
 
     return lotes
 
+_CICLO_COLA_SEMANAS = 2  # semanas de corte tras la cosecha en que la cama comercial sigue ocupada
+
+
+def _tramo_ciclo(siembra: str, cosecha: str) -> list:
+    """Semanas (YYYYWW) que una partida ocupa en cama comercial: de la siembra a la cosecha más una
+    cola de corte. Sirve para validar/descontar camas en TODO el tramo, no solo en la siembra."""
+    s = str(siembra).replace('S', '').split('.')[0].strip()
+    c = str(cosecha).replace('S', '').split('.')[0].strip()
+    if not (s.isdigit() and c.isdigit()):
+        return [s] if s.isdigit() else []
+    fin = c
+    for _ in range(_CICLO_COLA_SEMANAS):
+        fin = normalizar_codigo_semana(sumar_semanas_iso(fin, 1))
+    out, cur, guard = [], s, 0
+    while guard < 120:
+        guard += 1
+        out.append(cur)
+        if cur == fin:
+            break
+        cur = normalizar_codigo_semana(sumar_semanas_iso(cur, 1))
+    return out
+
+
+def _emitir_sublote(base: dict, cos: str, siembra: str, enraiz: str, esq: int, cap_cama: int,
+                    aprov: float, shift: int, decision: str, tipo: str, motivo: str,
+                    aviso_s2: bool = False, primero: bool = True) -> dict:
+    """SOP-LOGIC-07a: crea un sublote (copia del lote base) para una cosecha/siembra con camas completas.
+    Los campos de VOLUMEN de plan/pedido van SOLO en el primer sublote (resto 0) para no duplicar el
+    plan ni el pedido al partir una variedad en varios sublotes."""
+    s = dict(base)
+    if not primero:
+        for _k in ('Esquejes_Pedido', 'Esquejes_Meta_Plan', 'Esquejes_Plan_Real', 'Tallos_Plan_Meta',
+                   'Camas_Meta_Plan', 'Diferencia_Esquejes_Plan', 'Esquejes_Originales'):
+            if _k in s:
+                s[_k] = 0
+    tallos = int(round(esq * aprov)) if esq > 0 else 0
+    s['Semana_Siembra_Original'] = str(base.get('Semana_Siembra', '')).replace('S', '').split('.')[0].strip()
+    s['Semana_Cosecha_Original'] = str(base.get('Semana_Cosecha', '')).replace('S', '').split('.')[0].strip()
+    s['Semana_Siembra'] = siembra
+    s['Semana_Cosecha'] = cos
+    s['Semana_Siembra_Efectiva'] = siembra
+    s['Semana_Cosecha_Efectiva'] = cos
+    s['Semana_Enraizamiento_Efectiva'] = enraiz
+    s['Esquejes'] = esq
+    s['Tallos_Esperados'] = tallos
+    s['Bandejas_112'] = calcular_bandejas_redondeadas(esq)
+    s['Esquejes_Bandejas'] = s['Bandejas_112'] * CAVIDADES_POR_BANDEJA
+    s['Camas_Campo'] = round(esq / 5200.0, 1)
+    if 'Bandejas' in s:
+        s['Bandejas'] = calcular_bandejas_redondeadas(esq)
+    if 'Camas' in s:
+        s['Camas'] = round(esq / 5200.0, 1)
+    s['Decision_SOP'] = decision
+    s['Tipo_Maniobra'] = tipo
+    s['Motivo_SOP'] = motivo
+    s['Tallos_Rescatados_Deficit'] = tallos if shift == -1 else 0
+    s['Tallos_Descongestionados'] = 0
+    s['Es_Cancelado_SOP'] = False
+    s['Esquejes_Cancelados_SOP'] = 0  # el sublote está programado, no cancelado
+    s['Esquejes_Pendiente_Cama_SOP'] = 0
+    s['Requiere_Revision_Camas_SOP'] = False  # bool explícito: evita NaN al armar el DataFrame
+    if shift == -1:
+        s['Prioridad_Clavado_Temprano'] = True
+        s['Dia_Tentativo'] = 'Lunes'
+        s['Etiqueta_Prioridad'] = "⚡ Fast-Track Automático (Lunes/Martes)"
+    elif shift == +1:
+        s['Prioridad_Clavado_Temprano'] = False
+        s['Etiqueta_Prioridad'] = "⏳ Desplazamiento Siembra +1 Sem"
+    if aviso_s2:
+        s['Aviso_Adelanto_S2'] = True
+    return s
+
+
+def _aplicar_libro_con_sublotes(
+    lotes: list, plan_comercial_map: dict, libro_plan: dict,
+    material_disp_map: dict = None, camas_libres_map: dict = None, inventario_cargado: bool = False,
+    ciclo_map: dict = None,
+) -> tuple:
+    """
+    SOP-LOGIC-07a: El LIBRO manda, repartiendo en SUBLOTES por cosecha (c -> c+1 -> c-1), en camas
+    completas, cada uno con su siembra/cosecha y su descuento del libro.
+    Volumen por variedad = min(plan sin cubrir de la ventana, material disponible real en camas con
+    tolerancia 500 [solo si inventario cargado; si no, el pedido], camas libres por semana de siembra).
+    Las camas libres son un pool COMPARTIDO entre variedades, consumido por prioridad: c, luego c+1, luego c-1.
+    """
+    _, factor_max_sop, pct_max_sop = obtener_tolerancia_sobrecupo_sop()
+    libro_rem = dict(libro_plan)
+    camas_rem = {normalizar_codigo_semana(k): float(v) for k, v in (camas_libres_map or {}).items()}
+    material_disp_map = material_disp_map or {}
+    ciclo_map = ciclo_map or {}
+
+    def _footprint(variedad_low: str, siembra_n: str, cos_n: str) -> list:
+        """Semanas de cama ocupada por la partida. Usa semanas_ocupadas_por_ciclo (día de inicio +
+        duración de corte real + 3 días de preparación, regla firme) si hay ciclo; si no, cae a la
+        aproximación siembra..cosecha+cola."""
+        ci = ciclo_map.get(variedad_low)
+        if ci and str(siembra_n).isdigit() and len(str(siembra_n)) >= 6:
+            try:
+                from app.services.capacidad_finita_service import semanas_ocupadas_por_ciclo
+                dt_s = date.fromisocalendar(int(siembra_n[:4]), int(siembra_n[4:]), 1)
+                return [normalizar_codigo_semana(w) for w in
+                        semanas_ocupadas_por_ciclo(dt_s, int(ci[0]), int(ci[1]), 3)]
+            except Exception:
+                pass
+        return _tramo_ciclo(siembra_n, cos_n)
+
+    def _n(s):
+        return str(s if s is not None else '').replace('S', '').split('.')[0].strip()
+
+    out = []
+    infos = []
+    tot_sin_plan = tot_adel = tot_posp = tot_revision = 0
+    tallos_sin_plan = tallos_resc = tallos_desc = 0.0
+
+    for lote in lotes:
+        _dec = str(lote.get('Decision_SOP', ''))
+        _frenado = bool(lote.get('Es_Cancelado_SOP')) or any(kw in _dec for kw in ['Inminente', 'Freno', 'Negociable'])
+        esq_now = int(round(float(lote.get('Esquejes', 0) or 0)))
+        # Pedido original del lote frenado (para presupuestarlo contra el plan sin cubrir).
+        pedido_esq = int(round(float(lote.get('Esquejes_Originales', 0) or 0)))
+        if pedido_esq <= 0:
+            pedido_esq = esq_now + int(round(float(lote.get('Esquejes_Cancelados_SOP', 0) or 0)))
+        # Freno/cancelación que dejó el lote en 0 pero con pedido: el libro puede necesitar una parte.
+        # Entra al libro con el PEDIDO ORIGINAL como presupuesto; se programa lo que falte del plan y el
+        # resto queda como excedente cancelado. Un freno PARCIAL (residual > 0) o un negociable con
+        # volumen se respetan tal cual (se mantiene el comportamiento vigente). No revive lotes sin plan.
+        es_freno_vacio = _frenado and esq_now <= 0 and pedido_esq > 0
+        if _frenado and not es_freno_vacio:
+            out.append(lote)
+            continue
+        v = str(lote.get('Variedad', '')).strip().lower()
+        sem_c = _n(lote.get('Semana_Cosecha'))
+        sem_s = _n(lote.get('Semana_Siembra'))
+        sem_e = _n(lote.get('Semana_Enraizamiento'))
+        esq_orig = pedido_esq if es_freno_vacio else esq_now
+        tallos = int(lote.get('Tallos_Esperados', 0) or 0)
+        if esq_orig <= 0 and tallos <= 0:
+            lote.setdefault('Decision_SOP', "🟢 Calendario Estándar")
+            lote.setdefault('Tipo_Maniobra', 'Estándar')
+            out.append(lote)
+            continue
+        cap_cama = int(lote.get('Capacidad_Cama_Bloque') or 5200)
+        aprov = float(lote.get('Aprov_PP') or 0.806) or 0.806
+        # Ventana de cosecha y siembra por shift (0=c, +1, -1).
+        ventana = {
+            0: (sem_c, sem_s, sem_e),
+            +1: (sumar_semanas_iso(sem_c, 1), sumar_semanas_iso(sem_s, 1), sumar_semanas_iso(sem_e, 1)),
+            -1: (restar_semanas_iso(sem_c, 1), restar_semanas_iso(sem_s, 1), restar_semanas_iso(sem_e, 1)),
+        }
+        rem = {sh: max(0.0, float(libro_rem.get((v, _n(ventana[sh][0])), 0.0))) for sh in (0, +1, -1)}
+        need_window = rem[0] + rem[+1] + rem[-1]
+        plan_window = sum(plan_comercial_map.get((v, _n(ventana[sh][0])), 0) for sh in (0, +1, -1))
+
+        # Presupuesto de esquejes del lote (sube al plan sin cubrir solo con inventario cargado).
+        techo_esq = int(math.ceil(need_window / aprov)) if aprov > 0 else 0
+        if es_freno_vacio:
+            budget_esq = min(techo_esq, pedido_esq)  # pedido original como presupuesto, cap al plan sin cubrir
+        elif inventario_cargado:
+            disp = int(material_disp_map.get(v, 0) or 0)
+            material_esq = (int((disp + UMBRAL_DIFERENCIA_DESPRECIABLE) // cap_cama) * cap_cama) if disp > 0 else 0
+            budget_esq = min(techo_esq, material_esq)
+        else:
+            budget_esq = min(techo_esq, esq_orig)  # sin inventario no se sube por encima del pedido
+        infos.append({
+            'lote': lote, 'v': v, 'sem_c': sem_c, 'sem_s': sem_s, 'sem_e': sem_e,
+            'cap': cap_cama, 'aprov': aprov, 'esq_orig': esq_orig, 'tallos': tallos,
+            'ventana': ventana, 'rem': rem, 'need_window': need_window, 'plan_window': plan_window,
+            'budget_rem': budget_esq, 'sublotes': [],
+            'es_freno_vacio': es_freno_vacio, 'pedido_esq': pedido_esq,
+        })
+
+    # Los lotes frenados que vuelven por pedido se reparten DESPUÉS de los vigentes: primero el plan lo
+    # cubren los lotes normales y el frenado toma solo lo que quede del plan sin cubrir (orden estable).
+    infos.sort(key=lambda i: 1 if i.get('es_freno_vacio') else 0)
+
+    # Reparto global por prioridad: primero c (shift 0), luego c+1, luego c-1. Camas compartidas.
+    for sh in (0, +1, -1):
+        for info in infos:
+            if info['budget_rem'] <= 0:
+                continue
+            cos, siembra, enraiz = info['ventana'][sh]
+            cos_n, siembra_n = _n(cos), _n(siembra)
+            need_tll = max(0.0, float(libro_rem.get((info['v'], cos_n), 0.0)))
+            if need_tll <= 0:
+                continue
+            aprov = info['aprov']; cap = info['cap']
+            need_esq = int(math.ceil(need_tll / aprov)) if aprov > 0 else 0
+            want_esq = min(need_esq, info['budget_rem'])
+            want_camas = want_esq / float(cap)
+            # Camas completas por necesidad+material (resto >= media cama -> una cama más).
+            camas_asig = int(want_camas + 1e-9)
+            if (want_camas - camas_asig) >= 0.5:
+                camas_asig += 1
+            if camas_asig <= 0:
+                continue
+            # Camas libres NETAS: pool COMPARTIDO por semana (prioridad c, c+1, c-1). BLOQUEANTE y por
+            # TRAMO: una siembra ocupa su cama desde la siembra hasta liberar la cosecha, así que se
+            # valida contra el MÍNIMO de camas libres de todas las semanas del ciclo y se descuenta en
+            # todas ellas (igual que el freno físico de calcular_ocupacion_semanal_52w).
+            freno_camas = False
+            tramo = _footprint(info['v'], siembra_n, cos_n)
+            libres_tramo = [camas_rem[w] for w in tramo if w in camas_rem]
+            if libres_tramo:
+                libres_disp = max(0, int(min(libres_tramo) + 1e-9))
+                if camas_asig > libres_disp:
+                    freno_camas = True
+                    info['freno_camas_sop'] = True
+                    camas_asig = libres_disp
+                if camas_asig <= 0:
+                    # Sin cama libre en algún punto del ciclo: que lo intente otro shift.
+                    continue
+            esq_asig = camas_asig * cap
+            tll_asig = int(round(esq_asig * aprov))
+            for w in tramo:
+                if w in camas_rem:
+                    camas_rem[w] -= camas_asig
+            libro_rem[(info['v'], cos_n)] = max(0.0, need_tll - min(need_tll, tll_asig))
+            info['budget_rem'] -= esq_asig
+            if sh == +1:
+                dec, tipo = "⏳ Pospuesto Automático (Buffer Frío +1 sem)", 'Pospuesto'
+                mot = f"Plan sin cubrir en S{cos_n[-2:]} (+1 sem): {tll_asig:,} tll ({esq_asig:,} esq)"
+                tot_posp += 1
+            elif sh == -1:
+                dec, tipo = "⚡ Adelantado Automático (Fast-Track)", 'Adelanto'
+                mot = f"Déficit en S{cos_n[-2:]} (-1 sem): clavado inmediato cubre {tll_asig:,} tll"
+                tot_adel += 1
+                tallos_resc += tll_asig
+                # Aviso si el Lunes (inicio) de la semana de enraizamiento adelantada ya pasó:
+                # ese clavado no se puede ejecutar como "inmediato" y hay que reprogramarlo.
+                try:
+                    _en = _n(enraiz)
+                    if _en.isdigit() and len(_en) >= 6:
+                        _lunes = date.fromisocalendar(int(_en[:4]), int(_en[4:]), 1)
+                        if _lunes < date.today():
+                            mot += f" · ⚠ el Lunes de S{_en[-2:]} ya pasó: reprogramar el clavado"
+                except Exception:
+                    pass
+            else:
+                crecio = esq_asig > info['esq_orig']
+                dec = "🟢 Ampliado a plan sin cubrir" if crecio else "🟢 Calendario Estándar"
+                tipo = 'Ampliación Plan' if crecio else 'Estándar'
+                mot = f"Cubre plan de S{cos_n[-2:]}: {tll_asig:,} tll ({esq_asig:,} esq)"
+            if freno_camas:
+                mot += f" · ⚠ limitado a {camas_asig} cama(s) libre(s) en la semana de siembra"
+            _sub = _emitir_sublote(info['lote'], cos_n, siembra_n, _n(enraiz), esq_asig,
+                                   cap, aprov, sh, dec, tipo, mot,
+                                   primero=(len(info['sublotes']) == 0))
+            if freno_camas:
+                _sub['Freno_Camas_SOP'] = True
+            info['sublotes'].append(_sub)
+
+    # Emitir resultados: sublotes o cancelación con motivo real.
+    for info in infos:
+        if info['sublotes']:
+            out.extend(info['sublotes'])
+            if info.get('es_freno_vacio'):
+                # Lo que el plan NO pedía queda como EXCEDENTE cancelado (no se clava), con su motivo.
+                prog_esq = sum(int(s.get('Esquejes', 0) or 0) for s in info['sublotes'])
+                exc = max(0, int(info['pedido_esq']) - prog_esq)
+                if exc > 0:
+                    _exc = dict(info['lote'])
+                    _exc['Esquejes'] = 0
+                    _exc['Tallos_Esperados'] = 0
+                    for _k in ('Esquejes_Bandejas', 'Bandejas_112', 'Bandejas', 'Camas_Campo', 'Camas',
+                               'Esquejes_Pedido', 'Esquejes_Meta_Plan', 'Esquejes_Plan_Real'):
+                        if _k in _exc:
+                            _exc[_k] = 0
+                    _exc['Es_Cancelado_SOP'] = True
+                    _exc['Esquejes_Cancelados_SOP'] = exc
+                    _exc['Esquejes_Pendiente_Cama_SOP'] = 0
+                    _exc['Requiere_Revision_Camas_SOP'] = False
+                    _exc['Decision_SOP'] = '🛑 Freno S&OP: Cancelación Inminente'
+                    _exc['Tipo_Maniobra'] = 'Freno Inminente'
+                    _exc['Motivo_SOP'] = (
+                        f"Freno S&OP: se programan {prog_esq:,} esq que pedía el plan sin cubrir; "
+                        f"excedente cancelado {exc:,} esq"
+                    )
+                    _exc['Observaciones'] = _exc['Motivo_SOP']
+                    out.append(_exc)
+            continue
+        lote = info['lote']
+        if info.get('es_freno_vacio'):
+            # No había plan por cubrir en la ventana: el freno se respeta tal cual (no se revive).
+            out.append(lote)
+            continue
+        esq_cancelado = info['esq_orig']
+        lote['Semana_Siembra_Original'] = info['sem_s']
+        lote['Semana_Cosecha_Original'] = info['sem_c']
+        lote['Tallos_Esperados'] = 0
+        for _k in ('Esquejes', 'Esquejes_Bandejas', 'Bandejas_112', 'Bandejas', 'Camas_Campo', 'Camas'):
+            if _k in lote:
+                lote[_k] = 0
+        lote['Es_Cancelado_SOP'] = True
+        lote['Esquejes_Cancelados_SOP'] = esq_cancelado
+        if info['plan_window'] <= 0:
+            lote['Decision_SOP'] = '🛑 Sin plan de producción en ventana'
+            lote['Tipo_Maniobra'] = 'Sin Plan'
+            lote['Motivo_SOP'] = f"Sin plan de producción en la ventana de S{info['sem_c'][-2:]} (extemporáneo al plan)"
+        elif info['need_window'] <= 0:
+            lote['Decision_SOP'] = '🛑 Plan ya cubierto (pedido/ejecución)'
+            lote['Tipo_Maniobra'] = 'Ya Cubierto'
+            lote['Motivo_SOP'] = f"Plan de la ventana de S{info['sem_c'][-2:]} ya cubierto por ejecución y pedidos firmes"
+        elif info.get('freno_camas_sop'):
+            # Había plan por cubrir y material, pero no cupo ninguna cama en toda la ventana:
+            # NO se cancela en silencio, se marca para REVISIÓN manual. Queda con 0 en el programa
+            # (Esquejes/Tallos/camas/bandejas ya en 0 por el bloque de arriba) para no inflar plano,
+            # KPI, PDF, ejecución ni cadena; la cantidad pendiente va en un campo aparte.
+            mat_cargado = bool(inventario_cargado and int(material_disp_map.get(info['v'], 0) or 0) > 0)
+            lote['Es_Cancelado_SOP'] = False
+            lote['Tallos_Esperados'] = 0
+            lote['Esquejes'] = 0
+            lote['Esquejes_Cancelados_SOP'] = 0
+            lote['Esquejes_Pendiente_Cama_SOP'] = esq_cancelado
+            lote['Decision_SOP'] = '🟠 Revisión: sin cama libre en el ciclo'
+            lote['Tipo_Maniobra'] = 'Revisión Camas'
+            lote['Requiere_Revision_Camas_SOP'] = True
+            _txt_mat = ("con material disponible" if mat_cargado
+                        else "con material aún por recibir")
+            lote['Motivo_SOP'] = (
+                f"Plan sin cubrir en S{info['sem_c'][-2:]} {_txt_mat}, "
+                f"pero sin camas libres en alguna semana del ciclo (siembra S{info['sem_s'][-2:]}±1 "
+                f"hasta la cosecha): pendiente {esq_cancelado:,} esq por espacio (revisar)"
+            )
+            lote['Observaciones'] = lote['Motivo_SOP']
+            tot_revision += 1
+            out.append(lote)
+            continue
+        else:
+            lote['Decision_SOP'] = '🛑 Sin cama/material para el plan'
+            lote['Tipo_Maniobra'] = 'Sin Cama'
+            lote['Motivo_SOP'] = f"Plan sin cubrir en S{info['sem_c'][-2:]} sin camas libres o material suficiente"
+        lote['Observaciones'] = lote['Motivo_SOP']
+        tot_sin_plan += 1
+        tallos_sin_plan += max(0, info['tallos'])
+        out.append(lote)
+
+    c_inm = sum(1 for l in out if 'Inminente' in str(l.get('Decision_SOP', '')) or 'Freno' in str(l.get('Decision_SOP', '')))
+    c_neg = sum(1 for l in out if 'Negociable' in str(l.get('Decision_SOP', '')))
+    summary = {
+        'lotes_adelantados_sop': tot_adel,
+        'lotes_pospuestos_sop': tot_posp,
+        'lotes_freno_inminente_sop': c_inm,
+        'lotes_negociable_sop': c_neg,
+        'lotes_estandar_sop': max(0, len(out) - tot_adel - tot_posp - c_inm - c_neg - tot_sin_plan),
+        'tallos_rescatados_deficit': int(round(tallos_resc)),
+        'tallos_descongestionados': int(round(tallos_desc)),
+        'lotes_sin_plan_ventana_sop': tot_sin_plan,
+        'tallos_sin_plan_ventana_sop': int(round(tallos_sin_plan)),
+        'lotes_revision_camas_sop': tot_revision,
+    }
+    return out, summary
+
+
 def aplicar_nivelacion_autonoma_sop(
     lotes: list[dict],
     plan_comercial_map: dict,
-    harvest_forecast_map: dict
+    harvest_forecast_map: dict,
+    libro_plan: dict = None,
+    material_disp_map: dict = None,
+    camas_libres_map: dict = None,
+    inventario_cargado: bool = False,
+    ciclo_map: dict = None,
 ) -> tuple[list[dict], dict]:
     """
     Motor Autónomo de Nivelación S&OP (Adelanto Fast-Track y Desplazamiento de Siembra):
@@ -340,8 +706,20 @@ def aplicar_nivelacion_autonoma_sop(
        
     3. CALENDARIO ESTÁNDAR:
        Si el lote se encuentra en meta equilibrada (85% a 115%), mantiene el calendario estándar.
+
+    SOP-LOGIC-07a: si hay libro de plan sin cubrir, manda el reparto en sublotes (c -> c+1 -> c-1)
+    con tope de material y camas libres; si no, se usa el motor clásico (techo por pronóstico).
     """
+    if libro_plan:
+        return _aplicar_libro_con_sublotes(
+            lotes, plan_comercial_map, libro_plan,
+            material_disp_map=material_disp_map, camas_libres_map=camas_libres_map,
+            inventario_cargado=inventario_cargado, ciclo_map=ciclo_map,
+        )
     h_map = dict(harvest_forecast_map)
+    libro_rem = None  # motor clásico (sin libro)
+    tot_sin_plan = 0
+    tallos_sin_plan = 0.0
     tot_adel = 0
     tot_posp = 0
     tallos_resc = 0.0
@@ -361,6 +739,7 @@ def aplicar_nivelacion_autonoma_sop(
         sem_s_prev = restar_semanas_iso(sem_s, 1)
         sem_s_next = sumar_semanas_iso(sem_s, 1)
         tallos = lote.get('Tallos_Esperados', 0)
+
 
         # 1. Evaluar Déficit en semana anterior (w_c - 1) -> Adelanto Fast-Track
         meta_prev = plan_comercial_map.get((v_low, sem_c_prev), 0)
@@ -491,9 +870,278 @@ def aplicar_nivelacion_autonoma_sop(
         'lotes_negociable_sop': c_neg_sop,
         'lotes_estandar_sop': max(0, len(lotes) - tot_adel - tot_posp - c_inm_sop - c_neg_sop),
         'tallos_rescatados_deficit': int(round(tallos_resc)),
-        'tallos_descongestionados': int(round(tallos_desc))
+        'tallos_descongestionados': int(round(tallos_desc)),
+        'lotes_sin_plan_ventana_sop': tot_sin_plan,
+        'tallos_sin_plan_ventana_sop': int(round(tallos_sin_plan)),
     }
     return lotes, summary
+
+
+def _firma_datos_cadena(db, base_capacidad: str = ""):
+    """
+    Firma para invalidar la caché de la cadena. Es un HASH DE CONTENIDO POR FILA de todo lo que la
+    cadena lee (pedido, plan aprobado, ejecución, inventario con bajas_descartes, cierre y plano
+    congelado), más sede y base_capacidad. Así invalida la caché no solo al agregar/quitar filas o
+    cambiar un total, sino también al MOVER una cantidad entre variedades o semanas (mismo total) y
+    al tocar bajas_descartes o la configuración.
+
+    Devuelve None si no se puede calcular: el llamador NO debe cachear en ese caso (nunca una llave
+    de error compartida que mezcle escenarios distintos).
+    """
+    import hashlib
+    from sqlalchemy import func
+    from app.models.models import (
+        PedidoConsolidado, PlanAprobado, InventarioEsquejes, CierreEnraizamiento,
+        PlanoEnraizamientoCongelado,
+    )
+    from app.core.database import db_sede_key
+    try:
+        h = hashlib.sha1()
+        sede = db_sede_key(db)
+        h.update(f"sede={sede}|cap={base_capacidad}\n".encode())
+
+        def _feed(tag, rows):
+            h.update(f"#{tag}\n".encode())
+            for r in rows:
+                h.update(("|".join("" if c is None else str(c) for c in r) + "\n").encode())
+
+        _feed("pe", db.query(
+            PedidoConsolidado.semana_pedido, PedidoConsolidado.variedad, PedidoConsolidado.esquejes
+        ).order_by(PedidoConsolidado.semana_pedido, PedidoConsolidado.variedad).all())
+        _feed("pl", db.query(
+            PlanAprobado.semana, PlanAprobado.variedad, PlanAprobado.tallos_producir
+        ).order_by(PlanAprobado.semana, PlanAprobado.variedad).all())
+        _feed("ej", db.query(
+            EjecucionEnraizamiento.semana_enraizamiento, EjecucionEnraizamiento.variedad,
+            EjecucionEnraizamiento.esquejes_reales, EjecucionEnraizamiento.esquejes_programados
+        ).order_by(EjecucionEnraizamiento.semana_enraizamiento, EjecucionEnraizamiento.variedad).all())
+        _feed("in", db.query(
+            InventarioEsquejes.semana_enraizamiento, InventarioEsquejes.variedad,
+            InventarioEsquejes.stock_cuarto_frio, InventarioEsquejes.esquejes_recepcion,
+            InventarioEsquejes.bajas_descartes
+        ).order_by(InventarioEsquejes.semana_enraizamiento, InventarioEsquejes.variedad).all())
+        _feed("ci", db.query(
+            CierreEnraizamiento.semana_enraizamiento, CierreEnraizamiento.variedad,
+            CierreEnraizamiento.stock_cuarto_frio, CierreEnraizamiento.esquejes_recepcion,
+            CierreEnraizamiento.bajas_descartes
+        ).order_by(CierreEnraizamiento.semana_enraizamiento, CierreEnraizamiento.variedad).all())
+        _feed("cong", db.query(
+            PlanoEnraizamientoCongelado.semana_enraizamiento,
+            PlanoEnraizamientoCongelado.fecha_congelado,
+        ).order_by(PlanoEnraizamientoCongelado.semana_enraizamiento).all())
+        # Siembras vivas y eventos de capacidad: ambos alteran las camas libres, así que deben
+        # invalidar la caché (cargar una siembra o crear/editar un evento cambia el escenario).
+        try:
+            from app.models.models import Siembra
+            _feed("viv", db.query(
+                Siembra.variedad_id, Siembra.fecha_siembra, Siembra.plantas_sembradas, Siembra.estado
+            ).order_by(Siembra.id).all())
+        except Exception:
+            pass
+        try:
+            from app.models.config_models import EventoCapacidadSede
+            _feed("evcap", db.query(
+                EventoCapacidadSede.sede_codigo, EventoCapacidadSede.semana_inicio,
+                EventoCapacidadSede.tipo_evento, EventoCapacidadSede.delta_camas,
+                EventoCapacidadSede.delta_area_m2, EventoCapacidadSede.activo,
+            ).order_by(EventoCapacidadSede.id).all())
+        except Exception:
+            pass
+        return h.hexdigest()
+    except Exception as e:
+        logger.warning(f"SOP-LOGIC-07a: no se pudo firmar la cadena (sin caché): {e}")
+        return None
+
+
+def _flag_true(x) -> bool:
+    """True solo si el valor es verdadero de verdad. NaN/None/'' -> False (bool(NaN) sería True)."""
+    if x is None:
+        return False
+    if isinstance(x, float) and math.isnan(x):
+        return False
+    if isinstance(x, str):
+        return x.strip().lower() in ('true', '1', 'si', 'sí')
+    return bool(x)
+
+
+def _programa_de_plano(plano_result) -> dict:
+    """Extrae {(variedad, cosecha_efectiva): tallos} del PROGRAMA de un plano (no del pedido)."""
+    out: dict = {}
+    df = (plano_result or {}).get('df_plano_detallado')
+    if df is None or getattr(df, 'empty', True):
+        return out
+    for _, r in df.iterrows():
+        v = str(r.get('Variedad', '')).strip().lower()
+        cos = str(r.get('Semana_Cosecha_Efectiva') or r.get('Semana_Cosecha') or '').replace('S', '').split('.')[0].strip()
+        t = int(r.get('Tallos_Esperados') or 0)
+        if v and cos and t > 0:
+            out[(v, cos)] = out.get((v, cos), 0.0) + t
+    return out
+
+
+def _camas_siembra_de_plano(plano_result) -> dict:
+    """Extrae {(semana_siembra, variedad): camas} del PROGRAMA de un plano (no del pedido).
+
+    Sirve para sustituir el pedido por el programa supuesto en la ocupación de camas de las
+    semanas intermedias de la cadena. Las camas se derivan de Esquejes/capacidad de cada partida.
+    """
+    out: dict = {}
+    df = (plano_result or {}).get('df_plano_detallado')
+    if df is None or getattr(df, 'empty', True):
+        return out
+    for _, r in df.iterrows():
+        # OJO: bool(NaN) == True. En un DataFrame, una columna booleana presente queda en NaN para
+        # las filas que no la fijaron; hay que normalizar para no descartar los lotes normales.
+        if _flag_true(r.get('Es_Cancelado_SOP')) or _flag_true(r.get('Requiere_Revision_Camas_SOP')):
+            continue
+        v = str(r.get('Variedad', '')).strip().lower()
+        sie = str(r.get('Semana_Siembra_Efectiva') or r.get('Semana_Siembra') or '').replace('S', '').split('.')[0].strip()
+        esq = float(r.get('Esquejes') or 0)
+        cap = float(r.get('Capacidad_Cama_Bloque') or 5200) or 5200.0
+        if v and sie and esq > 0:
+            out[(sie, v)] = out.get((sie, v), 0.0) + (esq / cap)
+    return out
+
+
+def _camas_clavado_real_por_siembra(db, semana_enraizamiento) -> dict:
+    """{(semana_siembra_proyectada, variedad): camas} de lo REALMENTE clavado en una semana de
+    enraizamiento ya ejecutada. Usa camas_reales si vienen, si no esquejes_reales/capacidad."""
+    from sqlalchemy import func
+    out: dict = {}
+    se = normalizar_codigo_semana(semana_enraizamiento)
+    try:
+        rows = (
+            db.query(
+                EjecucionEnraizamiento.semana_siembra_proyectada,
+                EjecucionEnraizamiento.variedad,
+                func.coalesce(func.sum(EjecucionEnraizamiento.camas_reales), 0.0),
+                func.coalesce(func.sum(EjecucionEnraizamiento.esquejes_reales), 0),
+            )
+            .filter(EjecucionEnraizamiento.semana_enraizamiento == se)
+            .group_by(EjecucionEnraizamiento.semana_siembra_proyectada, EjecucionEnraizamiento.variedad)
+            .all()
+        )
+    except Exception:
+        rows = []
+    for sie, var, cam_r, esq_r in rows:
+        sien = str(sie or '').replace('S', '').split('.')[0].strip()
+        v = str(var or '').strip().lower()
+        camas = float(cam_r or 0.0)
+        if camas <= 0 and int(esq_r or 0) > 0:
+            camas = float(esq_r) / float(ESQUEJES_POR_CAMA_ESTANDAR)
+        if sien and v and camas > 0:
+            out[(sien, v)] = out.get((sien, v), 0.0) + camas
+    return out
+
+
+def construir_programa_supuesto_cadena(
+    db, semana_plan, archivo_pedido="PedidoConsolidado_master.xlsx", base_capacidad="std_5200"
+) -> tuple:
+    """
+    SOP-LOGIC-07a (cadena): programa SUPUESTO acumulado de las semanas entre la última ejecutada y
+    la planificada que NO tienen ejecución cargada. Cada semana aporta su PROGRAMA (no el pedido):
+    plano congelado si existe, o el plano calculado encadenado (usando el supuesto de las anteriores).
+    Se calcula una sola vez por semana y se cachea (invalidación por firma de datos). El GET no escribe.
+    """
+    firma = _firma_datos_cadena(db, base_capacidad=base_capacidad)
+    if firma is None:
+        # Sin firma confiable: NO cachear (caché local efímera, no compartida entre escenarios).
+        cache = {}
+    else:
+        if firma not in _CACHE_PROGRAMA_SUPUESTO:
+            _CACHE_PROGRAMA_SUPUESTO.clear()
+            _CACHE_PROGRAMA_SUPUESTO[firma] = {}
+        cache = _CACHE_PROGRAMA_SUPUESTO[firma]
+
+    plan_norm = normalizar_codigo_semana(semana_plan)
+    if not plan_norm.isdigit():
+        return {}, {"semanas": [], "firma": firma}
+    plan_ref = int(plan_norm)
+
+    from sqlalchemy import func
+    reales: dict = {}
+    for se, s in (
+        db.query(EjecucionEnraizamiento.semana_enraizamiento,
+                 func.coalesce(func.sum(EjecucionEnraizamiento.esquejes_reales), 0))
+        .group_by(EjecucionEnraizamiento.semana_enraizamiento).all()
+    ):
+        sn = str(se).replace('S', '').split('.')[0].strip()
+        if sn.isdigit():
+            reales[sn] = int(s or 0)
+    ejecutadas = sorted((s for s, v in reales.items() if v > 0), key=lambda x: int(x))
+    if not ejecutadas:
+        return {}, {"semanas": [], "firma": firma}
+
+    acc: dict = {}
+    acc_camas: dict = {}          # {(semana_siembra, variedad): camas} reales u supuestas de la cadena
+    enraiz_excluir = set()         # semanas de ENRAIZAMIENTO de la cadena (su pedido se excluye en ocupación)
+    computadas = []
+
+    # Semilla: lo REALMENTE clavado en TODAS las semanas ya ejecutadas (incl. la última, p.ej. S202652,
+    # que el loop no recorre), cuya siembra proyectada AÚN NO ESTÁ EN SIEMBRAS VIVAS. El corte es la
+    # última semana cargada en vivas (NO date.today()): una siembra con semana > corte todavía no se
+    # cargó como viva —aunque su fecha ya haya pasado— y debe seguir ocupando cama por lo clavado;
+    # cuando se cargue en vivas, deja de sumarse aparte (no se duplica). Misma función que la ocupación.
+    from app.services.ocupacion_service import semana_corte_siembras_vivas
+    _sem_corte_vivas = semana_corte_siembras_vivas(db)
+    def _siembra_futura(sien: str) -> bool:
+        s = normalizar_codigo_semana(str(sien))
+        return bool(s) and s > _sem_corte_vivas  # 'YYYYWW' por texto es cronológico
+    for _we in ejecutadas:
+        for (sien, v), cam in _camas_clavado_real_por_siembra(db, _we).items():
+            if _siembra_futura(sien):
+                acc_camas[(sien, v)] = acc_camas.get((sien, v), 0.0) + cam
+
+    # Iterar por semanas ISO reales (maneja el cruce de año: tras 202653 viene 202701).
+    se = normalizar_codigo_semana(sumar_semanas_iso(str(ejecutadas[-1]), 1))
+    guard = 0
+    while se and se != plan_norm and guard < 120:
+        guard += 1
+        enraiz_excluir.add(se)  # su pedido se sustituye (por clavado real o por programa supuesto)
+        if reales.get(se, 0) > 0:
+            # Semana YA ejecutada dentro del tramo: ocupa por lo REALMENTE clavado (siembra futura).
+            for (sien, v), cam in _camas_clavado_real_por_siembra(db, se).items():
+                if _siembra_futura(sien):
+                    acc_camas[(sien, v)] = acc_camas.get((sien, v), 0.0) + cam
+            se = normalizar_codigo_semana(sumar_semanas_iso(se, 1))
+            continue
+        if es_semana_aprobada(se, None, db):
+            # Aprobada (no ejecutada aún): ocupa por el PROGRAMA de su plano congelado.
+            cong_ap = obtener_plano_congelado(se, db)
+            if cong_ap is not None:
+                for ksie, cam in _camas_siembra_de_plano(cong_ap).items():
+                    acc_camas[ksie] = acc_camas.get(ksie, 0.0) + cam
+            se = normalizar_codigo_semana(sumar_semanas_iso(se, 1))
+            continue
+        if se in cache:
+            prog, camas_sie = cache[se]['prog'], cache[se]['camas']
+            computadas.append((se, 'cache'))
+        else:
+            cong = obtener_plano_congelado(se, db)
+            if cong is not None:
+                prog = _programa_de_plano(cong)
+                camas_sie = _camas_siembra_de_plano(cong)
+                computadas.append((se, 'congelado'))
+            else:
+                res = generar_plano_enraizamiento_semanal(
+                    db, se, archivo_pedido=archivo_pedido, base_capacidad=base_capacidad,
+                    _programa_supuesto_cadena=dict(acc),
+                    _camas_cadena_acc=dict(acc_camas),
+                    _enraiz_excluir_acc=set(enraiz_excluir),
+                )
+                prog = _programa_de_plano(res)
+                camas_sie = _camas_siembra_de_plano(res)
+                computadas.append((se, 'calculado'))
+            cache[se] = {'prog': prog, 'camas': camas_sie}
+        for k, val in prog.items():
+            acc[k] = acc.get(k, 0.0) + val
+        for ksie, cam in camas_sie.items():
+            acc_camas[ksie] = acc_camas.get(ksie, 0.0) + cam
+        se = normalizar_codigo_semana(sumar_semanas_iso(se, 1))
+    return acc, {"semanas": computadas, "firma": firma,
+                 "enraiz_excluir": sorted(enraiz_excluir),
+                 "camas_siembra": acc_camas}
+
 
 def generar_plano_enraizamiento_semanal(
     db: Session, 
@@ -504,7 +1152,10 @@ def generar_plano_enraizamiento_semanal(
     factor_expansion: float = 1.0,
     correr_variedades: bool = True,
     base_capacidad: str = "std_5200",
-    df_inventario_ajustado: pd.DataFrame = None
+    df_inventario_ajustado: pd.DataFrame = None,
+    _programa_supuesto_cadena: dict = None,
+    _camas_cadena_acc: dict = None,
+    _enraiz_excluir_acc: set = None,
 ) -> dict:
     """
     Genera el Plano Operativo de Enraizamiento para la semana especificada:
@@ -966,8 +1617,165 @@ def generar_plano_enraizamiento_semanal(
     except Exception as e:
         logger.error(f"Error sincronizando cancelaciones S&OP en plano de enraizamiento: {e}")
 
-    # Aplicar Motor Autónomo de Nivelación S&OP (Adelanto Fast-Track por Déficit y Desplazamiento por Sobrecupo)
-    lotes_raw, resumen_sop = aplicar_nivelacion_autonoma_sop(lotes_raw, plan_comercial_map, harvest_forecast_map)
+    # SOP-LOGIC-07a: Libro de "plan sin cubrir" por (variedad, cosecha) en tallos.
+    # El libro NO se aplica a semanas aprobadas ni con ejecución cargada (salen idénticas al plano base).
+    # Descuenta ejecutado REAL de semanas cerradas, programa SUPUESTO encadenado de semanas intermedias
+    # sin ejecución, y reserva pedidos firmes futuros; cosecha por fenología de cada variedad.
+    libro_plan = {}
+    libro_aplicado = False
+    libro_motivo = ""
+    cadena_info = {}
+    ciclo_map = {}
+    from sqlalchemy import func as _sqlfunc
+    _reales_sem = int(
+        db.query(_sqlfunc.coalesce(_sqlfunc.sum(EjecucionEnraizamiento.esquejes_reales), 0))
+        .filter(EjecucionEnraizamiento.semana_enraizamiento == normalizar_codigo_semana(semana_enraizamiento))
+        .scalar() or 0
+    )
+    _es_aprobada = es_semana_aprobada(semana_enraizamiento, None, db)
+    if _es_aprobada or _reales_sem > 0:
+        libro_motivo = "semana aprobada o con ejecución cargada: plano base sin libro"
+    else:
+        try:
+            from app.services.database_sync_service import obtener_pedidos_consolidados_df
+            ejec_rows = [{
+                'semana_enraizamiento': e.semana_enraizamiento,
+                'semana_siembra_proyectada': e.semana_siembra_proyectada,
+                'variedad': e.variedad,
+                'esquejes_reales': int(e.esquejes_reales or 0),
+            } for e in db.query(EjecucionEnraizamiento).all()]
+            df_ped_libro = obtener_pedidos_consolidados_df(db=db)
+            pedidos_rows = [{
+                'semana_pedido': p.get('Semana_Pedido'),
+                'variedad': p.get('Variedad'),
+                'esquejes': p.get('Esquejes'),
+            } for p in (df_ped_libro.to_dict('records') if (df_ped_libro is not None and not df_ped_libro.empty) else [])]
+            _curvas_dyn_libro = calcular_curvas_dinamicas(db=db)
+            fenologia_map = construir_fenologia_map(_curvas_dyn_libro, variedades_db)
+            # Ciclo real por variedad para la huella de camas (semanas_ocupadas_por_ciclo):
+            # (dia_inicio, duracion_corte_real, flor). 3 días de preparación son regla firme.
+            ciclo_map = {}
+            try:
+                from app.services.capacidad_finita_service import obtener_duracion_corte_real
+                _cur_low = {str(k).strip().lower(): v for k, v in (_curvas_dyn_libro or {}).items()}
+                for _vn, _vo in variedades_db.items():
+                    _vd = _cur_low.get(_vn)
+                    _di = int((_vd or {}).get("dia_inicio") or (getattr(_vo, "dia_inicio", 0) or 0) or 70)
+                    _dur = int(obtener_duracion_corte_real(_vd, _vo))
+                    ciclo_map[_vn] = (_di, _dur, str(getattr(_vo, "flor", "") or ""))
+            except Exception as _e_cm:
+                logger.warning(f"SOP-LOGIC-07a: no se pudo construir ciclo_map: {_e_cm}")
+                ciclo_map = {}
+            # Programa supuesto encadenado (si lo trae la cadena, se usa tal cual y no se re-encadena).
+            if _programa_supuesto_cadena is not None:
+                programa_sup = _programa_supuesto_cadena
+            else:
+                programa_sup, cadena_info = construir_programa_supuesto_cadena(
+                    db, semana_enraizamiento, archivo_pedido=archivo_pedido, base_capacidad=base_capacidad
+                )
+            libro_plan, libro_meta = construir_libro_plan_sin_cubrir(
+                plan_comercial_map, ejec_rows, pedidos_rows, fenologia_map, semana_enraizamiento,
+                programa_supuesto=programa_sup,
+            )
+            # Material disponible real por variedad (solo con inventario cargado para esta semana) y
+            # camas libres compartidas por semana de siembra (c, c+1, c-1).
+            material_disp_map = {}
+            inventario_cargado = False
+            try:
+                from app.services.enraizamiento.recepcion_repo import cargar_inventario_recepcion
+                _inv = cargar_inventario_recepcion(semana_enraizamiento, db)
+                if _inv is not None and not _inv.empty and 'Total_Disponible' in _inv.columns:
+                    _agg = _inv.groupby(_inv['Variedad'].astype(str).str.strip().str.lower())['Total_Disponible'].sum()
+                    material_disp_map = {k: int(v) for k, v in _agg.items() if int(v) > 0}
+                    inventario_cargado = bool(material_disp_map)
+            except Exception as _e_inv:
+                logger.warning(f"SOP-LOGIC-07a: inventario no disponible para material: {_e_inv}")
+            camas_libres_map = {}
+            try:
+                # #3: libres NETAS, recalculando la ocupación. Se excluye el pedido por SEMANA DE
+                # ENRAIZAMIENTO (no de siembra): la propia que se planifica y, en la cadena, las
+                # intermedias. Así no se borra el pedido de otras semanas de enraizamiento que
+                # compartan una semana de siembra (p. ej. el adelanto ±1 sobre una siembra ya
+                # clavada). En su lugar se reinyecta, por semana de siembra real, lo que esas
+                # semanas ocuparán de verdad: el PROGRAMA supuesto (intermedias sin ejecutar) o lo
+                # REALMENTE CLAVADO (semanas ejecutadas). En la llamada encadenada no hay cadena_info;
+                # se usan las camas y las semanas acumuladas que pasó la cadena (_camas_cadena_acc /
+                # _enraiz_excluir_acc), para que la semana calculada dentro de la cadena coincida con
+                # la que se ve en pantalla.
+                # PRIORIDAD CRONOLÓGICA: la ocupación que limita a esta semana son solo las camas
+                # vivas + lo YA clavado + el PROGRAMA de las semanas ANTERIORES de la cadena. Los
+                # PEDIDOS posteriores (de esta semana en adelante) NO bloquean. Por eso se excluye
+                # TODO el pedido y se reinyecta únicamente lo anterior (semilla de clavado real +
+                # programa de intermedias que trae la cadena, o lo acumulado en la llamada encadenada).
+                _camas_cad = dict(_camas_cadena_acc) if _camas_cadena_acc is not None else dict((cadena_info or {}).get('camas_siembra') or {})
+                _reemp = [(normalizar_codigo_semana(_sie), _v, float(_cam)) for (_sie, _v), _cam in _camas_cad.items()]
+                _netas = consultar_camas_libres_netas([], db, reemplazo_siembra=_reemp, excluir_todo_pedido=True)
+                # Pasar TODAS las semanas (no solo c-1/c/c+1): el motor valida el TRAMO completo que
+                # cada partida ocupa en su ciclo, no solo la semana de siembra.
+                camas_libres_map = {normalizar_codigo_semana(k): float(v) for k, v in _netas.items()}
+            except Exception as _e_cl:
+                logger.warning(f"SOP-LOGIC-07a: camas libres netas no disponibles: {_e_cl}")
+            libro_aplicado = True
+        except Exception as e:
+            logger.warning(f"SOP-LOGIC-07a: no se pudo construir el libro de plan sin cubrir: {e}")
+            libro_plan = {}
+            libro_aplicado = False
+            libro_motivo = f"error construyendo el libro, se usó el techo base: {e}"
+
+    # Aplicar Motor Autónomo de Nivelación S&OP (libro al mando, o techo base si no hay libro)
+    lotes_raw, resumen_sop = aplicar_nivelacion_autonoma_sop(
+        lotes_raw, plan_comercial_map, harvest_forecast_map,
+        libro_plan=(libro_plan if libro_aplicado else None),
+        material_disp_map=(material_disp_map if libro_aplicado else None),
+        camas_libres_map=(camas_libres_map if libro_aplicado else None),
+        inventario_cargado=(inventario_cargado if libro_aplicado else False),
+        ciclo_map=(ciclo_map if libro_aplicado else None),
+    )
+    resumen_sop['libro_aplicado'] = libro_aplicado
+    resumen_sop['libro_motivo'] = libro_motivo
+    if cadena_info:
+        resumen_sop['cadena_semanas'] = len(cadena_info.get('semanas', []))
+
+    # AVISO informativo de sobrecupo (NO recorta): si al poner los PROGRAMAS de las semanas ya
+    # planificadas (cadena + esta) MÁS los PEDIDOS posteriores, alguna semana supera la capacidad
+    # efectiva, se reporta con semana y camas. Cada semana posterior se nivela cuando le toque.
+    if libro_aplicado:
+        try:
+            _reemp_av = dict((cadena_info or {}).get('camas_siembra') or {})
+            for _l in lotes_raw:
+                if _flag_true(_l.get('Es_Cancelado_SOP')) or _flag_true(_l.get('Requiere_Revision_Camas_SOP')):
+                    continue
+                _e = float(_l.get('Esquejes', 0) or 0)
+                if _e <= 0:
+                    continue
+                _sie = normalizar_codigo_semana(str(_l.get('Semana_Siembra_Efectiva') or _l.get('Semana_Siembra') or ''))
+                _vl = str(_l.get('Variedad', '')).strip().lower()
+                _cap_l = float(_l.get('Capacidad_Cama_Bloque') or 5200) or 5200.0
+                _reemp_av[(_sie, _vl)] = _reemp_av.get((_sie, _vl), 0.0) + (_e / _cap_l)
+            _excl_av = {normalizar_codigo_semana(semana_enraizamiento)}
+            for _w in (cadena_info or {}).get('enraiz_excluir', []):
+                _excl_av.add(normalizar_codigo_semana(_w))
+            _reemp_av_list = [(normalizar_codigo_semana(s), v, float(c)) for (s, v), c in _reemp_av.items()]
+            from app.services.ocupacion_service import calcular_ocupacion_semanal_52w as _oc52
+            _df_av, _ = _oc52(db, excluir_semana_enraizamiento=_excl_av, reemplazo_siembra=_reemp_av_list)
+            _avisos = []
+            if _df_av is not None and not _df_av.empty:
+                for _, _ra in _df_av.iterrows():
+                    _pct = float(_ra.get('Ocupacion_%', 0) or 0)
+                    if _pct > 100.0:
+                        _ocu = float(_ra['Camas_Ocupadas'])
+                        _techo = (_ocu * 100.0 / _pct) if _pct > 0 else _ocu
+                        _avisos.append({
+                            'semana': str(_ra['Semana']),
+                            'camas_ocupadas': round(_ocu, 1),
+                            'camas_techo': round(_techo, 1),
+                            'camas_sobre': round(_ocu - _techo, 1),
+                            'ocupacion_pct': _pct,
+                        })
+            resumen_sop['aviso_sobrecupo_camas'] = _avisos
+        except Exception as _e_av:
+            logger.warning(f"SOP-LOGIC-07a: no se pudo calcular el aviso de sobrecupo: {_e_av}")
+            resumen_sop['aviso_sobrecupo_camas'] = []
 
     # Nivelar distribución a lo largo de la semana (Lunes a Sábado)
     lotes_nivelados = nivelar_distribucion_diaria(lotes_raw)
@@ -1120,7 +1928,13 @@ def generar_plano_enraizamiento_semanal(
             "lotes_estandar_sop": resumen_sop.get('lotes_estandar_sop', len(lotes_nivelados)),
             "tallos_rescatados_deficit": resumen_sop.get('tallos_rescatados_deficit', 0),
             "tallos_descongestionados": resumen_sop.get('tallos_descongestionados', 0),
+            "lotes_sin_plan_ventana_sop": resumen_sop.get('lotes_sin_plan_ventana_sop', 0),
+            "tallos_sin_plan_ventana_sop": resumen_sop.get('tallos_sin_plan_ventana_sop', 0),
+            "libro_aplicado": resumen_sop.get('libro_aplicado', False),
+            "libro_motivo": resumen_sop.get('libro_motivo', ''),
+            "cadena_semanas": resumen_sop.get('cadena_semanas', 0),
             "base_capacidad": base_capacidad
         },
-        "es_ajustado_inventario": es_ajustado
+        "es_ajustado_inventario": es_ajustado,
+        "resumen_sop": resumen_sop
     }

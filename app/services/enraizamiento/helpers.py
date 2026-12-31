@@ -377,7 +377,16 @@ def prog_plano_por_variedad(det_rows) -> dict:
             motivo = str(r.get("Decision_SOP") or "")
         else:
             motivo = ""
-        mapa[vk] = {"esquejes": esq, "motivo": motivo, "extemporaneo": es_ext}
+        # SOP-LOGIC-07a: con sublotes hay varias filas por variedad -> SUMAR esquejes (no sobrescribir),
+        # para que tabla = KPI = plano. El motivo informativo se conserva del primer sublote con esquejes>0;
+        # si todos son 0, el de la ultima fila.
+        if vk in mapa:
+            mapa[vk]["esquejes"] += esq
+            mapa[vk]["extemporaneo"] = mapa[vk]["extemporaneo"] or es_ext
+            if not mapa[vk].get("motivo") and motivo:
+                mapa[vk]["motivo"] = motivo
+        else:
+            mapa[vk] = {"esquejes": esq, "motivo": motivo, "extemporaneo": es_ext}
     return mapa
 
 
@@ -391,6 +400,158 @@ def pedido_sin_plan_semana(lotes) -> int:
         total_esquejes_plan_maestro(lotes, 'Esquejes_Meta_Plan')
         - total_esquejes_plan_maestro(lotes, 'Esquejes_Plan_Real')
     )
+
+
+def _norm_sem_libro(s) -> str:
+    """Normaliza una semana a 'YYYYWW' sin la 'S' ni decimales."""
+    return str(s if s is not None else '').replace('S', '').split('.')[0].strip()
+
+
+def construir_fenologia_map(curvas_dyn: dict, variedades_db: dict,
+                            dia_pico_default: int = 77, aprov_default: float = 0.806) -> dict:
+    """
+    SOP-LOGIC-07a: mapa de fenologia por variedad (misma fuente y regla que el corrimiento del plano):
+        semanas_cosecha = round(dia_pico / 7)   y   aprovechamiento biologico.
+    Prioriza curvas_dyn (77 dias default), luego variedades_db (dia_pico, aprov_pp), luego defaults.
+    Devuelve {variedad_lower: {'sc': semanas_cosecha, 'aprov': aprov}}.
+    """
+    out: dict = {}
+    curvas_dyn = curvas_dyn or {}
+    # curvas_dyn viene con el nombre tal cual de la variedad; indexar por lower para buscar.
+    cdyn_low = {}
+    for nombre, info in curvas_dyn.items():
+        cdyn_low[str(nombre).strip().lower()] = info
+    nombres = set(cdyn_low) | set((variedades_db or {}).keys())
+    for v in nombres:
+        dp = None
+        aprov = None
+        info = cdyn_low.get(v)
+        if info:
+            dp = int(info.get('dia_pico') or 0) or None
+            aprov = float(info.get('aprov') or 0) or None
+        vo = (variedades_db or {}).get(v)
+        if dp is None and vo is not None:
+            dp = int(getattr(vo, 'dia_pico', 0) or 0) or None
+        if aprov is None and vo is not None:
+            aprov = float(getattr(vo, 'aprov_pp', 0) or 0) or None
+        dp = dp or dia_pico_default
+        aprov = aprov if (aprov and aprov > 0) else aprov_default
+        out[v] = {'sc': int(round(dp / 7.0)), 'aprov': aprov}
+    return out
+
+
+def construir_libro_plan_sin_cubrir(
+    plan_comercial_map: dict,
+    ejec_rows: list,
+    pedidos_rows: list,
+    fenologia_map: dict,
+    semana_enraiz_plan: str,
+    programa_supuesto: dict = None,
+    aprov_default: float = 0.806,
+    semanas_cosecha_default: int = 11,
+) -> tuple:
+    """
+    SOP-LOGIC-07a: Construye el "libro" de plan sin cubrir por (variedad, semana_cosecha), EN TALLOS.
+
+        libro[(v, cosecha)] = max(0, plan_real - ejecutado_real - pedidos_firmes_futuros - programa_supuesto)
+
+    Todo en tallos (misma unidad que plan_comercial_map). La semana de cosecha se calcula por la
+    FENOLOGIA de cada variedad: cosecha = siembra + round(dia_pico/7) (fenologia_map[v]['sc']),
+    igual que el corrimiento del plano; el aprovechamiento sale de la misma fuente (fenologia_map[v]['aprov']).
+
+    - EJECUTADO: solo semanas de enraizamiento CERRADAS (< la planificada) y CARGADAS
+      (suma de esquejes_reales de la semana > 0). En una semana cargada, real 0 es 0 de verdad.
+      Siembra = semana_siembra_proyectada; fallback enraiz + SEMANAS_ENRAIZAMIENTO.
+    - PROGRAMA SUPUESTO: semanas intermedias SIN ejecucion cargada aportan su PROGRAMA (no el pedido),
+      ya calculado y encadenado fuera (plano congelado o cadena), como {(v, cosecha): tallos}.
+    - PEDIDOS firmes futuros: enraiz = semana_pedido + 1, luego siembra y cosecha por fenologia.
+      Solo se reservan los de enraizamiento ESTRICTAMENTE posterior a la planificada.
+
+    Devuelve (libro, meta) con meta = {ejec_tallos, ped_fut_tallos, sup_tallos}.
+    """
+    plan_norm = _norm_sem_libro(semana_enraiz_plan)
+    plan_ref = int(plan_norm) if plan_norm.isdigit() else None
+    fenologia_map = fenologia_map or {}
+
+    def _sc(v):
+        info = fenologia_map.get(v)
+        return int(info['sc']) if info and info.get('sc') else semanas_cosecha_default
+
+    def _aprov(v):
+        info = fenologia_map.get(v)
+        a = float(info['aprov']) if info and info.get('aprov') else 0.0
+        return a if a > 0 else aprov_default
+
+    ejec_tallos: dict = {}
+    ped_tallos: dict = {}
+
+    # --- Ejecutado real por cosecha (solo semanas cerradas y cargadas) ---
+    reales_por_sem: dict = {}
+    for r in (ejec_rows or []):
+        se = _norm_sem_libro(r.get('semana_enraizamiento'))
+        if se.isdigit():
+            reales_por_sem[se] = reales_por_sem.get(se, 0) + int(r.get('esquejes_reales') or 0)
+
+    for r in (ejec_rows or []):
+        se = _norm_sem_libro(r.get('semana_enraizamiento'))
+        if not se.isdigit():
+            continue
+        if plan_ref is not None and int(se) >= plan_ref:
+            continue  # solo semanas cerradas
+        if reales_por_sem.get(se, 0) <= 0:
+            continue  # semana NO cargada (sin filas con reales) -> va por programa supuesto
+        v = str(r.get('variedad', '')).strip().lower()
+        if not v:
+            continue
+        esq = int(r.get('esquejes_reales') or 0)  # en semana cargada, real 0 es 0 de verdad
+        if esq <= 0:
+            continue
+        ss = _norm_sem_libro(r.get('semana_siembra_proyectada'))
+        if not ss.isdigit():
+            ss = sumar_semanas_iso(se, SEMANAS_ENRAIZAMIENTO)
+        cos = _norm_sem_libro(sumar_semanas_iso(ss, _sc(v)))
+        ejec_tallos[(v, cos)] = ejec_tallos.get((v, cos), 0.0) + esq * _aprov(v)
+
+    # --- Pedidos firmes futuros por cosecha (fenologia por variedad) ---
+    for r in (pedidos_rows or []):
+        sp = _norm_sem_libro(r.get('semana_pedido'))
+        if not sp.isdigit():
+            continue
+        enraiz_ped = _norm_sem_libro(sumar_semanas_iso(sp, 1))
+        if not enraiz_ped.isdigit():
+            continue
+        if plan_ref is not None and int(enraiz_ped) <= plan_ref:
+            continue  # no reservar la semana en curso ni anteriores
+        v = str(r.get('variedad', '')).strip().lower()
+        if not v:
+            continue
+        esq = float(r.get('esquejes') or 0.0)
+        if esq <= 0:
+            continue
+        ss = sumar_semanas_iso(enraiz_ped, SEMANAS_ENRAIZAMIENTO)
+        cos = _norm_sem_libro(sumar_semanas_iso(ss, _sc(v)))
+        ped_tallos[(v, cos)] = ped_tallos.get((v, cos), 0.0) + esq * _aprov(v)
+
+    # --- Programa supuesto de semanas intermedias (ya en tallos, por cosecha) ---
+    sup_tallos: dict = {}
+    for k, val in (programa_supuesto or {}).items():
+        v = str(k[0]).strip().lower()
+        cos = _norm_sem_libro(k[1])
+        sup_tallos[(v, cos)] = sup_tallos.get((v, cos), 0.0) + float(val or 0.0)
+
+    # --- Libro: plan sin cubrir (tallos) ---
+    libro: dict = {}
+    claves = set(plan_comercial_map) | set(ejec_tallos) | set(ped_tallos) | set(sup_tallos)
+    for k in claves:
+        plan = float(plan_comercial_map.get(k, 0) or 0)
+        cubierto = ejec_tallos.get(k, 0.0) + ped_tallos.get(k, 0.0) + sup_tallos.get(k, 0.0)
+        libro[k] = max(0.0, plan - cubierto)
+
+    return libro, {
+        "ejec_tallos": ejec_tallos,
+        "ped_fut_tallos": ped_tallos,
+        "sup_tallos": sup_tallos,
+    }
 
 
 def calcular_semana_siembra_desde_enraizamiento(sem_enraizamiento_str: str) -> str:

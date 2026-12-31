@@ -334,7 +334,7 @@ def generar_pdf_plano_enraizamiento(res_plano: dict, generado_por: str = "") -> 
             Paragraph("<b>TOTAL GENERAL</b>", tc_bold),
             Paragraph("", tc_center),
             Paragraph("", tc_center),
-            Paragraph(f"<b>{len(df_det)} Variedades ({tot_cam_det} camas)</b>", tc_bold),
+            Paragraph(f"<b>{len(df_det)} partidas · {df_det['Variedad'].nunique()} variedades ({tot_cam_det} camas)</b>", tc_bold),
             Paragraph("-", tc_center),
             Paragraph(f"<b>{tot_esq_det:,d}</b>", tc_center_bold),
             Paragraph(f"<b>{tot_ban_det:,d}</b>", tc_center_bold),

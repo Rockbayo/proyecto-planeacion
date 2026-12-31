@@ -131,23 +131,53 @@ def _sincronizar_ejecucion_desde_plano(df_ejec: pd.DataFrame, plano: dict, cap_c
     """Sincroniza Esquejes_Programados en ejecución con el plano operativo vigente (SSOT)."""
     if not isinstance(df_ejec, pd.DataFrame) or df_ejec.empty or cap_cama <= 0 or "Esquejes_Programados" not in df_ejec.columns:
         return df_ejec
-    from app.services.enraizamiento_service import modular_esquejes_cama_completa
+    from app.services.enraizamiento_service import modular_esquejes_cama_completa, normalizar_codigo_semana
     umbral_min = cap_cama // 2
     df_out = df_ejec.copy()
     det = plano.get("df_plano_detallado") if isinstance(plano, dict) else None
     if isinstance(det, pd.DataFrame):
-        plano_esq_map = {str(r["Variedad"]).strip().lower(): int(round(float(r["Esquejes"] or 0))) for _, r in det.iterrows()}
+        det_rows = [dict(r) for _, r in det.iterrows()]
     elif isinstance(det, list):
-        plano_esq_map = {str(r.get("Variedad") or "").strip().lower(): int(round(float(r.get("Esquejes") or 0))) for r in det}
+        det_rows = [dict(r) for r in det]
     else:
-        plano_esq_map = {}
-    df_out["Esquejes_Programados"] = df_out.apply(
-        lambda r: plano_esq_map.get(
-            str(r.get("Variedad") or "").strip().lower(),
-            modular_esquejes_cama_completa(int(round(float(r.get("Esquejes_Programados") or 0))), cap_cama, min_camas=1 if float(r.get("Esquejes_Programados") or 0) >= umbral_min else 0),
-        ),
-        axis=1,
-    )
+        det_rows = []
+
+    def _nv(x):
+        return str(x or "").strip().lower()
+
+    def _ns(x):
+        return normalizar_codigo_semana(str(x or "").strip())
+
+    # Mapas por partida, con llave cada vez más fina para no fundir partidas de la misma variedad:
+    # (variedad+siembra+dia+bloque) -> (variedad+siembra) -> (variedad). Las dos primeras SUMAN
+    # (una misma llave puede repetirse si hay varias filas idénticas); la de variedad sola NO se usa
+    # para sobrescribir (solo como respaldo informativo), porque funde sublotes distintos.
+    # Un lote cancelado o en revisión por falta de cama tiene Esquejes=0 en el plano y NO debe
+    # arrastrar el programado anterior: por eso 0 también es un valor válido del mapa.
+    map_full, map_vs = {}, {}
+    for r in det_rows:
+        v = _nv(r.get("Variedad"))
+        s = _ns(r.get("Semana_Siembra"))
+        dia = str(r.get("Dia_Programado") or r.get("Dia_Clavado") or "").strip().lower()
+        blq = str(r.get("Bloque_Destino") or "").strip().lower()
+        esq = int(round(float(r.get("Esquejes") or 0)))
+        map_full[(v, s, dia, blq)] = map_full.get((v, s, dia, blq), 0) + esq
+        map_vs[(v, s)] = map_vs.get((v, s), 0) + esq
+
+    def _resolver(r):
+        v = _nv(r.get("Variedad"))
+        s = _ns(r.get("Semana_Siembra_Proyectada") or r.get("Semana_Siembra"))
+        dia = str(r.get("Dia_Clavado") or r.get("Dia_Programado") or "").strip().lower()
+        blq = str(r.get("Bloque_Destino") or "").strip().lower()
+        if (v, s, dia, blq) in map_full:
+            return map_full[(v, s, dia, blq)]
+        if (v, s) in map_vs:
+            return map_vs[(v, s)]
+        # Sin partida correspondiente en el plano: conservar su programado modulado.
+        base = int(round(float(r.get("Esquejes_Programados") or 0)))
+        return modular_esquejes_cama_completa(base, cap_cama, min_camas=1 if base >= umbral_min else 0)
+
+    df_out["Esquejes_Programados"] = df_out.apply(_resolver, axis=1)
     return df_out
 
 

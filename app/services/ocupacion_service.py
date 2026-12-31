@@ -424,7 +424,19 @@ def clasificar_temporada_oficial_sop(sem_int: int, saved_seasons: list = None) -
 
     return "Every Day"
 
-def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tuple:
+def semana_corte_siembras_vivas(db: Session, _siembras_vivas=None) -> str:
+    """Semana ISO ('YYYYWW') de corte de las SIEMBRAS VIVAS: la última cargada en producción.
+
+    Es la frontera entre lo que ya está en vivas y lo que todavía no: una siembra con semana > este
+    corte aún no se ha cargado como viva (aunque su fecha ya haya pasado), así que debe seguir
+    ocupando cama por lo clavado. Única fuente para no duplicar; la usa tanto la ocupación como la
+    cadena del plano. La comparación 'YYYYWW' por texto es cronológica (año + semana con cero)."""
+    if _siembras_vivas is None:
+        _siembras_vivas = db.query(Siembra).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
+    return max([isocalendar_to_string(s.fecha_siembra) for s in _siembras_vivas] or ['202641'])
+
+
+def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None, excluir_semana_enraizamiento=None, reemplazo_siembra=None, excluir_todo_pedido=False) -> tuple:
     """
     Calcula la curva dinámica de ocupación semana a semana para las 52 semanas.
     Cruza el pedido real de material vegetal (SQLite pedidos_consolidados) contra la capacidad física
@@ -451,7 +463,7 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
 
     # Rastrear permanencia en cama del inventario vivo
     siembras_vivas = db.query(Siembra).options(joinedload(Siembra.variedad), joinedload(Siembra.ubicacion)).filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all()
-    sem_corte_bd = max([isocalendar_to_string(s.fecha_siembra) for s in siembras_vivas] or ['202641'])
+    sem_corte_bd = semana_corte_siembras_vivas(db, _siembras_vivas=siembras_vivas)
     ocupacion_matrix = {
         s: {
             'camas_vivas': 0,
@@ -593,17 +605,36 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
             cap_b = CAPACIDAD_BLOQUES.get(b, 8.0 if b == '07' else 240.0)
             ocupacion_matrix[s]['por_bloque_vivas'][b] = min(cap_b, float(len(camas_vivas_por_sem_por_bloque[s][b])))
 
-    # 3. Cruzar con el Plan Detallado Aprobado (SQLite plan_aprobado_detallado por semana y variedad)
+    # 3. Cruzar con el Plan Detallado Aprobado (SQLite plan_aprobado_detallado por semana y variedad).
+    # Se trae también semana_enraizamiento para poder excluir por la SEMANA DE ENRAIZAMIENTO que se
+    # está planificando (su pedido propio), sin borrar pedidos de otras semanas que compartan la
+    # misma semana de siembra.
     siembras_var_sem = []
-    try:
-        from sqlalchemy import text
-        rows_det = db.execute(text("SELECT semana_siembra, variedad, sum(camas) FROM plan_aprobado_detallado GROUP BY semana_siembra, variedad")).fetchall()
-        if rows_det:
-            siembras_var_sem = [(str(r[0]), str(r[1] or ""), float(r[2] or 0.0)) for r in rows_det]
-    except Exception as exc_det_occ:
-        logger.warning(f"Aviso consultando plan_aprobado_detallado en ocupacion_52w: {exc_det_occ}")
+    _excl_enraiz = {str(x).strip().replace("S", "") for x in (excluir_semana_enraizamiento or [])}
+    if not excluir_todo_pedido:
+        try:
+            from sqlalchemy import text
+            rows_det = db.execute(text(
+                "SELECT semana_siembra, variedad, semana_enraizamiento, camas FROM plan_aprobado_detallado"
+            )).fetchall()
+            if rows_det:
+                _agg_sv = {}
+                for r in rows_det:
+                    _sie = str(r[0] or "").strip()
+                    _var = str(r[1] or "")
+                    _enr = str(r[2] or "").strip().replace("S", "")
+                    _cam = float(r[3] or 0.0)
+                    if _excl_enraiz and _enr in _excl_enraiz:
+                        continue  # pedido propio de una semana de enraizamiento planificada: se excluye
+                    _agg_sv[(_sie, _var)] = _agg_sv.get((_sie, _var), 0.0) + _cam
+                siembras_var_sem = [(k[0], k[1], v) for k, v in _agg_sv.items()]
+        except Exception as exc_det_occ:
+            logger.warning(f"Aviso consultando plan_aprobado_detallado en ocupacion_52w: {exc_det_occ}")
+    # excluir_todo_pedido=True: no se cuenta NINGÚN pedido del plan (prioridad cronológica). La
+    # ocupación queda = camas vivas + reemplazo_siembra (clavado real + programa de la cadena); los
+    # pedidos posteriores a la semana planificada no bloquean (se informan aparte, no recortan).
 
-    if not siembras_var_sem:
+    if not siembras_var_sem and not excluir_todo_pedido:
         from app.services.mva_service import generar_plan_mva
         try:
             df_mrp = generar_plan_mva(filepath=None, week_is="Pedido", db=db)
@@ -630,6 +661,20 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None) -> tupl
                     siembras_var_sem = [(str(r['Semana_Siembra']), "", float(r['Camas_Req'])) for _, r in g.iterrows()]
         except Exception:
             pass
+
+    # #3 (cadena): sustituir el PEDIDO por el PROGRAMA supuesto (o por lo realmente clavado en semanas
+    # ejecutadas) en las semanas de siembra de la cadena. El pedido de esas semanas ya se excluyó por
+    # semana de enraizamiento (arriba); aquí se reinyectan sus camas reales por semana de siembra.
+    if reemplazo_siembra:
+        for _rs in reemplazo_siembra:
+            try:
+                _s = str(_rs[0]).strip().replace("S", "")
+                _v = str(_rs[1] or "").strip()
+                _c = float(_rs[2] or 0.0)
+                if _s and _c > 0:
+                    siembras_var_sem.append((_s, _v, _c))
+            except Exception:
+                continue
 
     if siembras_var_sem:
         for s_str, var_name, camas_req in sorted(siembras_var_sem, key=lambda x: (x[0], x[1])):
@@ -908,17 +953,22 @@ def consultar_camas_disponibles_campo(semana_siembra: str, db: Session = None, r
 
     info = (sede_cache or {}).get(sem_str)
     if info:
+        # Usar la capacidad EFECTIVA de la semana (la de calcular_ocupacion_semanal_52w, que aplica
+        # los eventos_capacidad_sede), no el techo de config. Así las tres funciones de camas
+        # coinciden y no aparecen camas libres falsas tras una baja/alta de capacidad.
         c_ocup = info['camas_ocupadas']
-        c_lib = max(0.0, round(techo_camas - c_ocup, 1))
-        pct = round((c_ocup / techo_camas) * 100.0, 1)
+        c_lib = max(0.0, round(float(info['camas_libres']), 1))
+        pct = float(info['ocupacion_pct'])
+        techo_efectivo = round(c_ocup * 100.0 / pct, 1) if pct > 0 else round(c_ocup + c_lib, 1)
     else:
         c_ocup = 0.0
         c_lib = float(techo_camas)
         pct = 0.0
+        techo_efectivo = float(techo_camas)
 
     return {
         "semana": sem_str,
-        "capacidad_techo": float(techo_camas),
+        "capacidad_techo": float(techo_efectivo),
         "camas_ocupadas": float(c_ocup),
         "camas_libres": float(c_lib),
         "porcentaje_ocupacion": float(pct),
@@ -927,6 +977,50 @@ def consultar_camas_disponibles_campo(semana_siembra: str, db: Session = None, r
     }
 
 
+
+
+def consultar_camas_libres_netas(semanas_enraizamiento_planificadas, db: Session = None, reemplazo_siembra=None, excluir_todo_pedido=False) -> dict:
+    """
+    #3 (SOP-LOGIC-07a): disponibilidad NETA de camas por semana, recalculando la ocupación SIN el
+    pedido propio de las SEMANAS DE ENRAIZAMIENTO que se están planificando (la propia y, en la
+    cadena, las intermedias), y reinyectando por `reemplazo_siembra` lo que realmente ocuparán esas
+    semanas (programa supuesto, o lo clavado real en semanas ejecutadas).
+
+    Se excluye por semana de enraizamiento, no de siembra, para no borrar pedidos de OTRAS semanas
+    de enraizamiento que compartan la misma semana de siembra (p. ej. el adelanto ±1 que cae en una
+    siembra de una semana ya ejecutada).
+
+    Devuelve {semana_YYYYWW: camas_libres_netas} para TODAS las semanas calculadas. No usa ni
+    escribe el caché de disponibilidad (`_CACHE_OCUPACION_DICT`), que refleja el escenario CON el
+    pedido propio.
+    """
+    from app.core.database import SessionLocal
+    close_db = False
+    if db is None:
+        db = SessionLocal()
+        close_db = True
+    _s_cfg = get_config(db).get_sede()
+    _s_corte = int(getattr(_s_cfg, "semana_corte_reduccion", SEMANA_CORTE_REDUCCION_AREA) or SEMANA_CORTE_REDUCCION_AREA)
+    _s_cam_act = float(getattr(_s_cfg, "camas_comerciales_actual", CAMAS_COMERCIALES_TOTALES) or CAMAS_COMERCIALES_TOTALES)
+    _s_cam_red = float(getattr(_s_cfg, "camas_comerciales_reducida", _s_cam_act) or _s_cam_act)
+
+    excl = {str(x).strip().replace("S", "") for x in (semanas_enraizamiento_planificadas or [])}
+    netas = {}
+    try:
+        df_sem, _ = calcular_ocupacion_semanal_52w(db, excluir_semana_enraizamiento=excl, reemplazo_siembra=reemplazo_siembra, excluir_todo_pedido=excluir_todo_pedido)
+        if not df_sem.empty:
+            for _, r in df_sem.iterrows():
+                sem = str(r['Semana']).strip()
+                # 'Camas_Libres' ya usa el techo efectivo de la semana (_capacidad_efectiva_semana,
+                # que SÍ aplica los eventos de capacidad), así que respeta bajas/altas por semana. No
+                # recalcular con camas_comerciales_actual/reducida, que ignora los eventos.
+                netas[sem] = float(r['Camas_Libres'])
+    except Exception as e:
+        logger.error(f"Error consultando camas libres netas: {e}")
+    finally:
+        if close_db and db:
+            db.close()
+    return netas
 
 
 def obtener_dimensiones_camas_bloques(db: Session = None, base_area: str = "productiva", densidad_pl_m2: float = 87.1, pct_buffer: float = 5.0) -> dict:

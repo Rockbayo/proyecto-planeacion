@@ -34,6 +34,8 @@ from app.services.enraizamiento.helpers import (  # noqa: F401
     obtener_catalogo_variedades_enraizamiento,
     obtener_tolerancia_sobrecupo_sop,
     prog_plano_por_variedad,
+    construir_libro_plan_sin_cubrir,
+    construir_fenologia_map,
     restar_semanas_iso,
     sumar_semanas_iso,
 )
