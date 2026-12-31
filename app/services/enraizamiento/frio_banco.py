@@ -47,8 +47,13 @@ def lunes_de_semana(sem: str) -> date:
     return date.fromisocalendar(y, w, 1)  # ISO weekday 1 = lunes
 
 
-def _es_operativo(d: date) -> bool:
-    return d.isoweekday() <= 6  # lunes(1) a sábado(6); domingo(7) no es operativo
+def _es_operativo(d: date, festivos: Optional[set] = None) -> bool:
+    # lunes(1) a sábado(6); domingo(7) y festivos no son operativos.
+    if d.isoweekday() > 6:
+        return False
+    if festivos and d.isoformat() in festivos:
+        return False
+    return True
 
 
 def dias_frio(jueves_llegada: date, clavado: date) -> int:
@@ -59,22 +64,24 @@ def dias_banco(clavado: date, siembra: date) -> int:
     return (siembra - clavado).days
 
 
-def clavados_candidatos(jueves_llegada: date, ref: Optional[date] = None) -> list:
-    """Días de clavado posibles: operativos (lun-sáb) con frío entre 4 (lunes siguiente a la llegada)
-    y 14, que no sean fecha pasada frente a la referencia inyectada."""
+def clavados_candidatos(jueves_llegada: date, ref: Optional[date] = None,
+                        festivos: Optional[set] = None) -> list:
+    """Días de clavado posibles: operativos (lun-sáb, sin festivos) con frío entre 4 (lunes siguiente a la
+    llegada) y 14, que no sean fecha pasada frente a la referencia inyectada. festivos: set de 'YYYY-MM-DD'."""
     ref = ref or date.today()
     out = []
     for k in range(FRIO_MIN_DIAS, FRIO_MAX_DIAS + 1):
         d = jueves_llegada + timedelta(days=k)
-        if _es_operativo(d) and d >= ref:
+        if _es_operativo(d, festivos) and d >= ref:
             out.append(d)
     return out
 
 
-def clavados_viables(jueves_llegada: date, siembra: date, ref: Optional[date] = None) -> list:
+def clavados_viables(jueves_llegada: date, siembra: date, ref: Optional[date] = None,
+                     festivos: Optional[set] = None) -> list:
     """Clavados candidatos cuyo banco cae en 18..25 para esa siembra. Lista de (clavado, frio, banco)."""
     out = []
-    for clav in clavados_candidatos(jueves_llegada, ref):
+    for clav in clavados_candidatos(jueves_llegada, ref, festivos):
         banco = dias_banco(clav, siembra)
         if BANCO_MIN_DIAS <= banco <= BANCO_MAX_DIAS:
             out.append((clav, dias_frio(jueves_llegada, clav), banco))

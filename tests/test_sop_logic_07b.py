@@ -159,34 +159,68 @@ def test_contraejemplo_auditoria_clavado_semana_siguiente():
 
 def test_nivelar_elige_par_que_reparte_el_banco():
     # Base cubre [10,22); A puede quedarse ahí o irse a un par que no solapa a la base. El constructivo la
-    # pone donde deja el menor pico de banco → la aleja, el pico queda en 100k.
-    base = {"esquejes": 100_000, "pares": [(date(2027, 1, 10), date(2027, 1, 22))]}
-    a = {"esquejes": 50_000,
-         "pares": [(date(2027, 1, 10), date(2027, 1, 22)),    # solapa la base (pico 150k)
-                   (date(2027, 1, 25), date(2027, 2, 12))]}   # fuera del pico (pico 50k)
-    r = nb.nivelar_clavado([base, a], tope_clavado_dia=115_000)
-    assert r["carga_maxima"][1] == 100_000     # no se solapan: pico 100k
-    assert r["asignaciones"][1] == 1           # A tomó el par que reparte
-    assert r["max_clavado_dia"] == 100_000
-    assert r["max_siembra_dia"] == 100_000
+    # pone donde deja el menor pico de banco → la aleja en UN solo tramo; el pico queda en 104.000.
+    base = {"esquejes": 104_000, "pares": [(date(2027, 1, 10), date(2027, 1, 22))]}   # 20 camas
+    a = {"esquejes": 52_000,                                                           # 10 camas
+         "pares": [(date(2027, 1, 10), date(2027, 1, 22)),     # solapa la base
+                   (date(2027, 1, 25), date(2027, 2, 12))]}    # fuera del pico
+    r = nb.nivelar_clavado([base, a], tope_clavado_dia=200_000)
+    assert r["carga_maxima"][1] == 104_000     # no se solapan: pico 104k
+    assert r["asignaciones"][1] == [(date(2027, 1, 25), date(2027, 2, 12), 52_000)]  # un tramo que reparte
+    assert r["max_clavado_dia"] == 104_000
+    assert r["max_siembra_dia"] == 104_000
 
 
-def test_tope_por_dia_fuerza_solape_y_deja_aviso():
-    # base y A se separan; pero B solo tiene un par que clava el 25-ene, donde A ya dejó 100k: no cabe bajo
-    # el tope de 115k y no tiene alternativa, así que se solapa con A y queda el aviso rojo.
-    base = {"esquejes": 100_000, "pares": [(date(2027, 1, 1), date(2027, 1, 22))]}
-    a = {"esquejes": 100_000, "pares": [(date(2027, 1, 1), date(2027, 1, 22)),     # solapa la base
-                                         (date(2027, 1, 25), date(2027, 2, 15))]}  # se va al 25-ene
-    b = {"esquejes": 100_000, "pares": [(date(2027, 1, 25), date(2027, 2, 16))]}   # forzado al 25-ene
-    sched = [{"desde": "S202601", "normal": 120_000, "maximo": 150_000, "adicional": 0}]
-    r = nb.nivelar_clavado([base, a, b], cap_schedule=sched, tope_clavado_dia=115_000)
-    assert r["carga_maxima"][1] == 200_000     # A+B se solapan: B no tenía otra opción
-    assert any(av["nivel"] == nb.ROJO for av in r["avisos"])
+def test_partir_en_camas_cuando_el_tope_obliga():
+    # 3 camas (15.600) y tope de 1 cama/día: se reparten en 3 tramos de 5.200 en pares disjuntos.
+    p = {"esquejes": 15_600, "pares": [(date(2027, 1, 4), date(2027, 1, 25)),
+                                       (date(2027, 2, 1), date(2027, 2, 22)),
+                                       (date(2027, 3, 1), date(2027, 3, 22))]}
+    r = nb.nivelar_clavado([p], tope_clavado_dia=5_200, tope_siembra_dia=5_200)
+    assert len(r["asignaciones"][0]) == 3                 # tres tramos
+    assert all(esq == 5_200 for _, _, esq in r["asignaciones"][0])
+    assert r["max_clavado_dia"] == 5_200 and r["max_siembra_dia"] == 5_200
+    assert sum(esq for _, _, esq in r["asignaciones"][0]) == 15_600  # la suma no cambia
+
+
+def test_no_parte_si_cabe_en_un_par():
+    # 3 camas con tope holgado → un solo tramo (pocos tramos).
+    p = {"esquejes": 15_600, "pares": [(date(2027, 1, 4), date(2027, 1, 25)),
+                                       (date(2027, 2, 1), date(2027, 2, 22))]}
+    r = nb.nivelar_clavado([p], tope_clavado_dia=100_000)
+    assert len(r["asignaciones"][0]) == 1
+
+
+def test_partible_false_un_solo_tramo():
+    # Ya clavado (no partible): un solo tramo aunque supere el tope.
+    p = {"esquejes": 15_600, "partible": False, "pares": [(date(2027, 1, 4), date(2027, 1, 25))]}
+    r = nb.nivelar_clavado([p], tope_clavado_dia=5_200)
+    assert r["asignaciones"][0] == [(date(2027, 1, 4), date(2027, 1, 25), 15_600)]
+
+
+def test_seed_ocupacion_comprometida_suma_y_avisa():
+    # Ocupación ya comprometida de 1.490.000 el 20-ene; una partida de 52.000 la empuja a amarillo.
+    seed = {date(2027, 1, 20): 1_490_000}
+    cap = [{"desde": "S202601", "normal": 1_493_000, "maximo": 1_560_000, "adicional": 0}]
+    p = {"esquejes": 52_000, "pares": [(date(2027, 1, 15), date(2027, 2, 5))]}  # cubre el 20-ene
+    r = nb.nivelar_clavado([p], cap_schedule=cap, seed_occ=seed)
+    assert r["carga_maxima"][1] == 1_542_000                      # 1.490.000 + 52.000
+    assert any(av["nivel"] == nb.AMARILLO and av["fecha"] == date(2027, 1, 20) for av in r["avisos"])
 
 
 def test_carga_clavado_y_siembra_por_dia():
-    p1 = {"esquejes": 60_000, "pares": [(date(2027, 1, 10), date(2027, 1, 31))]}
-    p2 = {"esquejes": 40_000, "pares": [(date(2027, 1, 10), date(2027, 2, 1))]}
-    clav, siem = nb.cargas_clavado_siembra([p1, p2], [0, 0])
+    asign = [[(date(2027, 1, 10), date(2027, 1, 31), 60_000)],
+             [(date(2027, 1, 10), date(2027, 2, 1), 40_000)]]
+    clav, siem = nb.cargas_clavado_siembra(asign)
     assert clav[date(2027, 1, 10)] == 100_000           # ambos clavan el 10-ene
     assert siem[date(2027, 1, 31)] == 60_000 and siem[date(2027, 2, 1)] == 40_000
+
+
+def test_clavados_candidatos_excluye_festivos():
+    # Festivo en un día que sería candidato de clavado: no debe aparecer.
+    j = fb.jueves_llegada_normal("S202701")   # jueves de llegada
+    sin_fest = fb.clavados_candidatos(j, date(2026, 12, 1))
+    # tomar un candidato y marcarlo festivo
+    objetivo = sin_fest[len(sin_fest) // 2]
+    con_fest = fb.clavados_candidatos(j, date(2026, 12, 1), festivos={objetivo.isoformat()})
+    assert objetivo in sin_fest and objetivo not in con_fest
