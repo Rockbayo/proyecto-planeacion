@@ -277,8 +277,19 @@ def get_enraizamiento_plano(
     tot_inv_bajas = _sum_col(df_inv, "Bajas_Descartes")
     tot_inv_disp = _sum_col(df_inv, "Total_Disponible") if (isinstance(df_inv, pd.DataFrame) and "Total_Disponible" in df_inv.columns) else (tot_inv_cf + tot_inv_rec - tot_inv_bajas)
     base_req = tot_esq if tot_esq > 0 else tot_inv_req
-    tot_inv_saldo = tot_inv_disp - base_req
-    cob_inv_pct = round((tot_inv_disp / base_req * 100.0), 1) if base_req > 0 else 100.0
+    # ENR-SALDO-01: base del Saldo Disponible segun estado de la semana (la API la rotula; el frontend no la deduce).
+    #  - Semana NO aprobada: base = plan de la semana (demanda del plano maestro). Rotulo "vs. plan de la semana".
+    #  - Semana aprobada: base = programado aprobado (sin cambiar un numero). Rotulo "vs. programa aprobado".
+    plan_sem = int(round(float(kpis_p.get("total_esquejes_plan", 0) or 0)))
+    tot_ped = int(round(float(kpis_p.get("total_esquejes_pedido", 0) or 0)))
+    if aprobado:
+        saldo_base = base_req
+        saldo_base_nombre = "programa aprobado"
+    else:
+        saldo_base = plan_sem if plan_sem > 0 else base_req
+        saldo_base_nombre = "plan de la semana"
+    tot_inv_saldo = tot_inv_disp - saldo_base
+    cob_inv_pct = round((tot_inv_disp / saldo_base * 100.0), 1) if saldo_base > 0 else 100.0
 
     tot_req_ej = base_req
     tot_ban_prog = tot_ban
@@ -299,6 +310,42 @@ def get_enraizamiento_plano(
         "camas_fisicas": int(round(sum(float(r.get("Camas_Fisicas") or r.get("Camas_Campo") or 0) for r in det_rows))),
         "tallos": sum(int(round(float(r.get("Tallos_Esperados") or 0))) for r in det_rows),
     }
+
+    # ENR-SALDO-01 (d): la columna PROG. PLANO toma la MISMA fuente que el KPI de programa
+    # (el plano corregido por variedad). Solo se enriquecen las filas "sin calcular"
+    # (requeridos=0, efectivos=0, disponible>0) de una semana NO aprobada; el resto queda igual.
+    # Cuando el plano deja un lote en 0 por techo S&OP, se arrastra el motivo para mostrarlo.
+    if isinstance(df_inv, pd.DataFrame) and not df_inv.empty and not aprobado:
+        mapa_plano = {}
+        for rr in det_rows:
+            if rr.get("Es_Extemporaneo"):
+                continue
+            vk = str(rr.get("Variedad") or "").strip().lower()
+            if vk:
+                mapa_plano[vk] = (
+                    int(round(float(rr.get("Esquejes") or 0))),
+                    str(rr.get("Decision_SOP") or ""),
+                )
+
+        def _enriquecer_prog_plano(row):
+            def _i(k):
+                try:
+                    v = float(row.get(k) or 0)
+                    return 0 if pd.isna(v) else int(v)
+                except Exception:
+                    return 0
+            req = _i("Esquejes_Requeridos"); efe = _i("Esquejes_Efectivos_Clavar"); disp = _i("Total_Disponible")
+            vk = str(row.get("Variedad") or "").strip().lower()
+            motivo = ""
+            if req == 0 and efe == 0 and disp > 0 and vk in mapa_plano:
+                corr, dec = mapa_plano[vk]
+                row["Esquejes_Requeridos"] = corr
+                row["Diferencia_Saldo"] = disp - corr
+                motivo = dec if corr == 0 else ""
+            row["Motivo_Plano"] = motivo
+            return row
+
+        df_inv = df_inv.apply(_enriquecer_prog_plano, axis=1)
 
     saldo_label = "En Balance" if tot_inv_saldo == 0 else ("Superávit" if tot_inv_saldo > 0 else "Faltante")
     saldo_status = "optimal" if tot_inv_saldo >= 0 else "critical"
@@ -359,6 +406,14 @@ def get_enraizamiento_plano(
             "saldo_label": saldo_label,
             "saldo_status": saldo_status,
             "cobertura_pct": cob_inv_pct,
+            # ENR-SALDO-01: base del saldo (valor y nombre) rotulada por la API.
+            "saldo_base": saldo_base,
+            "saldo_base_nombre": saldo_base_nombre,
+            "saldo_base_rotulo": f"vs. {saldo_base_nombre}",
+            "programa_a_clavar": base_req,
+            "plan_semana": plan_sem,
+            "pedido_referencia": tot_ped,
+            "semana_aprobada": bool(aprobado),
         },
         "kpis_tab2": {
             "programa_semanal": base_req,

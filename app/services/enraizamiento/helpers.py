@@ -304,6 +304,43 @@ def calcular_estado_disponibilidad(row: dict | pd.Series) -> str:
         else:
             return f"🔴 Faltante Crítico ({dif:,d})"
 
+def es_inventario_sin_calcular(req_inv, efec_inv, disp_inv, plan_req_lote, comp, reprog, aprobado) -> bool:
+    """
+    ENR-SALDO-01: decide si una fila de inventario es "sin calcular" frente a un "0 decidido".
+
+    Es "sin calcular" (hay que tomar el requerido del plan y calcular los efectivos) SOLO si:
+      - requeridos y efectivos del inventario estan en 0,
+      - hay disponible fisico (>0),
+      - el lote del plan pide algo (>0),
+      - no hay decision de compensacion ni reprogramacion,
+      - y la semana NO esta aprobada.
+
+    Cualquier otro caso es un "0 decidido" (semana aprobada, compensacion/reprog, lote
+    descartado por techo con plan_req=0, o variedad del plan sin stock disp=0) y se respeta.
+    """
+    return (
+        _safe_int(req_inv) == 0
+        and _safe_int(efec_inv) == 0
+        and _safe_int(disp_inv) > 0
+        and _safe_int(plan_req_lote) > 0
+        and _safe_int(comp) == 0
+        and _safe_int(reprog) == 0
+        and not bool(aprobado)
+    )
+
+
+def total_esquejes_plan_maestro(lotes) -> int:
+    """
+    ENR-SALDO-01: suma del plan maestro de la semana (demanda), EXCLUYENDO variedades
+    extemporaneas (Es_Extemporaneo), que no forman parte del plan y no deben sumar.
+    """
+    return sum(
+        _safe_int(l.get('Esquejes_Meta_Plan', 0))
+        for l in (lotes or [])
+        if not l.get('Es_Extemporaneo', False)
+    )
+
+
 def calcular_semana_siembra_desde_enraizamiento(sem_enraizamiento_str: str) -> str:
     """
     Calcula la semana ISO de siembra a campo a partir de la semana de enraizamiento.

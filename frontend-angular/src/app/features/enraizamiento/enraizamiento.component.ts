@@ -38,7 +38,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
           <app-kpi-card label="Programado Plano (esq.)" [value]="fmtInt(planoData()!['kpis_tab1']['programado_plano'])" [delta]="fmtInt(planoData()!['kpis_tab1']['total_bandejas']) + ' band.'" [subtitle]="fmtInt(camasEstandarTab1()) + ' camas (' + fmtInt(planoData()!['constantes']?.['esquejes_por_cama'] || 5200) + ')'" icon="calendar" accent="var(--tp-series-cap)" status="optimal" />
           <app-kpi-card label="Cuarto Frío (esq.)" [value]="fmtInt(planoData()!['kpis_tab1']['cuarto_frio'])" [subtitle]="fmtInt((planoData()!['kpis_tab1']['cuarto_frio'] || 0) / (planoData()!['constantes']?.['esquejes_por_bandeja'] || 112)) + ' band.'" icon="snowflake" accent="var(--tp-series-secondary)" status="optimal" />
           <app-kpi-card label="Recepción Lunes (esq.)" [value]="fmtInt(planoData()!['kpis_tab1']['recepcion_lunes'])" [subtitle]="fmtInt((planoData()!['kpis_tab1']['recepcion_lunes'] || 0) / (planoData()!['constantes']?.['esquejes_por_bandeja'] || 112)) + ' band.'" icon="truck" accent="var(--tp-series-cap)" status="optimal" />
-          <app-kpi-card label="Saldo Disponible (esq.)" [value]="(planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab1']['saldo_disponible'])" [delta]="planoData()!['kpis_tab1']['saldo_label'] || ''" [subtitle]="'Cobertura: ' + fmtInt(planoData()!['kpis_tab1']['cobertura_pct']) + '%'" icon="balance" [accent]="planoData()!['kpis_tab1']['saldo_status'] === 'optimal' ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="planoData()!['kpis_tab1']['saldo_status'] || 'optimal'" />
+          <app-kpi-card label="Saldo Disponible (esq.)" [value]="(planoData()!['kpis_tab1']['saldo_disponible'] >= 0 ? '+ ' : '') + fmtInt(planoData()!['kpis_tab1']['saldo_disponible'])" [delta]="planoData()!['kpis_tab1']['saldo_base_rotulo'] || planoData()!['kpis_tab1']['saldo_label'] || ''" [subtitle]="'Cobertura: ' + fmtInt(planoData()!['kpis_tab1']['cobertura_pct']) + '% · Pedido ref. ' + fmtInt(planoData()!['kpis_tab1']['pedido_referencia'])" icon="balance" [accent]="planoData()!['kpis_tab1']['saldo_status'] === 'optimal' ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="planoData()!['kpis_tab1']['saldo_status'] || 'optimal'" />
         } @else if (tab() === 'plano' && planoData()?.['kpis_tab3']) {
           <app-kpi-card label="Meta Plano (esq.)" [value]="fmtInt(planoData()!['kpis_tab3']['meta_plano'])" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_prog']) + ' band.'" icon="target" accent="var(--tp-series-cap)" status="optimal" />
           <app-kpi-card label="Clavado Real (esq.)" [value]="fmtInt(planoData()!['kpis_tab3']['clavado_real'])" [delta]="fmtInt(planoData()!['kpis_tab3']['bandejas_real']) + ' band.'" [subtitle]="fmtInt(planoData()!['kpis_tab3']['camas_real']) + ' camas eq.'" icon="sprout" [accent]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? 'var(--tp-brand-primary)' : 'var(--tp-state-danger)'" [status]="planoData()!['kpis_tab3']['clavado_real'] > 0 ? 'optimal' : 'critical'" />
@@ -134,6 +134,9 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
             @if (compensacionActiva() > 0) {
               <div class="sop-alert-bar">Compensación Automática Activa: se ajustaron {{ fmtInt(compensacionActiva()) }} esquejes en módulos de camas completas (5.200) respetando Flor y Color.</div>
             }
+            @if (!planoData()?.['kpis_tab1']?.['semana_aprobada'] && (planoData()?.['kpis_tab1']?.['saldo_disponible'] || 0) > 0) {
+              <div class="sop-alert-bar">El saldo se compara con el <strong>plan de la semana</strong> ({{ fmtInt(planoData()!['kpis_tab1']['plan_semana']) }} esq.). El programa a clavar es <strong>{{ fmtInt(planoData()!['kpis_tab1']['programa_a_clavar']) }} esq.</strong> (el plano clava menos que el plan por techo S&amp;OP). El superávit incluye material recibido por anticipado que se consume en las semanas siguientes.</div>
+            }
             <div class="apex-table-wrap scroll-body">
               <table class="apex-table compact-tbl">
                 <thead>
@@ -149,7 +152,12 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                       <td class="apex-meta-cell">{{ r['Flor'] }}</td>
                       <td class="apex-meta-cell">{{ r['Color'] || '-' }}</td>
                       <td><strong>{{ r['Variedad'] }}</strong></td>
-                      <td class="num">{{ fmtInt(r['Esquejes_Requeridos']) }}</td>
+                      <td class="num" [title]="r['Motivo_Plano'] || ''">
+                        {{ fmtInt(r['Esquejes_Requeridos']) }}
+                        @if (!(+r['Esquejes_Requeridos']) && r['Motivo_Plano']) {
+                          <span class="prog-motivo" [title]="r['Motivo_Plano']">🛑</span>
+                        }
+                      </td>
                       @if (invEditMode() && !bloqueoInventarioAnterior()) {
                         <td class="num"><input type="number" class="apex-cell-input num-inp" [class.apex-zero]="!(+r['Stock_Cuarto_Frio'])" [(ngModel)]="r['Stock_Cuarto_Frio']" /></td>
                         <td class="num"><input type="number" class="apex-cell-input num-inp" [class.apex-zero]="!(+r['Esquejes_Recepcion'])" [(ngModel)]="r['Esquejes_Recepcion']" /></td>
@@ -657,6 +665,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
     /* UX-AUDIT-01 (3): encabezados numericos largos a dos lineas para que la tabla quepa a 1440. */
     .compact-tbl thead th.num { white-space: normal; max-width: 70px; line-height: 1.2; vertical-align: bottom; }
     .estado-cell { max-width: 155px; overflow: hidden; text-overflow: ellipsis; }
+    .prog-motivo { margin-left: 4px; font-size: 10px; cursor: help; opacity: 0.85; }
     /* UX-AUDIT-01 (5): OBSERVACIONES acotada con ellipsis; el texto completo se lee por tooltip. */
     .obs-cell { max-width: 140px; min-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .head-tools .apex-toggle { margin-right: 2px; }

@@ -37,6 +37,9 @@ from app.services.enraizamiento.helpers import (
     RENDIMIENTO_APRENDIZAJE,
     TOTAL_HORAS_SEMANA_ESTANDAR,
     calcular_bandejas_redondeadas,
+    calcular_esquejes_efectivos_clavar,
+    es_inventario_sin_calcular,
+    total_esquejes_plan_maestro,
     modular_esquejes_cama_completa,
     obtener_tolerancia_sobrecupo_sop,
     normalizar_codigo_semana,
@@ -775,11 +778,40 @@ def generar_plano_enraizamiento_semanal(
                 if v_low in mapa_inv:
                     r_inv = mapa_inv[v_low]
                     variedades_procesadas.add(v_low)
-                    esq_efect_raw = _safe_int(r_inv.get('Esquejes_Efectivos_Clavar', lote['Esquejes']), lote['Esquejes'])
-                    cap_cama_lote = int(lote.get('Capacidad_Cama_Bloque') or 5200)
-                    esq_efect = modular_esquejes_cama_completa(esq_efect_raw, cap_cama_lote, min_camas=1 if esq_efect_raw >= 2600 else 0)
                     comp = _safe_int(r_inv.get('Compensacion_Volumen', 0))
                     reprog = _safe_int(r_inv.get('Reprogramado_Siguiente_Semana', 0))
+                    cap_cama_lote = int(lote.get('Capacidad_Cama_Bloque') or 5200)
+                    # ENR-SALDO-01: distinguir "inventario sin calcular" de un "0 decidido".
+                    # Si el inventario se cargo (disponible > 0) pero nunca se proceso
+                    # (requeridos=0 y efectivos=0) y la semana NO esta aprobada ni tiene
+                    # decision de compensacion/reprogramacion, los requeridos se toman del
+                    # lote del plan y los efectivos se calculan con la regla estandar.
+                    # Un 0 decidido (semana aprobada, freno, reprog o compensacion) se respeta.
+                    req_inv = _safe_int(r_inv.get('Esquejes_Requeridos', 0))
+                    efec_inv = _safe_int(r_inv.get('Esquejes_Efectivos_Clavar', 0))
+                    disp_inv = _safe_int(r_inv.get('Total_Disponible', 0))
+                    aprob_inv = 'aprobado' in str(r_inv.get('Estado_Aprobacion', '')).lower()
+                    plan_req_lote = _safe_int(lote.get('Esquejes', 0))
+                    sin_calcular = es_inventario_sin_calcular(
+                        req_inv, efec_inv, disp_inv, plan_req_lote, comp, reprog, aprob_inv
+                    )
+                    if sin_calcular:
+                        esq_calc = calcular_esquejes_efectivos_clavar({
+                            'Esquejes_Requeridos': plan_req_lote,
+                            'Compensacion_Volumen': comp,
+                            'Reprogramado_Siguiente_Semana': reprog,
+                            'Total_Disponible': disp_inv,
+                        })
+                        # Cama completa SIEMPRE (multiplo de la capacidad de cama) y nunca por
+                        # encima del material disponible: si no alcanza para una cama entera, 0.
+                        esq_efect = modular_esquejes_cama_completa(
+                            esq_calc, cap_cama_lote, min_camas=1 if esq_calc >= 2600 else 0
+                        )
+                        if disp_inv > 0 and esq_efect > disp_inv:
+                            esq_efect = (disp_inv // cap_cama_lote) * cap_cama_lote
+                    else:
+                        esq_efect_raw = _safe_int(r_inv.get('Esquejes_Efectivos_Clavar', lote['Esquejes']), lote['Esquejes'])
+                        esq_efect = modular_esquejes_cama_completa(esq_efect_raw, cap_cama_lote, min_camas=1 if esq_efect_raw >= 2600 else 0)
 
                     hubo_cambio = (comp != 0) or (reprog != 0) or (esq_efect != lote['Esquejes'])
                     lote['Esquejes_Originales'] = lote['Esquejes']
@@ -1047,7 +1079,9 @@ def generar_plano_enraizamiento_semanal(
         "kpis": {
             "total_esquejes": tot_esq_sem,
             "total_esquejes_pedido": sum(l.get('Esquejes_Pedido', l['Esquejes']) for l in lotes_nivelados),
-            "total_esquejes_plan": sum(l.get('Esquejes_Meta_Plan', l['Esquejes']) for l in lotes_nivelados),
+            # ENR-SALDO-01: el "plan de la semana" es solo la demanda del plano maestro,
+            # EXCLUYENDO extemporaneos (que no fijan Esquejes_Meta_Plan, p.ej. Hertz +5.200).
+            "total_esquejes_plan": total_esquejes_plan_maestro(lotes_nivelados),
             "total_bandejas": res_mano_obra['total_bandejas'],
             "total_camas": round(sum(l['Camas_Campo'] for l in lotes_nivelados), 1),
             "total_camas_plan": round(sum(l.get('Camas_Meta_Plan', l['Camas_Campo']) for l in lotes_nivelados), 1),
