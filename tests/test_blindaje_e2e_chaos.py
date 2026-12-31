@@ -98,6 +98,17 @@ def test_01_multifinca_con_datos_reales_y_comparativo_producto(tmp_path: Path, m
                         estado=EstadoSiembra.EN_PRODUCCION,
                     )
                 )
+                # SOP-CAL-03 (G): el comparativo usa la precisión REAL del datalake (12 sem ISO
+                # cerradas), no el wape_pct de calibración. Se siembra el datalake de cada sede en
+                # la ventana actual: RS1 -> 12% (real=100, est=88), RS2 -> 16% (real=100, est=84).
+                from app.models.models import DatalakeEjecucion as _DL
+                from app.services.calibracion_service import _ultimas_semanas_iso_cerradas as _vent
+                _est = 88.0 if cod == "RS1" else 84.0
+                for _sem in _vent(12)[:4]:
+                    f_db.add(_DL(
+                        semana=str(_sem), flor="Rosa", color="Red", variedad=f"Freedom_{cod}",
+                        real_recepcionado=100.0, estimado_proyectado=_est, balance_pct=0.0, fuente="test",
+                    ))
 
         # Verificar aislamiento respecto a CH
         with db_mod.unit_of_work("CH") as ch_db:
@@ -118,7 +129,8 @@ def test_01_multifinca_con_datos_reales_y_comparativo_producto(tmp_path: Path, m
             assert rosa_prod["sedes_count"] == 2
             assert rosa_prod["total_lotes"] == 2
             assert rosa_prod["total_plantas"] == 2700
-            assert rosa_prod["wape_promedio_pct"] == 13.0
+            # Precisión real por sede: RS1=12.0, RS2=16.0 -> promedio del producto = 14.0
+            assert rosa_prod["wape_promedio_pct"] == 14.0
 
             # Validar todos los módulos clave operando sobre RS1 con datos reales
             for ep in (

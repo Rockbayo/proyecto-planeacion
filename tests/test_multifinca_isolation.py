@@ -495,11 +495,13 @@ def test_cluster_resumen_metricas_normalizadas_y_nulls(tmp_path: Path):
     from app.core.database import Base
     from app.models.config_models import EspecieCultivoConfig
     from app.models.models import (
+        DatalakeEjecucion,
         PresupuestoProduccion,
         RecepcionDiariaPoscosecha,
         SnapshotProyeccionPER4,
         Variedad,
     )
+    from app.services.calibracion_service import _ultimas_semanas_iso_cerradas
     from app.services.plano_poscosecha_service import ensure_plano_poscosecha_tables
 
     eng_ch = create_engine(f"sqlite:///{(tmp_path / 'ch.db').as_posix()}", connect_args={"check_same_thread": False})
@@ -546,6 +548,14 @@ def test_cluster_resumen_metricas_normalizadas_y_nulls(tmp_path: Path):
             ))
             ch_db.add(EspecieCultivoConfig(nombre="Pompón", wape_pct=8.5, activa=True))
             ch_db.add(Variedad(nombre="VAR_A", flor="Pompón", color="Blanco", activo=True))
+            # SOP-CAL-03 (G): el comparativo usa la precisión REAL del datalake (12 sem ISO cerradas),
+            # no el wape_pct de calibración. Se siembra el datalake de CH en la ventana actual con
+            # real=100/est=91.5 -> WAPE 8.5% (coincide con el valor esperado del comparativo).
+            for _sem in _ultimas_semanas_iso_cerradas(12)[:4]:
+                ch_db.add(DatalakeEjecucion(
+                    semana=str(_sem), flor="Pompón", color="Blanco", variedad="VAR_A",
+                    real_recepcionado=100.0, estimado_proyectado=91.5, balance_pct=0.0, fuente="test",
+                ))
             ch_db.add(PresupuestoProduccion(
                 anio=2027, semana_num=202704, semana_iso="S202704",
                 unidades_semana=1000.0,

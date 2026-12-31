@@ -983,6 +983,16 @@ def get_cluster_resumen(refresh: bool = Query(False)):
                 esp_map = {str(e.nombre).strip(): e for e in especies if str(e.nombre or "").strip()}
                 all_flores = sorted(set(esp_map.keys()) | set(lotes_por_flor.keys()))
 
+                # SOP-CAL-03 (G): el comparativo usa la MISMA medida de precisión que M02 (WAPE fuera
+                # de muestra sobre el datalake de ESTA sede, 12 semanas ISO cerradas), no el error de
+                # ajuste de calibración. Global volumétrico; por flor para el detalle. Sin datos
+                # suficientes, no se reporta % (None).
+                from app.services.calibracion_service import calcular_precision_datalake
+                precision_sede = calcular_precision_datalake(db=f_db)
+                prec_suf = bool(precision_sede.get("suficiente"))
+                prec_pf = precision_sede.get("por_flor") or {}
+                prec_g = precision_sede.get("global") or {}
+
                 def _padre_de(fl_nom: str) -> str:
                     e = esp_map.get(fl_nom)
                     ep = str(getattr(e, "especie_padre", "") or "").strip() if e else ""
@@ -994,12 +1004,9 @@ def get_cluster_resumen(refresh: bool = Query(False)):
 
                 cultivos_sede = sorted({_padre_de(fl) for fl in all_flores})
 
-                wapes_esp = [
-                    float(e.wape_pct) for e in especies
-                    if e.wape_pct is not None
-                ]
-                if wapes_esp:
-                    wape_global_pct = round(sum(wapes_esp) / len(wapes_esp), 1)
+                # Precisión global de la sede = WAPE volumétrico del datalake (no promedio simple de flores).
+                if prec_suf and prec_g.get("wape_%") is not None:
+                    wape_global_pct = round(float(prec_g["wape_%"]), 1)
 
                 for fl_nom in all_flores:
                     esp = esp_map.get(fl_nom)
@@ -1012,7 +1019,9 @@ def get_cluster_resumen(refresh: bool = Query(False)):
                     })
                     if fl_nom.lower() != fl_key:
                         p_acc["subtipos"].add(fl_nom)
-                    w_val = round(float(esp.wape_pct), 1) if (esp is not None and esp.wape_pct is not None) else None
+                    # Precisión por flor = WAPE del datalake de la flor (misma medida que M02).
+                    _pf = prec_pf.get(fl_nom) or prec_pf.get(padre_nom)
+                    w_val = round(float(_pf["wape_%"]), 1) if (prec_suf and _pf and _pf.get("wape_%") is not None) else None
                     a_val = round(float(esp.alpha_calibrado), 2) if (esp is not None and esp.alpha_calibrado is not None) else None
 
                     camas_fl = camas_count_por_flor.get(fl_nom, 0)

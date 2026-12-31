@@ -53,13 +53,13 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
           accent="var(--tp-series-secondary)"
           status="optimal" />
         <app-kpi-card
-          label="Precisión Modelo Oficial"
-          [value]="fmtPct(d.calibracion.global['wape_%'] || 0)"
-          [delta]="'Sesgo ' + fmtDec1(d.calibracion.global['bias_%'] || 0) + '%'"
-          [subtitle]="'Peso hist. α=' + d.calibracion.global.alpha + ' · ' + fmtInt(d.recepcion_diaria['total_registros'] || d.recepcion_diaria['registros'] || 0) + ' registros'"
+          label="Precisión Modelo (real, fuera de muestra)"
+          [value]="precisionGlobalTxt()"
+          [delta]="precSuficiente() ? ('Ajuste cal. ' + fmtPct(d.calibracion.global['wape_%'] || 0)) : 'Sin datos suficientes'"
+          [subtitle]="precisionPeriodoTxt()"
           icon="target"
           accent="var(--tp-state-warn)"
-          [status]="d.status_wape || 'optimal'" />
+          [status]="precisionStatus()" />
       </div>
 
       <div class="subtabs-wrap u-mt-8">
@@ -104,10 +104,44 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
       @if (tab() === 'calibracion') {
       <div class="cal-tab-wrap">
+      <div class="apex-card" style="margin-bottom:12px;">
+        <h3 class="card-title">Precisión Real del Modelo (fuera de muestra)</h3>
+        <p class="card-sub">{{ precisionPeriodoTxt() }}</p>
+        <p class="card-sub">WAPE = Σ|real−estimado| / Σ(real) sobre el datalake de las últimas 12 semanas ISO cerradas. No es el error de ajuste de la calibración.</p>
+        @if (!precSuficiente()) {
+          <app-status-badge label="Sin datos suficientes (se requieren 4 o más semanas)" status="warning" />
+        } @else {
+          <div class="apex-table-wrap">
+            <table class="apex-table">
+              <thead>
+                <tr>
+                  <th>Flor</th>
+                  <th class="num">Precisión (WAPE %)</th>
+                  <th class="num">Semanas</th>
+                  <th class="num">Variedades</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of precisionRows(); track row.flor) {
+                  <tr>
+                    <td><strong>{{ row.flor }}</strong></td>
+                    <td class="num tabular-nums"><strong>{{ row.wape !== null && row.wape !== undefined ? fmtPct(row.wape) : 'Sin datos' }}</strong></td>
+                    <td class="num tabular-nums">{{ fmtInt(row.semanas_usadas) }}</td>
+                    <td class="num tabular-nums">{{ fmtInt(row.n_variedades) }}</td>
+                    <td><app-status-badge [label]="row.estado_label" [status]="row.status === 'insufficient' ? 'warning' : row.status" /></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @if (precisionSinRecepTxt()) { <p class="card-sub" style="margin-top:6px;">{{ precisionSinRecepTxt() }}</p> }
+      </div>
       <div class="m02-mid-grid">
         <div class="apex-card">
           <h3 class="card-title">Parámetros Fenológicos y Pesos Vigentes (SQLite)</h3>
-          <p class="card-sub">Configuración activa en gobernanza y ponderación exponencial (α)</p>
+          <p class="card-sub">Configuración activa en gobernanza y ponderación exponencial (α). La columna muestra el <strong>ajuste de calibración</strong> (error sobre los datos usados para elegir los parámetros), no la precisión real.</p>
           <div class="apex-table-wrap">
             <table class="apex-table params-tbl">
               <thead>
@@ -115,7 +149,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
                   <th>Tipo / Ámbito</th>
                   <th class="num">Peso Reciente (<span style="text-transform:none">α</span>)</th>
                   <th class="num">Ciclos</th>
-                  <th class="num">WAPE %</th>
+                  <th class="num">Ajuste cal. %</th>
                   <th class="num">Bias %</th>
                   <th>Estado</th>
                 </tr>
@@ -171,8 +205,8 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
         <app-ibcs-chart-wrapper
           class="stretch-card"
-          [title]="'WAPE Vigente vs Meta S&OP (' + fmtDec1(d.meta_wape_pct) + '%)'"
-          [subtitle]="'Comparativa contra el umbral parametrizado (' + fmtDec1(d.meta_wape_pct) + '%)'"
+          [title]="'Ajuste de calibración vs Meta S&OP (' + fmtDec1(d.meta_wape_pct) + '%)'"
+          [subtitle]="'Error de ajuste por flor contra el umbral parametrizado (' + fmtDec1(d.meta_wape_pct) + '%). La precisión real se muestra arriba.'"
           [options]="wapeChart()"
           [height]="195" />
       </div>
@@ -718,6 +752,31 @@ export class PrecisionCalibracionComponent implements OnInit {
   });
 
   readonly wapeRows = computed(() => this.data()?.wape_tabla || []);
+
+  // SOP-CAL-03 (C/D/E): precisión REAL fuera de muestra (datalake), separada del error de ajuste.
+  readonly precisionReal = computed<any>(() => (this.data() as any)?.precision_real || null);
+  readonly precisionRows = computed<any[]>(() => (this.data() as any)?.precision_tabla || []);
+  readonly precSuficiente = computed(() => !!this.precisionReal()?.suficiente);
+  readonly precisionGlobalTxt = computed(() => {
+    const pr = this.precisionReal();
+    if (!pr || !pr.suficiente) return 'Sin datos suficientes';
+    const w = pr.global?.['wape_%'];
+    return (w === null || w === undefined) ? 'Sin datos suficientes' : this.fmtPct(w);
+  });
+  readonly precisionStatus = computed(() => (this.data() as any)?.status_precision || (this.precSuficiente() ? 'optimal' : 'warning'));
+  readonly precisionPeriodoTxt = computed(() => {
+    const pr = this.precisionReal();
+    if (!pr) return '';
+    const p = pr.periodo || {};
+    const nsem = pr.n_semanas_usadas || 0;
+    const nvar = pr.n_variedades || 0;
+    const fc = pr.fecha_calibracion || '—';
+    return `S${p.desde || '—'}–S${p.hasta || '—'} · ${nsem} sem · ${nvar} var · Cal: ${fc}`;
+  });
+  readonly precisionSinRecepTxt = computed(() => {
+    const sin = this.precisionReal()?.semanas_sin_recepcion || [];
+    return sin.length ? ('Semanas sin recepción excluidas: ' + sin.map((s: string) => 'S' + s).join(', ')) : '';
+  });
 
   readonly wapeChart = computed<EChartsOption>(() => {
     const d = this.data();

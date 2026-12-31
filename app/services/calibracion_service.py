@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timezone
+from typing import Optional
 import pandas as pd
 from sqlalchemy.orm import Session
 
@@ -140,6 +141,138 @@ def cargar_parametros_calibrados(db=None):
         "bias_%": 0.0,
         "origen": "Parametros por Defecto (Manual)"
     }
+
+
+def _ultimas_semanas_iso_cerradas(n: int = 12, hoy=None) -> list[str]:
+    """Devuelve las últimas `n` semanas ISO CERRADAS (anteriores a la semana ISO en curso) como
+    cadenas 'YYYYWW' ordenadas ascendentemente. 'Cerrada' = semana ya terminada (previa a la actual)."""
+    from datetime import date, timedelta
+    hoy = hoy or date.today()
+    iso = hoy.isocalendar()
+    lunes_actual = date.fromisocalendar(iso[0], iso[1], 1)
+    sems = []
+    for i in range(1, n + 1):
+        d = lunes_actual - timedelta(days=7 * i)
+        yy, ww, _ = d.isocalendar()
+        sems.append(f"{yy}{ww:02d}")
+    return sorted(sems)
+
+
+def _fecha_calibracion_real(db=None):
+    """Fecha REAL de la última calibración: el máximo updated_at de especies_cultivo_config y de
+    operacion_gobernanza_config. None si no hay dato (SOP-CAL-03 D: no se muestra el texto fijo)."""
+    from app.models.config_models import EspecieCultivoConfig, OperacionGobernanzaConfig
+    close = False
+    s = db
+    if s is None:
+        from app.core.database import SessionLocal
+        s = SessionLocal()
+        close = True
+    try:
+        fechas = []
+        for row in s.query(EspecieCultivoConfig).all():
+            ua = getattr(row, "updated_at", None)
+            if ua:
+                fechas.append(ua)
+        g = s.query(OperacionGobernanzaConfig).first()
+        if g is not None and getattr(g, "updated_at", None):
+            fechas.append(g.updated_at)
+        if not fechas:
+            return None
+        mx = max(fechas)
+        return mx.strftime("%Y-%m-%d %H:%M") if hasattr(mx, "strftime") else str(mx)
+    except Exception as e:
+        logger.warning(f"No se pudo derivar la fecha real de calibración: {e}")
+        return None
+    finally:
+        if close:
+            s.close()
+
+
+def calcular_precision_datalake(db=None, n_semanas: int = 12, min_semanas: int = 4, hoy=None) -> dict:
+    """SOP-CAL-03 (C/D): precisión REAL (fuera de muestra) de la proyección.
+
+    Medida = sum|real - estimado| / sum(real), sobre datalake_ejecuciones, en las últimas
+    `n_semanas` semanas ISO CERRADAS. Se calcula por flor y a nivel global (sobre el TOTAL de
+    tallos). Las semanas sin recepción (total real <= 0) se excluyen y se informan. Con menos de
+    `min_semanas` semanas usadas, `suficiente` es False y la UI debe mostrar 'Sin datos
+    suficientes' en vez de un % o 'En Rango Óptimo'.
+
+    No es el error de ajuste de la calibración (ese va aparte, rotulado 'Ajuste de calibración').
+    """
+    ventana = _ultimas_semanas_iso_cerradas(n_semanas, hoy=hoy)
+    resultado = {
+        "por_flor": {},
+        "global": {"wape_%": None, "semanas_usadas": 0, "n_variedades": 0, "total_real": 0.0},
+        "periodo": {"desde": ventana[0], "hasta": ventana[-1]},
+        "ventana_semanas": ventana,
+        "semanas_usadas": [],
+        "semanas_sin_recepcion": [],
+        "n_semanas_usadas": 0,
+        "n_variedades": 0,
+        "suficiente": False,
+        "fecha_calibracion": _fecha_calibracion_real(db),
+        "medida": "WAPE fuera de muestra sobre datalake (12 semanas ISO cerradas)",
+    }
+    df = inicializar_o_cargar_datalake(db=db)
+    if not isinstance(df, pd.DataFrame) or df.empty or "Semana" not in df.columns:
+        return resultado
+    d = df.copy()
+    d["Semana"] = d["Semana"].astype(str)
+    d = d[d["Semana"].isin(ventana)]
+    if d.empty:
+        return resultado
+    d["Real_Recepcionado"] = pd.to_numeric(d["Real_Recepcionado"], errors="coerce").fillna(0.0)
+    d["Estimado_Proyectado"] = pd.to_numeric(d["Estimado_Proyectado"], errors="coerce").fillna(0.0)
+
+    # Excluir (e informar) las semanas sin recepción (total real <= 0)
+    real_por_sem = d.groupby("Semana")["Real_Recepcionado"].sum()
+    sems_sin = sorted(real_por_sem[real_por_sem <= 0].index.tolist())
+    d = d[~d["Semana"].isin(sems_sin)]
+    if d.empty:
+        resultado["semanas_sin_recepcion"] = sems_sin
+        return resultado
+
+    def _wape(sub) -> Optional[float]:
+        den = float(sub["Real_Recepcionado"].sum())
+        if den <= 0:
+            return None
+        num = float((sub["Real_Recepcionado"] - sub["Estimado_Proyectado"]).abs().sum())
+        return round(num / den * 100.0, 1)
+
+    def _nvar(sub) -> int:
+        vals = {str(v).strip() for v in sub["Variedad"].tolist() if str(v).strip()}
+        return len(vals)
+
+    por_flor = {}
+    for fl, sub in d.groupby(d["Flor"].astype(str).str.strip()):
+        if not fl or fl.lower() == "nan":
+            continue
+        w = _wape(sub)
+        if w is None:
+            continue
+        por_flor[fl] = {
+            "wape_%": w,
+            "semanas_usadas": int(sub["Semana"].nunique()),
+            "n_variedades": _nvar(sub),
+        }
+
+    sems_usadas = sorted(d["Semana"].unique().tolist())
+    resultado.update({
+        "por_flor": por_flor,
+        "global": {
+            "wape_%": _wape(d),
+            "semanas_usadas": len(sems_usadas),
+            "n_variedades": _nvar(d),
+            "total_real": round(float(d["Real_Recepcionado"].sum()), 1),
+        },
+        "semanas_usadas": sems_usadas,
+        "semanas_sin_recepcion": sems_sin,
+        "n_semanas_usadas": len(sems_usadas),
+        "n_variedades": _nvar(d),
+        "suficiente": len(sems_usadas) >= min_semanas,
+    })
+    return resultado
 
 
 def guardar_parametros_calibrados(resultado: dict, db: Session = None):
@@ -319,7 +452,7 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
 
     # 3. Datos de evaluación de la semana objetivo desde Webflowers
     semana_objetivo = str(df_wf['Semana_Estimada'].iloc[0])
-    cal_vigente = cargar_parametros_calibrados()
+    cal_vigente = cargar_parametros_calibrados(db=db)
 
     def _evaluar_punto(alpha_v: float, n_v: int, items, tot_r_eval: float, tot_r_hold: float, tot_r_train: float, has_hold: bool):
         fc_sim = {}
@@ -580,8 +713,9 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
         "origen": "Calibración Biológica Segmentada por Flor (2,000 Simulaciones)"
     }
 
-    # Guardar en disco para adopción global por todos los módulos
-    guardar_parametros_calibrados(resultado)
+    # SOP-CAL-03 (A): guardado ÚNICO por ejecución, SIEMPRE sobre la sesión recibida (no la BD por
+    # defecto). El router ya NO vuelve a guardar; este es el único punto de persistencia.
+    guardar_parametros_calibrados(resultado, db=db)
 
     # Paso 1B: Integrar ciclos cerrados reconstruidos (48,467 reg.) y candados cohorte (<40% = 0%, >=40% = ±10%, <=91d)
     cohorte_summary = {}
@@ -611,7 +745,13 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
     clima_summary = {}
     try:
         from app.services.clima_service import sincronizar_clima_sede
-        clima_summary = sincronizar_clima_sede(sede_id="CH", db=db)
+        from app.core.database import get_active_sede_id
+        # SOP-CAL-03: clima de la finca EFECTIVA (no fijo a CH). Una finca != CH usa su propia estación;
+        # si no tiene clima propio, sincronizar_clima_sede lo informa en el summary (no se usa CH en silencio).
+        sede_cal = get_active_sede_id()
+        clima_summary = sincronizar_clima_sede(sede_id=sede_cal, db=db)
+        if isinstance(clima_summary, dict):
+            clima_summary.setdefault("sede", sede_cal)
     except Exception as e_clima:
         logger.warning(f"Error sincronizando clima en calibración: {e_clima}")
         clima_summary = {"status": "offline_cache", "error": str(e_clima)}

@@ -1106,9 +1106,11 @@ def _obtener_m02_base(sede_id: str, db: Session) -> dict:
         if hit and (now - hit[0]) < _DASHBOARD_CACHE_TTL_SEC:
             return hit[1]
 
-    from app.services.calibracion_service import inicializar_o_cargar_datalake
+    from app.services.calibracion_service import inicializar_o_cargar_datalake, calcular_precision_datalake
 
     cal = cargar_parametros_calibrados(db=db)
+    # SOP-CAL-03 (C/D): precisión REAL fuera de muestra (datalake, 12 semanas ISO cerradas).
+    precision_real = calcular_precision_datalake(db=db)
     recep = obtener_metricas_recepcion_diaria(db=db)
     clima = _enriquecer_clima_semana_actual(obtener_metricas_semana_actual_clima(sede_id=sede_id, db=db), sede_id, db)
     try:
@@ -1142,6 +1144,8 @@ def _obtener_m02_base(sede_id: str, db: Session) -> dict:
     }
     meta_wape = float(_get_meta_wape_pct(db))
 
+    # SOP-CAL-03 (E): esta tabla es el ERROR DE AJUSTE de la calibración (sobre los mismos datos con
+    # que se eligieron los parámetros), NO la precisión fuera de muestra. Se rotula como tal.
     wape_tabla = []
     for fl_name, v in (cal.get("por_flor") or {}).items():
         w_val = float(v.get("wape_%", 0.0) or 0.0)
@@ -1152,8 +1156,9 @@ def _obtener_m02_base(sede_id: str, db: Session) -> dict:
             "ciclos": v.get("num_ciclos", 0),
             "wape": w_val,
             "bias": v.get("bias_%", 0),
+            "etiqueta_medida": "Ajuste de calibración",
             "status": "optimal" if w_val <= meta_wape else "warning",
-            "estado_label": "En Rango Óptimo" if w_val <= meta_wape else "Desviación Moderada",
+            "estado_label": "Ajuste bajo" if w_val <= meta_wape else "Ajuste alto",
         })
     g_cal = cal.get("global") or {}
     if g_cal:
@@ -1165,12 +1170,40 @@ def _obtener_m02_base(sede_id: str, db: Session) -> dict:
             "ciclos": g_cal.get("num_ciclos", 0),
             "wape": gw_val,
             "bias": g_cal.get("bias_%", 0),
+            "etiqueta_medida": "Ajuste de calibración",
             "status": "optimal" if gw_val <= meta_wape else "warning",
-            "estado_label": "En Rango Óptimo" if gw_val <= meta_wape else "Desviación Moderada",
+            "estado_label": "Ajuste bajo" if gw_val <= meta_wape else "Ajuste alto",
         })
+
+    # SOP-CAL-03 (C/D): tabla de PRECISIÓN REAL para la UI (por flor + global). Con datos
+    # insuficientes (< mínimo de semanas) no se muestra % ni 'En Rango Óptimo'.
+    precision_tabla = []
+    suf = bool(precision_real.get("suficiente"))
+    for fl_name, pv in (precision_real.get("por_flor") or {}).items():
+        w_val = pv.get("wape_%")
+        precision_tabla.append({
+            "flor": fl_name,
+            "wape": w_val,
+            "semanas_usadas": pv.get("semanas_usadas", 0),
+            "n_variedades": pv.get("n_variedades", 0),
+            "status": ("optimal" if (w_val is not None and w_val <= meta_wape) else "warning") if suf else "insufficient",
+            "estado_label": ("En Rango Óptimo" if (w_val is not None and w_val <= meta_wape) else "Desviación Moderada") if suf else "Sin datos suficientes",
+        })
+    pg = precision_real.get("global") or {}
+    pg_w = pg.get("wape_%")
+    precision_tabla.append({
+        "flor": "Global",
+        "wape": pg_w,
+        "semanas_usadas": pg.get("semanas_usadas", 0),
+        "n_variedades": pg.get("n_variedades", 0),
+        "status": ("optimal" if (pg_w is not None and pg_w <= meta_wape) else "warning") if suf else "insufficient",
+        "estado_label": ("En Rango Óptimo" if (pg_w is not None and pg_w <= meta_wape) else "Desviación Moderada") if suf else "Sin datos suficientes",
+    })
 
     base = {
         "calibracion": cal,
+        "precision_real": precision_real,
+        "precision_tabla": precision_tabla,
         "recepcion_diaria": recep,
         "clima": clima,
         "pulso_termico": pulso_rows,
@@ -1194,6 +1227,7 @@ def get_m02_precision(
 ):
     base = _obtener_m02_base(sede_id, db)
     cal = base["calibracion"]
+    precision_real = base["precision_real"]
     recep = base["recepcion_diaria"]
     clima = base["clima"]
     pulso_rows = base["pulso_termico"]
@@ -1203,8 +1237,12 @@ def get_m02_precision(
     delta_dias = float((pulso_rows or {}).get("delta_dias_promedio", 0.0) or 0.0) if isinstance(pulso_rows, dict) else 0.0
     pulso_estado = "Adelantada" if delta_dias < -0.5 else ("Atrasada" if delta_dias > 0.5 else "En Tiempo")
 
-    g_wape = float(((cal or {}).get("global") or {}).get("wape_%", 0.0) or 0.0)
-    status_wape = "optimal" if g_wape <= meta_wape else "warning"
+    # SOP-CAL-03 (D): el estado de precisión usa la medida REAL; con datos insuficientes no hay % ni
+    # 'En Rango Óptimo'. 'status_wape' se conserva para compatibilidad, pero ahora refleja la precisión real.
+    pr_global = float((precision_real.get("global") or {}).get("wape_%") or 0.0)
+    pr_suf = bool(precision_real.get("suficiente"))
+    status_precision = ("optimal" if pr_global <= meta_wape else "warning") if pr_suf else "insufficient"
+    status_wape = status_precision
 
     comparativo_yoy = {"anio_prev": None, "anio_curr": None, "vol_prev": 0, "vol_curr": 0, "delta_pct": 0.0, "semanas": [], "serie_prev": [], "serie_curr": []}
     try:
@@ -1236,6 +1274,9 @@ def get_m02_precision(
 
     return _clean_val({
         "calibracion": cal,
+        "precision_real": precision_real,
+        "precision_tabla": base["precision_tabla"],
+        "status_precision": status_precision,
         "recepcion_diaria": recep,
         "clima": clima,
         "pulso_termico": pulso_rows,
@@ -1354,7 +1395,6 @@ def _ejecutar_calibracion_ml(db: Session, iteraciones: Optional[int] = None, for
     from app.services.calibracion_service import (
         ejecutar_iteraciones_segmentadas_por_flor,
         generar_grilla_calibracion,
-        guardar_parametros_calibrados,
         inicializar_o_cargar_datalake,
     )
     from app.core.config_provider import get_config
@@ -1374,7 +1414,7 @@ def _ejecutar_calibracion_ml(db: Session, iteraciones: Optional[int] = None, for
         hist_cnt,
     )
     if not forzar and _M02_LAST_CAL_FINGERPRINT == fp:
-        return {"ok": True, "idempotente": True, "iteraciones": 0, "calibracion": cargar_parametros_calibrados()}
+        return {"ok": True, "idempotente": True, "iteraciones": 0, "calibracion": cargar_parametros_calibrados(db=db)}
 
     df_opt_input = df_target.rename(columns={
         "Real_Recepcionado": "Tallos_Recepcionados",
@@ -1382,14 +1422,16 @@ def _ejecutar_calibracion_ml(db: Session, iteraciones: Optional[int] = None, for
         "Semana": "Semana_Estimada",
     })
     alphas_grid, ciclos_grid = generar_grilla_calibracion(num_iter)
+    # SOP-CAL-03 (A): ejecutar_iteraciones_segmentadas_por_flor ya persiste UNA sola vez con esta
+    # misma sesión (db). No se vuelve a guardar aquí para no duplicar el guardado ni escribir en la BD
+    # por defecto.
     res_opt = ejecutar_iteraciones_segmentadas_por_flor(
         db, df_opt_input, grid_alphas=alphas_grid, grid_ciclos=ciclos_grid
     )
-    guardar_parametros_calibrados(res_opt.get("resultado", res_opt))
     from app.core.cache_manager import invalidate_all_sop_caches
     invalidate_all_sop_caches()
     _M02_LAST_CAL_FINGERPRINT = fp
-    return {"ok": True, "idempotente": False, "iteraciones": num_iter, "calibracion": cargar_parametros_calibrados()}
+    return {"ok": True, "idempotente": False, "iteraciones": num_iter, "calibracion": cargar_parametros_calibrados(db=db)}
 
 
 def _registrar_carga_y_autocalibrar(tipo: str, db: Session) -> dict:
