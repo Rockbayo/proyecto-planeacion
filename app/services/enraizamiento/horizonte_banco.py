@@ -606,14 +606,18 @@ def construir_nivelado_horizonte(
 
         demanda = []
         for (se_cl, ss_n, v), esq in demanda_map.items():
-            if int(esq or 0) <= 0 or not str(ss_n).isdigit():
+            if not str(ss_n).isdigit():
                 continue
             try:
                 fs = ob.fecha_desde_semana_dia(f"S{ss_n}", "Lunes")
             except Exception:
                 continue
+            # Las partidas de 0 esquejes (p.ej. canceladas) entran con camas=0: no consumen banco ni
+            # camas, pero la cola les fija un bloque DETERMINISTA para que no queden al AUTO (OBS 2).
+            esq_i = int(esq or 0)
+            camas_i = max(1, int(round(esq_i / 5200.0))) if esq_i > 0 else 0
             demanda.append({"clave": (se_cl, ss_n, v), "fecha_siembra": fs,
-                            "camas": max(1, int(round(int(esq) / 5200.0))), "variedad": v, "sem_siembra": ss_n})
+                            "camas": camas_i, "variedad": v, "sem_siembra": ss_n})
         demanda.sort(key=lambda d: (d["fecha_siembra"], d["clave"]))
         cola = coca.construir_asignacion_bloques_horizonte(db, demanda, ref=ref)
         out["asignacion_bloques"] = cola.get("asignaciones", {})
@@ -711,13 +715,21 @@ def _dia_semana_es(d: date) -> str:
     return _DIAS_ES[d.weekday()]
 
 
-def _aplicar_bloque_cola(fila: dict, clave, asignacion_bloques: Optional[dict]):
+def _aplicar_bloque_cola(fila: dict, clave, asignacion_bloques: Optional[dict],
+                         orden_bloques: Optional[list] = None):
     """(B) Fija Bloque_Destino + naves sugeridas + motivo desde la cola de camas, si hay asignación para
-    la clave. Es preferencia: si no hay asignación, se deja el bloque que traía el lote."""
-    if not asignacion_bloques:
-        return
-    a = asignacion_bloques.get(tuple(clave))
+    la clave. Es preferencia: si no hay asignación, se deja el bloque que traía el lote.
+
+    Excepción (OBS 2): una fila VACÍA (0 esquejes, p.ej. cancelada) no entra en la cola, así que su bloque
+    quedaría al AUTO viejo y bailaría entre guardar/fijar. Para esas, se fija el bloque más antiguo de la
+    cola (orden_bloques[0]) de forma determinista. El bloque es cosmético porque no tiene camas."""
+    a = (asignacion_bloques or {}).get(tuple(clave))
     if not a or not a.get("bloque_principal"):
+        if int(float(fila.get("Esquejes", 0) or 0)) <= 0 and orden_bloques:
+            b0 = str(orden_bloques[0])
+            fila["Bloque_Destino"] = f"Bloque {b0}" if not b0.startswith("Bloque") else b0
+            fila["Naves_Sugeridas"] = ""
+            fila["Motivo_Bloque"] = "sin camas requeridas (0 esquejes)"
         return
     b = str(a["bloque_principal"])
     fila["Bloque_Destino"] = f"Bloque {b}" if not b.startswith("Bloque") else b
@@ -729,7 +741,8 @@ def _aplicar_bloque_cola(fila: dict, clave, asignacion_bloques: Optional[dict]):
 
 
 def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: Optional[set] = None,
-                              asignacion_bloques: Optional[dict] = None) -> tuple:
+                              asignacion_bloques: Optional[dict] = None,
+                              orden_bloques: Optional[list] = None) -> tuple:
     """(c) Reparte cada lote del plano en sus tramos del horizonte (una fila por tramo).
 
     Devuelve (lotes_con_tramo, lotes_sin_tramo). Cada fila con tramo trae Fecha_Clavado, Fecha_Siembra,
@@ -770,7 +783,7 @@ def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: O
                 fila["Dias_Banco"] = None
                 fila.setdefault("Es_Tramo_Partido", False)
                 fila["Motivo_Fecha"] = motivo
-                _aplicar_bloque_cola(fila, clave, asignacion_bloques)
+                _aplicar_bloque_cola(fila, clave, asignacion_bloques, orden_bloques)
                 sin.append(fila)
             continue
 
@@ -812,7 +825,7 @@ def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: O
                 fila["Es_Tramo_Partido"] = n > 1
                 fila["Motivo_Fecha"] = (f"frío {d_frio} d, banco {d_banco} d"
                                         + (f" (tramo {idx + 1}/{n})" if n > 1 else ""))
-                _aplicar_bloque_cola(fila, clave, asignacion_bloques)
+                _aplicar_bloque_cola(fila, clave, asignacion_bloques, orden_bloques)
                 con.append(fila)
     return con, sin
 

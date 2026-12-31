@@ -83,10 +83,13 @@ def asignar_cola(camas: list, demanda: list, ref: date,
     orden = _orden_bloques(camas, ref)
     pos_bloque = {b: i for i, b in enumerate(orden)}
 
-    # Fecha de desocupación más antigua por bloque (para el motivo de cada fila).
+    # Fecha de DESOCUPACIÓN más antigua por bloque (para el motivo de cada fila): la fecha en que la cama
+    # quedó/queda vacía (último corte o fin de cosecha), SIN los 3 d de preparación, no la "disponible".
     desocup_bloque: dict = {}
     for b, lst in disp.items():
-        fechas = [x["disponible"] for x in lst if x.get("disponible") is not None]
+        fechas = [x["desocupado"] for x in lst if x.get("desocupado") is not None]
+        if not fechas:
+            fechas = [x["disponible"] for x in lst if x.get("disponible") is not None]
         desocup_bloque[b] = min(fechas) if fechas else None
 
     def _camas_listas(b, fecha_siembra):
@@ -102,8 +105,13 @@ def asignar_cola(camas: list, demanda: list, ref: date,
         asg_naves: dict = {}
         faltan = 0
         if need <= 0:
-            asignaciones[part["clave"]] = {"bloques": {}, "naves": {}, "bloque_principal": "",
-                                           "motivo": "sin camas requeridas", "camas_faltantes": 0}
+            # Partida vacía (0 esquejes, p.ej. cancelada): no consume camas, pero se le fija un bloque
+            # DETERMINISTA (el más antiguo de la cola) para que no quede al AUTO viejo, que baila entre
+            # guardar/fijar (OBS 2). El bloque es cosmético porque no hay camas.
+            b0 = orden[0] if orden else ""
+            asignaciones[part["clave"]] = {"bloques": {}, "naves": {b0: []} if b0 else {},
+                                           "bloque_principal": b0,
+                                           "motivo": "sin camas requeridas (0 esquejes)", "camas_faltantes": 0}
             continue
         restante = need
         # 1) Preferir alojar la partida COMPLETA en el bloque MÁS ANTIGUO que tenga camas listas
@@ -135,8 +143,12 @@ def asignar_cola(camas: list, demanda: list, ref: date,
         principal = max(asg_bloques, key=lambda b: asg_bloques[b]) if asg_bloques else ""
         if principal:
             f_des = desocup_bloque.get(principal)
-            motivo = (f"Bloque {principal}: desocupado desde el {f_des.isoformat()}"
-                      if f_des is not None else f"Bloque {principal}: sin fecha de desocupación")
+            if f_des is None:
+                motivo = f"Bloque {principal}: sin fecha de desocupación"
+            elif f_des <= ref:
+                motivo = f"Bloque {principal}: desocupado desde el {f_des.isoformat()}"
+            else:
+                motivo = f"Bloque {principal}: se desocupa hacia el {f_des.isoformat()}"
             if len(asg_bloques) > 1:
                 motivo += f" (partida repartida en {len(asg_bloques)} bloques por capacidad)"
         else:
@@ -279,21 +291,27 @@ def construir_disponibilidad_camas(db, ref: Optional[date] = None) -> list:
         key = (c["bloque"], c["cama_id"])
         ov = _ov(c)
         # Con siembra viva: fin de ciclo. Sin ella: último corte + 3. Override manual manda.
+        # `disponible` = lista para resembrar (desocupado + preparación). `desocupado` = el día en que la
+        # cama queda VACÍA (último corte real, o fin de cosecha), SIN los 3 d de preparación: es la fecha
+        # que se muestra en el motivo ("desocupado desde el ..." / "se desocupa hacia el ...").
         disp = None
+        desocupado = None
         motivo = "sin dato de desocupación"
         if ov is not None:
-            disp, motivo = ov, "disponibilidad manual"
+            disp, desocupado, motivo = ov, ov, "disponibilidad manual"
         elif key in fin_ciclo:
             disp = fin_ciclo[key]
+            desocupado = fin_ciclo[key] - timedelta(days=DIAS_PREPARACION_CAMA)
             motivo = "fin de ciclo de siembra viva"
         elif key in ult_corte:
             disp = ult_corte[key] + timedelta(days=DIAS_PREPARACION_CAMA)
+            desocupado = ult_corte[key]
             motivo = f"último corte {ult_corte[key].isoformat()} + {DIAS_PREPARACION_CAMA} d"
         # Con semana_baja y sin ciclo vivo: no se resiembra (se deja sin fecha para no ofrecerla).
         if c.get("semana_baja") and key not in fin_ciclo and ov is None:
-            disp, motivo = None, f"baja {c['semana_baja']}: no se resiembra"
+            disp, desocupado, motivo = None, None, f"baja {c['semana_baja']}: no se resiembra"
         camas.append({"bloque": c["bloque"], "nave": c["nave"], "lado": c["lado"], "cama": c["cama"],
-                      "cama_id": c["cama_id"], "disponible": disp, "motivo": motivo})
+                      "cama_id": c["cama_id"], "disponible": disp, "desocupado": desocupado, "motivo": motivo})
     return camas
 
 

@@ -1811,8 +1811,13 @@ def generar_plano_enraizamiento_semanal(
             _claves_sin = {tuple(p.get("clave", [])) for p in _rep_hz.get("partidas_sin_fecha", [])}
             _con, _sin = _hz.expandir_lotes_con_tramos(
                 lotes_raw, _hz_out.get("tramos", {}), _claves_sin,
-                asignacion_bloques=_hz_out.get("asignacion_bloques", {}))
-            if _con:
+                asignacion_bloques=_hz_out.get("asignacion_bloques", {}),
+                orden_bloques=_hz_out.get("orden_bloques", []))
+            # El horizonte corrió: usar SIEMPRE el resultado, aunque no haya tramos (semana en curso =
+            # semilla). Los lotes sin tramo (_sin) ya traen el Bloque_Destino de la cola de camas; si se
+            # descartaran por "_con vacío", la semana en curso caería al AUTO viejo y el bloque bailaría
+            # entre guardar/fijar (OBS 2). Solo el 'except' deja todo al nivelado semanal clásico.
+            if _con or _sin:
                 _sin = nivelar_distribucion_diaria(_sin) if _sin else []
                 lotes_nivelados = _con + _sin
                 reporte_banco_07b = _hz_out.get("reporte")

@@ -520,3 +520,45 @@ def test_cola_determinista():
     o1 = coca.asignar_cola(camas, dem, date(2026, 12, 31))
     o2 = coca.asignar_cola(camas, dem, date(2026, 12, 31))
     assert o1 == o2
+
+
+# -------------------- SOP-LOGIC-07b (B2): estabilidad de bloque y motivo por desocupación --------------------
+def test_cola_partida_cero_camas_toma_bloque_determinista():
+    """Una partida de 0 camas (0 esquejes, p.ej. cancelada) no consume camas, pero recibe un bloque
+    DETERMINISTA (el más antiguo de la cola), para que no quede al AUTO viejo (OBS 2)."""
+    camas = _camas("05", [1], date(2026, 11, 15)) + _camas("04", [1], date(2026, 12, 13))
+    dem = [{"clave": ("202653", "202703", "cancelada"), "fecha_siembra": date(2027, 1, 18), "camas": 0,
+            "variedad": "cancelada", "sem_siembra": "202703"}]
+    out = coca.asignar_cola(camas, dem, date(2026, 12, 31))
+    a = out["asignaciones"][("202653", "202703", "cancelada")]
+    assert a["bloque_principal"] == out["orden_bloques"][0] == "05"
+    assert a["bloques"] == {} and a["camas_faltantes"] == 0  # no consume camas
+
+
+def test_cola_motivo_desde_si_pasado_hacia_si_futuro():
+    """El motivo del bloque usa la fecha de DESOCUPACIÓN (sin +3) y dice 'desde' si ya pasó, 'hacia' si
+    aún no (cama todavía sembrada)."""
+    ref = date(2026, 12, 31)
+    pas = [dict(c, disponible=date(2026, 11, 15), desocupado=date(2026, 11, 12)) for c in _camas("05", [1], None)]
+    fut = [dict(c, disponible=date(2027, 2, 4), desocupado=date(2027, 2, 1)) for c in _camas("04", [1], None)]
+    d_pas = [{"clave": ("202701", "202704", "a"), "fecha_siembra": date(2027, 1, 25), "camas": 2,
+              "variedad": "a", "sem_siembra": "202704"}]
+    out = coca.asignar_cola(pas + fut, d_pas, ref)
+    assert "desocupado desde el 2026-11-12" in out["asignaciones"][("202701", "202704", "a")]["motivo"]
+    # Solo el bloque futuro disponible: siembra tardía que alcanza su desocupación.
+    d_fut = [{"clave": ("202705", "202710", "b"), "fecha_siembra": date(2027, 2, 8), "camas": 2,
+              "variedad": "b", "sem_siembra": "202710"}]
+    out2 = coca.asignar_cola(fut, d_fut, ref)
+    assert "se desocupa hacia el 2027-02-01" in out2["asignaciones"][("202705", "202710", "b")]["motivo"]
+
+
+def test_expandir_fila_cero_esquejes_bloque_determinista():
+    """expandir_lotes_con_tramos: una fila de 0 esquejes sin asignación de cola recibe el bloque más
+    antiguo (orden_bloques[0]) de forma determinista, no el que trajera del AUTO."""
+    lote = {"Variedad": "X", "Semana_Enraizamiento": "202653", "Semana_Siembra": "202703",
+            "Esquejes": 0, "Bloque_Destino": "Bloque 02"}
+    con, sin = hz.expandir_lotes_con_tramos([lote], tramos={}, claves_sin_fecha=set(),
+                                            asignacion_bloques={}, orden_bloques=["05", "04", "07"])
+    assert len(sin) == 1 and con == []
+    assert sin[0]["Bloque_Destino"] == "Bloque 05"
+    assert "0 esquejes" in sin[0]["Motivo_Bloque"]
