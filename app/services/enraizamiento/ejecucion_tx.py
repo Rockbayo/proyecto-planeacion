@@ -391,10 +391,14 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
         if var_name in reprogramados_previos:
             b_prog = calcular_bandejas_redondeadas(e_prog)
         
+        # Fecha de clavado del TRAMO (del plano 07b); si no hay dato, vacío (NO la fecha de hoy).
+        _fc = str(r.get('Fecha_Clavado', '') or '').strip()
+        if _fc.lower() in ('', 'nan', 'none', '0', '0.0'):
+            _fc = ''
         rows.append({
             "Semana_Enraizamiento": sem_e,
-            "Dia_Clavado": str(r.get('Dia_Programado', 'Lunes')),
-            "Fecha_Clavado": today_str,
+            "Dia_Clavado": str(r.get('Dia_Clavado') or r.get('Dia_Programado', 'Lunes')),
+            "Fecha_Clavado": _fc,
             "Flor": str(r.get('Flor', 'Standard')),
             "Color": str(r.get('Color', 'Mix')),
             "Variedad": var_name,

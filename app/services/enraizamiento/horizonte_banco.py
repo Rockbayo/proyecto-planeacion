@@ -74,7 +74,8 @@ def nivelar_horizonte_core(
     con_fecha = [p for p in partidas_libres if p.get("pares")]
 
     partidas_nb = [
-        {"esquejes": int(p["esquejes"] or 0), "pares": list(p["pares"]), "partible": bool(p.get("partible", True))}
+        {"esquejes": int(p["esquejes"] or 0), "pares": list(p["pares"]),
+         "partible": bool(p.get("partible", True)), "preferido": p.get("preferido")}
         for p in con_fecha
     ]
     r = nb.nivelar_clavado(
@@ -155,31 +156,27 @@ def capacidad_banco_schedule(db) -> Optional[list]:
 # CAPA DE DATOS (BD): arma partidas libres + semilla desde la cadena y lo comprometido. Cacheado.
 # --------------------------------------------------------------------------------------------------
 def _esquejes_siembra_de_plano(res) -> dict:
-    """{(semana_siembra, variedad): esquejes} del PROGRAMA de un plano (no del pedido).
+    """{(semana_siembra, variedad): (esquejes, dia_programado)} del PROGRAMA de un plano (no del pedido).
 
-    Usa Semana_Siembra_Efectiva (corrimiento fenológico) si está, y descarta lo cancelado/por revisar.
+    Usa Semana_Siembra_Efectiva (corrimiento fenológico) si está. Incluye TODO lo que se va a clavar
+    (también lo frenado/por cancelar inminente: ocupa banco y día), salvo lo explícitamente cancelado.
+    dia_programado es el día MOSTRADO del plano (para conservarlo como preferido en el nivelado).
     """
     out: dict = {}
     df = (res or {}).get("df_plano_detallado") if isinstance(res, dict) else None
     if df is None or getattr(df, "empty", True):
         return out
-    def _flag(x):
-        try:
-            import pandas as _pd
-            if x is None or (isinstance(x, float) and _pd.isna(x)):
-                return False
-        except Exception:
-            if x is None:
-                return False
-        return bool(x) and str(x).strip().lower() not in ("", "false", "0", "nan", "none")
+    def _sem(x):
+        s = str(x or "").replace("S", "").split(".")[0].strip()
+        return s if s.lower() not in ("", "nan", "none", "nat") else ""
     for _, r in df.iterrows():
-        if _flag(r.get("Es_Cancelado_SOP")) or _flag(r.get("Requiere_Revision_Camas_SOP")):
-            continue
         v = str(r.get("Variedad", "")).strip().lower()
-        sie = str(r.get("Semana_Siembra_Efectiva") or r.get("Semana_Siembra") or "").replace("S", "").split(".")[0].strip()
+        sie = _sem(r.get("Semana_Siembra_Efectiva")) or _sem(r.get("Semana_Siembra"))
         esq = int(round(float(r.get("Esquejes") or 0)))
         if v and sie and esq > 0:
-            out[(sie, v)] = out.get((sie, v), 0) + esq
+            prev_e, prev_d = out.get((sie, v), (0, None))
+            dia = prev_d or str(r.get("Dia_Programado") or r.get("Dia_Tentativo") or "") or None
+            out[(sie, v)] = (prev_e + esq, dia)
     return out
 
 
@@ -268,19 +265,24 @@ def construir_nivelado_horizonte(
                     _aplicar_horizonte=False)
             except Exception:
                 res = None
-            for (sie, v), esq in _esquejes_siembra_de_plano(res).items():
+            for (sie, v), (esq, dia) in _esquejes_siembra_de_plano(res).items():
                 sie_n = ps.normalizar_codigo_semana(str(sie))
                 k = (se, sie_n, str(v).strip().lower())
-                acc_libre[k] = acc_libre.get(k, 0) + int(esq)
+                prev_e, prev_d = acc_libre.get(k, (0, None))
+                acc_libre[k] = (prev_e + int(esq), prev_d or dia)
         se = ps.normalizar_codigo_semana(ps.sumar_semanas_iso(se, 1))
 
     partidas_libres = []
-    for (se_cl, ss_n, v), esq in acc_libre.items():
+    for (se_cl, ss_n, v), (esq, dia) in acc_libre.items():
         if esq <= 0:
             continue
-        pares = _pares_viables(f"S{se_cl}", f"S{ss_n}", ref, festivos)
-        partidas_libres.append({"clave": (se_cl, ss_n, v),
-                                "esquejes": int(esq), "pares": pares, "partible": True})
+        # Semana de enraizamiento/siembra inválida (p.ej. fila frenada sin siembra): sin fecha viable.
+        pares = (_pares_viables(f"S{se_cl}", f"S{ss_n}", ref, festivos)
+                 if (str(se_cl).isdigit() and str(ss_n).isdigit()) else [])
+        # preferido = día del plano (Dia_Programado) en la semana de enraizamiento; conservarlo si cabe.
+        preferido = ob.fecha_desde_semana_dia(f"S{se_cl}", dia) if dia else None
+        partidas_libres.append({"clave": (se_cl, ss_n, v), "esquejes": int(esq),
+                                "pares": pares, "preferido": preferido, "partible": True})
 
     # SEMILLA: comprometido que aún ocupa el banco (ejecutado real + aprobados/congelados + semana en curso).
     seed_intervalos = []
@@ -379,64 +381,88 @@ def _dia_semana_es(d: date) -> str:
     return _DIAS_ES[d.weekday()]
 
 
-def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, festivos: Optional[set] = None) -> tuple:
+def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: Optional[set] = None) -> tuple:
     """(c) Reparte cada lote del plano en sus tramos del horizonte (una fila por tramo).
 
     Devuelve (lotes_con_tramo, lotes_sin_tramo). Cada fila con tramo trae Fecha_Clavado, Fecha_Siembra,
-    Dias_Frio, Dias_Banco, Dia_Programado (día del clavado) y Motivo; esquejes/bandejas/camas del lote se
-    reparten a prorrata de los tramos (conserva el total del lote). Los lotes sin tramo se devuelven aparte
-    para el nivelado semanal clásico (fallback). No cambia las cantidades del plano.
+    Dias_Frio, Dias_Banco, Dia_Programado (día del clavado) y Motivo. Los lotes se AGRUPAN por tramo
+    (misma semana_enraiz+siembra+variedad): el reparto de esquejes del tramo se prorratea entre los
+    sublotes de ese grupo, para que un sublote NO reciba el tramo completo (evita el doble conteo). Los
+    lotes sin tramo se devuelven aparte con Fecha vacía y Motivo (fallback / semana en curso / sin fecha).
+    No cambia las cantidades del plano.
     """
-    con, sin = [], []
+    claves_sin_fecha = claves_sin_fecha or set()
+    try:
+        from app.services.enraizamiento.helpers import calcular_bandejas_redondeadas
+    except Exception:
+        calcular_bandejas_redondeadas = lambda e: int(round(e / 112.0))
+
+    def _clave(lote):
+        return (ps_norm_week(str(lote.get("Semana_Enraizamiento", ""))),
+                ps_norm_week(str(lote.get("Semana_Siembra", ""))),
+                str(lote.get("Variedad", "")).strip().lower())
+
+    # Agrupar lotes por clave para prorratear cada tramo entre sus sublotes (sin duplicar).
+    grupos: dict = {}
     for lote in lotes_raw:
-        clave = (ps_norm_week(str(lote.get("Semana_Enraizamiento", ""))),
-                 ps_norm_week(str(lote.get("Semana_Siembra", ""))),
-                 str(lote.get("Variedad", "")).strip().lower())
+        grupos.setdefault(_clave(lote), []).append(lote)
+
+    con, sin = [], []
+    for clave, lotes_grupo in grupos.items():
         tr = tramos.get(clave)
         if not tr:
-            sin.append(lote)
+            motivo = ("sin fecha viable (no hay frío 4-14 / banco 18-25)"
+                      if clave in claves_sin_fecha else "día del plano (semana en curso o fuera del horizonte)")
+            for lote in lotes_grupo:
+                fila = dict(lote)
+                fila["Fecha_Clavado"] = ""
+                fila["Fecha_Siembra"] = ""
+                fila["Dias_Frio"] = None
+                fila["Dias_Banco"] = None
+                fila.setdefault("Es_Tramo_Partido", False)
+                fila["Motivo_Fecha"] = motivo
+                sin.append(fila)
             continue
-        esq_lote = int(lote.get("Esquejes", 0) or 0)
-        suma_tr = sum(int(t["esquejes"]) for t in tr) or 1
-        sem_enraiz = f"S{ps_norm_week(str(lote.get('Semana_Enraizamiento', '')))}"
+
+        sem_enraiz = f"S{clave[0]}"
         try:
             jueves = fb.jueves_llegada_normal(sem_enraiz)
         except Exception:
             jueves = None
         n = len(tr)
-        repartido = 0
-        for idx, t in enumerate(tr):
-            c, s = t["clavado"], t["siembra"]
-            if idx == n - 1:
-                esq_row = esq_lote - repartido           # el último absorbe el redondeo
-            else:
-                esq_row = int(round(esq_lote * (int(t["esquejes"]) / suma_tr)))
-                repartido += esq_row
-            fila = dict(lote)
+        esq_grupo = sum(int(l.get("Esquejes", 0) or 0) for l in lotes_grupo) or 1
+        # Prorratear la participación de cada sublote dentro del grupo.
+        for lote in lotes_grupo:
+            esq_lote = int(lote.get("Esquejes", 0) or 0)
             cap_cama = int(lote.get("Capacidad_Cama_Bloque") or 5200) or 5200
-            camas = round(esq_row / cap_cama, 1)
-            fila["Esquejes"] = esq_row
-            fila["Camas_Campo"] = camas
-            try:
-                from app.services.enraizamiento.helpers import calcular_bandejas_redondeadas
+            repartido = 0
+            for idx, t in enumerate(tr):
+                c, s = t["clavado"], t["siembra"]
+                # esquejes del tramo que corresponden a este sublote (a prorrata de su peso en el grupo).
+                if idx == n - 1:
+                    esq_row = esq_lote - repartido
+                else:
+                    esq_row = int(round(esq_lote * (int(t["esquejes"]) / esq_grupo)))
+                    repartido += esq_row
+                if esq_row <= 0 and n > 1:
+                    continue
+                fila = dict(lote)
+                fila["Esquejes"] = esq_row
+                fila["Camas_Campo"] = round(esq_row / cap_cama, 1)
                 fila["Bandejas_112"] = calcular_bandejas_redondeadas(esq_row)
-            except Exception:
-                fila["Bandejas_112"] = int(round(esq_row / 112.0))
-            d_frio = fb.dias_frio(jueves, c) if jueves is not None else None
-            d_banco = (s - c).days
-            fila["Fecha_Clavado"] = c.isoformat()
-            fila["Fecha_Siembra"] = s.isoformat()
-            fila["Dias_Frio"] = d_frio
-            fila["Dias_Banco"] = d_banco
-            fila["Dia_Programado"] = _dia_semana_es(c)
-            fila["Dia_Clavado"] = _dia_semana_es(c)
-            fila["Es_Nivelado"] = True
-            fila["Es_Tramo_Partido"] = n > 1
-            fila["Motivo_Fecha"] = (
-                f"frío {d_frio} d, banco {d_banco} d"
-                + (f" (tramo {idx + 1}/{n})" if n > 1 else "")
-            )
-            con.append(fila)
+                d_frio = fb.dias_frio(jueves, c) if jueves is not None else None
+                d_banco = (s - c).days
+                fila["Fecha_Clavado"] = c.isoformat()
+                fila["Fecha_Siembra"] = s.isoformat()
+                fila["Dias_Frio"] = d_frio
+                fila["Dias_Banco"] = d_banco
+                fila["Dia_Programado"] = _dia_semana_es(c)
+                fila["Dia_Clavado"] = _dia_semana_es(c)
+                fila["Es_Nivelado"] = True
+                fila["Es_Tramo_Partido"] = n > 1
+                fila["Motivo_Fecha"] = (f"frío {d_frio} d, banco {d_banco} d"
+                                        + (f" (tramo {idx + 1}/{n})" if n > 1 else ""))
+                con.append(fila)
     return con, sin
 
 

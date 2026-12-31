@@ -201,6 +201,53 @@ def nivelar_clavado(
             d += timedelta(days=1)
         return True
 
+    # Nivel NORMAL del banco por día (con caminos). Regla de Auditoría: solo "concentrar"/mover para bajar el
+    # banco cuando SUPERARÍA lo normal; si no, conservar el día del plano y repartir parejo el tope.
+    _norm_cache: dict = {}
+
+    def _normal_dia(d: date) -> Optional[int]:
+        if not cap_schedule:
+            return None
+        y, w, _ = d.isocalendar()
+        key = (y, w)
+        if key not in _norm_cache:
+            cap = capacidad_vigente(cap_schedule, f"S{y:04d}{w:02d}")
+            nrm = cap.get("normal") if cap else None
+            _norm_cache[key] = nrm if nrm is not None else (cap.get("maximo") if cap else None)
+        return _norm_cache[key]
+
+    def _sobre_normal(c, s, add) -> int:
+        """Esquejes que, al poner add en [c, s), quedarían por ENCIMA de lo normal (0 si el banco no se pasa)."""
+        if not cap_schedule:
+            return 0
+        t = 0
+        d = c
+        while d < s:
+            nrm = _normal_dia(d)
+            if nrm is not None:
+                nuevo = occ.get(d, 0) + add
+                if nuevo > nrm:
+                    t += nuevo - nrm
+            d += timedelta(days=1)
+        return t
+
+    def _carga_dia(c, s):
+        # Carga del día = lo más cargado entre clavado y siembra (balance de ambos frentes).
+        return max(clav.get(c, 0), siem.get(s, 0))
+
+    def _par_preferido(pares, pref):
+        # Par cuyo clavado cae en el día del plano (pref); si no hay, el de clavado más cercano a pref.
+        if pref is None:
+            return None
+        exactos = [cs for cs in pares if cs[0] == pref]
+        base = exactos or pares
+        return min(base, key=lambda cs: (abs((cs[0] - pref).days), abs((cs[1] - cs[0]).days - 21), cs[0]))
+
+    def _cabe_entero(c, s, esq):
+        return (clav.get(c, 0) + esq <= tope_clavado_dia
+                and siem.get(s, 0) + esq <= tope_siembra_dia
+                and _cabe_bajo_maximo(c, s, esq))
+
     orden = sorted(
         range(n),
         key=lambda i: (-int(partidas[i].get("esquejes", 0) or 0),
@@ -213,39 +260,65 @@ def nivelar_clavado(
         esq_total = int(partidas[i].get("esquejes", 0) or 0)
         if esq_total <= 0:
             continue
+        pref = partidas[i].get("preferido")
         partible = bool(partidas[i].get("partible", True)) and esq_total > cama
 
+        # Selector (REGLA Auditoría): REPARTIR PAREJO con jerarquía tope → banco. 1º preferir días con holgura
+        # de tope (no pasar el tope si hay otro día viable con espacio); 2º el MENOS cargado (reparte parejo,
+        # no concentra); 3º el que menos suba el banco sobre lo normal; el día del plano solo como desempate.
+        # El pico de banco se baja aparte en la FASE 2; el máximo es límite duro en los candidatos.
+        def _elige(cands, esq):
+            con_tope = [cs for cs in cands
+                        if clav.get(cs[0], 0) + esq <= tope_clavado_dia
+                        and siem.get(cs[1], 0) + esq <= tope_siembra_dia]
+            pool = con_tope or cands
+            return min(pool, key=lambda cs: (_carga_dia(cs[0], cs[1]),
+                                             _sobre_normal(cs[0], cs[1], esq),
+                                             abs((cs[0] - pref).days) if pref else 0,
+                                             abs((cs[1] - cs[0]).days - 21), cs[0]))
+
         if not partible:
-            # Un solo tramo: el par de menor pico marginal; si empata, banco más cercano a 21.
-            c, s = min(pares, key=lambda cs: (_pico_marginal(cs[0], cs[1], esq_total),
-                                              abs((cs[1] - cs[0]).days - 21), cs[0]))
+            # Un solo tramo: día que no suba el banco y menos cargado; si ninguno cabe bajo el máximo, el de
+            # menor exceso de banco (se programa con aviso rojo).
+            bajo_max = [cs for cs in pares if _cabe_bajo_maximo(cs[0], cs[1], esq_total)]
+            if bajo_max:
+                c, s = _elige(bajo_max, esq_total)
+            else:
+                c, s = min(pares, key=lambda cs: (_pico_marginal(cs[0], cs[1], esq_total),
+                                                  abs((cs[1] - cs[0]).days - 21), cs[0]))
             _colocar(c, s, esq_total)
             asign[i].append((c, s, esq_total))
             continue
 
-        # Partible: repartir en camas completas, llenando el mejor par hasta el tope antes de abrir otro.
+        # Partible. 1) Entera en el día MENOS cargado que no suba el banco y caiga bajo tope y máximo.
+        enteros = [cs for cs in pares if _cabe_entero(cs[0], cs[1], esq_total)]
+        if enteros:
+            c, s = _elige(enteros, esq_total)
+            _colocar(c, s, esq_total)
+            asign[i].append((c, s, esq_total))
+            continue
+        # 3) No cabe entera: partir en camas repartiendo parejo (día MENOS cargado con holgura de tope; banco
+        #    como desempate). Pocos tramos: llena ese día hasta su holgura. Respeta el máximo; si ningún día
+        #    tiene holgura de tope, 1 cama en el menos cargado (aviso de tope); todo bajo el máximo si se puede.
         rem = esq_total // cama  # camas (los esquejes son múltiplos de cama)
         while rem > 0:
-            evaluadas = []
-            for c, s in pares:
-                head = min(tope_clavado_dia - clav.get(c, 0), tope_siembra_dia - siem.get(s, 0))
-                cap_camas = head // cama if head > 0 else 0
-                evaluadas.append((cap_camas, _pico_marginal(c, s, cama), abs((s - c).days - 21), c, s))
-            con_cap = [e for e in evaluadas if e[0] >= 1]
-            # Evitar tramos menores a min_tramo_camas si aún queda bastante y hay par que lo admita.
-            if rem >= min_tramo_camas:
-                aptos = [e for e in con_cap if e[0] >= min_tramo_camas]
-                con_cap = aptos or con_cap
-            if con_cap:
-                cap_camas, _, _, c, s = min(con_cap, key=lambda e: (e[1], e[2], e[3]))
-                chunk = min(rem, cap_camas)
+            bajo_max = [cs for cs in pares if _cabe_bajo_maximo(cs[0], cs[1], cama)]
+            base = bajo_max or pares
+
+            def _head(cs):
+                return min(tope_clavado_dia - clav.get(cs[0], 0), tope_siembra_dia - siem.get(cs[1], 0))
+
+            con_head = [cs for cs in base if _head(cs) >= cama]
+            if con_head:
+                # menos cargado primero (reparte parejo), banco de desempate; luego llena su holgura.
+                c, s = min(con_head, key=lambda cs: (_carga_dia(cs[0], cs[1]), _sobre_normal(cs[0], cs[1], cama),
+                                                     abs((cs[1] - cs[0]).days - 21), cs[0]))
+                chunk = min(rem, _head((c, s)) // cama)
             else:
-                # Ningún día tiene holgura bajo el tope: repartir el exceso de a una cama en el día de clavado
-                # MENOS cargado (nivela el excedente en vez de apilarlo), desempatando por menor pico y fecha.
-                c, s = min(pares, key=lambda cs: (clav.get(cs[0], 0),
-                                                  _pico_marginal(cs[0], cs[1], cama),
-                                                  abs((cs[1] - cs[0]).days - 21), cs[0]))
+                # Ningún día tiene holgura bajo el tope: 1 cama en el menos cargado (reparte el excedente).
+                c, s = _elige(base, cama)
                 chunk = 1
+            chunk = max(1, chunk)
             _colocar(c, s, chunk * cama)
             asign[i].append((c, s, chunk * cama))
             rem -= chunk
@@ -292,7 +365,8 @@ def nivelar_clavado(
                         pm = _pico_marginal(c2, s2, cama)
                         if prioridad == "pico" and pm > pico_actual:
                             continue  # prioridad=pico: no empeorar el pico de banco por bajar el tope
-                        k = (pm, abs((s2 - c2).days - 21), c2)
+                        # destino = día MENOS cargado (reparte parejo), no el de menor banco (concentraba).
+                        k = (max(clav.get(c2, 0), siem.get(s2, 0)), abs((s2 - c2).days - 21), c2)
                         if dkey is None or k < dkey:
                             dkey, destino = k, (c2, s2)
                 if destino is None:
@@ -316,17 +390,6 @@ def nivelar_clavado(
     # banco en otro día. Solo actúa si hay capacidad configurada; así no parte partidas que caben de sobra.
     # Acepta solo si baja el exceso total sobre lo normal; desempate por banco cercano a 21 y fecha temprana.
     if prioridad != "pico" and cap_schedule:
-        _norm_cache: dict = {}
-
-        def _normal_dia(d: date) -> Optional[int]:
-            y, w, _ = d.isocalendar()
-            key = (y, w)
-            if key not in _norm_cache:
-                cap = capacidad_vigente(cap_schedule, f"S{y:04d}{w:02d}")
-                self_normal = cap.get("normal") if cap else None
-                _norm_cache[key] = self_normal if self_normal is not None else (cap.get("maximo") if cap else None)
-            return _norm_cache[key]
-
         def _exceso_banco() -> int:
             t = 0
             for d, v in occ.items():

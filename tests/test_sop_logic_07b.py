@@ -255,23 +255,35 @@ def test_clavados_candidatos_excluye_festivos():
 from app.services.enraizamiento import horizonte_banco as hz
 
 
-def test_horizonte_core_semilla_y_sin_fecha():
-    # La libre evita la ventana de la semilla (no sube el banco) y la partida sin fecha se reporta, no se descarta.
+def test_horizonte_core_evita_semilla_solo_por_maximo():
+    # Con el MÁXIMO del banco de por medio, la libre evita la ventana de la semilla; la partida sin fecha
+    # se reporta (no se descarta) y la semilla se contabiliza. Sin capacidad, no habría razón para evitar.
     c1, s1 = date(2027, 1, 4), date(2027, 1, 25)     # banco 21; solapa la semilla (28-dic..17-ene)
     c2, s2 = date(2027, 2, 1), date(2027, 2, 22)     # banco 21; fuera de la semilla
+    cap = [{"desde": "S202601", "normal": 90_000, "maximo": 100_000, "adicional": 0}]
     libres = [
         {"clave": ("202701", "202704", "vara"), "esquejes": 15_600, "pares": [(c1, s1), (c2, s2)], "partible": True},
         {"clave": ("202702", "202705", "varc"), "esquejes": 10_400, "pares": [], "partible": True},  # sin fecha
     ]
     seed = [{"clavado": date(2026, 12, 28), "siembra": date(2027, 1, 18), "esquejes": 93_600}]
-    out = hz.nivelar_horizonte_core(libres, seed_intervalos=seed, tope_clavado_dia=100_000,
-                                    semana_corte_seed="S202653")
-    # la libre eligió el par que NO solapa la semilla
+    out = hz.nivelar_horizonte_core(libres, seed_intervalos=seed, cap_schedule=cap,
+                                    tope_clavado_dia=100_000, semana_corte_seed="S202653")
+    # 93.600 + 15.600 = 109.200 > máximo 100.000 en el solape => elige el par fuera de la semilla.
     assert out["tramos"][("202701", "202704", "vara")] == [{"clavado": c2, "siembra": s2, "esquejes": 15_600}]
     assert out["reporte"]["esquejes_sin_fecha"] == 10_400
     assert [p["clave"] for p in out["reporte"]["partidas_sin_fecha"]] == [["202702", "202705", "varc"]]
-    # la semilla de 28-dic queda contabilizada
     assert out["clavado_por_dia"][date(2026, 12, 28)] == 93_600
+
+
+def test_horizonte_core_conserva_dia_sin_capacidad():
+    # Sin capacidad configurada, no hay razón para mover: conserva el día del plano (preferido).
+    c1, s1 = date(2027, 1, 4), date(2027, 1, 25)
+    c2, s2 = date(2027, 2, 1), date(2027, 2, 22)
+    libres = [{"clave": ("202701", "202704", "vara"), "esquejes": 15_600,
+               "pares": [(c1, s1), (c2, s2)], "preferido": c2, "partible": True}]
+    out = hz.nivelar_horizonte_core(libres, tope_clavado_dia=100_000)
+    # con preferido = c2 (día del plano), se queda en c2 aunque c1 sea más temprano
+    assert out["tramos"][("202701", "202704", "vara")] == [{"clavado": c2, "siembra": s2, "esquejes": 15_600}]
 
 
 def test_horizonte_core_separa_exceso_semilla_de_futuro():

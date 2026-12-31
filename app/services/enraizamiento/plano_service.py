@@ -1807,7 +1807,9 @@ def generar_plano_enraizamiento_semanal(
             _hz_out = _hz.construir_nivelado_horizonte(
                 db, archivo_pedido=archivo_pedido, base_capacidad=base_capacidad
             )
-            _con, _sin = _hz.expandir_lotes_con_tramos(lotes_raw, _hz_out.get("tramos", {}))
+            _rep_hz = _hz_out.get("reporte") or {}
+            _claves_sin = {tuple(p.get("clave", [])) for p in _rep_hz.get("partidas_sin_fecha", [])}
+            _con, _sin = _hz.expandir_lotes_con_tramos(lotes_raw, _hz_out.get("tramos", {}), _claves_sin)
             if _con:
                 _sin = nivelar_distribucion_diaria(_sin) if _sin else []
                 lotes_nivelados = _con + _sin
