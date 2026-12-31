@@ -562,3 +562,28 @@ def test_expandir_fila_cero_esquejes_bloque_determinista():
     assert len(sin) == 1 and con == []
     assert sin[0]["Bloque_Destino"] == "Bloque 05"
     assert "0 esquejes" in sin[0]["Motivo_Bloque"]
+
+
+# -------------------- SOP-LOGIC-07b (B3): lo ya clavado consume su bloque antes que los programas --------------------
+def test_cola_reservas_consumen_bloque_registrado_antes_que_programas():
+    """Las reservas (material ya clavado pendiente de sembrar) consumen su bloque_destino REGISTRADO
+    antes que cualquier programa; el programa nuevo arranca en el siguiente bloque más antiguo."""
+    camas = _camas("05", [1], date(2026, 11, 15)) + _camas("04", [1], date(2026, 12, 13))  # 8 y 8
+    dem = [{"clave": ("202701", "202704", "v"), "fecha_siembra": date(2027, 1, 25), "camas": 4,
+            "variedad": "v", "sem_siembra": "202704"}]
+    reservas = [{"bloque": "05", "camas": 8, "sie": date(2027, 1, 18), "sem_siembra": "202703"}]
+    out = coca.asignar_cola(camas, dem, date(2026, 12, 31), reservas=reservas)
+    a = out["asignaciones"][("202701", "202704", "v")]
+    assert a["bloque_principal"] == "04"            # B05 quedó reservado completo -> programa al 04
+    assert out["resumen"]["camas_reservadas_clavado"] == {"05": 8}
+    assert out["resumen"]["avisos_reserva"] == []
+
+
+def test_cola_reserva_sin_camas_suficientes_avisa_y_no_reasigna():
+    """Si el bloque registrado no tiene tantas camas libres, se consume lo que haya, se avisa y NO se
+    reasigna a otro bloque (la cama sigue 'debiéndose' en su bloque)."""
+    camas = _camas("05", [1], date(2026, 11, 15))[:4]   # solo 4 libres en B05
+    reservas = [{"bloque": "05", "camas": 10, "sie": date(2027, 1, 18), "sem_siembra": "202703"}]
+    out = coca.asignar_cola(camas, [], date(2026, 12, 31), reservas=reservas)
+    assert out["resumen"]["camas_reservadas_clavado"] == {"05": 4}
+    assert out["resumen"]["avisos_reserva"] == [{"bloque": "05", "faltan": 6, "sem_siembra": "202703"}]

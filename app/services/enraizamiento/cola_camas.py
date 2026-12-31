@@ -59,12 +59,16 @@ def _orden_bloques(camas: list, ref: date) -> list:
 
 
 def asignar_cola(camas: list, demanda: list, ref: date,
-                 vecindad: Optional[dict] = None) -> dict:
+                 vecindad: Optional[dict] = None, reservas: Optional[list] = None) -> dict:
     """Asigna cada partida (en orden cronológico de siembra) a camas físicas de la cola.
 
     camas: [{"cama_id","bloque","nave","lado","cama","disponible": date|None,"motivo": str}]
     demanda: [{"clave","fecha_siembra": date,"camas": int,"variedad","sem_siembra"}] YA en orden
              cronológico (primero lo clavado pendiente de sembrar, luego los programas, por fecha).
+    reservas: camas YA comprometidas por material clavado pendiente de sembrar (ejecución real), que
+             CONSUMEN su bloque_destino REGISTRADO antes que cualquier programa (regla 6). Cada una:
+             {"bloque","camas": int,"sie": date|None,"sem_siembra"}. Si el bloque no tiene tantas camas
+             libres, se avisa y NO se reasigna a otro bloque.
     Devuelve: {"asignaciones": {clave: {"bloques": {b: camas}, "naves": {b: [naves]},
                "bloque_principal": b, "motivo": str, "camas_faltantes": int}},
                "orden_bloques": [...], "resumen": {...}}
@@ -82,6 +86,26 @@ def asignar_cola(camas: list, demanda: list, ref: date,
 
     orden = _orden_bloques(camas, ref)
     pos_bloque = {b: i for i, b in enumerate(orden)}
+
+    # (REGLA 6) PRE-CONSUMO de lo YA CLAVADO pendiente de sembrar: estas camas ya tienen dueño en su
+    # bloque_destino REGISTRADO, así que se descuentan ANTES que cualquier programa, de las camas libres
+    # (con fecha) de ese bloque, por orden de siembra. No se reasignan a otro bloque: si el bloque no
+    # alcanza, se avisa. Así los programas nuevos arrancan en el siguiente bloque más antiguo.
+    avisos_reserva: list = []
+    camas_reservadas_bloque: dict = {}
+    for rv in sorted(reservas or [], key=lambda r: (r.get("sie") or date.max, str(r.get("bloque")))):
+        b = str(rv.get("bloque") or "")
+        need = int(rv.get("camas") or 0)
+        if not b or need <= 0:
+            continue
+        libres = [x for x in disp.get(b, []) if (not x["_usada"]) and x.get("disponible") is not None]
+        toma = min(need, len(libres))
+        for x in libres[:toma]:
+            x["_usada"] = True
+        camas_reservadas_bloque[b] = camas_reservadas_bloque.get(b, 0) + toma
+        if toma < need:
+            avisos_reserva.append({"bloque": b, "faltan": int(need - toma),
+                                   "sem_siembra": rv.get("sem_siembra")})
 
     # Fecha de DESOCUPACIÓN más antigua por bloque (para el motivo de cada fila): la fecha en que la cama
     # quedó/queda vacía (último corte o fin de cosecha), SIN los 3 d de preparación, no la "disponible".
@@ -159,7 +183,9 @@ def asignar_cola(camas: list, demanda: list, ref: date,
         }
 
     resumen = {"orden_bloques": orden, "camas_totales": len(camas),
-               "camas_con_fecha": sum(1 for c in camas if c.get("disponible") is not None)}
+               "camas_con_fecha": sum(1 for c in camas if c.get("disponible") is not None),
+               "camas_reservadas_clavado": camas_reservadas_bloque,
+               "avisos_reserva": avisos_reserva}
     return {"asignaciones": asignaciones, "orden_bloques": orden, "resumen": resumen}
 
 
@@ -333,9 +359,12 @@ def _firma_datos_camas(db) -> tuple:
     )
 
 
-def construir_asignacion_bloques_horizonte(db, demanda: list, ref: Optional[date] = None) -> dict:
+def construir_asignacion_bloques_horizonte(db, demanda: list, ref: Optional[date] = None,
+                                           reservas: Optional[list] = None) -> dict:
     """Asignación de bloque para TODA la demanda del horizonte, calculada una vez y cacheada por la firma
     de los datos reales de camas (no del plan). `demanda` debe venir en orden cronológico de siembra.
+    `reservas` (regla 6): camas ya comprometidas por lo clavado pendiente de sembrar, que se descuentan
+    de su bloque_destino REGISTRADO antes de asignar los programas.
     """
     ref = ref or date.today()
     try:
@@ -343,11 +372,14 @@ def construir_asignacion_bloques_horizonte(db, demanda: list, ref: Optional[date
     except Exception:
         firma = None
     clave_dem = tuple((d["clave"], d["fecha_siembra"].isoformat(), int(d["camas"])) for d in demanda)
-    ckey = (firma, ref.isoformat(), clave_dem)
+    clave_res = tuple(sorted((str(r.get("bloque")), int(r.get("camas") or 0),
+                              (r.get("sie").isoformat() if r.get("sie") else ""))
+                             for r in (reservas or [])))
+    ckey = (firma, ref.isoformat(), clave_dem, clave_res)
     if firma is not None and ckey in _CACHE_COLA:
         return _CACHE_COLA[ckey]
     camas = construir_disponibilidad_camas(db, ref=ref)
-    out = asignar_cola(camas, demanda, ref)
+    out = asignar_cola(camas, demanda, ref, reservas=reservas)
     if firma is not None:
         _CACHE_COLA.clear()
         _CACHE_COLA[ckey] = out

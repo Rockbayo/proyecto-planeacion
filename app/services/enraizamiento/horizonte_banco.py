@@ -442,6 +442,87 @@ def _esquejes_siembra_de_plano(res) -> dict:
     return out
 
 
+def _bloque2(b) -> str:
+    """'Bloque 05' / 'B05' / '5' -> '05'. '' si no hay dígitos."""
+    s = "".join(ch for ch in str(b or "") if ch.isdigit())
+    return s.zfill(2) if s else ""
+
+
+def _reservas_clavado(db, ps, sem_actual_n: str, ref: date) -> tuple:
+    """(B3, regla 6) Camas YA comprometidas por material clavado pendiente de sembrar.
+
+    Lee ejecucion_enraizamiento con esquejes_reales>0 cuya SIEMBRA proyectada es >= semana actual (sigue
+    pendiente) y descuenta lo que ya figure en siembras vivas (para no contar dos veces una cama que ya
+    está ocupada). Devuelve:
+      reservas: [{"bloque","camas","sie": date|None,"sem_siembra"}] por (siembra, bloque_destino). Estas
+                camas se consumen de su bloque REGISTRADO antes de los programas.
+      subtract_ejec: {(semana_enraiz, siembra, variedad): esquejes} de lo ejecutado en semanas de
+                enraizamiento >= actual, para restarlo del PROGRAMA (lo clavado cuenta como reserva, el
+                resto como programa) y no doble-contar.
+    """
+    from sqlalchemy import text
+    from collections import defaultdict
+    reservas_map: dict = defaultdict(float)   # (sie_n, bloque2) -> camas
+    subtract_ejec: dict = defaultdict(int)    # (se_n, sie_n, v) -> esquejes
+    try:
+        rows = db.execute(text(
+            "SELECT semana_enraizamiento se, semana_siembra_proyectada sie, variedad v, "
+            "bloque_destino b, COALESCE(esquejes_reales,0) er FROM ejecucion_enraizamiento "
+            "WHERE COALESCE(esquejes_reales,0) > 0"
+        )).fetchall()
+    except Exception:
+        rows = []
+    for se, sie, v, b, er in rows:
+        sie_n = ps.normalizar_codigo_semana(str(sie or ""))
+        if not sie_n.isdigit() or sie_n < sem_actual_n:   # solo siembras pendientes (>= actual)
+            continue
+        bloque = _bloque2(b)
+        if not bloque:
+            continue
+        reservas_map[(sie_n, bloque)] += float(er or 0) / 5200.0
+        se_n = ps.normalizar_codigo_semana(str(se or ""))
+        if se_n.isdigit() and se_n >= sem_actual_n:   # porción ejecutada de semanas forward
+            subtract_ejec[(se_n, sie_n, str(v).strip().lower())] += int(er or 0)
+
+    # Descuento de siembras vivas ya sembradas esa semana en ese bloque (una sola vez).
+    vivas_sb = _siembras_vivas_por_sem_bloque(db, ps)
+    reservas = []
+    for (sie_n, bloque), camas in reservas_map.items():
+        ya = vivas_sb.get((sie_n, bloque), 0)
+        neto = int(round(camas)) - int(ya)
+        if neto <= 0:
+            continue
+        try:
+            fs = ob.fecha_desde_semana_dia(f"S{sie_n}", "Lunes")
+        except Exception:
+            fs = None
+        reservas.append({"bloque": bloque, "camas": neto, "sie": fs, "sem_siembra": sie_n})
+    return reservas, dict(subtract_ejec)
+
+
+def _siembras_vivas_por_sem_bloque(db, ps) -> dict:
+    """{(semana_siembra_ISO, bloque2): nº de camas de siembras vivas sembradas esa semana en ese bloque}."""
+    from sqlalchemy.orm import joinedload
+    from app.models.models import Siembra, EstadoSiembra
+    out: dict = {}
+    try:
+        vivas = (db.query(Siembra).options(joinedload(Siembra.ubicacion))
+                 .filter(Siembra.estado == EstadoSiembra.EN_PRODUCCION).all())
+    except Exception:
+        vivas = []
+    for s in vivas:
+        ubi = getattr(s, "ubicacion", None)
+        if not ubi or not s.fecha_siembra:
+            continue
+        iso_y, iso_w, _ = s.fecha_siembra.isocalendar()
+        sem = f"{iso_y}{iso_w:02d}"
+        bloque = _bloque2(ubi.bloque)
+        if not bloque:
+            continue
+        out[(sem, bloque)] = out.get((sem, bloque), 0) + 1
+    return out
+
+
 def _pares_viables(sem_enraiz: str, sem_siembra: str, ref: date, festivos: Optional[set]) -> list:
     """Pares (clavado, siembra) con frío 4-14 y banco 18-25, siembra lun-sáb operativa, clavado >= ref."""
     jueves = fb.jueves_llegada_normal(sem_enraiz)
@@ -581,6 +662,13 @@ def construir_nivelado_horizonte(
     # acc_libre para las semanas libres; de las demás lee su plano (congelado/cacheado).
     try:
         from app.services.enraizamiento import cola_camas as coca
+        # (B3, regla 6) RESERVAS de lo ya clavado pendiente de sembrar (ejecución real, siembra futura y
+        # aún no sembrada): consumen su bloque_destino REGISTRADO antes de cualquier programa. El recorrido
+        # de la demanda arranca en sem_actual y solo avanza, así que lo clavado en semanas ANTERIORES no
+        # entra a demanda_map; estas reservas lo representan. `subtract_ejec` descuenta la porción ya
+        # ejecutada de las semanas forward (>= actual) para no contarla dos veces (reserva + programa).
+        reservas, subtract_ejec = _reservas_clavado(db, ps, sem_actual_n, ref)
+
         demanda_map: dict = {}   # (se, sie, v) -> esquejes
         for (se_cl, ss_n, v), (esq, _dia) in acc_libre.items():
             demanda_map[(se_cl, ss_n, v)] = demanda_map.get((se_cl, ss_n, v), 0) + int(esq or 0)
@@ -604,6 +692,12 @@ def construir_nivelado_horizonte(
                     demanda_map[k] = demanda_map.get(k, 0) + int(esq or 0)
             se = ps.normalizar_codigo_semana(ps.sumar_semanas_iso(se, 1))
 
+        # Descontar del PROGRAMA la porción ya ejecutada de las semanas forward (lo que ya está clavado se
+        # cuenta como reserva, el resto como programa): evita el doble conteo de camas.
+        for k, esq_ej in subtract_ejec.items():
+            if k in demanda_map:
+                demanda_map[k] = max(0, int(demanda_map[k]) - int(esq_ej))
+
         demanda = []
         for (se_cl, ss_n, v), esq in demanda_map.items():
             if not str(ss_n).isdigit():
@@ -619,11 +713,14 @@ def construir_nivelado_horizonte(
             demanda.append({"clave": (se_cl, ss_n, v), "fecha_siembra": fs,
                             "camas": camas_i, "variedad": v, "sem_siembra": ss_n})
         demanda.sort(key=lambda d: (d["fecha_siembra"], d["clave"]))
-        cola = coca.construir_asignacion_bloques_horizonte(db, demanda, ref=ref)
+        cola = coca.construir_asignacion_bloques_horizonte(db, demanda, ref=ref, reservas=reservas)
         out["asignacion_bloques"] = cola.get("asignaciones", {})
         out["orden_bloques"] = cola.get("orden_bloques", [])
+        _resumen_cola = cola.get("resumen", {}) or {}
         if isinstance(out.get("reporte"), dict):
             out["reporte"]["orden_bloques"] = out["orden_bloques"]  # para API/pantalla
+            out["reporte"]["camas_reservadas_clavado"] = _resumen_cola.get("camas_reservadas_clavado", {})
+            out["reporte"]["avisos_reserva_clavado"] = _resumen_cola.get("avisos_reserva", [])
     except Exception:
         out["asignacion_bloques"] = {}
         out["orden_bloques"] = []
