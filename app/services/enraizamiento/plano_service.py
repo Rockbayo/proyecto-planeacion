@@ -1921,7 +1921,10 @@ def generar_plano_enraizamiento_semanal(
             # variedades sin plan esa semana se reporta aparte (pedido_sin_plan), no como plan.
             "total_esquejes_plan": total_esquejes_plan_maestro(lotes_nivelados),
             "pedido_sin_plan": pedido_sin_plan_semana(lotes_nivelados),
-            "total_bandejas": res_mano_obra['total_bandejas'],
+            # OBS-07b-1: las bandejas se arman POR PARTIDA, así que el total del KPI (y por tanto el PDF)
+            # usa la MISMA suma por fila que la tabla del plano, no la suma por día de la mano de obra
+            # (res_mano_obra['total_bandejas'] sigue intacto para el cálculo de jornada/operarios).
+            "total_bandejas": int(sum(int(l.get('Bandejas_112', 0) or 0) for l in lotes_nivelados)),
             "total_camas": round(sum(l['Camas_Campo'] for l in lotes_nivelados), 1),
             "total_camas_plan": round(sum(l.get('Camas_Meta_Plan', l['Camas_Campo']) for l in lotes_nivelados), 1),
             "num_lotes": len(lotes_nivelados),

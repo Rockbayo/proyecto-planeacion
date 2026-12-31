@@ -240,7 +240,13 @@ def get_enraizamiento_plano(
     aprobado = es_semana_aprobada(sem_sel, df_inv, db) if sem_sel else False
     bloq_ant, sem_ant_pend = verificar_bloqueo_semana_anterior(sem_sel, db) if sem_sel else (False, "")
 
-    if inventario_guardado and not aprobado and base_capacidad == "std_5200":
+    # OBS-07b-2: el borrador debe usar EXACTAMENTE la misma normalización de inventario que el POST
+    # /plano/fijar (que normaliza siempre a cama estándar), para que lo que se ve en borrador sea lo que
+    # se fija, fila por fila (variedad, siembra, cosecha, día, bloque, esquejes, bandejas, camas). La
+    # asignación AUTO de bloque depende de las camas por lote, así que una normalización distinta movía
+    # el bloque al fijar. No depende de base_capacidad. El GET sigue sin escribir y, si la semana está
+    # aprobada o fijada, se sirve el plano congelado (no se regenera), por lo que esos no cambian.
+    if inventario_guardado and not aprobado:
         df_inv = _normalizar_inventario_cama_estandar(df_inv, esq_cama_cfg)
 
     if congelado is not None:
