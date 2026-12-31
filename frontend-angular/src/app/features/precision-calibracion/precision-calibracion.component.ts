@@ -496,7 +496,10 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .cal-tab-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    /* SOP-CAL-03 fix: la pestaña Calibración tiene scroll propio para que, con la tarjeta
+       "Error real", el gráfico de ajuste, la telemetría y el comparativo YoY sigan siendo
+       alcanzables a 1440x900 y 1366x768 (antes el contenido se cortaba sin scroll). */
+    .cal-tab-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
     .agro-telemetry-bar {
       display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 8px;
       border-top: 1px solid var(--border-subtle);
@@ -554,13 +557,12 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     .yoy-card {
       margin-top: 10px;
       padding: 10px 14px 8px;
-      flex: 1;
-      min-height: 0;
+      flex: 0 0 auto;
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
-    .yoy-echarts { flex: 1; min-height: 140px; width: 100%; }
+    .yoy-echarts { height: 260px; min-height: 260px; width: 100%; }
     .yoy-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
     .yoy-tools {
       display: flex; align-items: center; gap: 8px;
