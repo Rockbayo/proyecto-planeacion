@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
@@ -11,6 +12,31 @@ _AUTH_PAYLOAD = {
     "sede_id": "CH",
     "jti": "qa-whatif-jti",
 }
+
+
+@pytest.fixture(autouse=True)
+def _seed_qa_whatif_en_ch():
+    """SEC-AUTH-01: el middleware exige que el usuario del claim exista y esté activo en CH.
+    Se crea 'qa_whatif' en la BD de CH y se elimina al terminar (no se tocan usuarios reales)."""
+    from app.core.auth import hash_password
+    from app.core.database import unit_of_work
+    from app.models.models import Usuario
+
+    with unit_of_work("CH") as db:
+        if db.query(Usuario).filter(Usuario.username == "qa_whatif").first() is None:
+            db.add(Usuario(
+                username="qa_whatif",
+                nombre_completo="QA WhatIf",
+                password_hash=hash_password("Seed#2026-ok"),
+                rol="admin",
+                sede_codigo="CH",
+                activo=True,
+            ))
+    yield
+    with unit_of_work("CH") as db:
+        u = db.query(Usuario).filter(Usuario.username == "qa_whatif").first()
+        if u is not None:
+            db.delete(u)
 
 
 def _headers(sede_id: str = "CH") -> dict[str, str]:

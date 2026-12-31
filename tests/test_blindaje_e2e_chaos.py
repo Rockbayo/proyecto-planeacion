@@ -147,6 +147,32 @@ def test_02_matriz_rbac_completa_y_aislamiento_usuario():
     client = TestClient(app)
     headers = {"Authorization": "Bearer t"}
 
+    # SEC-AUTH-01: los usuarios del claim deben existir y estar activos en CH (el middleware ya no
+    # asume sede "ALL" para no-super). Se crean aquí en CH y se eliminan al terminar.
+    from app.core.auth import hash_password
+    _rbac_subs = ("u_operador", "u_planeador", "u_administrador")
+    with db_mod.unit_of_work("CH") as _seed_db:
+        for _sub in _rbac_subs:
+            if _seed_db.query(Usuario).filter(Usuario.username == _sub).first() is None:
+                _seed_db.add(Usuario(
+                    username=_sub,
+                    nombre_completo=_sub,
+                    password_hash=hash_password("Seed#2026-ok"),
+                    rol="Planeador",
+                    sede_codigo="CH",
+                    activo=True,
+                ))
+    try:
+        _run_matriz_rbac(client, headers)
+    finally:
+        with db_mod.unit_of_work("CH") as _clean_db:
+            for _sub in _rbac_subs:
+                _u = _clean_db.query(Usuario).filter(Usuario.username == _sub).first()
+                if _u is not None:
+                    _clean_db.delete(_u)
+
+
+def _run_matriz_rbac(client, headers):
     # 1. Matriz de roles sobre endpoints sensibles
     for rol, expected_sedes, expected_gob, expected_upload in (
         ("Operador", 403, 403, 403),

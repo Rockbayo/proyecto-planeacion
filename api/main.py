@@ -179,22 +179,31 @@ async def auth_rbac_middleware(request: Request, call_next):
             if path.startswith("/api/campo/mipe") and not path.startswith("/api/campo/mipe/monitoreo") and not _allow_movil_sub("App Móvil: Órdenes MIPE"):
                 return JSONResponse(status_code=403, content={"detail": "Permiso requerido: App Móvil: Órdenes MIPE"})
 
-    from app.core.database import unit_of_work, set_active_sede_id, reset_active_sede_id
-    from app.core.paths import normalize_sede_code
+    from app.core.database import unit_of_work, set_active_sede_id, reset_active_sede_id, resolver_sede_efectiva
     from app.models.config_models import SedeConfig
     from app.models.models import Usuario
 
-    raw_sede = request.headers.get("X-Sede-Id") or request.query_params.get("sede_id") or "CH"
+    # SEC-AUTH-01: una sola sede efectiva. Cabecera y ?sede_id deben coincidir tras normalizar (400 si no).
     try:
-        sede_req = normalize_sede_code(raw_sede)
-    except ValueError:
-        return JSONResponse(status_code=400, content={"detail": "Identificador de finca (X-Sede-Id) inválido"})
+        efectiva = resolver_sede_efectiva(request.headers.get("X-Sede-Id"), request.query_params.get("sede_id"))
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+    sede_req = efectiva or "CH"
+
+    # SEC-AUTH-01 (punto 7, decisión del usuario): descargar/restaurar el respaldo de CH es solo de
+    # Super Admin. En fincas != CH, el Administrador autorizado en esa finca conserva la función.
+    if path.startswith("/api/parametrizacion/backup") and sede_req in ("CH", "ALL") and not is_super_admin:
+        return JSONResponse(status_code=403, content={"detail": "Solo Super Admin puede descargar o restaurar el respaldo de CH"})
 
     if sede_req not in ("CH", "ALL") or not is_super_admin:
         with unit_of_work("CH") as cluster_db:
             if not is_super_admin:
                 u = cluster_db.query(Usuario).filter(Usuario.username == claims.get("sub")).first()
-                u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").strip().upper() if u else "ALL"
+                # SEC-AUTH-01 (puntos 4 y 5): sin fail-open. Si el usuario del token no existe o está
+                # inactivo en CH → 401 (nunca se asume sede "ALL").
+                if u is None or not bool(getattr(u, "activo", True)):
+                    return JSONResponse(status_code=401, content={"detail": "Usuario no autorizado o inactivo"})
+                u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").strip().upper()
                 if u_sede != "ALL" and sede_req != u_sede:
                     return JSONResponse(status_code=403, content={"detail": f"Sin autorización para operar en la finca '{sede_req}'"})
             if sede_req not in ("CH", "ALL"):

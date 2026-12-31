@@ -10,7 +10,7 @@ from typing import Any, Optional
 from fastapi import Body, Depends, File, HTTPException, Query, UploadFile
 import pandas as pd
 from sqlalchemy.orm import Session
-from app.core.database import get_db
+from app.core.database import get_db, get_db_ch
 from app.models.models import PresupuestoProduccion, Siembra, Usuario, Variedad
 from app.services.auditoria_service import obtener_historial_auditoria
 from app.services.ocupacion_service import obtener_config_capacidad
@@ -1204,7 +1204,6 @@ def get_cluster_resumen(refresh: bool = Query(False)):
 def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(get_db)):
     from app.core.database import unit_of_work
     from app.core.paths import normalize_sede_code
-    from app.core.auth import inicializar_usuarios_base
     from app.models.config_models import SedeConfig, OperacionGobernanzaConfig, TenantBrandConfig
     from app.core.cache_manager import invalidate_all_sop_caches
     from app.services.auditoria_service import registrar_evento_auditoria
@@ -1319,7 +1318,8 @@ def post_parametrizacion_sede(payload: dict = Body(...), db: Session = Depends(g
                 finca_db.add(OperacionGobernanzaConfig())
             if not finca_db.query(TenantBrandConfig).first():
                 finca_db.add(TenantBrandConfig(nombre_comercial=nombre))
-            inicializar_usuarios_base(finca_db)
+            # SEC-AUTH-01 (punto 5): el alta de finca NO siembra usuarios. La autenticación y el CRUD
+            # de usuarios operan siempre contra CH; la finca nueva nace con 0 usuarios.
 
     invalidate_all_sop_caches()
     registrar_evento_auditoria(db, *_current_actor(), f"Creación finca '{codigo} - {nombre}' ({tipo_cultivo})")
@@ -1481,16 +1481,19 @@ def post_parametrizacion_gobernanza(payload: dict = Body(...), db: Session = Dep
 
 @router.get("/api/parametrizacion/backup")
 def get_parametrizacion_backup():
+    # SEC-AUTH-01 (punto 7): opera sobre la BD de la sede EFECTIVA autorizada. Para CH, el middleware
+    # ya exige Super Admin; para fincas != CH, el admin autorizado en esa finca accede a su propia BD.
     from fastapi.responses import FileResponse
-    from app.core.paths import get_db_path
-    db_path = get_db_path()
+    from app.core.paths import get_sede_db_path
+    from app.core.database import get_active_sede_id
+    db_path = get_sede_db_path(get_active_sede_id())
     if not db_path.exists():
         raise HTTPException(status_code=404, detail="Base de datos no encontrada")
     return FileResponse(str(db_path), media_type="application/octet-stream", filename="planeacion_backup.db")
 
 
 @router.get("/api/usuarios")
-def get_usuarios_rbac(db: Session = Depends(get_db)):
+def get_usuarios_rbac(db: Session = Depends(get_db_ch)):  # SEC-AUTH-01 (punto 6): usuarios siempre en CH
     from app.models.models import RolPermiso
     from app.core.auth import ALL_SOP_MODULES
     from app.models.config_models import SedeConfig
@@ -1583,7 +1586,7 @@ def get_usuarios_rbac(db: Session = Depends(get_db)):
 
 
 @router.post("/api/usuarios/rol")
-def post_usuarios_rol(payload: dict = Body(...), db: Session = Depends(get_db)):
+def post_usuarios_rol(payload: dict = Body(...), db: Session = Depends(get_db_ch)):  # SEC-AUTH-01: roles en CH
     from app.core.auth import guardar_rol_rbac
     from app.core.cache_manager import invalidate_admin_caches
     from app.services.auditoria_service import registrar_evento_auditoria
@@ -1601,7 +1604,7 @@ def post_usuarios_rol(payload: dict = Body(...), db: Session = Depends(get_db)):
 
 
 @router.delete("/api/usuarios/rol/{nombre}")
-def delete_usuarios_rol(nombre: str, db: Session = Depends(get_db)):
+def delete_usuarios_rol(nombre: str, db: Session = Depends(get_db_ch)):  # SEC-AUTH-01: roles en CH
     from app.core.auth import eliminar_rol_rbac
     from app.core.cache_manager import invalidate_admin_caches
     from app.services.auditoria_service import registrar_evento_auditoria
@@ -1615,7 +1618,7 @@ def delete_usuarios_rol(nombre: str, db: Session = Depends(get_db)):
 
 
 @router.post("/api/parametrizacion/usuarios")
-def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depends(get_db)):
+def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depends(get_db_ch)):  # SEC-AUTH-01: usuarios en CH
     from app.core.auth import hash_password, validate_password_strength, validate_username
     from app.services.auditoria_service import registrar_evento_auditoria
 
@@ -1662,7 +1665,7 @@ def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depend
 
 
 @router.patch("/api/parametrizacion/usuarios/{user_id}")
-def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: Session = Depends(get_db)):
+def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: Session = Depends(get_db_ch)):  # SEC-AUTH-01: usuarios en CH
     from app.core.auth import hash_password, invalidate_session_jti, validate_password_strength
     from app.services.auditoria_service import registrar_evento_auditoria
 
@@ -1855,10 +1858,12 @@ def get_parametrizacion_backup_download(db: Session = Depends(get_db)):
     from datetime import datetime
     from pathlib import Path
     from fastapi import Response
-    from app.core.paths import get_db_path
+    from app.core.paths import get_sede_db_path
+    from app.core.database import get_active_sede_id
     from app.services.auditoria_service import registrar_evento_auditoria
 
-    db_path = get_db_path()
+    # SEC-AUTH-01 (punto 7): respaldo de la BD de la sede EFECTIVA autorizada (CH solo Super Admin).
+    db_path = get_sede_db_path(get_active_sede_id())
     if not db_path.exists():
         raise HTTPException(status_code=404, detail="Base de datos SQLite no encontrada")
 
@@ -1895,10 +1900,13 @@ async def post_parametrizacion_backup_restore(file: UploadFile = File(...), db: 
     from datetime import datetime
     from pathlib import Path
     from app.core.cache_manager import invalidate_all_sop_caches
-    from app.core.database import engine
-    from app.core.paths import get_db_path
+    from app.core.database import get_active_sede_id, liberar_engine_sede
+    from app.core.paths import get_sede_db_path
     from app.services.auditoria_service import registrar_evento_auditoria
 
+    # SEC-AUTH-01 (punto 7): restaura sobre la BD de la sede EFECTIVA autorizada y libera el engine de
+    # ESA sede (no solo el de CH). Para CH, el middleware ya exige Super Admin.
+    sede_efectiva = get_active_sede_id()
     content = await file.read()
     if not content or not content.startswith(b"SQLite format 3\x00"):
         raise HTTPException(status_code=400, detail="El archivo no corresponde a una base de datos SQLite válida (.db).")
@@ -1924,11 +1932,12 @@ async def post_parametrizacion_backup_restore(file: UploadFile = File(...), db: 
         finally:
             conn.close()
 
-        db_path = get_db_path()
+        db_path = get_sede_db_path(sede_efectiva)
         db.close()
-        engine.dispose()
+        liberar_engine_sede(sede_efectiva)
 
         if db_path.exists():
+            # Copia previa automática antes de reemplazar (SEC-AUTH-01 CUIDADO: conservarla).
             bak_path = db_path.with_name(f"{db_path.stem}.pre_restore_{datetime.now().strftime('%Y%m%d_%H%M%S')}.bak")
             shutil.copy2(db_path, bak_path)
 

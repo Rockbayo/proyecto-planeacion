@@ -2,6 +2,7 @@ import io
 from unittest.mock import patch
 
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
@@ -10,6 +11,32 @@ from app.core.database import SessionLocal
 from app.services.mva_service import generar_forecast_3_tramos, limpiar_cache_forecast_3_tramos
 
 _HEADERS = {"Authorization": "Bearer test-token"}
+
+
+@pytest.fixture(autouse=True)
+def _seed_qa_user_en_ch():
+    """SEC-AUTH-01: el middleware exige que el usuario del claim exista y esté activo en CH.
+    Se crea 'qa_user' en la BD de CH y se elimina al terminar (no se tocan usuarios reales).
+    El rol efectivo lo aporta el claim en cada prueba; aquí solo se garantiza existencia+activo."""
+    from app.core.auth import hash_password
+    from app.core.database import unit_of_work
+    from app.models.models import Usuario
+
+    with unit_of_work("CH") as db:
+        if db.query(Usuario).filter(Usuario.username == "qa_user").first() is None:
+            db.add(Usuario(
+                username="qa_user",
+                nombre_completo="QA User",
+                password_hash=hash_password("Seed#2026-ok"),
+                rol="Planeador",
+                sede_codigo="CH",
+                activo=True,
+            ))
+    yield
+    with unit_of_work("CH") as db:
+        u = db.query(Usuario).filter(Usuario.username == "qa_user").first()
+        if u is not None:
+            db.delete(u)
 
 
 def _auth_for(role: str):

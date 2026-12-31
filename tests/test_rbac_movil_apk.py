@@ -8,9 +8,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from api.main import app
-from app.core.auth import ALL_SOP_MODULES, ROLE_PERMISSIONS, asegurar_roles_base
+from app.core.auth import ALL_SOP_MODULES, ROLE_PERMISSIONS, asegurar_roles_base, hash_password
 from app.core.database import Base, get_db
 from app.models.config_models import SedeConfig, TenantBrandConfig
+from app.models.models import Usuario
 
 
 @pytest.fixture()
@@ -23,6 +24,22 @@ def isolated_rbac_movil(tmp_path):
     with SessionTest() as db:
         db.add(TenantBrandConfig(nombre_comercial="Finca Móvil"))
         db.add(SedeConfig(codigo="CH", nombre="Finca Principal", activa=True))
+        # Usuarios del claim registrados en CH (SEC-AUTH-01: el middleware exige que el usuario
+        # exista y esté activo en CH para roles no-super; se crean aquí en la BD temporal).
+        for _u, _rol in (
+            ("admin", "Administrador"),
+            ("plan1", "Planeador"),
+            ("op_movil", "Operador Móvil (APK)"),
+            ("op_piloto", "Capturador Piloto (APK)"),
+        ):
+            db.add(Usuario(
+                username=_u,
+                nombre_completo=_u,
+                password_hash=hash_password("Seed#2026-ok"),
+                rol=_rol,
+                sede_codigo="CH",
+                activo=True,
+            ))
         db.commit()
         asegurar_roles_base(db)
 

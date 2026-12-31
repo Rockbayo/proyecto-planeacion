@@ -424,46 +424,44 @@ def get_allowed_modules(role: str, db: Session = None) -> list[str]:
 # 3. SEMILLADO DE USUARIOS BASE (INITIAL SEEDING)
 # ==============================================================================
 def inicializar_usuarios_base(db: Session) -> None:
-    """Crea los usuarios predeterminados si la tabla está vacía."""
+    """SEC-AUTH-01 (punto 5): crea SOLO el Administrador inicial, y solo si la tabla de usuarios está
+    vacía, con la contraseña tomada de la variable de entorno SOP_BOOTSTRAP_ADMIN_PASSWORD (usuario
+    opcional en SOP_BOOTSTRAP_ADMIN_USERNAME, por defecto 'admin'). Sin esa variable NO se siembra y
+    se registra un error. No se siembran claves de fábrica ni los usuarios planeador/operador."""
     try:
-        count = db.query(Usuario).count()
-        if count == 0:
-            ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            usuarios_semilla = [
-                Usuario(
-                    username="admin",
-                    nombre_completo="Administrador de Sistema S&OP",
-                    email="admin@flores.com",
-                    password_hash=hash_password("admin2026*"),
-                    rol=RolUsuario.ADMINISTRADOR.value,
-                    activo=True,
-                    creado_en=ahora
-                ),
-                Usuario(
-                    username="planeador",
-                    nombre_completo="Planeador Senior de Demanda",
-                    email="planeador@flores.com",
-                    password_hash=hash_password("plan2026*"),
-                    rol=RolUsuario.PLANEADOR.value,
-                    activo=True,
-                    creado_en=ahora
-                ),
-                Usuario(
-                    username="operador",
-                    nombre_completo="Operador de Cultivo y Finca",
-                    email="operador@flores.com",
-                    password_hash=hash_password("campo2026*"),
-                    rol=RolUsuario.OPERADOR.value,
-                    activo=True,
-                    creado_en=ahora
-                )
-            ]
-            db.add_all(usuarios_semilla)
-            db.commit()
-            logger.info("Usuarios base inicializados con éxito.")
+        if db.query(Usuario).count() != 0:
+            return
+        import os
+        bootstrap_pwd = str(os.environ.get("SOP_BOOTSTRAP_ADMIN_PASSWORD") or "")
+        if not bootstrap_pwd:
+            logger.error(
+                "BD de usuarios (CH) vacía y SOP_BOOTSTRAP_ADMIN_PASSWORD no definida: NO se crea el "
+                "administrador inicial. Defina esa variable de entorno para el primer arranque."
+            )
+            return
+        ok, msg = validate_password_strength(bootstrap_pwd)
+        if not ok:
+            logger.error(
+                f"SOP_BOOTSTRAP_ADMIN_PASSWORD no cumple los requisitos ({msg}); NO se crea el "
+                "administrador inicial."
+            )
+            return
+        admin_user = str(os.environ.get("SOP_BOOTSTRAP_ADMIN_USERNAME") or "admin").strip().lower() or "admin"
+        ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        db.add(Usuario(
+            username=admin_user,
+            nombre_completo="Administrador de Sistema S&OP",
+            email="admin@flores.com",
+            password_hash=hash_password(bootstrap_pwd),
+            rol=RolUsuario.ADMINISTRADOR.value,
+            activo=True,
+            creado_en=ahora,
+        ))
+        db.commit()
+        logger.info("Administrador inicial creado desde SOP_BOOTSTRAP_ADMIN_PASSWORD.")
     except Exception as e:
         db.rollback()
-        logger.error(f"Error inicializando usuarios base: {e}")
+        logger.error(f"Error inicializando usuario administrador base: {e}")
 
 
 def validar_credenciales(db: Session, username: str, password: str) -> tuple[bool, str, Usuario | None]:

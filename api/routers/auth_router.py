@@ -4,7 +4,7 @@ import logging
 import uuid
 from fastapi import Body, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
-from app.core.database import get_db
+from app.core.database import get_db_ch
 
 logger = logging.getLogger("sop.api")
 from api.deps import (
@@ -16,7 +16,8 @@ router = APIRouter()
 
 
 @router.post("/api/auth/login")
-def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
+def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db_ch)):
+    # SEC-AUTH-01: autenticación SIEMPRE contra CH (get_db_ch ignora X-Sede-Id/?sede_id y no crea BD).
     from app.core.auth import (
         create_access_token,
         ensure_session_jti_column,
@@ -60,7 +61,7 @@ def post_auth_login(payload: dict = Body(...), db: Session = Depends(get_db)):
 
 @router.post("/api/campo/movil-pin")
 @router.post("/api/auth/login-pin")
-def post_auth_login_pin(payload: dict = Body(...), db: Session = Depends(get_db)):
+def post_auth_login_pin(payload: dict = Body(...), db: Session = Depends(get_db_ch)):
     """Autenticación ágil de campo con Usuario + PIN numérico corto (compatible con RBAC y JWT)."""
     pin = str(payload.get("pin") or payload.get("password") or "").strip()
     if not pin.isdigit() or len(pin) < 4:
@@ -73,7 +74,7 @@ def post_auth_login_pin(payload: dict = Body(...), db: Session = Depends(get_db)
 
 
 @router.get("/api/auth/me")
-def get_auth_me(db: Session = Depends(get_db)):
+def get_auth_me(db: Session = Depends(get_db_ch)):
     from app.core.auth import get_allowed_modules
     u = _CURRENT_ACTOR.get()
     return {
@@ -85,7 +86,7 @@ def get_auth_me(db: Session = Depends(get_db)):
 
 
 @router.post("/api/auth/logout")
-def post_auth_logout(request: Request, db: Session = Depends(get_db)):
+def post_auth_logout(request: Request, db: Session = Depends(get_db_ch)):
     from app.core.auth import decode_access_token, set_active_session_jti
     from app.services.auditoria_service import registrar_evento_auditoria
     un, nom, rol = _current_actor()

@@ -1,6 +1,7 @@
 """Pruebas de Fase T4: Suite Autónoma de Campo (Mano de Obra, MIPE y Captura Móvil)."""
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
@@ -12,6 +13,31 @@ _AUTH_PAYLOAD = {
     "sede_id": "CH",
     "jti": "qa-campo-jti",
 }
+
+
+@pytest.fixture(autouse=True)
+def _seed_qa_campo_en_ch():
+    """SEC-AUTH-01: el middleware exige que el usuario del claim exista y esté activo en CH.
+    Se crea 'qa_campo' en la BD de CH y se elimina al terminar (no se tocan usuarios reales)."""
+    from app.core.auth import hash_password
+    from app.core.database import unit_of_work
+    from app.models.models import Usuario
+
+    with unit_of_work("CH") as db:
+        if db.query(Usuario).filter(Usuario.username == "qa_campo").first() is None:
+            db.add(Usuario(
+                username="qa_campo",
+                nombre_completo="QA Campo",
+                password_hash=hash_password("Seed#2026-ok"),
+                rol="admin",
+                sede_codigo="CH",
+                activo=True,
+            ))
+    yield
+    with unit_of_work("CH") as db:
+        u = db.query(Usuario).filter(Usuario.username == "qa_campo").first()
+        if u is not None:
+            db.delete(u)
 
 
 def _headers(sede_id: str = "CH") -> dict[str, str]:

@@ -78,6 +78,61 @@ def _normalize_sede_id(sede_id: Optional[str]) -> str:
     return "CH" if cod == "ALL" else cod
 
 
+def resolver_sede_efectiva(header_sede: Optional[str], query_sede: Optional[str]) -> Optional[str]:
+    """SEC-AUTH-01: una sola sede efectiva por petición. Normaliza la cabecera X-Sede-Id y el
+    parámetro ?sede_id; si ambos vienen y NO coinciden tras normalizar, lanza ValueError (→ 400).
+    Devuelve el código normalizado presente (ALL incluido, que se mapea a CH a nivel de datos), o
+    None si no vino ninguno. Es la ÚNICA fuente de verdad usada por el middleware y por get_db."""
+    h = normalize_sede_code(header_sede) if (header_sede not in (None, "")) else None
+    q = normalize_sede_code(query_sede) if (query_sede not in (None, "")) else None
+    if h and q and h != q:
+        raise ValueError(
+            f"Cabecera X-Sede-Id ('{h}') y parámetro sede_id ('{q}') no coinciden; use uno solo o iguales."
+        )
+    return h or q
+
+
+def _verificar_sede_registrada(cod: str) -> None:
+    """SEC-AUTH-01 (punto 3): rechaza con 404 una finca != CH no registrada o inactiva ANTES de crear
+    su engine/carpeta (get_sede_data_dir hace mkdir). Consulta siempre el catálogo de CH."""
+    if cod == "CH":
+        return
+    from app.models.config_models import SedeConfig
+    # Resolver CH por el registro vivo de engines (no por _CH_SESSION_LOCAL, que queda ligado al engine
+    # de import y puede divergir si se recrea el engine de CH): así la verificación lee el MISMO CH que
+    # usará unit_of_work para abrir la sesión de la petición.
+    _, sm_ch = get_engine_for_sede("CH")
+    s = sm_ch()
+    try:
+        row = (
+            s.query(SedeConfig)
+            .filter(SedeConfig.codigo == cod, SedeConfig.activa == True)  # noqa: E712
+            .first()
+        )
+    except Exception:
+        row = None
+    finally:
+        s.close()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Finca '{cod}' no registrada o inactiva")
+
+
+def liberar_engine_sede(sede_id: Optional[str]) -> None:
+    """SEC-AUTH-01 (punto 7): libera (dispose) el engine de la finca indicada para que se recree
+    contra el archivo nuevo tras un restore. Para CH conserva la entrada (motor global) ya liberado;
+    para otras fincas la descarta del registro."""
+    cod = _normalize_sede_id(sede_id)
+    with _SEDE_LOCK:
+        entry = _SEDE_ENGINES.get(cod)
+        if entry is not None:
+            try:
+                entry[0].dispose()
+            except Exception:
+                pass
+            if cod != "CH":
+                _SEDE_ENGINES.pop(cod, None)
+
+
 def _seed_geo_municipios(target_engine) -> None:
     """Puebla geo_municipios_colombia de forma idempotente desde data/seeds/divipola_colombia.json."""
     import json
@@ -284,17 +339,32 @@ def db_sede_key(db: Optional[Session]) -> str:
 
 
 def get_db(request: Request = None, sede_id: Optional[str] = None):
-    """Generador de sesión para FastAPI con soporte multi-finca vía query ?sede_id= o header X-Sede-Id."""
-    resolved = sede_id
-    if not resolved and request is not None:
-        resolved = request.headers.get("X-Sede-Id") or get_active_sede_id()
-    if not resolved:
-        resolved = get_active_sede_id()
+    """Generador de sesión para FastAPI con soporte multi-finca.
+
+    SEC-AUTH-01: la sede efectiva es única por petición. La cabecera X-Sede-Id y el parámetro
+    ?sede_id deben coincidir tras normalizar; si difieren → 400 (ya no gana el query). Si no vino
+    ninguno, se usa la sede activa fijada por el middleware (CH por defecto). Una finca != CH no
+    registrada o inactiva se rechaza con 404 ANTES de crear su engine/carpeta.
+    """
+    header_sede = request.headers.get("X-Sede-Id") if request is not None else None
+    query_sede = sede_id
+    if query_sede in (None, "") and request is not None:
+        query_sede = request.query_params.get("sede_id")
     try:
-        _normalize_sede_id(resolved)
+        efectiva = resolver_sede_efectiva(header_sede, query_sede)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    with unit_of_work(resolved) as session:
+    cod = _normalize_sede_id(efectiva if efectiva is not None else get_active_sede_id())
+    _verificar_sede_registrada(cod)
+    with unit_of_work(cod) as session:
+        yield session
+
+
+def get_db_ch():
+    """SEC-AUTH-01 (puntos 1 y 6): sesión SIEMPRE en CH, ignorando X-Sede-Id y ?sede_id. La usan la
+    autenticación (login / login-pin / movil-pin) y el CRUD de usuarios/roles, que leen y auditan
+    únicamente contra la BD de CH y nunca crean archivos de otra finca."""
+    with unit_of_work("CH") as session:
         yield session
 
 
