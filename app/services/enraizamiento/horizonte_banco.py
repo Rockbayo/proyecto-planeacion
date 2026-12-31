@@ -575,6 +575,55 @@ def construir_nivelado_horizonte(
                    "plan_end": plan_end, "cap_configurada": bool(cap_schedule),
                    "n_libres": len(partidas_libres), "n_seed": len(seed_intervalos)}
 
+    # (B) COLA DE CAMAS: asignación de bloque por antigüedad de desocupación sobre TODA la demanda del
+    # horizonte (semana en curso + comprometidas + libres), para que el bloque sea el MISMO desde cualquier
+    # semana y estable ante guardar/fijar (OBS 2). Preferencia: no cambia cantidades ni fechas. Reutiliza
+    # acc_libre para las semanas libres; de las demás lee su plano (congelado/cacheado).
+    try:
+        from app.services.enraizamiento import cola_camas as coca
+        demanda_map: dict = {}   # (se, sie, v) -> esquejes
+        for (se_cl, ss_n, v), (esq, _dia) in acc_libre.items():
+            demanda_map[(se_cl, ss_n, v)] = demanda_map.get((se_cl, ss_n, v), 0) + int(esq or 0)
+        se = sem_actual_n
+        guard = 0
+        libres_se = {k[0] for k in acc_libre}
+        while se and se != plan_end and guard < 120:
+            guard += 1
+            if se not in libres_se:   # las libres ya están en acc_libre (no regenerar)
+                plano_se = ps.obtener_plano_congelado(se, db)
+                if plano_se is None:
+                    try:
+                        plano_se = ps.generar_plano_enraizamiento_semanal(
+                            db, se, archivo_pedido=archivo_pedido, base_capacidad=base_capacidad,
+                            _aplicar_horizonte=False)
+                    except Exception:
+                        plano_se = None
+                for (sie, v), (esq, _d) in _esquejes_siembra_de_plano(plano_se).items():
+                    sie_n = ps.normalizar_codigo_semana(str(sie))
+                    k = (se, sie_n, str(v).strip().lower())
+                    demanda_map[k] = demanda_map.get(k, 0) + int(esq or 0)
+            se = ps.normalizar_codigo_semana(ps.sumar_semanas_iso(se, 1))
+
+        demanda = []
+        for (se_cl, ss_n, v), esq in demanda_map.items():
+            if int(esq or 0) <= 0 or not str(ss_n).isdigit():
+                continue
+            try:
+                fs = ob.fecha_desde_semana_dia(f"S{ss_n}", "Lunes")
+            except Exception:
+                continue
+            demanda.append({"clave": (se_cl, ss_n, v), "fecha_siembra": fs,
+                            "camas": max(1, int(round(int(esq) / 5200.0))), "variedad": v, "sem_siembra": ss_n})
+        demanda.sort(key=lambda d: (d["fecha_siembra"], d["clave"]))
+        cola = coca.construir_asignacion_bloques_horizonte(db, demanda, ref=ref)
+        out["asignacion_bloques"] = cola.get("asignaciones", {})
+        out["orden_bloques"] = cola.get("orden_bloques", [])
+        if isinstance(out.get("reporte"), dict):
+            out["reporte"]["orden_bloques"] = out["orden_bloques"]  # para API/pantalla
+    except Exception:
+        out["asignacion_bloques"] = {}
+        out["orden_bloques"] = []
+
     if firma is not None:
         _CACHE_HORIZONTE.clear()
         _CACHE_HORIZONTE[ckey] = out
@@ -662,7 +711,25 @@ def _dia_semana_es(d: date) -> str:
     return _DIAS_ES[d.weekday()]
 
 
-def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: Optional[set] = None) -> tuple:
+def _aplicar_bloque_cola(fila: dict, clave, asignacion_bloques: Optional[dict]):
+    """(B) Fija Bloque_Destino + naves sugeridas + motivo desde la cola de camas, si hay asignación para
+    la clave. Es preferencia: si no hay asignación, se deja el bloque que traía el lote."""
+    if not asignacion_bloques:
+        return
+    a = asignacion_bloques.get(tuple(clave))
+    if not a or not a.get("bloque_principal"):
+        return
+    b = str(a["bloque_principal"])
+    fila["Bloque_Destino"] = f"Bloque {b}" if not b.startswith("Bloque") else b
+    naves = a.get("naves", {}).get(b, [])
+    fila["Naves_Sugeridas"] = ", ".join(naves)
+    fila["Motivo_Bloque"] = a.get("motivo", "")
+    if int(a.get("camas_faltantes", 0) or 0) > 0:
+        fila["Motivo_Bloque"] += f" · faltan {a['camas_faltantes']} camas listas (preferencia, no reduce el programa)"
+
+
+def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: Optional[set] = None,
+                              asignacion_bloques: Optional[dict] = None) -> tuple:
     """(c) Reparte cada lote del plano en sus tramos del horizonte (una fila por tramo).
 
     Devuelve (lotes_con_tramo, lotes_sin_tramo). Cada fila con tramo trae Fecha_Clavado, Fecha_Siembra,
@@ -670,7 +737,8 @@ def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: O
     (misma semana_enraiz+siembra+variedad): el reparto de esquejes del tramo se prorratea entre los
     sublotes de ese grupo, para que un sublote NO reciba el tramo completo (evita el doble conteo). Los
     lotes sin tramo se devuelven aparte con Fecha vacía y Motivo (fallback / semana en curso / sin fecha).
-    No cambia las cantidades del plano.
+    Si se pasa asignacion_bloques (cola de camas, ticket B), fija Bloque_Destino por clave. No cambia las
+    cantidades del plano.
     """
     claves_sin_fecha = claves_sin_fecha or set()
     try:
@@ -702,6 +770,7 @@ def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: O
                 fila["Dias_Banco"] = None
                 fila.setdefault("Es_Tramo_Partido", False)
                 fila["Motivo_Fecha"] = motivo
+                _aplicar_bloque_cola(fila, clave, asignacion_bloques)
                 sin.append(fila)
             continue
 
@@ -743,6 +812,7 @@ def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: O
                 fila["Es_Tramo_Partido"] = n > 1
                 fila["Motivo_Fecha"] = (f"frío {d_frio} d, banco {d_banco} d"
                                         + (f" (tramo {idx + 1}/{n})" if n > 1 else ""))
+                _aplicar_bloque_cola(fila, clave, asignacion_bloques)
                 con.append(fila)
     return con, sin
 

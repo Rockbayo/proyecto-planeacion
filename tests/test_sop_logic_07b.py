@@ -457,3 +457,66 @@ def test_semilla_semana_cerrada_solo_real(tmp_path):
             assert f"{y:04d}{w:02d}" == "202652"
     finally:
         db.close()
+
+
+# ---------------------------------------------------------------------------------------------------
+# Ticket B: cola de camas por antigüedad de desocupación (núcleo puro)
+# ---------------------------------------------------------------------------------------------------
+from app.services.enraizamiento import cola_camas as coca
+
+
+def _camas(bloque, naves, disp):
+    """Helper: genera camas (4 camas x 2 lados por nave) con una fecha de disponibilidad por nave."""
+    out = []
+    for nv in naves:
+        for num in range(1, 5):
+            for lado in ("A", "B"):
+                out.append({"bloque": bloque, "nave": f"{nv:02d}", "lado": lado,
+                            "cama": f"{num:03d}", "cama_id": f"{num:03d} {lado}", "disponible": disp})
+    return out
+
+
+def test_cola_orden_por_mediana_no_por_cama_suelta():
+    # B05 libre temprano (todo), B02 con una nave temprana suelta y el resto tardío: 05 va antes que 02.
+    camas = _camas("05", [1, 2], date(2026, 11, 15))
+    camas += _camas("02", [1], date(2026, 11, 7))          # 1 nave suelta temprana
+    camas += _camas("02", [2, 3, 4], date(2027, 2, 20))    # grueso tardío
+    out = coca.asignar_cola(camas, [], date(2026, 12, 31))
+    assert out["orden_bloques"].index("05") < out["orden_bloques"].index("02")
+
+
+def test_cola_07_contiguo_al_04():
+    camas = _camas("04", [1], date(2026, 12, 13)) + _camas("07", [1], date(2027, 1, 14)) + _camas("03", [1], date(2027, 1, 20))
+    out = coca.asignar_cola(camas, [], date(2026, 12, 31))
+    orden = out["orden_bloques"]
+    assert orden.index("07") == orden.index("04") + 1   # 07 justo después del 04
+
+
+def test_cola_no_parte_programa_por_camas_sueltas():
+    # Bloque abierto 05 con solo 2 camas listas; una partida de 5 camas NO se parte: va entera al 04.
+    camas = _camas("05", [1], date(2026, 11, 15))[:2]       # solo 2 camas listas en 05
+    camas += _camas("04", [1, 2], date(2026, 12, 13))        # 16 camas en 04
+    demanda = [{"clave": ("202704", "202707", "v"), "fecha_siembra": date(2027, 1, 25), "camas": 5,
+                "variedad": "v", "sem_siembra": "202707"}]
+    out = coca.asignar_cola(camas, demanda, date(2026, 12, 31))
+    a = out["asignaciones"][("202704", "202707", "v")]
+    assert a["bloques"] == {"04": 5} and a["camas_faltantes"] == 0   # entera en 04, sin partir
+
+
+def test_cola_preferencia_no_reduce_programa_reporta_faltante():
+    # Si no hay camas listas suficientes, se asigna lo que haya y se reporta el faltante (no se reduce).
+    camas = _camas("05", [1], date(2026, 11, 15))[:3]       # 3 camas listas
+    demanda = [{"clave": ("202701", "202704", "v"), "fecha_siembra": date(2027, 1, 25), "camas": 10,
+                "variedad": "v", "sem_siembra": "202704"}]
+    out = coca.asignar_cola(camas, demanda, date(2026, 12, 31))
+    a = out["asignaciones"][("202701", "202704", "v")]
+    assert sum(a["bloques"].values()) == 3 and a["camas_faltantes"] == 7
+
+
+def test_cola_determinista():
+    camas = _camas("05", [1, 2], date(2026, 11, 15)) + _camas("04", [1], date(2026, 12, 13))
+    dem = [{"clave": ("202701", "202704", "v"), "fecha_siembra": date(2027, 1, 25), "camas": 4,
+            "variedad": "v", "sem_siembra": "202704"}]
+    o1 = coca.asignar_cola(camas, dem, date(2026, 12, 31))
+    o2 = coca.asignar_cola(camas, dem, date(2026, 12, 31))
+    assert o1 == o2

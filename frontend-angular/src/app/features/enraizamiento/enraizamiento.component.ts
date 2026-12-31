@@ -289,6 +289,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                     esquejes sin fecha viable: {{ fmtInt(rb.esquejes_sin_fecha) }}
                     @if ((rb.avisos_banco?.length || 0) > 0) { · avisos de capacidad: {{ rb.avisos_banco.length }} }
                     @if (rb.estado_solver === 'conserva') { · <em>cálculo no disponible: se conservan los días del plano</em> }
+                    @if (rb.orden_bloques?.length) { <br/>Orden de llenado de camas (por desocupación): {{ rb.orden_bloques.join(' → ') }} }
                   </div>
                 }
                 <div class="apex-table-wrap scroll-body">
@@ -302,7 +303,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                           <td>{{ p['Flor'] }}</td>
                           <td>{{ p['Color'] }}</td>
                           <td><strong>{{ p['Variedad'] }}</strong></td>
-                          <td>{{ p['Bloque_Destino'] }}</td>
+                          <td [title]="(p['Motivo_Bloque'] || '') + (p['Naves_Sugeridas'] ? '  ·  naves: ' + p['Naves_Sugeridas'] : '')">{{ p['Bloque_Destino'] }}</td>
                           <td>{{ p['Dia_Clavado'] || p['Dia_Programado'] || p['Dia_Tentativo'] }}</td>
                           <td class="sem-col">{{ p['Semana_Siembra'] ? 'S' + fmtSem(p['Semana_Siembra']) : '-' }}</td>
                           <td class="sem-col">{{ p['Semana_Cosecha'] ? 'S' + fmtSem(p['Semana_Cosecha']) : '-' }}</td>
