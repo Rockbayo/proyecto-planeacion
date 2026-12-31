@@ -294,3 +294,179 @@ def test_no_quedan_credenciales_por_defecto_en_codigo():
             if patron.search(txt):
                 ofensores.append(str(py.relative_to(raiz)))
     assert not ofensores, f"Credenciales por defecto encontradas en: {ofensores}"
+
+
+# ===========================================================================
+# SEC-AUTH-01b — Control de alcance por finca en el CRUD de usuarios/roles.
+# Un Administrador de una finca NO debe gestionar usuarios de CH, de ALL ni de
+# otras fincas; los roles RBAC son globales (solo Super Admin o Admin de CH/ALL).
+# ===========================================================================
+@pytest.fixture()
+def scope_ch(tmp_path: Path, monkeypatch):
+    """CH temporal (semilla copiada del bundle) con actores y usuarios objetivo de varias sedes.
+    Devuelve un dict con los ids de los usuarios objetivo."""
+    monkeypatch.setenv("SOP_DATA_DIR", str(tmp_path))
+    invalidate_config_cache()
+    with db_mod._SEDE_LOCK:
+        db_mod._SEDE_ENGINES.clear()
+    ids = {}
+    try:
+        with db_mod.unit_of_work("CH") as db:
+            if db.query(SedeConfig).filter(SedeConfig.codigo == "QAROSA").first() is None:
+                db.add(SedeConfig(codigo="QAROSA", nombre="QA Rosa", activa=True))
+            # Actores
+            _upsert_usuario(db, "super", "Super Administrador", "Secret#2026-ok", sede="ALL")
+            _upsert_usuario(db, "adm_all", "Administrador", "Secret#2026-ok", sede="ALL")
+            _upsert_usuario(db, "adm_ch", "Administrador", "Secret#2026-ok", sede="CH")
+            _upsert_usuario(db, "adm_qa", "Administrador", "Secret#2026-ok", sede="QAROSA")
+            # Objetivos
+            _upsert_usuario(db, "tgt_all", "Operador", "Secret#2026-ok", sede="ALL")
+            _upsert_usuario(db, "tgt_ch", "Operador", "Secret#2026-ok", sede="CH")
+            _upsert_usuario(db, "tgt_qa", "Operador", "Secret#2026-ok", sede="QAROSA")
+            _upsert_usuario(db, "tgt_super", "Super Administrador", "Secret#2026-ok", sede="ALL")
+        with db_mod.unit_of_work("CH") as db:
+            for name in ("tgt_all", "tgt_ch", "tgt_qa", "tgt_super"):
+                ids[name] = db.query(Usuario).filter(Usuario.username == name).first().id
+        yield ids
+    finally:
+        with db_mod._SEDE_LOCK:
+            db_mod._SEDE_ENGINES.clear()
+        invalidate_config_cache()
+
+
+def _as(actor_sub, rol):
+    """Context manager de claims para un actor dado."""
+    return (
+        patch("app.core.auth.decode_access_token", return_value=_claims(actor_sub, rol)),
+        patch("app.core.auth.verify_active_session_jti", return_value=True),
+    )
+
+
+def _hdr(sede=None):
+    h = {"Authorization": "Bearer t"}
+    if sede:
+        h["X-Sede-Id"] = sede
+    return h
+
+
+def _patch_user(client, user_id, body, sede=None):
+    return client.patch(
+        f"/api/parametrizacion/usuarios/{user_id}",
+        json=body,
+        headers=_hdr(sede),
+    )
+
+
+# --- PATCH: alcance por finca ---------------------------------------------
+def test_admin_qa_no_modifica_usuario_all(scope_ch):
+    client = TestClient(app)
+    p1, p2 = _as("adm_qa", "Administrador")
+    with p1, p2:
+        r = _patch_user(client, scope_ch["tgt_all"], {"password": "NuevaClave#2026"}, sede="QAROSA")
+    assert r.status_code == 403, r.text
+
+
+def test_admin_qa_no_modifica_usuario_ch(scope_ch):
+    client = TestClient(app)
+    p1, p2 = _as("adm_qa", "Administrador")
+    with p1, p2:
+        r = _patch_user(client, scope_ch["tgt_ch"], {"activo": False}, sede="QAROSA")
+    assert r.status_code == 403, r.text
+
+
+def test_admin_qa_si_modifica_usuario_qa(scope_ch):
+    client = TestClient(app)
+    p1, p2 = _as("adm_qa", "Administrador")
+    with p1, p2:
+        r_pwd = _patch_user(client, scope_ch["tgt_qa"], {"password": "NuevaClave#2026"}, sede="QAROSA")
+        r_act = _patch_user(client, scope_ch["tgt_qa"], {"activo": False}, sede="QAROSA")
+        r_rol = _patch_user(client, scope_ch["tgt_qa"], {"rol": "Planeador"}, sede="QAROSA")
+    assert r_pwd.status_code == 200, r_pwd.text
+    assert r_act.status_code == 200, r_act.text
+    assert r_rol.status_code == 200, r_rol.text
+
+
+def test_admin_ch_modifica_ch_pero_no_all(scope_ch):
+    client = TestClient(app)
+    p1, p2 = _as("adm_ch", "Administrador")
+    with p1, p2:
+        r_ch = _patch_user(client, scope_ch["tgt_ch"], {"password": "NuevaClave#2026"})
+        r_all = _patch_user(client, scope_ch["tgt_all"], {"password": "NuevaClave#2026"})
+    assert r_ch.status_code == 200, r_ch.text
+    assert r_all.status_code == 403, r_all.text
+
+
+def test_nadie_no_super_modifica_super(scope_ch):
+    client = TestClient(app)
+    for actor, sede in (("adm_all", None), ("adm_ch", None), ("adm_qa", "QAROSA")):
+        p1, p2 = _as(actor, "Administrador")
+        with p1, p2:
+            r = _patch_user(client, scope_ch["tgt_super"], {"activo": False}, sede=sede)
+        assert r.status_code == 403, f"{actor}: {r.text}"
+
+
+def test_admin_all_y_super_sin_cambios(scope_ch):
+    client = TestClient(app)
+    # Admin global (ALL) gestiona cualquier no-super
+    p1, p2 = _as("adm_all", "Administrador")
+    with p1, p2:
+        assert _patch_user(client, scope_ch["tgt_qa"], {"activo": True}).status_code == 200
+        assert _patch_user(client, scope_ch["tgt_ch"], {"activo": True}).status_code == 200
+    # Super Admin gestiona todo, incluido super
+    p1, p2 = _as("super", "Super Administrador")
+    with p1, p2:
+        assert _patch_user(client, scope_ch["tgt_super"], {"activo": True}).status_code == 200
+
+
+# --- GET /api/usuarios: visibilidad filtrada ------------------------------
+def test_get_usuarios_admin_qa_solo_ve_su_finca(scope_ch):
+    client = TestClient(app)
+    p1, p2 = _as("adm_qa", "Administrador")
+    with p1, p2:
+        r = client.get("/api/usuarios", headers=_hdr("QAROSA"))
+    assert r.status_code == 200, r.text
+    sedes = {u["sede_codigo"] for u in r.json()["usuarios"]}
+    roles = {u["rol"].lower() for u in r.json()["usuarios"]}
+    assert sedes == {"QAROSA"}, f"Un admin QAROSA no debe ver otras fincas/ALL: {sedes}"
+    assert not any("super" in rr for rr in roles), "No debe ver cuentas Super Admin"
+
+
+# --- Roles globales: POST/DELETE solo Super Admin o Admin CH/ALL ----------
+def test_roles_admin_qa_prohibido(scope_ch):
+    client = TestClient(app)
+    p1, p2 = _as("adm_qa", "Administrador")
+    with p1, p2:
+        r_post = client.post(
+            "/api/usuarios/rol",
+            json={"nombre": "RolX", "modulos": ["Parametrización"], "es_nuevo": True},
+            headers=_hdr("QAROSA"),
+        )
+        r_del = client.delete("/api/usuarios/rol/RolX", headers=_hdr("QAROSA"))
+    assert r_post.status_code == 403, r_post.text
+    assert r_del.status_code == 403, r_del.text
+
+
+def test_roles_admin_ch_y_all_y_super_permitidos(scope_ch):
+    client = TestClient(app)
+    for actor, rol in (("adm_ch", "Administrador"), ("adm_all", "Administrador"), ("super", "Super Administrador")):
+        p1, p2 = _as(actor, rol)
+        with p1, p2:
+            r = client.post(
+                "/api/usuarios/rol",
+                json={"nombre": "RolX", "modulos": ["Parametrización"], "es_nuevo": True},
+                headers={"Authorization": "Bearer t"},
+            )
+        assert r.status_code != 403, f"{actor} no debería recibir 403 por alcance: {r.text}"
+
+
+# --- Helper de alcance: actor desconocido nunca se trata como ALL ----------
+def test_resolver_alcance_actor_desconocido_es_403(scope_ch):
+    from fastapi import HTTPException
+    from api.routers.admin_router import _resolver_alcance_actor
+    with db_mod.unit_of_work("CH") as db:
+        with patch("api.routers.admin_router._current_actor", return_value=("ghost", "Ghost", "Administrador")):
+            try:
+                _resolver_alcance_actor(db)
+                assert False, "Debió lanzar 403 para un actor no-super inexistente"
+            except HTTPException as exc:
+                assert exc.status_code == 403

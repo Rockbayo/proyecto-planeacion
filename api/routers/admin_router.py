@@ -227,31 +227,27 @@ def get_parametrizacion(sede: Optional[str] = Query(None), db: Session = Depends
     roles_db = [r.nombre for r in db.query(RolPermiso).all()] or ["Administrador", "Planeador", "Operador"]
     from app.models.config_models import SedeConfig
 
-    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
-    actor_rol = str(getattr(actor_u, "rol", "") or "").lower().strip()
-    actor_is_super = actor_rol in ("super admin", "superadmin", "super administrador")
-    actor_sede = str(getattr(actor_u, "sede_codigo", "ALL") or "ALL").upper()
-
     sedes = [{"codigo": s.codigo, "nombre": s.nombre} for s in db.query(SedeConfig).order_by(SedeConfig.id.asc()).all()]
-    q_users = db.query(Usuario).order_by(Usuario.id.asc()).all()
+    # Usuarios SIEMPRE desde CH (SEC-AUTH-01) con el mismo control de alcance que GET /api/usuarios
+    # (SEC-AUTH-01b): un admin de sede X no ve cuentas de otras fincas, de ALL ni Super Admin.
+    from app.core.database import unit_of_work as _uow_ch
     usuarios = []
-    for u in q_users:
-        u_rol = str(getattr(u, "rol", "Operador"))
-        u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").upper()
-        if not actor_is_super:
-            if "super" in u_rol.lower():
+    with _uow_ch("CH") as _ch_db:
+        _actor_u, actor_is_super, actor_sede = _resolver_alcance_actor(_ch_db)
+        for u in _ch_db.query(Usuario).order_by(Usuario.id.asc()).all():
+            u_rol = str(getattr(u, "rol", "Operador"))
+            u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").upper()
+            if not _puede_gestionar_usuario(actor_is_super, actor_sede, u_rol, u_sede):
                 continue
-            if actor_sede != "ALL" and u_sede not in (actor_sede, "ALL"):
-                continue
-        usuarios.append({
-            "id": u.id,
-            "username": u.username,
-            "nombre": getattr(u, "nombre_completo", None) or u.username,
-            "email": getattr(u, "email", "") or "",
-            "rol": u_rol,
-            "sede_codigo": u_sede,
-            "activo": bool(getattr(u, "activo", True)),
-        })
+            usuarios.append({
+                "id": u.id,
+                "username": u.username,
+                "nombre": getattr(u, "nombre_completo", None) or u.username,
+                "email": getattr(u, "email", "") or "",
+                "rol": u_rol,
+                "sede_codigo": u_sede,
+                "activo": bool(getattr(u, "activo", True)),
+            })
 
     from app.models.config_models import TemporadaFlorConfig
     TemporadaFlorConfig.__table__.create(bind=db.get_bind(), checkfirst=True)
@@ -1492,6 +1488,53 @@ def get_parametrizacion_backup():
     return FileResponse(str(db_path), media_type="application/octet-stream", filename="planeacion_backup.db")
 
 
+_ROLES_SUPER = ("super admin", "superadmin", "super administrador")
+
+
+def _resolver_alcance_actor(db) -> tuple[object, bool, str]:
+    """SEC-AUTH-01b: alcance del actor para el CRUD de usuarios/roles (siempre en CH).
+
+    - Super Admin (determinado por el rol del CLAIM): acceso total, SIN requerir fila en CH
+      (el middleware no obliga a un Super Admin a existir en CH) -> (None, True, "ALL").
+    - No-super: el middleware ya exige que exista y esté activo en CH; se relee su fila para
+      obtener la sede REAL (no se confía la sede al claim). Si no existe o está inactivo -> 403
+      (nunca se asume "ALL" para un actor desconocido).
+
+    Devuelve (actor_u, is_super, actor_sede). actor_sede == "ALL" => administrador global.
+    """
+    actor_name, _, actor_rol_claim = _current_actor()
+    actor_name = str(actor_name or "")
+    if str(actor_rol_claim or "").lower().strip() in _ROLES_SUPER:
+        return None, True, "ALL"
+    actor_u = db.query(Usuario).filter(Usuario.username == actor_name).first()
+    if actor_u is None or not bool(getattr(actor_u, "activo", True)):
+        raise HTTPException(status_code=403, detail="Actor no autorizado para la gestión de usuarios")
+    actor_sede = str(getattr(actor_u, "sede_codigo", "") or "").upper() or "ALL"
+    return actor_u, False, actor_sede
+
+
+def _puede_gestionar_usuario(is_super: bool, actor_sede: str, target_rol: str, target_sede: str) -> bool:
+    """True si el actor puede ver/modificar al usuario objetivo (SEC-AUTH-01b).
+    - Una cuenta Super Admin solo la gestiona un Super Admin.
+    - Super Admin o Administrador global (sede ALL): cualquier usuario no-super.
+    - Administrador de sede X (incluida CH): solo usuarios con sede_codigo == X (ni ALL ni otras)."""
+    if "super" in str(target_rol or "").lower():
+        return bool(is_super)
+    if is_super or actor_sede == "ALL":
+        return True
+    return str(target_sede or "ALL").upper() == actor_sede
+
+
+def _exigir_alcance_roles(is_super: bool, actor_sede: str) -> None:
+    """Los roles RBAC son globales (viven en CH): solo Super Admin o Administrador de ALL/CH
+    puede crearlos, editarlos o eliminarlos. Otra finca -> 403 (SEC-AUTH-01b)."""
+    if not (is_super or actor_sede in ("ALL", "CH")):
+        raise HTTPException(
+            status_code=403,
+            detail="Solo un Super Admin o un Administrador de CH/ALL puede gestionar roles globales",
+        )
+
+
 @router.get("/api/usuarios")
 def get_usuarios_rbac(db: Session = Depends(get_db_ch)):  # SEC-AUTH-01 (punto 6): usuarios siempre en CH
     from app.models.models import RolPermiso
@@ -1507,10 +1550,7 @@ def get_usuarios_rbac(db: Session = Depends(get_db_ch)):  # SEC-AUTH-01 (punto 6
         if hit and (now - hit[0]) < _USUARIOS_TTL_SEC:
             return hit[1]
 
-    actor_u = db.query(Usuario).filter(Usuario.username == actor_name).first()
-    actor_rol = str(getattr(actor_u, "rol", "") or "").lower().strip()
-    actor_is_super = actor_rol in ("super admin", "superadmin", "super administrador")
-    actor_sede = str(getattr(actor_u, "sede_codigo", "ALL") or "ALL").upper()
+    _actor_u, actor_is_super, actor_sede = _resolver_alcance_actor(db)
 
     sedes = [{"codigo": s.codigo, "nombre": s.nombre} for s in db.query(SedeConfig).order_by(SedeConfig.id.asc()).all()]
     q_users = db.query(Usuario).order_by(Usuario.id.asc()).all()
@@ -1518,11 +1558,10 @@ def get_usuarios_rbac(db: Session = Depends(get_db_ch)):  # SEC-AUTH-01 (punto 6
     for u in q_users:
         u_rol = str(getattr(u, "rol", "Operador"))
         u_sede = str(getattr(u, "sede_codigo", "ALL") or "ALL").upper()
-        if not actor_is_super:
-            if "super" in u_rol.lower():
-                continue
-            if actor_sede != "ALL" and u_sede not in (actor_sede, "ALL"):
-                continue
+        # Visibilidad por alcance: solo aparecen los usuarios que el actor puede gestionar
+        # (SEC-AUTH-01b). Un admin de sede X no ve cuentas de otras fincas, ALL ni Super Admin.
+        if not _puede_gestionar_usuario(actor_is_super, actor_sede, u_rol, u_sede):
+            continue
         usuarios.append({
             "id": u.id,
             "username": u.username,
@@ -1591,6 +1630,8 @@ def post_usuarios_rol(payload: dict = Body(...), db: Session = Depends(get_db_ch
     from app.core.cache_manager import invalidate_admin_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
+    _actor_u, is_super, actor_sede = _resolver_alcance_actor(db)
+    _exigir_alcance_roles(is_super, actor_sede)
     nombre = str(payload.get("nombre") or "").strip()
     descripcion = str(payload.get("descripcion") or "").strip()
     modulos = payload.get("modulos") or []
@@ -1609,6 +1650,8 @@ def delete_usuarios_rol(nombre: str, db: Session = Depends(get_db_ch)):  # SEC-A
     from app.core.cache_manager import invalidate_admin_caches
     from app.services.auditoria_service import registrar_evento_auditoria
 
+    _actor_u, is_super, actor_sede = _resolver_alcance_actor(db)
+    _exigir_alcance_roles(is_super, actor_sede)
     ok, msg = eliminar_rol_rbac(db, nombre)
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
@@ -1626,12 +1669,11 @@ def post_parametrizacion_usuario(payload: dict = Body(...), db: Session = Depend
     nombre = str(payload.get("nombre_completo") or username).strip()
     email = str(payload.get("email") or "").strip()
     rol = str(payload.get("rol") or "Operador").strip()
-    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
-    actor_is_super = str(getattr(actor_u, "rol", "") or "").lower().strip() in ("super admin", "superadmin", "super administrador")
+    _actor_u, actor_is_super, actor_sede = _resolver_alcance_actor(db)
     if not actor_is_super:
         if "super" in rol.lower():
             raise HTTPException(status_code=403, detail="Solo Super Admin puede asignar el rol Super Admin")
-        actor_sede = str(getattr(actor_u, "sede_codigo", "ALL") or "ALL").upper()
+        # Un admin de sede X crea siempre en su propia finca; un admin global (ALL) puede elegir sede.
         sede_codigo = actor_sede if actor_sede != "ALL" else str(payload.get("sede_codigo") or "ALL").strip().upper()
     else:
         sede_codigo = "ALL" if "super" in rol.lower() else str(payload.get("sede_codigo") or "ALL").strip().upper()
@@ -1672,10 +1714,13 @@ def patch_parametrizacion_usuario(user_id: int, payload: dict = Body(...), db: S
     u = db.query(Usuario).filter(Usuario.id == user_id).first()
     if not u:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
-    actor_u = db.query(Usuario).filter(Usuario.username == _current_actor()[0]).first()
-    actor_is_super = str(getattr(actor_u, "rol", "") or "").lower().strip() in ("super admin", "superadmin", "super administrador")
-    if not actor_is_super and "super" in str(u.rol or "").lower():
-        raise HTTPException(status_code=403, detail="Solo Super Admin puede modificar una cuenta Super Admin")
+    _actor_u, actor_is_super, actor_sede = _resolver_alcance_actor(db)
+    # Control de alcance por finca (SEC-AUTH-01b): un admin de sede X solo puede modificar usuarios
+    # de su propia finca; nunca cuentas de ALL, de otras fincas ni Super Admin.
+    if not _puede_gestionar_usuario(actor_is_super, actor_sede, str(u.rol or ""), str(getattr(u, "sede_codigo", "ALL") or "ALL")):
+        if "super" in str(u.rol or "").lower():
+            raise HTTPException(status_code=403, detail="Solo Super Admin puede modificar una cuenta Super Admin")
+        raise HTTPException(status_code=403, detail="El usuario está fuera de su alcance de finca")
     changes = []
     if "rol" in payload and payload["rol"]:
         new_rol = str(payload["rol"]).strip()
