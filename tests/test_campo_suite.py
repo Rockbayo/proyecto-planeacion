@@ -8,7 +8,7 @@ from api.main import app
 
 _AUTH_PAYLOAD = {
     "sub": "qa_campo",
-    "role": "admin",
+    "rol": "admin",
     "sede_id": "CH",
     "jti": "qa-campo-jti",
 }

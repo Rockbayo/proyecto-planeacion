@@ -82,7 +82,12 @@ def test_importar_estructura_bloques_camas_y_salud_aislada(tmp_path: Path, monke
             salud = r_sal.json()
             assert salud["bloques_count"] == 3
             assert salud["camas_maestro_count"] == 4
-            assert len(salud["checks"]) == 6
+            # El onboarding evalúa 8 pasos (se añadieron temporadas y presupuesto); se valida
+            # el conjunto EXACTO de claves, no solo la cantidad.
+            assert {c["key"] for c in salud["checks"]} == {
+                "identidad", "metas", "temporadas", "cultivos",
+                "estructura", "variedades", "siembras", "presupuesto",
+            }
     finally:
         invalidate_all_sop_caches()
         invalidate_config_cache()
