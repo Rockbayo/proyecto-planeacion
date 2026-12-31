@@ -202,6 +202,20 @@ export function chartTheme(dark: boolean): {
   };
 }
 
+/**
+ * UX-AUDIT-01 (4): mapa ÚNICO de color por tipo de flor, para que todas las vistas usen el
+ * mismo (antes /curvas invertía Daisy/Novelty y /dashboard pintaba Novelty gris verdoso).
+ * Canónico = el de /balance-sop: Daisy verde, Novelty naranja, Cushion gris.
+ */
+export function colorPorFlor(flor: string, dark: boolean): string {
+  const f = String(flor || '').toLowerCase();
+  const t = chartTheme(dark);
+  if (f.includes('daisy')) return t.tpPrimary;      // verde
+  if (f.includes('novelty')) return t.tpWarn;       // naranja
+  if (f.includes('cushion')) return t.tpCap;        // gris
+  return t.tpSecondary;
+}
+
 export function withAlpha(hexOrColor: string, alpha: number): string {
   const c = String(hexOrColor || '').trim();
   if (c.startsWith('#')) {

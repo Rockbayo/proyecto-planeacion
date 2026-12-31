@@ -398,7 +398,8 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
   `,
   styles: [`
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .bal-cap-alert { margin-bottom: 4px; padding: 5px 10px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+    /* UX-AUDIT-01 (7): la alerta de Capacidad Finita se lee completa (antes se truncaba con "..."). */
+    .bal-cap-alert { margin-bottom: 4px; padding: 5px 10px; font-size: 11.5px; white-space: normal; line-height: 1.35; flex-shrink: 0; }
     .bal-top-chart { flex: 1 1 0; height: auto; min-height: 290px; }
     .section-gap { flex-shrink: 0; }
     .bal-flex { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
@@ -654,7 +655,7 @@ export class BalanceSopComponent implements OnInit {
       legend: {
         top: 0,
         left: 0,
-        data: ['Oferta Biológica (3 Tramos)', 'Plan Ajustado (Capacidad)', 'Plan Original', 'Rango Conformal P10–P90'],
+        data: ['Oferta Biológica (3 Tramos)', 'Plan de Producción', 'Plan Original', 'Rango Conformal P10–P90'],
         textStyle: { color: axisClr, fontSize: 11 },
       },
       grid: { left: 46, right: 24, top: 40, bottom: useZoom ? 38 : 24 },
@@ -759,7 +760,7 @@ export class BalanceSopComponent implements OnInit {
           }),
         },
         {
-          name: 'Plan Ajustado (Capacidad)',
+          name: 'Plan de Producción',
           type: 'line',
           smooth: 0.25,
           symbol: 'none',

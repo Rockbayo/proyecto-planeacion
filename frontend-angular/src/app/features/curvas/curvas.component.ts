@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { chartTheme, copyTextToClipboard, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel } from '../../core/utils/formatters';
+import { chartTheme, colorPorFlor, copyTextToClipboard, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct, fmtSem, normalizeColorLabel } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
 import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-chart-wrapper.component';
@@ -515,6 +515,10 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     .curvas-flex { display: flex; flex-direction: column; gap: clamp(6px, 0.9dvh, 12px); flex: 1 1 0%; min-height: 0; }
     .curvas-flex > .apex-grid-2 { flex: 1 1 0%; min-height: 0; align-items: stretch; }
+    /* UX-AUDIT-01 (1): el gráfico fenológico ocupaba demasiada altura y dejaba las tablas
+       "Resumen por Tipo de Flor" y "Parámetros S&OP" recortadas (solo 1 fila visible). Se reduce
+       SOLO aquí (scope :host) para que se vean todas las filas; no afecta otras vistas. */
+    :host ::ng-deep .fill-chart .chart-canvas { height: clamp(200px, 26vh, 300px) !important; min-height: 200px !important; }
     .auto-card { display: flex; flex-direction: column; min-height: 0; }
     .toolbar-card { padding: clamp(6px, 0.8dvh, 8px) 14px; flex-shrink: 0; }
     .gabela-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
@@ -735,7 +739,7 @@ export class CurvasComponent implements OnInit {
     const d = this.data();
     const dark = this.api.darkMode();
     this.api.palette();
-    const { axisClr, gridClr, target, positive, warn, negative, tpCap } = chartTheme(dark);
+    const { axisClr, gridClr, negative } = chartTheme(dark);
 
     if (this.vistaAnalisis() === 'variedad') {
       const sel = this.selected();
@@ -755,12 +759,12 @@ export class CurvasComponent implements OnInit {
     const dias: number[] = d?.analisis?.dias_eje || [];
     const cf: Record<string, number[]> = d?.analisis?.curvas_flor || {};
     if (!dias.length) return {};
-    const palette: Record<string, string> = { Cushion: target, Daisy: warn, Novelty: positive };
+    // UX-AUDIT-01 (4): color por flor desde el mapa compartido (Daisy verde, Novelty naranja).
     return {
       tooltip: crispTooltip(dark, 'axis'),
       legend: { top: 0, textStyle: { color: axisClr, fontSize: 11 } },
-      grid: { left: 48, right: 16, top: 28, bottom: 34 },
-      xAxis: { type: 'category', data: dias.map(dv => `${dv}`), name: 'Días de Vida (desde siembra)', nameLocation: 'middle', nameGap: 20, nameTextStyle: { color: axisClr, fontSize: 10.5 }, axisLabel: { color: axisClr } },
+      grid: { left: 48, right: 16, top: 28, bottom: 46 },
+      xAxis: { type: 'category', data: dias.map(dv => `${dv}`), name: 'Días de Vida (desde siembra)', nameLocation: 'middle', nameGap: 30, nameTextStyle: { color: axisClr, fontSize: 10.5 }, axisLabel: { color: axisClr } },
       yAxis: { type: 'value', axisLabel: { color: axisClr, formatter: '{value}%' }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: Object.keys(cf)
         .filter(fl => !this.florFiltro() || fl === this.florFiltro())
@@ -771,8 +775,8 @@ export class CurvasComponent implements OnInit {
           connectNulls: false,
           symbol: 'circle',
           symbolSize: 6,
-          lineStyle: { width: 2, color: palette[fl] || tpCap },
-          itemStyle: { color: palette[fl] || tpCap },
+          lineStyle: { width: 2, color: colorPorFlor(fl, dark) },
+          itemStyle: { color: colorPorFlor(fl, dark) },
           data: cf[fl],
         })),
     };

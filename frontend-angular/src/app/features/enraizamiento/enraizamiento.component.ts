@@ -171,7 +171,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                       @if (invEditMode() && !bloqueoInventarioAnterior()) {
                         <td><input type="text" class="apex-cell-input txt-inp" placeholder="Nota..." [(ngModel)]="r['Observaciones']" /></td>
                       } @else {
-                        <td class="apex-meta-cell" [class.apex-zero]="!r['Observaciones']">{{ r['Observaciones'] || '-' }}</td>
+                        <td class="apex-meta-cell obs-cell" [class.apex-zero]="!r['Observaciones']" [title]="r['Observaciones'] || ''">{{ r['Observaciones'] || '-' }}</td>
                       }
                     </tr>
                   } @empty {
@@ -655,6 +655,8 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
     .compact-tbl td.num, .compact-tbl th.num { font-variant-numeric: tabular-nums; }
     .compact-tbl th.sem-col, .compact-tbl td.sem-col { padding-left: 12px; }
     .estado-cell { max-width: 155px; overflow: hidden; text-overflow: ellipsis; }
+    /* UX-AUDIT-01 (5): OBSERVACIONES acotada con ellipsis; el texto completo se lee por tooltip. */
+    .obs-cell { max-width: 240px; min-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .head-tools .apex-toggle { margin-right: 2px; }
     .tool-group {
       display: inline-flex; align-items: center; border: 1px solid var(--border-subtle);

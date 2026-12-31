@@ -141,7 +141,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
       <div class="m02-mid-grid">
         <div class="apex-card">
           <h3 class="card-title">Parámetros Fenológicos y Pesos Vigentes</h3>
-          <p class="card-sub">Configuración activa en gobernanza y ponderación exponencial (α). La columna muestra el <strong>ajuste de calibración</strong> (error sobre los datos usados para elegir los parámetros), no la precisión real.</p>
+          <p class="card-sub">Configuración activa en gobernanza y ponderación exponencial (α). La columna muestra el <strong>ajuste de calibración</strong> (error sobre los datos usados para elegir los parámetros), no el error real del pronóstico.</p>
           <div class="apex-table-wrap">
             <table class="apex-table params-tbl">
               <thead>
@@ -155,7 +155,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
                 </tr>
               </thead>
               <tbody>
-                @for (row of wapeRows(); track row.flor) {
+                @for (row of wapeRowsUi(); track row.flor) {
                   <tr>
                     <td><strong>{{ row.flor }}</strong></td>
                     <td class="num tabular-nums">{{ fmtPct(row.ponderacion) }} <span class="alpha-chip">(α={{ row.alpha }})</span></td>
@@ -206,7 +206,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
         <app-ibcs-chart-wrapper
           class="stretch-card"
           [title]="'Ajuste de calibración vs Meta S&OP (' + fmtDec1(d.meta_wape_pct) + '%)'"
-          [subtitle]="'Error de ajuste por flor contra el umbral parametrizado (' + fmtDec1(d.meta_wape_pct) + '%). La precisión real se muestra arriba.'"
+          [subtitle]="'Error de ajuste por flor contra el umbral parametrizado (' + fmtDec1(d.meta_wape_pct) + '%). El error real del pronóstico se muestra arriba.'"
           [options]="wapeChart()"
           [height]="195" />
       </div>
@@ -754,6 +754,24 @@ export class PrecisionCalibracionComponent implements OnInit {
   });
 
   readonly wapeRows = computed(() => this.data()?.wape_tabla || []);
+  // UX-AUDIT-01 (8): el badge debe diferenciar el texto cuando cambia el color de la barra.
+  // La barra "Ajuste de calibración" pinta en rojo (crítico) el mayor valor sobre meta; aquí se
+  // replica el mismo criterio para que la etiqueta no diga "Ajuste alto" en una fila roja.
+  readonly wapeRowsUi = computed(() => {
+    const rows = this.wapeRows();
+    const meta = Number(this.data()?.meta_wape_pct || 20);
+    const maxWape = rows.length ? Math.max(...rows.map((r: any) => Number(r.wape ?? 0))) : 0;
+    return rows.map((r: any) => {
+      const v = Number(r.wape ?? 0);
+      const over = v > meta;
+      const critico = over && maxWape > 0 && v >= maxWape;
+      return {
+        ...r,
+        status: critico ? 'critical' : (over ? 'warning' : 'optimal'),
+        estado_label: critico ? 'Ajuste muy alto' : (over ? 'Ajuste alto' : 'Ajuste bajo'),
+      };
+    });
+  });
 
   // SOP-CAL-03 (C/D/E): precisión REAL fuera de muestra (datalake), separada del error de ajuste.
   readonly precisionReal = computed<any>(() => (this.data() as any)?.precision_real || null);

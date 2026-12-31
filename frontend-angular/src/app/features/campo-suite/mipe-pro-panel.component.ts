@@ -524,7 +524,9 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
     .mp-tbl-wrap, .cal-grid { flex: 1 1 0%; min-height: 0; overflow: auto; margin-top: 4px; }
     .prod-line { font-size: 11.5px; line-height: 1.4; gap: 5px; }
     .frac-pill { padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700; background: var(--bg-subtle); border: 1px solid var(--border-subtle); color: var(--tp-brand-primary); }
-    .tbl-acts { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+    /* UX-AUDIT-01 (6): los botones de ACCIONES (hasta 5 en filas PROGRAMADA) pueden envolver
+       para no quedar cortados a la derecha. */
+    .tbl-acts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; row-gap: 4px; }
     .btn-xs { height: 26px !important; padding: 0 8px !important; font-size: 11px !important; }
     .file-btn { cursor: pointer; }
     .sem-tag { color: var(--tp-brand-primary); font-weight: 700; }

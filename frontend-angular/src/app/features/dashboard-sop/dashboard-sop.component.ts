@@ -7,7 +7,7 @@ import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { M01DashboardResponse } from '../../core/models/sop.model';
-import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, withAlpha } from '../../core/utils/formatters';
+import { GOAL_LINE_STYLES, chartTheme, colorPorFlor, crispLabelPill, crispTooltip, fmtDec1, fmtInt, fmtPct, fmtSem, fmtSignedInt, goalLineStyleForKind, withAlpha } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 
@@ -608,13 +608,9 @@ export class DashboardSopComponent implements OnInit {
   }
 
   colorFlor(flor: string): string {
-    const f = flor.toLowerCase();
+    // UX-AUDIT-01 (4): mapa de color por flor compartido (Daisy verde, Novelty naranja, Cushion gris).
     this.api.palette();
-    const { mixPalette } = chartTheme(this.api.darkMode());
-    if (f.includes('daisy')) return mixPalette[0];
-    if (f.includes('novelty')) return mixPalette[1];
-    if (f.includes('cushion')) return mixPalette[2];
-    return mixPalette[3] || chartTheme(this.api.darkMode()).tpCap;
+    return colorPorFlor(flor, this.api.darkMode());
   }
 
   textColorFlor(flor: string): string {

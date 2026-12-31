@@ -551,7 +551,9 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
       flex: 1;
       min-height: 0;
       overflow-x: auto;
-      overflow-y: visible;
+      /* UX-AUDIT-01 (2): scroll vertical propio para que las 7 filas (incl. Bloque 07) sean
+         alcanzables; antes 'visible' dejaba el total fijo (tfoot sticky) tapando la última fila. */
+      overflow-y: auto;
       border: 1px solid var(--border-subtle);
       border-radius: 8px;
       thead th { position: sticky; top: 0; background: var(--bg-subtle); z-index: 2; }
@@ -759,7 +761,7 @@ export class CapacidadOcupacionComponent implements OnInit {
       series: [
         {
           name: 'Camas Ocupadas (Con Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === minIdx ? 6 : 0),
-          lineStyle: { color: tpPrimary, width: 2.5 }, areaStyle: { opacity: 0.10, color: tpPrimary },
+          lineStyle: { color: tpPrimary, width: 2.5 }, itemStyle: { color: tpPrimary }, areaStyle: { opacity: 0.10, color: tpPrimary },
           label: { show: false },
           data: rows.map((r, i) => {
             const v = Math.round(Number(r['Camas_Ocupadas'] ?? 0));
@@ -782,13 +784,14 @@ export class CapacidadOcupacionComponent implements OnInit {
         {
           name: 'Plan de Producción Bruto (Sin Freno)', type: 'line', smooth: 0.3, symbol: 'circle', symbolSize: (_v: any, p: any) => (p.dataIndex === picoIdx ? 6 : 0),
           lineStyle: GOAL_LINE_STYLES.stretch(tpCap),
-          itemStyle: { color: tpDanger },
+          itemStyle: { color: tpCap },
           label: { show: false },
           data: rows.map((r, i) => {
             const v = Math.round(Number(r['Camas_Plan_Original'] ?? r['Camas_Ocupadas'] ?? 0));
             if (i !== picoIdx || totalFrenado <= 0) return v;
             return {
               value: v,
+              itemStyle: { color: tpDanger },
               label: {
                 show: true,
                 position: 'top',
@@ -802,7 +805,7 @@ export class CapacidadOcupacionComponent implements OnInit {
             };
           }),
         },
-        { name: 'Techo Operativo', type: 'line', symbol: 'none', lineStyle: goalLineStyleForKind((d.goal_lines || []).find(g => g.id === 'cap_actual')?.kind || 'cap', tpCap), data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= (d.resumen_maestro.semana_corte_num || 202648) ? ((d.goal_lines || []).find(g => g.id === 'cap_post_corte')?.value ?? techoPost) : ((d.goal_lines || []).find(g => g.id === 'cap_actual')?.value ?? techoAct))) },
+        { name: 'Techo Operativo', type: 'line', symbol: 'none', itemStyle: { color: tpCap }, lineStyle: goalLineStyleForKind((d.goal_lines || []).find(g => g.id === 'cap_actual')?.kind || 'cap', tpCap), data: rows.map(r => (Number(String(r['Semana']).replace('S', '')) >= (d.resumen_maestro.semana_corte_num || 202648) ? ((d.goal_lines || []).find(g => g.id === 'cap_post_corte')?.value ?? techoPost) : ((d.goal_lines || []).find(g => g.id === 'cap_actual')?.value ?? techoAct))) },
       ],
     };
   });
