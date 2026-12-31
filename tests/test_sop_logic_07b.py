@@ -587,3 +587,55 @@ def test_cola_reserva_sin_camas_suficientes_avisa_y_no_reasigna():
     out = coca.asignar_cola(camas, [], date(2026, 12, 31), reservas=reservas)
     assert out["resumen"]["camas_reservadas_clavado"] == {"05": 4}
     assert out["resumen"]["avisos_reserva"] == [{"bloque": "05", "faltan": 6, "sem_siembra": "202703"}]
+
+
+# -------------------- SOP-LOGIC-07b (B4): camas en baja no se resiembran --------------------
+def _cama_baja(bloque, nave, disp, baja_ini, desocupado=None):
+    """Una cama con fecha de disponibilidad y fecha de baja (lunes de la semana de baja)."""
+    return {"bloque": bloque, "nave": f"{nave:02d}", "lado": "A", "cama": "001", "cama_id": "001 A",
+            "disponible": disp, "desocupado": desocupado or disp, "baja_ini": baja_ini,
+            "semana_baja": "S202705", "motivo": "baja"}
+
+
+def _dem1(camas_n=1, fs=None):
+    return [{"clave": ("202701", "202704", "v"), "fecha_siembra": fs or date(2027, 1, 4), "camas": camas_n,
+             "variedad": "v", "sem_siembra": "202704"}]
+
+
+def test_cola_cama_en_baja_con_ciclo_vivo_no_se_resiembra():
+    # Cama libre pronto (fin de ciclo vivo) pero su baja no deja terminar un ciclo nuevo -> no se ofrece.
+    camas = [_cama_baja("03", 20, date(2026, 11, 15), date(2027, 1, 25))]
+    out = coca.asignar_cola(camas, _dem1(), date(2026, 12, 31))
+    a = out["asignaciones"][("202701", "202704", "v")]
+    assert a["bloque_principal"] == "" and a["camas_faltantes"] == 1   # no hay cama usable
+
+
+def test_cola_cama_en_baja_vacia_no_se_ofrece():
+    camas = [_cama_baja("03", 21, date(2026, 10, 1), date(2027, 1, 25))]   # vacía hace rato, pero en baja
+    out = coca.asignar_cola(camas, _dem1(), date(2026, 12, 31))
+    assert out["asignaciones"][("202701", "202704", "v")]["camas_faltantes"] == 1
+
+
+def test_cola_cama_en_baja_con_fecha_manual_no_se_ofrece():
+    # Aunque tenga disponibilidad "manual" temprana, la baja manda: no se resiembra.
+    camas = [_cama_baja("03", 20, date(2026, 12, 1), date(2027, 1, 25))]
+    out = coca.asignar_cola(camas, _dem1(), date(2026, 12, 31))
+    assert out["asignaciones"][("202701", "202704", "v")]["camas_faltantes"] == 1
+
+
+def test_cola_cama_en_baja_se_usa_si_el_ciclo_termina_antes():
+    # Baja MUY posterior: un ciclo nuevo termina antes de la baja -> la cama sí entra a la cola.
+    camas = [_cama_baja("03", 22, date(2026, 11, 15), date(2027, 12, 1))]
+    out = coca.asignar_cola(camas, _dem1(), date(2026, 12, 31))
+    a = out["asignaciones"][("202701", "202704", "v")]
+    assert a["bloque_principal"] == "03" and a["camas_faltantes"] == 0
+
+
+def test_cola_reserva_no_cae_en_cama_en_baja():
+    # Una reserva (material clavado) tampoco debe consumir una cama en baja; si el bloque solo tiene baja,
+    # se avisa y no se coloca.
+    camas = [_cama_baja("03", 20, date(2026, 11, 15), date(2027, 1, 25))]
+    reservas = [{"bloque": "03", "camas": 1, "sie": date(2027, 1, 18), "sem_siembra": "202703"}]
+    out = coca.asignar_cola(camas, [], date(2026, 12, 31), reservas=reservas)
+    assert out["resumen"]["avisos_reserva"] == [{"bloque": "03", "faltan": 1, "sem_siembra": "202703"}]
+    assert out["resumen"]["camas_reservadas_clavado"].get("03", 0) == 0

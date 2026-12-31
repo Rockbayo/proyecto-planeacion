@@ -20,8 +20,23 @@ from datetime import date, timedelta
 from typing import Optional
 
 DIAS_PREPARACION_CAMA = 3
+# (B4) Ciclo COMPLETO conservador (días) para decidir si una cama en baja alcanza a terminar un ciclo
+# nuevo antes de su baja. Se usa un valor amplio (dia_inicio ~70 + corte largo + preparación) para NUNCA
+# resembrar una cama cuya baja no deje terminar el ciclo; si en algo yerra, es por no ofrecerla (seguro).
+CICLO_SIEMBRA_DIAS_DEF = 130
 # Vecindad de bloques confirmada (07 contiguo al 04). Parámetro: solo 04-07 confirmada.
 VECINDAD_BLOQUES = {"04": "07"}
+
+
+def _lunes_semana(sem) -> Optional["date"]:
+    """Lunes (date) de un código de semana ISO 'YYYYWW'/'SYYYYWW'. None si no es válido."""
+    s = "".join(ch for ch in str(sem or "") if ch.isdigit())
+    if len(s) != 6:
+        return None
+    try:
+        return date.fromisocalendar(int(s[:4]), int(s[4:]), 1)
+    except Exception:
+        return None
 # Bloques que NO son de siembra comercial por cola (banco de enraizamiento).
 BLOQUES_BANCO = {"03": {"03", "04"}}  # bloque -> naves que son banco (activa=0). Informativo.
 
@@ -98,7 +113,9 @@ def asignar_cola(camas: list, demanda: list, ref: date,
         need = int(rv.get("camas") or 0)
         if not b or need <= 0:
             continue
-        libres = [x for x in disp.get(b, []) if (not x["_usada"]) and x.get("disponible") is not None]
+        # (B4) las camas en baja no reciben material (ni reservas ni programas): se excluyen.
+        libres = [x for x in disp.get(b, []) if (not x["_usada"]) and x.get("disponible") is not None
+                  and x.get("baja_ini") is None]
         toma = min(need, len(libres))
         for x in libres[:toma]:
             x["_usada"] = True
@@ -116,9 +133,17 @@ def asignar_cola(camas: list, demanda: list, ref: date,
             fechas = [x["disponible"] for x in lst if x.get("disponible") is not None]
         desocup_bloque[b] = min(fechas) if fechas else None
 
+    def _cama_usable_con_baja(x, fecha_siembra):
+        # (B4) Cama en baja: solo se resiembra si un ciclo COMPLETO termina ANTES del lunes de la baja.
+        # Cubre los tres casos (ciclo vivo, vacía, fecha manual) y la baja pasada (nunca termina antes).
+        bi = x.get("baja_ini")
+        if bi is None:
+            return True
+        return (fecha_siembra + timedelta(days=CICLO_SIEMBRA_DIAS_DEF)) <= bi
+
     def _camas_listas(b, fecha_siembra):
         return [x for x in disp.get(b, []) if (not x["_usada"]) and x.get("disponible") is not None
-                and x["disponible"] <= fecha_siembra]
+                and x["disponible"] <= fecha_siembra and _cama_usable_con_baja(x, fecha_siembra)]
 
     asignaciones: dict = {}
     # Puntero del "bloque abierto": avanza solo cuando el actual se agota.
@@ -333,11 +358,15 @@ def construir_disponibilidad_camas(db, ref: Optional[date] = None) -> list:
             disp = ult_corte[key] + timedelta(days=DIAS_PREPARACION_CAMA)
             desocupado = ult_corte[key]
             motivo = f"último corte {ult_corte[key].isoformat()} + {DIAS_PREPARACION_CAMA} d"
-        # Con semana_baja y sin ciclo vivo: no se resiembra (se deja sin fecha para no ofrecerla).
-        if c.get("semana_baja") and key not in fin_ciclo and ov is None:
-            disp, desocupado, motivo = None, None, f"baja {c['semana_baja']}: no se resiembra"
+        # (B4) Baja de la cama: lunes de la semana de baja. La cama solo puede resembrarse si un ciclo
+        # NUEVO alcanza a terminar ANTES de esa fecha; de lo contrario no entra a la cola (tenga ciclo
+        # vivo, esté vacía o tenga fecha manual). El filtro lo aplica asignar_cola con baja_ini.
+        baja_ini = _lunes_semana(c.get("semana_baja"))
+        if baja_ini is not None:
+            motivo = f"baja {c['semana_baja']}: solo si el ciclo termina antes del {baja_ini.isoformat()}"
         camas.append({"bloque": c["bloque"], "nave": c["nave"], "lado": c["lado"], "cama": c["cama"],
-                      "cama_id": c["cama_id"], "disponible": disp, "desocupado": desocupado, "motivo": motivo})
+                      "cama_id": c["cama_id"], "disponible": disp, "desocupado": desocupado,
+                      "baja_ini": baja_ini, "semana_baja": c.get("semana_baja") or "", "motivo": motivo})
     return camas
 
 
