@@ -762,6 +762,11 @@ class MLPrediccionesHibridas(Base):
     """
     __tablename__ = "ml_predicciones_hibridas"
 
+    # DECISIÓN SOP-LOGIC-06 (aprobada): la PK se mantiene en (semana_iso, variedad) y NO incluye
+    # sede_id. El aislamiento entre fincas se garantiza por el modelo multi-BD (una BD por finca),
+    # por lo que dos sedes no coexisten en la misma tabla y el upsert no se pisa. `sede_id` queda
+    # como etiqueta/índice para el filtro de Balance. Si en el futuro varias sedes compartieran BD,
+    # habría que elevar sede_id a clave primaria.
     semana_iso = Column(String(10), primary_key=True)
     variedad = Column(String(100), primary_key=True)
     sede_id = Column(String(16), nullable=True, default="CH", index=True)

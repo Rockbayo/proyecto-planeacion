@@ -3,6 +3,7 @@ from datetime import timedelta, date
 from typing import Any, Dict, Optional
 from sqlalchemy.orm import Session
 import pandas as pd
+import numpy as np
 from app.models.models import Siembra, Variedad, EstadoSiembra
 
 logger = logging.getLogger(__name__)
@@ -16,6 +17,11 @@ def isocalendar_to_string(dt: date) -> str:
 
 # Cache global en memoria para curvas dinámicas suavizadas
 _CACHE_CURVAS_DINAMICAS = {}
+# Cache del histórico ya preparado (numérico coercionado + metadatos de variedad) por sede.
+# Es independiente de alpha/num_ciclos/params/woy, así que se reutiliza entre las múltiples
+# llamadas por woy que hace la estacionalidad del Tramo 3 (SOP-LOGIC-06), evitando recargar
+# ~19k filas y re-coercionar columnas en cada llamada.
+_CACHE_BASE_HIST = {}
 
 def _get_default_sede() -> str:
     try:
@@ -27,7 +33,85 @@ def _get_default_sede() -> str:
 def limpiar_cache_curvas_dinamicas():
     """Invalida la caché en memoria de curvas dinámicas."""
     _CACHE_CURVAS_DINAMICAS.clear()
+    _CACHE_BASE_HIST.clear()
     _CACHE_HISTORICO_MTIME = 0
+
+
+def _obtener_base_historico(db):
+    """
+    Carga y prepara UNA sola vez por sede el histórico de curvas (coerción numérica incluida) y
+    los metadatos de variedad (como copias ligeras, no objetos ORM, para que se puedan cachear sin
+    riesgo de sesión desacoplada). Reutilizado entre todas las llamadas por woy de la estacionalidad.
+    Retorna (df_full, cortes_cols, v_to_flor, vars_meta).
+    """
+    from app.core.database import db_sede_key
+    from types import SimpleNamespace
+    k = db_sede_key(db)
+    cached = _CACHE_BASE_HIST.get(k)
+    if cached is not None:
+        return cached
+
+    cortes_cols = [f'Corte {i}' for i in range(1, 16)]
+    from app.services.curvas_service import obtener_historico_curvas_df
+    try:
+        df_full = obtener_historico_curvas_df(db=db)
+    except Exception:
+        df_full = pd.DataFrame()
+
+    if df_full.empty or 'Variedad' not in df_full.columns:
+        res = (df_full, cortes_cols, {}, [], {}, {})
+        _CACHE_BASE_HIST[k] = res
+        return res
+
+    for c in cortes_cols:
+        if c not in df_full.columns:
+            df_full[c] = 0.0
+    # Coerción numérica UNA sola vez: las columnas quedan float, así el to_numeric interno de
+    # _calc_shape_and_aprov sobre cada subconjunto pasa a ser casi gratis (mismo resultado numérico).
+    df_full[cortes_cols] = df_full[cortes_cols].apply(pd.to_numeric, errors='coerce').fillna(0.0)
+    if 'NumeroPlantas' in df_full.columns:
+        df_full['NumeroPlantas'] = pd.to_numeric(df_full['NumeroPlantas'], errors='coerce').fillna(0.0)
+    for f in ['FechaSiembra', 'FechaDesbotone', 'FechaInicioProduccion']:
+        if f in df_full.columns:
+            df_full[f] = pd.to_datetime(df_full[f], errors='coerce')
+    if 'FechaSiembra' in df_full.columns:
+        df_full = df_full.sort_values('FechaSiembra')
+
+    v_to_flor = {}
+    vars_meta = []
+    try:
+        if db is not None:
+            vars_db = db.query(Variedad).all()
+        else:
+            from app.core.database import SessionLocal
+            with SessionLocal() as s_local:
+                vars_db = s_local.query(Variedad).all()
+        v_to_flor = {v.nombre.strip().lower(): v.flor.strip() for v in vars_db if v.nombre and v.flor}
+        vars_meta = [
+            SimpleNamespace(
+                nombre=v.nombre,
+                flor=v.flor,
+                variedad_espejo=getattr(v, "variedad_espejo", None),
+                dias_ciclo=getattr(v, "dias_ciclo", 0),
+                corte_luz=getattr(v, "corte_luz", 0),
+            )
+            for v in vars_db
+        ]
+    except Exception:
+        pass
+
+    # Agrupar por variedad UNA sola vez (evita groupby sobre ~19k filas en cada llamada por woy).
+    grupos = {str(vn): dfg for vn, dfg in df_full.groupby('Variedad', sort=False)}
+
+    # Mapa de espejos (SOP-VAR-01) normalizado, precalculado una vez.
+    esp_por_nombre = {
+        str(getattr(vm, "nombre", "") or "").strip().lower(): str(getattr(vm, "variedad_espejo", "") or "").strip().lower()
+        for vm in vars_meta
+    }
+
+    res = (df_full, cortes_cols, v_to_flor, vars_meta, grupos, esp_por_nombre)
+    _CACHE_BASE_HIST[k] = res
+    return res
 
 def calcular_curvas_dinamicas(
     alpha: float = None,
@@ -35,42 +119,42 @@ def calcular_curvas_dinamicas(
     db: Session = None,
     params_por_flor: dict = None,
     woy_ref: Optional[int] = None,
+    variedades_filtro: Optional[set] = None,
+    base_por_variedad: Optional[dict] = None,
 ):
     # Retorna un diccionario con las variedades y sus valores suavizados
     # { 'VariedadA': { 'aprov': 0.85, 'dia_inicio': 60, 'c1': ..., 'c15': ..., 'flor': 'Cushion' }, ... }
     # Clave de cache (serializada de forma segura como JSON hashable, invalidada por invalidate_all_sop_caches)
-    import json
     from app.core.database import db_sede_key
     woy_eff = int(woy_ref) if woy_ref is not None else date.today().isocalendar()[1]
-    try:
-        params_key = json.dumps(params_por_flor, sort_keys=True) if params_por_flor else None
-    except Exception:
-        params_key = str(params_por_flor)
-    cache_key = (db_sede_key(db), alpha, num_ciclos, params_key, woy_eff if woy_ref is not None else None)
-    if cache_key in _CACHE_CURVAS_DINAMICAS:
-        return _CACHE_CURVAS_DINAMICAS[cache_key]
+    # El cache global de todas las variedades solo aplica a la llamada completa (sin filtro).
+    usar_cache_global = variedades_filtro is None
+    cache_key = None
+    if usar_cache_global:
+        import json
+        try:
+            params_key = json.dumps(params_por_flor, sort_keys=True) if params_por_flor else None
+        except Exception:
+            params_key = str(params_por_flor)
+        cache_key = (db_sede_key(db), alpha, num_ciclos, params_key, woy_eff if woy_ref is not None else None)
+        if cache_key in _CACHE_CURVAS_DINAMICAS:
+            return _CACHE_CURVAS_DINAMICAS[cache_key]
 
     dict_vars = {}
-    from app.services.curvas_service import obtener_historico_curvas_df
-    try:
-        df_full = obtener_historico_curvas_df(db=db)
-    except Exception:
-        df_full = pd.DataFrame()
-        
-    if df_full.empty:
+    # Base de histórico preparada y cacheada por sede (carga + coerción numérica + metadatos + grupos + espejos una vez).
+    df_full, cortes_cols, v_to_flor, vars_meta, grupos, esp_por_nombre = _obtener_base_historico(db)
+    if df_full.empty or 'Variedad' not in df_full.columns:
         return dict_vars
-        
-    cortes_cols = [f'Corte {i}' for i in range(1, 16)]
-    for c in cortes_cols:
-        if c not in df_full.columns:
-            df_full[c] = 0.0
-            
-    for f in ['FechaSiembra', 'FechaDesbotone', 'FechaInicioProduccion']:
-        if f in df_full.columns:
-            df_full[f] = pd.to_datetime(df_full[f], errors='coerce')
-            
-    if 'Variedad' not in df_full.columns:
-        return dict_vars
+
+    # Optimización SOP-LOGIC-06: cuando se pide una variedad concreta (resolver estacional por woy),
+    # calcular SOLO esa variedad y su espejo, no las ~200. Resultado idéntico para la pedida.
+    procesar_norm = None
+    if variedades_filtro is not None:
+        procesar_norm = {str(v).strip().lower() for v in variedades_filtro}
+        for vn in list(procesar_norm):
+            esp = esp_por_nombre.get(vn)
+            if esp:
+                procesar_norm.add(esp)
 
     # Cargar calibración persistida si no se especifican parámetros manuales
     if params_por_flor is None:
@@ -90,26 +174,6 @@ def calcular_curvas_dinamicas(
         alpha = 1.0
     if num_ciclos is None:
         num_ciclos = 9
-
-    # Mapeo de Variedad a Tipo de Flor y Variedad Espejo (SOP-VAR-01)
-    v_to_flor = {}
-    vars_meta = []
-    try:
-        if db is not None:
-            vars_db = db.query(Variedad).all()
-            v_to_flor = {v.nombre.strip().lower(): v.flor.strip() for v in vars_db if v.nombre and v.flor}
-            vars_meta = list(vars_db)
-        else:
-            from app.core.database import SessionLocal
-            with SessionLocal() as s_local:
-                vars_db = s_local.query(Variedad).all()
-                v_to_flor = {v.nombre.strip().lower(): v.flor.strip() for v in vars_db if v.nombre and v.flor}
-                vars_meta = list(vars_db)
-    except Exception:
-        pass
-        
-    if 'FechaSiembra' in df_full.columns:
-        df_full = df_full.sort_values('FechaSiembra')
 
     def _calc_shape_and_aprov(df_sub: pd.DataFrame) -> tuple[dict, float]:
         if df_sub.empty or 'NumeroPlantas' not in df_sub.columns:
@@ -138,57 +202,121 @@ def calcular_curvas_dinamicas(
 
     woy_ref_val = woy_eff
 
-    for var_name, df_var_all in df_full.groupby('Variedad', sort=False):
+    if procesar_norm is not None:
+        items_iter = [(vn, g) for vn, g in grupos.items() if str(vn).strip().lower() in procesar_norm]
+    else:
+        items_iter = grupos.items()
+    for var_name, df_var_all in items_iter:
         if len(df_var_all) == 0:
             continue
 
-        # Determinar alpha y ciclos según el Tipo de Flor de la variedad
-        fl_var = v_to_flor.get(var_name.strip().lower(), '')
-        fl_cap = fl_var.capitalize()
+        # --- Parte woy-INDEPENDIENTE por variedad (cacheable entre woy del resolver estacional) ---
+        # Carga, tipos, agrupación, shape_hist BASE (sin estacionalidad), nuevo y día de inicio no
+        # dependen de woy_ref; se calculan una sola vez por variedad y se reutilizan para cada woy.
+        cache_entry = base_por_variedad.get(var_name) if base_por_variedad is not None else None
+        if cache_entry is None:
+            fl_var = v_to_flor.get(var_name.strip().lower(), '')
+            fl_cap = fl_var.capitalize()
 
-        if params_por_flor and fl_cap in params_por_flor:
-            p_fl = params_por_flor[fl_cap]
-            alpha_var = float(p_fl.get('alpha', alpha))
-            ciclos_var = int(p_fl.get('num_ciclos', num_ciclos))
-        else:
-            alpha_var = alpha
-            ciclos_var = num_ciclos
+            if params_por_flor and fl_cap in params_por_flor:
+                p_fl = params_por_flor[fl_cap]
+                alpha_var = float(p_fl.get('alpha', alpha))
+                ciclos_var = int(p_fl.get('num_ciclos', num_ciclos))
+            else:
+                alpha_var = alpha
+                ciclos_var = num_ciclos
 
-        # 1. Histórico Crudo Total (Shape-Scale + Mediana robusta en día inicio)
-        shape_hist, aprov_hist = _calc_shape_and_aprov(df_var_all)
+            # 1. Histórico Crudo Total BASE (Shape-Scale, sin mezcla estacional todavía)
+            shape_hist_base, aprov_hist_base = _calc_shape_and_aprov(df_var_all)
 
-        # Ponderación estacional (±6 semanas en FechaSiembra, 20% mezcla sobre el histórico)
-        if len(df_var_all) > ciclos_var and 'FechaSiembra' in df_var_all.columns:
-            fs_dt = pd.to_datetime(df_var_all['FechaSiembra'], errors='coerce')
-            woy_s = fs_dt.dt.isocalendar().week
-            seas_mask = woy_s.apply(
-                lambda w: min(abs(int(w) - woy_ref_val), 52 - abs(int(w) - woy_ref_val)) <= 6 if pd.notna(w) else False
-            )
-            df_seas = df_var_all[seas_mask]
-            if not df_seas.empty and float(df_seas['NumeroPlantas'].sum()) > 0:
-                shape_seas, aprov_seas = _calc_shape_and_aprov(df_seas)
-                if sum(shape_seas.values()) > 0:
-                    aprov_hist = 0.80 * aprov_hist + 0.20 * aprov_seas
-                    shape_hist = {i: 0.80 * shape_hist[i] + 0.20 * shape_seas[i] for i in range(1, 16)}
-                    sh_sum = sum(shape_hist.values())
-                    if sh_sum > 0:
-                        shape_hist = {i: v / sh_sum for i, v in shape_hist.items()}
+            # Serie woy de siembra (woy-independiente: se calcula una vez; la mezcla depende de woy_ref)
+            seas_ok = (len(df_var_all) > ciclos_var) and ('FechaSiembra' in df_var_all.columns)
+            if seas_ok:
+                _woy_week = pd.to_datetime(df_var_all['FechaSiembra'], errors='coerce').dt.isocalendar().week
+                # Array numpy (NaN para NaT) para construir el mask estacional sin lambda por fila.
+                woy_vals_cache = pd.to_numeric(_woy_week, errors='coerce').to_numpy(dtype='float64')
+                # Matrices numpy de la variedad (una vez) para calcular el shape estacional por woy sin pandas.
+                pl_arr_cache = pd.to_numeric(df_var_all['NumeroPlantas'], errors='coerce').fillna(0.0).to_numpy(dtype='float64')
+                cortes_arr_cache = df_var_all[cortes_cols].apply(pd.to_numeric, errors='coerce').fillna(0.0).to_numpy(dtype='float64')
+                rowsums_arr_cache = cortes_arr_cache.sum(axis=1)
+            else:
+                woy_vals_cache = None
+                pl_arr_cache = cortes_arr_cache = rowsums_arr_cache = None
 
-        dias_inicio_list_hist = (df_var_all['FechaInicioProduccion'] - df_var_all['FechaSiembra']).dt.days.dropna()
-        dia_inicio_hist = int(round(float(dias_inicio_list_hist.median()))) if not dias_inicio_list_hist.empty else 0
+            dias_inicio_list_hist = (df_var_all['FechaInicioProduccion'] - df_var_all['FechaSiembra']).dt.days.dropna()
+            dia_inicio_hist = int(round(float(dias_inicio_list_hist.median()))) if not dias_inicio_list_hist.empty else 0
 
-        # 2. Datos Nuevos (Últimos N Ciclos para esta variedad y flor)
-        df_var_n = df_var_all.tail(ciclos_var)
-        total_plantas_nuevo = df_var_n['NumeroPlantas'].sum() if 'NumeroPlantas' in df_var_n.columns else 0
+            # 2. Datos Nuevos (Últimos N Ciclos). Si el tail no tiene plantas, el "nuevo" se iguala al
+            #    histórico YA AJUSTADO estacionalmente (como en la versión original): se resuelve por-woy.
+            df_var_n = df_var_all.tail(ciclos_var)
+            total_plantas_nuevo = df_var_n['NumeroPlantas'].sum() if 'NumeroPlantas' in df_var_n.columns else 0
+            nuevo_empty = bool(total_plantas_nuevo == 0)
+            if nuevo_empty:
+                shape_nuevo = None
+                aprov_nuevo = None
+                dia_inicio_nuevo = None
+            else:
+                shape_nuevo, aprov_nuevo = _calc_shape_and_aprov(df_var_n)
+                dias_inicio_list = (df_var_n['FechaInicioProduccion'] - df_var_n['FechaSiembra']).dt.days.dropna()
+                dia_inicio_nuevo = int(round(float(dias_inicio_list.median()))) if not dias_inicio_list.empty else dia_inicio_hist
 
-        if total_plantas_nuevo == 0:
+            cache_entry = {
+                'fl_cap': fl_cap, 'alpha_var': alpha_var, 'ciclos_var': ciclos_var,
+                'shape_hist_base': shape_hist_base, 'aprov_hist_base': aprov_hist_base,
+                'dia_inicio_hist': dia_inicio_hist, 'woy_vals': woy_vals_cache, 'seas_ok': seas_ok,
+                'pl_arr': pl_arr_cache, 'cortes_arr': cortes_arr_cache, 'rowsums_arr': rowsums_arr_cache,
+                'nuevo_empty': nuevo_empty, 'shape_nuevo': shape_nuevo, 'aprov_nuevo': aprov_nuevo,
+                'dia_inicio_nuevo': dia_inicio_nuevo, 'ciclos_propios': len(df_var_all),
+            }
+            if base_por_variedad is not None:
+                base_por_variedad[var_name] = cache_entry
+
+        fl_cap = cache_entry['fl_cap']
+        alpha_var = cache_entry['alpha_var']
+        ciclos_var = cache_entry['ciclos_var']
+        dia_inicio_hist = cache_entry['dia_inicio_hist']
+        # Copias locales de la base: la mezcla estacional de ESTA woy no debe mutar el caché.
+        aprov_hist = cache_entry['aprov_hist_base']
+        shape_hist = dict(cache_entry['shape_hist_base'])
+
+        # --- Parte woy-DEPENDIENTE: ponderación estacional (±6 semanas, 20% mezcla) sobre la base ---
+        if cache_entry['seas_ok']:
+            woy_vals = cache_entry['woy_vals']
+            # Distancia cíclica ISO (±6 semanas) vectorizada; NaN (NaT) => fuera de ventana.
+            dist = np.abs(woy_vals - woy_ref_val)
+            seas_mask = np.minimum(dist, 52.0 - dist) <= 6
+            seas_mask = np.where(np.isnan(woy_vals), False, seas_mask)
+            pl_sub = cache_entry['pl_arr'][seas_mask]
+            tot_pl = float(pl_sub.sum())
+            if seas_mask.any() and tot_pl > 0:
+                # Shape-Scale estacional en numpy (idéntico a _calc_shape_and_aprov sobre df_seas).
+                cortes_sub = cache_entry['cortes_arr'][seas_mask]
+                rows_sub = cache_entry['rowsums_arr'][seas_mask]
+                aprov_seas = float(cortes_sub.sum()) / tot_pl
+                valid = (rows_sub > 0) & (pl_sub > 0)
+                if valid.any():
+                    w_pl = pl_sub[valid]
+                    w_tot = float(w_pl.sum())
+                    rel = cortes_sub[valid] / rows_sub[valid][:, None]
+                    shape_vec = (rel * w_pl[:, None]).sum(axis=0) / w_tot if w_tot > 0 else np.zeros(15)
+                    sv_sum = float(shape_vec.sum())
+                    if sv_sum > 0:
+                        shape_vec = shape_vec / sv_sum
+                        aprov_hist = 0.80 * aprov_hist + 0.20 * aprov_seas
+                        shape_hist = {i: 0.80 * shape_hist[i] + 0.20 * float(shape_vec[i - 1]) for i in range(1, 16)}
+                        sh_sum = sum(shape_hist.values())
+                        if sh_sum > 0:
+                            shape_hist = {i: v / sh_sum for i, v in shape_hist.items()}
+
+        # Resolver "nuevo" tras la estacionalidad (tail vacío => igual al histórico estacional de esta woy)
+        if cache_entry['nuevo_empty']:
             aprov_nuevo = aprov_hist
             shape_nuevo = shape_hist
             dia_inicio_nuevo = dia_inicio_hist
         else:
-            shape_nuevo, aprov_nuevo = _calc_shape_and_aprov(df_var_n)
-            dias_inicio_list = (df_var_n['FechaInicioProduccion'] - df_var_n['FechaSiembra']).dt.days.dropna()
-            dia_inicio_nuevo = int(round(float(dias_inicio_list.median()))) if not dias_inicio_list.empty else dia_inicio_hist
+            shape_nuevo = cache_entry['shape_nuevo']
+            aprov_nuevo = cache_entry['aprov_nuevo']
+            dia_inicio_nuevo = cache_entry['dia_inicio_nuevo']
 
         # 3. Suavización Exponencial (Shape-Scale garantizando sum(c1..c15) == aprov_suav)
         aprov_suav = (aprov_nuevo * alpha_var) + (aprov_hist * (1.0 - alpha_var))
@@ -231,6 +359,8 @@ def calcular_curvas_dinamicas(
             espejo_nom = str(getattr(v_obj, "variedad_espejo", "") or "").strip()
             if not v_nom or not espejo_nom:
                 continue
+            if procesar_norm is not None and v_nom.lower() not in procesar_norm:
+                continue
             espejo_key = dict_lower.get(espejo_nom.lower())
             if not espejo_key:
                 continue
@@ -252,7 +382,8 @@ def calcular_curvas_dinamicas(
                         merged["flor"] = str(v_obj.flor).strip().capitalize()
                     dict_vars[propia_key or v_nom] = merged
 
-    _CACHE_CURVAS_DINAMICAS[cache_key] = dict_vars
+    if usar_cache_global:
+        _CACHE_CURVAS_DINAMICAS[cache_key] = dict_vars
     return dict_vars
 
 
@@ -286,6 +417,77 @@ def obtener_curva_estacional(
         if str(k).strip().lower() == v_low:
             return val
     return None
+
+
+def construir_resolver_estacional(
+    db: Session = None,
+    alpha: float = None,
+    num_ciclos: int = None,
+    params_por_flor: dict = None,
+):
+    """
+    Devuelve una función `resolver(variedad, woy_siembra) -> curva(dict) | None` que entrega
+    la curva fenológica suavizada de la variedad evaluada en la ventana estacional de su semana
+    ISO de siembra (±6 semanas), cacheada por `woy` dentro de este resolver (además del caché
+    global por `(sede, alpha, num_ciclos, params, woy)` de `calcular_curvas_dinamicas`).
+
+    Preserva `alpha`, `num_ciclos` y `params_por_flor` por cierre, para que todos los consumidores
+    del Tramo 3 (proyección de cosecha y capacidad finita) resuelvan la misma curva estacional
+    sin recalcular todas las variedades por fila.
+    """
+    cache: Dict[tuple, Any] = {}
+    # Caché woy-INDEPENDIENTE por variedad (shape base, nuevo, día inicio, serie woy). alpha/num_ciclos/
+    # params están fijos en este resolver, así que es válido reutilizarlo entre todas las woy.
+    base_por_variedad: Dict[str, Any] = {}
+
+    # Resolver la calibración persistida UNA sola vez (evita leerla de disco en cada llamada por woy).
+    if params_por_flor is None:
+        try:
+            from app.services.calibracion_service import cargar_parametros_calibrados
+            cal_data = cargar_parametros_calibrados()
+            if cal_data.get('fecha_calibracion'):
+                params_por_flor = cal_data.get('por_flor')
+                if alpha is None:
+                    alpha = float(cal_data.get('alpha', 1.0))
+                if num_ciclos is None:
+                    num_ciclos = int(cal_data.get('num_ciclos', 9))
+        except Exception:
+            pass
+    # Fijar valores concretos para que calcular_curvas_dinamicas no relea calibración por llamada.
+    if params_por_flor is None:
+        params_por_flor = {}
+    if alpha is None:
+        alpha = 1.0
+    if num_ciclos is None:
+        num_ciclos = 9
+
+    def _resolver(variedad, woy_siembra):
+        try:
+            w = int(woy_siembra)
+        except (TypeError, ValueError):
+            return None
+        v = str(variedad or "").strip()
+        key = (v.lower(), w)
+        if key in cache:
+            return cache[key]
+        # Calcula SOLO esta variedad (+ su espejo) para esta woy, no las ~200. Resultado idéntico.
+        cd = calcular_curvas_dinamicas(
+            alpha=alpha, num_ciclos=num_ciclos, db=db,
+            params_por_flor=params_por_flor, woy_ref=w,
+            variedades_filtro={v}, base_por_variedad=base_por_variedad,
+        ) or {}
+        res = cd.get(v)
+        if res is None:
+            v_low = v.lower()
+            for k, val in cd.items():
+                if str(k).strip().lower() == v_low:
+                    res = val
+                    break
+        cache[key] = res
+        return res
+
+    return _resolver
+
 
 def generar_forecast_13wk(db: Session, start_date: date = None, alpha: float = None, num_ciclos: int = None, params_por_flor: dict = None):
     """

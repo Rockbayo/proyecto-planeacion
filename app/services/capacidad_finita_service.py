@@ -317,6 +317,7 @@ def calcular_ocupacion_suelo_y_bancos(
     curvas_dinamicas: Dict[str, Any],
     plantas_por_cama: float = PLANTAS_POR_CAMA_ESTANDAR,
     excluir_inv: bool = False,
+    resolver_estacional=None,
 ) -> Dict[str, float]:
     """
     Calcula la ocupación semanal de suelo (en número de camas físicas reales) generada por:
@@ -360,12 +361,15 @@ def calcular_ocupacion_suelo_y_bancos(
         if not var or not s.fecha_siembra:
             continue
         v_nom = var.nombre
-        v_dyn = curvas_dinamicas.get(v_nom, {})
+        woy_s = s.fecha_siembra.isocalendar()[1]
+        v_est = resolver_estacional(v_nom, woy_s) if resolver_estacional else None
+        v_dyn = v_est if v_est else curvas_dinamicas.get(v_nom, {})
         dia_ini = int(v_dyn.get("dia_inicio", var.dia_inicio or 70))
-        dur_corte = dur_cache.get(v_nom)
+        dc_key = (v_nom, woy_s)
+        dur_corte = dur_cache.get(dc_key)
         if dur_corte is None:
             dur_corte = obtener_duracion_corte_real(v_dyn, var)
-            dur_cache[v_nom] = dur_corte
+            dur_cache[dc_key] = dur_corte
         dias_prep_v = _dias_prep_flor(getattr(var, "flor", None), especies_cfg)
         sems_occ = _sems_cached(s.fecha_siembra, dia_ini, dur_corte, dias_prep_v)
         frac_cama = fracciones_cama.get(id(s), 1.0)
@@ -383,12 +387,18 @@ def calcular_ocupacion_suelo_y_bancos(
                 continue
 
             var_obj = var_dict.get(v_low)
-            v_dyn = curvas_dinamicas.get(v_nom, {})
+            try:
+                woy_b = int(str(sem_siem)[4:6])
+            except (TypeError, ValueError):
+                woy_b = None
+            v_est = resolver_estacional(v_nom, woy_b) if (resolver_estacional and woy_b) else None
+            v_dyn = v_est if v_est else curvas_dinamicas.get(v_nom, {})
             dia_ini = int(v_dyn.get("dia_inicio", var_obj.dia_inicio if var_obj else 70))
-            dur_corte = dur_cache.get(v_nom)
+            dc_key = (v_nom, woy_b)
+            dur_corte = dur_cache.get(dc_key)
             if dur_corte is None:
                 dur_corte = obtener_duracion_corte_real(v_dyn, var_obj)
-                dur_cache[v_nom] = dur_corte
+                dur_cache[dc_key] = dur_corte
 
             f_siem = lunes_cache.get(sem_siem)
             if f_siem is None:
@@ -403,6 +413,65 @@ def calcular_ocupacion_suelo_y_bancos(
     return camas_ocupadas
 
 
+def _fecha_lunes_semana_iso(sem) -> date:
+    """Convierte 'AAAASS' / 'SAAAASS' / '202701.0' al lunes de esa semana ISO."""
+    s = str(sem).upper().replace("S", "").split(".")[0].strip()
+    return date.fromisocalendar(int(s[:4]), int(s[4:6]), 1)
+
+
+def _sugerir_semanas_reabsorcion(
+    semanas_ord: List[str],
+    semanas_saturadas: List[str],
+    occ_sim: Dict[str, float],
+    techo_fn,
+    max_sugerencias: int = 6,
+) -> List[Dict[str, Any]]:
+    """
+    Semanas con holgura física para reabsorber el excedente, ordenadas por cercanía a la semana
+    saturada. La distancia se mide en SEMANAS ISO reales (no por posición en `semanas_ord`, que
+    solo contiene semanas con pedido), cruzando correctamente el cambio de año y años con semana 53.
+    """
+    sat_set = set(semanas_saturadas)
+    sat_fechas: Dict[str, date] = {}
+    for w in semanas_saturadas:
+        try:
+            sat_fechas[w] = _fecha_lunes_semana_iso(w)
+        except (ValueError, TypeError):
+            continue
+    cands = []
+    for w_cand in semanas_ord:
+        # Una semana saturada no puede ser su propia reabsorción (aunque le queden camas sueltas,
+        # su brecha la causan las semanas que bloquea su ciclo): se excluye de las candidatas.
+        if w_cand in sat_set:
+            continue
+        libres_w = round(float(techo_fn(w_cand)) - occ_sim.get(w_cand, 0.0), 1)
+        if libres_w < 1.0:
+            continue
+        try:
+            d_cand = _fecha_lunes_semana_iso(w_cand)
+        except (ValueError, TypeError):
+            continue
+        if sat_fechas:
+            best_w = min(sat_fechas, key=lambda w: abs((d_cand - sat_fechas[w]).days))
+            delta_days = (d_cand - sat_fechas[best_w]).days
+            dist_w = int(round(abs(delta_days) / 7.0))
+            dir_w = "adelanto" if delta_days < 0 else "atraso"
+            sat_ref = best_w
+        else:
+            dist_w = 0
+            dir_w = "adelanto"
+            sat_ref = ""
+        cands.append((dist_w, -libres_w, {
+            "semana": w_cand,
+            "camas_libres": libres_w,
+            "distancia_semanas": dist_w,
+            "direccion": dir_w,
+            "semana_saturada_ref": sat_ref,
+        }))
+    cands.sort(key=lambda x: (x[0], x[1]))
+    return [item[2] for item in cands[:max_sugerencias]]
+
+
 def aplicar_capacidad_finita_pedido_mva(
     df_ped_fut: pd.DataFrame,
     camas_ocupadas: Dict[str, float],
@@ -410,7 +479,8 @@ def aplicar_capacidad_finita_pedido_mva(
     var_dict: Dict[str, Any],
     curvas_dinamicas: Dict[str, Any],
     plantas_por_cama: float = PLANTAS_POR_CAMA_ESTANDAR,
-    sems_cosecha_protegidas: Optional[set] = None
+    sems_cosecha_protegidas: Optional[set] = None,
+    resolver_estacional=None,
 ) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """
     Aplica el Índice Real de Cumplimiento de Siembra, el Blindaje Dinámico de Temporadas
@@ -488,13 +558,19 @@ def aplicar_capacidad_finita_pedido_mva(
         camas_req = esq_ajust / plantas_por_cama
 
         var_obj = var_dict.get(v_low)
-        v_dyn = curvas_dinamicas.get(v_nom, {})
+        try:
+            woy_w = int(str(sem_w)[4:6])
+        except (TypeError, ValueError):
+            woy_w = None
+        v_est = resolver_estacional(v_nom, woy_w) if (resolver_estacional and woy_w) else None
+        v_dyn = v_est if v_est else curvas_dinamicas.get(v_nom, {})
         aprov_v = float(v_dyn.get("aprov", var_obj.aprov_pp if var_obj and getattr(var_obj, "aprov_pp", None) else 0.85))
         dia_ini = int(v_dyn.get("dia_inicio", var_obj.dia_inicio if var_obj else 70))
-        dur_corte = dur_cache.get(v_nom)
+        dc_key = (v_nom, woy_w)
+        dur_corte = dur_cache.get(dc_key)
         if dur_corte is None:
             dur_corte = obtener_duracion_corte_real(v_dyn, var_obj)
-            dur_cache[v_nom] = dur_corte
+            dur_cache[dc_key] = dur_corte
 
         f_siem_w = lunes_cache.get(sem_w)
         if f_siem_w is None:
@@ -672,34 +748,10 @@ def aplicar_capacidad_finita_pedido_mva(
     df_ejec = pd.DataFrame(rows_ejecutables + extra_rows_reub) if (rows_ejecutables or extra_rows_reub) else pd.DataFrame(columns=df_in.columns)
     tasa_prom = sum(tasas_aplicadas) / len(tasas_aplicadas) if tasas_aplicadas else tasa_cumpl_map.get("__global__", 0.95)
 
-    semanas_sugeridas = []
-    if tot_camas_faltantes > 0.5:
-        sem_idx_map = {w: i for i, w in enumerate(semanas_ord)}
-        sat_indices = [sem_idx_map[w] for w in semanas_saturadas if w in sem_idx_map]
-        cands = []
-        for w_cand in semanas_ord:
-            libres_w = round(float(_techo_semana(w_cand)) - occ_sim.get(w_cand, 0.0), 1)
-            if libres_w < 1.0:
-                continue
-            i_cand = sem_idx_map.get(w_cand, 0)
-            if sat_indices:
-                best_sat_i = min(sat_indices, key=lambda si: abs(i_cand - si))
-                dist_w = abs(i_cand - best_sat_i)
-                dir_w = "adelanto" if i_cand < best_sat_i else "atraso"
-                sat_ref = semanas_ord[best_sat_i]
-            else:
-                dist_w = 0
-                dir_w = "adelanto"
-                sat_ref = ""
-            cands.append((dist_w, -libres_w, {
-                "semana": w_cand,
-                "camas_libres": libres_w,
-                "distancia_semanas": dist_w,
-                "direccion": dir_w,
-                "semana_saturada_ref": sat_ref,
-            }))
-        cands.sort(key=lambda x: (x[0], x[1]))
-        semanas_sugeridas = [item[2] for item in cands[:6]]
+    semanas_sugeridas = (
+        _sugerir_semanas_reabsorcion(semanas_ord, semanas_saturadas, occ_sim, _techo_semana)
+        if tot_camas_faltantes > 0.5 else []
+    )
 
     resumen = {
         "tiene_brecha": tot_camas_faltantes > 0.5,

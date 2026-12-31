@@ -139,7 +139,7 @@ def generar_plan_mva(filepath=None, week_is="Pedido", db=None):
     return df_resultado
 
 
-def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None):
+def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None, resolver_estacional=None):
     """
     Toma el DataFrame resultante de generar_plan_mva (que contiene Semana_Siembra y Plantas finales)
     y proyecta la cosecha a futuro (52 semanas) usando las curvas de las variedades.
@@ -183,7 +183,22 @@ def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None
         var_orig = row[idx_var]
         var_norm = str(var_orig).strip().lower()
 
-        if var_orig in curvas_dinamicas:
+        sem_val = str(row[idx_sem]).split('.')[0].strip()
+        if len(sem_val) < 6:
+            continue
+        try:
+            woy_siembra = int(sem_val[4:])
+        except (TypeError, ValueError):
+            woy_siembra = None
+
+        # Estacionalidad por semana de siembra de la fila (SOP-LOGIC-06): un pedido futuro
+        # usa la curva de su propia woy, no la de date.today(). Fallback a la curva vigente.
+        v_est = resolver_estacional(var_orig, woy_siembra) if (resolver_estacional and woy_siembra) else None
+        if v_est:
+            dia_pico = v_est['dia_pico']
+            dia_inicio = v_est['dia_inicio']
+            curvas = [v_est[f'c{i}'] for i in range(1, 16)]
+        elif var_orig in curvas_dinamicas:
             v_dyn = curvas_dinamicas[var_orig]
             dia_pico = v_dyn['dia_pico']
             dia_inicio = v_dyn['dia_inicio']
@@ -192,17 +207,13 @@ def proyectar_cosecha_desde_mva(df_mrp, db, curvas_dinamicas=None, var_dict=None
             var = var_dict[var_norm]
             dia_pico = var.dia_pico if var.dia_pico else 70
             dia_inicio = var.dia_inicio if var.dia_inicio else 68
-            curvas = [var.c1, var.c2, var.c3, var.c4, var.c5, 
-                      var.c6, var.c7, var.c8, var.c9, var.c10, 
+            curvas = [var.c1, var.c2, var.c3, var.c4, var.c5,
+                      var.c6, var.c7, var.c8, var.c9, var.c10,
                       var.c11, var.c12, var.c13, var.c14, var.c15]
         else:
             dia_pico = 70
             dia_inicio = 68
             curvas = [1.0] + [0.0] * 14
-
-        sem_val = str(row[idx_sem]).split('.')[0].strip()
-        if len(sem_val) < 6:
-            continue
 
         val_raw = pd.to_numeric(row[idx_esq], errors='coerce') if idx_esq is not None else 0.0
         if pd.isna(val_raw) or val_raw <= 0:
@@ -981,7 +992,13 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
     meta_cols = ['Flor', 'Color', 'Variedad']
     
     from app.core.normalizers import normalizar_color, normalizar_nombre_variedad, normalizar_tipo_flor
+    from app.services.forecast_service import construir_resolver_estacional
     curvas_dinamicas = calcular_curvas_dinamicas(alpha=alpha, num_ciclos=num_ciclos, db=db, params_por_flor=params_por_flor)
+    # Resolver estacional compartido (SOP-LOGIC-06): resuelve la curva por la woy de siembra de
+    # cada fila, cacheado por woy. Conserva alpha, num_ciclos y params_por_flor por cierre.
+    resolver_estacional = construir_resolver_estacional(
+        db=db, alpha=alpha, num_ciclos=num_ciclos, params_por_flor=params_por_flor,
+    )
     variedades_db = db.query(Variedad).all()
     var_dict = {normalizar_nombre_variedad(v.nombre): v for v in variedades_db}
     v_map = {
@@ -1238,7 +1255,7 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
 
             df_bancos = pd.DataFrame(recs_enr_proj)
 
-    df_proy_bancos = proyectar_cosecha_desde_mva(df_bancos, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict) if not df_bancos.empty else pd.DataFrame()
+    df_proy_bancos = proyectar_cosecha_desde_mva(df_bancos, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict, resolver_estacional=resolver_estacional) if not df_bancos.empty else pd.DataFrame()
 
     # 3. Base Pedido Consolidado Maestro (Directo desde Base de Datos SQLite)
     # BLINDAJE: El pedido futuro toma siembras a partir de semanas de enraizamiento no ejecutadas
@@ -1282,19 +1299,21 @@ def generar_forecast_3_tramos(db, alpha=None, num_ciclos=None, params_por_flor=N
                 var_dict=var_dict,
                 curvas_dinamicas=curvas_dinamicas,
                 excluir_inv=True,
+                resolver_estacional=resolver_estacional,
             )
             df_ped_fut_ejec, resumen_capacidad_finita = aplicar_capacidad_finita_pedido_mva(
                 df_ped_fut=df_ped_fut,
                 camas_ocupadas=camas_occ_base,
                 tasa_cumpl_map=tasa_cumpl_map,
                 var_dict=var_dict,
-                curvas_dinamicas=curvas_dinamicas
+                curvas_dinamicas=curvas_dinamicas,
+                resolver_estacional=resolver_estacional,
             )
             df_ped_fut = df_ped_fut_ejec
         except Exception as e_cap:
             logger.warning(f"Aviso aplicando capacidad finita a Pedido MVA: {e_cap}")
 
-    df_proy_ped = proyectar_cosecha_desde_mva(df_ped_fut, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict) if not df_ped_fut.empty else pd.DataFrame()
+    df_proy_ped = proyectar_cosecha_desde_mva(df_ped_fut, db, curvas_dinamicas=curvas_dinamicas, var_dict=var_dict, resolver_estacional=resolver_estacional) if not df_ped_fut.empty else pd.DataFrame()
 
     # -------------------------------------------------------------
     # Segmentación Dinámica y Canónica de los 3 Tramos S&OP

@@ -121,6 +121,19 @@ def _seed_geo_municipios(target_engine) -> None:
         logger.warning(f"Aviso poblando geo_municipios_colombia: {exc}")
 
 
+def _sede_de_engine(target_engine) -> str:
+    """Deriva el código de finca desde la ruta del engine (…/fincas/<COD>/… -> COD; 'CH' por defecto)."""
+    try:
+        import re
+        ruta = str(getattr(target_engine.url, "database", "") or "").replace("\\", "/")
+        m = re.search(r"/fincas/([^/]+)/", ruta)
+        if m:
+            return normalize_sede_code(m.group(1))
+    except Exception:
+        pass
+    return "CH"
+
+
 def _ensure_sede_schema(target_engine) -> None:
     """Crea tablas base e índices idempotentes en la BD de una finca."""
     from sqlalchemy import text
@@ -195,6 +208,20 @@ def _ensure_sede_schema(target_engine) -> None:
             cols_ml = [r[1] for r in res_ml]
             if cols_ml and "sede_id" not in cols_ml:
                 conn.execute(text("ALTER TABLE ml_predicciones_hibridas ADD COLUMN sede_id VARCHAR(16) DEFAULT 'CH';"))
+            if cols_ml:
+                # Etiquetado IDEMPOTENTE: en una BD por finca todas las filas pertenecen a esa finca.
+                # Corrige tanto la primera migración como una BD de finca ya abierta con una versión
+                # previa del esquema, donde el DEFAULT 'CH' dejó mal etiquetadas sus filas y el filtro
+                # por sede del Balance las perdía (SOP-LOGIC-06, fix #3). En CH es un no-op.
+                sede_eng = _sede_de_engine(target_engine)
+                if sede_eng != "CH":
+                    conn.execute(
+                        text(
+                            "UPDATE ml_predicciones_hibridas SET sede_id = :s "
+                            "WHERE sede_id IS NULL OR TRIM(sede_id) = '' OR UPPER(sede_id) = 'CH';"
+                        ),
+                        {"s": sede_eng},
+                    )
     except Exception as exc:
         logger.warning(f"Aviso migrando sedes_config: {exc}")
     init_phase3_tables(target_engine)

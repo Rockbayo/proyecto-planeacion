@@ -1614,8 +1614,10 @@ def get_m03_balance(
 
     try:
         from app.services.ml_forecast_service import obtener_bandas_conformal_balance
+        from app.core.database import get_active_sede_id
         bandas_conf = obtener_bandas_conformal_balance(
-            db, cols_ok, [float(x["oferta_total"]) for x in serie_semanal]
+            db, cols_ok, [float(x["oferta_total"]) for x in serie_semanal],
+            sede_id=get_active_sede_id(),
         )
         for item_s, (p10_v, p90_v) in zip(serie_semanal, bandas_conf):
             item_s["oferta_p10"] = p10_v

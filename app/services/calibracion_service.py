@@ -620,7 +620,8 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
     ml_summary = {}
     try:
         from app.services.ml_forecast_service import entrenar_y_proyectar_hibrido_ml
-        ml_summary = entrenar_y_proyectar_hibrido_ml(sede_id="CH", db=db)
+        from app.core.database import get_active_sede_id
+        ml_summary = entrenar_y_proyectar_hibrido_ml(sede_id=get_active_sede_id(), db=db)
     except Exception as e_ml:
         logger.warning(f"Error entrenando motor híbrido ML en calibración: {e_ml}")
         ml_summary = {"status": "error", "error": str(e_ml)}
