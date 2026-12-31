@@ -22,9 +22,14 @@ def test_capacidad_ocupacion_integridad_semaforo_y_cache():
         assert "censo_totales" in res
         assert res["censo_totales"]["capacidad"] > 0
         assert res["rotacion"]["duracion_media_sem"] > 0
-        assert res["resumen_maestro"]["total_activas"] in (1168, 1176)
-        assert res["resumen_maestro"]["bajas_programadas"] == 48
-        assert res["resumen_maestro"]["post_transicion"] in (1120, 1128)
+        # Baja parcial en S202648: bajas programadas = ejecutadas (inactivas) + pendientes por ciclo
+        # (sembradas, siguen activas hasta erradicar). Se validan las RELACIONES por semana_baja/activa,
+        # no totales fijos ni qué camas son, para que sigan pasando cuando se erradiquen las pendientes.
+        rm = res["resumen_maestro"]
+        assert rm["bajas_programadas"] == 48
+        assert rm["post_transicion"] == 1128
+        assert rm["bajas_programadas"] == rm["bajas_ejecutadas"] + rm["bajas_pendientes_por_ciclo"]
+        assert rm["total_activas"] == rm["post_transicion"] + rm["bajas_pendientes_por_ciclo"]
         occ_f = res["ocupacion_fisica"]
         expected_pct = round((float(occ_f["camas_comerciales_ocupadas"]) / float(occ_f["capacidad_camas"])) * 100.0, 1)
         assert occ_f["ocupacion_pct"] == expected_pct

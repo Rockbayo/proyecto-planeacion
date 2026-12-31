@@ -1238,12 +1238,26 @@ def obtener_resumen_maestro_camas(db: Session, semana_corte: str = "S202648") ->
     """Calcula métricas de infraestructura del maestro (1,168 -> 1,120 en B01–06 / 1,128 con B07 en S202648) por bloque."""
     df = obtener_maestro_camas_df(db)
     if df.empty:
-        return {"total_activas": 0, "bajas_programadas": 0, "post_transicion": 0, "por_bloque": pd.DataFrame()}
+        return {
+            "total_activas": 0,
+            "bajas_programadas": 0,
+            "bajas_ejecutadas": 0,
+            "bajas_pendientes_por_ciclo": 0,
+            "post_transicion": 0,
+            "por_bloque": pd.DataFrame(),
+        }
 
     activas = df[df["Activa"] == 1]
     total_activas = int(len(activas))
-    bajas = activas[activas["Semana_Baja"] == semana_corte]
-    bajas_count = int(len(bajas))
+    # Bajas programadas en la semana de corte: TODAS las camas con esa semana_baja, activas o no.
+    #  - bajas_ejecutadas: ya inactivas (capacidad ya retirada).
+    #  - bajas_pendientes_por_ciclo: sembradas antes de la baja; siguen activas hasta erradicarlas al
+    #    terminar su ciclo. NO cuentan como capacidad disponible para siembras nuevas (post_transicion),
+    #    pero existen físicamente (no se marcan inactivas).
+    bajas_todas = df[df["Semana_Baja"] == semana_corte]
+    bajas_count = int(len(bajas_todas))
+    bajas_ejecutadas = int(len(bajas_todas[bajas_todas["Activa"] == 0]))
+    bajas_pendientes = int(len(bajas_todas[bajas_todas["Activa"] == 1]))
     post_count = int(len(activas[(activas["Semana_Baja"] == "") | (activas["Semana_Baja"] > semana_corte)]))
 
     res_bloque = (
@@ -1264,6 +1278,8 @@ def obtener_resumen_maestro_camas(db: Session, semana_corte: str = "S202648") ->
     return {
         "total_activas": total_activas,
         "bajas_programadas": bajas_count,
+        "bajas_ejecutadas": bajas_ejecutadas,
+        "bajas_pendientes_por_ciclo": bajas_pendientes,
         "post_transicion": post_count,
         "por_bloque": res_bloque,
     }

@@ -53,13 +53,66 @@ def test_01_jerarquia_maestro_camas_y_transicion():
                 assert abs(float(r["Area_m2"]) - expected_area) < 1e-6
 
         res = obtener_resumen_maestro_camas(db, semana_corte="S202648")
-        expected_total = 1176 if tiene_b07 else 1168
-        assert res["total_activas"] == expected_total
+        # Baja parcial en S202648: bajas programadas = ejecutadas + pendientes por ciclo. Se validan
+        # RELACIONES por semana_baja/activa, no totales fijos ni qué camas son (seguirán pasando al
+        # erradicar las pendientes, estén en el bloque/nave que estén).
         assert res["bajas_programadas"] == 48
-        assert res["post_transicion"] == expected_total - 48
+        assert res["post_transicion"] == 1128
+        assert res["bajas_programadas"] == res["bajas_ejecutadas"] + res["bajas_pendientes_por_ciclo"]
+        assert res["total_activas"] == res["post_transicion"] + res["bajas_pendientes_por_ciclo"]
         print("test_01_jerarquia_maestro_camas_y_transicion PASSED")
     finally:
         db.close()
+
+
+def test_02_estado_final_erradicadas_mantiene_relaciones(tmp_path):
+    """Punto 4 / estado final: al erradicar las camas pendientes, las relaciones siguen cumpliéndose
+    con bajas_pendientes_por_ciclo == 0. BD temporal con camas propias (no depende de las reales ni
+    de qué bloque/nave son); el cálculo usa solo semana_baja y activa."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    eng = create_engine(
+        f"sqlite:///{(tmp_path / 'maestro_final.db').as_posix()}",
+        connect_args={"check_same_thread": False},
+    )
+    MaestroCamaFisica.__table__.create(bind=eng, checkfirst=True)
+    Sess = sessionmaker(bind=eng, autoflush=False, autocommit=False)
+
+    corte = "S202648"
+    try:
+        with Sess() as db:
+            filas = []
+            # 48 bajas en el corte, TODAS ya ejecutadas (las pendientes fueron erradicadas): activa=0.
+            # Bloque sintético "BA" (no representa ningún bloque real); lo que importa es semana_baja/activa.
+            for i in range(48):
+                nave = str(i // 8 + 1).zfill(2); cama = str(i % 8 + 1).zfill(3); lado = "A" if i % 2 == 0 else "B"
+                filas.append(MaestroCamaFisica(
+                    sede="CH", bloque="BA", nave=nave, lado=lado, cama=cama,
+                    cama_id=f"{cama} {lado}", area_m2=36.0, activa=0, semana_baja=corte,
+                ))
+            # 100 camas operativas vigentes (sin baja). Bloque sintético "BO".
+            for i in range(100):
+                nave = str(i // 8 + 1).zfill(2); cama = str(i % 8 + 1).zfill(3); lado = "A" if i % 2 == 0 else "B"
+                filas.append(MaestroCamaFisica(
+                    sede="CH", bloque="BO", nave=nave, lado=lado, cama=cama,
+                    cama_id=f"{cama} {lado}", area_m2=36.0, activa=1, semana_baja=None,
+                ))
+            db.add_all(filas)
+            db.commit()
+
+            res = obtener_resumen_maestro_camas(db, semana_corte=corte)
+            assert res["bajas_pendientes_por_ciclo"] == 0
+            assert res["bajas_ejecutadas"] == 48
+            assert res["bajas_programadas"] == 48
+            # Mismas relaciones que en el estado parcial, ahora con pendientes = 0.
+            assert res["bajas_programadas"] == res["bajas_ejecutadas"] + res["bajas_pendientes_por_ciclo"]
+            assert res["total_activas"] == res["post_transicion"] + res["bajas_pendientes_por_ciclo"]
+            assert res["total_activas"] == 100
+            assert res["post_transicion"] == 100
+        print("test_02_estado_final_erradicadas_mantiene_relaciones PASSED")
+    finally:
+        eng.dispose()
 
 
 def test_02_ocupacion_fisica_exacta_850_camas_compartidas():
