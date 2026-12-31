@@ -654,9 +654,11 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
     .compact-tbl th, .compact-tbl td { padding: 5px 6px; font-size: 11.5px; }
     .compact-tbl td.num, .compact-tbl th.num { font-variant-numeric: tabular-nums; }
     .compact-tbl th.sem-col, .compact-tbl td.sem-col { padding-left: 12px; }
+    /* UX-AUDIT-01 (3): encabezados numericos largos a dos lineas para que la tabla quepa a 1440. */
+    .compact-tbl thead th.num { white-space: normal; max-width: 70px; line-height: 1.2; vertical-align: bottom; }
     .estado-cell { max-width: 155px; overflow: hidden; text-overflow: ellipsis; }
     /* UX-AUDIT-01 (5): OBSERVACIONES acotada con ellipsis; el texto completo se lee por tooltip. */
-    .obs-cell { max-width: 240px; min-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .obs-cell { max-width: 140px; min-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .head-tools .apex-toggle { margin-right: 2px; }
     .tool-group {
       display: inline-flex; align-items: center; border: 1px solid var(--border-subtle);

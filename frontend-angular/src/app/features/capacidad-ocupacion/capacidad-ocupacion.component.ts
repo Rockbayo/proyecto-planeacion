@@ -113,13 +113,13 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               title="Ocupación Semanal Proyectada (52 Semanas)"
               subtitle="Camas comerciales ocupadas (excl. INV) vs techo operativo vigente"
               [options]="ocupacion52Chart()"
-              [height]="235" />
+              [height]="195" />
 
             <app-ibcs-chart-wrapper
               title="Ocupación Actual vs. Disponible por Bloque"
               [subtitle]="'Camas ocupadas hoy frente a camas libres operativas (' + fmtInt(d.ocupacion_fisica.capacidad_camas) + ' comerciales)'"
               [options]="bloquesChart()"
-              [height]="235" />
+              [height]="195" />
           </div>
 
           <div class="apex-card censo-card">

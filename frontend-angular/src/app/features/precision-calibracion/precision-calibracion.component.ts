@@ -712,7 +712,7 @@ export class PrecisionCalibracionComponent implements OnInit {
       xAxis: { type: 'category', boundaryGap: true, data: y.semanas, axisLabel: { color: axisClr, fontSize: 10, interval: 2 } },
       yAxis: { type: 'value', max: yMax, axisLabel: { color: axisClr, fontSize: 10, formatter: yAxisFormatCompact }, splitLine: { lineStyle: { color: gridClr, type: 'dashed' } } },
       series: [
-        { name: `Año ${y.anio_prev}`, type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: tpCap, width: 2, type: 'dashed' }, data: y.serie_prev },
+        { name: `Año ${y.anio_prev}`, type: 'line', smooth: 0.25, symbol: 'none', lineStyle: { color: tpCap, width: 2, type: 'dashed' }, itemStyle: { color: tpCap }, data: y.serie_prev },
         {
           name: `Año ${y.anio_curr}`,
           type: 'line',
@@ -720,6 +720,7 @@ export class PrecisionCalibracionComponent implements OnInit {
           symbol: 'circle',
           symbolSize: (_v: any, p: any) => (peakIdx.has(p.dataIndex) ? 5 : 0),
           lineStyle: { color: tpSecondary, width: 2.5 },
+          itemStyle: { color: tpSecondary },
           label: { show: false },
           data: y.serie_curr,
         },

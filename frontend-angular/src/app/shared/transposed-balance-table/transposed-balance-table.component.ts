@@ -46,7 +46,7 @@ import { currentIsoWeek, fmtInt, fmtSem, fmtSignedInt, isActualIsoWeek } from '.
             <div class="cell strong tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.oferta_total) }}</div>
           }
 
-          <div class="row-label">Plan Maestro</div>
+          <div class="row-label">Plan de Producción</div>
           <div class="cell total-col tabular-nums">{{ fmtInt(totales.plan) }}</div>
           @for (item of series; track item.semana) {
             <div class="cell tabular-nums" [class.ref-col]="isActualWeek(item.semana)">{{ fmtInt(item.plan_maestro) }}</div>
