@@ -216,6 +216,29 @@ def test_carga_clavado_y_siembra_por_dia():
     assert siem[date(2027, 1, 31)] == 60_000 and siem[date(2027, 2, 1)] == 40_000
 
 
+def test_nivelado_determinista_mismos_datos():
+    # Mismos datos -> mismo resultado (requisito de estabilidad).
+    parts = [
+        {"esquejes": 52_000, "pares": [(date(2027, 1, 4), date(2027, 1, 25)),
+                                       (date(2027, 1, 11), date(2027, 2, 1))]},
+        {"esquejes": 26_000, "pares": [(date(2027, 1, 5), date(2027, 1, 26)),
+                                       (date(2027, 1, 12), date(2027, 2, 2))]},
+        {"esquejes": 15_600, "pares": [(date(2027, 1, 6), date(2027, 1, 27))]},
+    ]
+    r1 = nb.nivelar_clavado([dict(p) for p in parts], tope_clavado_dia=20_000)
+    r2 = nb.nivelar_clavado([dict(p) for p in parts], tope_clavado_dia=20_000)
+    assert r1["asignaciones"] == r2["asignaciones"]
+    assert r1["carga_maxima"] == r2["carga_maxima"]
+
+
+def test_prioridad_tope_respeta_el_tope_si_hay_solucion():
+    # 2 camas que caben en 2 días disjuntos de 1 cama cada uno; con prioridad=tope ningún día supera el tope.
+    p = {"esquejes": 10_400, "pares": [(date(2027, 1, 4), date(2027, 1, 25)),
+                                       (date(2027, 2, 1), date(2027, 2, 22))]}
+    r = nb.nivelar_clavado([p], tope_clavado_dia=5_200, tope_siembra_dia=5_200, prioridad="tope")
+    assert r["max_clavado_dia"] <= 5_200 and r["max_siembra_dia"] <= 5_200
+
+
 def test_clavados_candidatos_excluye_festivos():
     # Festivo en un día que sería candidato de clavado: no debe aparecer.
     j = fb.jueves_llegada_normal("S202701")   # jueves de llegada
@@ -224,3 +247,79 @@ def test_clavados_candidatos_excluye_festivos():
     objetivo = sin_fest[len(sin_fest) // 2]
     con_fest = fb.clavados_candidatos(j, date(2026, 12, 1), festivos={objetivo.isoformat()})
     assert objetivo in sin_fest and objetivo not in con_fest
+
+
+# ---------------------------------------------------------------------------------------------------
+# INTEGRACIÓN (c): nivelado del HORIZONTE y expansión del plano en tramos (núcleo puro, sin BD).
+# ---------------------------------------------------------------------------------------------------
+from app.services.enraizamiento import horizonte_banco as hz
+
+
+def test_horizonte_core_semilla_y_sin_fecha():
+    # La libre evita la ventana de la semilla (no sube el banco) y la partida sin fecha se reporta, no se descarta.
+    c1, s1 = date(2027, 1, 4), date(2027, 1, 25)     # banco 21; solapa la semilla (28-dic..17-ene)
+    c2, s2 = date(2027, 2, 1), date(2027, 2, 22)     # banco 21; fuera de la semilla
+    libres = [
+        {"clave": ("202701", "202704", "vara"), "esquejes": 15_600, "pares": [(c1, s1), (c2, s2)], "partible": True},
+        {"clave": ("202702", "202705", "varc"), "esquejes": 10_400, "pares": [], "partible": True},  # sin fecha
+    ]
+    seed = [{"clavado": date(2026, 12, 28), "siembra": date(2027, 1, 18), "esquejes": 93_600}]
+    out = hz.nivelar_horizonte_core(libres, seed_intervalos=seed, tope_clavado_dia=100_000,
+                                    semana_corte_seed="S202653")
+    # la libre eligió el par que NO solapa la semilla
+    assert out["tramos"][("202701", "202704", "vara")] == [{"clavado": c2, "siembra": s2, "esquejes": 15_600}]
+    assert out["reporte"]["esquejes_sin_fecha"] == 10_400
+    assert [p["clave"] for p in out["reporte"]["partidas_sin_fecha"]] == [["202702", "202705", "varc"]]
+    # la semilla de 28-dic queda contabilizada
+    assert out["clavado_por_dia"][date(2026, 12, 28)] == 93_600
+
+
+def test_horizonte_core_separa_exceso_semilla_de_futuro():
+    # Un día de semilla (dic-2026) y un día futuro (feb-2027) por encima del tope: el reporte los separa.
+    seed = [{"clavado": date(2026, 12, 21), "siembra": date(2027, 1, 11), "esquejes": 150_000}]  # semilla > tope
+    # dos partidas futuras que, partibles=False, se clavan el mismo día futuro y pasan el tope
+    libres = [
+        {"clave": ("202704", "202707", "v1"), "esquejes": 90_000, "partible": False,
+         "pares": [(date(2027, 2, 1), date(2027, 2, 22))]},
+        {"clave": ("202704", "202707", "v2"), "esquejes": 90_000, "partible": False,
+         "pares": [(date(2027, 2, 1), date(2027, 2, 22))]},
+    ]
+    out = hz.nivelar_horizonte_core(libres, seed_intervalos=seed, tope_clavado_dia=115_000,
+                                    semana_corte_seed="S202653")
+    fechas_seed = {f["fecha"] for f in out["reporte"]["dias_sobre_tope_semilla"]}
+    fechas_fut = {f["fecha"] for f in out["reporte"]["dias_sobre_tope_futuro"]}
+    assert "2026-12-21" in fechas_seed
+    assert "2027-02-01" in fechas_fut
+    assert "2026-12-21" not in fechas_fut
+
+
+def test_expandir_lotes_en_tramos_y_fallback():
+    # Un lote con 2 tramos se parte en 2 filas (total conservado); un lote sin tramo va al fallback.
+    tramos = {
+        ("202701", "202704", "skylie"): [
+            {"clavado": date(2027, 1, 4), "siembra": date(2027, 1, 25), "esquejes": 10_400},
+            {"clavado": date(2027, 1, 5), "siembra": date(2027, 1, 26), "esquejes": 5_200},
+        ]
+    }
+    lotes = [
+        {"Variedad": "Skylie", "Semana_Enraizamiento": "202701", "Semana_Siembra": "202704",
+         "Esquejes": 15_600, "Capacidad_Cama_Bloque": 5_200, "Bandejas_112": 139, "Camas_Campo": 3.0},
+        {"Variedad": "Otra", "Semana_Enraizamiento": "202701", "Semana_Siembra": "202704",
+         "Esquejes": 5_200, "Capacidad_Cama_Bloque": 5_200, "Bandejas_112": 46, "Camas_Campo": 1.0},
+    ]
+    con, sin = hz.expandir_lotes_con_tramos(lotes, tramos)
+    assert len(con) == 2 and len(sin) == 1
+    assert sum(f["Esquejes"] for f in con) == 15_600          # total conservado
+    assert con[0]["Fecha_Clavado"] == "2027-01-04" and con[0]["Dia_Programado"] == "Lunes"
+    assert con[0]["Dias_Banco"] == 21 and con[0]["Es_Tramo_Partido"] is True
+    assert sin[0]["Variedad"] == "Otra"
+
+
+def test_expandir_desambigua_por_semana_enraizamiento():
+    # La misma (siembra, variedad) de OTRA semana de enraizamiento NO toma el tramo: cae al fallback.
+    tramos = {("202701", "202704", "skylie"): [
+        {"clavado": date(2027, 1, 4), "siembra": date(2027, 1, 25), "esquejes": 5_200}]}
+    lote_otro = [{"Variedad": "Skylie", "Semana_Enraizamiento": "202653", "Semana_Siembra": "202704",
+                  "Esquejes": 5_200, "Capacidad_Cama_Bloque": 5_200}]
+    con, sin = hz.expandir_lotes_con_tramos(lote_otro, tramos)
+    assert con == [] and len(sin) == 1

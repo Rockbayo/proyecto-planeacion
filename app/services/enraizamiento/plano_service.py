@@ -1142,6 +1142,7 @@ def construir_programa_supuesto_cadena(
                     _programa_supuesto_cadena=dict(acc),
                     _camas_cadena_acc=dict(acc_camas),
                     _enraiz_excluir_acc=set(enraiz_excluir),
+                    _aplicar_horizonte=False,
                 )
                 prog = _programa_de_plano(res)
                 camas_sie = _camas_siembra_de_plano(res)
@@ -1170,6 +1171,7 @@ def generar_plano_enraizamiento_semanal(
     _programa_supuesto_cadena: dict = None,
     _camas_cadena_acc: dict = None,
     _enraiz_excluir_acc: set = None,
+    _aplicar_horizonte: bool = True,
 ) -> dict:
     """
     Genera el Plano Operativo de Enraizamiento para la semana especificada:
@@ -1791,8 +1793,32 @@ def generar_plano_enraizamiento_semanal(
             logger.warning(f"SOP-LOGIC-07a: no se pudo calcular el aviso de sobrecupo: {_e_av}")
             resumen_sop['aviso_sobrecupo_camas'] = []
 
-    # Nivelar distribución a lo largo de la semana (Lunes a Sábado)
-    lotes_nivelados = nivelar_distribucion_diaria(lotes_raw)
+    # SOP-LOGIC-07b (c): consumir los TRAMOS del nivelado del banco en el HORIZONTE (frío/banco con fecha
+    # de clavado). Solo en la llamada de nivel superior (NO dentro de la cadena, para evitar recursión).
+    # Los lotes con tramo traen Fecha_Clavado/Dias_Frio/Dias_Banco/Fecha_Siembra/Motivo y, si se parten,
+    # una fila por tramo. Los que no tengan tramo (p.ej. semana en curso = semilla) usan el nivelado
+    # semanal clásico. Si el horizonte falla o no aplica, todo cae al nivelado semanal (comportamiento previo).
+    reporte_banco_07b = None
+    aplicar_hz = bool(_aplicar_horizonte) and (_programa_supuesto_cadena is None)
+    lotes_nivelados = None
+    if aplicar_hz:
+        try:
+            from app.services.enraizamiento import horizonte_banco as _hz
+            _hz_out = _hz.construir_nivelado_horizonte(
+                db, archivo_pedido=archivo_pedido, base_capacidad=base_capacidad
+            )
+            _con, _sin = _hz.expandir_lotes_con_tramos(lotes_raw, _hz_out.get("tramos", {}))
+            if _con:
+                _sin = nivelar_distribucion_diaria(_sin) if _sin else []
+                lotes_nivelados = _con + _sin
+                reporte_banco_07b = _hz_out.get("reporte")
+        except Exception as _e_hz:
+            logger.warning(f"SOP-LOGIC-07b: no se pudo aplicar el nivelado de banco del horizonte: {_e_hz}")
+            lotes_nivelados = None
+
+    # Nivelar distribución a lo largo de la semana (Lunes a Sábado) — fallback / semana en curso.
+    if lotes_nivelados is None:
+        lotes_nivelados = nivelar_distribucion_diaria(lotes_raw)
 
     # Agrupar esquejes por día definitivo de programación
     dias_orden = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
@@ -1953,5 +1979,6 @@ def generar_plano_enraizamiento_semanal(
             "base_capacidad": base_capacidad
         },
         "es_ajustado_inventario": es_ajustado,
-        "resumen_sop": resumen_sop
+        "resumen_sop": resumen_sop,
+        "reporte_banco_07b": reporte_banco_07b,
     }

@@ -120,6 +120,7 @@ def nivelar_clavado(
     seed_occ: Optional[dict] = None,
     seed_clav: Optional[dict] = None,
     seed_siem: Optional[dict] = None,
+    prioridad: str = "tope",
 ) -> dict:
     """Reparte cada partida en uno o varios tramos (día de clavado, día de siembra) nivelando el banco suave.
 
@@ -137,7 +138,16 @@ def nivelar_clavado(
     seed_occ/seed_clav/seed_siem: ocupación de banco y cargas de clavado/siembra YA COMPROMETIDAS (clavado
     real con su fecha y programas fijados). Se nivela ENCIMA de ellas; los topes y avisos salen de la suma.
 
-    Algoritmo CONSTRUCTIVO determinista: procesa de mayor a menor (desempate por primer día de clavado).
+    prioridad: "tope" (defecto, modo único de Auditoría) resuelve en este orden lexicográfico: 1º no pasar el
+    tope de clavado/siembra por día; 2º el menor pico de banco; 3º banco cercano a 21; 4º estabilidad (fecha
+    temprana). Lo hace con dos pasadas locales deterministas sin scipy: FASE 1 saca camas de los días que
+    superan el tope hacia días con holgura (aunque suba el pico); FASE 2, con el tope ya respetado en lo
+    posible, baja el pico moviendo camas de a una desde los días del pico a pares con holgura, sin crear
+    exceso de tope. "pico" (compatibilidad) hace solo la FASE 1 y además sin subir el pico (más suave, deja
+    más exceso de tope). Sin scipy no se busca el óptimo conjunto exacto; el exceso o pico que quede se informa.
+
+    Algoritmo CONSTRUCTIVO determinista: procesa de mayor a menor (desempate por primer día de clavado) y
+    una pasada final de rebalanceo. Mismos datos => mismo resultado.
     Devuelve asignaciones (tramos por partida), ocupacion, picos, carga_maxima, avisos, cargas y sus máximos.
     """
     if tope_siembra_dia is None:
@@ -166,6 +176,30 @@ def nivelar_clavado(
             d += timedelta(days=1)
         clav[c] = clav.get(c, 0) + esq
         siem[s] = siem.get(s, 0) + esq
+
+    # Máximo físico del banco por día (límite DURO: "no cabe"). El tope de clavado/siembra es un supuesto de
+    # mano de obra y cede ante el máximo: ningún movimiento de nivelado puede dejar un día por encima del máximo.
+    _max_cache: dict = {}
+
+    def _maximo_dia(d: date) -> Optional[int]:
+        if not cap_schedule:
+            return None
+        y, w, _ = d.isocalendar()
+        key = (y, w)
+        if key not in _max_cache:
+            cap = capacidad_vigente(cap_schedule, f"S{y:04d}{w:02d}")
+            _max_cache[key] = cap.get("maximo") if cap else None
+        return _max_cache[key]
+
+    def _cabe_bajo_maximo(c, s, add) -> bool:
+        """True si poner add esquejes en el banco [c, s) no deja ningún día por encima del máximo."""
+        d = c
+        while d < s:
+            mx = _maximo_dia(d)
+            if mx is not None and occ.get(d, 0) + add > mx:
+                return False
+            d += timedelta(days=1)
+        return True
 
     orden = sorted(
         range(n),
@@ -216,16 +250,166 @@ def nivelar_clavado(
             asign[i].append((c, s, chunk * cama))
             rem -= chunk
 
-    # Fusionar tramos con el mismo par (clavado, siembra) para no fragmentar de más.
+    # PASADA FINAL (sin scipy): mover camas desde los días que superan el tope a días con holgura, dentro
+    # de los pares de la misma partida (conserva semana de siembra y banco 18-25). Baja max_clavado/siembra
+    # hacia el tope cuando hay solución; si no, el exceso queda y se informa. Determinista.
+    def _dia_excedido():
+        for d, v in clav.items():
+            if v > tope_clavado_dia:
+                return ("clav", d)
+        for d, v in siem.items():
+            if v > tope_siembra_dia:
+                return ("siem", d)
+        return None
+
+    _guardas = 0
+    while _guardas < 20000:
+        exc = _dia_excedido()
+        if exc is None:
+            break
+        dim, dia = exc
+        pico_actual = max(occ.values()) if occ else 0
+        movido = False
+        for i in range(n):
+            if not bool(partidas[i].get("partible", True)):
+                continue
+            pares = _pares_validos(partidas[i])
+            for ti, (c, s, esq) in enumerate(asign[i]):
+                if esq < cama:
+                    continue
+                if (dim == "clav" and c != dia) or (dim == "siem" and s != dia):
+                    continue
+                # Buscar par destino con holgura en AMBOS topes que además deje el MENOR pico de banco
+                # (no acercar la cama al pico); desempate por banco más cercano a 21 y fecha de clavado.
+                destino = None
+                dkey = None
+                for (c2, s2) in pares:
+                    if (c2, s2) == (c, s):
+                        continue
+                    if clav.get(c2, 0) + cama <= tope_clavado_dia and siem.get(s2, 0) + cama <= tope_siembra_dia:
+                        if not _cabe_bajo_maximo(c2, s2, cama):
+                            continue  # el máximo del banco manda: no crear un día rojo por bajar el tope
+                        pm = _pico_marginal(c2, s2, cama)
+                        if prioridad == "pico" and pm > pico_actual:
+                            continue  # prioridad=pico: no empeorar el pico de banco por bajar el tope
+                        k = (pm, abs((s2 - c2).days - 21), c2)
+                        if dkey is None or k < dkey:
+                            dkey, destino = k, (c2, s2)
+                if destino is None:
+                    continue
+                c2, s2 = destino
+                # mover una cama: origen -> destino
+                _colocar(c, s, -cama)
+                _colocar(c2, s2, cama)
+                asign[i][ti] = (c, s, esq - cama)
+                asign[i].append((c2, s2, cama))
+                movido = True
+                break
+            if movido:
+                break
+        if not movido:
+            break  # exceso inevitable bajo el tope: queda y se informa
+        _guardas += 1
+
+    # FASE 2 (solo modo "tope"): con el tope ya respetado, bajar el banco de los días que SUPERAN lo normal
+    # (capacidad con caminos) moviendo camas de a una a pares con holgura de tope, sin empeorar el exceso de
+    # banco en otro día. Solo actúa si hay capacidad configurada; así no parte partidas que caben de sobra.
+    # Acepta solo si baja el exceso total sobre lo normal; desempate por banco cercano a 21 y fecha temprana.
+    if prioridad != "pico" and cap_schedule:
+        _norm_cache: dict = {}
+
+        def _normal_dia(d: date) -> Optional[int]:
+            y, w, _ = d.isocalendar()
+            key = (y, w)
+            if key not in _norm_cache:
+                cap = capacidad_vigente(cap_schedule, f"S{y:04d}{w:02d}")
+                self_normal = cap.get("normal") if cap else None
+                _norm_cache[key] = self_normal if self_normal is not None else (cap.get("maximo") if cap else None)
+            return _norm_cache[key]
+
+        def _exceso_banco() -> int:
+            t = 0
+            for d, v in occ.items():
+                nrm = _normal_dia(d)
+                if nrm is not None and v > nrm:
+                    t += v - nrm
+            return t
+
+        def _dist21_total() -> int:
+            t = 0
+            for tr in asign:
+                for c, s, esq in tr:
+                    if esq > 0:
+                        t += abs((s - c).days - 21) * max(1, esq // cama)
+            return t
+
+        _g2 = 0
+        while _g2 < 20000:
+            _g2 += 1
+            exc_banco = _exceso_banco()
+            if exc_banco <= 0:
+                break
+            # Días que superan lo normal: solo mover tramos que cubran alguno de ellos.
+            dias_altos = [d for d, v in occ.items()
+                          if (_normal_dia(d) is not None and v > _normal_dia(d))]
+            base_d21 = _dist21_total()
+            mejor_key = None
+            mejor_mov = None  # (i, ti, c, s, c2, s2)
+            for i in range(n):
+                if not bool(partidas[i].get("partible", True)):
+                    continue
+                pares = _pares_validos(partidas[i])
+                for ti, (c, s, esq) in enumerate(asign[i]):
+                    if esq < cama:
+                        continue
+                    if not any(c <= d < s for d in dias_altos):
+                        continue
+                    for (c2, s2) in pares:
+                        if (c2, s2) == (c, s):
+                            continue
+                        if clav.get(c2, 0) + cama > tope_clavado_dia or siem.get(s2, 0) + cama > tope_siembra_dia:
+                            continue
+                        if not _cabe_bajo_maximo(c2, s2, cama):
+                            continue  # no crear un día rojo al bajar el banco de otro día
+                        # Mover una cama (tentativo) y medir el exceso de banco resultante.
+                        _colocar(c, s, -cama)
+                        _colocar(c2, s2, cama)
+                        ne = _exceso_banco()
+                        _colocar(c2, s2, -cama)
+                        _colocar(c, s, cama)
+                        if ne >= exc_banco:
+                            continue  # no mejora (o empeora) el exceso de banco
+                        nd = base_d21 - abs((s - c).days - 21) + abs((s2 - c2).days - 21)
+                        k = (ne, nd, c2)
+                        if mejor_key is None or k < mejor_key:
+                            mejor_key, mejor_mov = k, (i, ti, c, s, c2, s2)
+            if mejor_mov is None:
+                break  # ningún movimiento de una cama baja el banco: queda y se informa el aviso
+            i, ti, c, s, c2, s2 = mejor_mov
+            _colocar(c, s, -cama)
+            _colocar(c2, s2, cama)
+            c0, s0, e0 = asign[i][ti]
+            asign[i][ti] = (c0, s0, e0 - cama)
+            asign[i].append((c2, s2, cama))
+
+    # Fusionar tramos con el mismo par (clavado, siembra) y descartar los de 0 esquejes (vaciados al mover).
     for i in range(n):
-        if len(asign[i]) <= 1:
-            continue
         acc: dict = {}
         for c, s, esq in asign[i]:
-            acc[(c, s)] = acc.get((c, s), 0) + esq
+            if esq > 0:
+                acc[(c, s)] = acc.get((c, s), 0) + esq
         asign[i] = [(c, s, e) for (c, s), e in sorted(acc.items())]
 
-    clav_tot, siem_tot = cargas_clavado_siembra(asign)
+    # Totales por día = lo asignado ahora MÁS la semilla ya comprometida (el día cuenta todo lo que ocurre).
+    clav_asig, siem_asig = cargas_clavado_siembra(asign)
+    clav_tot = dict(seed_clav or {})
+    for d, e in clav_asig.items():
+        clav_tot[d] = clav_tot.get(d, 0) + e
+    siem_tot = dict(seed_siem or {})
+    for d, e in siem_asig.items():
+        siem_tot[d] = siem_tot.get(d, 0) + e
+    clav_tot = dict(sorted(clav_tot.items()))
+    siem_tot = dict(sorted(siem_tot.items()))
     return {
         "asignaciones": asign,
         "ocupacion": dict(sorted(occ.items())),
