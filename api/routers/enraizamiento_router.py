@@ -180,6 +180,7 @@ def get_enraizamiento_plano(
         obtener_semanas_enraizamiento_disponibles,
         precargar_ejecucion_desde_plano,
         precargar_inventario_desde_plano,
+        prog_plano_por_variedad,
         verificar_bloqueo_semana_anterior,
     )
 
@@ -324,21 +325,12 @@ def get_enraizamiento_plano(
             pedido_sin_plan_detalle.append({"variedad": str(r.get("Variedad") or ""), "esquejes": meta})
     pedido_sin_plan_detalle.sort(key=lambda x: x["esquejes"], reverse=True)
 
-    # ENR-SALDO-01 (d): la columna PROG. PLANO toma la MISMA fuente que el KPI de programa
-    # (el plano corregido por variedad). Solo se enriquecen las filas "sin calcular"
-    # (requeridos=0, efectivos=0, disponible>0) de una semana NO aprobada; el resto queda igual.
-    # Cuando el plano deja un lote en 0 por techo S&OP, se arrastra el motivo para mostrarlo.
+    # ENR-SALDO-01 (d): la columna PROG. PLANO toma la MISMA fuente que el KPI de programa y
+    # que el plano (prog_plano_por_variedad), INCLUIDOS extemporaneos (p.ej. Hertz 5.200,
+    # "fuera del plan"), para que tabla = KPI = plano. Solo se enriquecen las filas "sin
+    # calcular" (req=0, efec=0, disp>0) de una semana NO aprobada; el resto queda igual.
     if isinstance(df_inv, pd.DataFrame) and not df_inv.empty and not aprobado:
-        mapa_plano = {}
-        for rr in det_rows:
-            if rr.get("Es_Extemporaneo"):
-                continue
-            vk = str(rr.get("Variedad") or "").strip().lower()
-            if vk:
-                mapa_plano[vk] = (
-                    int(round(float(rr.get("Esquejes") or 0))),
-                    str(rr.get("Decision_SOP") or ""),
-                )
+        mapa_plano = prog_plano_por_variedad(det_rows)
 
         def _enriquecer_prog_plano(row):
             def _i(k):
@@ -351,10 +343,11 @@ def get_enraizamiento_plano(
             vk = str(row.get("Variedad") or "").strip().lower()
             motivo = ""
             if req == 0 and efe == 0 and disp > 0 and vk in mapa_plano:
-                corr, dec = mapa_plano[vk]
+                info = mapa_plano[vk]
+                corr = int(info["esquejes"])
                 row["Esquejes_Requeridos"] = corr
                 row["Diferencia_Saldo"] = disp - corr
-                motivo = dec if corr == 0 else ""
+                motivo = info["motivo"]
             row["Motivo_Plano"] = motivo
             return row
 

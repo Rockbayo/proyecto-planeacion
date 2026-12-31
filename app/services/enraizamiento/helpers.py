@@ -357,6 +357,30 @@ def total_esquejes_plan_maestro(lotes, campo: str = 'Esquejes_Plan_Real') -> int
     )
 
 
+def prog_plano_por_variedad(det_rows) -> dict:
+    """
+    ENR-SALDO-01: fuente UNICA para la columna PROG. PLANO del inventario = el plano
+    corregido por variedad (los mismos esquejes que clava el plano, KPI incluido).
+    Incluye extemporaneos (fuera del plan) para que tabla = KPI = plano (p.ej. Hertz 5.200).
+    Devuelve {variedad.lower(): {"esquejes": int, "motivo": str, "extemporaneo": bool}}.
+    """
+    mapa = {}
+    for r in (det_rows or []):
+        vk = str(r.get("Variedad") or "").strip().lower()
+        if not vk:
+            continue
+        esq = _safe_int(r.get("Esquejes", 0))
+        es_ext = bool(r.get("Es_Extemporaneo", False))
+        if es_ext:
+            motivo = "Fuera del plan de produccion (extemporaneo)"
+        elif esq == 0:
+            motivo = str(r.get("Decision_SOP") or "")
+        else:
+            motivo = ""
+        mapa[vk] = {"esquejes": esq, "motivo": motivo, "extemporaneo": es_ext}
+    return mapa
+
+
 def pedido_sin_plan_semana(lotes) -> int:
     """
     ENR-SALDO-01: esquejes pedidos para variedades SIN plan de produccion esa semana

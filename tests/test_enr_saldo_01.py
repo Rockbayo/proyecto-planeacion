@@ -12,6 +12,7 @@ from app.services.enraizamiento.helpers import (
     es_inventario_sin_calcular,
     total_esquejes_plan_maestro,
     pedido_sin_plan_semana,
+    prog_plano_por_variedad,
     tope_material_cama_completa,
     calcular_esquejes_efectivos_clavar,
 )
@@ -145,6 +146,32 @@ def test_plan_maestro_lista_vacia():
     assert total_esquejes_plan_maestro([]) == 0
     assert total_esquejes_plan_maestro(None) == 0
     assert pedido_sin_plan_semana([]) == 0
+
+
+# ----------------------------------------------------------------------------
+# prog_plano_por_variedad: misma fuente para tabla, KPI y plano (incl. extemporaneos)
+# ----------------------------------------------------------------------------
+
+def test_prog_plano_incluye_extemporaneos_y_suma_al_plano():
+    # La columna PROG. PLANO debe cuadrar con el KPI y con el plano: misma fuente, y los
+    # extemporaneos (Hertz) cuentan como "fuera del plan" (no en 0), para que tabla=KPI=plano.
+    det = [
+        {"Variedad": "A", "Esquejes": 41600, "Es_Extemporaneo": False, "Decision_SOP": ""},
+        {"Variedad": "B", "Esquejes": 0, "Es_Extemporaneo": False,
+         "Decision_SOP": "🛑 Descartado por Techo S&OP (115%)"},
+        {"Variedad": "Hertz", "Esquejes": 5200, "Es_Extemporaneo": True},
+    ]
+    mapa = prog_plano_por_variedad(det)
+    # Suma de la columna == suma de Esquejes del plano (KPI = total_esquejes).
+    assert sum(info["esquejes"] for info in mapa.values()) == 41600 + 0 + 5200
+    # Hertz aparece (no se salta) y marcado fuera del plan.
+    assert mapa["hertz"]["esquejes"] == 5200
+    assert mapa["hertz"]["extemporaneo"] is True
+    assert "Fuera del plan" in mapa["hertz"]["motivo"]
+    # Un lote en 0 por techo arrastra su motivo real (no "COMPENSADO").
+    assert "Techo" in mapa["b"]["motivo"]
+    # Un lote normal con esquejes no lleva motivo.
+    assert mapa["a"]["motivo"] == ""
 
 
 # ----------------------------------------------------------------------------

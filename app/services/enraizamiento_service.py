@@ -33,6 +33,7 @@ from app.services.enraizamiento.helpers import (  # noqa: F401
     normalizar_codigo_semana,
     obtener_catalogo_variedades_enraizamiento,
     obtener_tolerancia_sobrecupo_sop,
+    prog_plano_por_variedad,
     restar_semanas_iso,
     sumar_semanas_iso,
 )
