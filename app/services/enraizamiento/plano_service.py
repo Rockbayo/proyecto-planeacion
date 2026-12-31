@@ -36,9 +36,11 @@ from app.services.enraizamiento.helpers import (
     RENDIMIENTO_REFUERZO,
     RENDIMIENTO_APRENDIZAJE,
     TOTAL_HORAS_SEMANA_ESTANDAR,
+    UMBRAL_DIFERENCIA_DESPRECIABLE,
     calcular_bandejas_redondeadas,
     calcular_esquejes_efectivos_clavar,
     es_inventario_sin_calcular,
+    tope_material_cama_completa,
     total_esquejes_plan_maestro,
     modular_esquejes_cama_completa,
     obtener_tolerancia_sobrecupo_sop,
@@ -802,13 +804,20 @@ def generar_plano_enraizamiento_semanal(
                             'Reprogramado_Siguiente_Semana': reprog,
                             'Total_Disponible': disp_inv,
                         })
-                        # Cama completa SIEMPRE (multiplo de la capacidad de cama) y nunca por
-                        # encima del material disponible: si no alcanza para una cama entera, 0.
+                        # Cama completa SIEMPRE (multiplo de la capacidad de cama). El tope por
+                        # material usa la MISMA tolerancia despreciable de la regla existente
+                        # (UMBRAL_DIFERENCIA_DESPRECIABLE, hoy 500): si falta <= ese umbral para
+                        # completar la ultima cama, se programa igual (como ya hace la semana
+                        # aprobada). El faltante queda visible en Diferencia_Saldo.
                         esq_efect = modular_esquejes_cama_completa(
                             esq_calc, cap_cama_lote, min_camas=1 if esq_calc >= 2600 else 0
                         )
-                        if disp_inv > 0 and esq_efect > disp_inv:
-                            esq_efect = (disp_inv // cap_cama_lote) * cap_cama_lote
+                        if disp_inv > 0:
+                            tope_material = tope_material_cama_completa(
+                                disp_inv, cap_cama_lote, UMBRAL_DIFERENCIA_DESPRECIABLE
+                            )
+                            if esq_efect > tope_material:
+                                esq_efect = tope_material
                     else:
                         esq_efect_raw = _safe_int(r_inv.get('Esquejes_Efectivos_Clavar', lote['Esquejes']), lote['Esquejes'])
                         esq_efect = modular_esquejes_cama_completa(esq_efect_raw, cap_cama_lote, min_camas=1 if esq_efect_raw >= 2600 else 0)

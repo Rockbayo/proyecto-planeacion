@@ -329,6 +329,20 @@ def es_inventario_sin_calcular(req_inv, efec_inv, disp_inv, plan_req_lote, comp,
     )
 
 
+def tope_material_cama_completa(disp_inv, cap_cama, umbral) -> int:
+    """
+    ENR-SALDO-01: maximo en CAMAS COMPLETAS (multiplo de cap_cama) que permite el material
+    disponible, admitiendo un faltante <= umbral (tolerancia despreciable, hoy 500) para
+    completar la ultima cama, igual que hace la semana aprobada. Devuelve 0 sin material.
+    """
+    disp_inv = _safe_int(disp_inv)
+    cap = int(cap_cama or 5200)
+    umbral = _safe_int(umbral)
+    if disp_inv <= 0 or cap <= 0:
+        return 0
+    return ((disp_inv + umbral) // cap) * cap
+
+
 def total_esquejes_plan_maestro(lotes) -> int:
     """
     ENR-SALDO-01: suma del plan maestro de la semana (demanda), EXCLUYENDO variedades

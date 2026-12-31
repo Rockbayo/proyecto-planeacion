@@ -414,6 +414,9 @@ def get_enraizamiento_plano(
             "plan_semana": plan_sem,
             "pedido_referencia": tot_ped,
             "semana_aprobada": bool(aprobado),
+            # ENR-SALDO-01: si no hay inventario cargado, el "saldo" no es un faltante real
+            # (el material aun no llega); el frontend muestra "Inventario sin cargar" neutro.
+            "inventario_cargado": bool(inventario_guardado and tot_inv_disp > 0),
         },
         "kpis_tab2": {
             "programa_semanal": base_req,

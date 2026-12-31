@@ -11,6 +11,7 @@ import pytest
 from app.services.enraizamiento.helpers import (
     es_inventario_sin_calcular,
     total_esquejes_plan_maestro,
+    tope_material_cama_completa,
     calcular_esquejes_efectivos_clavar,
 )
 
@@ -128,3 +129,31 @@ def test_plan_maestro_excluye_extemporaneos():
 def test_plan_maestro_lista_vacia():
     assert total_esquejes_plan_maestro([]) == 0
     assert total_esquejes_plan_maestro(None) == 0
+
+
+# ----------------------------------------------------------------------------
+# tope_material_cama_completa: cama completa con tolerancia despreciable (<=500)
+# ----------------------------------------------------------------------------
+
+CAP = 5200
+UMBRAL = 500
+
+
+def test_tope_completa_cama_con_faltante_despreciable():
+    # Faltan <= 500 para la cama completa: se permite la cama (como la semana aprobada).
+    assert tope_material_cama_completa(5100, CAP, UMBRAL) == 5200   # Yolanda: falta 100
+    assert tope_material_cama_completa(4900, CAP, UMBRAL) == 5200   # Parisa: falta 300
+    assert tope_material_cama_completa(4700, CAP, UMBRAL) == 5200   # falta 500 (limite exacto)
+    assert tope_material_cama_completa(25500, CAP, UMBRAL) == 26000 # Aquarel Pink: falta 500
+    assert tope_material_cama_completa(25700, CAP, UMBRAL) == 26000 # Melrose Dark: falta 300
+
+
+def test_tope_no_completa_si_faltante_supera_umbral():
+    # Falta > 500: no se completa la cama, se baja a la cama entera que si cabe.
+    assert tope_material_cama_completa(4699, CAP, UMBRAL) == 0      # falta 501
+    assert tope_material_cama_completa(11000, CAP, UMBRAL) == 10400 # 2 camas (falta 400 para 3)
+
+
+def test_tope_sin_material_es_cero():
+    assert tope_material_cama_completa(0, CAP, UMBRAL) == 0
+    assert tope_material_cama_completa(-10, CAP, UMBRAL) == 0
