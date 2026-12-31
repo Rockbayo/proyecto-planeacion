@@ -4,6 +4,7 @@ from __future__ import annotations
 import difflib
 import re
 from datetime import date
+from functools import lru_cache
 from typing import Iterable
 
 _DECORATIVE_SYMBOLS_RE = re.compile(r"[°º*®™†‡]+")
@@ -89,11 +90,10 @@ def max_semanas_iso_anio(year: int) -> int:
     return date(int(year), 12, 28).isocalendar()[1]
 
 
-def normalizar_codigo_semana(val: object, clamp_week: bool = False) -> str:
-    """Normaliza códigos de semana ('S2652', '2652', '202652.0') a 'YYYYWW' válido ISO."""
-    if val is None:
-        return ""
-    s = str(val).strip()
+@lru_cache(maxsize=16384)
+def _normalizar_codigo_semana_cached(s: str, clamp_week: bool) -> str:
+    """Núcleo PURO y memoizado (PERF-ENR-01): `s` ya es str(val).strip(). Se llama cientos de miles de
+    veces para un puñado de códigos distintos; misma entrada -> misma salida."""
     if not s or s.lower() in ("nan", "none", "nat", "null"):
         return ""
     if s.endswith(".0"):
@@ -110,6 +110,13 @@ def normalizar_codigo_semana(val: object, clamp_week: bool = False) -> str:
     if week > max_w:
         return f"{year}{max_w:02d}" if clamp_week else ""
     return f"{year}{week:02d}"
+
+
+def normalizar_codigo_semana(val: object, clamp_week: bool = False) -> str:
+    """Normaliza códigos de semana ('S2652', '2652', '202652.0') a 'YYYYWW' válido ISO."""
+    if val is None:
+        return ""
+    return _normalizar_codigo_semana_cached(str(val).strip(), bool(clamp_week))
 
 
 def normalizar_color(color: object) -> str:

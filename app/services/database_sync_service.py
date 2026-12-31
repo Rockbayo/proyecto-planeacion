@@ -181,6 +181,13 @@ def obtener_plan_aprobado_df(db: Session = None) -> pd.DataFrame:
             db.close()
 
 
+# (PERF-ENR-01) Caché del Plan Aprobado Detallado por FIRMA DE CONTENIDO (no por tiempo): el horizonte lo
+# pide ~22 veces por build con los mismos datos. La firma (sede + nº filas + max id + suma de esquejes)
+# cambia con cualquier alta/baja, reinserción (sync) o cambio de cantidad, así que nunca sirve datos viejos
+# ni cruza fincas. Se devuelve SIEMPRE una copia (los llamadores pueden mutar el DataFrame).
+_CACHE_PLAN_DET: dict = {}
+
+
 def obtener_plan_aprobado_detallado_df(db: Session = None) -> pd.DataFrame:
     """
     Obtiene el Plan Aprobado Detallado (Material Vegetal Planificado / Pedido) directamente de SQLite (< 5ms).
@@ -192,10 +199,25 @@ def obtener_plan_aprobado_detallado_df(db: Session = None) -> pd.DataFrame:
     try:
         if db.query(PlanAprobadoDetallado).count() == 0:
             sincronizar_plan_aprobado_detallado(db)
+        ckey = None
+        try:
+            from sqlalchemy import func
+            from app.core.database import db_sede_key
+            firma = db.query(
+                func.count(PlanAprobadoDetallado.id),
+                func.max(PlanAprobadoDetallado.id),
+                func.sum(PlanAprobadoDetallado.esquejes),
+            ).one()
+            ckey = (db_sede_key(db), tuple(firma))
+            cached = _CACHE_PLAN_DET.get(ckey)
+            if cached is not None:
+                return cached.copy()
+        except Exception:
+            ckey = None
         recs = db.query(PlanAprobadoDetallado).all()
         if not recs:
             return pd.DataFrame()
-        return pd.DataFrame([{
+        df = pd.DataFrame([{
             'Flor': r.flor,
             'Color': r.color,
             'Variedad': r.variedad,
@@ -206,6 +228,11 @@ def obtener_plan_aprobado_detallado_df(db: Session = None) -> pd.DataFrame:
             'Esquejes': int(round(r.esquejes or 0)),
             'Camas': float(r.camas or 0.0)
         } for r in recs])
+        if ckey is not None:
+            _CACHE_PLAN_DET.clear()
+            _CACHE_PLAN_DET[ckey] = df
+            return df.copy()
+        return df
     finally:
         if close_db:
             db.close()

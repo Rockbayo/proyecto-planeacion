@@ -596,18 +596,31 @@ def construir_nivelado_horizonte(
     # aprobadas/congeladas, van a la SEMILLA con su día mostrado (no se re-optimizan).
     # Clave por (semana_enraizamiento, semana_siembra, variedad): una misma (siembra, variedad) la pueden
     # clavar semanas de enraizamiento distintas; el tramo (y su clavado) pertenece a UNA de ellas.
+    # (PERF-ENR-01) Memo LOCAL a este build: el plano semanal SIN horizonte (_aplicar_horizonte=False) es
+    # determinista para la misma semana/pedido/base y se pedía hasta 3 veces por semana (acc_libre, demanda
+    # y semilla). Se calcula una sola vez por (semana, pedido, base). Vive solo dentro de esta llamada (la BD
+    # no cambia durante el build); el objeto devuelto solo se lee, nunca se muta.
+    _plano_memo: dict = {}
+
+    def _gen_plano_sin_hz(se_, archivo_, base_):
+        k = (ps.normalizar_codigo_semana(str(se_)), str(archivo_), str(base_))
+        if k in _plano_memo:
+            return _plano_memo[k]
+        try:
+            r = ps.generar_plano_enraizamiento_semanal(
+                db, se_, archivo_pedido=archivo_, base_capacidad=base_, _aplicar_horizonte=False)
+        except Exception:
+            r = None
+        _plano_memo[k] = r
+        return r
+
     acc_libre: dict = {}   # {(semana_enraiz, semana_siembra, variedad): esquejes}
     se = ps.normalizar_codigo_semana(ps.sumar_semanas_iso(sem_actual_n, 1))
     guard = 0
     while se and se != plan_end and guard < 120:
         guard += 1
         if not (ps.es_semana_aprobada(se, None, db) or ps.obtener_plano_congelado(se, db) is not None):
-            try:
-                res = ps.generar_plano_enraizamiento_semanal(
-                    db, se, archivo_pedido=archivo_pedido, base_capacidad=base_capacidad,
-                    _aplicar_horizonte=False)
-            except Exception:
-                res = None
+            res = _gen_plano_sin_hz(se, archivo_pedido, base_capacidad)
             for (sie, v), (esq, dia) in _esquejes_siembra_de_plano(res).items():
                 sie_n = ps.normalizar_codigo_semana(str(sie))
                 k = (se, sie_n, str(v).strip().lower())
@@ -634,7 +647,7 @@ def construir_nivelado_horizonte(
     guard = 0
     while se and se <= ps.normalizar_codigo_semana(sem_actual) and guard < 120:
         guard += 1
-        _agregar_semilla_semana(db, ps, se, festivos, seed_intervalos)
+        _agregar_semilla_semana(db, ps, se, festivos, seed_intervalos, gen_plano=_gen_plano_sin_hz)
         se = ps.normalizar_codigo_semana(ps.sumar_semanas_iso(se, 1))
     # Aprobados/congelados FUTUROS (> actual) también son semilla (clavado fijado por su plano).
     se = ps.normalizar_codigo_semana(ps.sumar_semanas_iso(sem_actual, 1))
@@ -642,7 +655,8 @@ def construir_nivelado_horizonte(
     while se and se != plan_end and guard < 120:
         guard += 1
         if ps.es_semana_aprobada(se, None, db) or ps.obtener_plano_congelado(se, db) is not None:
-            _agregar_semilla_semana(db, ps, se, festivos, seed_intervalos, solo_congelado=True)
+            _agregar_semilla_semana(db, ps, se, festivos, seed_intervalos, solo_congelado=True,
+                                    gen_plano=_gen_plano_sin_hz)
         se = ps.normalizar_codigo_semana(ps.sumar_semanas_iso(se, 1))
 
     out = nivelar_horizonte_core(
@@ -680,12 +694,7 @@ def construir_nivelado_horizonte(
             if se not in libres_se:   # las libres ya están en acc_libre (no regenerar)
                 plano_se = ps.obtener_plano_congelado(se, db)
                 if plano_se is None:
-                    try:
-                        plano_se = ps.generar_plano_enraizamiento_semanal(
-                            db, se, archivo_pedido=archivo_pedido, base_capacidad=base_capacidad,
-                            _aplicar_horizonte=False)
-                    except Exception:
-                        plano_se = None
+                    plano_se = _gen_plano_sin_hz(se, archivo_pedido, base_capacidad)
                 for (sie, v), (esq, _d) in _esquejes_siembra_de_plano(plano_se).items():
                     sie_n = ps.normalizar_codigo_semana(str(sie))
                     k = (se, sie_n, str(v).strip().lower())
@@ -747,7 +756,8 @@ def _siembra_seed(clav: date, sem_siembra: str, festivos) -> date:
     return clav + timedelta(days=ob.DIAS_PERMANENCIA_BANCO)
 
 
-def _agregar_semilla_semana(db, ps, se: str, festivos, seed_intervalos: list, solo_congelado: bool = False):
+def _agregar_semilla_semana(db, ps, se: str, festivos, seed_intervalos: list, solo_congelado: bool = False,
+                            gen_plano=None):
     """Añade a la semilla los intervalos de banco de UNA semana de enraizamiento comprometida.
 
     Regla (A4): una semana CERRADA (con ejecución real) ocupa el banco SOLO por lo realmente clavado, en
@@ -787,9 +797,12 @@ def _agregar_semilla_semana(db, ps, se: str, festivos, seed_intervalos: list, so
         det = plano.get("df_plano_detallado") if isinstance(plano, dict) else getattr(plano, "df_plano_detallado", None)
     if det is None and not solo_congelado:
         try:
-            res = ps.generar_plano_enraizamiento_semanal(
-                db, se_norm, archivo_pedido="PedidoConsolidado_master.xlsx", _aplicar_horizonte=False)
-            det = res.get("df_plano_detallado")
+            if gen_plano is not None:   # (PERF) memo local al build (misma semana/pedido/base)
+                res = gen_plano(se_norm, "PedidoConsolidado_master.xlsx", "std_5200")
+            else:
+                res = ps.generar_plano_enraizamiento_semanal(
+                    db, se_norm, archivo_pedido="PedidoConsolidado_master.xlsx", _aplicar_horizonte=False)
+            det = res.get("df_plano_detallado") if res else None
         except Exception:
             det = None
     if det is None or getattr(det, "empty", True):
