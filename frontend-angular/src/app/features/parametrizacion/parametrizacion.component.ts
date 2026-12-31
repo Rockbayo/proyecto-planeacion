@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subject, catchError, of, switchMap } from 'rxjs';
 import { SopApiService } from '../../core/services/sop-api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { fmtDec1, fmtInt, fmtSem, downloadBlob } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -20,10 +21,10 @@ import { ToastService } from '../../shared/toast/toast.service';
   template: `
     @if (data(); as d) {
       <div class="apex-kpi-grid">
-        <app-kpi-card label="Organización Activa" [value]="brand.nombre_comercial || 'Finca'" delta="White-Label" [subtitle]="brand.razon_social" icon="layers" accent="var(--tp-series-cap)" status="optimal" />
+        <app-kpi-card label="Organización Activa" [value]="brand.nombre_comercial || 'Finca'" delta="Identidad Finca" [subtitle]="brand.razon_social" icon="layers" accent="var(--tp-series-cap)" status="optimal" />
         <app-kpi-card label="Capacidad Comercial" [value]="fmtInt(sede.camas_comerciales_actual) + ' camas'" [delta]="'Corte ' + fmtSem(sede.semana_corte_reduccion)" [subtitle]="'Post-reducción: ' + fmtInt(sede.camas_comerciales_reducida) + ' camas'" icon="beds" accent="var(--tp-brand-primary)" status="optimal" />
         <app-kpi-card label="Catálogo de Cultivos" [value]="fmtInt(cultivosActivos()) + ' tipos'" delta="Dinámico" [subtitle]="cultivosActivosNombres()" icon="sprout" accent="var(--tp-series-secondary)" status="optimal" />
-        <app-kpi-card label="Ventana Congelada" [value]="fmtInt(gob.semanas_piedra) + ' semanas'" delta="Piedra S&OP" [subtitle]="'Techo: ' + fmtInt(gob.buffer_cap_pct) + '% capacidad'" icon="shield" accent="var(--tp-state-warn)" status="warning" />
+        <app-kpi-card label="Ventana Congelada" [value]="fmtInt(gob.semanas_piedra) + ' semanas'" delta="Ventana Fija" [subtitle]="'Techo: ' + fmtInt(gob.buffer_cap_pct) + '% capacidad'" icon="shield" accent="var(--tp-state-warn)" status="warning" />
       </div>
 
       <div class="subtabs-bar">
@@ -129,10 +130,6 @@ import { ToastService } from '../../shared/toast/toast.service';
                 </div>
                 <div class="ebs-item">
                   <img src="/assets/brand/ingor/logo-engineering-light.svg" alt="INGOR" height="28" />
-                </div>
-                <div class="ebs-meta tabular-nums">
-                  <span>Acento de precisión: <strong>#EA580C</strong></span>
-                  <span>Paleta: <strong>{{ api.palette() }}</strong> · <strong>{{ api.darkMode() ? 'dark' : 'light' }}</strong></span>
                 </div>
               </div>
             </div>
@@ -682,13 +679,15 @@ import { ToastService } from '../../shared/toast/toast.service';
                   <button type="button" class="apex-btn primary" [disabled]="saving() || !espejoForm.variedadId" (click)="guardarVariedadEspejo()">Guardar Espejo</button>
                 </div>
               </div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding-top:6px; border-top:1px solid var(--apex-border);">
-                <button type="button" class="apex-btn" (click)="descargarRespaldoDb()">Descargar Respaldo (.db)</button>
-                <label class="apex-btn u-pointer">
-                  Restaurar Respaldo (.db)
-                  <input type="file" accept=".db" (change)="onRestaurarDb($event)" hidden />
-                </label>
-              </div>
+              @if (auth.canGestionarBackup()) {
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding-top:6px; border-top:1px solid var(--apex-border);">
+                  <button type="button" class="apex-btn" (click)="descargarRespaldoDb()">Descargar Respaldo (.db)</button>
+                  <label class="apex-btn u-pointer">
+                    Restaurar Respaldo (.db)
+                    <input type="file" accept=".db" (change)="onRestaurarDb($event)" hidden />
+                  </label>
+                </div>
+              }
               @if (uploadMsg()) {
                 @if (uploadMsg().startsWith('Cargando') || uploadMsg().startsWith('Procesando') || uploadMsg().startsWith('Sincronizando')) {
                   <app-sprout-loader size="sm" [label]="uploadMsg()" />
@@ -809,6 +808,7 @@ import { ToastService } from '../../shared/toast/toast.service';
 })
 export class ParametrizacionComponent implements OnInit {
   readonly api = inject(SopApiService);
+  readonly auth = inject(AuthService);
   readonly data = signal<any>(null);
   readonly tab = signal<'identidad' | 'cultivos' | 'infra' | 'mano' | 'gobernanza'>('identidad');
   readonly msg = signal('');

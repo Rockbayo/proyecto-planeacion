@@ -81,7 +81,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
               <table class="apex-table compact-tbl">
                 <thead>
                   <tr>
-                    <th>Flor</th><th>Color</th><th>Variedad</th>
+                    <th>Flor</th><th>Color</th>@if (mostrarVariedadMensual()) { <th>Variedad</th> }
                     @for (sc of mensualData()?.semanas_cols || []; track sc) { <th class="num">{{ sc }}</th> }
                     <th class="num">Total</th>
                   </tr>
@@ -91,7 +91,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                     <tr>
                       <td class="apex-meta-cell">{{ r['Flor'] }}</td>
                       <td class="apex-meta-cell">{{ normalizeColor(r['Color']) }}</td>
-                      <td><strong>{{ r['Variedad'] }}</strong></td>
+                      @if (mostrarVariedadMensual()) { <td><strong>{{ r['Variedad'] }}</strong></td> }
                       @for (sc of mensualData()?.semanas_cols || []; track sc) {
                         <td class="num" [class.apex-zero]="!r[sc]">{{ r[sc] ? fmtInt(r[sc]) : '-' }}</td>
                       }
@@ -99,7 +99,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                     </tr>
                   } @empty {
                     <tr>
-                      <td [attr.colspan]="(mensualData()?.semanas_cols?.length || 0) + 4" class="u-empty-cell">
+                      <td [attr.colspan]="(mensualData()?.semanas_cols?.length || 0) + (mostrarVariedadMensual() ? 4 : 3)" class="u-empty-cell">
                         Sin variedades que coincidan con los filtros actuales.
                       </td>
                     </tr>
@@ -107,7 +107,7 @@ import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.
                 </tbody>
                 <tfoot>
                   <tr class="tot-row">
-                    <td colspan="3"><strong>Total ({{ mensualFiltrado().length }} var.)</strong></td>
+                    <td [attr.colspan]="mostrarVariedadMensual() ? 3 : 2"><strong>Total ({{ mensualFiltrado().length }} var.)</strong></td>
                     @for (sc of mensualData()?.semanas_cols || []; track sc) {
                       <td class="num"><strong>{{ fmtInt(mensualTotalesPorSem()[sc] || 0) }}</strong></td>
                     }
@@ -451,6 +451,15 @@ export class PedidoMvaComponent implements OnInit {
       String(r['Color'] || '').toLowerCase().includes(q)
     );
   });
+
+  // UX-AUDIT-01: en el pivote mensual, cuando el agrupamiento es por Flor + Color la columna
+  // Variedad queda toda en '-'; en ese caso se oculta para no mostrar una columna vacía.
+  readonly mostrarVariedadMensual = computed(() =>
+    this.mensualFiltrado().some((r: any) => {
+      const v = String(r['Variedad'] ?? '').trim();
+      return v !== '' && v !== '-';
+    })
+  );
 
   readonly mensualTotalesPorSem = computed(() => {
     const cols: string[] = this.mensualData()?.semanas_cols || [];

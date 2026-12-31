@@ -82,7 +82,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
             busyLabel="Procesando..."
             tooltip="Cargar Excel de Recepción Diaria (.xls / .xlsx · auto-concilia PER4)"
             confirmTitle="Confirmar carga de Recepción Diaria"
-            confirmSuffix="¿Procesar e integrar a SQLite?"
+            confirmSuffix="¿Procesar e integrar los datos?"
             [busy]="uploadingRecep()"
             (fileConfirmed)="onUpload($event)" />
           <button
@@ -140,7 +140,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
       </div>
       <div class="m02-mid-grid">
         <div class="apex-card">
-          <h3 class="card-title">Parámetros Fenológicos y Pesos Vigentes (SQLite)</h3>
+          <h3 class="card-title">Parámetros Fenológicos y Pesos Vigentes</h3>
           <p class="card-sub">Configuración activa en gobernanza y ponderación exponencial (α). La columna muestra el <strong>ajuste de calibración</strong> (error sobre los datos usados para elegir los parámetros), no la precisión real.</p>
           <div class="apex-table-wrap">
             <table class="apex-table params-tbl">
@@ -1088,7 +1088,7 @@ export class PrecisionCalibracionComponent implements OnInit {
     this.api.calibrarMl(2000).subscribe({
       next: () => {
         this.calLoading.set(false);
-        const msg = 'Calibración ML guardada en SQLite';
+        const msg = 'Calibración ML guardada';
         this.uploadMsg.set(msg);
         this.toast.success(msg);
         this.cargar();

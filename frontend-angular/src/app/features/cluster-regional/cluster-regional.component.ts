@@ -67,42 +67,16 @@ import { chartTheme, crispTooltip, fmtInt, fmtPct } from '../../core/utils/forma
               <p class="cr-sub">Filtra un criterio para comparar fincas lado a lado o visualiza todos agrupados por criterio</p>
             </div>
             <div class="cr-head-actions">
-              <div class="filter-popover-wrap" (appClickOutside)="filtrosAbiertos.set(false)">
-                <button
-                  type="button"
-                  class="apex-btn filter-trigger"
-                  [class.active]="filtrosAbiertos() || criterio() !== 'todos'"
-                  (click)="filtrosAbiertos.set(!filtrosAbiertos())">
-                  <span>Filtros</span>
-                  @if (criterio() !== 'todos') {
-                    <span class="filter-count">1</span>
-                  }
-                  <span class="filter-caret">▾</span>
+              <select class="apex-select" aria-label="Criterio de comparación" [ngModel]="criterio()" (ngModelChange)="criterio.set($event)">
+                @for (opt of criterioOpciones; track opt.id) {
+                  <option [value]="opt.id">{{ opt.label }}</option>
+                }
+              </select>
+              @if (criterio() !== 'todos') {
+                <button type="button" class="apex-btn filter-clear-pill" (click)="criterio.set('todos')" aria-label="Limpiar filtros" title="Limpiar filtros">
+                  <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
                 </button>
-                @if (criterio() !== 'todos') {
-                  <button type="button" class="apex-btn filter-clear-pill" (click)="criterio.set('todos')" aria-label="Limpiar filtros" title="Limpiar filtros">
-                    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
-                  </button>
-                }
-                @if (filtrosAbiertos()) {
-                  <div class="filter-popover apex-card" role="dialog" aria-label="Filtros de comparativa">
-                    <div class="fp-grid">
-                      <label class="fp-field">
-                        <span>Criterio de comparación</span>
-                        <select class="apex-select" [ngModel]="criterio()" (ngModelChange)="criterio.set($event)">
-                          @for (opt of criterioOpciones; track opt.id) {
-                            <option [value]="opt.id">{{ opt.label }}</option>
-                          }
-                        </select>
-                      </label>
-                    </div>
-                    <div class="fp-actions">
-                      <button type="button" class="apex-btn" [disabled]="criterio() === 'todos'" (click)="criterio.set('todos')">Limpiar filtros</button>
-                      <button type="button" class="apex-btn primary" (click)="filtrosAbiertos.set(false)">Listo</button>
-                    </div>
-                  </div>
-                }
-              </div>
+              }
               <button type="button" class="apex-btn" (click)="cargar(true)">Actualizar</button>
             </div>
           </div>

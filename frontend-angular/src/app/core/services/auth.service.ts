@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
+import { Observable, shareReplay, tap } from 'rxjs';
 
 export interface AuthUser {
   id: number;
@@ -29,6 +29,17 @@ export class AuthService {
   readonly isAdmin = computed(() => {
     const rol = (this.user()?.rol || '').toLowerCase().trim();
     return ['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'administrator', 'root'].includes(rol);
+  });
+  // UX-AUDIT-01: quién puede descargar/restaurar el respaldo de la BD.
+  // Regla de alcance (espejo de SEC-AUTH-01b): la finca CH solo la gestiona un Super Admin;
+  // cualquier otra finca la gestiona su propio Administrador (Super Admin incluido).
+  readonly canGestionarBackup = computed(() => {
+    const u = this.user();
+    if (!u) return false;
+    if (this.isSuperAdmin()) return true;
+    if (!this.isAdmin()) return false;
+    const sede = (u.sede_codigo || '').toUpperCase().trim();
+    return sede !== '' && sede !== 'CH';
   });
   readonly isNativeApk = computed(() =>
     typeof window !== 'undefined' && !!(window as any).Capacitor?.isNativePlatform?.()
@@ -109,8 +120,20 @@ export class AuthService {
     this.router.navigateByUrl('/login');
   }
 
+  private meInFlight$: Observable<any> | null = null;
+  private meLastCheckedAt = 0;
+
   checkSession(): void {
     if (!this.token()) return;
-    this.http.get('/api/auth/me').subscribe({ error: () => {} });
+    const now = Date.now();
+    if (this.meInFlight$ && now - this.meLastCheckedAt < 15000) {
+      this.meInFlight$.subscribe({ error: () => {} });
+      return;
+    }
+    this.meLastCheckedAt = now;
+    this.meInFlight$ = this.http.get('/api/auth/me').pipe(
+      shareReplay(1),
+    );
+    this.meInFlight$.subscribe({ error: () => { this.meInFlight$ = null; } });
   }
 }
