@@ -385,7 +385,7 @@ import { ToastService } from '../../shared/toast/toast.service';
         } @else if (tab() === 'poscosecha') {
           <section class="apex-card mv-card">
             <div class="mv-card-head">
-              <h3>Lectura Poscosecha (Código Barras / QR WF)</h3>
+              <h3>Lectura Poscosecha (Código Barras / QR Webflowers)</h3>
               <button type="button" class="apex-btn" (click)="toggleCamara('barcode')">
                 {{ scanningMode() === 'barcode' ? 'Detener' : 'Escanear' }}
               </button>

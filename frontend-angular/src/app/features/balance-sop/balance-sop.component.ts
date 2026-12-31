@@ -55,58 +55,20 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
           <button type="button" [class.active]="tab() === 'plantillas'" (click)="tab.set('plantillas')">Plantillas PER13/52</button>
         </div>
         <div class="header-actions filter-toolbar">
-          <div class="filter-popover-wrap" (appClickOutside)="filtrosAbiertos.set(false)">
-            <button
-              type="button"
-              class="apex-btn filter-trigger"
-              [class.active]="filtrosAbiertos() || modo() !== '52'"
-              (click)="filtrosAbiertos.set(!filtrosAbiertos())">
-              <span>Horizonte: {{ modo() === 'custom' ? (fmtSem(semDesde()) + '–' + fmtSem(semHasta())) : (horizonteActual() + ' sem.') }}</span>
-              @if (modo() !== '52') {
-                <span class="filter-count">1</span>
-              }
-              <span class="filter-caret">▾</span>
-            </button>
-            @if (modo() !== '52') {
-              <button type="button" class="apex-btn filter-clear-pill" (click)="limpiarFiltros()" aria-label="Limpiar filtros" title="Limpiar filtros">
-                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h12l-4.5 5.2V13l-3-1.5V8.2L2 3z"/><path d="m11 11 3 3m0-3-3 3"/></svg>
-              </button>
-            }
-            @if (filtrosAbiertos()) {
-              <div class="filter-popover apex-card" role="dialog" aria-label="Filtros de horizonte y rango">
-                <div class="fp-grid">
-                  <div class="fp-field">
-                    <span>Horizonte</span>
-                    <div class="apex-segmented">
-                      <button type="button" [class.active]="modo() === '14'" (click)="setHorizonte(14, '14')">14 sem.</button>
-                      <button type="button" [class.active]="modo() === '52'" (click)="setHorizonte(52, '52')">52 sem.</button>
-                      <button type="button" [class.active]="modo() === 'custom'" (click)="setHorizonte(26, 'custom')">Rango</button>
-                    </div>
-                  </div>
-                  @if (modo() === 'custom' && (d.semanas_disponibles || []).length) {
-                    <div class="fp-range-row">
-                      <label class="fp-field">
-                        <span>Desde sem.</span>
-                        <select class="apex-select" [ngModel]="semDesde()" (ngModelChange)="cambiarRango($event, semHasta())">
-                          @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
-                        </select>
-                      </label>
-                      <label class="fp-field">
-                        <span>Hasta sem.</span>
-                        <select class="apex-select" [ngModel]="semHasta()" (ngModelChange)="cambiarRango(semDesde(), $event)">
-                          @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
-                        </select>
-                      </label>
-                    </div>
-                  }
-                </div>
-                <div class="fp-actions">
-                  <button type="button" class="apex-btn" [disabled]="modo() === '52'" (click)="limpiarFiltros()">Limpiar filtros</button>
-                  <button type="button" class="apex-btn primary" (click)="filtrosAbiertos.set(false)">Listo</button>
-                </div>
-              </div>
-            }
+          <span class="hz-label">Horizonte:</span>
+          <div class="apex-segmented" role="group" aria-label="Horizonte">
+            <button type="button" [class.active]="modo() === '14'" (click)="setHorizonte(14, '14')">14 sem.</button>
+            <button type="button" [class.active]="modo() === '52'" (click)="setHorizonte(52, '52')">52 sem.</button>
+            <button type="button" [class.active]="modo() === 'custom'" (click)="setHorizonte(26, 'custom')">Rango</button>
           </div>
+          @if (modo() === 'custom' && (d.semanas_disponibles || []).length) {
+            <select class="apex-select" aria-label="Desde semana" [ngModel]="semDesde()" (ngModelChange)="cambiarRango($event, semHasta())">
+              @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
+            </select>
+            <select class="apex-select" aria-label="Hasta semana" [ngModel]="semHasta()" (ngModelChange)="cambiarRango(semDesde(), $event)">
+              @for (s of d.semanas_disponibles || []; track s) { <option [value]="s">{{ fmtSem(s) }}</option> }
+            </select>
+          }
           <button type="button" class="apex-btn" (click)="exportCsv()" title="Exportar Balance S&OP">Exportar</button>
         </div>
       </div>
@@ -446,6 +408,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
       .scroll-body { max-height: 62vh; }
     }
     .rng-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--apex-muted-fg); }
+    .hz-label { font-size: 12px; font-weight: 600; color: var(--apex-muted-fg); }
     .tpl-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; align-items: start; }
     .tpl-drop {
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 260px;
@@ -485,7 +448,6 @@ export class BalanceSopComponent implements OnInit {
   private readonly loadBrechas$ = new Subject<void>();
 
   readonly modo = signal<'14' | '52' | 'custom'>('52');
-  readonly filtrosAbiertos = signal(false);
   readonly matrizFiltrosOpen = signal(false);
   readonly brechasFiltrosOpen = signal(false);
   readonly tab = signal<'balance' | 'matriz' | 'brechas' | 'plantillas'>('balance');
@@ -499,11 +461,6 @@ export class BalanceSopComponent implements OnInit {
       + (this.gapFlor !== 'Todas' ? 1 : 0)
       + (this.gapColor !== 'Todos' ? 1 : 0)
       + (this.gapGran() !== 'flor' ? 1 : 0);
-  }
-
-  limpiarFiltros(): void {
-    this.filtrosAbiertos.set(false);
-    this.setHorizonte(52, '52');
   }
 
   limpiarMatrizFiltros(): void {

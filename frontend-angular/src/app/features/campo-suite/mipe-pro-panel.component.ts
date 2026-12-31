@@ -36,9 +36,9 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
             <div class="sec-head">
               <h3>Programar Tanque / Mezcla</h3>
               <div class="act-btns">
-                <button type="button" class="apex-btn btn-xs" (click)="abrirBnine()">BNINE</button>
+                <button type="button" class="apex-btn btn-xs" title="Programación rápida de B-NINE por bloque" (click)="abrirBnine()">Programar B-NINE</button>
                 <button type="button" class="apex-btn btn-xs" (click)="showConfigModal.set(true)">Config. Reportes</button>
-                <button type="button" class="apex-btn btn-xs" (click)="pedirSugerenciaLru()">Sugerencia LRU</button>
+                <button type="button" class="apex-btn btn-xs" title="Propone el producto aprobado menos usado en las últimas 3 semanas del bloque" (click)="pedirSugerenciaLru()">Sugerir producto</button>
               </div>
             </div>
 
@@ -50,7 +50,7 @@ import { ConfirmModalService } from '../../shared/confirm-modal/confirm-modal.se
               }
               @if (lru.sugerencias?.length) {
                 <div class="lru-box">
-                  <small>Candidatos LRU Bloque {{ lru.bloque }}:</small>
+                  <small>Productos sugeridos, bloque {{ lru.bloque }}:</small>
                   <div class="lru-chips">
                     @for (sg of lru.sugerencias.slice(0, 5); track sg.producto) {
                       <button type="button" class="apex-btn" (click)="aplicarSugerencia(sg)">
@@ -773,7 +773,7 @@ export class MipeProPanelComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (r) => this.lruData.set(r),
-        error: () => this.toast.error('No se pudo calcular sugerencia LRU'),
+        error: () => this.toast.error('No se pudo calcular la sugerencia de producto'),
       });
   }
 

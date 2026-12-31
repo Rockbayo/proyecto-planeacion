@@ -30,17 +30,22 @@ export class AuthService {
     const rol = (this.user()?.rol || '').toLowerCase().trim();
     return ['super admin', 'superadmin', 'super administrador', 'admin', 'administrador', 'administrator', 'root'].includes(rol);
   });
-  // UX-AUDIT-01: quién puede descargar/restaurar el respaldo de la BD.
-  // Regla de alcance (espejo de SEC-AUTH-01b): la finca CH solo la gestiona un Super Admin;
-  // cualquier otra finca la gestiona su propio Administrador (Super Admin incluido).
-  readonly canGestionarBackup = computed(() => {
+  // UX-AUDIT-01: quién puede descargar/restaurar el respaldo de la BD, evaluado sobre la
+  // sede ACTIVA (la que viaja en el request), espejo exacto del middleware (api/main.py:195-209):
+  //  - /parametrizacion/backup con sede CH o ALL => solo Super Admin.
+  //  - otra sede => Super Admin, o Administrador cuya sede sea ALL o coincida con la activa.
+  // No es un computed sin argumentos porque depende de la sede activa del momento; el componente
+  // lo envuelve en un computed que lee la señal de sede activa para que reaccione al cambiar de finca.
+  puedeGestionarBackup(sedeActiva: string | null | undefined): boolean {
     const u = this.user();
     if (!u) return false;
     if (this.isSuperAdmin()) return true;
     if (!this.isAdmin()) return false;
-    const sede = (u.sede_codigo || '').toUpperCase().trim();
-    return sede !== '' && sede !== 'CH';
-  });
+    const activa = (sedeActiva || '').toUpperCase().trim();
+    if (activa === '' || activa === 'CH' || activa === 'ALL') return false;
+    const su = (u.sede_codigo || '').toUpperCase().trim();
+    return su === 'ALL' || su === activa;
+  }
   readonly isNativeApk = computed(() =>
     typeof window !== 'undefined' && !!(window as any).Capacitor?.isNativePlatform?.()
   );

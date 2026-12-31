@@ -266,7 +266,7 @@ import { ClickOutsideDirective } from '../../shared/directives/click-outside.dir
               </div>
               @if (d.per4_actual; as p4) {
                 <div class="ov-stat" [title]="p4.tallos !== null && p4.tallos !== undefined ? ('Fijado en ' + fmtSem(p4.semana_corte) + (p4.ultimo_objetivo ? ' · Último PER4: ' + fmtSem(p4.ultimo_objetivo) + ' (' + fmtInt(p4.ultimo_tallos) + ' tll)' : '')) : 'Sin foto de hace 4 semanas'">
-                  <span class="ov-lbl">PER4 ACTUAL</span>
+                  <span class="ov-lbl" title="PER 4: proyección congelada 4 semanas antes de la cosecha (Webflowers)">PER4 ACTUAL</span>
                   <strong class="tabular-nums">
                     @if (p4.tallos !== null && p4.tallos !== undefined) {
                       {{ fmtInt(p4.tallos) }}

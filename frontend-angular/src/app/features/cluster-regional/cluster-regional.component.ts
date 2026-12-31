@@ -9,13 +9,12 @@ import type { EChartsOption } from 'echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { SproutLoaderComponent } from '../../shared/sprout-loader/sprout-loader.component';
-import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 import { chartTheme, crispTooltip, fmtInt, fmtPct } from '../../core/utils/formatters';
 
 @Component({
   selector: 'app-cluster-regional',
   standalone: true,
-  imports: [CommonModule, FormsModule, NgxEchartsDirective, KpiCardComponent, SproutLoaderComponent, ClickOutsideDirective],
+  imports: [CommonModule, FormsModule, NgxEchartsDirective, KpiCardComponent, SproutLoaderComponent],
   template: `
     <div class="cr-root">
       @if (loading()) {
@@ -107,7 +106,7 @@ import { chartTheme, crispTooltip, fmtInt, fmtPct } from '../../core/utils/forma
                     <th class="num">Área m²</th>
                     <th class="num">Presup. %</th>
                     <th class="num">Plan %</th>
-                    <th class="num">PER 4 %</th>
+                    <th class="num" title="PER 4: proyección congelada 4 semanas antes de la cosecha (Webflowers)">PER 4 %</th>
                     <th class="num">PER 1 %</th>
                     <th class="num">Prod. %</th>
                     <th class="num">Aprov. %</th>
@@ -164,7 +163,7 @@ import { chartTheme, crispTooltip, fmtInt, fmtPct } from '../../core/utils/forma
                           <th class="num">Camas Ocup.</th>
                           <th class="num">Ocup. %</th>
                           <th class="num">Plan %</th>
-                          <th class="num">PER 4 %</th>
+                          <th class="num" title="PER 4: proyección congelada 4 semanas antes de la cosecha (Webflowers)">PER 4 %</th>
                           <th class="num">PER 1 %</th>
                           <th class="num">Prod. %</th>
                           <th class="num">Aprov. %</th>
@@ -231,7 +230,6 @@ export class ClusterRegionalComponent {
   readonly errorMsg = signal<string | null>(null);
   readonly resumen = signal<any>(null);
   readonly modo = signal<'sede' | 'producto'>('sede');
-  readonly filtrosAbiertos = signal(false);
   readonly criterio = signal<'todos' | 'presupuesto' | 'plan' | 'per4' | 'per1' | 'prod' | 'aprov' | 'ocupacion'>('todos');
   readonly criterioOpciones: { id: 'todos' | 'presupuesto' | 'plan' | 'per4' | 'per1' | 'prod' | 'aprov' | 'ocupacion'; label: string; field?: string; band?: [number, number] }[] = [
     { id: 'todos', label: 'Todos' },

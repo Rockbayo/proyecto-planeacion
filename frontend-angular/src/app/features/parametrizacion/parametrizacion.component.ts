@@ -679,7 +679,7 @@ import { ToastService } from '../../shared/toast/toast.service';
                   <button type="button" class="apex-btn primary" [disabled]="saving() || !espejoForm.variedadId" (click)="guardarVariedadEspejo()">Guardar Espejo</button>
                 </div>
               </div>
-              @if (auth.canGestionarBackup()) {
+              @if (canGestionarBackup()) {
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding-top:6px; border-top:1px solid var(--apex-border);">
                   <button type="button" class="apex-btn" (click)="descargarRespaldoDb()">Descargar Respaldo (.db)</button>
                   <label class="apex-btn u-pointer">
@@ -809,6 +809,8 @@ import { ToastService } from '../../shared/toast/toast.service';
 export class ParametrizacionComponent implements OnInit {
   readonly api = inject(SopApiService);
   readonly auth = inject(AuthService);
+  // UX-AUDIT-01: reacciona a la sede ACTIVA del request (api.sedeId); al cambiar de finca se reevalúa.
+  readonly canGestionarBackup = computed(() => this.auth.puedeGestionarBackup(this.api.sedeId()));
   readonly data = signal<any>(null);
   readonly tab = signal<'identidad' | 'cultivos' | 'infra' | 'mano' | 'gobernanza'>('identidad');
   readonly msg = signal('');
