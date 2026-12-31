@@ -411,6 +411,10 @@ def _aplicar_libro_con_sublotes(
     camas_rem = {normalizar_codigo_semana(k): float(v) for k, v in (camas_libres_map or {}).items()}
     material_disp_map = material_disp_map or {}
     ciclo_map = ciclo_map or {}
+    # Material disponible real por variedad (esquejes), que el reparto va consumiendo. Sirve para que
+    # un lote frenado que vuelve por pedido no programe material inexistente: solo toma lo que quede
+    # tras lo que ya tomaron los demás lotes de su misma variedad. Solo aplica con inventario cargado.
+    material_rem_var = {str(k).strip().lower(): int(v or 0) for k, v in material_disp_map.items()} if inventario_cargado else {}
 
     def _footprint(variedad_low: str, siembra_n: str, cos_n: str) -> list:
         """Semanas de cama ocupada por la partida. Usa semanas_ocupadas_por_ciclo (día de inicio +
@@ -509,6 +513,14 @@ def _aplicar_libro_con_sublotes(
             aprov = info['aprov']; cap = info['cap']
             need_esq = int(math.ceil(need_tll / aprov)) if aprov > 0 else 0
             want_esq = min(need_esq, info['budget_rem'])
+            # Lote frenado que vuelve por pedido: con inventario cargado respeta además el material real
+            # que queda de su variedad (en camas completas con tolerancia). Sin stock -> no programa.
+            if info.get('es_freno_vacio') and inventario_cargado:
+                disp_rem = int(material_rem_var.get(info['v'], 0))
+                mat_esq = (int((disp_rem + UMBRAL_DIFERENCIA_DESPRECIABLE) // cap) * cap) if disp_rem > 0 else 0
+                want_esq = min(want_esq, mat_esq)
+                if want_esq <= 0:
+                    continue
             want_camas = want_esq / float(cap)
             # Camas completas por necesidad+material (resto >= media cama -> una cama más).
             camas_asig = int(want_camas + 1e-9)
@@ -539,6 +551,8 @@ def _aplicar_libro_con_sublotes(
                     camas_rem[w] -= camas_asig
             libro_rem[(info['v'], cos_n)] = max(0.0, need_tll - min(need_tll, tll_asig))
             info['budget_rem'] -= esq_asig
+            if inventario_cargado:  # descuenta el material consumido para los lotes de la misma variedad
+                material_rem_var[info['v']] = max(0, int(material_rem_var.get(info['v'], 0)) - esq_asig)
             if sh == +1:
                 dec, tipo = "⏳ Pospuesto Automático (Buffer Frío +1 sem)", 'Pospuesto'
                 mot = f"Plan sin cubrir en S{cos_n[-2:]} (+1 sem): {tll_asig:,} tll ({esq_asig:,} esq)"

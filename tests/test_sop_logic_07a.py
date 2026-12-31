@@ -346,6 +346,34 @@ def test_freno_vacio_programa_plan_sin_cubrir_y_deja_excedente():
     assert "Freno" in exc[0]["Decision_SOP"]
 
 
+def test_freno_vacio_con_inventario_sin_stock_no_programa():
+    # Con inventario cargado y sin stock, el freno que vuelve por pedido NO programa material inexistente.
+    lote = _lote_freno("Spartak", "202717", "202707", "202704", 20800)
+    libro = {("spartak", "202717"): 20000.0}
+    out, _ = aplicar_nivelacion_autonoma_sop(
+        [lote], {("spartak", "202717"): 20000}, {}, libro_plan=dict(libro),
+        material_disp_map={"spartak": 0}, camas_libres_map={w: 99 for w in (
+            "202706", "202707", "202708", "202717", "202718", "202719")},
+        inventario_cargado=True,
+    )
+    prog = [s for s in _por_var(out, "Spartak") if not s.get("Es_Cancelado_SOP")]
+    assert sum(s["Esquejes"] for s in prog) == 0
+
+
+def test_freno_vacio_con_inventario_una_cama_de_stock():
+    # Con stock de una cama (5.200), el freno programa a lo sumo esa cama aunque el plan pida más.
+    lote = _lote_freno("Spartak", "202717", "202707", "202704", 20800)
+    libro = {("spartak", "202717"): 20000.0}
+    out, _ = aplicar_nivelacion_autonoma_sop(
+        [lote], {("spartak", "202717"): 20000}, {}, libro_plan=dict(libro),
+        material_disp_map={"spartak": 5200}, camas_libres_map={w: 99 for w in (
+            "202706", "202707", "202708", "202717", "202718", "202719")},
+        inventario_cargado=True,
+    )
+    prog = [s for s in _por_var(out, "Spartak") if not s.get("Es_Cancelado_SOP")]
+    assert sum(s["Esquejes"] for s in prog) == 5200
+
+
 def test_freno_vacio_sin_plan_no_revive():
     # "No revivir lotes sin plan en la ventana": el freno sin plan por cubrir se respeta tal cual.
     lote = _lote_freno("Spartak", "202717", "202707", "202704", 20800)

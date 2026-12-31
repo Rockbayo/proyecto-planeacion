@@ -22,12 +22,13 @@ def test_capacidad_ocupacion_integridad_semaforo_y_cache():
         assert "censo_totales" in res
         assert res["censo_totales"]["capacidad"] > 0
         assert res["rotacion"]["duracion_media_sem"] > 0
-        # Baja parcial en S202648: bajas programadas = ejecutadas (inactivas) + pendientes por ciclo
-        # (sembradas, siguen activas hasta erradicar). Se validan las RELACIONES por semana_baja/activa,
-        # no totales fijos ni qué camas son, para que sigan pasando cuando se erradiquen las pendientes.
+        # Las marcas de baja reales viven en la base y las cambia el usuario: se validan solo las
+        # RELACIONES del resumen (no totales fijos ni qué camas son), para que sigan pasando al cambiar
+        # las marcas o erradicar las pendientes. El contrato de conteo con una transición conocida se
+        # prueba en base temporal propia del test (tests/test_mapa_camas_ocupacion_fisica.py).
         rm = res["resumen_maestro"]
-        assert rm["bajas_programadas"] == 48
-        assert rm["post_transicion"] == 1128
+        assert rm["post_transicion"] > 0
+        assert rm["bajas_programadas"] >= 0
         assert rm["bajas_programadas"] == rm["bajas_ejecutadas"] + rm["bajas_pendientes_por_ciclo"]
         assert rm["total_activas"] == rm["post_transicion"] + rm["bajas_pendientes_por_ciclo"]
         occ_f = res["ocupacion_fisica"]

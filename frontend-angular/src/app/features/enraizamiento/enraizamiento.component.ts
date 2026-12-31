@@ -284,7 +284,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                 <div class="apex-table-wrap scroll-body">
                   <table class="apex-table compact-tbl">
                     <thead>
-                      <tr><th>Flor</th><th>Color</th><th>Variedad</th><th>Bloque</th><th>Día</th><th class="num">Esquejes</th><th class="num">Bandejas</th><th class="num">Camas</th><th class="num">Tallos Esp.</th><th>Decisión S&amp;OP</th><th>Verificación</th></tr>
+                      <tr><th>Flor</th><th>Color</th><th>Variedad</th><th>Bloque</th><th>Día</th><th class="sem-col">Siembra</th><th class="sem-col">Cosecha</th><th class="num">Esquejes</th><th class="num">Bandejas</th><th class="num">Camas</th><th class="num">Tallos Esp.</th><th>Decisión S&amp;OP</th><th>Verificación</th></tr>
                     </thead>
                     <tbody>
                       @for (p of planoDetallado(); track $index) {
@@ -294,6 +294,8 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                           <td><strong>{{ p['Variedad'] }}</strong></td>
                           <td>{{ p['Bloque_Destino'] }}</td>
                           <td>{{ p['Dia_Programado'] || p['Dia_Tentativo'] }}</td>
+                          <td class="sem-col">{{ p['Semana_Siembra'] ? 'S' + fmtSem(p['Semana_Siembra']) : '-' }}</td>
+                          <td class="sem-col">{{ p['Semana_Cosecha'] ? 'S' + fmtSem(p['Semana_Cosecha']) : '-' }}</td>
                           <td class="num">{{ fmtInt(p['Esquejes']) }}</td>
                           <td class="num">{{ fmtInt(p['Bandejas_112']) }}</td>
                           <td class="num">{{ fmtInt(p['Camas_Campo']) }}</td>
@@ -305,7 +307,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                     </tbody>
                     <tfoot>
                       <tr class="u-tot-row">
-                        <td colspan="5"><strong>Total ({{ planoDetallado().length }} lotes)</strong></td>
+                        <td colspan="7"><strong>Total ({{ planoDetallado().length }} partidas · {{ contarVariedades(planoDetallado()) }} variedades)</strong></td>
                         <td class="num">{{ fmtInt(planoTotales().esq) }}</td>
                         <td class="num">{{ fmtInt(planoTotales().band) }}</td>
                         <td class="num">{{ fmtInt(planoTotales().camas) }}</td>
@@ -338,7 +340,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                   <table class="apex-table compact-tbl">
                     <thead>
                       <tr>
-                        <th>Día</th><th>Flor</th><th>Variedad</th><th>Bloque</th>
+                        <th>Día</th><th>Flor</th><th>Variedad</th><th>Bloque</th><th class="sem-col">Siembra</th>
                         <th class="num">Band. Prog.</th><th class="num">Esq. Prog.</th>
                         <th class="num">Band. Reales</th><th class="num">Esq. Reales</th><th>Estado</th>
                       </tr>
@@ -360,6 +362,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                           } @else {
                             <td class="apex-meta-cell">{{ e['Bloque_Destino'] || '-' }}</td>
                           }
+                          <td class="sem-col">{{ (e['Semana_Siembra'] || e['Semana_Siembra_Proyectada']) ? 'S' + fmtSem(e['Semana_Siembra'] || e['Semana_Siembra_Proyectada']) : '-' }}</td>
                           <td class="num" [class.apex-zero]="!(e['Bandejas_Programadas'])">{{ fmtInt(e['Bandejas_Programadas']) }}</td>
                           <td class="num" [class.apex-zero]="!(e['Esquejes_Programados'])">{{ fmtInt(e['Esquejes_Programados']) }}</td>
                           <td class="num" [class.apex-zero]="!(e['Bandejas_Reales'])">{{ fmtInt(e['Bandejas_Reales']) }}</td>
@@ -374,7 +377,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                     </tbody>
                     <tfoot>
                       <tr class="u-tot-row">
-                        <td colspan="4"><strong>Total ({{ ejecEdit().length }} lotes)</strong></td>
+                        <td colspan="5"><strong>Total ({{ ejecEdit().length }} partidas · {{ contarVariedades(ejecEdit()) }} variedades)</strong></td>
                         <td class="num">{{ fmtInt(ejecTotales().bandProg) }}</td>
                         <td class="num">{{ fmtInt(ejecTotales().esqProg) }}</td>
                         <td class="num">{{ fmtInt(ejecTotales().bandReal) }}</td>
@@ -923,6 +926,12 @@ export class EnraizamientoComponent implements OnInit {
 
   readonly fmtInt = fmtInt;
   readonly fmtSem = fmtSem;
+
+  // Partidas = filas del plano (una variedad puede partirse en varios sublotes por cosecha/siembra);
+  // variedades = valores distintos de Variedad. Para rotular el total como "N partidas · M variedades".
+  contarVariedades(rows: any[] | null | undefined): number {
+    return new Set((rows || []).map((r: any) => String(r?.['Variedad'] ?? '').trim()).filter(Boolean)).size;
+  }
   readonly fmtPct = fmtPct;
   readonly fmtDec1 = fmtDec1;
 

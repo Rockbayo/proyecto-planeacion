@@ -53,16 +53,65 @@ def test_01_jerarquia_maestro_camas_y_transicion():
                 assert abs(float(r["Area_m2"]) - expected_area) < 1e-6
 
         res = obtener_resumen_maestro_camas(db, semana_corte="S202648")
-        # Baja parcial en S202648: bajas programadas = ejecutadas + pendientes por ciclo. Se validan
-        # RELACIONES por semana_baja/activa, no totales fijos ni qué camas son (seguirán pasando al
-        # erradicar las pendientes, estén en el bloque/nave que estén).
-        assert res["bajas_programadas"] == 48
-        assert res["post_transicion"] == 1128
+        # Las marcas de baja reales viven en la base y las cambia el usuario: aquí se validan solo las
+        # RELACIONES del resumen (independientes de cuántas/cuáles camas estén marcadas ni en qué semana).
+        # El contrato de conteo con una transición conocida se prueba en base temporal propia del test
+        # (test_01b_transicion_parcial y test_02_estado_final), no contra la base real.
         assert res["bajas_programadas"] == res["bajas_ejecutadas"] + res["bajas_pendientes_por_ciclo"]
         assert res["total_activas"] == res["post_transicion"] + res["bajas_pendientes_por_ciclo"]
+        assert res["post_transicion"] > 0 and res["total_activas"] > 0
         print("test_01_jerarquia_maestro_camas_y_transicion PASSED")
     finally:
         db.close()
+
+
+def test_01b_transicion_parcial_mantiene_relaciones(tmp_path):
+    """Transición PARCIAL en el corte (algunas bajas ya ejecutadas, otras pendientes por ciclo), en BD
+    temporal con camas propias del test: no depende de las marcas reales ni de qué bloque/nave son.
+    Escenario elegido por el test (no es la marca real): 48 bajas en el corte = 16 ejecutadas + 32
+    pendientes, y 1.080 camas operativas vigentes."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    eng = create_engine(
+        f"sqlite:///{(tmp_path / 'maestro_parcial.db').as_posix()}",
+        connect_args={"check_same_thread": False},
+    )
+    MaestroCamaFisica.__table__.create(bind=eng, checkfirst=True)
+    Sess = sessionmaker(bind=eng, autoflush=False, autocommit=False)
+    corte = "S202648"
+    try:
+        with Sess() as db:
+            filas = []
+            # 16 bajas YA ejecutadas (activa=0) + 32 bajas pendientes por ciclo (activa=1) = 48 en el corte.
+            for i in range(48):
+                nave = str(i // 8 + 1).zfill(2); cama = str(i % 8 + 1).zfill(3); lado = "A" if i % 2 == 0 else "B"
+                filas.append(MaestroCamaFisica(
+                    sede="CH", bloque="BA", nave=nave, lado=lado, cama=cama,
+                    cama_id=f"{cama} {lado}", area_m2=36.0, activa=(0 if i < 16 else 1), semana_baja=corte,
+                ))
+            # 1.080 camas operativas vigentes (sin baja).
+            for i in range(1080):
+                nave = str(i // 8 + 1).zfill(2); cama = str(i % 8 + 1).zfill(3); lado = "A" if i % 2 == 0 else "B"
+                filas.append(MaestroCamaFisica(
+                    sede="CH", bloque="BO", nave=nave, lado=lado, cama=cama,
+                    cama_id=f"{cama} {lado}", area_m2=36.0, activa=1, semana_baja=None,
+                ))
+            db.add_all(filas)
+            db.commit()
+
+            res = obtener_resumen_maestro_camas(db, semana_corte=corte)
+            assert res["bajas_programadas"] == 48
+            assert res["bajas_ejecutadas"] == 16
+            assert res["bajas_pendientes_por_ciclo"] == 32
+            assert res["post_transicion"] == 1080
+            assert res["total_activas"] == 1112          # 32 pendientes activas + 1.080 operativas
+            # Mismas relaciones que valida test_01 contra la base real.
+            assert res["bajas_programadas"] == res["bajas_ejecutadas"] + res["bajas_pendientes_por_ciclo"]
+            assert res["total_activas"] == res["post_transicion"] + res["bajas_pendientes_por_ciclo"]
+        print("test_01b_transicion_parcial_mantiene_relaciones PASSED")
+    finally:
+        eng.dispose()
 
 
 def test_02_estado_final_erradicadas_mantiene_relaciones(tmp_path):
