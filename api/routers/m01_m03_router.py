@@ -1177,27 +1177,31 @@ def _obtener_m02_base(sede_id: str, db: Session) -> dict:
 
     # SOP-CAL-03 (C/D): tabla de PRECISIÓN REAL para la UI (por flor + global). Con datos
     # insuficientes (< mínimo de semanas) no se muestra % ni 'En Rango Óptimo'.
+    # SOP-CAL-03 (ajuste 2): la suficiencia se evalúa POR FLOR (cada serie con >= mínimo de
+    # semanas propias con recepción) y aparte para el Global; una flor insuficiente no muestra
+    # % ni 'En Rango Óptimo' aunque otra flor sí tenga datos.
     precision_tabla = []
-    suf = bool(precision_real.get("suficiente"))
     for fl_name, pv in (precision_real.get("por_flor") or {}).items():
         w_val = pv.get("wape_%")
+        suf_fl = bool(pv.get("suficiente"))
         precision_tabla.append({
             "flor": fl_name,
             "wape": w_val,
             "semanas_usadas": pv.get("semanas_usadas", 0),
             "n_variedades": pv.get("n_variedades", 0),
-            "status": ("optimal" if (w_val is not None and w_val <= meta_wape) else "warning") if suf else "insufficient",
-            "estado_label": ("En Rango Óptimo" if (w_val is not None and w_val <= meta_wape) else "Desviación Moderada") if suf else "Sin datos suficientes",
+            "status": ("optimal" if (w_val is not None and w_val <= meta_wape) else "warning") if suf_fl else "insufficient",
+            "estado_label": ("En Rango Óptimo" if (w_val is not None and w_val <= meta_wape) else "Desviación Moderada") if suf_fl else "Sin datos suficientes",
         })
     pg = precision_real.get("global") or {}
     pg_w = pg.get("wape_%")
+    suf_g = bool(pg.get("suficiente"))
     precision_tabla.append({
         "flor": "Global",
         "wape": pg_w,
         "semanas_usadas": pg.get("semanas_usadas", 0),
         "n_variedades": pg.get("n_variedades", 0),
-        "status": ("optimal" if (pg_w is not None and pg_w <= meta_wape) else "warning") if suf else "insufficient",
-        "estado_label": ("En Rango Óptimo" if (pg_w is not None and pg_w <= meta_wape) else "Desviación Moderada") if suf else "Sin datos suficientes",
+        "status": ("optimal" if (pg_w is not None and pg_w <= meta_wape) else "warning") if suf_g else "insufficient",
+        "estado_label": ("En Rango Óptimo" if (pg_w is not None and pg_w <= meta_wape) else "Desviación Moderada") if suf_g else "Sin datos suficientes",
     })
 
     base = {

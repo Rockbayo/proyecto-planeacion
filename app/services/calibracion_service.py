@@ -158,9 +158,13 @@ def _ultimas_semanas_iso_cerradas(n: int = 12, hoy=None) -> list[str]:
     return sorted(sems)
 
 
-def _fecha_calibracion_real(db=None):
-    """Fecha REAL de la última calibración: el máximo updated_at de especies_cultivo_config y de
-    operacion_gobernanza_config. None si no hay dato (SOP-CAL-03 D: no se muestra el texto fijo)."""
+def _fecha_ultima_actualizacion_parametros(db=None):
+    """SOP-CAL-03 (D, ajuste): 'Última actualización de parámetros' en HORA LOCAL.
+
+    Es el máximo updated_at de especies_cultivo_config y operacion_gobernanza_config. Deliberadamente
+    NO se rotula como 'fecha de calibración', porque updated_at también cambia con ediciones manuales
+    de gobernanza. updated_at se persiste como UTC (naive); aquí se interpreta como UTC y se convierte
+    a la zona local del sistema para mostrar. None si no hay dato."""
     from app.models.config_models import EspecieCultivoConfig, OperacionGobernanzaConfig
     close = False
     s = db
@@ -180,9 +184,16 @@ def _fecha_calibracion_real(db=None):
         if not fechas:
             return None
         mx = max(fechas)
-        return mx.strftime("%Y-%m-%d %H:%M") if hasattr(mx, "strftime") else str(mx)
+        if hasattr(mx, "strftime"):
+            # updated_at es UTC naive -> convertir a hora local para la UI
+            try:
+                mx_local = mx.replace(tzinfo=timezone.utc).astimezone()
+            except Exception:
+                mx_local = mx
+            return mx_local.strftime("%Y-%m-%d %H:%M")
+        return str(mx)
     except Exception as e:
-        logger.warning(f"No se pudo derivar la fecha real de calibración: {e}")
+        logger.warning(f"No se pudo derivar la última actualización de parámetros: {e}")
         return None
     finally:
         if close:
@@ -190,29 +201,31 @@ def _fecha_calibracion_real(db=None):
 
 
 def calcular_precision_datalake(db=None, n_semanas: int = 12, min_semanas: int = 4, hoy=None) -> dict:
-    """SOP-CAL-03 (C/D): precisión REAL (fuera de muestra) de la proyección.
+    """SOP-CAL-03 (C/D/F): error real del pronóstico (WAPE) de la proyección.
 
     Medida = sum|real - estimado| / sum(real), sobre datalake_ejecuciones, en las últimas
     `n_semanas` semanas ISO CERRADAS. Se calcula por flor y a nivel global (sobre el TOTAL de
-    tallos). Las semanas sin recepción (total real <= 0) se excluyen y se informan. Con menos de
-    `min_semanas` semanas usadas, `suficiente` es False y la UI debe mostrar 'Sin datos
-    suficientes' en vez de un % o 'En Rango Óptimo'.
+    tallos). Las semanas de la ventana SIN recepción —sin ninguna fila o con recepción total
+    <= 0— se excluyen y se informan en `semanas_sin_recepcion`.
 
-    No es el error de ajuste de la calibración (ese va aparte, rotulado 'Ajuste de calibración').
+    SUFICIENCIA POR FLOR Y GLOBAL: cada serie (cada flor y la global) necesita >= `min_semanas`
+    semanas propias con recepción. Si no las tiene, su `wape_%` es None y `suficiente` False (la
+    UI muestra 'Sin datos suficientes', nunca un % ni 'En Rango Óptimo').
     """
     ventana = _ultimas_semanas_iso_cerradas(n_semanas, hoy=hoy)
     resultado = {
         "por_flor": {},
-        "global": {"wape_%": None, "semanas_usadas": 0, "n_variedades": 0, "total_real": 0.0},
+        "global": {"wape_%": None, "semanas_usadas": 0, "n_variedades": 0, "total_real": 0.0, "suficiente": False},
         "periodo": {"desde": ventana[0], "hasta": ventana[-1]},
         "ventana_semanas": ventana,
         "semanas_usadas": [],
-        "semanas_sin_recepcion": [],
+        "semanas_sin_recepcion": list(ventana),  # por defecto, ninguna semana tiene recepción
         "n_semanas_usadas": 0,
         "n_variedades": 0,
         "suficiente": False,
-        "fecha_calibracion": _fecha_calibracion_real(db),
-        "medida": "WAPE fuera de muestra sobre datalake (12 semanas ISO cerradas)",
+        "min_semanas": min_semanas,
+        "ultima_actualizacion_parametros": _fecha_ultima_actualizacion_parametros(db),
+        "medida": "Error real del pronóstico (WAPE)",
     }
     df = inicializar_o_cargar_datalake(db=db)
     if not isinstance(df, pd.DataFrame) or df.empty or "Semana" not in df.columns:
@@ -225,13 +238,13 @@ def calcular_precision_datalake(db=None, n_semanas: int = 12, min_semanas: int =
     d["Real_Recepcionado"] = pd.to_numeric(d["Real_Recepcionado"], errors="coerce").fillna(0.0)
     d["Estimado_Proyectado"] = pd.to_numeric(d["Estimado_Proyectado"], errors="coerce").fillna(0.0)
 
-    # Excluir (e informar) las semanas sin recepción (total real <= 0)
+    # Semanas CON recepción (global) dentro de la ventana. 'Sin recepción' = toda semana de la
+    # ventana que no aparezca aquí: incluye tanto las de recepción total <= 0 como las que NO
+    # tienen ninguna fila (p. ej. una semana no cargada), que antes no se informaban.
     real_por_sem = d.groupby("Semana")["Real_Recepcionado"].sum()
-    sems_sin = sorted(real_por_sem[real_por_sem <= 0].index.tolist())
-    d = d[~d["Semana"].isin(sems_sin)]
-    if d.empty:
-        resultado["semanas_sin_recepcion"] = sems_sin
-        return resultado
+    sems_con_recep = {s for s, r in real_por_sem.items() if r > 0}
+    sems_sin = sorted(s for s in ventana if s not in sems_con_recep)
+    d = d[d["Semana"].isin(sems_con_recep)]
 
     def _wape(sub) -> Optional[float]:
         den = float(sub["Real_Recepcionado"].sum())
@@ -244,33 +257,37 @@ def calcular_precision_datalake(db=None, n_semanas: int = 12, min_semanas: int =
         vals = {str(v).strip() for v in sub["Variedad"].tolist() if str(v).strip()}
         return len(vals)
 
+    # Por flor: cada flor exige >= min_semanas semanas PROPIAS con recepción.
     por_flor = {}
-    for fl, sub in d.groupby(d["Flor"].astype(str).str.strip()):
-        if not fl or fl.lower() == "nan":
-            continue
-        w = _wape(sub)
-        if w is None:
-            continue
-        por_flor[fl] = {
-            "wape_%": w,
-            "semanas_usadas": int(sub["Semana"].nunique()),
-            "n_variedades": _nvar(sub),
-        }
+    if not d.empty:
+        for fl, sub in d.groupby(d["Flor"].astype(str).str.strip()):
+            if not fl or fl.lower() == "nan":
+                continue
+            sems_fl = sorted(sub["Semana"].unique().tolist())
+            suf_fl = len(sems_fl) >= min_semanas
+            por_flor[fl] = {
+                "wape_%": _wape(sub) if suf_fl else None,
+                "semanas_usadas": len(sems_fl),
+                "n_variedades": _nvar(sub),
+                "suficiente": bool(suf_fl),
+            }
 
     sems_usadas = sorted(d["Semana"].unique().tolist())
+    suf_global = len(sems_usadas) >= min_semanas
     resultado.update({
         "por_flor": por_flor,
         "global": {
-            "wape_%": _wape(d),
+            "wape_%": _wape(d) if suf_global else None,
             "semanas_usadas": len(sems_usadas),
             "n_variedades": _nvar(d),
             "total_real": round(float(d["Real_Recepcionado"].sum()), 1),
+            "suficiente": bool(suf_global),
         },
         "semanas_usadas": sems_usadas,
         "semanas_sin_recepcion": sems_sin,
         "n_semanas_usadas": len(sems_usadas),
         "n_variedades": _nvar(d),
-        "suficiente": len(sems_usadas) >= min_semanas,
+        "suficiente": bool(suf_global),
     })
     return resultado
 
@@ -453,6 +470,12 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
     # 3. Datos de evaluación de la semana objetivo desde Webflowers
     semana_objetivo = str(df_wf['Semana_Estimada'].iloc[0])
     cal_vigente = cargar_parametros_calibrados(db=db)
+    # Error real del pronóstico (WAPE fuera de muestra) para decidir el presupuesto
+    # de búsqueda por segmento. Sin datos suficientes => estrategia "Profundo" (F).
+    try:
+        precision_vig = calcular_precision_datalake(db=db)
+    except Exception:
+        precision_vig = {}
 
     def _evaluar_punto(alpha_v: float, n_v: int, items, tot_r_eval: float, tot_r_hold: float, tot_r_train: float, has_hold: bool):
         fc_sim = {}
@@ -520,9 +543,19 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
         tot_real_hold = sum(rv for _, _, rv, is_h in sub_items if is_h)
         tot_real_train = sum(rv for _, _, rv, is_h in sub_items if not is_h)
 
-        # Presupuesto dinámico según WAPE vigente del segmento (A+B+C)
+        # Presupuesto dinámico según el ERROR REAL del pronóstico del segmento (F).
+        # Se usa calcular_precision_datalake (WAPE fuera de muestra), no el WAPE de
+        # ajuste guardado. Sin datos suficientes => "Profundo".
         seg_vig = cal_vigente.get('global', {}) if target == 'Global' else cal_vigente.get('por_flor', {}).get(target, {})
-        wape_vig_prev = float(seg_vig.get('wape_%') or 99.0)
+        if target == 'Global':
+            prec_seg = (precision_vig or {}).get('global', {}) or {}
+        else:
+            prec_seg = ((precision_vig or {}).get('por_flor', {}) or {}).get(target, {}) or {}
+        prec_wape = prec_seg.get('wape_%')
+        if prec_seg.get('suficiente') and prec_wape is not None:
+            wape_vig_prev = float(prec_wape)
+        else:
+            wape_vig_prev = 99.0  # sin datos suficientes => Profundo
         alpha_vig = float(seg_vig.get('alpha') or 0.5)
         n_vig = max(3, min(20, int(seg_vig.get('num_ciclos') or 9)))
 
@@ -688,7 +721,8 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
                 "ponderacion_%": int(res_por_flor[fl]['ponderacion_%']),
                 "num_ciclos": int(res_por_flor[fl]['num_ciclos']),
                 "wape_%": float(res_por_flor[fl]['wape_%']),
-                "bias_%": float(res_por_flor[fl]['bias_%'])
+                "bias_%": float(res_por_flor[fl]['bias_%']),
+                "estrategia": str(res_por_flor[fl].get('estrategia') or "Profundo")
             }
             for fl in flores_especificas if fl in res_por_flor
         },
@@ -697,7 +731,8 @@ def ejecutar_iteraciones_segmentadas_por_flor(db: Session, df_wf: pd.DataFrame, 
             "ponderacion_%": int(opt_glob['ponderacion_%']),
             "num_ciclos": int(opt_glob['num_ciclos']),
             "wape_%": float(opt_glob['wape_%']),
-            "bias_%": float(opt_glob['bias_%'])
+            "bias_%": float(opt_glob['bias_%']),
+            "estrategia": str((res_por_flor.get('Global') or {}).get('estrategia') or "Profundo")
         },
         # Campos de compatibilidad directa
         "alpha": float(opt_glob['alpha']),

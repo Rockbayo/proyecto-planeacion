@@ -1020,8 +1020,9 @@ def get_cluster_resumen(refresh: bool = Query(False)):
                     if fl_nom.lower() != fl_key:
                         p_acc["subtipos"].add(fl_nom)
                     # Precisión por flor = WAPE del datalake de la flor (misma medida que M02).
+                    # SOP-CAL-03 (ajuste 2): suficiencia POR FLOR, no la global de la sede.
                     _pf = prec_pf.get(fl_nom) or prec_pf.get(padre_nom)
-                    w_val = round(float(_pf["wape_%"]), 1) if (prec_suf and _pf and _pf.get("wape_%") is not None) else None
+                    w_val = round(float(_pf["wape_%"]), 1) if (_pf and _pf.get("suficiente") and _pf.get("wape_%") is not None) else None
                     a_val = round(float(esp.alpha_calibrado), 2) if (esp is not None and esp.alpha_calibrado is not None) else None
 
                     camas_fl = camas_count_por_flor.get(fl_nom, 0)

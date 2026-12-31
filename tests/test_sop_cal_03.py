@@ -95,6 +95,61 @@ def test_precision_pocas_semanas_sin_datos_suficientes(tmp_path):
     eng.dispose()
 
 
+def test_suficiencia_por_flor_independiente(tmp_path):
+    """Ajuste 2: la suficiencia se evalúa POR FLOR. Una flor con < 4 semanas queda
+    'suficiente' False y wape None aunque otra flor sí tenga datos."""
+    from app.services.calibracion_service import calcular_precision_datalake, _ultimas_semanas_iso_cerradas
+    ventana = _ultimas_semanas_iso_cerradas(12, hoy=_HOY)
+    eng, Sess = _engine_tmp(tmp_path, "prec_pf.db")
+    with Sess() as db:
+        for sem in ventana[:4]:               # Daisy: 4 semanas -> suficiente
+            _add_dl(db, sem, "Daisy", "V", 100, 90)
+        for sem in ventana[:2]:               # Rosa: solo 2 semanas -> insuficiente
+            _add_dl(db, sem, "Rosa", "R", 100, 90)
+        db.commit()
+        res = calcular_precision_datalake(db=db, hoy=_HOY)
+        assert res["por_flor"]["Daisy"]["suficiente"] is True
+        assert res["por_flor"]["Daisy"]["wape_%"] == 10.0
+        assert res["por_flor"]["Rosa"]["suficiente"] is False
+        assert res["por_flor"]["Rosa"]["wape_%"] is None
+    eng.dispose()
+
+
+def test_semanas_faltantes_en_sin_recepcion(tmp_path):
+    """Ajuste 3: las semanas de la ventana SIN ninguna fila también se informan como
+    semanas_sin_recepcion (no solo las que tienen recepción 0)."""
+    from app.services.calibracion_service import calcular_precision_datalake, _ultimas_semanas_iso_cerradas
+    ventana = _ultimas_semanas_iso_cerradas(12, hoy=_HOY)
+    eng, Sess = _engine_tmp(tmp_path, "prec_falt.db")
+    with Sess() as db:
+        for sem in ventana[:4]:               # solo 4 de 12 semanas tienen filas
+            _add_dl(db, sem, "Daisy", "V", 100, 90)
+        db.commit()
+        res = calcular_precision_datalake(db=db, hoy=_HOY)
+        faltantes = ventana[4:]               # las 8 semanas sin ninguna fila
+        for sem in faltantes:
+            assert sem in res["semanas_sin_recepcion"], f"{sem} debería estar en sin_recepcion"
+        assert res["n_semanas_usadas"] == 4
+    eng.dispose()
+
+
+def test_wape_no_filtra_estimado_cero(tmp_path):
+    """Duda 1 (resuelta): tallos recibidos SIN estimado son error real; NO se filtra
+    estimado>0. real=100 est=0 en 4 semanas -> WAPE 100%."""
+    from app.services.calibracion_service import calcular_precision_datalake, _ultimas_semanas_iso_cerradas
+    ventana = _ultimas_semanas_iso_cerradas(12, hoy=_HOY)
+    eng, Sess = _engine_tmp(tmp_path, "prec_est0.db")
+    with Sess() as db:
+        for sem in ventana[:4]:
+            _add_dl(db, sem, "Daisy", "V", 100, 0)   # estimado 0, recibido 100
+        db.commit()
+        res = calcular_precision_datalake(db=db, hoy=_HOY)
+        assert res["suficiente"] is True
+        assert res["por_flor"]["Daisy"]["wape_%"] == 100.0
+        assert res["global"]["wape_%"] == 100.0
+    eng.dispose()
+
+
 # ---------------------------------------------------------------------------
 # A — aislamiento de la BD: calibrar NO toca la BD por defecto
 # ---------------------------------------------------------------------------
@@ -129,6 +184,35 @@ def _df_wf():
         {"Semana_Estimada": "202651", "Flor": "Daisy", "Variedad": "Zippo", "Tallos_Estimados": 1000.0, "Tallos_Recepcionados": 970.0},
         {"Semana_Estimada": "202652", "Flor": "Daisy", "Variedad": "Zippo", "Tallos_Estimados": 1000.0, "Tallos_Recepcionados": 980.0},
     ])
+
+
+def test_estrategia_profundo_por_error_real_no_wape_guardado(tmp_path):
+    """F: la estrategia (Ligero/Estándar/Profundo) se decide con el ERROR REAL del pronóstico
+    (calcular_precision_datalake), no con el WAPE de ajuste guardado. Con wape_pct guardado = 1.33
+    (que daría 'Ligero') pero error real ~20% -> 'Profundo'."""
+    from app.services.calibracion_service import (
+        ejecutar_iteraciones_segmentadas_por_flor,
+        _ultimas_semanas_iso_cerradas,
+    )
+    eng, Sess = _engine_tmp(tmp_path, "cal_estr.db")
+    with Sess() as db:
+        _poblar_calibracion_fuente(db)
+        # WAPE de ajuste guardado muy bajo (1.33 -> habría sido 'Ligero')
+        daisy = db.query(EspecieCultivoConfig).filter_by(nombre="Daisy").first()
+        daisy.wape_pct = 1.33
+        # Error real ~20% en la ventana vigente (hoy real, igual que lee el servicio)
+        ventana = _ultimas_semanas_iso_cerradas(12)
+        for sem in ventana[:4]:
+            _add_dl(db, sem, "Daisy", "Zippo", 100, 80)   # |100-80|/100 = 20%
+        db.commit()
+
+        out = ejecutar_iteraciones_segmentadas_por_flor(
+            db=db, df_wf=_df_wf(), grid_alphas=[0.2, 0.5, 0.8], grid_ciclos=[3, 5]
+        )
+        res = out["resultado"]
+        assert res["por_flor"]["Daisy"]["estrategia"] == "Profundo"
+        assert res["global"]["estrategia"] == "Profundo"
+    eng.dispose()
 
 
 def test_calibrar_sesion_temporal_no_cambia_default(tmp_path):

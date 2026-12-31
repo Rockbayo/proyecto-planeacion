@@ -4,7 +4,7 @@ import { Subject, catchError, of, switchMap } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { SopApiService } from '../../core/services/sop-api.service';
-import { M02PrecisionResponse } from '../../core/models/sop.model';
+import { M02PrecisionResponse, IbcsStatus } from '../../core/models/sop.model';
 import { GOAL_LINE_STYLES, chartTheme, crispLabelPill, crispTooltip, downloadBlob, fmtDec1, fmtInt, fmtPct, fmtSem } from '../../core/utils/formatters';
 import { KpiCardComponent } from '../../shared/kpi-card/kpi-card.component';
 import { StatusBadgeComponent } from '../../shared/status-badge/status-badge.component';
@@ -53,7 +53,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
           accent="var(--tp-series-secondary)"
           status="optimal" />
         <app-kpi-card
-          label="Precisión Modelo (real, fuera de muestra)"
+          label="Error real del pronóstico (WAPE)"
           [value]="precisionGlobalTxt()"
           [delta]="precSuficiente() ? ('Ajuste cal. ' + fmtPct(d.calibracion.global['wape_%'] || 0)) : 'Sin datos suficientes'"
           [subtitle]="precisionPeriodoTxt()"
@@ -105,9 +105,9 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
       @if (tab() === 'calibracion') {
       <div class="cal-tab-wrap">
       <div class="apex-card" style="margin-bottom:12px;">
-        <h3 class="card-title">Precisión Real del Modelo (fuera de muestra)</h3>
+        <h3 class="card-title">Error real del pronóstico (WAPE)</h3>
         <p class="card-sub">{{ precisionPeriodoTxt() }}</p>
-        <p class="card-sub">WAPE = Σ|real−estimado| / Σ(real) sobre el datalake de las últimas 12 semanas ISO cerradas. No es el error de ajuste de la calibración.</p>
+        <p class="card-sub">WAPE = Σ|real−estimado| / Σ(real) de las últimas 12 semanas ISO cerradas. No es el error de ajuste de la calibración.</p>
         @if (!precSuficiente()) {
           <app-status-badge label="Sin datos suficientes (se requieren 4 o más semanas)" status="warning" />
         } @else {
@@ -116,7 +116,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               <thead>
                 <tr>
                   <th>Flor</th>
-                  <th class="num">Precisión (WAPE %)</th>
+                  <th class="num">Error real (WAPE %)</th>
                   <th class="num">Semanas</th>
                   <th class="num">Variedades</th>
                   <th>Estado</th>
@@ -763,15 +763,22 @@ export class PrecisionCalibracionComponent implements OnInit {
     const w = pr.global?.['wape_%'];
     return (w === null || w === undefined) ? 'Sin datos suficientes' : this.fmtPct(w);
   });
-  readonly precisionStatus = computed(() => (this.data() as any)?.status_precision || (this.precSuficiente() ? 'optimal' : 'warning'));
+  // SOP-CAL-03 (ajuste 6): 'insufficient' no es un IbcsStatus válido para la tarjeta KPI; se
+  // mapea a 'neutral' (sin flecha ni color de éxito/alerta).
+  readonly precisionStatus = computed<IbcsStatus>(() => {
+    const s = (this.data() as any)?.status_precision;
+    if (s === 'insufficient') return 'neutral';
+    if (s === 'optimal' || s === 'warning' || s === 'critical' || s === 'neutral') return s;
+    return this.precSuficiente() ? 'optimal' : 'neutral';
+  });
   readonly precisionPeriodoTxt = computed(() => {
     const pr = this.precisionReal();
     if (!pr) return '';
     const p = pr.periodo || {};
     const nsem = pr.n_semanas_usadas || 0;
     const nvar = pr.n_variedades || 0;
-    const fc = pr.fecha_calibracion || '—';
-    return `S${p.desde || '—'}–S${p.hasta || '—'} · ${nsem} sem · ${nvar} var · Cal: ${fc}`;
+    const ult = pr.ultima_actualizacion_parametros || '—';
+    return `S${p.desde || '—'}–S${p.hasta || '—'} · ${nsem} sem · ${nvar} var · Últ. actualización params: ${ult}`;
   });
   readonly precisionSinRecepTxt = computed(() => {
     const sin = this.precisionReal()?.semanas_sin_recepcion || [];
