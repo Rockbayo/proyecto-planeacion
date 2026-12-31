@@ -1829,16 +1829,37 @@ def generar_plano_enraizamiento_semanal(
     if lotes_nivelados is None:
         lotes_nivelados = nivelar_distribucion_diaria(lotes_raw)
 
-    # Agrupar esquejes por día definitivo de programación
+    # Agrupar esquejes por día definitivo de programación. La MANO DE OBRA cuenta en la semana en que el
+    # clavado SE EJECUTA: si el tramo (frío) empuja el clavado a la semana SIGUIENTE, su carga NO se suma a
+    # los días de esta semana sino a un bloque aparte ("próxima semana"), para que la suma de horas de todas
+    # las semanas no cambie (cada clavado se cuenta una sola vez, en su semana real). Los lotes sin fecha de
+    # clavado (semilla / semana en curso) se cuentan en esta semana, como antes.
+    def _sem_iso_de_fecha(s):
+        try:
+            y, w, _ = date.fromisoformat(str(s)[:10]).isocalendar()
+            return f"{y}{w:02d}"
+        except Exception:
+            return ""
+    _sem_plano = normalizar_codigo_semana(str(semana_enraizamiento))
     dias_orden = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
     esquejes_por_dia = {d: 0 for d in dias_orden}
+    esquejes_proxima_semana = 0
     for l in lotes_nivelados:
+        sem_clav = _sem_iso_de_fecha(l.get('Fecha_Clavado'))
+        if sem_clav and _sem_plano and sem_clav > _sem_plano:
+            esquejes_proxima_semana += int(l.get('Esquejes', 0) or 0)   # se ejecuta la próxima semana
+            continue
         d_prog = l.get('Dia_Programado', 'Jueves')
         if d_prog in esquejes_por_dia:
             esquejes_por_dia[d_prog] += l['Esquejes']
 
-    # Cálculo de Mano de Obra
+    # Cálculo de Mano de Obra (solo lo que se clava ESTA semana en los días; lo de la próxima va aparte).
     res_mano_obra = calcular_mano_obra_enraizamiento(esquejes_por_dia, config_cuadrilla=config_cuadrilla)
+    # Carga diferida a la próxima semana (informativa; se contará en el plano de esa semana).
+    _rend = res_mano_obra.get("rendimiento_ponderado", 0) or 0
+    res_mano_obra["esquejes_proxima_semana"] = int(esquejes_proxima_semana)
+    res_mano_obra["horas_proxima_semana"] = round(esquejes_proxima_semana / _rend, 1) if _rend > 0 else 0.0
+    res_mano_obra["semana_proxima_clavado"] = normalizar_codigo_semana(sumar_semanas_iso(_sem_plano, 1)) if _sem_plano else ""
 
     # Construir DataFrame de Resumen Diario
     resumen_diario_rows = []
@@ -1949,7 +1970,10 @@ def generar_plano_enraizamiento_semanal(
         "df_proyeccion_cosecha": df_proyeccion_cosecha,
         "resumen_mano_obra": res_mano_obra,
         "kpis": {
-            "total_esquejes": tot_esq_sem,
+            # El total del KPI (y del PDF) suma POR FILA todos los lotes del plano, igual que total_bandejas
+            # (OBS-07b-1). La mano de obra (res_mano_obra) cuenta aparte solo el clavado de ESTA semana; el
+            # diferido a la próxima va en esquejes_proxima_semana, así que total_esquejes NO depende de él.
+            "total_esquejes": int(sum(int(l.get('Esquejes', 0) or 0) for l in lotes_nivelados)),
             "total_esquejes_pedido": sum(l.get('Esquejes_Pedido', l['Esquejes']) for l in lotes_nivelados),
             # ENR-SALDO-01: el "plan de la semana" es SOLO el plan de produccion real
             # (plan_aprobado), sin respaldo del pedido y excluyendo extemporaneos. El pedido de

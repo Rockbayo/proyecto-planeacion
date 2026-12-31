@@ -4,6 +4,17 @@ from datetime import date
 
 import pandas as pd
 
+_MESES_ABR = ("", "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+
+def _fmt_fecha_corta(s) -> str:
+    """'2027-01-26' -> '26-ene'. Vacío si no hay fecha válida."""
+    try:
+        d = date.fromisoformat(str(s)[:10])
+        return f"{d.day:02d}-{_MESES_ABR[d.month]}"
+    except Exception:
+        return ""
+
 from app.services.enraizamiento.helpers import (
     SEMANAS_ENRAIZAMIENTO,
     TOTAL_HORAS_SEMANA_ESTANDAR,
@@ -253,8 +264,11 @@ def generar_pdf_plano_enraizamiento(res_plano: dict, generado_por: str = "") -> 
         [
             Paragraph(sem_e, tc_center_bold),
             Paragraph(f"{TOTAL_HORAS_SEMANA_ESTANDAR:.1f} h", tc_center),
-            Paragraph(f"{tot_esq:,d}", tc_center_bold),
-            Paragraph(f"{tot_band:,d}", tc_center),
+            # Esta tabla es de MANO DE OBRA: muestra lo que se clava ESTA semana (coincide con las horas);
+            # el clavado diferido a la próxima semana va en la nota de abajo. El total del plano (con el
+            # diferido) está en los KPIs del encabezado.
+            Paragraph(f"{int(mano.get('total_esquejes', tot_esq)):,d}", tc_center_bold),
+            Paragraph(f"{int(mano.get('total_bandejas', tot_band)):,d}", tc_center),
             Paragraph(f"{kpis.get('rendimiento_ponderado', 2016):,.0f} esq/h", tc_center),
             Paragraph(f"{kpis.get('horas_requeridas', 0):.1f} h", tc_center),
             Paragraph(f"{kpis.get('operarios_promedio', 0):.1f}", tc_center),
@@ -275,6 +289,19 @@ def generar_pdf_plano_enraizamiento(res_plano: dict, generado_por: str = "") -> 
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
     ]))
     elements.append(t_labor)
+    # Clavado que se EJECUTA la semana siguiente (tramo con frío que cruza de semana): su carga NO está en
+    # las horas de arriba; se contará en el plano de esa semana. Se informa aquí con su total.
+    _esq_prox = int(mano.get("esquejes_proxima_semana", 0) or 0)
+    if _esq_prox > 0:
+        _h_prox = float(mano.get("horas_proxima_semana", 0) or 0)
+        _sem_prox = str(mano.get("semana_proxima_clavado", "") or "")
+        _sem_prox_lbl = f"S{_sem_prox[2:]}" if len(_sem_prox) >= 6 else _sem_prox
+        nota_prox = ParagraphStyle('notaProx', fontName='Helvetica-Oblique', fontSize=6.6,
+                                   textColor=colors.HexColor('#92400e'), leading=8)
+        elements.append(Spacer(1, 2))
+        elements.append(Paragraph(
+            f"▸ Clavado diferido a {_sem_prox_lbl}: <b>{_esq_prox:,d}</b> esquejes (~{_h_prox:.1f} h). "
+            f"Se ejecuta y se cuenta en esa semana; no está incluido en las horas de arriba.", nota_prox))
     elements.append(Spacer(1, 5))
 
     # 3. Plano Detallado de Enraizamiento con Bloque, Ejecutado Real y Observaciones
@@ -289,7 +316,10 @@ def generar_pdf_plano_enraizamiento(res_plano: dict, generado_por: str = "") -> 
         prev_dia = None
         for row_i, (_, r) in enumerate(df_det.iterrows(), start=1):
             dia_base = str(r.get('Dia_Programado', 'Lunes')).strip()
-            dia_txt = dia_base + (" *" if r.get('Es_Nivelado', False) else "")
+            # Fecha de clavado del tramo: desambigua el "Lunes" (sobre todo cuando el clavado cae la
+            # semana siguiente). Se muestra "Lunes 26-ene" en vez de solo "Lunes".
+            _fc_txt = _fmt_fecha_corta(r.get('Fecha_Clavado'))
+            dia_txt = (f"{dia_base} {_fc_txt}" if _fc_txt else dia_base) + (" *" if r.get('Es_Nivelado', False) else "")
             if prev_dia is not None and dia_base != prev_dia:
                 day_break_rows.append(row_i)
             prev_dia = dia_base
@@ -308,8 +338,10 @@ def generar_pdf_plano_enraizamiento(res_plano: dict, generado_por: str = "") -> 
                 ejec_box = Paragraph("", tc_box_input)
 
             var_txt = str(r['Variedad']).strip()
+            # Siembra POR TRAMO: fecha real de siembra (dd-mmm) si el tramo la trae; si no, la semana ISO.
+            _fs_txt = _fmt_fecha_corta(r.get('Fecha_Siembra'))
             sem_s_raw = str(r.get('Semana_Siembra', '')).replace('S', '').replace('s', '').strip()
-            sem_s_txt = f"S{sem_s_raw[-4:]}" if len(sem_s_raw) >= 4 else (f"S{sem_s_raw}" if sem_s_raw else "-")
+            sem_s_txt = _fs_txt if _fs_txt else (f"S{sem_s_raw[-4:]}" if len(sem_s_raw) >= 4 else (f"S{sem_s_raw}" if sem_s_raw else "-"))
             sem_p_raw = str(r.get('Semana_Cosecha', '')).replace('S', '').replace('s', '').strip()
             sem_p_txt = f"S{sem_p_raw[-4:]}" if len(sem_p_raw) >= 4 else (f"S{sem_p_raw}" if sem_p_raw else "-")
 

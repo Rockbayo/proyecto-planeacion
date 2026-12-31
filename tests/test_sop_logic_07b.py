@@ -639,3 +639,12 @@ def test_cola_reserva_no_cae_en_cama_en_baja():
     out = coca.asignar_cola(camas, [], date(2026, 12, 31), reservas=reservas)
     assert out["resumen"]["avisos_reserva"] == [{"bloque": "03", "faltan": 1, "sem_siembra": "202703"}]
     assert out["resumen"]["camas_reservadas_clavado"].get("03", 0) == 0
+
+
+# -------------------- SOP-LOGIC-07b (PDF/MO): fecha por tramo y mano de obra por semana de ejecución --------------------
+def test_pdf_formato_fecha_corta():
+    from app.services.enraizamiento.plano_pdf import _fmt_fecha_corta
+    assert _fmt_fecha_corta("2027-01-26") == "26-ene"
+    assert _fmt_fecha_corta("2027-02-01") == "01-feb"
+    assert _fmt_fecha_corta("") == ""
+    assert _fmt_fecha_corta("no-fecha") == ""
