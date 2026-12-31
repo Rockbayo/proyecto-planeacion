@@ -236,3 +236,59 @@ def test_migracion_corrige_finca_ya_migrada_a_ch(tmp_path: Path):
         sede = conn.execute(text("SELECT sede_id FROM ml_predicciones_hibridas WHERE variedad='Zippo';")).scalar()
     assert sede == "FD", f"La fila mal etiquetada no se corrigió: quedó {sede!r}, se esperaba 'FD'"
     eng.dispose()
+
+
+def test_endpoint_balance_pasa_sede_activa_al_conformal(tmp_path: Path, monkeypatch):
+    """GAP #1: el endpoint GET /api/m03/balance debe pasar la sede ACTIVA (no 'CH' fija) al
+    conformal. Con X-Sede-Id=RS1 el conformal se invoca con sede_id='RS1'; por defecto, con 'CH'."""
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    from api.main import app
+    from app.core import database as db_mod
+    from app.core.config_provider import invalidate_config_cache
+    from app.core.cache_manager import invalidate_all_sop_caches
+    from app.models.config_models import SedeConfig, TenantBrandConfig
+    import app.services.ml_forecast_service as mlfs
+
+    monkeypatch.setenv("SOP_DATA_DIR", str(tmp_path))
+    invalidate_config_cache()
+    invalidate_all_sop_caches()
+
+    sede_test = "RS1"
+    try:
+        # Registrar la sede en el catálogo (CH) y crear su BD propia con config mínima.
+        with db_mod.unit_of_work("CH") as ch_db:
+            if not ch_db.query(SedeConfig).filter(SedeConfig.codigo == sede_test).first():
+                ch_db.add(SedeConfig(codigo=sede_test, nombre="Rosa Norte QA", tipo_cultivo="perenne"))
+        with db_mod.unit_of_work(sede_test) as f_db:
+            f_db.add(SedeConfig(codigo=sede_test, nombre="Rosa Norte QA", tipo_cultivo="perenne"))
+            f_db.add(TenantBrandConfig(nombre_comercial="Rosa Norte QA"))
+
+        # Capturar el sede_id con el que se llama al conformal (sin recalcular bandas reales).
+        capturado = {}
+        def _spy_conformal(db, cols_ok, valores, sede_id=None):
+            capturado["sede_id"] = sede_id
+            return [(0.0, 0.0) for _ in cols_ok]
+
+        client = TestClient(app)
+        super_claims = {"sub": "superadmin", "nombre": "Super Admin", "rol": "Super Administrador", "jti": "t-jti"}
+        headers = {"Authorization": "Bearer t"}
+        with (
+            patch.object(mlfs, "obtener_bandas_conformal_balance", _spy_conformal),
+            patch("app.core.auth.decode_access_token", return_value=super_claims),
+            patch("app.core.auth.verify_active_session_jti", return_value=True),
+        ):
+            # Con X-Sede-Id=RS1 el conformal debe recibir 'RS1', no 'CH'.
+            capturado.clear()
+            r_rs1 = client.get("/api/m03/balance?horizonte=52", headers={**headers, "X-Sede-Id": sede_test})
+            assert r_rs1.status_code == 200, f"{r_rs1.status_code} {r_rs1.text}"
+            assert capturado.get("sede_id") == sede_test, f"conformal recibió {capturado.get('sede_id')!r}, se esperaba {sede_test!r}"
+
+            # Por defecto (sin X-Sede-Id) debe recibir 'CH': confirma que no quedó cableado a RS1.
+            capturado.clear()
+            r_ch = client.get("/api/m03/balance?horizonte=52", headers=headers)
+            assert r_ch.status_code == 200, f"{r_ch.status_code} {r_ch.text}"
+            assert capturado.get("sede_id") == "CH", f"conformal recibió {capturado.get('sede_id')!r}, se esperaba 'CH'"
+    finally:
+        invalidate_all_sop_caches()
+        invalidate_config_cache()

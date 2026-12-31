@@ -11,7 +11,6 @@ import { IbcsChartWrapperComponent } from '../../shared/ibcs-chart-wrapper/ibcs-
 import { TransposedBalanceTableComponent } from '../../shared/transposed-balance-table/transposed-balance-table.component';
 import { ToastService } from '../../shared/toast/toast.service';
 import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
-import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
 
 @Component({
   selector: 'app-balance-sop',
@@ -24,7 +23,6 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
     IbcsChartWrapperComponent,
     TransposedBalanceTableComponent,
     ClickOutsideDirective,
-    MoreMenuComponent,
   ],
   template: `
     @if (data(); as d) {
@@ -63,7 +61,7 @@ import { MoreMenuComponent } from '../../shared/more-menu/more-menu.component';
               class="apex-btn filter-trigger"
               [class.active]="filtrosAbiertos() || modo() !== '52'"
               (click)="filtrosAbiertos.set(!filtrosAbiertos())">
-              <span>Horizonte: {{ modo() === 'custom' ? (fmtSem(semDesde()) + '–' + fmtSem(semHasta())) : (horizonte() + ' sem.') }}</span>
+              <span>Horizonte: {{ modo() === 'custom' ? (fmtSem(semDesde()) + '–' + fmtSem(semHasta())) : (horizonteActual() + ' sem.') }}</span>
               @if (modo() !== '52') {
                 <span class="filter-count">1</span>
               }
