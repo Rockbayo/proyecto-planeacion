@@ -42,6 +42,7 @@ from app.services.enraizamiento.helpers import (
     es_inventario_sin_calcular,
     tope_material_cama_completa,
     total_esquejes_plan_maestro,
+    pedido_sin_plan_semana,
     modular_esquejes_cama_completa,
     obtener_tolerancia_sobrecupo_sop,
     normalizar_codigo_semana,
@@ -690,6 +691,10 @@ def generar_plano_enraizamiento_semanal(
         sem_c_clean = str(sem_cosecha_var).replace('S', '').split('.')[0].strip()
         tallos_plan_meta = plan_comercial_map.get((v_nom.lower(), sem_c_clean), 0)
         esq_plan_meta = int(round(tallos_plan_meta / aprov_pp)) if (aprov_pp > 0 and tallos_plan_meta > 0) else esq_enraizamiento
+        # ENR-SALDO-01: plan REAL de produccion de la semana, SIN respaldo del pedido.
+        # Si el plan_aprobado da 0 o no tiene fila esa semana, no hay plan (0): el pedido
+        # sin plan se reporta aparte, no se cuenta como "plan de la semana".
+        esq_plan_real = int(round(tallos_plan_meta / aprov_pp)) if (aprov_pp > 0 and tallos_plan_meta > 0) else 0
         camas_plan_meta = round(esq_plan_meta / 5200.0, 1)
 
         if tallos_plan_meta > 0:
@@ -743,6 +748,7 @@ def generar_plano_enraizamiento_semanal(
             "Es_Extemporaneo": False,
             "Observaciones": "",
             "Esquejes_Meta_Plan": esq_plan_meta,
+            "Esquejes_Plan_Real": esq_plan_real,
             "Tallos_Plan_Meta": int(round(tallos_plan_meta)),
             "Camas_Meta_Plan": camas_plan_meta,
             "Cumplimiento_Plan_%": cump_plan_pct,
@@ -1088,9 +1094,11 @@ def generar_plano_enraizamiento_semanal(
         "kpis": {
             "total_esquejes": tot_esq_sem,
             "total_esquejes_pedido": sum(l.get('Esquejes_Pedido', l['Esquejes']) for l in lotes_nivelados),
-            # ENR-SALDO-01: el "plan de la semana" es solo la demanda del plano maestro,
-            # EXCLUYENDO extemporaneos (que no fijan Esquejes_Meta_Plan, p.ej. Hertz +5.200).
+            # ENR-SALDO-01: el "plan de la semana" es SOLO el plan de produccion real
+            # (plan_aprobado), sin respaldo del pedido y excluyendo extemporaneos. El pedido de
+            # variedades sin plan esa semana se reporta aparte (pedido_sin_plan), no como plan.
             "total_esquejes_plan": total_esquejes_plan_maestro(lotes_nivelados),
+            "pedido_sin_plan": pedido_sin_plan_semana(lotes_nivelados),
             "total_bandejas": res_mano_obra['total_bandejas'],
             "total_camas": round(sum(l['Camas_Campo'] for l in lotes_nivelados), 1),
             "total_camas_plan": round(sum(l.get('Camas_Meta_Plan', l['Camas_Campo']) for l in lotes_nivelados), 1),

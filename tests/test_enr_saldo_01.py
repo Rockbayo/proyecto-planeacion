@@ -11,6 +11,7 @@ import pytest
 from app.services.enraizamiento.helpers import (
     es_inventario_sin_calcular,
     total_esquejes_plan_maestro,
+    pedido_sin_plan_semana,
     tope_material_cama_completa,
     calcular_esquejes_efectivos_clavar,
 )
@@ -116,19 +117,34 @@ def test_efectivos_topa_al_disponible_fisico():
 # total_esquejes_plan_maestro: el plan de la semana excluye extemporaneos
 # ----------------------------------------------------------------------------
 
-def test_plan_maestro_excluye_extemporaneos():
+def test_plan_maestro_solo_plan_real_sin_respaldo_pedido():
+    # Plan REAL (default): solo Esquejes_Plan_Real, excluyendo extemporaneos.
+    # A y B tienen plan real; C tiene pedido (Meta_Plan) pero plan real 0 (sin plan esa semana);
+    # Hertz es extemporaneo. El plan de la semana son solo A+B.
     lotes = [
-        {'Variedad': 'A', 'Esquejes_Meta_Plan': 41600, 'Es_Extemporaneo': False},
-        {'Variedad': 'B', 'Esquejes_Meta_Plan': 15600, 'Es_Extemporaneo': False},
-        # Extemporaneo (Hertz): no fija Esquejes_Meta_Plan y NO debe sumar al plan.
+        {'Variedad': 'A', 'Esquejes_Meta_Plan': 41600, 'Esquejes_Plan_Real': 41600, 'Es_Extemporaneo': False},
+        {'Variedad': 'B', 'Esquejes_Meta_Plan': 15600, 'Esquejes_Plan_Real': 15600, 'Es_Extemporaneo': False},
+        {'Variedad': 'C', 'Esquejes_Meta_Plan': 36400, 'Esquejes_Plan_Real': 0, 'Es_Extemporaneo': False},
         {'Variedad': 'Hertz', 'Esquejes': 5200, 'Es_Extemporaneo': True},
     ]
     assert total_esquejes_plan_maestro(lotes) == 41600 + 15600
+    assert total_esquejes_plan_maestro(lotes, 'Esquejes_Meta_Plan') == 41600 + 15600 + 36400
+
+
+def test_pedido_sin_plan_es_la_diferencia():
+    # El pedido sin plan es Meta_Plan - Plan_Real sobre no extemporaneos (variedad C = 36.400).
+    lotes = [
+        {'Variedad': 'A', 'Esquejes_Meta_Plan': 41600, 'Esquejes_Plan_Real': 41600, 'Es_Extemporaneo': False},
+        {'Variedad': 'C', 'Esquejes_Meta_Plan': 36400, 'Esquejes_Plan_Real': 0, 'Es_Extemporaneo': False},
+        {'Variedad': 'Hertz', 'Esquejes_Meta_Plan': 5200, 'Esquejes_Plan_Real': 0, 'Es_Extemporaneo': True},
+    ]
+    assert pedido_sin_plan_semana(lotes) == 36400
 
 
 def test_plan_maestro_lista_vacia():
     assert total_esquejes_plan_maestro([]) == 0
     assert total_esquejes_plan_maestro(None) == 0
+    assert pedido_sin_plan_semana([]) == 0
 
 
 # ----------------------------------------------------------------------------

@@ -343,15 +343,29 @@ def tope_material_cama_completa(disp_inv, cap_cama, umbral) -> int:
     return ((disp_inv + umbral) // cap) * cap
 
 
-def total_esquejes_plan_maestro(lotes) -> int:
+def total_esquejes_plan_maestro(lotes, campo: str = 'Esquejes_Plan_Real') -> int:
     """
-    ENR-SALDO-01: suma del plan maestro de la semana (demanda), EXCLUYENDO variedades
-    extemporaneas (Es_Extemporaneo), que no forman parte del plan y no deben sumar.
+    ENR-SALDO-01: suma de un campo de esquejes del plan de la semana, EXCLUYENDO variedades
+    extemporaneas (Es_Extemporaneo), que no forman parte del plan.
+    Por defecto suma 'Esquejes_Plan_Real' (plan de produccion real, sin respaldo del pedido).
+    Con campo='Esquejes_Meta_Plan' suma el plan con respaldo del pedido donde el plan calla.
     """
     return sum(
-        _safe_int(l.get('Esquejes_Meta_Plan', 0))
+        _safe_int(l.get(campo, 0))
         for l in (lotes or [])
         if not l.get('Es_Extemporaneo', False)
+    )
+
+
+def pedido_sin_plan_semana(lotes) -> int:
+    """
+    ENR-SALDO-01: esquejes pedidos para variedades SIN plan de produccion esa semana
+    (plan_aprobado = 0 o sin fila). Es la diferencia entre el plan con respaldo (Meta_Plan)
+    y el plan real, sobre lotes no extemporaneos. Se muestra aparte, NO como plan.
+    """
+    return (
+        total_esquejes_plan_maestro(lotes, 'Esquejes_Meta_Plan')
+        - total_esquejes_plan_maestro(lotes, 'Esquejes_Plan_Real')
     )
 
 

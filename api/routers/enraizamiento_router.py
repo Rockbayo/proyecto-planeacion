@@ -311,6 +311,19 @@ def get_enraizamiento_plano(
         "tallos": sum(int(round(float(r.get("Tallos_Esperados") or 0))) for r in det_rows),
     }
 
+    # ENR-SALDO-01: pedido de variedades SIN plan de produccion esa semana (se muestra aparte,
+    # NO como plan). Detalle por variedad para la ayuda en pantalla.
+    pedido_sin_plan = int(round(float(kpis_p.get("pedido_sin_plan", 0) or 0)))
+    pedido_sin_plan_detalle = []
+    for r in det_rows:
+        if r.get("Es_Extemporaneo"):
+            continue
+        real = int(round(float(r.get("Esquejes_Plan_Real") or 0)))
+        meta = int(round(float(r.get("Esquejes_Meta_Plan") or 0)))
+        if real == 0 and meta > 0:
+            pedido_sin_plan_detalle.append({"variedad": str(r.get("Variedad") or ""), "esquejes": meta})
+    pedido_sin_plan_detalle.sort(key=lambda x: x["esquejes"], reverse=True)
+
     # ENR-SALDO-01 (d): la columna PROG. PLANO toma la MISMA fuente que el KPI de programa
     # (el plano corregido por variedad). Solo se enriquecen las filas "sin calcular"
     # (requeridos=0, efectivos=0, disponible>0) de una semana NO aprobada; el resto queda igual.
@@ -413,6 +426,8 @@ def get_enraizamiento_plano(
             "programa_a_clavar": base_req,
             "plan_semana": plan_sem,
             "pedido_referencia": tot_ped,
+            "pedido_sin_plan": pedido_sin_plan,
+            "pedido_sin_plan_detalle": pedido_sin_plan_detalle,
             "semana_aprobada": bool(aprobado),
             # ENR-SALDO-01: si no hay inventario cargado, el "saldo" no es un faltante real
             # (el material aun no llega); el frontend muestra "Inventario sin cargar" neutro.

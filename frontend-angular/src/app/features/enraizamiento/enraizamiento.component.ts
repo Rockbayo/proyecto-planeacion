@@ -141,6 +141,11 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
             @if (!planoData()?.['kpis_tab1']?.['semana_aprobada'] && (planoData()?.['kpis_tab1']?.['saldo_disponible'] || 0) > 0) {
               <div class="sop-alert-bar">El saldo se compara con el <strong>plan de la semana</strong> ({{ fmtInt(planoData()!['kpis_tab1']['plan_semana']) }} esq.). El programa a clavar es <strong>{{ fmtInt(planoData()!['kpis_tab1']['programa_a_clavar']) }} esq.</strong> (el plano clava menos que el plan por techo S&amp;OP). El superávit incluye material recibido por anticipado que se consume en las semanas siguientes.</div>
             }
+            @if ((planoData()?.['kpis_tab1']?.['pedido_sin_plan'] || 0) > 0) {
+              <div class="sop-alert-bar">Pedido sin plan de producción esta semana: <strong>{{ fmtInt(planoData()!['kpis_tab1']['pedido_sin_plan']) }} esq.</strong> (no cuenta como plan). Variedades:
+                {{ pedidoSinPlanTexto() }}
+              </div>
+            }
             <div class="apex-table-wrap scroll-body">
               <table class="apex-table compact-tbl">
                 <thead>
@@ -952,6 +957,15 @@ export class EnraizamientoComponent implements OnInit {
     const esq = Number(k?.['programado_plano'] || 0);
     const std = Number(this.planoData()?.['constantes']?.['esquejes_por_cama'] || 5200);
     return esq > 0 && std > 0 ? Math.round(esq / std) : Number(k?.['total_camas'] || 0);
+  });
+
+  // ENR-SALDO-01: texto compacto de variedades con pedido pero sin plan de produccion esa semana.
+  readonly pedidoSinPlanTexto = computed(() => {
+    const det = (this.planoData()?.['kpis_tab1']?.['pedido_sin_plan_detalle'] || []) as Array<Record<string, unknown>>;
+    if (!det.length) return '';
+    return det.slice(0, 8)
+      .map(d => `${d['variedad']} (${fmtInt(Number(d['esquejes'] || 0))})`)
+      .join(' · ') + (det.length > 8 ? ' …' : '');
   });
 
   readonly invTotales = computed(() => {
