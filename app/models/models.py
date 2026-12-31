@@ -328,6 +328,7 @@ class EjecucionEnraizamiento(Base):
     semana_enraizamiento = Column(String(10), index=True, nullable=False)
     dia_clavado = Column(String(20), nullable=True)
     fecha_clavado = Column(String(20), nullable=True)
+    fecha_siembra = Column(String(20), nullable=True)  # SOP-LOGIC-07b A4: fecha del tramo (desambigua el cruce)
     flor = Column(String(50), nullable=True)
     color = Column(String(50), nullable=True)
     variedad = Column(String(100), index=True, nullable=False)

@@ -358,14 +358,26 @@ def nivelar_horizonte_core(
                     "exceso": int(v - tope_clavado_dia)}
             (sobre_tope_seed if _es_seed_dia(d) else sobre_tope_futuro).append(fila)
 
+    # Siembra sobre el tope: no decidible cuando la SEMILLA (siembras ya comprometidas) ya pasa el tope
+    # ese día por sí sola; decidible cuando el reparto del solver contribuye al exceso.
+    sobre_tope_siem_seed, sobre_tope_siem_fut = [], []
+    for d, v in sorted(r["siembra_por_dia"].items()):
+        if v > tope_clavado_dia:
+            s_seed = int(seed_siem.get(d, 0))
+            fila = {"fecha": d.isoformat(), "dia": d.strftime("%a"), "siembra": int(v),
+                    "exceso": int(v - tope_clavado_dia), "semilla": s_seed}
+            (sobre_tope_siem_seed if s_seed >= tope_clavado_dia else sobre_tope_siem_fut).append(fila)
+
     reporte = {
         "tope_clavado_dia": int(tope_clavado_dia),
         "partidas_sin_fecha": [
             {"clave": list(p["clave"]), "esquejes": int(p["esquejes"] or 0)} for p in sin_fecha
         ],
         "esquejes_sin_fecha": int(sum(int(p["esquejes"] or 0) for p in sin_fecha)),
-        "dias_sobre_tope_semilla": sobre_tope_seed,     # no decidibles (clavado ya mostrado/ejecutado)
-        "dias_sobre_tope_futuro": sobre_tope_futuro,    # decidibles por el nivelado
+        "dias_sobre_tope_semilla": sobre_tope_seed,     # clavado no decidible (ya ejecutado/mostrado)
+        "dias_sobre_tope_futuro": sobre_tope_futuro,    # clavado decidible por el nivelado
+        "dias_sobre_tope_siembra_semilla": sobre_tope_siem_seed,  # siembra ya comprometida
+        "dias_sobre_tope_siembra_futuro": sobre_tope_siem_fut,    # siembra decidible por el nivelado
         "avisos_banco": r["avisos"],                    # amarillo/rojo contra capacidad (si hay)
         "estado_solver": estado_solver,                 # optimo | tiempo | conserva (sin cálculo)
     }
@@ -569,20 +581,43 @@ def construir_nivelado_horizonte(
     return out
 
 
+def _siembra_seed(clav: date, sem_siembra: str, festivos) -> date:
+    """Fecha de siembra de un intervalo de semilla (SOP-LOGIC-07b A4): un día de la semana de siembra de
+    la partida que caiga dentro de 18-25 d del clavado (el más cercano a 21); si no hay, clavado + 21."""
+    ss = str(sem_siembra or "").replace("S", "").split(".")[0].strip()
+    if ss.isdigit():
+        try:
+            lun = ob.fecha_desde_semana_dia(f"S{ss}", "Lunes")
+            cands = [lun + timedelta(days=k) for k in range(6) if fb._es_operativo(lun + timedelta(days=k), festivos)]
+            viables = [d for d in cands if fb.BANCO_MIN_DIAS <= (d - clav).days <= fb.BANCO_MAX_DIAS]
+            if viables:
+                return min(viables, key=lambda d: (abs((d - clav).days - ob.DIAS_PERMANENCIA_BANCO), d))
+        except Exception:
+            pass
+    return clav + timedelta(days=ob.DIAS_PERMANENCIA_BANCO)
+
+
 def _agregar_semilla_semana(db, ps, se: str, festivos, seed_intervalos: list, solo_congelado: bool = False):
     """Añade a la semilla los intervalos de banco de UNA semana de enraizamiento comprometida.
 
-    Clavado real (ejecutado) donde lo haya; el resto del programa, por el día MOSTRADO (Dia_Programado)
-    de su plano. Sin doble conteo: el programa cuenta solo el remanente sobre lo ya ejecutado por variedad.
+    Regla (A4): una semana CERRADA (con ejecución real) ocupa el banco SOLO por lo realmente clavado, en
+    su fecha real (semana + día si la fecha guardada no es consistente). Una semana SIN real todavía (en
+    curso, aprobada o congelada) ocupa por su PROGRAMA, en el día MOSTRADO. La siembra de cada intervalo
+    usa la semana de siembra de la partida (día dentro de 18-25), no 21 d fijos.
     """
     from app.models.models import EjecucionEnraizamiento
 
     se_norm = ps.normalizar_codigo_semana(se)
-    real_por_var: dict = {}
+
+    rows = []
     if not solo_congelado:
         rows = db.query(EjecucionEnraizamiento).filter(
             EjecucionEnraizamiento.semana_enraizamiento.in_([se_norm, f"S{se_norm}", se])
         ).all()
+    tiene_real = any(int(r.esquejes_reales or 0) > 0 for r in rows)
+
+    # Semana CERRADA: solo lo REALMENTE clavado (sin sumar remanente de programa no ejecutado).
+    if tiene_real:
         for r in rows:
             esq = int(r.esquejes_reales or 0)
             if esq <= 0:
@@ -590,12 +625,12 @@ def _agregar_semilla_semana(db, ps, se: str, festivos, seed_intervalos: list, so
             clav = _fecha_clavado_real(r, se_norm)
             if clav is None:
                 continue
-            seed_intervalos.append({"clavado": clav, "siembra": clav + timedelta(days=ob.DIAS_PERMANENCIA_BANCO),
+            sem_sie = ps.normalizar_codigo_semana(str(getattr(r, "semana_siembra_proyectada", "") or ""))
+            seed_intervalos.append({"clavado": clav, "siembra": _siembra_seed(clav, sem_sie, festivos),
                                     "esquejes": esq, "semana_enraiz": f"S{se_norm}"})
-            v = str(r.variedad).strip().lower()
-            real_por_var[v] = real_por_var.get(v, 0) + esq
+        return
 
-    # Programa del plano (congelado si existe, o calculado) por el día MOSTRADO; remanente sobre lo real.
+    # Semana SIN real: ocupa por su PROGRAMA (congelado si existe, o calculado), por el día MOSTRADO.
     plano = ps.obtener_plano_congelado(se_norm, db)
     det = None
     if plano is not None:
@@ -610,18 +645,14 @@ def _agregar_semilla_semana(db, ps, se: str, festivos, seed_intervalos: list, so
     if det is None or getattr(det, "empty", True):
         return
     for _, row in det.iterrows():
-        v = str(row.get("Variedad", "")).strip().lower()
         esq = int(round(float(row.get("Esquejes", 0) or 0)))
         if esq <= 0:
             continue
-        remanente = max(0, esq - real_por_var.get(v, 0))
-        real_por_var[v] = max(0, real_por_var.get(v, 0) - esq)  # consumir lo real contra el programa
-        if remanente <= 0:
-            continue
         dia_prog = str(row.get("Dia_Programado") or row.get("Dia_Tentativo") or "Lunes")
         clav = ob.fecha_desde_semana_dia(f"S{se_norm}", dia_prog)
-        seed_intervalos.append({"clavado": clav, "siembra": clav + timedelta(days=ob.DIAS_PERMANENCIA_BANCO),
-                                "esquejes": remanente, "semana_enraiz": f"S{se_norm}"})
+        sem_sie = str(row.get("Semana_Siembra_Efectiva") or row.get("Semana_Siembra") or "")
+        seed_intervalos.append({"clavado": clav, "siembra": _siembra_seed(clav, sem_sie, festivos),
+                                "esquejes": esq, "semana_enraiz": f"S{se_norm}"})
 
 
 _DIAS_ES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
@@ -725,17 +756,28 @@ def ps_norm_week(val: str) -> str:
 
 
 def _fecha_clavado_real(r, se_norm: str) -> Optional[date]:
-    """Fecha de clavado de un registro de ejecución: por fecha_clavado si es válida, si no por dia_clavado."""
-    fc = str(getattr(r, "fecha_clavado", "") or "").strip()
-    if fc:
-        try:
-            return date.fromisoformat(fc[:10])
-        except Exception:
-            pass
-    dia = getattr(r, "dia_clavado", None)
+    """Fecha de clavado REAL de un registro de ejecución (SOP-LOGIC-07b A4).
+
+    Usa fecha_clavado SOLO si cae en la semana ISO de enraizamiento Y coincide con dia_clavado; de lo
+    contrario (p.ej. semanas cargadas en bloque, donde fecha_clavado es la fecha de carga), se deriva de
+    semana + dia_clavado. Así la semilla no muestra todas las filas el mismo lunes de la semana siguiente.
+    """
+    dia = str(getattr(r, "dia_clavado", "") or "").strip()
+    por_dia = None
     if dia:
         try:
-            return ob.fecha_desde_semana_dia(f"S{se_norm}", str(dia))
+            por_dia = ob.fecha_desde_semana_dia(f"S{se_norm}", dia)
+        except Exception:
+            por_dia = None
+    fc = str(getattr(r, "fecha_clavado", "") or "").strip()
+    if fc and fc.lower() not in ("nan", "none", "nat", "0", "0.0"):
+        try:
+            d = date.fromisoformat(fc[:10])
+            y, w, _ = d.isocalendar()
+            misma_semana = f"{y:04d}{w:02d}" == se_norm
+            mismo_dia = (por_dia is None) or (_dia_semana_es(d) == _dia_semana_es(por_dia))
+            if misma_semana and mismo_dia:
+                return d
         except Exception:
             pass
-    return None
+    return por_dia

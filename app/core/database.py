@@ -259,6 +259,11 @@ def _ensure_sede_schema(target_engine) -> None:
                       AND (variedad_espejo IS NULL OR TRIM(variedad_espejo) = '')
                       AND EXISTS (SELECT 1 FROM variedades v2 WHERE LOWER(TRIM(v2.nombre)) = 'top dollar');
                 """))
+            # SOP-LOGIC-07b A4: fecha_siembra en la ejecución (desambigua tramos del mismo día y variedad).
+            res_eje = conn.execute(text("PRAGMA table_info(ejecucion_enraizamiento);")).fetchall()
+            cols_eje = [r[1] for r in res_eje]
+            if cols_eje and "fecha_siembra" not in cols_eje:
+                conn.execute(text("ALTER TABLE ejecucion_enraizamiento ADD COLUMN fecha_siembra VARCHAR(20);"))
             res_ml = conn.execute(text("PRAGMA table_info(ml_predicciones_hibridas);")).fetchall()
             cols_ml = [r[1] for r in res_ml]
             if cols_ml and "sede_id" not in cols_ml:

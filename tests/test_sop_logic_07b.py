@@ -336,3 +336,124 @@ def test_expandir_desambigua_por_semana_enraizamiento():
                   "Esquejes": 5_200, "Capacidad_Cama_Bloque": 5_200}]
     con, sin = hz.expandir_lotes_con_tramos(lote_otro, tramos)
     assert con == [] and len(sin) == 1
+
+
+# ---------------------------------------------------------------------------------------------------
+# A4: ejecución sin duplicar (llave por fecha de tramo), fechas de semilla reales, fecha derivada al guardar
+# ---------------------------------------------------------------------------------------------------
+import pandas as pd
+from types import SimpleNamespace
+
+
+def test_sincronizar_no_funde_dos_martes_ni_dos_siembras():
+    # A4.1 (grave): dos clavados en martes DISTINTOS (misma variedad y semana de siembra) y dos tramos
+    # del mismo día con siembra distinta NO deben fundirse: la suma de la ejecución = la del plano.
+    from api.routers.enraizamiento_router import _sincronizar_ejecucion_desde_plano
+    plano_rows = [
+        # Dos martes distintos, misma variedad y semana de siembra, mismo bloque.
+        {"Variedad": "Champagne", "Semana_Siembra": "202705", "Fecha_Clavado": "2027-01-05",
+         "Fecha_Siembra": "2027-01-26", "Dia_Clavado": "Martes", "Bloque_Destino": "Bloque 01", "Esquejes": 50_000},
+        {"Variedad": "Champagne", "Semana_Siembra": "202705", "Fecha_Clavado": "2027-01-12",
+         "Fecha_Siembra": "2027-02-02", "Dia_Clavado": "Martes", "Bloque_Destino": "Bloque 01", "Esquejes": 30_000},
+        # Dos siembras distintas el MISMO día de clavado (sábado), misma variedad.
+        {"Variedad": "Amor Fancy", "Semana_Siembra": "202706", "Fecha_Clavado": "2027-01-16",
+         "Fecha_Siembra": "2027-02-06", "Dia_Clavado": "Sábado", "Bloque_Destino": "Bloque 02", "Esquejes": 20_800},
+        {"Variedad": "Amor Fancy", "Semana_Siembra": "202707", "Fecha_Clavado": "2027-01-16",
+         "Fecha_Siembra": "2027-02-13", "Dia_Clavado": "Sábado", "Bloque_Destino": "Bloque 02", "Esquejes": 5_200},
+    ]
+    plano = {"df_plano_detallado": pd.DataFrame(plano_rows)}
+    # La ejecución precargada: una fila por tramo, con sus fechas (como las deja precargar_ejecucion).
+    ejec = pd.DataFrame([
+        {"Variedad": r["Variedad"], "Semana_Siembra_Proyectada": r["Semana_Siembra"],
+         "Fecha_Clavado": r["Fecha_Clavado"], "Fecha_Siembra": r["Fecha_Siembra"],
+         "Dia_Clavado": r["Dia_Clavado"], "Bloque_Destino": r["Bloque_Destino"],
+         "Esquejes_Programados": 0} for r in plano_rows
+    ])
+    out = _sincronizar_ejecucion_desde_plano(ejec, plano, 5_200)
+    assert int(out["Esquejes_Programados"].sum()) == 106_000          # 50k+30k+20.8k+5.2k, sin doblar
+    # Cada fila recupera su propio tramo, no la suma del día/semana.
+    vals = sorted(int(x) for x in out["Esquejes_Programados"])
+    assert vals == [5_200, 20_800, 30_000, 50_000]
+
+
+def test_fecha_clavado_real_usa_semana_dia_si_la_fecha_no_cuadra():
+    # A4.2: fecha_clavado de otra semana (carga en bloque) se ignora; vale semana + día.
+    r_falsa = SimpleNamespace(fecha_clavado="2026-12-07", dia_clavado="Lunes")   # 2026-12-07 es S202650
+    assert hz._fecha_clavado_real(r_falsa, "202649") == ob.fecha_desde_semana_dia("S202649", "Lunes")
+    # fecha_clavado consistente (misma semana y día) sí se respeta.
+    d_ok = ob.fecha_desde_semana_dia("S202649", "Miércoles")
+    r_ok = SimpleNamespace(fecha_clavado=d_ok.isoformat(), dia_clavado="Miércoles")
+    assert hz._fecha_clavado_real(r_ok, "202649") == d_ok
+
+
+def test_siembra_seed_usa_semana_de_siembra_no_21_fijos():
+    # A4.2: la siembra de la semilla cae en la semana de siembra de la partida (día dentro de 18-25).
+    clav = date(2026, 12, 28)
+    s = hz._siembra_seed(clav, "202703", set())     # S202703 = semana del 18-ene
+    assert 18 <= (s - clav).days <= 25
+    y, w, _ = s.isocalendar()
+    assert f"{y:04d}{w:02d}" == "202703"
+    # Sin semana válida, cae a clavado + 21.
+    assert hz._siembra_seed(clav, "nan", set()) == clav + __import__("datetime").timedelta(days=21)
+
+
+def test_guardar_ejecucion_deriva_fecha_clavado_vacia(tmp_path):
+    # A4.3: al guardar, una fila sin fecha de tramo NO queda con fecha vacía: se deriva de semana + día.
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.core.database import _ensure_sede_schema
+    from app.models.models import Base, EjecucionEnraizamiento
+    from app.services.enraizamiento.ejecucion_tx import guardar_ejecucion_real
+    eng = create_engine(f"sqlite:///{(tmp_path / 'ej.db').as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    _ensure_sede_schema(eng)
+    Sess = sessionmaker(bind=eng, autoflush=False, autocommit=False)
+    db = Sess()
+    try:
+        df = pd.DataFrame([{
+            "Semana_Enraizamiento": "202701", "Dia_Clavado": "Miércoles", "Fecha_Clavado": "",
+            "Fecha_Siembra": "2027-01-27", "Variedad": "Zippo", "Bloque_Destino": "Bloque 01",
+            "Bandejas_Programadas": 10, "Esquejes_Programados": 1120, "Bandejas_Reales": 0,
+            "Esquejes_Reales": 0, "Semana_Siembra_Proyectada": "202704",
+        }])
+        assert guardar_ejecucion_real(df, "202701", db=db) is True
+        row = db.query(EjecucionEnraizamiento).one()
+        assert row.fecha_clavado == ob.fecha_desde_semana_dia("S202701", "Miércoles").isoformat()
+        assert row.fecha_siembra == "2027-01-27"
+    finally:
+        db.close()
+
+
+def test_semilla_semana_cerrada_solo_real(tmp_path):
+    # A4.2: una semana con ejecución real ocupa el banco SOLO por lo real (sin remanente de programa).
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.core.database import _ensure_sede_schema
+    from app.models.models import Base, EjecucionEnraizamiento
+    import app.services.enraizamiento.plano_service as ps
+    eng = create_engine(f"sqlite:///{(tmp_path / 'seed.db').as_posix()}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    _ensure_sede_schema(eng)
+    Sess = sessionmaker(bind=eng, autoflush=False, autocommit=False)
+    db = Sess()
+    try:
+        db.add(EjecucionEnraizamiento(
+            semana_enraizamiento="202649", dia_clavado="Lunes", fecha_clavado="2026-12-07",
+            variedad="Zippo", esquejes_reales=52_000, semana_siembra_proyectada="202652"))
+        db.add(EjecucionEnraizamiento(
+            semana_enraizamiento="202649", dia_clavado="Martes", fecha_clavado="2026-12-07",
+            variedad="Nivea", esquejes_reales=26_000, semana_siembra_proyectada="202652"))
+        db.commit()
+        seed = []
+        hz._agregar_semilla_semana(db, ps, "202649", set(), seed)
+        assert len(seed) == 2                                   # solo las dos filas reales
+        assert sum(s["esquejes"] for s in seed) == 78_000
+        # clavado derivado de semana + día (la fecha guardada 2026-12-07 no es de S202649).
+        clavs = sorted(s["clavado"] for s in seed)
+        assert clavs[0] == ob.fecha_desde_semana_dia("S202649", "Lunes")
+        # siembra en la semana de siembra proyectada, no clavado + 21 fijo.
+        for s in seed:
+            y, w, _ = s["siembra"].isocalendar()
+            assert f"{y:04d}{w:02d}" == "202652"
+    finally:
+        db.close()

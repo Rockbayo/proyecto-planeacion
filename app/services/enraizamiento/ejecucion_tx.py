@@ -175,7 +175,7 @@ def cargar_ejecucion_real(semana_enraizamiento: str = None, db: Session = None) 
     con fallback a Ejecucion_Real_Enraizamiento.csv.
     """
     cols_ejec_order = [
-        "Semana_Enraizamiento", "Dia_Clavado", "Fecha_Clavado", "Flor", "Color",
+        "Semana_Enraizamiento", "Dia_Clavado", "Fecha_Clavado", "Fecha_Siembra", "Flor", "Color",
         "Variedad", "Bloque_Destino", "Bandejas_Programadas", "Esquejes_Programados",
         "Bandejas_Reales", "Esquejes_Reales", "Camas_Reales",
         "Cumplimiento_Pct", "Semana_Siembra_Proyectada", "Estado", "Observaciones"
@@ -197,6 +197,7 @@ def cargar_ejecucion_real(semana_enraizamiento: str = None, db: Session = None) 
                         "Semana_Enraizamiento": str(r.semana_enraizamiento),
                         "Dia_Clavado": str(r.dia_clavado or "Lunes"),
                         "Fecha_Clavado": str(r.fecha_clavado or ""),
+                        "Fecha_Siembra": str(getattr(r, "fecha_siembra", "") or ""),
                         "Flor": str(r.flor or ""),
                         "Color": str(r.color or ""),
                         "Variedad": str(r.variedad or ""),
@@ -219,7 +220,7 @@ def cargar_ejecucion_real(semana_enraizamiento: str = None, db: Session = None) 
     except Exception as exc_ej:
         logger.warning(f"Error en cargar_ejecucion_real: {exc_ej}")
     return pd.DataFrame(columns=[
-        "Semana_Enraizamiento", "Dia_Clavado", "Fecha_Clavado", "Flor", "Color",
+        "Semana_Enraizamiento", "Dia_Clavado", "Fecha_Clavado", "Fecha_Siembra", "Flor", "Color",
         "Variedad", "Bloque_Destino", "Bandejas_Programadas", "Esquejes_Programados",
         "Bandejas_Reales", "Esquejes_Reales", "Camas_Reales",
         "Cumplimiento_Pct", "Semana_Siembra_Proyectada", "Estado", "Observaciones"
@@ -295,6 +296,20 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
         else:
             df_copy['Semana_Siembra_Proyectada'] = df_copy['Semana_Siembra_Proyectada'].apply(normalizar_codigo_semana)
 
+        # SOP-LOGIC-07b A4: fecha_clavado nunca vacía en la base. Si el tramo no trajo fecha (semana en
+        # curso / fuera del horizonte), se deriva de la semana de enraizamiento + el día de clavado.
+        from app.services.enraizamiento.ocupacion_banco import fecha_desde_semana_dia as _fsd
+        def _deriv_fc(row):
+            fc = str(row.get('Fecha_Clavado', '') or '').strip()
+            if fc and fc.lower() not in ('nan', 'none', 'nat', '0', '0.0'):
+                return fc[:10]
+            dia = str(row.get('Dia_Clavado', 'Lunes') or 'Lunes')
+            try:
+                return _fsd(f"S{sem}", dia).isoformat()
+            except Exception:
+                return ''
+        df_copy['Fecha_Clavado'] = df_copy.apply(_deriv_fc, axis=1)
+
         # 2. Persistencia Transaccional en SQLite (Fuente Única de Verdad)
         session = db if db is not None else SessionLocal()
         close_sess = db is None
@@ -307,7 +322,8 @@ def guardar_ejecucion_real(df_ejecucion_semana: pd.DataFrame, semana_enraizamien
                 ej_obj = EjecucionEnraizamiento(
                     semana_enraizamiento=str(sem),
                     dia_clavado=str(row.get('Dia_Clavado', 'Lunes')),
-                    fecha_clavado=str(row.get('Fecha_Clavado', '')),
+                    fecha_clavado=str(row.get('Fecha_Clavado', '') or ''),
+                    fecha_siembra=str(row.get('Fecha_Siembra', '') or ''),
                     flor=str(row.get('Flor', '')),
                     color=str(row.get('Color', '')),
                     variedad=str(row.get('Variedad', '')),
@@ -391,14 +407,17 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
         if var_name in reprogramados_previos:
             b_prog = calcular_bandejas_redondeadas(e_prog)
         
-        # Fecha de clavado del TRAMO (del plano 07b); si no hay dato, vacío (NO la fecha de hoy).
-        _fc = str(r.get('Fecha_Clavado', '') or '').strip()
-        if _fc.lower() in ('', 'nan', 'none', '0', '0.0'):
-            _fc = ''
+        # Fechas del TRAMO (del plano 07b); si no hay dato, vacío (NO la fecha de hoy).
+        def _fecha(col):
+            val = str(r.get(col, '') or '').strip()
+            return '' if val.lower() in ('', 'nan', 'none', '0', '0.0') else val
+        _fc = _fecha('Fecha_Clavado')
+        _fs = _fecha('Fecha_Siembra')
         rows.append({
             "Semana_Enraizamiento": sem_e,
             "Dia_Clavado": str(r.get('Dia_Clavado') or r.get('Dia_Programado', 'Lunes')),
             "Fecha_Clavado": _fc,
+            "Fecha_Siembra": _fs,
             "Flor": str(r.get('Flor', 'Standard')),
             "Color": str(r.get('Color', 'Mix')),
             "Variedad": var_name,

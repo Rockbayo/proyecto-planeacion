@@ -148,27 +148,39 @@ def _sincronizar_ejecucion_desde_plano(df_ejec: pd.DataFrame, plano: dict, cap_c
     def _ns(x):
         return normalizar_codigo_semana(str(x or "").strip())
 
-    # Mapas por partida, con llave cada vez más fina para no fundir partidas de la misma variedad:
-    # (variedad+siembra+dia+bloque) -> (variedad+siembra) -> (variedad). Las dos primeras SUMAN
-    # (una misma llave puede repetirse si hay varias filas idénticas); la de variedad sola NO se usa
-    # para sobrescribir (solo como respaldo informativo), porque funde sublotes distintos.
-    # Un lote cancelado o en revisión por falta de cama tiene Esquejes=0 en el plano y NO debe
-    # arrastrar el programado anterior: por eso 0 también es un valor válido del mapa.
-    map_full, map_vs = {}, {}
+    def _nf(x):
+        # Fecha normalizada 'YYYY-MM-DD' o '' (no funde por nan/none/0).
+        val = str(x or "").strip()
+        return "" if val.lower() in ("", "nan", "none", "nat", "0", "0.0") else val[:10]
+
+    # SOP-LOGIC-07b A4: la llave PRIMARIA es por TRAMO (variedad + fecha_clavado + fecha_siembra + bloque),
+    # para NO fundir dos clavados del mismo día de la semana en fechas distintas (p.ej. dos martes), ni dos
+    # tramos del mismo día con siembra distinta. Solo cuando una fila no tiene fechas (semana en curso o
+    # datos antiguos) se cae a la llave por nombre de día (variedad + siembra + dia + bloque) y luego a
+    # (variedad + siembra). Un lote cancelado trae Esquejes=0: 0 también es un valor válido del mapa.
+    map_tramo, map_full, map_vs = {}, {}, {}
     for r in det_rows:
         v = _nv(r.get("Variedad"))
         s = _ns(r.get("Semana_Siembra"))
-        dia = str(r.get("Dia_Programado") or r.get("Dia_Clavado") or "").strip().lower()
+        fc = _nf(r.get("Fecha_Clavado"))
+        fs = _nf(r.get("Fecha_Siembra"))
+        dia = str(r.get("Dia_Clavado") or r.get("Dia_Programado") or "").strip().lower()
         blq = str(r.get("Bloque_Destino") or "").strip().lower()
         esq = int(round(float(r.get("Esquejes") or 0)))
+        if fc and fs:
+            map_tramo[(v, fc, fs, blq)] = map_tramo.get((v, fc, fs, blq), 0) + esq
         map_full[(v, s, dia, blq)] = map_full.get((v, s, dia, blq), 0) + esq
         map_vs[(v, s)] = map_vs.get((v, s), 0) + esq
 
     def _resolver(r):
         v = _nv(r.get("Variedad"))
         s = _ns(r.get("Semana_Siembra_Proyectada") or r.get("Semana_Siembra"))
+        fc = _nf(r.get("Fecha_Clavado"))
+        fs = _nf(r.get("Fecha_Siembra"))
         dia = str(r.get("Dia_Clavado") or r.get("Dia_Programado") or "").strip().lower()
         blq = str(r.get("Bloque_Destino") or "").strip().lower()
+        if fc and fs and (v, fc, fs, blq) in map_tramo:
+            return map_tramo[(v, fc, fs, blq)]
         if (v, s, dia, blq) in map_full:
             return map_full[(v, s, dia, blq)]
         if (v, s) in map_vs:
