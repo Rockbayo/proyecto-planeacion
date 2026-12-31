@@ -528,7 +528,15 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None, excluir
     except Exception:
         _eventos_cap = []
 
+    # PERF-ENR-01: es función PURA de sem_int_val (cierra sobre bases y eventos fijos del cálculo) pero se
+    # llama cientos de miles de veces para ~52 semanas distintas. Se memoiza por semana; el resultado solo
+    # se lee (tupla), nunca se muta. Mismos valores, una sola evaluación por semana.
+    _cap_ef_memo: dict = {}
+
     def _capacidad_efectiva_semana(sem_int_val: int) -> tuple:
+        _c = _cap_ef_memo.get(sem_int_val)
+        if _c is not None:
+            return _c
         if sem_int_val < _s_corte or abs(_s_cam_act - _s_cam_red) < 0.5:
             cam_w = _s_cam_act
             area_w = _s_area_act
@@ -550,7 +558,9 @@ def calcular_ocupacion_semanal_52w(db: Session, start_date: date = None, excluir
         area_w = max(1.0, area_w)
         if n_ev > 0:
             base_lbl = f"{base_lbl} + {n_ev} ev."
-        return area_w, cam_w, f"{base_lbl} ({int(round(area_w)):,} m² - {int(round(cam_w)):,} camas)"
+        res = (area_w, cam_w, f"{base_lbl} ({int(round(area_w)):,} m² - {int(round(cam_w)):,} camas)")
+        _cap_ef_memo[sem_int_val] = res
+        return res
 
     def _dias_prep_flor(flor_nombre) -> int:
         esp = _especies_cfg.get(str(flor_nombre)) if flor_nombre else None

@@ -20,6 +20,7 @@ Arquitectura Desacoplada:
 
 import logging
 import math
+from functools import lru_cache
 from datetime import date, timedelta
 from typing import Dict, Any, List, Optional, Tuple
 
@@ -150,19 +151,11 @@ def obtener_duracion_corte_real(v_dyn: Dict[str, Any], var_obj: Any = None) -> i
     return 10
 
 
-def semanas_ocupadas_por_ciclo(
-    fecha_siembra: date,
-    dia_inicio: int,
-    duracion_corte: int,
-    dias_prep: int = DIAS_PREPARACION_CAMA
-) -> List[str]:
-    """
-    Calcula las semanas ISO ('YYYYWW') en que una cama permanece bloqueada según el ciclo
-    real específico de cada variedad:
-    desde fecha_siembra hasta (fecha_siembra + dia_inicio + duracion_corte_real + dias_prep).
-    """
-    if not fecha_siembra:
-        return []
+@lru_cache(maxsize=8192)
+def _semanas_ocupadas_cached(fecha_siembra: date, dia_inicio: int, duracion_corte: int,
+                            dias_prep: int) -> tuple:
+    """Núcleo PURO y memoizado de semanas_ocupadas_por_ciclo (PERF-ENR-01): mismas entradas -> mismas
+    semanas. Devuelve una tupla (inmutable) para poder cachearla sin riesgo de que un llamador la mute."""
     total_dias = max(1, int(dia_inicio) + int(duracion_corte) + int(dias_prep))
     n_semanas = max(1, math.ceil(total_dias / 7.0))
 
@@ -181,8 +174,24 @@ def semanas_ocupadas_por_ciclo(
     s_fin = f"{fin_y}{fin_w:02d}"
     if s_fin not in seen:
         sems.append(s_fin)
+    return tuple(sems)
 
-    return sems
+
+def semanas_ocupadas_por_ciclo(
+    fecha_siembra: date,
+    dia_inicio: int,
+    duracion_corte: int,
+    dias_prep: int = DIAS_PREPARACION_CAMA
+) -> List[str]:
+    """
+    Calcula las semanas ISO ('YYYYWW') en que una cama permanece bloqueada según el ciclo
+    real específico de cada variedad:
+    desde fecha_siembra hasta (fecha_siembra + dia_inicio + duracion_corte_real + dias_prep).
+    """
+    if not fecha_siembra:
+        return []
+    # Lista NUEVA por llamada (los llamadores pueden mutarla); el cálculo pesado se memoiza.
+    return list(_semanas_ocupadas_cached(fecha_siembra, int(dia_inicio), int(duracion_corte), int(dias_prep)))
 
 
 def calcular_indice_cumplimiento_siembra(db: Session) -> Dict[str, float]:
