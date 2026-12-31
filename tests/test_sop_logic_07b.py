@@ -276,14 +276,15 @@ def test_horizonte_core_evita_semilla_solo_por_maximo():
 
 
 def test_horizonte_core_conserva_dia_sin_capacidad():
-    # Sin capacidad configurada, no hay razón para mover: conserva el día del plano (preferido).
-    c1, s1 = date(2027, 1, 4), date(2027, 1, 25)
-    c2, s2 = date(2027, 2, 1), date(2027, 2, 22)
+    # Sin capacidad y sin beneficio de pico (pares de la MISMA semana de siembra, como los reales),
+    # no hay razón para mover ni partir: conserva el día del plano (preferido) de una sola vez.
+    s = date(2027, 1, 25)                 # lunes de siembra (misma semana para ambos pares)
+    c1 = date(2027, 1, 4)                 # banco 21 d (día del plano)
+    c2 = date(2027, 1, 5)                 # banco 20 d
     libres = [{"clave": ("202701", "202704", "vara"), "esquejes": 15_600,
-               "pares": [(c1, s1), (c2, s2)], "preferido": c2, "partible": True}]
+               "pares": [(c1, s), (c2, s)], "preferido": c1, "partible": True}]
     out = hz.nivelar_horizonte_core(libres, tope_clavado_dia=100_000)
-    # con preferido = c2 (día del plano), se queda en c2 aunque c1 sea más temprano
-    assert out["tramos"][("202701", "202704", "vara")] == [{"clavado": c2, "siembra": s2, "esquejes": 15_600}]
+    assert out["tramos"][("202701", "202704", "vara")] == [{"clavado": c1, "siembra": s, "esquejes": 15_600}]
 
 
 def test_horizonte_core_separa_exceso_semilla_de_futuro():

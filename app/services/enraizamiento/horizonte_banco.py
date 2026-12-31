@@ -26,10 +26,243 @@ from app.services.enraizamiento import ocupacion_banco as ob
 from app.services.enraizamiento import nivelado_banco as nb
 
 SEMANAS_ENRAIZAMIENTO = 3
-HORIZONTE_SEMANAS_DEF = 16          # ventana de nivelado hacia adelante desde la última ejecutada
+HORIZONTE_SEMANAS_DEF = 12          # ventana de nivelado hacia adelante (Auditoría: 12 sem por tiempo)
 _LOOKBACK_SEED_SEMANAS = 4          # banco máx 25 d ≈ 4 semanas: comprometidos que aún ocupan el banco
+CAMA_ESQUEJES = nb.CAMA_ESQUEJES    # unidad entera de partición (esquejes por cama estándar)
+
+# Pesos del objetivo lexicográfico del MILP, en el orden que pidió Auditoría:
+# 1) exceso sobre el tope de clavado/siembra, 2) exceso sobre la capacidad normal del banco,
+# 3) pico del banco, 4) cercanía al día del plano y a los 21 días de banco.
+_W_TOPE = 1e7
+_W_NORMAL = 1e3
+_W_PICO = 1.0
+_W_CERCANIA = 1e-3
+_MILP_TIME_LIMIT = 6.0              # s; límite duro del solver (meta global 8 s en frío)
+_MILP_REL_GAP = 1e-3
 
 _CACHE_HORIZONTE: dict = {}
+
+
+# --------------------------------------------------------------------------------------------------
+# SOLVER (scipy / HiGHS): un solo camino. Camas enteras (milp), límite de tiempo y desempate fijo.
+# --------------------------------------------------------------------------------------------------
+def _par_conserva(p: dict):
+    """Par (clavado, siembra) que conserva el día del plano: el preferido si está entre los viables,
+    si no el de banco más cercano a 21 d. Desempate fijo por fecha. None si la partida no tiene pares."""
+    pares = [tuple(par) for par in (p.get("pares") or []) if par]
+    if not pares:
+        return None
+    pref = p.get("preferido")
+    cand = [par for par in pares if pref is not None and par[0] == pref] or pares
+    return min(cand, key=lambda cs: (abs((cs[1] - cs[0]).days - ob.DIAS_PERMANENCIA_BANCO), cs[0], cs[1]))
+
+
+def _asignaciones_conserva(partidas: list) -> list:
+    """Fallback SIN segunda heurística: cada partida en el día de su plano (par que conserva el día),
+    con todos sus esquejes. Se usa solo si el cálculo del banco no está disponible o no da solución."""
+    out = []
+    for p in partidas:
+        par = _par_conserva(p)
+        esq = int(p.get("esquejes", 0) or 0)
+        out.append([(par[0], par[1], esq)] if (par is not None and esq > 0) else [])
+    return out
+
+
+def resolver_banco_scipy(
+    partidas: list,
+    seed_clav: Optional[dict] = None,
+    seed_siem: Optional[dict] = None,
+    seed_occ: Optional[dict] = None,
+    cap_schedule: Optional[list] = None,
+    tope_clavado_dia: int = nb.TOPE_MOVIMIENTO_DIARIO_DEF,
+    cama: int = CAMA_ESQUEJES,
+    time_limit: float = _MILP_TIME_LIMIT,
+) -> tuple:
+    """Reparte las camas de cada partida entre sus pares (clavado, siembra) viables con scipy (HiGHS).
+
+    Variables enteras = camas por (partida, par). Restricción de demanda por partida. Objetivo
+    lexicográfico (pesos): exceso sobre el tope de clavado y de siembra por día (incluida la semilla),
+    exceso sobre la capacidad NORMAL del banco por día, pico del banco y, al final, cercanía al día del
+    plano y a los 21 días. El tope y la capacidad son blandos (penalizados) para no volver inviable el
+    cálculo; los avisos rojos/amarillos salen aparte contra la capacidad configurada.
+
+    Devuelve (asignaciones, estado): asignaciones = lista por partida de tramos (clavado, siembra, esquejes).
+    estado = "optimo" | "tiempo" (límite de tiempo, solución factible) | "conserva" (sin solución: se
+    conservan los días del plano, SIN segunda heurística).
+    """
+    seed_clav = seed_clav or {}
+    seed_siem = seed_siem or {}
+    seed_occ = seed_occ or {}
+
+    con_fecha = [p for p in partidas if (p.get("pares") and int(p.get("esquejes", 0) or 0) > 0)]
+    if not con_fecha:
+        return _asignaciones_conserva(partidas), "optimo"
+
+    try:
+        import numpy as np
+        from scipy.optimize import milp, Bounds, LinearConstraint
+        from scipy.sparse import lil_matrix
+    except Exception:
+        # scipy no disponible: un solo camino -> conservar los días del plano y avisar.
+        return _asignaciones_conserva(partidas), "conserva"
+
+    cama = float(cama) or 5200.0
+    tope_camas = float(tope_clavado_dia) / cama
+
+    # Camas enteras por partida (mínimo 1 para no perder una partida pequeña).
+    camas_n = [max(1, int(round(int(p["esquejes"]) / cama))) for p in con_fecha]
+
+    # Variables x por (partida, par), ordenadas de forma determinista.
+    vx = []          # (n_part, clavado, siembra)
+    gi = []          # partida de cada variable
+    for n, p in enumerate(con_fecha):
+        pares = sorted({(c, s) for (c, s) in ((tuple(par)[0], tuple(par)[1]) for par in p["pares"])})
+        pref = p.get("preferido")
+        for (c, s) in pares:
+            vx.append((n, c, s))
+            gi.append(n)
+    nx = len(vx)
+
+    # Universo de días (ocupación/clavado/siembra de variables + semilla).
+    dias = set()
+    for (_, c, s) in vx:
+        d = c
+        while d < s:
+            dias.add(d); d += timedelta(days=1)
+        dias.add(c); dias.add(s)
+    for d in list(seed_clav) + list(seed_siem) + list(seed_occ):
+        dias.add(d)
+    dias = sorted(dias)
+    nd = len(dias)
+    idx = {d: i for i, d in enumerate(dias)}
+
+    # Vector de variables: [x(nx)] [U:tope clavado(nd)] [S:tope siembra(nd)] [Wn:sobre normal(nd)] [P:pico(1)]
+    oU, oS, oW, oP = nx, nx + nd, nx + 2 * nd, nx + 3 * nd
+    ntot = nx + 3 * nd + 1
+
+    seed_occ_c = {idx[d]: v / cama for d, v in seed_occ.items()}
+    seed_clav_c = {idx[d]: v / cama for d, v in seed_clav.items()}
+    seed_siem_c = {idx[d]: v / cama for d, v in seed_siem.items()}
+
+    def _cap_norm(d):
+        y, w, _ = d.isocalendar()
+        cap = nb.capacidad_vigente(cap_schedule, f"S{y:04d}{w:02d}")
+        return (cap or {}).get("normal") if cap else None
+
+    # Filas de desigualdad: pico, sobre-tope clavado, sobre-tope siembra, sobre-normal (solo donde hay normal).
+    filas, b = [], []
+    # activos por día (ocupación) y por clavado/siembra para armar columnas.
+    activos = [[] for _ in range(nd)]
+    clav_en = [[] for _ in range(nd)]
+    siem_en = [[] for _ in range(nd)]
+    for j, (_, c, s) in enumerate(vx):
+        clav_en[idx[c]].append(j)
+        siem_en[idx[s]].append(j)
+        d = c
+        while d < s:
+            activos[idx[d]].append(j); d += timedelta(days=1)
+
+    A = lil_matrix((4 * nd, ntot))
+    row = 0
+    rows_norm = []
+    for i, d in enumerate(dias):
+        # pico: sum activos - P <= -seed_occ
+        for j in activos[i]:
+            A[row, j] = 1.0
+        A[row, oP] = -1.0
+        b.append(-seed_occ_c.get(i, 0.0)); row += 1
+        # sobre-tope clavado: sum clav - U_i <= tope - seed_clav
+        for j in clav_en[i]:
+            A[row, j] = 1.0
+        A[row, oU + i] = -1.0
+        b.append(tope_camas - seed_clav_c.get(i, 0.0)); row += 1
+        # sobre-tope siembra: sum siem - S_i <= tope - seed_siem
+        for j in siem_en[i]:
+            A[row, j] = 1.0
+        A[row, oS + i] = -1.0
+        b.append(tope_camas - seed_siem_c.get(i, 0.0)); row += 1
+        # sobre-normal (solo si hay capacidad normal esa semana): sum activos - Wn_i <= normal - seed_occ
+        nrm = _cap_norm(d)
+        if nrm is not None:
+            for j in activos[i]:
+                A[row, j] = 1.0
+            A[row, oW + i] = -1.0
+            b.append(float(nrm) / cama - seed_occ_c.get(i, 0.0)); row += 1
+            rows_norm.append(i)
+    A = A[:row].tocsr()
+    b = np.array(b[:row])
+
+    # Igualdad de demanda por partida.
+    E = lil_matrix((len(con_fecha), ntot))
+    for j, n in enumerate(gi):
+        E[n, j] = 1.0
+    E = E.tocsr()
+    beq = np.array([float(c) for c in camas_n])
+
+    # Objetivo.
+    cost = np.zeros(ntot)
+    for j, (n, c, s) in enumerate(vx):
+        pref = con_fecha[n].get("preferido")
+        dist21 = abs((s - c).days - ob.DIAS_PERMANENCIA_BANCO)
+        dpref = abs((c - pref).days) if pref is not None else 0
+        cost[j] = _W_CERCANIA * (dist21 + dpref)
+    cost[oU:oU + nd] = _W_TOPE
+    cost[oS:oS + nd] = _W_TOPE
+    cost[oW:oW + nd] = _W_NORMAL
+    cost[oP] = _W_PICO
+
+    # Enteras solo las camas; auxiliares continuas. Cotas >= 0 (x acotada por su demanda).
+    integ = np.zeros(ntot); integ[:nx] = 1
+    lb = np.zeros(ntot)
+    ub = np.full(ntot, np.inf)
+    for j, n in enumerate(gi):
+        ub[j] = float(camas_n[n])
+
+    cons = [LinearConstraint(A, -np.inf, b), LinearConstraint(E, beq, beq)]
+    try:
+        res = milp(c=cost, constraints=cons, integrality=integ, bounds=Bounds(lb, ub),
+                   options={"time_limit": float(time_limit), "mip_rel_gap": _MILP_REL_GAP,
+                            "presolve": True, "disp": False})
+    except Exception:
+        return _asignaciones_conserva(partidas), "conserva"
+
+    if res is None or res.x is None:
+        return _asignaciones_conserva(partidas), "conserva"
+    estado = "optimo" if res.status == 0 else "tiempo"
+
+    # Reconstruir tramos: camas por par -> esquejes repartidos de forma que sumen EXACTO el esq de la partida.
+    camas_por_part = [[] for _ in range(len(con_fecha))]
+    for j, (n, c, s) in enumerate(vx):
+        k = int(round(res.x[j]))
+        if k > 0:
+            camas_por_part[n].append((c, s, k))
+
+    asg_con = []
+    for n, p in enumerate(con_fecha):
+        esq_total = int(p["esquejes"])
+        tramos_n = sorted(camas_por_part[n], key=lambda t: (t[0], t[1]))
+        tot_camas = sum(k for _, _, k in tramos_n)
+        if tot_camas <= 0:
+            par = _par_conserva(p)
+            asg_con.append([(par[0], par[1], esq_total)] if par is not None else [])
+            continue
+        tramos, rep = [], 0
+        for i, (c, s, k) in enumerate(tramos_n):
+            esq_t = esq_total - rep if i == len(tramos_n) - 1 else int(round(esq_total * (k / tot_camas)))
+            rep += esq_t
+            if esq_t > 0:
+                tramos.append((c, s, esq_t))
+        asg_con.append(tramos)
+
+    # Reensamblar en el orden original de `partidas` (las sin fecha quedan vacías aquí; el core las reporta).
+    it = iter(asg_con)
+    salida = []
+    for p in partidas:
+        if p.get("pares") and int(p.get("esquejes", 0) or 0) > 0:
+            salida.append(next(it))
+        else:
+            salida.append([])
+    return salida, estado
 
 
 # --------------------------------------------------------------------------------------------------
@@ -69,31 +302,47 @@ def nivelar_horizonte_core(
         seed_clav[s["clavado"]] = seed_clav.get(s["clavado"], 0) + e
         seed_siem[s["siembra"]] = seed_siem.get(s["siembra"], 0) + e
 
-    # Partidas con fecha viable van al nivelador; las sin fecha se reportan aparte (no se descartan).
+    # Partidas sin fecha viable: se reportan aparte (no se descartan).
     sin_fecha = [p for p in partidas_libres if not p.get("pares")]
-    con_fecha = [p for p in partidas_libres if p.get("pares")]
 
-    partidas_nb = [
-        {"esquejes": int(p["esquejes"] or 0), "pares": list(p["pares"]),
-         "partible": bool(p.get("partible", True)), "preferido": p.get("preferido")}
-        for p in con_fecha
-    ]
-    r = nb.nivelar_clavado(
-        partidas_nb,
-        cap_schedule=cap_schedule,
-        tope_clavado_dia=tope_clavado_dia,
-        seed_occ=seed_occ,
+    # SOLVER scipy (HiGHS): un solo camino. Reparte las camas de cada partida entre sus pares viables.
+    asignaciones, estado_solver = resolver_banco_scipy(
+        partidas_libres,
         seed_clav=seed_clav,
         seed_siem=seed_siem,
-        prioridad=prioridad,
+        seed_occ=seed_occ,
+        cap_schedule=cap_schedule,
+        tope_clavado_dia=tope_clavado_dia,
     )
 
-    # Mapear tramos de vuelta a su clave (semana_siembra, variedad).
+    # Mapear tramos de vuelta a su clave (semana_enraiz, semana_siembra, variedad) y cargas/ocupación.
     tramos: dict = {}
-    for p, asg in zip(con_fecha, r["asignaciones"]):
+    intervalos = list(seed_intervalos)
+    for p, asg in zip(partidas_libres, asignaciones):
+        if not asg:
+            continue
         tramos[p["clave"]] = [
             {"clavado": c, "siembra": s, "esquejes": int(e)} for (c, s, e) in asg if int(e) > 0
         ]
+        for (c, s, e) in asg:
+            if int(e) > 0:
+                intervalos.append({"clavado": c, "siembra": s, "esquejes": int(e)})
+
+    clavado_por_dia, siembra_por_dia = nb.cargas_clavado_siembra(asignaciones)
+    for d, e in seed_clav.items():
+        clavado_por_dia[d] = clavado_por_dia.get(d, 0) + int(e)
+    for d, e in seed_siem.items():
+        siembra_por_dia[d] = siembra_por_dia.get(d, 0) + int(e)
+    clavado_por_dia = dict(sorted(clavado_por_dia.items()))
+    siembra_por_dia = dict(sorted(siembra_por_dia.items()))
+
+    ocupacion = ob.ocupacion_diaria(intervalos)
+    carga_maxima = ob.carga_maxima_diaria(ocupacion)
+    picos = ob.pico_por_semana(ocupacion)
+    avisos = nb.avisos_banco(ocupacion, cap_schedule)
+    r = {"asignaciones": asignaciones, "ocupacion": ocupacion, "picos": picos,
+         "carga_maxima": carga_maxima, "avisos": avisos,
+         "clavado_por_dia": clavado_por_dia, "siembra_por_dia": siembra_por_dia}
 
     # --- Reporte: días sobre el tope, separando semilla (no decidible) de futuro (decidible). ---
     def _es_seed_dia(d: date) -> bool:
@@ -118,6 +367,7 @@ def nivelar_horizonte_core(
         "dias_sobre_tope_semilla": sobre_tope_seed,     # no decidibles (clavado ya mostrado/ejecutado)
         "dias_sobre_tope_futuro": sobre_tope_futuro,    # decidibles por el nivelado
         "avisos_banco": r["avisos"],                    # amarillo/rojo contra capacidad (si hay)
+        "estado_solver": estado_solver,                 # optimo | tiempo | conserva (sin cálculo)
     }
 
     return {

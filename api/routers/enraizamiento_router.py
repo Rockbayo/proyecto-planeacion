@@ -485,6 +485,11 @@ def get_enraizamiento_plano(
             "cumplimiento_status": cumpl_status,
         },
         "plano_detallado": df_det,
+        # SOP-LOGIC-07b: reporte del nivelado de banco del horizonte (frío/banco, días sobre tope,
+        # esquejes sin fecha, avisos de capacidad y estado del cálculo). Las columnas por tramo
+        # (Fecha_Clavado, Fecha_Siembra, Dias_Frio, Dias_Banco, Dia_Clavado, Motivo_Fecha) viajan en
+        # plano_detallado. El frontend las muestra; no deduce fechas por su cuenta.
+        "reporte_banco_07b": plano.get("reporte_banco_07b") if isinstance(plano, dict) else None,
         "resumen_diario": plano.get("df_resumen_diario", []),
         "inventario": df_inv,
         "ejecucion": df_ejec,

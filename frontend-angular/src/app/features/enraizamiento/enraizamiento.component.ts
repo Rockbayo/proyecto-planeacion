@@ -281,10 +281,20 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                 <div class="sop-alert-bar">
                   Modo Borrador: fija o imprime el Plano Operativo para congelar los valores programados y habilitar la captura de ejecución real.
                 </div>
+                @if (reporteBanco(); as rb) {
+                  <div class="sop-alert-bar" [class.warn]="(rb.dias_sobre_tope_futuro?.length || 0) > 0 || (rb.esquejes_sin_fecha || 0) > 0">
+                    <strong>Banco (horizonte):</strong>
+                    tope {{ fmtInt(rb.tope_clavado_dia) }} esquejes/día ·
+                    días sobre tope por decidir: {{ rb.dias_sobre_tope_futuro?.length || 0 }} ·
+                    esquejes sin fecha viable: {{ fmtInt(rb.esquejes_sin_fecha) }}
+                    @if ((rb.avisos_banco?.length || 0) > 0) { · avisos de capacidad: {{ rb.avisos_banco.length }} }
+                    @if (rb.estado_solver === 'conserva') { · <em>cálculo no disponible: se conservan los días del plano</em> }
+                  </div>
+                }
                 <div class="apex-table-wrap scroll-body">
                   <table class="apex-table compact-tbl">
                     <thead>
-                      <tr><th>Flor</th><th>Color</th><th>Variedad</th><th>Bloque</th><th>Día</th><th class="sem-col">Siembra</th><th class="sem-col">Cosecha</th><th class="num">Esquejes</th><th class="num">Bandejas</th><th class="num">Camas</th><th class="num">Tallos Esp.</th><th>Decisión S&amp;OP</th><th>Verificación</th></tr>
+                      <tr><th>Flor</th><th>Color</th><th>Variedad</th><th>Bloque</th><th>Día</th><th class="sem-col">Siembra</th><th class="sem-col">Cosecha</th><th class="sem-col">F. Clavado</th><th class="num">Frío</th><th class="num">Banco</th><th class="num">Esquejes</th><th class="num">Bandejas</th><th class="num">Camas</th><th class="num">Tallos Esp.</th><th>Decisión S&amp;OP</th><th>Verificación</th></tr>
                     </thead>
                     <tbody>
                       @for (p of planoDetallado(); track $index) {
@@ -293,9 +303,12 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                           <td>{{ p['Color'] }}</td>
                           <td><strong>{{ p['Variedad'] }}</strong></td>
                           <td>{{ p['Bloque_Destino'] }}</td>
-                          <td>{{ p['Dia_Programado'] || p['Dia_Tentativo'] }}</td>
+                          <td>{{ p['Dia_Clavado'] || p['Dia_Programado'] || p['Dia_Tentativo'] }}</td>
                           <td class="sem-col">{{ p['Semana_Siembra'] ? 'S' + fmtSem(p['Semana_Siembra']) : '-' }}</td>
                           <td class="sem-col">{{ p['Semana_Cosecha'] ? 'S' + fmtSem(p['Semana_Cosecha']) : '-' }}</td>
+                          <td class="sem-col" [title]="p['Motivo_Fecha'] || ''">{{ p['Fecha_Clavado'] || '—' }}</td>
+                          <td class="num">{{ p['Dias_Frio'] != null ? p['Dias_Frio'] : '—' }}</td>
+                          <td class="num">{{ p['Dias_Banco'] != null ? p['Dias_Banco'] : '—' }}</td>
                           <td class="num">{{ fmtInt(p['Esquejes']) }}</td>
                           <td class="num">{{ fmtInt(p['Bandejas_112']) }}</td>
                           <td class="num">{{ fmtInt(p['Camas_Campo']) }}</td>
@@ -307,7 +320,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                     </tbody>
                     <tfoot>
                       <tr class="u-tot-row">
-                        <td colspan="7"><strong>Total ({{ planoDetallado().length }} partidas · {{ contarVariedades(planoDetallado()) }} variedades)</strong></td>
+                        <td colspan="10"><strong>Total ({{ planoDetallado().length }} partidas · {{ contarVariedades(planoDetallado()) }} variedades)</strong></td>
                         <td class="num">{{ fmtInt(planoTotales().esq) }}</td>
                         <td class="num">{{ fmtInt(planoTotales().band) }}</td>
                         <td class="num">{{ fmtInt(planoTotales().camas) }}</td>
@@ -707,6 +720,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
       border: 1px solid color-mix(in srgb, var(--tp-series-secondary) 35%, transparent);
       color: var(--text-primary);
       &.err { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-fg); }
+      &.warn { background: var(--warning-bg, #fff7ed); border-color: var(--warning-border, #fdba74); color: var(--warning-fg, #9a3412); }
     }
     .apex-btn.primary { background: var(--apex-primary); color: #fff; border-color: var(--apex-primary); }
     .pdf-modal-backdrop {
@@ -941,6 +955,9 @@ export class EnraizamientoComponent implements OnInit {
   });
 
   readonly planoDetallado = computed(() => this.planoData()?.plano_detallado || []);
+  // SOP-LOGIC-07b: resumen del nivelado de banco del horizonte (tope/día, días sobre tope por decidir,
+  // esquejes sin fecha viable, avisos de capacidad, estado del cálculo). La API lo rotula; no se deduce aquí.
+  readonly reporteBanco = computed<any>(() => this.planoData()?.reporte_banco_07b || null);
 
   readonly siembraRows = computed(() => this.trasplanteData()?.plano_siembra || []);
 
