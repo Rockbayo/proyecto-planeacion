@@ -13,10 +13,15 @@ from app.services.enraizamiento.helpers import (
 )
 
 
-def calcular_mano_obra_enraizamiento(esquejes_por_dia: dict, config_cuadrilla: dict = None) -> dict:
+def calcular_mano_obra_enraizamiento(esquejes_por_dia: dict, config_cuadrilla: dict = None,
+                                     bandejas_por_dia: dict = None) -> dict:
     """
     Calcula las horas-hombre y operarios requeridos por día y por semana,
     según la composición de la cuadrilla y sus rendimientos estándar.
+
+    bandejas_por_dia (opcional): bandejas ya sumadas POR FILA para cada día (criterio único del plano). Si
+    se pasa, se usan tal cual y el total semanal es su suma; si no, se redondea a partir de los esquejes del
+    día (compatibilidad), lo que puede diferir por unidades del total por fila.
     """
     if not config_cuadrilla:
         config_cuadrilla = {
@@ -47,15 +52,18 @@ def calcular_mano_obra_enraizamiento(esquejes_por_dia: dict, config_cuadrilla: d
     horas_requeridas_por_dia = {}
     operarios_requeridos_por_dia = {}
     balance_operarios_por_dia = {}
-    bandejas_por_dia = {}
     estados_por_dia = {}
 
     dias = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
 
+    # Captura las bandejas por fila recibidas ANTES de reutilizar el nombre para la salida por día.
+    bandejas_in = bandejas_por_dia or {}
+    bandejas_por_dia = {}
     for d in dias:
         esq_d = esquejes_por_dia.get(d, 0)
         h_jornada = HORAS_JORNADA.get(d, 7.5)
-        bandejas_por_dia[d] = calcular_bandejas_redondeadas(esq_d)
+        # Criterio único: si llegan las bandejas ya sumadas por fila, se usan; si no, se redondean del día.
+        bandejas_por_dia[d] = int(bandejas_in[d]) if d in bandejas_in else calcular_bandejas_redondeadas(esq_d)
 
         h_req = round(esq_d / rendimiento_ponderado, 2) if rendimiento_ponderado > 0 else 0.0
         horas_requeridas_por_dia[d] = h_req

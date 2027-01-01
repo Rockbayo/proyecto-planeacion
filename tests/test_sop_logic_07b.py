@@ -648,3 +648,99 @@ def test_pdf_formato_fecha_corta():
     assert _fmt_fecha_corta("2027-02-01") == "01-feb"
     assert _fmt_fecha_corta("") == ""
     assert _fmt_fecha_corta("no-fecha") == ""
+
+
+# -------------------- SOP-LOGIC-07b B5: reparto por tramos SIN duplicar columnas aditivas --------------------
+def _lote_demo_b5():
+    # Los valores son FIJOS (no se recalculan con ninguna fórmula del código): la prueba compara contra ellos.
+    return {
+        "Variedad": "TestVar", "Flor": "Pompon", "Color": "Amarillo",
+        "Semana_Enraizamiento": "202701", "Semana_Siembra": "202704", "Semana_Cosecha": "202716",
+        "Esquejes": 100000, "Capacidad_Cama_Bloque": 5200,
+        "Camas_Campo": round(100000 / 5200, 1), "Bandejas_112": 893, "Esquejes_Bandejas": 893 * 112,
+        "Tallos_Esperados": 82000, "Tallos_Rescatados_Deficit": 1500, "Tallos_Descongestionados": 0,
+        "Esquejes_Cancelados_SOP": 3000, "Esquejes_Pendiente_Cama_SOP": 0,
+        "Esquejes_Pedido": 105000, "Esquejes_Meta_Plan": 98000, "Esquejes_Plan_Real": 97000,
+        "Tallos_Plan_Meta": 80000, "Camas_Meta_Plan": 18.8, "Diferencia_Esquejes_Plan": 2000,
+    }
+
+
+def _tramos_demo_b5(clave):
+    return {clave: [
+        {"clavado": date(2027, 1, 4), "siembra": date(2027, 1, 25), "esquejes": 33333},
+        {"clavado": date(2027, 1, 5), "siembra": date(2027, 1, 26), "esquejes": 33333},
+        {"clavado": date(2027, 1, 6), "siembra": date(2027, 1, 27), "esquejes": 33334},
+    ]}
+
+
+def _clave_demo_b5():
+    return (hz.ps_norm_week("202701"), hz.ps_norm_week("202704"), "testvar")
+
+
+def test_reparto_tramos_suma_exacta_aditivas():
+    # Un lote partido en 3 tramos con redondeo NO exacto: la suma de las filas = el valor del lote.
+    lote = _lote_demo_b5()
+    con, sin = hz.expandir_lotes_con_tramos([lote], _tramos_demo_b5(_clave_demo_b5()))
+    assert len(con) == 3 and not sin
+    assert [r["Esquejes"] for r in con] == [33333, 33333, 33334]   # última fila = resto
+    assert sum(r["Esquejes"] for r in con) == 100000
+    # Tallos esperados: valor FIJO (82000), NO recalculado con esquejes*aprovechamiento.
+    assert sum(r["Tallos_Esperados"] for r in con) == 82000
+    # Toda columna aditiva por fila suma exactamente lo del lote.
+    for col in hz.COLS_ADITIVAS:
+        assert sum(int(r.get(col, 0)) for r in con) == int(lote[col]), col
+
+
+def test_reparto_tramos_plan_no_se_fracciona():
+    # Plan/meta/pedido de nivel variedad+semana: íntegras en la 1.ª fila, 0 en el resto; total sin cambio.
+    lote = _lote_demo_b5()
+    con, _ = hz.expandir_lotes_con_tramos([lote], _tramos_demo_b5(_clave_demo_b5()))
+    for col in hz.COLS_PLAN_NO_REPARTIR:
+        assert con[0][col] == lote[col], col
+        assert all(r[col] == 0 for r in con[1:]), col
+        assert sum(r[col] for r in con) == lote[col], col
+
+
+def test_reparto_un_solo_tramo_conserva_valores():
+    # Un solo tramo: no se parte; conserva todas las columnas (la firma del plano no cambia).
+    lote = _lote_demo_b5()
+    tr = {_clave_demo_b5(): [{"clavado": date(2027, 1, 4), "siembra": date(2027, 1, 25), "esquejes": 100000}]}
+    con, _ = hz.expandir_lotes_con_tramos([lote], tr)
+    assert len(con) == 1
+    r = con[0]
+    assert r["Es_Tramo_Partido"] is False
+    for col in list(hz.COLS_ADITIVAS) + list(hz.COLS_PLAN_NO_REPARTIR) + ["Esquejes"]:
+        assert r[col] == lote[col], col
+
+
+def test_mano_obra_bandejas_un_solo_criterio():
+    # Las bandejas por día pasadas POR FILA se respetan y el total semanal es su suma (sin re-redondear).
+    from app.services.enraizamiento.mano_obra import calcular_mano_obra_enraizamiento
+    esq = {"Lunes": 10000, "Martes": 5000, "Miércoles": 0, "Jueves": 0, "Viernes": 0, "Sábado": 0}
+    band = {"Lunes": 89, "Martes": 45, "Miércoles": 0, "Jueves": 0, "Viernes": 0, "Sábado": 0}
+    out = calcular_mano_obra_enraizamiento(esq, bandejas_por_dia=band)
+    assert out["bandejas_por_dia"]["Lunes"] == 89 and out["bandejas_por_dia"]["Martes"] == 45
+    assert out["total_bandejas"] == 134
+
+
+# -------------------- SOP-LOGIC-07b B5 (item 4): fechas en la tabla de ejecución/planificación --------------------
+def test_reparto_sin_tramo_deriva_fecha_semana_en_curso():
+    # Semana en curso (sin tramo): F. Clavado/Siembra se DERIVAN de semana + día; frío/banco no aplican.
+    lote = _lote_demo_b5()
+    lote["Dia_Clavado"] = "Martes"
+    con, sin = hz.expandir_lotes_con_tramos([lote], {})
+    assert not con and len(sin) == 1
+    r = sin[0]
+    assert r["Fecha_Clavado"] and r["Fecha_Siembra"]
+    assert r["Dias_Frio"] is None and r["Dias_Banco"] is None
+    assert date.fromisoformat(r["Fecha_Clavado"]).weekday() == 1   # martes
+
+
+def test_reparto_sin_fecha_viable_queda_en_blanco():
+    # "Sin fecha viable" NO inventa fecha: queda en blanco (la pantalla mostrará "—").
+    lote = _lote_demo_b5()
+    con, sin = hz.expandir_lotes_con_tramos([lote], {}, claves_sin_fecha={_clave_demo_b5()})
+    assert len(sin) == 1
+    r = sin[0]
+    assert r["Fecha_Clavado"] == "" and r["Fecha_Siembra"] == ""
+    assert "sin fecha viable" in r["Motivo_Fecha"]

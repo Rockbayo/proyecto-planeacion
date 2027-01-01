@@ -158,9 +158,13 @@ def generar_pdf_plano_enraizamiento(res_plano: dict, generado_por: str = "") -> 
 
     _iso_now = date.today().isocalendar()
     _sem_now = f"{_iso_now[0]}{_iso_now[1]:02d}"
-    sem_e = res_plano.get("semana_enraizamiento_label", f"S{_sem_now[2:]}")
-    sem_s = res_plano.get("semana_siembra_label", f"S{sumar_semanas_iso(_sem_now, SEMANAS_ENRAIZAMIENTO)[2:]}")
-    sem_c = res_plano.get("semana_cosecha_label", f"S{sumar_semanas_iso(_sem_now, 15)[2:]}")
+    # Las etiquetas salen de la semana REAL del plano (vivo o congelado), no de la semana de hoy. El
+    # respaldo a la semana actual solo aplica si el plano no trae su propia semana_enraizamiento.
+    _se_raw = str(res_plano.get("semana_enraizamiento", "") or "").strip()
+    _base = _se_raw if len(_se_raw) >= 6 else _sem_now
+    sem_e = res_plano.get("semana_enraizamiento_label") or f"S{_base[2:]}"
+    sem_s = res_plano.get("semana_siembra_label") or f"S{sumar_semanas_iso(_base, SEMANAS_ENRAIZAMIENTO)[2:]}"
+    sem_c = res_plano.get("semana_cosecha_label") or f"S{sumar_semanas_iso(_base, 15)[2:]}"
     temp = res_plano.get("temporada", "Regular")
     kpis = res_plano.get("kpis", {})
     mano = res_plano.get("resumen_mano_obra", {})

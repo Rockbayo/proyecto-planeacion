@@ -54,8 +54,10 @@ def obtener_plano_congelado(semana: str, db: Session) -> dict | None:
         return None
     det = json.loads(row.plano_json or "[]")
     res_d = json.loads(row.resumen_diario_json or "[]")
+    _se = str(row.semana_enraizamiento or "").strip()
     return {
         "semana_enraizamiento": row.semana_enraizamiento,
+        "semana_enraizamiento_label": (f"S{_se[2:]}" if len(_se) >= 4 else ""),
         "semana_siembra_label": row.semana_siembra_label or "",
         "semana_cosecha_label": row.semana_cosecha_label or "",
         "temporada": row.temporada or "Regular",

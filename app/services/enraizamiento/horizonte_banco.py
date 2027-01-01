@@ -850,6 +850,19 @@ def _aplicar_bloque_cola(fila: dict, clave, asignacion_bloques: Optional[dict],
         fila["Motivo_Bloque"] += f" · faltan {a['camas_faltantes']} camas listas (preferencia, no reduce el programa)"
 
 
+# SOP-LOGIC-07b — clasificación de columnas al PARTIR un lote en tramos (frío/banco):
+#  · COLS_ADITIVAS: cantidades que escalan con los esquejes del tramo. Se PRORRATEAN por esquejes y la
+#    última fila emitida recibe el RESTO, para que la suma de las filas sea EXACTAMENTE la del lote.
+#    (Esquejes, Camas_Campo, Bandejas_112 y Esquejes_Bandejas se derivan aparte de los esquejes del tramo.)
+#  · COLS_PLAN_NO_REPARTIR: plan/meta/pedido de nivel variedad+semana; NO se fraccionan. Como hay
+#    consumidores que las suman POR FILA (kpis del plano), se atribuyen ÍNTEGRAS a la PRIMERA fila emitida
+#    y 0 en las demás, así el total por variedad/semana no cambia al partir el lote.
+COLS_ADITIVAS = ("Tallos_Esperados", "Tallos_Rescatados_Deficit", "Tallos_Descongestionados",
+                 "Esquejes_Cancelados_SOP", "Esquejes_Pendiente_Cama_SOP")
+COLS_PLAN_NO_REPARTIR = ("Esquejes_Pedido", "Esquejes_Meta_Plan", "Esquejes_Plan_Real",
+                         "Tallos_Plan_Meta", "Camas_Meta_Plan", "Diferencia_Esquejes_Plan")
+
+
 def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: Optional[set] = None,
                               asignacion_bloques: Optional[dict] = None,
                               orden_bloques: Optional[list] = None) -> tuple:
@@ -865,9 +878,10 @@ def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: O
     """
     claves_sin_fecha = claves_sin_fecha or set()
     try:
-        from app.services.enraizamiento.helpers import calcular_bandejas_redondeadas
+        from app.services.enraizamiento.helpers import calcular_bandejas_redondeadas, CAVIDADES_POR_BANDEJA
     except Exception:
         calcular_bandejas_redondeadas = lambda e: int(round(e / 112.0))
+        CAVIDADES_POR_BANDEJA = 112
 
     def _clave(lote):
         return (ps_norm_week(str(lote.get("Semana_Enraizamiento", ""))),
@@ -883,12 +897,27 @@ def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: O
     for clave, lotes_grupo in grupos.items():
         tr = tramos.get(clave)
         if not tr:
+            sin_fecha_viable = clave in claves_sin_fecha
             motivo = ("sin fecha viable (no hay frío 4-14 / banco 18-25)"
-                      if clave in claves_sin_fecha else "día del plano (semana en curso o fuera del horizonte)")
+                      if sin_fecha_viable else "día del plano (semana en curso o fuera del horizonte)")
             for lote in lotes_grupo:
                 fila = dict(lote)
-                fila["Fecha_Clavado"] = ""
-                fila["Fecha_Siembra"] = ""
+                # Semana en curso / fuera del horizonte: el clavado y la siembra se derivan de la semana +
+                # el día del plano, para que la tabla no quede en "—". "Sin fecha viable" sí queda en blanco
+                # (no hay fecha que proponer). La cantidad de esquejes no cambia.
+                f_clav = f_siem = ""
+                if not sin_fecha_viable:
+                    dia_row = str(lote.get("Dia_Clavado") or lote.get("Dia_Programado")
+                                  or lote.get("Dia_Tentativo") or "Lunes")
+                    try:
+                        f_clav = ob.fecha_desde_semana_dia(f"S{clave[0]}", dia_row).isoformat()
+                        f_siem = ob.fecha_desde_semana_dia(f"S{clave[1]}", dia_row).isoformat()
+                    except Exception:
+                        f_clav = f_siem = ""
+                fila["Fecha_Clavado"] = f_clav
+                fila["Fecha_Siembra"] = f_siem
+                # Frío/Banco no aplican al clavado directo de la semana; y una partida de 0 esquejes nunca
+                # muestra 0, sino "—".
                 fila["Dias_Frio"] = None
                 fila["Dias_Banco"] = None
                 fila.setdefault("Es_Tramo_Partido", False)
@@ -904,27 +933,60 @@ def expandir_lotes_con_tramos(lotes_raw: list, tramos: dict, claves_sin_fecha: O
             jueves = None
         n = len(tr)
         esq_grupo = sum(int(l.get("Esquejes", 0) or 0) for l in lotes_grupo) or 1
-        # Prorratear la participación de cada sublote dentro del grupo.
+        # Prorratear la participación de cada sublote dentro del grupo (sin duplicar al partir).
         for lote in lotes_grupo:
             esq_lote = int(lote.get("Esquejes", 0) or 0)
             cap_cama = int(lote.get("Capacidad_Cama_Bloque") or 5200) or 5200
-            repartido = 0
+            # 1) Esquejes de ESTE sublote por tramo (a prorrata de su peso en el grupo; último = resto).
+            #    Decide qué filas emiten: un tramo con 0 esquejes no genera fila (salvo lote de un solo tramo).
+            esq_por_tramo, repartido = [], 0
             for idx, t in enumerate(tr):
-                c, s = t["clavado"], t["siembra"]
-                # esquejes del tramo que corresponden a este sublote (a prorrata de su peso en el grupo).
                 if idx == n - 1:
-                    esq_row = esq_lote - repartido
+                    er = esq_lote - repartido
                 else:
-                    esq_row = int(round(esq_lote * (int(t["esquejes"]) / esq_grupo)))
-                    repartido += esq_row
-                if esq_row <= 0 and n > 1:
-                    continue
+                    er = int(round(esq_lote * (int(t["esquejes"]) / esq_grupo)))
+                    repartido += er
+                esq_por_tramo.append(er)
+            emitidos = [i for i, er in enumerate(esq_por_tramo) if er > 0 or n == 1]
+            if not emitidos:
+                continue
+            idx_primero, idx_ultimo = emitidos[0], emitidos[-1]
+            # 2) Totales del lote de cada columna ADITIVA presente, para prorratear con resto exacto.
+            tot_adit = {k: int(round(float(lote.get(k, 0) or 0))) for k in COLS_ADITIVAS if k in lote}
+            acc_adit = {k: 0 for k in tot_adit}
+            for idx in emitidos:
+                t = tr[idx]
+                c, s = t["clavado"], t["siembra"]
+                esq_row = esq_por_tramo[idx]
                 fila = dict(lote)
+                # Cantidades derivadas de los esquejes del tramo.
                 fila["Esquejes"] = esq_row
                 fila["Camas_Campo"] = round(esq_row / cap_cama, 1)
                 fila["Bandejas_112"] = calcular_bandejas_redondeadas(esq_row)
-                d_frio = fb.dias_frio(jueves, c) if jueves is not None else None
-                d_banco = (s - c).days
+                if "Esquejes_Bandejas" in fila:
+                    fila["Esquejes_Bandejas"] = int(fila["Bandejas_112"]) * CAVIDADES_POR_BANDEJA
+                # Columnas aditivas: prorrata por esquejes; la ÚLTIMA fila emitida recibe el resto exacto.
+                if idx == idx_ultimo:
+                    for k in tot_adit:
+                        fila[k] = tot_adit[k] - acc_adit[k]
+                else:
+                    frac = (esq_row / esq_lote) if esq_lote else 0.0
+                    for k in tot_adit:
+                        v = int(round(tot_adit[k] * frac))
+                        acc_adit[k] += v
+                        fila[k] = v
+                # Plan/meta de nivel variedad+semana: íntegras en la primera fila, 0 en las demás
+                # (no se fraccionan, pero el total por variedad/semana no cambia al partir).
+                if idx != idx_primero:
+                    for k in COLS_PLAN_NO_REPARTIR:
+                        if k in fila:
+                            fila[k] = 0
+                # Una partida de 0 esquejes no muestra frío 0 / banco 0, sino "—" (Dias_* = None).
+                if esq_row > 0:
+                    d_frio = fb.dias_frio(jueves, c) if jueves is not None else None
+                    d_banco = (s - c).days
+                else:
+                    d_frio = d_banco = None
                 fila["Fecha_Clavado"] = c.isoformat()
                 fila["Fecha_Siembra"] = s.isoformat()
                 fila["Dias_Frio"] = d_frio

@@ -766,6 +766,11 @@ def sincronizar_plan_detallado_desde_pedido_master(
             if commit:
                 db.commit()
                 limpiar_cache_forecast_3_tramos()
+                try:
+                    from app.services.database_sync_service import invalidar_cache_plan_detallado
+                    invalidar_cache_plan_detallado()
+                except Exception:
+                    pass
             else:
                 db.flush()
         except Exception as e_sdet:

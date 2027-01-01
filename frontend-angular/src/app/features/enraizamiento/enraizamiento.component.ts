@@ -354,7 +354,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                   <table class="apex-table compact-tbl">
                     <thead>
                       <tr>
-                        <th>Día</th><th>Flor</th><th>Variedad</th><th>Bloque</th><th class="sem-col">Siembra</th>
+                        <th>Día</th><th class="sem-col">F. Clavado</th><th class="sem-col">F. Siembra</th><th>Flor</th><th>Variedad</th><th>Bloque</th><th class="sem-col">Siembra</th>
                         <th class="num">Band. Prog.</th><th class="num">Esq. Prog.</th>
                         <th class="num">Band. Reales</th><th class="num">Esq. Reales</th><th>Estado</th>
                       </tr>
@@ -363,6 +363,8 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                       @for (e of ejecEdit(); track $index) {
                         <tr>
                           <td class="apex-meta-cell">{{ e['Dia_Clavado'] || '-' }}</td>
+                          <td class="sem-col" [title]="e['Motivo_Fecha'] || ''">{{ e['Fecha_Clavado'] || '—' }}</td>
+                          <td class="sem-col">{{ e['Fecha_Siembra'] || '—' }}</td>
                           <td class="apex-meta-cell">{{ e['Flor'] }}</td>
                           <td><strong>{{ e['Variedad'] }}</strong></td>
                           @if (ejecEditMode() && estadoSemana() === 'FIJADO') {
@@ -391,7 +393,7 @@ import { PdfPreviewModalComponent } from '../../shared/pdf-preview-modal/pdf-pre
                     </tbody>
                     <tfoot>
                       <tr class="u-tot-row">
-                        <td colspan="5"><strong>Total ({{ ejecEdit().length }} partidas · {{ contarVariedades(ejecEdit()) }} variedades)</strong></td>
+                        <td colspan="7"><strong>Total ({{ ejecEdit().length }} partidas · {{ contarVariedades(ejecEdit()) }} variedades)</strong></td>
                         <td class="num">{{ fmtInt(ejecTotales().bandProg) }}</td>
                         <td class="num">{{ fmtInt(ejecTotales().esqProg) }}</td>
                         <td class="num">{{ fmtInt(ejecTotales().bandReal) }}</td>

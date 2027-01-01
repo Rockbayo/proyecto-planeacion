@@ -93,6 +93,7 @@ def sincronizar_plan_aprobado_detallado(db: Session = None, forzar: bool = False
             ))
         db.bulk_save_objects(objs)
         db.commit()
+        invalidar_cache_plan_detallado()
         return {"status": "success", "message": f"Se sincronizaron {len(objs)} filas de plan_aprobado_detallado.", "total": len(objs)}
     except Exception as e:
         db.rollback()
@@ -182,10 +183,19 @@ def obtener_plan_aprobado_df(db: Session = None) -> pd.DataFrame:
 
 
 # (PERF-ENR-01) Caché del Plan Aprobado Detallado por FIRMA DE CONTENIDO (no por tiempo): el horizonte lo
-# pide ~22 veces por build con los mismos datos. La firma (sede + nº filas + max id + suma de esquejes)
-# cambia con cualquier alta/baja, reinserción (sync) o cambio de cantidad, así que nunca sirve datos viejos
-# ni cruza fincas. Se devuelve SIEMPRE una copia (los llamadores pueden mutar el DataFrame).
+# pide ~22 veces por build con los mismos datos. La firma (sede + nº filas + max id + suma de esquejes +
+# suma de esquejes·id) cambia con cualquier alta/baja, reinserción (sync) o edición EN SITIO que mueva
+# esquejes entre filas (distintos id), así que nunca sirve datos viejos ni cruza fincas. Además se invalida
+# explícitamente tras cada escritura del plan (invalidar_cache_plan_detallado). Se devuelve SIEMPRE una
+# copia (los llamadores pueden mutar el DataFrame).
 _CACHE_PLAN_DET: dict = {}
+
+
+def invalidar_cache_plan_detallado():
+    """Vacía la caché del Plan Aprobado Detallado. Llamar tras CUALQUIER escritura del plan para que una
+    edición en sitio (mover esquejes entre variedades/semanas sin cambiar nº de filas ni la suma total)
+    no sirva datos viejos."""
+    _CACHE_PLAN_DET.clear()
 
 
 def obtener_plan_aprobado_detallado_df(db: Session = None) -> pd.DataFrame:
@@ -207,6 +217,7 @@ def obtener_plan_aprobado_detallado_df(db: Session = None) -> pd.DataFrame:
                 func.count(PlanAprobadoDetallado.id),
                 func.max(PlanAprobadoDetallado.id),
                 func.sum(PlanAprobadoDetallado.esquejes),
+                func.sum(PlanAprobadoDetallado.esquejes * PlanAprobadoDetallado.id),
             ).one()
             ckey = (db_sede_key(db), tuple(firma))
             cached = _CACHE_PLAN_DET.get(ckey)

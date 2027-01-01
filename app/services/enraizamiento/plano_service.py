@@ -1843,6 +1843,9 @@ def generar_plano_enraizamiento_semanal(
     _sem_plano = normalizar_codigo_semana(str(semana_enraizamiento))
     dias_orden = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
     esquejes_por_dia = {d: 0 for d in dias_orden}
+    # Bandejas por día = SUMA de las bandejas POR FILA de ese día (criterio único: la partida es la unidad
+    # física; no se re-redondea por día). Así el total diario, el semanal y el de la tabla coinciden.
+    bandejas_por_dia = {d: 0 for d in dias_orden}
     esquejes_proxima_semana = 0
     for l in lotes_nivelados:
         sem_clav = _sem_iso_de_fecha(l.get('Fecha_Clavado'))
@@ -1852,9 +1855,11 @@ def generar_plano_enraizamiento_semanal(
         d_prog = l.get('Dia_Programado', 'Jueves')
         if d_prog in esquejes_por_dia:
             esquejes_por_dia[d_prog] += l['Esquejes']
+            bandejas_por_dia[d_prog] += int(l.get('Bandejas_112', 0) or 0)
 
     # Cálculo de Mano de Obra (solo lo que se clava ESTA semana en los días; lo de la próxima va aparte).
-    res_mano_obra = calcular_mano_obra_enraizamiento(esquejes_por_dia, config_cuadrilla=config_cuadrilla)
+    res_mano_obra = calcular_mano_obra_enraizamiento(
+        esquejes_por_dia, config_cuadrilla=config_cuadrilla, bandejas_por_dia=bandejas_por_dia)
     # Carga diferida a la próxima semana (informativa; se contará en el plano de esa semana).
     _rend = res_mano_obra.get("rendimiento_ponderado", 0) or 0
     res_mano_obra["esquejes_proxima_semana"] = int(esquejes_proxima_semana)
