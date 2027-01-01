@@ -1818,7 +1818,14 @@ def generar_plano_enraizamiento_semanal(
             # descartaran por "_con vacío", la semana en curso caería al AUTO viejo y el bloque bailaría
             # entre guardar/fijar (OBS 2). Solo el 'except' deja todo al nivelado semanal clásico.
             if _con or _sin:
-                _sin = nivelar_distribucion_diaria(_sin) if _sin else []
+                if _sin:
+                    # El día definitivo lo fija el nivelado diario; la fecha/frío/banco se derivan DESPUÉS
+                    # con ese día (invariante: weekday(Fecha_Clavado) == Dia_Programado). El tope de siembra
+                    # considera los tramos del horizonte (tope entre semanas).
+                    _sin = nivelar_distribucion_diaria(_sin)
+                    _sin = _hz.derivar_fechas_sin_tramo(_sin, _hz_out.get("tramos", {}))
+                else:
+                    _sin = []
                 lotes_nivelados = _con + _sin
                 reporte_banco_07b = _hz_out.get("reporte")
         except Exception as _e_hz:

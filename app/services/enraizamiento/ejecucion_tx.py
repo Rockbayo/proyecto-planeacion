@@ -413,9 +413,13 @@ def precargar_ejecucion_desde_plano(res_plano: dict) -> pd.DataFrame:
             return '' if val.lower() in ('', 'nan', 'none', '0', '0.0') else val
         _fc = _fecha('Fecha_Clavado')
         _fs = _fecha('Fecha_Siembra')
+        # Día definitivo: nunca 'nan' (una partida de 0 esquejes podía traer Dia_Clavado NaN).
+        _dia = str(r.get('Dia_Clavado') or '').strip()
+        if _dia.lower() in ('', 'nan', 'none'):
+            _dia = str(r.get('Dia_Programado') or 'Lunes').strip() or 'Lunes'
         rows.append({
             "Semana_Enraizamiento": sem_e,
-            "Dia_Clavado": str(r.get('Dia_Clavado') or r.get('Dia_Programado', 'Lunes')),
+            "Dia_Clavado": _dia,
             "Fecha_Clavado": _fc,
             "Fecha_Siembra": _fs,
             "Flor": str(r.get('Flor', 'Standard')),

@@ -724,19 +724,31 @@ def test_mano_obra_bandejas_un_solo_criterio():
 
 
 # -------------------- SOP-LOGIC-07b B5 (item 4): fechas en la tabla de ejecución/planificación --------------------
-def test_reparto_sin_tramo_deriva_fecha_semana_en_curso():
-    # Semana en curso (sin tramo): F. Clavado = semana + día del plano; F. Siembra se ELIGE con banco 18–25
-    # (cerca de 21) en su semana, y se llenan Dias_Banco/Dias_Frio reales (no None).
+def test_reparto_sin_tramo_sin_fecha_hasta_derivar():
+    # expandir NO deriva la fecha de los lotes sin tramo: queda vacía con el flag interno, para derivarla
+    # DESPUÉS de nivelar el día (invariante día = fecha).
     lote = _lote_demo_b5()
-    lote["Dia_Clavado"] = "Martes"
     con, sin = hz.expandir_lotes_con_tramos([lote], {})
     assert not con and len(sin) == 1
     r = sin[0]
-    assert r["Fecha_Clavado"] and r["Fecha_Siembra"]
-    assert date.fromisoformat(r["Fecha_Clavado"]).weekday() == 1   # martes
+    assert r["Fecha_Clavado"] == "" and r["Fecha_Siembra"] == ""
+    assert r["Dias_Frio"] is None and r["Dias_Banco"] is None
+    assert r.get("_sin_fecha_viable") is False
+
+
+def test_derivar_fechas_sin_tramo_usa_dia_definitivo():
+    # La derivación usa el Dia_Programado DEFINITIVO: el día de la semana de Fecha_Clavado coincide con él,
+    # y la siembra queda con banco 18–25 (cerca de 21), con Dias_Banco/Dias_Frio reales.
+    lote = _lote_demo_b5()
+    con, sin = hz.expandir_lotes_con_tramos([lote], {})
+    # el nivelado diario dejó el día en "Martes" (definitivo)
+    sin[0]["Dia_Programado"] = "Martes"
+    out = hz.derivar_fechas_sin_tramo(sin, {})
+    r = out[0]
+    assert date.fromisoformat(r["Fecha_Clavado"]).weekday() == 1        # martes
+    assert r["Dia_Clavado"] == "Martes"
     assert r["Dias_Banco"] is not None and 18 <= r["Dias_Banco"] <= 25
-    assert r["Dias_Frio"] is not None
-    assert "fuera" not in r["Motivo_Fecha"]
+    assert r["Dias_Frio"] is not None and "fuera" not in r["Motivo_Fecha"]
 
 
 def test_mejor_dia_siembra_banco_en_rango_y_aviso():
@@ -764,10 +776,42 @@ def test_mejor_dia_siembra_respeta_tope_diario():
 
 
 def test_reparto_sin_fecha_viable_queda_en_blanco():
-    # "Sin fecha viable" NO inventa fecha: queda en blanco (la pantalla mostrará "—").
+    # "Sin fecha viable" NO inventa fecha: queda en blanco (la pantalla mostrará "—") incluso tras derivar.
     lote = _lote_demo_b5()
     con, sin = hz.expandir_lotes_con_tramos([lote], {}, claves_sin_fecha={_clave_demo_b5()})
-    assert len(sin) == 1
-    r = sin[0]
+    out = hz.derivar_fechas_sin_tramo(sin, {})
+    assert len(out) == 1
+    r = out[0]
     assert r["Fecha_Clavado"] == "" and r["Fecha_Siembra"] == ""
     assert "sin fecha viable" in r["Motivo_Fecha"]
+
+
+def test_invariante_dia_igual_fecha_plano_completo():
+    # INVARIANTE (por generar_plano completo): para toda fila con Fecha_Clavado, el día de la semana de esa
+    # fecha coincide con Dia_Programado/Dia_Clavado. La semana en curso pasa por el nivelado diario (que
+    # mueve el día) y la derivación posterior, que es justo donde fallaba.
+    import datetime
+    from app.core.database import SessionLocal
+    from app.services.enraizamiento.plano_service import generar_plano_enraizamiento_semanal
+    _DIAS = {"Lunes": 0, "Martes": 1, "Miércoles": 2, "Jueves": 3, "Viernes": 4, "Sábado": 5}
+    db = SessionLocal()
+    try:
+        iso = datetime.date.today().isocalendar()
+        sem = f"{iso[0]}{iso[1]:02d}"   # semana en curso -> filas sin tramo (el nivelado diario mueve el día)
+        plano = generar_plano_enraizamiento_semanal(db, sem)
+        df = plano.get("df_plano_detallado")
+        if df is None or getattr(df, "empty", True):
+            import pytest
+            pytest.skip("sin datos de plano para la semana en curso en esta base")
+        n = 0
+        for r in df.to_dict("records"):
+            fc = r.get("Fecha_Clavado")
+            if fc and str(fc).lower() not in ("", "nan", "none"):
+                wd = datetime.date.fromisoformat(str(fc)[:10]).weekday()
+                dia = r.get("Dia_Programado") or r.get("Dia_Clavado")
+                assert dia in _DIAS and _DIAS[dia] == wd, \
+                    f"{r.get('Variedad')}: Dia={dia!r} no coincide con Fecha_Clavado={fc!r}"
+                n += 1
+        assert n > 0, "no hubo filas con Fecha_Clavado para comprobar el invariante"
+    finally:
+        db.close()
